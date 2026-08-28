@@ -23,6 +23,8 @@ import {
   primaryActionFor,
   isTerminal,
   modalityOf,
+  settlesActiveOrder,
+  showsPromise,
   stepFromTracked,
   trailFor,
   type TrailKey,
@@ -120,6 +122,7 @@ export function DoneScreen({
   onlineMethod = null,
   newOrderBlocked,
   onTrackingConfirmed,
+  onOrderSettled,
   onNewOrder,
 }: {
   slug: string;
@@ -166,6 +169,13 @@ export function DoneScreen({
   newOrderBlocked: boolean;
   /** O tracking resolveu o POST antes incerto e pode liberar outro pedido. */
   onTrackingConfirmed: (trackingToken: string) => void;
+  /**
+   * O pedido TERMINOU (entregue/retirado/cancelado) ou o token morreu (Onda
+   * 5): quem recebe da baixa no tombstone e a faixa do cardapio some. A
+   * descoberta pode acontecer aqui — o acompanhamento desta tela e uma das
+   * duas fontes de verdade da baixa (a outra e a propria faixa).
+   */
+  onOrderSettled: (trackingToken: string) => void;
   onNewOrder: () => void;
 }) {
   const [step, setStep] = useState<JourneyStep | null>(initialStep);
@@ -271,6 +281,10 @@ export function DoneScreen({
           const next = stepFromTracked(result);
           // O schema exige o degrau da allowlist antes de entregar a resposta.
           if (next) setStep((current) => advanceJourney(current, next));
+          // Pedido que TERMINOU da baixa no tombstone (Onda 5): a faixa do
+          // cardapio nao pode continuar prometendo um acompanhamento que
+          // acabou. Esta tela segue aberta normalmente — so a lista muda.
+          if (next && settlesActiveOrder(next)) onOrderSettled(token);
           setTotalCents(result.totalCents);
           setPlacedAt(Date.parse(result.placedAt));
           setTrackedFulfillment(result.fulfillment);
@@ -311,8 +325,10 @@ export function DoneScreen({
           }
           // 404 é o mesmo 404 uniforme de qualquer token desconhecido, e
           // insistir nele não muda nada: para na primeira, sem gastar mais três
-          // tentativas para dar a mesma resposta.
+          // tentativas para dar a mesma resposta. O tombstone morre junto: uma
+          // faixa que reabre um 404 promete um comprovante que não existe.
           if (caught instanceof ShopError && caught.status === 404) {
+            onOrderSettled(token);
             setTrackError("gone");
             return;
           }
@@ -347,6 +363,7 @@ export function DoneScreen({
     trackError,
     retryTick,
     onTrackingConfirmed,
+    onOrderSettled,
   ]);
 
   /*
@@ -483,6 +500,68 @@ export function DoneScreen({
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
 
+  /*
+   * O ETA PROTAGONISTA (Onda 5). "Quando fica pronto?" e a pergunta desta
+   * tela, e ela morava numa linha de tabela. Sobe para Display hero — a faixa
+   * RELATIVA ("Pronto em 20–40 min") em cima, a hora ABSOLUTA da janela
+   * prometida como legenda embaixo.
+   *
+   * A relativa e recontada do RELOGIO DO SERVIDOR (o mesmo `serverClock` do
+   * Pix): a faixa fixa de preparo recomecava a cada abertura da tela — uma
+   * hora depois ainda prometia os mesmos 40 minutos. Sem janela prometida, a
+   * faixa de preparo da loja continua sendo o unico numero honesto; sem
+   * relogio do servidor, a janela absoluta assume o posto de hero em vez de
+   * uma conta com o relogio do aparelho, que pode estar em qualquer fuso.
+   *
+   * `showsPromise` decide se ALGUMA previsao ainda responde alguma coisa —
+   * entregue, pronto-para-retirar e desfechos ruins nao ganham promessa.
+   */
+  const serverNowMs =
+    serverClock === null
+      ? null
+      : serverClock.serverAt + (performance.now() - serverClock.monotonicAt);
+  let etaHero: string | null = null;
+  let etaLegend: string | null = null;
+  if (showsPromise(step)) {
+    if (promised) {
+      etaLegend = t.track.promisedRange(
+        storeTime(promised.from, store),
+        storeTime(promised.to, store),
+      );
+      if (serverNowMs !== null) {
+        const minutesFrom = Math.max(
+          0,
+          Math.floor((promised.from - serverNowMs) / 60_000),
+        );
+        const minutesTo = Math.max(
+          minutesFrom,
+          Math.ceil((promised.to - serverNowMs) / 60_000),
+        );
+        etaHero =
+          minutesTo <= 0
+            ? t.track.etaAnyMoment
+            : minutesFrom === minutesTo
+              ? t.track.etaSingle(minutesTo)
+              : t.store.prepReady(minutesFrom, minutesTo);
+      } else {
+        etaHero = etaLegend;
+        etaLegend = null;
+      }
+    } else {
+      etaHero = t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max);
+    }
+  }
+
+  /**
+   * A chegada POS-ENVIO ganha o desenho do sucesso (Onda 5): circulo em
+   * spring, check tracado, titulo entrando 80ms depois. So quem acabou de
+   * enviar (`initialStep` em memoria) — quem reabriu o link nao acabou de
+   * conquistar nada, e a coreografia mentiria a comemoracao. Sob movimento
+   * reduzido nada disso existe: as animacoes moram inteiras num bloco
+   * `no-preference` e o estado base e o final.
+   */
+  const arrival = initialStep !== null && !failed;
+
   const confirmCancel = async () => {
     if (cancelBusy) return;
     setCancelBusy(true);
@@ -496,6 +575,9 @@ export function DoneScreen({
       // O 200 só devolve desfechos (`CANCELADO`/`RECUSADO`/`EXPIRADO`), e
       // `advanceJourney` garante que resposta atrasada não regride a tela.
       setStep((current) => advanceJourney(current, result.status));
+      // Todo desfecho do cancelamento TERMINA o pedido: baixa no tombstone,
+      // pela mesma regra do acompanhamento (`settlesActiveOrder`).
+      if (settlesActiveOrder(result.status)) onOrderSettled(token);
       setCancelOpen(false);
     } catch (caught) {
       if (caught instanceof ShopError && caught.status === 409) {
@@ -523,7 +605,13 @@ export function DoneScreen({
           {pixAnnouncement}
         </p>
         <div
-          className={failed ? "shop-done2__mark is-bad" : "shop-done2__mark"}
+          className={
+            failed
+              ? "shop-done2__mark is-bad"
+              : arrival
+                ? "shop-done2__mark is-arrival"
+                : "shop-done2__mark"
+          }
           aria-hidden="true"
         >
           {failed ? (
@@ -532,7 +620,9 @@ export function DoneScreen({
             </svg>
           ) : (
             <svg viewBox="0 0 24 24">
-              <path d="M4 12.5l5 5L20 7" />
+              {/* `pathLength=1` normaliza o traçado: o desenho do check anima
+                  dashoffset 1→0 sem ninguém medir o comprimento real. */}
+              <path d="M4 12.5l5 5L20 7" pathLength={1} />
             </svg>
           )}
         </div>
@@ -541,6 +631,15 @@ export function DoneScreen({
           {copy.title}
         </h1>
         <p className="shop-done2__body">{copy.body}</p>
+
+        {etaHero ? (
+          <p className="shop-eta">
+            <strong className="shop-eta__hero">{etaHero}</strong>
+            {etaLegend ? (
+              <span className="shop-eta__legend">{etaLegend}</span>
+            ) : null}
+          </p>
+        ) : null}
 
         {/* O MOTIVO da recusa, escrito pelo restaurante PARA o cliente. Ele já
             era exigido do operador (mínimo de 3 caracteres) e gravado — e
@@ -684,26 +783,11 @@ export function DoneScreen({
               <dd>{store.addressLabel}</dd>
             </div>
           ) : null}
-          {!failed ? (
-            <div>
-              <dt>{t.track.factWhen}</dt>
-              <dd>
-                {/* A JANELA PROMETIDA, contada do instante em que a loja
-                    assumiu o pedido. A faixa de preparo sozinha ("20 a 40 min")
-                    recomeçava a cada vez que o cliente abria a tela: uma hora
-                    depois ela continuava prometendo os mesmos 40 minutos. */}
-                {promised
-                  ? t.track.promisedRange(
-                      storeTime(promised.from, store),
-                      storeTime(promised.to, store),
-                    )
-                  : t.store.prepReady(
-                      store.prepMinutes.min,
-                      store.prepMinutes.max,
-                    )}
-              </dd>
-            </div>
-          ) : null}
+          {/* A "Previsão" saiu desta tabela (Onda 5): ela virou o ETA hero
+              logo abaixo do título — protagonista, não linha de rodapé. E o
+              hero é mais honesto que a linha era: `showsPromise` cala a
+              previsão em entregue/pronto-para-retirar, onde esta linha ainda
+              prometia minutos que não respondiam mais nada. */}
           {placedAt ? (
             <div>
               <dt>{t.track.factPlacedAt}</dt>

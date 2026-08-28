@@ -87,9 +87,44 @@ const ORDER_STATUSES = new Set([
   'CANCELLED_BY_CUSTOMER',
 ]);
 
+/**
+ * v3 (Onda 5 — multi-pedido): o VALOR guardado deixou de ser uma transacao e
+ * virou um CONTEINER versionado — o comando ativo (no maximo UM; e ele que a
+ * maquina de dinheiro protege) e a lista de tombstones confirmados ainda em
+ * andamento. Cada item dentro do conteiner continua sendo o envelope
+ * `version: 2` de sempre: validacao, allowlist e regra de PII por item NAO
+ * mudaram — mudou so quem os agrupa.
+ */
 export function orderTransactionStorageKey(slug: string): string {
+  return `shop:public-order:v3:${slug}`;
+}
+
+/** A chave do formato antigo (uma transacao so). Lida para MIGRAR, uma vez. */
+export function legacyOrderTransactionStorageKey(slug: string): string {
   return `shop:public-order:v2:${slug}`;
 }
+
+/**
+ * O estado inteiro que a loja guarda por slug.
+ *
+ * `active` e o comando NAO-resolvido (prepared/unknown): continua sendo unico,
+ * porque ele bloqueia novo envio ate uma resposta autoritativa. `confirmed` sao
+ * os tombstones de pedidos que o servidor JA confirmou e que este aparelho
+ * ainda acompanha — do mais antigo para o mais novo, ate o teto.
+ */
+export type StoredOrderState = {
+  active: ReplayOrderTransaction | null;
+  confirmed: ConfirmedOrderTransaction[];
+};
+
+/**
+ * Quantos pedidos confirmados ficam em acompanhamento ao mesmo tempo. Tres:
+ * mais que isso e a mesa inteira pedindo pelo mesmo celular, e o mais antigo —
+ * o mais provavel de ja ter terminado — cede a vaga quando o quarto chega.
+ * Terminar de verdade (ENTREGUE/RETIRADO/CANCELADO, descoberto via tracking)
+ * remove pelo caminho normal: `settleConfirmedOrder`.
+ */
+export const MAX_ACTIVE_CONFIRMED_ORDERS = 3;
 
 function deviceStorage(): TransactionStorage | null {
   try {
@@ -224,79 +259,233 @@ function validConfirmedOutcome(
   );
 }
 
+/**
+ * Valida UM envelope guardado — exatamente as regras de sempre, agora puras.
+ *
+ * Devolve `null` para tudo que nao for um envelope integro: a REMOCAO do que
+ * foi recusado e responsabilidade de quem le o conteiner, que sabe se o item
+ * era o ativo, um tombstone da lista ou o valor legado inteiro.
+ */
+function validateStoredTransaction(
+  value: unknown,
+  now: number,
+): PublicOrderTransaction | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const commonValid =
+    record.version === 2 &&
+    typeof record.id === 'string' &&
+    UUID.test(record.id) &&
+    Number.isSafeInteger(record.createdAt) &&
+    Number(record.createdAt) >= 0 &&
+    Number.isSafeInteger(record.expiresAt) &&
+    Number(record.expiresAt) > Number(record.createdAt);
+  if (!commonValid) return null;
+
+  if (validConfirmedOutcome(record.outcome)) {
+    const keys = Object.keys(record).sort().join(',');
+    if (keys !== 'createdAt,expiresAt,id,outcome,version') return null;
+    // Confirmado e um tombstone sem PII. Quem o remove e o tracking dizendo
+    // que o pedido TERMINOU (`settleConfirmedOrder`) ou o teto da lista;
+    // relogio civil nunca o apaga.
+    return value as ConfirmedOrderTransaction;
+  }
+
+  const replayValid =
+    Object.keys(record).sort().join(',') ===
+      'createdAt,expiresAt,id,key,outcome,payloadHash,snapshot,version' &&
+    record.key === record.id &&
+    typeof record.payloadHash === 'string' &&
+    SHA256.test(record.payloadHash) &&
+    typeof record.snapshot === 'string' &&
+    new TextEncoder().encode(record.snapshot).byteLength <= MAX_SNAPSHOT_BYTES &&
+    validReplayOutcome(record.outcome);
+  if (!replayValid) return null;
+  const replay = value as ReplayOrderTransaction;
+  // Somente um rascunho NUNCA enviado pode expirar automaticamente. Desde a
+  // primeira tentativa, o mesmo UUID/snapshot continua bloqueando novo envio
+  // ate uma resposta autoritativa, mesmo se o relogio do aparelho mudar.
+  if (
+    replay.outcome.state === 'prepared' &&
+    replay.outcome.attempts === 0 &&
+    replay.expiresAt <= now
+  ) {
+    return null;
+  }
+  return replay;
+}
+
+/**
+ * Persiste o conteiner v3. Tombstones passam SEMPRE pela copia de allowlist —
+ * a mesma regra do formato antigo: propriedade extra que chegue por tipagem
+ * estrutural (payment/chargeId/qrCodeText) nunca alcanca o localStorage.
+ * Estado vazio REMOVE a chave: ausencia e o zero deste modulo.
+ */
+function persistOrderState(
+  slug: string,
+  state: StoredOrderState,
+  storage: TransactionStorage,
+): boolean {
+  try {
+    const key = orderTransactionStorageKey(slug);
+    const confirmed = state.confirmed
+      .slice(-MAX_ACTIVE_CONFIRMED_ORDERS)
+      .map((entry) => ({
+        version: 2 as const,
+        id: entry.id,
+        createdAt: entry.createdAt,
+        expiresAt: entry.expiresAt,
+        outcome: {
+          state: 'confirmed' as const,
+          at: entry.outcome.at,
+          result: {
+            trackingToken: entry.outcome.result.trackingToken,
+            status: entry.outcome.result.status,
+            totalCents: entry.outcome.result.totalCents,
+          },
+        },
+      }));
+    if (!state.active && confirmed.length === 0) {
+      storage.removeItem(key);
+      return true;
+    }
+    storage.setItem(
+      key,
+      JSON.stringify(
+        state.active
+          ? { version: 3, active: state.active, confirmed }
+          : { version: 3, confirmed },
+      ),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Le o estado inteiro — e MIGRA o formato antigo na primeira leitura.
+ *
+ * A migracao e single -> lista de 1: um replay legado vira o `active`; um
+ * tombstone confirmado legado vira `confirmed: [ele]`. A copia nova precisa
+ * estar duravel ANTES de a antiga sumir — um crash entre as duas escritas nao
+ * pode custar o comando de dinheiro.
+ *
+ * Item invalido dentro do conteiner e PODADO (e a poda reescrita), em vez de
+ * derrubar o estado inteiro: um tombstone corrompido nao pode apagar o comando
+ * ativo que protege um POST em voo. Conteiner ilegivel continua falhando
+ * fechado como o formato antigo: remove e devolve vazio.
+ */
+export function readOrderState(
+  slug: string,
+  storage: TransactionStorage | null = deviceStorage(),
+  now = Date.now(),
+): StoredOrderState {
+  const empty: StoredOrderState = { active: null, confirmed: [] };
+  if (!storage) return empty;
+  const key = orderTransactionStorageKey(slug);
+  try {
+    const raw = storage.getItem(key);
+    if (raw) {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        storage.removeItem(key);
+        return empty;
+      }
+      const container = value as Record<string, unknown>;
+      const containerKeys = Object.keys(container).sort().join(',');
+      if (
+        container.version !== 3 ||
+        (containerKeys !== 'active,confirmed,version' &&
+          containerKeys !== 'confirmed,version')
+      ) {
+        storage.removeItem(key);
+        return empty;
+      }
+      const activeCandidate =
+        'active' in container
+          ? validateStoredTransaction(container.active, now)
+          : null;
+      const active =
+        activeCandidate && isReplayOrderTransaction(activeCandidate)
+          ? activeCandidate
+          : null;
+      const listed = Array.isArray(container.confirmed)
+        ? container.confirmed
+        : [];
+      const confirmed = listed
+        .map((entry) => validateStoredTransaction(entry, now))
+        .filter(
+          (entry): entry is ConfirmedOrderTransaction =>
+            entry !== null && entry.outcome.state === 'confirmed',
+        )
+        .slice(-MAX_ACTIVE_CONFIRMED_ORDERS);
+      const state: StoredOrderState = { active, confirmed };
+      const pruned =
+        ('active' in container && active === null) ||
+        confirmed.length !== listed.length;
+      if (pruned) persistOrderState(slug, state, storage);
+      return state;
+    }
+
+    const legacyKey = legacyOrderTransactionStorageKey(slug);
+    const legacyRaw = storage.getItem(legacyKey);
+    if (!legacyRaw) return empty;
+    let legacy: PublicOrderTransaction | null = null;
+    try {
+      legacy = validateStoredTransaction(JSON.parse(legacyRaw), now);
+    } catch {
+      legacy = null;
+    }
+    const migrated: StoredOrderState = !legacy
+      ? empty
+      : isReplayOrderTransaction(legacy)
+        ? { active: legacy, confirmed: [] }
+        : legacy.outcome.state === 'confirmed'
+          ? { active: null, confirmed: [legacy as ConfirmedOrderTransaction] }
+          : empty;
+    if (migrated.active || migrated.confirmed.length > 0) {
+      if (persistOrderState(slug, migrated, storage)) {
+        storage.removeItem(legacyKey);
+      }
+    } else {
+      storage.removeItem(legacyKey);
+    }
+    return migrated;
+  } catch {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Storage bloqueado: a transacao ainda pode viver em memoria.
+    }
+    return empty;
+  }
+}
+
+/**
+ * O comando NAO-resolvido — e somente ele.
+ *
+ * Antes esta funcao devolvia qualquer envelope, inclusive o confirmado; desde
+ * a Onda 5 tombstone confirmado nao e mais "a transacao da loja", e sim um
+ * item da lista de acompanhamento (`readConfirmedOrders`). Quem chama isto e a
+ * maquina de recuperacao de dinheiro, e ela so tem interesse no que ainda pode
+ * precisar de replay.
+ */
 export function readOrderTransaction(
   slug: string,
   storage: TransactionStorage | null = deviceStorage(),
   now = Date.now(),
-): PublicOrderTransaction | null {
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(orderTransactionStorageKey(slug));
-    if (!raw) return null;
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      storage.removeItem(orderTransactionStorageKey(slug));
-      return null;
-    }
-    const record = value as Record<string, unknown>;
-    const commonValid =
-      record.version === 2 &&
-      typeof record.id === 'string' &&
-      UUID.test(record.id) &&
-      Number.isSafeInteger(record.createdAt) &&
-      Number(record.createdAt) >= 0 &&
-      Number.isSafeInteger(record.expiresAt) &&
-      Number(record.expiresAt) > Number(record.createdAt);
-    if (!commonValid) {
-      storage.removeItem(orderTransactionStorageKey(slug));
-      return null;
-    }
+): ReplayOrderTransaction | null {
+  return readOrderState(slug, storage, now).active;
+}
 
-    if (validConfirmedOutcome(record.outcome)) {
-      const keys = Object.keys(record).sort().join(',');
-      if (keys !== 'createdAt,expiresAt,id,outcome,version') {
-        storage.removeItem(orderTransactionStorageKey(slug));
-        return null;
-      }
-      // Confirmado e um tombstone sem PII. So a acao explicita "novo pedido",
-      // depois de tracking autoritativo, o remove; relogio civil nunca o apaga.
-      return value as ConfirmedOrderTransaction;
-    }
-
-    const replayValid =
-      Object.keys(record).sort().join(',') ===
-        'createdAt,expiresAt,id,key,outcome,payloadHash,snapshot,version' &&
-      record.key === record.id &&
-      typeof record.payloadHash === 'string' &&
-      SHA256.test(record.payloadHash) &&
-      typeof record.snapshot === 'string' &&
-      new TextEncoder().encode(record.snapshot).byteLength <= MAX_SNAPSHOT_BYTES &&
-      validReplayOutcome(record.outcome);
-    if (!replayValid) {
-      storage.removeItem(orderTransactionStorageKey(slug));
-      return null;
-    }
-    const replay = value as ReplayOrderTransaction;
-    // Somente um rascunho NUNCA enviado pode expirar automaticamente. Desde a
-    // primeira tentativa, o mesmo UUID/snapshot continua bloqueando novo envio
-    // ate uma resposta autoritativa, mesmo se o relogio do aparelho mudar.
-    if (
-      replay.outcome.state === 'prepared' &&
-      replay.outcome.attempts === 0 &&
-      replay.expiresAt <= now
-    ) {
-      storage.removeItem(orderTransactionStorageKey(slug));
-      return null;
-    }
-    return replay;
-  } catch {
-    try {
-      storage.removeItem(orderTransactionStorageKey(slug));
-    } catch {
-      // Storage bloqueado: a transacao ainda pode viver em memoria.
-    }
-    return null;
-  }
+/** Os tombstones confirmados em acompanhamento, do mais antigo ao mais novo. */
+export function readConfirmedOrders(
+  slug: string,
+  storage: TransactionStorage | null = deviceStorage(),
+  now = Date.now(),
+): ConfirmedOrderTransaction[] {
+  return readOrderState(slug, storage, now).confirmed;
 }
 
 export async function verifyOrderTransaction(
@@ -317,6 +506,21 @@ export async function verifyOrderTransaction(
   }
 }
 
+/**
+ * Grava UMA transicao da maquina de dinheiro sobre o conteiner v3.
+ *
+ * A assinatura e o fail-closed sao os DE SEMPRE — `sendFrozen` continua
+ * chamando exatamente isto antes de qualquer byte de rede. O que mudou e o
+ * destino de cada desfecho:
+ *
+ *   replay (prepared/unknown)  vira/atualiza o `active`;
+ *   confirmado                 SAI do `active` e ENTRA na lista de tombstones
+ *                              (deduplicado por id/token; teto de 3, o mais
+ *                              antigo cede a vaga);
+ *   rejeitado                  apaga so o `active` — os tombstones de pedidos
+ *                              JA confirmados nao morrem por causa de um
+ *                              comando novo que o servidor recusou.
+ */
 export function writeOrderTransaction(
   slug: string,
   transaction: PublicOrderTransaction,
@@ -324,35 +528,77 @@ export function writeOrderTransaction(
 ): boolean {
   if (!storage) return false;
   try {
+    const state = readOrderState(slug, storage);
     if (!('expiresAt' in transaction)) {
-      storage.removeItem(orderTransactionStorageKey(slug));
-      return true;
+      return persistOrderState(
+        slug,
+        { active: null, confirmed: state.confirmed },
+        storage,
+      );
     }
-    const persisted =
-      isConfirmedOrderTransaction(transaction)
-        ? {
-            version: 2 as const,
-            id: transaction.id,
-            createdAt: transaction.createdAt,
-            expiresAt: transaction.expiresAt,
-            outcome: transaction.outcome,
-          }
-        : transaction;
-    storage.setItem(orderTransactionStorageKey(slug), JSON.stringify(persisted));
-    return true;
+    if (isConfirmedOrderTransaction(transaction)) {
+      const confirmed = [
+        ...state.confirmed.filter(
+          (entry) =>
+            entry.id !== transaction.id &&
+            entry.outcome.result.trackingToken !==
+              transaction.outcome.result.trackingToken,
+        ),
+        transaction,
+      ].slice(-MAX_ACTIVE_CONFIRMED_ORDERS);
+      const active =
+        state.active?.id === transaction.id ? null : state.active;
+      return persistOrderState(slug, { active, confirmed }, storage);
+    }
+    return persistOrderState(
+      slug,
+      { active: transaction, confirmed: state.confirmed },
+      storage,
+    );
   } catch {
     return false;
   }
 }
 
+/**
+ * Esquece o comando ATIVO — e somente ele. Os tombstones confirmados sao
+ * acompanhamento de pedidos que ja existem no servidor; quem os remove e o
+ * tracking dizendo que terminaram (`settleConfirmedOrder`).
+ */
 export function forgetOrderTransaction(
   slug: string,
   storage: TransactionStorage | null = deviceStorage(),
 ): void {
+  if (!storage) return;
   try {
-    storage?.removeItem(orderTransactionStorageKey(slug));
+    const state = readOrderState(slug, storage);
+    persistOrderState(slug, { active: null, confirmed: state.confirmed }, storage);
+    storage.removeItem(legacyOrderTransactionStorageKey(slug));
   } catch {
     // O estado em memoria continua sendo a fonte desta aba.
+  }
+}
+
+/**
+ * Da baixa num tombstone confirmado: o tracking disse que o pedido TERMINOU
+ * (entregue, retirado ou cancelado) — ou que o token nao existe mais. A faixa
+ * do cardapio e a tela done chamam isto; nada aqui toca o comando ativo.
+ */
+export function settleConfirmedOrder(
+  slug: string,
+  trackingToken: string,
+  storage: TransactionStorage | null = deviceStorage(),
+): void {
+  if (!storage) return;
+  try {
+    const state = readOrderState(slug, storage);
+    const confirmed = state.confirmed.filter(
+      (entry) => entry.outcome.result.trackingToken !== trackingToken,
+    );
+    if (confirmed.length === state.confirmed.length) return;
+    persistOrderState(slug, { active: state.active, confirmed }, storage);
+  } catch {
+    // A proxima leitura poda de novo; nada de dinheiro depende desta baixa.
   }
 }
 

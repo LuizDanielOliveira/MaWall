@@ -517,6 +517,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * O ETA PROTAGONISTA (Onda 5). A pergunta da tela ("quando fica pronto?")
+ * responde em Display hero; a hora absoluta da janela prometida vira legenda.
+ * `strong`/`span` de proposito: o piso invariante de fonte
+ * (shop-accessibility.css) trava o tamanho de `p` no herdado, entao e o filho
+ * fora daquela lista quem carrega o tamanho. Nenhum gradiente aqui — texto
+ * nasce sobre o papel.
+ */
+.shop-eta {
+  margin: 1.25rem 0 0;
+}
+
+.shop-eta__hero {
+  display: block;
+  font-family: var(--ros-font-display);
+  font-size: var(--store-text-hero);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-eta__legend {
+  display: block;
+  margin-top: 0.375rem;
+  font-size: var(--store-text-label);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-ink-muted);
+}
+
 /* Trilha: o estado ATUAL domina, os proximos ficam apagados mas legiveis. */
 .shop-track {
   list-style: none;
@@ -587,6 +620,134 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ros-brand);
+}
+
+/*
+ * A BARRA DE PROGRESSO entre nos (Onda 5): um trilho verde POR CIMA da linha
+ * cinza, com a mesma geometria. O estado BASE do segmento concluido e
+ * preenchido (`scaleY(1)`) — a animacao, definida so no bloco `no-preference`
+ * adiante, e apenas a estreia. E ela toca exatamente UMA vez por transicao de
+ * estado vinda do poll, sem relogio nenhum aqui: quem garante e a costura
+ * React+CSS — os `li` tem key estavel (`rung.key`), `advanceJourney` e
+ * monotonico e `setStep` com o mesmo valor nao re-renderiza, entao a classe
+ * `is-done` de um segmento so e APLICADA uma vez na vida do elemento, e
+ * animacao CSS nao recomeca sem a classe reaparecer. Poll repetido no mesmo
+ * estado = nenhuma mudanca de classe = nenhuma re-animacao.
+ */
+.shop-track > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 0.6rem;
+  top: 1.75rem;
+  bottom: -0.25rem;
+  width: 2px;
+  background: var(--ros-success-strong);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+.shop-track > li.is-done:not(:last-child)::after {
+  transform: scaleY(1);
+}
+
+/*
+ * TODA a coreografia da Onda 5 mora aqui dentro, e nao so com duracao zerada:
+ * o titulo entra com atraso de 80ms, e `animation-duration: 0.01ms` do bloco
+ * invariante nao zera atraso — quem pediu movimento reduzido veria o titulo
+ * piscar. Fora do bloco, o estado base e o final: tudo visivel ja.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .shop-track > li.is-done:not(:last-child)::after {
+    animation: shop-track-fill var(--store-dur-hero) var(--store-ease-enter)
+      both;
+  }
+
+  /* O no ativo pulsa: halo em escala 1 -> 1.6 desvanecendo, ciclo de 2s (o
+     periodo e o especificado pela onda; transicoes seguem nos tokens). Sob
+     movimento reduzido este ::after nao existe e fica o halo ESTATICO do
+     box-shadow de `.is-now`. */
+  .shop-track > li.is-now .shop-track__dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--ros-brand-action);
+    animation: shop-now-pulse 2s var(--store-ease) infinite;
+  }
+
+  /*
+   * A CHEGADA POS-ENVIO (Onda 5): circulo em spring (transform apenas — spring
+   * em opacity pisca, entao o fade e uma segunda animacao com curva de
+   * entrada), check TRACADO por stroke-dashoffset (pathLength=1 no SVG) e o
+   * titulo entrando 80ms depois. `is-arrival` so nasce em quem acabou de
+   * enviar — reabrir o link nao comemora nada.
+   */
+  .shop-done2__mark.is-arrival {
+    animation:
+      shop-mark-pop var(--store-dur-hero) var(--store-ease-spring) both,
+      shop-mark-fade var(--store-dur-standard) var(--store-ease-enter) both;
+  }
+
+  .shop-done2__mark.is-arrival svg path {
+    stroke-dasharray: 1;
+    animation: shop-check-draw var(--store-dur-hero) var(--store-ease-enter)
+      both;
+    animation-delay: var(--store-dur-micro);
+  }
+
+  .shop-done2__mark.is-arrival + .shop-done2__title {
+    animation: shop-title-in var(--store-dur-enter) var(--store-ease-enter)
+      both;
+    /* Os 80ms sao da especificacao da onda: o titulo respira DEPOIS do
+       desenho comecar. Nao e uma duracao de transicao dos tokens. */
+    animation-delay: 80ms;
+  }
+}
+
+/* Keyframes terminam no estado natural: sem salto quando a classe sai. */
+@keyframes shop-track-fill {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes shop-now-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes shop-mark-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+@keyframes shop-mark-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes shop-check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes shop-title-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .shop-done2__meta {

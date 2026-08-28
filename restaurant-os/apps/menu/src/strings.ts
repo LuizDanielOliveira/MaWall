@@ -297,6 +297,22 @@ export const t = {
     review: (nomes: string) =>
       `As opções mudaram e precisam ser confirmadas: ${nomes}.`,
     forget: "Apagar meus pedidos deste aparelho",
+    /*
+     * A FAIXA DE PEDIDO ATIVO (Onda 5). Um pedido confirmado deixou de
+     * sequestrar o cardapio: ele vira uma faixa persistente com o estado REAL
+     * vindo do tracking. Ate a primeira resposta chegar, a frase e NEUTRA —
+     * "em andamento" e verdade em qualquer degrau; "em preparo" seria chute.
+     * O convite e minusculo de proposito: e complemento da frase de estado,
+     * nao um segundo titulo.
+     */
+    activeNeutral: "Pedido em andamento",
+    activePreparing: "Pedido em preparo",
+    activeTap: "toque para acompanhar",
+    // Tres ou mais pedidos: uma faixa so, que abre a lista. Tres faixas
+    // empilhadas empurrariam o cardapio para baixo da dobra — o defeito que a
+    // faixa unica do historico ja veio consertar uma vez.
+    activeMany: (n: number) => `${n} pedidos em andamento`,
+    activeListTitle: "Pedidos em andamento",
   },
 
   fulfillment: {
@@ -656,7 +672,7 @@ export const t = {
     factWhere: "Onde retirar",
     factStore: "Restaurante",
     factHow: "Como receber",
-    factWhen: "Previsão",
+    // "Previsão" deixou de ser linha de tabela: virou o ETA hero (Onda 5).
     factPayment: "Pagamento",
     factTotal: "Total",
     factPlacedAt: "Pedido feito",
@@ -664,6 +680,16 @@ export const t = {
     // recomeçava toda vez que o cliente abria a tela: uma hora depois ela ainda
     // prometia os mesmos 40 minutos.
     promisedRange: (de: string, ate: string) => `Entre ${de} e ${ate}`,
+    /*
+     * O ETA PROTAGONISTA (Onda 5). A faixa relativa ("Pronto em 20–40 min") e
+     * o que responde a pergunta de quem espera; a hora ABSOLUTA vira legenda.
+     * Quando a janela prometida existe, a relativa e RECONTADA do relogio do
+     * servidor — e por isso ela pode degenerar: faixa de um minuto so vira
+     * `etaSingle`, e janela ja vencida vira `etaAnyMoment` em vez de
+     * "Pronto em 0–0 min", que e um relogio afirmando o absurdo.
+     */
+    etaSingle: (minutos: number) => `Pronto em ~${minutos} min`,
+    etaAnyMoment: "Deve ficar pronto a qualquer momento",
 
     // A trilha da jornada. Cada degrau é uma coisa que ACONTECE com a comida —
     // a palavra do quarto muda com a modalidade, porque "pronto" não faz

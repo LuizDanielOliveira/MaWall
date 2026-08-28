@@ -231,6 +231,20 @@ export function isBadEnding(step: JourneyStep): boolean {
 }
 
 /**
+ * O pedido DEIXOU de estar "em andamento" para este aparelho?
+ *
+ * E a regra de baixa do tombstone confirmado (Onda 5): ENTREGUE — que na
+ * retirada e o "Retirado", ver `PICKUP_LADDER` — e os desfechos ruins removem
+ * a faixa de acompanhamento do cardapio. `PRONTO_PARA_RETIRAR` fica DE FORA de
+ * proposito: o polling para ali (`isTerminal`), mas a comida ainda esta no
+ * balcao esperando alguem sair de casa — sumir com a faixa nesse degrau seria
+ * apagar o lembrete na unica hora em que ele muda o jantar de alguem.
+ */
+export function settlesActiveOrder(step: JourneyStep): boolean {
+  return step === "ENTREGUE" || isBadEnding(step);
+}
+
+/**
  * A janela prometida ainda RESPONDE alguma pergunta?
  *
  * "Previsao" so vale enquanto a comida esta a caminho de alguem. Depois de

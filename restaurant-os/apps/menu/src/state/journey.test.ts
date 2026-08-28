@@ -7,10 +7,30 @@ import {
   isBadEnding,
   isTerminal,
   modalityOf,
+  settlesActiveOrder,
   stepFromOrderStatus,
   stepFromTracked,
   trailFor,
 } from "./journey.ts";
+
+test("a baixa do tombstone: fim de verdade remove, balcao esperando nao", () => {
+  // ENTREGUE cobre tambem o "Retirado" da retirada (PICKUP_LADDER, at 5).
+  for (const settled of ["ENTREGUE", "RECUSADO", "EXPIRADO", "CANCELADO"] as const) {
+    assert.equal(settlesActiveOrder(settled), true, settled);
+  }
+  // PRONTO_PARA_RETIRAR e terminal para o POLLING, mas o pedido continua "em
+  // andamento" para quem ainda precisa sair de casa: a faixa fica.
+  for (const active of [
+    "PENDING_REVIEW",
+    "ACEITO",
+    "EM_PREPARO",
+    "PRONTO",
+    "PRONTO_PARA_RETIRAR",
+    "SAIU_PARA_ENTREGA",
+  ] as const) {
+    assert.equal(settlesActiveOrder(active), false, active);
+  }
+});
 
 test("resposta atrasada nao regride a jornada", () => {
   assert.equal(advanceJourney("SAIU_PARA_ENTREGA", "EM_PREPARO"), "SAIU_PARA_ENTREGA");

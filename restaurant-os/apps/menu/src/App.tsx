@@ -43,6 +43,7 @@ import {
   RecentOrderList,
   RecentOrderStrip,
 } from "./components/RecentOrders";
+import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { UndoToast } from "./components/UndoToast";
 import { money } from "./format";
@@ -114,10 +115,14 @@ import {
   markRejected,
   markUnknown,
   orderTransactionStorageKey,
+  readConfirmedOrders,
+  readOrderState,
   readOrderTransaction,
+  settleConfirmedOrder,
   verifyOrderTransaction,
   withOrderSubmissionLock,
   writeOrderTransaction,
+  type ConfirmedOrderTransaction,
   type PublicOrderTransaction,
   type ReplayOrderTransaction,
 } from "./state/public-order-transaction";
@@ -390,6 +395,19 @@ export function App() {
   );
   const transactionRef = useRef(transaction);
   transactionRef.current = transaction;
+  /**
+   * Os pedidos CONFIRMADOS ainda em andamento nesta loja (Onda 5).
+   *
+   * Lidos SINCRONAMENTE no boot: a faixa de acompanhamento nasce na primeira
+   * pintura do cardapio, e nao num efeito depois dela — inserir a faixa apos a
+   * pintura empurraria o cardapio inteiro sem gesto nenhum, que e exatamente o
+   * CLS que o gate mede. A lista muda por tres portas, todas explicitas:
+   * confirmacao de envio (`completePlacement`), baixa por tracking
+   * (`settleActiveOrder`) e escrita de outra aba (o evento de storage abaixo).
+   */
+  const [activeOrders, setActiveOrders] = useState<ConfirmedOrderTransaction[]>(
+    () => (slug ? readConfirmedOrders(slug) : []),
+  );
   const [transactionState, setTransactionState] = useState<
     "idle" | "sending" | "unknown" | "recovering"
   >(() =>
@@ -407,23 +425,33 @@ export function App() {
 
   // Outra aba pode iniciar ou resolver o mesmo comando. O evento de storage
   // atualiza imediatamente a trava desta aba; ela nunca continua editavel com
-  // uma visao velha enquanto o POST da irma esta em voo.
+  // uma visao velha enquanto o POST da irma esta em voo. Desde a Onda 5 o
+  // mesmo evento tambem sincroniza a LISTA de pedidos confirmados — a faixa do
+  // cardapio desta aba acompanha o que a irma confirmou ou deu baixa.
   useEffect(() => {
     if (!slug) return;
     const key = orderTransactionStorageKey(slug);
     const synchronize = (event: StorageEvent) => {
       if (event.key !== key) return;
-      const saved = readOrderTransaction(slug);
-      transactionRef.current = saved;
-      setTransaction(saved);
-      if (!saved) {
+      const stored = readOrderState(slug);
+      setActiveOrders(stored.confirmed);
+      if (!stored.active && transactionRef.current?.outcome.state === "confirmed") {
+        // ESTA aba acabou de confirmar e pode estar em "unknown" ate o proprio
+        // tracking resolver o token (`resolveTrackedOrder`). Uma escrita de
+        // OUTRA aba — baixa de um tombstone alheio, por exemplo — nao e
+        // evidencia sobre esse POST, e rebaixar a trava aqui liberaria uma
+        // segunda UUID antes da verificacao terminar.
+        return;
+      }
+      transactionRef.current = stored.active;
+      setTransaction(stored.active);
+      if (!stored.active) {
+        // Sem comando ativo nao ha trava: tombstone confirmado deixou de
+        // bloquear pedido novo — o lock vale por ENVIO, nao por pedido ativo.
         setTransactionState("idle");
-      } else if (saved.outcome.state === "unknown") {
+      } else if (stored.active.outcome.state === "unknown") {
         setTransactionState("unknown");
-      } else if (
-        saved.outcome.state === "prepared" ||
-        saved.outcome.state === "confirmed"
-      ) {
+      } else {
         setTransactionState("recovering");
       }
     };
@@ -1104,6 +1132,10 @@ export function App() {
       cart.clear();
       setQuote(null);
       setCouponCode("");
+      // O tombstone deste pedido ja esta na lista (gravado por `sendFrozen`
+      // antes de chegar aqui, ou por um envio anterior no caminho de
+      // recuperacao): a faixa do cardapio precisa refletir isso ja.
+      setActiveOrders(readConfirmedOrders(slug));
       goTo("done", { replace: true, token: result.trackingToken });
       if (trackedPlacedAt !== null) {
         // Mantem o tombstone confirmado ate "Novo pedido" explicito. Outra aba
@@ -1238,26 +1270,28 @@ export function App() {
   }, [slug, completePlacement, sendFrozen]);
 
   useEffect(() => {
+    /*
+     * INVARIANTE DE DINHEIRO — intocada pela Onda 5.
+     *
+     * Transacao NAO-resolvida (prepared/unknown) continua sequestrando o boot
+     * para a recuperacao do checkout: os mesmos bytes, a mesma UUID, nenhuma
+     * edicao ate uma resposta autoritativa.
+     *
+     * O que mudou de DESTINO foi so o CONFIRMADO: `readOrderTransaction`
+     * devolve apenas o comando ativo, entao tombstone confirmado nunca chega a
+     * este efeito. Em vez de a tela done sequestrar `/pedir/:slug`, o cardapio
+     * abre liberado com a faixa persistente por pedido em andamento
+     * (`ActiveOrderStrips`) — e `/p/:token` segue reidratando sozinho.
+     */
     const saved = transactionRef.current;
     if (
       !slug ||
       !saved ||
-      (saved.outcome.state !== "prepared" &&
-        saved.outcome.state !== "unknown" &&
-        saved.outcome.state !== "confirmed")
+      (saved.outcome.state !== "prepared" && saved.outcome.state !== "unknown")
     ) {
       return;
     }
-    if (
-      boot.step !== "done" ||
-      !boot.token ||
-      saved.outcome.state !== "confirmed" ||
-      saved.outcome.result.trackingToken === boot.token
-    ) {
-      goTo("checkout", { replace: true });
-    } else {
-      return;
-    }
+    goTo("checkout", { replace: true });
     void recoverOrder();
     // Executa uma vez no boot; a rotina muda o proprio envelope.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1279,21 +1313,19 @@ export function App() {
     }) => {
       if (!slug) return;
       await withOrderSubmissionLock(slug, async () => {
+        /*
+         * Comando NAO-resolvido deixado por outra aba ou por um F5 no meio do
+         * envio: replay dos MESMOS bytes, nunca uma segunda UUID. Tombstone
+         * CONFIRMADO nao entra mais aqui (Onda 5): pedido confirmado nao
+         * bloqueia pedido novo — a sacola nova e permitida por construcao, e o
+         * lock desta funcao vale por ENVIO, nao por pedido ativo.
+         */
         const stored = readOrderTransaction(slug);
-        if (
-          stored &&
-          (stored.outcome.state === "prepared" ||
-            stored.outcome.state === "unknown" ||
-            stored.outcome.state === "confirmed")
-        ) {
+        if (stored) {
           transactionRef.current = stored;
           setTransaction(stored);
           setTransactionState("recovering");
-          if (stored.outcome.state === "confirmed") {
-            await completePlacement(stored.outcome.result as PlaceOrderResult);
-          } else if (isReplayOrderTransaction(stored)) {
-            await sendFrozen(stored);
-          }
+          await sendFrozen(stored);
           return;
         }
 
@@ -1477,7 +1509,6 @@ export function App() {
       quote,
       couponCode,
       addressForm,
-      completePlacement,
       sendFrozen,
     ],
   );
@@ -1502,6 +1533,22 @@ export function App() {
       setTransactionState("idle");
     }
   }, []);
+
+  /**
+   * Baixa de um pedido em andamento (Onda 5): o tracking — na faixa do
+   * cardapio ou na tela done — disse que ele TERMINOU (entregue, retirado,
+   * cancelado) ou que o token nao existe mais. O tombstone sai da lista e a
+   * faixa correspondente sai com ele. Nada aqui toca o comando ativo: a
+   * maquina de dinheiro nao participa da baixa.
+   */
+  const settleActiveOrder = useCallback(
+    (token: string) => {
+      if (!slug) return;
+      settleConfirmedOrder(slug, token);
+      setActiveOrders(readConfirmedOrders(slug));
+    },
+    [slug],
+  );
 
   if (!slug || loadError?.status === 404) {
     return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
@@ -1575,16 +1622,21 @@ export function App() {
           }
           newOrderBlocked={submissionLocked}
           onTrackingConfirmed={resolveTrackedOrder}
+          onOrderSettled={settleActiveOrder}
           onNewOrder={() => {
-            // Enquanto nem o tracking confirmou o token, apagar o tombstone
-            // permitiria que esta ou outra aba criasse uma segunda UUID.
+            // Enquanto nem o tracking confirmou o token, uma segunda UUID
+            // continua proibida — o botao nem chega aqui destravado.
             if (submissionLockedRef.current) return;
-            forgetOrderTransaction(slug);
+            // Onda 5: "fazer outro pedido" NAO apaga mais o tombstone. O
+            // pedido continua em andamento e vira faixa no cardapio; o que se
+            // limpa e so a memoria de sessao desta tela. Quem remove o
+            // tombstone e o tracking, quando o pedido termina.
             transactionRef.current = null;
             setTransaction(null);
             setTransactionState("idle");
             setPlaced(null);
             setTrackToken(null);
+            setActiveOrders(readConfirmedOrders(slug));
             goTo("menu");
           }}
         />
@@ -1725,6 +1777,37 @@ export function App() {
             }}
           />
         </>
+      ) : null}
+
+      {/*
+        A FAIXA DE PEDIDO ATIVO (Onda 5) — entre a barra compacta e o conteúdo.
+        =====================================================================
+        Tombstone confirmado deixou de sequestrar o cardápio para a tela done:
+        quem volta ao link com pedido pendente vê o cardápio LIBERADO e o
+        pedido acompanhável numa faixa persistente (1-2 pedidos = uma faixa
+        cada; 3 = agregada abrindo a lista). Tocar leva a /p/:token.
+
+        EM FLUXO, nunca sticky — e é isso que mantém o scroll-spy alinhado: a
+        linha de leitura do spy (offset fixo em `activeSectionId`) cobre só a
+        PILHA STICKY (barra compacta + rail de categorias), e a faixa não entra
+        nela; por estar no fluxo, o `offsetTop` de cada seção já a inclui, e a
+        categoria ativa não desalinha com a faixa montada. A lista nasce da
+        leitura SÍNCRONA do storage no boot, então a faixa está na primeira
+        pintura (zero CLS); a saída é fade (`is-leaving`) antes da baixa.
+      */}
+      {step === "menu" && store && activeOrders.length > 0 ? (
+        <div className="shop-layout" style={{ paddingBottom: 0 }}>
+          <ActiveOrderStrips
+            slug={slug}
+            store={store}
+            orders={activeOrders}
+            onOpen={(token) => {
+              setTrackToken(token);
+              goTo("done", { token });
+            }}
+            onSettled={settleActiveOrder}
+          />
+        </div>
       ) : null}
 
       {/* O pedido mudou por causa do cardápio: explica ANTES do checkout. */}
