@@ -6,6 +6,8 @@ import {
   KitchenTicketStatus,
   OrderOrigin,
   OrderStatus,
+  PaymentChargeRail,
+  PaymentChargeStatus,
   PaymentMethod,
   ReservationStatus,
   StockMovementType,
@@ -13,6 +15,7 @@ import {
 } from '@prisma/client';
 import {
   formatMoney,
+  localDateKey,
   resolveBranchDateRange,
   type Regionalization,
 } from '@restaurant-os/money-core';
@@ -36,9 +39,156 @@ type Range = {
 
 const CLOSED_BILL = { status: BillStatus.CLOSED } as const;
 
+/**
+ * O QUE VOLTOU PARA O CLIENTE NO PERÍODO, já repartido pelos MESMOS baldes que
+ * o relatório usa para o dinheiro que entrou. Ver `reversalsInRange`.
+ */
+type PeriodReversals = {
+  count: number;
+  totalCents: number;
+  byMethod: Map<PaymentMethod, number>;
+  inCashRegisterCents: number;
+  reviewedOutsideCents: number;
+  inWalletCents: number;
+  pendingOutsideCents: number;
+};
+
+function emptyReversals(): PeriodReversals {
+  return {
+    count: 0,
+    totalCents: 0,
+    byMethod: new Map(),
+    inCashRegisterCents: 0,
+    reviewedOutsideCents: 0,
+    inWalletCents: 0,
+    pendingOutsideCents: 0,
+  };
+}
+
+/**
+ * QUAL LINHA DO RELATÓRIO A COBRANÇA ALIMENTA — espelho de `lancamentoDoTrilho`
+ * (`payment-charges.service.ts`), que é quem escolhe o `PaymentMethod` na hora
+ * de liquidar.
+ *
+ * Espelho e não importação porque aquela função é privada do módulo de
+ * pagamentos de propósito: ela decide sobre DINHEIRO ENTRANDO, e o relatório só
+ * lê. Enquanto forem duas, elas podem divergir — e é por isso que a divergência
+ * é medida: `reports-extrato-do-gateway.spec.ts` exige que a soma bruta do
+ * bloco do gateway caia exatamente nas mesmas linhas de método que o
+ * `ExternalPaymentRecord` produziu para o mesmo período.
+ */
+function methodOfRail(
+  rail: PaymentChargeRail,
+  terminalKind: string | null,
+): PaymentMethod {
+  if (rail === PaymentChargeRail.TERMINAL) {
+    // Sem `terminalKind` a escolha é CRÉDITO, pelo mesmo motivo da liquidação:
+    // é o trilho mais lento a cair, então errar nessa direção atrasa um
+    // reconhecimento em vez de antecipar dinheiro que ainda não chegou.
+    return terminalKind === 'debit'
+      ? PaymentMethod.CARD_TERMINAL_DEBIT
+      : PaymentMethod.CARD_TERMINAL_CREDIT;
+  }
+  if (rail === PaymentChargeRail.CARD) return PaymentMethod.CARD_ONLINE;
+  return PaymentMethod.PIX_ONLINE;
+}
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * ESTORNO DESCONTA DO FATURAMENTO — e desconta NO DIA EM QUE ELE ACONTECEU.
+   *
+   * O DEFEITO QUE ISTO FECHA. `PaymentReversal` é lançamento compensatório: o
+   * pagamento original permanece imutável (é o que permite reconstruir o que
+   * aconteceu) e quem desconta é `Bill.paidCents`, recalculado em
+   * `bills.service`. Todo agregado de pagamento daqui, porém, somava
+   * `ExternalPaymentRecord.amountCents` BRUTO, sem nenhum join com estornos —
+   * então uma venda estornada continuava contando cheia no faturamento por
+   * método, na cobertura de pagamento e na reconciliação. O dono devolvia o
+   * dinheiro e o relatório continuava dizendo que ele o tinha.
+   *
+   * AS DUAS LEITURAS, E POR QUE ESTA. Existe a leitura "abate no período do
+   * PAGAMENTO" (a venda de terça vira zero retroativamente) e a leitura "abate
+   * no período do ESTORNO" (terça continua com a venda, e o dia do estorno
+   * carrega a saída). Escolhemos a segunda, e o critério é o único que importa
+   * aqui: qual delas o dono consegue conferir CONTRA O EXTRATO.
+   *
+   *  - No extrato do banco e no do gateway a devolução é um lançamento PRÓPRIO,
+   *    com a data DELE. Não existe extrato que reescreva a linha de terça;
+   *    logo, um relatório que reescreve terça nunca vai bater com o papel.
+   *  - Um período já conferido não pode mudar depois de conferido. Com a
+   *    primeira leitura, o caixa fechado na terça e o mês fechado com o contador
+   *    passariam a discordar do relatório no dia de um estorno — e a diferença
+   *    apareceria sem nome, semanas depois, em cima de um número que ninguém
+   *    mais consegue reconstituir.
+   *  - No dinheiro em espécie a segunda leitura é literal: a nota SAI da gaveta
+   *    no dia da devolução, não no dia da venda.
+   *
+   * O PREÇO DA ESCOLHA, dito por inteiro: estornar hoje uma venda do mês
+   * passado deixa a linha daquele método NEGATIVA no período de hoje se não
+   * houve venda nova por ela. É o comportamento certo — é exatamente assim que
+   * o extrato mostra —, e por isso as linhas não são achatadas em zero: um piso
+   * em zero esconderia a saída e faria a soma das partes discordar do total.
+   *
+   * A repartição por destino existe para a partição do relatório de pagamentos
+   * continuar fechando (`recebido = em caixa + fora`): cada estorno abate no
+   * MESMO balde em que o pagamento dele foi contado, nunca em outro.
+   */
+  private async reversalsInRange(
+    tenantId: string,
+    branchId: string,
+    range: Range,
+  ): Promise<PeriodReversals> {
+    const rows = await this.prisma.paymentReversal.findMany({
+      // `tenantId`/`branchId` explícitos, e não herdados do pagamento por
+      // relação: consulta de dinheiro é o último lugar onde vale confiar que
+      // outra tabela vai carregar o escopo.
+      where: { tenantId, branchId, createdAt: this.between(range) },
+      select: {
+        amountCents: true,
+        payment: {
+          select: {
+            method: true,
+            cashRegisterId: true,
+            reviewedOutsideCashAt: true,
+            ignoredAt: true,
+            walletEntry: { select: { id: true } },
+          },
+        },
+      },
+    });
+
+    const totals = emptyReversals();
+    for (const row of rows) {
+      const payment = row.payment;
+      totals.count += 1;
+      totals.totalCents += row.amountCents;
+      totals.byMethod.set(
+        payment.method,
+        (totals.byMethod.get(payment.method) ?? 0) + row.amountCents,
+      );
+      // A MESMA ORDEM dos quatro destinos de `payment-destination.ts`, e ela
+      // não é arbitrária: os filtros de leitura de lá são excludentes só nesta
+      // sequência (gaveta primeiro, carteira por último antes do pendente).
+      // Trocar a ordem aqui faria um estorno abater num balde e o pagamento
+      // dele em outro — a partição pararia de fechar sem nada ficar vermelho.
+      if (payment.cashRegisterId !== null) {
+        totals.inCashRegisterCents += row.amountCents;
+      } else if (
+        payment.reviewedOutsideCashAt !== null ||
+        payment.ignoredAt !== null
+      ) {
+        totals.reviewedOutsideCents += row.amountCents;
+      } else if (payment.walletEntry !== null) {
+        totals.inWalletCents += row.amountCents;
+      } else {
+        totals.pendingOutsideCents += row.amountCents;
+      }
+    }
+    return totals;
+  }
 
   // ---- Overview ----------------------------------------------------------
 
@@ -46,72 +196,81 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = await this.resolveRange(user, query);
 
-    const [bills, payments, sessions, reservations, stock, lowStock, itemsAgg] =
-      await Promise.all([
-        this.prisma.bill.aggregate({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            ...CLOSED_BILL,
-            closedAt: this.between(range),
-          },
-          _sum: {
-            totalCents: true,
-            subtotalCents: true,
-            serviceFeeCents: true,
-            discountCents: true,
-          },
-          _count: { _all: true },
-        }),
-        this.prisma.externalPaymentRecord.groupBy({
-          by: ['method'],
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            createdAt: this.between(range),
-          },
-          _sum: { amountCents: true },
-          _count: { _all: true },
-        }),
-        this.prisma.tableSession.findMany({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            closedAt: this.between(range),
-          },
-          select: { openedAt: true, closedAt: true, tableId: true },
-        }),
-        this.prisma.reservation.groupBy({
-          by: ['status'],
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            startsAt: this.between(range),
-          },
-          _count: { _all: true },
-        }),
-        this.prisma.stockMovement.groupBy({
-          by: ['type'],
-          where: {
-            ingredient: { tenantId: user.tenantId, branchId },
-            createdAt: this.between(range),
-          },
-          _sum: { totalCostCents: true },
-        }),
-        this.lowStockCount(user.tenantId, branchId),
-        this.prisma.orderItem.aggregate({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            order: {
-              session: {
-                bill: { ...CLOSED_BILL, closedAt: this.between(range) },
-              },
+    const [
+      bills,
+      payments,
+      reversals,
+      sessions,
+      reservations,
+      stock,
+      lowStock,
+      itemsAgg,
+    ] = await Promise.all([
+      this.prisma.bill.aggregate({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          ...CLOSED_BILL,
+          closedAt: this.between(range),
+        },
+        _sum: {
+          totalCents: true,
+          subtotalCents: true,
+          serviceFeeCents: true,
+          discountCents: true,
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.externalPaymentRecord.groupBy({
+        by: ['method'],
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          createdAt: this.between(range),
+        },
+        _sum: { amountCents: true },
+        _count: { _all: true },
+      }),
+      this.reversalsInRange(user.tenantId, branchId, range),
+      this.prisma.tableSession.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          closedAt: this.between(range),
+        },
+        select: { openedAt: true, closedAt: true, tableId: true },
+      }),
+      this.prisma.reservation.groupBy({
+        by: ['status'],
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          startsAt: this.between(range),
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.stockMovement.groupBy({
+        by: ['type'],
+        where: {
+          ingredient: { tenantId: user.tenantId, branchId },
+          createdAt: this.between(range),
+        },
+        _sum: { totalCostCents: true },
+      }),
+      this.lowStockCount(user.tenantId, branchId),
+      this.prisma.orderItem.aggregate({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          order: {
+            session: {
+              bill: { ...CLOSED_BILL, closedAt: this.between(range) },
             },
           },
-          _sum: { quantity: true },
-        }),
-      ]);
+        },
+        _sum: { quantity: true },
+      }),
+    ]);
 
     const billsClosed = bills._count._all;
     const netSalesCents = bills._sum.totalCents ?? 0;
@@ -147,7 +306,10 @@ export class ReportsService {
     const noShowCount =
       reservations.find((r) => r.status === ReservationStatus.NO_SHOW)?._count
         ._all ?? 0;
-    const paymentTotals = this.paymentTotals(payments);
+    // Líquido de estorno em TODAS as linhas — inclusive em `totalCents`, que é
+    // o numerador de `paymentCoveragePercent` logo abaixo. Enquanto ele era
+    // bruto, uma conta inteiramente estornada mantinha a cobertura em 100%.
+    const paymentTotals = this.paymentTotals(payments, reversals.byMethod);
     const grossMarginPercent =
       netSalesCents > 0
         ? Math.round(((netSalesCents - cmvCents) / netSalesCents) * 1000) / 10
@@ -174,6 +336,20 @@ export class ReportsService {
           ? Math.round(((itemsAgg._sum.quantity ?? 0) / billsClosed) * 10) / 10
           : 0,
       receiptsVsClosedBillsDeltaCents: paymentTotals.totalCents - netSalesCents,
+      /*
+       * O ESTORNO COM NOME, ao lado dos números que ele já mudou.
+       *
+       * Ele mora aqui e NÃO dentro de `payments` por uma razão de contrato: as
+       * linhas de `payments` são as barras do gráfico, e a soma delas tem de
+       * fechar com `totalCents` (há prova disso em
+       * `reports-card-terminal-totals.spec.ts`, para TODO o enum). Uma linha de
+       * estorno lá dentro seria somada como se fosse mais uma forma de
+       * pagamento e a soma passaria a discordar do total — o mesmo defeito que
+       * aquela prova existe para impedir. Aqui ele é o que é: quanto do
+       * recebido do período já voltou para o cliente.
+       */
+      reversedPaymentsCents: reversals.totalCents,
+      reversedPaymentsCount: reversals.count,
       noShowRate,
     };
 
@@ -243,54 +419,85 @@ export class ReportsService {
       branchId,
       createdAt: this.between(range),
     };
-    const [grouped, inCash, reviewedOutside, inWallet, pendingOutside] =
-      await Promise.all([
-        this.prisma.externalPaymentRecord.groupBy({
-          by: ['method'],
-          where: base,
-          _sum: { amountCents: true },
-          _count: { _all: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: { ...base, cashRegisterId: { not: null } },
-          _sum: { amountCents: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: {
-            ...base,
-            cashRegisterId: null,
-            OR: [
-              { reviewedOutsideCashAt: { not: null } },
-              { ignoredAt: { not: null } },
-            ],
-          },
-          _sum: { amountCents: true },
-        }),
-        // A CARTEIRA DA FILIAL É UMA LINHA, não um resto. Enquanto ela caía
-        // dentro de `pendingOutsideCents`, o dono lia como "pendente de revisão"
-        // um dinheiro que já tinha destino declarado — e a única tela capaz de
-        // apagar essa pendência mostrava zero. Fora dali sem linha própria seria
-        // pior ainda: o dinheiro sumiria da soma em vez de mudar de coluna.
-        this.prisma.externalPaymentRecord.aggregate({
-          // `tenantId` explícito, além do que `base` já traz: o gate de escopo
-          // de tenant lê o call site e não resolve spread. Consulta de dinheiro
-          // é o último lugar onde vale "confie no spread".
-          where: { ...base, ...PAYMENT_IN_WALLET, tenantId: user.tenantId },
-          _sum: { amountCents: true },
-        }),
-        this.prisma.externalPaymentRecord.aggregate({
-          where: { ...base, ...PAYMENT_WITHOUT_DESTINATION },
-          _sum: { amountCents: true },
-        }),
-      ]);
-    const total = grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0);
-    const inCashCents = inCash._sum.amountCents ?? 0;
-    const reviewedOutsideCents = reviewedOutside._sum.amountCents ?? 0;
-    const inWalletCents = inWallet._sum.amountCents ?? 0;
-    const pendingOutsideCents = pendingOutside._sum.amountCents ?? 0;
+    const [
+      grouped,
+      inCash,
+      reviewedOutside,
+      inWallet,
+      pendingOutside,
+      reversals,
+      gateway,
+    ] = await Promise.all([
+      this.prisma.externalPaymentRecord.groupBy({
+        by: ['method'],
+        where: base,
+        _sum: { amountCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, cashRegisterId: { not: null } },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: {
+          ...base,
+          cashRegisterId: null,
+          OR: [
+            { reviewedOutsideCashAt: { not: null } },
+            { ignoredAt: { not: null } },
+          ],
+        },
+        _sum: { amountCents: true },
+      }),
+      // A CARTEIRA DA FILIAL É UMA LINHA, não um resto. Enquanto ela caía
+      // dentro de `pendingOutsideCents`, o dono lia como "pendente de revisão"
+      // um dinheiro que já tinha destino declarado — e a única tela capaz de
+      // apagar essa pendência mostrava zero. Fora dali sem linha própria seria
+      // pior ainda: o dinheiro sumiria da soma em vez de mudar de coluna.
+      this.prisma.externalPaymentRecord.aggregate({
+        // `tenantId` explícito, além do que `base` já traz: o gate de escopo
+        // de tenant lê o call site e não resolve spread. Consulta de dinheiro
+        // é o último lugar onde vale "confie no spread".
+        where: { ...base, ...PAYMENT_IN_WALLET, tenantId: user.tenantId },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.externalPaymentRecord.aggregate({
+        where: { ...base, ...PAYMENT_WITHOUT_DESTINATION },
+        _sum: { amountCents: true },
+      }),
+      this.reversalsInRange(user.tenantId, branchId, range),
+      this.gatewayStatement(user.tenantId, branchId, range),
+    ]);
+    // Cada balde abate o SEU estorno, e só ele. É o que mantém a partição
+    // fechando (`recebido = em caixa + fora`) depois de uma devolução: abater
+    // tudo no total e nada nos destinos faria o relatório deixar de bater
+    // consigo mesmo no dia do primeiro estorno.
+    const total =
+      grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0) -
+      reversals.totalCents;
+    const inCashCents =
+      (inCash._sum.amountCents ?? 0) - reversals.inCashRegisterCents;
+    const reviewedOutsideCents =
+      (reviewedOutside._sum.amountCents ?? 0) - reversals.reviewedOutsideCents;
+    const inWalletCents =
+      (inWallet._sum.amountCents ?? 0) - reversals.inWalletCents;
+    const pendingOutsideCents =
+      (pendingOutside._sum.amountCents ?? 0) - reversals.pendingOutsideCents;
     return {
       period: { from: range.from, to: range.to },
       totalCents: total,
+      /*
+       * QUANTO VOLTOU, dito em voz alta. `totalCents` já está líquido — sem
+       * esta linha o dono veria um total menor sem nenhuma explicação na folha,
+       * que é a segunda pior forma de errar depois de mostrar o bruto.
+       */
+      reversedCents: reversals.totalCents,
+      reversedCount: reversals.count,
+      /**
+       * O EXTRATO DO GATEWAY: quanto ele reteve, quanto sobra e quando cai.
+       * Ver `gatewayStatement`.
+       */
+      gateway,
       // Reconciliação: recebido no sistema vs conferido em caixa vs fora de caixa.
       reconciliation: {
         receivedCents: total,
@@ -309,15 +516,186 @@ export class ReportsService {
       methods: Object.values(PaymentMethod)
         .map((method) => {
           const row = grouped.find((g) => g.method === method);
-          const amount = row?._sum.amountCents ?? 0;
+          const reversedCents = reversals.byMethod.get(method) ?? 0;
+          const amount = (row?._sum.amountCents ?? 0) - reversedCents;
           return {
             method,
             count: row?._count._all ?? 0,
             amountCents: amount,
+            reversedCents,
             percent: total > 0 ? Math.round((amount / total) * 1000) / 10 : 0,
           };
         })
-        .filter((m) => m.amountCents > 0 || m.count > 0),
+        /*
+         * `amountCents !== 0` e não `> 0`, mais o estorno como terceiro
+         * critério. Um estorno de uma venda de OUTRO período deixa a linha com
+         * contagem zero e valor negativo — e com o filtro antigo ela seria
+         * descartada JUSTAMENTE por isso, enquanto `totalCents` continuaria
+         * subtraindo o valor. A soma das partes discordaria do total, sem nada
+         * na folha apontando onde.
+         */
+        .filter(
+          (m) => m.amountCents !== 0 || m.count > 0 || m.reversedCents > 0,
+        ),
+    };
+  }
+
+  /**
+   * O EXTRATO DO GATEWAY — quanto ele reteve, quanto sobra, e QUANDO cai.
+   *
+   * O DEFEITO QUE ISTO FECHA. `feeCents`, `netCents` e `settlementDate` são
+   * gravados por cobrança desde que a conciliação existe, e NINGUÉM os lia: o
+   * relatório de pagamentos separava as linhas por extrato de provedor — com
+   * comentários dizendo que cada uma "bate contra o extrato" — e exibia só o
+   * BRUTO. O financeiro não conseguia responder as duas perguntas que fecham o
+   * mês: quanto o gateway reteve, e quanto cai (e quando). Os dados estavam no
+   * banco o tempo todo; o que faltava era leitura.
+   *
+   * SÓ `SETTLED`, e isso é uma escolha. É o estado em que a cobrança virou
+   * `ExternalPaymentRecord` — ou seja, o único conjunto cujo bruto é o MESMO
+   * que as linhas de método logo acima somam. Incluir `PAID` (dinheiro no
+   * gateway que o domínio recusou registrar) faria o bloco do gateway
+   * discordar do resto do relatório por um valor sem nome; esse dinheiro tem
+   * lugar próprio, e é a listagem de cobranças que exigem atenção.
+   *
+   * CORTE POR `paidAt`, e não pelo `createdAt` do lançamento. É a data que o
+   * provedor usa no extrato dele — e o extrato é contra o que este bloco
+   * existe para ser conferido. Os dois instantes distam segundos no caminho
+   * normal (a liquidação é imediata) e podem distar dias quando um webhook se
+   * perde e a varredura conclui depois; nesse caso é a data do provedor que
+   * está certa.
+   *
+   * NULO NÃO VIRA ZERO, em nenhuma das três colunas. Zero afirmaria "taxa
+   * nenhuma", que é a mentira mais cara possível num relatório de taxa. Uma
+   * cobrança sem taxa informada entra em `unreportedCount` e no bruto, e fica
+   * FORA de `feeCents`/`netCents` — o dono lê "de N cobranças, M ainda não
+   * têm taxa informada pelo provedor" em vez de ler um líquido inventado.
+   */
+  private async gatewayStatement(
+    tenantId: string,
+    branchId: string,
+    range: Range,
+  ) {
+    const charges = await this.prisma.paymentCharge.findMany({
+      where: {
+        tenantId,
+        branchId,
+        status: PaymentChargeStatus.SETTLED,
+        paidAt: this.between(range),
+      },
+      select: {
+        amountCents: true,
+        feeCents: true,
+        netCents: true,
+        settlementDate: true,
+        rail: true,
+        terminalKind: true,
+      },
+    });
+
+    type MethodBucket = {
+      method: PaymentMethod;
+      count: number;
+      grossCents: number;
+      feeCents: number;
+      netCents: number;
+      unreportedCount: number;
+    };
+    const byMethod = new Map<PaymentMethod, MethodBucket>();
+    const bySettlementDate = new Map<
+      string,
+      { date: string; count: number; netCents: number; unreportedCount: number }
+    >();
+
+    let grossCents = 0;
+    let feeCents = 0;
+    let netCents = 0;
+    let unreportedCount = 0;
+    let unreportedGrossCents = 0;
+    let unscheduledCount = 0;
+    let unscheduledNetCents = 0;
+
+    for (const charge of charges) {
+      const method = methodOfRail(charge.rail, charge.terminalKind);
+      const bucket = byMethod.get(method) ?? {
+        method,
+        count: 0,
+        grossCents: 0,
+        feeCents: 0,
+        netCents: 0,
+        unreportedCount: 0,
+      };
+      bucket.count += 1;
+      bucket.grossCents += charge.amountCents;
+      grossCents += charge.amountCents;
+
+      // As duas colunas andam juntas: o líquido é CONFIRMADO pelo provedor,
+      // nunca derivado aqui. Ter uma sem a outra é o mesmo que não ter — e
+      // derivar `amountCents - feeCents` inventaria um número que o extrato
+      // contradiz no primeiro parcelamento.
+      const informed = charge.feeCents !== null && charge.netCents !== null;
+      if (informed) {
+        bucket.feeCents += charge.feeCents!;
+        bucket.netCents += charge.netCents!;
+        feeCents += charge.feeCents!;
+        netCents += charge.netCents!;
+      } else {
+        bucket.unreportedCount += 1;
+        unreportedCount += 1;
+        unreportedGrossCents += charge.amountCents;
+      }
+      byMethod.set(method, bucket);
+
+      if (charge.settlementDate === null) {
+        // Liquidada aqui, sem data de repasse do provedor: dinheiro que já é
+        // nosso e cuja DATA de chegada ainda não dá para prometer. Contado à
+        // parte para não sumir da soma nem virar uma data inventada.
+        unscheduledCount += 1;
+        unscheduledNetCents += charge.netCents ?? 0;
+        continue;
+      }
+      // Dia do REPASSE no fuso da filial: quem confere abre o extrato no dia
+      // dele, não em UTC. Numa filial a oeste, agrupar em UTC joga o repasse
+      // do fim da tarde para o dia seguinte.
+      const key = localDateKey(
+        charge.settlementDate,
+        range.regionalization.timeZone,
+      );
+      const day = bySettlementDate.get(key) ?? {
+        date: key,
+        count: 0,
+        netCents: 0,
+        unreportedCount: 0,
+      };
+      day.count += 1;
+      if (charge.netCents !== null) day.netCents += charge.netCents;
+      else day.unreportedCount += 1;
+      bySettlementDate.set(key, day);
+    }
+
+    return {
+      chargesCount: charges.length,
+      grossCents,
+      feeCents,
+      netCents,
+      /**
+       * A taxa como PERCENTUAL do que teve taxa informada — e não do bruto
+       * inteiro. Dividir pelo bruto todo faria o MDR parecer menor toda vez que
+       * uma cobrança chegasse sem taxa, que é justamente quando o número mais
+       * engana.
+       */
+      feePercent: percent(feeCents, grossCents - unreportedGrossCents),
+      unreportedCount,
+      unreportedGrossCents,
+      byMethod: [...byMethod.values()].sort(
+        (a, b) => b.grossCents - a.grossCents,
+      ),
+      /** O previsto a receber, por data de repasse. */
+      expectedSettlements: [...bySettlementDate.values()].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
+      unscheduledCount,
+      unscheduledNetCents,
     };
   }
 
@@ -333,22 +711,67 @@ export class ReportsService {
     const range = await this.resolveRange(user, query);
     const where = { tenantId: user.tenantId, branchId };
 
-    // 1. Contas fechadas no período
+    /*
+     * OS DOIS LADOS DA COMPARAÇÃO PASSAM A FALAR A MESMA LÍNGUA — e é a mesma
+     * raiz do estorno que some do faturamento, vista de outro ângulo.
+     *
+     * `bill.paidCents` é escrito por `recalculateBill`: ele PULA os registros
+     * `PENDING` (que não são dinheiro) e desconta os estornos de cada
+     * pagamento. O lado de cá somava `bill.payments` BRUTO, com PENDING dentro
+     * e sem estorno nenhum. Resultado: todo estorno legítimo acendia
+     * `sales_vs_payments` E incrementava `paidVsTotalBad` em
+     * `bills_integrity` — dois vermelhos, nenhum defeito. O operador que
+     * devolve dinheiro ao cliente ganhava um laudo dizendo que a contabilidade
+     * dele estava quebrada, e o dia em que a contabilidade quebrasse de
+     * verdade o alarme já teria a cor do ruído.
+     *
+     * O `Math.max(0, ...)` por pagamento é cópia deliberada da mesma linha de
+     * `recalculateBill`: aqui a comparação é com o VALOR QUE AQUELE CÓDIGO
+     * ESCREVEU, então o que vale não é o que parece mais correto, é o que ele
+     * faz. Divergir num detalhe é reintroduzir o falso positivo em outro lugar.
+     *
+     * Sem corte de período nos estornos, de propósito: `paidCents` é uma coluna
+     * acumulada sobre a vida inteira da conta. O recorte do período está em
+     * QUAIS contas entram no conjunto (`closedAt`), não em quais estornos
+     * contam. É o oposto da regra do faturamento por período logo acima — e as
+     * duas estão certas, porque respondem perguntas diferentes: lá "quanto
+     * entrou e saiu neste período", aqui "esta conta fecha consigo mesma".
+     */
     const bills = await this.prisma.bill.findMany({
-      where: { ...where, ...CLOSED_BILL, closedAt: this.between(range) },
-      include: { payments: true, items: true },
+      // Escopo escrito aqui, e não herdado do `where` de cima: a catraca de
+      // isolamento lê o argumento da chamada, e este conjunto de contas
+      // alimenta o laudo que decide se o dinheiro do dia bate.
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        ...CLOSED_BILL,
+        closedAt: this.between(range),
+      },
+      include: { payments: { include: { reversals: true } }, items: true },
     });
     let billTotal = 0;
     let billPaid = 0;
     let payForBills = 0;
+    let reversedForBills = 0;
     let formulaBad = 0;
     let itemsBad = 0;
     let paidVsTotalBad = 0;
     for (const bill of bills) {
       billTotal += bill.totalCents;
       billPaid += bill.paidCents;
-      const pay = bill.payments.reduce((s, p) => s + p.amountCents, 0);
+      let pay = 0;
+      let reversed = 0;
+      for (const payment of bill.payments) {
+        if (payment.method === PaymentMethod.PENDING) continue;
+        const reversedHere = payment.reversals.reduce(
+          (s, r) => s + r.amountCents,
+          0,
+        );
+        reversed += reversedHere;
+        pay += Math.max(0, payment.amountCents - reversedHere);
+      }
       payForBills += pay;
+      reversedForBills += reversed;
       if (
         bill.subtotalCents + bill.serviceFeeCents - bill.discountCents !==
         bill.totalCents
@@ -358,12 +781,14 @@ export class ReportsService {
         bill.items.reduce((s, i) => s + i.totalCents, 0) !== bill.subtotalCents
       )
         itemsBad += 1;
-      if (bill.paidCents !== bill.totalCents) paidVsTotalBad += 1;
+      // A invariante de conta FECHADA não é "pago = total": é "pago + devolvido
+      // = total". As duas eram a mesma frase enquanto estorno não existia.
+      if (bill.paidCents + reversed !== bill.totalCents) paidVsTotalBad += 1;
     }
 
     // 2. Pagamentos no período
     const paymentsWhere = { ...where, createdAt: this.between(range) };
-    const [payAll, payInCash, payOutCash] = await Promise.all([
+    const [payAll, payInCash, payOutCash, periodReversals] = await Promise.all([
       this.prisma.externalPaymentRecord.aggregate({
         where: paymentsWhere,
         _sum: { amountCents: true },
@@ -376,10 +801,17 @@ export class ReportsService {
         where: { ...paymentsWhere, cashRegisterId: null },
         _sum: { amountCents: true },
       }),
+      this.reversalsInRange(user.tenantId, branchId, range),
     ]);
-    const payTotal = payAll._sum.amountCents ?? 0;
-    const inCash = payInCash._sum.amountCents ?? 0;
-    const outCash = payOutCash._sum.amountCents ?? 0;
+    // Estorno do PERÍODO abatendo em cada metade, para `payments_split`
+    // continuar fechando (`recebido = em caixa + fora`) depois da devolução.
+    const outOfCashReversals =
+      periodReversals.totalCents - periodReversals.inCashRegisterCents;
+    const payTotal =
+      (payAll._sum.amountCents ?? 0) - periodReversals.totalCents;
+    const inCash =
+      (payInCash._sum.amountCents ?? 0) - periodReversals.inCashRegisterCents;
+    const outCash = (payOutCash._sum.amountCents ?? 0) - outOfCashReversals;
 
     // 3. Caixas fechados no período: esperado salvo vs recalculado
     const registers = await this.prisma.cashRegister.findMany({
@@ -434,15 +866,18 @@ export class ReportsService {
         label: 'Integridade das contas fechadas',
         ok: billsIntegrityOk,
         note: billsIntegrityOk
-          ? `${bills.length} conta(s) conferida(s): total = subtotal + taxa − desconto, pago = total, subtotal = itens.`
-          : `Divergências — fórmula: ${formulaBad}, itens: ${itemsBad}, pago≠total: ${paidVsTotalBad}.`,
+          ? `${bills.length} conta(s) conferida(s): total = subtotal + taxa − desconto, pago + estornado = total, subtotal = itens.`
+          : `Divergências — fórmula: ${formulaBad}, itens: ${itemsBad}, pago+estornado≠total: ${paidVsTotalBad}.`,
       },
       {
         key: 'sales_vs_payments',
         label: 'Recebido = pagamentos das contas',
         leftLabel: 'Pago nas contas',
         leftCents: billPaid,
-        rightLabel: 'Σ pagamentos',
+        // "Σ pagamentos líquido de estorno", e não "Σ pagamentos": o rótulo
+        // muda porque o número mudou. Um rótulo que promete o bruto sobre um
+        // valor líquido faz o leitor procurar defeito na diferença.
+        rightLabel: 'Σ pagamentos (líquido de estorno)',
         rightCents: payForBills,
         deltaCents: billPaid - payForBills,
         ok: billPaid === payForBills,
@@ -478,11 +913,15 @@ export class ReportsService {
           closedBills: bills.length,
           totalCents: billTotal,
           paidCents: billPaid,
+          /** Devolvido nas contas do conjunto, sobre a vida inteira delas. */
+          reversedCents: reversedForBills,
         },
         payments: {
           totalCents: payTotal,
           inCashCents: inCash,
           outCashCents: outCash,
+          /** Devolvido NO PERÍODO — a leitura de extrato, ver `reversalsInRange`. */
+          reversedCents: periodReversals.totalCents,
         },
         cost: { cmvCents, wasteCents, purchasesCents },
         cash: {
@@ -1200,9 +1639,16 @@ export class ReportsService {
       _sum: { amountCents: number | null };
       _count: { _all: number };
     }>,
+    /**
+     * O que foi ESTORNADO no período, por método. Ausente vale "nenhum": os
+     * chamadores que não têm a informação continuam lendo o bruto em vez de
+     * receber um líquido silenciosamente errado.
+     */
+    reversedByMethod: ReadonlyMap<PaymentMethod, number> = new Map(),
   ) {
     const get = (method: PaymentMethod) =>
-      grouped.find((g) => g.method === method)?._sum.amountCents ?? 0;
+      (grouped.find((g) => g.method === method)?._sum.amountCents ?? 0) -
+      (reversedByMethod.get(method) ?? 0);
     return {
       cashCents: get(PaymentMethod.CASH),
       creditMachineCents: get(PaymentMethod.CREDIT_MACHINE),
@@ -1255,9 +1701,18 @@ export class ReportsService {
       courtesyCents: get(PaymentMethod.COURTESY),
       channelPrepaidCents: get(PaymentMethod.CHANNEL_PREPAID),
       pendingCents: get(PaymentMethod.PENDING),
-      totalCents: grouped
-        .filter((g) => g.method !== PaymentMethod.PENDING)
-        .reduce((t, g) => t + (g._sum.amountCents ?? 0), 0),
+      /*
+       * O total desce pelo mesmo caminho das linhas: bruto do período menos
+       * estorno do período. `PENDING` fica de fora dos DOIS lados — registro
+       * pendente não é dinheiro, e `bills.service` recusa estornar um.
+       */
+      totalCents:
+        grouped
+          .filter((g) => g.method !== PaymentMethod.PENDING)
+          .reduce((t, g) => t + (g._sum.amountCents ?? 0), 0) -
+        [...reversedByMethod.entries()]
+          .filter(([method]) => method !== PaymentMethod.PENDING)
+          .reduce((t, [, cents]) => t + cents, 0),
     };
   }
 
@@ -1355,6 +1810,7 @@ export class ReportsService {
       deliveriesInFlight,
       openRegister,
       unlinkedPayments,
+      unlinkedReversals,
     ] = await Promise.all([
       this.prisma.tableSession.count({
         where: { ...where, status: TableSessionStatus.OPEN },
@@ -1401,6 +1857,25 @@ export class ReportsService {
         _sum: { amountCents: true },
         _count: true,
       }),
+      /*
+       * O QUE JÁ VOLTOU DESSE DINHEIRO SEM DESTINO — sem corte de período,
+       * porque este bloco não tem período: ele responde "o que está em aberto
+       * NESTE instante". Um pagamento inteiramente estornado deixa de ser
+       * dinheiro parado no mesmo segundo em que a devolução é lançada, e sem
+       * este desconto o painel do dono continuaria mostrando um valor que já
+       * não existe — um vermelho sem gesto capaz de apagá-lo, que é como um
+       * alarme deixa de ser lido.
+       *
+       * `tenantId`/`branchId` repetidos DENTRO do filtro do pagamento, além do
+       * de fora: o guard de escopo lê o call site e não atravessa relação.
+       */
+      this.prisma.paymentReversal.aggregate({
+        where: {
+          ...where,
+          payment: { ...where, ...PAYMENT_WITHOUT_DESTINATION },
+        },
+        _sum: { amountCents: true },
+      }),
     ]);
 
     return {
@@ -1411,8 +1886,21 @@ export class ReportsService {
       deliveriesInFlight,
       cashRegisterOpen: openRegister !== null,
       cashRegisterOpenedAt: openRegister?.openedAt?.toISOString() ?? null,
+      /*
+       * A CONTAGEM CONTINUA SENDO DE REGISTROS, e o valor é que fica líquido.
+       *
+       * Parece incoerente ver `1 pendência, R$ 0,00` e não é: a lista que
+       * resolve a pendência (`findUnlinkedPayments`, na tela de Caixa) enxerga
+       * o REGISTRO, e ele continua lá pedindo um destino declarado mesmo
+       * depois de o valor voltar ao cliente. Fazer a contagem divergir da
+       * lista devolveria, por outro caminho, o defeito que este bloco existe
+       * para não ter: um número no painel do dono que a única tela capaz de
+       * apagá-lo não confirma.
+       */
       unresolvedPaymentsCount: unlinkedPayments._count,
-      unresolvedPaymentsCents: unlinkedPayments._sum.amountCents ?? 0,
+      unresolvedPaymentsCents:
+        (unlinkedPayments._sum.amountCents ?? 0) -
+        (unlinkedReversals._sum.amountCents ?? 0),
     };
   }
 

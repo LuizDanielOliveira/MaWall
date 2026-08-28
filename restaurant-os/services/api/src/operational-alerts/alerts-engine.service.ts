@@ -36,6 +36,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   CHANNEL_API_MISUSE,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
+  PUBLIC_LINK_ORDER_WAITING_DECISION,
 } from './alert.constants';
 import {
   describeIfoodMisuseViolation,
@@ -131,6 +132,41 @@ const PUBLIC_LINK_DELIVERY_GRACE_MS = 10 * 60_000;
 const PUBLIC_LINK_DELIVERY_LOOKBACK_MS = 12 * 3_600_000;
 /** Teto de linhas por varredura: a lista existe para ser agida, nao lida. */
 const PUBLIC_LINK_DELIVERY_MAX_ALERTS = 25;
+
+/**
+ * A3 — PEDIDO DO LINK SEM DECISAO: a carencia, a escalada e o teto.
+ *
+ * DEZ MINUTOS DE CARENCIA porque decidir e um clique, mas ninguem le a fila de
+ * olho nela: o balcao a le em rajadas, entre uma comanda e outra. Avisar no
+ * primeiro minuto acenderia na operacao NORMAL, e alerta que dispara no ritmo
+ * normal e o jeito mais rapido de treinar o operador a ignorar a lista inteira
+ * — a mesma onde ele ve mesa atrasada e estoque zerado. E o mesmo numero da
+ * carencia da regra A1, e por escolha: as duas medem o intervalo em que o
+ * operador ainda esta trabalhando o pedido que acabou de chegar.
+ *
+ * MEIA HORA PARA VIRAR CRITICAL porque ali a promessa da propria loja ja
+ * quebrou: o preparo padrao da filial e de 20 a 40 min e a comida nem comecou.
+ * Escalar na MESMA linha (e nao criar um segundo tipo, como cozinha e bar
+ * fazem) e de proposito — sao o mesmo pedido e a mesma acao; dois tipos
+ * deixariam duas linhas abertas sobre um cliente so. Ao escalar, `createOrUpdate`
+ * ainda cancela o adiamento, entao quem apertou "depois" aos 12 min volta a ser
+ * incomodado aos 30.
+ *
+ * NAO HA JANELA DE ESQUECIMENTO como a das 12 h da A1: `expiresAt` ja e o fim
+ * da pendencia. Passou dele, o aceite recusa o ticket (o prazo vale no CAS,
+ * nao so no job de expiracao), e alertar sobre uma linha que ninguem consegue
+ * mais aceitar seria mandar o operador procurar um botao que nao funciona.
+ */
+const PUBLIC_LINK_WAITING_GRACE_MS = 10 * 60_000;
+const PUBLIC_LINK_WAITING_CRITICAL_MS = 30 * 60_000;
+const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;
+/**
+ * Preparo maximo de uma filial sem configuracao — o MESMO default que a caixa
+ * de entrada usa para promover o agendado (`PublicOrderInboxService`). Divergir
+ * aqui faria o alerta acender para um pedido que ainda nao esta na tela de
+ * ninguem, e o operador procuraria na fila um cartao que nao esta la.
+ */
+const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -355,6 +391,13 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           );
           await this.checkPublicLinkDeliveryWithoutRun(
             ctx,
+            branch.publicOrderingEnabled,
+            now,
+            claim,
+          );
+          await this.checkPublicLinkOrderWaitingDecision(
+            ctx,
+            settings,
             branch.publicOrderingEnabled,
             now,
             claim,
@@ -1111,7 +1154,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       const critical = report.violations.some(
         (violation) =>
           violation.type === 'ACK_RATIO_LOW' ||
-          (violation.type === 'POLLING_TOO_FAST' && violation.fastIntervals > 1),
+          (violation.type === 'POLLING_TOO_FAST' &&
+            violation.fastIntervals > 1),
       );
       const summary = report.violations
         .map((violation) => describeIfoodMisuseViolation(violation))
@@ -1423,6 +1467,127 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * A3 — PEDIDO DO LINK QUE ESPERA UMA DECISAO QUE NINGUEM TOMA.
+   *
+   * O QUE ESTAVA ABERTO. O pedido do link entra `PENDING_REVIEW` e fica. Nao ha
+   * prazo de parceiro correndo (o campo existe na tela e chega sempre nulo), a
+   * campainha da caixa de entrada pode ser silenciada de uma vez pelo proprio
+   * operador, e o unico relogio real e o `expiresAt` — horas depois. Enquanto
+   * isso o cliente ve "aguardando" e nada mais. Nenhum tipo de alerta cobria
+   * esse silencio: a lista de tipos operacionais ia de mesa suja a fraude de
+   * cartao e passava direto pelo pedido que ninguem respondeu.
+   *
+   * O RELOGIO E `releasedToStoreAt`, E NAO `createdAt`. Sao perguntas
+   * diferentes, e a coluna existe justamente para separa-las: um Pix que
+   * liquidou agora chega na mesa do operador agora, mesmo tendo sido digitado
+   * vinte minutos antes. Cobrar o operador pelo tempo em que a loja nem tinha
+   * recebido o pedido seria alerta nascendo velho — e ele apareceria ja
+   * CRITICAL, sem ninguem ter demorado nada.
+   *
+   * O AGENDADO NAO CONTA ATE SER PROMOVIDO. Ele sai da fila de agora por
+   * decisao explicita (senao a cozinha produz com um dia de antecedencia) e so
+   * volta `prepMinutesMax` antes da hora. Sem esta condicao, todo pedido para
+   * amanha viraria alerta CRITICAL minutos depois de ser feito, sobre um cartao
+   * que nem esta na aba que o operador tem aberta.
+   *
+   * UM ALERTA POR TICKET, que se resolve sozinho: no instante em que alguem
+   * aceita ou recusa, o ticket sai da lista de ativos e `resolveStaleAlerts`
+   * fecha a linha sem ninguem clicar. E o mesmo desenho da regra A1 logo acima.
+   */
+  private async checkPublicLinkOrderWaitingDecision(
+    ctx: Ctx,
+    settings: { publicStorePrepMinutesMax: number | null },
+    publicOrderingEnabled: boolean,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    // Filial sem link publico nao produz esta condicao e nao paga consulta.
+    if (!publicOrderingEnabled) return;
+
+    const preparoMs =
+      (settings.publicStorePrepMinutesMax ?? PUBLIC_LINK_DEFAULT_PREP_MINUTES) *
+      60_000;
+    const limite = new Date(now.getTime() - PUBLIC_LINK_WAITING_GRACE_MS);
+
+    const esperando = await this.prisma.publicOrderTicket.findMany({
+      where: {
+        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO
+        // do argumento e nao enxerga spread. Mesma razao ja escrita nas regras
+        // vizinhas deste arquivo.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        // Carencia e retencao na MESMA condicao: `null` (ticket que a loja
+        // ainda nao recebeu, porque o cliente nao pagou) nunca satisfaz um
+        // `lte`, entao o pedido retido fica de fora sem precisar de um segundo
+        // filtro — e ele nao esta esperando decisao de ninguem.
+        releasedToStoreAt: { lte: limite },
+        // Ticket vencido nao e pendencia: o aceite o recusa no CAS, e mandar o
+        // operador ate um botao que nao funciona mais e pior que nao avisar.
+        expiresAt: { gt: now },
+        // Ticket antigo tem `scheduledFor` nulo e precisa continuar contando —
+        // por isso o `OR`, e nao um `lte` sozinho, que esconderia a base
+        // historica inteira. O corte e a promocao ja vencida ha uma carencia.
+        OR: [
+          { scheduledFor: null },
+          { scheduledFor: { lte: new Date(limite.getTime() + preparoMs) } },
+        ],
+      },
+      select: {
+        id: true,
+        channel: true,
+        customerName: true,
+        totalCents: true,
+        createdAt: true,
+        releasedToStoreAt: true,
+        scheduledFor: true,
+      },
+      orderBy: { createdAt: 'asc' },
+      take: PUBLIC_LINK_WAITING_MAX_ALERTS,
+    });
+
+    for (const ticket of esperando) {
+      const naMesaDesde = waitingOnOperatorSince(ticket, preparoMs);
+      const minutos = minutesSince(naMesaDesde, now);
+      const critico =
+        now.getTime() - naMesaDesde.getTime() >=
+        PUBLIC_LINK_WAITING_CRITICAL_MS;
+      // O link so cria entrega e retirada; dizer qual e o que informa se ha um
+      // entregador a organizar depois do clique.
+      const tipo =
+        ticket.channel === OrderChannel.DELIVERY ? 'entrega' : 'retirada';
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: PUBLIC_LINK_ORDER_WAITING_DECISION,
+        severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        title: critico
+          ? 'Pedido do link esperando decisão há meia hora'
+          : 'Pedido do link esperando decisão',
+        message:
+          `O pedido de ${ticket.customerName} (${tipo}) está há ${formatElapsed(minutos)} ` +
+          'na caixa de entrada do link sem ninguém aceitar nem recusar. ' +
+          'O cliente vê "aguardando" na tela dele e mais nada: não há prazo correndo ' +
+          'para o pedido, e ele só sai da fila sozinho quando expirar. Abra Pedidos e ' +
+          'decida — a fila do link é o primeiro bloco da tela.',
+        entity: 'PublicOrderTicket',
+        entityId: ticket.id,
+        metadata: {
+          minutesWaiting: minutos,
+          channel: ticket.channel,
+          totalCents: ticket.totalCents,
+          scheduled: ticket.scheduledFor !== null,
+        },
+      });
+    }
+
+    await this.resolveStaleAlerts(
+      claim,
+      [PUBLIC_LINK_ORDER_WAITING_DECISION],
+      esperando.map((ticket) => ticket.id),
+    );
+  }
+
   // ---- Reservas ----------------------------------------------------------
 
   private async checkReservations(
@@ -1597,6 +1762,33 @@ type Ctx = { tenantId: string; branchId: string };
 
 function minutesSince(date: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
+}
+
+/**
+ * DESDE QUANDO ESTE PEDIDO ESTA NA MESA DE ALGUEM.
+ *
+ * Duas datas disputam o titulo e a mais TARDE vence, porque as duas sao
+ * barreiras: o pedido nao esta esperando decisao enquanto a loja nao o recebeu
+ * (retencao por pagamento), nem enquanto o agendado nao foi promovido para a
+ * fila de agora. Contar do `createdAt` faria o pedido de sabado nascer
+ * atrasado na sexta.
+ *
+ * `releasedToStoreAt` cai em `createdAt` quando e nulo pela mesma razao do
+ * backfill da coluna: ate ela existir, o pedido chegava a loja no instante em
+ * que era gravado.
+ */
+function waitingOnOperatorSince(
+  ticket: {
+    createdAt: Date;
+    releasedToStoreAt: Date | null;
+    scheduledFor: Date | null;
+  },
+  prepMs: number,
+): Date {
+  const naLoja = ticket.releasedToStoreAt ?? ticket.createdAt;
+  if (!ticket.scheduledFor) return naLoja;
+  const promovido = new Date(ticket.scheduledFor.getTime() - prepMs);
+  return promovido.getTime() > naLoja.getTime() ? promovido : naLoja;
 }
 
 function contarStatus(

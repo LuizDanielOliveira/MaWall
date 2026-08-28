@@ -159,6 +159,11 @@ describe('Leitores de pagamento sem destino', () => {
       const prisma = {
         ...branchRegionalization(),
         externalPaymentRecord: { groupBy, aggregate },
+        // Período sem estorno e sem cobrança de gateway: o que está sob teste
+        // aqui é a PARTIÇÃO dos quatro destinos. O abate de estorno em cada
+        // balde tem prova própria em `reports-estorno-no-relatorio.spec.ts`.
+        paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
+        paymentCharge: { findMany: jest.fn().mockResolvedValue([]) },
       };
       return { aggregate, service: new ReportsService(prisma as never) };
     }
@@ -222,6 +227,9 @@ describe('Leitores de pagamento sem destino', () => {
         deliveryOrder: { count },
         cashRegister: { findFirst: jest.fn().mockResolvedValue(null) },
         externalPaymentRecord: { aggregate },
+        paymentReversal: {
+          aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: 0 } }),
+        },
       };
       const service = new ReportsService(prisma as never);
 
