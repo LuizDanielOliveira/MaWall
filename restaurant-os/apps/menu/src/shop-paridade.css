@@ -189,11 +189,16 @@
   flex: none;
 }
 
-/* "Informacoes" vira o botao QUIETO do delta 10: pilula de borda, abaixo das
-   pilulas de estado — o cartao de identidade e da identidade. */
-.shop-identity__info {
-  margin-top: 0.875rem;
-  margin-inline-start: 0;
+/* "Informacoes" agora e o ULTIMO CHIP da fileira de pilulas (veredito
+   28/08): mesma altura e raio das pilulas de estado, voz quieta de borda —
+   em linha propria ele desorganizava o cartao. */
+.shop .shop-identity__ops .shop-identity__info {
+  margin: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.8125rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border-radius: var(--store-radius-pill);
   max-width: 100%;
 }
 
@@ -238,6 +243,21 @@
     flex: 0 0 auto;
     width: 20rem; /* 320px */
     padding-top: 1.375rem;
+  }
+
+  /* Loja de UMA modalidade: a coluna direita carrega so a nota — solta no
+     canto ela parecia texto perdido (veredito 28/08). Vira um chip rebaixado
+     centrado na altura do cartao. :has = melhoria progressiva. */
+  .shop-identity__side:has(.shop-fulfillment__solo) {
+    align-self: center;
+    padding-top: 0;
+  }
+
+  .shop-identity__side .shop-fulfillment__solo {
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.8125rem;
+    background: var(--store-field);
   }
 
   .shop-identity__side .shop-fulfillment {
@@ -1237,6 +1257,10 @@ a.shop-skip {
     background: var(--store-chip);
     font-weight: 800;
     color: var(--store-text-muted);
+    /* O chip nunca quebra por dentro ("2" numa linha, "Pagamento" na outra —
+       captura 28/08): apertou, ele inteiro cede espaco, nunca o texto. */
+    white-space: nowrap;
+    flex: none;
   }
 
   .shop-co__steps li + li::before {
@@ -1603,6 +1627,41 @@ a.shop-skip {
     background-color 140ms var(--shop-ease);
 }
 
+/* A PRIVACIDADE ATRAS DE UMA LINHA (veredito 28/08): o disclosure nativo —
+   summary com a voz do link de sempre; aberto, a prosa e o botao de
+   esquecer aparecem com o respiro de sempre. */
+.shop-co__privacy > summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ros-brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+  list-style: none;
+}
+
+.shop-co__privacy > summary::-webkit-details-marker {
+  display: none;
+}
+
+.shop-co__privacy > summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--store-dur-micro) var(--store-ease);
+}
+
+.shop-co__privacy[open] > summary::after {
+  transform: rotate(225deg);
+}
+
 /* O respiro entre radio-cards (mockup: 10px empilhados, 12px lado a lado). */
 .shop-pay__grid {
   gap: 0.625rem;
@@ -1931,6 +1990,12 @@ a.shop-skip {
    de botao empurrava para 16px por ordem — (0,2,0) decide). */
 .shop .shop-cats__item {
   font-size: 0.875rem;
+}
+
+/* A aba do mockup e SO o nome: a contagem dentro do chip ("Bebidas2",
+   captura 28/08) era ruido de outra epoca. */
+.shop-cats__item > em {
+  display: none;
 }
 
 /* O sublinhado vivo com os cantos do mockup; no desktop ele engrossa para

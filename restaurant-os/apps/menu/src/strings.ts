@@ -255,8 +255,9 @@ export const t = {
     forgetDataHint:
       "Apaga nome, telefone, endereço e links de pedidos guardados.",
     rememberData: "Lembrar meus dados neste aparelho",
-    rememberDataHint:
-      "Opcional. Sem marcar, nome, telefone e endereço não ficam guardados depois desta visita.",
+    // UMA linha (veredito 28/08): a prosa completa mora no disclosure de
+    // privacidade logo abaixo — dizer tudo duas vezes era o card gigante.
+    rememberDataHint: "Opcional — sem marcar, nada fica guardado.",
     privacyLink: "Como usamos estes dados",
     privacyBody:
       "Nome, telefone e endereço seguem para o restaurante concluir este pedido. Este aparelho só os guarda para a próxima visita se você marcar a opção acima.",
@@ -746,7 +747,10 @@ export const t = {
     // ninguém sair de casa e "pronto para retirar" faz.
     timelineLabel: "Situação do pedido",
     // O titulo do ck-head da Tela 03: o numero curto que o balcao grita.
-    orderNumber: (code: string) => `Pedido #${code}`,
+    // A producao emite codigos que JA comecam com "#" ("#R-348366", medido
+    // 28/08) — prefixar sem olhar duplicaria o simbolo.
+    orderNumber: (code: string) =>
+      code.startsWith("#") ? `Pedido ${code}` : `Pedido #${code}`,
     backToMenu: "Voltar ao cardápio",
     trailSent: "Pedido enviado",
     /*
