@@ -205,8 +205,13 @@ export function StoreHero({
             chegam — a pagina inteira pula sob o dedo. O botao real quebra
             IGUAL nos dois estados, em qualquer largura e escala de texto.
           */}
-          <button type="button" className="shop-identity__info" disabled>
-            {t.store.infoAction}
+          <button
+            type="button"
+            className="shop-identity__info"
+            disabled
+            aria-label={t.store.infoAction}
+          >
+            <Icon name="info" />
           </button>
           {side ? <div className="shop-identity__side">{side}</div> : null}
         </div>
@@ -278,10 +283,24 @@ export function StoreHero({
               O alvo de foco do passo "cardápio". A troca de passo leva o foco
               ao título do passo novo — sem isso ele caía no `body` e quem
               navega por teclado recomeçava do topo do documento a cada tela.
+
+              O "i" DE INFORMACOES mora AO LADO DO NOME (veredito 28/08, 2a
+              rodada): nem linha propria, nem chip na fileira de pilulas — um
+              circulo quieto de 44px que pertence a identidade.
             */}
-            <h1 data-step-title="menu" tabIndex={-1}>
-              {store.name}
-            </h1>
+            <span className="shop-identity__titlerow">
+              <h1 data-step-title="menu" tabIndex={-1}>
+                {store.name}
+              </h1>
+              <button
+                type="button"
+                className="shop-identity__info"
+                onClick={onOpenInfo}
+                aria-label={t.store.infoAction}
+              >
+                <Icon name="info" />
+              </button>
+            </span>
 
             {/*
               A MODALIDADE NAO E REPETIDA AQUI.
@@ -333,18 +352,6 @@ export function StoreHero({
                 <Icon name="clock" />
                 {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
               </span>
-              {/*
-                "Informacoes" e o ULTIMO chip da fileira (veredito 28/08: em
-                linha propria ele desorganizava o cartao): mesma altura das
-                pilulas, voz quieta — a fileira inteira e uma frase so.
-              */}
-              <button
-                type="button"
-                className="shop-identity__info"
-                onClick={onOpenInfo}
-              >
-                {t.store.infoAction}
-              </button>
             </p>
 
             {closedDetail || nextOpen ? (

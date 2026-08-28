@@ -464,6 +464,12 @@ export type SecureFieldsHandle = {
 export function mountSecureFields(
   sdk: CardSdk,
   placeholders?: Partial<Record<SecureFieldKind, string>>,
+  /**
+   * Avisa a TELA quando o BIN muda (ou some) — e a bandeira que acende junto
+   * dos primeiros digitos. Recebe o MESMO valor ja validado que `bin()`
+   * devolve: a tela nunca ve nada alem dos 6-8 digitos do prefixo publico.
+   */
+  onBin?: (bin: string | null) => void,
 ): SecureFieldsHandle | null {
   const created: CardSdkField[] = [];
   let bin: string | null = null;
@@ -482,6 +488,12 @@ export function mountSecureFields(
           // transformaria um evento inesperado numa consulta malformada.
           bin =
             typeof value === 'string' && /^\d{6,8}$/.test(value) ? value : null;
+          try {
+            onBin?.(bin);
+          } catch {
+            // A tela que falhar ao pintar a bandeira nao pode derrubar o
+            // campo do provedor.
+          }
         });
       }
     }

@@ -38,6 +38,8 @@ export const tc = {
   secure: "Os campos do cartão são do banco de pagamentos. O número não passa por esta loja.",
 
   numberLabel: "Número do cartão",
+  // A confirmacao FALADA da bandeira que acendeu (a fileira e grafismo).
+  brandDetected: (brand: string) => `Bandeira reconhecida: ${brand}`,
   expiryLabel: "Validade",
   cvcLabel: "Código de segurança",
   // Diz ONDE está o número, porque é a pergunta que todo mundo faz. Sem a
