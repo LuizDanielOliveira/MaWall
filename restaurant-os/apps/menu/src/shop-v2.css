@@ -2224,6 +2224,99 @@
   margin-bottom: 0;
 }
 
+/*
+ * A FAIXA DE PEDIDO ATIVO (Onda 5) — o tombstone confirmado virou faixa no
+ * cardapio em vez de sequestro da tela done. Vive EM FLUXO entre a barra
+ * compacta e o conteudo, nunca sticky: e por isso que o scroll-spy nao precisa
+ * saber que ela existe (o `offsetTop` das secoes ja a inclui).
+ *
+ * O ponto pulsante segue as leis do movimento: so transform + opacity, curva
+ * dos tokens, e o pulso inteiro mora num bloco `no-preference` — sob movimento
+ * reduzido sobra o halo ESTATICO do box-shadow, que ja diz "vivo" parado.
+ */
+.shop-active-stack {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.shop-active {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: var(--store-tap-min);
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shop-active__dot {
+  position: relative;
+  flex: 0 0 auto;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  /* O halo estatico: e ele que sobrevive ao movimento reduzido. */
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+.shop-active__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.shop-active__text strong {
+  font-weight: 700;
+}
+
+.shop-active__tap {
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shop-active__dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--ros-brand);
+    /* 2s e PERIODO DE RESPIRACAO (especificado pela onda), nao duracao de
+       transicao — as transicoes continuam vindo so dos tokens. */
+    animation: shop-active-pulse 2s var(--store-ease) infinite;
+  }
+
+  /* A saida e fade ANTES da baixa no storage (sair e mais rapido que entrar);
+     quem espera o fade terminar para desmontar e `afterMotion` no componente
+     — sob movimento reduzido a espera e zero e este bloco nem existe. */
+  .shop-active.is-leaving {
+    animation: shop-fade-exit var(--store-dur-standard) var(--store-ease-exit)
+      both;
+    pointer-events: none;
+  }
+}
+
+@keyframes shop-active-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
 /* --- Bloco 3: descoberta ------------------------------------------------- *
  *
  * CATEGORIAS FIXAS NO CELULAR. Ate aqui a faixa horizontal rolava embora com o
