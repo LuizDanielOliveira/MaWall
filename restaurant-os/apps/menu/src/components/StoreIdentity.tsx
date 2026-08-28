@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
+import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
 import type { StoreAvailabilityObservation } from '../state/store-availability';
 import { Sheet } from './Sheet';
@@ -230,6 +231,18 @@ export function StoreHero({
 
           <div className="shop-identity__text">
             {/*
+              O KICKER do cartao de identidade (Onda Paridade, Tela 01): a
+              etiqueta uppercase ACIMA do nome. So existe quando o payload
+              traz descricao — conteudo REAL da filial, nunca texto inventado.
+              Uma linha com reticencias: e etiqueta, nao prosa (a prosa
+              inteira continua na gaveta de Informacoes).
+            */}
+            {store.description ? (
+              <p className="shop-identity__kicker" aria-hidden="true">
+                {store.description}
+              </p>
+            ) : null}
+            {/*
               O alvo de foco do passo "cardápio". A troca de passo leva o foco
               ao título do passo novo — sem isso ele caía no `body` e quem
               navega por teclado recomeçava do topo do documento a cada tela.
@@ -284,6 +297,8 @@ export function StoreHero({
                   por CSS entre pílulas, mas segue no DOM para o texto corrido
                   do leitor de tela continuar pontuado. */}
               <span className="shop-ops-pill">
+                {/* O relogio da Tela 01: desenho ao lado do prazo. */}
+                <Icon name="clock" />
                 {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
               </span>
             </p>

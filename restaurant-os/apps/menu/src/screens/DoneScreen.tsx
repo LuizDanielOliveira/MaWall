@@ -530,8 +530,20 @@ export function DoneScreen({
     serverClock === null
       ? null
       : serverClock.serverAt + (performance.now() - serverClock.monotonicAt);
+  /*
+   * A ANATOMIA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o
+   * NUMERO gigante no meio, legenda embaixo. Com janela prometida e relogio
+   * do servidor, o numero e a HORA em que fica pronto ("20:05") com o
+   * "~ N min" menor ao lado — o desenho literal do mockup. A honestidade das
+   * ondas anteriores continua: janela vencida nunca mostra hora do passado
+   * ("a qualquer momento" assume), e sem relogio do servidor a janela
+   * absoluta sobe de posto em vez de uma conta com o relogio do aparelho.
+   */
+  let etaKicker: string | null = null;
   let etaHero: string | null = null;
+  let etaSmall: string | null = null;
   let etaLegend: string | null = null;
+  let etaClock = false;
   if (showsPromise(step)) {
     if (promised) {
       etaLegend = t.track.promisedRange(
@@ -547,18 +559,25 @@ export function DoneScreen({
           minutesFrom,
           Math.ceil((promised.to - serverNowMs) / 60_000),
         );
-        etaHero =
-          minutesTo <= 0
-            ? t.track.etaAnyMoment
-            : minutesFrom === minutesTo
-              ? t.track.etaSingle(minutesTo)
-              : t.store.prepReady(minutesFrom, minutesTo);
+        if (minutesTo <= 0) {
+          etaHero = t.track.etaAnyMoment;
+        } else {
+          etaKicker = t.track.etaKicker;
+          etaClock = true;
+          etaHero = storeTime(promised.to, store);
+          etaSmall = t.track.etaAbout(minutesTo);
+        }
       } else {
+        etaKicker = t.track.etaKicker;
         etaHero = etaLegend;
         etaLegend = null;
       }
     } else {
-      etaHero = t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max);
+      etaKicker = t.track.etaKickerPrep;
+      etaHero = t.track.etaRange(
+        store.prepMinutes.min,
+        store.prepMinutes.max,
+      );
     }
   }
 
@@ -657,9 +676,35 @@ export function DoneScreen({
         </h1>
         <p className="shop-done2__body">{copy.body}</p>
 
+        {/* O CHIP DO PAGAMENTO QUE ENTROU (mockup .okchip, Tela 03): a prova
+            visivel de "ja paguei" no alto da tela, na palavra da forma REAL —
+            quem reabriu o link sem memoria da forma le o neutro. */}
+        {paymentStatus === "PAID" && !failed ? (
+          <p className="shop-okchip">
+            <Icon name="check" />
+            {onlineMethod === "CARD"
+              ? t.track.paidChipCard
+              : onlineMethod === "PIX"
+                ? t.track.paidChipPix
+                : t.track.paidChip}
+          </p>
+        ) : null}
+
         {etaHero ? (
           <p className="shop-eta">
-            <strong className="shop-eta__hero">{etaHero}</strong>
+            {etaKicker ? (
+              <span className="shop-eta__kicker">{etaKicker}</span>
+            ) : null}
+            <strong
+              className={
+                etaClock ? "shop-eta__hero is-clock" : "shop-eta__hero"
+              }
+            >
+              {etaHero}
+              {etaSmall ? (
+                <span className="shop-eta__small">{etaSmall}</span>
+              ) : null}
+            </strong>
             {etaLegend ? (
               <span className="shop-eta__legend">{etaLegend}</span>
             ) : null}
@@ -834,6 +879,11 @@ export function DoneScreen({
         ) : null}
 
         {steps ? (
+          /* A trilha veste a anatomia de BLOCO da Tela 03 ("Onde esta seu
+             pedido"): cartao com o titulo de traco — o mesmo bloco do
+             checkout, porque as duas telas falam a mesma lingua. */
+          <section className="shop-co__block shop-trackblk">
+            <h2 className="shop-co__blocktitle">{t.track.timelineLabel}</h2>
           <ol className="shop-track" aria-label={t.track.timelineLabel}>
             {steps.map((rung) => (
               <li
@@ -862,6 +912,7 @@ export function DoneScreen({
               </li>
             ))}
           </ol>
+          </section>
         ) : null}
 
         {/*
@@ -980,13 +1031,9 @@ export function DoneScreen({
             terminal o acompanhamento já parou de perguntar e o botão não
             atualizaria nada.
           */}
-          {primary === 'contact' ? (
-            <StoreContact
-              store={store}
-              className="shop-btn shop-btn--primary"
-            />
-          ) : null}
-
+          {/* "Falar com a loja" saiu da malha (Onda Paridade): ele virou o CTA
+              cheio do rodape fixo, como manda a Tela 03 — um so lugar para o
+              gesto mais ansioso da tela. */}
           {primary === 'directions' && store.addressLabel ? (
             <a
               className="shop-btn shop-btn--primary"
@@ -1016,27 +1063,8 @@ export function DoneScreen({
             </button>
           ) : null}
 
-          {/* Falar com a loja continua alcançável mesmo quando não é a ação
-              primária — só deixa de disputar o olho com ela. */}
-          {primary !== 'contact' && failed ? (
-            <StoreContact store={store} />
-          ) : null}
-          {/* Desistir SO enquanto a loja nao decidiu — a mesma janela que o
-              servidor aceita por CAS. O toque abre a confirmacao; nada e
-              enviado daqui. */}
-          {canCancel(step) ? (
-            <button
-              type="button"
-              className="shop-btn shop-btn--ghost"
-              onClick={() => {
-                setCancelError(null);
-                setCancelOpen(true);
-              }}
-            >
-              <Icon name="cancel" />
-              {t.track.cancelAction}
-            </button>
-          ) : null}
+          {/* "Falar com a loja" e o cancelamento moram no rodape fixo (Tela
+              03); a malha fica com as acoes de comprovante. */}
           <button
             type="button"
             className="shop-btn shop-btn--ghost"
@@ -1167,6 +1195,36 @@ export function DoneScreen({
           </Sheet>
         ) : null}
       </div>
+
+      {/*
+        O RODAPE FIXO DA TELA 03 (.trk-footer): "Falar com a loja" como CTA
+        cheio no arco do polegar e o convite discreto de cancelar embaixo —
+        que abre a MESMA confirmacao em duas etapas de sempre. So existe
+        quando ha o que oferecer: telefone publicado ou a janela de
+        cancelamento ainda aberta.
+      */}
+      {hasPublishedPhone(store) || canCancel(step) ? (
+        <div className="shop-trkfooter">
+          {hasPublishedPhone(store) ? (
+            <StoreContact
+              store={store}
+              className="shop-btn shop-btn--primary shop-trkfooter__cta"
+            />
+          ) : null}
+          {canCancel(step) ? (
+            <button
+              type="button"
+              className="shop-trkfooter__ghost"
+              onClick={() => {
+                setCancelError(null);
+                setCancelOpen(true);
+              }}
+            >
+              {t.track.cancelLink}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </main>
   );
 }

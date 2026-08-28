@@ -116,8 +116,9 @@
   --store-space-8: 4rem;
   /* Margem lateral: 16px no celular, até 32px no desktop. */
   --store-gutter: clamp(1rem, 3vw, 2rem);
-  /* Margem da pill flutuante da sacola às bordas da tela (Onda 3). */
-  --store-pill-inset: 1rem;
+  /* Margem da pill flutuante da sacola às bordas da tela (Onda 3; a Onda
+     Paridade fecha em ~14px, a margem lateral literal da Tela 01). */
+  --store-pill-inset: 0.875rem;
 
   /*
    * ── Alvos ────────────────────────────────────────────────────────────
@@ -221,6 +222,32 @@
   /* Sombra INTERNA do campo de busca (Onda Beleza): dá corpo sem borda.
      Nunca é ancestral de texto — é sombra, não gradiente. */
   --store-shadow-inset: inset 0 1px 3px rgba(60, 42, 28, 0.08);
+
+  /*
+   * ── ONDA PARIDADE (mockup literal) ─────────────────────────────────────
+   * O REBAIXO (--field do mockup): trilho do segmented, campos do checkout e
+   * busca. Mais fundo que o papel, mais raso que a tinta — e SOLIDO, para o
+   * contraste de qualquer texto por cima continuar mensuravel.
+   *   texto muted #6b6259 sobre #efe8dd ......... 4,89:1  (medido)
+   *   texto ink   #1c1917 sobre #efe8dd ........ 13,04:1
+   */
+  --store-field: #efe8dd;
+  /* O CHIP neutro do mockup (pilulas informativas, selo de tempo). Ink sobre
+     ele: 12,6:1; muted: 4,72:1. */
+  --store-chip: #ece3d6;
+  /*
+   * A PILULA "Aberto agora" CHEIA (delta 2): fundo solido de sucesso com o
+   * texto claro por cima. Par medido: #ffffff sobre #1c6144 = 7,39:1.
+   * `success-soft` continua existindo para os chips suaves (okchip).
+   */
+  --store-success-fill: #1c6144;
+  --store-success-onfill: #ffffff;
+  /* O ANEL da marca nas sombras do mockup (cartpill, addbtn, CTA). color-mix
+     sobre o proprio brand: filial com accent proprio ganha o anel na cor dela
+     sem bloco novo. E sombra, nunca fundo de texto. */
+  --store-brand-ring: color-mix(in srgb, var(--store-brand) 35%, transparent);
+  /* A sombra de RECORTE da catbar sticky (--sh-cat do mockup). */
+  --store-shadow-cat: 0 10px 18px -14px rgba(60, 42, 28, 0.5);
 }
 
 /* ═══ TEMA ESCURO — escolha da MARCA, nunca do sistema operacional ═════════
@@ -274,6 +301,18 @@
   --store-shadow-inset:
     inset 0 0 0 1px var(--store-border-ui),
     inset 0 2px 4px rgba(0, 0, 0, 0.5);
+
+  /* ── ONDA PARIDADE, valores do bloco escuro do mockup ─────────────────
+     field/chip mais CLAROS que o cartao (#201f24): o rebaixo aparece por
+     luminosidade, nao por sombra. muted #b0a79c sobre #2b2830: 5,54:1. */
+  --store-field: #2b2830;
+  --store-chip: #2f2b34;
+  /* ok-bg escuro do mockup. Par medido: #d9f0e2 sobre #1f5c41 = 6,56:1. */
+  --store-success-fill: #1f5c41;
+  --store-success-onfill: #d9f0e2;
+  /* Coral pede anel mais denso para aparecer sobre grafite. */
+  --store-brand-ring: color-mix(in srgb, var(--store-brand) 45%, transparent);
+  --store-shadow-cat: 0 10px 18px -14px rgba(0, 0, 0, 0.9);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -309,6 +348,14 @@
     --store-shadow-inset:
       inset 0 0 0 1px var(--store-border-ui),
       inset 0 2px 4px rgba(0, 0, 0, 0.5);
+
+    /* ONDA PARIDADE — os MESMOS valores do bloco dark explicito acima. */
+    --store-field: #2b2830;
+    --store-chip: #2f2b34;
+    --store-success-fill: #1f5c41;
+    --store-success-onfill: #d9f0e2;
+    --store-brand-ring: color-mix(in srgb, var(--store-brand) 45%, transparent);
+    --store-shadow-cat: 0 10px 18px -14px rgba(0, 0, 0, 0.9);
   }
 }
 
@@ -394,13 +441,13 @@
  */
 :root {
   /* A RESERVA DE RODAPÉ da pill flutuante "Ver sacola" (Onda 3): a pill tem
-     3.5rem e flutua a --store-pill-inset da borda, então o conteúdo precisa
-     conseguir rolar até o TOPO dela — pill + inset. Vive aqui porque quatro
-     folhas reservam espaço por baixo (`.shop`, `.shop-layout`, `.shop-co` e o
-     toast de desfazer); se a conta divergir da pill real, ela passa a cobrir
-     conteúdo. A safe area NÃO entra aqui: cada consumidor a soma por fora,
-     como sempre fez. */
-  --shop-bar-height: calc(3.5rem + var(--store-pill-inset));
+     3.625rem (58px, Tela 01 literal) e flutua a --store-pill-inset da borda,
+     então o conteúdo precisa conseguir rolar até o TOPO dela — pill + inset.
+     Vive aqui porque quatro folhas reservam espaço por baixo (`.shop`,
+     `.shop-layout`, `.shop-co` e o toast de desfazer); se a conta divergir da
+     pill real, ela passa a cobrir conteúdo. A safe area NÃO entra aqui: cada
+     consumidor a soma por fora, como sempre fez. */
+  --shop-bar-height: calc(3.625rem + var(--store-pill-inset));
 
   /* O anel de foco é da MARCA, não um teal solto. Precisa de 3:1 contra o que
      está ao lado, e o par terracota/coral já é medido nos dois temas. */

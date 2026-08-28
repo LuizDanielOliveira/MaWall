@@ -255,6 +255,12 @@ export const t = {
       "Nome, telefone e endereço seguem para o restaurante concluir este pedido. Este aparelho só os guarda para a próxima visita se você marcar a opção acima.",
     recoverOrder: "Verificar o pedido sem duplicar",
     recoveringOrder: "Verificando pedido…",
+    // A linha sob o CTA de pagar (Tela 02 do mockup): a razao de a pessoa
+    // continuar, dita ANTES de ela hesitar. Cadeado ao lado, nunca sozinho.
+    secureLine: "Pagamento processado com segurança",
+    // O convite de voltar ao cardapio de dentro do resumo (mockup .ck-add).
+    // O "+" e parte do rotulo do mockup, nao um icone.
+    addMore: "+ Adicionar mais itens",
   },
 
   coupon: {
@@ -701,6 +707,29 @@ export const t = {
      */
     etaSingle: (minutos: number) => `Pronto em ~${minutos} min`,
     etaAnyMoment: "Deve ficar pronto a qualquer momento",
+    /*
+     * O ETA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o NUMERO
+     * gigante embaixo. Quando ha janela prometida e relogio do servidor, o
+     * numero e a HORA ("20:05") com o "~ N min" menor ao lado; sem janela, a
+     * faixa de preparo assume ("Pronto em" / "20–40 min"). As frases sao as
+     * do mockup, quebradas nas pecas que a anatomia nova pede.
+     */
+    etaKicker: "Pronto por volta de",
+    etaKickerPrep: "Pronto em",
+    etaRange: (min: number, max: number) => `${min}–${max} min`,
+    etaAbout: (minutos: number) => `~ ${minutos} min`,
+    /*
+     * O CHIP DO CABECALHO quando o pagamento entrou (mockup .okchip "Pix
+     * aprovado"). A palavra segue a forma REAL: Pix, cartao, ou o neutro de
+     * quem reabriu o link — afirmar "Pix" para um cartao seria a mentira que
+     * o titulo do bloco de pagamento ja evita.
+     */
+    paidChipPix: "Pix aprovado",
+    paidChipCard: "Pagamento aprovado",
+    paidChip: "Pagamento confirmado",
+    // O convite discreto do rodape fixo (mockup .ghostlink). Abre a MESMA
+    // confirmacao em duas etapas de sempre; nada e enviado pelo toque.
+    cancelLink: "Precisa cancelar o pedido?",
 
     // A trilha da jornada. Cada degrau é uma coisa que ACONTECE com a comida —
     // a palavra do quarto muda com a modalidade, porque "pronto" não faz
