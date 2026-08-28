@@ -1,0 +1,1535 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- MOCKUP APROVADO DA LOJA PUBLICA (28/08/2026) - a LEI visual de apps/menu.
+     Publicado como Artifact 'Alvo Visual da Loja'; shop-paridade.css traduz
+     esta geometria para os tokens reais. -->
+</head>
+<body>
+<title>Alvo Visual da Loja</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap">
+
+<style>
+/* ============================================================
+   SHELL — board de apresentação (tema único, grafite de estúdio)
+   ============================================================ */
+:root { scroll-behavior: smooth; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background:
+    radial-gradient(1100px 480px at 72% -6%, rgba(255,107,74,.09), transparent 70%),
+    radial-gradient(900px 600px at -10% 30%, rgba(198,56,23,.05), transparent 70%),
+    #131114;
+  color: #ece7df;
+  font-family: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.45;
+}
+
+.shell-head {
+  position: sticky; top: 0; z-index: 60;
+  display: flex; align-items: center; gap: 18px;
+  padding: 14px 28px;
+  background: rgba(19,17,20,.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.brandmark {
+  width: 34px; height: 34px; border-radius: 10px; flex: none;
+  background: linear-gradient(135deg, #ff6b4a, #c63817);
+  display: grid; place-items: center;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px; color: #fff;
+  box-shadow: 0 4px 14px rgba(255,107,74,.35);
+}
+.shell-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.shell-head h1 span { color: #8d8478; font-weight: 500; }
+.shell-nav { display: flex; gap: 6px; margin-left: auto; }
+.shell-nav a {
+  color: #b7afa3; text-decoration: none; font-size: 13px; font-weight: 600;
+  padding: 8px 14px; border-radius: 999px; transition: background .2s, color .2s;
+}
+.shell-nav a:hover { background: rgba(243,239,231,.08); color: #f3efe7; }
+
+.shade-toggle {
+  display: flex; gap: 3px; padding: 4px; border-radius: 999px;
+  background: rgba(243,239,231,.07);
+}
+.shade-toggle button {
+  border: 0; cursor: pointer; font: 600 13px 'Hanken Grotesk', sans-serif;
+  color: #b7afa3; background: transparent; padding: 7px 15px; border-radius: 999px;
+  display: flex; align-items: center; gap: 7px;
+  transition: background .25s, color .25s;
+}
+.shade-toggle button svg { width: 14px; height: 14px; }
+.shade-toggle button.on { background: #f3efe7; color: #1c1917; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.shade-toggle button:not(.on):hover { color: #f3efe7; }
+
+.intro { max-width: 880px; margin: 64px auto 8px; padding: 0 28px; text-align: center; }
+.eyebrow {
+  font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+  color: #ff6b4a;
+}
+.intro h2 {
+  font-family: 'Space Grotesk', sans-serif; font-size: clamp(30px, 4.6vw, 46px);
+  font-weight: 700; letter-spacing: -.03em; line-height: 1.06; margin: 14px 0 16px;
+  text-wrap: balance;
+}
+.intro p { color: #a49b8e; font-size: 16px; max-width: 62ch; margin: 0 auto; text-wrap: balance; }
+.journey { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 22px; }
+.journey span {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 700; color: #d8d1c6;
+  background: rgba(243,239,231,.07); border-radius: 999px; padding: 8px 15px;
+}
+.journey span b { font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #ff6b4a; }
+.journey .dim { color: #8d8478; }
+.journey .dim b { color: #8d8478; }
+
+.stage-label { max-width: 1280px; margin: 84px auto 26px; padding: 0 28px; }
+.stage-label .eyebrow { color: #8d8478; }
+.stage-label h3 {
+  font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700;
+  letter-spacing: -.02em; margin-top: 8px;
+}
+.stage-label p { color: #a49b8e; font-size: 14px; margin-top: 6px; max-width: 74ch; }
+
+.stage { display: flex; justify-content: center; padding: 0 20px; }
+.stage-m { position: relative; }
+.stage-m::before {
+  content: ""; position: absolute; width: 680px; height: 680px; max-width: 92vw;
+  border-radius: 50%; top: 36px; left: 50%; transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(255,107,74,.13), transparent 62%);
+  pointer-events: none;
+}
+
+.shell-foot {
+  max-width: 1280px; margin: 90px auto 0; padding: 26px 28px 44px;
+  color: #6e675f; font-size: 13px; text-align: center;
+}
+
+/* ============================================================
+   TOKENS DOS FRAMES — claro (padrão) e escuro via data-shade
+   ============================================================ */
+#frames {
+  --paper: #f7f3ed;
+  --card: #ffffff;
+  --field: #efe8dd;
+  --chip: #ece3d6;
+  --ink: #1c1917;
+  --ink2: #75695c;
+  --ink3: #a5988a;
+  --brand: #c63817;
+  --brand-hi: #ff6b4a;
+  --on-brand: #ffffff;
+  --brand-soft: rgba(198,56,23,.09);
+  --brand-ring: rgba(198,56,23,.35);
+  --ok-bg: #1c6144;
+  --ok-fg: #ffffff;
+  --ok-soft: rgba(28,97,68,.12);
+  --ok-text: #1c6144;
+  --sh-1: 0 1px 2px rgba(60,42,28,.05), 0 5px 16px rgba(60,42,28,.09);
+  --sh-2: 0 2px 6px rgba(60,42,28,.07), 0 14px 34px rgba(60,42,28,.16);
+  --sh-3: 0 10px 44px rgba(60,42,28,.26);
+  --sh-cat: 0 10px 18px -14px rgba(60,42,28,.5);
+  --scrim: rgba(247,243,237,0);
+}
+#frames[data-shade="dark"] {
+  --paper: #17161a;
+  --card: #221f26;
+  --field: #2b2830;
+  --chip: #2f2b34;
+  --ink: #f3efe7;
+  --ink2: #a79d90;
+  --ink3: #6e675f;
+  --brand: #ff6b4a;
+  --brand-hi: #ffa07f;
+  --on-brand: #2b1007;
+  --brand-soft: rgba(255,107,74,.14);
+  --brand-ring: rgba(255,107,74,.45);
+  --ok-bg: #1f5c41;
+  --ok-fg: #d9f0e2;
+  --ok-soft: rgba(92,199,150,.14);
+  --ok-text: #5cc796;
+  --sh-1: 0 1px 2px rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.30);
+  --sh-2: 0 2px 8px rgba(0,0,0,.30), 0 16px 38px rgba(0,0,0,.45);
+  --sh-3: 0 12px 48px rgba(0,0,0,.55);
+  --sh-cat: 0 10px 18px -14px rgba(0,0,0,.9);
+  --scrim: rgba(23,22,26,0);
+}
+#frames.fx,
+#frames.fx * {
+  transition: background-color .3s ease, color .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+
+/* ============================================================
+   DISPOSITIVOS
+   ============================================================ */
+.phone {
+  width: 390px; max-width: calc(100vw - 40px); height: 832px; flex: none;
+  position: relative; z-index: 1;
+  border-radius: 48px; padding: 11px;
+  background: linear-gradient(160deg, #2c2830, #1d1a20);
+  box-shadow: 0 2px 0 rgba(255,255,255,.06) inset, 0 30px 80px rgba(0,0,0,.55);
+}
+.screen {
+  position: relative; width: 100%; height: 100%;
+  border-radius: 38px; overflow: hidden;
+  background: var(--paper);
+  display: flex; flex-direction: column;
+}
+.statusbar {
+  flex: none; height: 44px; padding: 0 26px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--paper); color: var(--ink);
+  font: 600 13px 'Space Grotesk', sans-serif; letter-spacing: .02em;
+  position: relative; z-index: 5;
+}
+.statusbar svg { height: 12px; }
+.scroll {
+  flex: 1; overflow-y: auto; scrollbar-width: none;
+  background: var(--paper);
+}
+.scroll::-webkit-scrollbar { display: none; }
+
+.desktop {
+  width: 1240px; max-width: calc(100vw - 40px);
+  border-radius: 20px; overflow: hidden;
+  background: #1d1b20;
+  box-shadow: 0 30px 90px rgba(0,0,0,.55);
+}
+.browserbar {
+  height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 18px;
+  background: #1d1b20;
+}
+.dot { width: 11px; height: 11px; border-radius: 50%; }
+.dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+.urlpill {
+  margin: 0 auto; height: 28px; min-width: 380px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: #2a2731; border-radius: 8px;
+  color: #b3aba0; font-size: 12.5px; font-weight: 500;
+}
+.urlpill svg { width: 11px; height: 11px; }
+.desktop-view {
+  height: 858px; overflow-y: auto; background: var(--paper);
+  scrollbar-width: thin; scrollbar-color: var(--ink3) transparent;
+}
+.desktop-view::-webkit-scrollbar { width: 10px; }
+.desktop-view::-webkit-scrollbar-thumb { background: var(--ink3); border-radius: 99px; border: 3px solid var(--paper); }
+
+/* ============================================================
+   LOJA — capa, identidade, pílulas
+   ============================================================ */
+.cover {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(420px 210px at 82% 10%, rgba(255,158,74,.55), transparent 68%),
+    radial-gradient(560px 300px at 12% 108%, rgba(255,107,74,.42), transparent 66%),
+    linear-gradient(118deg, #2a120b 4%, #7a2b12 52%, #c63817 100%);
+}
+.cover::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(140% 90% at 50% -30%, rgba(255,255,255,.14), transparent 55%);
+}
+.cover .fishes { position: absolute; inset: 0; opacity: .16; color: #ffd9c4; }
+.m-cover { height: 172px; }
+.d-cover { height: 236px; margin: 26px 28px 0; border-radius: 24px; }
+
+.idcard {
+  position: relative; z-index: 4;
+  background: var(--card); border-radius: 24px;
+  box-shadow: var(--sh-2);
+}
+.m-idcard { margin: -46px 16px 0; padding: 0 20px 18px; }
+.d-idcard { margin: -58px 56px 0; padding: 0 28px 22px; display: flex; gap: 26px; align-items: flex-start; }
+
+.logo {
+  width: 88px; height: 88px; border-radius: 50%; flex: none;
+  margin-top: -34px;
+  display: grid; place-items: center;
+  background: radial-gradient(120% 120% at 30% 25%, #ff8a5f, #c63817 62%, #8f240c);
+  border: 4px solid var(--card);
+  box-shadow: var(--sh-2);
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 34px; color: #fff;
+  letter-spacing: -.04em;
+}
+.idcard .kicker {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--ink3); margin-top: 14px;
+}
+.idcard h2 {
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -.025em;
+  color: var(--ink); font-size: 27px; line-height: 1.08; margin-top: 3px;
+}
+.d-idcard h2 { font-size: 31px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 13px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700;
+  background: var(--chip); color: var(--ink);
+}
+.pill svg { width: 13px; height: 13px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.pill.ok i {
+  width: 7px; height: 7px; border-radius: 50%; background: currentColor; font-style: normal;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.18);
+}
+
+.segment {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  background: var(--field); border-radius: 14px; padding: 4px;
+  margin-top: 16px;
+}
+.segment button {
+  border: 0; cursor: pointer; height: 44px; border-radius: 11px;
+  font: 600 14px 'Hanken Grotesk', sans-serif; color: var(--ink2);
+  background: transparent;
+}
+.segment button.on {
+  background: var(--card); color: var(--ink); font-weight: 700;
+  box-shadow: var(--sh-1);
+}
+.seg-note { margin-top: 9px; font-size: 12.5px; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
+.seg-note svg { width: 13px; height: 13px; flex: none; }
+
+.d-idcard .d-mid { flex: 1; min-width: 0; }
+.d-idcard .d-side { width: 320px; flex: none; padding-top: 22px; }
+.d-idcard .d-side .segment { margin-top: 0; }
+
+/* ============================================================
+   BUSCA · CATEGORIAS
+   ============================================================ */
+.search {
+  display: flex; align-items: center; gap: 10px;
+  height: 48px; border-radius: 16px; padding: 0 16px;
+  background: var(--field); color: var(--ink3);
+  font-size: 14.5px; font-weight: 500;
+}
+.search svg { width: 17px; height: 17px; flex: none; }
+.m-search { margin: 16px 16px 0; }
+
+.catbar {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--paper);
+  display: flex; gap: 4px; align-items: center;
+  padding: 12px 16px 0;
+  box-shadow: var(--sh-cat);
+}
+.cat {
+  border: 0; background: transparent; cursor: pointer;
+  font: 600 14px 'Hanken Grotesk', sans-serif; color: var(--ink2);
+  padding: 10px 12px 15px; position: relative; white-space: nowrap;
+}
+.cat::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 0;
+  height: 3px; border-radius: 3px 3px 0 0; background: transparent;
+  transition: background .25s;
+}
+.cat.on { color: var(--ink); font-weight: 800; }
+.cat.on::after { background: var(--brand); }
+.cat:hover { color: var(--ink); }
+.d-catbar { padding: 14px 56px 0; }
+.d-catbar .search { margin-left: auto; width: 300px; height: 42px; margin-bottom: 10px; }
+
+/* ============================================================
+   SEÇÕES E CÉLULAS DE PRODUTO
+   ============================================================ */
+.msec { padding: 24px 16px 4px; }
+.msec-head { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+.msec-head h3 {
+  font-family: 'Space Grotesk', sans-serif; font-size: 19px; font-weight: 700;
+  letter-spacing: -.02em; color: var(--ink);
+}
+.msec-head .star {
+  width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand);
+}
+.msec-head .star svg { width: 13px; height: 13px; }
+.msec-head small { color: var(--ink3); font-size: 12.5px; font-weight: 600; margin-left: auto; }
+
+.cell {
+  display: flex; gap: 14px; align-items: stretch;
+  background: var(--card); border-radius: 20px;
+  box-shadow: var(--sh-1);
+  padding: 14px; margin-top: 12px;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .25s ease, background-color .3s ease;
+}
+.cell:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+.cell:active { transform: translateY(0) scale(.99); }
+.cell-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cell-body h4 { font-size: 15.5px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+.cell-body .desc {
+  font-size: 13px; color: var(--ink2); margin-top: 3px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cell-body .meta { margin-top: auto; padding-top: 10px; display: flex; align-items: baseline; gap: 10px; }
+.price {
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+  color: var(--ink); font-size: 16.5px;
+}
+.price .cur { font-size: 11.5px; font-weight: 600; color: var(--ink2); margin-right: 3px; }
+.time {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; font-weight: 700; color: var(--ink2);
+  background: var(--chip); border-radius: 999px; padding: 3px 9px;
+}
+.time svg { width: 11px; height: 11px; }
+
+.thumb {
+  position: relative; flex: none;
+  width: 104px; height: 104px; border-radius: 16px;
+}
+.ph {
+  position: absolute; inset: 0; border-radius: 16px; overflow: hidden;
+  display: grid; place-items: center;
+}
+.ph::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(75% 55% at 28% 20%, rgba(255,255,255,.38), transparent 60%);
+}
+.ph::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(200deg, transparent 55%, rgba(40,16,6,.28));
+}
+.ph em {
+  font-style: normal; font-size: 46px; line-height: 1; z-index: 1;
+  filter: drop-shadow(0 6px 10px rgba(40,16,6,.35));
+}
+.g-fry   { background: radial-gradient(120% 120% at 25% 20%, #ffd98f, #e8963f 55%, #a8511b); }
+.g-ember { background: radial-gradient(130% 130% at 75% 15%, #ff9d6b, #a83c14 48%, #3a140a); }
+.g-shrimp{ background: radial-gradient(120% 120% at 30% 25%, #ffc9a3, #ef7f47 55%, #b4431d); }
+.g-beer  { background: radial-gradient(120% 130% at 30% 15%, #ffe08a, #e79f2d 55%, #8e5410); }
+.g-soda  { background: radial-gradient(120% 130% at 30% 15%, #8a6a55, #4a2c1e 55%, #241209); }
+.g-broth { background: radial-gradient(120% 120% at 30% 20%, #ffcf8f, #d0691f 58%, #7c3410); }
+.g-flan  { background: radial-gradient(120% 120% at 30% 20%, #ffe3a9, #d99a3a 55%, #8a5314); }
+.g-mand  { background: radial-gradient(120% 120% at 30% 20%, #ffe9ad, #edb84f 55%, #a8741f); }
+
+.ph.initials { background: linear-gradient(150deg, var(--brand-soft), var(--field)); }
+.ph.initials::before, .ph.initials::after { display: none; }
+.ph.initials .ghost {
+  position: absolute; right: -8px; bottom: -20px;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 84px;
+  color: var(--brand); opacity: .10; letter-spacing: -.06em; user-select: none;
+}
+.ph.initials .disc {
+  width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(120% 120% at 30% 25%, #ff8a5f, #c63817 62%, #8f240c);
+  color: #fff; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px;
+  letter-spacing: .02em; box-shadow: var(--sh-1); z-index: 1;
+}
+
+.addbtn {
+  position: absolute; right: -7px; bottom: -7px; z-index: 3;
+  width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--card);
+  background: var(--brand); color: var(--on-brand); cursor: pointer;
+  font: 700 20px/1 'Space Grotesk', sans-serif;
+  display: grid; place-items: center; padding-bottom: 2px;
+  box-shadow: 0 6px 16px var(--brand-ring);
+  transition: transform .15s ease, box-shadow .2s ease, background-color .3s, border-color .3s, color .3s;
+}
+.addbtn:hover { transform: scale(1.08); }
+.addbtn:active { transform: scale(.9); }
+.qty-chip {
+  position: absolute; top: -8px; left: -8px; z-index: 3;
+  background: var(--brand); color: var(--on-brand);
+  font-size: 10.5px; font-weight: 800; letter-spacing: .01em;
+  padding: 4px 9px; border-radius: 999px;
+  box-shadow: 0 4px 12px var(--brand-ring);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   SACOLA FLUTUANTE (mobile)
+   ============================================================ */
+.cartpill {
+  position: absolute; left: 14px; right: 14px; bottom: 16px; z-index: 30;
+  height: 58px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--brand); color: var(--on-brand);
+  display: flex; align-items: center; gap: 12px; padding: 0 10px 0 8px;
+  box-shadow: 0 14px 34px var(--brand-ring), var(--sh-2);
+  font-family: 'Hanken Grotesk', sans-serif;
+  transition: transform .18s ease, box-shadow .25s ease, background-color .3s, color .3s;
+}
+.cartpill:hover { transform: translateY(-2px); }
+.cartpill:active { transform: translateY(0) scale(.985); }
+.cartpill .count {
+  width: 42px; height: 42px; border-radius: 50%; flex: none;
+  background: rgba(255,255,255,.92); color: #c63817;
+  display: grid; place-items: center;
+  font: 700 17px 'Space Grotesk', sans-serif;
+}
+#frames[data-shade="dark"] .cartpill .count { background: rgba(43,16,7,.85); color: #ff8a5f; }
+.cartpill .lbl { font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+.cartpill .amt {
+  margin-left: auto; padding-right: 12px;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   DESKTOP — grid + rail do pedido
+   ============================================================ */
+.d-body { display: grid; grid-template-columns: 1fr 348px; gap: 28px; padding: 8px 56px 56px; align-items: start; }
+.d-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.d-sec-head { grid-column: 1 / -1; margin-top: 26px; }
+.d-grid .cell { margin-top: 0; }
+
+.rail { position: sticky; top: 74px; }
+.railcard { background: var(--card); border-radius: 22px; box-shadow: var(--sh-2); overflow: hidden; }
+.rail-head { padding: 20px 22px 14px; }
+.rail-head h3 {
+  font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700;
+  letter-spacing: -.02em; color: var(--ink);
+}
+.rail-head small { display: block; margin-top: 3px; color: var(--ink2); font-size: 13px; font-weight: 600; }
+.rail-items { padding: 2px 22px 6px; }
+.ritem { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.ritem .q {
+  width: 26px; height: 26px; border-radius: 8px; flex: none;
+  background: var(--brand-soft); color: var(--brand);
+  display: grid; place-items: center;
+  font: 700 12.5px 'Space Grotesk', sans-serif;
+}
+.ritem .n { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.ritem .n small { display: block; color: var(--ink3); font-size: 12px; font-weight: 500; }
+.ritem .p { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rail-total {
+  margin: 8px 22px 0; padding: 14px 0 16px;
+  border-top: 2px dashed var(--field);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.trow { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--ink2); font-weight: 600; }
+.trow.total { font-size: 17px; color: var(--ink); font-weight: 800; margin-top: 2px; }
+.trow.total b { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
+.trow .free { color: var(--ok-text); font-weight: 800; }
+.rail-cta { padding: 4px 22px 22px; }
+.bigbtn {
+  width: 100%; height: 54px; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--brand); color: var(--on-brand);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 800 15.5px 'Hanken Grotesk', sans-serif; letter-spacing: -.01em;
+  box-shadow: 0 12px 28px var(--brand-ring);
+  transition: transform .16s ease, box-shadow .22s ease, background-color .3s, color .3s;
+}
+.bigbtn:hover { transform: translateY(-2px); }
+.bigbtn:active { transform: translateY(0) scale(.985); }
+.bigbtn .amt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bigbtn .sep { opacity: .5; font-weight: 400; }
+
+/* ============================================================
+   CHECKOUT
+   ============================================================ */
+.ck-head { display: flex; align-items: center; gap: 14px; padding: 14px 16px 6px; background: var(--paper); }
+.backbtn {
+  width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; flex: none;
+  background: var(--card); color: var(--ink); box-shadow: var(--sh-1);
+  display: grid; place-items: center;
+  transition: transform .15s ease, background-color .3s, color .3s, box-shadow .3s;
+}
+.backbtn:hover { transform: translateX(-2px); }
+.backbtn svg { width: 16px; height: 16px; }
+.ck-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+.ck-head small { display: block; font: 600 12px 'Hanken Grotesk', sans-serif; color: var(--ink2); margin-top: 1px; }
+.ck-head .tail { margin-left: auto; }
+
+.blk { background: var(--card); border-radius: 20px; box-shadow: var(--sh-1); padding: 18px; margin: 14px 16px 0; }
+.blk-title { display: block; margin-bottom: 14px; }
+.blk-title .dash { display: block; width: 26px; height: 4px; border-radius: 4px; background: var(--brand); margin-bottom: 8px; }
+.blk-title h3 { font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: -.015em; color: var(--ink); }
+
+.ck-items .ritem { padding: 9px 0; }
+.ck-add { border: 0; background: transparent; cursor: pointer; color: var(--brand); font: 700 13.5px 'Hanken Grotesk', sans-serif; padding: 10px 0 2px; }
+.ck-add:hover { text-decoration: underline; }
+
+.paycard {
+  display: flex; align-items: center; gap: 14px;
+  border-radius: 16px; padding: 15px 14px; cursor: pointer;
+  background: var(--paper);
+  box-shadow: var(--sh-1);
+  transition: box-shadow .2s ease, background-color .3s, transform .15s ease;
+}
+.paycard + .paycard { margin-top: 10px; }
+.paycard:hover { transform: translateY(-1px); }
+.paycard.on { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand), var(--sh-1); }
+.payico {
+  width: 46px; height: 46px; border-radius: 50%; flex: none;
+  background: var(--brand-soft); color: var(--brand);
+  display: grid; place-items: center;
+}
+.paycard.on .payico { background: var(--brand); color: var(--on-brand); }
+.payico svg { width: 21px; height: 21px; }
+.paytxt { flex: 1; min-width: 0; }
+.paytxt b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; }
+.paytxt span { font-size: 12.5px; color: var(--ink2); font-weight: 500; }
+.radio {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  border: 2px solid var(--ink3); position: relative;
+  transition: border-color .2s;
+}
+.paycard.on .radio { border-color: var(--brand); }
+.paycard.on .radio::after {
+  content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  background: var(--brand);
+}
+
+.ckbox { display: flex; align-items: flex-start; gap: 12px; margin: 16px 20px 0; cursor: pointer; }
+.ckbox .box {
+  width: 24px; height: 24px; border-radius: 8px; flex: none; margin-top: 1px;
+  background: var(--brand); color: var(--on-brand);
+  display: grid; place-items: center;
+  box-shadow: 0 4px 12px var(--brand-ring);
+}
+.ckbox .box svg { width: 14px; height: 14px; }
+.ckbox span { font-size: 13px; font-weight: 600; color: var(--ink2); line-height: 1.4; }
+
+.field-l { display: block; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink3); margin: 12px 0 6px; }
+.field-l:first-of-type { margin-top: 0; }
+.txtfield {
+  height: 48px; border-radius: 13px; background: var(--field);
+  display: flex; align-items: center; padding: 0 14px;
+  font-size: 14.5px; font-weight: 600; color: var(--ink);
+}
+
+.ck-footer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+  padding: 26px 16px 16px;
+  background: linear-gradient(180deg, var(--scrim), var(--paper) 46%);
+}
+.paybtn {
+  width: 100%; height: 60px; border: 0; border-radius: 18px; cursor: pointer;
+  background: var(--brand); color: var(--on-brand);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 800 16.5px 'Hanken Grotesk', sans-serif; letter-spacing: -.01em;
+  box-shadow: 0 14px 32px var(--brand-ring);
+  transition: transform .16s ease, box-shadow .22s ease, background-color .3s, color .3s;
+}
+.paybtn:hover { transform: translateY(-2px); }
+.paybtn:active { transform: translateY(0) scale(.985); }
+.paybtn .amt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17.5px; font-variant-numeric: tabular-nums; }
+.paybtn .sep { opacity: .55; font-weight: 400; }
+.secure {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin-top: 9px; font-size: 11.5px; font-weight: 600; color: var(--ink3);
+}
+.secure svg { width: 11px; height: 11px; }
+
+/* ============================================================
+   ACOMPANHAMENTO DO PEDIDO
+   ============================================================ */
+.okchip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--ok-soft); color: var(--ok-text);
+  font-size: 12px; font-weight: 800;
+  border-radius: 999px; padding: 6px 12px;
+}
+.okchip svg { width: 12px; height: 12px; }
+
+.eta {
+  text-align: center; padding: 26px 16px 6px;
+}
+.eta .kicker {
+  font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--ink3);
+}
+.eta .big {
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 76px;
+  letter-spacing: -.045em; line-height: 1; color: var(--ink);
+  font-variant-numeric: tabular-nums; margin-top: 8px;
+}
+.eta .big small { font-size: 26px; font-weight: 600; color: var(--ink2); letter-spacing: -.02em; margin-left: 6px; }
+.eta .sub { margin-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+
+.tl { padding: 6px 4px; }
+.tl-row { display: flex; gap: 16px; }
+.tl-spine { display: flex; flex-direction: column; align-items: center; width: 28px; flex: none; }
+.tl-dot {
+  width: 26px; height: 26px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; z-index: 1;
+  background: var(--field); color: var(--ink3);
+}
+.tl-dot svg { width: 13px; height: 13px; }
+.tl-row.done .tl-dot { background: var(--brand); color: var(--on-brand); }
+.tl-row.active .tl-dot {
+  background: var(--brand); color: var(--on-brand);
+  animation: pulse 1.8s ease-out infinite;
+}
+.tl-row.pending .tl-dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); opacity: .55; }
+.tl-line { width: 3px; flex: 1; min-height: 26px; border-radius: 3px; background: var(--field); margin: 3px 0; }
+.tl-row.done .tl-line { background: var(--brand); }
+.tl-row.active .tl-line { background: linear-gradient(180deg, var(--brand), var(--field)); }
+.tl-txt { padding: 2px 0 20px; }
+.tl-txt b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; }
+.tl-txt span { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink2); margin-top: 2px; }
+.tl-row.pending .tl-txt b { color: var(--ink2); font-weight: 700; }
+.tl-row:last-child .tl-txt { padding-bottom: 4px; }
+.tl-row:last-child .tl-line { display: none; }
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 var(--brand-ring); }
+  70%  { box-shadow: 0 0 0 14px rgba(0,0,0,0); }
+  100% { box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+}
+
+.map {
+  position: relative; height: 190px; border-radius: 20px; overflow: hidden;
+  background: var(--field); box-shadow: var(--sh-1);
+}
+.map svg.streets { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map .pin {
+  position: absolute; left: 58%; top: 34%; z-index: 2;
+  width: 44px; height: 44px; border-radius: 50% 50% 50% 6px;
+  transform: rotate(-45deg);
+  background: radial-gradient(120% 120% at 30% 25%, #ff8a5f, #c63817 62%, #8f240c);
+  box-shadow: 0 10px 22px var(--brand-ring);
+  display: grid; place-items: center;
+}
+.map .pin b {
+  transform: rotate(45deg);
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 17px; color: #fff;
+}
+.map .where {
+  position: absolute; left: 12px; bottom: 12px; z-index: 2;
+  display: flex; align-items: center; gap: 7px;
+  background: var(--card); color: var(--ink);
+  border-radius: 12px; padding: 8px 12px;
+  font-size: 12px; font-weight: 700; box-shadow: var(--sh-2);
+}
+.map .where svg { width: 12px; height: 12px; color: var(--brand); }
+
+.trk-footer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+  padding: 26px 16px 14px;
+  background: linear-gradient(180deg, var(--scrim), var(--paper) 46%);
+}
+.ghostlink {
+  display: block; width: 100%; border: 0; background: transparent; cursor: pointer;
+  text-align: center; margin-top: 10px; padding: 8px;
+  font: 600 12.5px 'Hanken Grotesk', sans-serif; color: var(--ink3);
+}
+.ghostlink:hover { color: var(--ink2); text-decoration: underline; }
+
+/* ============================================================
+   TELA 04 — elevação do cardápio desktop
+   ============================================================ */
+.d-cover { box-shadow: var(--sh-2); }
+.d-grid .cell .ph em { transition: transform .28s ease; }
+.d-grid .cell:hover { transform: translateY(-3px); box-shadow: var(--sh-2), 0 20px 40px -22px var(--brand-ring); }
+.d-grid .cell:hover .ph em { transform: scale(1.16) rotate(-5deg); }
+.d-grid .cell:hover .addbtn { transform: scale(1.1); }
+.d-catbar .cat.on::after {
+  height: 4px;
+  background: linear-gradient(90deg, var(--brand), var(--brand-hi));
+  box-shadow: 0 2px 10px var(--brand-ring);
+}
+.rail-head .dash { display: block; width: 26px; height: 4px; border-radius: 4px; background: var(--brand); margin-bottom: 9px; }
+.rail-head .row { display: flex; align-items: center; gap: 10px; }
+.rail-head h3 { font-size: 22px; }
+.rail-count {
+  margin-left: auto; flex: none;
+  background: var(--brand-soft); color: var(--brand);
+  font: 700 12px 'Space Grotesk', sans-serif;
+  border-radius: 999px; padding: 5px 11px;
+}
+.bigbtn .arr { transition: transform .2s ease; font-weight: 700; }
+.bigbtn:hover .arr { transform: translateX(4px); }
+
+/* ============================================================
+   TELA 05 — CHECKOUT DESKTOP
+   ============================================================ */
+.dck-view { height: 780px; }
+.dck-head { display: flex; align-items: center; gap: 16px; padding: 30px 56px 0; max-width: 1140px; margin: 0 auto; }
+.dck-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.025em; color: var(--ink); }
+.dck-head small { display: block; font: 600 13px 'Hanken Grotesk', sans-serif; color: var(--ink2); margin-top: 2px; }
+.dck-steps { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.stepchip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px; padding: 7px 14px;
+  font-size: 12px; font-weight: 800;
+  background: var(--chip); color: var(--ink2);
+}
+.stepchip svg { width: 11px; height: 11px; }
+.stepchip.done { background: var(--ok-soft); color: var(--ok-text); }
+.stepchip.on { background: var(--brand-soft); color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.dck-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px;
+  padding: 22px 56px 56px; align-items: start;
+  max-width: 1140px; margin: 0 auto;
+}
+.dck-main .blk { margin: 0 0 16px; padding: 24px 26px; border-radius: 22px; }
+.dck-main .segment { max-width: 440px; }
+.dck-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.dck-fields .field-l { margin-top: 0; }
+.dck-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dck-pay .paycard + .paycard { margin-top: 0; }
+.dck-main .ckbox { margin: 4px 6px 0; }
+.dck-body .rail-cta .secure { margin-top: 11px; }
+@media (max-width: 1120px) { .dck-body { grid-template-columns: 1fr; } .dck-pay { grid-template-columns: 1fr; } }
+
+button:focus-visible, a:focus-visible { outline: 2px solid #ff6b4a; outline-offset: 2px; }
+
+@media (max-width: 1320px) { .d-body { grid-template-columns: 1fr 320px; padding: 8px 32px 44px; } .d-idcard { margin: -58px 32px 0; } .d-cover { margin: 26px 24px 0; } .d-catbar { padding: 14px 32px 0; } }
+@media (max-width: 1080px) { .d-grid { grid-template-columns: 1fr; } .d-idcard { flex-wrap: wrap; } .d-idcard .d-side { width: 100%; padding-top: 0; } }
+@media (max-width: 720px) { .shell-nav { display: none; } .shell-head h1 span { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+
+<!-- ═══════════════ CABEÇALHO DO BOARD ═══════════════ -->
+<header class="shell-head">
+  <div class="brandmark">M</div>
+  <h1>Loja MaWall <span>· alvo visual</span></h1>
+  <nav class="shell-nav">
+    <a href="#tela-cardapio">Cardápio</a>
+    <a href="#tela-checkout">Checkout</a>
+    <a href="#tela-acompanhamento">Acompanhamento</a>
+    <a href="#tela-desktop">Desktop</a>
+    <a href="#tela-checkout-desktop">Checkout desktop</a>
+  </nav>
+  <div class="shade-toggle" role="group" aria-label="Tema dos frames">
+    <button id="t-light" class="on" type="button" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/></svg>
+      Claro
+    </button>
+    <button id="t-dark" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.4 14.2A8.6 8.6 0 0 1 9.8 3.6 8.6 8.6 0 1 0 20.4 14.2Z"/></svg>
+      Escuro
+    </button>
+  </div>
+</header>
+
+<section class="intro">
+  <div class="eyebrow">Direção de arte · proposta · mobile primeiro</div>
+  <h2>A loja pública na régua iFood — desenhada para o polegar</h2>
+  <p>A jornada inteira do cliente em três telas de celular, na frente e no centro. Papel quente, terracota, sombra no lugar de borda, preço sempre em Space Grotesk — e o desktop herdando tudo como coadjuvante. O tema escuro é real: troque no botão acima.</p>
+  <div class="journey">
+    <span><b>01</b> Cardápio</span>
+    <span><b>02</b> Checkout</span>
+    <span><b>03</b> Acompanhamento</span>
+    <span class="dim"><b>04</b> Cardápio desktop</span>
+    <span class="dim"><b>05</b> Checkout desktop</span>
+  </div>
+</section>
+
+<main id="frames" data-shade="light" class="fx">
+
+  <!-- ═══════════════ TELA 01 · CARDÁPIO MOBILE ═══════════════ -->
+  <div class="stage-label" id="tela-cardapio">
+    <div class="eyebrow">Tela 01 · mobile 390px</div>
+    <h3>Cardápio — a vitrine</h3>
+    <p>Capa apetitosa, cartão de identidade sobreposto, categorias com sublinhado vivo e células com presença. A sacola flutua no alcance do polegar — o pedido nunca some da tela.</p>
+  </div>
+  <div class="stage stage-m">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar">
+          <span>9:41</span>
+          <svg viewBox="0 0 58 12" fill="currentColor"><rect x="0" y="6" width="3" height="6" rx="1"/><rect x="5" y="4" width="3" height="8" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M25 5.2a8 8 0 0 1 10 0l-1.6 1.9a5.5 5.5 0 0 0-6.8 0Zm2.6 3a4 4 0 0 1 4.8 0L30 11Z"/><rect x="40" y="1.5" width="15" height="9" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="42" y="3.5" width="9" height="5" rx="1.2"/><rect x="56" y="4" width="2" height="4" rx="1"/></svg>
+        </div>
+
+        <div class="scroll" style="position:relative">
+          <div class="cover m-cover">
+            <svg class="fishes" viewBox="0 0 390 172" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" preserveAspectRatio="xMidYMid slice"><path d="M40 40c14-11 30-11 44 0-14 11-30 11-44 0Zm44 0 12-8v16l-12-8Z"/><path d="M300 120c11-9 24-9 35 0-11 9-24 9-35 0Zm35 0 10-6v12l-10-6Z"/><path d="M120 140c9-7 19-7 28 0-9 7-19 7-28 0Zm28 0 8-5v10l-8-5Z"/><circle cx="95" cy="36" r="1.6"/><circle cx="342" cy="116" r="1.4"/><circle cx="155" cy="137" r="1.3"/></svg>
+          </div>
+
+          <section class="idcard m-idcard">
+            <div class="logo">M</div>
+            <div class="kicker">Peixaria &amp; Petiscaria · Matriz</div>
+            <h2>MaWall Peixaria</h2>
+            <div class="pills">
+              <span class="pill ok"><i></i>Aberto agora</span>
+              <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>20–40 min</span>
+              <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7Z"/></svg>4,8</span>
+            </div>
+            <div class="segment" role="tablist" aria-label="Modo de recebimento">
+              <button class="on" type="button">Retirada</button>
+              <button type="button">Entrega</button>
+            </div>
+            <div class="seg-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              Balcão da loja · pronto em 20–40 min
+            </div>
+          </section>
+
+          <div class="search m-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+            Buscar no cardápio…
+          </div>
+
+          <nav class="catbar" aria-label="Categorias">
+            <button class="cat on" type="button">Destaques</button>
+            <button class="cat" type="button">Petiscos</button>
+            <button class="cat" type="button">Bebidas</button>
+            <button class="cat" type="button">Sobremesas</button>
+          </nav>
+
+          <section class="msec">
+            <div class="msec-head">
+              <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7Z"/></svg></span>
+              <h3>Destaques</h3>
+              <small>os mais pedidos da casa</small>
+            </div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Traíra na brasa</h4>
+                <p class="desc">Traíra inteira aberta na grelha, farofa de manteiga e vinagrete da casa</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>42,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~25 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-ember"><em>🐟</em></div><button class="addbtn" type="button" aria-label="Adicionar Traíra na brasa">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Traíra frita</h4>
+                <p class="desc">fritas Traíra</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>8,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~4 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-fry"><em>🐟</em></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar Traíra frita">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Isca de tilápia empanada</h4>
+                <p class="desc">Crocante por fora, com molho tártaro da casa e limão</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>28,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~15 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-shrimp"><em>🍤</em></div><button class="addbtn" type="button" aria-label="Adicionar Isca de tilápia">+</button></div>
+            </article>
+          </section>
+
+          <section class="msec">
+            <div class="msec-head"><h3>Petiscos</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Porção de mandioca frita</h4>
+                <p class="desc">Mandioca dourada e sequinha, sal de ervas</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>18,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~12 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-mand"><em>🍟</em></div><button class="addbtn" type="button" aria-label="Adicionar mandioca frita">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Caldinho de peixe</h4>
+                <p class="desc">Caldo cremoso de peixe com pimenta e coentro, acompanha torradinha</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>12,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~8 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-broth"><em>🍲</em></div><button class="addbtn" type="button" aria-label="Adicionar caldinho de peixe">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>teste</h4>
+                <div class="meta"><span class="price"><span class="cur">R$</span>5,60</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~13 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph initials"><span class="ghost">T</span><span class="disc">TE</span></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar teste">+</button></div>
+            </article>
+          </section>
+
+          <section class="msec">
+            <div class="msec-head"><h3>Bebidas</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Cerveja lata 350ml</h4>
+                <p class="desc">Gelada de verdade — pilsen ou puro malte</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>8,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~2 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-beer"><em>🍺</em></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar cerveja">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Refrigerante 2L</h4>
+                <p class="desc">Para dividir com a mesa</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>12,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~2 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-soda"><em>🥤</em></div><button class="addbtn" type="button" aria-label="Adicionar refrigerante">+</button></div>
+            </article>
+          </section>
+
+          <section class="msec" style="padding-bottom:110px">
+            <div class="msec-head"><h3>Sobremesas</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Pudim de leite</h4>
+                <p class="desc">Fatia generosa com calda de caramelo</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>10,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~5 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-flan"><em>🍮</em></div><button class="addbtn" type="button" aria-label="Adicionar pudim">+</button></div>
+            </article>
+          </section>
+        </div>
+
+        <button class="cartpill" type="button">
+          <span class="count">3</span>
+          <span class="lbl">Ver sacola</span>
+          <span class="amt">R$ 21,60</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ TELA 02 · CHECKOUT MOBILE ═══════════════ -->
+  <div class="stage-label" id="tela-checkout">
+    <div class="eyebrow">Tela 02 · mobile 390px</div>
+    <h3>Checkout — sem fricção</h3>
+    <p>Blocos com o traço da marca, pagamento em radio-cards (Pix já escolhido) e um único CTA pesado, fixo no rodapé, no arco natural do polegar — o preço vai junto do verbo.</p>
+  </div>
+  <div class="stage stage-m">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar">
+          <span>9:44</span>
+          <svg viewBox="0 0 58 12" fill="currentColor"><rect x="0" y="6" width="3" height="6" rx="1"/><rect x="5" y="4" width="3" height="8" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M25 5.2a8 8 0 0 1 10 0l-1.6 1.9a5.5 5.5 0 0 0-6.8 0Zm2.6 3a4 4 0 0 1 4.8 0L30 11Z"/><rect x="40" y="1.5" width="15" height="9" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="42" y="3.5" width="9" height="5" rx="1.2"/><rect x="56" y="4" width="2" height="4" rx="1"/></svg>
+        </div>
+
+        <div class="scroll" style="position:relative">
+          <div class="ck-head">
+            <button class="backbtn" type="button" aria-label="Voltar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <div>
+              <h2>Finalizar pedido</h2>
+              <small>MaWall Peixaria · Matriz</small>
+            </div>
+          </div>
+
+          <section class="blk">
+            <div class="blk-title"><span class="dash"></span><h3>Como você quer receber</h3></div>
+            <div class="segment" style="margin-top:0" role="tablist" aria-label="Modo de recebimento">
+              <button class="on" type="button">Retirada</button>
+              <button type="button">Entrega</button>
+            </div>
+            <div class="seg-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              Rua do Porto, 12 — Centro · pronto em 20–40 min
+            </div>
+          </section>
+
+          <section class="blk ck-items">
+            <div class="blk-title"><span class="dash"></span><h3>Seu pedido</h3></div>
+            <div class="ritem"><span class="q">1</span><span class="n">Traíra frita<small>fritas Traíra</small></span><span class="p">8,00</span></div>
+            <div class="ritem"><span class="q">1</span><span class="n">teste</span><span class="p">5,60</span></div>
+            <div class="ritem"><span class="q">1</span><span class="n">Cerveja lata 350ml</span><span class="p">8,00</span></div>
+            <button class="ck-add" type="button">+ Adicionar mais itens</button>
+          </section>
+
+          <section class="blk">
+            <div class="blk-title"><span class="dash"></span><h3>Seus dados</h3></div>
+            <span class="field-l">Nome</span>
+            <div class="txtfield">Ana Ribeiro</div>
+            <span class="field-l">WhatsApp</span>
+            <div class="txtfield">(98) 98877-0142</div>
+          </section>
+
+          <section class="blk">
+            <div class="blk-title"><span class="dash"></span><h3>Pagamento</h3></div>
+
+            <div class="paycard on" role="radio" aria-checked="true" tabindex="0">
+              <span class="payico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="3.2" transform="rotate(45 12 12)"/></svg>
+              </span>
+              <span class="paytxt"><b>Pix</b><span>Aprovação na hora · sem taxa</span></span>
+              <span class="radio"></span>
+            </div>
+
+            <div class="paycard" role="radio" aria-checked="false" tabindex="0">
+              <span class="payico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M3 10h18"/><path d="M7 14.6h4"/></svg>
+              </span>
+              <span class="paytxt"><b>Cartão de crédito</b><span>Pague online · confirmação do seu banco</span></span>
+              <span class="radio"></span>
+            </div>
+          </section>
+
+          <label class="ckbox">
+            <span class="box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 5 5L19.5 7.5"/></svg>
+            </span>
+            <span>Salvar meus dados neste aparelho para pedir mais rápido na próxima</span>
+          </label>
+
+          <div style="height:150px"></div>
+        </div>
+
+        <div class="ck-footer">
+          <button class="paybtn" type="button">Pagar <span class="sep">·</span> <span class="amt">R$ 21,60</span></button>
+          <div class="secure">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            Pagamento processado com segurança
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ TELA 03 · ACOMPANHAMENTO MOBILE ═══════════════ -->
+  <div class="stage-label" id="tela-acompanhamento">
+    <div class="eyebrow">Tela 03 · mobile 390px</div>
+    <h3>Acompanhamento — a espera sem ansiedade</h3>
+    <p>ETA gigante que se lê do outro lado da mesa, timeline com o passo atual pulsando e o mapa da retirada. A ação de contato fica na metade de baixo, onde o polegar mora.</p>
+  </div>
+  <div class="stage stage-m">
+    <div class="phone">
+      <div class="screen">
+        <div class="statusbar">
+          <span>9:47</span>
+          <svg viewBox="0 0 58 12" fill="currentColor"><rect x="0" y="6" width="3" height="6" rx="1"/><rect x="5" y="4" width="3" height="8" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><path d="M25 5.2a8 8 0 0 1 10 0l-1.6 1.9a5.5 5.5 0 0 0-6.8 0Zm2.6 3a4 4 0 0 1 4.8 0L30 11Z"/><rect x="40" y="1.5" width="15" height="9" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="42" y="3.5" width="9" height="5" rx="1.2"/><rect x="56" y="4" width="2" height="4" rx="1"/></svg>
+        </div>
+
+        <div class="scroll" style="position:relative">
+          <div class="ck-head">
+            <button class="backbtn" type="button" aria-label="Voltar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <div>
+              <h2>Pedido #3691</h2>
+              <small>MaWall Peixaria · Matriz</small>
+            </div>
+            <span class="okchip tail">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 5 5L19.5 7.5"/></svg>
+              Pix aprovado
+            </span>
+          </div>
+
+          <div class="eta">
+            <div class="kicker">Pronto por volta de</div>
+            <div class="big">10:05<small>~ 18 min</small></div>
+            <div class="sub">A cozinha confirmou seu pedido e já está no preparo</div>
+          </div>
+
+          <section class="blk">
+            <div class="blk-title"><span class="dash"></span><h3>Onde está seu pedido</h3></div>
+            <div class="tl">
+              <div class="tl-row done">
+                <div class="tl-spine">
+                  <span class="tl-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 5 5L19.5 7.5"/></svg></span>
+                  <span class="tl-line"></span>
+                </div>
+                <div class="tl-txt"><b>Pedido confirmado</b><span>9:44 · pagamento aprovado via Pix</span></div>
+              </div>
+              <div class="tl-row active">
+                <div class="tl-spine">
+                  <span class="tl-dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 20h10M9 20c-.5-4 4-4.5 4-8M15 20c.5-4-4-4.5-4-8M6 4h12l-1.2 5a4.9 4.9 0 0 1-9.6 0Z"/></svg></span>
+                  <span class="tl-line"></span>
+                </div>
+                <div class="tl-txt"><b>Em preparo</b><span>a cozinha já está no seu peixe</span></div>
+              </div>
+              <div class="tl-row pending">
+                <div class="tl-spine">
+                  <span class="tl-dot"></span>
+                  <span class="tl-line"></span>
+                </div>
+                <div class="tl-txt"><b>Pronto para retirada</b><span>avisamos por WhatsApp na hora</span></div>
+              </div>
+              <div class="tl-row pending">
+                <div class="tl-spine">
+                  <span class="tl-dot"></span>
+                  <span class="tl-line"></span>
+                </div>
+                <div class="tl-txt"><b>Retirado no balcão</b><span>bom apetite!</span></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="blk" style="padding:10px">
+            <div class="map">
+              <svg class="streets" viewBox="0 0 358 190" fill="none" preserveAspectRatio="xMidYMid slice">
+                <path d="M-10 150 Q 90 120 180 138 T 380 122" stroke="rgba(101,142,152,.4)" stroke-width="26" stroke-linecap="round"/>
+                <path d="M0 46 H 358" stroke="var(--card)" stroke-width="13"/>
+                <path d="M0 104 H 358" stroke="var(--card)" stroke-width="9"/>
+                <path d="M84 0 V 190" stroke="var(--card)" stroke-width="9"/>
+                <path d="M212 0 V 190" stroke="var(--card)" stroke-width="13"/>
+                <path d="M296 0 V 130" stroke="var(--card)" stroke-width="7"/>
+                <rect x="20" y="60" width="46" height="30" rx="5" fill="var(--chip)"/>
+                <rect x="104" y="14" width="88" height="18" rx="5" fill="var(--chip)"/>
+                <rect x="104" y="60" width="88" height="30" rx="5" fill="var(--chip)"/>
+                <rect x="232" y="60" width="46" height="30" rx="5" fill="var(--chip)"/>
+                <rect x="232" y="14" width="46" height="18" rx="5" fill="var(--chip)"/>
+                <path d="M20 170 Q 120 148 212 160" stroke="var(--brand)" stroke-width="3" stroke-dasharray="1 8" stroke-linecap="round"/>
+              </svg>
+              <div class="pin"><b>M</b></div>
+              <div class="where">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+                Rua do Porto, 12 — Centro
+              </div>
+            </div>
+          </section>
+
+          <div style="height:150px"></div>
+        </div>
+
+        <div class="trk-footer">
+          <button class="paybtn" type="button">
+            <svg style="width:19px;height:19px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9.9 8.3L6 21l1.3-4.6A8.5 8.5 0 1 1 21 11.5Z"/><path d="M9 10h6M9 13.5h4"/></svg>
+            Falar com a loja
+          </button>
+          <button class="ghostlink" type="button">Precisa cancelar o pedido?</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ TELA 04 · CARDÁPIO DESKTOP (COADJUVANTE) ═══════════════ -->
+  <div class="stage-label" id="tela-desktop">
+    <div class="eyebrow">Tela 04 · desktop · coadjuvante</div>
+    <h3>Desktop — a mesma identidade em palco largo</h3>
+    <p>Herda tudo do mobile: capa contida e arredondada, o mesmo cartão de identidade, grid de duas colunas e o rail "Seu pedido" fixo à direita. Nada aqui é desenhado primeiro — é o mobile respirando em tela grande.</p>
+  </div>
+  <div class="stage" style="padding-bottom:10px">
+    <div class="desktop">
+      <div class="browserbar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="urlpill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          mawall.app/loja/matriz
+        </div>
+      </div>
+
+      <div class="desktop-view">
+        <div class="cover d-cover">
+          <svg class="fishes" viewBox="0 0 1200 236" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" preserveAspectRatio="xMidYMid slice"><path d="M120 60c18-14 40-14 58 0-18 14-40 14-58 0Zm58 0 16-10v20l-16-10Z"/><path d="M960 160c15-12 33-12 48 0-15 12-33 12-48 0Zm48 0 13-8v16l-13-8Z"/><path d="M560 190c11-9 25-9 36 0-11 9-25 9-36 0Zm36 0 10-6v12l-10-6Z"/><circle cx="200" cy="54" r="2"/><circle cx="1015" cy="154" r="1.8"/><circle cx="605" cy="186" r="1.6"/></svg>
+        </div>
+
+        <section class="idcard d-idcard">
+          <div class="logo">M</div>
+          <div class="d-mid">
+            <div class="kicker">Peixaria &amp; Petiscaria · Matriz</div>
+            <h2>MaWall Peixaria</h2>
+            <div class="pills">
+              <span class="pill ok"><i></i>Aberto agora</span>
+              <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>Pronto em 20–40 min</span>
+              <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7Z"/></svg>4,8 (230)</span>
+            </div>
+          </div>
+          <div class="d-side">
+            <div class="segment" role="tablist" aria-label="Modo de recebimento">
+              <button class="on" type="button">Retirada</button>
+              <button type="button">Entrega</button>
+            </div>
+            <div class="seg-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              Balcão da loja · Rua do Porto, 12 — Centro
+            </div>
+          </div>
+        </section>
+
+        <nav class="catbar d-catbar" aria-label="Categorias">
+          <button class="cat on" type="button">Destaques</button>
+          <button class="cat" type="button">Petiscos</button>
+          <button class="cat" type="button">Bebidas</button>
+          <button class="cat" type="button">Sobremesas</button>
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+            Buscar no cardápio…
+          </div>
+        </nav>
+
+        <div class="d-body">
+          <div class="d-grid">
+            <div class="msec-head d-sec-head" style="margin-top:18px">
+              <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7Z"/></svg></span>
+              <h3>Destaques</h3>
+              <small>os mais pedidos da casa</small>
+            </div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Traíra na brasa</h4>
+                <p class="desc">Traíra inteira aberta na grelha, farofa de manteiga e vinagrete</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>42,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~25 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-ember"><em>🐟</em></div><button class="addbtn" type="button" aria-label="Adicionar Traíra na brasa">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Traíra frita</h4>
+                <p class="desc">fritas Traíra</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>8,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~4 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-fry"><em>🐟</em></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar Traíra frita">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Isca de tilápia empanada</h4>
+                <p class="desc">Crocante por fora, molho tártaro da casa e limão</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>28,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~15 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-shrimp"><em>🍤</em></div><button class="addbtn" type="button" aria-label="Adicionar Isca de tilápia">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Caldinho de peixe</h4>
+                <p class="desc">Caldo cremoso com pimenta e coentro, acompanha torradinha</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>12,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~8 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-broth"><em>🍲</em></div><button class="addbtn" type="button" aria-label="Adicionar caldinho">+</button></div>
+            </article>
+
+            <div class="msec-head d-sec-head"><h3>Petiscos</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Porção de mandioca frita</h4>
+                <p class="desc">Mandioca dourada e sequinha, sal de ervas</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>18,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~12 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-mand"><em>🍟</em></div><button class="addbtn" type="button" aria-label="Adicionar mandioca">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>teste</h4>
+                <div class="meta"><span class="price"><span class="cur">R$</span>5,60</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~13 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph initials"><span class="ghost">T</span><span class="disc">TE</span></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar teste">+</button></div>
+            </article>
+
+            <div class="msec-head d-sec-head"><h3>Bebidas</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Cerveja lata 350ml</h4>
+                <p class="desc">Gelada de verdade — pilsen ou puro malte</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>8,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~2 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-beer"><em>🍺</em></div><span class="qty-chip">1 no pedido</span><button class="addbtn" type="button" aria-label="Adicionar cerveja">+</button></div>
+            </article>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Refrigerante 2L</h4>
+                <p class="desc">Para dividir com a mesa</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>12,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~2 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-soda"><em>🥤</em></div><button class="addbtn" type="button" aria-label="Adicionar refrigerante">+</button></div>
+            </article>
+
+            <div class="msec-head d-sec-head"><h3>Sobremesas</h3></div>
+
+            <article class="cell">
+              <div class="cell-body">
+                <h4>Pudim de leite</h4>
+                <p class="desc">Fatia generosa com calda de caramelo</p>
+                <div class="meta"><span class="price"><span class="cur">R$</span>10,00</span><span class="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/></svg>~5 min</span></div>
+              </div>
+              <div class="thumb"><div class="ph g-flan"><em>🍮</em></div><button class="addbtn" type="button" aria-label="Adicionar pudim">+</button></div>
+            </article>
+          </div>
+
+          <aside class="rail">
+            <div class="railcard">
+              <div class="rail-head">
+                <span class="dash"></span>
+                <div class="row"><h3>Seu pedido</h3><span class="rail-count">3 itens</span></div>
+                <small>Retirada na Matriz · pronto em 20–40 min</small>
+              </div>
+              <div class="rail-items">
+                <div class="ritem"><span class="q">1</span><span class="n">Traíra frita<small>fritas Traíra</small></span><span class="p">8,00</span></div>
+                <div class="ritem"><span class="q">1</span><span class="n">teste</span><span class="p">5,60</span></div>
+                <div class="ritem"><span class="q">1</span><span class="n">Cerveja lata 350ml</span><span class="p">8,00</span></div>
+              </div>
+              <div class="rail-total">
+                <div class="trow"><span>Subtotal</span><span>R$ 21,60</span></div>
+                <div class="trow"><span>Taxa de retirada</span><span class="free">Grátis</span></div>
+                <div class="trow total"><span>Total</span><b>R$ 21,60</b></div>
+              </div>
+              <div class="rail-cta">
+                <button class="bigbtn" type="button">Continuar <span class="sep">·</span> <span class="amt">R$ 21,60</span> <span class="arr">→</span></button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ TELA 05 · CHECKOUT DESKTOP (COADJUVANTE) ═══════════════ -->
+  <div class="stage-label" id="tela-checkout-desktop">
+    <div class="eyebrow">Tela 05 · desktop · coadjuvante</div>
+    <h3>Checkout desktop — largo e calmo</h3>
+    <p>Os blocos do checkout respiram à esquerda, com campos e pagamento em duas colunas; o rail "Seu pedido" fica fixo à direita, com totais tracejados e o CTA de pagar dentro dele — padrão de desktop, nada de barra presa no rodapé.</p>
+  </div>
+  <div class="stage" style="padding-bottom:10px">
+    <div class="desktop">
+      <div class="browserbar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="urlpill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          mawall.app/loja/matriz/checkout
+        </div>
+      </div>
+
+      <div class="desktop-view dck-view">
+        <div class="dck-head">
+          <button class="backbtn" type="button" aria-label="Voltar ao cardápio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <div>
+            <h2>Finalizar pedido</h2>
+            <small>MaWall Peixaria · Matriz</small>
+          </div>
+          <div class="dck-steps">
+            <span class="stepchip done">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 5 5L19.5 7.5"/></svg>
+              Sacola
+            </span>
+            <span class="stepchip on">2 · Pagamento</span>
+          </div>
+        </div>
+
+        <div class="dck-body">
+          <div class="dck-main">
+            <section class="blk">
+              <div class="blk-title"><span class="dash"></span><h3>Como você quer receber</h3></div>
+              <div class="segment" style="margin-top:0" role="tablist" aria-label="Modo de recebimento">
+                <button class="on" type="button">Retirada</button>
+                <button type="button">Entrega</button>
+              </div>
+              <div class="seg-note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+                Rua do Porto, 12 — Centro · pronto em 20–40 min
+              </div>
+            </section>
+
+            <section class="blk">
+              <div class="blk-title"><span class="dash"></span><h3>Seus dados</h3></div>
+              <div class="dck-fields">
+                <div>
+                  <span class="field-l">Nome</span>
+                  <div class="txtfield">Ana Ribeiro</div>
+                </div>
+                <div>
+                  <span class="field-l">WhatsApp</span>
+                  <div class="txtfield">(98) 98877-0142</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="blk">
+              <div class="blk-title"><span class="dash"></span><h3>Pagamento</h3></div>
+              <div class="dck-pay">
+                <div class="paycard on" role="radio" aria-checked="true" tabindex="0">
+                  <span class="payico">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="3.2" transform="rotate(45 12 12)"/></svg>
+                  </span>
+                  <span class="paytxt"><b>Pix</b><span>Aprovação na hora · sem taxa</span></span>
+                  <span class="radio"></span>
+                </div>
+
+                <div class="paycard" role="radio" aria-checked="false" tabindex="0">
+                  <span class="payico">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M3 10h18"/><path d="M7 14.6h4"/></svg>
+                  </span>
+                  <span class="paytxt"><b>Cartão de crédito</b><span>Pague online · confirmação do seu banco</span></span>
+                  <span class="radio"></span>
+                </div>
+              </div>
+            </section>
+
+            <label class="ckbox">
+              <span class="box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 5 5L19.5 7.5"/></svg>
+              </span>
+              <span>Salvar meus dados neste aparelho para pedir mais rápido na próxima</span>
+            </label>
+          </div>
+
+          <aside class="rail">
+            <div class="railcard">
+              <div class="rail-head">
+                <span class="dash"></span>
+                <div class="row"><h3>Seu pedido</h3><span class="rail-count">3 itens</span></div>
+                <small>Retirada na Matriz · pronto em 20–40 min</small>
+              </div>
+              <div class="rail-items">
+                <div class="ritem"><span class="q">1</span><span class="n">Traíra frita<small>fritas Traíra</small></span><span class="p">8,00</span></div>
+                <div class="ritem"><span class="q">1</span><span class="n">teste</span><span class="p">5,60</span></div>
+                <div class="ritem"><span class="q">1</span><span class="n">Cerveja lata 350ml</span><span class="p">8,00</span></div>
+              </div>
+              <div class="rail-total">
+                <div class="trow"><span>Subtotal</span><span>R$ 21,60</span></div>
+                <div class="trow"><span>Taxa de retirada</span><span class="free">Grátis</span></div>
+                <div class="trow total"><span>Total</span><b>R$ 21,60</b></div>
+              </div>
+              <div class="rail-cta">
+                <button class="paybtn" type="button">Pagar <span class="sep">·</span> <span class="amt">R$ 21,60</span></button>
+                <div class="secure">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                  Pagamento processado com segurança
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<footer class="shell-foot">
+  Mockup de direção de arte — nenhum pixel aqui é produção ainda. MaWall · 2026
+</footer>
+
+<script>
+(function () {
+  var frames = document.getElementById('frames');
+  var bl = document.getElementById('t-light');
+  var bd = document.getElementById('t-dark');
+  function setShade(s) {
+    frames.setAttribute('data-shade', s);
+    bl.classList.toggle('on', s === 'light');
+    bd.classList.toggle('on', s === 'dark');
+    bl.setAttribute('aria-pressed', String(s === 'light'));
+    bd.setAttribute('aria-pressed', String(s === 'dark'));
+  }
+  bl.addEventListener('click', function () { setShade('light'); });
+  bd.addEventListener('click', function () { setShade('dark'); });
+
+  // Abas de categoria: troca visual do sublinhado (sem filtrar — é mockup)
+  document.querySelectorAll('.catbar').forEach(function (bar) {
+    bar.querySelectorAll('.cat').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        bar.querySelectorAll('.cat').forEach(function (t) { t.classList.remove('on'); });
+        tab.classList.add('on');
+      });
+    });
+  });
+
+  // Segmented Retirada|Entrega: troca visual
+  document.querySelectorAll('.segment').forEach(function (seg) {
+    seg.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+      });
+    });
+  });
+
+  // Radio-cards de pagamento
+  document.querySelectorAll('.paycard').forEach(function (pc) {
+    pc.addEventListener('click', function () {
+      var group = pc.parentElement.querySelectorAll('.paycard');
+      group.forEach(function (x) { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
+      pc.classList.add('on'); pc.setAttribute('aria-checked', 'true');
+    });
+  });
+})();
+</script>
+</body>
+</html>

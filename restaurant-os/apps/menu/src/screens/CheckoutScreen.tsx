@@ -43,6 +43,20 @@ import { t } from '../strings';
 type Cart = ReturnType<typeof useCart>;
 
 /**
+ * O endereco da loja em UMA linha curta (Tela 02: "Rua do Porto, 12 — Centro").
+ *
+ * O `addressLabel` vem do geocoder com a hierarquia inteira ("..., Bela
+ * Vista, Sao Paulo, Regiao Sudeste, 01310-200, Brasil") — numa seg-note isso
+ * vira um paragrafo de tres linhas. Os DOIS primeiros segmentos sao rua e
+ * numero no formato que o proprio geocoder emite; menos que tres segmentos
+ * passa inteiro, porque ai a etiqueta ja e curta.
+ */
+function shortAddress(label: string): string {
+  const parts = label.split(',').map((part) => part.trim());
+  return parts.length > 2 ? `${parts[0]}, ${parts[1]}` : label;
+}
+
+/**
  * FINALIZAR O PEDIDO.
  *
  * A versao anterior era um formulario continuo: resumo, modalidade, telefone,
@@ -154,6 +168,14 @@ export function CheckoutScreen({
   const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
   const [needsChange, setNeedsChange] = useState<boolean | null>(null);
   const [tendered, setTendered] = useState('');
+  /*
+   * RECOLHIDO por padrao — divergencia MEDIDA da Tela 02 (28/08). O mockup
+   * mostra "Seu pedido" aberto; aberto de verdade, num checkout curto de
+   * 390x844, o bloco empurra "Seus dados" para debaixo da barra fixa na
+   * primeira pintura e a sonda de cobertura do gate flagra o rotulo do campo
+   * inalcancavel (coveredControls 0→1). A roupa do toggle segue a de titulo
+   * de bloco do mockup; abrir custa um toque e nada se perde.
+   */
   const [summaryOpen, setSummaryOpen] = useState(false);
   /**
    * O que esta DIGITADO no campo, separado do que foi APLICADO.
@@ -673,7 +695,10 @@ export function CheckoutScreen({
             disabled={locked}
             aria-label={t.checkout.needAddressAction}
           >
-            {t.checkout.needAddress}
+            {/* O verbo, nao o diagnostico: "Informe o endereco para enviar."
+                ja mora no bloco de endereco logo acima — repetido aqui, a
+                mesma frase aparecia duas vezes na tela (veredito 28/08). */}
+            {t.fulfillment.setAddress}
             <BlockedArrow />
           </button>
         ) : (
@@ -807,6 +832,17 @@ export function CheckoutScreen({
               available={store?.fulfillment ?? null}
               disabled={locked}
               blockTitle
+              // A seg-note da Tela 02 fala DADO, nao generico: na retirada, o
+              // endereco real da loja e o prazo real de preparo. So quando os
+              // dois existem no payload — frase montada com metade inventada
+              // e pior que a frase generica.
+              note={
+                !delivering && store?.addressLabel && store.prepMinutes
+                  ? `${shortAddress(store.addressLabel)} · ${t.store
+                      .prepReady(store.prepMinutes.min, store.prepMinutes.max)
+                      .toLowerCase()}`
+                  : undefined
+              }
               onChange={onFulfillmentChange}
             />
           </section>

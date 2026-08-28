@@ -68,6 +68,16 @@ const TRACK_INTERVAL_MS = 25_000;
  * nao adivinha nada dela: so escolhe as palavras.
  */
 
+/**
+ * O endereco em UMA linha curta para o chip do mapa (Tela 03: "Rua do Porto,
+ * 12 — Centro"). O geocoder manda a hierarquia inteira; os dois primeiros
+ * segmentos sao rua e numero no formato que ele proprio emite.
+ */
+function shortPickupAddress(label: string): string {
+  const parts = label.split(",").map((part) => part.trim());
+  return parts.length > 2 ? `${parts[0]}, ${parts[1]}` : label;
+}
+
 /** `1500` vira "25:00". Segundos sempre com dois digitos, ou o relogio pisca. */
 function formatCountdown(seconds: number): string {
   const minutos = Math.floor(seconds / 60);
@@ -87,6 +97,21 @@ const TRAIL_LABEL: Record<TrailKey, string> = {
   delivered: t.track.trailDelivered,
   pickedUp: t.track.trailPickedUp,
   concluded: t.track.trailConcluded,
+};
+
+/** A segunda linha de cada degrau (Tela 03, tl-txt span) — frases ESTATICAS:
+    hora por degrau exigiria timestamps por transicao que a API nao manda. */
+const TRAIL_HINT: Record<TrailKey, string> = {
+  sent: t.track.trailHintSent,
+  payment: t.track.trailHintPayment,
+  accepted: t.track.trailHintAccepted,
+  preparing: t.track.trailHintPreparing,
+  ready: t.track.trailHintReady,
+  readyPickup: t.track.trailHintReadyPickup,
+  dispatched: t.track.trailHintDispatched,
+  delivered: t.track.trailHintDelivered,
+  pickedUp: t.track.trailHintPickedUp,
+  concluded: t.track.trailHintConcluded,
 };
 
 const COPY: Record<JourneyStep, { title: string; body: string }> = {
@@ -671,24 +696,28 @@ export function DoneScreen({
           )}
         </div>
 
-        <h1 className="shop-done2__title" data-step-title="done" tabIndex={-1}>
-          {copy.title}
-        </h1>
+        {/* A FILEIRA DO CABECALHO (Tela 03, ck-head): titulo a esquerda e o
+            okchip do pagamento na PONTA — no celular estreito volta a
+            empilhar centrado (CSS). */}
+        <div className="shop-done2__head">
+          <h1 className="shop-done2__title" data-step-title="done" tabIndex={-1}>
+            {copy.title}
+          </h1>
+          {/* O CHIP DO PAGAMENTO QUE ENTROU (mockup .okchip): a prova visivel
+              de "ja paguei", na palavra da forma REAL — quem reabriu o link
+              sem memoria da forma le o neutro. */}
+          {paymentStatus === "PAID" && !failed ? (
+            <p className="shop-okchip">
+              <Icon name="check" />
+              {onlineMethod === "CARD"
+                ? t.track.paidChipCard
+                : onlineMethod === "PIX"
+                  ? t.track.paidChipPix
+                  : t.track.paidChip}
+            </p>
+          ) : null}
+        </div>
         <p className="shop-done2__body">{copy.body}</p>
-
-        {/* O CHIP DO PAGAMENTO QUE ENTROU (mockup .okchip, Tela 03): a prova
-            visivel de "ja paguei" no alto da tela, na palavra da forma REAL —
-            quem reabriu o link sem memoria da forma le o neutro. */}
-        {paymentStatus === "PAID" && !failed ? (
-          <p className="shop-okchip">
-            <Icon name="check" />
-            {onlineMethod === "CARD"
-              ? t.track.paidChipCard
-              : onlineMethod === "PIX"
-                ? t.track.paidChipPix
-                : t.track.paidChip}
-          </p>
-        ) : null}
 
         {etaHero ? (
           <p className="shop-eta">
@@ -891,10 +920,18 @@ export function DoneScreen({
                 className={`is-${rung.state}`}
                 aria-current={rung.state === "now" ? "step" : undefined}
               >
-                <span className="shop-track__dot" aria-hidden="true" />
+                <span className="shop-track__dot" aria-hidden="true">
+                  {/* O degrau ATIVO leva a panela (mockup tl-dot ativo); o
+                      check do concluido ja e desenhado pelo CSS. */}
+                  {rung.state === "now" ? <Icon name="prep" /> : null}
+                </span>
                 <span className="shop-track__label">
                   {TRAIL_LABEL[rung.key]}
                   {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
+                  {/* A frase do degrau (tl-txt span do mockup). */}
+                  <span className="shop-track__hint">
+                    {TRAIL_HINT[rung.key]}
+                  </span>
                 </span>
                 {/*
                   A HORA HONESTA (B-14): o acompanhamento publico traz UM
@@ -912,6 +949,66 @@ export function DoneScreen({
               </li>
             ))}
           </ol>
+          </section>
+        ) : null}
+
+        {/*
+          O MAPA DA RETIRADA (Tela 03, .map): um desenho DECORATIVO de ruas —
+          o proprio mockup usa geografia falsa — com o pino da loja e o chip
+          de endereco por cima, que e um link para o mapa de verdade. So na
+          retirada e so com endereco publicado: sem endereco nao ha o que
+          apontar, e na entrega quem viaja e o pedido, nao o cliente.
+        */}
+        {steps && modality === "PICKUP" && store.addressLabel ? (
+          <section className="shop-co__block shop-trkmap__blk">
+            <div className="shop-trkmap">
+              <svg
+                className="shop-trkmap__streets"
+                viewBox="0 0 358 190"
+                fill="none"
+                preserveAspectRatio="xMidYMid slice"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M-10 150 Q 90 120 180 138 T 380 122"
+                  stroke="rgba(101,142,152,.4)"
+                  strokeWidth="26"
+                  strokeLinecap="round"
+                />
+                <path d="M0 46 H 358" stroke="var(--store-surface)" strokeWidth="13" />
+                <path d="M0 104 H 358" stroke="var(--store-surface)" strokeWidth="9" />
+                <path d="M84 0 V 190" stroke="var(--store-surface)" strokeWidth="9" />
+                <path d="M212 0 V 190" stroke="var(--store-surface)" strokeWidth="13" />
+                <path d="M296 0 V 130" stroke="var(--store-surface)" strokeWidth="7" />
+                <rect x="20" y="60" width="46" height="30" rx="5" fill="var(--store-chip)" />
+                <rect x="104" y="14" width="88" height="18" rx="5" fill="var(--store-chip)" />
+                <rect x="104" y="60" width="88" height="30" rx="5" fill="var(--store-chip)" />
+                <rect x="232" y="60" width="46" height="30" rx="5" fill="var(--store-chip)" />
+                <rect x="232" y="14" width="46" height="18" rx="5" fill="var(--store-chip)" />
+                <path
+                  d="M20 170 Q 120 148 212 160"
+                  stroke="var(--ros-brand)"
+                  strokeWidth="3"
+                  strokeDasharray="1 8"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span className="shop-trkmap__pin" aria-hidden="true">
+                <b>{store.name.trim().charAt(0).toUpperCase() || "•"}</b>
+              </span>
+              <a
+                className="shop-trkmap__where"
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                  store.addressLabel,
+                )}`}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <Icon name="pin" />
+                {shortPickupAddress(store.addressLabel)}
+              </a>
+            </div>
           </section>
         ) : null}
 
@@ -1209,6 +1306,8 @@ export function DoneScreen({
             <StoreContact
               store={store}
               className="shop-btn shop-btn--primary shop-trkfooter__cta"
+              // O balao do mockup (paybtn da Tela 03) — opt-in so aqui.
+              icon="chat"
             />
           ) : null}
           {canCancel(step) ? (

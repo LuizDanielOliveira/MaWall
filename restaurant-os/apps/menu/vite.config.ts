@@ -455,6 +455,13 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    // Irmao do commonjsOptions acima, para o DEV: o vite serve dependencia
+    // linkada como fonte, sem interop de CJS — sem este include, todo import
+    // nomeado do money-core morre no navegador com "does not provide an
+    // export" antes do primeiro render.
+    optimizeDeps: {
+      include: ['@restaurant-os/money-core'],
+    },
     server: {
       port: 5176,
       proxy: {

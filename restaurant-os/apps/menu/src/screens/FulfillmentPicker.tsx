@@ -37,6 +37,7 @@ export function FulfillmentPicker({
   available,
   disabled = false,
   blockTitle = false,
+  note,
   onChange,
 }: {
   value: Fulfillment;
@@ -49,6 +50,13 @@ export function FulfillmentPicker({
    * titulo de secao de sempre.
    */
   blockTitle?: boolean;
+  /**
+   * A seg-note com DADO CONCRETO no lugar da frase generica (Tela 02:
+   * "Rua do Porto, 12 — Centro · pronto em 20–40 min"). Quem conhece o
+   * endereco e o prazo e a tela que monta — este componente so fala o que
+   * recebe; ausente, vale o hint padrao da opcao.
+   */
+  note?: string;
   onChange: (next: Fulfillment) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -125,7 +133,7 @@ export function FulfillmentPicker({
     return selected ? (
       <p className="shop-field__hint shop-fulfillment__solo" role="status">
         <Icon name="pin" />
-        {selected.hint}
+        {note ?? selected.hint}
       </p>
     ) : null;
   }
@@ -166,7 +174,7 @@ export function FulfillmentPicker({
           {/* O pino da seg-note do mockup: grafismo decorativo ao lado da
               consequencia — o texto continua sendo quem fala. */}
           <Icon name="pin" />
-          {selected.hint}
+          {note ?? selected.hint}
         </p>
       ) : null}
     </fieldset>

@@ -73,6 +73,7 @@ export function MenuScreen({
   onEditLine,
   onRemoveLine,
   searchRef,
+  stickySentinelRef,
 }: {
   store: Store | null;
   categories: MenuCategory[] | null;
@@ -103,6 +104,14 @@ export function MenuScreen({
   onEditLine: (index: number) => void;
   onRemoveLine: (index: number) => void;
   searchRef: RefObject<HTMLInputElement | null>;
+  /**
+   * O sentinela da barra compacta (veredito 28/08): ele mora AQUI, logo
+   * abaixo da busca do fluxo, para a barra — que traz a propria lupa — so
+   * nascer quando a busca do hero ja saiu da tela. Callback-ref do
+   * useStickyHeader do App; no desktop nem monta (Tela 04 nao tem barra
+   * compacta).
+   */
+  stickySentinelRef?: (node: HTMLDivElement | null) => void;
 }) {
   const open = availability === "open" && orderingEnabled;
   /*
@@ -327,12 +336,21 @@ export function MenuScreen({
         )}
 
         {wide ? null : (
-          <MenuSearch
-            ref={searchRef}
-            value={term}
-            resultCount={resultCount}
-            onChange={setTerm}
-          />
+          <>
+            <MenuSearch
+              ref={searchRef}
+              value={term}
+              resultCount={resultCount}
+              onChange={setTerm}
+            />
+            {stickySentinelRef ? (
+              <div
+                ref={stickySentinelRef}
+                className="shop-sticky-sentinel"
+                aria-hidden="true"
+              />
+            ) : null}
+          </>
         )}
 
         {!open ? (
@@ -403,13 +421,25 @@ export function MenuScreen({
               aria-labelledby={`sec-${section.id}`}
             >
               <h2 className="shop-section__title" id={`sec-${section.id}`}>
+                {/* A ESTRELA da secao de mais pedidos (mockup .msec-head
+                    .star): caixinha brand-soft antes do nome — so nela. */}
+                {section.id === POPULAR_SECTION_ID ? (
+                  <span className="shop-section__star" aria-hidden="true">
+                    <Icon name="star" />
+                  </span>
+                ) : null}
                 {section.name}
                 {section.featured ? (
                   <span className="shop-section__flag">
                     {t.menu.featuredBadge}
                   </span>
                 ) : null}
-                <em>{section.total}</em>
+                {/* O small do mockup, alinhado a direita — a frase da casa. */}
+                {section.id === POPULAR_SECTION_ID ? (
+                  <small className="shop-section__hint">
+                    {t.menu.popularHint}
+                  </small>
+                ) : null}
               </h2>
               <div className="shop-grid">
                 {section.items.map((item) => (
@@ -455,6 +485,7 @@ export function MenuScreen({
             onCheckout={onCheckout}
             fillers={fillers}
             onAddFiller={onQuickAdd}
+            fulfillment={fulfillment}
           />
         </div>
       </aside>
