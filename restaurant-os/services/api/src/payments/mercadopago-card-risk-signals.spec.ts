@@ -315,10 +315,38 @@ describe('MercadoPagoCardClient risk signals', () => {
     ).rejects.toThrow();
   });
 
-  it('does NOT retry on a 5xx: repetir o que nao se entende arrisca cobrar duas vezes', async () => {
+  it('a 5xx on the FIRST attempt falls back without the challenge (invertido em 28/08/2026)', async () => {
+    /*
+     * ESTA PROVA JA AFIRMOU O CONTRARIO — "repetir o que nao se entende
+     * arrisca cobrar duas vezes" — e a producao pagou para inverte-la: as
+     * duas primeiras cobrancas reais sob `mandatory` (09:49:12Z e 09:52:59Z
+     * de 28/08/2026) morreram num 500 identico, sem `cause[]` nenhum,
+     * minutos separadas. Sistematico, nao soluco: o provedor engasgando no
+     * proprio campo que a primeira tentativa carrega. E o medo de cobrar
+     * duas vezes nunca foi real AQUI: as duas tentativas compartilham a
+     * MESMA chave de idempotencia, entao um pagamento criado apesar do 500
+     * volta na segunda em vez de nascer de novo.
+     */
+    const { pedidos, resultado } = await cobrarComRespostas([
+      { status: 500, body: {} },
+      { status: 201, body: RESPOSTA_APROVADA },
+    ]);
+    expect(pedidos).toHaveLength(2);
+    expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
+      'three_d_secure_mode',
+    );
+    expect(pedidos[0].headers?.['X-Idempotency-Key']).toBe(
+      pedidos[1].headers?.['X-Idempotency-Key'],
+    );
+    // O recuo deixa marca: sem desafio pedido, o motivo gravado diz isso.
+    expect(resultado.challengeRequested).toBe(false);
+  });
+
+  it('provedor inteiro fora do ar: a SEGUNDA tentativa tambem morre e ai sobe — duas, nunca tres', async () => {
     await expect(
       cobrarComRespostas([
-        { status: 502, body: { message: 'three_d_secure_mode' } },
+        { status: 502, body: {} },
+        { status: 502, body: {} },
       ]),
     ).rejects.toThrow();
   });

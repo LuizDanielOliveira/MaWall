@@ -445,19 +445,28 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
    * venda no cartao daquela loja morreria, o que e muito pior que a recusa
    * ocasional que o campo existe para evitar.
    *
-   * Entao a primeira tentativa PEDE o desafio, e so um 4xx que NOMEIE o campo
-   * faz a segunda sair sem ele. O recuo e estreito de proposito:
+   * Entao a primeira tentativa PEDE o desafio, e a segunda sai sem ele em
+   * exatamente dois casos: um 4xx que NOMEIE o campo, ou QUALQUER 5xx.
    *
-   *   - so 4xx. Um 5xx e o provedor com problema, e repetir a cobranca ali
-   *     arriscaria cobrar duas vezes — a chave de idempotencia protege, mas a
-   *     regra certa e nao insistir no que nao se entende;
-   *   - so quando a resposta fala do campo. Qualquer outro 400 (cartao
-   *     invalido, valor fora da faixa, token vencido) sobe como sempre, porque
-   *     tentar de novo sem 3DS nao consertaria nenhum deles e so esconderia a
-   *     causa atras de uma segunda recusa;
+   *   - 4xx que fala do campo: a conta nao tem o desafio habilitado, e sem o
+   *     recuo TODA venda no cartao daquela loja morreria. Qualquer outro 400
+   *     (cartao invalido, valor fora da faixa, token vencido) sobe como
+   *     sempre, porque tentar de novo sem 3DS nao consertaria nenhum deles e
+   *     so esconderia a causa atras de uma segunda recusa;
+   *   - 5xx: esta clausula NAO existia, de proposito — "um 5xx e o provedor
+   *     com problema, e a regra certa e nao insistir no que nao se entende".
+   *     Em 28/08/2026 a regra cobrou seu preco: as duas primeiras cobrancas
+   *     reais sob `mandatory` (09:49:12Z e 09:52:59Z, fingerprint quebrado
+   *     por dicionario = "Provedor recusou com HTTP 500.", sem `cause[]`
+   *     nenhum) morreram identicas, minutos separadas — sistematico, nao
+   *     soluco. Um 500 sem causa na PRIMEIRA tentativa e, ate prova em
+   *     contrario, o provedor engasgando no campo que acabamos de adicionar;
+   *     recuar vende, e se o 500 for do provedor inteiro a segunda tentativa
+   *     morre igual e o desfecho e o mesmo de antes, um POST mais caro;
    *   - MESMA chave de idempotencia nas duas. Se a primeira tiver criado
    *     pagamento apesar do erro, a segunda devolve aquele pagamento em vez de
-   *     criar outro.
+   *     criar outro — e por isso que insistir aqui nao arrisca cobrar duas
+   *     vezes.
    */
   private async cobrarComOuSemDesafio(input: CardOnlineChargeInput) {
     const primeira = await this.postDaCobranca(input, true);
@@ -479,12 +488,17 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
     };
   }
 
-  /** 4xx que NOMEIA o campo do desafio. Qualquer outra falha sobe. */
+  /**
+   * 4xx que NOMEIA o campo do desafio, ou qualquer 5xx (decisao de
+   * 28/08/2026, evidencia no comentario de `cobrarComOuSemDesafio`).
+   * Qualquer outra falha sobe.
+   */
   private recusouPorCausaDoDesafio(response: {
     status: number;
     body?: unknown;
   }): boolean {
-    if (response.status < 400 || response.status >= 500) return false;
+    if (response.status >= 500) return true;
+    if (response.status < 400) return false;
     const texto =
       typeof response.body === 'string'
         ? response.body
