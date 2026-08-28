@@ -89,12 +89,31 @@ export function Toast({
         <Icon name="check" />
       ) : variant === 'bad' ? (
         <Icon name="alert" />
-      ) : null}
-      <span>{message}</span>
+      ) : (
+        // O DESFAZER tambem ganha desenho: sem icone nenhum, a pilula escura
+        // com duas linhas de texto e um sublinhado na ponta lia-se como um
+        // aviso de erro (captura do dono). A sacola diz do que se trata antes
+        // da primeira palavra.
+        <Icon name="bag" />
+      )}
+      <span className="shop-toast__text">{message}</span>
       {actionLabel && onAction ? (
         <button type="button" onClick={onAction}>
           {actionLabel}
         </button>
+      ) : null}
+      {/*
+        A BARRA DO TEMPO — só onde há o que desfazer.
+
+        Ela responde a pergunta que o toast de desfazer sempre deixou no ar:
+        "quanto tempo eu tenho?". O cliente que hesita ve a janela encolhendo e
+        decide; sem ela, o toast some no meio do gesto e a remocao vira
+        definitiva sem aviso. Anda por CSS (a mesma janela do `linger`), some
+        junto com a saida, e nao existe para `ok`/`bad`, onde nao ha acao a
+        perder.
+      */}
+      {actionLabel && onAction ? (
+        <i className="shop-toast__time" aria-hidden="true" />
       ) : null}
     </div>
   );
