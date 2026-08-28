@@ -143,19 +143,25 @@ describe('MercadoPagoCardClient risk signals', () => {
      * Tudo pronto, nada capaz de disparar. Esta prova e o interruptor.
      */
     const { corpo } = await cobrar({});
-    expect(corpo.three_d_secure_mode).toBe('optional');
+    expect(corpo.three_d_secure_mode).toBe('mandatory');
   });
 
-  it('never asks for a MANDATORY challenge: atrito em toda compra custa mais que a recusa', async () => {
+  it('MANDATORY por default desde 28/08/2026, e optional exige gesto explicito', async () => {
     /*
-     * `mandatory` poria uma tela do banco no meio de TODA compra, inclusive a
-     * de baixo risco que ja ia passar direto. Trocar recusa ocasional por
-     * atrito permanente e o negocio errado para uma loja de comida — e um
-     * `mandatory` digitado sem querer nao produziria erro nenhum, so uma queda
-     * silenciosa de conversao.
+     * A DECISAO ANTERIOR INVERTEU, e com motivo medido. O caso antigo dizia
+     * "atrito em toda compra custa mais que a recusa" — mas com `optional` o
+     * antifraude de uma conta NOVA nao escalava para o desafio: recusava seco
+     * (`cc_rejected_high_risk`, transacao 174960828739, 27/08). Recusa de
+     * cartao legitimo perde mais venda que a tela do banco. O dono decidiu em
+     * 28/08/2026: `mandatory` por default; `optional` volta por env quando a
+     * conta tiver historico — e o typo, que antes podia LIGAR o atrito sem
+     * querer, agora so consegue cair no modo mais duro (nunca afrouxar).
      */
-    const { corpo } = await cobrar({});
-    expect(corpo.three_d_secure_mode).not.toBe('mandatory');
+    const semNada = await cobrar({});
+    expect(semNada.corpo.three_d_secure_mode).toBe('mandatory');
+
+    const explicito = await cobrar({}, { threeDsMode: 'optional' });
+    expect(explicito.corpo.three_d_secure_mode).toBe('optional');
   });
 
   it('sends the buyer phone split the way the provider expects', async () => {
@@ -260,8 +266,10 @@ describe('MercadoPagoCardClient risk signals', () => {
       { status: 201, body: RESPOSTA_APROVADA },
     ]);
     expect(pedidos).toHaveLength(2);
+    // O valor acompanha o default vigente (mandatory desde 28/08/2026); o que
+    // este caso protege e a MECANICA do recuo, nao o modo pedido.
     expect(JSON.parse(String(pedidos[0].body)).three_d_secure_mode).toBe(
-      'optional',
+      'mandatory',
     );
     expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
       'three_d_secure_mode',
@@ -417,7 +425,10 @@ describe('MercadoPagoCardClient risk signals', () => {
     return { pedidos, resultado };
   }
 
-  async function cobrar(extra: Record<string, unknown>) {
+  async function cobrar(
+    extra: Record<string, unknown>,
+    credencialExtra: Record<string, unknown> = {},
+  ) {
     const enviados: HttpRequest[] = [];
     const http: IntegrationHttpTransport = {
       request: (pedido) => {
@@ -438,7 +449,10 @@ describe('MercadoPagoCardClient risk signals', () => {
         } as never);
       },
     };
-    const client = new MercadoPagoCardClient(CREDENCIAL, http);
+    const client = new MercadoPagoCardClient(
+      { ...CREDENCIAL, ...credencialExtra } as never,
+      http,
+    );
     await client.createCardCharge({ ...BASE, ...extra } as never);
     const pedido = enviados[0];
     return {
