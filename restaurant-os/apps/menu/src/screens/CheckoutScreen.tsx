@@ -11,6 +11,7 @@ import {
 } from '../api';
 import type { CardFormHandle } from '../components/CardPaymentForm';
 import { CardPaymentForm, prefetchCardForm } from '../state/lazy-screens';
+import { Icon } from '../components/Icon';
 import { OrderPanel } from '../components/OrderPanel';
 import {
   CashChangeField,
@@ -35,6 +36,7 @@ import { checkoutTotals, serverUnderstandsCoupons } from '../state/coupon';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
 import { coerceIntent, paymentPolicy } from '../state/online-payment';
 import type { StoreAvailability } from '../state/store-availability';
+import { useMediaQuery } from '../state/viewport';
 import { money } from '../format';
 import { t } from '../strings';
 
@@ -178,6 +180,14 @@ export function CheckoutScreen({
    */
   const [sending, setSending] = useState(false);
   const [slow, setSlow] = useState(false);
+  /*
+   * ONDE O CTA MORA (mockup Tela 05): no celular, barra fixa de polegar; no
+   * desktop, DENTRO do painel lateral sticky — não uma faixa solta no fim da
+   * página. É decisão de DOM via matchMedia, e não um duplicado escondido por
+   * CSS, porque o gate toca `.shop-bar button[type='submit']` e precisa achar
+   * UM botão visível em qualquer viewport.
+   */
+  const wide = useMediaQuery('(min-width: 62rem)');
   const [error, setError] = useState<{ title: string; hint?: string } | null>(
     null,
   );
@@ -485,8 +495,28 @@ export function CheckoutScreen({
   }
 
   if (!store) {
+    /*
+     * NUNCA MAIS TELA BRANCA (B-03): quem abre `/fechar` por link colado
+     * chega aqui antes de o cabeçalho da loja voltar da rede. A resposta é a
+     * FORMA do checkout — cabeçalho de passo, blocos-cartão, CTA — para os
+     * dados entrarem no espaço que sempre foi deles.
+     */
     return (
-      <div className="shop-layout" aria-busy="true">
+      <div className="shop-skel-form" aria-busy="true">
+        <div className="shop-skel-head">
+          <div className="shop-skeleton shop-skeleton--circle" />
+          <div className="shop-skeleton shop-skeleton--title" />
+        </div>
+        <div className="shop-skel-block">
+          <div className="shop-skeleton shop-skeleton--label" />
+          <div className="shop-skeleton shop-skeleton--field" />
+          <div className="shop-skeleton shop-skeleton--field" />
+        </div>
+        <div className="shop-skel-block">
+          <div className="shop-skeleton shop-skeleton--label" />
+          <div className="shop-skeleton shop-skeleton--field" />
+        </div>
+        <div className="shop-skeleton shop-skeleton--cta" />
         <span className="shop-sr" role="status">
           {t.a11y.loading}
         </span>
@@ -578,6 +608,96 @@ export function CheckoutScreen({
     </div>
   );
 
+  /*
+   * O SLOT DO CTA — um só, mudando de casa com o viewport (mockup Tela 05).
+   *
+   * No celular ele é a barra fixa de polegar de sempre; no desktop ele mora
+   * DENTRO do painel lateral sticky, embaixo do total — onde o olho já está
+   * quando decide pagar. A classe `shop-bar` fica nas duas casas de
+   * propósito: é o gancho do gate e o dono das regras herdadas; `--panel` só
+   * tira a pele de barra quando ele vive no painel.
+   */
+  const submitBar = (
+    <div className={wide ? 'shop-bar shop-bar--panel' : 'shop-bar'}>
+      <div className="shop-bar__inner">
+        {/*
+          Falta de endereço explica a si mesma no lugar do botão, como o
+          pedido mínimo faz no cardápio — e agora LEVA ao passo que falta.
+          Era um `<p>` inerte com a aparência exata de um botão desabilitado:
+          numa loja que só entrega, o cliente lia "Informe o endereço para
+          enviar", tocava, nada acontecia, e o único caminho era um controle
+          no meio da página até onde ele não tinha rolado.
+        */}
+        {!minimum.reached ? (
+          <button
+            type="button"
+            className="shop-btn shop-btn--blocked"
+            onClick={onBack}
+            disabled={locked}
+          >
+            {t.cart.minMissing(money(minimum.missingCents, store))}
+            <BlockedArrow />
+          </button>
+        ) : maximumBlocked ? (
+          // O teto vem ANTES da falta de endereço: não adianta mandar
+          // preencher o endereço de um pedido que o servidor vai recusar.
+          <button
+            type="button"
+            className="shop-btn shop-btn--blocked"
+            onClick={onBack}
+            disabled={locked}
+          >
+            {maximumReason === 'total'
+              ? t.cart.overTotal(money(maximumTotalOverCents, store))
+              : t.cart.overItems(maximum.overItems)}
+            <BlockedArrow />
+          </button>
+        ) : !addressReady ? (
+          <button
+            type="button"
+            className="shop-btn shop-btn--blocked"
+            onClick={onEditAddress}
+            disabled={locked}
+            aria-label={t.checkout.needAddressAction}
+          >
+            {t.checkout.needAddress}
+            <BlockedArrow />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="shop-btn shop-btn--primary"
+            disabled={sending || locked || !open || cart.count === 0}
+          >
+            {transactionState === 'recovering'
+              ? t.checkout.recoveringOrder
+              : sending
+                ? t.checkout.submitting
+                : /*
+                   * O verbo vem da forma de pagamento REAL que vai no corpo
+                   * (`effectiveIntent`), e não da que o cliente tocou:
+                   * `coerceIntent` pode ter rebaixado Pix online quando a
+                   * loja deixou de aceitá-lo no meio do preenchimento, e a
+                   * CTA prometeria uma cobrança que não vai acontecer.
+                   */
+                  effectiveIntent === 'PIX_ONLINE' ||
+                    effectiveIntent === 'CARD_ONLINE'
+                  ? t.checkout.submitPay
+                  : t.checkout.submit}
+            <span className="shop-btn__spacer" />
+            {/* O preço do CTA em TICKER e no papel de preço: sacola mexida,
+                cupom aplicado, taxa cotada — os dígitos que mudaram rolam e
+                o verbo fica parado. `formattedTotal` continua sendo a única
+                string autoritativa (o `.shop-sr` do ticker a carrega). */}
+            <strong className="shop-price">
+              <PriceTicker value={formattedTotal} />
+            </strong>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <form
       id="conteudo-principal"
@@ -595,8 +715,8 @@ export function CheckoutScreen({
           disabled={locked}
           aria-label={t.checkout.back}
         >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M12 4l-6 6 6 6" />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14.4 4.8l-7.2 7.2 7.2 7.2" />
           </svg>
         </button>
         <div>
@@ -608,6 +728,19 @@ export function CheckoutScreen({
             {store ? <> · {store.name}</> : null}
           </p>
         </div>
+        {/* Os chips de etapa do desktop (mockup Tela 05): "Sacola ✓ · 2
+            Pagamento". Só existem acima de 62rem — no celular a tela É a
+            etapa e o título já a nomeia. */}
+        <ol className="shop-co__steps">
+          <li className="is-done">
+            <Icon name="check" />
+            {t.checkout.stepBag}
+          </li>
+          <li aria-current="step">
+            <span className="shop-co__stepnum">2</span>
+            {t.checkout.stepPayment}
+          </li>
+        </ol>
       </header>
 
       <div className="shop-co__grid">
@@ -624,22 +757,33 @@ export function CheckoutScreen({
               <span>{t.checkout.reviewOrder(cart.count)}</span>
               <strong>{formattedTotal}</strong>
               <svg
-                viewBox="0 0 20 20"
+                viewBox="0 0 24 24"
                 aria-hidden="true"
                 className={summaryOpen ? 'is-open' : ''}
               >
-                <path d="M5 8l5 5 5-5" />
+                <path d="M6 9.6l6 6 6-6" />
               </svg>
             </button>
             {summaryOpen ? summary : null}
           </section>
 
-          <FulfillmentPicker
-            value={fulfillment}
-            available={store?.fulfillment ?? null}
-            disabled={locked}
-            onChange={onFulfillmentChange}
-          />
+          {/* O único dos blocos que ficava sem cartão (B-06): entra no mesmo
+              `.shop-co__block` dos vizinhos, e a legend assume a gramática de
+              título dos blocos — uma tela, uma voz. O modificador `--tight`
+              existe por GEOMETRIA MEDIDA, não por gosto: cada pixel de altura
+              acrescentado antes do link de privacidade empurra o primeiro
+              controle curto da coluna para a janela em que a barra fixa o
+              engole inteiro no scroll-top (sonda de cobertura do gate,
+              390x844) — ver shop-rodada2.css. */}
+          <section className="shop-co__block shop-co__block--tight">
+            <FulfillmentPicker
+              value={fulfillment}
+              available={store?.fulfillment ?? null}
+              disabled={locked}
+              blockTitle
+              onChange={onFulfillmentChange}
+            />
+          </section>
 
           {delivering ? (
             /*
@@ -651,6 +795,7 @@ export function CheckoutScreen({
             <section className="shop-co__block">
               <div className="shop-co__blockhead">
                 <h2 className="shop-co__blocktitle">
+                  <Icon name="pin" />
                   {t.checkout.addressTitle}
                 </h2>
                 {deliveryQuote && deliveryForm ? (
@@ -722,8 +867,14 @@ export function CheckoutScreen({
                  * procurando a diferença.
                  */
                 <>
-                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
+                  <h2 className="shop-co__blocktitle">
+                    <Icon name="ticket" />
+                    {t.coupon.title}
+                  </h2>
                   <p className="shop-coupon-chip">
+                    {/* A prova de que o código PEGOU (B-12): o check é a
+                        resposta visual; o valor ao lado é quanto valeu. */}
+                    <Icon name="check" />
                     <span className="shop-coupon-chip__code">
                       {deliveryQuote.coupon.code ?? couponCode}
                     </span>
@@ -748,8 +899,8 @@ export function CheckoutScreen({
                         }
                       }}
                     >
-                      <svg viewBox="0 0 20 20" aria-hidden="true">
-                        <path d="M6 6l8 8M14 6l-8 8" />
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" />
                       </svg>
                     </button>
                   </p>
@@ -768,7 +919,10 @@ export function CheckoutScreen({
                 </button>
               ) : (
                 <>
-                  <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
+                  <h2 className="shop-co__blocktitle">
+                    <Icon name="ticket" />
+                    {t.coupon.title}
+                  </h2>
                   <div className="shop-co__coupon">
                     <label className="shop-field">
                       <span className="shop-field__label">
@@ -821,7 +975,10 @@ export function CheckoutScreen({
           ) : null}
 
           <section className="shop-co__block">
-            <h2 className="shop-co__blocktitle">{t.checkout.whoTitle}</h2>
+            <h2 className="shop-co__blocktitle">
+              <Icon name="user" />
+              {t.checkout.whoTitle}
+            </h2>
 
             <label className="shop-field">
               <span className="shop-field__label">{t.checkout.phoneLabel}</span>
@@ -917,7 +1074,10 @@ export function CheckoutScreen({
           </section>
 
           <section className="shop-co__block">
-            <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
+            <h2 className="shop-co__blocktitle">
+              <Icon name="card" />
+              {t.checkout.payTitle}
+            </h2>
 
             {/*
               CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco
@@ -983,9 +1143,22 @@ export function CheckoutScreen({
                 ) : isCardOnline && online.card ? (
                   <Suspense
                     fallback={
-                      <p className="shop-cardpay__status" role="status">
-                        <strong>{t.a11y.loading}</strong>
-                      </p>
+                      /* A GEOMETRIA dos secure-fields (B-03): número, a linha
+                         validade+CVC e o titular — os mesmos campos, no mesmo
+                         lugar, para o formulário real entrar sem salto. */
+                      <div className="shop-skel-block" aria-busy="true">
+                        <div className="shop-skeleton shop-skeleton--label" />
+                        <div className="shop-skeleton shop-skeleton--field" />
+                        <div className="shop-skel-row">
+                          <div className="shop-skeleton shop-skeleton--field" />
+                          <div className="shop-skeleton shop-skeleton--field" />
+                        </div>
+                        <div className="shop-skeleton shop-skeleton--label" />
+                        <div className="shop-skeleton shop-skeleton--field" />
+                        <span className="shop-sr" role="status">
+                          {t.a11y.loading}
+                        </span>
+                      </div>
                     }
                   >
                     <CardPaymentForm
@@ -1005,7 +1178,7 @@ export function CheckoutScreen({
               }
             />
 
-            <label className="shop-field" style={{ marginTop: '0.875rem' }}>
+            <label className="shop-field shop-mt-4">
               <span className="shop-field__label">{t.checkout.noteLabel}</span>
               <textarea
                 rows={2}
@@ -1100,88 +1273,14 @@ export function CheckoutScreen({
                 </>
               ) : null}
             </p>
+            {/* No desktop o CTA fecha o painel: total em cima, verbo embaixo,
+                grudados na rolagem — não uma faixa perdida no fim da página. */}
+            {wide ? submitBar : null}
           </div>
         </aside>
       </div>
 
-      <div className="shop-bar">
-        <div className="shop-bar__inner">
-          {/*
-            Falta de endereço explica a si mesma no lugar do botão, como o
-            pedido mínimo faz no cardápio — e agora LEVA ao passo que falta.
-            Era um `<p>` inerte com a aparência exata de um botão desabilitado:
-            numa loja que só entrega, o cliente lia "Informe o endereço para
-            enviar", tocava, nada acontecia, e o único caminho era um controle
-            no meio da página até onde ele não tinha rolado.
-          */}
-          {!minimum.reached ? (
-            <button
-              type="button"
-              className="shop-btn shop-btn--blocked"
-              onClick={onBack}
-              disabled={locked}
-            >
-              {t.cart.minMissing(money(minimum.missingCents, store))}
-              <BlockedArrow />
-            </button>
-          ) : maximumBlocked ? (
-            // O teto vem ANTES da falta de endereço: não adianta mandar
-            // preencher o endereço de um pedido que o servidor vai recusar.
-            <button
-              type="button"
-              className="shop-btn shop-btn--blocked"
-              onClick={onBack}
-              disabled={locked}
-            >
-              {maximumReason === 'total'
-                ? t.cart.overTotal(money(maximumTotalOverCents, store))
-                : t.cart.overItems(maximum.overItems)}
-              <BlockedArrow />
-            </button>
-          ) : !addressReady ? (
-            <button
-              type="button"
-              className="shop-btn shop-btn--blocked"
-              onClick={onEditAddress}
-              disabled={locked}
-              aria-label={t.checkout.needAddressAction}
-            >
-              {t.checkout.needAddress}
-              <BlockedArrow />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="shop-btn shop-btn--primary"
-              disabled={sending || locked || !open || cart.count === 0}
-            >
-              {transactionState === 'recovering'
-                ? t.checkout.recoveringOrder
-                : sending
-                  ? t.checkout.submitting
-                  : /*
-                     * O verbo vem da forma de pagamento REAL que vai no corpo
-                     * (`effectiveIntent`), e não da que o cliente tocou:
-                     * `coerceIntent` pode ter rebaixado Pix online quando a
-                     * loja deixou de aceitá-lo no meio do preenchimento, e a
-                     * CTA prometeria uma cobrança que não vai acontecer.
-                     */
-                    effectiveIntent === 'PIX_ONLINE' ||
-                      effectiveIntent === 'CARD_ONLINE'
-                    ? t.checkout.submitPay
-                    : t.checkout.submit}
-              <span className="shop-btn__spacer" />
-              {/* O preço do CTA em TICKER e no papel de preço: sacola mexida,
-                  cupom aplicado, taxa cotada — os dígitos que mudaram rolam e
-                  o verbo fica parado. `formattedTotal` continua sendo a única
-                  string autoritativa (o `.shop-sr` do ticker a carrega). */}
-              <strong className="shop-price">
-                <PriceTicker value={formattedTotal} />
-              </strong>
-            </button>
-          )}
-        </div>
-      </div>
+      {wide ? null : submitBar}
     </form>
   );
 }
@@ -1197,11 +1296,11 @@ export function BlockedArrow() {
   return (
     <svg
       className="shop-btn__go"
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M8 5l5 5-5 5" />
+      <path d="M9.6 6l6 6-6 6" />
     </svg>
   );
 }

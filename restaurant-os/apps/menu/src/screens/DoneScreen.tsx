@@ -10,7 +10,9 @@ import {
   type PaymentStatus,
   type Store,
 } from "../api";
+import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
+import { OfflineBanner, ToastHost } from "../components/Toast";
 import {
   hasPublishedPhone,
   StoreContact,
@@ -31,6 +33,7 @@ import {
 } from "../state/journey";
 import { copyText } from "../state/copy-text";
 import { startSerialPolling } from "../state/serial-poll";
+import { showToast } from "../state/toasts";
 import { money } from "../format";
 import { t } from "../strings";
 
@@ -198,11 +201,14 @@ export function DoneScreen({
   const [visible, setVisible] = useState(
     () => document.visibilityState !== "hidden",
   );
-  const [copied, setCopied] = useState(false);
-  const [copiedPix, setCopiedPix] = useState(false);
-  const [copyError, setCopyError] = useState<"link" | "pix" | "share" | null>(
-    null,
-  );
+  /**
+   * SO A FALHA vira estado (B-02): o sucesso do copiar agora e um toast
+   * (`showToast`), que confirma e sai da frente — o rotulo do botao nao muda
+   * mais. A falha continua INLINE e persistente de proposito: ela carrega uma
+   * instrucao ("selecione o codigo e copie manualmente") que precisa ficar na
+   * tela enquanto a pessoa a executa.
+   */
+  const [copyError, setCopyError] = useState<"link" | "pix" | null>(null);
   const [journeyAnnouncement, setJourneyAnnouncement] = useState("");
   const [pixAnnouncement, setPixAnnouncement] = useState("");
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(
@@ -442,7 +448,11 @@ export function DoneScreen({
   // diz o que está fazendo — em vez de piscar uma confirmação sem pedido.
   if (step === null) {
     return (
-      <main className="shop" id="conteudo-principal">
+      <main
+        className={online ? "shop" : "shop is-offline"}
+        id="conteudo-principal"
+      >
+        {!online ? <OfflineBanner /> : null}
         <div className="shop-done2">
           <h1
             className="shop-done2__title"
@@ -596,14 +606,29 @@ export function DoneScreen({
   };
 
   return (
-    <main className="shop" id="conteudo-principal">
-      <div className="shop-done2">
+    <main
+      className={online ? "shop" : "shop is-offline"}
+      id="conteudo-principal"
+    >
+      {/* A faixa offline global (B-01): esta tela vive fora da arvore do
+          cardapio e monta a propria faixa — o estado de conexao ela ja tinha. */}
+      {!online ? <OfflineBanner /> : null}
+      {/*
+        DUAS COLUNAS NO DESKTOP (B-07): a historia do pedido (marca, titulo,
+        ETA, trilha) a esquerda; os fatos e as acoes a direita. No celular os
+        dois grupos empilham na mesma ordem de leitura. `data-arrival` fica
+        como ESTADO da chegada pos-envio: a faixa da marca atras do check e o
+        titulo-heroi continuam dizendo "deu certo" depois de a animacao
+        acabar — quem reabriu o link nao acabou de conquistar nada e nao a ve.
+      */}
+      <div className="shop-done2" data-arrival={arrival ? "" : undefined}>
         <p className="shop-sr" aria-live="polite" aria-atomic="true">
           {journeyAnnouncement}
         </p>
         <p className="shop-sr" aria-live="polite" aria-atomic="true">
           {pixAnnouncement}
         </p>
+        <div className="shop-done2__main">
         <div
           className={
             failed
@@ -646,8 +671,13 @@ export function DoneScreen({
             nunca chegava a quem foi recusado, que ficava esperando comida que
             ninguém ia fazer. */}
         {failed && rejectReason ? (
-          <div className="shop-note" role="note">
-            <strong>{t.track.rejectReasonLabel}</strong>
+          // `is-reject` (B-10): a nota de desfecho ruim deixa de vestir a
+          // mesma roupa neutra das notas informativas.
+          <div className="shop-note is-reject" role="note">
+            <strong>
+              <Icon name="info" />
+              {t.track.rejectReasonLabel}
+            </strong>
             <div>{rejectReason}</div>
           </div>
         ) : null}
@@ -667,7 +697,10 @@ export function DoneScreen({
           que o dinheiro está voltando antes de ligar para a loja.
         */}
         {awaitingOnlinePayment || paymentStatus !== null ? (
-          <div className="shop-note" role="note">
+          // O BLOCO DO PAGAMENTO AGRUPADO (B-09): titulo, instrucao, codigo,
+          // botao, QR e relogio num cartao proprio — antes cada pedaco
+          // flutuava solto na coluna e o codigo parecia prosa.
+          <div className="shop-pix" role="note">
             <strong>
               {onlineMethod === "CARD"
                 ? t.track.payCardTitle
@@ -722,11 +755,12 @@ export function DoneScreen({
                     onClick={async () => {
                       setCopyError(null);
                       const ok = await copyText(charge.qrCodeText);
-                      setCopiedPix(ok);
-                      if (!ok) setCopyError("pix");
+                      if (ok) showToast("ok", t.track.payCopied);
+                      else setCopyError("pix");
                     }}
                   >
-                    {copiedPix ? t.track.payCopied : t.track.payCopy}
+                    <Icon name="copy" />
+                    {t.track.payCopy}
                   </button>
                 </div>
                 {copyError === "pix" ? (
@@ -746,8 +780,13 @@ export function DoneScreen({
                   />
                 ) : null}
                 {secondsLeft !== null ? (
-                  <div>
-                    {t.track.payExpiresIn(formatCountdown(secondsLeft))}
+                  // O relogio com papel proprio (B-09/D10): aviso em warning,
+                  // numero tabular — os digitos trocam sem a linha tremer.
+                  <div className="shop-pix__clock">
+                    <Icon name="clock" />
+                    <span>
+                      {t.track.payExpiresIn(formatCountdown(secondsLeft))}
+                    </span>
                   </div>
                 ) : null}
               </>
@@ -755,6 +794,120 @@ export function DoneScreen({
           </div>
         ) : null}
 
+        {/*
+          O DESAFIO DO BANCO — o unico bloco desta tela que pede uma acao com
+          prazo, e por isso ele vem ANTES da trilha.
+
+          Nao abre sozinho. Um `window.open` sem gesto do usuario e bloqueado
+          como popup pelos navegadores, e o bloqueio e SILENCIOSO: a pessoa
+          ficaria numa tela que diz "confirme com o banco" sem nada ter aberto.
+          O botao tambem e a unica forma de ela reabrir se fechar a aba por
+          engano — enquanto o `creq` estiver vivo nesta sessao.
+
+          O desafio abre em OUTRA ABA e nao aqui dentro: a CSP desta loja proibe
+          enquadrar o dominio do emissor, e afrouxa-la custaria a protecao que
+          impede um XSS de exfiltrar carrinho e endereco. A aba nova e
+          `3ds.html`, um documento nosso com politica propria — ver
+          `public/3ds.js`.
+        */}
+        {cardChallenge ? (
+          <div className="shop-note is-action" role="alert">
+            <strong>{t.track.challengeTitle}</strong>
+            <p>{t.track.challengeBody}</p>
+            <button
+              type="button"
+              className="shop-btn"
+              onClick={() => {
+                /*
+                 * NO FRAGMENTO, e nao na query: fragmento nao viaja no pedido
+                 * HTTP, entao o envelope de autenticacao nao entra em log de
+                 * servidor nem em `Referer`.
+                 */
+                const dados = new URLSearchParams({ u: cardChallenge.url });
+                if (cardChallenge.creq) dados.set('c', cardChallenge.creq);
+                window.open(`./3ds.html#${dados.toString()}`, '_blank');
+              }}
+            >
+              {t.track.challengeAction}
+            </button>
+          </div>
+        ) : null}
+
+        {steps ? (
+          <ol className="shop-track" aria-label={t.track.timelineLabel}>
+            {steps.map((rung) => (
+              <li
+                key={rung.key}
+                className={`is-${rung.state}`}
+                aria-current={rung.state === "now" ? "step" : undefined}
+              >
+                <span className="shop-track__dot" aria-hidden="true" />
+                <span className="shop-track__label">
+                  {TRAIL_LABEL[rung.key]}
+                  {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
+                </span>
+                {/*
+                  A HORA HONESTA (B-14): o acompanhamento publico traz UM
+                  timestamp de evento — `placedAt` — e ele pertence ao degrau
+                  do envio. Hora nos demais degraus exige timestamps por
+                  transicao que a API ainda nao manda (C-02); inventa-los a
+                  partir do relogio desta aba seria a trilha afirmando horas
+                  que nao aconteceram.
+                */}
+                {rung.key === "sent" && placedAt !== null ? (
+                  <span className="shop-track__time">
+                    {storeTime(placedAt, store)}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+
+        {/*
+          A linha de frescor só afirma o que é verdade. Enquanto o
+          acompanhamento falhava em silêncio ela dizia "Atualizado às HH:MM"
+          com a hora da última tentativa BEM-SUCEDIDA, que podia ser de dez
+          minutos atrás — a tela mentia sobre estar acompanhando.
+        */}
+        {trackError ? (
+          <div className="shop-note is-stale" role="alert">
+            <strong>
+              {trackError === "gone" ? t.track.goneTitle : t.track.staleTitle}
+            </strong>{" "}
+            {trackError === "gone" ? t.track.goneHint : t.track.staleHint}
+            {trackError === "stale" ? (
+              <div>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost shop-mt-3"
+                  onClick={() => {
+                    failures.current = 0;
+                    setTrackError(null);
+                    setRetryTick((current) => current + 1);
+                  }}
+                >
+                  {t.track.staleRetry}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="shop-done2__meta">
+            {/* A hora é a da FILIAL, e não a do aparelho. Quem pede viajando
+                — ou com o relógio do celular em outro fuso — lia um horário
+                que nunca existiu na cozinha, ao lado de um prazo de preparo
+                que só faz sentido no relógio de lá. */}
+            {online
+              ? updatedAt === null
+                ? t.track.waitingFreshness
+                : t.track.updatedAt(storeTime(updatedAt, store))
+              : t.track.offline(copy.title)}
+          </p>
+        )}
+        </div>
+
+        <div className="shop-done2__side">
         {/* O que o cliente vai querer conferir depois: loja, prazo, como paga e
             quanto deu. Sem isso ele volta ao WhatsApp para perguntar. */}
         <dl className="shop-done2__facts">
@@ -810,106 +963,6 @@ export function DoneScreen({
           ) : null}
         </dl>
 
-        {/*
-          O DESAFIO DO BANCO — o unico bloco desta tela que pede uma acao com
-          prazo, e por isso ele vem ANTES da trilha.
-
-          Nao abre sozinho. Um `window.open` sem gesto do usuario e bloqueado
-          como popup pelos navegadores, e o bloqueio e SILENCIOSO: a pessoa
-          ficaria numa tela que diz "confirme com o banco" sem nada ter aberto.
-          O botao tambem e a unica forma de ela reabrir se fechar a aba por
-          engano — enquanto o `creq` estiver vivo nesta sessao.
-
-          O desafio abre em OUTRA ABA e nao aqui dentro: a CSP desta loja proibe
-          enquadrar o dominio do emissor, e afrouxa-la custaria a protecao que
-          impede um XSS de exfiltrar carrinho e endereco. A aba nova e
-          `3ds.html`, um documento nosso com politica propria — ver
-          `public/3ds.js`.
-        */}
-        {cardChallenge ? (
-          <div className="shop-note is-action" role="alert">
-            <strong>{t.track.challengeTitle}</strong>
-            <p>{t.track.challengeBody}</p>
-            <button
-              type="button"
-              className="shop-btn"
-              onClick={() => {
-                /*
-                 * NO FRAGMENTO, e nao na query: fragmento nao viaja no pedido
-                 * HTTP, entao o envelope de autenticacao nao entra em log de
-                 * servidor nem em `Referer`.
-                 */
-                const dados = new URLSearchParams({ u: cardChallenge.url });
-                if (cardChallenge.creq) dados.set('c', cardChallenge.creq);
-                window.open(`./3ds.html#${dados.toString()}`, '_blank');
-              }}
-            >
-              {t.track.challengeAction}
-            </button>
-          </div>
-        ) : null}
-
-        {steps ? (
-          <ol className="shop-track" aria-label={t.track.timelineLabel}>
-            {steps.map((rung) => (
-              <li
-                key={rung.key}
-                className={`is-${rung.state}`}
-                aria-current={rung.state === "now" ? "step" : undefined}
-              >
-                <span className="shop-track__dot" aria-hidden="true" />
-                <span className="shop-track__label">
-                  {TRAIL_LABEL[rung.key]}
-                  {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-
-        {/*
-          A linha de frescor só afirma o que é verdade. Enquanto o
-          acompanhamento falhava em silêncio ela dizia "Atualizado às HH:MM"
-          com a hora da última tentativa BEM-SUCEDIDA, que podia ser de dez
-          minutos atrás — a tela mentia sobre estar acompanhando.
-        */}
-        {trackError ? (
-          <div className="shop-note is-stale" role="alert">
-            <strong>
-              {trackError === "gone" ? t.track.goneTitle : t.track.staleTitle}
-            </strong>{" "}
-            {trackError === "gone" ? t.track.goneHint : t.track.staleHint}
-            {trackError === "stale" ? (
-              <div>
-                <button
-                  type="button"
-                  className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: "0.75rem" }}
-                  onClick={() => {
-                    failures.current = 0;
-                    setTrackError(null);
-                    setRetryTick((current) => current + 1);
-                  }}
-                >
-                  {t.track.staleRetry}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <p className="shop-done2__meta">
-            {/* A hora é a da FILIAL, e não a do aparelho. Quem pede viajando
-                — ou com o relógio do celular em outro fuso — lia um horário
-                que nunca existiu na cozinha, ao lado de um prazo de preparo
-                que só faz sentido no relógio de lá. */}
-            {online
-              ? updatedAt === null
-                ? t.track.waitingFreshness
-                : t.track.updatedAt(storeTime(updatedAt, store))
-              : t.track.offline(copy.title)}
-          </p>
-        )}
-
         <div className="shop-done2__actions">
           {/*
             UMA AÇÃO PRIMÁRIA, E ELA DEPENDE DO ESTADO REAL DO PEDIDO.
@@ -943,6 +996,7 @@ export function DoneScreen({
               target="_blank"
               rel="noreferrer noopener"
             >
+              <Icon name="navigation" />
               {t.store.directions}
             </a>
           ) : null}
@@ -957,6 +1011,7 @@ export function DoneScreen({
                 setRetryTick((current) => current + 1);
               }}
             >
+              <Icon name="refresh" />
               {t.track.staleRetry}
             </button>
           ) : null}
@@ -978,6 +1033,7 @@ export function DoneScreen({
                 setCancelOpen(true);
               }}
             >
+              <Icon name="cancel" />
               {t.track.cancelAction}
             </button>
           ) : null}
@@ -990,11 +1046,14 @@ export function DoneScreen({
               // — quem colasse abria o cardapio, nao o pedido.
                setCopyError(null);
                const ok = await copyText(window.location.href);
-               setCopied(ok);
-               if (!ok) setCopyError("link");
+               // Sucesso vira toast (B-02): confirma e sai da frente, sem o
+               // botao trocar de nome embaixo do dedo.
+               if (ok) showToast("ok", t.track.linkCopied);
+               else setCopyError("link");
             }}
           >
-            {copied ? t.track.linkCopied : t.track.copyLink}
+            <Icon name="copy" />
+            {t.track.copyLink}
           </button>
           {typeof navigator.share === "function" ? (
             <button
@@ -1009,11 +1068,14 @@ export function DoneScreen({
                   });
                 } catch (caught) {
                   if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-                    setCopyError("share");
+                    // Falha TRANSITORIA sem instrucao longa: o toast de falha
+                    // (B-02) diz a saida — copiar o link, que esta ao lado.
+                    showToast("bad", t.track.shareFailed);
                   }
                 }
               }}
             >
+              <Icon name="share" />
               {t.track.shareLink}
             </button>
           ) : null}
@@ -1027,13 +1089,14 @@ export function DoneScreen({
             disabled={newOrderBlocked}
             onClick={onNewOrder}
           >
+            <Icon name="plus" />
             {t.track.newOrder}
           </button>
         </div>
 
-        {copyError === "link" || copyError === "share" ? (
+        {copyError === "link" ? (
           <p className="shop-field__error" role="alert">
-            {copyError === "link" ? t.track.copyFailed : t.track.shareFailed}
+            {t.track.copyFailed}
           </p>
         ) : null}
 
@@ -1043,6 +1106,12 @@ export function DoneScreen({
           </p>
         ) : null}
         <p className="shop-done2__save">{t.track.saveLink}</p>
+        </div>
+
+        {/* Os toasts desta tela (link copiado, codigo copiado, falha do
+            compartilhar) montam AQUI: a confirmacao vive fora da arvore do
+            cardapio e precisa do proprio anfitriao. */}
+        <ToastHost />
 
         {/*
           A CONFIRMAÇÃO DO CANCELAMENTO — a segunda etapa do gesto.

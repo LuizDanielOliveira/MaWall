@@ -25,7 +25,11 @@ body {
   color: var(--ros-ink);
   font-family: var(--ros-font-ui);
   font-size: 1rem;
-  line-height: 1.5;
+  /* Corpo respira em 1.55 com +0.005em (§4.3 da Rodada 2). O invariante de
+     acessibilidade poe 1.5 em `.shop` com (0,1,0) carregando por ultimo;
+     quem vence para o conteudo da loja e `.shop.shop` em shop-v2.css. */
+  line-height: var(--store-lh-body, 1.55);
+  letter-spacing: 0.005em;
   -webkit-font-smoothing: antialiased;
   /* iOS: impede zoom involuntário ao focar campo e o “pulo” do teclado. */
   -webkit-text-size-adjust: 100%;
@@ -42,6 +46,18 @@ textarea {
   outline: 2px solid var(--ros-brand-action);
   outline-offset: 2px;
   border-radius: var(--ros-radius-sm);
+}
+
+/*
+ * O SKIP LINK NA PALETA DA LOJA (K14). A regra base mora no arquivo invariante
+ * de acessibilidade com hex do backoffice (#fff/#111827) — aquele arquivo nao
+ * se toca; o par elemento+classe (0,1,1) vence a classe pura (0,1,0) de la
+ * mesmo com ele carregando por ultimo. Tokens de tema: o escuro vira sozinho.
+ */
+a.shop-skip {
+  background: var(--store-surface);
+  color: var(--store-text);
+  box-shadow: 0 0 0 3px var(--store-text);
 }
 
 /* ── Estrutura ────────────────────────────────────────────────────────── */
@@ -84,13 +100,9 @@ textarea {
   flex: none;
 }
 
-.shop-header__name {
-  font-family: var(--ros-font-display);
-  font-size: 1.5rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
+/* `.shop-header__name` MORREU aqui (Rodada 2, A-17): nenhum TSX veste a
+   classe — o nome da loja e `.shop-identity__name`, estilizado no arquivo
+   invariante e em shop-v2. Regra sem classe e folha morta com teste verde. */
 
 .shop-header__meta {
   display: flex;
@@ -399,16 +411,13 @@ textarea {
 
 /* A seta que separa, no olho, o bloqueio que leva a algum lugar do bloqueio
    que só informa. */
+/* Caixa md da iconografia unica; o traco (1.75, round) vem da base
+   `.shop svg` em shop-v2.css — declarar de novo aqui seria a segunda verdade. */
 .shop-btn__go {
   flex: 0 0 auto;
-  width: 1.125rem;
-  height: 1.125rem;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
   margin-left: auto;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .shop-btn__count {
@@ -503,7 +512,8 @@ textarea {
 .shop-field__hint {
   margin: 0.375rem 0 0;
   color: var(--ros-ink-muted);
-  font-size: 0.8125rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. A
+     declaracao de 0.8125rem que morava aqui era morta e mentia o tamanho. */
 }
 
 .shop-field input,
@@ -527,14 +537,18 @@ textarea {
   border-color: var(--ros-danger-strong);
 }
 
-/* Isca: fora da tela, fora do fluxo de foco e escondida de leitor de tela.
-   `display: none` seria pior — alguns robôs pulam campos não renderizados. */
+/* Isca: fora da vista, fora do fluxo de foco e escondida de leitor de tela.
+   `display: none` seria pior — alguns robôs pulam campos não renderizados.
+   `clip-path: inset(50%)` no lugar do left:-9999px (C17): a caixa fica no
+   fluxo do proprio bloco em vez de criar 9999px de canvas fantasma a
+   esquerda, que e o tipo de coisa que um scroll horizontal acidental revela. */
 .shop-honeypot {
   position: absolute;
-  left: -9999px;
   width: 1px;
   height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ── Stepper ──────────────────────────────────────────────────────────── */
@@ -781,13 +795,16 @@ textarea {
 }
 
 /* O que o CEP resolveu é do SERVIDOR — é o texto que o entregador vai ler.
-   Aparece como leitura, não como campo, para não divergir do ticket. */
+   Aparece como leitura, não como campo, para não divergir do ticket.
+   SUCCESS-SOFT (A6 da Rodada 2): o endereco resolvido e uma CONQUISTA do
+   passo, nao mais uma caixa cinza igual as outras. Fundo solido medido dos
+   tokens; a borda e o mesmo mix de 32% da pilula "Aberto agora". */
 .shop-resolved {
   margin: 0.625rem 0 0;
   padding: 0.75rem 0.875rem;
   border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border);
-  background: var(--ros-surface);
+  border: 1px solid color-mix(in srgb, var(--store-success) 32%, transparent);
+  background: var(--store-success-soft);
   font-size: 0.9375rem;
 }
 
@@ -805,8 +822,14 @@ textarea {
   margin: 1rem 0 0;
   padding: 0.875rem;
   border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border);
-  background: var(--ros-surface-soft);
+  /* A11 da Rodada 2: surface-soft sobre o cartao media 1,01:1 — o aviso era
+     invisivel. Agora: superficie elevada, FILETE de 3px a esquerda (grafismo,
+     nao ancestral de texto) e a sombra pequena. `is-action`/`is-stale`
+     continuam trocando so as cores por cima. */
+  border: 1px solid transparent;
+  border-left: 3px solid var(--store-border-strong);
+  background: var(--shop-elev-2);
+  box-shadow: var(--store-shadow-sm);
   color: var(--ros-ink-muted);
   font-size: 0.9375rem;
 }
@@ -815,12 +838,17 @@ textarea {
   color: var(--ros-ink);
 }
 
+/* A4 da Rodada 2: era o unico cartao da loja com moldura e SEM sombra.
+   Entra no padrao dos cards — borda transparente (reserva de caixa; o
+   `is-danger` pinta por cima) e a sombra separando. O fio escuro mora na
+   secao de tema de shop-v2.css. */
 .shop-quote {
   margin-top: 1rem;
   padding: 0.875rem 1rem;
   border-radius: var(--ros-radius-md);
-  border: 1px solid var(--ros-border);
+  border: 1px solid transparent;
   background: var(--ros-surface);
+  box-shadow: var(--store-shadow-sm);
 }
 
 .shop-quote__row {
@@ -831,7 +859,13 @@ textarea {
   font-weight: 650;
 }
 
+/* A taxa no papel de PRECO (A5): display, price-lg, 700 — o numero que
+   decide a compra fala na voz de preco, nao em corpo com negrito. */
 .shop-quote__row strong {
+  font-family: var(--store-font-display);
+  font-size: var(--store-text-price-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -872,14 +906,17 @@ textarea {
   flex: 1 1 8rem;
 }
 
+/* A9 da Rodada 2: o mapa entra no padrao dos cards — raio grande, sombra no
+   lugar da moldura (fio escuro na secao de tema de shop-v2.css). */
 .shop-map {
   position: relative;
   margin-top: 0.5rem;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: var(--ros-radius-md);
-  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid transparent;
   background: var(--ros-surface-soft);
+  box-shadow: var(--store-shadow-sm);
 }
 
 .shop-map__img {

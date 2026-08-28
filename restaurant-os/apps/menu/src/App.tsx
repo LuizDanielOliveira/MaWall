@@ -45,7 +45,7 @@ import {
 } from "./components/RecentOrders";
 import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
-import { UndoToast } from "./components/UndoToast";
+import { OfflineBanner, ToastHost, UndoToast } from "./components/Toast";
 import { money } from "./format";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
@@ -139,6 +139,7 @@ import {
   type MenuRefreshTrigger,
 } from "./state/menu-refresh";
 import { fontsSettled } from "./state/fonts";
+import { useOnline } from "./state/viewport";
 import {
   bootRoute,
   enforceAddressBoot,
@@ -163,15 +164,28 @@ import { t } from "./strings";
  */
 function ScreenLoading() {
   return (
-    <div className="shop-layout" aria-busy="true">
-      <main className="shop-layout__main" id="conteudo-principal">
+    <main className="shop-skel-form" id="conteudo-principal" aria-busy="true">
+      {/* A FORMA do que vem (B-03): cabeçalho de passo com o círculo do
+          voltar, dois blocos-cartão com campos e o CTA — a geometria real do
+          fechamento, para a troca esqueleto→tela não mover nada de lugar. */}
+      <div className="shop-skel-head">
+        <div className="shop-skeleton shop-skeleton--circle" />
         <div className="shop-skeleton shop-skeleton--title" />
-        <div className="shop-skeleton shop-skeleton--card" />
-        <span className="shop-sr" role="status">
-          {t.a11y.loading}
-        </span>
-      </main>
-    </div>
+      </div>
+      <div className="shop-skel-block">
+        <div className="shop-skeleton shop-skeleton--label" />
+        <div className="shop-skeleton shop-skeleton--field" />
+        <div className="shop-skeleton shop-skeleton--field" />
+      </div>
+      <div className="shop-skel-block">
+        <div className="shop-skeleton shop-skeleton--label" />
+        <div className="shop-skeleton shop-skeleton--field" />
+      </div>
+      <div className="shop-skeleton shop-skeleton--cta" />
+      <span className="shop-sr" role="status">
+        {t.a11y.loading}
+      </span>
+    </main>
   );
 }
 
@@ -187,6 +201,12 @@ export function App() {
    * gate de navegador que nao alcanca esta loja.
    */
   const boot = useMemo(() => bootRoute(window.location.pathname), []);
+  /**
+   * A CONEXAO DO APARELHO (B-01). Estado, e nao consulta pontual: a faixa
+   * offline nasce e some com os eventos do navegador, e a raiz `.shop` ganha
+   * a classe que empurra a pilha sticky para baixo da faixa.
+   */
+  const online = useOnline();
   const [store, setStore] = useState<Store | null>(null);
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
   /**
@@ -1745,7 +1765,10 @@ export function App() {
   };
 
   return (
-    <div className="shop">
+    <div className={online ? "shop" : "shop is-offline"}>
+      {/* A faixa offline global (B-01): fixa no topo, por cima de tudo, e a
+          classe `is-offline` acima empurra a página e a pilha sticky. */}
+      {!online ? <OfflineBanner /> : null}
       {/*
         O TOPO SÓ EXISTE NO CARDÁPIO.
         Fechamento e confirmação têm o cabeçalho DELES — com o botão de voltar,
@@ -2153,6 +2176,10 @@ export function App() {
           onExpire={() => setUndo(null)}
         />
       ) : null}
+
+      {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem
+          estiver montado mostra, um por vez. */}
+      <ToastHost />
 
       {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
           precisar navegar até a sacola. */}

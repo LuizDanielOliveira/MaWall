@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Fulfillment, MenuCategory, MenuItem, Store } from "../api";
 import { CategoryNav } from "../components/CategoryNav";
+import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
 import { MobileOrderBar, OrderPanel } from "../components/OrderPanel";
@@ -306,6 +307,17 @@ export function MenuScreen({
 
         {!open ? (
           <div className="shop-notice is-closed" role="status">
+            {/* O desenho ao lado da manchete (B-08/E3): relogio quando e
+                questao de horario; informacao quando e estado da loja. */}
+            <span className="shop-notice__icon" aria-hidden="true">
+              <Icon
+                name={
+                  orderingEnabled && availability === "closed"
+                    ? "clock"
+                    : "info"
+                }
+              />
+            </span>
             <strong>
               {!orderingEnabled
                 ? t.menu.orderingUnavailableBanner
@@ -461,6 +473,11 @@ function EmptyState({
 }) {
   return (
     <div className="shop-empty" role="status">
+      {/* O circulo com a sacola (B-08/E1): o vazio ganha um rosto — antes era
+          so texto flutuando numa caixa. */}
+      <span className="shop-empty__icon" aria-hidden="true">
+        <Icon name="bag" />
+      </span>
       <p className="shop-empty__title">{title}</p>
       <p className="shop-empty__body">{body}</p>
       {action ? (

@@ -254,8 +254,8 @@ export function Sheet({
             onClick={requestClose}
             aria-label={t.item.close}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M6 6l8 8M14 6l-8 8" />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" />
             </svg>
           </button>
         </header>

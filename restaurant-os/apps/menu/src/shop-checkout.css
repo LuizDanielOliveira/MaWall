@@ -62,14 +62,10 @@
   cursor: pointer;
 }
 
+/* Caixa md; o traco vem da base unica de icone (shop-v2.css). */
 .shop-co__back svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
 }
 
 .shop-co__head h1 {
@@ -106,8 +102,23 @@
 .shop-co__main {
   display: flex;
   flex-direction: column;
+  /*
+   * ORCAMENTO VERTICAL DO CELULAR: o respiro maior do §4.4 (24px entre
+   * blocos, moldura space-5) vale SO no desktop — no mobile cada acrescimo
+   * empurra a coluna para baixo e o primeiro controle curto que cair na
+   * janela de ~61px atras da barra fixa reprova a sonda de cobertura do
+   * gate (medido: o ritmo cheio punha o campo "Nome" da entrega exatamente
+   * la). A folga alvo da coluna e >=25px; o ritmo compacto daqui a devolve.
+   */
   gap: 1.25rem;
   min-width: 0;
+}
+
+@media (min-width: 62rem) {
+  .shop-co__main {
+    /* 24px entre blocos (§4.4): cartao com sombra precisa de ar para ser UM. */
+    gap: 1.5rem;
+  }
 }
 
 /* CHECKOUT RICO (Onda Beleza, diretiva 7): bloco em superficie com sombra —
@@ -115,12 +126,23 @@
 .shop-co__block {
   display: flex;
   flex-direction: column;
+  /* Metrica COMPACTA no celular (ver o orcamento vertical em .shop-co__main);
+     o respiro cheio do §4.4 entra na media query logo abaixo. */
   gap: 0.75rem;
   padding: 1rem;
   border-radius: var(--ros-radius-lg);
   border: 1px solid transparent;
   background: var(--shop-elev-1);
   box-shadow: var(--store-shadow-sm);
+}
+
+@media (min-width: 62rem) {
+  .shop-co__block {
+    /* space-4 dentro, space-5 de moldura (§4.4): o bloco respira como
+       cartao, nao como formulario espremido. */
+    gap: var(--store-space-4);
+    padding: var(--store-space-5);
+  }
 }
 
 /* Titulo de bloco em TEXT-SECTION com o traco de marca — o mesmo gesto dos
@@ -133,7 +155,9 @@
   font-family: var(--ros-font-display);
   font-size: var(--store-text-section);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  /* O MESMO par de tokens de todo titulo display da loja (§4.3). */
+  letter-spacing: var(--store-track-tight);
+  line-height: var(--store-lh-display);
   color: var(--ros-ink);
 }
 
@@ -159,18 +183,20 @@
   min-width: 0;
 }
 
+/* "Alterar" vira PILULA neutra (C13): um link sublinhado solto na ponta do
+   bloco pesava igual a texto corrido. Tinta de 8% + borda de controle — o
+   par ja medido das pilulas neutras; o alvo de 44px vem do invariante. */
 .shop-co__alter {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  padding: 0 0.5rem;
-  border: 0;
-  background: none;
-  color: var(--ros-brand);
+  padding: 0 0.875rem;
+  border: 1px solid var(--store-border-ui);
+  border-radius: var(--store-radius-pill);
+  background: color-mix(in srgb, var(--store-text) 8%, transparent);
+  color: var(--ros-ink);
   font-size: 0.875rem;
   font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
@@ -181,14 +207,15 @@
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  padding: 0;
+  /* PILULA da marca (C13): o convite do cupom e um GESTO, nao um link nu no
+     meio do bloco. Texto no tom forte — o puro mede 4,49:1 sobre o soft. */
+  padding: 0 0.875rem;
   border: 0;
-  background: none;
-  color: var(--ros-brand);
+  border-radius: var(--store-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
   font-size: 0.9375rem;
   font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
@@ -211,7 +238,8 @@
 
 .shop-coupon-chip__code {
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--store-track-label);
+  font-weight: 700;
 }
 
 .shop-coupon-chip__value {
@@ -228,13 +256,10 @@
   border-radius: 50%;
 }
 
+/* Caixa sm; o traco vem da base unica de icone (shop-v2.css). */
 .shop-coupon-chip button svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
+  width: var(--store-icon-sm);
+  height: var(--store-icon-sm);
 }
 
 /* Resumo recolhivel do mobile. Some no desktop, onde o painel lateral manda. */
@@ -275,14 +300,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Caixa md; o traco vem da base unica de icone (shop-v2.css). */
 .shop-co__toggle svg {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: var(--store-icon-md);
+  height: var(--store-icon-md);
   transition: transform 160ms var(--shop-ease);
 }
 
@@ -327,7 +348,7 @@
    listas de pedido nesta tela. */
 .shop-co__hint {
   margin: 0 0 0.5rem;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
@@ -352,7 +373,7 @@
   align-items: center;
   gap: 0.5rem;
   margin: 0.875rem 0 0;
-  font-size: 0.75rem;
+  /* Sem font-size no conteiner: o texto vive em span/button com piso proprio. */
   color: var(--ros-ink-muted);
 }
 
@@ -360,14 +381,16 @@
   flex: 1 1 12rem;
 }
 
+/* QUIETO de proposito (C14): apagar dados nao pode pesar igual ao cupom.
+   Borda comum, superficie elevada, tinta apagada — e o alvo de 44px fica. */
 .shop-co__forget button {
   min-height: 2.75rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--ros-border-strong);
+  border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-sm);
-  background: none;
-  color: var(--ros-ink);
-  font-size: 0.75rem;
+  background: var(--shop-elev-2);
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
   font-weight: 650;
   cursor: pointer;
 }
@@ -403,12 +426,16 @@
   padding: 0 1rem;
 }
 
+/* A CONTA E UM PAINEL (C9): elevada, com raio — nao mais tres linhas anemicas
+   penduradas na borda do bloco. O fio escuro mora na secao de tema abaixo. */
 .shop-co__totals {
-  border-top: 1px solid var(--ros-border);
-  padding-top: 0.625rem;
+  margin-top: 0.25rem;
+  padding: 1rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--shop-elev-2);
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.5rem;
 }
 
 .shop-co__row {
@@ -426,13 +453,31 @@
 
 /* O desconto que acabou de pegar entra com um FLASH suave de opacidade — o
    aviso de que a conta mudou, junto com o ticker rolando os digitos do total
-   logo abaixo. So opacity; o reduce mata em shop-v2. */
+   logo abaixo. So opacity; o reduce mata em shop-v2.
+
+   PROVA DE GANHO (C10): so cor verde nao separa desconto de taxa para quem
+   nao distingue cor — entra o PONTO de sucesso (grafismo, nao texto) e o
+   valor em 700. O ponto e flex-item; o valor volta a ponta por margin. */
 .shop-co__row.is-discount {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.4rem;
   color: var(--store-success);
   animation: shop-fade var(--store-dur-enter) var(--store-ease-enter);
 }
 
+.shop-co__row.is-discount::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--store-success);
+}
+
 .shop-co__row.is-discount strong {
+  margin-left: auto;
+  font-weight: 700;
   color: var(--store-success);
 }
 
@@ -445,11 +490,14 @@
   }
 }
 
+/* O separador do total e o FORTE (C9): dentro do painel, a linha que fecha a
+   conta pesa mais que as divisorias comuns. */
 .shop-co__row.is-total {
   margin-top: 0.2rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--ros-border);
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--store-border-strong);
   font-size: 0.9375rem;
+  font-weight: 650;
   color: var(--ros-ink);
 }
 
@@ -467,12 +515,15 @@
   font-size: var(--store-text-price-lg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  /* Numeral display: linha justa e o fio de entreletra dos precos (§4.3). */
+  line-height: 1.1;
+  letter-spacing: -0.01em;
   color: var(--ros-ink);
 }
 
 .shop-co__where {
   margin: 0;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
@@ -482,7 +533,7 @@
   border-radius: var(--ros-radius-sm);
   background: var(--ros-brand-soft);
   color: var(--ros-ink);
-  font-size: 0.8125rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   font-weight: 600;
 }
 
@@ -504,6 +555,12 @@
     var(--store-shadow-md);
 }
 
+/* O painel da conta (C9): elevado sobre superficie mede 1,11:1 no escuro —
+   sem o fio ele desaparece dentro do proprio bloco. */
+:root[data-theme='dark'] .shop-co__totals {
+  box-shadow: 0 0 0 1px var(--store-hairline);
+}
+
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] .shop-co__block,
   :root[data-theme='auto'] .shop-co__mobilesummary {
@@ -516,6 +573,10 @@
     box-shadow:
       0 0 0 1px var(--store-hairline),
       var(--store-shadow-md);
+  }
+
+  :root[data-theme='auto'] .shop-co__totals {
+    box-shadow: 0 0 0 1px var(--store-hairline);
   }
 }
 
@@ -558,13 +619,19 @@
   font-family: var(--ros-font-display);
   font-size: 1.5rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
   color: var(--ros-ink);
+}
+
+/* O h1 do invariante ((0,1,1)) manda em tamanho e linha; para o titulo da
+   confirmacao entrar no par display unico (§4.3) e preciso (0,2,0). */
+.shop .shop-done2__title {
+  line-height: var(--store-lh-display);
+  letter-spacing: var(--store-track-tight);
 }
 
 .shop-done2__body {
   margin: 0.4rem 0 0;
-  font-size: 0.9375rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
@@ -592,21 +659,31 @@
   border-top: 1px solid var(--ros-border);
 }
 
+/*
+ * dt e dd renderizavam AMBOS a 14px pelo piso (D3): a hierarquia agora vem de
+ * CAIXA e PESO — o rotulo em etiqueta apagada (uppercase, 600, entreletra do
+ * token, faint), o fato em 650. Sem font-size nos dois: o piso decide.
+ */
 .shop-done2__facts dt {
-  font-size: 0.8125rem;
-  color: var(--ros-ink-muted);
+  font-weight: 600;
+  letter-spacing: var(--store-track-label);
+  text-transform: uppercase;
+  color: var(--ros-ink-faint);
 }
 
 .shop-done2__facts dd {
   margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--ros-ink);
   text-align: right;
 }
 
+/* O total no papel de preco (§4.3): display, price-lg, fio de entreletra. */
 .shop-done2__facts dd strong {
-  font-size: 1.0625rem;
+  font-family: var(--store-font-display);
+  font-size: var(--store-text-price-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -636,9 +713,10 @@
 .shop-eta__legend {
   display: block;
   margin-top: 0.375rem;
-  font-size: var(--store-text-label);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  /* Sem font-size: o piso de span (max(0.875rem, 1em)) decide — a etiqueta
+     declarada aqui era morta. Peso e entreletra do vocabulario unico. */
+  font-weight: 700;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--ros-ink-muted);
 }
@@ -656,26 +734,32 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0 0.5rem 0.25rem;
+  /* 12px de respiro por degrau (§4.4): a trilha e a historia do pedido, nao
+     uma lista espremida de rodape. */
+  padding: 0.75rem 0 0.75rem 0.25rem;
 }
 
-/* A linha que liga os pontos. Nao desenha depois do ultimo. */
+/* A linha que liga os pontos. Nao desenha depois do ultimo. O `left` e o
+   CENTRO do no de 1rem (0.25 do li + 0.25 de margem + 0.5 de raio) menos
+   meio traco; o excesso vertical passa POR BAIXO dos nos, que sao solidos e
+   z-index 1 — e por isso a conta tolera rotulo de duas linhas. */
 .shop-track > li:not(:last-child)::before {
   content: '';
   position: absolute;
-  left: 0.6rem;
-  top: 1.75rem;
-  bottom: -0.25rem;
+  left: calc(1rem - 1px);
+  top: 2rem;
+  bottom: -1.25rem;
   width: 2px;
   background: var(--ros-border);
 }
 
+/* No de 1rem (D5): 12px ao lado de texto de 14px parecia poeira, nao marco. */
 .shop-track__dot {
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 1rem;
+  height: 1rem;
   margin-left: 0.25rem;
   border-radius: 50%;
   background: var(--ros-border-strong);
@@ -689,9 +773,27 @@
   color: var(--ros-ink-faint);
 }
 
+/* Degrau vencido (D5): fundo suave de sucesso, anel interno cheio e um CHECK
+   desenhado por bordas rotacionadas (grafismo, nao texto — o par
+   success/success-soft e medido nos tokens: 6,16:1 claro / 7,22:1 escuro).
+   Em forced-colors o anel de box-shadow morre, mas o check de borda fica. */
 .shop-track > li.is-done .shop-track__dot {
-  background: var(--ros-success-strong);
+  background: var(--store-success-soft);
+  box-shadow: inset 0 0 0 2px var(--store-success);
 }
+
+.shop-track > li.is-done .shop-track__dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0.1875rem;
+  height: 0.4375rem;
+  border: solid var(--store-success);
+  border-width: 0 2px 2px 0;
+  transform: translate(-50%, -55%) rotate(45deg);
+}
+
 .shop-track > li.is-done .shop-track__label {
   color: var(--ros-ink-muted);
 }
@@ -708,9 +810,9 @@
 
 .shop-track__label em {
   font-style: normal;
-  font-size: 0.6875rem;
+  /* Sem font-size: o piso invariante (em = 0.875rem !important) decide. */
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--ros-brand);
 }
@@ -730,9 +832,11 @@
 .shop-track > li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 0.6rem;
-  top: 1.75rem;
-  bottom: -0.25rem;
+  /* A MESMA geometria da linha cinza (::before): recalculada junto com o no
+     de 1rem — divergir um pixel aqui desenharia trilho duplo. */
+  left: calc(1rem - 1px);
+  top: 2rem;
+  bottom: -1.25rem;
   width: 2px;
   background: var(--ros-success-strong);
   transform: scaleY(0);
@@ -845,31 +949,29 @@
 
 .shop-done2__meta {
   margin: 1.25rem 0 0;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   color: var(--ros-ink-muted);
 }
 
+/*
+ * AS ACOES EM MALHA DE ALTURA UNICA (D7): 52px ao lado de 44px parecia
+ * defeito de alinhamento. `auto-fit` com piso de 9rem: em 320px empilham em
+ * coluna, de 360px para cima formam fileiras iguais — sem media query.
+ */
 .shop-done2__actions {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 0.5rem;
-  max-width: 20rem;
-  margin: 1.5rem auto 0;
+  margin: 1.5rem 0 0;
 }
 
-@media (min-width: 30rem) {
-  .shop-done2__actions {
-    flex-direction: row;
-    max-width: none;
-  }
-  .shop-done2__actions .shop-btn {
-    flex: 1;
-  }
+.shop-done2__actions .shop-btn {
+  min-height: 3.25rem;
 }
 
 .shop-done2__save {
   margin: 1.25rem 0 0;
-  font-size: 0.75rem;
+  /* Sem font-size: o piso invariante (p = 0.875rem !important) decide. */
   color: var(--ros-ink-faint);
 }
 
@@ -985,23 +1087,21 @@
   /* Tinta de 8% do ink no lugar do elevado (1,11:1 — auditoria). Muted sobre
      a tinta: 5,10:1 claro / 5,52:1 escuro. */
   background: color-mix(in srgb, var(--store-text) 8%, transparent);
-  font-size: var(--store-text-label);
+  /* Sem font-size: o piso de span decide (este chip renderizava 16px com uma
+     etiqueta de 12px declarada — a mentira do §4.1). */
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--store-track-label);
   text-transform: uppercase;
   color: var(--ros-ink-muted);
   white-space: nowrap;
 }
 
+/* Caixa sm; o traco vem da base unica de icone (o check de 12px a 2.2 de
+   espessura era o peso optico INVERTIDO do diagnostico). */
 .shop-mod__rule svg {
   flex: 0 0 auto;
-  width: 0.75rem;
-  height: 0.75rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: var(--store-icon-sm);
+  height: var(--store-icon-sm);
 }
 
 .shop-mod__rule.is-required {
@@ -1200,15 +1300,11 @@
   color: var(--ros-ink-muted);
 }
 
+/* Caixa sm; o traco vem da base unica de icone (shop-v2.css). */
 .shop-cardpay__lock {
-  width: 0.9rem;
-  height: 0.9rem;
+  width: var(--store-icon-sm);
+  height: var(--store-icon-sm);
   flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* Validade e código lado a lado: são os dois campos curtos, e empilhá-los
@@ -1223,9 +1319,11 @@
   width: 100%;
   padding: 0.7rem 0.875rem;
   border-radius: var(--ros-radius-sm);
-  /* Controle: borda de ~3:1 (auditoria da Onda Beleza). */
+  /* Controle: borda de ~3:1 (auditoria da Onda Beleza); o REBAIXO de campo
+     (C6) entra junto para o select nao destoar dos inputs vizinhos. */
   border: 1px solid var(--store-border-ui);
-  background: var(--shop-elev-1);
+  background: var(--shop-elev-2);
+  box-shadow: var(--store-shadow-inset);
   color: var(--ros-ink);
   font: inherit;
   font-size: 1rem;
@@ -1257,9 +1355,12 @@
   height: 2.875rem;
   padding: 0 0.875rem;
   border-radius: var(--ros-radius-sm);
-  /* Imita `.shop-field input`, que agora usa a borda de controle (~3:1). */
+  /* Imita `.shop-field input`, que agora e um REBAIXO (C6): borda de
+     controle, fundo elevado e sombra interna — o campo do provedor nao pode
+     denunciar que e de outro documento. */
   border: 1px solid var(--store-border-ui);
-  background: var(--shop-elev-1);
+  background: var(--shop-elev-2);
+  box-shadow: var(--store-shadow-inset);
   overflow: hidden;
 }
 
