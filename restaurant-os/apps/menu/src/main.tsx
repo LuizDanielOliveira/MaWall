@@ -33,7 +33,25 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <a className="shop-skip" href="#conteudo-principal">
+      {/*
+        O evento de foco DOBRA a revelacao do :focus do CSS: com a janela do
+        navegador sem foco de sistema, o Chrome move o foco por Tab mas nao
+        casa a pseudo-classe — e o link ficaria focado porem invisivel fora
+        da tela. A classe entra pelo evento, que dispara sempre.
+      */}
+      <a
+        className="shop-skip" href="#conteudo-principal"
+        onFocus={(event) => event.currentTarget.classList.add("is-focused")}
+        onBlur={(event) => {
+          // A JANELA perdendo o foco de sistema dispara blur com o elemento
+          // AINDA ativo no documento — e nesse instante o :focus do CSS
+          // tambem deixa de casar. A revelacao segue o foco REAL: a classe
+          // so sai quando o foco mudou de elemento de verdade.
+          if (document.activeElement !== event.currentTarget) {
+            event.currentTarget.classList.remove("is-focused");
+          }
+        }}
+      >
         Pular para o conteúdo
       </a>
       <PublicErrorBoundary

@@ -213,7 +213,10 @@ function ProductImage({ item }: { item: MenuItem }) {
         style={{ ['--h' as string]: String(hueOf(item.name)) }}
         aria-hidden="true"
       >
-        {initialsOf(item.name)}
+        {/* O DISCO da marca com as iniciais (mockup .ph.initials/.disc): o
+            campo de cor derivado do nome vira o FUNDO — limitado a gama
+            quente no CSS — e a identidade fala pelo disco terracota. */}
+        <b className="shop-card__disc">{initialsOf(item.name)}</b>
       </span>
     );
   }

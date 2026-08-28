@@ -51,14 +51,17 @@
   transform: translateY(0) scale(0.985);
 }
 
-/* O CIRCULO DA CONTAGEM vira o negativo da pilula: fundo on-brand, numero na
-   cor da marca — o par ja medido dos tokens, invertido (brand sobre
-   brand-contrast: 5,28:1 claro / 6,2:1 escuro), e que segue o accent da
-   filial sozinho. 42px, display 700. */
+/* O CIRCULO DA CONTAGEM e CLARO no tema claro (mockup: branco ~0.92 com o
+   numero na cor da marca) e escuro no escuro. FUNDO = --store-surface, nunca
+   --ros-on-brand: o accent da filial reescreve on-brand (pode ser grafite
+   mesmo no claro — o veredito do dono pegou o circulo escuro), e surface e o
+   token que o accent nao toca. Numero em brand: 5,28:1 sobre o branco claro
+   / 6,2:1 do coral sobre o grafite — e o accent deriva o proprio brand com
+   contraste medido sobre a surface. 42px, display 700. */
 .shop-orderbar__count {
   min-width: 2.625rem;
   height: 2.625rem;
-  background: var(--ros-on-brand);
+  background: var(--store-surface);
   color: var(--ros-brand);
   font-family: var(--store-font-display);
   font-size: 1.0625rem;
@@ -194,6 +197,86 @@
   max-width: 100%;
 }
 
+/* A coluna direita do cartao so existe no desktop (o App decide o conteudo
+   por viewport); no celular a caixa nem monta. */
+.shop-identity__side {
+  min-width: 0;
+}
+
+/*
+ * TELA 04 — O CARTAO DE IDENTIDADE DESKTOP (.d-idcard, veredito do dono):
+ * cartao LARGO com margens de ~56px sobrepondo a capa em -58px; logo a
+ * esquerda subindo -34px; coluna do meio com kicker + nome 31px + pilulas +
+ * "Informacoes" quieto; coluna direita de 320px com o segmented e a nota.
+ */
+@media (min-width: 62rem) {
+  .shop-identity {
+    padding: 0 3.5rem 0.75rem;
+  }
+
+  .shop-cover + .shop-identity {
+    margin-top: -3.625rem; /* -58px */
+  }
+
+  .shop-identity__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.625rem; /* 26px */
+    padding: 0 1.75rem 1.375rem; /* 0 28px 22px */
+  }
+
+  .shop-identity__text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .shop .shop-identity h1 {
+    font-size: 1.9375rem; /* 31px */
+  }
+
+  .shop-identity__side {
+    flex: 0 0 auto;
+    width: 20rem; /* 320px */
+    padding-top: 1.375rem;
+  }
+
+  .shop-identity__side .shop-fulfillment {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* O titulo do fieldset ja esta dito pelo proprio segmented no contexto do
+     cartao; a legenda fica para o leitor de tela (mockup .d-side: trilho +
+     nota, sem titulo visivel). */
+  .shop-identity__side .shop-fulfillment > legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* A CAPA CONTIDA da Tela 04: raio 24 e a margem de 26px. */
+  .shop-cover {
+    margin-top: 1.625rem;
+  }
+
+  .shop-cover img,
+  .shop-cover .shop-cover__fallback {
+    border-radius: 1.5rem;
+    max-height: 14.75rem; /* 236px */
+  }
+
+  .shop-cover__scrim {
+    border-radius: 1.5rem;
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    DELTA 4 — O SEGMENTED DO MOCKUP (.segment)
    Trilho PREENCHIDO (field) raio 14 padding 4; botoes 44px raio 11; ativo =
@@ -252,6 +335,12 @@
 
 .shop-card {
   border-radius: 1.25rem; /* 20px */
+  /* A MOLDURA e UMA (o padding do hit): o shop.css antigo somava 14px de
+     card POR FORA dos 14px do hit — 28px de moldura e um corpo de texto 30px
+     mais magro que o mockup (medido no repro: 51% vs a regua de >=55%). O
+     respiro vertical entre celulas e do grid, nao de margem. */
+  padding: 0;
+  margin-bottom: 0;
 }
 
 /* 14px de padding e gap — com teto em vw: a 200% de texto o rem dobra, e a
@@ -288,20 +377,28 @@
   margin-right: -0.25rem; /* devolve o respiro que o gap de 0.5rem soma */
 }
 
-/* O envelope da thumb: e nele que o chip de quantidade ancora. */
+/* O envelope da thumb: e nele que o chip de quantidade ancora.
+   `display: block` e a linha MAIS importante deste arquivo (veredito do
+   dono, defeito critico): o envelope e um <span>, e sem isto a thumb com
+   FOTO — que antes era item de flex e vinha "blockificada" de graca — volta
+   a ser inline, ignora width/height, o <img> de 100% estoura o card inteiro
+   e o texto colapsa numa letra por linha. O fallback nunca quebrou porque
+   `.is-fallback` traz `display: grid` proprio — e o fixture do gate so tem
+   produto sem foto, entao a prova disto e a sonda do repro, nao o gate. */
 .shop-card__media {
+  display: block;
   position: relative;
   flex: 0 0 auto;
   align-self: flex-start;
 }
 
-/* 104px quadrados COM teto proporcional: a 200% de texto o rem dobra e uma
-   thumb rigida de 208px estourava a largura do cardapio em 390px (medido
-   pelo gate na rodada 1). O teto de 35vw so morde quando o zoom morde. */
+/* 104px QUADRADOS nos dois eixos, explicitos (nada de aspect-ratio sobre
+   altura auto — a foto real nao pode ter opiniao sobre a caixa). O teto de
+   35vw so morde a 200% de texto, quando o rem dobra (gate, rodada 1). */
 .shop-card__thumb {
+  display: block;
   width: min(6.5rem, 35vw);
-  height: auto;
-  aspect-ratio: 1;
+  height: min(6.5rem, 35vw);
   border-radius: 1rem; /* 16px */
 }
 
@@ -310,6 +407,42 @@
 .shop-card__price {
   flex-wrap: wrap;
   min-width: 0;
+}
+
+/*
+ * O FALLBACK SEM FOTO no desenho do mockup (.ph.initials): campo de cor
+ * quente + DISCO da marca com as iniciais. A varredura por hue fica, mas a
+ * GAMA e limitada a 8-40 (terracota->ambar): o hue livre caia em verdes que
+ * brigam com a marca — o veredito do dono pegou um "TE" verde-claro. O campo
+ * nao carrega mais texto direto (as iniciais moram no disco), entao o par de
+ * contraste que vale e o do disco: on-brand sobre brand, 5,28:1 claro /
+ * 6,35:1 escuro — o par ja medido dos tokens.
+ */
+.shop-card__thumb.is-fallback {
+  background: hsl(calc(8 + var(--h, 20) * 0.089) 62% 88%);
+}
+
+.shop-card__disc {
+  display: grid;
+  place-items: center;
+  width: 3.375rem;
+  height: 3.375rem;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  font-family: var(--store-font-display);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  box-shadow: var(--store-shadow-sm);
+}
+
+/* O hero do configurador segue a MESMA gama quente (formula de contraste
+   identica a medida — so o dominio do hue encolhe). */
+.shop-conf__hero.is-fallback {
+  color: hsl(calc(8 + var(--h, 20) * 0.089) 55% 25%);
+  background: hsl(calc(8 + var(--h, 20) * 0.089) 62% 86%);
 }
 
 .shop-card__hit {
@@ -370,31 +503,116 @@
    a anatomia dele. A sombra de recorte entra no sticky.
    ═══════════════════════════════════════════════════════════════════════ */
 
-@media (max-width: 74.99rem) {
+/* As abas valem em TODA largura (Tela 04: o desktop usa o MESMO catbar
+   horizontal do celular, com a busca na ponta — o rail vertical morreu). */
+.shop-cats__item {
+  min-height: var(--store-tap-min);
+  padding: 0 0.75rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--store-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.shop-cats__item.is-active {
+  background: transparent;
+  color: var(--store-text);
+  font-weight: 800;
+}
+
+/* O mockup nao numera as abas. */
+.shop-cats__item em {
+  display: none;
+}
+
+/* A sombra de RECORTE do catbar sticky (--sh-cat literal). */
+.shop-layout__rail {
+  box-shadow: var(--store-shadow-cat);
+}
+
+/* A fileira da barra: categorias a esquerda, busca a direita (>=62rem). */
+.shop-catrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.shop-catrow .shop-cats {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (min-width: 62rem) {
+  .shop-catrow .shop-search {
+    position: relative;
+    flex: 0 0 18.75rem; /* os 300px da .d-catbar */
+    margin: 0 0 0.375rem;
+  }
+
+  .shop-catrow .shop-search__field {
+    min-height: 2.625rem; /* 42px, mockup literal */
+  }
+
+  /* O contador de resultados nao pode engordar a barra sticky. */
+  .shop-catrow .shop-search__count {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin: 0.25rem 0 0;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--store-radius-sm);
+    background: var(--store-surface);
+    box-shadow: var(--store-shadow-sm);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * >=75rem: o rail vertical da v2 e DESFEITO — a Tela 04 manda a mesma barra
+ * horizontal sticky em todo desktop. O grid volta a duas colunas
+ * (catalogo + "Seu pedido") e a faixa de abas recupera fluxo, sublinhado e
+ * fundo de pagina.
+ */
+@media (min-width: 75rem) {
+  .shop-layout {
+    grid-template-columns: minmax(0, 1fr) var(--shop-aside);
+  }
+
+  .shop-layout__rail {
+    grid-column: 1 / -1;
+    position: sticky;
+    top: 3.25rem;
+    z-index: 30;
+    background: var(--store-bg);
+    padding-block: var(--store-space-2);
+  }
+
+  .shop-cats__list {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 0.375rem;
+  }
+
+  .shop-cats__underline {
+    display: block;
+  }
+
   .shop-cats__item {
-    min-height: var(--store-tap-min);
-    padding: 0 0.75rem;
-    border-color: transparent;
+    width: auto;
+    justify-content: flex-start;
+    border-radius: var(--ros-radius-pill);
+  }
+
+  .shop-cats__item:hover {
     background: transparent;
-    color: var(--store-text-muted);
-    font-size: 0.875rem;
-    font-weight: 600;
+    color: var(--store-text);
   }
 
   .shop-cats__item.is-active {
     background: transparent;
     color: var(--store-text);
-    font-weight: 800;
-  }
-
-  /* O mockup nao numera as abas: a contagem e do rail do desktop. */
-  .shop-cats__item em {
-    display: none;
-  }
-
-  /* A sombra de RECORTE do catbar sticky (--sh-cat literal). */
-  .shop-layout__rail {
-    box-shadow: var(--store-shadow-cat);
   }
 }
 
@@ -936,6 +1154,30 @@ a.shop-skip {
   max-inline-size: calc(100vw - 1rem);
 }
 
+/* O par do evento de foco (main.tsx): revela tambem quando o :focus nao
+   casa — janela sem foco de sistema no instante da medicao. */
+a.shop-skip.is-focused {
+  transform: translateY(0);
+}
+
+/*
+ * A REVELACAO E INSTANTANEA — nunca uma transicao.
+ *
+ * CAUSA-RAIZ MEDIDA (instrumento de 40 iteracoes, 22 falhas reproduzidas):
+ * o bloco de prefers-reduced-motion do invariante poe
+ * `transition-duration: 0.01ms !important` em `.shop-skip`, e com o
+ * `transition-property: all` IMPLICITO isso converte o proprio translateY do
+ * foco numa CSSTransition — flagrada RUNNING com startTime:null (pendente de
+ * frame) e o transform preso em -89.59px no instante da medicao, com foco e
+ * classe corretos; dois rAFs depois, top 8. Em headless a resolucao do
+ * startTime fica a merce do scheduler de frames — o gate reprovava por
+ * sorteio de perfil. Quem usa teclado quer o link JA visivel: sem property,
+ * transicao nenhuma nasce — em qualquer preferencia de movimento.
+ */
+a.shop-skip {
+  transition-property: none !important;
+}
+
 /* A linha de seguranca sob o CTA (mockup .secure): cadeado + frase apagada.
    No mobile ela pousa sobre a faixa solida do veu (--store-bg): faint sobre
    o papel = 4,78:1. Inerte ao toque: o que mora atras dela responde. */
@@ -1104,6 +1346,37 @@ a.shop-skip {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   DELTA 5½ — ACABAMENTO DA SHEET "SEU PEDIDO" (veredito do dono, item 5)
+   Raio de 24 no topo, respiro das linhas e o stepper no rebaixo da
+   linguagem (trilho field, sem moldura — o alvo de 44px por botao fica).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* So na folha de baixo do celular: o dialogo centrado do desktop mantem os
+   quatro cantos da v2. */
+@media (max-width: 47.99rem) {
+  .shop-sheet__panel {
+    border-radius: 1.5rem 1.5rem 0 0;
+  }
+}
+
+.shop-sheet__head {
+  padding: 0.875rem 1.25rem 0.625rem;
+}
+
+.shop-sheet__body {
+  padding: 0 1.25rem 1rem;
+}
+
+.shop-stepper {
+  border-color: transparent;
+  background: var(--store-field);
+}
+
+.shop-order__line {
+  padding: 0.875rem 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    TEMA ESCURO — o que os tokens nao carregam sozinhos
    (valores novos SEMPRE nos dois blocos, como manda o arquivo de tokens;
    sombra nao separa no escuro — fios ja vem das ondas anteriores.)
@@ -1137,6 +1410,24 @@ a.shop-skip {
     var(--store-shadow-sm);
 }
 
+/* A gama QUENTE do fallback tambem no escuro (a regra de hue livre da v2
+   venceria a clara por especificidade de tema). */
+:root[data-theme='dark'] .shop-card__thumb.is-fallback {
+  background: hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%);
+}
+
+:root[data-theme='dark'] .shop-conf__hero.is-fallback {
+  color: hsl(calc(8 + var(--h, 20) * 0.089) 62% 82%);
+  background: hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%);
+}
+
+/* Abas sao texto tambem no escuro: as caixinhas elevadas dos chips da Onda
+   Beleza morrem junto com os chips. */
+:root[data-theme='dark'] .shop-cats__item:not(.is-active) {
+  background: transparent;
+  border-color: transparent;
+}
+
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] .shop-track > li.is-done .shop-track__dot {
     box-shadow: none;
@@ -1164,5 +1455,19 @@ a.shop-skip {
     box-shadow:
       0 0 0 1px var(--store-hairline),
       var(--store-shadow-sm);
+  }
+
+  :root[data-theme='auto'] .shop-card__thumb.is-fallback {
+    background: hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%);
+  }
+
+  :root[data-theme='auto'] .shop-conf__hero.is-fallback {
+    color: hsl(calc(8 + var(--h, 20) * 0.089) 62% 82%);
+    background: hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%);
+  }
+
+  :root[data-theme='auto'] .shop-cats__item:not(.is-active) {
+    background: transparent;
+    border-color: transparent;
   }
 }

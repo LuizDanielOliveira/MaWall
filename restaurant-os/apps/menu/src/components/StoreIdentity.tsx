@@ -157,6 +157,7 @@ export function StoreHero({
   availability,
   skeletonVisible = true,
   onOpenInfo,
+  side = null,
 }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
@@ -167,6 +168,14 @@ export function StoreHero({
    */
   skeletonVisible?: boolean;
   onOpenInfo: () => void;
+  /**
+   * A COLUNA DIREITA do cartão (Tela 04 do mockup, .d-side): no desktop o
+   * seletor de modalidade mora DENTRO do cartão de identidade. Quem decide o
+   * que entra (e em qual viewport) é o App — este componente só dá o lugar.
+   * Renderizada também no esqueleto, para a chegada dos dados não empurrar o
+   * cartão (CLS).
+   */
+  side?: React.ReactNode;
 }) {
   const open = availability.state === 'open';
   const nextOpen =
@@ -199,6 +208,7 @@ export function StoreHero({
           <button type="button" className="shop-identity__info" disabled>
             {t.store.infoAction}
           </button>
+          {side ? <div className="shop-identity__side">{side}</div> : null}
         </div>
       </header>
     );
@@ -310,20 +320,22 @@ export function StoreHero({
                 {nextOpen ? t.store.nextOpen(nextOpen) : null}
               </p>
             ) : null}
+
+            {/*
+              A porta para tudo que saiu do topo — DENTRO da coluna do meio
+              (Tela 04): botao quieto abaixo das pilulas, e a coluna direita
+              fica inteira para o seletor de modalidade.
+            */}
+            <button
+              type="button"
+              className="shop-identity__info"
+              onClick={onOpenInfo}
+            >
+              {t.store.infoAction}
+            </button>
           </div>
 
-          {/*
-            A porta para tudo que saiu do topo. Fica no cabeçalho e não no
-            rodapé porque a pergunta "onde fica?" nasce ANTES de a pessoa
-            escolher o prato — quem pretende retirar quer saber a distância.
-          */}
-          <button
-            type="button"
-            className="shop-identity__info"
-            onClick={onOpenInfo}
-          >
-            {t.store.infoAction}
-          </button>
+          {side ? <div className="shop-identity__side">{side}</div> : null}
         </div>
 
         {/*

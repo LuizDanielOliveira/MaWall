@@ -1065,6 +1065,18 @@ export function CheckoutScreen({
               </span>
             </label>
 
+          </section>
+
+          {/*
+            PRIVACIDADE E ESQUECIMENTO num CARTAO PROPRIO (veredito do dono):
+            soltos no pe do bloco de dados, liam-se como texto perdido no
+            fundo. Mesma anatomia .blk da linguagem, na versao TIGHT — e
+            NESTA posicao por geometria medida: depois do pagamento, o card
+            "Dinheiro" subia para tras do CTA fixo no scroll-top (sonda de
+            cobertura, lote 2 rodada A); aqui ele empurra o pagamento para
+            baixo da dobra e o proprio link fica com folga da barra.
+          */}
+          <section className="shop-co__block shop-co__block--tight">
             <a className="shop-co__privacy-link" href="#privacidade-dados">
               {t.checkout.privacyLink}
             </a>

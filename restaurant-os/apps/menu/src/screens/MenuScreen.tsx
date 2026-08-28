@@ -9,6 +9,7 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
+import { useMediaQuery } from "../state/viewport";
 import { StoreContact } from "../components/StoreContact";
 import {
   activeSectionId,
@@ -104,6 +105,15 @@ export function MenuScreen({
   searchRef: RefObject<HTMLInputElement | null>;
 }) {
   const open = availability === "open" && orderingEnabled;
+  /*
+   * A CASA de dois controles muda com o viewport (Tela 04 do mockup): no
+   * desktop o seletor de modalidade mora no cartao de identidade (o App o
+   * poe la) e a BUSCA mora na barra de categorias; no celular os dois ficam
+   * aqui na coluna. Decisao de DOM via matchMedia, e nao um duplicado
+   * escondido por CSS: dois seletores montados colidiriam no name= dos
+   * radios, e duas buscas disputariam a mesma ref.
+   */
+  const wide = useMediaQuery("(min-width: 62rem)");
   const [term, setTerm] = useState("");
   const [active, setActive] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
@@ -254,6 +264,9 @@ export function MenuScreen({
   return (
     <div className="shop-layout">
       <aside className="shop-layout__rail">
+        {/* A fileira da Tela 04: categorias a esquerda, busca a direita —
+            no desktop; no celular a fileira e so a faixa de categorias. */}
+        <div className="shop-catrow">
         <CategoryNav
           sections={sections}
           activeId={active}
@@ -278,6 +291,15 @@ export function MenuScreen({
             });
           }}
         />
+        {wide ? (
+          <MenuSearch
+            ref={searchRef}
+            value={term}
+            resultCount={resultCount}
+            onChange={setTerm}
+          />
+        ) : null}
+        </div>
       </aside>
 
       <main className="shop-layout__main" id="conteudo-principal">
@@ -288,22 +310,30 @@ export function MenuScreen({
           escolheu errado refaz o caminho inteiro. Quando a loja aceita uma
           modalidade só, o componente já se reduz sozinho a uma linha de
           informação — não há escolha a oferecer.
-        */}
-        <div className="shop-fulfil-top">
-          <FulfillmentPicker
-            value={fulfillment}
-            available={store.fulfillment}
-            disabled={!open}
-            onChange={onFulfillmentChange}
-          />
-        </div>
 
-        <MenuSearch
-          ref={searchRef}
-          value={term}
-          resultCount={resultCount}
-          onChange={setTerm}
-        />
+          No DESKTOP este seletor mora no cartao de identidade (Tela 04); quem
+          o poe la e o App, com o MESMO changeFulfillment — a regra de
+          invalidacao continua uma so.
+        */}
+        {wide ? null : (
+          <div className="shop-fulfil-top">
+            <FulfillmentPicker
+              value={fulfillment}
+              available={store.fulfillment}
+              disabled={!open}
+              onChange={onFulfillmentChange}
+            />
+          </div>
+        )}
+
+        {wide ? null : (
+          <MenuSearch
+            ref={searchRef}
+            value={term}
+            resultCount={resultCount}
+            onChange={setTerm}
+          />
+        )}
 
         {!open ? (
           <div className="shop-notice is-closed" role="status">
