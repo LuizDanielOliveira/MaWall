@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
 import { Icon } from './Icon';
@@ -233,7 +233,29 @@ export function StoreHero({
       {hasCover ? (
         <StoreCover store={store} />
       ) : (
-        <div className="shop-identity__band" aria-hidden="true" />
+        <div className="shop-identity__band" aria-hidden="true">
+          {/* O CARDUME da capa sem foto (mockup .cover .fishes): traco
+              decorativo sobre o gradiente quente — a paridade pinta os dois
+              na cor da marca da filial. */}
+          <svg
+            className="shop-identity__fishes"
+            viewBox="0 0 390 172"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M40 40c14-11 30-11 44 0-14 11-30 11-44 0Zm44 0 12-8v16l-12-8Z" />
+            <path d="M300 120c11-9 24-9 35 0-11 9-24 9-35 0Zm35 0 10-6v12l-10-6Z" />
+            <path d="M120 140c9-7 19-7 28 0-9 7-19 7-28 0Zm28 0 8-5v10l-8-5Z" />
+            <circle cx="95" cy="36" r="1.6" />
+            <circle cx="342" cy="116" r="1.4" />
+            <circle cx="155" cy="137" r="1.3" />
+          </svg>
+        </div>
       )}
       <header className="shop-identity">
         <div className="shop-identity__inner">
@@ -367,12 +389,20 @@ export function StoreBar({
   store,
   availability,
   itemCount,
+  compact,
   onSearch,
   onOpenOrder,
 }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
   itemCount: number;
+  /**
+   * Quem observa o sentinela agora e o App (useStickyHeader): o sentinela
+   * mudou de casa para DEPOIS da busca do fluxo — a barra so nasce quando a
+   * busca do hero ja saiu da tela, senao ficavam duas "buscas" visiveis por
+   * ~125px de rolagem (veredito 28/08, captura do dono).
+   */
+  compact: boolean;
   /**
    * Ausente nos passos que NÃO têm busca. A lupa era renderizada nos quatro
    * passos e o `searchRef` apontava para um input já desmontado em dois deles:
@@ -383,16 +413,10 @@ export function StoreBar({
   onSearch?: () => void;
   onOpenOrder: () => void;
 }) {
-  const { compact, sentinelRef } = useStickyHeader();
   const open = availability.state === 'open';
 
   return (
     <>
-      <div
-        ref={sentinelRef}
-        className="shop-sticky-sentinel"
-        aria-hidden="true"
-      />
       <div
         className={compact ? 'shop-sticky is-visible' : 'shop-sticky'}
         aria-hidden={!compact}
@@ -530,14 +554,22 @@ export function StoreInfoDrawer({
  * o navegador não tem o observer. Medir a posição a cada quadro custaria
  * trabalho de layout em toda rolagem, numa tela que precisa caber em 200ms de
  * INP.
+ *
+ * Exportado (veredito 28/08): o sentinela agora e renderizado pelo
+ * MenuScreen, DEPOIS da busca do fluxo — e o MenuScreen monta mais tarde que
+ * o App. Por isso o ref e um CALLBACK que rearma o observer quando o
+ * elemento troca de identidade, e nao um ref mudo que o efeito unico nunca
+ * reveria.
  */
-function useStickyHeader() {
+export function useStickyHeader() {
   const [compact, setCompact] = useState(false);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
+    if (!sentinel) {
+      setCompact(false);
+      return;
+    }
     const Observer = (
       window as Window & {
         IntersectionObserver?: typeof IntersectionObserver;
@@ -555,9 +587,9 @@ function useStickyHeader() {
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, []);
+  }, [sentinel]);
 
-  return { compact, sentinelRef };
+  return { compact, sentinelRef: setSentinel };
 }
 
 function SearchGlyph() {

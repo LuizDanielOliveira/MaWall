@@ -859,17 +859,17 @@
       both;
   }
 
-  /* O no ativo pulsa: halo em escala 1 -> 1.6 desvanecendo, ciclo de 2s (o
-     periodo e o especificado pela onda; transicoes seguem nos tokens). Sob
-     movimento reduzido este ::after nao existe e fica o halo ESTATICO do
-     box-shadow de `.is-now`. */
+  /* O no ativo pulsa: halo em escala 1 -> 1.6 desvanecendo, no RITMO do
+     mockup (pulse 1.8s ease-out) — a tecnica fica em transform/opacity, que
+     compoe no compositor. Sob movimento reduzido este ::after nao existe e
+     fica o halo ESTATICO do box-shadow de `.is-now`. */
   .shop-track > li.is-now .shop-track__dot::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: 50%;
     background: var(--ros-brand-action);
-    animation: shop-now-pulse 2s var(--store-ease) infinite;
+    animation: shop-now-pulse 1.8s ease-out infinite;
   }
 
   /*
@@ -1241,7 +1241,10 @@
   background: var(--ros-surface);
   color: var(--ros-ink-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
+  /* O piso absoluto (0.875rem): `code` nao esta nas listas do invariante e
+     0.75rem aqui renderizava de verdade — o unico texto da loja abaixo do
+     minimo. O bloco rola; copiar continua sendo o proposito. */
+  font-size: 0.875rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
   user-select: all;

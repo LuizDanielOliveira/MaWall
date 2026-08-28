@@ -66,8 +66,10 @@ a.shop-skip {
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  /* A barra fixa inferior não pode cobrir o último item da lista. */
-  padding-bottom: calc(var(--shop-bar-height) + env(safe-area-inset-bottom, 0px));
+  /* A reserva da barra fixa NAO mora mais aqui (veredito 28/08): cada tela
+     reserva a propria — .shop-layout, .shop-co, .shop-done2 e .shop-address
+     (paridade). Somada a delas, esta linha dobrava o vao e a pill da sacola
+     flutuava sobre papel em branco no fim do cardapio. */
 }
 
 .shop-wrap {

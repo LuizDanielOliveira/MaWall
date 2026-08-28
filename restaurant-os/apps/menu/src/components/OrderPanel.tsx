@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { money } from '../format';
 import type { CartLine } from '../state/cart';
-import type { MenuItem } from '../api';
+import type { Fulfillment, MenuItem } from '../api';
 import {
   priceFloorOf,
   type MaximumOrderState,
@@ -39,6 +39,7 @@ export function OrderPanel({
   maximum,
   fillers = [],
   onAddFiller,
+  fulfillment,
 }: {
   lines: CartLine[];
   currency: string;
@@ -62,6 +63,14 @@ export function OrderPanel({
   onBrowse?: () => void;
   /** O checkout já mostra subtotal, taxa e total; repetir confunde. */
   showTotals?: boolean;
+  /**
+   * A modalidade escolhida — SO para as linhas do rail (Tela 04). Com
+   * PICKUP a taxa e "Gratis" por definicao e o total = subtotal, entao as
+   * duas linhas do mockup sao verdade; com DELIVERY a taxa so existe depois
+   * da cotacao e as linhas ficam de fora (mentir taxa aqui custaria a
+   * confianca do total do checkout). Ausente = so o subtotal, como sempre.
+   */
+  fulfillment?: Fulfillment;
   /**
    * Sugestões que fecham o pedido mínimo. Padrão vazio: nem toda tela tem o
    * cardápio à mão (o resumo do checkout, por exemplo), e ali a barra de
@@ -269,6 +278,25 @@ export function OrderPanel({
               <PriceTicker value={money(subtotalCents, { currency, locale })} />
             </strong>
           </div>
+          {/* As duas linhas do rail-total (Tela 04) — so quando sao VERDADE
+              (retirada): "Taxa de retirada — Gratis" e o Total em voz de
+              destaque. Ver o comentario da prop. */}
+          {fulfillment === 'PICKUP' ? (
+            <>
+              <div className="shop-order__row">
+                <span>{t.cart.pickupFee}</span>
+                <strong className="shop-order__free">{t.cart.free}</strong>
+              </div>
+              <div className="shop-order__row is-total">
+                <span>{t.cart.total}</span>
+                <strong className="shop-price is-lg">
+                  <PriceTicker
+                    value={money(subtotalCents, { currency, locale })}
+                  />
+                </strong>
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
 
@@ -360,6 +388,13 @@ export function OrderFooter({
           : minimum.reached
             ? t.cart.checkout
             : t.cart.missing(money(minimum.missingCents, { currency, locale }))}
+        {/* A seta do bigbtn (Tela 04): anda 4px no hover, so no desktop —
+            e so quando o botao esta no estado de seguir adiante. */}
+        {minimum.reached && !over ? (
+          <span className="shop-cta__arr" aria-hidden="true">
+            →
+          </span>
+        ) : null}
       </button>
     </>
   );
@@ -548,6 +583,30 @@ export function MobileOrderBar({
   if (count > 0) lastVisible.current = { count, subtotalCents };
   const [leaving, setLeaving] = useState(false);
   const previousCount = useRef(count);
+  /*
+   * SUPRIMIDA ENQUANTO SE DIGITA (veredito 28/08): com o teclado do celular
+   * aberto o viewport visual encolhe e a pill fixa pousava literalmente
+   * SOBRE o cardapio — a captura do dono. Some por classe (display none), e
+   * nao por desmontar: desmontar re-tocaria a mola da entrada a cada blur.
+   */
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isField = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+    const onFocusIn = (event: FocusEvent) => {
+      if (isField(event.target)) setTyping(true);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (isField(event.target)) setTyping(false);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
 
   useEffect(() => {
     const before = previousCount.current;
@@ -576,7 +635,15 @@ export function MobileOrderBar({
       : (lastVisible.current ?? { count: 0, subtotalCents: 0 });
 
   return (
-    <div className={leaving ? 'shop-orderbar is-leaving' : 'shop-orderbar'}>
+    <div
+      className={[
+        'shop-orderbar',
+        leaving ? 'is-leaving' : '',
+        typing ? 'is-suppressed' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <button type="button" className="shop-orderbar__btn" onClick={onOpen}>
         <span className="shop-orderbar__count">{shown.count}</span>
         <span className="shop-orderbar__label">

@@ -1,5 +1,6 @@
 import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
+import { Icon, type IconName } from './Icon';
 import { t } from '../strings';
 
 /**
@@ -35,9 +36,15 @@ export function hasPublishedPhone(store: Store | null): boolean {
 export function StoreContact({
   store,
   className = 'shop-btn shop-btn--ghost',
+  icon,
 }: {
   store: Store | null;
   className?: string;
+  /**
+   * Opt-in: so o CTA do rodape da Tela 03 leva o balao. Os outros quatro
+   * usos sao saidas de erro, onde um desenho de conversa alegre destoaria.
+   */
+  icon?: IconName;
 }) {
   if (!store || !hasPublishedPhone(store)) return null;
   const digits = (store.contactPhone ?? '').replace(/\D/g, '');
@@ -48,6 +55,7 @@ export function StoreContact({
       href={`tel:+${digits.length > 11 ? digits : `55${digits}`}`}
       aria-label={t.contact.callNamed(store.name)}
     >
+      {icon ? <Icon name={icon} /> : null}
       {t.contact.call}
     </a>
   );
