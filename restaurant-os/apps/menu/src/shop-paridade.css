@@ -1730,9 +1730,18 @@ a.shop-skip {
   text-align: center;
 }
 
-@media (max-width: 25.99rem) {
+/* No celular o chip mora SEMPRE na linha de baixo: dividir a fileira com o
+   titulo espremia "Aguardando a confirmacao da loja" numa coluna de meia
+   palavra (iPhone 12, captura 28/08) — o flex encolhe antes de quebrar, e o
+   overflow-wrap do invariante partia no meio da palavra. */
+@media (max-width: 61.9375rem) {
   .shop-done2__head {
     flex-wrap: wrap;
+  }
+
+  .shop-done2__id {
+    flex: 1 1 calc(100% - 3.625rem);
+    min-width: calc(100% - 3.625rem);
   }
 
   .shop-done2__head .shop-okchip {
