@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
 import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
+import { nextOpenView } from '../state/next-open';
 import type { StoreAvailabilityObservation } from '../state/store-availability';
 import { Sheet } from './Sheet';
 import { StoreContact } from './StoreContact';
@@ -178,12 +178,20 @@ export function StoreHero({
   side?: React.ReactNode;
 }) {
   const open = availability.state === 'open';
-  const nextOpen =
-    availability.nextOpenAt && store
-      ? formatDateTime(
-          new Date(availability.nextOpenAt),
-          { locale: store.locale, timeZone: store.timezone },
-          { weekday: 'long', hour: '2-digit', minute: '2-digit' },
+  /*
+   * O "QUANDO ABRE" do cartão fechado (veredito 28/08, 3ª rodada): a conta —
+   * hoje/amanhã/dia, e quanto falta — mora em `state/next-open.ts`, pura e
+   * com teste. `Date.now()` na renderização é suficiente porque o poll de
+   * disponibilidade re-renderiza o cartão a cada ciclo: a contagem anda
+   * sozinha, sem cronômetro próprio.
+   */
+  const opening =
+    availability.state === 'closed' && availability.nextOpenAt && store
+      ? nextOpenView(
+          availability.nextOpenAt,
+          Date.now(),
+          store.locale,
+          store.timezone,
         )
       : null;
 
@@ -354,12 +362,41 @@ export function StoreHero({
               </span>
             </p>
 
-            {closedDetail || nextOpen ? (
-              <p className="shop-identity__closed-detail">
-                {closedDetail}
-                {closedDetail && nextOpen ? ' · ' : null}
-                {nextOpen ? t.store.nextOpen(nextOpen) : null}
-              </p>
+            {/*
+              A LOJA FECHADA responde a única pergunta de quem chegou agora:
+              QUANDO abre. Uma faixa própria — relógio, "Abre hoje às 19:16"
+              em destaque, o motivo em voz baixa e, quando falta pouco, a
+              pílula com a contagem ("em 2 h 15 min"). A linha corrida
+              anterior obrigava o cliente a saber que dia é e fazer a conta.
+            */}
+            {availability.state === 'closed' && (opening || closedDetail) ? (
+              <div className="shop-identity__closed">
+                <span
+                  className="shop-identity__closed-icon"
+                  aria-hidden="true"
+                >
+                  <Icon name="clock" />
+                </span>
+                <p className="shop-identity__closed-text">
+                  <strong>
+                    {opening
+                      ? opening.kind === 'today'
+                        ? t.store.opensToday(opening.time)
+                        : opening.kind === 'tomorrow'
+                          ? t.store.opensTomorrow(opening.time)
+                          : t.store.opensOn(opening.weekday, opening.time)
+                      : closedDetail}
+                  </strong>
+                  {opening && closedDetail ? (
+                    <small>{closedDetail}</small>
+                  ) : null}
+                </p>
+                {opening?.countdown ? (
+                  <span className="shop-identity__closed-eta">
+                    {t.store.opensCountdown(opening.countdown)}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
           </div>
 

@@ -87,11 +87,6 @@
   overflow-wrap: anywhere;
 }
 
-.shop-identity__closed-detail {
-  margin: 0.25rem 0 0;
-  color: var(--ros-ink-muted);
-}
-
 .shop-sticky-sentinel {
   block-size: 1px;
   inline-size: 100%;
