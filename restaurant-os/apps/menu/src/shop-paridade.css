@@ -2410,3 +2410,182 @@ a.shop-skip {
     justify-self: end;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O AVISO DE ITEM REMOVIDO — o que ele era e o que passou a ser
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/*
+ * A captura do dono: uma pílula escura com o nome do produto quebrando em duas
+ * linhas e "Desfazer" sublinhado grudado na borda direita, cortado. Três
+ * defeitos no mesmo lugar — o texto e a ação disputavam a mesma largura, o
+ * botão não tinha corpo (só sublinhado) e nada dizia quanto tempo restava
+ * para desfazer.
+ *
+ * Agora: a ação tem largura própria e não encolhe, o texto quebra no espaço
+ * que sobra, e uma barra fina mostra a janela indo embora.
+ */
+.shop-undo {
+  /* Respiro igual dos dois lados: o botão deixou de encostar na borda. */
+  padding-inline: 1rem;
+  /* Sem isto, uma frase longa empurra o botão para fora da pílula. */
+  flex-wrap: nowrap;
+  /* A barra do tempo mora no rodapé da pílula. */
+  position: fixed;
+  overflow: hidden;
+}
+
+/* LARGURA PRÓPRIA para o toast que carrega ação.
+   O clamp de duas linhas usa `display: -webkit-box`, e uma caixa dessas
+   colapsa a largura intrínseca do flex: a pílula nascia com 195px e o texto
+   com 33 (medido no laboratório). Com ação, ela passa a ter largura estável —
+   o toast de "removido" é o único longo o bastante para precisar disso, e os
+   avisos curtos (`ok`/`bad`) seguem vestindo o próprio conteúdo. */
+.shop-undo:has(button) {
+  width: min(26rem, calc(100vw - 2rem));
+}
+
+.shop-toast__text {
+  /* `1 1 auto` e não o padrão do flex: com base 0 o texto encolhia para a
+     largura de uma palavra (33px medidos) e a pílula nascia estreita com a
+     frase em tiras. Aqui ele toma o espaço que sobra depois do ícone e da
+     ação, e só então quebra. */
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Duas linhas bastam para "Mousse de maracujá removido do pedido"; acima
+     disso o nome é longo demais e as reticências dizem mais que a terceira
+     linha empurrando a pílula para cima da barra fixa. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.35;
+}
+
+/* O DESFAZER vira botão de verdade: campo próprio sobre o escuro, alvo de 44px
+   e sem sublinhado — sublinhado sobre pílula escura lê-se como link de erro. */
+.shop-undo button {
+  flex: none;
+  min-height: 2.25rem;
+  padding-inline: 0.875rem;
+  border-radius: var(--ros-radius-pill);
+  background: rgb(255 255 255 / 0.16);
+  text-decoration: none;
+  transition:
+    background-color 140ms var(--shop-ease),
+    transform 140ms var(--shop-ease);
+}
+
+.shop-undo button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.26);
+}
+
+.shop-undo button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* A JANELA DO DESFAZER, visível: a barra encolhe durante os 5 s de leitura
+   (TOAST_LINGER_MS no componente) e some junto com a saída. */
+.shop-toast__time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--ros-brand);
+  animation: shop-toast-time 5s linear forwards;
+}
+
+@keyframes shop-toast-time {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Movimento reduzido: a barra vira um traço estático de presença (a janela
+   continua existindo, só não é animada). */
+@media (prefers-reduced-motion: reduce) {
+  .shop-toast__time {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PAGAMENTO CONFIRMADO — o selo que responde "deu certo?"
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* O bloco inteiro troca de voz quando o dinheiro entra: o traço da marca acima
+   do título vira o verde de sucesso, e o cartão ganha o campo suave. Não é
+   decoração — é o sinal que o cliente procura ao voltar do app do banco. */
+.shop-pix.is-paid {
+  background: var(--store-success-soft);
+  box-shadow: inset 0 0 0 1px var(--store-success);
+}
+
+.shop-pix.is-paid > strong::before {
+  background: var(--store-success);
+}
+
+.shop-paid {
+  display: block;
+  width: 3.75rem;
+  height: 3.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.shop-paid svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shop-paid__ring {
+  stroke: var(--store-success);
+  stroke-width: 3;
+  /* 2πr do raio 23 — o traço inteiro do anel, para ele se desenhar. */
+  stroke-dasharray: 145;
+  stroke-dashoffset: 145;
+  animation: shop-paid-ring 460ms var(--shop-ease) forwards;
+}
+
+.shop-paid__tick {
+  stroke: var(--store-success);
+  stroke-width: 3.5;
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  /* Começa depois do anel: o gesto é "fechou, e então confirmou". */
+  animation: shop-paid-tick 300ms var(--shop-ease) 340ms forwards;
+}
+
+@keyframes shop-paid-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes shop-paid-tick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Quem pediu menos movimento recebe o selo PRONTO — nunca um selo pela metade,
+   que é o que aconteceria se a animação simplesmente não rodasse sobre um
+   traço escondido por dashoffset. */
+@media (prefers-reduced-motion: reduce) {
+  .shop-paid__ring,
+  .shop-paid__tick {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

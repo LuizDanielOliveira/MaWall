@@ -86,6 +86,34 @@ function formatCountdown(seconds: number): string {
   return `${minutos}:${String(resto).padStart(2, "0")}`;
 }
 
+/**
+ * O SELO DE PAGAMENTO CONFIRMADO.
+ *
+ * O que ele substitui: até aqui, o pagamento aprovado trocava o QR por uma
+ * LINHA DE TEXTO no mesmo lugar onde estava o código. Quem acabou de pagar
+ * pelo app do banco volta para a aba procurando uma resposta de "deu certo?" —
+ * e uma frase entre um título e um relógio não é a resposta que o olho acha.
+ *
+ * O desenho é o do sistema: o anel de sucesso da loja, o mesmo raio dos outros
+ * selos, e o traço do "certo" na cor de fundo do próprio anel. A animação é uma
+ * só e curta — o anel cresce, o traço se desenha —, porque o gesto existe para
+ * confirmar, não para entreter alguém que já terminou.
+ *
+ * `aria-hidden`: a frase logo abaixo ("Pagamento confirmado. A loja já foi
+ * avisada.") é a versão falada, e ela já existia. Um selo anunciado seria a
+ * mesma informação duas vezes para quem ouve.
+ */
+function PaidSeal() {
+  return (
+    <span className="shop-paid" aria-hidden="true">
+      <svg viewBox="0 0 52 52" focusable="false">
+        <circle className="shop-paid__ring" cx="26" cy="26" r="23" />
+        <path className="shop-paid__tick" d="M15.5 26.8l7 6.9 14-14.4" />
+      </svg>
+    </span>
+  );
+}
+
 /** A palavra de cada degrau. O mapa vive aqui; a ordem, em `state/journey.ts`. */
 const TRAIL_LABEL: Record<TrailKey, string> = {
   sent: t.track.trailSent,
@@ -931,7 +959,26 @@ export function DoneScreen({
           // O BLOCO DO PAGAMENTO AGRUPADO (B-09): titulo, instrucao, codigo,
           // botao, QR e relogio num cartao proprio — antes cada pedaco
           // flutuava solto na coluna e o codigo parecia prosa.
-          <div className="shop-pix" role="note">
+          //
+          // PAGO veste o bloco inteiro de verde e troca o codigo pelo selo
+          // (`is-paid`): o cliente que acabou de pagar precisa VER que
+          // terminou, e nao ler uma linha de texto entre um QR e um relogio.
+          <div
+            className={
+              paymentStatus === 'PAID' ? 'shop-pix is-paid' : 'shop-pix'
+            }
+            role="note"
+          >
+            {/*
+              O SELO DE CONFIRMADO, desenhado e nao escrito: um anel que
+              cresce e um "certo" que se desenha da esquerda para a direita.
+              Aparece SO com o pagamento confirmado — em qualquer trilho
+              online (Pix imediato, Pix de pedido agendado, cartao), porque a
+              pergunta que ele responde e a mesma nos tres: "deu certo?".
+              Quem pediu `prefers-reduced-motion` recebe o selo pronto, sem
+              o traco correndo (a folha cuida disso).
+            */}
+            {paymentStatus === 'PAID' ? <PaidSeal /> : null}
             <strong>
               {onlineMethod === "CARD"
                 ? t.track.payCardTitle
