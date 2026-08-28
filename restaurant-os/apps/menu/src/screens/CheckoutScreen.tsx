@@ -163,6 +163,8 @@ export function CheckoutScreen({
     customer.phone ? maskPhone(customer.phone) : '',
   );
   const [forgotten, setForgotten] = useState(false);
+  /** O disclosure de privacidade: fechado o conteudo nem monta. */
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [note, setNote] = useState('');
   const [trap, setTrap] = useState('');
   const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
@@ -1112,35 +1114,52 @@ export function CheckoutScreen({
             cobertura, lote 2 rodada A); aqui ele empurra o pagamento para
             baixo da dobra e o proprio link fica com folga da barra.
           */}
+          {/*
+            A prosa inteira colapsa atras de UMA linha (veredito 28/08: "ta
+            ocupando um card inteiro"): quem quer ler abre; quem quer pagar
+            passa reto. O cartao continua NESTA posicao pela geometria medida
+            do comentario anterior — colapsado ele empurra menos, e a casca
+            pointer-events da barra cobre a diferenca.
+          */}
           <section className="shop-co__block shop-co__block--tight">
-            <a className="shop-co__privacy-link" href="#privacidade-dados">
-              {t.checkout.privacyLink}
-            </a>
-            <p className="shop-field__hint" id="privacidade-dados">
-              {t.checkout.privacyBody}
-            </p>
-
-            {forgotten ? (
-              <p className="shop-field__hint" role="status">
-                {t.checkout.forgetDataDone}
-              </p>
-            ) : (
-              <p className="shop-co__forget">
-                <span>{t.checkout.forgetDataHint}</span>
-                <button
-                  type="button"
-                  disabled={locked}
-                  onClick={() => {
-                    setName('');
-                    setPhone('');
-                    setForgotten(true);
-                    onForget();
-                  }}
-                >
-                  {t.checkout.forgetData}
-                </button>
-              </p>
-            )}
+            <details
+              className="shop-co__privacy"
+              open={privacyOpen}
+              onToggle={(event) =>
+                setPrivacyOpen((event.target as HTMLDetailsElement).open)
+              }
+            >
+              <summary>{t.checkout.privacyLink}</summary>
+              {/* O conteudo so EXISTE aberto: fechado, um botao presente e
+                  inalcancavel no DOM e exatamente o que a sonda de alcance
+                  do gate reprova — nao renderizar diz o que se quer dizer. */}
+              {privacyOpen ? (
+                <>
+                  <p className="shop-field__hint">{t.checkout.privacyBody}</p>
+                  {forgotten ? (
+                    <p className="shop-field__hint" role="status">
+                      {t.checkout.forgetDataDone}
+                    </p>
+                  ) : (
+                    <p className="shop-co__forget">
+                      <span>{t.checkout.forgetDataHint}</span>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                          setName('');
+                          setPhone('');
+                          setForgotten(true);
+                          onForget();
+                        }}
+                      >
+                        {t.checkout.forgetData}
+                      </button>
+                    </p>
+                  )}
+                </>
+              ) : null}
+            </details>
           </section>
 
           <section className="shop-co__block">

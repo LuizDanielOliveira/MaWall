@@ -333,6 +333,18 @@ export function StoreHero({
                 <Icon name="clock" />
                 {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
               </span>
+              {/*
+                "Informacoes" e o ULTIMO chip da fileira (veredito 28/08: em
+                linha propria ele desorganizava o cartao): mesma altura das
+                pilulas, voz quieta — a fileira inteira e uma frase so.
+              */}
+              <button
+                type="button"
+                className="shop-identity__info"
+                onClick={onOpenInfo}
+              >
+                {t.store.infoAction}
+              </button>
             </p>
 
             {closedDetail || nextOpen ? (
@@ -342,19 +354,6 @@ export function StoreHero({
                 {nextOpen ? t.store.nextOpen(nextOpen) : null}
               </p>
             ) : null}
-
-            {/*
-              A porta para tudo que saiu do topo — DENTRO da coluna do meio
-              (Tela 04): botao quieto abaixo das pilulas, e a coluna direita
-              fica inteira para o seletor de modalidade.
-            */}
-            <button
-              type="button"
-              className="shop-identity__info"
-              onClick={onOpenInfo}
-            >
-              {t.store.infoAction}
-            </button>
           </div>
 
           {side ? <div className="shop-identity__side">{side}</div> : null}
