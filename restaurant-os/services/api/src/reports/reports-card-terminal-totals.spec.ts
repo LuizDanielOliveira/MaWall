@@ -64,6 +64,11 @@ function subject(grouped: Agrupamento) {
     externalPaymentRecord: {
       groupBy: jest.fn().mockResolvedValue(grouped),
     },
+    // Sem estorno no período: estes casos medem a REPARTIÇÃO das formas de
+    // pagamento, e o desconto de estorno tem prova própria em
+    // `reports-estorno-no-relatorio.spec.ts`. Zero aqui deixa cada arquivo
+    // afirmando uma coisa só.
+    paymentReversal: { findMany: jest.fn().mockResolvedValue([]) },
     tableSession: { findMany: jest.fn().mockResolvedValue([]) },
     reservation: { groupBy: jest.fn().mockResolvedValue([]) },
     stockMovement: { groupBy: jest.fn().mockResolvedValue([]) },
