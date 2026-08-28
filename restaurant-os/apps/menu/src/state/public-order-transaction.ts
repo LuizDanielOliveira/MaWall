@@ -12,6 +12,19 @@ export type TransactionResult = {
   trackingToken: string;
   status: string;
   totalCents: number;
+  /**
+   * PARA QUANDO, quando o pedido foi agendado (ISO com fuso, como o servidor o
+   * devolveu).
+   *
+   * Ele entra na allowlist do tombstone porque a FAIXA DE PEDIDO ATIVO precisa
+   * dele: o acompanhamento publico nao devolve `scheduledFor`, entao sem
+   * guarda-lo aqui a faixa de um pedido para amanha diria so "Pedido em
+   * andamento" — e a pessoa ficaria esperando comida hoje.
+   *
+   * Nao e dado sensivel e nao e dinheiro: e a hora que a propria pessoa
+   * escolheu, ja publica no link de acompanhamento que ela guardou.
+   */
+  scheduledFor?: string;
 };
 
 export type ReplayOrderTransaction = {
@@ -204,12 +217,34 @@ export async function createOrderTransaction(
   };
 }
 
+/**
+ * O agendamento guardado: ausente, ou um instante legivel.
+ *
+ * Teto de tamanho pelo mesmo motivo do snapshot: o que volta do storage e
+ * texto de origem desconhecida, e `Date.parse` aceita coisas longas demais
+ * para caber numa data.
+ */
+function validScheduledFor(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (typeof value === 'string' &&
+      value.length <= 40 &&
+      Number.isFinite(Date.parse(value)))
+  );
+}
+
 function validResult(value: unknown): value is TransactionResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const result = value as Record<string, unknown>;
+  const keys = Object.keys(result).sort().join(',');
   return (
-    Object.keys(result).sort().join(',') ===
-      'status,totalCents,trackingToken' &&
+    // A allowlist tem DOIS formatos porque o agendamento e opcional: o
+    // tombstone gravado antes desta frente (e todo pedido para agora) continua
+    // com as tres chaves de sempre, e exigir a quarta apagaria a faixa de todo
+    // pedido em andamento no aparelho de quem atualizou a loja.
+    (keys === 'status,totalCents,trackingToken' ||
+      keys === 'scheduledFor,status,totalCents,trackingToken') &&
+    validScheduledFor(result.scheduledFor) &&
     typeof result.trackingToken === 'string' &&
     result.trackingToken.length >= 20 &&
     result.trackingToken.length <= 512 &&
@@ -342,6 +377,12 @@ function persistOrderState(
             trackingToken: entry.outcome.result.trackingToken,
             status: entry.outcome.result.status,
             totalCents: entry.outcome.result.totalCents,
+            // Espalhado condicionalmente: o pedido para agora continua
+            // gravando as MESMAS tres chaves de sempre, e nao um `undefined`
+            // que o `JSON.stringify` some mas a comparacao de chaves nao.
+            ...(entry.outcome.result.scheduledFor
+              ? { scheduledFor: entry.outcome.result.scheduledFor }
+              : {}),
           },
         },
       }));
@@ -654,6 +695,10 @@ export function markConfirmed(
         trackingToken: result.trackingToken,
         status: result.status,
         totalCents: result.totalCents,
+        // O agendamento entra na allowlist (e so ele): e o unico campo da
+        // resposta que a faixa do cardapio nao tem como reencontrar depois —
+        // o acompanhamento publico nao o devolve.
+        ...(result.scheduledFor ? { scheduledFor: result.scheduledFor } : {}),
       },
     },
   };

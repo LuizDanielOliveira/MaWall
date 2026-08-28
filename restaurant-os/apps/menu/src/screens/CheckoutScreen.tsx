@@ -20,6 +20,14 @@ import {
 import { PriceTicker } from '../components/PriceTicker';
 import { submitBlock, validateChange } from '../state/checkout-rules';
 import {
+  resolveSchedule,
+  scheduleBounds,
+  scheduleProblem,
+  scheduleProblemMessage,
+  suggestedSchedule,
+} from '../state/schedule';
+import { useSegmentThumb } from '../state/segment-thumb';
+import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
   brazilPhoneDigits,
@@ -41,6 +49,17 @@ import { money } from '../format';
 import { t } from '../strings';
 
 type Cart = ReturnType<typeof useCart>;
+
+/**
+ * As duas metades do "quando". Fora do componente pelo mesmo motivo das opcoes
+ * de modalidade: e uma constante de dicionario, nao um estado da tela.
+ */
+const SCHEDULE_OPTIONS = [
+  { value: 'now' as const, label: t.schedule.now },
+  { value: 'later' as const, label: t.schedule.later },
+];
+
+type ScheduleMode = (typeof SCHEDULE_OPTIONS)[number]['value'];
 
 /**
  * O endereco da loja em UMA linha curta (Tela 02: "Rua do Porto, 12 — Centro").
@@ -131,6 +150,13 @@ export function CheckoutScreen({
     phone: string;
     note: string;
     trap: string;
+    /**
+     * PARA QUANDO, em ISO com fuso — `null` e "para agora", que continua sendo
+     * o pedido de sempre. Ja resolvido pelo relogio da LOJA (ver
+     * `state/schedule.ts`): o que sobe daqui e um instante, nunca uma hora de
+     * parede que o servidor teria de adivinhar de quem e.
+     */
+    scheduledFor: string | null;
     payment: {
       intent: PaymentIntent;
       tenderedCents: number | null;
@@ -170,6 +196,29 @@ export function CheckoutScreen({
   const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
   const [needsChange, setNeedsChange] = useState<boolean | null>(null);
   const [tendered, setTendered] = useState('');
+  /*
+   * PARA AGORA OU PARA MAIS TARDE.
+   *
+   * "Agora" e o padrao e continua sendo o pedido de sempre: quem nao toca em
+   * nada envia exatamente o corpo que a loja sempre enviou, sem o campo.
+   *
+   * `scheduleRange` e o par min/max do seletor, congelado no instante em que a
+   * pessoa abre o agendamento. Recalcula-lo a cada pintura mexeria nos
+   * atributos do input embaixo do dedo de quem esta escolhendo — e o piso real
+   * e reconferido no envio, com o relogio de la, que e o que decide.
+   */
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('now');
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [scheduleRange, setScheduleRange] = useState<{
+    min: string;
+    max: string;
+  } | null>(null);
+  const [scheduleTouched, setScheduleTouched] = useState(false);
+  /* O MESMO trilho do seletor de modalidade — ver `state/segment-thumb`. */
+  const scheduleSegment = useSegmentThumb(
+    SCHEDULE_OPTIONS.findIndex((option) => option.value === scheduleMode),
+    SCHEDULE_OPTIONS.length,
+  );
   /*
    * RECOLHIDO por padrao — divergencia MEDIDA da Tela 02 (28/08). O mockup
    * mostra "Seu pedido" aberto; aberto de verdade, num checkout curto de
@@ -281,6 +330,37 @@ export function CheckoutScreen({
   const locked = transactionState !== 'idle';
 
   /*
+   * O AGENDAMENTO SO EXISTE COM A LOJA ABERTA — e isso e do SERVIDOR, nao um
+   * gosto desta tela.
+   *
+   * `POST /orders` confere "aberto agora" ANTES de olhar `scheduledFor`
+   * (public-order.service.ts): loja fechada recusa com 409 tambem o pedido
+   * agendado. Oferecer "Agendar" ali seria a unica coisa pior que nao oferecer
+   * nada — a pessoa escolheria sabado, preencheria o formulario inteiro e
+   * levaria a recusa de loja fechada no fim.
+   */
+  const canSchedule = open && store !== null;
+  const scheduling = canSchedule && scheduleMode === 'later';
+  const scheduleChoice =
+    scheduling && store ? resolveSchedule(scheduleAt, store.timezone) : null;
+  /*
+   * As duas travas que ESTA tela consegue provar (piso de antecedencia e teto
+   * de dias). A terceira — a agenda da filial — nao esta no cabecalho publico
+   * e fica com o servidor; ver o tratamento do 400/409 no envio.
+   *
+   * Recebe o relogio em vez de le-lo: a pintura mede com o de agora, para o
+   * aviso acender enquanto a pessoa ainda esta no campo, e o envio mede DE
+   * NOVO no instante do toque — meia hora de antecedencia vira vinte e nove
+   * enquanto alguem digita o telefone, e quem decide e a medicao do envio.
+   */
+  function scheduleBlockAt(nowMs: number): string | null {
+    if (!scheduling) return null;
+    const problem = scheduleProblem(scheduleChoice, nowMs);
+    return problem ? scheduleProblemMessage(problem) : null;
+  }
+  const scheduleError = scheduleBlockAt(Date.now());
+
+  /*
    * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
    *
    * Ela depende do TOTAL, e o total muda enquanto o cliente mexe na sacola e no
@@ -353,6 +433,7 @@ export function CheckoutScreen({
     // Foco no PRIMEIRO campo invalido, na ordem da tela. Um toast dizendo
     // "confira os dados" obriga o cliente a caçar qual deles.
     setTouched({ phone: true, name: true });
+    setScheduleTouched(true);
     // O handler repete TODAS as travas do botao — em `submitBlock`, que e puro
     // e provado por comando. Enter e submit programatico nao podem atravessar
     // uma loja desconhecida/fechada nem uma sacola fora dos limites apenas
@@ -369,6 +450,9 @@ export function CheckoutScreen({
       phoneValid,
       nameValid,
       changeError,
+      // Medido DE NOVO, com o relogio deste toque: o valor da pintura pode ter
+      // envelhecido enquanto o formulario era preenchido.
+      scheduleError: scheduleBlockAt(Date.now()),
     });
     if (blocked) {
       if (blocked.focus === 'phone') phoneRef.current?.focus();
@@ -425,6 +509,10 @@ export function CheckoutScreen({
         phone: digits,
         note: note.trim(),
         trap,
+        // So o horario JA RESOLVIDO viaja: `submitBlock` acima ja recusou
+        // qualquer escolha fora das travas, entao aqui ou ha um instante
+        // valido ou o pedido e para agora.
+        scheduledFor: scheduling ? (scheduleChoice?.iso ?? null) : null,
         payment: {
           // A forma CORRIGIDA pela politica da loja, e nao a ultima que o
           // cliente tocou: com o pre-pagamento obrigatorio, mandar a escolha
@@ -496,6 +584,24 @@ export function CheckoutScreen({
             title: t.errors.cardDeclined,
             hint: t.errors.cardDeclinedHint,
           });
+        } else if (scheduling && (caught.status === 409 || caught.status === 400)) {
+          /*
+           * A RECUSA DO AGENDAMENTO — e a razao de ela vir antes dos dois
+           * ramos genericos abaixo.
+           *
+           * O servidor recusa o horario por tres motivos e todos chegam com o
+           * status de outra coisa: 409 quando a AGENDA da filial nao atende
+           * naquela hora (a unica trava que esta tela nao tem como saber — o
+           * cabecalho publico nao publica horario de funcionamento), e 400
+           * quando o piso ou o teto caem por diferenca de relogio. Sem este
+           * ramo, o cliente lia "Volte no proximo horario" (a dica da loja
+           * fechada) ou "Revise a sacola" — dois conselhos que nao resolvem
+           * nada, porque o que ele precisa e escolher outra hora.
+           *
+           * O TITULO CONTINUA SENDO A FRASE DO SERVIDOR: e ela que diz qual
+           * das tres regras pegou, e ela e a unica que conhece a agenda.
+           */
+          setError({ title: caught.message, hint: t.schedule.refusedHint });
         } else if (caught.status === 409) {
           setError({ title: caught.message, hint: t.errors.storeClosedHint });
         } else if (caught.status === 400) {
@@ -847,6 +953,123 @@ export function CheckoutScreen({
               }
               onChange={onFulfillmentChange}
             />
+
+          {/*
+            O QUANDO MORA NO MESMO CARTAO DO COMO.
+            ======================================
+            O servidor aceita `scheduledFor` ha meses e a loja nunca perguntou:
+            quem quer jantar as 20h pedia as 18h e escrevia o horario na
+            observacao, que ninguem le a tempo.
+
+            A pergunta vem AQUI, e nao no fim: ela muda o que a confirmacao
+            promete ("Pronto em 20-40 min" e mentira num pedido para amanha), e
+            perguntar depois do pagamento seria mudar a promessa depois de o
+            dinheiro entrar.
+
+            E vem DENTRO do cartao da modalidade, nao num cartao proprio, pela
+            geometria que o comentario acima ja descreve: o cartao extra
+            custava 196px medidos e empurrava o "Lembrar meus dados" para a
+            faixa que a barra fixa engole no scroll-top — a sonda de cobertura
+            do gate reprovou em dois percursos. Como e quando sao a mesma
+            pergunta ("de que jeito isso chega em voce"), entao o cartao unico
+            tambem le melhor: o titulo do bloco cobre os dois, e o rotulo do
+            horario fica na propria escolha.
+
+            O MESMO segmented da modalidade — mesmo trilho, mesmo indicador
+            (`state/segment-thumb`), mesmos radios nativos: duas gramaticas de
+            escolha no mesmo formulario obrigariam o cliente a aprender a
+            segunda.
+          */}
+          {canSchedule ? (
+              <fieldset className="shop-schedule" disabled={locked}>
+                <legend className="shop-sr">{t.schedule.title}</legend>
+                {/* Os mesmos radios nativos do seletor de modalidade, e
+                    escritos aqui pelo mesmo motivo de la: a semantica da
+                    escolha e o que se prova lendo a tela. */}
+                <div className="shop-segment" ref={scheduleSegment.trackRef}>
+                  <i
+                    className="shop-segment__thumb"
+                    aria-hidden="true"
+                    ref={scheduleSegment.thumbRef}
+                  />
+                  {SCHEDULE_OPTIONS.map((option) => (
+                    <label key={option.value} className="shop-choice">
+                      <input
+                        type="radio"
+                        name="schedule"
+                        value={option.value}
+                        checked={scheduleMode === option.value}
+                        onChange={() => {
+                          if (option.value === 'later' && store) {
+                            const agora = Date.now();
+                            // O par min/max nasce (ou renasce) na abertura: o
+                            // teto do navegador tem de valer para o relogio de
+                            // AGORA, e nao para o da montagem da tela.
+                            setScheduleRange(
+                              scheduleBounds(agora, store.timezone),
+                            );
+                            // Sugestao so quando nao ha escolha: reabrir o
+                            // agendamento nao pode apagar a hora que a pessoa
+                            // acabou de escolher e foi conferir no cardapio.
+                            if (!scheduleAt) {
+                              setScheduleAt(
+                                suggestedSchedule(agora, store.timezone),
+                              );
+                            }
+                          }
+                          setScheduleMode(option.value);
+                        }}
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+                {/* A dica so no modo AGENDADO: em "para agora" ela repetia o
+                    que o proprio rotulo ja diz, e cada linha aqui empurra o
+                    formulario para dentro da faixa da barra fixa. */}
+                {scheduling ? (
+                  <p className="shop-field__hint" role="status">
+                    <Icon name="clock" />
+                    {t.schedule.laterHint}
+                  </p>
+                ) : null}
+                {scheduling ? (
+                  <label className="shop-field">
+                    <span className="shop-field__label">
+                      {t.schedule.fieldLabel}
+                    </span>
+                    <input
+                      type="datetime-local"
+                      value={scheduleAt}
+                      min={scheduleRange?.min}
+                      max={scheduleRange?.max}
+                      disabled={locked}
+                      onChange={(event) => {
+                        setScheduleAt(event.target.value);
+                        setScheduleTouched(true);
+                      }}
+                      onBlur={() => setScheduleTouched(true)}
+                      aria-invalid={
+                        scheduleTouched && scheduleError ? 'true' : undefined
+                      }
+                      aria-describedby="schedule-help"
+                    />
+                    {/* O erro so depois de a pessoa mexer: a sugestao inicial
+                        e sempre valida, e acusar um campo que a tela mesma
+                        preencheu seria gritar por nada. O envio reconfere. */}
+                    <span className="shop-field__hint" id="schedule-help">
+                      {scheduleTouched && scheduleError ? (
+                        <span className="shop-field__error" role="alert">
+                          {scheduleError}
+                        </span>
+                      ) : (
+                        t.schedule.fieldHint
+                      )}
+                    </span>
+                  </label>
+                ) : null}
+              </fieldset>
+          ) : null}
           </section>
 
           {delivering ? (
@@ -1103,25 +1326,20 @@ export function CheckoutScreen({
               </span>
             </label>
 
-          </section>
+          {/*
+            PRIVACIDADE E ESQUECIMENTO, colapsados atras de UMA linha (veredito
+            28/08: "ta ocupando um card inteiro"): quem quer ler abre; quem quer
+            pagar passa reto.
 
-          {/*
-            PRIVACIDADE E ESQUECIMENTO num CARTAO PROPRIO (veredito do dono):
-            soltos no pe do bloco de dados, liam-se como texto perdido no
-            fundo. Mesma anatomia .blk da linguagem, na versao TIGHT — e
-            NESTA posicao por geometria medida: depois do pagamento, o card
-            "Dinheiro" subia para tras do CTA fixo no scroll-top (sonda de
-            cobertura, lote 2 rodada A); aqui ele empurra o pagamento para
-            baixo da dobra e o proprio link fica com folga da barra.
+            Mora DENTRO do cartao de dados, e nao num cartao proprio, por dois
+            motivos que apontam para o mesmo lugar: e a nota de rodape DESTES
+            campos ("como usamos estes dados" nao e um assunto separado do
+            "seus dados"), e cada cartao a mais desloca a coluna inteira para
+            dentro da faixa que a barra fixa engole no scroll-top — a sonda de
+            cobertura do gate reprovou, em rodadas seguidas, o campo que
+            calhava de cair ali. Cartao a menos, uma vitima a menos.
           */}
-          {/*
-            A prosa inteira colapsa atras de UMA linha (veredito 28/08: "ta
-            ocupando um card inteiro"): quem quer ler abre; quem quer pagar
-            passa reto. O cartao continua NESTA posicao pela geometria medida
-            do comentario anterior — colapsado ele empurra menos, e a casca
-            pointer-events da barra cobre a diferenca.
-          */}
-          <section className="shop-co__block shop-co__block--tight">
+          <div className="shop-co__aside">
             <details
               className="shop-co__privacy"
               open={privacyOpen}
@@ -1160,6 +1378,7 @@ export function CheckoutScreen({
                 </>
               ) : null}
             </details>
+          </div>
           </section>
 
           <section className="shop-co__block">

@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
 import type { Fulfillment } from "../api";
 import { Icon } from "../components/Icon";
-import { prefersReducedMotion } from "../state/motion";
+import { useSegmentThumb } from "../state/segment-thumb";
 import { t } from "../strings";
 
 const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
@@ -31,6 +30,13 @@ const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
  * SEMANTICA continua a de sempre: fieldset + legend + radios nativos (o grupo,
  * as setas e o anuncio vem do navegador, de graca); o input fica invisivel e o
  * label recebe o toque, como nos complementos e no pagamento.
+ *
+ * A MECANICA do indicador mora em `state/segment-thumb` desde que o
+ * agendamento passou a precisar do mesmo trilho no mesmo formulario. A escolha
+ * em si — fieldset, legend e radios — fica ESCRITA AQUI de proposito: e o que
+ * o contrato de acessibilidade prova lendo este arquivo, e delegar o
+ * `type="radio"` a outro modulo deixaria a tela poder perde-lo sem nenhum
+ * teste vermelho.
  */
 export function FulfillmentPicker({
   value,
@@ -59,11 +65,6 @@ export function FulfillmentPicker({
   note?: string;
   onChange: (next: Fulfillment) => void;
 }) {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const thumbRef = useRef<HTMLElement | null>(null);
-  /** O ultimo destino do indicador — o "de onde" da proxima viagem. */
-  const thumbFrom = useRef<string | null>(null);
-
   // Enquanto a loja nao respondeu, oferecer so o que ja esta escolhido: piscar
   // duas opcoes e apagar uma delas meio segundo depois faz o cliente tocar na
   // que estava ali e ver o toque virar outra coisa.
@@ -79,48 +80,10 @@ export function FulfillmentPicker({
   // OPTIONS fazia `available={pickup:false,delivery:false}` ainda anunciar o
   // hint de retirada, exatamente quando retirada estava revogada.
   const selected = options.find((option) => option.value === value);
-  const selectedIndex = options.findIndex((option) => option.value === value);
-
-  /*
-   * O indicador viaja por WAAPI, no MESMO padrao do sublinhado da Onda 2:
-   * duracao e curva lidas DOS TOKENS na hora (`--store-dur-standard` +
-   * `--store-ease-spring` — spring so em entrada e so em transform, e chegar
-   * ao lado escolhido e uma entrada), `prefersReducedMotion()` consultado no
-   * momento da troca — quem pediu movimento reduzido ve o indicador TROCAR de
-   * lado, nao viajar. Layout effect, e nao effect: o primeiro posicionamento
-   * precisa acontecer antes da pintura para o indicador nao piscar ausente.
-   */
-  useLayoutEffect(() => {
-    const track = trackRef.current;
-    const thumb = thumbRef.current;
-    // No colapso para frase unica o trilho nem monta.
-    if (!track || !thumb) return;
-    if (selectedIndex < 0) {
-      // Valor fora do conjunto autoritativo: sem selecao nao ha indicador —
-      // e ele esquece o "de onde" para nao reaparecer viajando.
-      thumb.style.opacity = "0";
-      thumbFrom.current = null;
-      return;
-    }
-    const next = `translateX(${selectedIndex * 100}%)`;
-    const previous = thumbFrom.current;
-    thumb.style.opacity = "1";
-    thumb.style.transform = next;
-    thumbFrom.current = next;
-    if (!previous || previous === next || prefersReducedMotion()) return;
-    if (typeof thumb.animate !== "function") return;
-    const styles = getComputedStyle(track);
-    const duration = Number.parseFloat(
-      styles.getPropertyValue("--store-dur-standard"),
-    );
-    const easing = styles.getPropertyValue("--store-ease-spring").trim();
-    // Sem token legivel nao ha numero inventado: o indicador apenas troca.
-    if (!Number.isFinite(duration) || duration <= 0 || !easing) return;
-    thumb.animate([{ transform: previous }, { transform: next }], {
-      duration,
-      easing,
-    });
-  }, [selectedIndex, options.length]);
+  const { trackRef, thumbRef } = useSegmentThumb(
+    options.findIndex((option) => option.value === value),
+    options.length,
+  );
 
   // Uma opcao so nao e uma escolha. O cabecalho e os dois botoes dariam ao
   // cliente a impressao de que existe outro caminho que ele nao esta vendo; a

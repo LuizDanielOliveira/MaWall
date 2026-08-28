@@ -360,6 +360,7 @@
 /* A nota sob o segmented ganha o pino do mockup (seg-note) — inclusive na
    forma colapsada de modalidade unica, que vive fora do fieldset. */
 .shop-fulfillment .shop-field__hint,
+.shop-schedule .shop-field__hint,
 .shop-fulfillment__solo {
   display: flex;
   align-items: flex-start;
@@ -367,6 +368,7 @@
 }
 
 .shop-fulfillment .shop-field__hint > .shop-icon,
+.shop-schedule .shop-field__hint > .shop-icon,
 .shop-fulfillment__solo > .shop-icon {
   width: 0.8125rem;
   height: 0.8125rem;
@@ -1656,6 +1658,15 @@ a.shop-skip {
     transform 140ms var(--shop-ease),
     box-shadow 140ms var(--shop-ease),
     background-color 140ms var(--shop-ease);
+}
+
+/* A nota de rodape do cartao de dados: separada por um fio, e nao por um
+   cartao novo — o assunto e o mesmo, e cada cartao a mais empurra a coluna
+   para a faixa da barra fixa (ver o comentario no CheckoutScreen). */
+.shop-co__aside {
+  margin-block-start: 1.25rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--store-hairline);
 }
 
 /* A PRIVACIDADE ATRAS DE UMA LINHA (veredito 28/08): o disclosure nativo —

@@ -364,6 +364,48 @@ export const t = {
     changeAddress: "Trocar endereço",
   },
 
+  /*
+   * PARA AGORA OU PARA MAIS TARDE.
+   *
+   * O servidor aceita pedido agendado desde sempre e a loja nunca perguntou.
+   * As frases seguem a regra da casa: o número vem com unidade, e a recusa diz
+   * o que fazer — aqui, sempre escolher outro horário, nunca "tente de novo".
+   */
+  schedule: {
+    title: "Quando você quer",
+    // Duas palavras por lado, como o segmented de modalidade: o que cada uma
+    // significa fica no hint, e não dentro do botão.
+    now: "Para agora",
+    later: "Agendar",
+    nowHint: "A cozinha começa assim que a loja confirmar o pedido.",
+    laterHint: "Escolha o dia e a hora. A loja confirma no envio.",
+    fieldLabel: "Dia e hora",
+    /*
+     * O QUE ESTA TELA NÃO SABE, dito antes de a pessoa escolher.
+     *
+     * O cabeçalho público da loja não publica os horários de funcionamento, e
+     * inventar uma janela seria prometer um atendimento que a agenda da filial
+     * pode recusar. A frase troca a promessa por uma expectativa honesta.
+     */
+    fieldHint: "Escolha um horário em que a loja atende.",
+    tooSoon: (minutos: number) =>
+      `Agende com pelo menos ${minutos} min de antecedência.`,
+    tooFar: (dias: number) => `Dá para agendar até ${dias} dias à frente.`,
+    invalid: "Escolha o dia e a hora do pedido.",
+    // A recusa do SERVIDOR (horário fora da agenda, piso ou teto por diferença
+    // de relógio). O título é a frase dele; isto diz o gesto que resolve.
+    refusedHint: "Escolha outro dia ou horário e envie de novo.",
+    // As peças da frase do agendamento. "hoje"/"amanhã" entram no meio de uma
+    // frase, e por isso são minúsculas; o dia da semana já vem assim do Intl.
+    dayToday: "hoje",
+    dayTomorrow: "amanhã",
+    when: (dia: string, hora: string) => `${dia} às ${hora}`,
+    scheduledFor: (quando: string) => `Agendado para ${quando}`,
+    // O kicker do ETA da confirmação: o dia em cima, a HORA como número
+    // gigante embaixo — a mesma anatomia do "Pronto por volta de".
+    scheduledDay: (dia: string) => `Agendado para ${dia}`,
+  },
+
   address: {
     title: "Para onde vamos entregar",
     postalCodeLabel: "CEP",
@@ -654,7 +696,43 @@ export const t = {
     payPaid: "Pagamento confirmado. A loja já foi avisada.",
     payExpired:
       "O código venceu. Fale com o restaurante para combinar o pagamento.",
+    /*
+     * O ESTORNO CONCLUÍDO — três frases porque são três verdades diferentes.
+     *
+     * Esta primeira (Pix, como todo nome sem sufixo deste bloco) vivia nos
+     * DOIS ramos: quem pagou no cartão lia que o dinheiro tinha voltado por um
+     * Pix que ele nunca fez, ia procurar no extrato, não achava — e ligava
+     * para a loja por um estorno que já estava certo.
+     *
+     * O cartão precisa de frase própria por um segundo motivo: no Pix o
+     * dinheiro volta em minutos, no cartão ele volta na fatura, e sem dizer
+     * isso "foi estornado" vira uma promessa que a pessoa confere hoje à noite
+     * e não encontra.
+     *
+     * A terceira é de quem REABRIU o link: a forma de pagamento mora só na
+     * memória de quem acabou de enviar (ver `payUnknownTitle`), e afirmar um
+     * trilho ali é chutar em metade dos pedidos.
+     */
     payRefunded: "O pagamento foi devolvido pelo mesmo Pix.",
+    payRefundedCard:
+      "O valor foi estornado no cartão. O banco pode levar alguns dias para mostrar na fatura.",
+    payRefundedUnknown:
+      "O pagamento foi devolvido pela mesma forma que você pagou.",
+    /*
+     * O ESTORNO EM ANDAMENTO — o estado em que o pedido pago e recusado passa
+     * horas, e que ate agora nao tinha frase nenhuma.
+     *
+     * Ele nao e o mesmo que `payRefunded`: dizer "foi devolvido" antes de o
+     * provedor devolver manda o cliente conferir o extrato e ligar quando nao
+     * achar nada. A frase termina no que ele deve FAZER — nada — porque nao ha
+     * gesto dele que apresse a volta do dinheiro.
+     *
+     * Sem afirmar o trilho: quem reabriu o link nao tem forma de pagamento na
+     * memoria, e "pelo mesmo Pix" para um cartao seria a mentira que o titulo
+     * neutro do bloco ja evita.
+     */
+    payRefundPending:
+      "Estamos devolvendo seu pagamento. O valor volta pela mesma forma que você pagou; não é preciso fazer nada.",
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
     payUnavailable:
@@ -716,6 +794,10 @@ export const t = {
     factPayment: "Pagamento",
     factTotal: "Total",
     factPlacedAt: "Pedido feito",
+    // O pedido agendado precisa dizer PARA QUANDO também aqui: o ETA hero
+    // some nos desfechos (`showsPromise`), e é justamente no pedido recusado
+    // que a pessoa confere qual horário ela tinha marcado.
+    factScheduled: "Agendado para",
     // A janela PROMETIDA, com hora de relógio. A faixa "20 a 40 min" sozinha
     // recomeçava toda vez que o cliente abria a tela: uma hora depois ela ainda
     // prometia os mesmos 40 minutos.
