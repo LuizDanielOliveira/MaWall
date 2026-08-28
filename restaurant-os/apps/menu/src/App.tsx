@@ -139,7 +139,14 @@ import {
   type MenuRefreshTrigger,
 } from "./state/menu-refresh";
 import { fontsSettled } from "./state/fonts";
-import { useOnline } from "./state/viewport";
+import { useMediaQuery, useOnline } from "./state/viewport";
+/*
+ * O seletor de modalidade tem DUAS casas por viewport (Tela 04 do mockup): no
+ * desktop ele mora na coluna direita do cartao de identidade; no celular, no
+ * topo do cardapio (dentro do MenuScreen). Um por vez — dois montados ao mesmo
+ * tempo colidiriam no name= dos radios nativos.
+ */
+import { FulfillmentPicker } from "./screens/FulfillmentPicker";
 import {
   bootRoute,
   enforceAddressBoot,
@@ -1537,6 +1544,8 @@ export function App() {
     store?.fulfillment.pickup || store?.fulfillment.delivery,
   );
   const open = availability.state === "open" && orderingEnabled;
+  /* A casa do seletor de modalidade muda com o viewport — ver o import. */
+  const wideViewport = useMediaQuery("(min-width: 62rem)");
   const updateCustomer = useCallback(
     (next: { name: string; phone: string }) => {
       setCustomer(next);
@@ -1783,6 +1792,16 @@ export function App() {
             availability={availability}
             skeletonVisible={skeletonVisible}
             onOpenInfo={() => setInfoOpen(true)}
+            side={
+              wideViewport ? (
+                <FulfillmentPicker
+                  value={fulfillment}
+                  available={store?.fulfillment ?? null}
+                  disabled={!open}
+                  onChange={changeFulfillment}
+                />
+              ) : null
+            }
           />
           <StoreBar
             store={store}
