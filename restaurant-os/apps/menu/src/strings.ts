@@ -550,7 +550,11 @@ export const t = {
     // PAGAR AGORA, dentro do site. Só aparece onde a loja habilitou — e a
     // frase diz que o código sai na próxima tela, para ninguém achar que o
     // pedido já foi cobrado ao tocar no card.
-    pixOnline: "Pix agora",
+    // Só "Pix", sem o marcador de tempo (veredito do dono, 28/08): o QUANDO já
+    // está na linha de apoio de cada card — aqui "o código sai na confirmação",
+    // na forma de baixo "o Pix é feito na entrega". O rótulo curto é o que a
+    // pessoa procura ao correr a lista.
+    pixOnline: "Pix",
     pixOnlineHint: "O código sai na confirmação do pedido.",
     // A explicação que se abre SOB o card quando o Pix é escolhido. Diz as duas
     // coisas que tiram a dúvida de quem hesita: nada é cobrado nesta tela, e
@@ -574,10 +578,12 @@ export const t = {
      * sentido depois de a pessoa escolher cartão, e quem paga em dinheiro
      * jamais deve baixá-las.
      *
-     * "Cartão agora" e não "Cartão de crédito": o que distingue esta forma da
-     * de baixo não é a bandeira, é QUANDO o dinheiro sai.
+     * "Cartão de crédito" e não "Cartão agora" (veredito do dono, 28/08):
+     * nomear a forma pelo que ela É lê melhor na lista, e o QUANDO já vem na
+     * linha de apoio logo abaixo ("a confirmação sai na hora") e no card de
+     * baixo, que diz "na maquininha".
      */
-    cardOnline: "Cartão agora",
+    cardOnline: "Cartão de crédito",
     cardOnlineHint: "Crédito pelo site. A confirmação sai na hora.",
     // O parcelamento é o que decide o pedido caro, então ele aparece ANTES do
     // toque — descobrir "em até 6x" só dentro do formulário é descobrir tarde.
