@@ -32,6 +32,7 @@ import {
   type TrailKey,
 } from "../state/journey";
 import { copyText } from "../state/copy-text";
+import { scheduledView } from "../state/schedule";
 import { startSerialPolling } from "../state/serial-poll";
 import { showToast } from "../state/toasts";
 import { money } from "../format";
@@ -136,6 +137,100 @@ const COPY: Record<JourneyStep, { title: string; body: string }> = {
   CANCELADO: { title: t.track.cancelledTitle, body: t.track.cancelledBody },
 };
 
+/**
+ * A TELA PODE PARAR DE PERGUNTAR?
+ *
+ * O degrau terminal sozinho nunca decidiu isto: cobranca `PENDING` mantem o
+ * ciclo vivo porque o Pix pode entrar depois do desfecho. `REFUND_PENDING` e o
+ * mesmo caso pelo lado oposto — o dinheiro esta VOLTANDO, e parar aqui
+ * congelaria "estamos devolvendo" na tela ate o cliente ligar para perguntar
+ * se recebeu. So `REFUNDED` fecha esse assunto.
+ *
+ * Fora do componente de proposito: e a regra que decide se a tela fica viva na
+ * pior hora do pedido, e regra assim merece teste que a execute.
+ */
+export function stopsTracking(
+  step: JourneyStep | null,
+  paymentStatus: PaymentStatus | null,
+): boolean {
+  // Desfecho ruim com dinheiro JA capturado: o servidor devolve pelo mesmo
+  // trilho. Sao duas leituras do mesmo minuto — `PAID` antes de a intencao de
+  // estorno existir, `REFUND_PENDING` depois — e as duas mantem o ciclo.
+  const awaitingRefund =
+    paymentStatus === "REFUND_PENDING" ||
+    (step !== null && isBadEnding(step) && paymentStatus === "PAID");
+  if (awaitingRefund) return false;
+  return step !== null && isTerminal(step) && paymentStatus !== "PENDING";
+}
+
+/**
+ * A FRASE do bloco de pagamento — ou `null` quando o que entra ali nao e frase
+ * nenhuma, e sim o copia-e-cola do Pix com relogio e QR.
+ *
+ * O CARTAO SAI ANTES DA ARVORE DO PIX porque quase nada dela se aplica: nao ha
+ * codigo para copiar, nao ha relogio para vencer e nao ha "o codigo nao saiu".
+ * Sobram quatro desfechos, e "confirmando" existe porque a captura pode levar
+ * alguns segundos depois do 3-D Secure — nesse intervalo o cliente precisa ler
+ * que nao e para pagar de novo.
+ *
+ * O ESTORNO EM ANDAMENTO vem antes de "nao ha codigo nesta aba" e antes do
+ * vencimento nos dois ramos: com o dinheiro voltando, qualquer frase sobre
+ * pagar (ou sobre "ainda nao confirmado") e a resposta errada.
+ */
+export function paymentNoteFor(estado: {
+  onlineMethod: "PIX" | "CARD" | null;
+  paymentStatus: PaymentStatus | null;
+  /** Desfecho ruim (`isBadEnding`): o pedido nao vai ser preparado. */
+  failed: boolean;
+  /** O QR desta sessao esta em maos — ele nao sobrevive ao recarregamento. */
+  hasCharge: boolean;
+  /** O relogio do codigo chegou a zero nesta aba. */
+  codeExpired: boolean;
+  awaitingOnlinePayment: boolean;
+}): string | null {
+  const {
+    onlineMethod,
+    paymentStatus,
+    failed,
+    hasCharge,
+    codeExpired,
+    awaitingOnlinePayment,
+  } = estado;
+  if (onlineMethod === "CARD") {
+    if (paymentStatus === "PAID") return t.track.payCardApproved;
+    // O estorno fala o TRILHO REAL. A frase unica dizia "pelo mesmo Pix" nos
+    // dois ramos: quem pagou no cartao procurava no extrato um Pix que nunca
+    // fez, nao achava, e ligava para a loja por um estorno que estava certo.
+    if (paymentStatus === "REFUNDED") return t.track.payRefundedCard;
+    if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
+    return t.track.payCardPending;
+  }
+  if (paymentStatus === "PAID") return t.track.payPaid;
+  /*
+   * Aqui `onlineMethod` e `PIX` ou `null`, e os dois desfechos sao diferentes:
+   * o Pix pode nomear o trilho, e quem REABRIU o link (sem memoria da forma)
+   * so pode dizer "pela mesma forma que voce pagou" — o mesmo cuidado do
+   * titulo neutro do bloco.
+   */
+  if (paymentStatus === "REFUNDED") {
+    return onlineMethod === "PIX"
+      ? t.track.payRefunded
+      : t.track.payRefundedUnknown;
+  }
+  if (paymentStatus === "REFUND_PENDING") return t.track.payRefundPending;
+  // O pedido nao vai andar, mas o codigo desta aba ainda e colavel no app do
+  // banco. Oferecer o copia-e-cola aqui seria convidar o cliente a pagar por
+  // comida que ninguem vai fazer.
+  if (failed && paymentStatus === "PENDING") return t.track.payVoidPending;
+  if (!hasCharge) {
+    return awaitingOnlinePayment
+      ? t.track.payUnavailable
+      : t.track.payPendingNoCode;
+  }
+  if (paymentStatus === "EXPIRED" || codeExpired) return t.track.payExpired;
+  return null;
+}
+
 export function DoneScreen({
   slug,
   store,
@@ -146,6 +241,7 @@ export function DoneScreen({
   paymentLabel,
   charge,
   cardChallenge,
+  scheduledFor = null,
   awaitingOnlinePayment,
   onlineMethod = null,
   newOrderBlocked,
@@ -177,6 +273,15 @@ export function DoneScreen({
    * sobrevive de proposito. Ver `placed.cardChallenge` em `App.tsx`.
    */
   cardChallenge: CardChallenge | null;
+  /**
+   * PARA QUANDO o pedido foi agendado, em ISO com fuso — como o SERVIDOR o
+   * devolveu no envio. `null` e o pedido de sempre, para agora.
+   *
+   * Opcional pelo mesmo motivo da forma de pagamento: quem REABRIU o link nao
+   * tem memoria de sessao, e o acompanhamento publico nao devolve este campo.
+   * Ausente, a tela nao diz nada sobre horario — nunca chuta um.
+   */
+  scheduledFor?: string | null;
   /** O cliente escolheu pagar agora — mesmo que o QR nao tenha saido. */
   awaitingOnlinePayment: boolean;
   /**
@@ -288,19 +393,14 @@ export function DoneScreen({
    * `isTerminal`), e não no primeiro que muda.
    */
   useEffect(() => {
-    // Desfecho ruim com dinheiro JA capturado: o servidor devolve pelo mesmo
-    // Pix, e a tela continua perguntando ate o estado virar REFUNDED — parar
-    // aqui deixaria "pagamento confirmado" ao lado de um pedido cancelado, e o
-    // cliente ligando para perguntar do dinheiro.
-    const awaitingRefund =
-      step !== null && isBadEnding(step) && paymentStatus === "PAID";
+    // A regra de quando o ciclo acaba mora em `stopsTracking` — inclusive o
+    // estorno em andamento, que e o motivo de a tela continuar viva depois de
+    // um desfecho ruim: parar ali deixaria "pagamento confirmado" ao lado de
+    // um pedido cancelado, e o cliente ligando para perguntar do dinheiro.
     if (
       !online ||
       !visible ||
-      (step !== null &&
-        isTerminal(step) &&
-        paymentStatus !== "PENDING" &&
-        !awaitingRefund) ||
+      stopsTracking(step, paymentStatus) ||
       trackError
     ) return;
     let cancelled = false;
@@ -540,6 +640,15 @@ export function DoneScreen({
   const steps = trailFor(step, trackedFulfillment, awaitingPayment);
   /** Havia cobrança online? Decide a frase extra da confirmação de cancelar. */
   const hasOnlinePayment = awaitingOnlinePayment || paymentStatus !== null;
+  /** A frase do bloco de pagamento; `null` = quem entra ali é o código. */
+  const paymentNote = paymentNoteFor({
+    onlineMethod,
+    paymentStatus,
+    failed,
+    hasCharge: Boolean(charge),
+    codeExpired: secondsLeft === 0,
+    awaitingOnlinePayment,
+  });
 
   /*
    * O ETA PROTAGONISTA (Onda 5). "Quando fica pronto?" e a pergunta desta
@@ -562,6 +671,17 @@ export function DoneScreen({
       ? null
       : serverClock.serverAt + (performance.now() - serverClock.monotonicAt);
   /*
+   * O AGENDAMENTO, resolvido uma vez para os dois lugares que o dizem: o ETA
+   * hero e a linha de fatos. O relogio da conta e o do SERVIDOR quando ele ja
+   * respondeu — "hoje" e "amanha" viram a data errada perto da meia-noite se
+   * calculados no relogio do aparelho, que pode estar em qualquer fuso.
+   */
+  const scheduleNowMs = serverNowMs ?? Date.now();
+  const scheduled = scheduledFor
+    ? scheduledView(scheduledFor, scheduleNowMs, store.locale, store.timezone)
+    : null;
+
+  /*
    * A ANATOMIA DA TELA 03 (Onda Paridade): kicker uppercase em cima, o
    * NUMERO gigante no meio, legenda embaixo. Com janela prometida e relogio
    * do servidor, o numero e a HORA em que fica pronto ("20:05") com o
@@ -575,7 +695,18 @@ export function DoneScreen({
   let etaSmall: string | null = null;
   let etaLegend: string | null = null;
   let etaClock = false;
-  if (showsPromise(step)) {
+  if (scheduled && showsPromise(step)) {
+    /*
+     * O PEDIDO AGENDADO TOMA O HERO — e ele vem ANTES da janela prometida de
+     * proposito. Num pedido para amanha as 20h, "Pronto em 20-40 min" e a
+     * unica frase da tela que a pessoa vai lembrar, e ela e falsa: a cozinha
+     * so comeca no dia marcado. O dia sobe para o kicker e a HORA fica sendo
+     * o numero gigante, que e a mesma anatomia do "Pronto por volta de".
+     */
+    etaKicker = t.schedule.scheduledDay(scheduled.day);
+    etaClock = true;
+    etaHero = scheduled.time;
+  } else if (showsPromise(step)) {
     if (promised) {
       etaLegend = t.track.promisedRange(
         storeTime(promised.from, store),
@@ -809,39 +940,18 @@ export function DoneScreen({
                   : t.track.payUnknownTitle}
             </strong>
             {/*
-              O CARTÃO SAI ANTES DA ÁRVORE DO PIX porque quase nada dela se
-              aplica: não há código para copiar, não há relógio para vencer e
-              não há "o código não saiu". Sobram três desfechos, e o do meio —
-              "confirmando" — existe porque a captura pode levar alguns
-              segundos depois do 3-D Secure, e nesse intervalo o cliente
-              precisa ler que não é para pagar de novo.
+              A ARVORE DE FRASES saiu daqui para `paymentNoteFor` — cartao e
+              Pix, os desfechos e o estorno em andamento. O que sobra no JSX e
+              a unica bifurcacao visual que existe: uma frase, ou o bloco do
+              copia-e-cola.
+
+              O `paymentNote === null` so acontece com cobranca em maos (a
+              propria funcao devolve frase quando nao ha `charge`); o `: null`
+              final e para o compilador, que nao tem como saber disso.
             */}
-            {onlineMethod === "CARD" ? (
-              paymentStatus === "PAID" ? (
-                <div>{t.track.payCardApproved}</div>
-              ) : paymentStatus === "REFUNDED" ? (
-                <div>{t.track.payRefunded}</div>
-              ) : (
-                <div>{t.track.payCardPending}</div>
-              )
-            ) : paymentStatus === "PAID" ? (
-              <div>{t.track.payPaid}</div>
-            ) : paymentStatus === "REFUNDED" ? (
-              <div>{t.track.payRefunded}</div>
-            ) : failed && paymentStatus === "PENDING" ? (
-              // O pedido nao vai andar, mas o codigo desta aba ainda e colavel
-              // no app do banco. Oferecer o copia-e-cola aqui seria convidar o
-              // cliente a pagar por comida que ninguem vai fazer.
-              <div>{t.track.payVoidPending}</div>
-            ) : !charge ? (
-              <div>
-                {awaitingOnlinePayment
-                  ? t.track.payUnavailable
-                  : t.track.payPendingNoCode}
-              </div>
-            ) : paymentStatus === "EXPIRED" || secondsLeft === 0 ? (
-              <div>{t.track.payExpired}</div>
-            ) : (
+            {paymentNote !== null ? (
+              <div>{paymentNote}</div>
+            ) : charge ? (
               <>
                 <div>{t.track.payHowTo}</div>
                 {/* O COPIA-E-COLA primeiro, e a imagem depois: quem está no
@@ -890,7 +1000,7 @@ export function DoneScreen({
                   </div>
                 ) : null}
               </>
-            )}
+            ) : null}
           </div>
         ) : null}
 
@@ -1119,6 +1229,17 @@ export function DoneScreen({
             <div>
               <dt>{t.track.factPlacedAt}</dt>
               <dd>{storeTime(placedAt, store)}</dd>
+            </div>
+          ) : null}
+          {/* O agendamento TAMBEM aqui, e nao so no hero: o hero cala nos
+              desfechos (`showsPromise`), e e justamente no pedido recusado
+              que a pessoa volta para conferir que horario tinha marcado. */}
+          {scheduled ? (
+            <div>
+              <dt>{t.track.factScheduled}</dt>
+              <dd>
+                <strong>{t.schedule.when(scheduled.day, scheduled.time)}</strong>
+              </dd>
             </div>
           ) : null}
           {paymentLabel ? (

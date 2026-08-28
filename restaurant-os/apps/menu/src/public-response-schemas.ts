@@ -633,9 +633,15 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         "trackedOrder.rejectReason",
       );
       if (tracked.paymentStatus !== null) {
+        // A lista tem de ser a UNIAO INTEIRA que o servidor sabe emitir, e nao
+        // a que esta tela sabe pintar: um valor de fora derruba a resposta
+        // toda, o acompanhamento para de perguntar e o cliente fica olhando um
+        // estado velho. `REFUND_PENDING` faltava aqui e custou exatamente
+        // isso. O teste `payment-status-contract` guarda a igualdade das duas
+        // pontas.
         enumValue(
           tracked.paymentStatus,
-          ["PENDING", "PAID", "EXPIRED", "REFUNDED"],
+          ["PENDING", "PAID", "REFUND_PENDING", "EXPIRED", "REFUNDED"],
           "trackedOrder.paymentStatus",
         );
       }

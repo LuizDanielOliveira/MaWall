@@ -392,8 +392,22 @@ export type OnlineCharge = {
   expiresAt: string;
 };
 
-/** O que o cliente precisa saber sobre o dinheiro que ele ja mandou. */
-export type PaymentStatus = "PENDING" | "PAID" | "EXPIRED" | "REFUNDED";
+/**
+ * O que o cliente precisa saber sobre o dinheiro que ele ja mandou.
+ *
+ * `REFUND_PENDING` e o estado IMEDIATO de todo pedido pago que a loja recusa
+ * ou que expira: o servidor abre a intencao de estorno na mesma transacao e so
+ * a conclui quando o provedor devolve o dinheiro — minutos, quando o worker
+ * roda; horas, quando ele nao roda. Ele faltava nesta lista, e a resposta
+ * inteira era rejeitada pelo schema justamente na hora em que a tela precisa
+ * dizer que o dinheiro esta voltando.
+ */
+export type PaymentStatus =
+  | "PENDING"
+  | "PAID"
+  | "REFUND_PENDING"
+  | "EXPIRED"
+  | "REFUNDED";
 
 export type OrderStatus =
   | "PENDING_REVIEW"
@@ -640,6 +654,20 @@ export type PlaceOrderPayload = {
   cashTenderedCents?: number | null;
   paymentIntentNote?: string;
   website?: string;
+  /**
+   * PARA QUANDO — ausente significa "para agora", que e o pedido de sempre.
+   *
+   * ISO 8601 COM FUSO, como o DTO publico exige, e nunca "HH:MM": o cliente
+   * pode estar em outro fuso que o da loja, e um horario sem fuso obrigaria o
+   * servidor a adivinhar de quem e o relogio. Quem monta a string e
+   * `state/schedule.ts`, a partir da hora de parede DA LOJA.
+   *
+   * As tres travas vivem no servidor (antecedencia minima, teto de dias e a
+   * agenda da filial). A tela prova as duas primeiras antes de enviar porque
+   * sao numeros fixos; a terceira ela nao tem como saber — o cabecalho publico
+   * nao publica horario de funcionamento — e a recusa vira frase.
+   */
+  scheduledFor?: string;
   /** Sinal antifraude congelado junto do restante do comando. */
   elapsedMs: number;
 };
