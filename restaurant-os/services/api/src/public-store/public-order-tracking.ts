@@ -378,16 +378,38 @@ export function journeyStepOf(snapshot: TrackingSnapshot): JourneyStep {
    * e a loja refazer o despacho, e hoje ninguém sequer escreve esse estado
    * (§C3/F1 do plano). Quem decide o desfecho do cliente é o pedido interno,
    * conferido logo acima.
+   *
+   * E A COZINHA NUNCA "ENTREGA" UM PEDIDO COM CORRIDA VIVA (28/08, medido em
+   * producao): quando a praca conclui e o PDV baixa o passe, `Order.status`
+   * vira DELIVERED — que no salao significa "chegou a mesa". Num pedido de
+   * ENTREGA isso acontecia MINUTOS antes de o entregador sair, e a tela do
+   * cliente pulava direto para "Entregue · bom apetite!" com a comida ainda
+   * no balcao. Com corrida viva o teto da cozinha e PRONTO: "Saiu para
+   * entrega" so quando a Central despacha, "Entregue" so quando ela entrega
+   * (a pagina de Rotas hoje; a visao do entregador amanha).
    */
   if (delivery) {
     if (delivery.status === DeliveryStatus.DELIVERED) return 'ENTREGUE';
     if (delivery.status === DeliveryStatus.DISPATCHED) {
       return 'SAIU_PARA_ENTREGA';
     }
+    switch (order.status) {
+      case OrderStatus.DELIVERED:
+      case OrderStatus.READY:
+        return 'PRONTO';
+      case OrderStatus.PARTIALLY_READY:
+      case OrderStatus.IN_PREPARATION:
+        return 'EM_PREPARO';
+      default:
+        return 'ACEITO';
+    }
   }
 
   switch (order.status) {
     case OrderStatus.DELIVERED:
+      // Sem corrida nao ha outra autoridade de chegada: retirada retirada,
+      // e a entrega sem corrida (furo A1) mantem o comportamento historico —
+      // congelar em PRONTO aqui seria uma jornada que nunca termina.
       return 'ENTREGUE';
     case OrderStatus.READY:
       return pickup ? 'PRONTO_PARA_RETIRAR' : 'PRONTO';

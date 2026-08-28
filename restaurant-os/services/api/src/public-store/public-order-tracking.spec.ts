@@ -270,6 +270,22 @@ describe('jornada publica do pedido', () => {
         'ENTREGUE',
       ],
       [
+        // O flagrante de producao (28/08): a praca concluiu, o PDV baixou o
+        // passe (Order DELIVERED) e a corrida AINDA nao saiu — para quem
+        // espera em casa a comida esta no balcao. O teto da cozinha e PRONTO;
+        // "Entregue" e da Central, nunca do passe.
+        'passe baixado com corrida viva NAO e entregue: e pronto',
+        snapshot({
+          order: { status: OrderStatus.DELIVERED },
+          delivery: {
+            status: DeliveryStatus.PENDING,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+          },
+        }),
+        'PRONTO',
+      ],
+      [
         'retirada concluida no balcao, sem corrida nenhuma',
         snapshot({
           ticket: { channel: OrderChannel.TAKEAWAY },
