@@ -157,6 +157,147 @@
   white-space: nowrap;
 }
 
+/* A2 — o cabecalho de decisao do cartao.
+   O servidor ja mandava canal, agendamento, endereco, precisao, pagamento,
+   troco e reincidencia; o cartao lia nome, telefone e total. Estes blocos vem
+   ANTES dos itens de proposito: o operador decide pelo tipo do pedido, nao
+   pela lista de produtos. Todos os pares seguem a regra da folha — fundo
+   `-soft` com texto `-strong` (ou `-ink`), nunca so metade do par. */
+
+/* AGENDADO em faixa larga: dourado Aurora, que os tokens reservam para
+   "requer atencao" e e deliberadamente distinto do warning das falhas — um
+   pedido para as 20h nao e um erro, e uma ordem de NAO produzir agora. */
+.sfi__scheduled {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.625rem;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid var(--ros-gold-line);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfi__scheduled-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.sfi__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.sfi__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Entrega x retirada em cores OPOSTAS, nao em dois tons do mesmo azul: e a
+   distincao que o operador precisa fazer de relance, do outro lado do balcao. */
+.sfi__chip--delivery {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+.sfi__chip--pickup {
+  background: var(--ros-success-soft);
+  /* `-strong` pela mesma medicao do `.sfi__btn--notice`: a variante 600
+     reprova como texto sobre o fundo suave. */
+  color: var(--ros-success-strong);
+}
+
+/* Reincidencia fica no tom neutro do cartao: ela informa, nao acusa. Cor de
+   alerta aqui empurraria o operador a recusar familia e escritorio. */
+.sfi__chip--repeat {
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.sfi__address {
+  display: grid;
+  gap: 0.1875rem;
+  margin-top: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+  font-size: 0.875rem;
+}
+
+.sfi__address-line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sfi__address-ref {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/* Geocode ruim: mesmo par do bloco degradado. Aviso, nao bloqueio — quem
+   decide continua sendo quem esta olhando. */
+.sfi__address-warn {
+  margin: 0.1875rem 0 0;
+  padding: 0.3125rem 0.5rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sfi__payment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.625rem 0 0;
+  font-size: 0.875rem;
+}
+
+/* A forma de pagamento abre a linha e por isso pesa mais que a observacao
+   que vem depois dela. */
+.sfi__payment > span:first-child {
+  font-weight: 600;
+}
+
+/* Separador entre as partes da linha. Em `::before` e nao no JSX porque a
+   linha e montada por partes opcionais: um " · " escrito no texto sobraria
+   sozinho toda vez que a parte seguinte nao existisse. */
+.sfi__payment > span + span::before {
+  content: "·";
+  margin-right: 0.375rem;
+  color: var(--ros-ink-muted);
+  font-weight: 400;
+}
+
+/* O troco e a unica parte desta linha que o entregador precisa levar no
+   bolso: ele ganha peso e numeros tabulares para ser lido de longe. */
+.sfi__payment-change {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .sfi__items {
   list-style: none;
   margin: 0.75rem 0 0;

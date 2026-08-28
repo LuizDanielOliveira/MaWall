@@ -5049,6 +5049,19 @@ const enUS: TranslationResource = {
       closeMessage: "Close message",
     },
   },
+  /* Ver o comentario do mesmo bloco em pt-BR.ts: a regua e uma so, e as duas
+     telas que colam endereco de imagem leem daqui. */
+  imageAdvice: {
+    measuring: "Measuring the image…",
+    broken:
+      "This address did not load. As it stands, customers see an empty space instead of the photo.",
+    size: "{{width}} × {{height}} px",
+    weight: "{{size}} · about {{seconds}}s on a slow 4G connection",
+    ok: "Good size — this photo opens fast on the customer's phone.",
+    heavy:
+      "Larger than needed: the store shows it at most {{shown}} px wide. Resize it to about {{ideal}} px and the page opens much faster.",
+    raw: "Unresized phone photo. Every customer downloads all of it when opening the store — resize it to about {{ideal}} px wide (the store shows it at most {{shown}} px).",
+  },
   ui: {
     confirm: {
       confirm: "Confirm",

@@ -5126,6 +5126,30 @@ const ptBR = {
       closeMessage: "Fechar mensagem",
     },
   },
+  /*
+   * O AVISO DE PESO DA FOTO, COMPARTILHADO PELAS TELAS QUE COLAM ENDERECO.
+   *
+   * Namespace proprio, e nao um ramo de `menu` ou de `settings`: as duas telas
+   * que cadastram imagem (produto e identidade da loja) fazem o MESMO
+   * julgamento, e o texto duplicado divergiria no primeiro ajuste — com a
+   * agravante de `settings` viver numa parte lazy que a tela do cardapio nao
+   * carrega. Aqui no nucleo os dois lados leem a mesma frase.
+   *
+   * As frases falam de DECISAO, nao de diagnostico: o dono precisa saber que
+   * largura a loja usa e para quanto reduzir, porque nao existe upload no
+   * sistema — o arquivo que ele apontar e exatamente o que o cliente baixa.
+   */
+  imageAdvice: {
+    measuring: "Medindo a imagem…",
+    broken:
+      "Este endereço não carregou. Do jeito que está, o cliente vê um espaço vazio no lugar da foto.",
+    size: "{{width}} × {{height}} px",
+    weight: "{{size}} · cerca de {{seconds}} s numa conexão 4G lenta",
+    ok: "Tamanho adequado — essa foto abre rápido no celular do cliente.",
+    heavy:
+      "Maior que o necessário: a loja mostra no máximo {{shown}} px de largura. Reduza para cerca de {{ideal}} px e a página abre bem mais rápido.",
+    raw: "Foto de celular sem redimensionar. Cada cliente baixa ela inteira ao abrir a loja — reduza para cerca de {{ideal}} px de largura (a loja mostra no máximo {{shown}} px).",
+  },
   ui: {
     confirm: {
       confirm: "Confirmar",

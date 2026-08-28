@@ -4,17 +4,23 @@ import {
   FileText,
   MapPin,
   ReceiptText,
+  RotateCcw,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type Bill,
   type BillSplit,
+  type PaymentCharge,
+  type PaymentChargeRail,
+  type PaymentChargeStatus,
   type PaymentMethod,
 } from "../../lib/api";
-import { Skeleton, SkeletonText } from "../../ui/components";
+import { Skeleton, SkeletonText, useToast } from "../../ui/components";
+import { useAuth } from "../../auth/auth-context";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel } from "../documents/documents.utils";
@@ -52,6 +58,313 @@ function splitRemainingCents(split: BillSplit): number {
     0,
   );
   return Math.max(0, split.totalCents - paid);
+}
+
+/*
+ * ESTORNO NO PROVEDOR — o comando que existia so no servidor.
+ *
+ * `POST /payments/charges/:id/refund` esta na API desde o piloto do Pix e
+ * nenhuma tela o chamava. Para devolver o dinheiro de um pedido pago no link
+ * publico, o operador abria o painel do Mercado Pago, estornava por la,
+ * copiava o NSU e colava no estorno manual logo abaixo — com o cliente na
+ * frente dele esperando.
+ *
+ * O caminho manual continua inteiro, e nao por gentileza: ele e o UNICO
+ * possivel para maquininha de outra adquirente, voucher e Pix na chave da
+ * casa, dinheiro em que este sistema nunca tocou. O que muda e ter, para o
+ * dinheiro que ESTE sistema cobrou, um caminho que nao passa pelo painel do
+ * provedor.
+ */
+
+/**
+ * Os provedores que sabem devolver — espelho de `ESTORNAVEIS`
+ * (`payment-charges.service.ts`). Fora de sincronia esta tela vira um beco sem
+ * saida: ela oferece o botao, o servidor responde 400 "provedor sem estorno
+ * integrado", e quem fica sem resposta e o cliente na frente do balcao.
+ */
+const PROVEDORES_QUE_ESTORNAM = new Set(["mercadopago", "pagseguro"]);
+
+/**
+ * So dinheiro que ENTROU aceita devolucao. `PAID` e o provedor confirmando;
+ * `SETTLED` e o razao ja tendo registrado. `PENDING` nao tem o que devolver, e
+ * `EXPIRED`/`CANCELLED`/`FAILED` nunca cobraram ninguem — oferecer o botao
+ * neles mandaria o operador pedir de volta um dinheiro que nao existe.
+ */
+const ESTADOS_QUE_ESTORNAM = new Set<PaymentChargeStatus>(["PAID", "SETTLED"]);
+
+/** Marcadores que o worker escreve em `settleError` enquanto tenta devolver. */
+const MARCADORES_DE_ESTORNO = ["REFUND_ATTEMPT:", "REFUND_UNSETTLED:"];
+
+/**
+ * Tres respostas e nao um booleano: "ja estamos devolvendo" e uma informacao
+ * diferente de "nao da para devolver", e colapsar as duas no mesmo nada faria
+ * o operador clicar de novo achando que o primeiro clique se perdeu.
+ */
+type EstadoDoEstorno = "OFERECE" | "EM_CURSO" | "NENHUM";
+
+function estadoDoEstorno(charge: PaymentCharge): EstadoDoEstorno {
+  if (!PROVEDORES_QUE_ESTORNAM.has(charge.provider)) return "NENHUM";
+  if (!ESTADOS_QUE_ESTORNAM.has(charge.status)) return "NENHUM";
+  const marcador = charge.settleError ?? "";
+  if (MARCADORES_DE_ESTORNO.some((prefixo) => marcador.startsWith(prefixo))) {
+    return "EM_CURSO";
+  }
+  return "OFERECE";
+}
+
+/** Provedor desconhecido devolve a propria chave: feio e VERDADEIRO. */
+function nomeDoProvedor(provider: string) {
+  if (provider === "mercadopago") return "Mercado Pago";
+  if (provider === "pagseguro") return "PagSeguro";
+  return provider;
+}
+
+/**
+ * O bloco de devolucao, ao lado do pagamento que ele desfaz.
+ *
+ * As frases nascem com `defaultValue` porque os catalogos de idioma nao fazem
+ * parte desta mudanca: a chave passa a existir no dia em que alguem os
+ * traduzir, e ate la a tela mostra a frase certa em vez do nome da chave.
+ */
+function ProviderRefundSection({
+  charges,
+  canReverse,
+}: {
+  charges: PaymentCharge[];
+  canReverse: boolean;
+}) {
+  const { t } = useTranslation();
+  const { token } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const enviandoRef = useRef(false);
+  const [abertaId, setAbertaId] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [enviandoId, setEnviandoId] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [registradas, setRegistradas] = useState<string[]>([]);
+
+  function nomeDoTrilho(rail?: PaymentChargeRail) {
+    if (rail === "PIX") {
+      return t("billing.providerRefund.railPix", {
+        defaultValue: "Pix integrado",
+      });
+    }
+    if (rail === "CARD") {
+      return t("billing.providerRefund.railCard", {
+        defaultValue: "Cartão online",
+      });
+    }
+    if (rail === "TERMINAL") {
+      return t("billing.providerRefund.railTerminal", {
+        defaultValue: "Cartão na maquininha",
+      });
+    }
+    return t("billing.providerRefund.railUnknown", {
+      defaultValue: "Cobrança integrada",
+    });
+  }
+
+  async function devolver(charge: PaymentCharge) {
+    /*
+     * A TRAVA E UM REF, e nao o `enviandoId` do estado.
+     *
+     * Estado de React so muda na renderizacao seguinte: dois cliques no mesmo
+     * quadro leem os DOIS o valor antigo e disparam os dois pedidos. Com
+     * dinheiro saindo da conta da loja, essa corrida vale um segundo estorno.
+     */
+    if (enviandoRef.current || !token) return;
+    const razao = motivo.trim();
+    if (razao.length < 3) return;
+    enviandoRef.current = true;
+    setEnviandoId(charge.id);
+    setErro(null);
+    try {
+      const desfecho = await api.payments.refundCharge(token, charge.id, {
+        reason: razao,
+      });
+      setRegistradas((atuais) => [...atuais, charge.id]);
+      setAbertaId(null);
+      setMotivo("");
+      toast.success(
+        desfecho.replayed
+          ? t("billing.providerRefund.alreadyQueued", {
+              defaultValue:
+                "Esta cobrança já tinha um estorno registrado. Nada foi enviado de novo.",
+            })
+          : t("billing.providerRefund.queued", {
+              defaultValue:
+                "Estorno registrado. O provedor confirma a devolução em seguida.",
+            }),
+      );
+      // O lancamento compensatorio entra na conta quando o worker confirmar
+      // com o provedor: recarregar aqui e o que faz o estorno aparecer sem F5.
+      void queryClient.invalidateQueries({ queryKey: ["bills"] });
+      void queryClient.invalidateQueries({ queryKey: ["billing"] });
+    } catch (falha) {
+      // A CAUSA REAL, como a API a escreveu. "Algo deu errado" numa tela de
+      // dinheiro esconde justamente o que decide o proximo passo do operador:
+      // caixa fechado, cobranca nao paga, provedor sem estorno integrado.
+      setErro(
+        falha instanceof Error
+          ? falha.message
+          : t("billing.providerRefund.unknownError", {
+              defaultValue: "O servidor recusou o estorno sem dizer o motivo.",
+            }),
+      );
+    } finally {
+      enviandoRef.current = false;
+      setEnviandoId(null);
+    }
+  }
+
+  const cobrancas = charges.filter(
+    (charge) => estadoDoEstorno(charge) !== "NENHUM",
+  );
+  if (cobrancas.length === 0) return null;
+
+  return (
+    <section className="bill-detail-section">
+      <header>
+        <strong>
+          {t("billing.providerRefund.title", {
+            defaultValue: "Estorno no provedor",
+          })}
+        </strong>
+        <span>
+          {t("billing.providerRefund.hint", {
+            defaultValue: "Devolve pelo mesmo trilho que cobrou.",
+          })}
+        </span>
+      </header>
+
+      {cobrancas.map((charge) => {
+        const estado = estadoDoEstorno(charge);
+        const registrada = registradas.includes(charge.id);
+        const enviando = enviandoId === charge.id;
+        return (
+          <div key={charge.id} className="bill-payments-list">
+            <article>
+              <div>
+                <strong>
+                  {nomeDoTrilho(charge.rail)} ·{" "}
+                  {nomeDoProvedor(charge.provider)}
+                </strong>
+                <span>
+                  {t("billing.providerRefund.chargeRef", {
+                    defaultValue: "Cobrança #{{id}} · {{status}}",
+                    id: shortBillId(charge.id),
+                    status: charge.status,
+                  })}
+                </span>
+                {estado === "EM_CURSO" && (
+                  <p>
+                    {t("billing.providerRefund.inFlight", {
+                      defaultValue:
+                        "Já existe um estorno em andamento nesta cobrança. Espere o desfecho antes de pedir outro.",
+                    })}
+                  </p>
+                )}
+                {registrada && (
+                  <p>
+                    {t("billing.providerRefund.registered", {
+                      defaultValue:
+                        "Estorno registrado. O valor aparece na conta quando o provedor confirmar.",
+                    })}
+                  </p>
+                )}
+              </div>
+              <strong>{formatMoney(charge.amountCents)}</strong>
+            </article>
+
+            {estado === "OFERECE" && !registrada && abertaId !== charge.id && (
+              <div className="bill-doc-actions">
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-secondary"
+                  disabled={!canReverse || enviandoId !== null}
+                  title={
+                    canReverse ? undefined : t("billing.detail.noPermission")
+                  }
+                  onClick={() => {
+                    setAbertaId(charge.id);
+                    setMotivo("");
+                    setErro(null);
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  {t("billing.providerRefund.action", {
+                    defaultValue: "Estornar no provedor",
+                  })}
+                </button>
+              </div>
+            )}
+
+            {abertaId === charge.id && (
+              <div className="billing-confirmation">
+                <strong>
+                  {t("billing.providerRefund.confirmTitle", {
+                    defaultValue: "Devolver {{amount}} ao cliente?",
+                    amount: formatMoney(charge.amountCents),
+                  })}
+                </strong>
+                <span>
+                  {t("billing.providerRefund.confirmBody", {
+                    defaultValue:
+                      "O valor volta para quem pagou, pelo mesmo meio da cobrança ({{rail}} · {{provider}}). Não dá para escolher outro destino nem devolver só uma parte.",
+                    rail: nomeDoTrilho(charge.rail),
+                    provider: nomeDoProvedor(charge.provider),
+                  })}
+                </span>
+                <span>
+                  {t("billing.providerRefund.confirmWarning", {
+                    defaultValue:
+                      "Não tem como desfazer: o dinheiro sai da conta da loja.",
+                  })}
+                </span>
+                <div className="bill-adjustment-form">
+                  <RotateCcw size={15} />
+                  <strong>{t("billing.adjustments.reason")}</strong>
+                  <input
+                    value={motivo}
+                    disabled={!canReverse || enviando}
+                    placeholder={t("billing.adjustments.reason")}
+                    onChange={(event) => setMotivo(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    disabled={enviando}
+                    onClick={() => {
+                      setAbertaId(null);
+                      setMotivo("");
+                      setErro(null);
+                    }}
+                  >
+                    {t("billing.detail.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className="is-primary"
+                    disabled={
+                      !canReverse || enviando || motivo.trim().length < 3
+                    }
+                    onClick={() => void devolver(charge)}
+                  >
+                    {enviando
+                      ? t("billing.providerRefund.sending", {
+                          defaultValue: "Enviando…",
+                        })
+                      : t("billing.detail.confirm")}
+                  </button>
+                </div>
+                {erro && <small role="alert">{erro}</small>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 export function BillDetailPanel({
@@ -392,6 +705,14 @@ export function BillDetailPanel({
         </header>
         <BillPaymentsList payments={bill.payments ?? []} />
       </section>
+
+      {/* O estorno integrado vem ANTES do manual de proposito: quando os dois
+          servem, o que devolve o dinheiro de verdade e este. O de baixo
+          continua sendo o unico caminho para o dinheiro que entrou por fora. */}
+      <ProviderRefundSection
+        charges={bill.paymentCharges ?? []}
+        canReverse={permissions.canReversePayment}
+      />
 
       <BillAdjustmentsPanel
         bill={bill}

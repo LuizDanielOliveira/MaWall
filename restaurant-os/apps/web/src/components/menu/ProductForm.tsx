@@ -1,4 +1,4 @@
-import { Save, TriangleAlert, X } from 'lucide-react';
+import { ImageOff, Save, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -7,6 +7,8 @@ import type {
   ProductInput,
   ProductType,
 } from '../../lib/api';
+import { useImageProbe } from '../../lib/image-probe';
+import { adviseImage, formatImageBytes } from '../../lib/image-weight';
 import { moneyInputErrorKey } from '../../ui/formatters';
 import type { ProductFormValues } from './menu.types';
 import {
@@ -284,8 +286,15 @@ export function ProductForm({
             value={imageUrl}
             onChange={(event) => setImageUrl(event.target.value)}
             placeholder="https://..."
+            type="url"
+            inputMode="url"
+            spellCheck={false}
+            autoCapitalize="off"
+            aria-describedby="menu-product-image-note"
           />
         </label>
+
+        <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
 
         {marginPreview && (
           <div className="menu-margin-preview is-wide">
@@ -348,5 +357,93 @@ export function ProductForm({
         </footer>
       </form>
     </aside>
+  );
+}
+
+/**
+ * O QUE A FOTO VAI CUSTAR AO CLIENTE — dito ANTES de ela ir ao ar.
+ *
+ * O DEFEITO. O campo acima e um `input` de texto porque nao existe upload em
+ * lugar nenhum deste sistema: o dono cola um endereco e o servidor entrega ao
+ * cliente aquele arquivo, do tamanho que ele tiver. A loja mostra a foto do
+ * produto com 160 px no card e 900 px no detalhe; o celular baixa os 4000 px
+ * originais assim mesmo. Ate aqui ninguem no sistema sabia o peso do que ia ao
+ * ar — quem descobria era o cliente, quando o cardapio nao abria.
+ *
+ * NAO BLOQUEIA, E ISSO E DELIBERADO. O aviso e informacao, nao catraca: pode
+ * ser a unica foto que o dono tem hoje, e recusar o salvamento trocaria uma
+ * loja lenta por uma loja sem foto. Ele fica sabendo e decide.
+ *
+ * O QUE E MEDIDO E O QUE E CALADO. A dimensao vem sempre. O peso so quando o
+ * servidor da foto autoriza le-lo — quando nao vem, esta linha simplesmente
+ * nao aparece, porque um numero inventado aqui valeria menos que o silencio.
+ */
+function ImageWeightNote({ id, url }: { id: string; url: string }) {
+  const { t, i18n } = useTranslation();
+  const probe = useImageProbe(url);
+
+  if (probe.status === 'idle') return null;
+
+  if (probe.status === 'loading') {
+    return (
+      <p className="menu-image-note is-wide" id={id} role="status">
+        {t('imageAdvice.measuring')}
+      </p>
+    );
+  }
+
+  // Endereco que nao carrega e a falha mais cara e a mais silenciosa: o produto
+  // salva, entra no cardapio e aparece sem foto para todo mundo menos para quem
+  // cadastrou — que ja tinha a imagem no proprio cache.
+  if (probe.status === 'broken') {
+    return (
+      <div className="menu-form-warning is-wide" id={id} role="status">
+        <ImageOff size={16} />
+        <span>{t('imageAdvice.broken')}</span>
+      </div>
+    );
+  }
+
+  const { measurement } = probe;
+  const advice = adviseImage('product', measurement);
+
+  return (
+    <div
+      className={`menu-image-note is-wide is-${advice.level}`}
+      id={id}
+      role="status"
+    >
+      {/* A miniatura resolve metade do problema sozinha: um endereco pode
+          carregar perfeitamente e ainda ser a foto do prato errado. */}
+      <img
+        className="menu-image-note__thumb"
+        src={url}
+        alt=""
+        decoding="async"
+      />
+      <div className="menu-image-note__text">
+        <strong>
+          {t('imageAdvice.size', {
+            width: measurement.width,
+            height: measurement.height,
+          })}
+          {measurement.bytes === null ? null : (
+            <>
+              {' · '}
+              {t('imageAdvice.weight', {
+                size: formatImageBytes(measurement.bytes, i18n.language),
+                seconds: advice.slow4gSeconds,
+              })}
+            </>
+          )}
+        </strong>
+        <span>
+          {t(`imageAdvice.${advice.level}`, {
+            shown: advice.shownWidth,
+            ideal: advice.idealWidth,
+          })}
+        </span>
+      </div>
+    </div>
   );
 }
