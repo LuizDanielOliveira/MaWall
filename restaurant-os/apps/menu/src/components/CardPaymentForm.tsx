@@ -16,6 +16,7 @@ import {
   loadCardSdk,
   mountSecureFields,
   prepareCardPayment,
+  resolvePaymentMethod,
   SECURE_FIELD_IDS,
   type CardSdk,
   type SealFailureReason,
@@ -92,6 +93,14 @@ export function CardPaymentForm({
     message: string;
   } | null>(null);
   const [failure, setFailure] = useState<SealFailureReason | null>(null);
+  /**
+   * A BANDEIRA detectada pelos primeiros digitos — perguntada ao PROVEDOR
+   * (`resolvePaymentMethod`), nunca adivinhada por tabela nossa. `null` =
+   * ainda sem BIN, ou bandeira que o provedor nao reconheceu.
+   */
+  const [brand, setBrand] = useState<string | null>(null);
+  /** Descarta resposta atrasada de um BIN que ja mudou. */
+  const brandSeq = useRef(0);
 
   const inputs = useRef<Partial<Record<CardHolderField, HTMLInputElement | null>>>(
     {},
@@ -143,11 +152,27 @@ export function CardPaymentForm({
       .then((Sdk) => {
         if (!alive) return;
         const sdk = createCardSdk(Sdk, policy.publicKey, locale);
-        const mounted = mountSecureFields(sdk, {
-          cardNumber: '',
-          expirationDate: 'MM/AA',
-          securityCode: '',
-        });
+        const mounted = mountSecureFields(
+          sdk,
+          {
+            cardNumber: '',
+            expirationDate: 'MM/AA',
+            securityCode: '',
+          },
+          // A bandeira acende junto do BIN: pergunta ao provedor e pinta a
+          // faixa; resposta atrasada de um BIN antigo e descartada.
+          (bin) => {
+            const seq = ++brandSeq.current;
+            if (!bin) {
+              setBrand(null);
+              return;
+            }
+            void resolvePaymentMethod(sdk, bin).then((pm) => {
+              if (!alive || seq !== brandSeq.current) return;
+              setBrand(pm?.paymentMethodId ?? null);
+            });
+          },
+        );
         if (!alive) {
           mounted?.destroy();
           return;
@@ -282,14 +307,26 @@ export function CardPaymentForm({
         leitor de tela anuncia e clique nenhum ativa.
       */}
       <div className="shop-field">
-        <span className="shop-field__label" id="card-number-label">
-          {tc.numberLabel}
+        <span className="shop-cardpay__numrow">
+          <span className="shop-field__label" id="card-number-label">
+            {tc.numberLabel}
+          </span>
+          {/* AS BANDEIRAS, acesas pelo provedor a partir dos primeiros
+              digitos (binChange -> getPaymentMethods): a fileira fica
+              apagada ate o BIN existir; a reconhecida acende. Grafismo puro
+              — o leitor de tela ouve a linha de status logo abaixo. */}
+          <BrandStrip active={brand} />
         </span>
         <div
           className="shop-cardpay__secure-field"
           id={SECURE_FIELD_IDS.cardNumber}
           aria-labelledby="card-number-label"
         />
+        {brand ? (
+          <span className="shop-cardpay__sr" role="status">
+            {tc.brandDetected(BRAND_LABEL[brand] ?? brand)}
+          </span>
+        ) : null}
       </div>
 
       <div className="shop-cardpay__row">
@@ -500,6 +537,68 @@ export function CardPaymentForm({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Os nomes que o leitor de tela (e o chip generico) falam por bandeira. */
+const BRAND_LABEL: Record<string, string> = {
+  visa: 'Visa',
+  master: 'Mastercard',
+  amex: 'American Express',
+  elo: 'Elo',
+  hipercard: 'Hipercard',
+};
+
+/**
+ * A FILEIRA DE BANDEIRAS — marcas desenhadas aqui dentro (CSP nao deixa
+ * imagem de fora sem custo, e nao precisa: sao formas simples). Todas
+ * apagadas ate o provedor reconhecer o BIN; a reconhecida acende. Uma
+ * bandeira fora das cinco vira um chip com o proprio nome.
+ */
+function BrandStrip({ active }: { active: string | null }) {
+  const known = ['visa', 'master', 'amex', 'elo', 'hipercard'];
+  const cls = (id: string) =>
+    active === id ? 'shop-cardpay__brand is-on' : active ? 'shop-cardpay__brand is-dim' : 'shop-cardpay__brand';
+  return (
+    <span className="shop-cardpay__brands" aria-hidden="true">
+      <span className={cls('visa')}>
+        <svg viewBox="0 0 34 22">
+          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#ffffff" stroke="#e2dcd2" />
+          <text x="17" y="15" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="9.5" fontStyle="italic" fontWeight="800" fill="#1a1f71">VISA</text>
+        </svg>
+      </span>
+      <span className={cls('master')}>
+        <svg viewBox="0 0 34 22">
+          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#ffffff" stroke="#e2dcd2" />
+          <circle cx="14" cy="11" r="6.5" fill="#eb001b" />
+          <circle cx="20" cy="11" r="6.5" fill="#f79e1b" />
+          <path d="M17 5.9a6.5 6.5 0 0 1 0 10.2 6.5 6.5 0 0 1 0-10.2z" fill="#ff5f00" />
+        </svg>
+      </span>
+      <span className={cls('amex')}>
+        <svg viewBox="0 0 34 22">
+          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#2e77bc" />
+          <text x="17" y="14.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="7.5" fontWeight="800" fill="#ffffff">AMEX</text>
+        </svg>
+      </span>
+      <span className={cls('elo')}>
+        <svg viewBox="0 0 34 22">
+          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#111111" />
+          <text x="17" y="15" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="9.5" fontWeight="800" fill="#ffffff">elo</text>
+        </svg>
+      </span>
+      <span className={cls('hipercard')}>
+        <svg viewBox="0 0 34 22">
+          <rect x="0.5" y="0.5" width="33" height="21" rx="4" fill="#b3131b" />
+          <text x="17" y="14.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="7" fontWeight="800" fontStyle="italic" fill="#ffffff">Hiper</text>
+        </svg>
+      </span>
+      {active && !known.includes(active) ? (
+        <span className="shop-cardpay__brand is-on shop-cardpay__brand--chip">
+          {BRAND_LABEL[active] ?? active.toUpperCase()}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
