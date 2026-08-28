@@ -164,10 +164,19 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "153e043f879ca360e2a924ffd6d7aea4f7cdd653d1c837bd6ac732f6e631e0bd"
+          expected_sha256 = "37ee993f62d5f3ff2dbf0dd43ab7225d4b6adc9e00503f7f36647986674c1035"
           expected_message = (
               f"Syntax error at line {expected_path}:65:\n `,` was unexpected"
           )
+          # Re-fixado em 28/08/2026 (SO o sha). A tela passou a ler o slug da
+          # loja publica para o aviso ao cliente sair com o link de
+          # acompanhamento: o arquivo mudou, o hash mudou junto, e as 16
+          # posicoes NAO se moveram — as duas insercoes ficam depois da ultima
+          # ocorrencia (linha 207), entao a lista abaixo continua identica.
+          # Esse e o teste: sha novo + spans iguais = mesma divida, arquivo
+          # editado. Span diferente seria defeito de parser NOVO, e ai a
+          # atualizacao teria de vir com a explicacao do que o causou.
+          #
           # Re-fixado em 26/08/2026. `SettingsCenter` ganhou `withLocalePart`
           # (o catalogo de traducao de Configuracoes saiu do nucleo para uma
           # parte lazy), o que acrescentou duas linhas ao arquivo e deslocou

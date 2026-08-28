@@ -4161,12 +4161,21 @@ export type Bill = {
    * As cobrancas integradas desta conta: Pix do QR, cartao do link publico e
    * maquininha da casa.
    *
-   * OPCIONAL e, em 28/08/2026, AUSENTE. `bills.service.billInclude()` nao
-   * inclui a relacao `paymentCharges`, e nao existe rota que liste as
-   * cobrancas de uma conta — a unica leitura e `GET /payments/charges/:id`, e
-   * ninguem na tela sabe esse id. Enquanto for assim, quem depende deste campo
-   * nao aparece, que e o comportamento certo para uma acao que TIRA dinheiro
-   * da loja: sem saber qual cobranca, nao ha o que oferecer.
+   * PRESENTE desde 28/08/2026: `bills.service.billInclude()` passou a carregar
+   * a relacao com um `select` ENXUTO — id, provedor, trilho, estado, valor,
+   * `settleError`, bandeira/final do cartao e as datas. Era isto que faltava
+   * para o estorno integrado existir na tela: a rota `POST /payments/charges/
+   * :id/refund` sempre esteve la, e ninguem no navegador sabia o `id` que ela
+   * pede.
+   *
+   * OPCIONAL continua sendo o contrato certo — API mais velha nao manda o
+   * campo, e o bloco de devolucao simplesmente nao renderiza. Para uma acao
+   * que TIRA dinheiro da loja, sem saber qual cobranca nao ha o que oferecer.
+   *
+   * CUIDADO ao ler campos daqui: o `select` do servidor e menor que o tipo
+   * `PaymentCharge` cheio. O que vem garantido e o que o painel de conta usa;
+   * qualquer campo novo precisa entrar no `select` do `billInclude()` antes de
+   * ser lido aqui, senao chega `undefined` com o compilador dizendo que nao.
    */
   paymentCharges?: PaymentCharge[];
   splits?: BillSplit[];

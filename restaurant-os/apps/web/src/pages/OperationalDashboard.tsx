@@ -600,6 +600,22 @@ export function OperationalDashboard() {
     visibleSections.includes("reservations") &&
     sectionAllowsQuery("reservations", "reservations", sectionAccessContext);
 
+  /*
+   * O SLUG DA LOJA PUBLICA, so para montar o link de acompanhamento que o
+   * operador manda ao cliente pelo WhatsApp.
+   *
+   * Mesma chave de cache do painel de Configuracoes (`storefront-config`):
+   * quem ja abriu aquela tela nao paga uma segunda leitura, e quem nunca abriu
+   * paga uma so. Falha aqui nao e erro de tela — o botao de avisar continua
+   * funcionando, so que sem o link, exatamente como funcionava antes.
+   */
+  const storefrontSlugQuery = useQuery({
+    queryKey: ["storefront-config"],
+    queryFn: () => api.storefront.config(token as string),
+    enabled: Boolean(token && visibleSections.includes("orders")),
+    staleTime: 5 * 60_000,
+  });
+
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
@@ -1399,6 +1415,13 @@ export function OperationalDashboard() {
                 "storefront-inbox",
                 sectionAccessContext,
               )}
+              /* O SLUG E O QUE FAZ O LINK EXISTIR. A API passou a devolver o
+                 token de acompanhamento na fila, e o cartao ja monta a
+                 mensagem de WhatsApp — mas a URL precisa do slug da loja para
+                 nascer, e sem ele o botao "Avisar cliente" manda o texto SEM
+                 link: o cliente recebe "seu pedido esta a caminho" e continua
+                 sem onde acompanhar. */
+              storeSlug={storefrontSlugQuery.data?.slug ?? null}
             />
             <OrdersCenter
               token={token}
