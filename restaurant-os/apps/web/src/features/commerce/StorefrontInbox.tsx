@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api, type PublicOrderTicket } from "../../lib/api";
+import type { TFunction } from "i18next";
+import {
+  api,
+  type OrderChannel,
+  type PublicOrderPaymentIntent,
+  type PublicOrderTicket,
+} from "../../lib/api";
 import {
   joinNoticeLines,
   storefrontTrackingUrl,
@@ -9,7 +15,12 @@ import {
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
 import { useOnlineStatus } from "../../components/remote-data/RemoteDataBoundary";
-import { formatAge, formatCurrency, formatDateTime } from "../../ui/formatters";
+import {
+  formatAge,
+  formatCurrency,
+  formatDateTime,
+  formatNumber,
+} from "../../ui/formatters";
 import "./storefront-inbox.css";
 
 type Props = {
@@ -39,18 +50,128 @@ const STOREFRONT_ORIGIN =
 /**
  * O token de acompanhamento DESTE ticket, quando existir na resposta.
  *
- * Hoje ele nunca existe: `PublicOrderTicket` grava apenas o SHA-256 do token
- * (`schema.prisma`, `trackingTokenHash`) e o token cru so aparece uma vez, na
- * resposta ao cliente. A leitura defensiva e a costura: no dia em que a API
- * expuser um token de compartilhamento para o operador, o link entra na
- * mensagem sem tocar nesta tela. Ate la a mensagem sai sem link — que e melhor
- * que sair com um link que abre "pedido nao encontrado".
+ * O banco guarda apenas o SHA-256 (`schema.prisma`, `trackingTokenHash`) e o
+ * token cru so aparece uma vez, na resposta ao cliente — entao a fila chega
+ * com ou sem ele, conforme a versao da API do outro lado. O campo e OPCIONAL
+ * no tipo por isso, e a mensagem sai sem link quando ele falta: aviso sem link
+ * e melhor que link que abre "pedido nao encontrado".
  */
 function trackingTokenOf(ticket: PublicOrderTicket): string | null {
-  return (ticket as { trackingToken?: string | null }).trackingToken ?? null;
+  return ticket.trackingToken ?? null;
 }
 
 const money = formatCurrency;
+
+/**
+ * O SELO QUE O OPERADOR SO DESCOBRIA DEPOIS DE ACEITAR.
+ *
+ * Entrega e retirada caem na MESMA fila e mudam tudo depois do aceite: quem
+ * leva, se ha taxa, se alguem precisa sair da loja. O servidor manda `channel`
+ * desde o primeiro dia; era o cartao que o descartava. Canal ausente (API mais
+ * velha que esta aba) nao inventa selo — sem rotulo e melhor que rotulo errado.
+ */
+const CHANNEL_LABEL: Record<OrderChannel, string> = {
+  DELIVERY: "publicOrderCard.channelDelivery",
+  TAKEAWAY: "publicOrderCard.channelTakeaway",
+  COUNTER: "publicOrderCard.channelCounter",
+  DINE_IN: "publicOrderCard.channelDineIn",
+};
+
+/**
+ * A promessa de pagamento em uma linha.
+ *
+ * Os dois `_ONLINE` dizem "esse dinheiro ja entrou"; os outros dizem o que
+ * ainda precisa acontecer na porta — e maquininha de vale nao e maquininha de
+ * cartao para quem monta a sacola do entregador.
+ */
+const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
+  CASH_ON_DELIVERY: "publicOrderCard.payCashOnDelivery",
+  CARD_ON_DELIVERY: "publicOrderCard.payCardOnDelivery",
+  PIX_ON_DELIVERY: "publicOrderCard.payPixOnDelivery",
+  VOUCHER_ON_DELIVERY: "publicOrderCard.payVoucherOnDelivery",
+  PIX_ONLINE: "publicOrderCard.payPixOnline",
+  CARD_ONLINE: "publicOrderCard.payCardOnline",
+};
+
+/**
+ * Acima disto a coordenada nao acha a casa — no maximo o quarteirao.
+ *
+ * E o MESMO 120 do servidor (`public-store/address-precision.ts`,
+ * `IMPRECISE_ABOVE_METERS`), e o pino confirmado escapa pela mesma razao de
+ * la: quando um humano olhou o mapa e apontou a porta, o raio do geocoder nao
+ * manda mais. Divergir aqui faria a tela pedir telefonema num endereco que o
+ * servidor considera bom — ou calar num que ele considera ruim.
+ */
+const IMPRECISE_ABOVE_METERS = 120;
+
+function addressIsShaky(ticket: PublicOrderTicket) {
+  if (ticket.precisionSource === "PIN_CONFIRMED") return false;
+  const meters = ticket.precisionMeters;
+  return typeof meters === "number" && meters > IMPRECISE_ABOVE_METERS;
+}
+
+/**
+ * Quantas vezes este cliente ja apareceu na ultima hora.
+ *
+ * O MAIOR dos dois sinais que o servidor conta: quem troca de rede mantem o
+ * telefone, quem troca de telefone mantem a rede. MARCA, nao barra — familia,
+ * escritorio e wi-fi compartilhado caem no mesmo balde, e recusar por isto
+ * puniria cliente honesto de forma invisivel.
+ */
+function repeatCount(ticket: PublicOrderTicket) {
+  return Math.max(ticket.repeatFromSender ?? 0, ticket.repeatFromPhone ?? 0);
+}
+
+/**
+ * A linha do troco — e a diferenca entre `null` e `0` que ela carrega.
+ *
+ * `cashTenderedCents` nulo e "levo contado", promessa diferente de "nao
+ * informou": o entregador pode sair sem trocado de proposito. E o troco vem
+ * CONGELADO do servidor em vez de recalculado aqui porque o que o entregador
+ * precisa levar e o que foi PROMETIDO ao cliente, nao um numero novo.
+ */
+function cashLineOf(
+  ticket: PublicOrderTicket,
+  t: TFunction,
+): string | null {
+  if (ticket.paymentIntent !== "CASH_ON_DELIVERY") return null;
+  const tendered = ticket.cashTenderedCents;
+  if (typeof tendered !== "number") return t("publicOrderCard.noChange");
+  const change = ticket.cashChangeCents;
+  return typeof change === "number"
+    ? t("publicOrderCard.change", {
+        tendered: money(tendered),
+        change: money(change),
+      })
+    : t("publicOrderCard.changeNoAmount", { tendered: money(tendered) });
+}
+
+/**
+ * Taxa e distancia, so quando dizem alguma coisa.
+ *
+ * "Estimada" nao e enfeite: significa que a taxa saiu de linha reta e nao da
+ * rota real, entao o entregador pode rodar mais do que o cliente pagou.
+ */
+function deliveryMetaOf(ticket: PublicOrderTicket): string | null {
+  const parts: string[] = [];
+  const fee = ticket.deliveryFeeCents;
+  if (typeof fee === "number" && fee > 0) {
+    parts.push(
+      ticket.deliveryFeeEstimated
+        ? `Taxa ${money(fee)} (estimada)`
+        : `Taxa ${money(fee)}`,
+    );
+  }
+  const meters = ticket.distanceMeters;
+  if (typeof meters === "number" && meters > 0) {
+    parts.push(
+      meters < 1000
+        ? `${meters} m`
+        : `${formatNumber(meters / 1000, { maximumFractionDigits: 1 })} km`,
+    );
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
 
 /** "ha 3 min" — quanto tempo o cliente esta esperando sem saber de nada. */
 function waitingFor(iso: string) {
@@ -304,8 +425,56 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
       <ul className="sfi__list">
         {tickets.map((ticket: PublicOrderTicket) => {
           const noticeHref = noticeHrefFor(ticket);
+          /*
+           * A ORDEM DAQUI E A ORDEM DA DECISAO, e ela nao e a ordem do banco.
+           * Sob pressao o operador pergunta, nesta sequencia: e para agora? e
+           * entrega ou retirada? quem e? para onde vai? como paga? o que e?
+           * Tudo isto ja vinha na resposta e morria antes do primeiro pixel.
+           */
+          const channelLabel = ticket.channel
+            ? t(CHANNEL_LABEL[ticket.channel])
+            : null;
+          const paymentLabel = ticket.paymentIntent
+            ? t(PAYMENT_LABEL[ticket.paymentIntent])
+            : null;
+          const cashLine = cashLineOf(ticket, t);
+          const deliveryMeta = deliveryMetaOf(ticket);
+          const repeats = repeatCount(ticket);
+          const shakyAddress = addressIsShaky(ticket);
           return (
             <li key={ticket.id} className="sfi__card">
+              {/* Faixa e nao selo: um pedido para outra hora no meio da fila de
+                agora e o que faz a cozinha produzir cedo demais. */}
+              {ticket.scheduledFor ? (
+                <p className="sfi__scheduled">
+                  <span className="sfi__scheduled-tag">Agendado</span>
+                  {formatDateTime(ticket.scheduledFor)}
+                </p>
+              ) : null}
+
+              {channelLabel || repeats > 1 ? (
+                <div className="sfi__flags">
+                  {channelLabel ? (
+                    <span
+                      className={
+                        ticket.channel === "DELIVERY"
+                          ? "sfi__chip sfi__chip--delivery"
+                          : "sfi__chip sfi__chip--pickup"
+                      }
+                    >
+                      {channelLabel}
+                    </span>
+                  ) : null}
+                  {/* Reincidencia MARCA: e contexto para quem decide, nunca um
+                    veredito — o cartao nao recusa ninguem sozinho. */}
+                  {repeats > 1 ? (
+                    <span className="sfi__chip sfi__chip--repeat">
+                      {t("publicOrderCard.repeatCustomer", { count: repeats })}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="sfi__row">
                 <div>
                   <p className="sfi__customer">{ticket.customerName}</p>
@@ -318,6 +487,44 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                   {money(ticket.totalCents)}
                 </strong>
               </div>
+
+              {ticket.addressLabel ? (
+                <div className="sfi__address">
+                  <p className="sfi__address-line">{ticket.addressLabel}</p>
+                  {ticket.addressReference ? (
+                    <p className="sfi__address-ref">
+                      {ticket.addressReference}
+                    </p>
+                  ) : null}
+                  {deliveryMeta ? (
+                    <p className="sfi__address-ref">{deliveryMeta}</p>
+                  ) : null}
+                  {/* O aviso NAO bloqueia: bloquear puniria o cliente por um
+                    endereco que o geocoder nao conhece. Ele so diz a quem
+                    decide que vale um telefonema antes de o entregador sair. */}
+                  {shakyAddress ? (
+                    <p className="sfi__address-warn">
+                      {t("publicOrderCard.impreciseAddress", {
+                        meters: ticket.precisionMeters,
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {paymentLabel || cashLine || ticket.paymentIntentNote ? (
+                <p className="sfi__payment">
+                  {paymentLabel ? <span>{paymentLabel}</span> : null}
+                  {cashLine ? (
+                    <span className="sfi__payment-change">{cashLine}</span>
+                  ) : null}
+                  {ticket.paymentIntentNote ? (
+                    <span className="sfi__note">
+                      {ticket.paymentIntentNote}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
 
               <ul className="sfi__items">
                 {ticket.itemsSnapshot.map((line, index) => (
@@ -398,7 +605,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                     disabled={accept.isPending}
                     onClick={() => accept.mutate(ticket.id)}
                   >
-                    Aceitar e enviar à cozinha
+                    {t("publicOrderCard.accept")}
                   </button>
                 </div>
               )}

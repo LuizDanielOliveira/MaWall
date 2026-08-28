@@ -1474,3 +1474,74 @@
     gap: 0.5rem;
   }
 }
+
+/* ── O peso da foto colada ───────────────────────────────────────────────── */
+
+/*
+ * A escala e a do formulario vizinho, nao a desta folha.
+ *
+ * O painel de cadastro e denso de proposito — rotulo em 8px, aviso de estacao
+ * em 9px (`.menu-form-warning`, em styles.css) — e um bloco novo em 13px ali
+ * dentro nao pareceria informacao, pareceria erro de layout. Por isso as
+ * medidas abaixo copiam as do irmao em vez das `--ros-text-*` desta folha.
+ *
+ * As cores saem dos tokens de estado: a mesma familia que o formulario ja usa
+ * para aviso e erro, entao claro e escuro andam juntos sem `[data-theme]`.
+ */
+.menu-image-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: 7px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+/* Tamanho FIXO e `object-fit: cover`: a miniatura existe para o dono
+   reconhecer a foto, e uma imagem 4000x3000 solta aqui empurraria o painel
+   inteiro para fora da tela — que e o defeito que este bloco denuncia. */
+.menu-image-note__thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--ros-surface-soft);
+}
+
+.menu-image-note__text {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.menu-image-note__text strong {
+  color: var(--ros-ink);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O veredito pinta a nota inteira. Verde nao existe aqui de proposito: "esta
+   bom" nao precisa chamar atencao, so nao pode parecer alarme. */
+.menu-image-note.is-heavy {
+  border-color: rgba(168, 105, 24, 0.18);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.menu-image-note.is-heavy .menu-image-note__text strong,
+.menu-image-note.is-raw .menu-image-note__text strong {
+  color: inherit;
+}
+
+.menu-image-note.is-raw {
+  border-color: rgba(163, 58, 49, 0.18);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}

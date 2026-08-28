@@ -4157,6 +4157,18 @@ export type Bill = {
   updatedAt: string;
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
+  /**
+   * As cobrancas integradas desta conta: Pix do QR, cartao do link publico e
+   * maquininha da casa.
+   *
+   * OPCIONAL e, em 28/08/2026, AUSENTE. `bills.service.billInclude()` nao
+   * inclui a relacao `paymentCharges`, e nao existe rota que liste as
+   * cobrancas de uma conta — a unica leitura e `GET /payments/charges/:id`, e
+   * ninguem na tela sabe esse id. Enquanto for assim, quem depende deste campo
+   * nao aparece, que e o comportamento certo para uma acao que TIRA dinheiro
+   * da loja: sem saber qual cobranca, nao ha o que oferecer.
+   */
+  paymentCharges?: PaymentCharge[];
   splits?: BillSplit[];
   session?: TableSession | null;
   order?: Order | null;
@@ -5795,6 +5807,16 @@ export type PaymentChargeStatus =
   "PENDING" | "PAID" | "SETTLED" | "EXPIRED" | "CANCELLED" | "FAILED";
 
 /**
+ * ONDE O DINHEIRO PASSOU. Espelha `PaymentChargeRail` do servidor.
+ *
+ * `TERMINAL` e trilho proprio e nao um `CARD` com marcador: quem inicia, como
+ * o desfecho chega e o que se cancela sao diferentes nos dois. Um aviso de
+ * estorno que chamasse a maquininha da casa de "cartao online" mandaria o
+ * operador conferir o extrato errado.
+ */
+export type PaymentChargeRail = "PIX" | "CARD" | "TERMINAL";
+
+/**
  * O ALVO DA COBRANCA E UM DOS DOIS, NUNCA OS DOIS.
  *
  * `billId` era declarado `string` e a API ja devolve `null` para cobranca de
@@ -5813,6 +5835,12 @@ export type PaymentCharge = {
   billSplitId?: string | null;
   provider: string;
   providerChargeId: string | null;
+  /**
+   * O trilho desta cobranca. Opcional porque este tipo e escrito a mao e
+   * nasceu sem ele — API mais velha que uma aba aberta ha horas nao o manda.
+   * Quem exibe trata a ausencia como "nao sei", nunca como Pix.
+   */
+  rail?: PaymentChargeRail;
   amountCents: number;
   /**
    * Quanto o gateway reteve, quanto sobrou e quando o dinheiro chega — os tres
@@ -5832,6 +5860,42 @@ export type PaymentCharge = {
   settleError: string | null;
   expiresAt: string | null;
   createdAt: string;
+};
+
+/** Journal da devolucao, do jeito que o servidor o devolve. */
+export type RefundIntentStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "RETRYING"
+  | "SUCCEEDED"
+  | "DEAD_LETTER";
+
+/** `NOT_CAPTURED` = nao havia o que devolver; a cobranca nunca capturou. */
+export type RefundIntentOutcome = "REFUNDED" | "NOT_CAPTURED";
+
+/**
+ * O QUE O ESTORNO INTEGRADO DEVOLVE — e o que ele NAO promete.
+ *
+ * `queued` e sempre `true`, e isso nao e enfeite: o request grava a intencao
+ * no journal e volta. Quem fala com o provedor e o worker, depois do commit;
+ * o dinheiro sai da conta da loja e o razao recebe o lancamento
+ * compensatorio DEPOIS. Uma tela que anunciar "estornado" com esta resposta
+ * na mao esta prometendo em nome de uma rede que ainda nao foi chamada.
+ *
+ * `replayed` diz que esta cobranca JA tinha estorno registrado — a unica
+ * resposta possivel para um segundo pedido, porque `RefundIntent` e unico por
+ * cobranca. E a prova de que o segundo clique nao devolve dinheiro duas vezes.
+ */
+export type ChargeRefundResult = {
+  queued: true;
+  replayed: boolean;
+  refundIntent: {
+    id: string;
+    status: RefundIntentStatus;
+    amountCents: number;
+    outcome: RefundIntentOutcome | null;
+    createdAt: string;
+  };
 };
 
 /**
@@ -10075,6 +10139,33 @@ export const api = {
         { method: "POST", token },
       );
     },
+
+    /**
+     * DEVOLVER O DINHEIRO PELO PROVEDOR — o comando que so existia no servidor.
+     *
+     * `POST /payments/charges/:id/refund` esta na API desde o piloto do Pix e
+     * nenhuma tela o chamava: para devolver o dinheiro de um pedido pago no
+     * link, o operador abria o painel do Mercado Pago, estornava la, copiava o
+     * NSU e colava no estorno manual da conta.
+     *
+     * ESTORNO TOTAL, SEMPRE: `amountCents` fica de fora de proposito. O piloto
+     * do servidor so aceita o valor cheio da cobranca, e mandar um numero
+     * calculado aqui daria duas formas novas de errar — valor velho na tela e
+     * conta de centavos — para ganhar nada. Sem o campo, quem decide quanto
+     * volta e a propria linha da cobranca.
+     *
+     * Sem chave de idempotencia derivada, ao contrario da criacao de cobranca:
+     * a protecao contra o segundo pedido nao e local, e do banco — o
+     * `RefundIntent` e unico por cobranca, entao o segundo pedido reencontra o
+     * primeiro e volta com `replayed`. A `Idempotency-Key` que a rota exige
+     * `apiFetch` ja gera; ela so nao precisa sobreviver ao F5.
+     */
+    refundCharge(token: string, chargeId: string, input: { reason: string }) {
+      return apiFetch<ChargeRefundResult>(
+        `/payments/charges/${chargeId}/refund`,
+        { method: "POST", token, body: { reason: input.reason } },
+      );
+    },
   },
 
   documents: {
@@ -10363,6 +10454,36 @@ export type PublicOrderSnapshotLine = {
   note: string | null;
 };
 
+/**
+ * Como o cliente PROMETEU pagar — intencao, nao registro do caixa.
+ *
+ * Os dois `_ONLINE` ja chegam liquidados; os `_ON_DELIVERY` ainda vao
+ * acontecer na porta, e so o de dinheiro carrega troco combinado.
+ */
+export type PublicOrderPaymentIntent =
+  | "CASH_ON_DELIVERY"
+  | "CARD_ON_DELIVERY"
+  | "PIX_ON_DELIVERY"
+  | "VOUCHER_ON_DELIVERY"
+  | "PIX_ONLINE"
+  | "CARD_ONLINE";
+
+/** De onde saiu a coordenada da entrega, do mais confiavel para o menos. */
+export type PublicOrderPrecisionSource =
+  | "PIN_CONFIRMED"
+  | "GPS"
+  | "GEOCODE"
+  | "CEP_CENTROID";
+
+/**
+ * O ticket como a fila do operador o recebe.
+ *
+ * TUDO abaixo de `expiresAt` e OPCIONAL, e nao por ser "campo futuro": o
+ * servidor seleciona cada um deles desde sempre (`public-order-inbox.service`)
+ * e era esta declaracao curta que os jogava fora antes de chegarem a tela. O
+ * opcional cobre a API mais velha que uma aba aberta ha horas — nenhum
+ * consumidor pode assumir presenca, e nenhum pode quebrar na ausencia.
+ */
 export type PublicOrderTicket = {
   id: string;
   status: PublicOrderTicketStatus;
@@ -10374,6 +10495,38 @@ export type PublicOrderTicket = {
   totalCents: number;
   createdAt: string;
   expiresAt: string;
+  /** Entrega ou retirada: sem isto as duas chegam na fila com a mesma cara. */
+  channel?: OrderChannel;
+  /** Para quando o cliente pediu. Ausente ou `null` significa "para agora". */
+  scheduledFor?: string | null;
+  addressLabel?: string | null;
+  /** "Portao verde ao lado da farmacia" — o que salva a entrega no fim. */
+  addressReference?: string | null;
+  deliveryFeeCents?: number;
+  /** A taxa veio de linha reta, nao da rota real. */
+  deliveryFeeEstimated?: boolean;
+  distanceMeters?: number | null;
+  precisionSource?: PublicOrderPrecisionSource | null;
+  /** Raio de erro da coordenada em metros: 12 m e a porta, 800 m e o bairro. */
+  precisionMeters?: number | null;
+  paymentIntent?: PublicOrderPaymentIntent;
+  /** Quanto o cliente entrega em dinheiro. `null` e "levo contado", nao zero. */
+  cashTenderedCents?: number | null;
+  /** Troco COMBINADO, congelado pelo servidor no instante do pedido. */
+  cashChangeCents?: number | null;
+  paymentIntentNote?: string | null;
+  /** Pedidos do mesmo remetente na ultima hora, este incluso. Marca, nao barra. */
+  repeatFromSender?: number;
+  /** O mesmo, pelo telefone informado — pega quem troca de rede. */
+  repeatFromPhone?: number;
+  /**
+   * Token de acompanhamento do cliente, quando a API o expuser ao operador.
+   *
+   * O banco guarda so o SHA-256 (`trackingTokenHash`) e o token cru so aparece
+   * uma vez, na resposta ao cliente. Enquanto este campo nao vier, o aviso de
+   * WhatsApp sai SEM link — melhor que sair com um que abre "nao encontrado".
+   */
+  trackingToken?: string | null;
 };
 
 /**

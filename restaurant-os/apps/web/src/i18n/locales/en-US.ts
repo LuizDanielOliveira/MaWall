@@ -2830,6 +2830,30 @@ const enUS: TranslationResource = {
     },
   },
   billing: {
+    providerRefund: {
+      title: "Provider refund",
+      hint: "Returns through the same rail that charged.",
+      action: "Refund with the provider",
+      sending: "Sending…",
+      chargeRef: "Charge #{{id}} · {{status}}",
+      railPix: "Integrated Pix",
+      railCard: "Card online",
+      railTerminal: "Card on the terminal",
+      railUnknown: "Integrated charge",
+      confirmTitle: "Return {{amount}} to the customer?",
+      confirmBody:
+        "The money goes back to whoever paid, through the same rail as the charge ({{rail}} · {{provider}}). You cannot pick another destination or return only part of it.",
+      confirmWarning:
+        "This cannot be undone: the money leaves the store's account.",
+      inFlight:
+        "A refund is already under way on this charge. Wait for the outcome before requesting another.",
+      registered:
+        "Refund registered. The amount shows on the bill once the provider confirms.",
+      queued: "Refund registered. The provider confirms the return shortly.",
+      alreadyQueued:
+        "This charge already had a refund registered. Nothing was sent again.",
+      unknownError: "The server refused the refund without giving a reason.",
+    },
     status: {
       open: "Open",
       paymentRequested: "Bill requested",
@@ -5049,6 +5073,40 @@ const enUS: TranslationResource = {
       closeMessage: "Close message",
     },
   },
+  /* Ver o comentario do mesmo bloco em pt-BR.ts: a regua e uma so, e as duas
+     telas que colam endereco de imagem leem daqui. */
+  imageAdvice: {
+    measuring: "Measuring the image…",
+    broken:
+      "This address did not load. As it stands, customers see an empty space instead of the photo.",
+    size: "{{width}} × {{height}} px",
+    weight: "{{size}} · about {{seconds}}s on a slow 4G connection",
+    ok: "Good size — this photo opens fast on the customer's phone.",
+    heavy:
+      "Larger than needed: the store shows it at most {{shown}} px wide. Resize it to about {{ideal}} px and the page opens much faster.",
+    raw: "Unresized phone photo. Every customer downloads all of it when opening the store — resize it to about {{ideal}} px wide (the store shows it at most {{shown}} px).",
+  },
+
+  publicOrderCard: {
+    channelDelivery: "Delivery",
+    channelTakeaway: "Takeaway",
+    channelCounter: "Counter",
+    channelDineIn: "Dine-in",
+    payCashOnDelivery: "Cash on delivery",
+    payCardOnDelivery: "Card on the terminal",
+    payPixOnDelivery: "Pix on delivery",
+    payVoucherOnDelivery: "Voucher on the terminal",
+    payPixOnline: "Pix — already paid online",
+    payCardOnline: "Card — already paid online",
+    changeNoAmount: "Change for {{tendered}}",
+    noChange: "No change needed — exact amount",
+    change: "Change for {{tendered}} — bring {{change}}",
+    repeatCustomer: "Order #{{count}} from this customer in the last hour",
+    impreciseAddress:
+      "Approximate address (~{{meters}} m) — confirm by phone before dispatching",
+    accept: "Accept and send to the kitchen",
+  },
+
   ui: {
     confirm: {
       confirm: "Confirm",

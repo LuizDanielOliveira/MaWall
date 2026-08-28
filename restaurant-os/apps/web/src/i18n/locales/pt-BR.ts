@@ -2890,6 +2890,36 @@ const ptBR = {
     },
   },
   billing: {
+    /*
+     * O ESTORNO PELO PROVEDOR — dinheiro saindo da conta da loja.
+     *
+     * O tom é o de uma porta pesada: diz quanto sai, para quem vai, por qual
+     * trilho, e que não há volta. A confirmação é o último lugar onde alguém
+     * pode desistir, então ela não economiza palavra.
+     */
+    providerRefund: {
+      title: "Estorno no provedor",
+      hint: "Devolve pelo mesmo trilho que cobrou.",
+      action: "Estornar no provedor",
+      sending: "Enviando…",
+      chargeRef: "Cobrança #{{id}} · {{status}}",
+      railPix: "Pix integrado",
+      railCard: "Cartão online",
+      railTerminal: "Cartão na maquininha",
+      railUnknown: "Cobrança integrada",
+      confirmTitle: "Devolver {{amount}} ao cliente?",
+      confirmBody:
+        "O valor volta para quem pagou, pelo mesmo meio da cobrança ({{rail}} · {{provider}}). Não dá para escolher outro destino nem devolver só uma parte.",
+      confirmWarning: "Não tem como desfazer: o dinheiro sai da conta da loja.",
+      inFlight:
+        "Já existe um estorno em andamento nesta cobrança. Espere o desfecho antes de pedir outro.",
+      registered:
+        "Estorno registrado. O valor aparece na conta quando o provedor confirmar.",
+      queued: "Estorno registrado. O provedor confirma a devolução em seguida.",
+      alreadyQueued:
+        "Esta cobrança já tinha um estorno registrado. Nada foi enviado de novo.",
+      unknownError: "O servidor recusou o estorno sem dizer o motivo.",
+    },
     status: {
       open: "Aberta",
       paymentRequested: "Conta solicitada",
@@ -5126,6 +5156,59 @@ const ptBR = {
       closeMessage: "Fechar mensagem",
     },
   },
+  /*
+   * O AVISO DE PESO DA FOTO, COMPARTILHADO PELAS TELAS QUE COLAM ENDERECO.
+   *
+   * Namespace proprio, e nao um ramo de `menu` ou de `settings`: as duas telas
+   * que cadastram imagem (produto e identidade da loja) fazem o MESMO
+   * julgamento, e o texto duplicado divergiria no primeiro ajuste — com a
+   * agravante de `settings` viver numa parte lazy que a tela do cardapio nao
+   * carrega. Aqui no nucleo os dois lados leem a mesma frase.
+   *
+   * As frases falam de DECISAO, nao de diagnostico: o dono precisa saber que
+   * largura a loja usa e para quanto reduzir, porque nao existe upload no
+   * sistema — o arquivo que ele apontar e exatamente o que o cliente baixa.
+   */
+  imageAdvice: {
+    measuring: "Medindo a imagem…",
+    broken:
+      "Este endereço não carregou. Do jeito que está, o cliente vê um espaço vazio no lugar da foto.",
+    size: "{{width}} × {{height}} px",
+    weight: "{{size}} · cerca de {{seconds}} s numa conexão 4G lenta",
+    ok: "Tamanho adequado — essa foto abre rápido no celular do cliente.",
+    heavy:
+      "Maior que o necessário: a loja mostra no máximo {{shown}} px de largura. Reduza para cerca de {{ideal}} px e a página abre bem mais rápido.",
+    raw: "Foto de celular sem redimensionar. Cada cliente baixa ela inteira ao abrir a loja — reduza para cerca de {{ideal}} px de largura (a loja mostra no máximo {{shown}} px).",
+  },
+
+  /*
+   * O CARTÃO DA FILA DO LINK PÚBLICO.
+   *
+   * Cada rótulo aqui é uma decisão que o operador toma em segundos, sob
+   * pressão: por onde o pedido sai, quanto de troco levar, se o endereço
+   * merece um telefonema antes de despachar.
+   */
+  publicOrderCard: {
+    channelDelivery: "Entrega",
+    channelTakeaway: "Retirada",
+    channelCounter: "Balcão",
+    channelDineIn: "Mesa",
+    payCashOnDelivery: "Dinheiro na entrega",
+    payCardOnDelivery: "Cartão na maquininha",
+    payPixOnDelivery: "Pix na entrega",
+    payVoucherOnDelivery: "Vale na maquininha",
+    payPixOnline: "Pix — já pago no link",
+    payCardOnline: "Cartão — já pago no link",
+    changeNoAmount: "Troco para {{tendered}}",
+    noChange: "Sem troco — leva contado",
+    change: "Troco para {{tendered}} — levar {{change}}",
+    // Marca, não barra: quem repete pode ser família, escritório ou wi-fi
+    // compartilhado — a frase conta o fato e não sugere recusa.
+    repeatCustomer: "{{count}}º pedido deste cliente na última hora",
+    impreciseAddress: "Endereço aproximado (~{{meters}} m) — confirme por telefone antes de despachar",
+    accept: "Aceitar e enviar à cozinha",
+  },
+
   ui: {
     confirm: {
       confirm: "Confirmar",

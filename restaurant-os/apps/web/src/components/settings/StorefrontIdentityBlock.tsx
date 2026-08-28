@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageOff, TriangleAlert } from "lucide-react";
 import type { StorefrontConfig, StorefrontConfigInput } from "../../lib/api";
+import { useImageProbe } from "../../lib/image-probe";
+import {
+  adviseImage,
+  formatImageBytes,
+  type ImageUsage,
+} from "../../lib/image-weight";
 
 /**
  * PZ1 — A CARA DA LOJA GANHA OS CAMPOS QUE FALTAVAM.
@@ -25,6 +31,15 @@ import type { StorefrontConfig, StorefrontConfigInput } from "../../lib/api";
  * a tela ASSUME a limitacao e diz onde ela machuca: o endereco precisa comecar
  * com https, porque a CSP da loja publica so permite `img-src 'self' data:
  * https:` e uma imagem em http some sem erro nenhum na tela do cliente.
+ *
+ * A SEGUNDA COISA QUE A LIMITACAO COBRA: O PESO. Sem upload nao ha
+ * redimensionamento — o servidor entrega ao cliente o arquivo exato que este
+ * campo apontar. A capa e o pior caso do sistema inteiro: `StoreCover` a
+ * carrega em `eager` com `fetchPriority="high"`, ou seja, ela disputa a rede
+ * ANTES de qualquer prato, e uma foto de celular crua ali nao deixa a loja
+ * lenta — deixa a loja parecendo quebrada nos primeiros segundos. Por isso os
+ * dois campos de imagem MEDEM o que foi colado (ver `ImageWeightNote`), em vez
+ * de esperar o cliente reclamar que o link nao abre.
  */
 
 type Props = {
@@ -144,6 +159,7 @@ export function StorefrontIdentityBlock({
         id="sfp-logo"
         label={t("settings.storefront.identity.logoLabel")}
         hint={t("settings.storefront.identity.logoHint")}
+        usage="logo"
         value={logoDraft}
         disabled={disabled}
         onChange={setLogoDraft}
@@ -154,6 +170,7 @@ export function StorefrontIdentityBlock({
         id="sfp-cover"
         label={t("settings.storefront.identity.coverLabel")}
         hint={t("settings.storefront.identity.coverHint")}
+        usage="cover"
         value={coverDraft}
         disabled={disabled}
         onChange={setCoverDraft}
@@ -359,6 +376,7 @@ function UrlField({
   id,
   label,
   hint,
+  usage,
   value,
   disabled,
   onChange,
@@ -367,6 +385,8 @@ function UrlField({
   id: string;
   label: string;
   hint: string;
+  /** Qual regua de peso vale aqui: a marca e pequena, a capa e a maior de todas. */
+  usage: ImageUsage;
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
@@ -391,7 +411,7 @@ function UrlField({
         value={value}
         disabled={disabled}
         aria-invalid={insecure || undefined}
-        aria-describedby={`${id}-hint`}
+        aria-describedby={`${id}-hint ${id}-weight`}
         placeholder={t("settings.storefront.identity.urlPlaceholder")}
         onChange={(event) => onChange(event.target.value)}
         // Grava ao SAIR do campo, como os vizinhos desta tela: salvar a cada
@@ -404,10 +424,88 @@ function UrlField({
           {t("settings.storefront.identity.insecureUrl")}
         </p>
       ) : null}
+      <ImageWeightNote id={`${id}-weight`} usage={usage} url={value} />
       <p className="sfp__hint" id={`${id}-hint`}>
         {hint}
       </p>
     </div>
+  );
+}
+
+/**
+ * O PESO DO QUE FOI COLADO — a conta que so aparecia na fatura do cliente.
+ *
+ * A previa acima ja responde "carregou?" e "e a imagem certa?". Falta a
+ * pergunta que nenhuma tela deste sistema fazia: "quanto isso custa para
+ * ABRIR?". Sem upload nao ha variante gerada — o celular do cliente baixa o
+ * arquivo original inteiro, e capa de 6 MB e o caso comum, nao o extremo.
+ *
+ * A DIMENSAO E O SINAL PRIMARIO porque e o unico garantido: `naturalWidth`
+ * atravessa origem, o peso nao. Quando o servidor da foto permite ler os
+ * bytes, o aviso os cita e os traduz em segundos de espera; quando nao
+ * permite, a linha do peso simplesmente nao existe. Inventar o numero seria
+ * pior do que nao te-lo — o dono agiria sobre uma estimativa que ninguem mediu.
+ *
+ * AVISO, NUNCA BLOQUEIO. O campo continua salvando: pode ser a unica foto que
+ * a loja tem hoje, e trocar "loja lenta" por "loja sem capa" nao e progresso.
+ */
+function ImageWeightNote({
+  id,
+  usage,
+  url,
+}: {
+  id: string;
+  usage: ImageUsage;
+  url: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const probe = useImageProbe(url);
+
+  if (probe.status === "idle") return null;
+
+  if (probe.status === "loading") {
+    return (
+      <p className="sfp__hint" id={id}>
+        {t("imageAdvice.measuring")}
+      </p>
+    );
+  }
+
+  // A previa cai nas iniciais quando o endereco falha, e o bloco de falha dela
+  // ja diz isso. Aqui basta nao mentir um veredito sobre foto que nao existe.
+  if (probe.status === "broken") return null;
+
+  const { measurement } = probe;
+  const advice = adviseImage(usage, measurement);
+
+  return (
+    <p
+      className={`sfp__weight sfp__weight--${advice.level}`}
+      id={id}
+      role="status"
+    >
+      <strong>
+        {t("imageAdvice.size", {
+          width: measurement.width,
+          height: measurement.height,
+        })}
+        {measurement.bytes === null ? null : (
+          <>
+            {" · "}
+            {t("imageAdvice.weight", {
+              size: formatImageBytes(measurement.bytes, i18n.language),
+              seconds: advice.slow4gSeconds,
+            })}
+          </>
+        )}
+      </strong>
+      <span>
+        {t(`imageAdvice.${advice.level}`, {
+          shown: advice.shownWidth,
+          ideal: advice.idealWidth,
+        })}
+      </span>
+    </p>
   );
 }
 

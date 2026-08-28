@@ -159,6 +159,7 @@ export const I18N_NAMESPACES = [
   "floor",
   "floorIntel",
   "help",
+  "imageAdvice",
   "integrations",
   "inventory",
   "kds",
@@ -170,6 +171,8 @@ export const I18N_NAMESPACES = [
   "overview",
   // Comanda rapida (teclado de pedidos) — ver components/table-action/OrderPad.
   "pad",
+  // Cartao da fila do link publico — ver features/commerce/StorefrontInbox.
+  "publicOrderCard",
   "platform",
   "realtime",
   "reports",
@@ -193,7 +196,12 @@ export const I18N_NAMESPACES = [
   "waiter",
 ];
 
-const SHALLOW_RAW_KEY_NAMESPACES = ["help"];
+// `imageAdvice` entra aqui pelo mesmo motivo de `help`: ele publica chaves de
+// DOIS segmentos (`imageAdvice.raw`, `imageAdvice.heavy`), e o nível escolhido
+// chega ao JSX por template — a forma exata que nenhuma varredura textual
+// enxerga. Sem esta linha, o aviso de foto pesada poderia aparecer para o dono
+// como a própria chave e o gate não veria nada.
+const SHALLOW_RAW_KEY_NAMESPACES = ["help", "imageAdvice"];
 const RAW_KEY_PATTERN = new RegExp(
   `\\b(?:(?:${SHALLOW_RAW_KEY_NAMESPACES.join("|")})\\.[A-Za-z][A-Za-z0-9_]*|` +
     `(?:${I18N_NAMESPACES.join("|")})(?:\\.[A-Za-z][A-Za-z0-9_]*){2,})\\b`,

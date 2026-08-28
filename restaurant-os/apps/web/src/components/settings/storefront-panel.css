@@ -1134,3 +1134,53 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ── O peso da imagem colada ──────────────────────────────────────────── */
+
+/*
+ * `grid` e nao `flex`: a medida (uma linha curta e numerica) e o conselho
+ * (uma frase) sao dois blocos empilhados, e deixa-los fluir lado a lado faria
+ * o numero desaparecer dentro do texto — justamente o dado que o dono precisa
+ * comparar com o que a loja usa.
+ *
+ * O nivel `ok` fica no cinza dos demais avisos desta folha, de proposito:
+ * "esta bom" nao pode competir visualmente com "esta pesado". So os dois
+ * niveis que pedem acao ganham campo de cor, e eles usam o par forte/suave da
+ * mesma familia dos vizinhos — o `-strong` sobre o `-soft`, nunca o cinza,
+ * pela mesma medicao de contraste anotada em `.sfp__note`.
+ */
+.sfp__weight {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.sfp__weight strong {
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.sfp__weight--heavy {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.sfp__weight--raw {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* Nos dois niveis com campo de cor a medida herda a cor do aviso: manter o
+   `--ros-ink` ali dentro deixaria a linha do numero fora da familia e mediria
+   contraste contra o fundo errado. */
+.sfp__weight--heavy strong,
+.sfp__weight--raw strong {
+  color: inherit;
+}
