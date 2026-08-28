@@ -143,13 +143,20 @@ export function ProductCard({
         </p>
       ) : null}
 
+      {/*
+        O chip "N no pedido" ANCORA NO CANTO DA THUMB (Onda Beleza): ele saiu
+        da fileira do "+", onde colidia com o preço e com o botão no desktop.
+        Irmão direto do card (que é `position: relative`) para o absolute
+        mirar o canto do CARD, não a caixa da fileira de ação.
+      */}
+      {!blocked && quickAdd && quantityInOrder > 0 ? (
+        <span className="shop-card__inorder" aria-live="polite">
+          {t.item.inOrder(quantityInOrder)}
+        </span>
+      ) : null}
+
       {!blocked && quickAdd ? (
         <div className="shop-card__action">
-          {quantityInOrder > 0 ? (
-            <span className="shop-card__inorder" aria-live="polite">
-              {t.item.inOrder(quantityInOrder)}
-            </span>
-          ) : null}
           <button
             type="button"
             className="shop-card__add"

@@ -42,7 +42,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 1,
         "lowContrastText": 0,
-        "unmeasurableContrast": 4,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -53,12 +53,89 @@
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [
-          "CTA da sacola: bottom 1252px contra janela de 800px"
+          "CTA da sacola: bottom 1382px contra janela de 800px"
         ],
         "lowContrastText": [],
         "runtimeErrors": [],
         "interactions": [
           "tap: Remover item (para testar o Desfazer)"
+        ]
+      }
+    },
+    "desktop:delivery-pin-adjust": {
+      "numbers": {
+        "steps": 12,
+        "typedFields": 4,
+        "quoteCalls": 3,
+        "deadControls": 2,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "stepsToAdjustPin": 2
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Ajustar ponto",
+          "tap: Confirmar ponto",
+          "tap: Usar este endereco",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "desktop:delivery-simple": {
+      "numbers": {
+        "steps": 10,
+        "typedFields": 4,
+        "quoteCalls": 2,
+        "deadControls": 2,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Usar este endereco",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
         ]
       }
     },
@@ -72,7 +149,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 8,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0,
         "stepsToFixQuantity": 3
       },
@@ -100,11 +177,11 @@
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 2,
-        "coveredControls": 1,
+        "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 9,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -112,9 +189,7 @@
           "configurador: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
           "configurador: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
         ],
-        "coveredControls": [
-          "checkout: <button> \"Esquecer meus dados neste aparelho\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar para confirmaçãoR$ 38,00\""
-        ],
+        "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
@@ -137,11 +212,11 @@
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 2,
-        "coveredControls": 1,
+        "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 8,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -149,9 +224,7 @@
           "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
           "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
         ],
-        "coveredControls": [
-          "checkout: <button> \"Esquecer meus dados neste aparelho\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar para confirmaçãoR$ 32,00\""
-        ],
+        "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
         "lowContrastText": [],
@@ -176,7 +249,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 4,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -196,6 +269,87 @@
         ]
       }
     },
+    "mobile:delivery-pin-adjust": {
+      "numbers": {
+        "steps": 13,
+        "typedFields": 4,
+        "quoteCalls": 3,
+        "deadControls": 3,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "stepsToAdjustPin": 2
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Ajustar ponto",
+          "tap: Confirmar ponto",
+          "tap: Usar este endereco",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "mobile:delivery-simple": {
+      "numbers": {
+        "steps": 11,
+        "typedFields": 4,
+        "quoteCalls": 2,
+        "deadControls": 3,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Usar este endereco",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
     "mobile:fix-quantity-from-checkout": {
       "numbers": {
         "steps": 6,
@@ -206,7 +360,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 8,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0,
         "stepsToFixQuantity": 4
       },
@@ -241,7 +395,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 9,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -278,7 +432,7 @@
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
         "lowContrastText": 0,
-        "unmeasurableContrast": 8,
+        "unmeasurableContrast": 0,
         "runtimeErrors": 0
       },
       "evidence": {
@@ -296,208 +450,6 @@
           "tap: Adicionar item ao pedido (+ do card)",
           "tap: Ver pedido (barra do celular)",
           "tap: Continuar",
-          "type: Telefone com DDD",
-          "type: Nome",
-          "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Enviar pedido"
-        ]
-      }
-    },
-    "desktop:delivery-pin-adjust": {
-      "numbers": {
-        "steps": 12,
-        "typedFields": 4,
-        "quoteCalls": 3,
-        "deadControls": 2,
-        "coveredControls": 2,
-        "undersizedDestructive": 1,
-        "ctaBelowFold": 0,
-        "lowContrastText": 6,
-        "unmeasurableContrast": 8,
-        "runtimeErrors": 0,
-        "stepsToAdjustPin": 2
-      },
-      "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
-        "coveredControls": [
-          "checkout (entrega): <label.shop-field> \"Nome\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\"",
-          "checkout (entrega): <input> coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\""
-        ],
-        "undersizedDestructive": [
-          "sacola (painel lateral): <button> mede 36x36px"
-        ],
-        "ctaBelowFold": [],
-        "lowContrastText": [
-          "cardapio: <span.shop-mark.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 16.8px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span.shop-mark.is-small.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 12px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span> \"Lanches\" tem 4.28:1 (minimo 4.5:1, fonte 13px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <em> \"2\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "sacola (painel lateral): <span.shop-card__inorder> \"1 no pedido\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "checkout (entrega): <em> \"Você paga em dinheiro na entrega.\" tem 4.41:1 (minimo 4.5:1, fonte 12px, texto rgb(114,104,98) sobre rgb(249,227,219))"
-        ],
-        "runtimeErrors": [],
-        "interactions": [
-          "tap: Adicionar item ao pedido (+ do card)",
-          "tap: Continuar",
-          "tap: Entrega no endereco",
-          "type: CEP",
-          "type: Numero",
-          "tap: Ajustar ponto",
-          "tap: Confirmar ponto",
-          "tap: Usar este endereco",
-          "type: Telefone com DDD",
-          "type: Nome",
-          "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Enviar pedido"
-        ]
-      }
-    },
-    "desktop:delivery-simple": {
-      "numbers": {
-        "steps": 10,
-        "typedFields": 4,
-        "quoteCalls": 2,
-        "deadControls": 2,
-        "coveredControls": 2,
-        "undersizedDestructive": 1,
-        "ctaBelowFold": 0,
-        "lowContrastText": 6,
-        "unmeasurableContrast": 8,
-        "runtimeErrors": 0
-      },
-      "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
-        "coveredControls": [
-          "checkout (entrega): <label.shop-field> \"Nome\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\"",
-          "checkout (entrega): <input> coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\""
-        ],
-        "undersizedDestructive": [
-          "sacola (painel lateral): <button> mede 36x36px"
-        ],
-        "ctaBelowFold": [],
-        "lowContrastText": [
-          "cardapio: <span.shop-mark.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 16.8px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span.shop-mark.is-small.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 12px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span> \"Lanches\" tem 4.28:1 (minimo 4.5:1, fonte 13px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <em> \"2\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "sacola (painel lateral): <span.shop-card__inorder> \"1 no pedido\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "checkout (entrega): <em> \"Você paga em dinheiro na entrega.\" tem 4.41:1 (minimo 4.5:1, fonte 12px, texto rgb(114,104,98) sobre rgb(249,227,219))"
-        ],
-        "runtimeErrors": [],
-        "interactions": [
-          "tap: Adicionar item ao pedido (+ do card)",
-          "tap: Continuar",
-          "tap: Entrega no endereco",
-          "type: CEP",
-          "type: Numero",
-          "tap: Usar este endereco",
-          "type: Telefone com DDD",
-          "type: Nome",
-          "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Enviar pedido"
-        ]
-      }
-    },
-    "mobile:delivery-pin-adjust": {
-      "numbers": {
-        "steps": 13,
-        "typedFields": 4,
-        "quoteCalls": 3,
-        "deadControls": 3,
-        "coveredControls": 2,
-        "undersizedDestructive": 1,
-        "ctaBelowFold": 0,
-        "lowContrastText": 4,
-        "unmeasurableContrast": 8,
-        "runtimeErrors": 0,
-        "stepsToAdjustPin": 2
-      },
-      "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
-        "coveredControls": [
-          "checkout (entrega): <label.shop-field> \"Nome\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\"",
-          "checkout (entrega): <input> coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\""
-        ],
-        "undersizedDestructive": [
-          "sacola (camada): <button> mede 36x36px"
-        ],
-        "ctaBelowFold": [],
-        "lowContrastText": [
-          "cardapio: <span.shop-mark.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 16.8px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span.shop-mark.is-small.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 12px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "sacola (camada): <span.shop-card__inorder> \"1 no pedido\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "checkout (entrega): <em> \"Você paga em dinheiro na entrega.\" tem 4.41:1 (minimo 4.5:1, fonte 12px, texto rgb(114,104,98) sobre rgb(249,227,219))"
-        ],
-        "runtimeErrors": [],
-        "interactions": [
-          "tap: Adicionar item ao pedido (+ do card)",
-          "tap: Ver pedido (barra do celular)",
-          "tap: Continuar",
-          "tap: Entrega no endereco",
-          "type: CEP",
-          "type: Numero",
-          "tap: Ajustar ponto",
-          "tap: Confirmar ponto",
-          "tap: Usar este endereco",
-          "type: Telefone com DDD",
-          "type: Nome",
-          "tap: Levo o valor exato (decisao explicita de troco)",
-          "tap: Enviar pedido"
-        ]
-      }
-    },
-    "mobile:delivery-simple": {
-      "numbers": {
-        "steps": 11,
-        "typedFields": 4,
-        "quoteCalls": 2,
-        "deadControls": 3,
-        "coveredControls": 2,
-        "undersizedDestructive": 1,
-        "ctaBelowFold": 0,
-        "lowContrastText": 4,
-        "unmeasurableContrast": 8,
-        "runtimeErrors": 0
-      },
-      "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
-          "sacola (camada): <div.shop-sheet__grab>"
-        ],
-        "coveredControls": [
-          "checkout (entrega): <label.shop-field> \"Nome\" coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\"",
-          "checkout (entrega): <input> coberto por <button.shop-btn.shop-btn--primary> \"Enviar pedidoR$ 39,90\""
-        ],
-        "undersizedDestructive": [
-          "sacola (camada): <button> mede 36x36px"
-        ],
-        "ctaBelowFold": [],
-        "lowContrastText": [
-          "cardapio: <span.shop-mark.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 16.8px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "cardapio: <span.shop-mark.is-small.is-fallback> \"CD\" tem 4.28:1 (minimo 4.5:1, fonte 12px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "sacola (camada): <span.shop-card__inorder> \"1 no pedido\" tem 4.28:1 (minimo 4.5:1, fonte 11px, texto rgb(198,56,23) sobre rgb(249,227,219))",
-          "checkout (entrega): <em> \"Você paga em dinheiro na entrega.\" tem 4.41:1 (minimo 4.5:1, fonte 12px, texto rgb(114,104,98) sobre rgb(249,227,219))"
-        ],
-        "runtimeErrors": [],
-        "interactions": [
-          "tap: Adicionar item ao pedido (+ do card)",
-          "tap: Ver pedido (barra do celular)",
-          "tap: Continuar",
-          "tap: Entrega no endereco",
-          "type: CEP",
-          "type: Numero",
-          "tap: Usar este endereco",
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",

@@ -166,6 +166,15 @@
    */
   --store-border: rgba(28, 25, 23, 0.07);
   --store-border-strong: rgba(28, 25, 23, 0.16);
+  /*
+   * BORDA DE CONTROLE (auditoria da Onda Beleza): ~3:1 contra a superficie
+   * (3,07:1 sobre o cartao / 2,99:1 sobre o papel — WCAG 1.4.11), SO para
+   * CONTROLES (busca, inputs, segmented, pilulas neutras, stepper, checkbox).
+   * NUNCA em divisoria: divisoria continua com --store-border.
+   */
+  --store-border-ui: rgba(28, 25, 23, 0.47);
+  /* Fio de painel: separacao sutil onde a sombra nao alcanca. */
+  --store-hairline: rgba(28, 25, 23, 0.06);
 
   --store-brand: #c63817;
   --store-brand-strong: #a93017;
@@ -174,8 +183,16 @@
 
   /* Verde SÓ para aberto/sucesso; vermelho SÓ para erro/destruição. */
   --store-success: #1c6144; /* 6,68:1 sobre o papel */
+  /* O fundo da pílula "Aberto agora" (Onda Beleza). SÓLIDO de propósito: um
+     rgba sobre superfície variável tornaria o contraste dependente de onde a
+     pílula pousa. O texto é sempre --store-success: 6,16:1 sobre este fundo. */
+  --store-success-soft: #dcefe3;
   --store-warning: #8a5a00; /* 5,36:1 sobre o papel */
   --store-danger: #a3231f; /* 6,74:1 sobre o papel */
+
+  /* Sombra INTERNA do campo de busca (Onda Beleza): dá corpo sem borda.
+     Nunca é ancestral de texto — é sombra, não gradiente. */
+  --store-shadow-inset: inset 0 1px 3px rgba(60, 42, 28, 0.08);
 }
 
 /* ═══ TEMA ESCURO — escolha da MARCA, nunca do sistema operacional ═════════
@@ -198,15 +215,23 @@
 
   --store-border: rgba(245, 241, 234, 0.1);
   --store-border-strong: rgba(245, 241, 234, 0.22);
+  /* 2,87:1 sobre a superficie / 2,89:1 sobre o papel — o alvo e ~3:1. */
+  --store-border-ui: rgba(245, 241, 234, 0.34);
+  --store-hairline: rgba(245, 241, 234, 0.1);
 
   /* Coral: o terracota some sobre o grafite. */
   --store-brand: #ff6b4a;
   --store-brand-strong: #ff8a6d;
-  --store-brand-soft: rgba(255, 107, 74, 0.15);
+  /* SOLIDO, pelo mesmo motivo do success-soft: rgba sobre superficie variavel
+     tornaria o contraste dependente de onde o chip pousa. Medidos sobre ele:
+     brand-strong 6,07:1 · ink 12,42:1 · brand (grafismo) 4,96:1. */
+  --store-brand-soft: #3b2724;
   /* GRAFITE, não branco: branco sobre coral mede 2,82:1 e reprova. */
   --store-brand-contrast: #171719; /* 6,35:1 */
 
   --store-success: #7fd6ae; /* 8,52:1 sobre o elevado */
+  /* Texto --store-success sobre este fundo: 7,22:1. Sólido, como no claro. */
+  --store-success-soft: #24382e;
   --store-warning: #f0c26b; /* 8,87:1 */
   --store-danger: #ff9d94; /* 7,38:1 */
 
@@ -216,6 +241,11 @@
     0 12px 28px -12px rgba(0, 0, 0, 0.6);
   --store-shadow-lg: 0 8px 20px -8px rgba(0, 0, 0, 0.55),
     0 32px 64px -32px rgba(0, 0, 0, 0.7);
+  /* Sombra preta sobre grafite e invisivel: no escuro a profundidade interna
+     precisa de um ANEL de controle junto do rebaixo. */
+  --store-shadow-inset:
+    inset 0 0 0 1px var(--store-border-ui),
+    inset 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -230,13 +260,16 @@
 
     --store-border: rgba(245, 241, 234, 0.1);
     --store-border-strong: rgba(245, 241, 234, 0.22);
+    --store-border-ui: rgba(245, 241, 234, 0.34);
+    --store-hairline: rgba(245, 241, 234, 0.1);
 
     --store-brand: #ff6b4a;
     --store-brand-strong: #ff8a6d;
-    --store-brand-soft: rgba(255, 107, 74, 0.15);
+    --store-brand-soft: #3b2724;
     --store-brand-contrast: #171719;
 
     --store-success: #7fd6ae;
+    --store-success-soft: #24382e;
     --store-warning: #f0c26b;
     --store-danger: #ff9d94;
 
@@ -245,6 +278,9 @@
       0 12px 28px -12px rgba(0, 0, 0, 0.6);
     --store-shadow-lg: 0 8px 20px -8px rgba(0, 0, 0, 0.55),
       0 32px 64px -32px rgba(0, 0, 0, 0.7);
+    --store-shadow-inset:
+      inset 0 0 0 1px var(--store-border-ui),
+      inset 0 2px 4px rgba(0, 0, 0, 0.5);
   }
 }
 

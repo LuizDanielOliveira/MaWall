@@ -206,9 +206,24 @@ export function StoreHero({
   const closedDetail =
     availability.state === 'closed' ? closedReason(availability.reason) : null;
 
+  /*
+   * A MESMA guarda do StoreCover (https, senão a CSP bloqueia): quem decide
+   * entre capa e FAIXA é o hero, porque a faixa só existe quando capa nenhuma
+   * vai montar. É um fundo decorativo (irmão do cartão, nunca ancestral de
+   * texto) que faz a marca abraçar o topo mesmo sem foto — o cartão branco de
+   * identidade pousa sobre ela do mesmo jeito que pousa sobre a capa.
+   */
+  const hasCover = Boolean(
+    store.coverUrl && /^https:\/\//i.test(store.coverUrl),
+  );
+
   return (
     <>
-      <StoreCover store={store} />
+      {hasCover ? (
+        <StoreCover store={store} />
+      ) : (
+        <div className="shop-identity__band" aria-hidden="true" />
+      )}
       <header className="shop-identity">
         <div className="shop-identity__inner">
           <StoreMark store={store} />
@@ -265,7 +280,10 @@ export function StoreHero({
                 </span>
               )}
               <span aria-hidden="true">·</span>
-              <span>
+              {/* O prazo em PÍLULA neutra (Onda Beleza): o separador "·" some
+                  por CSS entre pílulas, mas segue no DOM para o texto corrido
+                  do leitor de tela continuar pontuado. */}
+              <span className="shop-ops-pill">
                 {t.store.prepReady(store.prepMinutes.min, store.prepMinutes.max)}
               </span>
             </p>
