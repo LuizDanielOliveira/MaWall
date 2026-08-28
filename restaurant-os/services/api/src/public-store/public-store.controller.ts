@@ -996,8 +996,9 @@ export class PublicStoreController {
           // voltaria a ser recalculada contra a faixa de preparo atual da
           // filial a cada leitura. `promisedAt` fica de fora — lá `null` é
           // "para agora" e um valor é a hora agendada, e nenhum dos dois decide
-          // o que o cliente lê.
-          select: { status: true, promisedDeadlineAt: true },
+          // o que o cliente lê. `code` é o número curto do balcão, que a
+          // projeção publica como `displayCode` (Tela 03: "Pedido #2534").
+          select: { status: true, promisedDeadlineAt: true, code: true },
         })
       : null;
 

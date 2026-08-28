@@ -593,7 +593,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "rejectReason",
           "paymentStatus",
         ],
-        ["awaitingPayment"],
+        ["awaitingPayment", "displayCode"],
         "trackedOrder",
       );
       moneyCents(tracked.totalCents, "trackedOrder.totalCents");
@@ -644,6 +644,14 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
       // que e o comportamento de sempre.
       if (tracked.awaitingPayment !== undefined) {
         boolean(tracked.awaitingPayment, "trackedOrder.awaitingPayment");
+      }
+      // O numero do balcao (Tela 03): opcional pela mesma razao, e nulo
+      // enquanto o pedido interno nao existe.
+      if (
+        tracked.displayCode !== undefined &&
+        tracked.displayCode !== null
+      ) {
+        string(tracked.displayCode, "trackedOrder.displayCode");
       }
       return value as TrackedOrder;
     },

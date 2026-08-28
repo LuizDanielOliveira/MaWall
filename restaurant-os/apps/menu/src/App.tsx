@@ -1665,6 +1665,10 @@ export function App() {
           newOrderBlocked={submissionLocked}
           onTrackingConfirmed={resolveTrackedOrder}
           onOrderSettled={settleActiveOrder}
+          // O circulo de voltar do ck-head (Tela 03): devolve ao cardapio SEM
+          // mexer no pedido — a faixa de pedido ativo continua apontando de
+          // volta para ca.
+          onViewMenu={() => goTo("menu")}
           onNewOrder={() => {
             // Enquanto nem o tracking confirmou o token, uma segunda UUID
             // continua proibida — o botao nem chega aqui destravado.
@@ -1973,7 +1977,10 @@ export function App() {
             cart={cart}
             availability={availability.state}
             orderingEnabled={orderingEnabled}
-            orderOpen={orderOpen}
+            // QUALQUER camada aberta esconde a pill — nao so a da sacola: a
+            // captura do dono (28/08) mostra a pill flutuando POR CIMA da
+            // gaveta de Informacoes; com o configurador aberto era igual.
+            orderOpen={orderOpen || infoOpen || sheet !== null}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}

@@ -141,7 +141,7 @@ export type PromisedWindow = { from: string; to: string };
 export type PublicPaymentStatus =
   'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
 
-/** O corpo inteiro do `GET /t/:token`. Oito campos, nem um a mais. */
+/** O corpo inteiro do `GET /t/:token`. Dez campos, nem um a mais. */
 export type PublicTrackingView = {
   journeyStep: JourneyStep;
   /** Modalidade publica fechada; nunca exponha o enum interno inteiro. */
@@ -172,6 +172,17 @@ export type PublicTrackingView = {
    * pedido na hora, e o QR e uma conveniencia.
    */
   awaitingPayment: boolean;
+  /**
+   * O NUMERO DO PEDIDO na lingua do balcao ("Pedido #2534") — o mesmo `code`
+   * curto que a cozinha grita e o entregador confere. `null` antes do aceite,
+   * porque so o pedido interno o tem; a tela cai no titulo de estado.
+   *
+   * PODE atravessar a fronteira anonima: e um codigo curto gerado pela casa,
+   * sem PII, e quem pergunta ja possui o token — que e o verdadeiro segredo.
+   * O id interno continua proibido; este campo existe exatamente para a tela
+   * nunca precisar dele.
+   */
+  displayCode: string | null;
 };
 
 /**
@@ -202,6 +213,12 @@ export type TrackingSnapshot = {
   };
   order: {
     status: OrderStatus;
+    /**
+     * O codigo curto do balcao ("2534"). Opcional pelo mesmo motivo do prazo:
+     * construtores de retrato anteriores a esta coluna nao o carregam, e
+     * ausente vira `displayCode: null` — a tela cai no titulo de estado.
+     */
+    code?: string | null;
     /**
      * O PRAZO DA RETIRADA congelado no aceite (§A3).
      *
@@ -274,6 +291,9 @@ export function projectPublicTracking(
      */
     awaitingPayment:
       step === 'PENDING_REVIEW' && snapshot.ticket.releasedToStoreAt === null,
+    // Gerado pela casa e curto por construcao; o teto so blinda contra um
+    // dado historico fora do padrao virar parede de texto num link anonimo.
+    displayCode: snapshot.order?.code?.slice(0, 12) ?? null,
   };
 }
 

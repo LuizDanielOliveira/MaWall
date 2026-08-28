@@ -459,6 +459,13 @@ export type TrackedOrder = {
    * revisou. Isto acrescenta que ninguem PODE revisar ainda.
    */
   awaitingPayment?: boolean;
+  /**
+   * O NUMERO DO PEDIDO na lingua do balcao ("Pedido #2534", Tela 03).
+   * Opcional pelas mesmas tres formas da porta: API anterior nao manda; e
+   * `null` enquanto o pedido interno nao existe (antes do aceite) — a tela
+   * cai no titulo de estado.
+   */
+  displayCode?: string | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";

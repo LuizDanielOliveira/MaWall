@@ -1475,7 +1475,11 @@
   animation: shop-fade var(--store-dur-standard) linear;
 }
 
-@media (min-width: 48rem) {
+/* O DIALOGO CENTRADO so existe no layout DESKTOP (62rem, o mesmo corte do
+   resto da loja). Entre 48 e 62rem a pagina ainda e a coluna mobile, e a
+   folha centrada flutuava com um vao embaixo — o "pedido flutuando" da
+   captura do dono (28/08). Tela que parece celular ganha folha de celular. */
+@media (min-width: 62rem) {
   .shop-sheet {
     align-items: center;
     padding: 1.5rem;
@@ -1493,7 +1497,7 @@
   animation: shop-rise var(--store-dur-hero) var(--store-ease-spring);
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 62rem) {
   .shop-sheet__panel {
     max-width: 34rem;
     border-radius: var(--ros-radius-lg);
@@ -1518,7 +1522,7 @@
     forwards;
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 62rem) {
   .shop-sheet.is-closing .shop-sheet__panel {
     animation-name: shop-pop-exit;
   }
@@ -1552,7 +1556,7 @@
   background: var(--ros-border-strong);
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 62rem) {
   .shop-sheet__grab {
     display: none;
   }

@@ -1357,7 +1357,7 @@ describe('storefront publico', () => {
         }
 
         ti(
-          'a resposta tem NOVE campos, e a lista é escrita à mão',
+          'a resposta tem DEZ campos, e a lista é escrita à mão',
           async () => {
             const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
             tenantIds.add(a.tenantId);
@@ -1378,7 +1378,11 @@ describe('storefront publico', () => {
               'rejectReason',
               'paymentStatus',
               'awaitingPayment',
+              'displayCode',
             ]);
+            // Recem-enviado nao tem pedido interno: o numero do balcao ainda
+            // nao existe — presente e nulo, nunca ausente.
+            expect(body.displayCode).toBeNull();
             // Pedido que paga na entrega não tem cobrança: o campo existe e é
             // nulo, em vez de aparecer só às vezes — chave que some conforme o
             // caso é o que faz a tela do cliente virar `undefined`.
