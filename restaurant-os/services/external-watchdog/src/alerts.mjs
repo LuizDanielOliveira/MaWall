@@ -27,6 +27,16 @@ export const REDIRECT_MODE = "manual";
 const SAFE_CHECK = /^[a-z][a-z0-9-]{0,63}$/u;
 const SHA_40 = /^[a-f0-9]{40}$/u;
 const SAFE_DEPLOYMENT_ID = /^[A-Za-z0-9._:-]{1,80}$/u;
+/** Ordem de gravidade: MENOR e mais grave, como em `alert-delivery.policy.ts`. */
+const SEVERITY_ORDER = Object.freeze({ SEV1: 0, SEV2: 1, SEV3: 2 });
+/**
+ * Piso entre dois avisos do MESMO check quando so o modo de falha mudou. Mesma
+ * janela que `index.mjs` usa para o erro de cron, e pelo mesmo motivo: avisar a
+ * cada tick vira 288 mensagens por dia e o dono silencia o canal — que e
+ * exatamente a doenca que se esta curando. Gravidade que PIORA nao passa por
+ * aqui: essa sai na hora.
+ */
+const RENOTIFY_AFTER_MS = 60 * 60 * 1_000;
 
 /*
  * DUAS BOCAS ESCREVEM A MESMA CHAVE, E UMA DELAS E O HTTP.
@@ -161,6 +171,75 @@ async function applyObservation(config, key, normalized, fetcher) {
   const shouldAlert = normalized.immediate || consecutiveFailures >= 2;
 
   if (previous?.phase === "alerting") {
+    /*
+     * DEDUPLICAR O MESMO PROBLEMA, NUNCA ENGOLIR UM PROBLEMA PIOR.
+     *
+     * Ate 29/08/2026 este ramo devolvia `deduplicated` para QUALQUER
+     * observacao, sem olhar o que tinha mudado. Medido em producao no mesmo
+     * dia: sete dos dez checks estavam parados em `alerting` com
+     * RELEASE_IDENTITY_DIVERGED — a tag do proprio vigia envelhecida, um SEV2
+     * que nunca se resolve sozinho — e o canal do dono estava mudo havia 2
+     * dias e 13 horas. Se o admin, a vitrine, a frota ou o backup tivessem
+     * caido de verdade nesse intervalo, a falha nova so trocaria o `code`
+     * gravado em KV: nada sairia da maquina.
+     *
+     * Duas portas, e so duas:
+     *   - a gravidade PIOROU em relacao a que ja foi avisada: sai na hora, sem
+     *     janela. E a mesma regra que o motor de alertas da API ja aplica
+     *     (`alert-delivery.policy.ts`): escalar de WARNING para CRITICAL e
+     *     informacao nova e interrompe de novo.
+     *   - o MODO de falha mudou com a mesma gravidade: sai depois de uma hora
+     *     do ultimo aviso. A janela existe para um servico que oscila entre
+     *     dois codigos nao render 288 mensagens por dia — que e a doenca de
+     *     silenciar o canal, so que pelo outro lado.
+     *
+     * A comparacao usa `alertedCode`/`alertedSeverity`, o que foi DITO ao
+     * dono, e nao `code`, que e o que foi VISTO por ultimo. Sem essa separacao
+     * uma mudanca de codigo represada pela janela ficaria gravada e nunca
+     * anunciada: uma hora depois o codigo visto ja seria igual ao gravado e o
+     * vigia concluiria "nada mudou" sobre um fato que ninguem ouviu.
+     */
+    const severidade = normalized.severity ?? severityFor(normalized);
+    const jaAvisado = avisadoAnteriormente(previous, normalized);
+    const desdeOUltimoAviso =
+      Date.parse(normalized.observedAt) -
+      Date.parse(previous.lastAlertAt ?? "");
+    const escalou =
+      SEVERITY_ORDER[severidade] < SEVERITY_ORDER[jaAvisado.severity];
+    const modoDeFalhaMudou = jaAvisado.code !== normalized.code;
+    const janelaAberta =
+      !Number.isFinite(desdeOUltimoAviso) ||
+      desdeOUltimoAviso >= RENOTIFY_AFTER_MS;
+
+    if (escalou || (modoDeFalhaMudou && janelaAberta)) {
+      const alert = buildAlert(config, {
+        ...normalized,
+        severity: severidade,
+        firstFailureAt,
+        consecutiveFailures,
+      });
+      // Mesma invariante do primeiro aviso: o estado so avanca depois que a
+      // entrega foi aceita. Receiver quebrado nao queima a janela.
+      await deliverAlert(config, alert, { fetcher });
+      await writeState(config.state, key, {
+        version: STATE_VERSION,
+        phase: "alerting",
+        definition: normalized.definition,
+        consecutiveFailures,
+        // O incidente NAO recomeca: mentir a duracao para o dono e o defeito
+        // que o STATE_VERSION 2 existe para nao repetir.
+        firstFailureAt,
+        lastObservedAt: normalized.observedAt,
+        lastAlertAt: normalized.observedAt,
+        alertedCode: normalized.code,
+        alertedSeverity: severidade,
+        code: normalized.code,
+        releaseSha: normalized.releaseSha ?? previous.releaseSha ?? null,
+        deploymentId: normalized.deploymentId ?? previous.deploymentId ?? null,
+      });
+      return { alerted: true, recovered: false, escalated: true };
+    }
+
     // Mesma dieta do estado saudavel: um incidente longo regravava contadores
     // a cada ciclo (ate 288 escritas/dia por check). O fato que importa para a
     // deduplicacao (lastAlertAt) nao muda aqui; codigo/sha/definicao novos
@@ -189,9 +268,10 @@ async function applyObservation(config, key, normalized, fetcher) {
   }
 
   if (shouldAlert) {
+    const severidade = normalized.severity ?? severityFor(normalized);
     const alert = buildAlert(config, {
       ...normalized,
-      severity: normalized.severity ?? severityFor(normalized),
+      severity: severidade,
       firstFailureAt,
       consecutiveFailures,
     });
@@ -206,6 +286,10 @@ async function applyObservation(config, key, normalized, fetcher) {
       firstFailureAt,
       lastObservedAt: normalized.observedAt,
       lastAlertAt: normalized.observedAt,
+      // O que foi DITO ao dono, guardado ao lado do que foi VISTO: e contra
+      // isto que o proximo agravamento se compara.
+      alertedCode: normalized.code,
+      alertedSeverity: severidade,
       code: normalized.code,
       releaseSha: normalized.releaseSha ?? null,
       deploymentId: normalized.deploymentId ?? null,
@@ -473,6 +557,27 @@ const SEVERITY_BY_CODE = new Map([
   ["RELEASE_IDENTITY_DIVERGED", "SEV2"],
 ]);
 
+/**
+ * O QUE JA FOI DITO AO DONO SOBRE ESTE CHECK.
+ *
+ * Estado gravado por um build anterior nao tem `alertedCode`/`alertedSeverity`
+ * — e os sete checks que estavam presos em `alerting` em producao no dia deste
+ * conserto sao exatamente esses. Recusar-se a escalar por falta de um campo
+ * novo manteria mudos justamente os checks que motivaram o conserto, ate que
+ * cada um recebesse um aviso sob o build novo. Entao a compatibilidade nao e
+ * cortesia: o codigo guardado E o codigo avisado nesses estados (eles nunca
+ * chegaram a divergir), e a gravidade sai dele pela mesma regra de sempre.
+ */
+function avisadoAnteriormente(previous, normalized) {
+  const code = SAFE_CODE.test(previous.alertedCode ?? "")
+    ? previous.alertedCode
+    : previous.code;
+  const severity = Object.hasOwn(SEVERITY_ORDER, previous.alertedSeverity ?? "")
+    ? previous.alertedSeverity
+    : severityFor({ ...normalized, code, immediate: false });
+  return { code, severity };
+}
+
 function severityFor(observation) {
   const byCode = SEVERITY_BY_CODE.get(observation.code);
   if (byCode) return byCode;
@@ -528,6 +633,16 @@ function isValidState(value) {
     (value.definition === null ||
       SAFE_DEFINITION.test(value.definition ?? "")) &&
     SAFE_CODE.test(value.code ?? "") &&
+    // Os dois campos do que JA FOI AVISADO sao opcionais (estado de build
+    // anterior nao os tem) mas nunca invalidos: um valor fora do contrato
+    // decidiria se o dono e interrompido, entao ele derruba o estado inteiro
+    // em vez de virar palpite.
+    (value.alertedCode === undefined ||
+      value.alertedCode === null ||
+      SAFE_CODE.test(value.alertedCode)) &&
+    (value.alertedSeverity === undefined ||
+      value.alertedSeverity === null ||
+      Object.hasOwn(SEVERITY_ORDER, value.alertedSeverity)) &&
     (value.releaseSha === null || SHA_40.test(value.releaseSha ?? "")) &&
     (value.deploymentId === null ||
       SAFE_DEPLOYMENT_ID.test(value.deploymentId ?? ""))
