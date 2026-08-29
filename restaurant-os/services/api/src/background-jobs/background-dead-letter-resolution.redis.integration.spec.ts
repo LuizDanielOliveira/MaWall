@@ -844,8 +844,25 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
       );
       await outageQueue.waitUntilReady();
 
+      // 29/08/2026: esta fotografia precisa ser COMPLETA e saudavel. O teste
+      // prova a queda do Redis DENTRO do `queue.add` (por isso exige
+      // producerState='down' no fim), e para chegar la o enqueue tem que
+      // passar pela sonda de prontidao `criticalProcessingGuaranteed`, que le
+      // `state` e a lane da topologia (aqui `legacy`, pois testConfig nao liga
+      // BACKGROUND_JOBS_TOPOLOGY=lanes). O dublê antigo devolvia so
+      // `{ ready: true }` e recusava antes do `add` — ou seja, media a recusa
+      // errada.
       const observability = {
-        status: jest.fn().mockReturnValue({ ready: true }),
+        status: jest.fn().mockReturnValue({
+          ready: true,
+          state: 'up',
+          workerLanes: {
+            legacy: { required: true, activeWorkers: 1 },
+            critical: { required: false, activeWorkers: 0 },
+            outbound: { required: false, activeWorkers: 0 },
+            analytics: { required: false, activeWorkers: 0 },
+          },
+        }),
         refreshNow: jest.fn().mockResolvedValue(undefined),
       };
       const service = new BackgroundJobsService(

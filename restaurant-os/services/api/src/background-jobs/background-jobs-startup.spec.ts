@@ -222,4 +222,58 @@ describe('BackgroundJobsService enqueue critico fail-closed', () => {
     expect(queue.add).not.toHaveBeenCalled();
     expect(internals.producerState).toBe('up');
   });
+
+  // 29/08/2026: a sonda de prontidao lia `workerLanes[lane]` sem rede. Uma
+  // fotografia incompleta estourava TypeError de dentro de enqueueCritical, e
+  // quem chamava recebia um erro opaco no lugar da recusa nomeada. Estes casos
+  // vigiam a rede: sonda que nao consegue responder = recusa nomeada.
+  it.each([
+    ['fotografia sem workerLanes', { workerLanes: undefined }],
+    ['fotografia sem a lane da topologia', { workerLanes: {} }],
+    [
+      'sonda que lanca',
+      {
+        get ready(): boolean {
+          throw new TypeError('snapshot corrompido');
+        },
+      },
+    ],
+  ])(
+    'recusa com codigo nomeado (nao erro cru) quando a sonda falha: %s',
+    async (_label, operational) => {
+      const service = build(
+        {
+          NODE_ENV: 'production',
+          REDIS_URL: 'redis://redis.internal:6379',
+          BACKGROUND_JOBS_ROLE: 'api',
+          BACKGROUND_JOBS_MODE: 'queue',
+          BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+        },
+        operational,
+      );
+      const queue = { add: jest.fn().mockResolvedValue({ id: 'unexpected' }) };
+      const internals = service as unknown as {
+        producerState: string;
+        producerQueues: Map<BackgroundSourceQueueName, typeof queue>;
+      };
+      internals.producerState = 'up';
+      internals.producerQueues.set(BACKGROUND_LANE_QUEUE_NAMES.critical, queue);
+
+      let failure: unknown;
+      try {
+        await service.enqueueCritical(BackgroundJobName.DeadlineScan, data);
+      } catch (error) {
+        failure = error;
+      }
+
+      expect(failure).toBeInstanceOf(ServiceUnavailableException);
+      expect(failure).not.toBeInstanceOf(TypeError);
+      expect((failure as ServiceUnavailableException).getResponse()).toEqual({
+        status: 'error',
+        code: 'BACKGROUND_JOBS_ENQUEUE_UNAVAILABLE',
+        job: BackgroundJobName.DeadlineScan,
+      });
+      expect(queue.add).not.toHaveBeenCalled();
+    },
+  );
 });
