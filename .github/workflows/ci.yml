@@ -386,7 +386,17 @@ jobs:
       - name: Validate observability stack, rules and component configurations
         run: pnpm observability:validate
 
+      # 29/08: na PRIMEIRA execucao real deste job em pull_request, `api#lint`
+      # morreu com exit 134 -- "JavaScript heap out of memory", estourando em
+      # ~2,0 GB. Nao e regra violada nem divida nova: e o ESLint com informacao
+      # de tipo percorrendo o projeto inteiro contra o heap padrao do Node no
+      # runner. O job morria ANTES de chegar na suite de integracao, ou seja,
+      # deixado assim o portao que acabamos de ligar nunca provaria dinheiro
+      # nenhum. 6144 MB fica abaixo da memoria do ubuntu-latest e acima do dobro
+      # do pico observado.
       - name: Lint without mutation
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm lint:check
 
       - name: Typecheck
