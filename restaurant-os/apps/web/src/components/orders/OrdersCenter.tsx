@@ -15,6 +15,7 @@ import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { PrintButton } from "../documents/PrintButton";
+import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
@@ -919,6 +920,16 @@ export function OrdersCenter({
                 {t("orders.center.autoPrint.hint")}
               </span>
             </label>
+          )}
+          {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
+              a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
+              o pedido entra, a comanda nao sai e nenhuma tela muda. */}
+          {canAutoPrint && token && (
+            <PrintFeedWatchBadge
+              token={token}
+              watching={autoPrint}
+              watchingSinceMs={watchingSince}
+            />
           )}
           {canCreate && (
             <button

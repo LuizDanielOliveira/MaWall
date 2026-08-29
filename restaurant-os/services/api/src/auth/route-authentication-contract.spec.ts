@@ -117,6 +117,14 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/menu',
   'GET /public/v1/s/:storeSlug/status',
   'GET /public/v1/s/:storeSlug/t/:trackingToken',
+  // Telemetria anônima da loja — a rota por onde um erro no celular do cliente
+  // finalmente sai do console dele. Ela NÃO lê nem grava dado de domínio e não
+  // devolve corpo (204): o que entra é vocabulário fechado e campos presos por
+  // expressão regular (classe de falha, classe de rota, sha do release,
+  // fingerprint, degrau do funil), sem um único campo capaz de carregar
+  // mensagem, nome, telefone, endereço, slug da loja ou token de
+  // acompanhamento. Mesmo `PublicStoreGuard` das demais, com teto por IP.
+  'POST /public/v1/s/:storeSlug/beacon',
   'POST /public/v1/s/:storeSlug/orders',
   // Cancelamento pelo próprio cliente (§C3a) — a sétima rota anônima, e a
   // ÚNICA escrita pública que muda um registro já existente em vez de criar

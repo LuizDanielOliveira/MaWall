@@ -79,6 +79,15 @@ import {
   isBackgroundJobSlotBased,
 } from './background-jobs.types';
 import {
+  classifyDeadLetterEnvelope,
+  deadLetterClassificationSeverity,
+  mostSevereVerdict,
+  DEFAULT_MAX_REPLAY_AGE_MS,
+  DEFAULT_MAX_SLOT_AGE_MS,
+  type DeadLetterClassifierOptions,
+  type DeadLetterVerdict,
+} from './dead-letter-classifier';
+import {
   DEAD_LETTER_SOURCE_JOB_NAMES,
   deadLetterData,
   deadLetterDataFromFailedJob,
@@ -612,6 +621,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       take - 1,
       true,
     );
+    const classifierOptions = this.deadLetterClassifierOptions();
 
     return Promise.all(
       jobs.map(async (job) => {
@@ -626,6 +636,12 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           data: this.isDeadLetterData(job.data)
             ? this.projectDeadLetterEnvelope(job.data)
             : null,
+          // O veredito acompanha CADA envelope do inventario: quem opera o
+          // painel via o mesmo julgamento que o CLI da campanha de drenagem,
+          // em vez de decidir redrive/descarte no escuro.
+          verdict: this.projectDeadLetterVerdict(
+            classifyDeadLetterEnvelope(job.data, classifierOptions),
+          ),
         };
       }),
     );
@@ -655,6 +671,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       sourceFailures,
       null,
     );
+    const classifierOptions = this.deadLetterClassifierOptions();
     const envelopes = await Promise.all(
       summary.deadLetters.map(async (job) => ({
         id: String(job.id),
@@ -664,8 +681,23 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         failedAt: job.data.failedAt,
         errorType: job.data.errorType,
         errorFingerprint: job.data.errorFingerprint,
+        verdict: this.projectDeadLetterVerdict(
+          classifyDeadLetterEnvelope(job.data, classifierOptions),
+        ),
       })),
     );
+    // O grupo e resolvido numa decisao SO (o par legado v1/v2 vem junto), entao
+    // o veredito do grupo e o mais severo dos envelopes — a mesma combinacao
+    // que a campanha de drenagem usa antes de agir sobre o grupo inteiro.
+    const groupVerdict = summary.deadLetters.length
+      ? this.projectDeadLetterVerdict(
+          mostSevereVerdict(
+            summary.deadLetters.map((job) =>
+              classifyDeadLetterEnvelope(job.data, classifierOptions),
+            ),
+          ),
+        )
+      : null;
 
     return {
       requestedDeadLetterId: requestedId,
@@ -681,10 +713,22 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       envelopes: envelopes.sort((left, right) =>
         left.id.localeCompare(right.id),
       ),
+      groupVerdict,
+      // A regua que produziu o veredito: sem ela, "expirado" e uma palavra sem
+      // referencia para quem le a tela.
+      classifierHorizon: {
+        maxSlotAgeMs: classifierOptions.maxSlotAgeMs ?? DEFAULT_MAX_SLOT_AGE_MS,
+        maxReplayAgeMs:
+          classifierOptions.maxReplayAgeMs ?? DEFAULT_MAX_REPLAY_AGE_MS,
+      },
       discardEnabled:
         this.config.get<string>('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') ===
         'true',
+      redriveEnabled:
+        this.config.get<string>('BACKGROUND_JOBS_REDRIVE_ENABLED', 'false') ===
+        'true',
       confirmation: `DISCARD:${requestedId}`,
+      redriveConfirmation: `REDRIVE:${requestedId}`,
     };
   }
 
@@ -3076,6 +3120,38 @@ return 0
     return Object.prototype.hasOwnProperty.call(data, 'scheduledAt')
       ? { ...base, schemaVersion: 1, scheduledAt: data.scheduledAt ?? null }
       : { ...base, schemaVersion: 1 };
+  }
+
+  /**
+   * A regua do classificador para o RUNTIME administrativo. O CLI da campanha
+   * aceita horizontes por flag porque uma janela de drenagem pode querer ser
+   * mais conservadora; a leitura do painel usa os padroes publicados do
+   * classificador — e devolve quais foram, para a tela poder dize-los.
+   */
+  private deadLetterClassifierOptions(): DeadLetterClassifierOptions {
+    return {
+      now: new Date(),
+      maxSlotAgeMs: DEFAULT_MAX_SLOT_AGE_MS,
+      maxReplayAgeMs: DEFAULT_MAX_REPLAY_AGE_MS,
+    };
+  }
+
+  /**
+   * Projecao do veredito para a API administrativa. O veredito NAO e
+   * recalculado aqui: `classifyDeadLetterEnvelope` e a mesma funcao chamada
+   * pela campanha de drenagem, e as 7 regras existem em UM lugar so. O que
+   * esta projecao acrescenta e `severity`, para que o consumidor escolha o
+   * pior veredito de um grupo sem reimplementar a ordem de severidade.
+   */
+  private projectDeadLetterVerdict(verdict: DeadLetterVerdict) {
+    return {
+      classification: verdict.classification,
+      rule: verdict.rule,
+      reason: verdict.reason,
+      recommendedAction: verdict.recommendedAction,
+      suggestedDiscardCategory: verdict.suggestedDiscardCategory,
+      severity: deadLetterClassificationSeverity(verdict.classification),
+    };
   }
 
   private isDefinitionEnabled(

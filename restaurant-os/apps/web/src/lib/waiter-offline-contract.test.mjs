@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile as bytesDoArquivoAsync } from "node:fs/promises";
 import test from "node:test";
+
+/*
+ * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
+ * e os recortes deste contrato (indexOf/slice/regex com \n) sao escritos em
+ * LF: sem isto ele reprova nesta maquina e passa no CI — o falso vermelho que
+ * ensina a ignorar o CI. Mesma cura de
+ * `platform-provisioning-contract.test.mjs`; nenhuma assercao muda.
+ */
+const readFile = async (alvo, opcoes) => {
+  const bruto = await bytesDoArquivoAsync(alvo, opcoes);
+  return typeof bruto === "string" ? bruto.replace(/\r\n/g, "\n") : bruto;
+};
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 

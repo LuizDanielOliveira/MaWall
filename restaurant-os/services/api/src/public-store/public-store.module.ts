@@ -14,6 +14,7 @@ import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
+import { StorefrontTelemetryService } from './storefront-telemetry.service';
 import { PublicOrderExpiryService } from './public-order-expiry.service';
 import { PublicOrderInboxController } from './public-order-inbox.controller';
 import { PublicOrderInboxService } from './public-order-inbox.service';
@@ -66,6 +67,14 @@ import { StorefrontAdminService } from './storefront-admin.service';
     // Conta visita e le o funil. Ver o cabecalho do servico sobre por que isto
     // nao e uma serie Prometheus rotulada por filial.
     StorefrontFunnelService,
+    // O receptor do que a loja conta sobre si mesma: erro nao tratado no
+    // celular do cliente, degrau do MEIO do funil (que o servico acima nao
+    // enxerga — ele so tem as duas pontas) e a origem do trafego. Registrado
+    // aqui e nao so injetado: o controller o declara `@Optional` para nao
+    // deixar de subir por causa dele, e sem esta linha a loja rodaria com a
+    // telemetria desligada em silencio — que e exatamente o defeito de
+    // producao as cegas que esta frente veio fechar.
+    StorefrontTelemetryService,
     // C1: quem decide aberto/fechado por HORARIO. A decisao em si vive num
     // modulo puro ao lado; este provider so busca as linhas.
     BranchOpeningHoursService,

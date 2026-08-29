@@ -2635,6 +2635,18 @@ const ptBR = {
           "{{count}} comandas do canal na fila — uma de cada vez.",
         open: "Abrir comanda",
       },
+      // O vigia: a impressão automática só funciona com a tela aberta, e até
+      // aqui a queda dela era invisível. O selo diz o que o servidor sabe da
+      // filial inteira — inclusive quando não conseguiu verificar.
+      printFeed: {
+        here: "Imprimindo neste aparelho",
+        elsewhere_one: "Outro aparelho está imprimindo",
+        elsewhere_other: "{{count}} aparelhos imprimindo",
+        unattended: "Nenhum aparelho imprimindo",
+        unattendedHint:
+          "Nenhum navegador está consumindo a fila de impressão. Ligue a chave acima no computador ligado na impressora — as comandas do canal não saem sozinhas.",
+        unknown: "Impressão automática: não foi possível verificar",
+      },
     },
     toolbar: {
       allOrigins: "Todas as origens",

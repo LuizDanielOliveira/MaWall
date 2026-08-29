@@ -424,6 +424,19 @@ describe('OPS-DLQ-001 DLQ de jobs como adaptador de fila', () => {
         'id',
         'queuedAt',
         'state',
+        'verdict',
+      ]);
+      // O veredito e a UNICA chave nova da projecao, e ela e derivada: cinco
+      // campos declarados, nenhum deles vindo do corpo do job. A guarda vale
+      // para ele exatamente como vale para o envelope — o classificador le o
+      // corpo cru, entao um veredito frouxo seria a mesma fuga por outra porta.
+      expect(Object.keys(entry.verdict).sort()).toEqual([
+        'classification',
+        'reason',
+        'recommendedAction',
+        'rule',
+        'severity',
+        'suggestedDiscardCategory',
       ]);
     }
     const sane = inventory.filter((entry) => entry.data !== null);

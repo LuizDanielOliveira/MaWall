@@ -2,6 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
+import { api } from "./api";
+import { slugFromPath } from "./state/steps";
+import { armStorefrontTelemetry } from "./telemetry";
 
 // Apenas os dois pesos realmente usados. O admin carrega tres familias
 // variaveis inteiras; aqui cada byte de fonte disputa espaco com a foto do
@@ -28,6 +31,24 @@ import "./shop-paridade.css";
 import "./error-boundary.css";
 // Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
 import "./shop-accessibility.css";
+
+/*
+ * A TELEMETRIA É ARMADA ANTES DO PRIMEIRO RENDER, e a ordem é o ponto.
+ *
+ * O erro que mais dói é o do BOOT: um módulo que não avalia, um `undefined` no
+ * caminho do primeiro render. Ele acontece antes de qualquer borda de erro
+ * existir, e é exatamente o caso em que o cliente vê tela branca — o único
+ * defeito da loja que ninguém consegue nem descrever no WhatsApp. Armar aqui,
+ * acima do `createRoot`, é o que faz esse erro ter para onde ir.
+ *
+ * SEM SLUG, TELEMETRIA MUDA. Fora de `/pedir/:slug` não há loja a que atribuir
+ * o sinal, e a rota do servidor é escopada pelo slug — mandar sem ele seria
+ * inventar um destino. O `?? ""` guarda o caso e o envio simplesmente não sai.
+ */
+const storeSlug = slugFromPath(window.location.pathname);
+armStorefrontTelemetry((sinal) => {
+  if (storeSlug) api.beacon(storeSlug, sinal);
+});
 
 const root = document.getElementById("root");
 if (root) {

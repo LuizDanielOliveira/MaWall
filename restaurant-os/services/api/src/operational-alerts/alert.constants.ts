@@ -33,6 +33,21 @@ export const PUBLIC_LINK_ORDER_WAITING_DECISION =
  */
 export const CHANNEL_API_MISUSE = 'CHANNEL_API_MISUSE';
 
+/**
+ * Comanda chegando e NENHUM navegador consumindo o feed de impressao.
+ *
+ * Quem imprime a comanda automatica e o navegador ligado na impressora — a
+ * decisao e do dono e nao esta em discussao. O que faltava era o aviso: quando
+ * a aba cai (fechada, aparelho reiniciado, sessao expirada), o pedido continua
+ * entrando e a comanda simplesmente nao sai. Nao ha erro, nao ha fila
+ * crescendo em lugar nenhum e nenhuma tela fica vermelha; quem descobre e a
+ * cozinha, tarde, pelo cliente perguntando do pedido.
+ *
+ * O navegador que caiu nao consegue avisar que caiu: por isso o sinal e a
+ * AUSENCIA de batimento, medida pelo servidor, e nao um evento do cliente.
+ */
+export const PRINT_FEED_UNATTENDED = 'PRINT_FEED_UNATTENDED';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -105,6 +120,12 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // default de `targetFor` e fica visivel a todo usuario autenticado, que aqui
   // e o certo: cliente esperando sem resposta e prejuizo da loja inteira.
   [PUBLIC_LINK_ORDER_WAITING_DECISION]: 'SYSTEM',
+  // Impressao parada tambem cai em 'SYSTEM', e nao em KITCHEN/BAR: a comanda
+  // que nao saiu pode ser das duas pracas, e quem consegue AGIR (voltar na aba
+  // do painel de pedidos, religar o interruptor do aparelho) e quem esta no
+  // balcao. Restringir a visibilidade a `kitchen.queue.view` esconderia o aviso
+  // exatamente de quem tem a mao no computador ligado na impressora.
+  [PRINT_FEED_UNATTENDED]: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

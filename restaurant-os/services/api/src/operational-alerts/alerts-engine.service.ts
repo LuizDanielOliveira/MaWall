@@ -35,9 +35,15 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import {
   CHANNEL_API_MISUSE,
+  PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
 } from './alert.constants';
+import {
+  PRINT_FEED_CRITICAL_PENDING,
+  printFeedArrivalFloor,
+} from '../edge-print/print-feed-watch';
+import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
 import {
   describeIfoodMisuseViolation,
   withInactivityFallback,
@@ -224,6 +230,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     // Opcional: o spec constroi o motor sem ele e a checagem do iFood e pulada.
     @Optional()
     private readonly ifoodMisuse?: IfoodMisuseMetricsService,
+    // Opcional pelo mesmo motivo: sem o registro de vigia, a checagem de
+    // impressao desassistida e pulada em vez de derrubar a varredura inteira.
+    @Optional()
+    private readonly printFeedWatch?: PrintFeedWatchService,
   ) {}
 
   onModuleInit() {
@@ -383,6 +393,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
+          await this.checkPrintFeedUnattended(ctx, now, claim);
           await this.checkPublicStorefrontFlood(
             ctx,
             branch.publicOrderingEnabled,
@@ -1238,6 +1249,107 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         ambiguousCount: load.count,
         ambiguousLimit: load.limit,
         ambiguousRatio: Number(load.ratio.toFixed(4)),
+      },
+    });
+  }
+
+  // ---- Impressao automatica desassistida ----------------------------------
+
+  /**
+   * A COMANDA QUE NAO SAIU, E POR QUE SO O SERVIDOR PODE PERCEBER.
+   *
+   * Quem imprime a comanda automatica e o navegador do aparelho ligado na
+   * impressora. Essa decisao e do dono e este check nao a discute — ele fecha o
+   * buraco dela: quando a aba cai, o pedido continua chegando e a comanda para
+   * de sair, sem erro em lugar nenhum. O aparelho que caiu nao consegue avisar
+   * que caiu, entao a unica prova possivel e a AUSENCIA de batimento, medida
+   * aqui.
+   *
+   * DUAS CONDICOES, e as duas importam. "Ninguem vigiando" sozinho e normal
+   * (loja fechada, madrugada, salao sem pedido de canal) e alertaria todo dia
+   * as tres da manha ate o operador aprender a ignorar. "Pedido chegando"
+   * sozinho e o dia normal. O alerta e a INTERSECCAO: chegou comanda de canal
+   * na janela em que ninguem estava consumindo o feed.
+   *
+   * NAO ALERTA QUANDO NAO SABE. Sem espelho configurado (dev, teste) ou com
+   * leitura degradada, o retrato vale so para um processo — e "ninguem
+   * imprimindo" seria uma conclusao inventada. Silencio e a resposta honesta:
+   * um alerta falso de impressao parada manda o operador conferir a impressora
+   * boa e ensina a ignorar o proximo, que sera verdadeiro.
+   */
+  private async checkPrintFeedUnattended(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    if (!this.printFeedWatch) return;
+    const status = await this.printFeedWatch.status(
+      ctx.tenantId,
+      ctx.branchId,
+      now.getTime(),
+    );
+    if (!status.configured || status.error) return;
+    if (status.attended) {
+      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);
+      return;
+    }
+
+    const since = new Date(printFeedArrivalFloor(status, now.getTime()));
+    const pending = await this.prisma.kitchenTicket.count({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        createdAt: { gte: since },
+        order: {
+          is: {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            // A mesma populacao que o feed do navegador entrega: comanda de
+            // canal (iFood, link publico), nunca pedido tirado no balcao —
+            // esse ja sai pela mao de quem o lancou.
+            origin: { not: OrderOrigin.INTERNAL },
+            status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+          },
+        },
+      },
+    });
+    if (pending === 0) {
+      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);
+      return;
+    }
+
+    const minutosSemVigia =
+      status.unattendedSinceMs === null
+        ? null
+        : minutesSince(new Date(status.unattendedSinceMs), now);
+    const critico = pending >= PRINT_FEED_CRITICAL_PENDING;
+    await this.upsertAlert(claim, {
+      ...ctx,
+      type: PRINT_FEED_UNATTENDED,
+      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+      title: critico
+        ? 'Comandas chegando e nenhuma impressora ligada'
+        : 'Impressão automática sem nenhum aparelho ligado',
+      message:
+        `${pending} comanda(s) de canal chegaram sem nenhum computador imprimindo` +
+        (minutosSemVigia === null
+          ? ' (nenhum aparelho registrou impressão nesta filial). '
+          : ` nos últimos ${minutosSemVigia} min. `) +
+        'Abra o painel de Pedidos no computador ligado na impressora e ligue ' +
+        'a chave "Impressão automática" — ela só funciona com a tela aberta.',
+      // Uma linha por filial: a condicao e da filial, nao de cada comanda. Sem
+      // `entityId` fixo, cada varredura abriria um alerta novo e a central
+      // viraria carrossel do mesmo aviso.
+      entity: 'Branch',
+      entityId: ctx.branchId,
+      metadata: {
+        pendingTickets: pending,
+        unattendedForMinutes: minutosSemVigia,
+        lastBeatAt:
+          status.lastBeatAtMs === null
+            ? null
+            : new Date(status.lastBeatAtMs).toISOString(),
+        arrivalsSince: since.toISOString(),
       },
     });
   }

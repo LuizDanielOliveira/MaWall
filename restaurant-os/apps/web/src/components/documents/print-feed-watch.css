@@ -1,0 +1,38 @@
+/* Selo do vigia da impressao automatica. O texto carrega o significado
+   inteiro: cor sozinha nao avisa quem nao distingue cores, e este e
+   justamente o aviso que ninguem pode perder. */
+.print-feed-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.print-feed-watch svg {
+  flex: 0 0 auto;
+}
+
+.print-feed-watch.is-printing-here {
+  color: var(--ros-success);
+  background: color-mix(in srgb, var(--ros-success) 12%, transparent);
+}
+
+.print-feed-watch.is-printing-elsewhere {
+  color: var(--ros-text-muted);
+  background: color-mix(in srgb, var(--ros-color-ivory-300) 74%, transparent);
+}
+
+.print-feed-watch.is-unattended {
+  color: var(--ros-danger);
+  background: color-mix(in srgb, var(--ros-danger) 12%, transparent);
+}
+
+.print-feed-watch.is-unknown {
+  color: var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning) 11%, transparent);
+}

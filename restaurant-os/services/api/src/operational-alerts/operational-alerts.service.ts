@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AlertSeverity,
@@ -28,10 +29,12 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   MODULES,
+  PRINT_FEED_UNATTENDED,
   SEVERITY_ORDER,
   moduleOfType,
   type AlertModule,
 } from './alert.constants';
+import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
 
 export type AlertInput = {
   tenantId: string;
@@ -93,6 +96,13 @@ export class OperationalAlertsService {
      * teste que nao esta olhando para entrega.
      */
     private readonly alertDelivery?: AlertDeliveryService,
+    /**
+     * OPCIONAL pelo mesmo motivo do de cima. Ausente, o contexto do alerta de
+     * impressao desassistida cai no padrao ("condicao ainda ativa"), que e a
+     * leitura conservadora certa para quem nao consegue perguntar.
+     */
+    @Optional()
+    private readonly printFeedWatch?: PrintFeedWatchService,
   ) {}
 
   /** Cria, ou atualiza se já existe um alerta ativo igual (anti-duplicidade). */
@@ -904,6 +914,27 @@ export class OperationalAlertsService {
       message = conditionActive
         ? 'A diferença pertence a um caixa já fechado. Revise a conferência; ao resolver, a ocorrência ficará encerrada e auditada.'
         : 'O caixa não possui mais diferença pendente.';
+    } else if (alert.type === PRINT_FEED_UNATTENDED) {
+      // A condicao e VERIFICADA AGORA, e nao lida do alerta: entre a varredura
+      // e o clique do operador o aparelho pode ter voltado, e o padrao do
+      // `inspect` (conditionActive = true) faria a tela insistir que a
+      // impressao esta parada com a comanda ja saindo.
+      const status = this.printFeedWatch
+        ? await this.printFeedWatch.status(user.tenantId, branchId)
+        : null;
+      conditionActive = status ? !status.attended : true;
+      details = {
+        watchers: status?.watchers.length ?? null,
+        lastBeatAt:
+          status?.lastBeatAtMs == null
+            ? null
+            : new Date(status.lastBeatAtMs).toISOString(),
+        mirrorConfigured: status?.configured ?? null,
+        mirrorError: status?.error ?? null,
+      };
+      message = conditionActive
+        ? 'Nenhum computador está imprimindo agora. Abra o painel de Pedidos no computador ligado na impressora e ligue a chave "Impressão automática".'
+        : 'Já existe computador imprimindo nesta filial. As comandas voltaram a sair.';
     }
 
     return {

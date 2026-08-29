@@ -49,11 +49,25 @@ const enUSPlatform: PlatformResource = {
         attempts_other: "{{count}} attempts",
         attemptsUnknown: "— attempts",
         errorSummary: "error {{type}} · {{fingerprint}}",
-        resolve: "Resolve without replay",
+        resolve: "Resolve group",
+      },
+      verdict: {
+        replaySafe: "Replay-safe",
+        expired: "Expired",
+        poison: "Not replayable",
+        actions: {
+          redrive: "recommended: replay",
+          discard: "recommended: discard",
+          quarantine: "recommended: human decision",
+        },
+        horizon:
+          "Verdict ruler: a slot expires after {{slotHours}}h; a tick expires after {{replayDays}} days.",
       },
       preview: {
         killSwitchOff:
           "The discard kill switch is off. No confirmation will be sent while it stays that way.",
+        redriveKillSwitchOff:
+          "The redrive kill switch is off. No confirmation will be sent while it stays that way.",
         job: "Job",
         sanitizedRef: "Sanitized reference",
         confirmedScope: "Confirmed scope",
@@ -65,11 +79,17 @@ const enUSPlatform: PlatformResource = {
         confirmationCode: "Confirmation code",
       },
       modal: {
-        title: "Discard DLQ group",
+        title: "Resolve DLQ group",
         subtitle:
           "Terminal action protected by superadmin, MFA and a frozen scope",
         confirming: "Recording resolution…",
         confirm: "Discard with audit trail",
+        confirmRedrive: "Replay with audit trail",
+        actionLabel: "Action on the group",
+        actionRedrive: "Replay (redrive)",
+        actionDiscard: "Discard without replay",
+        actionHint: "Classifier {{action}}.",
+        categoryHint: "Category suggested by the classifier: {{category}}.",
         calculatingScope: "Computing the authoritative scope…",
         scopeWarning:
           "The number above comes straight from the backend. If the group changes before submission, the operation is refused without removing anything.",

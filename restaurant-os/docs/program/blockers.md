@@ -1,34 +1,45 @@
-# Paredes externas — 25 blockers abertos
+# Paredes externas — 25 blockers: 18 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-generated_at: 2026-08-21
+generated_at: 2026-08-29
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 175
+source_snapshot_drift: 431
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 175 commits atrás do candidato Git
-> `d495e0ec`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 431 commits atrás do candidato Git
+> `fb55cc9a`, e contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
-Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O
-scheduler bloqueia somente dependentes e preserva `independent_work`; portanto,
-uma parede externa não autoriza promover a capability, mas também não proíbe
-trabalho local default-off que não produza efeito externo.
+**O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm
+`resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de
+29/08/2026 a fonte declara **18 `OPEN` e 7 `RESOLVED_PROVEN`**, e o evaluator
+executado contra `fb55cc9a` confirma os mesmos 18 em
+`program_complete.active_blocker_ids` e devolve `trusted_cleared: true` para os
+7 restantes. Sete paredes caíram de verdade entre 21 e 25/08; copiar o número
+velho teria escondido isso.
 
-| Grupo editorial                       | Quantidade |
-| ------------------------------------- | ---------: |
-| Governança e release scope            |          2 |
-| Operação e infraestrutura             |          4 |
-| Plataforma e integrações              |          5 |
-| Pagamentos e regulação                |          5 |
-| IA, Help e privacidade                |          5 |
-| Negócio, hardware e segurança externa |          4 |
-| **Total**                             |     **25** |
+Nenhum blocker fecha apenas com código. O scheduler bloqueia somente
+dependentes e preserva `independent_work`; portanto, uma parede externa não
+autoriza promover a capability, mas também não proíbe trabalho local
+default-off que não produza efeito externo. Simetricamente, uma parede
+derrubada **não** promove a capability que ela travava: as 21 capabilities com
+prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
+(ver `current-state.md` §1.1).
+
+| Grupo editorial                       | Total | Abertos | `RESOLVED_PROVEN` |
+| ------------------------------------- | ----: | ------: | ----------------: |
+| Governança e release scope            |     2 |       0 |                 2 |
+| Operação e infraestrutura             |     4 |       1 |                 3 |
+| Plataforma e integrações              |     5 |       3 |                 2 |
+| Pagamentos e regulação                |     5 |       5 |                 0 |
+| IA, Help e privacidade                |     5 |       5 |                 0 |
+| Negócio, hardware e segurança externa |     4 |       4 |                 0 |
+| **Total**                             | **25** |  **18** |             **7** |
 
 ---
 
@@ -36,47 +47,62 @@ trabalho local default-off que não produza efeito externo.
 
 ### `BLK-GITHUB-GOV-001` · Proteção de branch e checks obrigatórios
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
 - **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1.
-- **Ação humana:** executar teste negativo e registrar o `gate-result`
-  same-SHA no ledger. Decisão do dono em 21/08/2026: não haverá segunda
-  identidade revisora nem aprovação independente — risco aceito declarado;
-  o blocker permanece aberto até o control plane lavrar essa decisão.
+- **Evidência de resolução:** `EV-20260821-PGM-GIT-GOV-001-001`.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
 - **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
 - **Estado observado no repositório:** PR #61 e o merge `e9597e2e` passaram os
   contextos `Static checks and test suites` e `Portable Semgrep SAST`; o
   ruleset ativo `main-required-gates` (`21083236`) exige ambos com
   `strict=true`, `integration_id=15368` e sem bypass. PR obrigatório, resolução
-  de threads, `deletion` e `non_fast_forward` também estão ativos. A evidência
-  é parcial: não há segunda identidade/aprovação independente nem teste
-  negativo registrado no ledger. O blocker permanece aberto.
+  de threads, `deletion` e `non_fast_forward` também estão ativos. Em 21/08 o
+  dono decidiu formalmente que não haverá segunda identidade revisora — risco
+  aceito declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
+- **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
+  A parede caiu; a prova same-SHA da capability, não.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business
 - **Destrava:** nove capabilities W1; gate G2.
-- **Ação humana:** preencher UF/regime/plano/filiais e `approved_by` em `SCOPE-W1-PREW2-001`, mudar para LIVE e recalcular o hash canônico.
+- **Evidência de resolução:** `EV-20260825-PGM-GIT-GOV-001-002`.
 - **Evidência que fecha:** evaluator carrega o scope LIVE sem erro de `record_kind`.
 - **Trabalho independente:** corrigir tipos de prova, capturar artefatos vermelhos e reexecutar no candidato.
+- **CONTRADIÇÃO MEDIDA, ainda aberta.** A fonte declara este blocker resolvido,
+  mas o evaluator executado contra `fb55cc9a` devolve `release_scope_id: null`
+  e reprova seis capabilities com
+  `scoped capability requires a loaded LIVE release scope`
+  (`INT-KERNEL-001`, `SEC-VAULT-001`, `QA-PROVIDER-001`, `OFF-SYNC-001`,
+  `INT-CURSOR-001`, `INT-PROVIDER-MANIFEST-001`). Ou seja: o scope LIVE não é
+  observável na avaliação deste candidato. Enquanto isso não for reconciliado
+  no control plane, trate a resolução como **declarada, não observada** — a
+  evidência que este documento tem contradiz a que a fonte declara.
 
 ## B — Operação e infraestrutura
 
 ### `BLK-ALERT-OWNER-001` · Destino humano e escala on-call
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/SRE
 - **Destrava:** `OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates G1/G2/G3.
-- **Ação humana:** escolher canal, destino, observer e janela do drill.
+- **Evidência de resolução:** `EV-20260823-OPS-ALERT-001-001`,
+  `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no SLA; dead-man switch validado.
-- **Nota:** o escopo tenant corrigido no candidato não prova que um humano recebe o alerta.
+- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato —
+  a prova ativa está em `c1ccaabd`, 187 commits atrás.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Security/SRE/Owner
 - **Destrava:** `TEN-GUARD-001`; gate G1.
-- **Ação humana:** revisar violações, aprovar canary por tenant/filial e change JIT.
+- **Evidência de resolução:** `EV-20260823-TEN-GUARD-001-003`,
+  `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`.
 - **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em coorte e rollback exercitado.
-- **Trabalho independente:** testes negativos, métricas, flag gradual e runbook.
+- **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
@@ -88,11 +114,15 @@ trabalho local default-off que não produza efeito externo.
 
 ### `BLK-BACKUP-001` · Backup externo/PITR e janela de restore
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_BACKUP_OWNER` · Owner/Infrastructure Provider
 - **Destrava:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`, `CERT-RELIABILITY-001`; gates G1/G2/G6.
-- **Ação humana:** selecionar provider, retenção/custódia, autorizar drill isolado e nomear observer.
+- **Evidência de resolução:** `EV-20260823-OPS-BACKUP-001-001`,
+  `EV-20260824-OPS-BACKUP-001-003`, `EV-20260824-OPS-BACKUP-001-004`,
+  `EV-20260825-OPS-BACKUP-001-006`.
 - **Evidência que fecha:** backup identificado, restore íntegro, RPO/RTO medidos e reconciliação assinada.
-- **Trabalho independente:** contratos/scripts, checklist e observabilidade sanitizada.
+- **O que isto NÃO fecha:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
+  `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato.
 
 ## C — Plataforma e integrações
 
@@ -106,19 +136,24 @@ trabalho local default-off que não produza efeito externo.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Platform
 - **Destrava:** `SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2.
-- **Ação humana:** criar/rotacionar tokens no provider e decidir persistência/licença.
+- **Evidência de resolução:** `EV-20260823-SEC-MAPBOX-001-001`,
+  `EV-20260824-SEC-MAPBOX-001-003`, `EV-20260825-SEC-MAPBOX-001-005`.
 - **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e billing aprovado.
-- **Trabalho independente:** secret scanning e testes de fallback/abuso.
+- **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform
 - **Destrava:** `MAIL-001`; gates G2/G3.
-- **Ação humana:** selecionar provider e autorizar DNS/remetente/retention.
+- **Evidência de resolução:** `EV-20260825-MAIL-001-005`.
 - **Evidência que fecha:** SPF/DKIM/DMARC, bounce, complaint e suppression testados.
-- **Trabalho independente:** templates, adapter e sandbox inbox.
+- **Nota:** `MAIL-001` é a única capability do registry com maturidade
+  declarada `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não
+  o resultado do evaluator, que a devolve `UNPROVEN` neste candidato.
 
 ### `BLK-META-001` · WhatsApp oficial
 

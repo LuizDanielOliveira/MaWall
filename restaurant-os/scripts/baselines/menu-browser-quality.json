@@ -32,6 +32,47 @@
     }
   ],
   "entries": {
+    "desktop:card-online": {
+      "numbers": {
+        "steps": 12,
+        "typedFields": 8,
+        "quoteCalls": 0,
+        "deadControls": 2,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "cspBlockedResources": 0,
+        "secureFieldsMissing": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\""
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Pagar com cartao agora",
+          "type: Numero do cartao (campo do provedor)",
+          "type: Validade (campo do provedor)",
+          "type: Codigo de seguranca (campo do provedor)",
+          "type: Nome impresso no cartao",
+          "type: CPF do titular",
+          "type: E-mail do pagador",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
     "desktop:cart-eight-items": {
       "numbers": {
         "steps": 1,
@@ -235,6 +276,84 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "desktop:pix-online": {
+      "numbers": {
+        "steps": 6,
+        "typedFields": 2,
+        "quoteCalls": 0,
+        "deadControls": 2,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "cspBlockedResources": 0,
+        "secureFieldsMissing": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\""
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Pagar com Pix agora",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "mobile:card-online": {
+      "numbers": {
+        "steps": 13,
+        "typedFields": 8,
+        "quoteCalls": 0,
+        "deadControls": 3,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "cspBlockedResources": 0,
+        "secureFieldsMissing": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\"",
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Pagar com cartao agora",
+          "type: Numero do cartao (campo do provedor)",
+          "type: Validade (campo do provedor)",
+          "type: Codigo de seguranca (campo do provedor)",
+          "type: Nome impresso no cartao",
+          "type: CPF do titular",
+          "type: E-mail do pagador",
+          "type: Telefone com DDD",
+          "type: Nome",
           "tap: Enviar pedido"
         ]
       }
@@ -453,6 +572,43 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "mobile:pix-online": {
+      "numbers": {
+        "steps": 7,
+        "typedFields": 2,
+        "quoteCalls": 0,
+        "deadControls": 3,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0,
+        "cspBlockedResources": 0,
+        "secureFieldsMissing": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
+          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\"",
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Pagar com Pix agora",
+          "type: Telefone com DDD",
+          "type: Nome",
           "tap: Enviar pedido"
         ]
       }

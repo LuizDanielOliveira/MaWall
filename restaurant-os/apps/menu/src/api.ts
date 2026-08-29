@@ -971,13 +971,76 @@ async function request<T>(
 /** Leitura pura: repetível sem consequência para a loja nem para o cliente. */
 const READ = { retry: true } as const;
 
+/**
+ * O SINAL ANÔNIMO — a única saída desta loja que não espera resposta.
+ *
+ * Ela existe separada de `request` de propósito, e as diferenças são todas
+ * deliberadas:
+ *
+ *   sem retry      um erro perdido é um ponto de gráfico perdido; um retry
+ *                  automático num aparelho que está falhando em laço é uma
+ *                  rajada contra a nossa própria API, exatamente quando ela já
+ *                  pode ser a causa;
+ *   sem schema     não há resposta para validar — o servidor responde 204;
+ *   sem throw      todo desfecho vira `undefined`. É a regra que
+ *                  `StorefrontFunnelService` já escreve do outro lado:
+ *                  observabilidade nunca pode derrubar a coisa observada;
+ *   `keepalive`    o erro mais valioso é o da última tela antes de a aba
+ *                  fechar. Sem isto o navegador cancela o envio no `unload` e
+ *                  justamente esse se perde.
+ *
+ * NÃO MUDA A CSP. O destino é `BASE` — a mesma origem que todo o resto desta
+ * página já usa, e que o `connect-src` de `vite.config.ts` já resolve da mesma
+ * `VITE_API_URL`. Uma telemetria apontando para um terceiro exigiria abrir a
+ * política; esta não abre nada.
+ */
+function beacon(slug: string, body: unknown): void {
+  try {
+    void fetch(`${BASE}/s/${encodeURIComponent(slug)}/beacon`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "omit",
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* `fetch` ausente, corpo não serializável, aba morrendo: nada a fazer. */
+  }
+}
+
 export const api = {
-  store: (slug: string, options?: { signal?: AbortSignal }) =>
-    request<Store>(`/s/${encodeURIComponent(slug)}`, undefined, {
-      ...READ,
-      ...options,
-      schema: storeResponseV1,
-    }),
+  beacon,
+
+  store: (
+    slug: string,
+    options?: {
+      signal?: AbortSignal;
+      /**
+       * DE ONDE O CLIENTE VEIO, na primeira e única carga do cabeçalho.
+       *
+       * Viaja de carona porque esta é a MESMA requisição que faz o servidor
+       * contar a visita (`observeVisit`): a origem chega no instante em que o
+       * topo do funil é registrado, sem uma segunda ida à rede por visitante —
+       * que numa loja anônima seria dobrar o custo de quem só abriu e fechou.
+       *
+       * Query e não corpo porque a rota é `GET`, e uma das seis palavras de
+       * `TRAFFIC_ORIGINS` — nunca o `document.referrer`, que é uma URL e pode
+       * carregar o que a pessoa buscou.
+       */
+      from?: string;
+    },
+  ) =>
+    request<Store>(
+      `/s/${encodeURIComponent(slug)}${
+        options?.from ? `?from=${encodeURIComponent(options.from)}` : ""
+      }`,
+      undefined,
+      {
+        ...READ,
+        signal: options?.signal,
+        schema: storeResponseV1,
+      },
+    ),
 
   menu: (slug: string, options?: { signal?: AbortSignal }) =>
     request<{ etag: string; categories: MenuCategory[] }>(

@@ -165,11 +165,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `execution: 'http'` (herdado de `@RequireTransactionalMutations`) porque o
   // handler nao toca a rede: apaga, redige e audita no nosso banco, e nao segura
   // conexao esperando terceiro.
-  total: 261,
+  // +1 em `total` e `explicitSkip` (29/08/2026):
+  // `POST /edge-print/watch/heartbeat`, o batimento do navegador que consome o
+  // feed de impressao automatica. READ_ONLY_POST, e a leitura e literal: a rota
+  // grava UMA chave de liveness com TTL e nao toca estado de dominio nenhum.
+  //
+  // O recibo seria o oposto do proposito. Repetir e o que a rota EXISTE para
+  // fazer — o sinal e a repeticao —, e um recibo devolveria o retrato da
+  // primeira batida em todas as seguintes, justamente quando ele mudou: a tela
+  // continuaria dizendo "ninguem imprimindo" com o aparelho ja batendo. O que
+  // protege contra abuso aqui e o throttle da rota, nao a identidade do
+  // comando.
+  total: 263,
   required: 207,
-  explicitSkip: 54,
+  explicitSkip: 56,
   legacy: 0,
-  sha256: 'a44ce13b0ce3a86b9586cee552c35951cfff7c94fa897409ffe40fd068a1302f',
+  sha256: '762291ce48c04871524c8dd1cd9cbaf7f451d33ce7fe28e52e1e323830cfc4f9',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -198,6 +209,10 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
   'POST /delivery/quote': 'READ_ONLY_POST',
+  // Batimento do vigia da impressao: grava uma chave de liveness com TTL e
+  // devolve o retrato. Repetir e o proposito da rota, e um recibo devolveria o
+  // retrato da PRIMEIRA batida em todas as seguintes.
+  'POST /edge-print/watch/heartbeat': 'READ_ONLY_POST',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
   'POST /integrations/connections/:publicId/merchant/interruptions':
     'CANONICAL_DEFAULT_OFF',
@@ -249,6 +264,15 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /platform/outbox/dead-letter/:id/redrive': 'CANONICAL_DEFAULT_OFF',
   'POST /platform/tenants': 'ONE_TIME_SECRET',
   'POST /platform/users/:id/password-reset-link': 'ONE_TIME_SECRET',
+  // Telemetria anonima da loja publica. READ_ONLY_POST pela mesma leitura do
+  // `/quote` logo abaixo, e com um argumento ate mais simples: ela nao persiste
+  // pedido nem estado de dominio nenhum — emite uma linha do
+  // `SafeStructuredLogger` e responde 204 SEM CORPO. Um recibo HTTP aqui
+  // gravaria journal a cada erro de tela para congelar e devolver uma resposta
+  // vazia, e no unico cenario em que essa rota chega repetida (uma tela
+  // quebrando em laco no celular do cliente) o recibo transformaria o sintoma
+  // que queremos enxergar numa escrita nossa por ocorrencia.
+  'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
   'POST /simulator/what-if': 'READ_ONLY_POST',

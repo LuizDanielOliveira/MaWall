@@ -29,6 +29,7 @@ import {
   restoreReportProblems,
   stagingRollbackAncestryProblems,
 } from "../lib/release-rehearsal.mjs";
+import { schemaIdentity } from "../lib/schema-identity.mjs";
 import {
   bindInventoryVariablesToCandidate,
   completeRailwayInventoryV2,
@@ -48,10 +49,28 @@ const TARGET_SHA = execFileSync("git", ["rev-parse", "HEAD^"], {
 }).trim();
 const MIGRATION_BASE_SHA = "1dcb53badf370fe3274e380974d97daae2b584f4";
 const DIGEST = `sha256:${"c".repeat(64)}`;
-const MIGRATION_HEAD = "20260818050000_cartao_online_politica_e_trilho";
-const FINGERPRINT = "sha256:534648fcd839b823";
-const DATAMODEL_FINGERPRINT =
-  "sha256:bf9edc28232bda477f28e86f04b13bc6e891c2467ea71e48122ea60b8bbf0f7d";
+/*
+ * A identidade do schema e DERIVADA da arvore, nunca copiada.
+ *
+ * Ate 29/08/2026 estas tres constantes eram literais colados do manifesto
+ * (`20260818050000_cartao_online_politica_e_trilho`, count 210). Isso criou uma
+ * segunda verdade sobre o schema dentro do teste: quando o manifesto foi
+ * recalculado a partir da arvore real — 233 migrations, head
+ * `20260829130000_...` —, oito casos deste arquivo passaram a reprovar com
+ * `RELEASE_LOCAL_EVIDENCE_*_MISMATCH` sem que defeito nenhum existisse. O teste
+ * estava medindo a distancia entre duas copias, nao a verdade.
+ *
+ * Derivando de `schemaIdentity` sobre `services/api/prisma/migrations`, a
+ * proxima migration nao quebra nada aqui, e os casos NEGATIVOS abaixo (que
+ * trocam o head ou o fingerprint de proposito) continuam provando exatamente o
+ * que precisam provar: divergencia REAL contra a arvore REAL.
+ */
+const TREE_SCHEMA = schemaIdentity(
+  join(PROJECT_ROOT, "services/api/prisma/migrations"),
+);
+const MIGRATION_HEAD = TREE_SCHEMA.migrationHead;
+const FINGERPRINT = TREE_SCHEMA.schemaFingerprint;
+const DATAMODEL_FINGERPRINT = TREE_SCHEMA.datamodelFingerprint;
 
 /*
  * O KILL-SWITCH DO CANÁRIO NÃO PODE CUSTAR EVIDÊNCIA — e as outras paredes não
@@ -1501,12 +1520,6 @@ function releaseBindings(
       "utf8",
     ),
   );
-  report.promotion = {
-    decision: candidateManifest.promotion.decision,
-    promotionEligible: candidateManifest.promotion.promotionEligible,
-    unresolvedBlockerCodes: [...candidateManifest.promotion.blockerCodes],
-  };
-
   const candidateRailwayInventory = partialRailwayInventoryV2({
     repositoryHead: report.candidateSha,
     expectedDeploymentSha: TARGET_SHA,
@@ -1524,6 +1537,31 @@ function releaseBindings(
   );
   candidateManifest.railwayInventoryBinding.state =
     candidateRailwayInventory.state;
+  /*
+   * O manifesto REAL e lido do repositorio, mas o inventario aqui e uma
+   * FIXTURE parcial — e `promotion.blockerCodes` e derivado do inventario, nao
+   * declarado livremente. `partialRailwayInventoryV2` existe justamente para
+   * ter alvo de rollback nao executavel, entao ele deriva um codigo a mais que
+   * o inventario real de producao.
+   *
+   * Ate 29/08/2026 isso ficava invisivel porque o manifesto real por acaso
+   * listava `ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE`. Quando o manifesto foi
+   * recalculado e o codigo saiu de la, quatro casos reprovaram com
+   * `RELEASE_CANDIDATE_BINDINGS_INVALID` sem defeito nenhum: o teste dependia
+   * de uma coincidencia entre fixture e producao. Declarar o delta aqui torna a
+   * dependencia explicita e faz o teste medir a fixture que ele mesmo montou.
+   */
+  candidateManifest.promotion.blockerCodes = [
+    ...new Set([
+      ...candidateManifest.promotion.blockerCodes,
+      "ROLLBACK_TARGETS_NOT_ALL_EXECUTABLE",
+    ]),
+  ].sort();
+  report.promotion = {
+    decision: candidateManifest.promotion.decision,
+    promotionEligible: candidateManifest.promotion.promotionEligible,
+    unresolvedBlockerCodes: [...candidateManifest.promotion.blockerCodes],
+  };
   const stagingRailwayInventory = completeRailwayInventory(report, {
     environment: "staging",
     environmentId: "90000000-0000-4000-8000-000000000003",
