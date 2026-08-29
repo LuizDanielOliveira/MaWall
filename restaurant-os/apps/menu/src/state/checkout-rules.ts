@@ -86,9 +86,38 @@ export function submitBlock(input: {
    * horario escolhido", que nunca bloqueia.
    */
   scheduleError?: string | null;
+  /**
+   * O CLIENTE ESCOLHEU UMA HORA, E ELA PASSOU NAS TRAVAS DESTA TELA.
+   *
+   * A unica coisa que abre a porta da loja FECHADA (29/08/2026). Ausente e
+   * `false` significam "pedido para agora", que continua batendo na parede.
+   *
+   * OPCIONAL para nao quebrar chamador nenhum: toda chamada anterior a esta
+   * frente pede para agora, e ausente tem de continuar significando exatamente
+   * o que significava.
+   */
+  scheduledForValidWindow?: boolean;
 }): SubmitBlock {
-  if (input.availability !== 'open') {
-    return { title: t.errors.storeUnavailable };
+  /*
+   * A LOJA FECHADA PAROU DE BLOQUEAR O PEDIDO AGENDADO (29/08/2026).
+   *
+   * O servidor inverteu a ordem (`public-order.service.ts`, comentario datado):
+   * o agendado para uma janela futura ABERTA atravessa a loja fechada. Esta era
+   * a TERCEIRA parede do lado do cliente — depois do campo escondido e do botao
+   * desabilitado —, e enquanto ela existisse a inversao continuaria sendo
+   * codigo que ninguem alcanca.
+   *
+   * O IMEDIATO CONTINUA RECUSADO AQUI, e essa e a metade que nao pode ceder: o
+   * servidor tambem o recusa, e deixa-lo passar trocaria uma parede honesta por
+   * um 409 depois do formulario inteiro preenchido.
+   *
+   * E O MOTIVO E O VERDADEIRO. Com o cliente no modo agendado, quem bloqueia e
+   * o HORARIO (vazio, cedo demais, longe demais) e nao a loja: responder "a
+   * loja esta fechada" ali mandaria ele conferir a coisa errada — ele sabe que
+   * esta fechada, foi por isso que agendou.
+   */
+  if (input.availability !== 'open' && !input.scheduledForValidWindow) {
+    return { title: input.scheduleError ?? t.errors.storeUnavailable };
   }
   if (!input.hasStore || input.itemCount === 0) {
     return { title: t.errors.emptyOrder };

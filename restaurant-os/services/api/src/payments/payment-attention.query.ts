@@ -107,6 +107,31 @@ const ROW_SELECT = {
   rail: true,
   status: true,
   amountCents: true,
+  /*
+   * O EXTRATO, e não só o alarme — as três colunas que fecham o mês.
+   *
+   * `amountCents` responde "quanto o cliente pagou". Sozinho ele não permite
+   * casar o depósito do gateway com o que foi vendido, que é a operação que
+   * FECHA O MÊS: falta quanto o provedor reteve (`feeCents`), quanto sobrou
+   * (`netCents`) e QUANDO o dinheiro cai na conta (`settlementDate`, que não é
+   * `paidAt` — o cliente paga num dia e o repasse é noutro, D+1 no débito e
+   * D+30 ou por parcela no crédito).
+   *
+   * As três já eram COLUNAS lidas pelo relatório (`reports.service.ts`,
+   * `gatewayStatement`), e faltavam justamente na rota que lista cobrança a
+   * cobrança — ou seja: o dono via o agregado e não conseguia abrir NENHUMA
+   * linha dele. A tela desta rota vem na onda 2, e um shape que chega sem estes
+   * campos obriga a tela a nascer incompleta ou a pedir uma segunda rota.
+   *
+   * NULOS SÃO HONESTOS e a tela precisa distingui-los de zero: o provedor só
+   * informa taxa e liquidação depois da conciliação dele. `feeCents: null`
+   * significa "ainda não sei", e `0` afirmaria "não houve taxa" — a diferença
+   * entre uma pendência e uma mentira. Ver o comentário da coluna em
+   * `schema.prisma` (modelo `PaymentCharge`).
+   */
+  feeCents: true,
+  netCents: true,
+  settlementDate: true,
   settleError: true,
   billId: true,
   billSplitId: true,

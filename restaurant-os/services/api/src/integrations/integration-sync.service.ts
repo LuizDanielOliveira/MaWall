@@ -99,6 +99,7 @@ import {
   type MaterializationPlan,
   type MissingProductMapping,
 } from './channel-order-materializer';
+import { CatalogReconciliationService } from './catalog-reconciliation.service';
 import { registerImmediateCommandDrain } from './channel-availability.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
@@ -249,6 +250,13 @@ export class IntegrationSyncService {
     // tick no fim de processPending, @Optional() aqui, try/catch isolado la.
     @Optional()
     private readonly orderProgress?: ChannelOrderProgressService,
+    // A conferencia do CARDAPIO contra o parceiro (preco, nome,
+    // disponibilidade e item que so existe la). Mesmo padrao dos outros
+    // satelites — tick no fim de processPending, @Optional() aqui, try/catch
+    // isolado la. Sem ele injetado nada quebra: a tela de pendencias
+    // simplesmente nao recebe divergencia de catalogo.
+    @Optional()
+    private readonly catalogReconciliation?: CatalogReconciliationService,
   ) {
     // O "86" da tela precisa refletir no parceiro em ate 2 s, e a varredura
     // roda a cada 5 s. Este servico e quem sabe escoar uma conexao; o de
@@ -701,6 +709,15 @@ export class IntegrationSyncService {
       await this.orderProgress?.dispatchDepartedOrders();
     } catch {
       /* idem: a janela de 24h cobre um ciclo perdido sem perder o despacho */
+    }
+    try {
+      // Conferencia do cardapio: uma rodada por hora POR CONEXAO, e nao por
+      // tick, porque `fetchPartnerCatalog` NAO passa pelo cache de 30 s do
+      // adapter — puxar o catalogo inteiro a cada 5 s queimaria a cota do
+      // parceiro para responder sempre a mesma pergunta.
+      await this.catalogReconciliation?.reconcileDueConnections();
+    } catch {
+      /* idem: a proxima rodada reconfere */
     }
     // REDE DE SEGURANCA do escoamento, por ultimo de proposito: o que os
     // satelites acima acabaram de enfileirar sai NESTA varredura, e nao so na

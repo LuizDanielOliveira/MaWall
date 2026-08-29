@@ -20,6 +20,7 @@ import {
   extractChannelSchedule,
   type ChannelOrderPayload,
 } from '../integrations/channel-order-materializer';
+import { dinheiroEmEspecie } from '../reports/caixa-esperado';
 import { ReportsService } from '../reports/reports.service';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
@@ -488,7 +489,9 @@ export class DocumentsService {
       where: { id: cashRegisterId, tenantId: user.tenantId, branchId },
       include: {
         movements: true,
-        paymentRecords: true,
+        // `reversals` junto: a folha que o operador confere contra a gaveta
+        // precisa do dinheiro LÍQUIDO. Ver `cashReceived`, logo abaixo.
+        paymentRecords: { include: { reversals: true } },
       },
     });
 
@@ -503,9 +506,46 @@ export class DocumentsService {
         .filter((movement) => movement.type === type)
         .reduce((total, movement) => total + movement.amountCents, 0);
 
-    const cashReceived = register.paymentRecords
-      .filter((payment) => payment.method === PaymentMethod.CASH)
-      .reduce((total, payment) => total + payment.amountCents, 0);
+    /*
+     * O DINHEIRO DA GAVETA É LÍQUIDO DE ESTORNO — e esta folha era o último
+     * lugar que ainda somava o bruto (29/08/2026).
+     *
+     * Devolver em espécie TIRA nota da gaveta, e essa saída não vira
+     * `CashMovement` nenhum: `BillsService.reversePayment` grava um
+     * `PaymentReversal` e mais nada (`bills/bills.service.ts:2107-2120`). Quem
+     * escreve `expectedCashCents` já descontava (`cash-registers.service.ts:340-351`)
+     * e a tela mostrava o líquido; só o PAPEL continuava mostrando o bruto.
+     *
+     * É o mesmo defeito que o comentário de `ajustes` logo abaixo descreve, com
+     * o mesmo custo e uma agravante: a folha é o número que o operador confere
+     * contra as notas na mão. Ela dizia que faltava na gaveta exatamente o valor
+     * que ele mesmo devolveu ao cliente — e a conferência acusava um furo que
+     * não existia, no fim do turno, com fila esperando.
+     *
+     * `dinheiroEmEspecie` é a MESMA função que os dois laudos usam, importada e
+     * não recopiada: uma quarta cópia desta soma é como as três primeiras
+     * divergiram. Ver o cabeçalho de `reports/caixa-esperado.ts`.
+     */
+    const cashReceived = dinheiroEmEspecie(register.paymentRecords);
+
+    /** Quanto voltou para o cliente neste caixa, por forma de pagamento. */
+    const estornadoPorMetodo = new Map<PaymentMethod, number>();
+    for (const payment of register.paymentRecords) {
+      const devolvido = payment.reversals.reduce(
+        (total, reversal) => total + reversal.amountCents,
+        0,
+      );
+      if (devolvido > 0) {
+        estornadoPorMetodo.set(
+          payment.method,
+          (estornadoPorMetodo.get(payment.method) ?? 0) + devolvido,
+        );
+      }
+    }
+    const reversedCents = [...estornadoPorMetodo.values()].reduce(
+      (total, cents) => total + cents,
+      0,
+    );
 
     const opening = register.openingAmountCents;
     const entradas = sumMovement(CashMovementType.IN);
@@ -525,14 +565,29 @@ export class DocumentsService {
       register.differenceCents ??
       (counted === null ? null : counted - expected);
 
+    /*
+     * O QUADRO POR FORMA DE PAGAMENTO, também líquido — e com a devolução dita
+     * em voz alta em vez de escondida na subtração.
+     *
+     * `reversedCents` por linha existe porque o total sozinho seria a segunda
+     * pior forma de errar: o dono veria um valor menor sem nenhuma explicação na
+     * folha e procuraria o furo. É a mesma escolha do relatório de pagamentos
+     * (`reports.service.ts`, `reversedCents`).
+     *
+     * O `filter` passou a olhar as DUAS parcelas: uma forma de pagamento
+     * inteiramente estornada zera o líquido, e some da folha se o filtro só
+     * olhar o líquido — apagando do papel o fato de que ali entrou e saiu
+     * dinheiro. Sumir é pior do que mostrar zero.
+     */
     const paymentTotals = Object.values(PaymentMethod)
-      .map((method) => ({
-        method,
-        amountCents: register.paymentRecords
+      .map((method) => {
+        const bruto = register.paymentRecords
           .filter((payment) => payment.method === method)
-          .reduce((total, payment) => total + payment.amountCents, 0),
-      }))
-      .filter((row) => row.amountCents > 0);
+          .reduce((total, payment) => total + payment.amountCents, 0);
+        const estornado = estornadoPorMetodo.get(method) ?? 0;
+        return { method, amountCents: bruto - estornado, reversedCents: estornado };
+      })
+      .filter((row) => row.amountCents > 0 || row.reversedCents > 0);
 
     const data = {
       registerCode: this.code('C', register.id),
@@ -544,6 +599,7 @@ export class DocumentsService {
       closedAt: register.closedAt?.toISOString() ?? null,
       drawer: {
         opening,
+        /** Recebido em espécie JÁ LÍQUIDO do que foi devolvido em espécie. */
         cashReceived,
         entradas,
         saidas,
@@ -554,6 +610,8 @@ export class DocumentsService {
         difference,
       },
       payments: paymentTotals,
+      /** Quanto voltou para o cliente neste caixa, somando todas as formas. */
+      reversedCents,
       note: register.note ?? null,
     };
 

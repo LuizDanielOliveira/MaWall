@@ -332,6 +332,7 @@ function buildHarness(
   const deliveries: DeliveryRow[] = [];
   const bills: BillRow[] = [];
   const billItems: BillItemRow[] = [];
+  const channelPayments: Array<Record<string, unknown>> = [];
   const linkUpdates: LinkUpdateArgs[] = [];
   const disputeUpdates: DisputeUpdateArgs[] = [];
   const ticketUpdates: KitchenTicketUpdateManyArgs[] = [];
@@ -414,6 +415,15 @@ function buildHarness(
       createMany: jest.fn(({ data }: { data: BillItemRow[] }) => {
         billItems.push(...data);
         return Promise.resolve({ count: data.length });
+      }),
+    },
+    // A linha de pagamento do PRE-PAGO (29/08/2026), presente pela mesma regra
+    // declarada no comentario de `bill` acima: um duble sem o metodo faria o
+    // teste passar por um caminho MAIS CURTO que a producao.
+    externalPaymentRecord: {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+        channelPayments.push(data);
+        return Promise.resolve({ id: `payment-${channelPayments.length}` });
       }),
     },
     integrationConnection: {
@@ -656,6 +666,7 @@ function buildHarness(
     deliveries,
     bills,
     billItems,
+    channelPayments,
     linkUpdates,
     disputeUpdates,
     ticketUpdates,
@@ -788,7 +799,22 @@ describe('ChannelOrderReviewService — conta do pedido de canal', () => {
     expect(h.bills[0].orderId).toBe('order-1');
   });
 
-  it('PRE-PAGO no marketplace nao abre conta: cobrar de novo na porta e pior', async () => {
+  /*
+   * RE-EXPRESSO EM 29/08/2026. Ate aqui este caso exigia `bills: []` — a regra
+   * antiga, em que pre-pago de marketplace nao ganhava conta porque nao havia
+   * `PaymentMethod` que significasse "recebido pelo marketplace".
+   *
+   * O enum ganhou o valor (`CHANNEL_PREPAID`) e a conta passa a nascer JA PAGA,
+   * com a linha de pagamento junto. O medo que a regra antiga protegia continua
+   * valendo e continua coberto — o que ele proibia era conta com SALDO EM
+   * ABERTO, porque ai `completeDelivery` cobraria de novo na porta. Por isso a
+   * assercao mudou de "nenhuma conta" para "conta sem nada a receber": e a
+   * invariante que sempre importou, agora dita diretamente.
+   *
+   * A prova detalhada da linha de pagamento mora em `channel-bill.spec.ts`,
+   * junto do codigo que a escreve; aqui basta que o aceite a produza.
+   */
+  it('PRE-PAGO no marketplace abre conta JA PAGA: nada a cobrar na porta', async () => {
     const h = buildHarness(
       billableChannelOrder({
         channelLink: {
@@ -803,7 +829,11 @@ describe('ChannelOrderReviewService — conta do pedido de canal', () => {
     await h.service.accept(USER, 'order-1');
 
     expect(h.status()).toBe(OrderStatus.SENT);
-    expect(h.bills).toHaveLength(0);
+    expect(h.bills).toHaveLength(1);
+    // O saldo nasce zero. E ele que `completeDelivery` le para decidir se pede
+    // dinheiro ao cliente na porta.
+    expect(h.bills[0].paidCents).toBe(h.bills[0].totalCents);
+    expect(h.channelPayments).toHaveLength(1);
   });
 });
 

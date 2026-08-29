@@ -601,7 +601,7 @@ export class StockService {
     // no iFood um produto que continuou disponível aqui. Produto que nenhuma
     // conexão publicou não faz nada.
     if (autoMarkedProductIds.size > 0) {
-      await this.channelAvailability?.propagate(
+      const availabilityResult = await this.channelAvailability?.propagate(
         tx,
         { tenantId: user.tenantId, branchId },
         [...autoMarkedProductIds],
@@ -612,6 +612,35 @@ export class StockService {
           requestedBy: 'estoque-sem-lastro',
         },
       );
+
+      // E ESCOA DEPOIS DO COMMIT (29/08/2026). Ate aqui a pausa nascia atomica
+      // com a baixa e ficava esperando a varredura de ~5 s do escoamento — mas
+      // a homologacao do catalogo cobra reflexo em ate 2 s, e a propria
+      // `IntegrationSyncService` escreve essa exigencia no construtor, ao
+      // registrar o dreno imediato. Os caminhos MANUAIS do cardapio
+      // (`products.service.ts`) ja chamavam `drainNow` logo apos a escrita; o
+      // caminho do ESTOQUE — o unico automatico, e o que de fato tira o prato
+      // do ar no meio do rush — nunca chamava. O 86 do estoque saia ate 3x mais
+      // devagar que o 86 da tela, e ninguem media a diferenca.
+      //
+      // POR QUE `deferAfterCommit` E NAO A CHAMADA DIRETA: aqui dentro a
+      // transacao e do CHAMADOR (`bills`, `channel-order-review`, ...) e ainda
+      // nao fechou. `drainNow` abre OUTRA conexao para ler o diario; disparado
+      // agora ele nao enxergaria o comando (e, se a baixa der rollback, o
+      // comando nem existe). O gancho do `PrismaService` e o mesmo que
+      // `public-order.service.ts` usa, com a mesma guarda de `typeof`: sem
+      // unidade de trabalho ambiente ele cai num microtask, e sem o metodo
+      // (duplo de teste antigo) nada quebra — nos dois casos a varredura de 5 s
+      // continua sendo a rede de seguranca, como sempre foi.
+      if (availabilityResult?.enqueued) {
+        const escoar = () =>
+          this.channelAvailability?.drainNow(availabilityResult, user);
+        if (typeof this.prisma.deferAfterCommit === 'function') {
+          this.prisma.deferAfterCommit(escoar);
+        } else {
+          escoar();
+        }
+      }
     }
 
     // Avisa o frontend para recarregar o cardápio (disponibilidade mudou).

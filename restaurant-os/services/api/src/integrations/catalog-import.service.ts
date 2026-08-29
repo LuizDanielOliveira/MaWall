@@ -23,7 +23,6 @@ import {
   modifierKey,
   planCatalogImport,
   type CatalogImportPlan,
-  type ImportGroupPlan,
   type ImportItemPlan,
   type LocalImportMenu,
 } from './catalog-import';
@@ -658,6 +657,13 @@ export class CatalogImportService {
               // O `update` so existe para a corrida (linha criada entre o
               // planejamento e agora): o plano nunca propoe preco de canal
               // sobre um que ja exista — divergencia vira aviso, nao escrita.
+              //
+              // A corrida deixou de ser teorica em 27/08/2026: ate aquele dia
+              // este `upsert` era o UNICO escritor de `ProductChannelPrice` em
+              // todo o sistema, e agora ha o CRUD do operador
+              // (`catalog-channel-price.service.ts`). Alguem pode decidir o
+              // preco na tela enquanto a pre-visualizacao esta aberta, e o
+              // `update` e o que impede a importacao de estourar na unica.
               update: {
                 priceCents: item.channelPriceCents,
                 decidedBy: params.actorId,

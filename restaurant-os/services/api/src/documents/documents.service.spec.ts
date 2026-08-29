@@ -290,3 +290,145 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
     });
   });
 });
+
+/**
+ * =====================================================================
+ * A FOLHA DE CAIXA CONFERE CONTRA A GAVETA, LÍQUIDA DE ESTORNO
+ * =====================================================================
+ *
+ * O resumo de caixa é o papel que o operador segura enquanto conta as notas. Ele
+ * somava o dinheiro BRUTO enquanto a tela e a coluna `expectedCashCents` já
+ * mostravam o líquido — então, no fim de todo turno em que alguém devolveu
+ * dinheiro em espécie, a folha acusava um furo do tamanho exato da devolução.
+ */
+function caixaHarness(register: Record<string, unknown>) {
+  const prisma = {
+    cashRegister: { findFirst: jest.fn(async () => register) },
+    branch: { findFirst: jest.fn(async () => BRANCH) },
+    user: { findUnique: jest.fn(async () => null) },
+  };
+  const service = new DocumentsService(
+    prisma as unknown as PrismaService,
+    {} as AuditLogService,
+    {} as ReportsService,
+  );
+  return { service, prisma };
+}
+
+const CAIXA_BASE = {
+  id: 'reg-1',
+  name: 'Caixa 1',
+  status: 'CLOSED',
+  openedBy: 'user-1',
+  closedBy: 'user-1',
+  openedAt: new Date('2026-08-28T12:00:00.000Z'),
+  closedAt: new Date('2026-08-28T23:00:00.000Z'),
+  openingAmountCents: 20_000,
+  closingAmountCents: 63_000,
+  expectedCashCents: null,
+  differenceCents: null,
+  note: null,
+  movements: [],
+};
+
+describe('DocumentsService.cashSummary — estorno no meio do turno', () => {
+  it('o recebido em espécie sai LÍQUIDO do que voltou ao cliente', async () => {
+    const h = caixaHarness({
+      ...CAIXA_BASE,
+      paymentRecords: [
+        {
+          method: 'CASH',
+          amountCents: 50_000,
+          reversals: [{ amountCents: 7_000 }],
+        },
+      ],
+    });
+
+    const doc = await h.service.cashSummary(USER, 'reg-1');
+    const data = (doc as { data: Record<string, unknown> }).data;
+    const drawer = data.drawer as Record<string, number>;
+
+    expect(drawer.cashReceived).toBe(43_000);
+    // E o esperado desce junto: é ele que o operador compara com as notas.
+    expect(drawer.expected).toBe(20_000 + 43_000);
+    expect(drawer.difference).toBe(0);
+  });
+
+  it('a folha DIZ quanto voltou, em vez de esconder na subtração', async () => {
+    // Um total menor sem explicação na folha é a segunda pior forma de errar:
+    // o dono procura o furo que não existe.
+    const h = caixaHarness({
+      ...CAIXA_BASE,
+      paymentRecords: [
+        {
+          method: 'CASH',
+          amountCents: 50_000,
+          reversals: [{ amountCents: 7_000 }],
+        },
+      ],
+    });
+
+    const doc = await h.service.cashSummary(USER, 'reg-1');
+    const data = (doc as { data: Record<string, unknown> }).data;
+
+    expect(data.reversedCents).toBe(7_000);
+    expect(data.payments).toContainEqual(
+      expect.objectContaining({
+        method: 'CASH',
+        amountCents: 43_000,
+        reversedCents: 7_000,
+      }),
+    );
+  });
+
+  it('forma INTEIRAMENTE estornada continua na folha, e não some', async () => {
+    /*
+     * O CONTRAPESO. Filtrar por líquido > 0 apagaria do papel o fato de que ali
+     * entrou e saiu dinheiro — e sumir é pior do que mostrar zero: o operador
+     * que lembra de ter recebido no Pix e não o encontra na folha conclui que a
+     * folha está quebrada.
+     */
+    const h = caixaHarness({
+      ...CAIXA_BASE,
+      paymentRecords: [
+        { method: 'CASH', amountCents: 50_000, reversals: [] },
+        {
+          method: 'PIX_EXTERNAL',
+          amountCents: 9_000,
+          reversals: [{ amountCents: 9_000 }],
+        },
+      ],
+    });
+
+    const doc = await h.service.cashSummary(USER, 'reg-1');
+    const data = (doc as { data: Record<string, unknown> }).data;
+
+    expect(data.payments).toContainEqual(
+      expect.objectContaining({
+        method: 'PIX_EXTERNAL',
+        amountCents: 0,
+        reversedCents: 9_000,
+      }),
+    );
+    // O Pix estornado NÃO toca a gaveta: só CASH entra no dinheiro em espécie.
+    expect((data.drawer as Record<string, number>).cashReceived).toBe(50_000);
+  });
+
+  it('turno sem estorno nenhum imprime exatamente como antes', async () => {
+    // A outra metade da promessa: a correção não pode ter mudado a folha do dia
+    // normal, que é a esmagadora maioria delas.
+    const h = caixaHarness({
+      ...CAIXA_BASE,
+      paymentRecords: [{ method: 'CASH', amountCents: 43_000, reversals: [] }],
+    });
+
+    const doc = await h.service.cashSummary(USER, 'reg-1');
+    const data = (doc as { data: Record<string, unknown> }).data;
+
+    expect((data.drawer as Record<string, number>).cashReceived).toBe(43_000);
+    expect(data.reversedCents).toBe(0);
+    expect(data.payments).toEqual([
+      { method: 'CASH', amountCents: 43_000, reversedCents: 0 },
+    ]);
+  });
+});

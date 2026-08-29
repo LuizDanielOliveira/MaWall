@@ -593,7 +593,7 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "rejectReason",
           "paymentStatus",
         ],
-        ["awaitingPayment", "displayCode"],
+        ["awaitingPayment", "displayCode", "scheduledFor"],
         "trackedOrder",
       );
       moneyCents(tracked.totalCents, "trackedOrder.totalCents");
@@ -658,6 +658,22 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         tracked.displayCode !== null
       ) {
         string(tracked.displayCode, "trackedOrder.displayCode");
+      }
+      /*
+       * A HORA AGENDADA (29/08), opcional pelas mesmas tres formas da porta:
+       * API anterior nao manda (`undefined`), pedido para agora manda `null`, e
+       * o agendado manda o instante.
+       *
+       * VALIDADA COMO TIMESTAMP quando existe, e nao aceita como string
+       * qualquer: esta tela FORMATA o valor com fuso e locale. Um texto que nao
+       * e data vira "Invalid Date" no lugar mais visivel da confirmacao — o
+       * numero gigante do hero — e o cliente le lixo sobre o proprio pedido.
+       */
+      if (
+        tracked.scheduledFor !== undefined &&
+        tracked.scheduledFor !== null
+      ) {
+        timestamp(tracked.scheduledFor, "trackedOrder.scheduledFor");
       }
       return value as TrackedOrder;
     },

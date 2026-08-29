@@ -480,6 +480,20 @@ export type TrackedOrder = {
    * cai no titulo de estado.
    */
   displayCode?: string | null;
+  /**
+   * PARA QUANDO o pedido foi agendado, em ISO. `null` e o pedido de sempre.
+   *
+   * ELE EXISTE AQUI PARA O LINK SOBREVIVER AO APARELHO (29/08). O agendamento
+   * chegava so pela resposta do envio, entao vivia na memoria de UMA aba: quem
+   * reabria o link no celular de outra pessoa — que e o que um link de
+   * acompanhamento existe para permitir — via um pedido sem hora nenhuma.
+   *
+   * `undefined` e API anterior a este campo, e ali a tela MANTEM o que a sessao
+   * sabia; `null` e o servidor afirmando "para agora". Os dois casos parecem
+   * iguais e mandam fazer coisas opostas — por isso a distincao nao pode ser
+   * apagada com um `?? null` no meio do caminho.
+   */
+  scheduledFor?: string | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";

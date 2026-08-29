@@ -132,11 +132,29 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma retentativa perdida de rede nao pode reescrever por cima de um teto que
   // alguem ja corrigiu nos segundos seguintes. Cupom e dinheiro com efeito
   // adiado: o desconto so aparece na conta do cliente, dias depois.
-  total: 258,
-  required: 204,
+  // +2 em `total` e nos DOIS REQUIRED (29/08/2026): o preco por canal, que
+  // existia como TABELA desde o espelho de cardapio e nunca teve rota —
+  // `ProductChannelPrice` era escrita num unico lugar do sistema inteiro
+  // (`catalog-import.service.ts:643`, dentro da importacao). Quem nao importou
+  // do iFood publicava no canal o preco do salao, com a comissao do
+  // marketplace comendo a margem.
+  //
+  // `PUT /channel-prices/connections/:publicId/products/:productId` e
+  // `DELETE /channel-prices/connections/:publicId/products/:productId`, as duas
+  // com `execution: 'http'` porque nenhuma segura transacao esperando rede —
+  // escrevem so no nosso banco, e a subida para o parceiro continua sendo a
+  // publicacao (essa sim travada por `INTEGRATION_WRITES_ENABLED`).
+  //
+  // REQUIRED e nao skip, pelo mesmo motivo da importacao ao lado: o recibo e
+  // exatamente a protecao contra o duplo clique. E preco de canal e dinheiro
+  // com efeito adiado — o numero so aparece na conta do cliente do
+  // marketplace, depois, e uma retentativa perdida de rede nao pode reescrever
+  // por cima de um preco que alguem ja corrigiu nos segundos seguintes.
+  total: 260,
+  required: 206,
   explicitSkip: 54,
   legacy: 0,
-  sha256: '4aba6f7cf1d8778ee1185fd03dee92294c28b95d1aca31ff91f3ceb114123b5f',
+  sha256: 'c46bd07ab0e491901a93086a86bcdc4c28d1ee7cf7f50d725c78d41d50d6cc3d',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

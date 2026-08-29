@@ -4,6 +4,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PAYMENT_WITHOUT_DESTINATION } from '../cash-registers/payment-destination';
 import { PrismaService } from '../database/prisma.service';
 import { readBranchRegionalization } from '../settings/branch-regionalization';
+import { caixaEsperadoCents } from './caixa-esperado';
 
 type Severity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
@@ -107,13 +108,46 @@ export class OperationalConsistencyService {
     });
 
     // ---- Conta ↔ Pagamento ------------------------------------------------
+    /*
+     * A INVARIANTE DE UMA CONTA FECHADA É "pago + devolvido = total", e não
+     * "pago = total" — as duas eram a mesma frase enquanto estorno não existia.
+     *
+     * `Bill.paidCents` é LÍQUIDO: `recalculateBill` desconta cada
+     * `PaymentReversal` (`bills/bills.service.ts:2605-2612`). Enquanto este
+     * cheque comparava o líquido contra `totalCents` cru, TODA devolução
+     * legítima deixava a conta permanentemente listada como "fechada com saldo a
+     * pagar" — severidade HIGH, apontando para a tela de contas, sobre um
+     * dinheiro que voltou ao cliente de propósito e não tem nada a receber.
+     *
+     * É o mesmo defeito que já foi curado em `sales_vs_payments` e em
+     * `paidVsTotalBad` (ver o comentário longo em `reports.service.ts`,
+     * `reconciliation`); esta era a terceira boca da mesma raiz, e a que sobrou
+     * de fora porque mora noutro arquivo.
+     *
+     * Sem corte de período nos estornos, igual lá: `paidCents` é coluna
+     * acumulada sobre a vida inteira da conta, então a pergunta aqui é "esta
+     * conta fecha consigo mesma?" e não "o que aconteceu neste período?".
+     */
     const closedBills = await this.prisma.bill.findMany({
       where: { ...where, status: 'CLOSED' },
-      select: { paidCents: true, totalCents: true },
+      select: {
+        paidCents: true,
+        totalCents: true,
+        payments: { select: { reversals: { select: { amountCents: true } } } },
+      },
     });
-    const billsRemaining = closedBills.filter(
-      (b) => b.paidCents < b.totalCents,
-    ).length;
+    const billsRemaining = closedBills.filter((b) => {
+      const devolvido = b.payments.reduce(
+        (total, payment) =>
+          total +
+          payment.reversals.reduce(
+            (soma, estorno) => soma + estorno.amountCents,
+            0,
+          ),
+        0,
+      );
+      return b.paidCents + devolvido < b.totalCents;
+    }).length;
     checks.push({
       key: 'bills_closed_with_remaining',
       label: 'Contas fechadas com saldo a pagar',
@@ -153,23 +187,19 @@ export class OperationalConsistencyService {
     // ---- Caixa: esperado vs recalculado -----------------------------------
     const registers = await this.prisma.cashRegister.findMany({
       where: { ...where, status: 'CLOSED' },
-      include: { movements: true, paymentRecords: true },
+      include: {
+        movements: true,
+        paymentRecords: { include: { reversals: true } },
+      },
     });
     let cashDrift = 0;
     for (const reg of registers) {
-      const cash = reg.paymentRecords
-        .filter((p) => p.method === 'CASH')
-        .reduce((s, p) => s + p.amountCents, 0);
-      const sum = (t: string) =>
-        reg.movements
-          .filter((m) => m.type === t)
-          .reduce((s, m) => s + m.amountCents, 0);
-      const expected =
-        reg.openingAmountCents +
-        cash +
-        sum('IN') -
-        sum('OUT') -
-        sum('WITHDRAWAL');
+      // A MESMA fórmula que ESCREVE `expectedCashCents`, importada em vez de
+      // recopiada. A cópia que morava aqui somava dinheiro bruto e ignorava
+      // `ADJUSTMENT`: um ajuste de turno ou um estorno em espécie bastava para
+      // este cheque acusar divergência num caixa que fechou certo. Ver o
+      // cabeçalho de `caixa-esperado.ts`.
+      const expected = caixaEsperadoCents(reg);
       if (reg.expectedCashCents != null && reg.expectedCashCents !== expected)
         cashDrift += 1;
     }

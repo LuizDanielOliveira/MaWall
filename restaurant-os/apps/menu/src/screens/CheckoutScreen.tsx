@@ -25,7 +25,9 @@ import {
   scheduleProblem,
   scheduleProblemMessage,
   suggestedSchedule,
+  suggestedScheduleFromOpening,
 } from '../state/schedule';
+import { nextOpenView } from '../state/next-open';
 import { useSegmentThumb } from '../state/segment-thumb';
 import {
   MAX_MONEY_INPUT_CENTS,
@@ -95,6 +97,7 @@ export function CheckoutScreen({
   store,
   cart,
   availability,
+  nextOpenAt = null,
   fulfillment,
   onFulfillmentChange,
   deliveryForm,
@@ -117,6 +120,16 @@ export function CheckoutScreen({
   store: Store | null;
   cart: Cart;
   availability: StoreAvailability;
+  /**
+   * QUANDO A LOJA VOLTA A RECEBER, em ISO — o mesmo campo do `GET /status` que
+   * o cartao de loja fechada ja usa. Serve so ao agendamento com a loja
+   * fechada: e a hora que o campo sugere e a que a dica anuncia.
+   *
+   * `null` e legitimo e comum: loja aberta nao tem proxima abertura, e filial
+   * sem horario cadastrado nao sabe a dela. Sem ele o agendamento continua
+   * funcionando com o piso normal de meia hora.
+   */
+  nextOpenAt?: string | null;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
@@ -216,7 +229,12 @@ export function CheckoutScreen({
   const [scheduleTouched, setScheduleTouched] = useState(false);
   /* O MESMO trilho do seletor de modalidade — ver `state/segment-thumb`. */
   const scheduleSegment = useSegmentThumb(
-    SCHEDULE_OPTIONS.findIndex((option) => option.value === scheduleMode),
+    // O indicador segue o modo EFETIVO: com a loja fechada o modo forcado e
+    // "agendar", e um trilho parado sobre "Para agora" contradiria o radio.
+    SCHEDULE_OPTIONS.findIndex(
+      (option) =>
+        option.value === (availability === 'open' ? scheduleMode : 'later'),
+    ),
     SCHEDULE_OPTIONS.length,
   );
   /*
@@ -330,17 +348,33 @@ export function CheckoutScreen({
   const locked = transactionState !== 'idle';
 
   /*
-   * O AGENDAMENTO SO EXISTE COM A LOJA ABERTA — e isso e do SERVIDOR, nao um
-   * gosto desta tela.
+   * O AGENDAMENTO PASSOU A EXISTIR COM A LOJA FECHADA (29/08/2026) — e isso
+   * tambem e do SERVIDOR, como era o contrario.
    *
-   * `POST /orders` confere "aberto agora" ANTES de olhar `scheduledFor`
-   * (public-order.service.ts): loja fechada recusa com 409 tambem o pedido
-   * agendado. Oferecer "Agendar" ali seria a unica coisa pior que nao oferecer
-   * nada — a pessoa escolheria sabado, preencheria o formulario inteiro e
-   * levaria a recusa de loja fechada no fim.
+   * O QUE ESTAVA AQUI, e por que era verdade: `POST /orders` conferia "aberto
+   * agora" ANTES de olhar `scheduledFor`, entao a loja fechada recusava com 409
+   * tambem o pedido agendado. Oferecer "Agendar" naquele mundo seria pior que
+   * nao oferecer nada — a pessoa escolheria sabado, preencheria o formulario
+   * inteiro e levaria a recusa no fim.
+   *
+   * O SERVIDOR INVERTEU, e esta tela seguiu junto: o agendado para uma janela
+   * futura ABERTA atravessa a loja fechada (ver o comentario datado em
+   * `public-order.service.ts`). Sem esta linha a correcao de la seria codigo
+   * inalcancavel — quem chega a uma da manha e exatamente quem o agendamento
+   * existe para capturar, e era a unica pessoa que nunca via o campo.
+   *
+   * COM A LOJA FECHADA, "PARA AGORA" DEIXA DE SER UMA OPCAO. Ela nao virou
+   * possivel: o servidor continua recusando o pedido imediato, e mante-la
+   * clicavel seria oferecer o unico caminho que termina em 409. O modo efetivo
+   * e forcado para "agendar" e o radio de agora fica desabilitado — visivel,
+   * para a escolha continuar legivel, e impossivel.
    */
-  const canSchedule = open && store !== null;
-  const scheduling = canSchedule && scheduleMode === 'later';
+  const canSchedule = store !== null;
+  const scheduleForced = canSchedule && !open;
+  const effectiveScheduleMode: ScheduleMode = scheduleForced
+    ? 'later'
+    : scheduleMode;
+  const scheduling = canSchedule && effectiveScheduleMode === 'later';
   const scheduleChoice =
     scheduling && store ? resolveSchedule(scheduleAt, store.timezone) : null;
   /*
@@ -359,6 +393,63 @@ export function CheckoutScreen({
     return problem ? scheduleProblemMessage(problem) : null;
   }
   const scheduleError = scheduleBlockAt(Date.now());
+
+  /*
+   * O CAMPO NASCE PREENCHIDO PARA QUEM CHEGOU COM A LOJA FECHADA.
+   *
+   * Quem esta com a loja aberta semeia a hora ao TOCAR em "Agendar" (ver o
+   * `onChange` do radio); com a loja fechada ninguem toca em nada — o modo ja
+   * vem forcado —, e sem esta semeadura o campo abriria vazio, com o erro
+   * "Escolha o dia e a hora" aceso antes de a pessoa fazer qualquer coisa.
+   *
+   * A hora sugerida e a ABERTURA da loja (`nextOpenAt`, o mesmo instante que o
+   * cartao de loja fechada ja anuncia), e nao "daqui a meia hora": a uma da
+   * manha o piso normal sugere 01:30, que e exatamente o horario que o servidor
+   * vai recusar.
+   *
+   * `!scheduleAt` guarda a semeadura de sobrescrever escolha: reabrir o
+   * checkout depois de conferir o cardapio nao pode apagar a hora escolhida.
+   */
+  useEffect(() => {
+    if (!scheduleForced || !store || scheduleAt) return;
+    const agora = Date.now();
+    setScheduleRange(scheduleBounds(agora, store.timezone));
+    setScheduleAt(
+      suggestedScheduleFromOpening(agora, store.timezone, nextOpenAt),
+    );
+  }, [scheduleForced, store, scheduleAt, nextOpenAt]);
+
+  /*
+   * QUANDO A LOJA VOLTA, em prosa — a mesma conta do cartao de loja fechada.
+   *
+   * Reusa `nextOpenView` em vez de formatar aqui: duas reguas para "hoje" e
+   * "amanha" divergiriam perto da meia-noite, e o cliente leria um dia no
+   * cardapio e outro no checkout.
+   */
+  const reopening =
+    scheduleForced && store && nextOpenAt
+      ? nextOpenView(nextOpenAt, Date.now(), store.locale, store.timezone)
+      : null;
+
+  /*
+   * A LOJA FECHADA AINDA BLOQUEIA — o pedido IMEDIATO, e so ele.
+   *
+   * Tres estados, e o do meio e o que mudou:
+   *
+   *   - aberta: nunca bloqueia por aqui;
+   *   - fechada com hora escolhida e valida: PASSA, e e a venda da madrugada
+   *     que esta frente existe para capturar;
+   *   - fechada com hora invalida (vazia, cedo demais, longe demais): bloqueia.
+   *     Sem esta terceira perna o botao ficaria vivo com o campo em branco e o
+   *     envio morreria num 400 do servidor — trocar a parede honesta por uma
+   *     recusa tardia seria piorar o que a inversao veio consertar.
+   *
+   * `scheduleError` cobre as tres formas de hora invalida porque ele e o mesmo
+   * `scheduleProblem` que pinta o erro no campo: uma segunda regra aqui
+   * divergiria da primeira, e o cliente veria botao morto sem erro nenhum.
+   */
+  const submitBlockedByClosed =
+    !open && !(scheduling && scheduleChoice !== null && scheduleError === null);
 
   /*
    * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
@@ -453,6 +544,18 @@ export function CheckoutScreen({
       // Medido DE NOVO, com o relogio deste toque: o valor da pintura pode ter
       // envelhecido enquanto o formulario era preenchido.
       scheduleError: scheduleBlockAt(Date.now()),
+      /*
+       * A CHAVE DA LOJA FECHADA, medida no MESMO relogio do toque.
+       *
+       * Meia hora de antecedencia vira vinte e nove enquanto alguem digita o
+       * telefone: reusar o `scheduleError` da pintura deixaria passar um pedido
+       * que ja nao cabe no piso, e o servidor o recusaria com 400. Quem decide
+       * e a medicao deste instante — a mesma regra do `scheduleError` acima.
+       */
+      scheduledForValidWindow:
+        scheduling &&
+        scheduleChoice !== null &&
+        scheduleBlockAt(Date.now()) === null,
     });
     if (blocked) {
       if (blocked.focus === 'phone') phoneRef.current?.focus();
@@ -679,7 +782,11 @@ export function CheckoutScreen({
         locale={store.locale}
         subtotalCents={cart.subtotalCents}
         minimum={minimum}
-        disabled={sending || locked || !open}
+        /* `submitBlockedByClosed` e nao `!open`: quem esta agendando com a loja
+           fechada precisa poder ajustar a sacola do pedido que VAI enviar —
+           congelar o resumo ali deixaria a pessoa com um campo de hora vivo
+           sobre um pedido que ela nao consegue mais corrigir. */
+        disabled={sending || locked || submitBlockedByClosed}
         onEdit={onEditLine}
         onRemove={onRemoveLine}
         onStepQuantity={cart.stepQuantity}
@@ -813,7 +920,16 @@ export function CheckoutScreen({
           <button
             type="submit"
             className="shop-btn shop-btn--primary"
-            disabled={sending || locked || !open || cart.count === 0}
+            /*
+             * `!submitBlockedByClosed` e nao `!open` (29/08): a loja fechada
+             * parou de ser parede para o pedido AGENDADO. Enquanto esta
+             * condicao dizia `!open`, a inversao do servidor era codigo
+             * inalcancavel — o campo aparecia, a pessoa escolhia a hora e o
+             * botao continuava morto.
+             */
+            disabled={
+              sending || locked || submitBlockedByClosed || cart.count === 0
+            }
           >
             {transactionState === 'recovering'
               ? t.checkout.recoveringOrder
@@ -998,7 +1114,11 @@ export function CheckoutScreen({
                         type="radio"
                         name="schedule"
                         value={option.value}
-                        checked={scheduleMode === option.value}
+                        checked={effectiveScheduleMode === option.value}
+                        /* Loja fechada: "Para agora" continua legivel e deixa
+                           de ser clicavel — o servidor recusa o imediato, e um
+                           caminho que so termina em 409 nao pode estar aberto. */
+                        disabled={scheduleForced && option.value === 'now'}
                         onChange={() => {
                           if (option.value === 'later' && store) {
                             const agora = Date.now();
@@ -1027,10 +1147,27 @@ export function CheckoutScreen({
                 {/* A dica so no modo AGENDADO: em "para agora" ela repetia o
                     que o proprio rotulo ja diz, e cada linha aqui empurra o
                     formulario para dentro da faixa da barra fixa. */}
+                {/* A dica so no modo AGENDADO, e com a loja fechada ela troca
+                    de conteudo: dizer "a loja confirma no envio" para quem
+                    chegou de madrugada esconde a unica coisa que ele precisa
+                    saber — a que horas da para marcar. */}
                 {scheduling ? (
                   <p className="shop-field__hint" role="status">
                     <Icon name="clock" />
-                    {t.schedule.laterHint}
+                    {reopening
+                      ? t.schedule.closedHint(
+                          t.schedule.when(
+                            reopening.kind === 'today'
+                              ? t.schedule.dayToday
+                              : reopening.kind === 'tomorrow'
+                                ? t.schedule.dayTomorrow
+                                : reopening.weekday,
+                            reopening.time,
+                          ),
+                        )
+                      : scheduleForced
+                        ? t.schedule.closedHintNoTime
+                        : t.schedule.laterHint}
                   </p>
                 ) : null}
                 {scheduling ? (

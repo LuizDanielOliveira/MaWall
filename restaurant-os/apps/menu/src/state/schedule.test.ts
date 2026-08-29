@@ -11,6 +11,7 @@ import {
   scheduledLabel,
   scheduledView,
   suggestedSchedule,
+  suggestedScheduleFromOpening,
 } from './schedule.ts';
 import { t } from '../strings.ts';
 
@@ -140,6 +141,76 @@ test('a sugestao arredonda o piso para cima, e nunca cai abaixo dele', () => {
   assert.equal(
     suggestedSchedule(Date.parse('2026-08-28T18:00:00.000Z'), SP),
     '2026-08-28T15:30',
+  );
+});
+
+test('com a loja fechada, a sugestao e a ABERTURA e nao o piso de meia hora', () => {
+  /*
+   * O PEDIDO DA UMA DA MANHA (29/08/2026).
+   *
+   * `suggestedSchedule` responde "daqui a meia hora", que a uma da manha e
+   * 01:30 — exatamente o horario que o servidor recusa. Quem chega com a loja
+   * fechada precisa que o campo nasca na hora em que ela ABRE.
+   */
+  // 01:07 na loja; a filial reabre as 11:00 do mesmo dia.
+  const madrugada = Date.parse('2026-08-28T04:07:00.000Z');
+  assert.equal(
+    suggestedScheduleFromOpening(
+      madrugada,
+      SP,
+      '2026-08-28T14:00:00.000Z',
+    ),
+    '2026-08-28T11:00',
+  );
+  // E o piso normal continua valendo quando ninguem informou abertura.
+  assert.equal(
+    suggestedScheduleFromOpening(madrugada, SP, null),
+    suggestedSchedule(madrugada, SP),
+  );
+
+  /*
+   * AS DUAS GUARDAS — e sem elas a sugestao nasceria fora do `min`/`max` do
+   * proprio seletor, que e um campo que abre ja invalido.
+   */
+  // Abertura no PASSADO (relogio adiantado, ou `/status` velho): cai no piso.
+  assert.equal(
+    suggestedScheduleFromOpening(
+      madrugada,
+      SP,
+      '2026-08-28T03:00:00.000Z',
+    ),
+    suggestedSchedule(madrugada, SP),
+  );
+  // Abertura ALEM do teto de sete dias: cai no piso tambem.
+  assert.equal(
+    suggestedScheduleFromOpening(
+      madrugada,
+      SP,
+      '2026-09-30T14:00:00.000Z',
+    ),
+    suggestedSchedule(madrugada, SP),
+  );
+  // Texto que nao e data nunca vira hora sugerida.
+  assert.equal(
+    suggestedScheduleFromOpening(madrugada, SP, 'quando der'),
+    suggestedSchedule(madrugada, SP),
+  );
+
+  // E o que ela sugere PASSA nas travas da tela — uma sugestao que o proprio
+  // `scheduleProblem` recusa seria um campo aceso em vermelho sozinho.
+  assert.equal(
+    scheduleProblem(
+      resolveSchedule(
+        suggestedScheduleFromOpening(
+          madrugada,
+          SP,
+          '2026-08-28T14:00:00.000Z',
+        ),
+        SP,
+      ),
+      madrugada,
+    ),
+    null,
   );
 });
 

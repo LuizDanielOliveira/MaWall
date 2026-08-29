@@ -58,9 +58,26 @@ const refreshFlag = (value?: string) => value === '1' || value === 'true';
  * unico POST (conciliacao sob demanda) pede ao parceiro que gere um arquivo
  * — nao move dinheiro nem muda a conexao — e fica em `settings.manage`
  * porque consome cota e gera artefato do lado de la.
+ *
+ * `INTEGRATION_WRITES_ENABLED` SAIU DA CLASSE EM 29/08/2026, e o motivo e o
+ * mesmo que `catalog-import.controller.ts` ja escreveu: aquela trava governa
+ * ESCRITA NO PARCEIRO. Na classe ela trancava os oito GETs de relatorio junto
+ * com o unico POST — e a capability nasce `false`
+ * (`config/release-capabilities.ts`, `INTEGRATION_WRITES_ENABLED` exige ainda
+ * `INTEGRATION_SYNC_ENABLED='true'`), entao o painel financeiro respondia 404
+ * em qualquer ambiente sem escrita de integracao ligada. Isso e bloqueante da
+ * homologacao do modulo Financial: a reuniao com o analista e feita PELA TELA,
+ * e a tela e leitura. Ler venda, evento, repasse e conciliacao do parceiro nao
+ * escreve um byte na loja do cliente.
+ *
+ * A exigencia continua inteira onde ela e verdadeira: no POST de conciliacao
+ * sob demanda, que cria artefato do lado de la e consome cota. Padrao vizinho:
+ * `webhooks/webhook-endpoints.controller.ts` — guard e decorator JUNTOS no
+ * metodo. Os dois andam colados porque `ReleaseCapabilityGuard` falha FECHADO
+ * (rota sob o guard sem `@RequireReleaseCapability` responde 404); deixar o
+ * guard na classe e mover so o decorator teria apagado os GETs de vez.
  */
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
-@UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
+@UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('integrations')
 @RequireTransactionalMutations('channel-finance')
 export class ChannelFinanceController {
@@ -146,6 +163,8 @@ export class ChannelFinanceController {
   @Post('connections/:publicId/finance/reconciliation/on-demand')
   @HttpCode(202)
   @RequirePermissions('settings.manage')
+  @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+  @UseGuards(ReleaseCapabilityGuard)
   @SkipHttpIdempotency({
     reason: 'PROVIDER_CONVERGENCE',
     justification:

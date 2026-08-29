@@ -90,6 +90,60 @@ test('Enter com a loja fechada (ou incerta) nao envia', () => {
   }
 });
 
+test('a loja fechada deixa passar o pedido AGENDADO, e so ele', () => {
+  /*
+   * A TERCEIRA PAREDE DO LADO DO CLIENTE (29/08/2026).
+   *
+   * O servidor inverteu a ordem e passou a aceitar o agendado para uma janela
+   * futura aberta com a loja fechada. Do lado de ca havia tres paredes — o
+   * campo escondido, o botao desabilitado e ESTA —, e qualquer uma delas de pe
+   * mantinha a inversao inalcancavel.
+   *
+   * O CONTRAPESO E O SEGUNDO CASO: sem ele este teste provaria "loja fechada
+   * aceita", que e o defeito oposto e pior. O pedido IMEDIATO com a loja
+   * fechada continua batendo na parede, e e a mesma regra do servidor.
+   */
+  const fechada = { ...prontoParaEnviar(), availability: 'closed' as const };
+
+  // Agendado para uma hora que passou nas travas da tela: atravessa.
+  assert.equal(
+    submitBlock({ ...fechada, scheduledForValidWindow: true }),
+    null,
+  );
+
+  // Para agora, com a loja fechada: continua recusado, palavra por palavra.
+  assert.deepEqual(submitBlock({ ...fechada, scheduledForValidWindow: false }), {
+    title: t.errors.storeUnavailable,
+  });
+  // E ausente significa o que sempre significou — todo chamador anterior a
+  // esta frente pede para agora.
+  assert.deepEqual(submitBlock(fechada), {
+    title: t.errors.storeUnavailable,
+  });
+
+  /*
+   * O MOTIVO E O VERDADEIRO quando a pessoa ESTA agendando e errou a hora.
+   *
+   * "A loja esta fechada" ali manda conferir a coisa errada: ela sabe que esta
+   * fechada — foi por isso que abriu o agendamento. O que ela precisa corrigir
+   * e o horario, e e o horario que a frase tem de nomear.
+   */
+  assert.deepEqual(
+    submitBlock({
+      ...fechada,
+      scheduledForValidWindow: false,
+      scheduleError: t.schedule.tooSoon(30),
+    }),
+    { title: t.schedule.tooSoon(30) },
+  );
+
+  // A loja ABERTA nao muda em nada: o agendamento nunca foi a chave dela.
+  assert.equal(
+    submitBlock({ ...prontoParaEnviar(), scheduledForValidWindow: true }),
+    null,
+  );
+});
+
 test('Enter sem endereco confirmado na entrega nao envia', () => {
   assert.deepEqual(
     submitBlock({ ...prontoParaEnviar(), addressReady: false }),

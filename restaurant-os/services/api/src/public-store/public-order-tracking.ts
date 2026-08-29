@@ -141,7 +141,7 @@ export type PromisedWindow = { from: string; to: string };
 export type PublicPaymentStatus =
   'PENDING' | 'PAID' | 'REFUND_PENDING' | 'EXPIRED' | 'REFUNDED';
 
-/** O corpo inteiro do `GET /t/:token`. Dez campos, nem um a mais. */
+/** O corpo inteiro do `GET /t/:token`. Onze campos, nem um a mais. */
 export type PublicTrackingView = {
   journeyStep: JourneyStep;
   /** Modalidade publica fechada; nunca exponha o enum interno inteiro. */
@@ -183,6 +183,27 @@ export type PublicTrackingView = {
    * nunca precisar dele.
    */
   displayCode: string | null;
+  /**
+   * PARA QUANDO o pedido foi agendado, em ISO. `null` e o pedido de sempre.
+   *
+   * POR QUE ELE ATRAVESSA A FRONTEIRA (29/08/2026). Ate aqui o agendamento
+   * vivia SO na memoria de quem acabou de enviar — `DoneScreen` o recebia como
+   * prop de sessao. Quem reabria o link no celular do marido, ou depois de
+   * fechar a aba, via um pedido que dizia "confirmando com a loja" e nao dizia
+   * PARA QUANDO. O link de acompanhamento existe justamente para circular e
+   * sobreviver ao aparelho; um campo que morre no `reload` nao cumpre isso.
+   *
+   * PASSA NA REGRA DA ALLOW-LIST. Nao e PII e nao e identificador: e uma hora
+   * que o proprio cliente escolheu e ja leu na tela de envio. Quem tem o link
+   * ja sabe o pedido inteiro — saber que ele e para as 20:30 nao acrescenta
+   * poder nenhum a quem nao deveria te-lo.
+   *
+   * NAO E UM DEGRAU NOVO, pelo mesmo motivo de `awaitingPayment`: `journeyStep`
+   * e enum fechado que a vitrine valida item a item, e um valor novo derruba a
+   * tela de quem esta com a aba aberta desde antes do deploy. Um campo novo e
+   * ignorado em silencio por uma tela antiga.
+   */
+  scheduledFor: string | null;
 };
 
 /**
@@ -210,6 +231,14 @@ export type TrackingSnapshot = {
      * instante em que era gravado.
      */
     releasedToStoreAt?: Date | null;
+    /**
+     * A hora agendada, quando o pedido tem uma.
+     *
+     * OPCIONAL pelo mesmo motivo de `releasedToStoreAt`: os construtores de
+     * retrato anteriores a este campo nao o carregam, e ausente significa "para
+     * agora" — a verdade de todo pedido que existia antes de D2.
+     */
+    scheduledFor?: Date | null;
   };
   order: {
     status: OrderStatus;
@@ -294,6 +323,9 @@ export function projectPublicTracking(
     // Gerado pela casa e curto por construcao; o teto so blinda contra um
     // dado historico fora do padrao virar parede de texto num link anonimo.
     displayCode: snapshot.order?.code?.slice(0, 12) ?? null,
+    // `?? null` e nao `?.`: retrato antigo (sem a coluna) e pedido para agora
+    // produzem a MESMA resposta, que e a verdade nos dois casos.
+    scheduledFor: snapshot.ticket.scheduledFor?.toISOString() ?? null,
   };
 }
 

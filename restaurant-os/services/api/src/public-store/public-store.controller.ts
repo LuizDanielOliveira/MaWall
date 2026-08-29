@@ -973,6 +973,11 @@ export class PublicStoreController {
         // `awaitingPayment: false` para um pedido que ainda nao chegou a loja,
         // e a tela diria "confirmando com a loja" para quem ainda nao pagou.
         releasedToStoreAt: true,
+        // A hora agendada (29/08). Sem esta coluna o campo novo sairia `null`
+        // em todo pedido e a projecao mentiria em silencio — que e pior que
+        // nao ter o campo: o cliente que reabre o link leria "para agora"
+        // sobre um pedido marcado para as 20:30.
+        scheduledFor: true,
       },
     });
 

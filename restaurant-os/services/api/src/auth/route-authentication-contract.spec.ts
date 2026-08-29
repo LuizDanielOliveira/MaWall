@@ -1,12 +1,10 @@
-import { RequestMethod } from '@nestjs/common';
-import {
-  MODULE_METADATA,
-  PATH_METADATA,
-  METHOD_METADATA,
-} from '@nestjs/common/constants';
+import { MODULE_METADATA } from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
 import { AppModule } from '../app.module';
-import { PUBLIC_ROUTE_KEY } from './decorators/public-route.decorator';
+import {
+  collectModuleRoutes,
+  unwrapModule,
+} from '../testing/module-route-graph';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 
@@ -31,14 +29,13 @@ const JWT_MODULE_OPTIONS_TOKEN = 'JWT_MODULE_OPTIONS';
  * erraria por omissão (controller não registrado em módulo nenhum) e por
  * excesso (controller de exemplo). Percorremos o grafo de `imports` do
  * `AppModule`, que é a mesma fonte que o Nest usa para registrar as rotas.
+ *
+ * Essa travessia agora mora em `src/testing/module-route-graph.ts` porque o
+ * inventário de autoridade (`route-authority-inventory.spec.ts`) precisa
+ * EXATAMENTE do mesmo conjunto de rotas. Duas cópias divergiriam em silêncio:
+ * o controller que uma delas deixasse de enxergar seria aprovado por omissão,
+ * sem nenhum teste vermelho.
  */
-
-type PublicRoute = {
-  route: string;
-  controller: string;
-  handler: string;
-  reason: string;
-};
 
 /**
  * A fronteira externa da API. Cada linha é uma decisão consciente.
@@ -150,10 +147,11 @@ const EXPECTED_PUBLIC_ROUTES = [
 ] as const;
 
 describe('contrato de autenticação das rotas', () => {
-  const routes = collectRoutes();
+  const routes = collectModuleRoutes(AppModule);
   const publicRoutes = routes.filter(
-    (route) => route.reason !== null,
-  ) as PublicRoute[];
+    (route): route is (typeof routes)[number] & { publicReason: string } =>
+      route.publicReason !== null,
+  );
 
   it('registra o JwtAuthGuard como guard global', () => {
     // Sem esta linha no `AppModule`, tudo o mais neste arquivo continua verde
@@ -229,7 +227,7 @@ describe('contrato de autenticação das rotas', () => {
 
   it('exige justificativa descritiva em cada exceção', () => {
     for (const route of publicRoutes) {
-      expect(route.reason.length).toBeGreaterThanOrEqual(40);
+      expect(route.publicReason.length).toBeGreaterThanOrEqual(40);
     }
   });
 
@@ -246,57 +244,10 @@ describe('contrato de autenticação das rotas', () => {
     expect(writes.length).toBeGreaterThan(0);
 
     for (const route of writes) {
-      expect(evidence.test(route.reason)).toBe(true);
+      expect(evidence.test(route.publicReason)).toBe(true);
     }
   });
 });
-
-function collectRoutes() {
-  const collected: Array<{
-    route: string;
-    controller: string;
-    handler: string;
-    reason: string | null;
-  }> = [];
-
-  for (const controller of collectControllers(AppModule)) {
-    const controllerPath = normalize(
-      Reflect.getMetadata(PATH_METADATA, controller) as unknown,
-    );
-    const classReason = readReason(controller);
-    const prototype = controller.prototype as Record<string, unknown>;
-
-    for (const name of Object.getOwnPropertyNames(prototype)) {
-      if (name === 'constructor') continue;
-
-      const handler = prototype[name];
-      if (typeof handler !== 'function') continue;
-
-      const methodMetadata: unknown = Reflect.getMetadata(
-        METHOD_METADATA,
-        handler,
-      );
-      if (typeof methodMetadata !== 'number') continue;
-
-      const handlerPath = normalize(
-        Reflect.getMetadata(PATH_METADATA, handler),
-      );
-      const verb = RequestMethod[methodMetadata] ?? methodMetadata.toString();
-      const path = joinPath(controllerPath, handlerPath);
-
-      collected.push({
-        route: `${verb} ${path}`,
-        controller: controller.name,
-        handler: name,
-        // `@PublicRoute` no método vence o da classe, igual ao
-        // `getAllAndOverride` que o guard usa em runtime.
-        reason: readReason(handler) ?? classReason,
-      });
-    }
-  }
-
-  return collected;
-}
 
 /**
  * Todas as opções passadas a `JwtModule.register*` alcançáveis pelo grafo de
@@ -343,74 +294,4 @@ function collectJwtModuleOptions() {
   }
 
   return options;
-}
-
-/** Percorre `imports` recursivamente, tolerando módulos dinâmicos e ciclos. */
-function collectControllers(root: unknown) {
-  const controllers = new Set<new (...args: never[]) => unknown>();
-  const visited = new Set<unknown>();
-  const queue: unknown[] = [root];
-
-  while (queue.length > 0) {
-    const current = unwrapModule(queue.shift());
-    if (!current || visited.has(current)) continue;
-    visited.add(current);
-
-    const own: unknown = Reflect.getMetadata(
-      MODULE_METADATA.CONTROLLERS,
-      current,
-    );
-    if (Array.isArray(own)) {
-      for (const controller of own as unknown[]) {
-        if (typeof controller === 'function') {
-          controllers.add(controller as new (...args: never[]) => unknown);
-        }
-      }
-    }
-
-    const imports: unknown = Reflect.getMetadata(
-      MODULE_METADATA.IMPORTS,
-      current,
-    );
-    if (Array.isArray(imports)) {
-      queue.push(...(imports as unknown[]));
-    }
-  }
-
-  return controllers;
-}
-
-/**
- * `imports` aceita a classe do módulo, um módulo dinâmico (`{ module, ... }`)
- * e uma Promise de qualquer um dos dois. Só os dois primeiros carregam
- * controllers de forma inspecionável sem instanciar a aplicação.
- */
-function unwrapModule(entry: unknown) {
-  if (!entry) return null;
-  if (typeof entry === 'function') return entry;
-  if (typeof entry === 'object' && 'module' in entry) {
-    return entry.module;
-  }
-  return null;
-}
-
-function readReason(target: unknown): string | null {
-  const reason: unknown = Reflect.getMetadata(
-    PUBLIC_ROUTE_KEY,
-    target as object,
-  );
-  return typeof reason === 'string' && reason.length > 0 ? reason : null;
-}
-
-function normalize(value: unknown) {
-  if (typeof value !== 'string') return '';
-  const trimmed = value.replace(/^\/+|\/+$/g, '');
-  return trimmed;
-}
-
-function joinPath(controllerPath: string, handlerPath: string) {
-  const segments = [controllerPath, handlerPath].filter(
-    (segment) => segment.length > 0,
-  );
-  return `/${segments.join('/')}`;
 }

@@ -1,4 +1,4 @@
-import { BillStatus, OrderChannel } from '@prisma/client';
+import { BillStatus, OrderChannel, PaymentMethod } from '@prisma/client';
 import {
   openChannelBillWithin,
   planChannelBill,
@@ -120,6 +120,7 @@ type Args = Record<string, unknown>;
 function billTx() {
   const billCreates: Array<{ data: Args }> = [];
   const billItemRows: Args[] = [];
+  const paymentCreates: Array<{ data: Args }> = [];
   const tx = {
     bill: {
       create: jest.fn((args: { data: Args }) => {
@@ -133,8 +134,14 @@ function billTx() {
         return Promise.resolve({ count: args.data.length });
       }),
     },
+    externalPaymentRecord: {
+      create: jest.fn((args: { data: Args }) => {
+        paymentCreates.push(args);
+        return Promise.resolve({ id: 'payment-1' });
+      }),
+    },
   };
-  return { tx, billCreates, billItemRows };
+  return { tx, billCreates, billItemRows, paymentCreates };
 }
 
 const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1' };
@@ -172,25 +179,106 @@ describe('openChannelBillWithin', () => {
     );
   });
 
-  it.each([
-    ['PRE-PAGO no marketplace', true],
-    ['pagamento NAO informado pelo parceiro', null],
-  ])('%s nao abre conta nenhuma', async (_caso, prepaid) => {
-    // Abrir a conta com saldo em aberto faria `completeDelivery` exigir forma
-    // de pagamento e caixa aberto — e o entregador cobraria na porta um
-    // dinheiro que o aplicativo ja cobrou. Recusar e o lado seguro.
+  it('pagamento NAO informado pelo parceiro nao abre conta nenhuma', async () => {
+    // As duas escolhas erram caro sem a informacao: dar por quitada uma conta a
+    // receber perde o dinheiro, e abrir a receber uma ja paga cobra de novo na
+    // porta. Nao decidir e o unico lado seguro.
     const h = billTx();
 
     const billId = await openChannelBillWithin(h.tx as never, SCOPE, {
       orderId: 'order-1',
       channel: OrderChannel.DELIVERY,
-      prepaid,
+      prepaid: null,
       plan,
     });
 
     expect(billId).toBeNull();
     expect(h.billCreates).toHaveLength(0);
     expect(h.billItemRows).toHaveLength(0);
+    expect(h.paymentCreates).toHaveLength(0);
+  });
+
+  it('PRE-PAGO nasce PAID e com a linha CHANNEL_PREPAID de valor cheio', async () => {
+    const h = billTx();
+
+    const billId = await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid: true,
+      plan,
+    });
+
+    expect(billId).toBe('bill-1');
+    expect(h.billCreates[0].data).toMatchObject({
+      status: BillStatus.PAID,
+      totalCents: 3_900,
+      // O saldo nasce ZERO. E o numero que `completeDelivery` le para decidir
+      // se pede dinheiro na porta (delivery.service.ts:1937-1939); qualquer
+      // outro valor faz o entregador cobrar de novo o que o aplicativo cobrou.
+      paidCents: 3_900,
+    });
+
+    // EXATAMENTE UMA linha, de valor cheio, com escopo de tenant.
+    expect(h.paymentCreates).toHaveLength(1);
+    expect(h.paymentCreates[0].data).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      billId: 'bill-1',
+      method: PaymentMethod.CHANNEL_PREPAID,
+      amountCents: 3_900,
+      changeCents: 0,
+      cashRegisterId: null,
+    });
+  });
+
+  it('a linha pre-paga NASCE COM DESTINO: nao entra em "dinheiro sem caixa"', async () => {
+    /*
+     * O CONTRAPESO desta suite. `PAYMENT_WITHOUT_DESTINATION`
+     * (cash-registers/payment-destination.ts:37-42) define pendencia como as
+     * QUATRO colunas de destino nulas, e quatro superficies leem esse filtro. Um
+     * pre-pago sem destino acenderia nas quatro uma pendencia que nenhum humano
+     * consegue apagar — o dinheiro esta com o marketplace, nao ha gaveta para
+     * vincular nem carteira para guardar.
+     *
+     * Este teste falha no dia em que alguem tirar o carimbo, e falha DIZENDO o
+     * que quebrou: nao e uma copia da linha do codigo, e a leitura do filtro que
+     * o resto do sistema faz sobre ela.
+     */
+    const h = billTx();
+
+    await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid: true,
+      plan,
+    });
+
+    const row = h.paymentCreates[0].data;
+    const semDestino =
+      row.cashRegisterId == null &&
+      row.reviewedOutsideCashAt == null &&
+      row.ignoredAt == null;
+    expect(semDestino).toBe(false);
+    expect(row.reviewedOutsideCashBy).toEqual(expect.any(String));
+  });
+
+  it('A RECEBER continua sem linha de pagamento nenhuma', async () => {
+    // O contrapeso do lado oposto: o pre-pago nao pode ter contaminado o
+    // caminho que precisa MESMO cobrar na porta.
+    const h = billTx();
+
+    await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid: false,
+      plan,
+    });
+
+    expect(h.paymentCreates).toHaveLength(0);
+    expect(h.billCreates[0].data).toMatchObject({
+      status: BillStatus.PAYMENT_REQUESTED,
+      paidCents: 0,
+    });
   });
 
   it('conta de valor ZERO nao nasce: nao ha o que receber nem o que fechar', async () => {

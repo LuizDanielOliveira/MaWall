@@ -9,6 +9,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  AlertSeverity,
   PaymentChargeRail,
   PaymentMethod,
   Prisma,
@@ -25,6 +26,7 @@ import {
   opaqueOperationalRef,
   safeErrorDescriptor,
 } from '../observability/safe-log';
+import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
 import {
@@ -305,6 +307,93 @@ function isRefundMarker(settleError: string | null): boolean {
   );
 }
 
+/**
+ * O TIPO DO ALERTA de cobranca presa. Um so para as tres classes, e nao tres.
+ *
+ * A classe vai em `metadata.attention`, e nao no `type`, por causa de como o
+ * alerta e reconhecido: `createOrUpdate` casa um alerta ativo pelo trio (tipo,
+ * entidade, id da entidade). Com o tipo variando por classe, a MESMA cobranca
+ * que muda de classe entre dois ciclos da varredura (o valor deixa de ser
+ * ilegivel e o dominio passa a recusar, por exemplo) abriria um SEGUNDO alerta
+ * sobre o mesmo dinheiro, e o primeiro ficaria aberto para sempre apontando um
+ * estado que ja nao existe. Dois alarmes para um problema so ensinam a ignorar
+ * os dois.
+ *
+ * Nao esta em `ALERT_MODULE_BY_TYPE` de proposito: `moduleOfType` cai em
+ * 'SYSTEM' por default, que e o certo aqui e pelo mesmo motivo dos alertas de
+ * canal — dinheiro preso no gateway nao e assunto de um cargo so, e 'SYSTEM'
+ * fica visivel a todo usuario autenticado. Criar um modulo novo tambem nao seria
+ * opcao: `AlertModule` e um Record EXAUSTIVO duplicado no front (`MODULE_IMPACT`).
+ */
+export const PAYMENT_CHARGE_STUCK = 'PAYMENT_CHARGE_STUCK';
+
+/**
+ * As TRES classes que nascem deste servico. A quarta (`REFUND_DEAD_LETTER`) tem
+ * dono proprio em `RefundIntentService` e alerta proprio, e por isso nao aparece
+ * aqui: duplicar o aviso dela faria a mesma devolucao morta tocar duas
+ * campainhas diferentes.
+ */
+type ClasseDePreso =
+  | 'SETTLE_BLOCKED'
+  | 'AMOUNT_UNVERIFIED'
+  | 'REFUND_IN_FLIGHT';
+
+/**
+ * A CLASSE, lida do marcador — a mesma leitura que `attentionOf` faz na rota de
+ * listagem (`payment-attention.query.ts:143-159`), e sobre as MESMAS constantes.
+ *
+ * Deliberadamente NAO importada de la, e a razao e estrutural: aquele modulo
+ * importa `AMOUNT_MISMATCH_PREFIX` DESTE arquivo. Importar de volta fecharia um
+ * ciclo de modulos no caminho do dinheiro — o tipo de coisa que funciona nos
+ * testes e falha no arranque, com um `undefined` em vez de um erro.
+ *
+ * O que impede as duas leituras de divergirem nao e a boa vontade: e
+ * `dinheiro-preso-avisa.spec.ts`, que roda as duas sobre as mesmas entradas e
+ * exige o mesmo veredito. As constantes ja moram aqui, entao nao ha valor
+ * duplicado — so a travessia, e ela e medida.
+ */
+export function classeDoDinheiroPreso(
+  settleError: string | null,
+): ClasseDePreso {
+  const marcador = settleError ?? '';
+  if (
+    marcador.startsWith(REFUND_ATTEMPT_PREFIX) ||
+    marcador.startsWith(REFUND_UNSETTLED_PREFIX)
+  ) {
+    return 'REFUND_IN_FLIGHT';
+  }
+  if (
+    marcador.startsWith(AMOUNT_MISMATCH_PREFIX) ||
+    marcador.startsWith(AMOUNT_UNREADABLE_PREFIX)
+  ) {
+    return 'AMOUNT_UNVERIFIED';
+  }
+  return 'SETTLE_BLOCKED';
+}
+
+/**
+ * Um titulo por classe, porque sao tres perguntas diferentes para um humano — e
+ * um titulo generico ("cobranca com problema") faria o operador abrir as tres
+ * para descobrir qual delas o cliente esta cobrando ao telefone.
+ *
+ * Sem acento: o gate de i18n conta acentos em `.ts`, e estas strings viajam
+ * para a coluna do alerta.
+ */
+const TITULO_DE_PRESO: Record<ClasseDePreso, string> = {
+  SETTLE_BLOCKED: 'Cobranca paga que nao entrou no caixa',
+  AMOUNT_UNVERIFIED: 'Cobranca paga com valor divergente',
+  REFUND_IN_FLIGHT: 'Estorno interrompido no meio',
+};
+
+const MENSAGEM_DE_PRESO: Record<ClasseDePreso, string> = {
+  SETTLE_BLOCKED:
+    'O provedor confirmou o pagamento e o registro no caixa foi recusado. O dinheiro esta na conta e nao esta no razao: confira a cobranca antes de qualquer nova tentativa.',
+  AMOUNT_UNVERIFIED:
+    'O provedor confirmou o pagamento com valor diferente do cobrado (ou sem valor legivel). A cobranca NAO foi liquidada de proposito: confira o extrato do provedor.',
+  REFUND_IN_FLIGHT:
+    'A devolucao comecou e nao teve desfecho confirmado. Confira o comprovante no provedor antes de tentar estornar de novo, para nao devolver duas vezes.',
+};
+
 export interface StuckChargeReconciliationSummary {
   scanned: number;
   settled: number;
@@ -463,6 +552,23 @@ export class PaymentChargesService {
      */
     @Optional()
     private readonly publicOrderRelease?: PublicOrderReleaseHub,
+    /*
+     * QUEM TOCA A CAMPAINHA quando uma cobranca fica com dinheiro preso.
+     *
+     * ULTIMO da lista e OPCIONAL, pela regra que ja governa os cinco acima:
+     * specs montam este servico POR POSICAO, e uma dependencia nova no meio
+     * desloca em silencio todas as seguintes.
+     *
+     * Opcional tambem por desenho, e nao so por conveniencia de teste. Este
+     * servico e construido em processos que nao carregam o modulo de alertas
+     * (worker de conciliacao, scripts de sonda); ali a ausencia e o estado
+     * certo, e ela nunca pode virar excecao — ver `avisarDinheiroPreso`. E e a
+     * mesma protecao que a queda de 26/08/2026 ensinou a custar caro: uma
+     * dependencia OBRIGATORIA nova aqui derruba o processo inteiro no arranque,
+     * sem log, se algum modulo esquecer de importa-la.
+     */
+    @Optional()
+    private readonly alerts?: OperationalAlertsService,
   ) {}
 
   /**
@@ -3309,7 +3415,7 @@ export class PaymentChargesService {
         }),
       );
       if (charge.settleError === marker) return charge;
-      return this.prisma.paymentCharge.update({
+      const recusada = await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
             tenantId: charge.tenantId,
@@ -3319,6 +3425,21 @@ export class PaymentChargesService {
         },
         data: { settleError: marker.slice(0, 500) },
       });
+      /*
+       * A CAMPAINHA TAMBEM AQUI, e nao so em `markSettleFailure`.
+       *
+       * Este ramo NAO passa por aquele metodo: ele carimba `settleError` com um
+       * `update` proprio e retorna. Enquanto o aviso morasse so la, a classe
+       * `AMOUNT_UNVERIFIED` — o provedor dizendo que pagou um valor diferente do
+       * cobrado — seria a unica das tres a continuar muda, que e justamente a
+       * que ninguem consegue resolver sozinho e a que mais parece fraude.
+       *
+       * Depois do `if (charge.settleError === marker)` acima de proposito: a
+       * varredura repassa pela mesma cobranca a cada ciclo, e so ha novidade
+       * quando o marcador MUDA.
+       */
+      await this.avisarDinheiroPreso(recusada, marker);
+      return recusada;
     }
 
     const paid = await this.prisma.paymentCharge.update({
@@ -3437,6 +3558,46 @@ export class PaymentChargesService {
           note: `${lancamento.rotulo} ${nomeDoProvedor(
             charge.provider,
           )} (${charge.providerChargeId})`,
+          /*
+           * O CAIXA FECHADO DEIXA DE ENGOLIR DINHEIRO JA PAGO — 29/08/2026.
+           *
+           * O DEFEITO. Esta chamada ia sem `walletReason`. Sem ele,
+           * `resolvePaymentDestination` (bills/payment-destination.ts:26-40)
+           * devolve BLOCKED quando a filial exige caixa aberto e nao ha um, e
+           * `registerPayment` lanca `CASH_REGISTER_REQUIRED`. O `catch` logo
+           * abaixo captura, carimba `markSettleFailure` e devolve a cobranca —
+           * ou seja: o provedor CONFIRMOU o pagamento, o cliente foi debitado, e
+           * o dinheiro nao entrou no razao porque ninguem tinha aberto a gaveta.
+           * A cobranca ia parar na fila de `SETTLE_BLOCKED`
+           * (`payment-attention.query.ts:71-75`) esperando um humano perceber.
+           *
+           * Nao era um caso raro: cobranca online liquida por VARREDURA e por
+           * webhook, em qualquer hora do dia — inclusive antes da abertura do
+           * caixa e depois do fechamento, que e justamente quando o link publico
+           * de delivery mais vende.
+           *
+           * A CURA REUSA O QUE JA EXISTE, e nao inventa destino novo. A carteira
+           * da filial e exatamente o lugar previsto para "dinheiro aceito sem
+           * caixa aberto, com motivo declarado", com trava propria e entrada
+           * compensatoria no estorno (`CashWalletService`).
+           *
+           * O COMPORTAMENTO COM CAIXA ABERTO NAO MUDA, e a garantia nao esta
+           * aqui — esta na primeira linha do resolvedor: `if (hasOpenRegister)
+           * return { kind: 'REGISTER' }`. `walletReason` so tem efeito SEM caixa
+           * aberto, entao mandar o motivo SEMPRE e seguro: havendo gaveta, o
+           * pagamento continua pertencendo a ela, e desviar dinheiro para a
+           * carteira com o caixa aberto seria um buraco na conferencia. Por isso
+           * este campo nao vem dentro de um `if` — um `if` aqui duplicaria, num
+           * segundo lugar, uma decisao que ja tem dono.
+           *
+           * O motivo NOMEIA o trilho e o provedor de proposito: ele e o que o
+           * dono le no extrato da carteira para saber contra qual extrato
+           * conferir. "Sem caixa aberto" sozinho descreveria a causa e esconderia
+           * onde o dinheiro esta.
+           */
+          walletReason: `${lancamento.rotulo} ${nomeDoProvedor(
+            charge.provider,
+          )} liquidado sem caixa aberto`,
         },
         `payment-charge:${charge.id}`,
       );
@@ -3509,7 +3670,104 @@ export class PaymentChargesService {
     if (!current) {
       throw new NotFoundException('Cobranca nao encontrada');
     }
+    await this.avisarDinheiroPreso(current, failureType);
     return current;
+  }
+
+  /**
+   * O AVISO DE DINHEIRO PRESO — o empurrao que faltava (29/08/2026).
+   *
+   * =====================================================================
+   * O QUE JA EXISTIA, E O QUE NAO
+   * =====================================================================
+   *
+   * A CLASSIFICACAO existe e e boa: `payment-attention.query.ts` separa as
+   * quatro formas de dinheiro preso (`SETTLE_BLOCKED`, `AMOUNT_UNVERIFIED`,
+   * `REFUND_IN_FLIGHT`, `REFUND_DEAD_LETTER`) e `GET /payments/charges` as
+   * lista. O ESTORNO MORTO ja avisa, por conta propria
+   * (`refund-intent.service.ts:890`, tipo `PAYMENT_REFUND_DEAD_LETTER`).
+   *
+   * O que nao existia era aviso para as OUTRAS TRES — as que nascem aqui. Elas
+   * tinham porta de leitura e nenhuma campainha: o operador so descobre a
+   * cobranca presa se pensar em abrir aquela lista. Uma fila que so e vista por
+   * quem procura nao e uma fila, e um arquivo. Quem descobria era o cliente
+   * ligando, que e exatamente o estado que o modulo de leitura foi criado para
+   * acabar — e ele acabou com metade dele.
+   *
+   * =====================================================================
+   * POR QUE `createOrUpdate` E NAO UM `create` DIRETO
+   * =====================================================================
+   *
+   * O vizinho de estorno grava a linha com `tx.operationalAlert.create` cru, e
+   * ali isso e seguro: um `RefundIntent` morre UMA vez (a transicao exige
+   * `status: PROCESSING`), entao nunca ha segunda insercao para a mesma linha.
+   *
+   * Aqui seria um defeito. A varredura de reconciliacao passa pela mesma
+   * cobranca presa a cada ciclo, e cada passagem reexecuta este carimbo — com um
+   * `create` cru, a segunda passagem bateria no indice parcial de alertas ativos
+   * e estouraria P2002 DENTRO do caminho da liquidacao. `createOrUpdate` e
+   * exatamente o primitivo que resolve isso: ele reconhece o alerta ativo pelo
+   * trio (tipo, entidade, id da entidade) e ATUALIZA em vez de duplicar — e de
+   * quebra emite o evento de tempo real e aciona a entrega ao humano, que o
+   * `create` cru nao faz.
+   *
+   * =====================================================================
+   * POR QUE @Optional, E POR QUE ENGOLIR O ERRO
+   * =====================================================================
+   *
+   * A dependencia e opcional e o `catch` e largo pela MESMA regra: avisar sobre
+   * dinheiro nunca pode ser motivo de o dinheiro nao ser processado. Um alerta
+   * que falha e um alerta perdido; uma liquidacao que falha por causa do alerta
+   * e dinheiro do cliente parado. E o mesmo desenho de `measureExposure` no
+   * monitor de reconciliacao — a observabilidade nao derruba a coisa observada.
+   */
+  private async avisarDinheiroPreso(
+    charge: PaymentCharge,
+    failureType: string,
+  ): Promise<void> {
+    if (!this.alerts) return;
+    try {
+      const classe = classeDoDinheiroPreso(charge.settleError);
+      await this.alerts.createOrUpdate({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        type: PAYMENT_CHARGE_STUCK,
+        severity: AlertSeverity.CRITICAL,
+        title: TITULO_DE_PRESO[classe],
+        message: MENSAGEM_DE_PRESO[classe],
+        entity: 'PaymentCharge',
+        entityId: charge.id,
+        /*
+         * O CONTEXTO ACIONAVEL, e so o que e acionavel. Quem abre este alerta
+         * precisa saber CONTRA O QUE conferir (provedor e trilho), QUANTO
+         * (valor) e ONDE olhar no extrato do provedor (`providerChargeId`). O
+         * tipo da falha entra porque separa "o dominio recusou" de "o valor nao
+         * confere" sem obrigar a abrir a cobranca.
+         *
+         * `attention` repete a classe da rota de leitura de proposito: e a chave
+         * que liga o alerta a linha correspondente em `GET /payments/charges`.
+         */
+        metadata: {
+          attention: classe,
+          rail: charge.rail,
+          provider: charge.provider,
+          providerChargeId: charge.providerChargeId,
+          amountCents: charge.amountCents,
+          failureType,
+          billId: charge.billId,
+        },
+      });
+    } catch (error) {
+      // Perder o aviso e ruim; perder a liquidacao e pior. O log fica como
+      // rastro de que houve dinheiro preso sem campainha.
+      this.logger.error(
+        JSON.stringify({
+          event: 'payment_charge_stuck_alert_failed',
+          chargeRef: opaqueOperationalRef(charge.id),
+          ...safeErrorDescriptor(error),
+        }),
+      );
+    }
   }
 
   /**

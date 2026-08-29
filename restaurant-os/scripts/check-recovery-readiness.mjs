@@ -25,6 +25,22 @@
  *      voltar, com a distincao explicita entre MEDIDO e DESCONHECIDO. Numero
  *      inventado aqui vira promessa quebrada num incidente.
  *
+ * O AUDITOR ERA CEGO AO REAL (corrigido em 29/08/2026). Ele so olhava
+ * `artifacts/backups` — dumps LOCAIS, que so existem no clone de quem rodou
+ * `pnpm db:backup:drill` a mao. Enquanto isso o programa ja tinha feito a coisa
+ * de verdade: um restore de PRODUCAO, a partir do R2, com RPO de 13,68 h, RTO
+ * de 34,3 s e a impressao digital financeira batendo
+ * (`docs/releases/rel-00-restore-drill-20260821.json`, 21/08/2026). O auditor
+ * nao sabia que aquilo existia, e por isso reprovava citando um ensaio local de
+ * 09/08 sobre 178 migrations — mais fraco E mais velho que a evidencia que ele
+ * estava ignorando.
+ *
+ * A evidencia REL-00 entra aqui com PRAZO DE VALIDADE (30 dias, o mesmo teto do
+ * drill local) exatamente pelo motivo do cabecalho: um `.json` versionado
+ * tambem nao expira sozinho. `status: "VERIFIED"` de 21/08 continuara dizendo
+ * "VERIFIED" em 2027, e a unica coisa que impede um relatorio antigo de virar
+ * promessa e alguem — aqui, este script — perguntar a idade dele.
+ *
  * USO
  *   node scripts/check-recovery-readiness.mjs                # auditoria completa
  *   node scripts/check-recovery-readiness.mjs --coverage-only # so o eixo 1 (CI)
@@ -34,7 +50,7 @@
 
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import process from "node:process";
 
 import {
@@ -60,78 +76,388 @@ const migrationsDirectory = join(
   "migrations",
 );
 
+const releasesDirectory = join(projectRoot, "docs", "releases");
+
 // Um drill mais velho que isto nao e evidencia, e folclore. 30 dias e o teto
 // declarado em docs/recuperacao-rpo-rto.md; mudar aqui exige mudar la.
 const MAX_DRILL_AGE_DAYS = 30;
 
-const coverageOnly = process.argv.includes("--coverage-only");
-const asJson = process.argv.includes("--json");
-const warnOnly = process.argv.includes("--warn-only");
+/**
+ * Teto de validade da evidencia REL-00 versionada, em dias.
+ *
+ * O MESMO numero do drill local, e de proposito: a evidencia de producao e mais
+ * FORTE (restore de verdade, dinheiro conferido), nao mais DURAVEL. Um restore
+ * feito ha 60 dias sobre um schema que ja andou 40 migrations diz tanto quanto
+ * um drill local vencido — a diferenca e que ele PARECE dizer mais, e por isso
+ * precisa da mesma pergunta de idade.
+ */
+export const MAX_PRODUCTION_EVIDENCE_AGE_DAYS = 30;
 
 const failures = [];
 const notes = [];
 
-const schema = await readFile(schemaPath, "utf8");
-const coverage = financialCoverageGaps(schema);
-if (!coverage.ok) {
-  for (const entry of coverage.missingTables) {
-    failures.push(
-      `Tabela com dinheiro fora do drill: ${entry.table} (${entry.columns.join(", ")}). ` +
-        `Adicione-a em scripts/lib/financial-fingerprint.mjs#FINANCIAL_TABLES.`,
+async function main(argv = process.argv.slice(2)) {
+  const coverageOnly = argv.includes("--coverage-only");
+  const asJson = argv.includes("--json");
+  const warnOnly = argv.includes("--warn-only");
+
+  const schema = await readFile(schemaPath, "utf8");
+  const coverage = financialCoverageGaps(schema);
+  if (!coverage.ok) {
+    for (const entry of coverage.missingTables) {
+      failures.push(
+        `Tabela com dinheiro fora do drill: ${entry.table} (${entry.columns.join(", ")}). ` +
+          `Adicione-a em scripts/lib/financial-fingerprint.mjs#FINANCIAL_TABLES.`,
+      );
+    }
+    for (const entry of coverage.missingColumns) {
+      failures.push(
+        `Coluna de centavos fora do drill: ${entry.table}.${entry.column}.`,
+      );
+    }
+    for (const table of coverage.staleTables) {
+      failures.push(
+        `O contrato financeiro cita a tabela ${table}, que nao existe mais no schema.`,
+      );
+    }
+    for (const entry of coverage.staleColumns) {
+      failures.push(
+        `O contrato financeiro cita ${entry.table}.${entry.column}, que nao existe mais no schema.`,
+      );
+    }
+  }
+
+  const migrationsInRepository = (
+    await readdir(migrationsDirectory, { withFileTypes: true })
+  ).filter(
+    (entry) => entry.isDirectory() && /^\d{14}_/u.test(entry.name),
+  ).length;
+
+  const report = {
+    version: 2,
+    auditedAt: new Date().toISOString(),
+    coverage: {
+      tablesUnderFinancialValidation: FINANCIAL_TABLES.length,
+      moneyColumnsUnderFinancialValidation: FINANCIAL_TABLES.reduce(
+        (total, entry) => total + entry.money.length,
+        0,
+      ),
+      ok: coverage.ok,
+      gaps: coverage,
+    },
+    migrationsInRepository,
+  };
+
+  if (!coverageOnly) {
+    report.freshness = await auditDrillFreshness();
+    report.productionEvidence = await loadProductionEvidence();
+    for (const problem of report.productionEvidence.problems) {
+      failures.push(problem);
+    }
+
+    // O VEREDITO DE COBERTURA SO PODE SAIR DEPOIS DAS DUAS LEITURAS. Antes ele
+    // morava dentro do drill local e por isso media contra a evidencia mais
+    // fraca disponivel, mesmo quando existia uma mais forte no repositorio.
+    const verdict = restoreCoverageVerdict({
+      migrationsInRepository,
+      localDrillMigrations:
+        report.freshness.drill?.migrationsAtDrillTime ?? null,
+      productionRestore: report.productionEvidence.restore,
+    });
+    report.restoreCoverage = verdict;
+    if (verdict.failure) failures.push(verdict.failure);
+
+    report.recoveryObjectives = await buildObjectives(
+      report.freshness,
+      report.productionEvidence,
+      await readRollbackDrills(),
     );
   }
-  for (const entry of coverage.missingColumns) {
-    failures.push(
-      `Coluna de centavos fora do drill: ${entry.table}.${entry.column}.`,
-    );
+
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    printHuman(report);
   }
-  for (const table of coverage.staleTables) {
-    failures.push(
-      `O contrato financeiro cita a tabela ${table}, que nao existe mais no schema.`,
-    );
+
+  if (failures.length > 0 && !warnOnly) {
+    process.exitCode = 1;
   }
-  for (const entry of coverage.staleColumns) {
-    failures.push(
-      `O contrato financeiro cita ${entry.table}.${entry.column}, que nao existe mais no schema.`,
-    );
-  }
+
+  return report;
 }
 
-const migrationsInRepository = (
-  await readdir(migrationsDirectory, { withFileTypes: true })
-).filter((entry) => entry.isDirectory() && /^\d{14}_/u.test(entry.name)).length;
+// Executa apenas como programa. Importado por `scripts/tests/`, o modulo so
+// entrega as funcoes puras — sem ler disco, sem imprimir e sem mexer no
+// `exitCode` do processo que o importou.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  await main();
+}
 
-const report = {
-  version: 1,
-  auditedAt: new Date().toISOString(),
-  coverage: {
-    tablesUnderFinancialValidation: FINANCIAL_TABLES.length,
-    moneyColumnsUnderFinancialValidation: FINANCIAL_TABLES.reduce(
-      (total, entry) => total + entry.money.length,
-      0,
+/**
+ * Le a evidencia REL-00 VERSIONADA de `docs/releases/` e julga se ainda vale.
+ *
+ * Funcao PURA de proposito: recebe os documentos ja lidos e o relogio. E o que
+ * torna possivel provar, sem tocar em disco e sem esperar 31 dias, que a
+ * evidencia vence — que e justamente o comportamento que ninguem verifica e
+ * que, quando falha, falha para o lado errado (silencio verde).
+ *
+ * O QUE CONTA COMO EVIDENCIA (fail-closed em cada degrau):
+ *   - `status: "VERIFIED"` — qualquer outro valor e um ensaio que nao terminou.
+ *   - `environment: "production"` — um restore de staging nao responde nada
+ *     sobre o dado do cliente.
+ *   - dentro do prazo. Fora do prazo NAO alimenta numero nenhum: vira problema
+ *     com o motivo escrito, porque um RTO de 34 s medido ha um ano nao e o RTO
+ *     de hoje.
+ *   - para o restore, `migrationsMatch` e `financialFingerprintMatch` precisam
+ *     ser `true`. Um restore que voltou as linhas e nao conferiu o dinheiro e
+ *     exatamente o tipo de prova que este arquivo inteiro existe para recusar.
+ */
+export function assessProductionEvidence(
+  documents,
+  nowMs = Date.now(),
+  maxAgeDays = MAX_PRODUCTION_EVIDENCE_AGE_DAYS,
+) {
+  const problems = [];
+
+  const restore = pickNewest(
+    documents.filter(
+      ({ data }) =>
+        typeof data?.rtoSeconds === "number" &&
+        data?.environment === "production",
     ),
-    ok: coverage.ok,
-    gaps: coverage,
-  },
+  );
+  const backupVerify = pickNewest(
+    documents.filter(
+      ({ data }) =>
+        data?.depth !== undefined &&
+        data?.maxAgeHours !== undefined &&
+        data?.environment === "production",
+    ),
+  );
+
+  return {
+    restore: judgeRestore(restore),
+    backupVerify: judgeBackupVerify(backupVerify),
+    problems,
+  };
+
+  function pickNewest(candidates) {
+    return candidates
+      .slice()
+      .sort(
+        (a, b) =>
+          evidenceTime(a.data) - evidenceTime(b.data) ||
+          a.file.localeCompare(b.file),
+      )
+      .pop();
+  }
+
+  function evidenceTime(data) {
+    const stamp = data?.finishedAt ?? data?.verifiedAt ?? data?.startedAt;
+    const parsed = stamp ? Date.parse(stamp) : Number.NaN;
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function ageOf(data) {
+    const at = evidenceTime(data);
+    if (at === 0) return null;
+    return Math.floor((nowMs - at) / 86_400_000);
+  }
+
+  function judgeRestore(entry) {
+    if (!entry) return null;
+    const { file, data } = entry;
+    const ageDays = ageOf(data);
+    const migrations = Number.parseInt(data.sentinels?.migrations ?? "", 10);
+    const base = {
+      file,
+      status: data.status ?? null,
+      environment: data.environment ?? null,
+      finishedAt: data.finishedAt ?? null,
+      ageDays,
+      rpoHours: typeof data.rpoHours === "number" ? data.rpoHours : null,
+      rtoMs:
+        typeof data.rtoSeconds === "number"
+          ? Math.round(data.rtoSeconds * 1000)
+          : null,
+      migrationsAtDrillTime: Number.isFinite(migrations) ? migrations : null,
+      financialFingerprintMatch: data.financialFingerprintMatch === true,
+      financialMetricsCompared: data.financialMetricsCompared ?? 0,
+      counts: false,
+    };
+
+    if (data.status !== "VERIFIED") {
+      problems.push(
+        `Evidencia REL-00 de restore ${file} tem status "${data.status ?? "(ausente)"}", nao VERIFIED: ` +
+          "um ensaio que nao terminou nao mede RPO nem RTO.",
+      );
+      return base;
+    }
+    if (ageDays === null) {
+      problems.push(
+        `Evidencia REL-00 de restore ${file} nao tem data de conclusao legivel: sem idade nao ha validade.`,
+      );
+      return base;
+    }
+    if (ageDays > maxAgeDays) {
+      problems.push(
+        `A evidencia REL-00 de restore de PRODUCAO (${file}) tem ${ageDays} dias (teto: ${maxAgeDays}). ` +
+          "RPO/RTO de producao voltam a DESCONHECIDO ate um novo ensaio.",
+      );
+      return base;
+    }
+    if (!base.financialFingerprintMatch || data.migrationsMatch !== true) {
+      problems.push(
+        `A evidencia REL-00 de restore ${file} nao fecha as duas conferencias ` +
+          `(migrations: ${data.migrationsMatch === true ? "ok" : "NAO"}, ` +
+          `dinheiro: ${base.financialFingerprintMatch ? "ok" : "NAO"}): ` +
+          "ela prova que algo voltou, nao que voltou inteiro.",
+      );
+      return base;
+    }
+
+    return { ...base, counts: true };
+  }
+
+  function judgeBackupVerify(entry) {
+    if (!entry) return null;
+    const { file, data } = entry;
+    const ageDays = ageOf(data);
+    const base = {
+      file,
+      status: data.status ?? null,
+      environment: data.environment ?? null,
+      depth: data.depth ?? null,
+      finishedAt: data.finishedAt ?? null,
+      ageDays,
+      backupAgeHours: typeof data.ageHours === "number" ? data.ageHours : null,
+      maxAgeHours: data.maxAgeHours ?? null,
+      notProven: Array.isArray(data.notProven) ? data.notProven : [],
+      counts: false,
+    };
+
+    if (data.status !== "VERIFIED") {
+      problems.push(
+        `Evidencia REL-00 de backup ${file} tem status "${data.status ?? "(ausente)"}", nao VERIFIED.`,
+      );
+      return base;
+    }
+    if (ageDays === null || ageDays > maxAgeDays) {
+      problems.push(
+        `A evidencia REL-00 de backup de PRODUCAO (${file}) ${
+          ageDays === null
+            ? "nao tem data legivel"
+            : `tem ${ageDays} dias (teto: ${maxAgeDays})`
+        }: a existencia do backup de producao volta a ser DESCONHECIDA.`,
+      );
+      return base;
+    }
+
+    return { ...base, counts: true };
+  }
+}
+
+/**
+ * Quantas migrations a MAIS FORTE das evidencias de restore exercitou.
+ *
+ * Existia como um `if` dentro da leitura do drill local, e por isso media
+ * sempre contra o ensaio local — mesmo quando havia no repositorio um restore
+ * de producao mais novo e mais completo. O numero que ele imprimia nao era
+ * falso, era o numero errado: em 29/08/2026 acusava "54 migrations nunca
+ * exercitadas" (232 menos as 178 do drill local de 09/08) enquanto o restore de
+ * producao de 21/08 ja tinha exercitado 210.
+ */
+export function restoreCoverageVerdict({
   migrationsInRepository,
-};
+  localDrillMigrations = null,
+  productionRestore = null,
+}) {
+  const candidates = [];
+  if (typeof localDrillMigrations === "number") {
+    candidates.push({
+      migrations: localDrillMigrations,
+      source: "drill local",
+    });
+  }
+  if (productionRestore?.counts && productionRestore.migrationsAtDrillTime) {
+    candidates.push({
+      migrations: productionRestore.migrationsAtDrillTime,
+      source: `restore de PRODUCAO (${productionRestore.file})`,
+    });
+  }
 
-if (!coverageOnly) {
-  report.freshness = await auditDrillFreshness(migrationsInRepository);
-  report.recoveryObjectives = await buildObjectives(report.freshness);
+  if (candidates.length === 0) {
+    return {
+      migrationsExercised: null,
+      source: null,
+      uncovered: null,
+      failure:
+        "Nenhum restore — local ou de producao — exercitou o schema atual. " +
+        "Nao ha evidencia de que as migrations de hoje voltam de um backup.",
+    };
+  }
+
+  const strongest = candidates.reduce((best, entry) =>
+    entry.migrations > best.migrations ? entry : best,
+  );
+  const uncovered = migrationsInRepository - strongest.migrations;
+
+  return {
+    migrationsExercised: strongest.migrations,
+    source: strongest.source,
+    uncovered,
+    failure:
+      uncovered > 0
+        ? `A evidencia mais forte de restore (${strongest.source}) cobriu ${strongest.migrations} migrations ` +
+          `e o repositorio tem ${migrationsInRepository}. ${uncovered} migrations nunca foram exercitadas num restore.`
+        : null,
+  };
 }
 
-if (asJson) {
-  console.log(JSON.stringify(report, null, 2));
-} else {
-  printHuman(report);
+async function loadProductionEvidence() {
+  let files;
+  try {
+    files = await readdir(releasesDirectory);
+  } catch {
+    return {
+      restore: null,
+      backupVerify: null,
+      problems: [
+        "docs/releases nao existe: nenhuma evidencia REL-00 versionada neste clone.",
+      ],
+    };
+  }
+
+  const documents = [];
+  for (const file of files.filter((name) => name.endsWith(".json"))) {
+    try {
+      documents.push({
+        file,
+        data: JSON.parse(await readFile(join(releasesDirectory, file), "utf8")),
+      });
+    } catch {
+      // Um JSON quebrado em docs/releases nao pode derrubar a auditoria
+      // inteira; ele simplesmente nao e evidencia de nada.
+      notes.push(`docs/releases/${file} nao e JSON legivel; ignorado.`);
+    }
+  }
+
+  return assessProductionEvidence(documents);
 }
 
-if (failures.length > 0 && !warnOnly) {
-  process.exitCode = 1;
+async function readRollbackDrills() {
+  try {
+    return await readdir(rollbackDirectory);
+  } catch {
+    return [];
+  }
 }
 
-async function auditDrillFreshness(repositoryMigrations) {
+async function auditDrillFreshness() {
   let files;
   try {
     files = await readdir(backupDirectory);
@@ -214,12 +540,9 @@ async function auditDrillFreshness(repositoryMigrations) {
       `O drill mais recente tem ${drillAgeDays} dias (teto: ${MAX_DRILL_AGE_DAYS}). Evidencia vencida.`,
     );
   }
-  if (drillMigrations !== null && drillMigrations !== repositoryMigrations) {
-    failures.push(
-      `O drill cobriu ${drillMigrations} migrations e o repositorio tem ${repositoryMigrations}. ` +
-        `${repositoryMigrations - drillMigrations} migrations nunca foram exercitadas num restore.`,
-    );
-  }
+  // A comparacao de migrations NAO mora mais aqui: ela precisa enxergar
+  // tambem a evidencia REL-00 de producao, e por isso saiu para
+  // `restoreCoverageVerdict`, que roda depois das duas leituras.
   if (!drill.financialValidation) {
     failures.push(
       drill.financialReferenceMissing
@@ -258,28 +581,37 @@ async function auditDrillFreshness(repositoryMigrations) {
   return freshness;
 }
 
-async function buildObjectives(freshness) {
+async function buildObjectives(freshness, productionEvidence, rollbackFiles) {
+  const restore = productionEvidence?.restore;
+  const backupVerify = productionEvidence?.backupVerify;
+
   const objectives = {
     rpo: {
       backupLocalMedidoDias: freshness?.newestDumpAgeDays ?? null,
-      backupProducao: "DESCONHECIDO",
-      backupProducaoMotivo:
-        "Nenhum dump de producao existe. Railway exige plano Pro para backup/PITR (docs/backup-e-restore.md).",
+      // MEDIDO, nao mais DESCONHECIDO. O motivo antigo ("Railway exige plano
+      // Pro") descrevia o mundo de 14/07/2026 e ficou para tras: o backup de
+      // producao nao depende mais do plano da Railway — ele e feito pelo
+      // servico proprio (`services/db-backup`) para o R2, cifrado com `age`.
+      backupProducao: restore?.counts
+        ? `${restore.rpoHours} h (MEDIDO em ${restore.finishedAt})`
+        : "DESCONHECIDO",
+      backupProducaoMotivo: restore?.counts
+        ? `Evidencia REL-00 versionada: docs/releases/${restore.file} (${restore.ageDays} dias, teto ${MAX_PRODUCTION_EVIDENCE_AGE_DAYS}).`
+        : "Nenhuma evidencia REL-00 de restore de producao valida em docs/releases.",
+      backupProducaoVerificadoEm: backupVerify?.counts
+        ? `docs/releases/${backupVerify.file} (backup com ${backupVerify.backupAgeHours} h, teto ${backupVerify.maxAgeHours} h)`
+        : null,
     },
     rto: {
       restoreLocalMedidoMs: freshness?.drill?.restoreDurationMs ?? null,
-      restoreProducaoMs: null,
+      restoreProducaoMs: restore?.counts ? restore.rtoMs : null,
+      restoreProducaoFonte: restore?.counts
+        ? `docs/releases/${restore.file}`
+        : null,
       rollbackDeMigrationMs: null,
       rollbackDeDeployMs: null,
     },
   };
-
-  let rollbackFiles = [];
-  try {
-    rollbackFiles = await readdir(rollbackDirectory);
-  } catch {
-    rollbackFiles = [];
-  }
 
   const migrationDrills = rollbackFiles
     .filter((file) => file.startsWith("migration-rollback-drill-"))
@@ -372,6 +704,45 @@ function printHuman(value) {
     }
   }
 
+  if (value.productionEvidence) {
+    const { restore, backupVerify } = value.productionEvidence;
+    console.log("");
+    console.log("2b. EVIDENCIA REL-00 DE PRODUCAO (docs/releases)");
+    console.log(
+      `   restore de producao       : ${
+        restore
+          ? `${restore.file} (${restore.ageDays} dias, ${restore.counts ? "VALE" : "NAO VALE"})`
+          : "(nenhuma)"
+      }`,
+    );
+    if (restore?.counts) {
+      console.log(
+        `     migrations no restore   : ${restore.migrationsAtDrillTime}`,
+      );
+      console.log(
+        `     dinheiro conferido      : SIM (${restore.financialMetricsCompared} metricas)`,
+      );
+    }
+    console.log(
+      `   verificacao do backup     : ${
+        backupVerify
+          ? `${backupVerify.file} (${backupVerify.ageDays} dias, ${backupVerify.counts ? "VALE" : "NAO VALE"})`
+          : "(nenhuma)"
+      }`,
+    );
+  }
+
+  if (value.restoreCoverage) {
+    console.log("");
+    console.log("2c. COBERTURA DE RESTORE");
+    console.log(
+      `   evidencia mais forte      : ${value.restoreCoverage.source ?? "(nenhuma)"}`,
+    );
+    console.log(
+      `   migrations exercitadas    : ${value.restoreCoverage.migrationsExercised ?? "DESCONHECIDO"} de ${value.migrationsInRepository}`,
+    );
+  }
+
   if (value.recoveryObjectives) {
     const { rpo, rto } = value.recoveryObjectives;
     console.log("");
@@ -380,11 +751,17 @@ function printHuman(value) {
       `   RPO backup local     : ${rpo.backupLocalMedidoDias === null ? "DESCONHECIDO" : `${rpo.backupLocalMedidoDias} dias (MEDIDO)`}`,
     );
     console.log(`   RPO producao         : ${rpo.backupProducao}`);
+    console.log(`     fonte              : ${rpo.backupProducaoMotivo}`);
+    if (rpo.backupProducaoVerificadoEm) {
+      console.log(
+        `     backup verificado  : ${rpo.backupProducaoVerificadoEm}`,
+      );
+    }
     console.log(
       `   RTO restore local    : ${rto.restoreLocalMedidoMs === null ? "DESCONHECIDO" : `${rto.restoreLocalMedidoMs} ms (MEDIDO)`}`,
     );
     console.log(
-      `   RTO restore producao : ${rto.restoreProducaoMs === null ? "DESCONHECIDO" : `${rto.restoreProducaoMs} ms`}`,
+      `   RTO restore producao : ${rto.restoreProducaoMs === null ? "DESCONHECIDO" : `${rto.restoreProducaoMs} ms (MEDIDO em ${rto.restoreProducaoFonte})`}`,
     );
     console.log(
       `   RTO rollback migration: ${rto.rollbackDeMigrationMs === null ? "DESCONHECIDO" : `${rto.rollbackDeMigrationMs} ms (MEDIDO)`}`,

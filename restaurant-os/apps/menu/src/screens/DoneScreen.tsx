@@ -305,9 +305,10 @@ export function DoneScreen({
    * PARA QUANDO o pedido foi agendado, em ISO com fuso — como o SERVIDOR o
    * devolveu no envio. `null` e o pedido de sempre, para agora.
    *
-   * Opcional pelo mesmo motivo da forma de pagamento: quem REABRIU o link nao
-   * tem memoria de sessao, e o acompanhamento publico nao devolve este campo.
-   * Ausente, a tela nao diz nada sobre horario — nunca chuta um.
+   * SEMENTE, e nao mais a unica fonte (29/08). Quem acabou de enviar tem esta
+   * prop; quem REABRIU o link nao tem memoria de sessao nenhuma — e para esse
+   * o acompanhamento passou a devolver `scheduledFor`, que sobrescreve daqui.
+   * Sem nenhum dos dois a tela nao diz nada sobre horario: nunca chuta um.
    */
   scheduledFor?: string | null;
   /** O cliente escolheu pagar agora — mesmo que o QR nao tenha saido. */
@@ -349,6 +350,14 @@ export function DoneScreen({
   const [placedAt, setPlacedAt] = useState<number | null>(null);
   /** O numero do balcao (Tela 03, "Pedido #2534") — chega pelo tracking. */
   const [displayCode, setDisplayCode] = useState<string | null>(null);
+  /**
+   * A HORA AGENDADA, semeada pela sessao e confirmada pelo servidor.
+   *
+   * Estado, e nao a prop direto: quem reabre o link noutro aparelho nasce sem
+   * memoria nenhuma, e e o tracking que traz a hora. Ver o `!== undefined` no
+   * `ask()` — ele e o que separa "API antiga" de "para agora".
+   */
+  const [scheduledAt, setScheduledAt] = useState<string | null>(scheduledFor);
   const [trackedFulfillment, setTrackedFulfillment] =
     useState<Fulfillment | null>(fulfillment);
   const [rejectReason, setRejectReason] = useState<string | null>(null);
@@ -452,6 +461,19 @@ export function DoneScreen({
           setTotalCents(result.totalCents);
           setPlacedAt(Date.parse(result.placedAt));
           setDisplayCode(result.displayCode ?? null);
+          /*
+           * `!== undefined` E A REGRA INTEIRA, e um `?? null` aqui apagaria o
+           * agendamento de quem acabou de pedir.
+           *
+           * Ausente = API anterior ao campo: ela nao esta afirmando nada, e a
+           * memoria da sessao continua valendo. `null` = o servidor afirmando
+           * "para agora". Colapsar os dois faria toda tela conversando com uma
+           * API antiga perder a hora marcada no primeiro poll — quinze segundos
+           * depois de a pessoa te-la escolhido.
+           */
+          if (result.scheduledFor !== undefined) {
+            setScheduledAt(result.scheduledFor);
+          }
           setTrackedFulfillment(result.fulfillment);
           const serverAt = Date.parse(result.serverNow);
           if (Number.isFinite(serverAt)) {
@@ -705,8 +727,8 @@ export function DoneScreen({
    * calculados no relogio do aparelho, que pode estar em qualquer fuso.
    */
   const scheduleNowMs = serverNowMs ?? Date.now();
-  const scheduled = scheduledFor
-    ? scheduledView(scheduledFor, scheduleNowMs, store.locale, store.timezone)
+  const scheduled = scheduledAt
+    ? scheduledView(scheduledAt, scheduleNowMs, store.locale, store.timezone)
     : null;
 
   /*

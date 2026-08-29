@@ -37,6 +37,7 @@ import {
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
+import { isPlatformConsoleAllowed } from "../lib/section-access";
 import {
   clearProvisionRunKey,
   resolveProvisionRunKey,
@@ -265,7 +266,11 @@ export function PlatformAccountsPage() {
   const [avg, setAvg] = useState(0);
   const [universe, setUniverse] = useState(false);
 
-  const isSuper = Boolean(user?.isSuperAdmin);
+  // Portao unico do console cross-tenant, extraido para `section-access.js`
+  // (`isPlatformConsoleAllowed`) e testado la. Era `Boolean(user?.isSuperAdmin)`
+  // — um coador que qualquer valor truthy atravessa, inclusive a string
+  // `"false"`, num campo que chega opcional do servidor e passa por JSON.
+  const isSuper = isPlatformConsoleAllowed(user);
 
   const tenantsQuery = useQuery({
     queryKey: ["platform-tenants"],

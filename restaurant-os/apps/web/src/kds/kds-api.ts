@@ -1,4 +1,13 @@
 import { api, type KitchenTicket, type ProductionTicketQuery } from "../lib/api";
+// Extensao EXPLICITA, ao contrario dos outros consumidores do manifesto: os
+// testes runtime da fila offline carregam este arquivo em Node puro, e o hook
+// de resolucao (`lib/testing/offline-loader-hooks.mjs`) so re-tenta especifier
+// sem extensao como `.ts`. Sem o `.js` aqui, `node --test` procura um
+// `section-access.ts` que nunca existiu e o teste morre no import.
+import {
+  productionQueueAuthority,
+  type ProductionQueueAuthority,
+} from "../lib/section-access.js";
 import type { KdsKind } from "./kds-model";
 
 /**
@@ -80,18 +89,28 @@ export function kdsQueueKey(kind: KdsKind): "kitchen" | "bar" {
   return kind === "bar" ? "bar" : "kitchen";
 }
 
-/** Permissões espelhadas (kitchen.* / bar.*). */
-export function kdsQueuePermissions(kind: KdsKind, granted: string[]) {
-  const prefix = kind === "bar" ? "bar" : "kitchen";
-  return {
-    canView: granted.includes(`${prefix}.queue.view`),
-    canStart: granted.includes(`${prefix}.item.start`),
-    canReady: granted.includes(`${prefix}.item.ready`),
-    canDeliver: granted.includes(`${prefix}.item.ready`),
-    // NAO tem prefixo de fila: avisar o canal que o pedido esta pronto
-    // (readyToPickup) e a MESMA acao vindo da cozinha ou do bar, e o backend
-    // exige `order.notify_ready` — permissao propria, porque
-    // `order.send_to_kitchen` tambem ACEITA pedido de canal.
-    canSignalReady: granted.includes("order.notify_ready"),
-  };
+/**
+ * Autoridade da fila, DERIVADA do manifesto canonico de acesso.
+ *
+ * Antes as permissoes eram espelhadas aqui a mao
+ * (`granted.includes("kitchen.item.start")`, e o mesmo com prefixo `bar.`).
+ * O problema nao era a lista estar errada — ela estava certa. O problema e que
+ * ela era uma SEGUNDA lista: `section-access.js` ja declarava, para as secoes
+ * `kitchen` e `bar`, exatamente as mesmas permissoes de montar a fila, dar o
+ * start, dar o ready e avisar o canal. Duas copias da mesma autoridade so tem
+ * um futuro possivel — divergir. E a divergencia aqui seria invisivel: o modo
+ * quiosque (`/kds`, o monitor pendurado na cozinha) continuaria mostrando o
+ * botao que a aba do dashboard ja tivesse escondido, ate alguem apertar e
+ * tomar 403.
+ *
+ * `order.notify_ready` continua sem prefixo de fila, porque avisar o canal que
+ * o pedido esta pronto e a MESMA acao vindo da cozinha ou do bar — no
+ * manifesto isso aparece como `kitchen-notify` e `bar-notify` exigindo a mesma
+ * permissao.
+ */
+export function kdsQueuePermissions(
+  kind: KdsKind,
+  granted: string[],
+): ProductionQueueAuthority {
+  return productionQueueAuthority(kind, { permissions: granted });
 }

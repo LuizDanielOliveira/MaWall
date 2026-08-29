@@ -5415,8 +5415,33 @@ enum ProviderCommandType {
   /// Volta a oferecer o item no parceiro (repos estoque).
   RESUME_CATALOG_ITEM
   /// ===== Logistica reversa (entrega PROPRIA reportada ao parceiro) =====
+  ///
+  /// A escada COMPLETA que a homologacao do modulo Logistics cobra e
+  /// `assignDriver > goingToOrigin > arrivedAtOrigin > dispatch >
+  /// arrivedAtDestination` (o mesmo texto que a tela de prontidao ja mostra em
+  /// `homologation_logistics`). Ate 29/08/2026 so tres degraus existiam aqui, e
+  /// os dois da ORIGEM — a perna do entregador ate a LOJA — nao tinham valor
+  /// nenhum no enum: nao havia como emiti-los nem a mao.
   /// Informa ao parceiro qual entregador local assumiu o pedido.
   REPORT_DRIVER_ASSIGNED
+  /// O entregador esta A CAMINHO da loja (perna de origem iniciada).
+  ///
+  /// SEM GATILHO AUTOMATICO, e a ausencia e deliberada: a frota propria nao
+  /// viaja ate a loja para coletar — `CourierStatus.AVAILABLE` significa
+  /// "disponivel NA LOJA" e `DeliveryStatus.ASSIGNED` significa "atribuido a um
+  /// entregador, ainda na loja". Nenhuma coluna de `DeliveryOrder` registra uma
+  /// viagem que nunca acontece, e derivar este degrau de `assignedAt` seria
+  /// reportar ao cliente um trajeto inventado. Existe para ser emitido
+  /// DELIBERADAMENTE na sessao de homologacao do modulo Logistics
+  /// (ver `docs/homologacao-ifood.md`).
+  REPORT_GOING_TO_ORIGIN
+  /// O entregador esta NA LOJA para coletar.
+  ///
+  /// Gatilho REAL: `DeliveryOrder.assignedAt`. Nao e o mesmo fato que o
+  /// `assignDriver` — este afirma a POSICAO do entregador, e ela e verdadeira
+  /// naquele instante por definicao do proprio schema (ASSIGNED = "ainda na
+  /// loja"). Sai logo depois do assign, na ordem da escada.
+  REPORT_ARRIVED_AT_ORIGIN
   /// Informa que o pedido saiu para entrega com a frota propria.
   REPORT_DISPATCHED
   /// Informa que o entregador chegou ao endereco do cliente.
@@ -6483,7 +6508,7 @@ model SaasBillingCustomer {
   externalSubscriptionRef String?
 
   /// Ciphertext do `card_id` do cartao em arquivo, selado COM ESCOPO
-  /// (AAD = tenant provider). Um ref copiado para a linha de outro tenant e
+  /// (AAD = tenant\0provider). Um ref copiado para a linha de outro tenant e
   /// criptograficamente inabrivel — a divergencia falha antes de pedir
   /// material de chave, em vez de cobrar o cartao da pessoa errada.
   ///

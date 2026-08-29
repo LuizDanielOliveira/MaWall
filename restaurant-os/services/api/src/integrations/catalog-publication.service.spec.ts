@@ -2172,24 +2172,37 @@ describe('CatalogPublicationService', () => {
       });
       const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
 
-      const startedAt = Date.now();
       const result = await h.service.publish(
         OPERATOR,
         PUBLIC_ID,
         publishInput(preview.planFingerprint),
       );
-      const elapsedMs = Date.now() - startedAt;
 
       expect(h.publishItem).toHaveBeenCalledTimes(20);
+      /*
+       * A PROVA DA CONCORRENCIA E O CONTADOR, NUNCA O RELOGIO — e isto mudou
+       * em 29/08/2026.
+       *
+       * Aqui existia tambem um `elapsedMs < (20 * PUT_MS) / 2`, medido com
+       * `Date.now()` em volta do publish. O comentario que o acompanhava ja
+       * confessava a natureza da coisa ("metade do sequencial ja prova que os
+       * PUTs nao sairam um atras do outro"): era um PROXY, e um proxy que so
+       * vale enquanto a maquina estiver ociosa. Rodando este arquivo sozinho
+       * ele passava; com a suite `src/integrations` inteira em paralelo mediu
+       * 211 ms contra um teto de 200 e reprovou. Teste que decide por carga de
+       * CPU e vermelho por sorteio — o tipo mais caro, porque ensina a equipe a
+       * ignorar o CI.
+       *
+       * `maxInFlight` afirma o MESMO fato de forma direta e imune a carga: seis
+       * PUTs estiveram no ar ao mesmo tempo. E `toBe` (e nao
+       * `toBeGreaterThanOrEqual`) tambem prende o outro lado do contrato — o
+       * teto de concorrencia nunca foi ultrapassado.
+       */
       expect(maxInFlight).toBe(ITEM_PUBLISH_CONCURRENCY);
       expect(maxImagesInFlight).toBeLessThanOrEqual(ITEM_IMAGE_CONCURRENCY);
       expect(maxImagesInFlight).toBeGreaterThan(1);
       // Todas as fotos resolvidas ANTES do primeiro PUT.
       expect(sequence.indexOf('put')).toBe(8);
-      // ceil(20/6) = 4 rodadas de PUT_MS; sequencial seriam 20. A folga e
-      // para o relogio da maquina, nao para o desenho: metade do sequencial
-      // ja prova que os PUTs nao sairam um atras do outro.
-      expect(elapsedMs).toBeLessThan((20 * PUT_MS) / 2);
       // Relatorio na ORDEM DO PLANO, um resultado por item, todos PUBLISHED.
       expect(result.items.map((item) => item.name)).toEqual(
         preview.plan.items.map((item) => item.name),

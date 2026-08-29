@@ -170,6 +170,47 @@ export function suggestedSchedule(nowMs: number, timeZone: string): string {
   return wallClockIn(timeZone, Math.ceil(floor / step) * step);
 }
 
+/**
+ * A SUGESTÃO DE QUEM CHEGOU COM A LOJA FECHADA (29/08/2026).
+ *
+ * `suggestedSchedule` oferece "daqui a meia hora", que é a resposta certa para
+ * quem está com a loja aberta e a PIOR possível para quem abriu o link à uma da
+ * manhã: 01:30 é justamente o horário que o servidor vai recusar, e a pessoa
+ * levaria a recusa depois de preencher o formulário inteiro.
+ *
+ * `nextOpenAt` é o instante em que a loja volta a receber — o MESMO campo que o
+ * cartão de loja fechada já usa para dizer "Abre novamente amanhã às 18:00", e
+ * ele já vem no payload de `GET /status`. Reusá-lo aqui não inventa contrato
+ * nenhum: a sugestão passa a ser a primeira hora em que a agenda aceita.
+ *
+ * AS DUAS GUARDAS, e as duas importam:
+ *
+ *   - abertura no PASSADO (relógio do aparelho adiantado, ou um `nextOpenAt`
+ *     velho de um `/status` que não revalidou) cai no piso normal — sugerir uma
+ *     hora que já passou é o defeito que esta função existe para evitar;
+ *   - abertura além do TETO de dias cai no piso normal também: uma loja que só
+ *     reabre daqui a três semanas não tem horário agendável nenhum, e o campo
+ *     precisa nascer com um valor que o `min`/`max` do navegador aceite.
+ *
+ * A sugestão continua sendo só uma sugestão: `scheduleProblem` mede de novo no
+ * envio, e o servidor tem a palavra final contra a agenda de verdade.
+ */
+export function suggestedScheduleFromOpening(
+  nowMs: number,
+  timeZone: string,
+  nextOpenAt: string | null,
+): string {
+  if (nextOpenAt) {
+    const openMs = Date.parse(nextOpenAt);
+    const floor = nowMs + SCHEDULE_LEAD_MINUTES * MINUTE_MS;
+    const ceiling = nowMs + SCHEDULE_HORIZON_DAYS * 24 * 60 * MINUTE_MS;
+    if (Number.isFinite(openMs) && openMs >= floor && openMs <= ceiling) {
+      return wallClockIn(timeZone, openMs);
+    }
+  }
+  return suggestedSchedule(nowMs, timeZone);
+}
+
 export type ScheduledView = {
   kind: 'today' | 'tomorrow' | 'other';
   /** "20:00" no fuso da loja. */

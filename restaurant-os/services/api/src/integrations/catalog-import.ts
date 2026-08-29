@@ -114,6 +114,13 @@ export type ImportItemNote =
   /**
    * Ja existe preco de canal decidido aqui e ele diverge do que esta publicado
    * la. A importacao NAO sobrescreve: quem decidiu aquele numero foi alguem.
+   *
+   * Desde 27/08/2026 esse "alguem" tem tela e trilha: o CRUD de preco por canal
+   * (`PUT /channel-prices/connections/:publicId/products/:productId`) grava
+   * `decidedBy`, e a conferencia horaria de cardapio
+   * (`catalog-reconciliation.service.ts`) reabre a divergencia como pendencia
+   * quando ela persiste — este aviso deixou de ser a unica vez em que alguem
+   * ficava sabendo.
    */
   | { code: 'CHANNEL_PRICE_DIVERGES'; localCents: number; partnerCents: number }
   /** Preco da casa diferente do preco do parceiro. Informativo. */
@@ -285,6 +292,79 @@ export function modifierKey(name: string) {
   return categoryKey(name);
 }
 
+/**
+ * Indice de produtos locais por nome normalizado, PRIMEIRA ocorrencia vencendo.
+ *
+ * O cardapio local ja recusa nome duplicado, mas uma base antiga pode te-lo, e
+ * `new Map(pares)` faria o ULTIMO vencer em silencio — casando o item do
+ * parceiro com o produto errado. Primeira ocorrencia e escolha arbitraria, mas
+ * e a mesma arbitrariedade toda vez, e isso e o que importa numa comparacao
+ * que roda de hora em hora.
+ *
+ * Generica sobre `{ id, name }` porque ha dois leitores com projecoes
+ * diferentes do mesmo produto: o planejador de importacao (que precisa de
+ * ficha tecnica, foto e grupos) e o espelho de reconciliacao (que so precisa de
+ * nome e preco). Uma projecao unica obrigaria o segundo a carregar do banco o
+ * que ele nao usa.
+ */
+export function indexLocalProductsByNameKey<T extends { name: string }>(
+  products: readonly T[],
+): Map<string, T> {
+  const byNameKey = new Map<string, T>();
+  for (const product of products) {
+    const key = productNameKey(product.name);
+    if (!byNameKey.has(key)) byNameKey.set(key, product);
+  }
+  return byNameKey;
+}
+
+/**
+ * Casa um item do parceiro com um produto daqui, na ORDEM DE FORCA DA
+ * EVIDENCIA.
+ *
+ * Esta escada e a decisao mais delicada do espelho, e por isso mora numa
+ * funcao so: ate 27/08/2026 ela existia inline dentro de `planCatalogImport`, e
+ * o espelho de reconciliacao que nasceu naquele dia precisaria de uma COPIA.
+ * Duas copias de uma regra de identidade divergem, e quando divergirem a
+ * reconciliacao vai acusar como "item so do parceiro" exatamente o item que a
+ * importacao acabou de vincular.
+ *
+ * 1. `externalCode` que E um id nosso: prova direta de que nos publicamos o
+ *    item. Nao ha evidencia mais forte.
+ * 2. Vinculo gravado (`IntegrationMapping`). Vale mesmo sem `externalCode` — e
+ *    o item cadastrado no portal que uma importacao anterior ja casou.
+ * 3. Nome normalizado. A mais fraca, e a razao de o espelho existir: o cardapio
+ *    cadastrado por fora nao tem nem carimbo nem vinculo.
+ */
+export function matchPartnerItemToLocalProduct<T extends { id: string }>(
+  partnerItem: {
+    id: string;
+    externalCode?: string | null;
+    /** Ja normalizado por `productNameKey` pelo chamador. */
+    nameKey: string;
+  },
+  indexes: {
+    byId: ReadonlyMap<string, T>;
+    byNameKey: ReadonlyMap<string, T>;
+    mappedProductByPartnerItem: ReadonlyMap<string, string>;
+  },
+): { local: T; matchedBy: ImportMatchSource } | null {
+  if (partnerItem.externalCode) {
+    const byExternalCode = indexes.byId.get(partnerItem.externalCode);
+    if (byExternalCode) {
+      return { local: byExternalCode, matchedBy: 'EXTERNAL_CODE' };
+    }
+  }
+  const mappedId = indexes.mappedProductByPartnerItem.get(partnerItem.id);
+  const byMapping = mappedId ? indexes.byId.get(mappedId) : undefined;
+  if (byMapping) return { local: byMapping, matchedBy: 'MAPPING' };
+
+  const byName = indexes.byNameKey.get(partnerItem.nameKey);
+  if (byName) return { local: byName, matchedBy: 'NAME' };
+
+  return null;
+}
+
 export function planCatalogImport(input: {
   partner: PartnerCatalogSnapshot;
   local: LocalImportMenu;
@@ -308,16 +388,9 @@ export function planCatalogImport(input: {
   const localProductById = new Map(
     input.local.products.map((product) => [product.id, product]),
   );
-  // Primeira ocorrencia vence: o cardapio local ja recusa nome duplicado, mas
-  // uma base antiga pode te-lo, e `new Map(pares)` faria o ultimo vencer em
-  // silencio — casando o item do parceiro com o produto errado.
-  const localProductByNameKey = new Map<string, LocalImportProduct>();
-  for (const product of input.local.products) {
-    const key = productNameKey(product.name);
-    if (!localProductByNameKey.has(key)) {
-      localProductByNameKey.set(key, product);
-    }
-  }
+  const localProductByNameKey = indexLocalProductsByNameKey(
+    input.local.products,
+  );
   const localGroupById = new Map(
     input.local.modifierGroups.map((group) => [group.id, group]),
   );
@@ -396,36 +469,18 @@ export function planCatalogImport(input: {
     if (!isAvailable) notes.push({ code: 'PARTNER_ITEM_PAUSED' });
 
     // ── Casamento, na ordem de forca da evidencia ──────────────────────────
-    let matchedBy: ImportMatchSource | null = null;
-    let local: LocalImportProduct | undefined;
-
-    // 1. `externalCode` que E um id nosso: prova de que nos publicamos o item.
-    if (partnerItem.externalCode) {
-      const byExternalCode = localProductById.get(partnerItem.externalCode);
-      if (byExternalCode) {
-        local = byExternalCode;
-        matchedBy = 'EXTERNAL_CODE';
-      }
-    }
-    // 2. Vinculo gravado. Vale mesmo sem externalCode — e o caso do item
-    //    cadastrado no portal que uma importacao anterior ja casou.
-    if (!local) {
-      const mappedId = input.mappedProductByPartnerItem.get(partnerItem.id);
-      const byMapping = mappedId ? localProductById.get(mappedId) : undefined;
-      if (byMapping) {
-        local = byMapping;
-        matchedBy = 'MAPPING';
-      }
-    }
-    // 3. Nome normalizado. Ultima e mais fraca: e o que resolve o cardapio
-    //    cadastrado por fora, que e exatamente o caso desta funcao existir.
-    if (!local) {
-      const byName = localProductByNameKey.get(nameKey);
-      if (byName) {
-        local = byName;
-        matchedBy = 'NAME';
-      }
-    }
+    // A escada mora em `matchPartnerItemToLocalProduct` porque o espelho de
+    // reconciliacao usa exatamente a mesma — ver o cabecalho daquela funcao.
+    const match = matchPartnerItemToLocalProduct<LocalImportProduct>(
+      { id: partnerItem.id, externalCode: partnerItem.externalCode, nameKey },
+      {
+        byId: localProductById,
+        byNameKey: localProductByNameKey,
+        mappedProductByPartnerItem: input.mappedProductByPartnerItem,
+      },
+    );
+    const matchedBy: ImportMatchSource | null = match?.matchedBy ?? null;
+    const local: LocalImportProduct | undefined = match?.local;
 
     // Produto local ja reivindicado por outro item do parceiro nesta rodada.
     if (local && claimedLocalProducts.has(local.id)) {

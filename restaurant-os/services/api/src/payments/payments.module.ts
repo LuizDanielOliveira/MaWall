@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
 import { HttpTransportModule } from '../integrations/http-transport.module';
+import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 import {
   MERCADOPAGO_TOKEN_REFRESHER,
   MercadoPagoProviderRegistry,
@@ -47,7 +48,25 @@ import { RefundIntentService } from './refund-intent.service';
    * codigo 1 sem uma linha de erro. Foi assim que cinco servicos caeram de
    * uma vez, e nenhum spec pegou porque todos constroem estas classes a mao.
    */
-  imports: [AuthModule, BillsModule, HttpTransportModule],
+  /*
+   * `OperationalAlertsModule` entrou em 29/08/2026 por `avisarDinheiroPreso`:
+   * cobranca que fica com dinheiro preso (o provedor confirmou e o caixa
+   * recusou, valor divergente, estorno interrompido) precisa TOCAR uma
+   * campainha, e ate aqui so tinha porta de leitura — quem descobria era o
+   * cliente ligando.
+   *
+   * A direcao e segura: `OperationalAlertsModule` importa Auth, Settings,
+   * DomainEvents e IfoodMisuseMetrics, e NENHUM deles alcanca pagamentos —
+   * entao nao ha ciclo. Quem prova isso a cada commit e
+   * `src/grafo-de-injecao.spec.ts`, que monta o container de verdade; foi a
+   * ausencia dessa prova que derrubou cinco servicos sem log em 26/08/2026.
+   */
+  imports: [
+    AuthModule,
+    BillsModule,
+    HttpTransportModule,
+    OperationalAlertsModule,
+  ],
   controllers: [
     PaymentsController,
     PagSeguroWebhookController,

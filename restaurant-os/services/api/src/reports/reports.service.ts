@@ -27,6 +27,7 @@ import {
 import { ORDER_ITEM_COGS_SELECT, resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { readBranchRegionalization } from '../settings/branch-regionalization';
+import { caixaEsperadoCents } from './caixa-esperado';
 import { ReportQueryDto } from './dto/report-query.dto';
 
 type Range = {
@@ -816,24 +817,21 @@ export class ReportsService {
     // 3. Caixas fechados no período: esperado salvo vs recalculado
     const registers = await this.prisma.cashRegister.findMany({
       where: { ...where, status: 'CLOSED', closedAt: this.between(range) },
-      include: { movements: true, paymentRecords: true },
+      // `reversals` entra junto porque o dinheiro da gaveta é LÍQUIDO: devolver
+      // em espécie tira nota da gaveta sem gerar `CashMovement` nenhum.
+      include: {
+        movements: true,
+        paymentRecords: { include: { reversals: true } },
+      },
     });
     let cashDriftCount = 0;
     let cashDriftCents = 0;
     for (const reg of registers) {
-      const cash = reg.paymentRecords
-        .filter((p) => p.method === 'CASH')
-        .reduce((s, p) => s + p.amountCents, 0);
-      const sum = (type: string) =>
-        reg.movements
-          .filter((m) => m.type === type)
-          .reduce((s, m) => s + m.amountCents, 0);
-      const expected =
-        reg.openingAmountCents +
-        cash +
-        sum('IN') -
-        sum('OUT') -
-        sum('WITHDRAWAL');
+      // A MESMA fórmula do escritor da coluna, e não uma terceira cópia dela.
+      // Enquanto esta linha recalculava à mão, ela somava dinheiro BRUTO e
+      // ignorava `ADJUSTMENT` — então todo caixa com um ajuste de turno ou um
+      // estorno em espécie acendia este cheque para sempre. Ver `caixa-esperado.ts`.
+      const expected = caixaEsperadoCents(reg);
       if (reg.expectedCashCents != null && reg.expectedCashCents !== expected) {
         cashDriftCount += 1;
         cashDriftCents += Math.abs(reg.expectedCashCents - expected);

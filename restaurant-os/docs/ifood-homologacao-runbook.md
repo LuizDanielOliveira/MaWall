@@ -5,6 +5,12 @@
 > de 6 dimensões do código no HEAD `ff20c0ef`. Tudo que está aqui como "nosso
 > comportamento" foi lido no código ou provado no sandbox; o que ainda não foi
 > provado está marcado como **A PROVAR**.
+>
+> **Documento irmão (29/08):** `docs/homologacao-ifood.md` é o dossiê **módulo a
+> módulo** — o que cada homologação cobra, a âncora real no código
+> (arquivo:linha), o que é do dono e as evidências a guardar. Este runbook
+> responde *como passar* (o passo a passo do dia); o dossiê responde *o que
+> existe e onde*. Os dois não se repetem de propósito.
 
 ## 0. Decisão de escopo (dono)
 
@@ -260,3 +266,9 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
 - `goingToDestination` (logística reversa) respondeu 202 na sonda de 31/07 mas
   não está na doc (os passos documentados são goingToOrigin/arrivedAtOrigin/
   dispatch/arrivedAtDestination). Só importa para a homologação Logistics.
+  **Atualizado em 29/08:** `goingToOrigin` e `arrivedAtOrigin` — os dois degraus
+  que faltavam — agora existem no enum, no adapter e no reporter (migration
+  `logistica_reversa_ate_a_origem`). `arrivedAtOrigin` sai automático do
+  `assignedAt`; `goingToOrigin` **não tem gatilho** porque a frota própria não
+  tem essa perna, e é emitido à mão na sessão. Procedimento, justificativa e o
+  que segue A PROVAR: `docs/homologacao-ifood.md` §6.
