@@ -30,6 +30,11 @@ export class FetchHttpTransport implements IntegrationHttpTransport {
     }
     const timeout = setTimeout(() => controller.abort(), deadline - Date.now());
     try {
+      // Este e o ponto de despacho REAL: limiter e disjuntor ja deixaram a
+      // chamada passar, e nenhum await separa o carimbo da invocacao de fetch.
+      // Marcar no servico antes de chamar o adapter contava fila/token/rate
+      // limit como rede e podia liberar a rodada seguinte cedo demais.
+      request.onDispatch?.(new Date());
       const response = await fetch(request.url, {
         method: request.method,
         headers: request.headers,

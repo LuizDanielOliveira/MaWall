@@ -54,6 +54,7 @@
     "<rootDir>/integrations/channel-order-review.integration.spec.ts",
     "<rootDir>/integrations/integration-cursor-pagination.integration.spec.ts",
     "<rootDir>/integrations/integration-cursor-pagination.load.integration.spec.ts",
+    "<rootDir>/integrations/integration-polling-single-flight.integration.spec.ts",
     "<rootDir>/integrations/integration-mapping-suggestions.integration.spec.ts",
     "<rootDir>/integrations/integration-provider-command-replay.integration.spec.ts",
     "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",

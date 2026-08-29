@@ -3606,17 +3606,18 @@ describe('piso do polling medido no GET (P1-5)', () => {
     ).resolves.toBeNull();
   });
 
-  it('renewRunLease com markPoll carimba lastPollAt na mesma escrita do lease', async () => {
+  it('renewRunLease persiste o instante exato capturado pelo transporte', async () => {
     const updateMany = jest.fn(() => Promise.resolve({ count: 1 }));
+    const dispatchedAt = new Date('2026-08-29T11:00:00.123Z');
     await renewRunLease(
       { integrationSyncRun: { updateMany } } as never,
       'run-1',
       'lease',
       10_000,
-      { markPoll: true },
+      { pollDispatchedAt: dispatchedAt },
     );
     const data = asRecord(asRecord(updateMany.mock.calls[0][0]).data);
-    expect(data.lastPollAt).toBeInstanceOf(Date);
+    expect(data.lastPollAt).toEqual(dispatchedAt);
     expect(data.leaseUntil).toBeInstanceOf(Date);
     // Sem a opcao, a renovacao continua a de sempre (so o lease).
     updateMany.mockClear();
@@ -3631,10 +3632,28 @@ describe('piso do polling medido no GET (P1-5)', () => {
     ).toBeUndefined();
   });
 
-  it('enqueueDueConnections: run criado ha 40 s mas que POLLOU ha 10 s NAO enfileira; pollado ha 31 s enfileira', async () => {
+  it('enqueueDueConnections serializa o check+create e respeita o ultimo despacho', async () => {
     const now = new Date('2026-08-22T12:01:00.000Z');
     const creates: CreateArgs[] = [];
     function harness(lastPollAt: Date) {
+      const tx = {
+        $queryRaw: jest.fn(() => Promise.resolve([{ locked: true }])),
+        integrationSyncRun: {
+          findFirst: jest.fn((args: FindArgs) => {
+            const where = (args.where ?? {}) as Args;
+            if (where.status) return Promise.resolve(null);
+            return Promise.resolve({
+              createdAt: new Date(now.getTime() - 40_000),
+              startedAt: new Date(now.getTime() - 39_000),
+              lastPollAt,
+            });
+          }),
+          create: jest.fn((args: CreateArgs) => {
+            creates.push(args);
+            return Promise.resolve(args);
+          }),
+        },
+      };
       const service = Object.create(IntegrationSyncService.prototype) as Pick<
         IntegrationSyncService,
         'enqueueDueConnections'
@@ -3654,37 +3673,32 @@ describe('piso do polling medido no GET (P1-5)', () => {
             ]),
           ),
         },
-        integrationSyncRun: {
-          count: jest.fn(() => Promise.resolve(0)),
-          findFirst: jest.fn(() =>
-            Promise.resolve({
-              // Criado ha 40 s (o relogio antigo liberaria), mas o GET foi
-              // em `lastPollAt`.
-              createdAt: new Date(now.getTime() - 40_000),
-              startedAt: new Date(now.getTime() - 39_000),
-              lastPollAt,
-            }),
-          ),
-          create: jest.fn((args: CreateArgs) => {
-            creates.push(args);
-            return Promise.resolve(args);
-          }),
-        },
+        $transaction: jest.fn(
+          (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+        ),
       };
       service.registry = { get: () => ({ streams: ['orders'] }) };
-      return service;
+      return { service, tx };
     }
-    await expect(
-      harness(new Date(now.getTime() - 10_000)).enqueueDueConnections(now),
-    ).resolves.toEqual({ enqueued: 0, connections: 1 });
+
+    const recent = harness(new Date(now.getTime() - 10_000));
+    await expect(recent.service.enqueueDueConnections(now)).resolves.toEqual({
+      enqueued: 0,
+      connections: 1,
+    });
     expect(creates).toHaveLength(0);
-    await expect(
-      harness(new Date(now.getTime() - 31_000)).enqueueDueConnections(now),
-    ).resolves.toEqual({ enqueued: 1, connections: 1 });
+    expect(recent.tx.$queryRaw).toHaveBeenCalledTimes(1);
+
+    const due = harness(new Date(now.getTime() - 31_000));
+    await expect(due.service.enqueueDueConnections(now)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+    });
     expect(creates[0].data).toMatchObject({
       connectionId: 'conn-1',
       trigger: 'schedule:channel-poll',
     });
+    expect(due.tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -285,12 +285,11 @@ export class IntegrationSyncService {
     const stream = normalizeStream(input.stream);
     assertAdapterStream(adapter, stream);
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration-sync:${connection.id}`}, 0)) IS NULL AS "locked"`,
-      );
+      await lockIntegrationSyncStream(tx, connection.id, stream);
       const active = await tx.integrationSyncRun.findFirst({
         where: {
           connectionId: connection.id,
+          stream,
           status: {
             in: [
               IntegrationSyncRunStatus.PENDING,
@@ -300,13 +299,7 @@ export class IntegrationSyncService {
         },
         orderBy: { createdAt: 'asc' },
       });
-      if (active) {
-        if (active.stream === stream) return active;
-        throw new ConflictException({
-          code: 'INTEGRATION_SYNC_ALREADY_RUNNING',
-          message: 'Ja existe uma sincronizacao ativa para esta conexao.',
-        });
-      }
+      if (active) return active;
       const cursor = await tx.integrationSyncCursor.findUnique({
         where: {
           connectionId_stream: { connectionId: connection.id, stream },
@@ -358,12 +351,11 @@ export class IntegrationSyncService {
     assertAdapterStream(adapter, stream);
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration-sync:${connection.id}`}, 0)) IS NULL AS "locked"`,
-      );
+      await lockIntegrationSyncStream(tx, connection.id, stream);
       const active = await tx.integrationSyncRun.findFirst({
         where: {
           connectionId: connection.id,
+          stream,
           status: {
             in: [
               IntegrationSyncRunStatus.PENDING,
@@ -465,9 +457,7 @@ export class IntegrationSyncService {
    */
   async enqueueDueConnections(nowValue = new Date()) {
     // 30s e o teto que o iFood aceita para manter a loja online E o piso que
-    // ele exige: polling mais rapido que 30 s conta como uso indevido (politica
-    // de misuse do parceiro). O piso local e 30 por isso — uma configuracao
-    // errada nao pode virar martelo nem infracao no provedor.
+    // ele exige: polling mais rapido que 30 s conta como uso indevido.
     const configured = Number(process.env.CHANNEL_SYNC_INTERVAL_SECONDS ?? 30);
     const intervalSeconds = Number.isFinite(configured)
       ? Math.min(300, Math.max(30, configured))
@@ -496,47 +486,55 @@ export class IntegrationSyncService {
     let enqueued = 0;
     for (const connection of connections) {
       const adapter = this.registry.get(connection.provider);
-      // Sem stream nao ha o que sincronizar. Um adapter so de escrita nao deve
-      // gerar execucao vazia a cada ciclo.
       const stream = adapter.streams[0];
       if (!stream) continue;
 
-      const inFlight = await this.prisma.integrationSyncRun.count({
-        where: {
-          connectionId: connection.id,
-          stream,
-          status: {
-            in: [
-              IntegrationSyncRunStatus.PENDING,
-              IntegrationSyncRunStatus.RUNNING,
-            ],
+      const created = await this.prisma.$transaction(async (tx) => {
+        // O lock e do PAR (conexao, stream), nao do processo. Dois schedulers,
+        // um clique manual e um replay atravessam a mesma fila no Postgres.
+        // O indice unico parcial e a ultima barreira para qualquer escritor
+        // futuro que esqueca esta disciplina.
+        await lockIntegrationSyncStream(tx, connection.id, stream);
+        const inFlight = await tx.integrationSyncRun.findFirst({
+          where: {
+            connectionId: connection.id,
+            stream,
+            status: {
+              in: [
+                IntegrationSyncRunStatus.PENDING,
+                IntegrationSyncRunStatus.RUNNING,
+              ],
+            },
           },
-        },
-      });
-      if (inFlight > 0) continue;
+          select: { id: true },
+        });
+        if (inFlight) return false;
 
-      // O intervalo e medido do ULTIMO GET de polling (`lastPollAt`), nao do
-      // `createdAt` da execucao: a execucao pode esperar na fila antes de
-      // rodar, e uma retentativa faz um segundo GET com o mesmo `createdAt`
-      // — nos dois casos o relogio antigo liberava um polling cedo demais.
-      const lastPollAt = await lastPollInstant(this.prisma, connection.id, stream);
-      if (lastPollAt && lastPollAt > dueBefore) continue;
-
-      await this.prisma.integrationSyncRun.create({
-        data: {
-          tenantId: connection.tenantId,
-          branchId: connection.branchId,
-          connectionId: connection.id,
+        // Medido do despacho HTTP real. Enquanto o carimbo ainda nao foi
+        // persistido, o run RUNNING ocupa o slot unico; depois dele, este
+        // relogio impede uma nova rodada antes dos 30 s.
+        const lastPollAt = await lastPollInstant(
+          tx,
+          connection.id,
           stream,
-          // Mesma convencao do disparo manual (`user:<id>`), para a auditoria
-          // distinguir o que o operador pediu do que o relogio pediu.
-          trigger: 'schedule:channel-poll',
-          adapterVersion: connection.adapterVersion,
-          executionRevision: connection.executionRevision,
-          availableAt: nowValue,
-        },
+        );
+        if (lastPollAt && lastPollAt > dueBefore) return false;
+
+        await tx.integrationSyncRun.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            stream,
+            trigger: 'schedule:channel-poll',
+            adapterVersion: connection.adapterVersion,
+            executionRevision: connection.executionRevision,
+            availableAt: nowValue,
+          },
+        });
+        return true;
       });
-      enqueued += 1;
+      if (created) enqueued += 1;
     }
     return { enqueued, connections: connections.length };
   }
@@ -890,6 +888,10 @@ export class IntegrationSyncService {
     let received = run.received;
     let persisted = run.persisted;
     let deduplicated = run.deduplicated;
+    // Capturado pela borda HTTP e persistido no sucesso OU na falha. Se o
+    // processo morrer entre os dois, o lease minimo (60 s) continua maior que
+    // o piso de polling (30 s), portanto o reclaim tambem permanece seguro.
+    let lastPollDispatchedAt: Date | null = null;
     const cursor = await this.prisma.integrationSyncCursor.findUnique({
       where: {
         connectionId_stream: {
@@ -954,15 +956,14 @@ export class IntegrationSyncService {
         pageNumber += 1
       ) {
         assertWithinDeadline(executionDeadline);
-        // `markPoll`: este e o instante do GET de polling que o piso de 30 s
-        // entre pollings mede (P1-5) — nao o `createdAt` da execucao.
-        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs, {
-          markPoll: true,
-        });
+        // Renova ANTES da rede, mas nao inventa o horario dela. O carimbo vem
+        // do FetchHttpTransport depois de limiter/disjuntor.
+        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs);
         const previousCursor = nextCursor;
         // O prazo da pagina CANCELA a pagina (A-17): sem o sinal, a promessa
         // abandonada seguia dormindo e lendo por baixo do run seguinte.
         const pageAbort = new AbortController();
+        let pagePollDispatchedAt: Date | null = null;
         const page = await withTimeout(
           adapter.pull(this.connections.context(connection), {
             stream: run.stream,
@@ -970,6 +971,10 @@ export class IntegrationSyncService {
             limit: limits.pageSize,
             knownExternalIds,
             signal: pageAbort.signal,
+            onTransportDispatch: (dispatchedAt) => {
+              pagePollDispatchedAt = dispatchedAt;
+              lastPollDispatchedAt = dispatchedAt;
+            },
           }),
           limits.pullTimeoutMs,
           'INTEGRATION_PULL_TIMEOUT',
@@ -977,7 +982,11 @@ export class IntegrationSyncService {
           () => pageAbort.abort(),
         );
         assertWithinDeadline(executionDeadline);
-        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs);
+        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs, {
+          ...(pagePollDispatchedAt
+            ? { pollDispatchedAt: pagePollDispatchedAt }
+            : {}),
+        });
         if (page.records.length > limits.pageSize) {
           throw new IntegrationAdapterError(
             'INTEGRATION_PAGE_LIMIT_EXCEEDED',
@@ -1292,6 +1301,9 @@ export class IntegrationSyncService {
             discarded: retryable ? run.discarded : persisted,
             errorCode: code,
             errorMessage: message,
+            ...(lastPollDispatchedAt
+              ? { lastPollAt: lastPollDispatchedAt }
+              : {}),
             finishedAt: retryable ? null : new Date(),
             availableAt: retryable
               ? nextIntegrationRetryAt(run.id, run.attempts, run.stream)
@@ -2510,17 +2522,32 @@ export class IntegrationSyncService {
   }
 }
 
+/**
+ * Exclusao mutua distribuida do stream. Advisory xact lock evita a janela
+ * check-then-create entre processos; o indice parcial da migration
+ * 20260829140000_ifood_polling_single_flight impede a violacao mesmo por um
+ * escritor que nao passe por este helper.
+ */
+export async function lockIntegrationSyncStream(
+  tx: Prisma.TransactionClient,
+  connectionId: string,
+  stream: string,
+) {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration-sync:${connectionId}:${stream}`}, 0)) IS NULL AS "locked"`,
+  );
+}
+
 export async function renewRunLease(
   db: Pick<PrismaService, 'integrationSyncRun'>,
   runId: string,
   leaseToken: string,
   leaseMs: number,
   /**
-   * `markPoll`: a renovacao que antecede o `pull` tambem carimba
-   * `lastPollAt` — o instante do GET de polling que o piso de 30 s mede
-   * (P1-5). Na mesma escrita do lease, sem uma ida extra ao banco.
+   * Horario capturado pelo transporte no despacho real. A renovacao pode
+   * persistir o carimbo depois da resposta sem trocar o instante medido.
    */
-  options: { markPoll?: boolean } = {},
+  options: { pollDispatchedAt?: Date } = {},
 ) {
   const now = new Date();
   const renewed = await db.integrationSyncRun.updateMany({
@@ -2532,7 +2559,9 @@ export async function renewRunLease(
     },
     data: {
       leaseUntil: new Date(now.getTime() + leaseMs),
-      ...(options.markPoll ? { lastPollAt: now } : {}),
+      ...(options.pollDispatchedAt
+        ? { lastPollAt: options.pollDispatchedAt }
+        : {}),
     },
   });
   if (renewed.count !== 1) {

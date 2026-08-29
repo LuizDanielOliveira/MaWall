@@ -30,6 +30,15 @@ export interface HttpRequest {
   timeoutMs?: number;
   deadlineAt?: Date;
   maxResponseBytes?: number;
+  /**
+   * Relogio da BORDA do transporte. O callback roda dentro do
+   * `FetchHttpTransport`, depois de limiter/disjuntor e imediatamente antes
+   * de `fetch`: tentativa barrada localmente nao ganha carimbo de rede.
+   *
+   * Precisa ser sincrono e nao pode lancar. O chamador apenas captura o
+   * instante; a persistencia acontece fora do transporte.
+   */
+  onDispatch?: (dispatchedAt: Date) => void;
 }
 
 export interface HttpResponse {
@@ -75,6 +84,12 @@ export interface PullRequest {
    * sync aplica o status por ele. Ausente = comportamento antigo (rele tudo).
    */
   knownExternalIds?: ReadonlySet<string>;
+  /**
+   * Recebe o instante em que o GET saiu pela borda HTTP real. O adapter deve
+   * encaminhar somente para o polling do stream, nunca para leituras auxiliares
+   * (token, detalhe do pedido, catalogo).
+   */
+  onTransportDispatch?: (dispatchedAt: Date) => void;
   /**
    * Cancelamento do prazo da pagina. `withTimeout` do sync abandona a
    * promessa, mas a pagina continuava rodando por baixo (sleeps de 404 e

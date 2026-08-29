@@ -1448,7 +1448,10 @@ export class IfoodAdapter implements IntegrationAdapter {
     // este alimenta os GETs de detalhe.
     const accessToken = await this.accessToken(context);
 
-    const events = await this.pollEvents(context);
+    const events = await this.pollEvents(
+      context,
+      request.onTransportDispatch,
+    );
     // O DETALHE do pedido no iFood nao traz status: quem carrega o estado e o
     // CODIGO DO EVENTO (PLC, CFM, CON...). Deduplicar para uma lista de ids
     // descartava justamente esse codigo, e todo pedido chegava aqui como
@@ -2227,7 +2230,10 @@ export class IfoodAdapter implements IntegrationAdapter {
    * compartilhada com o `pull`: a via sem corrida e `channelEvents` na pagina
    * do proprio `pull`.
    */
-  async pollEvents(context: AdapterContext): Promise<IfoodPolledEvent[]> {
+  async pollEvents(
+    context: AdapterContext,
+    onTransportDispatch?: (dispatchedAt: Date) => void,
+  ): Promise<IfoodPolledEvent[]> {
     const merchantId = this.merchantId(context);
     const poll = async (forceRefresh: boolean) => {
       const accessToken = await this.accessToken(context, forceRefresh);
@@ -2238,6 +2244,7 @@ export class IfoodAdapter implements IntegrationAdapter {
           Authorization: `Bearer ${accessToken}`,
           'x-polling-merchants': merchantId,
         },
+        onDispatch: onTransportDispatch,
       });
     };
     let response = await poll(false);
