@@ -137,8 +137,21 @@ function fromTicket(ticket: PublicOrderTicket): IncomingCall {
     totalCents: ticket.totalCents,
     createdAt: ticket.createdAt,
     note: ticket.customerNote ?? null,
-    // Link publico nao agenda: o pedido e sempre para agora.
-    scheduledTo: null,
+    /*
+     * O LINK PUBLICO AGENDA — e esta linha dizia que nao.
+     *
+     * Ela nasceu verdadeira e envelheceu mentindo: a loja passou a aceitar
+     * pedido marcado para outra hora, o ticket ganhou `scheduledFor`, o
+     * servidor ganhou a fila de agendados com promocao automatica — e a
+     * campainha continuou zerando o campo aqui. O bilhete promovido tocava
+     * SEM a faixa AGENDADO, ou seja, com a mesma cara de um pedido para agora,
+     * na unica tela que o operador ve antes de mandar produzir.
+     *
+     * `?? null` e nao `!` porque uma API mais velha que o agendamento nao
+     * manda o campo, e ausencia significa imediato — que e o comportamento de
+     * sempre, agora por leitura e nao por decreto.
+     */
+    scheduledTo: ticket.scheduledFor ?? null,
     displayId: null,
     localizer: null,
     deliveryObservations: null,
@@ -222,6 +235,39 @@ function elapsedLabel(fromIso: string, nowMs: number) {
 }
 
 /**
+ * O CRONOMETRO DO AGENDADO — contado da JANELA, nunca da criacao.
+ *
+ * O defeito: um agendado promovido tocava com `elapsedLabel(createdAt)`, o
+ * mesmo relogio do pedido imediato. Um pedido feito ontem para hoje as 20h
+ * subia na tela como "1440:00" e era lido como atraso monstruoso; um feito
+ * cinco minutos antes da janela mostrava "05:00" e parecia folgado. Nos dois
+ * casos o numero media a coisa errada — o tempo desde que o CLIENTE comprou,
+ * que nao e uma informacao acionavel para quem decide produzir agora.
+ *
+ * O que importa e a distancia ate a hora combinada, com sinal: falta tanto,
+ * ou ja passou tanto. Acima de uma hora o formato muda para `2h05`, porque
+ * `125:00` em mm:ss e lido como duas horas e cinco MINUTOS ao contrario.
+ *
+ * ISO invalido devolve `null` e a chamada cai no relogio de sempre — data
+ * quebrada nao pode apagar o cronometro da tela.
+ */
+function scheduleCountdown(iso: string, nowMs: number) {
+  const target = Date.parse(iso);
+  if (Number.isNaN(target)) return null;
+  const delta = target - nowMs;
+  const seconds = Math.floor(Math.abs(delta) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return {
+    state: delta < 0 ? ("late" as const) : ("ahead" as const),
+    clock:
+      hours > 0
+        ? `${hours}h${String(minutes % 60).padStart(2, "0")}`
+        : `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`,
+  };
+}
+
+/**
  * Chamada de pedido novo — o link publico tocando na operacao.
  *
  * A metafora e um telefone, e ela decide tudo o que esta aqui:
@@ -256,6 +302,21 @@ export function StorefrontAlert({
   const queryClient = useQueryClient();
   const [sound, setSound] = useState({ audible: false, blocked: false });
   const [answered, setAnswered] = useState<string[]>([]);
+  /**
+   * ENTREGA ACEITA SEM CORRIDA (A1) — o aviso que esta tela jogava fora.
+   *
+   * `POST accept` responde `deliveryCreated` desde a frente A1, e as DUAS
+   * telas que aceitam pelo link descartavam a resposta inteira (aqui, o
+   * comentario dizia literalmente "retorno descartado"). O que restava era o
+   * alerta operacional `PUBLIC_LINK_DELIVERY_WITHOUT_RUN`, com dez minutos de
+   * carencia: dez minutos de comida sendo preparada sem entregador designado,
+   * comecando pelo pedido que alguem acabou de aceitar apertando um botao em
+   * tela cheia e voltando para o salao.
+   *
+   * O aviso SOBREVIVE ao fim da chamada porque o bilhete some no instante do
+   * aceite: um aviso que morresse junto nao seria lido por ninguem.
+   */
+  const [deliveryGap, setDeliveryGap] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const releaseWakeLock = useRef<(() => void) | null>(null);
   const reviewAuthorityRef = useRef(canReview);
@@ -300,6 +361,19 @@ export function StorefrontAlert({
   // Desligar o observer preserva o cache. A campainha precisa esquecer no
   // mesmo render a origem cuja autoridade foi revogada.
   const storefrontTickets = canReview ? (data ?? []) : [];
+  /*
+   * O bilhete inteiro, alcancavel pelo id normalizado.
+   *
+   * A chamada normaliza tudo para `IncomingCall` e joga o resto fora — de
+   * proposito, porque duas origens com formatos diferentes precisam de UMA
+   * fila. Mas o aceite precisa de dois campos que so existem no ticket cru
+   * (`channel` e `customerName`) para saber se a falta de corrida importa e
+   * de quem e o pedido. Um mapa e mais barato que carregar os dois campos por
+   * toda a normalizacao para usa-los uma vez.
+   */
+  const linkTicketById = new Map(
+    storefrontTickets.map((ticket) => [ticket.id, ticket] as const),
+  );
   const awaitingChannelOrders =
     canReview && canAcceptChannel ? (channelData?.items ?? []) : [];
   /**
@@ -425,9 +499,15 @@ export function StorefrontAlert({
   // entao quem chama nao precisa saber qual endpoint usar — e nao ha como
   // aceitar um pedido de canal pela rota do link, que falharia em silencio.
   const accept = useMutation({
-    // Retorno descartado: as duas rotas devolvem formatos diferentes e a
-    // chamada nao usa nenhum deles — o que importa e ter dado certo.
-    mutationFn: async (callId: string): Promise<void> => {
+    /*
+     * O retorno do canal continua descartado (a chamada nao usa nada dele); o
+     * do LINK nao: `deliveryCreated: false` num ticket de ENTREGA e a unica
+     * chance de dizer, no segundo do clique, que a comida foi para a cozinha
+     * sem corrida nenhuma. Retirada nao entra (nao ha corrida a criar) e
+     * `undefined` nao entra (API mais velha que a A1 — ausencia de campo nao
+     * e prova de ausencia de corrida).
+     */
+    mutationFn: async (callId: string): Promise<{ noRunFor: string | null }> => {
       if (!token || !reviewAuthorityRef.current) {
         throw new Error("FORBIDDEN");
       }
@@ -435,11 +515,19 @@ export function StorefrontAlert({
       if (origem === "canal") {
         if (!channelAcceptAuthorityRef.current) throw new Error("FORBIDDEN");
         await api.acceptChannelOrder(token, realId);
-        return;
+        return { noRunFor: null };
       }
-      await api.storefront.accept(token, realId);
+      const aceito = await api.storefront.accept(token, realId);
+      const ticket = linkTicketById.get(realId);
+      return {
+        noRunFor:
+          ticket?.channel === "DELIVERY" && aceito.deliveryCreated === false
+            ? ticket.customerName
+            : null,
+      };
     },
-    onSuccess: () => {
+    onSuccess: ({ noRunFor }) => {
+      if (noRunFor !== null) setDeliveryGap(noRunFor);
       void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
       void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -480,6 +568,47 @@ export function StorefrontAlert({
   // atributos do dialog: os tokens `--ros-*` vivem sob `[data-ui-version="2"]`
   // e o `body` fica fora dessa arvore.
   if (!current) {
+    /*
+     * A ENTREGA SEM CORRIDA SOBREVIVE AO FIM DA CHAMADA.
+     *
+     * O bilhete some no instante do aceite, entao o aviso precisa de um lugar
+     * FORA dele — senao a unica tela que sabe da falta de corrida desaparece
+     * junto com o motivo de ela existir. A faixa fica ate alguem dispensar,
+     * pelo mesmo motivo do som: quem aceitou pode ja estar de costas.
+     *
+     * Ela vem ANTES do `return null` de sempre, e nao no lugar dele: a linha
+     * abaixo continua sendo a regra ("sumir so e permitido quando nenhuma
+     * fonte esta fora do ar"), com uma segunda razao para nao sumir.
+     */
+    if (deliveryGap !== null) {
+      return createPortal(
+        <div
+          className="sfr-degraded sfr-degraded--gap"
+          data-ui-version="2"
+          data-ui-scope="portal"
+          role="alert"
+        >
+          <span className="sfr-degraded__bell" aria-hidden="true">
+            <BellOff size={18} />
+          </span>
+          <span className="sfr-degraded__text">
+            <strong>{t("orders.storefrontAlert.noRunTitle")}</strong>{" "}
+            {t("orders.storefrontAlert.noRunBody", { name: deliveryGap })}
+            {degradedMessages.length > 0
+              ? ` · ${degradedMessages.join(" · ")}`
+              : null}
+          </span>
+          <button
+            type="button"
+            className="sfr-degraded__retry"
+            onClick={() => setDeliveryGap(null)}
+          >
+            {t("orders.storefrontAlert.noRunDismiss")}
+          </button>
+        </div>,
+        document.body,
+      );
+    }
     if (degradedMessages.length === 0) return null;
     const degradedLabel = degradedMessages.join(" · ");
     return createPortal(
@@ -512,6 +641,11 @@ export function StorefrontAlert({
   const isIfood = current.source === "IFOOD";
   const schedule = current.scheduledTo
     ? scheduleLabel(current.scheduledTo, now)
+    : null;
+  // O relogio do agendado mede a DISTANCIA ate a hora combinada. Ver
+  // `scheduleCountdown`: contar da criacao era medir a coisa errada.
+  const scheduleClock = current.scheduledTo
+    ? scheduleCountdown(current.scheduledTo, now)
     : null;
   // Cronometro do SLA de aceite (8 min do iFood): 'vencendo' abaixo de 2 min
   // e 'vencido' depois do prazo — o parceiro cancela sozinho a partir dali.
@@ -620,17 +754,37 @@ export function StorefrontAlert({
             produzir um pedido prometido para amanha. */}
         {schedule ? (
           <p className="sfr__scheduled" role="status">
-            AGENDADO · entrega {schedule}
+            {t("orders.storefrontAlert.scheduled", { when: schedule })}
           </p>
         ) : null}
 
-        <p className="sfr__timer">
-          {schedule ? "na fila há " : "esperando há "}
-          <strong>{elapsedLabel(current.createdAt, now)}</strong>
-          {queued > 0 ? (
-            <span className="sfr__queued">+{queued} na fila</span>
-          ) : null}
-        </p>
+        {/* O CRONOMETRO DO AGENDADO CONTA DA JANELA, NAO DA CRIACAO.
+            `elapsedLabel(createdAt)` so aparece no ramo IMEDIATO: num pedido
+            marcado ele media o tempo desde a compra do cliente, que sobe
+            para as centenas de minutos e e lido como atraso. Ver
+            `scheduleCountdown`. */}
+        {scheduleClock ? (
+          <p className={`sfr__timer is-${scheduleClock.state}`} role="status">
+            {scheduleClock.state === "late"
+              ? t("orders.storefrontAlert.scheduleLate", {
+                  clock: scheduleClock.clock,
+                })
+              : t("orders.storefrontAlert.scheduleAhead", {
+                  clock: scheduleClock.clock,
+                })}
+            {queued > 0 ? (
+              <span className="sfr__queued">+{queued} na fila</span>
+            ) : null}
+          </p>
+        ) : (
+          <p className="sfr__timer">
+            {"esperando há "}
+            <strong>{elapsedLabel(current.createdAt, now)}</strong>
+            {queued > 0 ? (
+              <span className="sfr__queued">+{queued} na fila</span>
+            ) : null}
+          </p>
+        )}
 
         {/* SLA de aceite do iFood: contagem REGRESSIVA, com estado proprio
             para 'vencendo' (< 2 min) e 'vencido' — depois do prazo o parceiro
@@ -662,6 +816,15 @@ export function StorefrontAlert({
         {degradedMessages.length > 0 ? (
           <p className="sfr__degraded-note" role="status">
             {degradedMessages.join(" · ")}
+          </p>
+        ) : null}
+
+        {/* O aviso do aceite ANTERIOR nao pode ser enterrado pelo bilhete
+            seguinte: numa fila cheia o operador aceita tres pedidos seguidos, e
+            o que ficou sem corrida foi o primeiro. */}
+        {deliveryGap !== null ? (
+          <p className="sfr__gap-note" role="alert">
+            {t("orders.storefrontAlert.noRunBody", { name: deliveryGap })}
           </p>
         ) : null}
 

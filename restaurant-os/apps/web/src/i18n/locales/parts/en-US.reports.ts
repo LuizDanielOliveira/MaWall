@@ -90,6 +90,7 @@ const enUSReports: ReportsResource = {
       reconciliation: "Reconciliation",
       consistency: "System health",
       payments: "Payments",
+      gateway: "Gateway",
       products: "Products",
       cash: "Cash register",
       tables: "Tables",
@@ -178,6 +179,20 @@ const enUSReports: ReportsResource = {
       totalSpent: "Total spent",
       lastVisit: "Last visit",
       metric: "Metric",
+      /* Gateway statement and stuck money. */
+      gross: "Gross",
+      fee: "Fee",
+      net: "Net",
+      reversed: "Refunded",
+      settlementDate: "Payout on",
+      charges: "Charges",
+      provider: "Provider",
+      chargeId: "Provider ID",
+      card: "Card",
+      updatedAt: "Stuck since",
+      stuckKind: "What happened",
+      refund: "Refund",
+      linkedTo: "Linked to",
     },
     csv: {
       impact: {
@@ -267,7 +282,12 @@ const enUSReports: ReportsResource = {
         netSales: "Net sales",
         netSalesWhy: "Final total of closed bills.",
         received: "Received",
-        receivedWhy: "Payments recorded in the period.",
+        receivedWhy: "Payments recorded in the period, already net of refunds.",
+        reversed: "Refunded to customer",
+        reversedWhy_one:
+          "{{count}} refund already deducted from the Received line above.",
+        reversedWhy_other:
+          "{{count}} refunds already deducted from the Received line above.",
         difference: "Difference",
         differenceWhy:
           "Received in the period minus net sales closed in the period.",
@@ -333,6 +353,116 @@ const enUSReports: ReportsResource = {
       inWallet: "Branch wallet",
       pendingOutside: "Outside · pending review",
       empty: "No payments recorded in this period.",
+      reversed: "Refunded to customer",
+      reversedHint_one:
+        "{{count}} refund already deducted from the total received above.",
+      reversedHint_other:
+        "{{count}} refunds already deducted from the total received above.",
+      reversedNone: "No refunds in this period.",
+      grossHint:
+        "Gross for this method, before refunds: {{value}}. The Amount column is already net.",
+    },
+    gateway: {
+      title: "Gateway statement",
+      desc: "How much the provider withheld, how much is left and when the money lands. Only settled charges — the one set whose gross matches revenue by method.",
+      charges: "Settled charges",
+      gross: "Gross charged",
+      fee: "Fee withheld",
+      net: "Net to receive",
+      feePercent: "Average fee",
+      feePercentHint:
+        "Percentage over the gross that already has a reported fee, not over the whole gross.",
+      unreported: "Fee not reported",
+      unreportedHint_one:
+        "{{count}} settled charge ({{value}}) whose provider has not reported fee or net yet. Its gross counts in the total; the fee does not.",
+      unreportedHint_other:
+        "{{count}} settled charges ({{value}}) whose provider has not reported fee or net yet. Their gross counts in the total; the fee does not.",
+      byMethodTitle: "By money origin",
+      byMethodDesc:
+        "Each line reconciles against one provider statement. Debit settles at D+1 and credit at D+30 — that is why they are not added up.",
+      settlementsTitle: "Expected payouts",
+      settlementsDesc:
+        "By provider payout date, in the branch time zone. Not the payment date: the customer pays one day and the money lands on another.",
+      settlementsEmpty:
+        "No payout with a date reported by the provider in this period.",
+      unscheduled: "No payout date",
+      unscheduledHint:
+        "{{charges}} settled, {{value}} net: the money is already ours and the provider has not promised the day.",
+      empty: "No charge settled by the gateway in this period.",
+      notInformed: "not reported",
+      notInformedHint:
+        "The provider has not reported this value yet. It is not zero — zero would claim there was no fee.",
+    },
+    stuck: {
+      title: "Stuck money",
+      desc: "Charges that need a human. Independent of the selected period: stuck money has no date.",
+      noPermission:
+        "You do not have permission to see stuck charges. It is the same key as recording a payment.",
+      empty:
+        "Nothing stuck. Every payment the provider confirmed is recorded in the ledger.",
+      error: "Could not read the stuck charges. Try again in a moment.",
+      loading: "Reading the charges…",
+      all: "Everything",
+      summaryHint:
+        "The four counts do not add up: a charge with an interrupted refund whose return also died shows in two of them.",
+      more_one: "{{count}} more charge outside this page.",
+      more_other: "{{count}} more charges outside this page.",
+      focus: "Filtered by the alert you opened.",
+      clearFocus: "See everything that is stuck",
+      kind: {
+        SETTLE_BLOCKED: "Paid and not recorded",
+        AMOUNT_UNVERIFIED: "Amount not verified",
+        REFUND_IN_FLIGHT: "Refund in flight",
+        REFUND_DEAD_LETTER: "Refund that never returned",
+      },
+      why: {
+        SETTLE_BLOCKED:
+          "The provider confirmed the payment and the system refused to record it. The money is in the gateway account and not in the ledger.",
+        AMOUNT_UNVERIFIED:
+          "The provider reports paid with cents different from the charged amount — or with no readable cents. Nobody checks this alone.",
+        REFUND_IN_FLIGHT:
+          "The refund was requested and the outcome at the provider is still unknown, or was confirmed there and not compensated here yet.",
+        REFUND_DEAD_LETTER:
+          "The refund exhausted the automatic attempts. The customer asked for the money back and it did not come back.",
+      },
+      action: {
+        SETTLE_BLOCKED:
+          "Clear what the system refused (the reason is on the row) and record the payment on the bill.",
+        AMOUNT_UNVERIFIED:
+          "Check the amount in the provider dashboard by the charge ID before recording anything.",
+        REFUND_IN_FLIGHT:
+          "Check at the provider whether the money already left. The next attempt is automatic.",
+        REFUND_DEAD_LETTER:
+          "Refund it in the provider dashboard and record the reversal on the bill — no automatic attempt will happen.",
+      },
+      refund: {
+        none: "—",
+        attempts_one: "{{status}} · {{count}} attempt",
+        attempts_other: "{{status}} · {{count}} attempts",
+        status: {
+          PENDING: "Queued",
+          PROCESSING: "Processing",
+          RETRYING: "Retrying",
+          SUCCEEDED: "Completed",
+          DEAD_LETTER: "Dead",
+        },
+        outcome: {
+          REFUNDED: "Refunded",
+          NOT_CAPTURED: "Nothing to refund",
+        },
+        nextAttempt: "Next attempt at {{when}}",
+        lastError: "Last error: {{code}}",
+        deadLetteredAt: "Died at {{when}}",
+        providerRefunded: "Provider refunded {{value}}",
+      },
+      linked: {
+        bill: "Bill",
+        split: "Bill split",
+        ticket: "Link order",
+        none: "No link",
+      },
+      noProviderId: "No provider ID",
+      noReason: "No reason recorded",
     },
     products: {
       empty: "No product sales in this period.",

@@ -44,6 +44,7 @@ import {
 import { UnlinkedPaymentsDialog } from "./UnlinkedPaymentsDialog";
 import { CashWalletPanel } from "./CashWalletPanel";
 import { PendingBillsPanel } from "./PendingBillsPanel";
+import { StuckChargesSection } from "../reports/GatewayPanel";
 import {
   dashboardSectionPath,
   dashboardTablePath,
@@ -808,6 +809,23 @@ export function CashCenter({
           />
         )}
       </CashPanelBoundary>
+
+      {/*
+        DINHEIRO PRESO NO GATEWAY, na tela de quem o destrava.
+        =====================================================================
+        A fila nasceu na aba Gateway dos relatorios, e ali ela e completa. Mas
+        Relatorios exige `report.view` e a rota exige `bill.payment.register`
+        (`payments.controller.ts`): um operador de caixa com a chave de receber
+        dinheiro e sem a de ler relatorio nao alcancaria a fila em lugar
+        nenhum — cobranca paga que o dominio recusou registrar e, justamente,
+        o defeito que se resolve com o caixa aberto.
+
+        E o MESMO componente, nao uma segunda leitura: duas telas mostrando o
+        mesmo dinheiro com codigos diferentes divergem no primeiro conserto.
+        `quiet` faz dele um acessorio silencioso aqui — sem permissao ou sem
+        nada preso, ele nao ocupa espaco; com falha na leitura, ele fala.
+      */}
+      <StuckChargesSection token={token} quiet />
 
       <CashPanelBoundary
         state={walletState}

@@ -70,6 +70,19 @@ const ORIGIN_ICON: Record<KdsOrigin, typeof Store> = {
   takeaway: ShoppingBag,
 };
 
+/**
+ * A MARCA DE QUEM VENDEU, ao lado do canal de saida.
+ *
+ * `"internal"` NAO tem chip, e isso e a escolha: pedido da casa e a maioria
+ * esmagadora do dia, e um selo em cada cartao vira ruido que a vista aprende a
+ * pular — inclusive nos dois cartoes em que ele importa. A ausencia de chip e
+ * o rotulo de "pedido da casa"; a presenca chama atencao.
+ */
+const SOURCE_LABEL = {
+  publicLink: "kds.card.source.publicLink",
+  ifood: "kds.card.source.ifood",
+} as const;
+
 function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   const { t } = useTranslation();
   const { regionalization } = useBranchSettingsContext();
@@ -220,6 +233,18 @@ function KdsTicketCardView({
         <div className="kds-ticket-meta">
           <OriginIcon size={13} aria-hidden="true" />
           <span>{t(`kds.card.origin.${vm.origin}`)}</span>
+          {/* DE ONDE VEIO, e nao so por onde sai. Um delivery do balcao, um do
+              link e um do iFood tinham o rotulo identico "Delivery": a cozinha
+              nao distinguia o que tem prazo de parceiro correndo do que tem um
+              cliente esperando o WhatsApp do operador. Ver `ticketSource`. */}
+          {vm.source !== "internal" && (
+            <span
+              className={`kds-ticket-source is-${vm.source}`}
+              title={t("kds.card.sourceTitle")}
+            >
+              {t(SOURCE_LABEL[vm.source])}
+            </span>
+          )}
           {vm.waiterName && <span>· {vm.waiterName}</span>}
         </div>
         <TicketTimer vm={vm} />

@@ -18,6 +18,7 @@ import { formatMoney } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
+import { OPEN_POS_CORE_GATE, PosCoreGate } from '../commercial/pos-core.gate';
 import { PrismaService } from '../database/prisma.service';
 import { lockCashRegisterForUpdate } from '../database/transaction-locks';
 import {
@@ -96,6 +97,7 @@ export class CashRegistersService {
     private readonly settingsService: SettingsService,
     private readonly alertsService: OperationalAlertsService,
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
   ) {}
 
   async findCurrent(user: JwtPayload) {
@@ -541,6 +543,23 @@ export class CashRegistersService {
     try {
       cashRegister = await this.prisma.$transaction(async (tx) => {
         const now = new Date();
+        /*
+         * O PORTAO DO CONTRATO (`commercial/pos-core.gate.ts`).
+         *
+         * Abrir caixa e COMECAR um turno, e comecar e a unica coisa que a
+         * doutrina fecha. Fechar caixa, movimentar, conferir e reabrir um caixa
+         * ja existente continuam livres mesmo com a assinatura bloqueada — quem
+         * esta no meio do servico termina o servico.
+         *
+         * Com o mesmo `tx` e o mesmo `now` da escrita: ler o contrato fora da
+         * transacao abriria uma janela entre a checagem e o INSERT.
+         */
+        await this.posCoreGate.assertCanStartWithin(
+          tx,
+          user.tenantId,
+          'CASH_REGISTER_OPEN',
+          now,
+        );
         const created = await tx.cashRegister.create({
           data: {
             tenantId: user.tenantId,

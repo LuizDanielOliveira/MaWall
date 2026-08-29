@@ -54,6 +54,13 @@ describe('production deploy preflight', () => {
     DELIVERY_ENABLED: 'false',
     PUBLIC_COUPON: 'false',
     PUBLIC_ADDRESS_MAP: 'false',
+    // 29/08/2026 — o prazo de guarda exige DECISAO, e nao concordancia com um
+    // default. `'false'` aqui e um contrato completo: significa "o dono sabe
+    // que o relogio existe e escolheu nao liga-lo ainda". Omitir as duas e o
+    // que reprova, porque foi assim que o motor de retencao inteiro passou dois
+    // meses parado sem nada ficar vermelho.
+    RETENTION_SWEEP_ENABLED: 'false',
+    RETENTION_PURGE_ENABLED: 'false',
   };
 
   /** O mesmo contrato, sem as tres variaveis do canal de aviso. */
@@ -70,6 +77,82 @@ describe('production deploy preflight', () => {
       ok: true,
       issues: [],
     });
+  });
+
+  /*
+   * O PRAZO DE GUARDA NAO PODE SUBIR POR OMISSAO — 29/08/2026.
+   *
+   * Estado medido: `RETENTION_SWEEP_ENABLED` e `RETENTION_PURGE_ENABLED`
+   * ausentes do schema e do preflight, ambas com default `'false'` lido direto
+   * do `ConfigService`. O motor de retencao completo — incluindo o relogio
+   * diario adicionado em 26/08 — nunca rodou uma vez em producao, e nenhum
+   * gate, log ou alerta disse isso a ninguem.
+   *
+   * A prova e escrita pela falha: remover `checkRetentionDecision` deixa os
+   * dois testes abaixo vermelhos.
+   */
+  it('reprova o deploy que nao decidiu sobre o prazo de guarda', () => {
+    const environment: Record<string, unknown> = { ...base };
+    delete environment.RETENTION_SWEEP_ENABLED;
+    delete environment.RETENTION_PURGE_ENABLED;
+
+    const resultado = checkProductionDeploy(environment, 'api');
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.issues).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'RETENTION_DECISION_REQUIRED',
+          name: 'RETENTION_SWEEP_ENABLED',
+        },
+        {
+          code: 'RETENTION_DECISION_REQUIRED',
+          name: 'RETENTION_PURGE_ENABLED',
+        },
+      ]),
+    );
+  });
+
+  it('aceita a decisao de NAO ligar, escrita', () => {
+    // Decidir nao ligar e uma decisao valida e passa em silencio. O preflight
+    // cobra que ela exista, e nao qual ela e — ligar a purga em producao
+    // continua sendo ato do dono.
+    expect(
+      checkProductionDeploy(
+        { ...base, RETENTION_SWEEP_ENABLED: 'false' },
+        'api',
+      ).issues.filter((issue) => issue.code.startsWith('RETENTION_')),
+    ).toEqual([]);
+  });
+
+  it('recusa o agendador ligado sem autorizacao de purga', () => {
+    // `RetentionMonitor.habilitado()` exige AS DUAS. Ligar so o agendador
+    // produz exatamente a mesma linha de log de quem nao ligou nada
+    // ("Relogio de retencao desabilitado"), e quem ligou nao teria como saber
+    // qual das duas faltou.
+    const resultado = checkProductionDeploy(
+      { ...base, RETENTION_SWEEP_ENABLED: 'true' },
+      'api',
+    );
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.issues).toContainEqual({
+      code: 'RETENTION_SWEEP_WITHOUT_PURGE',
+      name: 'RETENTION_PURGE_ENABLED',
+    });
+  });
+
+  it('aceita o relogio LIGADO quando as duas chaves concordam', () => {
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          RETENTION_SWEEP_ENABLED: 'true',
+          RETENTION_PURGE_ENABLED: 'true',
+        },
+        'api',
+      ),
+    ).toEqual({ ok: true, issues: [] });
   });
 
   /**

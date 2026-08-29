@@ -150,11 +150,26 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // com efeito adiado — o numero so aparece na conta do cliente do
   // marketplace, depois, e uma retentativa perdida de rede nao pode reescrever
   // por cima de um preco que alguem ja corrigiu nos segundos seguintes.
-  total: 260,
-  required: 206,
+  // +1 em `total` e `required` (29/08/2026): `DELETE /customers/:id`, a
+  // primeira rota de ELIMINACAO de dado pessoal deste sistema. Ate 28/08 nao
+  // existia um `@Delete` de cliente no repositorio inteiro, e o direito do
+  // titular (LGPD art. 18, VI) nao era lento — era inexistente.
+  //
+  // REQUIRED, e o recibo aqui nao e cerimonia. A eliminacao e IRREVERSIVEL e
+  // termina com o recurso inexistente: sem recibo, a retentativa de uma
+  // requisicao cuja resposta se perdeu na rede responderia 404 para quem so
+  // viu a conexao cair — e o operador leria "cliente nao encontrado" onde o
+  // certo e "ja foi eliminado, aqui esta o relatorio". Duas leituras opostas
+  // do mesmo estado.
+  //
+  // `execution: 'http'` (herdado de `@RequireTransactionalMutations`) porque o
+  // handler nao toca a rede: apaga, redige e audita no nosso banco, e nao segura
+  // conexao esperando terceiro.
+  total: 261,
+  required: 207,
   explicitSkip: 54,
   legacy: 0,
-  sha256: 'c46bd07ab0e491901a93086a86bcdc4c28d1ee7cf7f50d725c78d41d50d6cc3d',
+  sha256: 'a44ce13b0ce3a86b9586cee552c35951cfff7c94fa897409ffe40fd068a1302f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

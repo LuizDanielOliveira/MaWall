@@ -572,6 +572,12 @@ const enUS: TranslationResource = {
         delivery: "Delivery",
         takeaway: "Takeaway",
       },
+      /* Where the order came FROM, not just how the food leaves. */
+      source: {
+        publicLink: "Store link",
+        ifood: "iFood",
+      },
+      sourceTitle: "Order source",
     },
     pass: {
       emptyTitle: "Pass is clear",
@@ -2362,11 +2368,42 @@ const enUS: TranslationResource = {
       lastSync: "Last sync: {{timestamp}}",
       retry: "Try again",
       staleWarn: "Refresh failed — showing the last loaded list.",
+      queueNow: "Now",
+      queueScheduled: "Scheduled",
+      scheduledEmpty:
+        "No scheduled orders. Orders booked for a later time show up here until they enter the prep queue.",
+      scheduledLead:
+        "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
+      scheduledLocked:
+        "Not acceptable yet: it joins the queue on its own once prep time is due.",
+      scheduledFor: "Scheduled for {{when}}",
+      noRunTitle: "Order accepted WITHOUT a delivery run",
+      noRunBody:
+        "{{name}}'s order went to the kitchen, but no delivery run was created. Open Routes and create the run before the food is ready.",
+      noRunDismiss: "Got it",
+      pauseGroup: "Online store",
+      pauseAction: "Pause store",
+      pauseTitle:
+        "Stops accepting new link orders. The ones already here stay in the queue.",
+      pauseFor: "{{minutes}} min",
+      pauseReason: "Emergency pause from the orders screen",
+      paused: "Store paused until {{time}}",
+      pausedReason: "Reason: {{reason}}",
+      resume: "Start accepting again",
+      pauseFailed: "Could not change the store pause.",
+      pauseBusy: "Applying…",
     },
     storefrontAlert: {
       linkDown: "Could not check public link orders — retrying",
       channelDown: "Could not check channel orders — retrying",
       retry: "Retry now",
+      scheduled: "SCHEDULED · {{when}}",
+      scheduleAhead: "{{clock}} until the promised time",
+      scheduleLate: "{{clock}} past the promised time",
+      noRunTitle: "No delivery run",
+      noRunBody:
+        "{{name}}'s order was accepted and produced no delivery run. Open Routes.",
+      noRunDismiss: "Got it",
     },
     review: {
       title: "Order waiting for your decision",
@@ -5843,6 +5880,35 @@ const enUS: TranslationResource = {
       reservations: "Reservations",
       favoriteTable: "Favorite table",
     },
+    // Data subject rights (LGPD art. 18) — 2026-08-29.
+    privacy: {
+      export: "Export data",
+      exporting: "Preparing...",
+      erase: "Erase customer",
+      eraseTitle: "Erase this customer's data",
+      eraseSubtitle:
+        "This action is final and fulfils a request from {{name}} about their own data.",
+      eraseConfirm: "Erase permanently",
+      consequenceProfile:
+        "The profile (name, phone, e-mail and birth date) is deleted from the database.",
+      consequenceNotes: "Staff notes about this person are deleted.",
+      consequenceReservations:
+        "Name and phone stored on reservations and the waitlist are replaced.",
+      consequenceFiscal:
+        "Closed bills and paid orders remain for tax obligations, with no link to the person.",
+      confirmLabel: "Confirmation",
+      confirmHint: "Type exactly: {{name}}",
+      reasonLabel: "Reason for the request",
+      reasonHint: "Recorded in the audit trail. At least 10 characters.",
+      doneTitle: "Data erased",
+      doneSubtitle: "Keep this summary to answer the data subject.",
+      doneClose: "Got it",
+      deletedRow: "{{resource}}: {{count}} record(s) deleted.",
+      redactedRow: "{{resource}}: {{count}} record(s) with the data removed.",
+      remaindersTitle: "What remains, and why",
+      remainderCount: "{{resource}} — {{count}} record(s)",
+      remainderClearsAt: "Clears automatically by {{date}}.",
+    },
     notes: {
       kicker: "Notes and preferences",
       placeholder: "E.g.: prefers a window table, shrimp allergy…",
@@ -6119,6 +6185,7 @@ const enUS: TranslationResource = {
       ignore: "Ignore",
       ignoreReason: "Reason (required for critical)…",
       confirmIgnore: "Confirm",
+      openStuckCharge: "Open the stuck charge in the statement",
     },
     snooze: {
       "5m": "5 minutes",

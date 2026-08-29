@@ -21,6 +21,22 @@ export type KdsView = "flow" | "stations" | "grid" | "pass";
 export type KdsStatusFilter =
   "ALL" | "OPEN" | "IN_PREPARATION" | "READY" | "LATE";
 export type KdsOrigin = "hall" | "counter" | "delivery" | "takeaway";
+/**
+ * QUEM VENDEU o pedido — e nao por onde a comida sai.
+ *
+ * `KdsOrigin` acima deriva do CANAL (`DELIVERY`, `TAKEAWAY`, `COUNTER`), e por
+ * isso um delivery do balcao, um do link publico e um do iFood chegavam na
+ * cozinha com o rotulo identico "Delivery". As consequencias sao diferentes e
+ * a cozinha precisa das tres: o do iFood tem prazo do parceiro correndo e um
+ * sinal de PRONTO para disparar (`needsChannelReadySignal`); o do link tem
+ * cliente sem app, esperando o WhatsApp do operador; o do balcao tem alguem
+ * ali para perguntar.
+ *
+ * O dado ja vinha na resposta (`ticket.order.origin` — `ticketInclude()` do
+ * `kitchen.service.ts` faz `order: { include: ... }` sem `select`, entao todo
+ * escalar de `Order` atravessa) e morria no view-model.
+ */
+export type KdsSource = "internal" | "publicLink" | "ifood";
 export type KdsFlagFilter = "priority" | "allergy" | "late" | "changed";
 export type KdsPressureLevel = "low" | "medium" | "high" | "critical";
 export type KdsTimerTone = "normal" | "attention" | "late" | "done";
@@ -48,6 +64,8 @@ export type KdsTicketVM = {
   code: string;
   tableLabel: string;
   origin: KdsOrigin;
+  /** Quem vendeu (`ticketSource`), independente do canal de saida. */
+  source: KdsSource;
   waiterName: string | null;
   stationId: string;
   stationName: string | null;
@@ -115,6 +133,12 @@ export type KdsPassOrder = {
   code: string;
   tableLabel: string;
   origin: KdsOrigin;
+  /**
+   * Quem vendeu. No passe ele vale ainda mais que no cartao: e ali que a
+   * sacola sai, e "entregar para o motoboy do iFood" nao e a mesma coisa que
+   * "chamar o cliente que pediu pelo link".
+   */
+  source: KdsSource;
   priority: boolean;
   allergy: string | null;
   createdAtMs: number;
@@ -188,6 +212,26 @@ export function ticketOrigin(ticket: KitchenTicket): KdsOrigin {
 }
 
 /**
+ * De ONDE o pedido veio — a leitura que faltava no cartao da cozinha.
+ *
+ * Origem ausente cai em `"internal"` e nao inventa marca: um ticket antigo, ou
+ * uma resposta que nao trouxe o pedido, e da casa ate prova em contrario. O
+ * erro barato e chamar um pedido do iFood de pedido da casa; o caro seria pintar
+ * de iFood um pedido do balcao e a cozinha esperar um sinal de PRONTO que nunca
+ * vai existir.
+ */
+export function ticketSource(ticket: KitchenTicket): KdsSource {
+  switch (ticket.order?.origin) {
+    case "IFOOD":
+      return "ifood";
+    case "PUBLIC_LINK":
+      return "publicLink";
+    default:
+      return "internal";
+  }
+}
+
+/**
  * Este ticket pertence a um pedido de canal que espera o sinal de PRONTO?
  *
  * Só iFood, só retirada/entrega, e nunca em rascunho ou cancelado: em mesa o
@@ -242,6 +286,7 @@ export function buildTicketVM(
     code: ticketCode(ticket),
     tableLabel: getTableLabel(ticket),
     origin: ticketOrigin(ticket),
+    source: ticketSource(ticket),
     waiterName: ticket.order?.session?.waiterName ?? null,
     stationId: ticket.kitchenStationId,
     stationName: ticket.kitchenStation?.name ?? null,
@@ -464,6 +509,7 @@ export function buildSnapshot(
       code: vm.code,
       tableLabel: vm.tableLabel,
       origin: vm.origin,
+      source: vm.source,
       priority: false,
       allergy: null,
       createdAtMs: new Date(vm.ticket.createdAt).getTime(),

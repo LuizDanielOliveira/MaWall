@@ -6,18 +6,36 @@ import { Injectable, Logger } from '@nestjs/common';
  * 1. MAPBOX (principal). É o provedor que o sistema já paga, já usa para rota e
  *    área de entrega, e o mesmo que o storefront público usa. Um provedor só
  *    significa uma conta, um limite e um comportamento para entender.
- * 2. NOMINATIM (reserva). Entra quando o Mapbox não responde ou não acha.
- *    `NOMINATIM_URL` aceita tanto um Nominatim hospedado por terceiro quanto um
- *    self-host — para o código não faz diferença.
+ * 2. NOMINATIM (reserva). Entra quando o Mapbox não responde ou não acha, e
+ *    SOMENTE quando `NOMINATIM_URL` aponta para uma instância própria.
  *
  * POR QUE UMA CADEIA E NÃO UMA ESCOLHA: uma cotação de entrega que falha porque
  * um provedor caiu é pior que uma cotação um pouco menos precisa. O operador
  * está com o cliente no telefone.
  *
- * SOBRE O PADRÃO PÚBLICO DO OSM: sem `NOMINATIM_URL` configurada, a reserva
- * aponta para `nominatim.openstreetmap.org`, cuja política de uso proíbe
- * volume. Como reserva de um Mapbox que responde, o tráfego é residual — mas se
- * a operação depender dela com frequência, configure uma URL própria.
+ * A RESERVA VAZAVA O ENDEREÇO DO CLIENTE — corrigido em 29/08/2026.
+ *
+ * Até esta data, sem `NOMINATIM_URL` configurada a reserva apontava para
+ * `https://nominatim.openstreetmap.org`. Medido em 29/08/2026: a variável NÃO
+ * está configurada em produção. Ou seja, toda vez que o Mapbox não respondia ou
+ * não achava — que é justamente o caso do endereço difícil, o do cliente novo —
+ * a rua, o número, o bairro e a cidade daquela pessoa saíam na QUERY STRING
+ * para um servidor público de terceiro. Sem contrato, sem operador definido,
+ * sem acordo de tratamento, e registrados no log de acesso de quem hospeda.
+ *
+ * Não havia sintoma. A cotação respondia certo — melhor, até, do que responder
+ * "não achei". Um vazamento de dado pessoal que MELHORA a experiência é o mais
+ * difícil de encontrar depois.
+ *
+ * FAIL-CLOSED: sem instância própria declarada, a reserva não sai. A cotação
+ * degrada para "sem coordenada", que é um resultado pior e é o resultado certo.
+ * O comportamento anterior continua disponível — para quem hospeda o próprio
+ * Nominatim, ou para quem decide, por escrito, apontar para um terceiro.
+ * O que deixou de existir é o vazamento por PADRÃO.
+ *
+ * A ALTERNATIVA, para o dono: subir um Nominatim próprio (contêiner com o
+ * extrato do Brasil, ~20 GB) e declarar `NOMINATIM_URL`. Aí a reserva volta,
+ * com o endereço nunca saindo da infraestrutura do restaurante.
  */
 
 export interface GeocodeResult {
@@ -42,8 +60,18 @@ export class GeocodingProvider {
    * duas chamadas pagas. A segunda passa a esperar a primeira.
    */
   private readonly inFlight = new Map<string, Promise<GeocodeResult | null>>();
-  private readonly nominatimBase =
-    process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
+  /**
+   * Lido a cada chamada, e não uma vez na construção: o provedor é um singleton
+   * do Nest, e um valor capturado no boot tornaria impossível provar os dois
+   * lados desta decisão sem reconstruir o container.
+   */
+  private get nominatimBase(): string | null {
+    const configured = process.env.NOMINATIM_URL?.trim();
+    return configured ? configured.replace(/\/+$/, '') : null;
+  }
+
+  /** Um aviso por processo. O log de cotação não pode virar carimbo por pedido. */
+  private avisouSemNominatim = false;
 
   /** Token de SERVIDOR. Nunca o público — este processo não roda no navegador. */
   private get mapboxToken() {
@@ -153,8 +181,26 @@ export class GeocodingProvider {
     query: string,
     countryCode: string,
   ): Promise<GeocodeResult | null> {
+    const base = this.nominatimBase;
+    if (!base) {
+      /*
+       * A PORTA FECHADA. `query` aqui é o endereço da pessoa, e ele NÃO entra
+       * nesta linha de log — registrar o que a gente acabou de recusar a
+       * mandar para fora seria trocar um vazamento por outro.
+       */
+      if (!this.avisouSemNominatim) {
+        this.avisouSemNominatim = true;
+        this.logger.warn(
+          'Reserva de geocoding desligada: NOMINATIM_URL nao configurada. ' +
+            'O endereco do cliente nao sai para o servidor publico do OpenStreetMap. ' +
+            'Para reativar a reserva, aponte NOMINATIM_URL para uma instancia propria.',
+        );
+      }
+      return null;
+    }
+
     const url =
-      `${this.nominatimBase}/search?format=json&limit=1&addressdetails=0` +
+      `${base}/search?format=json&limit=1&addressdetails=0` +
       `&countrycodes=${encodeURIComponent(countryCode)}` +
       `&q=${encodeURIComponent(query)}`;
 

@@ -37,6 +37,7 @@ import {
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
+import { CustomerPrivacyActions } from "./CustomerPrivacyActions";
 
 type CustomersCenterProps = {
   token: string | null;
@@ -406,7 +407,15 @@ export function CustomersCenter({
                 customer={detailQuery.data}
                 history={historyQuery.data}
                 canManage={canManage}
+                token={token as string}
                 onEdit={() => openEdit(detailQuery.data as Customer)}
+                onErased={() => {
+                  // A ficha aberta deixou de existir: solta a selecao antes de
+                  // recarregar, senao a lista volta e a tela pede um detalhe
+                  // que agora responde 404.
+                  setSelectedId(null);
+                  refreshCustomer(null);
+                }}
                 onAddNote={async (note, important) => {
                   await api.addCustomerNote(
                     token as string,
@@ -463,13 +472,17 @@ function CustomerDetail({
   customer,
   history,
   canManage,
+  token,
   onEdit,
+  onErased,
   onAddNote,
 }: {
   customer: Customer;
   history?: CustomerHistory;
   canManage: boolean;
+  token: string;
   onEdit: () => void;
+  onErased: () => void;
   onAddNote: (note: string, important: boolean) => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -542,10 +555,32 @@ function CustomerDetail({
           </div>
         </div>
         {canManage && (
-          <button className="cust-ghost" onClick={onEdit}>
-            <Pencil size={14} />
-            {t("customers.detail.edit")}
-          </button>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              alignItems: "center",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+            }}
+          >
+            <button className="cust-ghost" onClick={onEdit}>
+              <Pencil size={14} />
+              {t("customers.detail.edit")}
+            </button>
+            {/*
+              Direitos do titular (LGPD art. 18), 29/08/2026. Ficam ao lado de
+              "editar" porque sao a mesma familia de acao sobre a mesma pessoa —
+              corrigir, exportar, eliminar — e porque um menu escondido
+              transformaria um direito em pergunta de suporte.
+            */}
+            <CustomerPrivacyActions
+              token={token}
+              customerId={customer.id}
+              customerName={customer.name}
+              onErased={onErased}
+            />
+          </div>
         )}
       </div>
 

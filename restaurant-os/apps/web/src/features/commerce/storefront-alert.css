@@ -520,3 +520,51 @@
   letter-spacing: -0.02em;
   line-height: 1;
 }
+
+/* ── D2/A1 — o agendado e a entrega sem corrida ────────────────────────────
+ *
+ * Sem `z-index` em lugar nenhum, como o resto desta folha: o `<dialog>` sobe
+ * pela top layer do navegador e uma linha de empilhamento aqui seria uma
+ * corrida que a proxima tela em tela cheia venceria (contrato P0-08).
+ */
+
+/* O cronometro do AGENDADO. Ele mede a distancia ate a hora combinada, e por
+   isso troca de tom em vez de so trocar de numero: `ahead` e informacao
+   tranquila (dourado, "requer atencao e nao e erro"), `late` e a hora que ja
+   passou — e ai o cliente esta esperando de verdade. */
+.sfr__timer.is-ahead {
+  color: var(--ros-gold-ink);
+  font-weight: 650;
+}
+
+.sfr__timer.is-late {
+  color: var(--ros-danger-strong);
+  font-weight: 700;
+}
+
+/* A1 — a entrega que foi aceita e nao gerou corrida, com a chamada AINDA
+   tocando. Perigo e nao aviso: o `.sfr__degraded-note` logo acima cobre "nao
+   consegui ler uma fila"; isto cobre "a cozinha ja esta produzindo e nao ha
+   entregador". */
+.sfr__gap-note {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+/* A mesma faixa flutuante do estado degradado, no par de perigo: ela e o que
+   sobra depois que o bilhete some, e some so por decisao de quem leu. */
+.sfr-degraded--gap {
+  border-color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.sfr-degraded--gap .sfr-degraded__retry {
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
+}

@@ -955,6 +955,34 @@ const ptBRIntegrations = {
           "{{persisted}} confirmados · {{discarded}} descartados · {{deduplicated}} deduplicados · {{tombstoned}} tombstones · {{rejected}} rejeitados",
       },
       issues: {
+        /** A palavra `CRITICAL` crua aparecia na tela até 29/08/2026. */
+        severity: {
+          CRITICAL: "Crítico",
+          WARNING: "Aviso",
+        },
+        /**
+         * Conferência de cardápio. Os quatro tipos já chegavam nesta lista —
+         * o que faltava era nome, severidade legível e ação. `priceFromHouse`
+         * é a linha que muda o LUGAR do conserto e por isso tem destaque.
+         */
+        catalog: {
+          type: {
+            CATALOG_PRICE_DRIFT: "Preço diferente no parceiro",
+            CATALOG_NAME_DRIFT: "Nome diferente no parceiro",
+            CATALOG_AVAILABILITY_DRIFT: "Disponibilidade fora de sincronia",
+            CATALOG_PARTNER_ONLY_ITEM: "Item só existe no parceiro",
+          },
+          priceEvidence: "Aqui {{expected}} · lá {{actual}}",
+          priceFromHouse:
+            "Esse valor é o preço do salão: ninguém decidiu preço para este canal. Ajuste em Cardápio > Preço neste canal, não no parceiro.",
+          nameEvidence: "Aqui “{{expected}}” · lá “{{actual}}”",
+          availabilityPartnerSells:
+            "O parceiro está vendendo o que a casa não produz: o pedido entra e não sai.",
+          availabilityPartnerPaused:
+            "Pausado no parceiro e disponível aqui: venda perdida.",
+          partnerOnlyEvidence:
+            "Está no parceiro por {{price}} e não tem produto aqui. Aponte o produto local.",
+        },
         productEvidence: "{{quantity}}x · pedido {{order}}",
         noReferenceWarning: "O parceiro nao enviou codigo para este item: o vinculo vale so para este nome.",
         title: "Reconciliação",
@@ -987,6 +1015,70 @@ const ptBRIntegrations = {
         mapError: "Não foi possível salvar o mapeamento.",
         mappingProgress: "Mapeando e reconciliando…",
         confirmMapping: "Confirmar mapeamento",
+      },
+      /**
+       * Preço por canal. A frase de `rule` é a mais importante do bloco: é a
+       * única coisa na tela que explica por que existem dois botões, e sem ela
+       * o operador usaria "gravar zero" para limpar — o que publicaria brinde.
+       */
+      channelPrice: {
+        title: "Preço neste canal",
+        subtitle:
+          "O que o cliente do {{channel}} paga. Sem decisão aqui, o canal publica o preço do salão — com a comissão por dentro.",
+        rule: "Apagar não é gravar zero: apagar devolve o produto ao preço da casa; zero é um preço decidido (brinde).",
+        noPermission:
+          "Você pode ver os preços deste canal, mas alterá-los exige permissão de cardápio.",
+        disconnected:
+          "Conexão desconectada: ela não aceita preço novo. Apagar continua liberado.",
+        loading: "Carregando o cardápio deste canal…",
+        reload: "Recarregar",
+        empty: "Nenhum produto com esse filtro.",
+        caption:
+          "Preço da casa, preço publicado no canal e a decisão que vale para este canal.",
+        searchLabel: "Buscar",
+        searchPlaceholder: "Produto ou categoria",
+        filterAria: "Filtrar por origem do preço",
+        filters: {
+          all: "Todos",
+          house: "Usando o preço da casa",
+          channel: "Com preço próprio",
+        },
+        summary: {
+          products: "{{count}} produto(s)",
+          usingHouse: "{{count}} publicando o preço da casa",
+        },
+        col: {
+          product: "Produto",
+          house: "Preço da casa",
+          published: "Publicado no canal",
+          decision: "Preço deste canal",
+          actions: "Ações",
+        },
+        source: {
+          CHANNEL_PRICE: "decidido para este canal",
+          HOUSE_PRICE: "preço da casa",
+        },
+        noCategory: "Sem categoria",
+        notSellable: "Fora de venda aqui",
+        inputAria: "Preço de {{product}} neste canal",
+        inputPlaceholder: "Preço da casa",
+        decidedAt: "Decidido em {{date}}",
+        save: "Gravar",
+        clear: "Apagar",
+        clearHint: "Volta ao preço da casa. Não é o mesmo que gravar zero.",
+        feedback: {
+          saved: "Preço deste canal atualizado.",
+          cleared: "Decisão apagada: o canal volta a publicar o preço da casa.",
+        },
+        errors: {
+          CHANNEL_PRICE_NOT_SET:
+            "Este produto já não tinha preço próprio neste canal — a lista foi recarregada.",
+          CHANNEL_PRICE_ALREADY_CLEARED:
+            "Outra pessoa apagou este preço enquanto você olhava. A lista foi recarregada.",
+          INTEGRATION_CONNECTION_TERMINAL:
+            "Conexão desconectada não aceita preço novo. Apagar continua liberado.",
+          unknown: "Não foi possível salvar o preço deste canal.",
+        },
       },
       import: {
         confirmSourceLabel: "ID desta conexão (copie daqui):",

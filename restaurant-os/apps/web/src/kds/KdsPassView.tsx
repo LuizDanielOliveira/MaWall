@@ -71,6 +71,17 @@ export function KdsPassView({
             <header className="kds-pass-head">
               <strong className="kds-pass-code">{order.code}</strong>
               <span className="kds-pass-table">{order.tableLabel}</span>
+              {/* No passe a origem decide o GESTO: entregar a sacola ao
+                  motoboy do parceiro nao e chamar o cliente que pediu pelo
+                  link. Sem o selo, os dois pedidos saem iguais daqui. */}
+              {order.source !== "internal" && (
+                <span
+                  className={`kds-ticket-source is-${order.source}`}
+                  title={t("kds.card.sourceTitle")}
+                >
+                  {t(`kds.card.source.${order.source}`)}
+                </span>
+              )}
               <span className="kds-pass-progress">
                 {t("kds.card.stationsProgress", {
                   done: order.doneCount,

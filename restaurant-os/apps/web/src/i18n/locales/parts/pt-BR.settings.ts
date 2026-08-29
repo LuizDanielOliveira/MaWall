@@ -262,6 +262,94 @@ const ptBRSettings = {
      * tetos, que é a parte que precisa ser LIDA sob pressão e por isso não
      * pode ser um rótulo com o nome da coluna do banco.
      */
+    /**
+     * Promoções (cupom). A tela que faltava para cinco rotas que já existiam.
+     *
+     * `wall.blocked` é a frase mais importante do bloco: com a capacidade de
+     * release desligada, a loja pública recusa o cupom em SILÊNCIO. Sem esta
+     * frase o dono divulga um código que não funciona e só descobre pela
+     * reclamação do cliente.
+     */
+    coupons: {
+      title: "Promoções",
+      hint: "Cupons que o cliente digita no link público. Quem gerencia a filial cria, pausa e encerra.",
+      wall: {
+        blockedTitle: "O cliente ainda não vê estes cupons. ",
+        blocked:
+          "A aplicação de cupom na loja pública está desligada nesta versão, então um código divulgado agora seria recusado sem aviso ao cliente. O cadastro fica guardado e passa a valer quando a liberação for feita.",
+      },
+      status: {
+        ALL: "Todos",
+        ACTIVE: "Ativo",
+        PAUSED: "Pausado",
+        SCHEDULED: "Agendado",
+        EXPIRED: "Vencido",
+      },
+      type: {
+        PERCENT: "Desconto percentual",
+        FIXED: "Desconto em reais",
+        FREE_SHIPPING: "Frete grátis",
+      },
+      field: {
+        code: "Código",
+        codePlaceholder: "BEMVINDO10",
+        codePreview: "O cliente vai digitar: {{code}}",
+        type: "Tipo",
+        percent: "Desconto (%)",
+        amount: "Desconto (R$)",
+        minSubtotal: "Pedido mínimo",
+        noFloor: "Sem mínimo",
+        maxRedemptions: "Limite total de usos",
+        noCap: "Sem limite",
+        perPhone: "Usos por telefone",
+        perPhoneWarning:
+          "Com 1, cada cliente usa uma única vez — é uma promoção de primeira compra. Use 0 para permitir sempre.",
+        pickup: "Vale na retirada",
+        delivery: "Vale na entrega",
+      },
+      new: "Nova promoção",
+      save: "Criar promoção",
+      cancel: "Cancelar",
+      pause: "Pausar",
+      resume: "Reativar",
+      endNow: "Encerrar agora",
+      endNowHint:
+        "Baixa o limite para o número de usos já feitos. O histórico continua.",
+      loading: "Carregando promoções…",
+      reload: "Recarregar",
+      empty: "Nenhuma promoção com esse filtro.",
+      valuePercent: "{{value}}% de desconto",
+      valueFixed: "{{value}} de desconto",
+      floor: "mínimo {{value}}",
+      usage: "{{redeemed}} de {{cap}} usos",
+      noCapShort: "ilimitado",
+      exhausted: "Limite atingido: não pega mais.",
+      showUsage: "Ver uso",
+      hideUsage: "Ocultar uso",
+      ledger: "{{count}} resgate(s) registrado(s)",
+      lastRedeemed: "Último uso em {{date}}",
+      neverRedeemed: "Nunca foi usado.",
+      /** Contador e livro divergentes: esta é a única tela onde os dois se encontram. */
+      ledgerMismatch:
+        "Divergência: o contador diz {{counter}} e o registro tem {{ledger}}. Avise o suporte.",
+      errors: {
+        CODE_TOO_SHORT: "O código precisa de ao menos 3 caracteres.",
+        CODE_CHARSET:
+          "Use apenas letras e números — o cliente vai redigitar no celular.",
+        CODE_TAKEN: "Já existe uma promoção com esse código nesta filial.",
+        PERCENT_REQUIRED: "Informe o percentual de desconto.",
+        PERCENT_OUT_OF_RANGE: "O desconto percentual vai de 1% a 100%.",
+        AMOUNT_REQUIRED: "Informe o valor de desconto.",
+        AMOUNT_OUT_OF_RANGE: "O valor de desconto está fora do limite aceito.",
+        VALUE_NOT_FOR_TYPE:
+          "Este tipo não carrega esse valor. Escolha um dos dois.",
+        MIN_SUBTOTAL_OUT_OF_RANGE: "O pedido mínimo está fora do limite aceito.",
+        WINDOW_INVERTED: "A data de fim precisa vir depois da de início.",
+        NO_FULFILLMENT:
+          "A promoção precisa valer para retirada, para entrega, ou para as duas.",
+        unknown: "Não foi possível salvar a promoção.",
+      },
+    },
     storefront: {
       title: "Link público de pedidos",
       subtitle:

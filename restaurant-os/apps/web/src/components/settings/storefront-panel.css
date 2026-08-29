@@ -1184,3 +1184,184 @@
 .sfp__weight--raw strong {
   color: inherit;
 }
+
+/* ── Promocoes (cupom) ──────────────────────────────────────────────────────
+   A administracao que faltava para cinco rotas que ja existiam. */
+.coupons__head {
+  display: grid;
+  gap: 2px;
+}
+.coupons__head .sfp__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* A PAREDE. Aviso e nao erro: o cadastro funciona, o que nao funciona ainda e a
+   aplicacao na loja publica. Pintar de vermelho faria o dono achar que a tela
+   esta quebrada e parar de cadastrar — que e o oposto do que se quer. */
+.coupons__wall {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--ros-warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+  font-size: 12px;
+  border-radius: 0 6px 6px 0;
+}
+.coupons__wall strong {
+  font-weight: 700;
+}
+.coupons__error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 12px;
+}
+.coupons__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+.coupons__filters button {
+  padding: 5px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.coupons__filters button.is-active {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 600;
+}
+.coupons__new {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.coupons__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-soft);
+}
+.coupons__form label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ros-text-muted);
+}
+.coupons__form label small {
+  color: var(--ros-text-soft);
+  font-size: 10px;
+}
+.coupons__toggles,
+.coupons__formActions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.coupons__check {
+  display: inline-flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.coupons__list {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  list-style: none;
+  padding: 0;
+}
+.coupons__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+}
+/* O estado pela BORDA e nao pelo fundo: numa lista de promocoes ativas o fundo
+   verde pintaria tudo e nao destacaria nada. */
+.coupons__row.is-success {
+  box-shadow: inset 3px 0 0 var(--ros-success);
+}
+.coupons__row.is-warning {
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+}
+.coupons__row.is-info {
+  box-shadow: inset 3px 0 0 var(--ros-info);
+}
+.coupons__row.is-muted {
+  box-shadow: inset 3px 0 0 var(--ros-border-strong);
+  opacity: 0.75;
+}
+.coupons__code strong {
+  display: block;
+  font-family: var(--ros-font-mono);
+  letter-spacing: 0.04em;
+}
+.coupons__code small,
+.coupons__state small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+.coupons__state em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+}
+.coupons__exhausted {
+  color: var(--ros-warning-strong) !important;
+  font-weight: 600;
+}
+.coupons__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.coupons__detail {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ros-border);
+  font-size: 11px;
+  color: var(--ros-text-muted);
+}
+/* Contador != livro. Vermelho porque e a unica coisa nesta tela que indica que
+   algo esta errado no BANCO, e nao na promocao. */
+.coupons__mismatch {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .coupons__row {
+    grid-template-columns: 1fr;
+  }
+  .coupons__actions {
+    justify-content: flex-start;
+  }
+}

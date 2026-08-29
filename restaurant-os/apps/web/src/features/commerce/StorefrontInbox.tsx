@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import {
   api,
   type OrderChannel,
+  type PublicOrderInboxQueue,
   type PublicOrderPaymentIntent,
   type PublicOrderTicket,
 } from "../../lib/api";
@@ -15,11 +16,14 @@ import {
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
 import { useOnlineStatus } from "../../components/remote-data/RemoteDataBoundary";
+import { useAuth } from "../../auth/auth-context";
+import { sectionAllowsAction } from "../../lib/section-access.js";
 import {
   formatAge,
   formatCurrency,
   formatDateTime,
   formatNumber,
+  formatTime,
 } from "../../ui/formatters";
 import "./storefront-inbox.css";
 
@@ -103,6 +107,16 @@ const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
  * servidor considera bom — ou calar num que ele considera ruim.
  */
 const IMPRECISE_ABOVE_METERS = 120;
+
+/**
+ * As tres pausas que a operacao usa de verdade.
+ *
+ * Numeros redondos e curtos porque a pausa de emergencia e um gesto de
+ * segundos: quem esta afogando nao digita minutos num campo. O teto do DTO e
+ * 480 min — acima disso nao e pausa, e excecao por data, e essa mora em
+ * Configuracoes junto com a grade da semana.
+ */
+const PAUSE_MINUTES = [15, 30, 60] as const;
 
 function addressIsShaky(ticket: PublicOrderTicket) {
   if (ticket.precisionSource === "PIN_CONFIRMED") return false;
@@ -192,8 +206,36 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const [queue, setQueue] = useState<PublicOrderInboxQueue>("now");
+  /**
+   * O AVISO DE ENTREGA SEM CORRIDA (A1) — o que os dois chamadores do aceite
+   * jogavam fora.
+   *
+   * `POST accept` responde `deliveryCreated` desde a frente A1, e as duas
+   * telas que aceitam (esta e a campainha) descartavam a resposta inteira. O
+   * que sobrava era o alerta operacional `PUBLIC_LINK_DELIVERY_WITHOUT_RUN`,
+   * que so acende depois de 10 minutos de carencia: dez minutos em que a
+   * comida esta sendo preparada e nao ha entregador nenhum designado.
+   *
+   * Fica no ESTADO da tela, e nao num toast que passa: quem clicou pode estar
+   * de costas para o monitor no segundo seguinte. Sai por decisao (`Entendi`).
+   */
+  const [noRun, setNoRun] = useState<string | null>(null);
   const reviewAuthorityRef = useRef(canReview);
   reviewAuthorityRef.current = canReview;
+  const { user } = useAuth();
+  const canPauseRef = useRef(false);
+  /**
+   * PAUSA DE EMERGENCIA — mesma permissao que o servidor cobra, derivada do
+   * manifesto e nao redigitada aqui (`SECTION_ACCESS.orders`,
+   * acao `storefront-pause`). Ver o comentario no manifesto: `branch.manage`
+   * e o que `PUT /v1/storefront/config/pause` exige, entao um gate mais frouxo
+   * so produziria um botao que responde 403.
+   */
+  const canPause = sectionAllowsAction("orders", "storefront-pause", {
+    permissions: user?.permissions ?? [],
+  });
+  canPauseRef.current = canPause;
 
   const inbox = useQuery({
     queryKey: ["storefront-inbox"],
@@ -210,13 +252,50 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const { data } = inbox;
   const online = useOnlineStatus();
 
+  /**
+   * A SEGUNDA FILA — o pedido agendado, que sai da fila de agora no servidor.
+   *
+   * Chave DERIVADA da chave de agora (`["storefront-inbox", "scheduled"]`) de
+   * proposito: `invalidateQueries({ queryKey: ["storefront-inbox"] })` casa por
+   * prefixo, entao todo lugar que ja invalidava a fila — o aceite, a recusa, o
+   * roteador de realtime em `public_order.*` — passa a atualizar as duas sem
+   * aprender uma chave nova. Uma chave irma teria deixado a aba de agendados
+   * congelada ate o proximo poll.
+   *
+   * Ela roda mesmo com a aba fechada porque o CONTADOR e metade do valor: o
+   * defeito era o agendado ser invisivel, e uma aba sem numero continua
+   * invisivel para quem nao clica nela.
+   */
+  const scheduledInbox = useQuery({
+    queryKey: ["storefront-inbox", "scheduled"],
+    queryFn: () => api.storefront.inbox(token as string, undefined, "scheduled"),
+    enabled: Boolean(token) && canReview,
+    // Mais lento que a fila de agora, de proposito: um agendado nao muda de
+    // minuto a minuto, e a espera do cliente nao esta correndo aqui.
+    refetchInterval: 120_000,
+    refetchIntervalInBackground: false,
+  });
+
+  /**
+   * A resposta do aceite deixa de ser descartada.
+   *
+   * `deliveryCreated === false` so significa alguma coisa num ticket de
+   * ENTREGA: numa retirada `false` e o normal (nao ha corrida a criar), e
+   * acender o aviso ali treinaria o operador a ignora-lo. E `undefined` (API
+   * mais velha que a A1) nao acende nada — ausencia de campo nao e prova de
+   * ausencia de corrida.
+   */
   const accept = useMutation({
-    mutationFn: (ticketId: string) => {
+    mutationFn: async (ticket: PublicOrderTicket) => {
       if (!token || !reviewAuthorityRef.current) throw new Error("FORBIDDEN");
-      return api.storefront.accept(token, ticketId);
+      const result = await api.storefront.accept(token, ticket.id);
+      return { result, ticket };
     },
-    onSuccess: () => {
+    onSuccess: ({ result, ticket }) => {
       setFailure(null);
+      if (ticket.channel === "DELIVERY" && result.deliveryCreated === false) {
+        setNoRun(ticket.customerName);
+      }
       void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
       // O pedido virou Order de verdade: a cozinha e a lista de pedidos
       // precisam refletir isso sem F5.
@@ -249,6 +328,54 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     () => (canReview ? (data ?? []) : []),
     [canReview, data],
   );
+  const scheduledTickets = useMemo(
+    () => (canReview ? (scheduledInbox.data ?? []) : []),
+    [canReview, scheduledInbox.data],
+  );
+
+  /**
+   * O ESTADO VIGENTE DA PAUSA — lido, nunca costurado.
+   *
+   * A tela nao guarda "eu cliquei em pausar": ela mostra o que o servidor
+   * respondeu (`pause: { until, reason }`). As mutacoes devolvem o retrato
+   * completo do GET, entao despausar e pausar de novo nunca deixam a tela
+   * discordando da loja publica que o cliente esta vendo.
+   *
+   * A consulta so monta com `branch.manage`: sem a permissao ela responderia
+   * 403 e encheria a fila de erro por causa de um controle que nem aparece.
+   */
+  const storeHours = useQuery({
+    queryKey: ["storefront-opening-hours"],
+    queryFn: () => api.storefront.openingHours(token as string),
+    enabled: Boolean(token) && canReview && canPause,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
+  const pausedUntil = storeHours.data?.pause?.until ?? null;
+  const pausedReason = storeHours.data?.pause?.reason ?? null;
+
+  const pause = useMutation({
+    mutationFn: (minutes: number) => {
+      // Mesma disciplina do aceite e da recusa: a autoridade e reconferida no
+      // instante da chamada, e nao so quando a tela foi desenhada.
+      if (!token || !canPauseRef.current) throw new Error("FORBIDDEN");
+      return api.storefront.pause(
+        token,
+        minutes,
+        minutes > 0 ? t("orders.storefrontInbox.pauseReason") : undefined,
+      );
+    },
+    onSuccess: (fresh) => {
+      setFailure(null);
+      // O servidor devolveu o retrato inteiro: grava-lo direto evita a janela
+      // em que a tela mostra o estado antigo esperando o refetch.
+      queryClient.setQueryData(["storefront-opening-hours"], fresh);
+      void queryClient.invalidateQueries({
+        queryKey: ["storefront-opening-hours"],
+      });
+    },
+    onError: () => setFailure(t("orders.storefrontInbox.pauseFailed")),
+  });
 
   /**
    * P0-08 — autoridade da fila pelo kernel da casa (`remote-data-state`).
@@ -280,6 +407,27 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     !failedHard &&
     data !== undefined &&
     (inbox.isError || remoteState === "offline-stale");
+
+  /**
+   * A aba de agendados passa pelo MESMO kernel de autoridade da fila de agora.
+   *
+   * Ela nasceria com o defeito que a fila de agora acabou de perder: "nenhum
+   * pedido agendado" e uma afirmacao, e uma falha de rede a transformaria em
+   * verdade inventada — pior aqui do que la, porque um agendado invisivel nao
+   * tem cliente ligando para lembrar a loja de que ele existe.
+   *
+   * A janela e 180s porque o poll desta fila e de 120s: apertar em 45s faria
+   * cada volta saudavel rebaixar a aba para "passado" sem nada ter acontecido.
+   */
+  const scheduledState = deriveRemoteDataState({
+    signals: [scheduledInbox],
+    hasData: scheduledInbox.data !== undefined,
+    isEmpty: scheduledTickets.length === 0,
+    online,
+    staleAfterMs: 180_000,
+  });
+  const scheduledFailedHard =
+    scheduledState === "failed" || scheduledState === "unavailable";
 
   useEffect(() => {
     if (canReview) return;
@@ -333,15 +481,222 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
 
   if (!canReview) return null;
 
-  // Falha sem lista aproveitavel (rede/servidor sem cache, ou um veredito
-  // autoritativo como 401/403, que revoga o cache): a falha aparece COMO
-  // falha, com o caminho de volta. Nunca como fila vazia.
-  if (failedHard) {
+  /**
+   * O CARTAO DA FILA — o MESMO nas duas abas.
+   *
+   * `locked` e o agendado que ainda nao entrou na janela de preparo. O aceite
+   * dele nao e uma escolha da tela: o servidor recusa com 409 ("Este pedido e
+   * agendado e ainda nao entrou na fila de preparo",
+   * `public-order-inbox.service.ts`), porque aceitar hoje um pedido de sabado
+   * abriria comanda e baixaria estoque com um dia de antecedencia. Um botao
+   * habilitado ali seria um botao que so sabe falhar.
+   *
+   * A RECUSA CONTINUA LIGADA no agendado, e de proposito: e antes da janela
+   * que ainda da tempo de avisar o cliente que a loja nao vai conseguir.
+   */
+  function renderTicket(ticket: PublicOrderTicket, locked: boolean) {
+    const noticeHref = noticeHrefFor(ticket);
+    /*
+     * A ORDEM DAQUI E A ORDEM DA DECISAO, e ela nao e a ordem do banco.
+     * Sob pressao o operador pergunta, nesta sequencia: e para agora? e
+     * entrega ou retirada? quem e? para onde vai? como paga? o que e?
+     * Tudo isto ja vinha na resposta e morria antes do primeiro pixel.
+     */
+    const channelLabel = ticket.channel
+      ? t(CHANNEL_LABEL[ticket.channel])
+      : null;
+    const paymentLabel = ticket.paymentIntent
+      ? t(PAYMENT_LABEL[ticket.paymentIntent])
+      : null;
+    const cashLine = cashLineOf(ticket, t);
+    const deliveryMeta = deliveryMetaOf(ticket);
+    const repeats = repeatCount(ticket);
+    const shakyAddress = addressIsShaky(ticket);
     return (
-      <section className="sfi">
-        <header className="sfi__head">
-          <h3 className="sfi__title">Pedidos do link</h3>
-        </header>
+      <li key={ticket.id} className="sfi__card">
+        {/* Faixa e nao selo: um pedido para outra hora no meio da fila de
+          agora e o que faz a cozinha produzir cedo demais. */}
+        {ticket.scheduledFor ? (
+          <p className="sfi__scheduled">
+            <span className="sfi__scheduled-tag">Agendado</span>
+            {formatDateTime(ticket.scheduledFor)}
+          </p>
+        ) : null}
+
+        {channelLabel || repeats > 1 ? (
+          <div className="sfi__flags">
+            {channelLabel ? (
+              <span
+                className={
+                  ticket.channel === "DELIVERY"
+                    ? "sfi__chip sfi__chip--delivery"
+                    : "sfi__chip sfi__chip--pickup"
+                }
+              >
+                {channelLabel}
+              </span>
+            ) : null}
+            {/* Reincidencia MARCA: e contexto para quem decide, nunca um
+              veredito — o cartao nao recusa ninguem sozinho. */}
+            {repeats > 1 ? (
+              <span className="sfi__chip sfi__chip--repeat">
+                {t("publicOrderCard.repeatCustomer", { count: repeats })}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="sfi__row">
+          <div>
+            <p className="sfi__customer">{ticket.customerName}</p>
+            <p className="sfi__meta">
+              {ticket.customerPhone} · esperando {waitingFor(ticket.createdAt)}
+            </p>
+          </div>
+          <strong className="sfi__total">{money(ticket.totalCents)}</strong>
+        </div>
+
+        {ticket.addressLabel ? (
+          <div className="sfi__address">
+            <p className="sfi__address-line">{ticket.addressLabel}</p>
+            {ticket.addressReference ? (
+              <p className="sfi__address-ref">{ticket.addressReference}</p>
+            ) : null}
+            {deliveryMeta ? (
+              <p className="sfi__address-ref">{deliveryMeta}</p>
+            ) : null}
+            {/* O aviso NAO bloqueia: bloquear puniria o cliente por um
+              endereco que o geocoder nao conhece. Ele so diz a quem
+              decide que vale um telefonema antes de o entregador sair. */}
+            {shakyAddress ? (
+              <p className="sfi__address-warn">
+                {t("publicOrderCard.impreciseAddress", {
+                  meters: ticket.precisionMeters,
+                })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {paymentLabel || cashLine || ticket.paymentIntentNote ? (
+          <p className="sfi__payment">
+            {paymentLabel ? <span>{paymentLabel}</span> : null}
+            {cashLine ? (
+              <span className="sfi__payment-change">{cashLine}</span>
+            ) : null}
+            {ticket.paymentIntentNote ? (
+              <span className="sfi__note">{ticket.paymentIntentNote}</span>
+            ) : null}
+          </p>
+        ) : null}
+
+        <ul className="sfi__items">
+          {ticket.itemsSnapshot.map((line, index) => (
+            <li key={`${line.productId}-${index}`}>
+              <span className="sfi__qty">{line.quantity}×</span> {line.name}
+              {line.note ? (
+                <span className="sfi__note"> — {line.note}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+
+        {ticket.customerNote ? (
+          <p className="sfi__customer-note">{ticket.customerNote}</p>
+        ) : null}
+
+        {rejecting === ticket.id ? (
+          <div className="sfi__reject">
+            <label className="sfi__field">
+              <span>Motivo da recusa</span>
+              <input
+                type="text"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Ex.: item em falta hoje"
+                autoFocus
+              />
+            </label>
+            <div className="sfi__actions">
+              <button
+                type="button"
+                className="sfi__btn sfi__btn--ghost"
+                onClick={() => {
+                  setRejecting(null);
+                  setReason("");
+                }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="sfi__btn sfi__btn--danger"
+                disabled={reason.trim().length < 3 || reject.isPending}
+                onClick={() => submitRejection(ticket.id)}
+              >
+                Confirmar recusa
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="sfi__actions">
+            <button
+              type="button"
+              className="sfi__btn sfi__btn--ghost"
+              onClick={() => setRejecting(ticket.id)}
+            >
+              Recusar
+            </button>
+            {/* Link e nao botao: o destino e outro aplicativo, e o operador
+              precisa poder abrir sem perder a fila de vista. Sem telefone
+              utilizavel o link nao aparece — nao ha meio-termo entre
+              mandar para o cliente certo e mandar para um estranho. */}
+            {noticeHref ? (
+              <a
+                className="sfi__btn sfi__btn--notice"
+                href={noticeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t("orders.storefrontInbox.noticeTitle")}
+              >
+                {t("orders.storefrontInbox.notice")}
+              </a>
+            ) : null}
+            {/* O agendado nao ganha botao desabilitado: ganha a FRASE que diz
+              por que ele nao precisa de clique nenhum. Botao cinza sem
+              explicacao vira ticket de suporte. */}
+            {locked ? (
+              <p className="sfi__locked">
+                {t("orders.storefrontInbox.scheduledLocked")}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="sfi__btn sfi__btn--primary"
+                disabled={accept.isPending}
+                onClick={() => accept.mutate(ticket)}
+              >
+                {t("publicOrderCard.accept")}
+              </button>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  /**
+   * O corpo da fila de AGORA: falha, vazio com autoridade, ou a lista.
+   *
+   * A ordem destes tres casos e a garantia P0-08 e nao pode ser trocada — a
+   * falha decide antes do vazio, e o vazio so existe depois do sucesso fresco.
+   */
+  function nowQueueBody() {
+    // Falha sem lista aproveitavel (rede/servidor sem cache, ou um veredito
+    // autoritativo como 401/403, que revoga o cache): a falha aparece COMO
+    // falha, com o caminho de volta. Nunca como fila vazia.
+    if (failedHard) {
+      return (
         <div className="sfi__load-failed" role="alert">
           <p className="sfi__load-failed-title">
             {t("orders.storefrontInbox.loadFailed")}
@@ -365,24 +720,98 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
             {t("orders.storefrontInbox.retry")}
           </button>
         </div>
-      </section>
-    );
-  }
+      );
+    }
 
-  // "Nenhum pedido aguardando" e uma afirmacao com autoridade: so sai depois
-  // de um sucesso FRESCO do servidor (ready-empty), nunca por cache ausente,
-  // falha engolida ou dado vencido.
-  if (remoteState === "ready-empty") {
-    return (
-      <section className="sfi">
-        <header className="sfi__head">
-          <h3 className="sfi__title">Pedidos do link</h3>
-        </header>
+    // "Nenhum pedido aguardando" e uma afirmacao com autoridade: so sai depois
+    // de um sucesso FRESCO do servidor (ready-empty), nunca por cache ausente,
+    // falha engolida ou dado vencido.
+    if (remoteState === "ready-empty") {
+      return (
         <p className="sfi__empty">
           Nenhum pedido aguardando. Os que chegarem pelo link aparecem aqui
           antes de irem para a cozinha.
         </p>
-      </section>
+      );
+    }
+
+    return (
+      <>
+        {degraded ? (
+          <div className="sfi__degraded" role="alert">
+            <p className="sfi__degraded-text">
+              {t("orders.storefrontInbox.staleWarn")}
+              {lastSyncAt > 0
+                ? ` ${t("orders.storefrontInbox.lastSync", {
+                    timestamp: formatDateTime(lastSyncAt),
+                  })}`
+                : null}
+            </p>
+            <button
+              type="button"
+              className="sfi__btn sfi__btn--retry"
+              disabled={inbox.isFetching}
+              onClick={() => void inbox.refetch()}
+            >
+              {t("orders.storefrontInbox.retry")}
+            </button>
+          </div>
+        ) : null}
+
+        <ul className="sfi__list">
+          {tickets.map((ticket: PublicOrderTicket) =>
+            renderTicket(ticket, false),
+          )}
+        </ul>
+      </>
+    );
+  }
+
+  /**
+   * O corpo da aba de AGENDADOS — a mesma disciplina de autoridade da fila de
+   * agora, e nao um `data ?? []` que transforma rede caida em "nao ha nenhum".
+   */
+  function scheduledQueueBody() {
+    if (scheduledFailedHard) {
+      return (
+        <div className="sfi__load-failed" role="alert">
+          <p className="sfi__load-failed-title">
+            {t("orders.storefrontInbox.loadFailed")}
+          </p>
+          <p className="sfi__load-failed-body">
+            {t("orders.storefrontInbox.loadFailedBody")}
+          </p>
+          <button
+            type="button"
+            className="sfi__btn sfi__btn--retry"
+            disabled={scheduledInbox.isFetching}
+            onClick={() => void scheduledInbox.refetch()}
+          >
+            {t("orders.storefrontInbox.retry")}
+          </button>
+        </div>
+      );
+    }
+
+    if (scheduledState === "ready-empty") {
+      return (
+        <p className="sfi__empty">
+          {t("orders.storefrontInbox.scheduledEmpty")}
+        </p>
+      );
+    }
+
+    return (
+      <>
+        <p className="sfi__lead">
+          {t("orders.storefrontInbox.scheduledLead")}
+        </p>
+        <ul className="sfi__list">
+          {scheduledTickets.map((ticket: PublicOrderTicket) =>
+            renderTicket(ticket, true),
+          )}
+        </ul>
+      </>
     );
   }
 
@@ -393,25 +822,122 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         {tickets.length > 0 ? (
           <span className="sfi__badge">{tickets.length}</span>
         ) : null}
+
+        {/*
+          A PAUSA DE EMERGENCIA, NA TELA EM QUE O TURNO ACONTECE.
+          Ela existia so em Configuracoes > Loja online: quatro cliques e uma
+          troca de secao no exato momento em que a cozinha esta afogando. Aqui
+          ela fica encostada na fila que esta transbordando. O estado vem do
+          servidor (`pause.until`), nunca de um booleano local — a tela do
+          gerente e a loja que o cliente ve precisam contar a mesma historia.
+        */}
+        {canPause ? (
+          <div
+            className="sfi__pause"
+            role="group"
+            aria-label={t("orders.storefrontInbox.pauseGroup")}
+          >
+            {pausedUntil ? (
+              <>
+                <span className="sfi__pause-state" role="status">
+                  {t("orders.storefrontInbox.paused", {
+                    time: formatTime(pausedUntil),
+                  })}
+                  {pausedReason
+                    ? ` ${t("orders.storefrontInbox.pausedReason", {
+                        reason: pausedReason,
+                      })}`
+                    : null}
+                </span>
+                <button
+                  type="button"
+                  className="sfi__btn sfi__btn--resume"
+                  disabled={pause.isPending}
+                  onClick={() => pause.mutate(0)}
+                >
+                  {pause.isPending
+                    ? t("orders.storefrontInbox.pauseBusy")
+                    : t("orders.storefrontInbox.resume")}
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="sfi__pause-label">
+                  {t("orders.storefrontInbox.pauseAction")}
+                </span>
+                {PAUSE_MINUTES.map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className="sfi__btn sfi__btn--pause"
+                    disabled={pause.isPending}
+                    title={t("orders.storefrontInbox.pauseTitle")}
+                    onClick={() => pause.mutate(minutes)}
+                  >
+                    {t("orders.storefrontInbox.pauseFor", { minutes })}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        ) : null}
       </header>
 
-      {degraded ? (
-        <div className="sfi__degraded" role="alert">
-          <p className="sfi__degraded-text">
-            {t("orders.storefrontInbox.staleWarn")}
-            {lastSyncAt > 0
-              ? ` ${t("orders.storefrontInbox.lastSync", {
-                  timestamp: formatDateTime(lastSyncAt),
-                })}`
-              : null}
+      {/*
+        AS DUAS FILAS. A aba nao e enfeite de organizacao: o agendado SAI da
+        fila de agora no servidor, entao sem ela um pedido pago para sabado
+        nao aparece em lugar nenhum do admin ate a janela de preparo.
+      */}
+      <div className="sfi__tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={queue === "now"}
+          className={
+            queue === "now" ? "sfi__tab is-active" : "sfi__tab"
+          }
+          onClick={() => setQueue("now")}
+        >
+          {t("orders.storefrontInbox.queueNow")}
+          {tickets.length > 0 ? (
+            <span className="sfi__tab-count">{tickets.length}</span>
+          ) : null}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={queue === "scheduled"}
+          className={
+            queue === "scheduled" ? "sfi__tab is-active" : "sfi__tab"
+          }
+          onClick={() => setQueue("scheduled")}
+        >
+          {t("orders.storefrontInbox.queueScheduled")}
+          {scheduledTickets.length > 0 ? (
+            <span className="sfi__tab-count">{scheduledTickets.length}</span>
+          ) : null}
+        </button>
+      </div>
+
+      {/*
+        `deliveryCreated: false` — o aviso IMEDIATO, onde a decisao aconteceu.
+        Sem ele a unica notica de que a comida esta sendo feita sem entregador
+        era o alerta operacional, dez minutos depois.
+      */}
+      {noRun ? (
+        <div className="sfi__norun" role="alert">
+          <p className="sfi__norun-title">
+            {t("orders.storefrontInbox.noRunTitle")}
+          </p>
+          <p className="sfi__norun-body">
+            {t("orders.storefrontInbox.noRunBody", { name: noRun })}
           </p>
           <button
             type="button"
-            className="sfi__btn sfi__btn--retry"
-            disabled={inbox.isFetching}
-            onClick={() => void inbox.refetch()}
+            className="sfi__btn sfi__btn--ghost"
+            onClick={() => setNoRun(null)}
           >
-            {t("orders.storefrontInbox.retry")}
+            {t("orders.storefrontInbox.noRunDismiss")}
           </button>
         </div>
       ) : null}
@@ -422,197 +948,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         </p>
       ) : null}
 
-      <ul className="sfi__list">
-        {tickets.map((ticket: PublicOrderTicket) => {
-          const noticeHref = noticeHrefFor(ticket);
-          /*
-           * A ORDEM DAQUI E A ORDEM DA DECISAO, e ela nao e a ordem do banco.
-           * Sob pressao o operador pergunta, nesta sequencia: e para agora? e
-           * entrega ou retirada? quem e? para onde vai? como paga? o que e?
-           * Tudo isto ja vinha na resposta e morria antes do primeiro pixel.
-           */
-          const channelLabel = ticket.channel
-            ? t(CHANNEL_LABEL[ticket.channel])
-            : null;
-          const paymentLabel = ticket.paymentIntent
-            ? t(PAYMENT_LABEL[ticket.paymentIntent])
-            : null;
-          const cashLine = cashLineOf(ticket, t);
-          const deliveryMeta = deliveryMetaOf(ticket);
-          const repeats = repeatCount(ticket);
-          const shakyAddress = addressIsShaky(ticket);
-          return (
-            <li key={ticket.id} className="sfi__card">
-              {/* Faixa e nao selo: um pedido para outra hora no meio da fila de
-                agora e o que faz a cozinha produzir cedo demais. */}
-              {ticket.scheduledFor ? (
-                <p className="sfi__scheduled">
-                  <span className="sfi__scheduled-tag">Agendado</span>
-                  {formatDateTime(ticket.scheduledFor)}
-                </p>
-              ) : null}
-
-              {channelLabel || repeats > 1 ? (
-                <div className="sfi__flags">
-                  {channelLabel ? (
-                    <span
-                      className={
-                        ticket.channel === "DELIVERY"
-                          ? "sfi__chip sfi__chip--delivery"
-                          : "sfi__chip sfi__chip--pickup"
-                      }
-                    >
-                      {channelLabel}
-                    </span>
-                  ) : null}
-                  {/* Reincidencia MARCA: e contexto para quem decide, nunca um
-                    veredito — o cartao nao recusa ninguem sozinho. */}
-                  {repeats > 1 ? (
-                    <span className="sfi__chip sfi__chip--repeat">
-                      {t("publicOrderCard.repeatCustomer", { count: repeats })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <div className="sfi__row">
-                <div>
-                  <p className="sfi__customer">{ticket.customerName}</p>
-                  <p className="sfi__meta">
-                    {ticket.customerPhone} · esperando{" "}
-                    {waitingFor(ticket.createdAt)}
-                  </p>
-                </div>
-                <strong className="sfi__total">
-                  {money(ticket.totalCents)}
-                </strong>
-              </div>
-
-              {ticket.addressLabel ? (
-                <div className="sfi__address">
-                  <p className="sfi__address-line">{ticket.addressLabel}</p>
-                  {ticket.addressReference ? (
-                    <p className="sfi__address-ref">
-                      {ticket.addressReference}
-                    </p>
-                  ) : null}
-                  {deliveryMeta ? (
-                    <p className="sfi__address-ref">{deliveryMeta}</p>
-                  ) : null}
-                  {/* O aviso NAO bloqueia: bloquear puniria o cliente por um
-                    endereco que o geocoder nao conhece. Ele so diz a quem
-                    decide que vale um telefonema antes de o entregador sair. */}
-                  {shakyAddress ? (
-                    <p className="sfi__address-warn">
-                      {t("publicOrderCard.impreciseAddress", {
-                        meters: ticket.precisionMeters,
-                      })}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {paymentLabel || cashLine || ticket.paymentIntentNote ? (
-                <p className="sfi__payment">
-                  {paymentLabel ? <span>{paymentLabel}</span> : null}
-                  {cashLine ? (
-                    <span className="sfi__payment-change">{cashLine}</span>
-                  ) : null}
-                  {ticket.paymentIntentNote ? (
-                    <span className="sfi__note">
-                      {ticket.paymentIntentNote}
-                    </span>
-                  ) : null}
-                </p>
-              ) : null}
-
-              <ul className="sfi__items">
-                {ticket.itemsSnapshot.map((line, index) => (
-                  <li key={`${line.productId}-${index}`}>
-                    <span className="sfi__qty">{line.quantity}×</span>{" "}
-                    {line.name}
-                    {line.note ? (
-                      <span className="sfi__note"> — {line.note}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-
-              {ticket.customerNote ? (
-                <p className="sfi__customer-note">{ticket.customerNote}</p>
-              ) : null}
-
-              {rejecting === ticket.id ? (
-                <div className="sfi__reject">
-                  <label className="sfi__field">
-                    <span>Motivo da recusa</span>
-                    <input
-                      type="text"
-                      value={reason}
-                      onChange={(event) => setReason(event.target.value)}
-                      placeholder="Ex.: item em falta hoje"
-                      autoFocus
-                    />
-                  </label>
-                  <div className="sfi__actions">
-                    <button
-                      type="button"
-                      className="sfi__btn sfi__btn--ghost"
-                      onClick={() => {
-                        setRejecting(null);
-                        setReason("");
-                      }}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      className="sfi__btn sfi__btn--danger"
-                      disabled={reason.trim().length < 3 || reject.isPending}
-                      onClick={() => submitRejection(ticket.id)}
-                    >
-                      Confirmar recusa
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="sfi__actions">
-                  <button
-                    type="button"
-                    className="sfi__btn sfi__btn--ghost"
-                    onClick={() => setRejecting(ticket.id)}
-                  >
-                    Recusar
-                  </button>
-                  {/* Link e nao botao: o destino e outro aplicativo, e o operador
-                    precisa poder abrir sem perder a fila de vista. Sem telefone
-                    utilizavel o link nao aparece — nao ha meio-termo entre
-                    mandar para o cliente certo e mandar para um estranho. */}
-                  {noticeHref ? (
-                    <a
-                      className="sfi__btn sfi__btn--notice"
-                      href={noticeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={t("orders.storefrontInbox.noticeTitle")}
-                    >
-                      {t("orders.storefrontInbox.notice")}
-                    </a>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="sfi__btn sfi__btn--primary"
-                    disabled={accept.isPending}
-                    onClick={() => accept.mutate(ticket.id)}
-                  >
-                    {t("publicOrderCard.accept")}
-                  </button>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {queue === "now" ? nowQueueBody() : scheduledQueueBody()}
     </section>
   );
 }

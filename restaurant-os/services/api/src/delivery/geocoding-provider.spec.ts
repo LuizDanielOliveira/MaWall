@@ -35,10 +35,20 @@ function fail(status: number) {
 describe('geocoding do delivery', () => {
   const originalFetch = global.fetch;
   const originalMapbox = process.env.MAPBOX_TOKEN;
+  const originalNominatim = process.env.NOMINATIM_URL;
+
+  beforeEach(() => {
+    // 29/08/2026 — a reserva passou a exigir instancia PROPRIA. Os testes que
+    // exercitam a cadeia inteira declaram uma; os que provam a porta fechada
+    // apagam a variavel de proposito.
+    process.env.NOMINATIM_URL = 'https://geo.interno.mawall.app';
+  });
 
   afterEach(() => {
     global.fetch = originalFetch;
     process.env.MAPBOX_TOKEN = originalMapbox;
+    if (originalNominatim === undefined) delete process.env.NOMINATIM_URL;
+    else process.env.NOMINATIM_URL = originalNominatim;
   });
 
   function withFetch(impl: jest.Mock) {
@@ -76,7 +86,9 @@ describe('geocoding do delivery', () => {
       label: 'Avenida Paulista (OSM)',
     });
 
-    expect(String(fetchMock.mock.calls[1][0])).toContain('nominatim');
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      'geo.interno.mawall.app',
+    );
   });
 
   it('vai direto ao Nominatim quando nao ha token de servidor', async () => {
@@ -87,14 +99,15 @@ describe('geocoding do delivery', () => {
     await provider.geocode('Avenida Paulista 1578');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('nominatim');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      'geo.interno.mawall.app',
+    );
   });
 
   it('respeita NOMINATIM_URL — serve para hospedado e para self-host', async () => {
     delete process.env.MAPBOX_TOKEN;
     process.env.NOMINATIM_URL = 'https://geo.interno.mawall.app';
     const fetchMock = jest.fn().mockResolvedValue(ok(PAULISTA_NOMINATIM));
-    // A URL e lida no construtor.
     global.fetch = fetchMock;
     const provider = new GeocodingProvider();
 
@@ -102,8 +115,47 @@ describe('geocoding do delivery', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain(
       'geo.interno.mawall.app',
     );
+  });
 
+  /*
+   * O ENDERECO DO CLIENTE NAO SAI PARA UM SERVIDOR PUBLICO — 29/08/2026.
+   *
+   * Estado medido no mesmo dia: `NOMINATIM_URL` NAO configurada em producao.
+   * Com o padrao antigo (`?? 'https://nominatim.openstreetmap.org'`), toda
+   * cotacao em que o Mapbox falhava — o endereco dificil, o cliente novo —
+   * mandava rua, numero, bairro e cidade na QUERY STRING para um terceiro sem
+   * contrato. A resposta vinha certa, entao nao havia sintoma nenhum.
+   *
+   * A assercao central le a URL de CADA chamada e proibe o host, em vez de
+   * contar chamadas: contar passaria verde no dia em que alguem trocasse o
+   * padrao por outro servidor publico qualquer.
+   */
+  it('nao manda o endereco do cliente ao OSM publico sem instancia propria', async () => {
     delete process.env.NOMINATIM_URL;
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    const fetchMock = jest.fn().mockResolvedValue(fail(403));
+    const provider = withFetch(fetchMock);
+
+    await expect(
+      provider.geocode('Rua das Flores 210 apto 42 Sao Paulo'),
+    ).resolves.toBeNull();
+
+    for (const call of fetchMock.mock.calls) {
+      expect(String(call[0])).not.toContain('openstreetmap.org');
+    }
+    // So a ida ao Mapbox aconteceu: a reserva nem foi tentada.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem Mapbox e sem instancia propria, degrada em vez de vazar', async () => {
+    delete process.env.NOMINATIM_URL;
+    delete process.env.MAPBOX_TOKEN;
+    const fetchMock = jest.fn();
+    const provider = withFetch(fetchMock);
+
+    // Nenhum provedor disponivel: a cotacao perde a coordenada, e e o certo.
+    await expect(provider.geocode('Avenida Paulista 1578')).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('identifica o cliente no Nominatim — pedido anonimo e bloqueado sem aviso', async () => {

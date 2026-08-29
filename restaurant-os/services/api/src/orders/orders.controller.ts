@@ -17,6 +17,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { OPEN_POS_CORE_GATE, PosCoreGate } from '../commercial/pos-core.gate';
 import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
@@ -71,6 +72,14 @@ export class OrdersController {
     private readonly directOrders: DirectOrderService,
     @Optional() private readonly cursors?: OpaqueCursorCodec,
     @Optional() private readonly idempotency?: IdempotencyService,
+    /*
+     * POR ULTIMO, E COM DEFAULT, por causa das duas suites que constroem este
+     * controller com argumentos POSICIONAIS: um parametro no meio da lista
+     * empurraria `idempotency` para a posicao errada. Nao e opcional para o
+     * Nest — sem `@Optional()` o container exige o provider e explode no boot
+     * se ele faltar; o default so alcanca construcao manual.
+     */
+    private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -222,7 +231,7 @@ export class OrdersController {
   @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.createDirect)
   @Post('direct')
-  createDirect(
+  async createDirect(
     @CurrentUser() user: JwtPayload,
     @Body() dto: CreateDirectOrderDto,
     @Headers('idempotency-key') key?: string,
@@ -235,6 +244,31 @@ export class OrdersController {
         'Use mesa para consumo local ou o fluxo de delivery para entrega.',
       );
     }
+    /*
+     * O PORTAO DO CONTRATO NA VENDA DE BALCAO (`commercial/pos-core.gate.ts`).
+     *
+     * ELE FICA AQUI, E NAO DENTRO DE `DirectOrderService.create`, E A RAZAO E
+     * DINHEIRO DE CLIENTE. Aquele service tem tres chamadores, e dois deles
+     * MATERIALIZAM pedido que o cliente ja fez — o inbox do link publico
+     * (`public-order-inbox.service.ts`) e o delivery. No caminho do link
+     * publico o ticket pode ja estar PAGO por Pix ou cartao; recusar a
+     * materializacao ali ficaria com o dinheiro sem nunca produzir o pedido.
+     * Isso nao e cobrar assinatura, e prejudicar quem nao deve nada.
+     *
+     * Esta rota nao tem esse risco: ela e COUNTER/TAKEAWAY (a validacao logo
+     * acima recusa o resto), quem opera esta no balcao e nada foi cobrado
+     * ainda. Aqui a venda esta COMECANDO, e comecar e o que a doutrina fecha.
+     *
+     * ANTES do `runCriticalBranchCommand` de proposito: recusar antes de
+     * reservar a chave de idempotencia deixa a chave livre para a mesma venda
+     * ser refeita assim que a assinatura for regularizada.
+     *
+     * FICA UM BURACO CONHECIDO, e ele esta no relatorio: link publico, delivery
+     * e canais (iFood) continuam abrindo pedido com a assinatura bloqueada. O
+     * lugar certo de fecha-los e onde o cliente FAZ o pedido — `public-store/`
+     * e `integrations/` —, que sao de outra frente nesta onda.
+     */
+    await this.posCoreGate.assertCanStart(user.tenantId, 'ORDER_OPEN');
     const channel = dto.channel;
     return runCriticalBranchCommand(this.idempotency, user, {
       ...ORDER_IDEMPOTENCY.createDirect,

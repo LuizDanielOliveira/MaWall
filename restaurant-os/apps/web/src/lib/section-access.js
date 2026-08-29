@@ -197,6 +197,21 @@ export const SECTION_ACCESS = Object.freeze({
       action("order-cancel", { allOf: ["order.item.cancel"] }),
       action("order-send", { allOf: ["order.send_to_kitchen"] }),
       action("order-notify", { allOf: ["order.notify_ready"] }),
+      /*
+       * PAUSA DE EMERGENCIA DA LOJA, NA TELA EM QUE O TURNO ACONTECE.
+       *
+       * O controle existia so em Configuracoes > Loja online, e quem opera a
+       * fila no meio do turno nao chega la: quando a cozinha afoga, o caminho
+       * para parar de receber pedido novo tinha quatro cliques e uma troca de
+       * secao. Aqui ele fica ao lado da fila que esta transbordando.
+       *
+       * `branch.manage` E A MESMA PERMISSAO DO SERVIDOR, e nao uma escolha da
+       * tela: `PUT /v1/storefront/config/pause` cobra exatamente isso
+       * (`route-authority-inventory.spec.ts`, "PUT /v1/storefront/config/pause
+       * | branch.manage"). Afrouxar aqui nao daria o poder a mais ninguem —
+       * daria um botao que responde 403, que e pior que botao nenhum.
+       */
+      action("storefront-pause", { allOf: ["branch.manage"] }),
       action("channel-delivery-confirm", { allOf: ["delivery.deliver"] }),
       // "Saiu para entrega" do pedido do iFood com frota propria: o MESMO ato
       // do despacho na Central de Rotas, a mesma permissao.

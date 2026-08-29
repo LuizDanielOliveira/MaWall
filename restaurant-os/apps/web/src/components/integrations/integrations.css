@@ -979,6 +979,30 @@
   font-weight: 600;
 }
 
+/* Conferencia de cardapio: o TIPO da divergencia, acima da evidencia.
+   Discreto de proposito — quem manda no olho e o nome do produto (o titulo) e a
+   severidade (a direita); este rotulo so responde "divergiu o que?". */
+.issue-list .issue-kind {
+  font-weight: 600;
+  color: var(--ros-text-soft);
+}
+/* Os dois lados da divergencia. Mono porque quase sempre sao dois numeros que
+   o operador compara digito a digito. */
+.issue-list .issue-evidence {
+  font-family: var(--ros-font-mono);
+  font-size: 10px;
+}
+/* A severidade deixou de ser a palavra crua `CRITICAL`. Critico e aviso
+   precisam de COR diferente e nao so de texto diferente: a fila e lida de
+   relance, e o operador escolhe o que fazer agora pela cor. */
+.issue-list li em.is-critical {
+  color: var(--ros-danger-strong);
+  font-weight: 700;
+}
+.issue-list li em.is-warning {
+  color: var(--ros-warning-strong);
+}
+
 /* ==========================================================================
    Publicacao de cardapio no parceiro.
 
@@ -3895,4 +3919,191 @@
   color: var(--ros-brand-strong);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* ── Preco por canal ────────────────────────────────────────────────────────
+   O painel que faltava: o modelo tinha um escritor (a importacao) e nenhuma
+   rota. A cor so entra onde ela DECIDE alguma coisa — a linha que ainda
+   publica o preco da casa num canal com comissao. */
+.channel-price__head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.channel-price__head p {
+  color: var(--ros-text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+/* A frase das duas acoes. Tratada como aviso e nao como legenda: e o unico
+   texto que impede o operador de usar "gravar zero" para limpar. */
+.channel-price__rule {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ros-info);
+  background: var(--ros-info-soft);
+  color: var(--ros-text);
+  font-size: 12px;
+  border-radius: 0 6px 6px 0;
+}
+.channel-price__band {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.channel-price__band.is-locked {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+}
+.channel-price__band.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.channel-price__band.is-error {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.channel-price__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ros-text-muted);
+}
+.channel-price__summary .is-attention {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+.channel-price__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+.channel-price__filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ros-text-muted);
+}
+.channel-price__tabs {
+  display: flex;
+  gap: 4px;
+}
+.channel-price__tabs button {
+  padding: 5px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.channel-price__tabs button.is-active {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 600;
+}
+/* Rolagem PROPRIA e nao da pagina: a coluna da decisao e a ultima, e sem isto
+   ela e a primeira a sair da tela — que e justamente o campo que o operador
+   veio usar. */
+.channel-price__tableWrap {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.channel-price__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.channel-price__caption {
+  text-align: left;
+  padding-bottom: 6px;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+.channel-price__table th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ros-border-strong);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.channel-price__table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--ros-border);
+  vertical-align: top;
+}
+.channel-price__table td strong {
+  display: block;
+}
+.channel-price__table td small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+/* A linha que ainda vaza o preco do salao para o canal. Marca discreta na
+   borda e nao fundo colorido: numa loja com cardapio inteiro sem decisao, o
+   fundo pintaria a tabela toda e nao destacaria nada. */
+.channel-price__table tr.is-house td:first-child {
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+}
+.channel-price__source.is-house {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+.channel-price__paused {
+  color: var(--ros-danger-strong);
+}
+.channel-price__input input {
+  width: 11ch;
+  font-family: var(--ros-font-mono);
+  text-align: right;
+}
+.channel-price__cellLabel {
+  display: none;
+}
+.channel-price__actions {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.channel-price__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+/* No celular a tabela vira cartao e cada celula reencontra seu rotulo — sem
+   isto, "32,00" e "36,00" empilhados nao dizem qual e qual. */
+@media (max-width: 720px) {
+  .channel-price__table thead {
+    display: none;
+  }
+  .channel-price__table tr {
+    display: grid;
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ros-border);
+  }
+  .channel-price__table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    border: 0;
+    padding: 2px 8px;
+  }
+  .channel-price__cellLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ros-text-muted);
+    font-size: 11px;
+  }
 }

@@ -19,6 +19,7 @@ import {
   Lock,
   Package,
   Printer,
+  Receipt,
   RefreshCcw,
   Sparkles,
   Table2,
@@ -42,6 +43,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";
+import { GatewayPanel, GatewayStatementSection } from "./GatewayPanel";
 import {
   api,
   type FullReport,
@@ -79,6 +81,7 @@ type Tab =
   | "reconciliation"
   | "consistency"
   | "payments"
+  | "gateway"
   | "channels"
   | "products"
   | "cash"
@@ -95,6 +98,11 @@ const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "reconciliation", labelKey: "reports.tabs.reconciliation", icon: <ShieldCheck size={15} /> },
   { id: "consistency", labelKey: "reports.tabs.consistency", icon: <Activity size={15} /> },
   { id: "payments", labelKey: "reports.tabs.payments", icon: <CreditCard size={15} /> },
+  // Extrato do gateway + dinheiro preso: a taxa retida, o liquido, a data do
+  // repasse e as cobrancas que exigem um humano. Ao lado de Pagamentos porque
+  // e a mesma pergunta em dois tempos — o que entrou, e o que ficou pelo
+  // caminho.
+  { id: "gateway", labelKey: "reports.tabs.gateway", icon: <Receipt size={15} /> },
   { id: "channels", labelKey: "reports.tabs.channels", icon: <Store size={15} /> },
   { id: "products", labelKey: "reports.tabs.products", icon: <Utensils size={15} /> },
   { id: "cash", labelKey: "reports.tabs.cash", icon: <Landmark size={15} /> },
@@ -538,6 +546,17 @@ function ReportContent({
       return <ConsistencyPanel d={data as ReportData["consistency"]} />;
     case "payments":
       return <PaymentsPanel d={data as ReportData["payments"]} />;
+    case "gateway":
+      /*
+       * MESMO PAYLOAD DA ABA PAGAMENTOS, outra leitura. O extrato do gateway ja
+       * vem dentro de `/reports/payments` (bloco `gateway`) — pedir uma rota
+       * propria seria uma segunda consulta ao mesmo periodo. O dinheiro preso,
+       * esse sim, vem de outra rota, e o painel a chama sozinho: ela ignora o
+       * periodo de proposito.
+       */
+      return (
+        <GatewayPanel d={data as ReportData["gateway"]} token={token} />
+      );
     case "channels":
       // As AVALIACOES vivem aqui tambem, e nao so em Integracoes.
       //
@@ -646,6 +665,16 @@ function FullReportPanel({ d }: { d: FullReport }) {
       <FullBlock title={t("reports.tabs.payments")}>
         <PaymentsPanel d={d.payments} />
       </FullBlock>
+      {/*
+       * O EXTRATO DO GATEWAY ENTRA NO COMPLETO, e o dinheiro preso NAO. Este
+       * bloco e o que se leva para o fechamento do mes: quanto o provedor
+       * reteve e quando repassa, conferido contra o extrato dele. A lista de
+       * cobrancas presas e uma fila de trabalho de agora e nao pertence a um
+       * documento datado — imprimi-la seria imprimir uma tarefa.
+       */}
+      <FullBlock title={t("reports.gateway.title")}>
+        <GatewayStatementSection gateway={d.payments.gateway} />
+      </FullBlock>
       <FullBlock title={t("reports.tabs.cash")}>
         <CashPanel d={d.cash} />
       </FullBlock>
@@ -710,6 +739,8 @@ type ReportData = {
   reconciliation: Awaited<ReturnType<typeof api.reportReconciliation>>;
   consistency: Awaited<ReturnType<typeof api.reportConsistency>>;
   payments: Awaited<ReturnType<typeof api.reportPayments>>;
+  /** Mesma leitura de `payments`: o extrato do gateway vem dentro dela. */
+  gateway: Awaited<ReturnType<typeof api.reportPayments>>;
   channels: Awaited<ReturnType<typeof api.reportChannels>>;
   products: Awaited<ReturnType<typeof api.reportProducts>>;
   cash: Awaited<ReturnType<typeof api.reportCash>>;
@@ -962,6 +993,25 @@ function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
                 money(d.payments.totalCents),
                 t("reports.overview.reading.receivedWhy"),
               ],
+              /*
+               * QUANTO VOLTOU. So aparece quando o SERVIDOR informa: a
+               * retaguarda local refaz todos os outros indicadores a partir do
+               * payload e este NAO — somar `PaymentReversal` e leitura de
+               * banco. Imprimir "R$ 0,00 devolvido" por nao saber afirmaria
+               * que nada voltou, que e a mentira que esta linha existe para
+               * impedir.
+               */
+              ...(indicators.reversedPaymentsCents === undefined
+                ? []
+                : [
+                    [
+                      t("reports.overview.reading.reversed"),
+                      signedMoney(-indicators.reversedPaymentsCents),
+                      t("reports.overview.reading.reversedWhy", {
+                        count: indicators.reversedPaymentsCount ?? 0,
+                      }),
+                    ],
+                  ]),
               [
                 t("reports.overview.reading.difference"),
                 signedMoney(paymentDelta),
@@ -1159,10 +1209,33 @@ function ReconciliationPanel({ d }: { d: ReportData["reconciliation"] }) {
 function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
   const { t } = useTranslation();
   const rec = d.reconciliation;
+  /*
+   * QUANTO VOLTOU, dito em voz alta. `totalCents` ja chega LIQUIDO de estorno
+   * do servidor: sem esta linha na folha, o dono le um total menor do que a
+   * soma que ele mesmo fez e nao ha nada na tela explicando a diferenca — a
+   * segunda pior forma de errar, depois de mostrar o bruto.
+   *
+   * `?? 0` porque o campo e novo no payload: uma aba aberta contra uma API mais
+   * velha nao o recebe, e ali "nenhum estorno conhecido" e a leitura honesta —
+   * o total daquela API tambem seria bruto.
+   */
+  const devolvido = d.reversedCents ?? 0;
+  const devolucoes = d.reversedCount ?? 0;
   return (
     <>
       <MetricsGrid
-        items={[{ label: t("reports.payments.total"), value: money(d.totalCents), big: true }]}
+        items={[
+          { label: t("reports.payments.total"), value: money(d.totalCents), big: true },
+          {
+            label: t("reports.payments.reversed"),
+            value: money(devolvido),
+            tone: devolvido > 0 ? "attention" : undefined,
+            hint:
+              devolucoes > 0
+                ? t("reports.payments.reversedHint", { count: devolucoes })
+                : t("reports.payments.reversedNone"),
+          },
+        ]}
       />
       {rec && (
         <MetricsGrid
@@ -1189,14 +1262,37 @@ function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
           t("reports.columns.method"),
           t("reports.columns.payments"),
           t("reports.columns.value"),
+          t("reports.columns.reversed"),
           "%",
         ]}
-        rows={d.methods.map((m) => [
-          methodLabel(t, m.method),
-          String(m.count),
-          money(m.amountCents),
-          `${m.percent}%`,
-        ])}
+        rows={d.methods.map((m) => {
+          /*
+           * O BRUTO NAO SE PERDE. `amountCents` ja e liquido do estorno DESTE
+           * metodo — quem quiser conferir contra o extrato do provedor precisa
+           * do bruto, e ele e a soma dos dois. Fica no title da celula para nao
+           * dobrar a largura da tabela com uma coluna que so uma pessoa por mes
+           * consulta.
+           */
+          const devolvido = m.reversedCents ?? 0;
+          return [
+            methodLabel(t, m.method),
+            String(m.count),
+            <span
+              key="valor"
+              title={
+                devolvido > 0
+                  ? t("reports.payments.grossHint", {
+                      value: money(m.amountCents + devolvido),
+                    })
+                  : undefined
+              }
+            >
+              {money(m.amountCents)}
+            </span>,
+            devolvido > 0 ? signedMoney(-devolvido) : money(0),
+            `${m.percent}%`,
+          ];
+        })}
         empty={t("reports.payments.empty")}
       />
     </>
@@ -1780,6 +1876,7 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
     case "consistency":
       return api.reportConsistency(token);
     case "payments":
+    case "gateway":
       return api.reportPayments(token, range);
     case "channels":
       return api.reportChannels(token, range);
@@ -1852,10 +1949,35 @@ function exportCsv(t: Translator, tab: Tab, data: unknown) {
       t("reports.columns.method"),
       t("reports.columns.payments"),
       t("reports.columns.value"),
+      t("reports.columns.reversed"),
       "%",
     ];
     rows = (d.methods as ReportData["payments"]["methods"]).map((m) => [
-      methodLabel(t, m.method), m.count, m.amountCents / 100, m.percent,
+      methodLabel(t, m.method), m.count, m.amountCents / 100, (m.reversedCents ?? 0) / 100, m.percent,
+    ]);
+  } else if (tab === "gateway") {
+    /*
+     * O extrato sai POR ORIGEM DO DINHEIRO, que e a forma como quem concilia
+     * abre a planilha: uma linha por metodo, para casar com o extrato de cada
+     * provedor. `unreportedCount` viaja junto porque sem ele a coluna de taxa
+     * parece completa quando nao esta.
+     */
+    const gateway = d.gateway as ReportData["gateway"]["gateway"] | undefined;
+    columns = [
+      t("reports.columns.method"),
+      t("reports.columns.charges"),
+      t("reports.columns.gross"),
+      t("reports.columns.fee"),
+      t("reports.columns.net"),
+      t("reports.gateway.unreported"),
+    ];
+    rows = (gateway?.byMethod ?? []).map((linha) => [
+      methodLabel(t, linha.method),
+      linha.count,
+      linha.grossCents / 100,
+      linha.feeCents / 100,
+      linha.netCents / 100,
+      linha.unreportedCount,
     ]);
   } else if (tab === "cash") {
     columns = [
@@ -2088,6 +2210,16 @@ const methodKey: Record<string, string> = {
   PIX_EXTERNAL: "reports.methods.pix",
   PIX_ONLINE: "reports.methods.pixOnline",
   CARD_ONLINE: "reports.methods.cardOnline",
+  /*
+   * AS TRES QUE FALTAVAM. O relatorio de pagamentos varre TODO o enum de
+   * metodos do servidor, entao a primeira venda por maquininha do sistema ou
+   * por pedido pre-pago de canal ja chegava a tabela — com a chave crua
+   * ("CARD_TERMINAL_CREDIT") no lugar do nome, porque este mapa parou no enum
+   * de antes. O grafico da visao geral ja tinha as barras; a tabela, nao.
+   */
+  CARD_TERMINAL_CREDIT: "reports.methods.cardTerminalCredit",
+  CARD_TERMINAL_DEBIT: "reports.methods.cardTerminalDebit",
+  CHANNEL_PREPAID: "reports.methods.channelPrepaid",
   VOUCHER: "reports.methods.voucher",
   COURTESY: "reports.methods.courtesy",
   PENDING: "reports.methods.pending",

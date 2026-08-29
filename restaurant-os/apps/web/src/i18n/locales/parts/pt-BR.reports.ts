@@ -94,6 +94,7 @@ const ptBRReports = {
       reconciliation: "Reconciliação",
       consistency: "Saúde do sistema",
       payments: "Pagamentos",
+      gateway: "Gateway",
       products: "Produtos",
       cash: "Caixa",
       tables: "Mesas",
@@ -181,6 +182,20 @@ const ptBRReports = {
       totalSpent: "Total gasto",
       lastVisit: "Última visita",
       metric: "Métrica",
+      /* Extrato do gateway e dinheiro preso. */
+      gross: "Bruto",
+      fee: "Taxa",
+      net: "Líquido",
+      reversed: "Devolvido",
+      settlementDate: "Repasse em",
+      charges: "Cobranças",
+      provider: "Provedor",
+      chargeId: "ID no provedor",
+      card: "Cartão",
+      updatedAt: "Parada desde",
+      stuckKind: "O que houve",
+      refund: "Devolução",
+      linkedTo: "Vínculo",
     },
     csv: {
       impact: {
@@ -270,7 +285,12 @@ const ptBRReports = {
         netSales: "Venda líquida",
         netSalesWhy: "Total final das contas fechadas.",
         received: "Recebido",
-        receivedWhy: "Pagamentos registrados no período.",
+        receivedWhy: "Pagamentos registrados no período, já líquidos de estorno.",
+        reversed: "Devolvido ao cliente",
+        reversedWhy_one:
+          "{{count}} estorno já abatido da linha Recebido acima.",
+        reversedWhy_other:
+          "{{count}} estornos já abatidos da linha Recebido acima.",
         difference: "Diferença",
         differenceWhy:
           "Recebido no período menos venda líquida fechada no período.",
@@ -339,6 +359,121 @@ const ptBRReports = {
       inWallet: "Carteira da filial",
       pendingOutside: "Fora · pendente de revisão",
       empty: "Nenhum pagamento registrado neste período.",
+      /* Quanto voltou. O total acima JÁ está líquido de estorno — sem esta
+         linha o dono lê um total menor sem nenhuma explicação na folha. */
+      reversed: "Devolvido ao cliente",
+      reversedHint_one:
+        "{{count}} estorno já abatido do total recebido acima.",
+      reversedHint_other:
+        "{{count}} estornos já abatidos do total recebido acima.",
+      reversedNone: "Nenhum estorno no período.",
+      grossHint:
+        "Bruto do método, antes do estorno: {{value}}. A coluna Recebido já está líquida.",
+    },
+    gateway: {
+      title: "Extrato do gateway",
+      desc: "Quanto o provedor reteve, quanto sobra e quando o dinheiro cai na conta. Só entram cobranças já liquidadas — é o único conjunto cujo bruto bate com o faturamento por método.",
+      charges: "Cobranças liquidadas",
+      gross: "Bruto cobrado",
+      fee: "Taxa retida",
+      net: "Líquido a receber",
+      feePercent: "Taxa média",
+      feePercentHint:
+        "Percentual sobre o bruto que já teve taxa informada, não sobre o bruto inteiro.",
+      unreported: "Sem taxa informada",
+      unreportedHint_one:
+        "{{count}} cobrança liquidada ({{value}}) cujo provedor ainda não informou taxa nem líquido. O bruto dela entra no total; a taxa, não.",
+      unreportedHint_other:
+        "{{count}} cobranças liquidadas ({{value}}) cujo provedor ainda não informou taxa nem líquido. O bruto delas entra no total; a taxa, não.",
+      byMethodTitle: "Por origem do dinheiro",
+      byMethodDesc:
+        "Cada linha bate contra o extrato de um provedor. Débito liquida em D+1 e crédito em D+30 — por isso não se somam.",
+      settlementsTitle: "Previsto a receber",
+      settlementsDesc:
+        "Por data de repasse do provedor, no fuso da filial. Não é a data do pagamento: o cliente paga num dia e o dinheiro cai noutro.",
+      settlementsEmpty:
+        "Nenhum repasse com data informada pelo provedor neste período.",
+      unscheduled: "Sem data de repasse",
+      /* `charges` e não `count`: com `count` o i18next procuraria uma forma
+         plural que esta chave não tem. */
+      unscheduledHint:
+        "{{charges}} liquidada(s), {{value}} líquido: o dinheiro já é da casa e o provedor ainda não prometeu o dia.",
+      empty: "Nenhuma cobrança liquidada pelo gateway neste período.",
+      notInformed: "não informado",
+      notInformedHint:
+        "O provedor ainda não informou este valor. Não é zero — zero afirmaria que não houve taxa.",
+    },
+    stuck: {
+      title: "Dinheiro preso",
+      desc: "Cobranças que exigem um humano. Independe do período escolhido: dinheiro parado não tem data.",
+      noPermission:
+        "Você não tem permissão para ver as cobranças presas. É a mesma chave de registrar pagamento.",
+      empty:
+        "Nada preso. Todo dinheiro que o provedor confirmou está registrado no razão.",
+      error:
+        "Não foi possível ler as cobranças presas. Tente de novo em instantes.",
+      loading: "Lendo as cobranças…",
+      all: "Tudo",
+      summaryHint:
+        "As quatro contagens não se somam: uma cobrança com estorno interrompido cuja devolução também morreu aparece em duas.",
+      more_one: "Mais {{count}} cobrança fora desta página.",
+      more_other: "Mais {{count}} cobranças fora desta página.",
+      focus: "Filtrado pelo alerta que você abriu.",
+      clearFocus: "Ver tudo que está preso",
+      kind: {
+        SETTLE_BLOCKED: "Pago e não registrado",
+        AMOUNT_UNVERIFIED: "Valor não conferido",
+        REFUND_IN_FLIGHT: "Estorno em andamento",
+        REFUND_DEAD_LETTER: "Devolução que não voltou",
+      },
+      why: {
+        SETTLE_BLOCKED:
+          "O provedor confirmou o pagamento e o sistema recusou registrá-lo. O dinheiro está na conta do gateway e não está no razão.",
+        AMOUNT_UNVERIFIED:
+          "O provedor diz pago com centavos diferentes dos cobrados — ou sem centavos legíveis. Ninguém confere isso sozinho.",
+        REFUND_IN_FLIGHT:
+          "A devolução foi pedida e o desfecho no provedor ainda é desconhecido, ou já foi confirmado lá e ainda não foi compensado aqui.",
+        REFUND_DEAD_LETTER:
+          "A devolução esgotou as tentativas automáticas. O cliente pediu o dinheiro de volta e ele não voltou.",
+      },
+      action: {
+        SETTLE_BLOCKED:
+          "Destrave o que o sistema recusou (o motivo está na linha) e registre o pagamento na conta.",
+        AMOUNT_UNVERIFIED:
+          "Confira o valor no painel do provedor pelo ID da cobrança antes de registrar qualquer coisa.",
+        REFUND_IN_FLIGHT:
+          "Confira no provedor se o dinheiro já saiu. A próxima tentativa é automática.",
+        REFUND_DEAD_LETTER:
+          "Estorne no painel do provedor e registre o estorno na conta — nenhuma tentativa automática vai acontecer.",
+      },
+      refund: {
+        none: "—",
+        attempts_one: "{{status}} · {{count}} tentativa",
+        attempts_other: "{{status}} · {{count}} tentativas",
+        status: {
+          PENDING: "Na fila",
+          PROCESSING: "Em processamento",
+          RETRYING: "Retentando",
+          SUCCEEDED: "Concluída",
+          DEAD_LETTER: "Morta",
+        },
+        outcome: {
+          REFUNDED: "Devolvido",
+          NOT_CAPTURED: "Nada a devolver",
+        },
+        nextAttempt: "Próxima tentativa em {{when}}",
+        lastError: "Último erro: {{code}}",
+        deadLetteredAt: "Morreu em {{when}}",
+        providerRefunded: "Provedor devolveu {{value}}",
+      },
+      linked: {
+        bill: "Conta",
+        split: "Parte da conta",
+        ticket: "Pedido do link",
+        none: "Sem vínculo",
+      },
+      noProviderId: "Sem ID no provedor",
+      noReason: "Sem motivo registrado",
     },
     products: {
       empty: "Nenhuma venda de produto neste período.",

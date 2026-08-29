@@ -1,13 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   MONEY_COMMAND_SCOPES,
   MONEY_COMMAND_SCOPE_NAMES,
 } from '../domain-events/money-command-scopes';
 import {
+  PERSONAL_DATA_MODELS,
   REBUILDABLE_PROJECTION_MODELS,
   RETENTION_RESOURCES,
   resourcesForClass,
   validateRetentionPolicy,
 } from './retention-policy';
+import { classesPurgaveis } from './retention.monitor';
 
 describe('retention policy', () => {
   it('is internally valid and has unique resource keys', () => {
@@ -28,6 +32,12 @@ describe('retention policy', () => {
       'OutboxEvent',
       'IdempotencyKey',
       'KafkaInboxAttempt',
+      // 29/08/2026 — dado pessoal de cliente final, que ate esta data nao
+      // aparecia em NENHUMA linha desta politica.
+      'PublicOrderTicket',
+      'DeliveryOrder',
+      'DeliveryProofPhoto',
+      'CourierRunToken',
     ]);
     expect(deletable).not.toContain('AuditLog');
     expect(deletable).not.toContain('EventStoreEntry');
@@ -151,5 +161,138 @@ describe('retention policy', () => {
         ({ containsPotentialPersonalData }) => containsPotentialPersonalData,
       ),
     ).toBe(true);
+  });
+
+  /*
+   * ===================================================================
+   * DADO PESSOAL DE CLIENTE FINAL (29/08/2026)
+   * ===================================================================
+   *
+   * As provas abaixo sao escritas PELA FALHA. A primeira e a que importa: ate
+   * 28/08 a politica cobria 31 recursos e nenhum guardava dado de cliente. Um
+   * `toContain` teria passado verde com a lista antiga; a assercao e sobre a
+   * COBERTURA de cada modelo medido, um a um.
+   */
+  it('cobre os quatro modelos que acumulavam dado pessoal para sempre', () => {
+    const byModel = new Map(
+      RETENTION_RESOURCES.map((resource) => [resource.model, resource]),
+    );
+    for (const model of [
+      'PublicOrderTicket',
+      'DeliveryOrder',
+      'Customer',
+      'DeliveryProofPhoto',
+    ]) {
+      const resource = byModel.get(model);
+      expect(resource).toBeDefined();
+      expect(resource?.containsPotentialPersonalData).toBe(true);
+      expect(resource?.retentionDays).toBeGreaterThan(0);
+      expect(resource?.rationale.length).toBeGreaterThan(80);
+    }
+  });
+
+  it('deixa o relogio diario purgar PERSONAL_INTAKE e nunca o cadastro', () => {
+    // `classesPurgaveis()` (retention.monitor.ts) deriva da disposicao: uma
+    // classe so entra se TODOS os recursos forem DELETE. Separar as duas
+    // classes e o que faz o ticket publico ser varrido sem que o cadastro do
+    // cliente entre junto.
+    const purgaveis = classesPurgaveis();
+    expect(purgaveis).toContain('PERSONAL_INTAKE');
+    expect(purgaveis).not.toContain('PERSONAL_REGISTRY');
+
+    expect(
+      resourcesForClass('PERSONAL_INTAKE').every(
+        ({ disposition }) => disposition === 'DELETE',
+      ),
+    ).toBe(true);
+    expect(
+      resourcesForClass('PERSONAL_REGISTRY').every(
+        ({ disposition }) => disposition === 'ARCHIVE_ONLY',
+      ),
+    ).toBe(true);
+  });
+
+  it('nao deixa a purga esbarrar nas chaves estrangeiras que restringem dinheiro', () => {
+    // Sem o predicado, o DELETE levantaria violacao de FK na primeira linha
+    // paga que vencesse o prazo (PaymentCharge/RefundIntent sao Restrict) — e
+    // como a purga roda em transacao Serializable, o lote INTEIRO do tenant
+    // cairia todo dia, com o relogio apenas somando `failures`.
+    const ticket = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'public-order-ticket',
+    );
+    expect(ticket?.extraPredicate).toContain('"PaymentCharge"');
+    expect(ticket?.extraPredicate).toContain('"RefundIntent"');
+    expect(ticket?.extraPredicate).toContain('"publicOrderTicketId" = t."id"');
+
+    const delivery = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'delivery-order',
+    );
+    expect(delivery?.extraPredicate).toContain('"RefundIntent"');
+    expect(delivery?.extraPredicate).toContain('"deliveryOrderId" = t."id"');
+  });
+
+  it('arma o prazo das tabelas que ainda nao tem escritor', () => {
+    // `CourierRunToken` e `DeliveryProofPhoto` nao tem accessor Prisma nenhum
+    // no repositorio inteiro (medido em 29/08/2026): sao tabelas MORTAS
+    // desenhadas para guardar posicao de entregador e foto da porta do
+    // cliente. A decisao foi declarar prazo em vez de derrubar a tabela — o
+    // dia em que alguem ligar a funcionalidade, o prazo ja existe.
+    for (const key of ['courier-run-token', 'delivery-proof-photo']) {
+      const resource = RETENTION_RESOURCES.find((item) => item.key === key);
+      expect(resource?.disposition).toBe('DELETE');
+      expect(resource?.containsPotentialPersonalData).toBe(true);
+      expect(resource?.retentionDays).toBeLessThanOrEqual(90);
+    }
+  });
+
+  it('mantem o inventario de dado pessoal apontando para prazos reais', () => {
+    expect(() => validateRetentionPolicy()).not.toThrow();
+
+    const keys = new Set(RETENTION_RESOURCES.map(({ key }) => key));
+    for (const declaration of PERSONAL_DATA_MODELS) {
+      if (declaration.retentionKey === null) {
+        // Lacuna e permitida — invisivel nao e. Toda linha sem prazo carrega o
+        // motivo escrito, e e ele que vira pauta do dono.
+        expect(declaration.note.length).toBeGreaterThan(40);
+        continue;
+      }
+      expect(keys.has(declaration.retentionKey)).toBe(true);
+    }
+  });
+
+  it('nao deixa um modelo com dado pessoal ficar fora do inventario', () => {
+    // A catraca: um recurso da politica marcado como dado pessoal e que
+    // pertenca a uma PESSOA (e nao a um log tecnico) precisa aparecer no
+    // inventario. Sem isto, adicionar uma tabela de telefone ao sistema volta
+    // a ser uma mudanca que nao reprova nada.
+    const inventoried = new Set(
+      PERSONAL_DATA_MODELS.map(({ model }) => model),
+    );
+    for (const key of [
+      'customer',
+      'customer-note',
+      'public-order-ticket',
+      'delivery-order',
+      'delivery-proof-photo',
+      'courier-run-token',
+    ]) {
+      const resource = RETENTION_RESOURCES.find((item) => item.key === key);
+      expect(resource).toBeDefined();
+      expect(inventoried.has(resource!.model)).toBe(true);
+    }
+  });
+
+  it('mantem o documento do inventario em sincronia com o codigo', () => {
+    // Um documento de inventario que pode divergir do codigo nao e inventario:
+    // e uma foto antiga. `docs/lgpd-baseline-operacional.md` (13/07) descrevia
+    // CATEGORIAS e por isso nunca ficou vermelho quando uma tabela nova de
+    // telefone entrou. Este teste faz o documento reprovar.
+    const doc = readFileSync(
+      resolve(__dirname, '../../../../docs/lgpd-inventario-dados-pessoais.md'),
+      'utf8',
+    );
+    for (const declaration of PERSONAL_DATA_MODELS) {
+      expect(doc).toContain(`\`${declaration.model}\``);
+    }
   });
 });

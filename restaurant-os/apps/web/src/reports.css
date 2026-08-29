@@ -924,9 +924,15 @@
   }
   .rep-metric,
   .rep-section,
+  .rep-gateway,
   .rep-table-wrap {
     box-shadow: none;
     break-inside: avoid;
+  }
+  /* O extrato do gateway entra no relatório completo impresso; a fila de
+     dinheiro preso, não — é trabalho de agora, e não um documento datado. */
+  .rep-stuck {
+    display: none !important;
   }
   .rep-metric.is-big {
     background: #f3f3f3;
@@ -1406,4 +1412,231 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+/* ========================================================================== */
+/* Extrato do gateway e dinheiro preso                                        */
+/* -------------------------------------------------------------------------- */
+/* Duas leituras na mesma aba: o que o provedor deve (agregado do período) e   */
+/* o que ele já pagou e o razão não registrou (fila viva, sem período). Tudo   */
+/* por token --ros-*: a área components/reports e a folha reports.css estão    */
+/* com zero legado na catraca de adoção, e um literal aqui derrubaria as duas. */
+/* ========================================================================== */
+
+.rep-gateway,
+.rep-stuck {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+/* Estes dois blocos NÃO são `.rep-section` (têm cabeçalhos internos), então a
+   tipografia do título não chega até aqui por herança — sem esta regra o h3
+   sairia com o estilo do navegador, do lado de um que segue o design system. */
+.rep-gateway .rep-section-head h3,
+.rep-stuck .rep-section-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.rep-gateway .rep-section-head,
+.rep-stuck .rep-section-head {
+  margin-bottom: 0;
+}
+
+.rep-gateway-sub {
+  margin-top: 4px;
+}
+
+/* Nulo NÃO é zero: o provedor ainda não informou. A célula fica em itálico e
+   com cursor de ajuda para que ninguém a leia como "taxa nenhuma". */
+.rep-null {
+  color: var(--ros-text-muted);
+  font-style: italic;
+  cursor: help;
+}
+
+/* --- filtros de dinheiro preso: cada cartão diz o quê, por quê e o que fazer */
+.rep-stuck-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.rep-stuck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  text-align: left;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-color-ivory-100);
+  color: var(--ros-text);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.rep-stuck-card:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.rep-stuck-card:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.rep-stuck-card.is-active {
+  border-color: var(--ros-accent);
+  background: var(--ros-brand-soft);
+}
+
+/* Classe zerada continua visível: "nada preso aqui" é informação, e esconder a
+   linha faria o operador achar que a classe deixou de existir. */
+.rep-stuck-card.is-clear {
+  opacity: 0.62;
+}
+
+.rep-stuck-card strong {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.rep-stuck-card small {
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.rep-stuck-card em {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.rep-stuck-count {
+  font-family: var(--ros-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.rep-stuck-card.tone-danger .rep-stuck-count {
+  color: var(--ros-danger-strong);
+}
+
+.rep-stuck-card.tone-attention .rep-stuck-count {
+  color: var(--ros-warning-strong);
+}
+
+.rep-stuck-note {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.rep-stuck-focus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ros-accent) 30%, var(--ros-border));
+  background: var(--ros-brand-soft);
+  color: var(--ros-text-soft);
+  font-size: 12px;
+}
+
+.rep-stuck-focus a {
+  color: var(--ros-brand-strong);
+  font-weight: 700;
+}
+
+.rep-stuck-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 12.5px;
+}
+
+/* --- linha da tabela de presos */
+.rep-stuck-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.rep-stuck-pill.tone-danger {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.rep-stuck-pill.tone-attention {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.rep-stuck-ref {
+  display: block;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 10.5px;
+}
+
+/* O motivo cru do servidor pode ser longo; ele não pode empurrar a tabela. */
+.rep-stuck-reason {
+  display: inline-block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-family: var(--ros-font-mono);
+  font-size: 11px;
+  color: var(--ros-text-soft);
+}
+
+/* A linha que o alerta apontou. `scrollIntoView` leva até ela; a faixa diz
+   qual é — sem marca, quem clicou no aviso teria de reconhecer a cobrança
+   pelo id no meio de cinquenta linhas. */
+.rep-table tbody tr.is-focused {
+  background: var(--ros-brand-soft);
+  box-shadow: inset 3px 0 0 var(--ros-accent);
+}
+
+[data-theme="dark"] .rep-stuck-card {
+  background: var(--ros-canvas-soft);
+}
+
+/* text-muted reprova AA no escuro — mesma auditoria do bloco de canais. */
+[data-theme="dark"] :is(.rep-stuck-note, .rep-stuck-card em, .rep-null) {
+  color: var(--ros-text-soft);
 }

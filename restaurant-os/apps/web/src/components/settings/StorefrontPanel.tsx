@@ -8,6 +8,7 @@ import {
   type StorefrontConfigInput,
 } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
+import { CouponsBlock } from "./CouponsBlock";
 import { StorefrontDefenseBlock } from "./StorefrontDefenseBlock";
 import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";
 import {
@@ -855,6 +856,14 @@ export function StorefrontPanel({ token, canManage }: Props) {
       <div data-sfp-section="atendimento">
         <StorefrontPauseBlock token={token} canManage={canManage} />
       </div>
+
+      {/* PROMOCOES. Cinco rotas de CRUD de cupom existiam, testadas, e nenhuma
+          tela do admin as chamava — o modulo prometia uma administracao que
+          nunca nasceu. Mora aqui e nao em aba propria porque e onde o SERVIDOR
+          ja disse que cupom mora: `v1/storefront/coupons`, ao lado de `config`,
+          com `branch.manage` — a mesma permissao que este painel inteiro exige,
+          e por isso `canManage` serve sem prop nova. */}
+      <CouponsBlock token={token} canManage={canManage} />
 
       {/* PZ1: logo, capa e "sobre" com a previa do que o cliente ve. Ate aqui a
           unica personalizacao visual do produto existia inteira no servidor e
