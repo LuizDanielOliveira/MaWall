@@ -1,2319 +1,1 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-  Optional,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
-import {
-  AlertSeverity,
-  AlertStatus,
-  IntegrationConnectionStatus,
-  KitchenTicketStatus,
-  OrderChannel,
-  OrderOrigin,
-  OrderStatus,
-  Prisma,
-  ProviderCommandStatus,
-  PublicOrderTicketStatus,
-  ReservationStatus,
-  TableSessionStatus,
-  TableStatus,
-  WaitlistStatus,
-} from '@prisma/client';
-import { AuditLogService } from '../audit/audit.service';
-import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
-import { shouldRunAlertsEngine } from '../config/runtime-flags';
-import { PrismaService } from '../database/prisma.service';
-import { IdempotencyService } from '../domain-events/idempotency.service';
-import {
-  opaqueOperationalRef,
-  safeErrorDescriptor,
-} from '../observability/safe-log';
-import { SettingsService } from '../settings/settings.service';
-import {
-  CHANNEL_API_MISUSE,
-  CHANNEL_API_MISUSE_WARNING,
-  CHANNEL_POLLING_FAILING,
-  CHANNEL_TOKEN_REFRESH_FAILING,
-  PRINT_FEED_UNATTENDED,
-  PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
-  PUBLIC_LINK_ORDER_WAITING_DECISION,
-} from './alert.constants';
-import {
-  PRINT_FEED_CRITICAL_PENDING,
-  printFeedArrivalFloor,
-} from '../edge-print/print-feed-watch';
-import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
-import {
-  describeIfoodMisuseViolation,
-  describeIfoodMisuseWarning,
-  ifoodApplicationMaterial,
-  ifoodApplicationRef,
-  IFOOD_APPLICATION_REF_UNKNOWN,
-  toIfoodUsageDailyRows,
-  withInactivityFallback,
-  type IfoodMisuseSnapshot,
-  type IfoodMisuseWarning,
-} from '../integrations/ifood-misuse-metrics';
-import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
-import {
-  OperationalAlertsService,
-  type AlertInput,
-} from './operational-alerts.service';
-import {
-  PUBLIC_STOREFRONT_FLOOD,
-  publicStorefrontFloodEntityId,
-} from './public-storefront-flood.service';
-
-/**
- * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
- * deixam de ser "problema atual" e viram pendência abandonada → o sistema
- * encerra o registro automaticamente (no-show / expirada) em vez de alertar
- * eternamente com minutos absurdos.
- */
-const STALE_OPERATIONAL_MIN = 6 * 60;
-/**
- * O iFood da cerca de 8 minutos para o restaurante confirmar um pedido antes
- * de cancelar sozinho. Avisar em 4 deixa metade da janela para alguem agir —
- * mais cedo seria ruido de um ciclo de rede, mais tarde seria luto.
- */
-const CHANNEL_COMMAND_STUCK_MIN = 4;
-/**
- * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
- *
- * 70% ainda cabe numa reconciliacao tranquila durante a semana; 90% ja e
- * urgente, porque a taxa de chegada nao cai sozinha e o teto e duro. Nao existe
- * patamar em 100% de proposito: la o alerta chegaria junto com o bloqueio, e
- * aviso que so aparece depois do dano nao e aviso, e laudo.
- */
-const IDEMPOTENCY_PRESSURE_WARNING = 0.7;
-const IDEMPOTENCY_PRESSURE_CRITICAL = 0.9;
-const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
-const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
-
-/**
- * Os codigos que o adapter do iFood lanca quando a credencial nao produz
- * token. Os dois ultimos nunca viram resposta HTTP — sao lançados ANTES do
- * POST /oauth/token —, entao o gravador de uso nao os enxerga e o unico
- * vestigio deles e o `lastErrorCode` da conexao.
- */
-const IFOOD_AUTH_ERROR_CODES = new Set([
-  'IFOOD_AUTH_FAILED',
-  'IFOOD_AUTH_INVALID',
-  'IFOOD_CREDENTIALS_DISABLED',
-  'IFOOD_SECRET_INVALID',
-]);
-
-/**
- * ENXURRADA NO LINK PUBLICO — a metade que se mede lendo o banco.
- *
- * As recusas por teto nao existem no banco (recusar nao grava nada, de
- * proposito) e chegam empurradas por `PublicStorefrontFloodService`. O que a
- * varredura consegue medir sozinha e o outro sintoma do mesmo ataque: quanto
- * daquilo que ENTROU o operador esta jogando fora.
- *
- * O denominador sao as DECISOES (recusado + aceito), e nao os tickets criados.
- * Numa enxurrada a fila enche de `PENDING_REVIEW` que ninguem tocou ainda; se
- * eles entrassem na conta, a taxa despencaria exatamente quando o ataque esta
- * no auge. O que interessa e: do que o humano julgou, quanto era lixo.
- *
- * TRES CONDICOES, e as tres precisam valer:
- *
- *   1. amostra minima — 10 decisoes. Duas recusas em duas decisoes e 100% e nao
- *      quer dizer nada;
- *   2. piso absoluto — 40%. Abaixo disso e operacao normal em qualquer loja;
- *   3. acima do NORMAL DA PROPRIA FILIAL — o dobro da taxa dos 7 dias
- *      anteriores. Uma loja que sempre recusa 30% nao pode receber alerta todo
- *      dia; uma que nunca recusa precisa receber ao chegar em 40%.
- *
- * O teto de 90% existe para a filial cronicamente recusadora: com o dobro puro,
- * quem normalmente recusa 50% nunca dispararia (100% e inalcancavel), e uma
- * fila 100% falsa passaria despercebida justamente onde o operador ja esta
- * cansado de recusar.
- */
-const PUBLIC_ORDER_REJECTION_MIN_DECISIONS = 10;
-const PUBLIC_ORDER_REJECTION_FLOOR = 0.4;
-const PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER = 2;
-const PUBLIC_ORDER_REJECTION_CEILING = 0.9;
-const PUBLIC_ORDER_REJECTION_BASELINE_MS = 7 * 24 * 60 * 60_000;
-const PUBLIC_ORDER_WINDOW_MS = 3_600_000;
-
-/**
- * COMIDA SEM CORRIDA — a carencia e a janela da regra A1.
- *
- * DEZ MINUTOS porque o preparo minimo padrao da filial e vinte: o alerta chega
- * com metade da janela de cozinha sobrando, que e o tempo que o operador tem
- * para confirmar o endereco na Central antes de a comida ficar pronta e parada
- * no balcao. Avisar no primeiro minuto seria ruido — o operador aceita e vai
- * resolver a corrida em seguida, e um alerta que dispara na operacao normal e o
- * unico jeito de perder um alerta para sempre.
- *
- * DOZE HORAS DE JANELA porque depois disso o pedido nao e mais pendencia: e
- * historia. Um alerta perpetuo sobre a entrega de terca que ninguem despachou
- * treina o operador a ignorar a lista inteira, e a lista e a mesma onde ele ve
- * mesa atrasada e estoque zerado.
- */
-const PUBLIC_LINK_DELIVERY_GRACE_MS = 10 * 60_000;
-const PUBLIC_LINK_DELIVERY_LOOKBACK_MS = 12 * 3_600_000;
-/** Teto de linhas por varredura: a lista existe para ser agida, nao lida. */
-const PUBLIC_LINK_DELIVERY_MAX_ALERTS = 25;
-
-/**
- * A3 — PEDIDO DO LINK SEM DECISAO: a carencia, a escalada e o teto.
- *
- * DEZ MINUTOS DE CARENCIA porque decidir e um clique, mas ninguem le a fila de
- * olho nela: o balcao a le em rajadas, entre uma comanda e outra. Avisar no
- * primeiro minuto acenderia na operacao NORMAL, e alerta que dispara no ritmo
- * normal e o jeito mais rapido de treinar o operador a ignorar a lista inteira
- * — a mesma onde ele ve mesa atrasada e estoque zerado. E o mesmo numero da
- * carencia da regra A1, e por escolha: as duas medem o intervalo em que o
- * operador ainda esta trabalhando o pedido que acabou de chegar.
- *
- * MEIA HORA PARA VIRAR CRITICAL porque ali a promessa da propria loja ja
- * quebrou: o preparo padrao da filial e de 20 a 40 min e a comida nem comecou.
- * Escalar na MESMA linha (e nao criar um segundo tipo, como cozinha e bar
- * fazem) e de proposito — sao o mesmo pedido e a mesma acao; dois tipos
- * deixariam duas linhas abertas sobre um cliente so. Ao escalar, `createOrUpdate`
- * ainda cancela o adiamento, entao quem apertou "depois" aos 12 min volta a ser
- * incomodado aos 30.
- *
- * NAO HA JANELA DE ESQUECIMENTO como a das 12 h da A1: `expiresAt` ja e o fim
- * da pendencia. Passou dele, o aceite recusa o ticket (o prazo vale no CAS,
- * nao so no job de expiracao), e alertar sobre uma linha que ninguem consegue
- * mais aceitar seria mandar o operador procurar um botao que nao funciona.
- */
-const PUBLIC_LINK_WAITING_GRACE_MS = 10 * 60_000;
-const PUBLIC_LINK_WAITING_CRITICAL_MS = 30 * 60_000;
-const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;
-/**
- * Preparo maximo de uma filial sem configuracao — o MESMO default que a caixa
- * de entrada usa para promover o agendado (`PublicOrderInboxService`). Divergir
- * aqui faria o alerta acender para um pedido que ainda nao esta na tela de
- * ninguem, e o operador procuraria na fila um cartao que nao esta la.
- */
-const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;
-
-type BranchScanClaim = {
-  tenantId: string;
-  branchId: string;
-  scheduledAt: Date;
-  ownerToken: string;
-  fence: bigint;
-  leaseName: string;
-  lockIdentity: string;
-  execution?: BackgroundJobLeaseExecutionContext;
-};
-
-class AlertsEngineFenceLostError extends Error {
-  constructor() {
-    super('Operational alerts scan fence was lost');
-    this.name = 'AlertsEngineFenceLostError';
-  }
-}
-
-export interface AlertsEngineScanResult {
-  branches: number;
-  checked: number;
-  disabled: number;
-  superseded: number;
-  failed: number;
-  skipped: boolean;
-  /** Falha global de enumeracao ou indisponibilidade em todas as filiais. */
-  systemicFailure?: boolean;
-}
-
-export class AlertsEngineScanError extends Error {
-  constructor(readonly result: AlertsEngineScanResult) {
-    super(`Operational alerts scan failed for ${result.failed} branch(es)`);
-    this.name = 'AlertsEngineScanError';
-  }
-}
-
-@Injectable()
-export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(AlertsEngineService.name);
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private active = false;
-  private running = false;
-  private intervalMs = 60_000;
-  private scheduledFailures = 0;
-  private degradedSinceMs: number | null = null;
-  /** `tenant:conexao` -> ultimo dia ja gravado no livro de uso do iFood. */
-  private readonly ifoodUsageDayWritten = new Map<string, string>();
-
-  constructor(
-    private readonly config: ConfigService,
-    private readonly prisma: PrismaService,
-    private readonly settingsService: SettingsService,
-    private readonly alerts: OperationalAlertsService,
-    private readonly audit: AuditLogService,
-    private readonly idempotency: IdempotencyService,
-    // Opcional: o spec constroi o motor sem ele e a checagem do iFood e pulada.
-    @Optional()
-    private readonly ifoodMisuse?: IfoodMisuseMetricsService,
-    // Opcional pelo mesmo motivo: sem o registro de vigia, a checagem de
-    // impressao desassistida e pulada em vez de derrubar a varredura inteira.
-    @Optional()
-    private readonly printFeedWatch?: PrintFeedWatchService,
-  ) {}
-
-  onModuleInit() {
-    if (!shouldRunAlertsEngine(this.config)) {
-      this.logger.log('Alerts engine inline desabilitado ou delegado a fila');
-      return;
-    }
-    this.intervalMs = this.config.get<number>(
-      'ALERTS_ENGINE_INTERVAL_MS',
-      60_000,
-    );
-    this.active = true;
-    // Primeira varredura logo apos o boot; recorrencia adaptativa depois.
-    this.scheduleNext(ALERTS_ENGINE_BOOT_DELAY_MS);
-  }
-
-  onModuleDestroy() {
-    this.active = false;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-  }
-
-  private scheduleNext(delayMs: number): void {
-    if (!this.active) return;
-    this.timer = setTimeout(() => {
-      void this.runScheduledChecks();
-    }, delayMs);
-    this.timer.unref?.();
-  }
-
-  private async runScheduledChecks(): Promise<void> {
-    try {
-      const result = await this.runAllChecks();
-      if (!result.skipped) {
-        if (result.systemicFailure) this.recordScheduledFailure();
-        else this.recordScheduledRecovery();
-      }
-    } catch (error) {
-      // Barreira final: o callback do timer nunca pode produzir rejeicao nao
-      // observada. O descritor seguro evita mensagem, stack, URL ou PII.
-      this.logFailure('scheduler', error);
-      this.recordScheduledFailure();
-    } finally {
-      this.scheduleNext(this.scheduledRetryDelayMs());
-    }
-  }
-
-  private recordScheduledFailure(): void {
-    if (this.scheduledFailures === 0) {
-      this.degradedSinceMs = Date.now();
-    }
-    this.scheduledFailures += 1;
-    this.logger.warn(
-      JSON.stringify({
-        event: 'operational_alerts_scheduler_backoff',
-        consecutiveFailures: this.scheduledFailures,
-        retryInMs: this.scheduledRetryDelayMs(),
-      }),
-    );
-  }
-
-  private recordScheduledRecovery(): void {
-    if (this.scheduledFailures === 0) return;
-    const recoveredAt = Date.now();
-    this.logger.log(
-      JSON.stringify({
-        event: 'operational_alerts_scheduler_recovered',
-        failedAttempts: this.scheduledFailures,
-        degradedForMs: Math.max(
-          0,
-          recoveredAt - (this.degradedSinceMs ?? recoveredAt),
-        ),
-      }),
-    );
-    this.scheduledFailures = 0;
-    this.degradedSinceMs = null;
-  }
-
-  private scheduledRetryDelayMs(): number {
-    if (this.scheduledFailures === 0) return this.intervalMs;
-    const exponent = Math.min(this.scheduledFailures - 1, 10);
-    return Math.min(
-      Math.max(this.intervalMs, MAX_ALERTS_ENGINE_BACKOFF_MS),
-      this.intervalMs * 2 ** exponent,
-    );
-  }
-
-  async runAllChecks(
-    options: {
-      throwOnFailure?: boolean;
-      now?: Date;
-      execution?: BackgroundJobLeaseExecutionContext;
-    } = {},
-  ): Promise<AlertsEngineScanResult> {
-    options.execution?.signal.throwIfAborted();
-    if (this.running) {
-      return {
-        branches: 0,
-        checked: 0,
-        disabled: 0,
-        superseded: 0,
-        failed: 0,
-        skipped: true,
-      };
-    }
-    this.running = true;
-    const result: AlertsEngineScanResult = {
-      branches: 0,
-      checked: 0,
-      disabled: 0,
-      superseded: 0,
-      failed: 0,
-      skipped: false,
-    };
-    const now = options.now ?? new Date();
-    let unavailableBranchFailures = 0;
-    try {
-      const branches = await this.prisma.branch.findMany({
-        // `publicOrderingEnabled` entra no mesmo `select` porque e o portao da
-        // regra de enxurrada: filial sem link publico nao paga nenhuma consulta
-        // a mais por varredura, e a esmagadora maioria delas esta nesse caso.
-        select: { id: true, tenantId: true, publicOrderingEnabled: true },
-      });
-      result.branches = branches.length;
-      for (const branch of branches) {
-        options.execution?.signal.throwIfAborted();
-        let claim: BranchScanClaim | null = null;
-        try {
-          claim = await this.claimBranchScan(
-            branch.tenantId,
-            branch.id,
-            now,
-            options.execution,
-          );
-          if (!claim) {
-            result.superseded += 1;
-            continue;
-          }
-          const settings = await this.settingsService.ensureBranchSettings(
-            branch.tenantId,
-            branch.id,
-            options.execution,
-          );
-          if (!settings.enableOperationalAlerts) {
-            await this.completeBranchScan(claim);
-            result.disabled += 1;
-            continue;
-          }
-          const ctx = { tenantId: branch.tenantId, branchId: branch.id };
-          await this.checkLateTickets(ctx, settings, now, claim);
-          await this.checkTables(ctx, settings, now, claim);
-          await this.checkLowStock(ctx, settings, claim);
-          await this.checkReservations(ctx, settings, now, claim);
-          await this.checkWaitlist(ctx, settings, now, claim);
-          await this.checkChannelIntegration(ctx, now, claim);
-          await this.checkIfoodApiMisuse(ctx, now, claim);
-          await this.checkIdempotencyPressure(ctx, claim);
-          await this.checkPrintFeedUnattended(ctx, now, claim);
-          await this.checkPublicStorefrontFlood(
-            ctx,
-            branch.publicOrderingEnabled,
-            now,
-            claim,
-          );
-          await this.checkPublicLinkDeliveryWithoutRun(
-            ctx,
-            branch.publicOrderingEnabled,
-            now,
-            claim,
-          );
-          await this.checkPublicLinkOrderWaitingDecision(
-            ctx,
-            settings,
-            branch.publicOrderingEnabled,
-            now,
-            claim,
-          );
-          await this.completeBranchScan(claim);
-          result.checked += 1;
-        } catch (error) {
-          options.execution?.signal.throwIfAborted();
-          if (error instanceof AlertsEngineFenceLostError) {
-            result.superseded += 1;
-            continue;
-          }
-          result.failed += 1;
-          if (isDatabaseUnavailable(error)) {
-            unavailableBranchFailures += 1;
-          }
-          if (claim) {
-            try {
-              await this.abandonBranchScan(claim);
-            } catch (abandonError) {
-              this.logFailure('branch-abandon', abandonError, branch.id);
-            }
-          }
-          this.logFailure('branch-scan', error, branch.id);
-        }
-      }
-      if (
-        result.branches > 0 &&
-        unavailableBranchFailures === result.branches
-      ) {
-        result.systemicFailure = true;
-      }
-    } catch (error) {
-      options.execution?.signal.throwIfAborted();
-      result.failed += 1;
-      result.systemicFailure = true;
-      this.logFailure('branch-enumeration', error);
-    } finally {
-      this.running = false;
-    }
-    if (result.failed > 0 && options.throwOnFailure) {
-      throw new AlertsEngineScanError(result);
-    }
-    return result;
-  }
-
-  /**
-   * Avanca o relogio logico e troca owner/fence na mesma transacao. Um slot
-   * igual nao entra enquanto seu owner estiver vivo; um slot mais novo sempre
-   * preempta o anterior. Cada efeito revalida esse token sob a mesma trava.
-   */
-  private async claimBranchScan(
-    tenantId: string,
-    branchId: string,
-    scheduledAt: Date,
-    execution?: BackgroundJobLeaseExecutionContext,
-  ): Promise<BranchScanClaim | null> {
-    execution?.signal.throwIfAborted();
-    const ownerToken = randomUUID();
-    const leaseName = alertScanLeaseName(tenantId, branchId);
-    const lockIdentity = alertScanLockIdentity(tenantId, branchId);
-    const watermarkName = alertScanWatermarkName(tenantId, branchId);
-    const ttlMs = this.scanFenceTtlMs();
-
-    return this.prisma.$transaction(async (tx) => {
-      await execution?.assertOwnedWithin(tx);
-      execution?.signal.throwIfAborted();
-      await this.lockBranchScan(tx, lockIdentity);
-      const databaseNow = await this.databaseNow(tx, tenantId, branchId);
-      const [watermark, currentLease] = await Promise.all([
-        tx.backgroundJobWatermark.findUnique({
-          where: { name: watermarkName },
-        }),
-        tx.backgroundJobLease.findUnique({ where: { name: leaseName } }),
-      ]);
-
-      if (
-        watermark?.lastCompletedAt &&
-        watermark.lastCompletedAt.getTime() >= scheduledAt.getTime()
-      ) {
-        return null;
-      }
-      if (
-        watermark &&
-        watermark.lastClaimedAt.getTime() > scheduledAt.getTime()
-      ) {
-        return null;
-      }
-      const sameSlotIsActive =
-        watermark?.lastClaimedAt.getTime() === scheduledAt.getTime() &&
-        currentLease !== null &&
-        currentLease.leaseExpiresAt.getTime() > databaseNow.getTime();
-      if (sameSlotIsActive) return null;
-
-      const leaseExpiresAt = new Date(databaseNow.getTime() + ttlMs);
-      const lease = await tx.backgroundJobLease.upsert({
-        where: { name: leaseName },
-        create: {
-          name: leaseName,
-          ownerToken,
-          fence: 1n,
-          heartbeatAt: databaseNow,
-          leaseExpiresAt,
-        },
-        update: {
-          ownerToken,
-          fence: { increment: 1n },
-          heartbeatAt: databaseNow,
-          leaseExpiresAt,
-        },
-        select: { fence: true },
-      });
-      await tx.backgroundJobWatermark.upsert({
-        where: { name: watermarkName },
-        create: { name: watermarkName, lastClaimedAt: scheduledAt },
-        update: { lastClaimedAt: scheduledAt },
-      });
-
-      return {
-        tenantId,
-        branchId,
-        scheduledAt,
-        ownerToken,
-        fence: lease.fence,
-        leaseName,
-        lockIdentity,
-        execution,
-      };
-    });
-  }
-
-  private async completeBranchScan(claim: BranchScanClaim): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await claim.execution?.assertOwnedWithin(tx);
-      claim.execution?.signal.throwIfAborted();
-      const databaseNow = await this.assertBranchScanClaim(tx, claim, false);
-      const completed = await tx.backgroundJobWatermark.updateMany({
-        where: {
-          name: alertScanWatermarkName(claim.tenantId, claim.branchId),
-          lastClaimedAt: claim.scheduledAt,
-          OR: [
-            { lastCompletedAt: null },
-            { lastCompletedAt: { lt: claim.scheduledAt } },
-          ],
-        },
-        data: { lastCompletedAt: claim.scheduledAt },
-      });
-      if (completed.count !== 1) throw new AlertsEngineFenceLostError();
-      await tx.backgroundJobLease.updateMany({
-        where: {
-          name: claim.leaseName,
-          ownerToken: claim.ownerToken,
-          fence: claim.fence,
-        },
-        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },
-      });
-    });
-  }
-
-  private async abandonBranchScan(claim: BranchScanClaim): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await claim.execution?.assertOwnedWithin(tx);
-      claim.execution?.signal.throwIfAborted();
-      await this.lockBranchScan(tx, claim.lockIdentity);
-      const [watermark, lease, databaseNow] = await Promise.all([
-        tx.backgroundJobWatermark.findUnique({
-          where: {
-            name: alertScanWatermarkName(claim.tenantId, claim.branchId),
-          },
-        }),
-        tx.backgroundJobLease.findUnique({
-          where: { name: claim.leaseName },
-        }),
-        this.databaseNow(tx, claim.tenantId, claim.branchId),
-      ]);
-      if (
-        !watermark ||
-        watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||
-        !lease ||
-        lease.ownerToken !== claim.ownerToken ||
-        lease.fence !== claim.fence
-      ) {
-        return;
-      }
-
-      if (watermark.lastCompletedAt) {
-        await tx.backgroundJobWatermark.update({
-          where: { name: watermark.name },
-          data: { lastClaimedAt: watermark.lastCompletedAt },
-        });
-      } else {
-        await tx.backgroundJobWatermark.delete({
-          where: { name: watermark.name },
-        });
-      }
-      await tx.backgroundJobLease.updateMany({
-        where: {
-          name: claim.leaseName,
-          ownerToken: claim.ownerToken,
-          fence: claim.fence,
-        },
-        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },
-      });
-    });
-  }
-
-  private async withBranchScanEffect<T>(
-    claim: BranchScanClaim,
-    operation: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    return this.prisma.$transaction(
-      async (tx) => {
-        // O fence global da fila e o efeito operacional ficam no mesmo commit;
-        // o fence por filial continua protegendo slots concorrentes.
-        await claim.execution?.assertOwnedWithin(tx);
-        claim.execution?.signal.throwIfAborted();
-        await this.assertBranchScanClaim(tx, claim, true);
-        return operation(tx);
-      },
-      { maxWait: 5_000, timeout: 30_000 },
-    );
-  }
-
-  private async upsertAlert(
-    claim: BranchScanClaim,
-    input: AlertInput,
-  ): Promise<void> {
-    const alert = await this.withBranchScanEffect(claim, (tx) =>
-      this.alerts.createOrUpdate(input, tx, false),
-    );
-    claim.execution?.signal.throwIfAborted();
-    this.alerts.publishUpsert(input, alert);
-  }
-
-  private async resolveStaleAlerts(
-    claim: BranchScanClaim,
-    types: string[],
-    activeEntityIds: string[],
-  ): Promise<void> {
-    const resolved = await this.withBranchScanEffect(claim, (tx) =>
-      this.alerts.resolveStale(
-        claim.tenantId,
-        claim.branchId,
-        types,
-        activeEntityIds,
-        tx,
-        false,
-      ),
-    );
-    claim.execution?.signal.throwIfAborted();
-    if (resolved > 0) {
-      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);
-    }
-  }
-
-  private async assertBranchScanClaim(
-    tx: Prisma.TransactionClient,
-    claim: BranchScanClaim,
-    renew: boolean,
-  ): Promise<Date> {
-    await this.lockBranchScan(tx, claim.lockIdentity);
-    const databaseNow = await this.databaseNow(
-      tx,
-      claim.tenantId,
-      claim.branchId,
-    );
-    const [watermark, lease] = await Promise.all([
-      tx.backgroundJobWatermark.findUnique({
-        where: {
-          name: alertScanWatermarkName(claim.tenantId, claim.branchId),
-        },
-      }),
-      tx.backgroundJobLease.findUnique({
-        where: { name: claim.leaseName },
-      }),
-    ]);
-    if (
-      !watermark ||
-      watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||
-      !lease ||
-      lease.ownerToken !== claim.ownerToken ||
-      lease.fence !== claim.fence ||
-      lease.leaseExpiresAt.getTime() <= databaseNow.getTime()
-    ) {
-      throw new AlertsEngineFenceLostError();
-    }
-
-    if (renew) {
-      const renewed = await tx.backgroundJobLease.updateMany({
-        where: {
-          name: claim.leaseName,
-          ownerToken: claim.ownerToken,
-          fence: claim.fence,
-          leaseExpiresAt: { gt: databaseNow },
-        },
-        data: {
-          heartbeatAt: databaseNow,
-          leaseExpiresAt: new Date(
-            databaseNow.getTime() + this.scanFenceTtlMs(),
-          ),
-        },
-      });
-      if (renewed.count !== 1) throw new AlertsEngineFenceLostError();
-    }
-    return databaseNow;
-  }
-
-  private lockBranchScan(
-    tx: Prisma.TransactionClient,
-    lockIdentity: string,
-  ): Promise<unknown> {
-    return tx.$queryRaw(
-      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
-    );
-  }
-
-  private async databaseNow(
-    tx: Prisma.TransactionClient,
-    tenantId: string,
-    branchId: string,
-  ): Promise<Date> {
-    const rows = await tx.$queryRaw<Array<{ now: Date }>>`
-      SELECT CURRENT_TIMESTAMP AS "now"
-      FROM "Branch"
-      WHERE "tenantId" = ${tenantId}
-        AND "id" = ${branchId}
-      LIMIT 1
-    `;
-    const now = rows[0]?.now;
-    if (!(now instanceof Date)) throw new Error('Database clock unavailable');
-    return now;
-  }
-
-  private scanFenceTtlMs(): number {
-    const configured = Number(
-      this.config.get<number>('BACKGROUND_JOBS_LEASE_TIMEOUT_MS', 300_000) ??
-        300_000,
-    );
-    return Number.isFinite(configured) && configured > 0 ? configured : 300_000;
-  }
-
-  private logFailure(scope: string, error: unknown, branchId?: string): void {
-    this.logger.error(
-      JSON.stringify({
-        event: 'operational_alerts_scan_failed',
-        scope,
-        ...(branchId ? { branchRef: opaqueOperationalRef(branchId) } : {}),
-        ...safeErrorDescriptor(error),
-      }),
-    );
-  }
-
-  // ---- Cozinha / Bar atrasados ------------------------------------------
-
-  private async checkLateTickets(
-    ctx: Ctx,
-    settings: {
-      lateOrderThresholdMinutes: number;
-      criticalOrderThresholdMinutes: number;
-    },
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    const tickets = await this.prisma.kitchenTicket.findMany({
-      where: {
-        ...ctx,
-        status: {
-          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
-        },
-      },
-      select: {
-        id: true,
-        createdAt: true,
-        kitchenStation: { select: { type: true } },
-        order: {
-          select: {
-            session: {
-              select: { table: { select: { code: true, name: true } } },
-            },
-          },
-        },
-      },
-    });
-
-    const kitchenLate: string[] = [];
-    const kitchenCritical: string[] = [];
-    const barLate: string[] = [];
-    const barCritical: string[] = [];
-    for (const ticket of tickets) {
-      const minutes = minutesSince(ticket.createdAt, now);
-      if (minutes < settings.lateOrderThresholdMinutes) continue;
-      const critical = minutes >= settings.criticalOrderThresholdMinutes;
-      const isBar = ticket.kitchenStation.type === 'BAR';
-      const type = isBar
-        ? critical
-          ? 'BAR_TICKET_CRITICAL'
-          : 'BAR_TICKET_LATE'
-        : critical
-          ? 'KITCHEN_TICKET_CRITICAL'
-          : 'KITCHEN_TICKET_LATE';
-      if (type === 'BAR_TICKET_CRITICAL') barCritical.push(ticket.id);
-      else if (type === 'BAR_TICKET_LATE') barLate.push(ticket.id);
-      else if (type === 'KITCHEN_TICKET_CRITICAL')
-        kitchenCritical.push(ticket.id);
-      else kitchenLate.push(ticket.id);
-      const label = tableLabel(ticket.order?.session?.table);
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type,
-        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-        title: critical
-          ? `Pedido crítico ${isBar ? 'no bar' : 'na produção'}`
-          : `Pedido atrasado ${isBar ? 'no bar' : 'na produção'}`,
-        message: `${label} está há ${minutes} min ${isBar ? 'no bar' : 'em produção'}.`,
-        entity: 'KitchenTicket',
-        entityId: ticket.id,
-        metadata: {
-          elapsedMinutes: minutes,
-          stationType: ticket.kitchenStation.type,
-        },
-      });
-    }
-    await this.resolveStaleAlerts(claim, ['KITCHEN_TICKET_LATE'], kitchenLate);
-    await this.resolveStaleAlerts(
-      claim,
-      ['KITCHEN_TICKET_CRITICAL'],
-      kitchenCritical,
-    );
-    await this.resolveStaleAlerts(claim, ['BAR_TICKET_LATE'], barLate);
-    await this.resolveStaleAlerts(claim, ['BAR_TICKET_CRITICAL'], barCritical);
-  }
-
-  // ---- Mesas -------------------------------------------------------------
-
-  private async checkTables(
-    ctx: Ctx,
-    settings: {
-      occupiedTableAlertMinutes: number;
-      waitingPaymentAlertMinutes: number;
-      dirtyTableAlertMinutes: number;
-    },
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    const tables = await this.prisma.restaurantTable.findMany({
-      where: { ...ctx },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        status: true,
-        updatedAt: true,
-        sessions: {
-          where: { status: TableSessionStatus.OPEN },
-          select: { openedAt: true },
-          take: 1,
-          orderBy: { openedAt: 'desc' },
-        },
-      },
-    });
-
-    const occupied: string[] = [];
-    const waiting: string[] = [];
-    const dirty: string[] = [];
-
-    for (const table of tables) {
-      const label = tableLabel(table);
-      if (
-        table.status === TableStatus.WAITING_PAYMENT &&
-        settings.waitingPaymentAlertMinutes > 0 &&
-        minutesSince(table.updatedAt, now) >=
-          settings.waitingPaymentAlertMinutes
-      ) {
-        waiting.push(table.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'TABLE_WAITING_PAYMENT_TOO_LONG',
-          severity: AlertSeverity.WARNING,
-          title: 'Conta aguardando pagamento',
-          message: `${label} está aguardando pagamento há ${minutesSince(table.updatedAt, now)} min.`,
-          entity: 'RestaurantTable',
-          entityId: table.id,
-        });
-      }
-
-      if (
-        table.status === TableStatus.DIRTY &&
-        settings.dirtyTableAlertMinutes > 0 &&
-        minutesSince(table.updatedAt, now) >= settings.dirtyTableAlertMinutes
-      ) {
-        dirty.push(table.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'TABLE_DIRTY_TOO_LONG',
-          severity: AlertSeverity.INFO,
-          title: 'Mesa suja',
-          message: `${label} está suja há ${minutesSince(table.updatedAt, now)} min.`,
-          entity: 'RestaurantTable',
-          entityId: table.id,
-        });
-      }
-
-      const openedAt = table.sessions[0]?.openedAt;
-      if (
-        openedAt &&
-        settings.occupiedTableAlertMinutes > 0 &&
-        minutesSince(openedAt, now) >= settings.occupiedTableAlertMinutes
-      ) {
-        occupied.push(table.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'TABLE_OCCUPIED_TOO_LONG',
-          severity: AlertSeverity.INFO,
-          title: 'Mesa ocupada há muito tempo',
-          message: `${label} está ocupada há ${formatElapsed(minutesSince(openedAt, now))}.`,
-          entity: 'RestaurantTable',
-          entityId: table.id,
-        });
-      }
-    }
-
-    await this.resolveStaleAlerts(
-      claim,
-      ['TABLE_WAITING_PAYMENT_TOO_LONG'],
-      waiting,
-    );
-    await this.resolveStaleAlerts(claim, ['TABLE_DIRTY_TOO_LONG'], dirty);
-    await this.resolveStaleAlerts(claim, ['TABLE_OCCUPIED_TOO_LONG'], occupied);
-  }
-
-  // ---- Estoque -----------------------------------------------------------
-
-  private async checkLowStock(
-    ctx: Ctx,
-    settings: { lowStockAlertEnabled: boolean },
-    claim: BranchScanClaim,
-  ) {
-    if (!settings.lowStockAlertEnabled) {
-      await this.resolveStaleAlerts(claim, ['LOW_STOCK', 'OUT_OF_STOCK'], []);
-      return;
-    }
-    const ingredients = await this.prisma.ingredient.findMany({
-      where: { ...ctx, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        unit: true,
-        currentStock: true,
-        minimumStock: true,
-      },
-    });
-
-    const low: string[] = [];
-    const out: string[] = [];
-    for (const ing of ingredients) {
-      const current = Number(ing.currentStock);
-      const min = Number(ing.minimumStock);
-      if (current <= 0) {
-        out.push(ing.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'OUT_OF_STOCK',
-          severity: AlertSeverity.CRITICAL,
-          title: 'Ingrediente zerado',
-          message: `${ing.name} está sem estoque.`,
-          entity: 'Ingredient',
-          entityId: ing.id,
-          metadata: { current, min },
-        });
-      } else if (current <= min) {
-        low.push(ing.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'LOW_STOCK',
-          severity: AlertSeverity.WARNING,
-          title: 'Estoque baixo',
-          message: `${ing.name} está abaixo do mínimo: ${current} ${ing.unit} (mín. ${min}).`,
-          entity: 'Ingredient',
-          entityId: ing.id,
-          metadata: { current, min },
-        });
-      }
-    }
-    await this.resolveStaleAlerts(claim, ['OUT_OF_STOCK'], out);
-    await this.resolveStaleAlerts(claim, ['LOW_STOCK'], low);
-  }
-
-  // ---- Canais de venda (iFood e afins) -----------------------------------
-
-  /**
-   * O que o lojista ve quando o marketplace para de receber pedido.
-   *
-   * Existe porque esse e o unico modo de falha caro que nao produz erro
-   * nenhum na tela: o comando de aceite fica no diario esperando envio, o
-   * pedido some do app do cliente por decurso e o salao so descobre quando o
-   * faturamento do dia nao fecha.
-   *
-   * Duas condicoes distintas de proposito. A conexao DEGRADED e um AVISO — ela
-   * continua drenando comandos, e um guard de paginacao degrada a conexao com
-   * o parceiro perfeitamente vivo. O comando parado e o INCIDENTE: e o que
-   * significa pedido expirando agora.
-   */
-  private async checkChannelIntegration(
-    ctx: Ctx,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    const connections = await this.prisma.integrationConnection.findMany({
-      where: {
-        // tenantId/branchId LITERAIS, nao `...ctx`. O gate de escopo de tenant
-        // le o TEXTO dos argumentos e nao enxerga spread — com o espalhamento a
-        // consulta contava como "sem escopo" e derrubava o primeiro job do CI,
-        // que roda antes do build. Escrever os dois nao e redundancia: e o que
-        // deixa a catraca conseguir provar o que ja era verdade.
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        status: {
-          in: [
-            IntegrationConnectionStatus.ACTIVE,
-            IntegrationConnectionStatus.DEGRADED,
-          ],
-        },
-      },
-      select: { id: true, displayName: true, status: true },
-    });
-
-    const degraded: string[] = [];
-    for (const connection of connections) {
-      if (connection.status !== IntegrationConnectionStatus.DEGRADED) continue;
-      degraded.push(connection.id);
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: 'CHANNEL_INTEGRATION_DEGRADED',
-        severity: AlertSeverity.WARNING,
-        title: 'Integração de canal instável',
-        // A instrucao e literal porque nao ha outra saida: a API nao aceita
-        // transicao manual de volta para ativa. So um teste com sucesso ou uma
-        // sincronizacao bem-sucedida tiram a conexao deste estado.
-        message: `${connection.displayName} está com a conexão degradada. Abra Integrações e clique em Testar conexão.`,
-        entity: 'IntegrationConnection',
-        entityId: connection.id,
-      });
-    }
-
-    const stuck: string[] = [];
-    if (connections.length > 0) {
-      // Um groupBy por conexao em vez de uma consulta por conexao: a varredura
-      // roda por filial a cada minuto e o diario cresce com o movimento.
-      const backlog = await this.prisma.providerCommandJournal.groupBy({
-        by: ['connectionId'],
-        where: {
-          // Mesma razao da consulta acima: literais para o gate enxergar.
-          tenantId: ctx.tenantId,
-          branchId: ctx.branchId,
-          connectionId: { in: connections.map((item) => item.id) },
-          // PENDING e JA DEVIDO. Um comando em backoff de retentativa nao esta
-          // parado — esta esperando a hora — e alertar sobre ele transformaria
-          // toda instabilidade passageira do provedor em alarme.
-          status: ProviderCommandStatus.PENDING,
-          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
-        },
-        _min: { createdAt: true },
-        _count: { _all: true },
-      });
-
-      const nameById = new Map(
-        connections.map((item) => [item.id, item.displayName]),
-      );
-      for (const group of backlog) {
-        const oldest = group._min.createdAt;
-        if (!oldest) continue;
-        const waitingMin = minutesSince(oldest, now);
-        if (waitingMin < CHANNEL_COMMAND_STUCK_MIN) continue;
-        stuck.push(group.connectionId);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'CHANNEL_COMMAND_STUCK',
-          severity: AlertSeverity.CRITICAL,
-          title: 'Canal não está recebendo as confirmações',
-          message: `${nameById.get(group.connectionId) ?? 'Canal de venda'}: ${group._count._all} confirmação(ões) aguardando envio há ${formatElapsed(waitingMin)}. O pedido pode ser cancelado pelo aplicativo.`,
-          entity: 'IntegrationConnection',
-          entityId: group.connectionId,
-          metadata: { pending: group._count._all, waitingMin },
-        });
-      }
-    }
-
-    await this.resolveStaleAlerts(
-      claim,
-      ['CHANNEL_INTEGRATION_DEGRADED'],
-      degraded,
-    );
-    await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);
-  }
-
-  // ---- Uso indevido da API do iFood --------------------------------------
-
-  /**
-   * AVISA ANTES DE O PARCEIRO BLOQUEAR A INTEGRACAO.
-   *
-   * A politica de uso indevido do iFood mede nas ultimas 24 h: taxa de erro
-   * por endpoint, ack de eventos abaixo de 95% (100 strikes = 5 min de
-   * bloqueio), o mesmo pedido lido mais de 10 vezes, polling abaixo de 30 s e
-   * 90 dias sem uso. Nenhuma dessas condicoes produz erro numa tela — o que
-   * aparece e a loja parando de receber pedido.
-   *
-   * O retrato vem do gravador (`IfoodMisuseMetricsService`), que mescla o
-   * que o worker do polling mediu com o que este processo mediu. Um alerta
-   * por conexao, com o resumo das violacoes; some sozinho quando o retrato
-   * volta a ficar limpo.
-   */
-  private async checkIfoodApiMisuse(
-    ctx: Ctx,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    if (!this.ifoodMisuse) return;
-    const connections = await this.prisma.integrationConnection.findMany({
-      where: {
-        // Literais (nao spread) pelo mesmo motivo de checkChannelIntegration:
-        // a catraca de escopo de tenant le o texto dos argumentos.
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        provider: 'ifood',
-        status: {
-          in: [
-            IntegrationConnectionStatus.ACTIVE,
-            IntegrationConnectionStatus.DEGRADED,
-          ],
-        },
-      },
-      select: {
-        id: true,
-        displayName: true,
-        lastSuccessfulSyncAt: true,
-        lastErrorCode: true,
-        config: true,
-        secretRef: true,
-      },
-    });
-
-    // AS CONEXOES DA MESMA APLICACAO, EM TODAS AS FILIAIS DO TENANT.
-    //
-    // O iFood soma por Client ID: se tres filiais compartilham a credencial,
-    // cada uma pode aparecer em 0,8% enquanto o total que o parceiro mede
-    // esta em 1,6% — e a tela ficaria verde no dia do bloqueio. Sem esta
-    // segunda consulta a varredura so enxergaria a fatia da propria filial.
-    //
-    // Escopo de TENANT (nao global): o gate de escopo exige `tenantId` na
-    // consulta e, alem disso, somar credenciais de contratantes diferentes
-    // seria inventar uma taxa que nenhum aplicativo tem. Uma aplicacao
-    // compartilhada entre TENANTS continua sendo medida em pedacos — limite
-    // conhecido, escrito aqui de proposito.
-    const applicationPeers = await this.prisma.integrationConnection.findMany({
-      where: {
-        tenantId: ctx.tenantId,
-        provider: 'ifood',
-        status: {
-          in: [
-            IntegrationConnectionStatus.ACTIVE,
-            IntegrationConnectionStatus.DEGRADED,
-          ],
-        },
-      },
-      select: { id: true, config: true, secretRef: true },
-    });
-    const connectionsByApplication = new Map<string, string[]>();
-    for (const peer of applicationPeers) {
-      const ref = ifoodApplicationRef(ifoodApplicationMaterial(peer));
-      if (ref === IFOOD_APPLICATION_REF_UNKNOWN) continue;
-      const bucket = connectionsByApplication.get(ref) ?? [];
-      bucket.push(peer.id);
-      connectionsByApplication.set(ref, bucket);
-    }
-
-    const violating: string[] = [];
-    const warned: string[] = [];
-    const pollingFailing: string[] = [];
-    const tokenFailing: string[] = [];
-    const applicationsChecked = new Set<string>();
-    for (const connection of connections) {
-      const applicationRef = ifoodApplicationRef(
-        ifoodApplicationMaterial(connection),
-      );
-      let report: IfoodMisuseSnapshot;
-      try {
-        report = withInactivityFallback(
-          await this.ifoodMisuse.snapshot(connection.id, now.getTime()),
-          connection.lastSuccessfulSyncAt?.getTime() ?? null,
-        );
-      } catch {
-        // Retrato indisponivel nao e violacao; o alerta anterior, se houver,
-        // e resolvido abaixo so quando a leitura volta limpa.
-        continue;
-      }
-      await this.persistIfoodUsageDaily(
-        claim,
-        ctx,
-        connection.id,
-        applicationRef,
-        report,
-      );
-
-      if (report.violations.length > 0) {
-        violating.push(connection.id);
-        // POLLING_TOO_FAST: o PRIMEIRO intervalo curto e WARNING (tolerancia
-        // zero no gravador; um unico escorregao — restart de pod, clique
-        // manual numa versao antiga — nao e bloqueio iminente); repetido vira
-        // CRITICAL, porque ai e cadencia, e cadencia e o que o iFood pune.
-        const critical = report.violations.some(
-          (violation) =>
-            violation.type === 'ACK_RATIO_LOW' ||
-            (violation.type === 'POLLING_TOO_FAST' &&
-              violation.fastIntervals > 1),
-        );
-        const summary = report.violations
-          .map((violation) => describeIfoodMisuseViolation(violation))
-          .join(' · ');
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: CHANNEL_API_MISUSE,
-          severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-          title: 'Uso da API do iFood fora da política',
-          message: `${connection.displayName}: ${summary}. O iFood pode bloquear a integração; abra Integrações > Saúde.`,
-          entity: 'IntegrationConnection',
-          entityId: connection.id,
-          metadata: {
-            violations: report.violations.map((violation) => violation.type),
-            observedAt: new Date(report.observedAtMs).toISOString(),
-          },
-        });
-      }
-
-      await this.raiseIfoodWarnings(
-        claim,
-        ctx,
-        connection,
-        report.warnings,
-        report.observedAtMs,
-        { warned, pollingFailing, tokenFailing },
-      );
-
-      // O RETRATO DA APLICACAO. So quando ela tem mais de uma conexao: com
-      // uma so, o agregado seria a copia do retrato acima e o operador
-      // receberia o mesmo problema duas vezes, com dois nomes.
-      const peers = connectionsByApplication.get(applicationRef) ?? [];
-      if (peers.length < 2 || applicationsChecked.has(applicationRef)) continue;
-      applicationsChecked.add(applicationRef);
-      try {
-        const application = await this.ifoodMisuse.snapshotApplication(
-          applicationRef,
-          peers,
-          now.getTime(),
-        );
-        if (application.violations.length === 0) continue;
-        violating.push(applicationRef);
-        const summary = application.violations
-          .map((violation) => describeIfoodMisuseViolation(violation))
-          .join(' · ');
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: CHANNEL_API_MISUSE,
-          severity: AlertSeverity.CRITICAL,
-          title: 'Uso da API do iFood fora da política (aplicativo inteiro)',
-          message: `Somando as ${peers.length} conexões que compartilham este Client ID: ${summary}. O bloqueio do iFood atinge TODAS as lojas do aplicativo, não só esta.`,
-          entity: 'IfoodApplication',
-          entityId: applicationRef,
-          metadata: {
-            violations: application.violations.map(
-              (violation) => violation.type,
-            ),
-            connections: peers.length,
-            observedAt: new Date(application.observedAtMs).toISOString(),
-          },
-        });
-      } catch {
-        // Mesma regra do retrato por conexao: nao consegui ler nao e violar.
-      }
-    }
-    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE], violating);
-    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE_WARNING], warned);
-    await this.resolveStaleAlerts(
-      claim,
-      [CHANNEL_POLLING_FAILING],
-      pollingFailing,
-    );
-    await this.resolveStaleAlerts(
-      claim,
-      [CHANNEL_TOKEN_REFRESH_FAILING],
-      tokenFailing,
-    );
-  }
-
-  /**
-   * A FAIXA DE AVISO E OS DOIS ALERTAS DO CRITERIO SHIPPING.
-   *
-   * Tres tipos distintos de propósito: "a taxa esta subindo" e uma coisa,
-   * "o polling falhou seis vezes seguidas" e outra (a loja esta cega AGORA) e
-   * "o token parou de renovar" e uma terceira (nada vai funcionar ate alguem
-   * mexer na credencial). Colapsar os tres num alerta generico e exatamente o
-   * defeito que este trecho veio corrigir.
-   */
-  private async raiseIfoodWarnings(
-    claim: BranchScanClaim,
-    ctx: Ctx,
-    connection: {
-      id: string;
-      displayName: string;
-      lastErrorCode: string | null;
-    },
-    warnings: readonly IfoodMisuseWarning[],
-    observedAtMs: number,
-    active: {
-      warned: string[];
-      pollingFailing: string[];
-      tokenFailing: string[];
-    },
-  ) {
-    const observedAt = new Date(observedAtMs).toISOString();
-    const pollingStreak = warnings.find(
-      (warning) => warning.type === 'POLLING_FAILURE_STREAK',
-    );
-    const tokenWarning = warnings.find(
-      (warning) => warning.type === 'TOKEN_REFRESH_FAILING',
-    );
-    const nearLimit = warnings.filter(
-      (warning) =>
-        warning.type !== 'POLLING_FAILURE_STREAK' &&
-        warning.type !== 'TOKEN_REFRESH_FAILING',
-    );
-
-    if (nearLimit.length > 0) {
-      active.warned.push(connection.id);
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: CHANNEL_API_MISUSE_WARNING,
-        severity: AlertSeverity.WARNING,
-        title: 'Uso da API do iFood se aproximando do limite',
-        message: `${connection.displayName}: ${nearLimit
-          .map((warning) => describeIfoodMisuseWarning(warning))
-          .join(' · ')}. Ainda dentro da política — é a hora de corrigir.`,
-        entity: 'IntegrationConnection',
-        entityId: connection.id,
-        metadata: {
-          warnings: nearLimit.map((warning) => warning.type),
-          observedAt,
-        },
-      });
-    }
-
-    if (pollingStreak && pollingStreak.type === 'POLLING_FAILURE_STREAK') {
-      active.pollingFailing.push(connection.id);
-      // Acima do DOBRO do limite ja e a loja cega ha uns cinco minutos (um
-      // polling a cada 30 s): deixa de ser aviso e vira urgência.
-      const critical =
-        pollingStreak.consecutiveFailures > pollingStreak.limit * 2;
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: CHANNEL_POLLING_FAILING,
-        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-        title: 'Polling do iFood falhando seguidamente',
-        message: `${connection.displayName}: ${describeIfoodMisuseWarning(pollingStreak)}. Enquanto isso durar, pedidos novos do iFood não chegam.`,
-        entity: 'IntegrationConnection',
-        entityId: connection.id,
-        metadata: {
-          consecutiveFailures: pollingStreak.consecutiveFailures,
-          lastStatus: pollingStreak.lastStatus,
-          observedAt,
-        },
-      });
-    }
-
-    // O ERRO DE CREDENCIAL QUE NUNCA CHEGA A VIRAR RESPOSTA HTTP.
-    //
-    // `IFOOD_CREDENTIALS_DISABLED` e `IFOOD_SECRET_INVALID` sao lançados
-    // ANTES do POST de token, então o gravador nunca vê uma amostra deles: o
-    // sintoma é a integração inteira parada em silêncio. O último código de
-    // erro da conexão é o que cobre esse caso.
-    const authErrorCode = IFOOD_AUTH_ERROR_CODES.has(
-      connection.lastErrorCode ?? '',
-    )
-      ? connection.lastErrorCode
-      : null;
-    if (tokenWarning?.type === 'TOKEN_REFRESH_FAILING' || authErrorCode) {
-      active.tokenFailing.push(connection.id);
-      const detail =
-        tokenWarning?.type === 'TOKEN_REFRESH_FAILING'
-          ? describeIfoodMisuseWarning(tokenWarning)
-          : `a última execução parou em ${authErrorCode}`;
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: CHANNEL_TOKEN_REFRESH_FAILING,
-        severity: AlertSeverity.CRITICAL,
-        title: 'Token do iFood não está renovando',
-        message: `${connection.displayName}: ${detail}. Sem token nenhuma chamada ao iFood funciona; confira Client ID e segredo em Integrações.`,
-        entity: 'IntegrationConnection',
-        entityId: connection.id,
-        metadata: {
-          lastErrorCode: authErrorCode,
-          consecutiveFailures:
-            tokenWarning?.type === 'TOKEN_REFRESH_FAILING'
-              ? tokenWarning.consecutiveFailures
-              : null,
-          observedAt,
-        },
-      });
-    }
-  }
-
-  /**
-   * O LIVRO DIARIO: uma vez por dia, por conexao, a partir do retrato.
-   *
-   * A memoria + espelho Redis morrem em ~25 h e o flush SOBRESCREVE a chave
-   * do processo — um deploy no meio do dia apagava as 24 h anteriores. Sem
-   * isto, um e-mail do iFood sobre a taxa de ONTEM nao teria resposta
-   * possivel do nosso lado.
-   *
-   * `day` e a data do INICIO da janela: a primeira varredura de cada dia
-   * grava o retrato cuja janela rolante de 24 h cobre, quase exatamente, o
-   * dia anterior. As varreduras seguintes do mesmo dia NAO reescrevem — a
-   * linha deixaria de descrever o dia que nomeia. A guarda de memoria evita
-   * a ida ao banco; o indice unico com `ON CONFLICT DO NOTHING` e quem de
-   * fato garante a idempotencia entre replicas.
-   */
-  private async persistIfoodUsageDaily(
-    claim: BranchScanClaim,
-    ctx: Ctx,
-    connectionId: string,
-    applicationRef: string,
-    report: IfoodMisuseSnapshot,
-  ) {
-    const rows = toIfoodUsageDailyRows(report, applicationRef, connectionId);
-    if (rows.length === 0) return;
-    const day = rows[0].day;
-    const memoKey = `${ctx.tenantId}:${connectionId}`;
-    if (this.ifoodUsageDayWritten.get(memoKey) === day) return;
-    // Teto de memoria: a guarda e otimizacao, nao correcao — perde-la so
-    // custa um INSERT que o indice unico descarta.
-    if (this.ifoodUsageDayWritten.size > 5_000) {
-      this.ifoodUsageDayWritten.clear();
-    }
-    try {
-      await this.withBranchScanEffect(claim, (tx) =>
-        tx.ifoodApiUsageDaily.createMany({
-          data: rows.map((row) => ({
-            tenantId: ctx.tenantId,
-            branchId: ctx.branchId,
-            day: row.day,
-            applicationRef: row.applicationRef,
-            connectionId: row.connectionId,
-            family: row.family,
-            windowStartAt: new Date(row.windowStartAtMs),
-            windowEndAt: new Date(row.windowEndAtMs),
-            requests: row.requests,
-            successes: row.successes,
-            status400: row.status400,
-            status401: row.status401,
-            status403: row.status403,
-            status404: row.status404,
-            status429: row.status429,
-            errors4xx: row.errors4xx,
-            errors5xx: row.errors5xx,
-            transportFailures: row.transportFailures,
-            eventsReceived: row.eventsReceived,
-            eventsAcknowledged: row.eventsAcknowledged,
-            redeliveredEvents: row.redeliveredEvents,
-            orderDetailMaxReads: row.orderDetailMaxReads,
-            pollingMinIntervalMs: row.pollingMinIntervalMs,
-          })),
-          skipDuplicates: true,
-        }),
-      );
-      this.ifoodUsageDayWritten.set(memoKey, day);
-    } catch (error) {
-      // O livro nao pode derrubar a varredura: perder a linha de um dia e
-      // ruim, perder os alertas do dia inteiro e pior.
-      this.logFailure('ifood_usage_daily', error);
-    }
-  }
-
-  // ---- Pressao de comandos ambiguos --------------------------------------
-
-  /**
-   * AVISA ANTES DE O RESTAURANTE PARAR DE RECEBER PAGAMENTO.
-   *
-   * `IdempotencyService` recusa QUALQUER comando idempotente novo do tenant
-   * quando ele acumula 10.000 comandos com resultado desconhecido — e "qualquer"
-   * inclui `bill.register-payment`. O 429 chega no caixa, no meio do expediente,
-   * sem que nada antes tenha piscado.
-   *
-   * O desenho que produz esse acumulo esta CERTO: uma chave ambigua nao pode ser
-   * reusada, porque ninguem sabe se o efeito aconteceu, e reusar duplicaria
-   * recurso. O dreno tambem existe — `POST /idempotency/commands/:id/reconcile`,
-   * com step-up e auditoria. O que faltava era alguem saber que precisa drenar:
-   * o contador so sobe sozinho (a retencao nunca poda IN_PROGRESS/FAILED, por
-   * decisao escrita em retention-policy.ts) e nao havia metrica, alerta nem
-   * runbook. Medido em 09/08/2026 no banco local: 68 linhas nao-COMPLETED, todas
-   * de escopo `http:`, nascidas de 4xx comuns.
-   *
-   * DOIS PATAMARES, e a distancia entre eles e proposital. Em 70% ainda da para
-   * reconciliar com calma durante a semana; em 90% o assunto vira urgente,
-   * porque a taxa de chegada nao cai sozinha. Nao existe patamar em 100%: la o
-   * alerta chega junto com o bloqueio, e alerta que so avisa depois do dano nao
-   * e alerta, e laudo.
-   *
-   * A CARGA E DO TENANT, o alerta e da filial. Nao ha contradicao, e ela merece
-   * ficar escrita: o teto que bloqueia e cobrado sobre o tenant inteiro, entao
-   * medir por filial daria um numero que nunca bate com o que recusa. O alerta
-   * nasce na filial porque e la que existe gente para agir — e o texto diz que o
-   * numero e da conta.
-   */
-  private async checkIdempotencyPressure(ctx: Ctx, claim: BranchScanClaim) {
-    const load = await this.idempotency.ambiguousLoad(ctx.tenantId);
-    const percentual = Math.round(load.ratio * 100);
-
-    if (load.ratio < IDEMPOTENCY_PRESSURE_WARNING) {
-      await this.resolveStaleAlerts(claim, ['IDEMPOTENCY_PRESSURE'], []);
-      return;
-    }
-
-    const critico = load.ratio >= IDEMPOTENCY_PRESSURE_CRITICAL;
-    await this.upsertAlert(claim, {
-      ...ctx,
-      type: 'IDEMPOTENCY_PRESSURE',
-      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-      title: critico
-        ? 'Comandos sem confirmação perto do limite da conta'
-        : 'Comandos sem confirmação acumulando',
-      message:
-        `Esta conta tem ${load.count} de ${load.limit} comandos com resultado desconhecido (${percentual}%). ` +
-        'Ao atingir o limite, o sistema passa a recusar comandos novos — inclusive registrar pagamento. ' +
-        'Abra Configurações → Comandos pendentes e reconcilie os mais antigos.',
-      // `entityId` fixo e de proposito: a pressao e UMA por conta, entao o
-      // alerta precisa ser sempre a MESMA linha — senao cada varredura criaria
-      // um alerta novo e a central viraria um carrossel do mesmo aviso.
-      entity: 'IdempotencyKey',
-      entityId: `tenant:${ctx.tenantId}`,
-      metadata: {
-        ambiguousCount: load.count,
-        ambiguousLimit: load.limit,
-        ambiguousRatio: Number(load.ratio.toFixed(4)),
-      },
-    });
-  }
-
-  // ---- Impressao automatica desassistida ----------------------------------
-
-  /**
-   * A COMANDA QUE NAO SAIU, E POR QUE SO O SERVIDOR PODE PERCEBER.
-   *
-   * Quem imprime a comanda automatica e o navegador do aparelho ligado na
-   * impressora. Essa decisao e do dono e este check nao a discute — ele fecha o
-   * buraco dela: quando a aba cai, o pedido continua chegando e a comanda para
-   * de sair, sem erro em lugar nenhum. O aparelho que caiu nao consegue avisar
-   * que caiu, entao a unica prova possivel e a AUSENCIA de batimento, medida
-   * aqui.
-   *
-   * DUAS CONDICOES, e as duas importam. "Ninguem vigiando" sozinho e normal
-   * (loja fechada, madrugada, salao sem pedido de canal) e alertaria todo dia
-   * as tres da manha ate o operador aprender a ignorar. "Pedido chegando"
-   * sozinho e o dia normal. O alerta e a INTERSECCAO: chegou comanda de canal
-   * na janela em que ninguem estava consumindo o feed.
-   *
-   * NAO ALERTA QUANDO NAO SABE. Sem espelho configurado (dev, teste) ou com
-   * leitura degradada, o retrato vale so para um processo — e "ninguem
-   * imprimindo" seria uma conclusao inventada. Silencio e a resposta honesta:
-   * um alerta falso de impressao parada manda o operador conferir a impressora
-   * boa e ensina a ignorar o proximo, que sera verdadeiro.
-   */
-  private async checkPrintFeedUnattended(
-    ctx: Ctx,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    if (!this.printFeedWatch) return;
-    const status = await this.printFeedWatch.status(
-      ctx.tenantId,
-      ctx.branchId,
-      now.getTime(),
-    );
-    if (!status.configured || status.error) return;
-    if (status.attended) {
-      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);
-      return;
-    }
-
-    const since = new Date(printFeedArrivalFloor(status, now.getTime()));
-    const pending = await this.prisma.kitchenTicket.count({
-      where: {
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        createdAt: { gte: since },
-        order: {
-          is: {
-            tenantId: ctx.tenantId,
-            branchId: ctx.branchId,
-            // A mesma populacao que o feed do navegador entrega: comanda de
-            // canal (iFood, link publico), nunca pedido tirado no balcao —
-            // esse ja sai pela mao de quem o lancou.
-            origin: { not: OrderOrigin.INTERNAL },
-            status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
-          },
-        },
-      },
-    });
-    if (pending === 0) {
-      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);
-      return;
-    }
-
-    const minutosSemVigia =
-      status.unattendedSinceMs === null
-        ? null
-        : minutesSince(new Date(status.unattendedSinceMs), now);
-    const critico = pending >= PRINT_FEED_CRITICAL_PENDING;
-    await this.upsertAlert(claim, {
-      ...ctx,
-      type: PRINT_FEED_UNATTENDED,
-      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-      title: critico
-        ? 'Comandas chegando e nenhuma impressora ligada'
-        : 'Impressão automática sem nenhum aparelho ligado',
-      message:
-        `${pending} comanda(s) de canal chegaram sem nenhum computador imprimindo` +
-        (minutosSemVigia === null
-          ? ' (nenhum aparelho registrou impressão nesta filial). '
-          : ` nos últimos ${minutosSemVigia} min. `) +
-        'Abra o painel de Pedidos no computador ligado na impressora e ligue ' +
-        'a chave "Impressão automática" — ela só funciona com a tela aberta.',
-      // Uma linha por filial: a condicao e da filial, nao de cada comanda. Sem
-      // `entityId` fixo, cada varredura abriria um alerta novo e a central
-      // viraria carrossel do mesmo aviso.
-      entity: 'Branch',
-      entityId: ctx.branchId,
-      metadata: {
-        pendingTickets: pending,
-        unattendedForMinutes: minutosSemVigia,
-        lastBeatAt:
-          status.lastBeatAtMs === null
-            ? null
-            : new Date(status.lastBeatAtMs).toISOString(),
-        arrivalsSince: since.toISOString(),
-      },
-    });
-  }
-
-  // ---- Enxurrada no link publico -----------------------------------------
-
-  /**
-   * A METADE QUE A VARREDURA MEDE, E O RELOGIO DAS DUAS.
-   *
-   * Faz duas coisas no mesmo passo, e elas precisam ficar juntas:
-   *
-   *   (a) julga a taxa de recusa do operador contra o normal da propria filial
-   *       (ver os patamares no topo do arquivo);
-   *   (b) ENCERRA os alertas que chegaram empurrados quando a janela deles
-   *       passou. Sem isto, um alerta criado no processo da API por uma recusa
-   *       de teto ficaria aberto para sempre: quem o criou nao volta para
-   *       fecha-lo, e em producao a varredura roda em OUTRO processo, sem
-   *       acesso a janela em memoria que o gerou. Por isso o instante de
-   *       validade viaja em `metadata.activeUntilMs` — e aqui que ele e lido.
-   *
-   * A filial nunca aparece em rotulo de metrica (ver `MetricsService`), mas o
-   * ALERTA e por filial de proposito: ele e escopado, autenticado e so quem tem
-   * acesso a filial o enxerga.
-   */
-  private async checkPublicStorefrontFlood(
-    ctx: Ctx,
-    publicOrderingEnabled: boolean,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    // Filial sem link publico nao gera consulta nenhuma. E tambem nao precisa
-    // de encerramento: se o link nunca foi ligado, nao ha alerta de enxurrada.
-    if (!publicOrderingEnabled) return;
-
-    const inicioDaHora = new Date(now.getTime() - PUBLIC_ORDER_WINDOW_MS);
-    const naHora = await this.prisma.publicOrderTicket.groupBy({
-      by: ['status'],
-      where: {
-        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo de tenant
-        // le o TEXTO dos argumentos e nao enxerga spread. Mesma razao ja
-        // escrita em `checkChannelIntegration`.
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        createdAt: { gte: inicioDaHora },
-      },
-      _count: { _all: true },
-    });
-
-    const recusados = contarStatus(naHora, PublicOrderTicketStatus.REJECTED);
-    const aceitos = contarStatus(naHora, PublicOrderTicketStatus.ACCEPTED);
-    const decisoes = recusados + aceitos;
-    const taxa = decisoes > 0 ? recusados / decisoes : 0;
-
-    // A consulta do historico so sai quando a hora corrente JA parece ruim.
-    // Numa plataforma com muitas filiais publicadas, medir a linha de base a
-    // cada minuto para todo mundo custaria uma varredura de 7 dias por filial
-    // por minuto para responder "esta tudo normal" — que e a resposta em
-    // praticamente todos os casos.
-    let enxurrada = false;
-    let taxaHistorica = 0;
-    if (
-      decisoes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS &&
-      taxa >= PUBLIC_ORDER_REJECTION_FLOOR
-    ) {
-      const historico = await this.prisma.publicOrderTicket.groupBy({
-        by: ['status'],
-        where: {
-          tenantId: ctx.tenantId,
-          branchId: ctx.branchId,
-          createdAt: {
-            gte: new Date(now.getTime() - PUBLIC_ORDER_REJECTION_BASELINE_MS),
-            lt: inicioDaHora,
-          },
-        },
-        _count: { _all: true },
-      });
-      const recusadosAntes = contarStatus(
-        historico,
-        PublicOrderTicketStatus.REJECTED,
-      );
-      const decisoesAntes =
-        recusadosAntes +
-        contarStatus(historico, PublicOrderTicketStatus.ACCEPTED);
-      taxaHistorica =
-        decisoesAntes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS
-          ? recusadosAntes / decisoesAntes
-          : 0;
-      const patamar = Math.min(
-        PUBLIC_ORDER_REJECTION_CEILING,
-        Math.max(
-          PUBLIC_ORDER_REJECTION_FLOOR,
-          taxaHistorica * PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER,
-        ),
-      );
-      enxurrada = taxa >= patamar;
-    }
-
-    const idDaRecusa = publicStorefrontFloodEntityId(
-      ctx.branchId,
-      'operator_rejection',
-    );
-    if (enxurrada) {
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: PUBLIC_STOREFRONT_FLOOD,
-        severity: AlertSeverity.WARNING,
-        title: 'Fila do link público cheia de pedido falso',
-        message:
-          `O operador recusou ${recusados} dos ${decisoes} pedidos do link decididos na última hora ` +
-          `(${Math.round(taxa * 100)}%, contra ${Math.round(taxaHistorica * 100)}% do normal desta loja). ` +
-          'Confira a fila antes de aceitar: pedido falso aceito vira comida produzida sem pagamento.',
-        entity: 'Branch',
-        entityId: idDaRecusa,
-        metadata: {
-          cause: 'operator_rejection',
-          rejected: recusados,
-          decided: decisoes,
-          rate: Number(taxa.toFixed(4)),
-          baselineRate: Number(taxaHistorica.toFixed(4)),
-        },
-      });
-    }
-
-    // Quem continua valendo: a recusa por operador se a condicao acabou de ser
-    // confirmada, mais os empurrados cuja janela ainda nao venceu. O resto e
-    // encerrado com o mesmo motivo automatico dos outros alertas da varredura.
-    const ativos = await this.prisma.operationalAlert.findMany({
-      where: {
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        type: PUBLIC_STOREFRONT_FLOOD,
-        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
-      },
-      select: { entityId: true, metadata: true },
-    });
-
-    const aindaValem = enxurrada ? [idDaRecusa] : [];
-    for (const alerta of ativos) {
-      if (!alerta.entityId || alerta.entityId === idDaRecusa) continue;
-      if (validadeDoAlerta(alerta.metadata) > now.getTime()) {
-        aindaValem.push(alerta.entityId);
-      }
-    }
-    await this.resolveStaleAlerts(claim, [PUBLIC_STOREFRONT_FLOOD], aindaValem);
-  }
-
-  /**
-   * A1 — PEDIDO DO LINK QUE VIROU COMIDA E NAO VIROU CORRIDA.
-   *
-   * O aceite materializa `Order` + comanda + conta e SO cria `DeliveryOrder` se
-   * o ticket tiver coordenada. Sem ela nao cria — e a escolha esta certa,
-   * porque fabricar latitude despacharia o entregador para o meio do
-   * Atlantico. O que faltava era esta linha: ate aqui a divergencia era
-   * silenciosa e quem a descobria era o cliente ligando para perguntar da
-   * comida.
-   *
-   * O ALERTA E POR PEDIDO (`entityId = order.id`), e nao por filial: cada um
-   * exige uma acao propria na Central (confirmar aquele endereco), e um alerta
-   * agregado obrigaria o operador a descobrir sozinho quais sao os pedidos.
-   * Como consequencia, ele se RESOLVE sozinho: no instante em que a corrida
-   * nasce, o pedido some da lista de ativos e `resolveStaleAlerts` fecha a
-   * linha sem ninguem clicar.
-   *
-   * CRITICAL, e nao WARNING: nao e uma condicao que se acumula, e um cliente
-   * especifico que ja pagou e nao vai receber. A janela de correcao e o tempo
-   * de preparo, e ela esta correndo.
-   */
-  private async checkPublicLinkDeliveryWithoutRun(
-    ctx: Ctx,
-    publicOrderingEnabled: boolean,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    // Filial sem link publico nao tem como produzir esta condicao, e tambem nao
-    // tem alerta antigo a encerrar.
-    if (!publicOrderingEnabled) return;
-
-    const semCorrida = await this.prisma.order.findMany({
-      where: {
-        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO
-        // do argumento e nao enxerga spread. Mesma razao ja escrita em
-        // `checkChannelIntegration` e em `checkPublicStorefrontFlood`.
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        origin: OrderOrigin.PUBLIC_LINK,
-        channel: OrderChannel.DELIVERY,
-        createdAt: {
-          gte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_LOOKBACK_MS),
-          lte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_GRACE_MS),
-        },
-        // Pedido cancelado nao precisa de corrida. Sem este filtro, cancelar
-        // seria a unica acao que NAO apaga o alerta — e o operador ficaria
-        // procurando um endereco para um pedido que ja nao existe.
-        status: { not: OrderStatus.CANCELLED },
-        // Filtro de RELACAO, e nao `include`: o que volta continua sendo linha
-        // de topo de `Order`, entao o guard de runtime do Prisma enxerga o
-        // tenant de tudo que sai daqui.
-        delivery: { is: null },
-      },
-      select: { id: true, code: true, customerName: true, createdAt: true },
-      orderBy: { createdAt: 'asc' },
-      take: PUBLIC_LINK_DELIVERY_MAX_ALERTS,
-    });
-
-    for (const pedido of semCorrida) {
-      const minutos = minutesSince(pedido.createdAt, now);
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
-        severity: AlertSeverity.CRITICAL,
-        title: 'Pedido de entrega sem corrida na Central',
-        message:
-          `O pedido ${pedido.code ?? pedido.id} (${pedido.customerName ?? 'cliente do link'}) ` +
-          `foi aceito ha ${minutos} min, esta sendo preparado e NAO tem entrega na Central: ` +
-          'o endereco do cliente chegou sem coordenada. Confirme o endereco na Central de Rotas ' +
-          'antes de a comida ficar pronta, senao ninguem sai para entregar.',
-        entity: 'Order',
-        entityId: pedido.id,
-        metadata: { orderCode: pedido.code, minutesWithoutRun: minutos },
-      });
-    }
-
-    await this.resolveStaleAlerts(
-      claim,
-      [PUBLIC_LINK_DELIVERY_WITHOUT_RUN],
-      semCorrida.map((pedido) => pedido.id),
-    );
-  }
-
-  /**
-   * A3 — PEDIDO DO LINK QUE ESPERA UMA DECISAO QUE NINGUEM TOMA.
-   *
-   * O QUE ESTAVA ABERTO. O pedido do link entra `PENDING_REVIEW` e fica. Nao ha
-   * prazo de parceiro correndo (o campo existe na tela e chega sempre nulo), a
-   * campainha da caixa de entrada pode ser silenciada de uma vez pelo proprio
-   * operador, e o unico relogio real e o `expiresAt` — horas depois. Enquanto
-   * isso o cliente ve "aguardando" e nada mais. Nenhum tipo de alerta cobria
-   * esse silencio: a lista de tipos operacionais ia de mesa suja a fraude de
-   * cartao e passava direto pelo pedido que ninguem respondeu.
-   *
-   * O RELOGIO E `releasedToStoreAt`, E NAO `createdAt`. Sao perguntas
-   * diferentes, e a coluna existe justamente para separa-las: um Pix que
-   * liquidou agora chega na mesa do operador agora, mesmo tendo sido digitado
-   * vinte minutos antes. Cobrar o operador pelo tempo em que a loja nem tinha
-   * recebido o pedido seria alerta nascendo velho — e ele apareceria ja
-   * CRITICAL, sem ninguem ter demorado nada.
-   *
-   * O AGENDADO NAO CONTA ATE SER PROMOVIDO. Ele sai da fila de agora por
-   * decisao explicita (senao a cozinha produz com um dia de antecedencia) e so
-   * volta `prepMinutesMax` antes da hora. Sem esta condicao, todo pedido para
-   * amanha viraria alerta CRITICAL minutos depois de ser feito, sobre um cartao
-   * que nem esta na aba que o operador tem aberta.
-   *
-   * UM ALERTA POR TICKET, que se resolve sozinho: no instante em que alguem
-   * aceita ou recusa, o ticket sai da lista de ativos e `resolveStaleAlerts`
-   * fecha a linha sem ninguem clicar. E o mesmo desenho da regra A1 logo acima.
-   */
-  private async checkPublicLinkOrderWaitingDecision(
-    ctx: Ctx,
-    settings: { publicStorePrepMinutesMax: number | null },
-    publicOrderingEnabled: boolean,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    // Filial sem link publico nao produz esta condicao e nao paga consulta.
-    if (!publicOrderingEnabled) return;
-
-    const preparoMs =
-      (settings.publicStorePrepMinutesMax ?? PUBLIC_LINK_DEFAULT_PREP_MINUTES) *
-      60_000;
-    const limite = new Date(now.getTime() - PUBLIC_LINK_WAITING_GRACE_MS);
-
-    const esperando = await this.prisma.publicOrderTicket.findMany({
-      where: {
-        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO
-        // do argumento e nao enxerga spread. Mesma razao ja escrita nas regras
-        // vizinhas deste arquivo.
-        tenantId: ctx.tenantId,
-        branchId: ctx.branchId,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-        // Carencia e retencao na MESMA condicao: `null` (ticket que a loja
-        // ainda nao recebeu, porque o cliente nao pagou) nunca satisfaz um
-        // `lte`, entao o pedido retido fica de fora sem precisar de um segundo
-        // filtro — e ele nao esta esperando decisao de ninguem.
-        releasedToStoreAt: { lte: limite },
-        // Ticket vencido nao e pendencia: o aceite o recusa no CAS, e mandar o
-        // operador ate um botao que nao funciona mais e pior que nao avisar.
-        expiresAt: { gt: now },
-        // Ticket antigo tem `scheduledFor` nulo e precisa continuar contando —
-        // por isso o `OR`, e nao um `lte` sozinho, que esconderia a base
-        // historica inteira. O corte e a promocao ja vencida ha uma carencia.
-        OR: [
-          { scheduledFor: null },
-          { scheduledFor: { lte: new Date(limite.getTime() + preparoMs) } },
-        ],
-      },
-      select: {
-        id: true,
-        channel: true,
-        customerName: true,
-        totalCents: true,
-        createdAt: true,
-        releasedToStoreAt: true,
-        scheduledFor: true,
-      },
-      orderBy: { createdAt: 'asc' },
-      take: PUBLIC_LINK_WAITING_MAX_ALERTS,
-    });
-
-    for (const ticket of esperando) {
-      const naMesaDesde = waitingOnOperatorSince(ticket, preparoMs);
-      const minutos = minutesSince(naMesaDesde, now);
-      const critico =
-        now.getTime() - naMesaDesde.getTime() >=
-        PUBLIC_LINK_WAITING_CRITICAL_MS;
-      // O link so cria entrega e retirada; dizer qual e o que informa se ha um
-      // entregador a organizar depois do clique.
-      const tipo =
-        ticket.channel === OrderChannel.DELIVERY ? 'entrega' : 'retirada';
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: PUBLIC_LINK_ORDER_WAITING_DECISION,
-        severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-        title: critico
-          ? 'Pedido do link esperando decisão há meia hora'
-          : 'Pedido do link esperando decisão',
-        message:
-          `O pedido de ${ticket.customerName} (${tipo}) está há ${formatElapsed(minutos)} ` +
-          'na caixa de entrada do link sem ninguém aceitar nem recusar. ' +
-          'O cliente vê "aguardando" na tela dele e mais nada: não há prazo correndo ' +
-          'para o pedido, e ele só sai da fila sozinho quando expirar. Abra Pedidos e ' +
-          'decida — a fila do link é o primeiro bloco da tela.',
-        entity: 'PublicOrderTicket',
-        entityId: ticket.id,
-        metadata: {
-          minutesWaiting: minutos,
-          channel: ticket.channel,
-          totalCents: ticket.totalCents,
-          scheduled: ticket.scheduledFor !== null,
-        },
-      });
-    }
-
-    await this.resolveStaleAlerts(
-      claim,
-      [PUBLIC_LINK_ORDER_WAITING_DECISION],
-      esperando.map((ticket) => ticket.id),
-    );
-  }
-
-  // ---- Reservas ----------------------------------------------------------
-
-  private async checkReservations(
-    ctx: Ctx,
-    settings: {
-      reservationArrivalToleranceMinutes: number;
-      reservationNoShowAfterMinutes: number;
-    },
-    scheduledAt: Date,
-    claim: BranchScanClaim,
-  ) {
-    const now = scheduledAt.getTime();
-    const horizon = new Date(now + 60 * 60_000);
-    const reservations = await this.prisma.reservation.findMany({
-      where: {
-        ...ctx,
-        status: ReservationStatus.CONFIRMED,
-        startsAt: { lte: horizon },
-      },
-      select: { id: true, name: true, partySize: true, startsAt: true },
-    });
-
-    const upcoming: string[] = [];
-    const delayed: string[] = [];
-    const noShow: string[] = [];
-    for (const r of reservations) {
-      const diffMin = Math.round((r.startsAt.getTime() - now) / 60_000);
-      const lateBy = -diffMin;
-      // Reserva muito atrasada (fora da janela operacional) = abandonada:
-      // encerra como no-show automaticamente, sem alerta vivo.
-      if (lateBy >= STALE_OPERATIONAL_MIN) {
-        await this.withBranchScanEffect(claim, async (tx) => {
-          const changed = await tx.reservation.updateMany({
-            where: {
-              id: r.id,
-              ...ctx,
-              status: ReservationStatus.CONFIRMED,
-            },
-            data: { status: ReservationStatus.NO_SHOW },
-          });
-          if (changed.count === 0) return;
-
-          await this.audit.createWithin(tx, {
-            tenantId: ctx.tenantId,
-            branchId: ctx.branchId,
-            action: 'reservation.auto_no_show',
-            entity: 'Reservation',
-            entityId: r.id,
-            metadata: {
-              lateMinutes: lateBy,
-              reason: 'stale_confirmed_reservation',
-            },
-          });
-        });
-        continue;
-      }
-      if (lateBy >= settings.reservationNoShowAfterMinutes) {
-        noShow.push(r.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'RESERVATION_NO_SHOW_SUGGESTED',
-          severity: AlertSeverity.WARNING,
-          title: 'Possível no-show',
-          message: `Reserva de ${r.name} está atrasada há ${lateBy} min. Avalie marcar no-show.`,
-          entity: 'Reservation',
-          entityId: r.id,
-        });
-      } else if (lateBy >= settings.reservationArrivalToleranceMinutes) {
-        delayed.push(r.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'RESERVATION_ARRIVAL_DELAYED',
-          severity: AlertSeverity.WARNING,
-          title: 'Reserva atrasada',
-          message: `Reserva de ${r.name} (${r.partySize}p) está atrasada há ${lateBy} min.`,
-          entity: 'Reservation',
-          entityId: r.id,
-        });
-      } else if (diffMin >= 0 && diffMin <= 30) {
-        upcoming.push(r.id);
-        await this.upsertAlert(claim, {
-          ...ctx,
-          type: 'RESERVATION_UPCOMING',
-          severity: AlertSeverity.INFO,
-          title: 'Reserva chegando',
-          message: `Reserva de ${r.name} (${r.partySize}p) chega em ${diffMin} min.`,
-          entity: 'Reservation',
-          entityId: r.id,
-        });
-      }
-    }
-    await this.resolveStaleAlerts(claim, ['RESERVATION_UPCOMING'], upcoming);
-    await this.resolveStaleAlerts(
-      claim,
-      ['RESERVATION_ARRIVAL_DELAYED'],
-      delayed,
-    );
-    await this.resolveStaleAlerts(
-      claim,
-      ['RESERVATION_NO_SHOW_SUGGESTED'],
-      noShow,
-    );
-  }
-
-  // ---- Fila --------------------------------------------------------------
-
-  private async checkWaitlist(
-    ctx: Ctx,
-    _settings: unknown,
-    now: Date,
-    claim: BranchScanClaim,
-  ) {
-    void _settings;
-    const entries = await this.prisma.waitlistEntry.findMany({
-      where: { ...ctx, status: WaitlistStatus.WAITING },
-      select: {
-        id: true,
-        name: true,
-        quotedWaitMinutes: true,
-        createdAt: true,
-      },
-    });
-    const active: string[] = [];
-    for (const entry of entries) {
-      const waited = minutesSince(entry.createdAt, now);
-      const quote = entry.quotedWaitMinutes ?? 30;
-      // Espera fora da janela operacional = cliente foi embora: expira a entrada
-      // automaticamente, sem alerta vivo com minutos absurdos.
-      if (waited >= STALE_OPERATIONAL_MIN) {
-        await this.withBranchScanEffect(claim, async (tx) => {
-          const changed = await tx.waitlistEntry.updateMany({
-            where: {
-              id: entry.id,
-              ...ctx,
-              status: WaitlistStatus.WAITING,
-            },
-            data: { status: WaitlistStatus.EXPIRED },
-          });
-          if (changed.count === 0) return;
-
-          await this.audit.createWithin(tx, {
-            tenantId: ctx.tenantId,
-            branchId: ctx.branchId,
-            action: 'waitlist.auto_expired',
-            entity: 'WaitlistEntry',
-            entityId: entry.id,
-            metadata: {
-              waitedMinutes: waited,
-              reason: 'stale_waitlist_entry',
-            },
-          });
-        });
-        continue;
-      }
-      if (waited < quote) continue;
-      active.push(entry.id);
-      await this.upsertAlert(claim, {
-        ...ctx,
-        type: 'WAITLIST_WAITING_TOO_LONG',
-        severity: AlertSeverity.WARNING,
-        title: 'Cliente esperando demais',
-        message: `${entry.name} está na fila há ${waited} min (previsão ${quote} min).`,
-        entity: 'WaitlistEntry',
-        entityId: entry.id,
-      });
-    }
-    await this.resolveStaleAlerts(claim, ['WAITLIST_WAITING_TOO_LONG'], active);
-  }
-}
-
-type Ctx = { tenantId: string; branchId: string };
-
-function minutesSince(date: Date, now: Date): number {
-  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
-}
-
-/**
- * DESDE QUANDO ESTE PEDIDO ESTA NA MESA DE ALGUEM.
- *
- * Duas datas disputam o titulo e a mais TARDE vence, porque as duas sao
- * barreiras: o pedido nao esta esperando decisao enquanto a loja nao o recebeu
- * (retencao por pagamento), nem enquanto o agendado nao foi promovido para a
- * fila de agora. Contar do `createdAt` faria o pedido de sabado nascer
- * atrasado na sexta.
- *
- * `releasedToStoreAt` cai em `createdAt` quando e nulo pela mesma razao do
- * backfill da coluna: ate ela existir, o pedido chegava a loja no instante em
- * que era gravado.
- */
-function waitingOnOperatorSince(
-  ticket: {
-    createdAt: Date;
-    releasedToStoreAt: Date | null;
-    scheduledFor: Date | null;
-  },
-  prepMs: number,
-): Date {
-  const naLoja = ticket.releasedToStoreAt ?? ticket.createdAt;
-  if (!ticket.scheduledFor) return naLoja;
-  const promovido = new Date(ticket.scheduledFor.getTime() - prepMs);
-  return promovido.getTime() > naLoja.getTime() ? promovido : naLoja;
-}
-
-function contarStatus(
-  grupos: Array<{ status: PublicOrderTicketStatus; _count: { _all: number } }>,
-  status: PublicOrderTicketStatus,
-): number {
-  return grupos.find((grupo) => grupo.status === status)?._count._all ?? 0;
-}
-
-/**
- * `metadata` e JSON livre e vem do banco: pode ser `null`, pode ser um numero
- * solto e pode ter sido escrito por uma versao anterior sem o campo. Ausente
- * vira `0`, ou seja, "ja venceu" — o lado seguro e ENCERRAR um alerta cuja
- * validade nao da para provar, e nao mante-lo aberto para sempre.
- */
-function validadeDoAlerta(metadata: unknown): number {
-  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
-    return 0;
-  }
-  const valor = (metadata as Record<string, unknown>).activeUntilMs;
-  return typeof valor === 'number' && Number.isFinite(valor) ? valor : 0;
-}
-
-function formatElapsed(minutes: number): string {
-  if (minutes < 60) return `${minutes}min`;
-  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
-}
-
-function tableLabel(
-  table: { code: string; name: string | null } | null | undefined,
-): string {
-  if (!table) return 'Mesa';
-  return table.name ?? `Mesa ${table.code}`;
-}
-
-function alertScanWatermarkName(tenantId: string, branchId: string): string {
-  return `operational-alerts.scan:${opaqueOperationalRef(
-    `${tenantId}\0${branchId}`,
-  )}`;
-}
-
-function alertScanLeaseName(tenantId: string, branchId: string): string {
-  return `operational-alerts.owner:${opaqueOperationalRef(
-    `${tenantId}\0${branchId}`,
-  )}`;
-}
-
-function alertScanLockIdentity(tenantId: string, branchId: string): string {
-  return JSON.stringify(['operational-alerts.scan-v2', tenantId, branchId]);
-}
-
-const DATABASE_UNAVAILABLE_CODES = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ETIMEDOUT',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'P1000',
-  'P1001',
-  'P1002',
-  'P1003',
-  'P1008',
-  'P1017',
-  'P2024',
-  '08000',
-  '08001',
-  '08003',
-  '08004',
-  '08006',
-  '08007',
-  '08P01',
-  '57P01',
-  '57P02',
-  '57P03',
-]);
-
-function isDatabaseUnavailable(error: unknown): boolean {
-  const candidate = error as {
-    name?: unknown;
-    code?: unknown;
-    cause?: { code?: unknown };
-  };
-  if (candidate?.name === 'PrismaClientInitializationError') return true;
-  const code =
-    typeof candidate?.code === 'string'
-      ? candidate.code
-      : typeof candidate?.cause?.code === 'string'
-        ? candidate.cause.code
-        : undefined;
-  return code ? DATABASE_UNAVAILABLE_CODES.has(code) : false;
-}
+import {  Injectable,  Logger,  OnModuleDestroy,  OnModuleInit,  Optional,} from '@nestjs/common';import { ConfigService } from '@nestjs/config';import { randomUUID } from 'node:crypto';import {  AlertSeverity,  AlertStatus,  IntegrationConnectionStatus,  KitchenTicketStatus,  OrderChannel,  OrderOrigin,  OrderStatus,  Prisma,  ProviderCommandStatus,  PublicOrderTicketStatus,  ReservationStatus,  TableSessionStatus,  TableStatus,  WaitlistStatus,} from '@prisma/client';import { AuditLogService } from '../audit/audit.service';import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';import { shouldRunAlertsEngine } from '../config/runtime-flags';import { PrismaService } from '../database/prisma.service';import { IdempotencyService } from '../domain-events/idempotency.service';import {  opaqueOperationalRef,  safeErrorDescriptor,} from '../observability/safe-log';import { SettingsService } from '../settings/settings.service';import {  CHANNEL_API_MISUSE,  CHANNEL_API_MISUSE_WARNING,  CHANNEL_POLLING_FAILING,  CHANNEL_TOKEN_REFRESH_FAILING,  PRINT_FEED_UNATTENDED,  PUBLIC_LINK_DELIVERY_WITHOUT_RUN,  PUBLIC_LINK_ORDER_WAITING_DECISION,} from './alert.constants';import {  PRINT_FEED_CRITICAL_PENDING,  printFeedArrivalFloor,} from '../edge-print/print-feed-watch';import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';import {  describeIfoodMisuseViolation,  describeIfoodMisuseWarning,  ifoodApplicationRef,  IFOOD_APPLICATION_REF_UNKNOWN,  toIfoodUsageDailyRows,  withInactivityFallback,  type IfoodMisuseSnapshot,  type IfoodMisuseWarning,} from '../integrations/ifood-misuse-metrics';import { ifoodApplicationMaterial } from '../integrations/ifood-application-identity';import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';import {  OperationalAlertsService,  type AlertInput,} from './operational-alerts.service';import {  PUBLIC_STOREFRONT_FLOOD,  publicStorefrontFloodEntityId,} from './public-storefront-flood.service';/** * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila * deixam de ser "problema atual" e viram pendência abandonada → o sistema * encerra o registro automaticamente (no-show / expirada) em vez de alertar * eternamente com minutos absurdos. */const STALE_OPERATIONAL_MIN = 6 * 60;/** * O iFood da cerca de 8 minutos para o restaurante confirmar um pedido antes * de cancelar sozinho. Avisar em 4 deixa metade da janela para alguem agir — * mais cedo seria ruido de um ciclo de rede, mais tarde seria luto. */const CHANNEL_COMMAND_STUCK_MIN = 4;/** * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant. * * 70% ainda cabe numa reconciliacao tranquila durante a semana; 90% ja e * urgente, porque a taxa de chegada nao cai sozinha e o teto e duro. Nao existe * patamar em 100% de proposito: la o alerta chegaria junto com o bloqueio, e * aviso que so aparece depois do dano nao e aviso, e laudo. */const IDEMPOTENCY_PRESSURE_WARNING = 0.7;const IDEMPOTENCY_PRESSURE_CRITICAL = 0.9;const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;/** * Os codigos que o adapter do iFood lanca quando a credencial nao produz * token. Os dois ultimos nunca viram resposta HTTP — sao lançados ANTES do * POST /oauth/token —, entao o gravador de uso nao os enxerga e o unico * vestigio deles e o `lastErrorCode` da conexao. */const IFOOD_AUTH_ERROR_CODES = new Set([  'IFOOD_AUTH_FAILED',  'IFOOD_AUTH_INVALID',  'IFOOD_CREDENTIALS_DISABLED',  'IFOOD_SECRET_INVALID',]);/** * ENXURRADA NO LINK PUBLICO — a metade que se mede lendo o banco. * * As recusas por teto nao existem no banco (recusar nao grava nada, de * proposito) e chegam empurradas por `PublicStorefrontFloodService`. O que a * varredura consegue medir sozinha e o outro sintoma do mesmo ataque: quanto * daquilo que ENTROU o operador esta jogando fora. * * O denominador sao as DECISOES (recusado + aceito), e nao os tickets criados. * Numa enxurrada a fila enche de `PENDING_REVIEW` que ninguem tocou ainda; se * eles entrassem na conta, a taxa despencaria exatamente quando o ataque esta * no auge. O que interessa e: do que o humano julgou, quanto era lixo. * * TRES CONDICOES, e as tres precisam valer: * *   1. amostra minima — 10 decisoes. Duas recusas em duas decisoes e 100% e nao *      quer dizer nada; *   2. piso absoluto — 40%. Abaixo disso e operacao normal em qualquer loja; *   3. acima do NORMAL DA PROPRIA FILIAL — o dobro da taxa dos 7 dias *      anteriores. Uma loja que sempre recusa 30% nao pode receber alerta todo *      dia; uma que nunca recusa precisa receber ao chegar em 40%. * * O teto de 90% existe para a filial cronicamente recusadora: com o dobro puro, * quem normalmente recusa 50% nunca dispararia (100% e inalcancavel), e uma * fila 100% falsa passaria despercebida justamente onde o operador ja esta * cansado de recusar. */const PUBLIC_ORDER_REJECTION_MIN_DECISIONS = 10;const PUBLIC_ORDER_REJECTION_FLOOR = 0.4;const PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER = 2;const PUBLIC_ORDER_REJECTION_CEILING = 0.9;const PUBLIC_ORDER_REJECTION_BASELINE_MS = 7 * 24 * 60 * 60_000;const PUBLIC_ORDER_WINDOW_MS = 3_600_000;/** * COMIDA SEM CORRIDA — a carencia e a janela da regra A1. * * DEZ MINUTOS porque o preparo minimo padrao da filial e vinte: o alerta chega * com metade da janela de cozinha sobrando, que e o tempo que o operador tem * para confirmar o endereco na Central antes de a comida ficar pronta e parada * no balcao. Avisar no primeiro minuto seria ruido — o operador aceita e vai * resolver a corrida em seguida, e um alerta que dispara na operacao normal e o * unico jeito de perder um alerta para sempre. * * DOZE HORAS DE JANELA porque depois disso o pedido nao e mais pendencia: e * historia. Um alerta perpetuo sobre a entrega de terca que ninguem despachou * treina o operador a ignorar a lista inteira, e a lista e a mesma onde ele ve * mesa atrasada e estoque zerado. */const PUBLIC_LINK_DELIVERY_GRACE_MS = 10 * 60_000;const PUBLIC_LINK_DELIVERY_LOOKBACK_MS = 12 * 3_600_000;/** Teto de linhas por varredura: a lista existe para ser agida, nao lida. */const PUBLIC_LINK_DELIVERY_MAX_ALERTS = 25;/** * A3 — PEDIDO DO LINK SEM DECISAO: a carencia, a escalada e o teto. * * DEZ MINUTOS DE CARENCIA porque decidir e um clique, mas ninguem le a fila de * olho nela: o balcao a le em rajadas, entre uma comanda e outra. Avisar no * primeiro minuto acenderia na operacao NORMAL, e alerta que dispara no ritmo * normal e o jeito mais rapido de treinar o operador a ignorar a lista inteira * — a mesma onde ele ve mesa atrasada e estoque zerado. E o mesmo numero da * carencia da regra A1, e por escolha: as duas medem o intervalo em que o * operador ainda esta trabalhando o pedido que acabou de chegar. * * MEIA HORA PARA VIRAR CRITICAL porque ali a promessa da propria loja ja * quebrou: o preparo padrao da filial e de 20 a 40 min e a comida nem comecou. * Escalar na MESMA linha (e nao criar um segundo tipo, como cozinha e bar * fazem) e de proposito — sao o mesmo pedido e a mesma acao; dois tipos * deixariam duas linhas abertas sobre um cliente so. Ao escalar, `createOrUpdate` * ainda cancela o adiamento, entao quem apertou "depois" aos 12 min volta a ser * incomodado aos 30. * * NAO HA JANELA DE ESQUECIMENTO como a das 12 h da A1: `expiresAt` ja e o fim * da pendencia. Passou dele, o aceite recusa o ticket (o prazo vale no CAS, * nao so no job de expiracao), e alertar sobre uma linha que ninguem consegue * mais aceitar seria mandar o operador procurar um botao que nao funciona. */const PUBLIC_LINK_WAITING_GRACE_MS = 10 * 60_000;const PUBLIC_LINK_WAITING_CRITICAL_MS = 30 * 60_000;const PUBLIC_LINK_WAITING_MAX_ALERTS = 25;/** * Preparo maximo de uma filial sem configuracao — o MESMO default que a caixa * de entrada usa para promover o agendado (`PublicOrderInboxService`). Divergir * aqui faria o alerta acender para um pedido que ainda nao esta na tela de * ninguem, e o operador procuraria na fila um cartao que nao esta la. */const PUBLIC_LINK_DEFAULT_PREP_MINUTES = 40;type BranchScanClaim = {  tenantId: string;  branchId: string;  scheduledAt: Date;  ownerToken: string;  fence: bigint;  leaseName: string;  lockIdentity: string;  execution?: BackgroundJobLeaseExecutionContext;};class AlertsEngineFenceLostError extends Error {  constructor() {    super('Operational alerts scan fence was lost');    this.name = 'AlertsEngineFenceLostError';  }}export interface AlertsEngineScanResult {  branches: number;  checked: number;  disabled: number;  superseded: number;  failed: number;  skipped: boolean;  /** Falha global de enumeracao ou indisponibilidade em todas as filiais. */  systemicFailure?: boolean;}export class AlertsEngineScanError extends Error {  constructor(readonly result: AlertsEngineScanResult) {    super(`Operational alerts scan failed for ${result.failed} branch(es)`);    this.name = 'AlertsEngineScanError';  }}@Injectable()export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {  private readonly logger = new Logger(AlertsEngineService.name);  private timer: ReturnType<typeof setTimeout> | null = null;  private active = false;  private running = false;  private intervalMs = 60_000;  private scheduledFailures = 0;  private degradedSinceMs: number | null = null;  /** `tenant:conexao` -> ultimo dia ja gravado no livro de uso do iFood. */  private readonly ifoodUsageDayWritten = new Map<string, string>();  constructor(    private readonly config: ConfigService,    private readonly prisma: PrismaService,    private readonly settingsService: SettingsService,    private readonly alerts: OperationalAlertsService,    private readonly audit: AuditLogService,    private readonly idempotency: IdempotencyService,    // Opcional: o spec constroi o motor sem ele e a checagem do iFood e pulada.    @Optional()    private readonly ifoodMisuse?: IfoodMisuseMetricsService,    // Opcional pelo mesmo motivo: sem o registro de vigia, a checagem de    // impressao desassistida e pulada em vez de derrubar a varredura inteira.    @Optional()    private readonly printFeedWatch?: PrintFeedWatchService,  ) {}  onModuleInit() {    if (!shouldRunAlertsEngine(this.config)) {      this.logger.log('Alerts engine inline desabilitado ou delegado a fila');      return;    }    this.intervalMs = this.config.get<number>(      'ALERTS_ENGINE_INTERVAL_MS',      60_000,    );    this.active = true;    // Primeira varredura logo apos o boot; recorrencia adaptativa depois.    this.scheduleNext(ALERTS_ENGINE_BOOT_DELAY_MS);  }  onModuleDestroy() {    this.active = false;    if (this.timer) {      clearTimeout(this.timer);      this.timer = null;    }  }  private scheduleNext(delayMs: number): void {    if (!this.active) return;    this.timer = setTimeout(() => {      void this.runScheduledChecks();    }, delayMs);    this.timer.unref?.();  }  private async runScheduledChecks(): Promise<void> {    try {      const result = await this.runAllChecks();      if (!result.skipped) {        if (result.systemicFailure) this.recordScheduledFailure();        else this.recordScheduledRecovery();      }    } catch (error) {      // Barreira final: o callback do timer nunca pode produzir rejeicao nao      // observada. O descritor seguro evita mensagem, stack, URL ou PII.      this.logFailure('scheduler', error);      this.recordScheduledFailure();    } finally {      this.scheduleNext(this.scheduledRetryDelayMs());    }  }  private recordScheduledFailure(): void {    if (this.scheduledFailures === 0) {      this.degradedSinceMs = Date.now();    }    this.scheduledFailures += 1;    this.logger.warn(      JSON.stringify({        event: 'operational_alerts_scheduler_backoff',        consecutiveFailures: this.scheduledFailures,        retryInMs: this.scheduledRetryDelayMs(),      }),    );  }  private recordScheduledRecovery(): void {    if (this.scheduledFailures === 0) return;    const recoveredAt = Date.now();    this.logger.log(      JSON.stringify({        event: 'operational_alerts_scheduler_recovered',        failedAttempts: this.scheduledFailures,        degradedForMs: Math.max(          0,          recoveredAt - (this.degradedSinceMs ?? recoveredAt),        ),      }),    );    this.scheduledFailures = 0;    this.degradedSinceMs = null;  }  private scheduledRetryDelayMs(): number {    if (this.scheduledFailures === 0) return this.intervalMs;    const exponent = Math.min(this.scheduledFailures - 1, 10);    return Math.min(      Math.max(this.intervalMs, MAX_ALERTS_ENGINE_BACKOFF_MS),      this.intervalMs * 2 ** exponent,    );  }  async runAllChecks(    options: {      throwOnFailure?: boolean;      now?: Date;      execution?: BackgroundJobLeaseExecutionContext;    } = {},  ): Promise<AlertsEngineScanResult> {    options.execution?.signal.throwIfAborted();    if (this.running) {      return {        branches: 0,        checked: 0,        disabled: 0,        superseded: 0,        failed: 0,        skipped: true,      };    }    this.running = true;    const result: AlertsEngineScanResult = {      branches: 0,      checked: 0,      disabled: 0,      superseded: 0,      failed: 0,      skipped: false,    };    const now = options.now ?? new Date();    let unavailableBranchFailures = 0;    try {      const branches = await this.prisma.branch.findMany({        // `publicOrderingEnabled` entra no mesmo `select` porque e o portao da        // regra de enxurrada: filial sem link publico nao paga nenhuma consulta        // a mais por varredura, e a esmagadora maioria delas esta nesse caso.        select: { id: true, tenantId: true, publicOrderingEnabled: true },      });      result.branches = branches.length;      for (const branch of branches) {        options.execution?.signal.throwIfAborted();        let claim: BranchScanClaim | null = null;        try {          claim = await this.claimBranchScan(            branch.tenantId,            branch.id,            now,            options.execution,          );          if (!claim) {            result.superseded += 1;            continue;          }          const settings = await this.settingsService.ensureBranchSettings(            branch.tenantId,            branch.id,            options.execution,          );          if (!settings.enableOperationalAlerts) {            await this.completeBranchScan(claim);            result.disabled += 1;            continue;          }          const ctx = { tenantId: branch.tenantId, branchId: branch.id };          await this.checkLateTickets(ctx, settings, now, claim);          await this.checkTables(ctx, settings, now, claim);          await this.checkLowStock(ctx, settings, claim);          await this.checkReservations(ctx, settings, now, claim);          await this.checkWaitlist(ctx, settings, now, claim);          await this.checkChannelIntegration(ctx, now, claim);          await this.checkIfoodApiMisuse(ctx, now, claim);          await this.checkIdempotencyPressure(ctx, claim);          await this.checkPrintFeedUnattended(ctx, now, claim);          await this.checkPublicStorefrontFlood(            ctx,            branch.publicOrderingEnabled,            now,            claim,          );          await this.checkPublicLinkDeliveryWithoutRun(            ctx,            branch.publicOrderingEnabled,            now,            claim,          );          await this.checkPublicLinkOrderWaitingDecision(            ctx,            settings,            branch.publicOrderingEnabled,            now,            claim,          );          await this.completeBranchScan(claim);          result.checked += 1;        } catch (error) {          options.execution?.signal.throwIfAborted();          if (error instanceof AlertsEngineFenceLostError) {            result.superseded += 1;            continue;          }          result.failed += 1;          if (isDatabaseUnavailable(error)) {            unavailableBranchFailures += 1;          }          if (claim) {            try {              await this.abandonBranchScan(claim);            } catch (abandonError) {              this.logFailure('branch-abandon', abandonError, branch.id);            }          }          this.logFailure('branch-scan', error, branch.id);        }      }      if (        result.branches > 0 &&        unavailableBranchFailures === result.branches      ) {        result.systemicFailure = true;      }    } catch (error) {      options.execution?.signal.throwIfAborted();      result.failed += 1;      result.systemicFailure = true;      this.logFailure('branch-enumeration', error);    } finally {      this.running = false;    }    if (result.failed > 0 && options.throwOnFailure) {      throw new AlertsEngineScanError(result);    }    return result;  }  /**   * Avanca o relogio logico e troca owner/fence na mesma transacao. Um slot   * igual nao entra enquanto seu owner estiver vivo; um slot mais novo sempre   * preempta o anterior. Cada efeito revalida esse token sob a mesma trava.   */  private async claimBranchScan(    tenantId: string,    branchId: string,    scheduledAt: Date,    execution?: BackgroundJobLeaseExecutionContext,  ): Promise<BranchScanClaim | null> {    execution?.signal.throwIfAborted();    const ownerToken = randomUUID();    const leaseName = alertScanLeaseName(tenantId, branchId);    const lockIdentity = alertScanLockIdentity(tenantId, branchId);    const watermarkName = alertScanWatermarkName(tenantId, branchId);    const ttlMs = this.scanFenceTtlMs();    return this.prisma.$transaction(async (tx) => {      await execution?.assertOwnedWithin(tx);      execution?.signal.throwIfAborted();      await this.lockBranchScan(tx, lockIdentity);      const databaseNow = await this.databaseNow(tx, tenantId, branchId);      const [watermark, currentLease] = await Promise.all([        tx.backgroundJobWatermark.findUnique({          where: { name: watermarkName },        }),        tx.backgroundJobLease.findUnique({ where: { name: leaseName } }),      ]);      if (        watermark?.lastCompletedAt &&        watermark.lastCompletedAt.getTime() >= scheduledAt.getTime()      ) {        return null;      }      if (        watermark &&        watermark.lastClaimedAt.getTime() > scheduledAt.getTime()      ) {        return null;      }      const sameSlotIsActive =        watermark?.lastClaimedAt.getTime() === scheduledAt.getTime() &&        currentLease !== null &&        currentLease.leaseExpiresAt.getTime() > databaseNow.getTime();      if (sameSlotIsActive) return null;      const leaseExpiresAt = new Date(databaseNow.getTime() + ttlMs);      const lease = await tx.backgroundJobLease.upsert({        where: { name: leaseName },        create: {          name: leaseName,          ownerToken,          fence: 1n,          heartbeatAt: databaseNow,          leaseExpiresAt,        },        update: {          ownerToken,          fence: { increment: 1n },          heartbeatAt: databaseNow,          leaseExpiresAt,        },        select: { fence: true },      });      await tx.backgroundJobWatermark.upsert({        where: { name: watermarkName },        create: { name: watermarkName, lastClaimedAt: scheduledAt },        update: { lastClaimedAt: scheduledAt },      });      return {        tenantId,        branchId,        scheduledAt,        ownerToken,        fence: lease.fence,        leaseName,        lockIdentity,        execution,      };    });  }  private async completeBranchScan(claim: BranchScanClaim): Promise<void> {    await this.prisma.$transaction(async (tx) => {      await claim.execution?.assertOwnedWithin(tx);      claim.execution?.signal.throwIfAborted();      const databaseNow = await this.assertBranchScanClaim(tx, claim, false);      const completed = await tx.backgroundJobWatermark.updateMany({        where: {          name: alertScanWatermarkName(claim.tenantId, claim.branchId),          lastClaimedAt: claim.scheduledAt,          OR: [            { lastCompletedAt: null },            { lastCompletedAt: { lt: claim.scheduledAt } },          ],        },        data: { lastCompletedAt: claim.scheduledAt },      });      if (completed.count !== 1) throw new AlertsEngineFenceLostError();      await tx.backgroundJobLease.updateMany({        where: {          name: claim.leaseName,          ownerToken: claim.ownerToken,          fence: claim.fence,        },        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },      });    });  }  private async abandonBranchScan(claim: BranchScanClaim): Promise<void> {    await this.prisma.$transaction(async (tx) => {      await claim.execution?.assertOwnedWithin(tx);      claim.execution?.signal.throwIfAborted();      await this.lockBranchScan(tx, claim.lockIdentity);      const [watermark, lease, databaseNow] = await Promise.all([        tx.backgroundJobWatermark.findUnique({          where: {            name: alertScanWatermarkName(claim.tenantId, claim.branchId),          },        }),        tx.backgroundJobLease.findUnique({          where: { name: claim.leaseName },        }),        this.databaseNow(tx, claim.tenantId, claim.branchId),      ]);      if (        !watermark ||        watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||        !lease ||        lease.ownerToken !== claim.ownerToken ||        lease.fence !== claim.fence      ) {        return;      }      if (watermark.lastCompletedAt) {        await tx.backgroundJobWatermark.update({          where: { name: watermark.name },          data: { lastClaimedAt: watermark.lastCompletedAt },        });      } else {        await tx.backgroundJobWatermark.delete({          where: { name: watermark.name },        });      }      await tx.backgroundJobLease.updateMany({        where: {          name: claim.leaseName,          ownerToken: claim.ownerToken,          fence: claim.fence,        },        data: { heartbeatAt: databaseNow, leaseExpiresAt: databaseNow },      });    });  }  private async withBranchScanEffect<T>(    claim: BranchScanClaim,    operation: (tx: Prisma.TransactionClient) => Promise<T>,  ): Promise<T> {    return this.prisma.$transaction(      async (tx) => {        // O fence global da fila e o efeito operacional ficam no mesmo commit;        // o fence por filial continua protegendo slots concorrentes.        await claim.execution?.assertOwnedWithin(tx);        claim.execution?.signal.throwIfAborted();        await this.assertBranchScanClaim(tx, claim, true);        return operation(tx);      },      { maxWait: 5_000, timeout: 30_000 },    );  }  private async upsertAlert(    claim: BranchScanClaim,    input: AlertInput,  ): Promise<void> {    const alert = await this.withBranchScanEffect(claim, (tx) =>      this.alerts.createOrUpdate(input, tx, false),    );    claim.execution?.signal.throwIfAborted();    this.alerts.publishUpsert(input, alert);  }  private async resolveStaleAlerts(    claim: BranchScanClaim,    types: string[],    activeEntityIds: string[],  ): Promise<void> {    const resolved = await this.withBranchScanEffect(claim, (tx) =>      this.alerts.resolveStale(        claim.tenantId,        claim.branchId,        types,        activeEntityIds,        tx,        false,      ),    );    claim.execution?.signal.throwIfAborted();    if (resolved > 0) {      this.alerts.publishResolvedStale(claim.tenantId, claim.branchId, types);    }  }  private async assertBranchScanClaim(    tx: Prisma.TransactionClient,    claim: BranchScanClaim,    renew: boolean,  ): Promise<Date> {    await this.lockBranchScan(tx, claim.lockIdentity);    const databaseNow = await this.databaseNow(      tx,      claim.tenantId,      claim.branchId,    );    const [watermark, lease] = await Promise.all([      tx.backgroundJobWatermark.findUnique({        where: {          name: alertScanWatermarkName(claim.tenantId, claim.branchId),        },      }),      tx.backgroundJobLease.findUnique({        where: { name: claim.leaseName },      }),    ]);    if (      !watermark ||      watermark.lastClaimedAt.getTime() !== claim.scheduledAt.getTime() ||      !lease ||      lease.ownerToken !== claim.ownerToken ||      lease.fence !== claim.fence ||      lease.leaseExpiresAt.getTime() <= databaseNow.getTime()    ) {      throw new AlertsEngineFenceLostError();    }    if (renew) {      const renewed = await tx.backgroundJobLease.updateMany({        where: {          name: claim.leaseName,          ownerToken: claim.ownerToken,          fence: claim.fence,          leaseExpiresAt: { gt: databaseNow },        },        data: {          heartbeatAt: databaseNow,          leaseExpiresAt: new Date(            databaseNow.getTime() + this.scanFenceTtlMs(),          ),        },      });      if (renewed.count !== 1) throw new AlertsEngineFenceLostError();    }    return databaseNow;  }  private lockBranchScan(    tx: Prisma.TransactionClient,    lockIdentity: string,  ): Promise<unknown> {    return tx.$queryRaw(      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,    );  }  private async databaseNow(    tx: Prisma.TransactionClient,    tenantId: string,    branchId: string,  ): Promise<Date> {    const rows = await tx.$queryRaw<Array<{ now: Date }>>`      SELECT CURRENT_TIMESTAMP AS "now"      FROM "Branch"      WHERE "tenantId" = ${tenantId}        AND "id" = ${branchId}      LIMIT 1    `;    const now = rows[0]?.now;    if (!(now instanceof Date)) throw new Error('Database clock unavailable');    return now;  }  private scanFenceTtlMs(): number {    const configured = Number(      this.config.get<number>('BACKGROUND_JOBS_LEASE_TIMEOUT_MS', 300_000) ??        300_000,    );    return Number.isFinite(configured) && configured > 0 ? configured : 300_000;  }  private logFailure(scope: string, error: unknown, branchId?: string): void {    this.logger.error(      JSON.stringify({        event: 'operational_alerts_scan_failed',        scope,        ...(branchId ? { branchRef: opaqueOperationalRef(branchId) } : {}),        ...safeErrorDescriptor(error),      }),    );  }  // ---- Cozinha / Bar atrasados ------------------------------------------  private async checkLateTickets(    ctx: Ctx,    settings: {      lateOrderThresholdMinutes: number;      criticalOrderThresholdMinutes: number;    },    now: Date,    claim: BranchScanClaim,  ) {    const tickets = await this.prisma.kitchenTicket.findMany({      where: {        ...ctx,        status: {          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],        },      },      select: {        id: true,        createdAt: true,        kitchenStation: { select: { type: true } },        order: {          select: {            session: {              select: { table: { select: { code: true, name: true } } },            },          },        },      },    });    const kitchenLate: string[] = [];    const kitchenCritical: string[] = [];    const barLate: string[] = [];    const barCritical: string[] = [];    for (const ticket of tickets) {      const minutes = minutesSince(ticket.createdAt, now);      if (minutes < settings.lateOrderThresholdMinutes) continue;      const critical = minutes >= settings.criticalOrderThresholdMinutes;      const isBar = ticket.kitchenStation.type === 'BAR';      const type = isBar        ? critical          ? 'BAR_TICKET_CRITICAL'          : 'BAR_TICKET_LATE'        : critical          ? 'KITCHEN_TICKET_CRITICAL'          : 'KITCHEN_TICKET_LATE';      if (type === 'BAR_TICKET_CRITICAL') barCritical.push(ticket.id);      else if (type === 'BAR_TICKET_LATE') barLate.push(ticket.id);      else if (type === 'KITCHEN_TICKET_CRITICAL')        kitchenCritical.push(ticket.id);      else kitchenLate.push(ticket.id);      const label = tableLabel(ticket.order?.session?.table);      await this.upsertAlert(claim, {        ...ctx,        type,        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,        title: critical          ? `Pedido crítico ${isBar ? 'no bar' : 'na produção'}`          : `Pedido atrasado ${isBar ? 'no bar' : 'na produção'}`,        message: `${label} está há ${minutes} min ${isBar ? 'no bar' : 'em produção'}.`,        entity: 'KitchenTicket',        entityId: ticket.id,        metadata: {          elapsedMinutes: minutes,          stationType: ticket.kitchenStation.type,        },      });    }    await this.resolveStaleAlerts(claim, ['KITCHEN_TICKET_LATE'], kitchenLate);    await this.resolveStaleAlerts(      claim,      ['KITCHEN_TICKET_CRITICAL'],      kitchenCritical,    );    await this.resolveStaleAlerts(claim, ['BAR_TICKET_LATE'], barLate);    await this.resolveStaleAlerts(claim, ['BAR_TICKET_CRITICAL'], barCritical);  }  // ---- Mesas -------------------------------------------------------------  private async checkTables(    ctx: Ctx,    settings: {      occupiedTableAlertMinutes: number;      waitingPaymentAlertMinutes: number;      dirtyTableAlertMinutes: number;    },    now: Date,    claim: BranchScanClaim,  ) {    const tables = await this.prisma.restaurantTable.findMany({      where: { ...ctx },      select: {        id: true,        code: true,        name: true,        status: true,        updatedAt: true,        sessions: {          where: { status: TableSessionStatus.OPEN },          select: { openedAt: true },          take: 1,          orderBy: { openedAt: 'desc' },        },      },    });    const occupied: string[] = [];    const waiting: string[] = [];    const dirty: string[] = [];    for (const table of tables) {      const label = tableLabel(table);      if (        table.status === TableStatus.WAITING_PAYMENT &&        settings.waitingPaymentAlertMinutes > 0 &&        minutesSince(table.updatedAt, now) >=          settings.waitingPaymentAlertMinutes      ) {        waiting.push(table.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'TABLE_WAITING_PAYMENT_TOO_LONG',          severity: AlertSeverity.WARNING,          title: 'Conta aguardando pagamento',          message: `${label} está aguardando pagamento há ${minutesSince(table.updatedAt, now)} min.`,          entity: 'RestaurantTable',          entityId: table.id,        });      }      if (        table.status === TableStatus.DIRTY &&        settings.dirtyTableAlertMinutes > 0 &&        minutesSince(table.updatedAt, now) >= settings.dirtyTableAlertMinutes      ) {        dirty.push(table.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'TABLE_DIRTY_TOO_LONG',          severity: AlertSeverity.INFO,          title: 'Mesa suja',          message: `${label} está suja há ${minutesSince(table.updatedAt, now)} min.`,          entity: 'RestaurantTable',          entityId: table.id,        });      }      const openedAt = table.sessions[0]?.openedAt;      if (        openedAt &&        settings.occupiedTableAlertMinutes > 0 &&        minutesSince(openedAt, now) >= settings.occupiedTableAlertMinutes      ) {        occupied.push(table.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'TABLE_OCCUPIED_TOO_LONG',          severity: AlertSeverity.INFO,          title: 'Mesa ocupada há muito tempo',          message: `${label} está ocupada há ${formatElapsed(minutesSince(openedAt, now))}.`,          entity: 'RestaurantTable',          entityId: table.id,        });      }    }    await this.resolveStaleAlerts(      claim,      ['TABLE_WAITING_PAYMENT_TOO_LONG'],      waiting,    );    await this.resolveStaleAlerts(claim, ['TABLE_DIRTY_TOO_LONG'], dirty);    await this.resolveStaleAlerts(claim, ['TABLE_OCCUPIED_TOO_LONG'], occupied);  }  // ---- Estoque -----------------------------------------------------------  private async checkLowStock(    ctx: Ctx,    settings: { lowStockAlertEnabled: boolean },    claim: BranchScanClaim,  ) {    if (!settings.lowStockAlertEnabled) {      await this.resolveStaleAlerts(claim, ['LOW_STOCK', 'OUT_OF_STOCK'], []);      return;    }    const ingredients = await this.prisma.ingredient.findMany({      where: { ...ctx, isActive: true },      select: {        id: true,        name: true,        unit: true,        currentStock: true,        minimumStock: true,      },    });    const low: string[] = [];    const out: string[] = [];    for (const ing of ingredients) {      const current = Number(ing.currentStock);      const min = Number(ing.minimumStock);      if (current <= 0) {        out.push(ing.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'OUT_OF_STOCK',          severity: AlertSeverity.CRITICAL,          title: 'Ingrediente zerado',          message: `${ing.name} está sem estoque.`,          entity: 'Ingredient',          entityId: ing.id,          metadata: { current, min },        });      } else if (current <= min) {        low.push(ing.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'LOW_STOCK',          severity: AlertSeverity.WARNING,          title: 'Estoque baixo',          message: `${ing.name} está abaixo do mínimo: ${current} ${ing.unit} (mín. ${min}).`,          entity: 'Ingredient',          entityId: ing.id,          metadata: { current, min },        });      }    }    await this.resolveStaleAlerts(claim, ['OUT_OF_STOCK'], out);    await this.resolveStaleAlerts(claim, ['LOW_STOCK'], low);  }  // ---- Canais de venda (iFood e afins) -----------------------------------  /**   * O que o lojista ve quando o marketplace para de receber pedido.   *   * Existe porque esse e o unico modo de falha caro que nao produz erro   * nenhum na tela: o comando de aceite fica no diario esperando envio, o   * pedido some do app do cliente por decurso e o salao so descobre quando o   * faturamento do dia nao fecha.   *   * Duas condicoes distintas de proposito. A conexao DEGRADED e um AVISO — ela   * continua drenando comandos, e um guard de paginacao degrada a conexao com   * o parceiro perfeitamente vivo. O comando parado e o INCIDENTE: e o que   * significa pedido expirando agora.   */  private async checkChannelIntegration(    ctx: Ctx,    now: Date,    claim: BranchScanClaim,  ) {    const connections = await this.prisma.integrationConnection.findMany({      where: {        // tenantId/branchId LITERAIS, nao `...ctx`. O gate de escopo de tenant        // le o TEXTO dos argumentos e nao enxerga spread — com o espalhamento a        // consulta contava como "sem escopo" e derrubava o primeiro job do CI,        // que roda antes do build. Escrever os dois nao e redundancia: e o que        // deixa a catraca conseguir provar o que ja era verdade.        tenantId: ctx.tenantId,        branchId: ctx.branchId,        status: {          in: [            IntegrationConnectionStatus.ACTIVE,            IntegrationConnectionStatus.DEGRADED,          ],        },      },      select: { id: true, displayName: true, status: true },    });    const degraded: string[] = [];    for (const connection of connections) {      if (connection.status !== IntegrationConnectionStatus.DEGRADED) continue;      degraded.push(connection.id);      await this.upsertAlert(claim, {        ...ctx,        type: 'CHANNEL_INTEGRATION_DEGRADED',        severity: AlertSeverity.WARNING,        title: 'Integração de canal instável',        // A instrucao e literal porque nao ha outra saida: a API nao aceita        // transicao manual de volta para ativa. So um teste com sucesso ou uma        // sincronizacao bem-sucedida tiram a conexao deste estado.        message: `${connection.displayName} está com a conexão degradada. Abra Integrações e clique em Testar conexão.`,        entity: 'IntegrationConnection',        entityId: connection.id,      });    }    const stuck: string[] = [];    if (connections.length > 0) {      // Um groupBy por conexao em vez de uma consulta por conexao: a varredura      // roda por filial a cada minuto e o diario cresce com o movimento.      const backlog = await this.prisma.providerCommandJournal.groupBy({        by: ['connectionId'],        where: {          // Mesma razao da consulta acima: literais para o gate enxergar.          tenantId: ctx.tenantId,          branchId: ctx.branchId,          connectionId: { in: connections.map((item) => item.id) },          // PENDING e JA DEVIDO. Um comando em backoff de retentativa nao esta          // parado — esta esperando a hora — e alertar sobre ele transformaria          // toda instabilidade passageira do provedor em alarme.          status: ProviderCommandStatus.PENDING,          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],        },        _min: { createdAt: true },        _count: { _all: true },      });      const nameById = new Map(        connections.map((item) => [item.id, item.displayName]),      );      for (const group of backlog) {        const oldest = group._min.createdAt;        if (!oldest) continue;        const waitingMin = minutesSince(oldest, now);        if (waitingMin < CHANNEL_COMMAND_STUCK_MIN) continue;        stuck.push(group.connectionId);        await this.upsertAlert(claim, {          ...ctx,          type: 'CHANNEL_COMMAND_STUCK',          severity: AlertSeverity.CRITICAL,          title: 'Canal não está recebendo as confirmações',          message: `${nameById.get(group.connectionId) ?? 'Canal de venda'}: ${group._count._all} confirmação(ões) aguardando envio há ${formatElapsed(waitingMin)}. O pedido pode ser cancelado pelo aplicativo.`,          entity: 'IntegrationConnection',          entityId: group.connectionId,          metadata: { pending: group._count._all, waitingMin },        });      }    }    await this.resolveStaleAlerts(      claim,      ['CHANNEL_INTEGRATION_DEGRADED'],      degraded,    );    await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);  }  // ---- Uso indevido da API do iFood --------------------------------------  /**   * AVISA ANTES DE O PARCEIRO BLOQUEAR A INTEGRACAO.   *   * A politica de uso indevido do iFood mede nas ultimas 24 h: taxa de erro   * por endpoint, ack de eventos abaixo de 95% (100 strikes = 5 min de   * bloqueio), o mesmo pedido lido mais de 10 vezes, polling abaixo de 30 s e   * 90 dias sem uso. Nenhuma dessas condicoes produz erro numa tela — o que   * aparece e a loja parando de receber pedido.   *   * O retrato vem do gravador (`IfoodMisuseMetricsService`), que mescla o   * que o worker do polling mediu com o que este processo mediu. Um alerta   * por conexao, com o resumo das violacoes; some sozinho quando o retrato   * volta a ficar limpo.   */  private async checkIfoodApiMisuse(    ctx: Ctx,    now: Date,    claim: BranchScanClaim,  ) {    if (!this.ifoodMisuse) return;    const connections = await this.prisma.integrationConnection.findMany({      where: {        // Literais (nao spread) pelo mesmo motivo de checkChannelIntegration:        // a catraca de escopo de tenant le o texto dos argumentos.        tenantId: ctx.tenantId,        branchId: ctx.branchId,        provider: 'ifood',        status: {          in: [            IntegrationConnectionStatus.ACTIVE,            IntegrationConnectionStatus.DEGRADED,          ],        },      },      select: {        id: true,        displayName: true,        lastSuccessfulSyncAt: true,        lastErrorCode: true,        config: true,        secretRef: true,      },    });    // AS CONEXOES DA MESMA APLICACAO, EM TODAS AS FILIAIS DO TENANT.    //    // O iFood soma por Client ID: se tres filiais compartilham a credencial,    // cada uma pode aparecer em 0,8% enquanto o total que o parceiro mede    // esta em 1,6% — e a tela ficaria verde no dia do bloqueio. Sem esta    // segunda consulta a varredura so enxergaria a fatia da propria filial.    //    // Escopo de TENANT (nao global): o gate de escopo exige `tenantId` na    // consulta e, alem disso, somar credenciais de contratantes diferentes    // seria inventar uma taxa que nenhum aplicativo tem. Uma aplicacao    // compartilhada entre TENANTS continua sendo medida em pedacos — limite    // conhecido, escrito aqui de proposito.    const applicationPeers = await this.prisma.integrationConnection.findMany({      where: {        tenantId: ctx.tenantId,        provider: 'ifood',        status: {          in: [            IntegrationConnectionStatus.ACTIVE,            IntegrationConnectionStatus.DEGRADED,          ],        },      },      select: { id: true, config: true, secretRef: true },    });    const connectionsByApplication = new Map<string, string[]>();    for (const peer of applicationPeers) {      const ref = ifoodApplicationRef(ifoodApplicationMaterial(peer));      if (ref === IFOOD_APPLICATION_REF_UNKNOWN) continue;      const bucket = connectionsByApplication.get(ref) ?? [];      bucket.push(peer.id);      connectionsByApplication.set(ref, bucket);    }    const violating: string[] = [];    const warned: string[] = [];    const pollingFailing: string[] = [];    const tokenFailing: string[] = [];    const applicationsChecked = new Set<string>();    for (const connection of connections) {      const applicationRef = ifoodApplicationRef(        ifoodApplicationMaterial(connection),      );      let report: IfoodMisuseSnapshot;      try {        report = withInactivityFallback(          await this.ifoodMisuse.snapshot(connection.id, now.getTime()),          connection.lastSuccessfulSyncAt?.getTime() ?? null,        );      } catch {        // Retrato indisponivel nao e violacao; o alerta anterior, se houver,        // e resolvido abaixo so quando a leitura volta limpa.        continue;      }      await this.persistIfoodUsageDaily(        claim,        ctx,        connection.id,        applicationRef,        report,      );      if (report.violations.length > 0) {        violating.push(connection.id);        // POLLING_TOO_FAST: o PRIMEIRO intervalo curto e WARNING (tolerancia        // zero no gravador; um unico escorregao — restart de pod, clique        // manual numa versao antiga — nao e bloqueio iminente); repetido vira        // CRITICAL, porque ai e cadencia, e cadencia e o que o iFood pune.        const critical = report.violations.some(          (violation) =>            violation.type === 'ACK_RATIO_LOW' ||            (violation.type === 'POLLING_TOO_FAST' &&              violation.fastIntervals > 1),        );        const summary = report.violations          .map((violation) => describeIfoodMisuseViolation(violation))          .join(' · ');        await this.upsertAlert(claim, {          ...ctx,          type: CHANNEL_API_MISUSE,          severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,          title: 'Uso da API do iFood fora da política',          message: `${connection.displayName}: ${summary}. O iFood pode bloquear a integração; abra Integrações > Saúde.`,          entity: 'IntegrationConnection',          entityId: connection.id,          metadata: {            violations: report.violations.map((violation) => violation.type),            observedAt: new Date(report.observedAtMs).toISOString(),          },        });      }      await this.raiseIfoodWarnings(        claim,        ctx,        connection,        report.warnings,        report.observedAtMs,        { warned, pollingFailing, tokenFailing },      );      // O RETRATO DA APLICACAO. So quando ela tem mais de uma conexao: com      // uma so, o agregado seria a copia do retrato acima e o operador      // receberia o mesmo problema duas vezes, com dois nomes.      const peers = connectionsByApplication.get(applicationRef) ?? [];      if (peers.length < 2 || applicationsChecked.has(applicationRef)) continue;      applicationsChecked.add(applicationRef);      try {        const application = await this.ifoodMisuse.snapshotApplication(          applicationRef,          peers,          now.getTime(),        );        if (application.violations.length === 0) continue;        violating.push(applicationRef);        const summary = application.violations          .map((violation) => describeIfoodMisuseViolation(violation))          .join(' · ');        await this.upsertAlert(claim, {          ...ctx,          type: CHANNEL_API_MISUSE,          severity: AlertSeverity.CRITICAL,          title: 'Uso da API do iFood fora da política (aplicativo inteiro)',          message: `Somando as ${peers.length} conexões que compartilham este Client ID: ${summary}. O bloqueio do iFood atinge TODAS as lojas do aplicativo, não só esta.`,          entity: 'IfoodApplication',          entityId: applicationRef,          metadata: {            violations: application.violations.map(              (violation) => violation.type,            ),            connections: peers.length,            observedAt: new Date(application.observedAtMs).toISOString(),          },        });      } catch {        // Mesma regra do retrato por conexao: nao consegui ler nao e violar.      }    }    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE], violating);    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE_WARNING], warned);    await this.resolveStaleAlerts(      claim,      [CHANNEL_POLLING_FAILING],      pollingFailing,    );    await this.resolveStaleAlerts(      claim,      [CHANNEL_TOKEN_REFRESH_FAILING],      tokenFailing,    );  }  /**   * A FAIXA DE AVISO E OS DOIS ALERTAS DO CRITERIO SHIPPING.   *   * Tres tipos distintos de propósito: "a taxa esta subindo" e uma coisa,   * "o polling falhou seis vezes seguidas" e outra (a loja esta cega AGORA) e   * "o token parou de renovar" e uma terceira (nada vai funcionar ate alguem   * mexer na credencial). Colapsar os tres num alerta generico e exatamente o   * defeito que este trecho veio corrigir.   */  private async raiseIfoodWarnings(    claim: BranchScanClaim,    ctx: Ctx,    connection: {      id: string;      displayName: string;      lastErrorCode: string | null;    },    warnings: readonly IfoodMisuseWarning[],    observedAtMs: number,    active: {      warned: string[];      pollingFailing: string[];      tokenFailing: string[];    },  ) {    const observedAt = new Date(observedAtMs).toISOString();    const pollingStreak = warnings.find(      (warning) => warning.type === 'POLLING_FAILURE_STREAK',    );    const tokenWarning = warnings.find(      (warning) => warning.type === 'TOKEN_REFRESH_FAILING',    );    const nearLimit = warnings.filter(      (warning) =>        warning.type !== 'POLLING_FAILURE_STREAK' &&        warning.type !== 'TOKEN_REFRESH_FAILING',    );    if (nearLimit.length > 0) {      active.warned.push(connection.id);      await this.upsertAlert(claim, {        ...ctx,        type: CHANNEL_API_MISUSE_WARNING,        severity: AlertSeverity.WARNING,        title: 'Uso da API do iFood se aproximando do limite',        message: `${connection.displayName}: ${nearLimit          .map((warning) => describeIfoodMisuseWarning(warning))          .join(' · ')}. Ainda dentro da política — é a hora de corrigir.`,        entity: 'IntegrationConnection',        entityId: connection.id,        metadata: {          warnings: nearLimit.map((warning) => warning.type),          observedAt,        },      });    }    if (pollingStreak && pollingStreak.type === 'POLLING_FAILURE_STREAK') {      active.pollingFailing.push(connection.id);      // Acima do DOBRO do limite ja e a loja cega ha uns cinco minutos (um      // polling a cada 30 s): deixa de ser aviso e vira urgência.      const critical =        pollingStreak.consecutiveFailures > pollingStreak.limit * 2;      await this.upsertAlert(claim, {        ...ctx,        type: CHANNEL_POLLING_FAILING,        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,        title: 'Polling do iFood falhando seguidamente',        message: `${connection.displayName}: ${describeIfoodMisuseWarning(pollingStreak)}. Enquanto isso durar, pedidos novos do iFood não chegam.`,        entity: 'IntegrationConnection',        entityId: connection.id,        metadata: {          consecutiveFailures: pollingStreak.consecutiveFailures,          lastStatus: pollingStreak.lastStatus,          observedAt,        },      });    }    // O ERRO DE CREDENCIAL QUE NUNCA CHEGA A VIRAR RESPOSTA HTTP.    //    // `IFOOD_CREDENTIALS_DISABLED` e `IFOOD_SECRET_INVALID` sao lançados    // ANTES do POST de token, então o gravador nunca vê uma amostra deles: o    // sintoma é a integração inteira parada em silêncio. O último código de    // erro da conexão é o que cobre esse caso.    const authErrorCode = IFOOD_AUTH_ERROR_CODES.has(      connection.lastErrorCode ?? '',    )      ? connection.lastErrorCode      : null;    if (tokenWarning?.type === 'TOKEN_REFRESH_FAILING' || authErrorCode) {      active.tokenFailing.push(connection.id);      const detail =        tokenWarning?.type === 'TOKEN_REFRESH_FAILING'          ? describeIfoodMisuseWarning(tokenWarning)          : `a última execução parou em ${authErrorCode}`;      await this.upsertAlert(claim, {        ...ctx,        type: CHANNEL_TOKEN_REFRESH_FAILING,        severity: AlertSeverity.CRITICAL,        title: 'Token do iFood não está renovando',        message: `${connection.displayName}: ${detail}. Sem token nenhuma chamada ao iFood funciona; confira Client ID e segredo em Integrações.`,        entity: 'IntegrationConnection',        entityId: connection.id,        metadata: {          lastErrorCode: authErrorCode,          consecutiveFailures:            tokenWarning?.type === 'TOKEN_REFRESH_FAILING'              ? tokenWarning.consecutiveFailures              : null,          observedAt,        },      });    }  }  /**   * O LIVRO DIARIO: uma vez por dia, por conexao, a partir do retrato.   *   * A memoria + espelho Redis morrem em ~25 h e o flush SOBRESCREVE a chave   * do processo — um deploy no meio do dia apagava as 24 h anteriores. Sem   * isto, um e-mail do iFood sobre a taxa de ONTEM nao teria resposta   * possivel do nosso lado.   *   * `day` e a data do INICIO da janela: a primeira varredura de cada dia   * grava o retrato cuja janela rolante de 24 h cobre, quase exatamente, o   * dia anterior. As varreduras seguintes do mesmo dia NAO reescrevem — a   * linha deixaria de descrever o dia que nomeia. A guarda de memoria evita   * a ida ao banco; o indice unico com `ON CONFLICT DO NOTHING` e quem de   * fato garante a idempotencia entre replicas.   */  private async persistIfoodUsageDaily(    claim: BranchScanClaim,    ctx: Ctx,    connectionId: string,    applicationRef: string,    report: IfoodMisuseSnapshot,  ) {    const rows = toIfoodUsageDailyRows(report, applicationRef, connectionId);    if (rows.length === 0) return;    const day = rows[0].day;    const memoKey = `${ctx.tenantId}:${connectionId}`;    if (this.ifoodUsageDayWritten.get(memoKey) === day) return;    // Teto de memoria: a guarda e otimizacao, nao correcao — perde-la so    // custa um INSERT que o indice unico descarta.    if (this.ifoodUsageDayWritten.size > 5_000) {      this.ifoodUsageDayWritten.clear();    }    try {      await this.withBranchScanEffect(claim, (tx) =>        tx.ifoodApiUsageDaily.createMany({          data: rows.map((row) => ({            tenantId: ctx.tenantId,            branchId: ctx.branchId,            day: row.day,            applicationRef: row.applicationRef,            connectionId: row.connectionId,            family: row.family,            windowStartAt: new Date(row.windowStartAtMs),            windowEndAt: new Date(row.windowEndAtMs),            requests: row.requests,            successes: row.successes,            status400: row.status400,            status401: row.status401,            status403: row.status403,            status404: row.status404,            status429: row.status429,            errors4xx: row.errors4xx,            errors5xx: row.errors5xx,            transportFailures: row.transportFailures,            eventsReceived: row.eventsReceived,            eventsAcknowledged: row.eventsAcknowledged,            redeliveredEvents: row.redeliveredEvents,            orderDetailMaxReads: row.orderDetailMaxReads,            pollingMinIntervalMs: row.pollingMinIntervalMs,          })),          skipDuplicates: true,        }),      );      this.ifoodUsageDayWritten.set(memoKey, day);    } catch (error) {      // O livro nao pode derrubar a varredura: perder a linha de um dia e      // ruim, perder os alertas do dia inteiro e pior.      this.logFailure('ifood_usage_daily', error);    }  }  // ---- Pressao de comandos ambiguos --------------------------------------  /**   * AVISA ANTES DE O RESTAURANTE PARAR DE RECEBER PAGAMENTO.   *   * `IdempotencyService` recusa QUALQUER comando idempotente novo do tenant   * quando ele acumula 10.000 comandos com resultado desconhecido — e "qualquer"   * inclui `bill.register-payment`. O 429 chega no caixa, no meio do expediente,   * sem que nada antes tenha piscado.   *   * O desenho que produz esse acumulo esta CERTO: uma chave ambigua nao pode ser   * reusada, porque ninguem sabe se o efeito aconteceu, e reusar duplicaria   * recurso. O dreno tambem existe — `POST /idempotency/commands/:id/reconcile`,   * com step-up e auditoria. O que faltava era alguem saber que precisa drenar:   * o contador so sobe sozinho (a retencao nunca poda IN_PROGRESS/FAILED, por   * decisao escrita em retention-policy.ts) e nao havia metrica, alerta nem   * runbook. Medido em 09/08/2026 no banco local: 68 linhas nao-COMPLETED, todas   * de escopo `http:`, nascidas de 4xx comuns.   *   * DOIS PATAMARES, e a distancia entre eles e proposital. Em 70% ainda da para   * reconciliar com calma durante a semana; em 90% o assunto vira urgente,   * porque a taxa de chegada nao cai sozinha. Nao existe patamar em 100%: la o   * alerta chega junto com o bloqueio, e alerta que so avisa depois do dano nao   * e alerta, e laudo.   *   * A CARGA E DO TENANT, o alerta e da filial. Nao ha contradicao, e ela merece   * ficar escrita: o teto que bloqueia e cobrado sobre o tenant inteiro, entao   * medir por filial daria um numero que nunca bate com o que recusa. O alerta   * nasce na filial porque e la que existe gente para agir — e o texto diz que o   * numero e da conta.   */  private async checkIdempotencyPressure(ctx: Ctx, claim: BranchScanClaim) {    const load = await this.idempotency.ambiguousLoad(ctx.tenantId);    const percentual = Math.round(load.ratio * 100);    if (load.ratio < IDEMPOTENCY_PRESSURE_WARNING) {      await this.resolveStaleAlerts(claim, ['IDEMPOTENCY_PRESSURE'], []);      return;    }    const critico = load.ratio >= IDEMPOTENCY_PRESSURE_CRITICAL;    await this.upsertAlert(claim, {      ...ctx,      type: 'IDEMPOTENCY_PRESSURE',      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,      title: critico        ? 'Comandos sem confirmação perto do limite da conta'        : 'Comandos sem confirmação acumulando',      message:        `Esta conta tem ${load.count} de ${load.limit} comandos com resultado desconhecido (${percentual}%). ` +        'Ao atingir o limite, o sistema passa a recusar comandos novos — inclusive registrar pagamento. ' +        'Abra Configurações → Comandos pendentes e reconcilie os mais antigos.',      // `entityId` fixo e de proposito: a pressao e UMA por conta, entao o      // alerta precisa ser sempre a MESMA linha — senao cada varredura criaria      // um alerta novo e a central viraria um carrossel do mesmo aviso.      entity: 'IdempotencyKey',      entityId: `tenant:${ctx.tenantId}`,      metadata: {        ambiguousCount: load.count,        ambiguousLimit: load.limit,        ambiguousRatio: Number(load.ratio.toFixed(4)),      },    });  }  // ---- Impressao automatica desassistida ----------------------------------  /**   * A COMANDA QUE NAO SAIU, E POR QUE SO O SERVIDOR PODE PERCEBER.   *   * Quem imprime a comanda automatica e o navegador do aparelho ligado na   * impressora. Essa decisao e do dono e este check nao a discute — ele fecha o   * buraco dela: quando a aba cai, o pedido continua chegando e a comanda para   * de sair, sem erro em lugar nenhum. O aparelho que caiu nao consegue avisar   * que caiu, entao a unica prova possivel e a AUSENCIA de batimento, medida   * aqui.   *   * DUAS CONDICOES, e as duas importam. "Ninguem vigiando" sozinho e normal   * (loja fechada, madrugada, salao sem pedido de canal) e alertaria todo dia   * as tres da manha ate o operador aprender a ignorar. "Pedido chegando"   * sozinho e o dia normal. O alerta e a INTERSECCAO: chegou comanda de canal   * na janela em que ninguem estava consumindo o feed.   *   * NAO ALERTA QUANDO NAO SABE. Sem espelho configurado (dev, teste) ou com   * leitura degradada, o retrato vale so para um processo — e "ninguem   * imprimindo" seria uma conclusao inventada. Silencio e a resposta honesta:   * um alerta falso de impressao parada manda o operador conferir a impressora   * boa e ensina a ignorar o proximo, que sera verdadeiro.   */  private async checkPrintFeedUnattended(    ctx: Ctx,    now: Date,    claim: BranchScanClaim,  ) {    if (!this.printFeedWatch) return;    const status = await this.printFeedWatch.status(      ctx.tenantId,      ctx.branchId,      now.getTime(),    );    if (!status.configured || status.error) return;    if (status.attended) {      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);      return;    }    const since = new Date(printFeedArrivalFloor(status, now.getTime()));    const pending = await this.prisma.kitchenTicket.count({      where: {        tenantId: ctx.tenantId,        branchId: ctx.branchId,        createdAt: { gte: since },        order: {          is: {            tenantId: ctx.tenantId,            branchId: ctx.branchId,            // A mesma populacao que o feed do navegador entrega: comanda de            // canal (iFood, link publico), nunca pedido tirado no balcao —            // esse ja sai pela mao de quem o lancou.            origin: { not: OrderOrigin.INTERNAL },            status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },          },        },      },    });    if (pending === 0) {      await this.resolveStaleAlerts(claim, [PRINT_FEED_UNATTENDED], []);      return;    }    const minutosSemVigia =      status.unattendedSinceMs === null        ? null        : minutesSince(new Date(status.unattendedSinceMs), now);    const critico = pending >= PRINT_FEED_CRITICAL_PENDING;    await this.upsertAlert(claim, {      ...ctx,      type: PRINT_FEED_UNATTENDED,      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,      title: critico        ? 'Comandas chegando e nenhuma impressora ligada'        : 'Impressão automática sem nenhum aparelho ligado',      message:        `${pending} comanda(s) de canal chegaram sem nenhum computador imprimindo` +        (minutosSemVigia === null          ? ' (nenhum aparelho registrou impressão nesta filial). '          : ` nos últimos ${minutosSemVigia} min. `) +        'Abra o painel de Pedidos no computador ligado na impressora e ligue ' +        'a chave "Impressão automática" — ela só funciona com a tela aberta.',      // Uma linha por filial: a condicao e da filial, nao de cada comanda. Sem      // `entityId` fixo, cada varredura abriria um alerta novo e a central      // viraria carrossel do mesmo aviso.      entity: 'Branch',      entityId: ctx.branchId,      metadata: {        pendingTickets: pending,        unattendedForMinutes: minutosSemVigia,        lastBeatAt:          status.lastBeatAtMs === null            ? null            : new Date(status.lastBeatAtMs).toISOString(),        arrivalsSince: since.toISOString(),      },    });  }  // ---- Enxurrada no link publico -----------------------------------------  /**   * A METADE QUE A VARREDURA MEDE, E O RELOGIO DAS DUAS.   *   * Faz duas coisas no mesmo passo, e elas precisam ficar juntas:   *   *   (a) julga a taxa de recusa do operador contra o normal da propria filial   *       (ver os patamares no topo do arquivo);   *   (b) ENCERRA os alertas que chegaram empurrados quando a janela deles   *       passou. Sem isto, um alerta criado no processo da API por uma recusa   *       de teto ficaria aberto para sempre: quem o criou nao volta para   *       fecha-lo, e em producao a varredura roda em OUTRO processo, sem   *       acesso a janela em memoria que o gerou. Por isso o instante de   *       validade viaja em `metadata.activeUntilMs` — e aqui que ele e lido.   *   * A filial nunca aparece em rotulo de metrica (ver `MetricsService`), mas o   * ALERTA e por filial de proposito: ele e escopado, autenticado e so quem tem   * acesso a filial o enxerga.   */  private async checkPublicStorefrontFlood(    ctx: Ctx,    publicOrderingEnabled: boolean,    now: Date,    claim: BranchScanClaim,  ) {    // Filial sem link publico nao gera consulta nenhuma. E tambem nao precisa    // de encerramento: se o link nunca foi ligado, nao ha alerta de enxurrada.    if (!publicOrderingEnabled) return;    const inicioDaHora = new Date(now.getTime() - PUBLIC_ORDER_WINDOW_MS);    const naHora = await this.prisma.publicOrderTicket.groupBy({      by: ['status'],      where: {        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo de tenant        // le o TEXTO dos argumentos e nao enxerga spread. Mesma razao ja        // escrita em `checkChannelIntegration`.        tenantId: ctx.tenantId,        branchId: ctx.branchId,        createdAt: { gte: inicioDaHora },      },      _count: { _all: true },    });    const recusados = contarStatus(naHora, PublicOrderTicketStatus.REJECTED);    const aceitos = contarStatus(naHora, PublicOrderTicketStatus.ACCEPTED);    const decisoes = recusados + aceitos;    const taxa = decisoes > 0 ? recusados / decisoes : 0;    // A consulta do historico so sai quando a hora corrente JA parece ruim.    // Numa plataforma com muitas filiais publicadas, medir a linha de base a    // cada minuto para todo mundo custaria uma varredura de 7 dias por filial    // por minuto para responder "esta tudo normal" — que e a resposta em    // praticamente todos os casos.    let enxurrada = false;    let taxaHistorica = 0;    if (      decisoes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS &&      taxa >= PUBLIC_ORDER_REJECTION_FLOOR    ) {      const historico = await this.prisma.publicOrderTicket.groupBy({        by: ['status'],        where: {          tenantId: ctx.tenantId,          branchId: ctx.branchId,          createdAt: {            gte: new Date(now.getTime() - PUBLIC_ORDER_REJECTION_BASELINE_MS),            lt: inicioDaHora,          },        },        _count: { _all: true },      });      const recusadosAntes = contarStatus(        historico,        PublicOrderTicketStatus.REJECTED,      );      const decisoesAntes =        recusadosAntes +        contarStatus(historico, PublicOrderTicketStatus.ACCEPTED);      taxaHistorica =        decisoesAntes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS          ? recusadosAntes / decisoesAntes          : 0;      const patamar = Math.min(        PUBLIC_ORDER_REJECTION_CEILING,        Math.max(          PUBLIC_ORDER_REJECTION_FLOOR,          taxaHistorica * PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER,        ),      );      enxurrada = taxa >= patamar;    }    const idDaRecusa = publicStorefrontFloodEntityId(      ctx.branchId,      'operator_rejection',    );    if (enxurrada) {      await this.upsertAlert(claim, {        ...ctx,        type: PUBLIC_STOREFRONT_FLOOD,        severity: AlertSeverity.WARNING,        title: 'Fila do link público cheia de pedido falso',        message:          `O operador recusou ${recusados} dos ${decisoes} pedidos do link decididos na última hora ` +          `(${Math.round(taxa * 100)}%, contra ${Math.round(taxaHistorica * 100)}% do normal desta loja). ` +          'Confira a fila antes de aceitar: pedido falso aceito vira comida produzida sem pagamento.',        entity: 'Branch',        entityId: idDaRecusa,        metadata: {          cause: 'operator_rejection',          rejected: recusados,          decided: decisoes,          rate: Number(taxa.toFixed(4)),          baselineRate: Number(taxaHistorica.toFixed(4)),        },      });    }    // Quem continua valendo: a recusa por operador se a condicao acabou de ser    // confirmada, mais os empurrados cuja janela ainda nao venceu. O resto e    // encerrado com o mesmo motivo automatico dos outros alertas da varredura.    const ativos = await this.prisma.operationalAlert.findMany({      where: {        tenantId: ctx.tenantId,        branchId: ctx.branchId,        type: PUBLIC_STOREFRONT_FLOOD,        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },      },      select: { entityId: true, metadata: true },    });    const aindaValem = enxurrada ? [idDaRecusa] : [];    for (const alerta of ativos) {      if (!alerta.entityId || alerta.entityId === idDaRecusa) continue;      if (validadeDoAlerta(alerta.metadata) > now.getTime()) {        aindaValem.push(alerta.entityId);      }    }    await this.resolveStaleAlerts(claim, [PUBLIC_STOREFRONT_FLOOD], aindaValem);  }  /**   * A1 — PEDIDO DO LINK QUE VIROU COMIDA E NAO VIROU CORRIDA.   *   * O aceite materializa `Order` + comanda + conta e SO cria `DeliveryOrder` se   * o ticket tiver coordenada. Sem ela nao cria — e a escolha esta certa,   * porque fabricar latitude despacharia o entregador para o meio do   * Atlantico. O que faltava era esta linha: ate aqui a divergencia era   * silenciosa e quem a descobria era o cliente ligando para perguntar da   * comida.   *   * O ALERTA E POR PEDIDO (`entityId = order.id`), e nao por filial: cada um   * exige uma acao propria na Central (confirmar aquele endereco), e um alerta   * agregado obrigaria o operador a descobrir sozinho quais sao os pedidos.   * Como consequencia, ele se RESOLVE sozinho: no instante em que a corrida   * nasce, o pedido some da lista de ativos e `resolveStaleAlerts` fecha a   * linha sem ninguem clicar.   *   * CRITICAL, e nao WARNING: nao e uma condicao que se acumula, e um cliente   * especifico que ja pagou e nao vai receber. A janela de correcao e o tempo   * de preparo, e ela esta correndo.   */  private async checkPublicLinkDeliveryWithoutRun(    ctx: Ctx,    publicOrderingEnabled: boolean,    now: Date,    claim: BranchScanClaim,  ) {    // Filial sem link publico nao tem como produzir esta condicao, e tambem nao    // tem alerta antigo a encerrar.    if (!publicOrderingEnabled) return;    const semCorrida = await this.prisma.order.findMany({      where: {        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO        // do argumento e nao enxerga spread. Mesma razao ja escrita em        // `checkChannelIntegration` e em `checkPublicStorefrontFlood`.        tenantId: ctx.tenantId,        branchId: ctx.branchId,        origin: OrderOrigin.PUBLIC_LINK,        channel: OrderChannel.DELIVERY,        createdAt: {          gte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_LOOKBACK_MS),          lte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_GRACE_MS),        },        // Pedido cancelado nao precisa de corrida. Sem este filtro, cancelar        // seria a unica acao que NAO apaga o alerta — e o operador ficaria        // procurando um endereco para um pedido que ja nao existe.        status: { not: OrderStatus.CANCELLED },        // Filtro de RELACAO, e nao `include`: o que volta continua sendo linha        // de topo de `Order`, entao o guard de runtime do Prisma enxerga o        // tenant de tudo que sai daqui.        delivery: { is: null },      },      select: { id: true, code: true, customerName: true, createdAt: true },      orderBy: { createdAt: 'asc' },      take: PUBLIC_LINK_DELIVERY_MAX_ALERTS,    });    for (const pedido of semCorrida) {      const minutos = minutesSince(pedido.createdAt, now);      await this.upsertAlert(claim, {        ...ctx,        type: PUBLIC_LINK_DELIVERY_WITHOUT_RUN,        severity: AlertSeverity.CRITICAL,        title: 'Pedido de entrega sem corrida na Central',        message:          `O pedido ${pedido.code ?? pedido.id} (${pedido.customerName ?? 'cliente do link'}) ` +          `foi aceito ha ${minutos} min, esta sendo preparado e NAO tem entrega na Central: ` +          'o endereco do cliente chegou sem coordenada. Confirme o endereco na Central de Rotas ' +          'antes de a comida ficar pronta, senao ninguem sai para entregar.',        entity: 'Order',        entityId: pedido.id,        metadata: { orderCode: pedido.code, minutesWithoutRun: minutos },      });    }    await this.resolveStaleAlerts(      claim,      [PUBLIC_LINK_DELIVERY_WITHOUT_RUN],      semCorrida.map((pedido) => pedido.id),    );  }  /**   * A3 — PEDIDO DO LINK QUE ESPERA UMA DECISAO QUE NINGUEM TOMA.   *   * O QUE ESTAVA ABERTO. O pedido do link entra `PENDING_REVIEW` e fica. Nao ha   * prazo de parceiro correndo (o campo existe na tela e chega sempre nulo), a   * campainha da caixa de entrada pode ser silenciada de uma vez pelo proprio   * operador, e o unico relogio real e o `expiresAt` — horas depois. Enquanto   * isso o cliente ve "aguardando" e nada mais. Nenhum tipo de alerta cobria   * esse silencio: a lista de tipos operacionais ia de mesa suja a fraude de   * cartao e passava direto pelo pedido que ninguem respondeu.   *   * O RELOGIO E `releasedToStoreAt`, E NAO `createdAt`. Sao perguntas   * diferentes, e a coluna existe justamente para separa-las: um Pix que   * liquidou agora chega na mesa do operador agora, mesmo tendo sido digitado   * vinte minutos antes. Cobrar o operador pelo tempo em que a loja nem tinha   * recebido o pedido seria alerta nascendo velho — e ele apareceria ja   * CRITICAL, sem ninguem ter demorado nada.   *   * O AGENDADO NAO CONTA ATE SER PROMOVIDO. Ele sai da fila de agora por   * decisao explicita (senao a cozinha produz com um dia de antecedencia) e so   * volta `prepMinutesMax` antes da hora. Sem esta condicao, todo pedido para   * amanha viraria alerta CRITICAL minutos depois de ser feito, sobre um cartao   * que nem esta na aba que o operador tem aberta.   *   * UM ALERTA POR TICKET, que se resolve sozinho: no instante em que alguem   * aceita ou recusa, o ticket sai da lista de ativos e `resolveStaleAlerts`   * fecha a linha sem ninguem clicar. E o mesmo desenho da regra A1 logo acima.   */  private async checkPublicLinkOrderWaitingDecision(    ctx: Ctx,    settings: { publicStorePrepMinutesMax: number | null },    publicOrderingEnabled: boolean,    now: Date,    claim: BranchScanClaim,  ) {    // Filial sem link publico nao produz esta condicao e nao paga consulta.    if (!publicOrderingEnabled) return;    const preparoMs =      (settings.publicStorePrepMinutesMax ?? PUBLIC_LINK_DEFAULT_PREP_MINUTES) *      60_000;    const limite = new Date(now.getTime() - PUBLIC_LINK_WAITING_GRACE_MS);    const esperando = await this.prisma.publicOrderTicket.findMany({      where: {        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO        // do argumento e nao enxerga spread. Mesma razao ja escrita nas regras        // vizinhas deste arquivo.        tenantId: ctx.tenantId,        branchId: ctx.branchId,        status: PublicOrderTicketStatus.PENDING_REVIEW,        // Carencia e retencao na MESMA condicao: `null` (ticket que a loja        // ainda nao recebeu, porque o cliente nao pagou) nunca satisfaz um        // `lte`, entao o pedido retido fica de fora sem precisar de um segundo        // filtro — e ele nao esta esperando decisao de ninguem.        releasedToStoreAt: { lte: limite },        // Ticket vencido nao e pendencia: o aceite o recusa no CAS, e mandar o        // operador ate um botao que nao funciona mais e pior que nao avisar.        expiresAt: { gt: now },        // Ticket antigo tem `scheduledFor` nulo e precisa continuar contando —        // por isso o `OR`, e nao um `lte` sozinho, que esconderia a base        // historica inteira. O corte e a promocao ja vencida ha uma carencia.        OR: [          { scheduledFor: null },          { scheduledFor: { lte: new Date(limite.getTime() + preparoMs) } },        ],      },      select: {        id: true,        channel: true,        customerName: true,        totalCents: true,        createdAt: true,        releasedToStoreAt: true,        scheduledFor: true,      },      orderBy: { createdAt: 'asc' },      take: PUBLIC_LINK_WAITING_MAX_ALERTS,    });    for (const ticket of esperando) {      const naMesaDesde = waitingOnOperatorSince(ticket, preparoMs);      const minutos = minutesSince(naMesaDesde, now);      const critico =        now.getTime() - naMesaDesde.getTime() >=        PUBLIC_LINK_WAITING_CRITICAL_MS;      // O link so cria entrega e retirada; dizer qual e o que informa se ha um      // entregador a organizar depois do clique.      const tipo =        ticket.channel === OrderChannel.DELIVERY ? 'entrega' : 'retirada';      await this.upsertAlert(claim, {        ...ctx,        type: PUBLIC_LINK_ORDER_WAITING_DECISION,        severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,        title: critico          ? 'Pedido do link esperando decisão há meia hora'          : 'Pedido do link esperando decisão',        message:          `O pedido de ${ticket.customerName} (${tipo}) está há ${formatElapsed(minutos)} ` +          'na caixa de entrada do link sem ninguém aceitar nem recusar. ' +          'O cliente vê "aguardando" na tela dele e mais nada: não há prazo correndo ' +          'para o pedido, e ele só sai da fila sozinho quando expirar. Abra Pedidos e ' +          'decida — a fila do link é o primeiro bloco da tela.',        entity: 'PublicOrderTicket',        entityId: ticket.id,        metadata: {          minutesWaiting: minutos,          channel: ticket.channel,          totalCents: ticket.totalCents,          scheduled: ticket.scheduledFor !== null,        },      });    }    await this.resolveStaleAlerts(      claim,      [PUBLIC_LINK_ORDER_WAITING_DECISION],      esperando.map((ticket) => ticket.id),    );  }  // ---- Reservas ----------------------------------------------------------  private async checkReservations(    ctx: Ctx,    settings: {      reservationArrivalToleranceMinutes: number;      reservationNoShowAfterMinutes: number;    },    scheduledAt: Date,    claim: BranchScanClaim,  ) {    const now = scheduledAt.getTime();    const horizon = new Date(now + 60 * 60_000);    const reservations = await this.prisma.reservation.findMany({      where: {        ...ctx,        status: ReservationStatus.CONFIRMED,        startsAt: { lte: horizon },      },      select: { id: true, name: true, partySize: true, startsAt: true },    });    const upcoming: string[] = [];    const delayed: string[] = [];    const noShow: string[] = [];    for (const r of reservations) {      const diffMin = Math.round((r.startsAt.getTime() - now) / 60_000);      const lateBy = -diffMin;      // Reserva muito atrasada (fora da janela operacional) = abandonada:      // encerra como no-show automaticamente, sem alerta vivo.      if (lateBy >= STALE_OPERATIONAL_MIN) {        await this.withBranchScanEffect(claim, async (tx) => {          const changed = await tx.reservation.updateMany({            where: {              id: r.id,              ...ctx,              status: ReservationStatus.CONFIRMED,            },            data: { status: ReservationStatus.NO_SHOW },          });          if (changed.count === 0) return;          await this.audit.createWithin(tx, {            tenantId: ctx.tenantId,            branchId: ctx.branchId,            action: 'reservation.auto_no_show',            entity: 'Reservation',            entityId: r.id,            metadata: {              lateMinutes: lateBy,              reason: 'stale_confirmed_reservation',            },          });        });        continue;      }      if (lateBy >= settings.reservationNoShowAfterMinutes) {        noShow.push(r.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'RESERVATION_NO_SHOW_SUGGESTED',          severity: AlertSeverity.WARNING,          title: 'Possível no-show',          message: `Reserva de ${r.name} está atrasada há ${lateBy} min. Avalie marcar no-show.`,          entity: 'Reservation',          entityId: r.id,        });      } else if (lateBy >= settings.reservationArrivalToleranceMinutes) {        delayed.push(r.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'RESERVATION_ARRIVAL_DELAYED',          severity: AlertSeverity.WARNING,          title: 'Reserva atrasada',          message: `Reserva de ${r.name} (${r.partySize}p) está atrasada há ${lateBy} min.`,          entity: 'Reservation',          entityId: r.id,        });      } else if (diffMin >= 0 && diffMin <= 30) {        upcoming.push(r.id);        await this.upsertAlert(claim, {          ...ctx,          type: 'RESERVATION_UPCOMING',          severity: AlertSeverity.INFO,          title: 'Reserva chegando',          message: `Reserva de ${r.name} (${r.partySize}p) chega em ${diffMin} min.`,          entity: 'Reservation',          entityId: r.id,        });      }    }    await this.resolveStaleAlerts(claim, ['RESERVATION_UPCOMING'], upcoming);    await this.resolveStaleAlerts(      claim,      ['RESERVATION_ARRIVAL_DELAYED'],      delayed,    );    await this.resolveStaleAlerts(      claim,      ['RESERVATION_NO_SHOW_SUGGESTED'],      noShow,    );  }  // ---- Fila --------------------------------------------------------------  private async checkWaitlist(    ctx: Ctx,    _settings: unknown,    now: Date,    claim: BranchScanClaim,  ) {    void _settings;    const entries = await this.prisma.waitlistEntry.findMany({      where: { ...ctx, status: WaitlistStatus.WAITING },      select: {        id: true,        name: true,        quotedWaitMinutes: true,        createdAt: true,      },    });    const active: string[] = [];    for (const entry of entries) {      const waited = minutesSince(entry.createdAt, now);      const quote = entry.quotedWaitMinutes ?? 30;      // Espera fora da janela operacional = cliente foi embora: expira a entrada      // automaticamente, sem alerta vivo com minutos absurdos.      if (waited >= STALE_OPERATIONAL_MIN) {        await this.withBranchScanEffect(claim, async (tx) => {          const changed = await tx.waitlistEntry.updateMany({            where: {              id: entry.id,              ...ctx,              status: WaitlistStatus.WAITING,            },            data: { status: WaitlistStatus.EXPIRED },          });          if (changed.count === 0) return;          await this.audit.createWithin(tx, {            tenantId: ctx.tenantId,            branchId: ctx.branchId,            action: 'waitlist.auto_expired',            entity: 'WaitlistEntry',            entityId: entry.id,            metadata: {              waitedMinutes: waited,              reason: 'stale_waitlist_entry',            },          });        });        continue;      }      if (waited < quote) continue;      active.push(entry.id);      await this.upsertAlert(claim, {        ...ctx,        type: 'WAITLIST_WAITING_TOO_LONG',        severity: AlertSeverity.WARNING,        title: 'Cliente esperando demais',        message: `${entry.name} está na fila há ${waited} min (previsão ${quote} min).`,        entity: 'WaitlistEntry',        entityId: entry.id,      });    }    await this.resolveStaleAlerts(claim, ['WAITLIST_WAITING_TOO_LONG'], active);  }}type Ctx = { tenantId: string; branchId: string };function minutesSince(date: Date, now: Date): number {  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));}/** * DESDE QUANDO ESTE PEDIDO ESTA NA MESA DE ALGUEM. * * Duas datas disputam o titulo e a mais TARDE vence, porque as duas sao * barreiras: o pedido nao esta esperando decisao enquanto a loja nao o recebeu * (retencao por pagamento), nem enquanto o agendado nao foi promovido para a * fila de agora. Contar do `createdAt` faria o pedido de sabado nascer * atrasado na sexta. * * `releasedToStoreAt` cai em `createdAt` quando e nulo pela mesma razao do * backfill da coluna: ate ela existir, o pedido chegava a loja no instante em * que era gravado. */function waitingOnOperatorSince(  ticket: {    createdAt: Date;    releasedToStoreAt: Date | null;    scheduledFor: Date | null;  },  prepMs: number,): Date {  const naLoja = ticket.releasedToStoreAt ?? ticket.createdAt;  if (!ticket.scheduledFor) return naLoja;  const promovido = new Date(ticket.scheduledFor.getTime() - prepMs);  return promovido.getTime() > naLoja.getTime() ? promovido : naLoja;}function contarStatus(  grupos: Array<{ status: PublicOrderTicketStatus; _count: { _all: number } }>,  status: PublicOrderTicketStatus,): number {  return grupos.find((grupo) => grupo.status === status)?._count._all ?? 0;}/** * `metadata` e JSON livre e vem do banco: pode ser `null`, pode ser um numero * solto e pode ter sido escrito por uma versao anterior sem o campo. Ausente * vira `0`, ou seja, "ja venceu" — o lado seguro e ENCERRAR um alerta cuja * validade nao da para provar, e nao mante-lo aberto para sempre. */function validadeDoAlerta(metadata: unknown): number {  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {    return 0;  }  const valor = (metadata as Record<string, unknown>).activeUntilMs;  return typeof valor === 'number' && Number.isFinite(valor) ? valor : 0;}function formatElapsed(minutes: number): string {  if (minutes < 60) return `${minutes}min`;  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;}function tableLabel(  table: { code: string; name: string | null } | null | undefined,): string {  if (!table) return 'Mesa';  return table.name ?? `Mesa ${table.code}`;}function alertScanWatermarkName(tenantId: string, branchId: string): string {  return `operational-alerts.scan:${opaqueOperationalRef(    `${tenantId}\0${branchId}`,  )}`;}function alertScanLeaseName(tenantId: string, branchId: string): string {  return `operational-alerts.owner:${opaqueOperationalRef(    `${tenantId}\0${branchId}`,  )}`;}function alertScanLockIdentity(tenantId: string, branchId: string): string {  return JSON.stringify(['operational-alerts.scan-v2', tenantId, branchId]);}const DATABASE_UNAVAILABLE_CODES = new Set([  'ECONNREFUSED',  'ECONNRESET',  'ETIMEDOUT',  'EHOSTUNREACH',  'ENETUNREACH',  'P1000',  'P1001',  'P1002',  'P1003',  'P1008',  'P1017',  'P2024',  '08000',  '08001',  '08003',  '08004',  '08006',  '08007',  '08P01',  '57P01',  '57P02',  '57P03',]);function isDatabaseUnavailable(error: unknown): boolean {  const candidate = error as {    name?: unknown;    code?: unknown;    cause?: { code?: unknown };  };  if (candidate?.name === 'PrismaClientInitializationError') return true;  const code =    typeof candidate?.code === 'string'      ? candidate.code      : typeof candidate?.cause?.code === 'string'        ? candidate.cause.code        : undefined;  return code ? DATABASE_UNAVAILABLE_CODES.has(code) : false;}

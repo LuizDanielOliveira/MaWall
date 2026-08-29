@@ -16,11 +16,11 @@ import {
 } from '../config/release-capability.guard';
 import { PrismaService } from '../database/prisma.service';
 import {
-  ifoodApplicationMaterial,
   ifoodApplicationRef,
   IFOOD_APPLICATION_REF_UNKNOWN,
   withInactivityFallback,
 } from './ifood-misuse-metrics';
+import { ifoodApplicationMaterial } from './ifood-application-identity';
 import {
   IfoodMisuseMetricsService,
   type IfoodApplicationMisuseReport,

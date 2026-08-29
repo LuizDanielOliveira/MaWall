@@ -22,12 +22,13 @@ import {
   type IntegrationMetricSnapshot,
 } from '../observability/metrics.service';
 import {
-  ifoodApplicationMaterial,
   ifoodApplicationRef,
   IFOOD_APPLICATION_REF_UNKNOWN,
   IFOOD_ENDPOINT_FAMILIES,
   IFOOD_MISUSE_VIOLATION_TYPES,
+  IFOOD_MISUSE_WARNING_TYPES,
 } from './ifood-misuse-metrics';
+import { ifoodApplicationMaterial } from './ifood-application-identity';
 import {
   IfoodMisuseMetricsService,
   type IfoodApplicationMisuseReport,
@@ -53,6 +54,22 @@ const INTEGRATION_SNAPSHOT_MAX_AGE_SECONDS = 90;
  * sobrevive e o aplicativo cujo bloqueio derruba mais lojas. E
  * `applicationsObserved` sai na metrica justamente para que o teto agindo
  * apareca, em vez de esconder aplicacao em silencio.
+ *
+ * A CONTA DA CARDINALIDADE deste bloco do /metrics, por ciclo (29/08/2026,
+ * com as series de AVISO ja somadas):
+ *
+ * - por CONEXAO, 97 series: 16 familias x (1 requests + 3 errors + 1 taxa) =
+ *   80, mais 7 series de conexao inteira (recebidos, confirmados, reentregues,
+ *   ack ratio, pedidos relidos, maior releitura, menor intervalo), mais 5 de
+ *   violacao e 5 de aviso;
+ * - por APLICACAO, 19 series: 1 de conexoes + 7 familias com limiar na
+ *   politica + 1 de ack ratio + 5 de violacao + 5 de aviso;
+ * - mais 1 global (`applications_observed`).
+ *
+ * Ou seja `conexoes x 97 + aplicacoes x 19 + 1`, com o segundo termo preso em
+ * 50 x 19 = 950 pelo teto. Numa instalacao onde ninguem compartilha
+ * credencial, o termo de aplicacao e ZERO — aplicativo com uma conexao so nem
+ * chega a ser sondado.
  */
 const IFOOD_APPLICATION_METRIC_LIMIT = 50;
 
@@ -391,6 +408,7 @@ export function toIfoodMisuseMetricSnapshot(
     const violations = {} as Record<string, 0 | 1>;
     for (const type of IFOOD_MISUSE_VIOLATION_TYPES) violations[type] = 0;
     for (const violation of report.violations) violations[violation.type] = 1;
+    const warnings = warningFlags(report.warnings);
     return {
       connectionId: report.connectionId,
       families: IFOOD_ENDPOINT_FAMILIES.map((family) => {
@@ -412,6 +430,7 @@ export function toIfoodMisuseMetricSnapshot(
       orderDetailMaxReads: report.orderDetail.maxReadsPerOrder,
       pollingMinIntervalMs: report.polling.minIntervalMs,
       violations,
+      warnings,
     };
   });
   const applications: IfoodMisuseApplicationMetric[] = applicationReports.map(
@@ -423,8 +442,10 @@ export function toIfoodMisuseMetricSnapshot(
         applicationRef: report.applicationRef,
         connections: report.connectionIds.length,
         // So as familias com limiar na politica. Uma familia sem limiar nao
-        // tem "perto do corte" para o painel desenhar, e publicar as 16
-        // dobraria a cardinalidade deste bloco sem responder pergunta nenhuma.
+        // tem "perto do corte" para o painel desenhar, e publicar as 16 levaria
+        // este bloco de 19 para 28 series por aplicacao (quase metade a mais)
+        // sem responder pergunta nenhuma. Os numeros crus das outras nove
+        // continuam visiveis por conexao.
         families: IFOOD_ENDPOINT_FAMILIES.filter(
           (family) => report.families[family].thresholdPct !== null,
         ).map((family) => ({
@@ -433,6 +454,7 @@ export function toIfoodMisuseMetricSnapshot(
         })),
         ackRatioPct: report.ack.ratioPct,
         violations,
+        warnings: warningFlags(report.warnings),
       };
     },
   );
@@ -442,6 +464,26 @@ export function toIfoodMisuseMetricSnapshot(
     applications,
     applicationsObserved,
   };
+}
+
+/**
+ * Lista de avisos -> tipo: 0|1, com TODOS os tipos presentes.
+ *
+ * Zerado tambem sai, pela mesma razao das violacoes: serie que aparece e some
+ * conforme o defeito nao deixa nem o painel desenhar uma linha continua nem o
+ * `> 0` do Prometheus ter contra o que comparar — e "sumiu" passaria a
+ * significar tanto "melhorou" quanto "a sonda cegou".
+ *
+ * Uma funcao para as duas unidades: o retrato da aplicacao e o mesmo formato
+ * do retrato da conexao, e duas copias divergiriam sem nada acusando.
+ */
+function warningFlags(
+  warnings: readonly { type: string }[],
+): Record<string, 0 | 1> {
+  const flags = {} as Record<string, 0 | 1>;
+  for (const type of IFOOD_MISUSE_WARNING_TYPES) flags[type] = 0;
+  for (const warning of warnings) flags[warning.type] = 1;
+  return flags;
 }
 
 type ConnectionRow = { status: string; total: bigint };

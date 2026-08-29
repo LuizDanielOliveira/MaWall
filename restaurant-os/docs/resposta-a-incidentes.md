@@ -696,10 +696,43 @@ Ordem de trabalho:
 3. Não "resolva" pausando conexões: a janela da política é rolante de 24 h, e
    pausar não apaga o que já foi contado do lado do parceiro.
 
-Este alerta é o único do módulo que existe **também** no Prometheus: a violação
-por conexão já vira alerta operacional dentro do produto. A da aplicação não é
+A violação **por conexão** não tem regra aqui de propósito: ela já vira alerta
+operacional dentro do produto, com dono, tela e resolução. A da aplicação não é
 coberta por inteiro lá, porque o motor de alertas agrupa por contratante e um
 Client ID compartilhado entre contratantes seria medido em pedaços.
+
+### MaWallIfoodApplicationMisuseWarning
+
+**Trate como SEV3 em horário comercial.** É o irmão mais novo do alerta acima e
+existe para chegar **antes** da punição: nada está fora da política ainda.
+Enquanto ele está aceso e o `MaWallIfoodApplicationMisuse` não, há tempo de
+corrigir sem que o iFood tenha contado nada contra o aplicativo.
+
+O rótulo `type` diz o que acendeu, e são cinco condições de duas origens
+diferentes:
+
+- `ERROR_RATE_NEAR_LIMIT` (taxa passou de 70% do limite da política),
+  `ACK_RATIO_NEAR_LIMIT` (ack abaixo de 97%, corte em 95%) e `INACTIVITY_NEAR`
+  (60 dias parado, desativação aos 90) — faixa de aviso da política de uso
+  indevido;
+- `POLLING_FAILURE_STREAK` e `TOKEN_REFRESH_FAILING` — **não** são política de
+  uso indevido: são dois dos quatro alertas exigidos pelo critério de
+  homologação do módulo Shipping, e os dois significam loja parada agora, não
+  daqui a pouco. Um `TOKEN_REFRESH_FAILING` no agregado quase sempre quer dizer
+  credencial revogada ou trocada: o token é por Client ID e derruba todas as
+  lojas do aplicativo de uma vez.
+
+Ordem de trabalho:
+
+1. `restaurant_os_ifood_application_error_rate_pct` por família mostra o
+   endpoint que está subindo, e `restaurant_os_ifood_misuse_warning` por conexão
+   diz **qual loja** está puxando (o agregado não aponta a origem).
+2. Para `TOKEN_REFRESH_FAILING`, confira Client ID e segredo em **Integrações**
+   antes de qualquer outra coisa: sem token nenhuma chamada funciona, e a
+   conexão fica parada em silêncio.
+3. `POLLING_FAILURE_STREAK` no agregado **mede menos, nunca mais**: qualquer
+   polling respondido de qualquer conexão zera a sequência. Se ele acendeu aqui,
+   o aplicativo inteiro está cego — não é ruído.
 
 ## Incidentes de segurança, LGPD e IA
 

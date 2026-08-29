@@ -151,6 +151,22 @@ function recordMerchantStatus(
   }
 }
 
+/** `n` falhas seguidas de renovacao de token (401), a familia `token`. */
+function recordTokenFailures(
+  misuse: IfoodMisuseMetricsService,
+  connectionId: string,
+  total: number,
+) {
+  for (let i = 0; i < total; i += 1) {
+    misuse.record({
+      connectionId,
+      method: 'POST',
+      url: 'https://merchant-api.ifood.com.br/authentication/v1.0/oauth/token',
+      status: 401,
+    });
+  }
+}
+
 function snapshotAt(
   metrics: MetricsDouble,
   index: number,
@@ -350,6 +366,99 @@ describe('IntegrationObservabilityService', () => {
   });
 
   /**
+   * O PAINEL PRECISA VER A FAIXA DE AVISO, NAO SO A INFRACAO.
+   *
+   * O gravador calcula duas listas — `violations` (ja fora da politica) e
+   * `warnings` (a faixa de aviso, criada justamente para o alerta chegar ANTES
+   * do bloqueio) — e so a primeira virava serie. O painel enxergava o problema
+   * quando ele JA era infracao: chegavamos junto com a punicao.
+   *
+   * O cenario e o que a faixa existe para pegar: 0,8% de erro em
+   * /merchants/{id}/status, acima do aviso (0,7%) e ainda DENTRO do limite da
+   * politica (1%) — e o token que parou de renovar, que e um dos quatro
+   * alertas exigidos pelo criterio de homologacao do modulo Shipping.
+   */
+  it('publica a faixa de AVISO por conexao, antes de a infracao existir', async () => {
+    const { service, metrics, misuse } = buildWithIfood({
+      ifoodConnections: [
+        { id: 'conn-D1', config: { clientId: 'cid-D' }, secretRef: null },
+      ],
+    });
+    // 1 erro em 125 respostas = 0,80%: acima do aviso (0,7), abaixo do corte (1).
+    recordMerchantStatus(misuse, 'conn-D1', 125, 1);
+    // Duas falhas seguidas de token: uma pode ser rede, duas e a renovacao
+    // parada — toda chamada seguinte sera 401.
+    recordTokenFailures(misuse, 'conn-D1', 2);
+
+    service.onModuleInit();
+    await service.refreshNow();
+    await service.onModuleDestroy();
+
+    const text = metrics.renderPrometheus();
+    // A INFRACAO AINDA NAO EXISTE: e exatamente por isso que o aviso importa.
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_violation{connection="conn-D1",type="ERROR_RATE_ENDPOINT"} 0',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_api_error_rate_pct{connection="conn-D1",family="merchant-status"} 0.80',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-D1",type="ERROR_RATE_NEAR_LIMIT"} 1',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-D1",type="TOKEN_REFRESH_FAILING"} 1',
+    );
+    // Todos os tipos saem, inclusive zerados: sem isso a serie apareceria e
+    // sumiria, e um `> 0` no Prometheus nao teria o que comparar.
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-D1",type="POLLING_FAILURE_STREAK"} 0',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-D1",type="ACK_RATIO_NEAR_LIMIT"} 0',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-D1",type="INACTIVITY_NEAR"} 0',
+    );
+  });
+
+  /**
+   * O AVISO DA APLICACAO QUE NENHUMA CONEXAO SOZINHA ACUSA — e que, ao
+   * contrario da violacao, NAO tem nenhuma outra porta de saida: o motor de
+   * alertas so levanta alerta de aplicacao quando ha violacao
+   * (`alerts-engine.service.ts:1290`), e descarta os avisos do agregado.
+   *
+   * O caso e real e e o mais caro de todos: o token e POR CLIENT ID. Uma
+   * credencial revogada faz o POST /oauth/token falhar em TODAS as conexoes do
+   * aplicativo. Cada conexao, sozinha, tem uma unica falha (a tolerancia e 1 e
+   * nada dispara); a uniao tem duas seguidas — que e a verdade.
+   */
+  it('publica o AVISO da aplicacao que o motor de alertas descarta', async () => {
+    const { service, metrics, misuse } = buildWithIfood({
+      ifoodConnections: conexoesDoMesmoApp,
+    });
+    recordTokenFailures(misuse, 'conn-A1', 1);
+    recordTokenFailures(misuse, 'conn-A2', 1);
+
+    service.onModuleInit();
+    await service.refreshNow();
+    await service.onModuleDestroy();
+
+    const text = metrics.renderPrometheus();
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-A1",type="TOKEN_REFRESH_FAILING"} 0',
+    );
+    expect(text).toContain(
+      'restaurant_os_ifood_misuse_warning{connection="conn-A2",type="TOKEN_REFRESH_FAILING"} 0',
+    );
+    expect(text).toContain(
+      `restaurant_os_ifood_application_misuse_warning{application="${refCompartilhado}",type="TOKEN_REFRESH_FAILING"} 1`,
+    );
+    expect(text).toContain(
+      `restaurant_os_ifood_application_misuse_warning{application="${refCompartilhado}",type="ERROR_RATE_NEAR_LIMIT"} 0`,
+    );
+  });
+
+  /**
    * METRICA E TEXTO QUE VAI PARA PAINEL E PARA DISCO. O identificador que
    * circula e a impressao digital irreversivel; o clientId e o clientSecret
    * passam pela sonda (ela precisa agrupar) e nao podem sair dela.
@@ -367,9 +476,14 @@ describe('IntegrationObservabilityService', () => {
 
     const text = metrics.renderPrometheus();
     // A assercao so vale se a serie EXISTE: sem esta linha, um render vazio
-    // passaria por "nao vazou".
+    // passaria por "nao vazou". Vale para as DUAS familias de veredito — o
+    // rotulo `application` da serie de aviso e o mesmo texto que vai para o
+    // disco do Prometheus.
     expect(text).toMatch(
       /restaurant_os_ifood_application_misuse_violation\{application="app-[0-9a-f]{24}"/,
+    );
+    expect(text).toMatch(
+      /restaurant_os_ifood_application_misuse_warning\{application="app-[0-9a-f]{24}"/,
     );
     expect(text).not.toContain(clientIdCompartilhado);
     expect(text).not.toContain('segredo-que-nunca-pode-sair');

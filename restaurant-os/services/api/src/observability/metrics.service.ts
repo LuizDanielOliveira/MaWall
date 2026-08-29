@@ -293,6 +293,17 @@ export type IfoodMisuseApplicationMetric = {
   ackRatioPct: number | null;
   /** Tipo -> 1 quando violado AGORA, 0 caso contrario; todos os tipos saem. */
   violations: Record<string, 0 | 1>;
+  /**
+   * A FAIXA DE AVISO DO AGREGADO, que nao tem nenhuma outra porta de saida: o
+   * motor de alertas so levanta alerta de aplicacao quando ha VIOLACAO
+   * (`alerts-engine.service.ts:1290`) e descarta os avisos da uniao. Sem esta
+   * serie o aviso do aplicativo e calculado e jogado fora.
+   *
+   * O caso mais caro e `TOKEN_REFRESH_FAILING`: o token e por Client ID, entao
+   * uma credencial revogada derruba a renovacao em TODAS as conexoes de uma
+   * vez — cada uma abaixo da tolerancia, a uniao acima dela.
+   */
+  warnings: Record<string, 0 | 1>;
 };
 
 export type IfoodMisuseConnectionMetric = {
@@ -315,6 +326,16 @@ export type IfoodMisuseConnectionMetric = {
   pollingMinIntervalMs: number | null;
   /** Tipo -> 1 quando violado AGORA, 0 caso contrario; todos os tipos saem. */
   violations: Record<string, 0 | 1>;
+  /**
+   * A FAIXA DE AVISO: passou do ponto de olhar, ainda NAO e infracao.
+   *
+   * Sem ela o painel so enxergava o problema quando ele ja era violacao —
+   * chegavamos junto com a punicao, que e exatamente o defeito que a faixa foi
+   * criada para corrigir. Dois dos cinco tipos (`POLLING_FAILURE_STREAK` e
+   * `TOKEN_REFRESH_FAILING`) nem sequer vem da politica de uso indevido: sao
+   * dois dos quatro alertas exigidos pelo criterio do modulo Shipping.
+   */
+  warnings: Record<string, 0 | 1>;
 };
 
 export type DatabaseMetricSnapshot = {
@@ -544,11 +565,13 @@ export class MetricsService {
         ...connection,
         families: connection.families.map((family) => ({ ...family })),
         violations: { ...connection.violations },
+        warnings: { ...connection.warnings },
       })),
       applications: snapshot.applications.map((application) => ({
         ...application,
         families: application.families.map((family) => ({ ...family })),
         violations: { ...application.violations },
+        warnings: { ...application.warnings },
       })),
       applicationsObserved: snapshot.applicationsObserved,
     };
@@ -1190,6 +1213,24 @@ export class MetricsService {
         );
       }
     }
+    // NOME DE METRICA PROPRIO, e nao um rotulo `severity` na serie de violacao
+    // acima. Acrescentar rotulo muda o conjunto de rotulos de uma serie que ja
+    // existe (quebrando `sum by` e painel), e — pior — a regra que hoje acende
+    // com `max by (...) (..._misuse_violation) > 0` passaria a acender tambem
+    // no aviso: uma inversao de severidade silenciosa, com o critico da
+    // politica e o "ainda da tempo" no mesmo alarme. E o mesmo motivo escrito
+    // em `renderIfoodApplications`.
+    lines.push(
+      '# HELP restaurant_os_ifood_misuse_warning A conexao entrou na faixa de AVISO (1) deste tipo: ainda dentro da politica do iFood, ou um dos alertas do criterio Shipping (polling falhando em serie, token sem renovar).',
+      '# TYPE restaurant_os_ifood_misuse_warning gauge',
+    );
+    for (const connection of connections) {
+      for (const type of Object.keys(connection.warnings).sort()) {
+        lines.push(
+          `restaurant_os_ifood_misuse_warning${labelSet({ connection: connection.connectionId, type })} ${connection.warnings[type]}`,
+        );
+      }
+    }
     this.renderIfoodApplications(lines, snapshot);
   }
 
@@ -1254,6 +1295,28 @@ export class MetricsService {
       for (const type of Object.keys(application.violations).sort()) {
         lines.push(
           `restaurant_os_ifood_application_misuse_violation${labelSet({ application: application.applicationRef, type })} ${application.violations[type]}`,
+        );
+      }
+    }
+    // O AVISO DO AGREGADO E A UNICA SAIDA QUE ELE TEM. O motor de alertas
+    // levanta alerta de aplicacao so quando ha violacao
+    // (`alerts-engine.service.ts:1290`): o aviso da uniao era calculado e
+    // descartado. Aqui ele vira serie.
+    //
+    // `POLLING_FAILURE_STREAK` na uniao MEDE MENOS, nunca mais: qualquer
+    // polling respondido de qualquer conexao zera a sequencia, entao a serie so
+    // acende quando o rabo do fluxo somado e falha em TODAS elas — que e
+    // justamente o aplicativo inteiro cego. Falso negativo possivel, falso
+    // positivo nao; o oposto do que acontecia com `POLLING_TOO_FAST`, que por
+    // isso e filtrado no nucleo.
+    lines.push(
+      '# HELP restaurant_os_ifood_application_misuse_warning O APLICATIVO inteiro entrou na faixa de AVISO (1) deste tipo, somando as conexoes que compartilham o Client ID; ainda dentro da politica.',
+      '# TYPE restaurant_os_ifood_application_misuse_warning gauge',
+    );
+    for (const application of applications) {
+      for (const type of Object.keys(application.warnings).sort()) {
+        lines.push(
+          `restaurant_os_ifood_application_misuse_warning${labelSet({ application: application.applicationRef, type })} ${application.warnings[type]}`,
         );
       }
     }
