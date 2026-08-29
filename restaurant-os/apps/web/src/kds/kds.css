@@ -2031,3 +2031,42 @@
     forced-color-adjust: none;
   }
 }
+
+/* ── D6 — DE ONDE O PEDIDO VEIO ────────────────────────────────────────────
+ *
+ * O rotulo de origem ao lado dele deriva do CANAL, entao delivery do balcao,
+ * delivery do link e delivery do iFood chegavam identicos na cozinha. Este
+ * selo carrega a outra metade: quem vendeu.
+ *
+ * Ele so aparece quando NAO e pedido da casa (ver `SOURCE_LABEL`), e por isso
+ * pode ser vistoso — nao vai estar em todos os cartoes competindo com a
+ * alergia e a prioridade, que continuam sendo as unicas faixas do cartao.
+ */
+.kds-ticket-source {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Link publico: o par info, o MESMO que a caixa de entrada usa no chip de
+   entrega. Um operador que troca de tela nao deve ter de reaprender a cor. */
+.kds-ticket-source.is-publicLink {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+  border-color: var(--ros-info-soft);
+}
+
+/* iFood no par de perigo porque a consequencia dele e a mais dura da fila:
+   prazo do parceiro correndo e um sinal de PRONTO que so a cozinha dispara. */
+.kds-ticket-source.is-ifood {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  border-color: var(--ros-danger-soft);
+}

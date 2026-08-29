@@ -19,6 +19,10 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  OPEN_POS_CORE_GATE,
+  PosCoreGate,
+} from '../commercial/pos-core.gate';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
 import {
@@ -171,6 +175,7 @@ export class OrdersService {
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -762,6 +767,24 @@ export class OrdersService {
     }
 
     const outcome = await this.prisma.$transaction(async (tx) => {
+      /*
+       * O PORTAO DO CONTRATO — a checagem que faltava para "assinatura" segurar
+       * o produto (`commercial/pos-core.gate.ts`).
+       *
+       * DEPOIS do atalho de rascunho acima, e nao antes: devolver um DRAFT que
+       * ja existe e leitura, nao abrir pedido novo, e a doutrina so fecha o que
+       * COMECA. Uma mesa ja aberta continua sendo atendida ate fechar a conta.
+       *
+       * DENTRO da transacao, e com o mesmo `tx` da escrita: fora dele, uma
+       * suspensao gravada entre a leitura e o INSERT deixaria passar o pedido
+       * que esta mesma transacao ja deveria recusar. Fica como PRIMEIRA linha,
+       * antes dos locks, para nao esticar o tempo de lock com duas consultas.
+       */
+      await this.posCoreGate.assertCanStartWithin(
+        tx,
+        user.tenantId,
+        'ORDER_OPEN',
+      );
       const lockedBill = await lockBillForUpdate(
         tx,
         user.tenantId,

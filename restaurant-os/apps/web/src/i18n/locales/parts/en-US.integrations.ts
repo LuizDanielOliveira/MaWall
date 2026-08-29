@@ -937,6 +937,28 @@ const enUSIntegrations: IntegrationsResource = {
           "{{persisted}} confirmed · {{discarded}} discarded · {{deduplicated}} deduplicated · {{tombstoned}} tombstones · {{rejected}} rejected",
       },
       issues: {
+        severity: {
+          CRITICAL: "Critical",
+          WARNING: "Warning",
+        },
+        catalog: {
+          type: {
+            CATALOG_PRICE_DRIFT: "Different price at the partner",
+            CATALOG_NAME_DRIFT: "Different name at the partner",
+            CATALOG_AVAILABILITY_DRIFT: "Availability out of sync",
+            CATALOG_PARTNER_ONLY_ITEM: "Item exists only at the partner",
+          },
+          priceEvidence: "Here {{expected}} · there {{actual}}",
+          priceFromHouse:
+            "That amount is the dining-room price: nobody decided a price for this channel. Fix it under Menu > Price on this channel, not at the partner.",
+          nameEvidence: "Here “{{expected}}” · there “{{actual}}”",
+          availabilityPartnerSells:
+            "The partner is selling what the kitchen cannot make: the order comes in and never goes out.",
+          availabilityPartnerPaused:
+            "Paused at the partner and available here: lost sales.",
+          partnerOnlyEvidence:
+            "It is at the partner for {{price}} and has no product here. Point it at the local product.",
+        },
         productEvidence: "{{quantity}}x · order {{order}}",
         noReferenceWarning: "The partner sent no code for this item: the link applies to this name only.",
         title: "Reconciliation",
@@ -969,6 +991,66 @@ const enUSIntegrations: IntegrationsResource = {
         mapError: "Could not save the mapping.",
         mappingProgress: "Mapping and reconciling…",
         confirmMapping: "Confirm mapping",
+      },
+      channelPrice: {
+        title: "Price on this channel",
+        subtitle:
+          "What the {{channel}} customer pays. With no decision here, the channel publishes the dining-room price — commission included.",
+        rule: "Clearing is not writing zero: clearing returns the product to the house price; zero is a decided price (a giveaway).",
+        noPermission:
+          "You can see this channel's prices, but changing them requires menu permission.",
+        disconnected:
+          "Disconnected connection: it accepts no new price. Clearing is still allowed.",
+        loading: "Loading this channel's menu…",
+        reload: "Reload",
+        empty: "No product matches this filter.",
+        caption:
+          "House price, price published on the channel, and the decision that applies to this channel.",
+        searchLabel: "Search",
+        searchPlaceholder: "Product or category",
+        filterAria: "Filter by price source",
+        filters: {
+          all: "All",
+          house: "Using the house price",
+          channel: "With their own price",
+        },
+        summary: {
+          products: "{{count}} product(s)",
+          usingHouse: "{{count}} publishing the house price",
+        },
+        col: {
+          product: "Product",
+          house: "House price",
+          published: "Published on the channel",
+          decision: "This channel's price",
+          actions: "Actions",
+        },
+        source: {
+          CHANNEL_PRICE: "decided for this channel",
+          HOUSE_PRICE: "house price",
+        },
+        noCategory: "No category",
+        notSellable: "Not for sale here",
+        inputAria: "{{product}} price on this channel",
+        inputPlaceholder: "House price",
+        decidedAt: "Decided on {{date}}",
+        save: "Save",
+        clear: "Clear",
+        clearHint: "Returns to the house price. Not the same as writing zero.",
+        feedback: {
+          saved: "This channel's price updated.",
+          cleared:
+            "Decision cleared: the channel goes back to publishing the house price.",
+        },
+        errors: {
+          CHANNEL_PRICE_NOT_SET:
+            "This product no longer had its own price on this channel — the list was reloaded.",
+          CHANNEL_PRICE_ALREADY_CLEARED:
+            "Someone else cleared this price while you were looking. The list was reloaded.",
+          INTEGRATION_CONNECTION_TERMINAL:
+            "A disconnected connection accepts no new price. Clearing is still allowed.",
+          unknown: "Could not save this channel's price.",
+        },
       },
       import: {
         confirmSourceLabel: "This connection's id (copy from here):",

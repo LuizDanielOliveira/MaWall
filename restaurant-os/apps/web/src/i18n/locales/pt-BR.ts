@@ -598,6 +598,17 @@ const ptBR = {
         delivery: "Delivery",
         takeaway: "Retirada",
       },
+      /*
+       * DE ONDE O PEDIDO VEIO, e não só por qual canal ele sai. O rótulo de
+       * cima ("Delivery") diz como a comida chega ao cliente; este diz quem
+       * vendeu. Um delivery do balcão e um delivery do iFood têm o mesmo canal
+       * e consequências diferentes na cozinha.
+       */
+      source: {
+        publicLink: "Link da loja",
+        ifood: "iFood",
+      },
+      sourceTitle: "Origem do pedido",
     },
     pass: {
       emptyTitle: "Passe vazio",
@@ -2417,12 +2428,50 @@ const ptBR = {
       retry: "Tentar de novo",
       staleWarn:
         "Falha ao atualizar a fila — mostrando a última lista carregada.",
+      // As duas filas. O agendado SAI da fila de agora no servidor: sem esta
+      // aba, o pedido pago para sábado fica invisível até a janela de preparo.
+      queueNow: "Agora",
+      queueScheduled: "Agendados",
+      scheduledEmpty:
+        "Nenhum pedido agendado. Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
+      scheduledLead:
+        "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
+      scheduledLocked:
+        "Ainda não dá para aceitar: entra sozinho na fila quando faltar o tempo de preparo.",
+      scheduledFor: "Agendado para {{when}}",
+      // `deliveryCreated: false` — o aviso que os dois chamadores jogavam fora.
+      noRunTitle: "Pedido aceito SEM corrida de entrega",
+      noRunBody:
+        "O pedido de {{name}} foi para a cozinha, mas nenhuma corrida foi criada. Abra a Central de Rotas e crie a corrida antes de a comida ficar pronta.",
+      noRunDismiss: "Entendi",
+      // Pausa de emergência, onde o turno acontece.
+      pauseGroup: "Loja online",
+      pauseAction: "Pausar loja",
+      pauseTitle:
+        "Para de aceitar pedidos novos pelo link. Os que já chegaram continuam na fila.",
+      pauseFor: "{{minutes}} min",
+      pauseReason: "Pausa de emergência pela tela de pedidos",
+      paused: "Loja pausada até {{time}}",
+      pausedReason: "Motivo: {{reason}}",
+      resume: "Voltar a receber",
+      pauseFailed: "Não foi possível mudar a pausa da loja.",
+      pauseBusy: "Aplicando…",
     },
     storefrontAlert: {
       linkDown: "Falha ao consultar os pedidos do link — tentando de novo",
       channelDown:
         "Falha ao consultar os pedidos dos canais — tentando de novo",
       retry: "Tentar agora",
+      // AGENDADO na campainha: sem a faixa, o cronômetro subindo é lido como
+      // "está atrasando" e alguém manda produzir um pedido prometido para
+      // amanhã.
+      scheduled: "AGENDADO · {{when}}",
+      scheduleAhead: "Falta {{clock}} para a hora combinada",
+      scheduleLate: "Passou {{clock}} da hora combinada",
+      noRunTitle: "Sem corrida de entrega",
+      noRunBody:
+        "O pedido de {{name}} foi aceito e não gerou corrida. Abra a Central de Rotas.",
+      noRunDismiss: "Entendi",
     },
     review: {
       title: "Pedido aguardando sua decisao",
@@ -5950,6 +5999,36 @@ const ptBR = {
       reservations: "Reservas",
       favoriteTable: "Mesa preferida",
     },
+    // Direitos do titular (LGPD art. 18) — 29/08/2026.
+    privacy: {
+      export: "Exportar dados",
+      exporting: "Preparando...",
+      erase: "Apagar cliente",
+      eraseTitle: "Eliminar os dados deste cliente",
+      eraseSubtitle:
+        "Esta ação é definitiva e atende a um pedido de {{name}} sobre os próprios dados.",
+      eraseConfirm: "Eliminar definitivamente",
+      consequenceProfile:
+        "O cadastro (nome, telefone, e-mail e nascimento) é apagado do banco.",
+      consequenceNotes: "As anotações da equipe sobre esta pessoa são apagadas.",
+      consequenceReservations:
+        "O nome e o telefone guardados em reservas e fila de espera são substituídos.",
+      consequenceFiscal:
+        "Contas fechadas e pedidos com pagamento permanecem por obrigação fiscal, sem vínculo com a pessoa.",
+      confirmLabel: "Confirmação",
+      confirmHint: "Digite exatamente: {{name}}",
+      reasonLabel: "Motivo do pedido",
+      reasonHint:
+        "Fica registrado na trilha de auditoria. Mínimo de 10 caracteres.",
+      doneTitle: "Dados eliminados",
+      doneSubtitle: "Guarde este resumo para responder ao titular.",
+      doneClose: "Entendi",
+      deletedRow: "{{resource}}: {{count}} registro(s) apagado(s).",
+      redactedRow: "{{resource}}: {{count}} registro(s) com os dados removidos.",
+      remaindersTitle: "O que permanece, e por quê",
+      remainderCount: "{{resource}} — {{count}} registro(s)",
+      remainderClearsAt: "Sai automaticamente até {{date}}.",
+    },
     notes: {
       kicker: "Notas e preferências",
       placeholder: "Ex: prefere mesa na janela, alergia a camarão…",
@@ -6232,6 +6311,10 @@ const ptBR = {
       ignore: "Ignorar",
       ignoreReason: "Motivo (obrigatório para críticos)…",
       confirmIgnore: "Confirmar",
+      // Cobrança presa: o alerta carrega a classe do dinheiro preso em
+      // metadata.attention, e essa é a chave que abre a linha correspondente
+      // no extrato do gateway já filtrada.
+      openStuckCharge: "Abrir a cobrança presa no extrato",
     },
     snooze: {
       "5m": "5 minutos",

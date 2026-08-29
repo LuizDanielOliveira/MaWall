@@ -96,8 +96,53 @@ test("a chamada em tela cheia marca o AGENDADO, em vez de so contar minutos", ()
   assert.ok(has(storefrontAlert, '(order.orderTiming ?? "").toUpperCase() === "SCHEDULED"'));
   assert.ok(has(storefrontAlert, "function scheduleLabel("));
   assert.ok(has(storefrontAlert, 'className="sfr__scheduled"'));
-  // O texto do cronometro muda: "na fila ha" nao promete urgencia.
-  assert.ok(has(storefrontAlert, 'schedule ? "na fila há " : "esperando há "'));
+
+  /*
+   * A FAIXA E O RELOGIO DAS DUAS ORIGENS — re-expressao de 29/08/2026.
+   *
+   * A prova original travava a copy exata do cronometro
+   * (`schedule ? "na fila há " : "esperando há "`). Ela cobria a intencao
+   * certa — agendado nao promete urgencia — mas prendia uma implementacao que
+   * era, ela mesma, defeituosa: os DOIS ramos contavam de `createdAt`, e num
+   * pedido marcado isso mede o tempo desde a compra do cliente. Um agendado
+   * feito ontem para hoje as 20h subia como "1440:00".
+   *
+   * A afirmacao aqui e mais forte que a antiga e nao mais fraca: alem de
+   * exigir a distincao, ela prende ONDE cada relogio pode aparecer.
+   */
+
+  // 1. O LINK PUBLICO TAMBEM AGENDA. A linha que zerava o campo ("Link publico
+  //    nao agenda") era verdadeira quando foi escrita e envelheceu mentindo: o
+  //    bilhete promovido tocava sem faixa nenhuma.
+  assert.ok(
+    has(storefrontAlert, "scheduledTo: ticket.scheduledFor ?? null,"),
+    "o agendamento do link precisa chegar na chamada",
+  );
+  assert.ok(
+    !has(storefrontAlert, "// Link publico nao agenda"),
+    "a afirmacao de que o link nao agenda nao pode voltar",
+  );
+
+  // 2. O CRONOMETRO DO AGENDADO MEDE A JANELA, nao a criacao.
+  assert.ok(has(storefrontAlert, "function scheduleCountdown("));
+  assert.ok(
+    has(storefrontAlert, "scheduleCountdown(current.scheduledTo, now)"),
+    "o relogio do agendado precisa nascer da hora combinada",
+  );
+  assert.ok(has(storefrontAlert, 't("orders.storefrontAlert.scheduleAhead"'));
+  assert.ok(has(storefrontAlert, 't("orders.storefrontAlert.scheduleLate"'));
+
+  // 3. E `elapsedLabel(createdAt)` SOBROU SO no ramo imediato: uma unica
+  //    ocorrencia, depois da abertura do ternario do agendado.
+  const clockGate = storefrontAlert.indexOf("{scheduleClock ? (");
+  const elapsed = storefrontAlert.indexOf("elapsedLabel(current.createdAt, now)");
+  assert.ok(clockGate > -1, "falta o ramo do relogio agendado");
+  assert.ok(clockGate < elapsed, "o relogio de criacao precisa ficar no ramo imediato");
+  assert.equal(
+    storefrontAlert.split("elapsedLabel(current.createdAt, now)").length - 1,
+    1,
+    "o relogio contado da criacao so pode existir uma vez, no pedido imediato",
+  );
 });
 
 test("recusar e responder disputa pedem a permissao que o backend cobra", () => {

@@ -482,6 +482,12 @@ function productionEnvironment(
     DELIVERY_ENABLED: 'false',
     PUBLIC_COUPON: 'false',
     PUBLIC_ADDRESS_MAP: 'false',
+    // 29/08/2026 — o preflight passou a exigir DECISAO escrita sobre o prazo de
+    // guarda (`checkRetentionDecision`). `'false'` e uma decisao completa; a
+    // omissao e o que reprova, porque foi assim que o motor de retencao passou
+    // dois meses parado em producao sem nada ficar vermelho.
+    RETENTION_SWEEP_ENABLED: 'false',
+    RETENTION_PURGE_ENABLED: 'false',
     ...overrides,
   };
 }

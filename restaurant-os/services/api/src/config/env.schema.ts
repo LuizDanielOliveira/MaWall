@@ -1151,6 +1151,56 @@ export const envSchema = z
       .max(30 * 60_000)
       .default(60_000),
 
+    /*
+     * O RELOGIO DA RETENCAO — declarado aqui em 29/08/2026.
+     *
+     * As duas chaves abaixo JA EXISTIAM e ja eram lidas: `retention.monitor.ts`
+     * cobra as duas em serie (`habilitado()`, linha 316) e `retention.service`
+     * cobra a segunda de qualquer chamador (`assertPurgeAuthorization`, linha
+     * 856). O que nao existia era a DECLARACAO. Elas nao apareciam neste schema
+     * nem no preflight de producao, entao:
+     *
+     *   - ninguem que lesse a configuracao do sistema descobria que existiam;
+     *   - `ConfigService.get('RETENTION_SWEEP_ENABLED', 'false')` respondia com
+     *     o proprio default para sempre, e o relogio ficava parado sem que nada
+     *     ficasse vermelho em lugar nenhum;
+     *   - um erro de digitacao (`RETENTION_SWEEP_ENABLE=true`) seria aceito em
+     *     silencio, porque nao havia chave declarada para conferir.
+     *
+     * Declarar aqui NAO liga nada: o default continua `'false'`, exatamente
+     * como o codigo ja se comportava. Ligar em producao e ato do dono, e o
+     * preflight (`checkRetentionDecision`) passa a cobrar que a decisao seja
+     * ESCRITA — inclusive quando a decisao e "nao ligar".
+     */
+    RETENTION_SWEEP_ENABLED: z.enum(['true', 'false']).default('false'),
+    /*
+     * A trava de purga. Vale para o relogio E para o CLI: `purge()` recusa sem
+     * ela, com mensagem propria. Separada de `RETENTION_SWEEP_ENABLED` de
+     * proposito — uma liga o AGENDADOR, a outra autoriza APAGAR, e um operador
+     * precisa poder parar o agendador sem revogar a autorizacao (ou o inverso)
+     * durante um incidente.
+     */
+    RETENTION_PURGE_ENABLED: z.enum(['true', 'false']).default('false'),
+    /*
+     * Intervalo entre varreduras. Piso de uma hora: a politica conta em DIAS, e
+     * um relogio mais rapido que isso so multiplica transacao `Serializable`
+     * sem antecipar corte nenhum. Teto de sete dias para um prazo de guarda nao
+     * virar mensal por descuido de digitacao.
+     */
+    RETENTION_SWEEP_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(60 * 60_000)
+      .max(7 * 24 * 60 * 60_000)
+      .default(24 * 60 * 60_000),
+    /** Teto por (tenant, classe) em cada passagem. `purge()` limita a 1.000. */
+    RETENTION_SWEEP_BATCH: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1_000)
+      .default(200),
+
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
     //    Ausente → cai no OSRM (rua real, fluxo livre) e o app marca "ETA estimado".
@@ -1186,6 +1236,19 @@ export const envSchema = z
       })
       .optional(),
     OSRM_URL: z.string().url().optional(),
+    /*
+     * NOMINATIM_URL passou a ser a CONDICAO da reserva (29/08/2026).
+     *
+     * Ate esta data, ausente, `geocoding-provider.ts` caia em
+     * `https://nominatim.openstreetmap.org` — e o endereco COMPLETO do cliente
+     * (rua, numero, bairro, cidade) saia na query string para um servidor
+     * publico de terceiro, sem contrato, sem operador definido e sem acordo de
+     * tratamento. Nao havia sintoma: a cotacao respondia certo.
+     *
+     * Agora o fallback so existe se houver instancia PROPRIA declarada aqui.
+     * Sem esta variavel o provedor devolve `null` e a cotacao degrada para "sem
+     * coordenada" — que e um resultado pior, e e o resultado CERTO.
+     */
     NOMINATIM_URL: z.string().url().optional(),
 
     // M3 — Pix integrado (PagSeguro/PagBank). Token ausente = recurso

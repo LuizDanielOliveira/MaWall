@@ -32,6 +32,10 @@ export const DASHBOARD_REPORT_IDS = Object.freeze([
   "reconciliation",
   "consistency",
   "payments",
+  // Extrato do gateway e dinheiro preso: a taxa retida, o liquido, a data do
+  // repasse e as cobrancas que exigem um humano. URL propria porque o alerta
+  // PAYMENT_CHARGE_STUCK aponta para ela.
+  "gateway",
   "channels",
   "products",
   "cash",

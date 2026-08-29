@@ -415,3 +415,164 @@
   color: var(--ros-ink);
   font: inherit;
 }
+
+/* ── D2/A1/E1 — as duas filas, o aviso de corrida e a pausa ────────────────
+ *
+ * Tres blocos que nasceram do mesmo diagnostico: o operador tinha a decisao na
+ * mao e nao tinha a informacao na tela. Todos seguem a regra da folha — par
+ * `-soft` de fundo com `-strong` de texto, nunca metade dele.
+ */
+
+/* As duas filas. Sublinhado e nao pilula: a aba selecionada precisa ser
+   obvia de longe sem competir com o badge da contagem, que ja usa o
+   `--ros-brand-action` preenchido logo acima. */
+.sfi__tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 0.875rem;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.sfi__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* 44 px reais, como os botoes da linha: a fila e operada em tablet. */
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ros-ink-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sfi__tab.is-active {
+  color: var(--ros-ink);
+  border-bottom-color: var(--ros-brand-action);
+}
+
+.sfi__tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border-strong);
+  color: var(--ros-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A frase que abre a aba de agendados. Ela existe para desarmar o reflexo de
+   "por que nao consigo aceitar isto?" antes que ele vire chamado de suporte. */
+.sfi__lead {
+  margin: 0 0 0.75rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+}
+
+/* O lugar do botao "Aceitar" no cartao agendado. Ocupa o mesmo espaco que o
+   botao ocuparia (flex: 2) para a linha nao dancar entre as abas. */
+.sfi__locked {
+  flex: 2;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px dashed var(--ros-gold-line);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* A1 — entrega aceita sem corrida. Tom de PERIGO e nao de aviso: nao ha nada
+   degradado aqui, ha comida sendo preparada para uma entrega que ninguem vai
+   fazer. E o unico bloco da fila com titulo proprio, porque ele pede uma acao
+   em outra tela (a Central de Rotas) e precisa sobreviver a distracao. */
+.sfi__norun {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+  margin: 0 0 0.875rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-danger-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.sfi__norun-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.sfi__norun-body {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.sfi__norun .sfi__btn--ghost {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
+}
+
+/* E1 — a pausa de emergencia, encostada no titulo da fila. `margin-left:auto`
+   a joga para a direita do cabecalho: perto o bastante para ser alcancada no
+   meio do turno, longe o bastante do badge para ninguem parar a loja querendo
+   contar pedidos. */
+.sfi__pause {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.sfi__pause-label {
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Pausa VIGENTE em dourado: e o mesmo tom que a faixa do agendado usa para
+   "requer atencao e nao e erro". Uma loja pausada nao e uma falha — e uma
+   decisao que alguem tomou e que precisa ser vista para ser desfeita. */
+.sfi__pause-state {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--ros-gold-line);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.sfi__btn--pause,
+.sfi__btn--resume {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+/* Voltar a receber e a acao que traz dinheiro de volta: ela ganha o par de
+   sucesso, em borda e texto (preenchido reprovaria contraste, como no
+   `.sfi__btn--notice`). */
+.sfi__btn--resume {
+  border-color: var(--ros-success-strong);
+  color: var(--ros-success-strong);
+}

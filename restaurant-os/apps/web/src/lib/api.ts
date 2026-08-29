@@ -977,10 +977,33 @@ export type IntegrationReconciliationIssue = {
   expected?: {
     productName?: string;
     mappableByReference?: boolean;
+    /*
+     * A partir daqui, o que a CONFERENCIA DE CARDAPIO grava (issueTypes
+     * `CATALOG_*`). Campos proprios e nao reaproveitamento de `productName`:
+     * ali o nome e do item DO PARCEIRO (e vira `externalNameKey` do vinculo),
+     * aqui e o nome do produto DAQUI, que e o lado que o operador reconhece.
+     */
+    /** Nome do produto local, quando a escada de identidade casou. */
+    localProductName?: string;
+    /** O preco que a casa espera ver publicado neste canal, em centavos. */
+    priceCents?: number;
+    /** De onde veio esse numero. `HOUSE_PRICE` = o preco do salao esta vazando. */
+    priceSource?: CatalogPriceSource;
+    /** Nome que a casa cadastrou. Comparado LITERALMENTE com o do parceiro. */
+    name?: string;
+    /** `isActive && isAvailable` aqui. */
+    sellable?: boolean;
+    isActive?: boolean;
+    isAvailable?: boolean;
   } | null;
   actual?: {
     externalOrderId?: string;
     quantity?: number;
+    /** O que esta PUBLICADO no parceiro — o outro lado de cada campo acima. */
+    priceCents?: number;
+    name?: string;
+    sellable?: boolean;
+    status?: string;
   } | null;
 };
 
@@ -2046,6 +2069,53 @@ export type CatalogImportResult = {
   claimPending: number;
 };
 
+/** De onde saiu o numero que o cliente DO CANAL paga hoje. */
+export type CatalogPriceSource = "CHANNEL_PRICE" | "HOUSE_PRICE";
+
+/**
+ * Uma linha do cardapio com os dois precos lado a lado.
+ *
+ * `channelPriceCents: null` significa "nao existe linha decidida, o canal
+ * publica o preco da casa" e NUNCA "preco zero" — zero e uma decisao (brinde,
+ * campanha). A distincao esta no schema desde o primeiro dia e e a razao de
+ * `DELETE` e `PUT { priceCents: 0 }` serem duas rotas com efeitos diferentes.
+ */
+export type ChannelPriceRow = {
+  productId: string;
+  name: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  isActive: boolean;
+  isAvailable: boolean;
+  /** Preco do salao. Estas rotas nunca o tocam. */
+  housePriceCents: number;
+  channelPriceCents: number | null;
+  /**
+   * O que o cliente do canal paga hoje. Redundante de proposito: e o numero que
+   * importa, e derivar na tela seria pedir que cada leitor refizesse a regra do
+   * `??` — que e exatamente onde o zero se perde.
+   */
+  publishedPriceCents: number;
+  priceSource: CatalogPriceSource;
+  decidedBy: string | null;
+  decidedAt: string | null;
+};
+
+export type ChannelPriceList = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: IntegrationConnection["status"];
+  };
+  products: ChannelPriceRow[];
+  summary: {
+    products: number;
+    withChannelPrice: number;
+    usingHousePrice: number;
+  };
+};
+
 export type PlatformIntegrationDataHealth = {
   tenantId: string;
   branches: Array<{
@@ -2472,6 +2542,17 @@ export type ReportOverview = {
     serviceFeePercent: number;
     averageItemsPerBill: number;
     receiptsVsClosedBillsDeltaCents: number;
+    /**
+     * QUANTO VOLTOU no periodo — dinheiro que a casa recebeu e devolveu.
+     *
+     * Opcionais porque so o SERVIDOR sabe somar `PaymentReversal`: quando a
+     * resposta nao traz os indicadores, o calculo de retaguarda da tela
+     * (`fallbackOverviewIndicators`) consegue refazer todos os outros a partir
+     * do payload e este NAO — e imprimir "R$ 0,00 devolvido" por nao saber
+     * seria afirmar que nada voltou.
+     */
+    reversedPaymentsCents?: number;
+    reversedPaymentsCount?: number;
     noShowRate: number;
   };
   diagnostics?: {
@@ -2534,9 +2615,60 @@ export type ReconciliationReport = {
   };
 };
 
+/**
+ * O EXTRATO DO GATEWAY — quanto ele reteve, quanto sobra e QUANDO cai.
+ *
+ * Espelha `ReportsService.gatewayStatement`. So cobrancas `SETTLED` entram: e
+ * o unico conjunto cujo bruto e o MESMO que as linhas de metodo somam.
+ *
+ * NULO NUNCA VIRA ZERO no servidor, e a tela herda a regra: uma cobranca sem
+ * taxa informada pelo provedor fica FORA de `feeCents`/`netCents` e entra em
+ * `unreportedCount`. Somar zero no lugar afirmaria "nao houve taxa", que e a
+ * mentira mais cara possivel num relatorio de taxa.
+ */
+export type GatewayStatement = {
+  chargesCount: number;
+  grossCents: number;
+  /** Soma das taxas INFORMADAS. Ver `unreportedCount` para o que falta. */
+  feeCents: number;
+  netCents: number;
+  /** Percentual sobre o bruto QUE TEVE TAXA INFORMADA, nao sobre o bruto todo. */
+  feePercent: number;
+  /** Cobrancas liquidadas cujo provedor ainda nao informou taxa nem liquido. */
+  unreportedCount: number;
+  unreportedGrossCents: number;
+  byMethod: Array<{
+    method: string;
+    count: number;
+    grossCents: number;
+    feeCents: number;
+    netCents: number;
+    unreportedCount: number;
+  }>;
+  /** O previsto a receber, por data de repasse (fuso da filial). */
+  expectedSettlements: Array<{
+    date: string;
+    count: number;
+    netCents: number;
+    unreportedCount: number;
+  }>;
+  /** Ja e nosso, sem data de repasse prometida pelo provedor. */
+  unscheduledCount: number;
+  unscheduledNetCents: number;
+};
+
 export type PaymentsReport = {
   period: ReportPeriod;
+  /** Ja LIQUIDO de estorno. Ver `reversedCents`, que diz quanto foi abatido. */
   totalCents: number;
+  /**
+   * QUANTO VOLTOU. `totalCents` ja esta liquido; sem esta linha na tela o dono
+   * le um total menor sem nenhuma explicacao na folha.
+   */
+  reversedCents: number;
+  reversedCount: number;
+  /** Ver `GatewayStatement`. */
+  gateway: GatewayStatement;
   reconciliation: {
     receivedCents: number;
     inCashRegisterCents: number;
@@ -2553,7 +2685,10 @@ export type PaymentsReport = {
   methods: Array<{
     method: string;
     count: number;
+    /** LIQUIDO do estorno deste mesmo metodo. Pode ser NEGATIVO. */
     amountCents: number;
+    /** Quanto deste metodo voltou para o cliente no periodo. */
+    reversedCents: number;
     percent: number;
   }>;
 };
@@ -5230,6 +5365,42 @@ export type CustomerHistory = {
   }>;
 };
 
+/**
+ * O documento de acesso e portabilidade. A forma vem do servidor
+ * (`data-subject.service.ts`) e a tela nao interpreta o conteudo: ela serializa
+ * e entrega. Por isso os blocos internos ficam abertos — congelar a forma aqui
+ * faria a tela ESCONDER um campo novo que o servidor passasse a exportar, e um
+ * relatorio de acesso incompleto e pior que nenhum.
+ */
+export type CustomerPersonalDataExport = {
+  geradoEm: string;
+  politicaDeRetencao: string;
+  titular: Record<string, unknown>;
+  vinculadosPorTelefone: {
+    aviso: string;
+    telefonesConsiderados: string[];
+    entregas: Array<Record<string, unknown>>;
+    pedidosDoLink: Array<Record<string, unknown>>;
+  };
+  [key: string]: unknown;
+};
+
+/** O que sobrou depois da eliminacao, e a razao de cada linha. */
+export type CustomerErasureReport = {
+  customerId: string;
+  erasedAt: string;
+  policyVersion: string;
+  deletedRows: Record<string, number>;
+  redactedRows: Record<string, number>;
+  remainders: Array<{
+    resource: string;
+    count: number;
+    basis: "FISCAL_OBLIGATION" | "RETENTION_CLOCK";
+    clearsAt: string | null;
+    explanation: string;
+  }>;
+};
+
 export type ReservationStatus =
   "PENDING" | "CONFIRMED" | "SEATED" | "CANCELLED" | "NO_SHOW";
 
@@ -5905,6 +6076,90 @@ export type ChargeRefundResult = {
     outcome: RefundIntentOutcome | null;
     createdAt: string;
   };
+};
+
+/**
+ * AS QUATRO FORMAS DE DINHEIRO PRESO. Espelha `ATTENTION_KINDS` do servidor
+ * (`payments/payment-attention.query.ts`) e a chave que o alerta
+ * `PAYMENT_CHARGE_STUCK` carrega em `metadata.attention` — e o que liga o
+ * aviso a linha da listagem.
+ *
+ *  - `SETTLE_BLOCKED`: o provedor confirmou e o dominio recusou registrar. O
+ *    dinheiro esta na conta e NAO esta no razao;
+ *  - `AMOUNT_UNVERIFIED`: o provedor diz pago com centavos diferentes dos
+ *    cobrados, ou sem centavos legiveis;
+ *  - `REFUND_IN_FLIGHT`: estorno com desfecho desconhecido no provedor;
+ *  - `REFUND_DEAD_LETTER`: a devolucao esgotou as tentativas. O cliente pediu
+ *    o dinheiro de volta e ele nao voltou.
+ */
+export const CHARGE_ATTENTION_KINDS = [
+  "SETTLE_BLOCKED",
+  "AMOUNT_UNVERIFIED",
+  "REFUND_IN_FLIGHT",
+  "REFUND_DEAD_LETTER",
+] as const;
+
+export type ChargeAttentionKind = (typeof CHARGE_ATTENTION_KINDS)[number];
+
+/**
+ * UMA COBRANCA COMO A LISTAGEM DE ATENCAO A DEVOLVE.
+ *
+ * Nao e `PaymentCharge`: o `select` da rota nao traz QR nem expiracao (nada
+ * disso ajuda a destravar dinheiro) e traz o que aquela nao tem — os instantes
+ * do provedor, o cartao e o journal do estorno.
+ *
+ * `feeCents`, `netCents` e `settlementDate` NULOS significam "o provedor ainda
+ * nao informou", NUNCA "taxa zero". Quem exibe precisa distinguir os dois.
+ */
+export type ChargeNeedingAttention = {
+  id: string;
+  provider: string;
+  providerChargeId: string | null;
+  rail: PaymentChargeRail;
+  status: PaymentChargeStatus;
+  amountCents: number;
+  feeCents: number | null;
+  netCents: number | null;
+  settlementDate: string | null;
+  /** O marcador cru que classificou a linha. E o "por que" da pendencia. */
+  settleError: string | null;
+  billId: string | null;
+  billSplitId: string | null;
+  publicOrderTicketId: string | null;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+  createdAt: string;
+  paidAt: string | null;
+  settledAt: string | null;
+  updatedAt: string;
+  refundIntent: {
+    status: RefundIntentStatus;
+    outcome: RefundIntentOutcome | null;
+    amountCents: number;
+    attempts: number;
+    lastErrorCode: string | null;
+    nextAttemptAt: string | null;
+    deadLetteredAt: string | null;
+    providerRefundedCents: number | null;
+  } | null;
+  attention: ChargeAttentionKind;
+};
+
+/**
+ * A PAGINA DE DINHEIRO PRESO.
+ *
+ * `summary.byKind` IGNORA o filtro escolhido de proposito — e a bussola da
+ * tela. E as quatro contagens NAO SE SOMAM: uma cobranca com estorno
+ * interrompido cuja devolucao tambem morreu aparece em duas. Por isso nao ha
+ * "total" no resumo; o total do conjunto pedido e `total`.
+ */
+export type ChargeAttentionPage = {
+  data: ChargeNeedingAttention[];
+  total: number;
+  page: number;
+  limit: number;
+  summary: { byKind: Record<ChargeAttentionKind, number> };
 };
 
 /**
@@ -8448,6 +8703,32 @@ export const api = {
     });
   },
 
+  /**
+   * Direitos do titular (LGPD art. 18) — 29/08/2026.
+   *
+   * `customerPersonalData` devolve o documento inteiro como objeto: quem baixa
+   * e a tela, com `JSON.stringify` e um `Blob`, do mesmo jeito que o CSV do
+   * iFood ja faz. Nao ha helper de download nesta camada, e nao deveria haver:
+   * transformar em arquivo e decisao de apresentacao.
+   */
+  customerPersonalData(token: string, id: string) {
+    return apiFetch<CustomerPersonalDataExport>(
+      `/customers/${encodeURIComponent(id)}/personal-data`,
+      { token },
+    );
+  },
+
+  eraseCustomer(
+    token: string,
+    id: string,
+    body: { confirmation: string; reason: string },
+  ) {
+    return apiFetch<CustomerErasureReport>(
+      `/customers/${encodeURIComponent(id)}`,
+      { method: "DELETE", token, body },
+    );
+  },
+
   reservations(token: string, query?: QueryParams) {
     return apiFetch<Reservation[]>("/reservations", { token, query });
   },
@@ -9412,6 +9693,67 @@ export const api = {
     );
   },
 
+  /**
+   * O cardapio da filial com o preco DESTE canal ao lado.
+   *
+   * Prefixo `channel-prices` e nao `integrations`, pelo mesmo motivo dos dois
+   * vizinhos de catalogo: o controlador vive fora do `IntegrationsController`
+   * porque a permissao de classe de la (`settings.manage`) substituiria a de
+   * cardapio via `getAllAndOverride`. Exige `product.view` + `settings.view`.
+   *
+   * Sem paginacao por decisao do servidor: o operador ajusta varios precos de
+   * uma vez e os dois numeros so fazem sentido lado a lado.
+   */
+  channelPrices(token: string, publicId: string) {
+    return apiFetch<ChannelPriceList>(
+      `/channel-prices/connections/${encodeURIComponent(publicId)}`,
+      { token },
+    );
+  },
+
+  /**
+   * Decide o preco deste produto neste canal (cria ou substitui).
+   *
+   * PUT porque o alvo `(conexao, produto)` e a chave unica da tabela e repetir
+   * a chamada produz o mesmo estado. Exige `menu.manage` + `product.view`.
+   *
+   * `priceCents: 0` e LEGITIMO e significa brinde. Quem quer voltar ao preco da
+   * casa chama `clearChannelPrice` — ver a doc daquele metodo.
+   *
+   * 409 `INTEGRATION_CONNECTION_TERMINAL` = conexao desconectada nao aceita
+   * decisao nova; apagar continua permitido.
+   */
+  setChannelPrice(
+    token: string,
+    publicId: string,
+    productId: string,
+    body: { priceCents: number },
+  ) {
+    return apiFetch<ChannelPriceRow>(
+      `/channel-prices/connections/${encodeURIComponent(publicId)}/products/${encodeURIComponent(productId)}`,
+      { method: "PUT", token, body },
+    );
+  },
+
+  /**
+   * Apaga a decisao: o canal volta a publicar o preco da casa.
+   *
+   * NAO E "gravar zero", e a diferenca e a razao de existir das duas rotas:
+   * ausencia de linha significa "usa o preco da casa" e zero significa "de
+   * graca". Uma tela que mandasse `priceCents: 0` para limpar transformaria
+   * todo produto limpo em brinde na vitrine do parceiro.
+   *
+   * 404 `CHANNEL_PRICE_NOT_SET` = nao havia decisao. 409
+   * `CHANNEL_PRICE_ALREADY_CLEARED` = outro operador apagou entre a leitura
+   * desta tela e o clique.
+   */
+  clearChannelPrice(token: string, publicId: string, productId: string) {
+    return apiFetch<ChannelPriceRow>(
+      `/channel-prices/connections/${encodeURIComponent(publicId)}/products/${encodeURIComponent(productId)}`,
+      { method: "DELETE", token },
+    );
+  },
+
   partnerApplications(token: string) {
     return apiFetch<PartnerApplicationSummary[]>("/partner-applications", {
       token,
@@ -10175,6 +10517,32 @@ export const api = {
         { method: "POST", token, body: { reason: input.reason } },
       );
     },
+
+    /**
+     * O DINHEIRO PRESO, LISTADO — a leitura que so existia em log.
+     *
+     * `GET /payments/charges` classifica cobranca paga e nao registrada, valor
+     * nao conferido, estorno em voo e devolucao morta em dead-letter. Sem
+     * `kind` a rota devolve AS QUATRO classes, que e a pergunta honesta de
+     * quem abre a tela sem filtro ("o que esta preso?").
+     *
+     * Exige `bill.payment.register`, a mesma chave de quem registra dinheiro
+     * entrando: quem pode receber e quem precisa saber qual dinheiro nao
+     * entrou. Quem chama sem a permissao leva 403 — a tela pergunta antes.
+     */
+    chargesNeedingAttention(
+      token: string,
+      query?: { kind?: ChargeAttentionKind; page?: number; limit?: number },
+    ) {
+      return apiFetch<ChargeAttentionPage>("/payments/charges", {
+        token,
+        query: {
+          kind: query?.kind,
+          page: query?.page,
+          limit: query?.limit,
+        },
+      });
+    },
   },
 
   documents: {
@@ -10349,18 +10717,39 @@ export const api = {
    * aceita ou recusa o que chegou do link) e a configuracao do endereco.
    */
   storefront: {
-    inbox(token: string, status?: PublicOrderTicketStatus) {
+    /**
+     * `queue` escolhe QUAL das duas filas o servidor devolve: `"now"` (padrao,
+     * o que sempre existiu) ou `"scheduled"` — o pedido marcado para depois,
+     * que sai da fila de agora para nao ser produzido com um dia de
+     * antecedencia. Valor desconhecido cai no padrao no servidor, entao uma
+     * tela antiga continua vendo a fila e nao um 400.
+     */
+    inbox(
+      token: string,
+      status?: PublicOrderTicketStatus,
+      queue?: PublicOrderInboxQueue,
+    ) {
       return apiFetch<PublicOrderTicket[]>("/v1/storefront/orders", {
         token,
-        query: status ? { status } : undefined,
+        query: status || queue ? { status, queue } : undefined,
       });
     },
 
+    /**
+     * `deliveryCreated: false` num ticket de ENTREGA significa que a comida foi
+     * para a cozinha e NAO ha corrida na Central de Rotas. O campo e opcional
+     * porque uma API mais velha que a A1 nao o manda — e ausencia nao pode ser
+     * lida como "sem corrida", que acenderia alarme falso em toda retirada.
+     */
     accept(token: string, ticketId: string) {
-      return apiFetch<{ ticketId: string; orderId: string }>(
-        `/v1/storefront/orders/${ticketId}/accept`,
-        { method: "POST", token },
-      );
+      return apiFetch<{
+        ticketId: string;
+        orderId: string;
+        deliveryCreated?: boolean;
+      }>(`/v1/storefront/orders/${ticketId}/accept`, {
+        method: "POST",
+        token,
+      });
     },
 
     reject(token: string, ticketId: string, reason: string) {
@@ -10446,6 +10835,80 @@ export const api = {
         body: reason ? { minutes, reason } : { minutes },
       });
     },
+
+    /*
+     * ── Promocoes (cupom) ────────────────────────────────────────────────
+     *
+     * Cinco rotas que existiam, testadas, sem UMA tela que as chamasse.
+     * Todas exigem `branch.manage` — decidir quanto a loja deixa de receber e
+     * gerir a filial, nao ajustar uma preferencia.
+     *
+     * As tres mutacoes exigem `Idempotency-Key` (`@RequireTransactionalMutations`
+     * no controller): cupom e comando de dinheiro com efeito adiado, e o duplo
+     * clique do dono nao pode virar duas promocoes. `apiFetch` semeia a chave
+     * quando o metodo nao e GET.
+     */
+
+    /**
+     * A lista, com A PAREDE junto (`capabilities.coupon`). Ler o campo e
+     * obrigatorio: com ele `false`, a loja publica recusa `couponCode` em
+     * silencio e a tela precisa dizer isso antes de o dono divulgar o codigo.
+     */
+    coupons(token: string, query: CouponQuery = {}) {
+      return apiFetch<CouponListPage>("/v1/storefront/coupons", {
+        token,
+        query: {
+          status: query.status,
+          search: query.search,
+          page: query.page,
+          limit: query.limit,
+        },
+      });
+    },
+
+    /** O consumo de UMA promocao: o contador, o livro e o ultimo resgate. */
+    coupon(token: string, id: string) {
+      return apiFetch<CouponDetail>(
+        `/v1/storefront/coupons/${encodeURIComponent(id)}`,
+        { token },
+      );
+    },
+
+    /**
+     * 400 com `code` de `COUPON_DRAFT_REFUSAL` quando o cupom nao pode existir
+     * (tipo sem o proprio valor, janela invertida, sem modalidade...); 409
+     * quando o codigo ja esta em uso na filial.
+     */
+    createCoupon(token: string, body: CouponInput) {
+      return apiFetch<CouponSummary>("/v1/storefront/coupons", {
+        method: "POST",
+        token,
+        body,
+      });
+    },
+
+    /**
+     * `active` NAO entra aqui: pausar tem rota propria, porque e o gesto que o
+     * dono faz sozinho quando a promocao esta custando caro, e dois caminhos
+     * para o mesmo interruptor sao dois lugares onde ele pode divergir.
+     *
+     * O CODIGO so muda enquanto ninguem resgatou — depois do primeiro uso ele e
+     * a identidade da promocao no relatorio, e renomear reescreveria o passado.
+     */
+    updateCoupon(token: string, id: string, body: Partial<CouponInput>) {
+      return apiFetch<CouponSummary>(
+        `/v1/storefront/coupons/${encodeURIComponent(id)}`,
+        { method: "PATCH", token, body },
+      );
+    },
+
+    /** Pausar e reativar pelo MESMO endpoint (`active: false` pausa). */
+    setCouponActive(token: string, id: string, active: boolean) {
+      return apiFetch<CouponSummary>(
+        `/v1/storefront/coupons/${encodeURIComponent(id)}/active`,
+        { method: "PUT", token, body: { active } },
+      );
+    },
   },
 };
 
@@ -10453,6 +10916,16 @@ export const api = {
 
 export type PublicOrderTicketStatus =
   "PENDING_REVIEW" | "ACCEPTED" | "REJECTED" | "EXPIRED";
+
+/**
+ * As DUAS filas do operador (`GET /v1/storefront/orders?queue=`).
+ *
+ * `"now"` e o que precisa de decisao agora; `"scheduled"` e o que ainda nao
+ * chegou a hora. O agendado SAI da fila de agora no servidor e volta sozinho
+ * `prepMinutesMax` antes da hora prometida — sem esta segunda fila, o pedido
+ * pago para sabado fica INVISIVEL no admin ate a janela de preparo.
+ */
+export type PublicOrderInboxQueue = "now" | "scheduled";
 
 /** Uma linha do que o cliente montou, com preco CONGELADO no momento do pedido. */
 export type PublicOrderSnapshotLine = {
@@ -10724,6 +11197,93 @@ export type StorefrontConfigInput = StorefrontCaps & {
    * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
    */
   defensiveMode: boolean;
+};
+
+// ── Promocoes da filial (cupom) ────────────────────────────────────────────
+
+export type CouponType = "PERCENT" | "FIXED" | "FREE_SHIPPING";
+
+/**
+ * Os quatro estados que o servidor consegue calcular sozinho.
+ *
+ * NAO existe `EXHAUSTED` aqui, e a ausencia e deliberada (ver `couponLifecycle`
+ * no servidor): teto atingido e uma comparacao entre duas colunas, e um filtro
+ * que a lista mostra mas a consulta nao encontra e uma tela que mente. O
+ * consumo viaja como numero em `usage`, que a tela pinta sem inventar um quinto
+ * estado.
+ */
+export type CouponLifecycle = "ACTIVE" | "PAUSED" | "SCHEDULED" | "EXPIRED";
+
+export type CouponSummary = {
+  id: string;
+  code: string;
+  type: CouponType;
+  active: boolean;
+  percentOff: number | null;
+  amountOffCents: number | null;
+  minSubtotalCents: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  /** `0` = sem teto por telefone. O default da coluna e `1`. */
+  maxRedemptionsPerPhone: number;
+  appliesToPickup: boolean;
+  appliesToDelivery: boolean;
+  createdAt: string;
+  updatedAt: string;
+  status: CouponLifecycle;
+  usage: {
+    redeemed: number;
+    /** `0` = sem teto global. */
+    cap: number;
+    /** `null` quando nao ha teto — e diferente de "zero restantes". */
+    remaining: number | null;
+  };
+};
+
+export type CouponDetail = CouponSummary & {
+  usage: CouponSummary["usage"] & {
+    /** Resgates no LIVRO. Diverge do contador so se algo estiver errado. */
+    ledger: number;
+    lastRedeemedAt: string | null;
+  };
+};
+
+export type CouponListPage = {
+  data: CouponSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  /**
+   * A PAREDE, DITA EM VOZ ALTA — o campo mais importante desta resposta.
+   *
+   * `coupon: false` significa que a loja publica NAO aplica cupom hoje, por
+   * capacidade de release desligada. O cadastro continua liberado de proposito
+   * (preparar promocao antes de a parede cair e trabalho legitimo), mas a tela
+   * TEM que dizer isso: o dono nao pode anunciar no Instagram um codigo que a
+   * loja recusa em silencio.
+   */
+  capabilities: { coupon: boolean };
+};
+
+export type CouponInput = {
+  code: string;
+  type: CouponType;
+  percentOff?: number;
+  amountOffCents?: number;
+  minSubtotalCents?: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  maxRedemptions?: number;
+  maxRedemptionsPerPhone?: number;
+  appliesToPickup?: boolean;
+  appliesToDelivery?: boolean;
+};
+
+export type CouponQuery = {
+  status?: "ALL" | CouponLifecycle;
+  search?: string;
+  page?: number;
+  limit?: number;
 };
 
 // ── Horario de funcionamento da loja publica ───────────────────────────────

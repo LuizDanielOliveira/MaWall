@@ -82,6 +82,14 @@ import {
 } from "../../ui/formatters";
 import { CatalogImportPanel } from "./CatalogImportPanel";
 import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
+import { ChannelPricePanel } from "./ChannelPricePanel";
+import {
+  canMapIssue,
+  catalogIssueEvidence,
+  catalogIssueSeverity,
+  catalogIssueTitle,
+  isCatalogIssue,
+} from "../../lib/catalog-drift-ui";
 import { ChannelFinancePanel } from "./ChannelFinancePanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
@@ -1547,6 +1555,26 @@ export function IntegrationCenter({
                       setError(null);
                       invalidate();
                     }}
+                  />
+                )}
+
+              {/* PRECO POR CANAL — a decisao que os dois paineis acima
+                  CONSOMEM mas nenhum deles cria. A importacao era o unico
+                  escritor da tabela, entao quem nao importou do iFood publicava
+                  o preco do salao num canal com comissao e nao tinha onde
+                  corrigir. Fica DEPOIS da importacao (que traz o cardapio) e
+                  ANTES da publicacao (que leva o preco ao ar): e a ordem real
+                  do trabalho.
+
+                  Nao pede `providerSupportsCatalogPublication`: decidir preco
+                  de canal nao manda um byte para o parceiro — grava uma linha
+                  nossa. Basta o adapter ter catalogo. */}
+              {(!hubExperience || activeTab === "catalog") &&
+                selectedManifest.capabilities.has("catalog") && (
+                  <ChannelPricePanel
+                    token={token as string}
+                    connection={selected}
+                    canManageMenu={canPublishMenu}
                   />
                 )}
 
@@ -4879,6 +4907,88 @@ function SyncTimeline({
   );
 }
 
+/**
+ * A frase que diz O QUE divergiu, com os dois lados.
+ *
+ * Componente proprio e nao um `switch` embutido na lista porque cada tipo tem
+ * uma comparacao diferente, e a formatacao de dinheiro pertence ao React
+ * (regionalizacao ativa) enquanto a decisao de QUAL par comparar pertence ao
+ * modulo puro `catalog-drift-ui`.
+ *
+ * Devolve `null` quando a pendencia nao e de catalogo ou nao tem os dois lados:
+ * meia evidencia ("agora custa R$ 30") nao diz se subiu ou desceu.
+ */
+function CatalogIssueEvidenceLine({
+  issue,
+}: {
+  issue: IntegrationReconciliationIssue;
+}) {
+  const { t } = useTranslation();
+  const evidence = catalogIssueEvidence(issue);
+  if (!evidence) return null;
+
+  if (evidence.kind === "PRICE") {
+    return (
+      <>
+        <small className="issue-evidence">
+          {t("integrations.center.issues.catalog.priceEvidence", {
+            expected: formatBranchCurrency(evidence.expectedCents),
+            actual: formatBranchCurrency(evidence.actualCents),
+          })}
+        </small>
+        {/* A ORIGEM muda o LUGAR do conserto. Se o esperado e o preco do salao,
+            ninguem decidiu preco para este canal: corrigir no parceiro
+            publicaria o preco do salao com a comissao dentro. */}
+        {evidence.fromHousePrice && (
+          <small className="issue-warn">
+            {t("integrations.center.issues.catalog.priceFromHouse")}
+          </small>
+        )}
+      </>
+    );
+  }
+
+  if (evidence.kind === "NAME") {
+    return (
+      <small className="issue-evidence">
+        {t("integrations.center.issues.catalog.nameEvidence", {
+          expected: evidence.expectedName,
+          actual: evidence.actualName,
+        })}
+      </small>
+    );
+  }
+
+  if (evidence.kind === "AVAILABILITY") {
+    return (
+      <small
+        className={
+          evidence.partnerSellingWhatHouseCannot
+            ? "issue-warn"
+            : "issue-evidence"
+        }
+      >
+        {t(
+          evidence.partnerSellingWhatHouseCannot
+            ? "integrations.center.issues.catalog.availabilityPartnerSells"
+            : "integrations.center.issues.catalog.availabilityPartnerPaused",
+        )}
+      </small>
+    );
+  }
+
+  return (
+    <small className="issue-evidence">
+      {t("integrations.center.issues.catalog.partnerOnlyEvidence", {
+        price:
+          evidence.partnerPriceCents === null
+            ? t("integrations.center.issues.noExternalId")
+            : formatBranchCurrency(evidence.partnerPriceCents),
+      })}
+    </small>
+  );
+}
+
 function IssueList({
   token,
   publicId,
@@ -5058,16 +5168,37 @@ function IssueList({
               <span>
                 {/* O NOME primeiro quando existe. O codigo do parceiro
                     ("3397") nao diz nada a quem precisa escolher o produto
-                    local; sem o nome a pendencia e visivel mas inacionavel. */}
-                <strong>
-                  {issue.expected?.productName ?? issue.issueType}
-                </strong>
+                    local; sem o nome a pendencia e visivel mas inacionavel.
+
+                    `catalogIssueTitle` estende essa mesma regra aos quatro
+                    tipos da conferencia de cardapio, que gravam o nome do
+                    produto DAQUI em `localProductName` — antes dele estas
+                    linhas apareciam com "CATALOG_PRICE_DRIFT" no lugar do
+                    titulo. O fallback final ficou sendo o tipo cru so quando
+                    NAO ha nem nome nem codigo externo, que e o unico caso em
+                    que a constante ainda diz mais que uma linha vazia. */}
+                <strong>{catalogIssueTitle(issue) ?? issue.issueType}</strong>
                 {issue.entityType ??
                   t("integrations.center.issues.entityFallback")}{" "}
                 ·{" "}
                 {issue.externalId ??
                   t("integrations.center.issues.noExternalId")}
-                {issue.expected?.productName && (
+                {/* A pendencia de cardapio diz O QUE divergiu, com os dois
+                    lados. Sem isto o operador ve "Xis Salada · CRITICAL" e nao
+                    sabe se o problema e preco, nome ou disponibilidade. */}
+                {isCatalogIssue(issue.issueType) && (
+                  <small className="issue-kind">
+                    {t(
+                      `integrations.center.issues.catalog.type.${issue.issueType}`,
+                    )}
+                  </small>
+                )}
+                <CatalogIssueEvidenceLine issue={issue} />
+                {/* A evidencia de MARKETPLACE (quantidade + pedido) so faz
+                    sentido para o produtor de pedido. Uma pendencia de catalogo
+                    tambem tem `productName`, e sem esta guarda ela ganharia um
+                    "1 un. no pedido —" que nunca existiu. */}
+                {issue.expected?.productName && !isCatalogIssue(issue.issueType) && (
                   <small>
                     {t("integrations.center.issues.productEvidence", {
                       quantity: issue.actual?.quantity ?? 1,
@@ -5088,11 +5219,28 @@ function IssueList({
                   })}
                 </small>
               </span>
-              <em>{issue.severity}</em>
-              {(issue.issueType === "MAPPING_MISSING" ||
-                issue.issueType === "LOCAL_TARGET_MISSING") &&
-                issue.entityType &&
-                issue.externalId && (
+              {/* `CRITICAL` cru era a palavra que aparecia aqui. A severidade
+                  vem do SERVIDOR e nao do tipo: disponibilidade e critica ou
+                  aviso conforme o SENTIDO da divergencia, e achatar isso faria
+                  "esqueci de despausar la" gritar como "o parceiro esta
+                  vendendo o que nao sai da cozinha". */}
+              <em
+                className={
+                  catalogIssueSeverity(issue) === "CRITICAL"
+                    ? "is-critical"
+                    : "is-warning"
+                }
+              >
+                {t(
+                  `integrations.center.issues.severity.${catalogIssueSeverity(issue)}`,
+                )}
+              </em>
+              {/* `canMapIssue` e a lista que o SERVIDOR aceita, e nao a
+                  condicao literal de dois tipos que estava aqui: o servidor
+                  passou a aceitar `CATALOG_PARTNER_ONLY_ITEM` na mesma rota
+                  (mesma pergunta, mesma acao), e sem esta troca a unica
+                  pendencia acionavel do produtor novo nascia sem botao. */}
+              {canMapIssue(issue) && (
                   <button
                     className="cust-ghost"
                     onClick={() =>

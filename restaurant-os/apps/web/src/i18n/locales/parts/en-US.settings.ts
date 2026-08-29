@@ -252,6 +252,85 @@ const enUSSettings = {
      * cannot be a label carrying the database column name.
      */
 
+    coupons: {
+      title: "Promotions",
+      hint: "Coupons customers type on the public link. Whoever manages the branch creates, pauses and ends them.",
+      wall: {
+        blockedTitle: "Customers cannot use these coupons yet. ",
+        blocked:
+          "Coupon redemption on the public store is off in this release, so a code advertised now would be refused with no warning to the customer. What you register is kept and starts working once it is enabled.",
+      },
+      status: {
+        ALL: "All",
+        ACTIVE: "Active",
+        PAUSED: "Paused",
+        SCHEDULED: "Scheduled",
+        EXPIRED: "Expired",
+      },
+      type: {
+        PERCENT: "Percentage discount",
+        FIXED: "Fixed amount off",
+        FREE_SHIPPING: "Free delivery",
+      },
+      field: {
+        code: "Code",
+        codePlaceholder: "WELCOME10",
+        codePreview: "The customer will type: {{code}}",
+        type: "Type",
+        percent: "Discount (%)",
+        amount: "Discount amount",
+        minSubtotal: "Minimum order",
+        noFloor: "No minimum",
+        maxRedemptions: "Total redemption cap",
+        noCap: "No cap",
+        perPhone: "Uses per phone",
+        perPhoneWarning:
+          "With 1, each customer uses it once — that is a first-purchase promotion. Use 0 to allow it every time.",
+        pickup: "Applies to pickup",
+        delivery: "Applies to delivery",
+      },
+      new: "New promotion",
+      save: "Create promotion",
+      cancel: "Cancel",
+      pause: "Pause",
+      resume: "Resume",
+      endNow: "End now",
+      endNowHint:
+        "Lowers the cap to the number of uses already made. History is kept.",
+      loading: "Loading promotions…",
+      reload: "Reload",
+      empty: "No promotion matches this filter.",
+      valuePercent: "{{value}}% off",
+      valueFixed: "{{value}} off",
+      floor: "minimum {{value}}",
+      usage: "{{redeemed}} of {{cap}} uses",
+      noCapShort: "unlimited",
+      exhausted: "Cap reached: it no longer applies.",
+      showUsage: "See usage",
+      hideUsage: "Hide usage",
+      ledger: "{{count}} redemption(s) recorded",
+      lastRedeemed: "Last used on {{date}}",
+      neverRedeemed: "Never used.",
+      ledgerMismatch:
+        "Mismatch: the counter says {{counter}} and the record has {{ledger}}. Tell support.",
+      errors: {
+        CODE_TOO_SHORT: "The code needs at least 3 characters.",
+        CODE_CHARSET:
+          "Use letters and numbers only — the customer retypes it on a phone.",
+        CODE_TAKEN: "A promotion with this code already exists in this branch.",
+        PERCENT_REQUIRED: "Enter the percentage discount.",
+        PERCENT_OUT_OF_RANGE: "The percentage discount goes from 1% to 100%.",
+        AMOUNT_REQUIRED: "Enter the discount amount.",
+        AMOUNT_OUT_OF_RANGE: "The discount amount is outside the accepted limit.",
+        VALUE_NOT_FOR_TYPE: "This type does not carry that value. Pick one.",
+        MIN_SUBTOTAL_OUT_OF_RANGE:
+          "The minimum order is outside the accepted limit.",
+        WINDOW_INVERTED: "The end date must come after the start date.",
+        NO_FULFILLMENT:
+          "The promotion must apply to pickup, to delivery, or to both.",
+        unknown: "Could not save the promotion.",
+      },
+    },
     storefront: {
       title: "Public ordering link",
       subtitle:

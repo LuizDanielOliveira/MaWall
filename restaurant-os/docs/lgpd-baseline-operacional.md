@@ -3,6 +3,16 @@
 > Estado: baseline técnico para piloto; requer validação do responsável de
 > privacidade/jurídico antes de produção. Retenções abaixo são hipóteses de
 > produto e devem respeitar obrigações trabalhistas, fiscais e contratuais.
+>
+> **29/08/2026 — o inventário desceu ao campo.** A tabela "Inventário inicial"
+> abaixo é por CATEGORIA e continua válida para responsabilidade, fluxo e
+> incidente. Para responder "em qual tabela, em qual coluna" — que é a pergunta
+> de um pedido de titular — use
+> [lgpd-inventario-dados-pessoais.md](./lgpd-inventario-dados-pessoais.md), que
+> é campo a campo, versionado, e **verificado por teste** contra
+> `PERSONAL_DATA_MODELS` no código. As rotas de acesso, portabilidade e
+> eliminação passaram a existir na mesma data (`GET /customers/:id/personal-data`
+> e `DELETE /customers/:id`).
 
 ## Responsabilidade
 
@@ -122,3 +132,22 @@ O modo padrão é dry-run, purge exige opt-in + confirmação escopada e as clas
 de auditoria, Event Store e decisão IA permanecem archive-only. O item continua
 aberto para aprovação jurídica, KMS/storage imutável, agendamento e restore
 automatizado específico por recurso.
+
+### Atualização 29/08/2026 — PRIV-002 e PRIV-005
+
+**PRIV-002 (catálogo por campo)** — entregue como
+[lgpd-inventario-dados-pessoais.md](./lgpd-inventario-dados-pessoais.md) mais
+`PERSONAL_DATA_MODELS` em `retention-policy.ts`. Documento e código são
+comparados por teste; divergir deixa o CI vermelho.
+
+**PRIV-005 (console por titular)** — parcialmente entregue na tela de Clientes:
+exportar (acesso + portabilidade) e apagar (eliminação), com confirmação pelo
+nome digitado, motivo obrigatório e relatório do que permaneceu. Continua aberto
+para: busca por titular **fora** do cadastro (entrega e pedido do link só se
+ligam por telefone), anonimização de `User` sem perder a autoria da auditoria, e
+prazo automático para `Reservation`, `WaitlistEntry`, `Order`, `Courier`,
+`Supplier` e as tentativas de cadastro.
+
+**Política executável** passou de `2026-08-15.v7` para `2026-08-29.v8`, com seis
+recursos novos — quatro deles cobrindo dado pessoal de cliente final que, até
+28/08, nenhuma linha de política mencionava.

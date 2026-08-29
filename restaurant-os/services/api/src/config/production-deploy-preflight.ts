@@ -227,8 +227,67 @@ export function checkProductionDeploy(
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
   checkReleaseIdentity(environment, issues);
+  // Recebe o environment CRU pelo mesmo motivo de `checkProxyAndIsolation`: as
+  // duas chaves tem default no schema, entao `parsed.data` responde 'false'
+  // tanto para "o dono decidiu nao ligar" quanto para "ninguem sabia que a
+  // variavel existia" — e a diferenca entre as duas e o ponto inteiro deste
+  // preflight.
+  checkRetentionDecision(environment, issues);
 
   return result(issues);
+}
+
+/**
+ * O PRAZO DE GUARDA PRECISA DE UMA DECISAO ESCRITA — 29/08/2026.
+ *
+ * O QUE ESTAVA ERRADO. `RETENTION_SWEEP_ENABLED` e `RETENTION_PURGE_ENABLED`
+ * nasceram com default `'false'` e nunca foram declaradas em lugar nenhum: nao
+ * estavam no schema, nao estavam aqui, nao estavam em nenhum documento de
+ * deploy. O motor de retencao inteiro — politica versionada, arquivo cifrado,
+ * legal hold, o relogio diario de 26/08 — existia e nao rodava, e NADA ficava
+ * vermelho por causa disso. Um prazo de guarda que depende de alguem descobrir
+ * que a variavel existe nao e um prazo de guarda.
+ *
+ * O QUE ESTE CHECK NAO FAZ: ligar a purga. Apagar dado de cliente em producao e
+ * ato do dono, e um preflight que ligasse sozinho estaria fazendo exatamente o
+ * que a LGPD chama de tratamento sem decisao de quem responde por ele.
+ *
+ * O QUE ELE FAZ: torna a OMISSAO visivel. Declarar `false` passa — e passa em
+ * silencio, porque e uma decisao. Nao declarar reprova, com o nome da variavel
+ * na tela de quem esta subindo o deploy.
+ */
+function checkRetentionDecision(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  const sweep = text(environment.RETENTION_SWEEP_ENABLED);
+  const purge = text(environment.RETENTION_PURGE_ENABLED);
+
+  for (const [name, value] of [
+    ['RETENTION_SWEEP_ENABLED', sweep],
+    ['RETENTION_PURGE_ENABLED', purge],
+  ] as const) {
+    if (value !== 'true' && value !== 'false') {
+      addIssue(issues, 'RETENTION_DECISION_REQUIRED', name);
+    }
+  }
+
+  /*
+   * AS DUAS CHAVES EM SERIE, e a armadilha que elas escondem.
+   *
+   * `RetentionMonitor.habilitado()` exige AS DUAS. Ligar so o agendador nao
+   * produz erro nenhum: `onModuleInit` registra "Relogio de retencao
+   * desabilitado (flag)" e volta — a mesma linha que apareceria se ninguem
+   * tivesse ligado nada. Quem ligou leria o log, veria o relogio parado e nao
+   * teria como saber qual das duas faltou.
+   */
+  if (sweep === 'true' && purge !== 'true') {
+    addIssue(
+      issues,
+      'RETENTION_SWEEP_WITHOUT_PURGE',
+      'RETENTION_PURGE_ENABLED',
+    );
+  }
 }
 
 function checkReleaseIdentity(

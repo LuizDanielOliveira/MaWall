@@ -38,8 +38,26 @@ import { readCatalogSource } from "./locale-catalog.mjs";
  * Assercoes tolerantes a fim de linha: a arvore no Windows e CRLF e no CI e LF.
  */
 
+/*
+ * A NORMALIZACAO MORA NA LEITURA, e nao so no `has` — 29/08/2026.
+ *
+ * O cabecalho acima ja prometia tolerancia a fim de linha, e `has` cumpria a
+ * promessa nos dois lados. Mas o recorte do ramo de erro (adiante) fatia o
+ * fonte CRU com `indexOf` de literais que trazem `\n`: no Windows o arquivo e
+ * CRLF, os dois `indexOf` devolvem -1, a fatia sai vazia e o teste acusa "o
+ * ramo catch do provisionamento sumiu" — sobre um arquivo intacto. Falso
+ * vermelho que so aparece nesta maquina (o CI e Linux, LF) e que ensina a
+ * ignorar o CI, que e o custo mais caro de todos.
+ *
+ * Normalizar aqui conserta o recorte e nao enfraquece nada: `has` continua
+ * normalizando o agulha, e nenhuma assercao deste arquivo depende de ver um
+ * `\r`.
+ */
 const read = (relative) =>
-  readFileSync(new URL(relative, import.meta.url), "utf8");
+  readFileSync(new URL(relative, import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
 
 const has = (source, needle) =>
   source.replace(/\r\n/g, "\n").includes(needle.replace(/\r\n/g, "\n"));

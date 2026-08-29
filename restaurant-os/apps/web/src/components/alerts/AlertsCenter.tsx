@@ -32,6 +32,11 @@ import {
   type OperationalAlertTarget,
 } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
+import {
+  PAYMENT_CHARGE_STUCK_TYPE,
+  stuckChargeHref,
+  stuckKindOfAlert,
+} from "../../lib/stuck-charge-link";
 import { useRealtime } from "../../realtime/RealtimeProvider";
 import { useToast } from "../../ui/components";
 import {
@@ -981,6 +986,26 @@ function ContextPanel(props: {
 }) {
   const { alert, priority, context, t, canManage, busy } = props;
   const target = context?.target ?? alert.target;
+  /*
+   * COBRANCA PRESA: o alerta sabe QUAL, e a acao principal precisa abrir ela.
+   *
+   * `PAYMENT_CHARGE_STUCK` cai no modulo SYSTEM, e o alvo padrao de SYSTEM e a
+   * propria central de ocorrencias — ou seja, o botao de acao principal levava
+   * de volta para a tela onde a pessoa ja estava. O aviso dizia que ha dinheiro
+   * preso e nao dizia onde olhar.
+   *
+   * O `metadata.attention` que o servidor grava e a MESMA chave da listagem
+   * (`GET /payments/charges`), e `entityId` e o id da cobranca: os dois juntos
+   * abrem o extrato do gateway ja filtrado e rolado ate a linha.
+   */
+  const stuckKind =
+    alert.type === PAYMENT_CHARGE_STUCK_TYPE
+      ? stuckKindOfAlert(alert.metadata)
+      : null;
+  const stuckHref =
+    alert.type === PAYMENT_CHARGE_STUCK_TYPE
+      ? stuckChargeHref(stuckKind, alert.entityId)
+      : null;
   const evidence = context?.details ?? {};
   const snoozed = isSnoozed(alert);
   const resolved = alert.status === "RESOLVED" || alert.status === "DISMISSED";
@@ -1036,16 +1061,22 @@ function ContextPanel(props: {
       </header>
 
       {/* Ação principal fixa no topo do painel */}
-      {!resolved && (
-        <button
-          type="button"
-          className="atw-ctx-primary"
-          onClick={() => props.onNavigate(target)}
-        >
-          {target.label}
-          <ChevronRight size={16} />
-        </button>
-      )}
+      {!resolved &&
+        (stuckHref ? (
+          <a className="atw-ctx-primary" href={stuckHref}>
+            {t("alerts.actions.openStuckCharge")}
+            <ChevronRight size={16} />
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="atw-ctx-primary"
+            onClick={() => props.onNavigate(target)}
+          >
+            {target.label}
+            <ChevronRight size={16} />
+          </button>
+        ))}
 
       {/* Resolvida automaticamente */}
       {resolved && alert.autoResolved && (

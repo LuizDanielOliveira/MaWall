@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-08-15.v7';
+export const RETENTION_POLICY_VERSION = '2026-08-29.v8';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -17,6 +17,32 @@ export const RETENTION_POLICY_VERSION = '2026-08-15.v7';
  */
 const NON_MONEY_COMMAND_PREDICATE = moneyCommandScopeSqlGuard('"scope"', true);
 
+/**
+ * "ESTE PEDIDO NAO TEM DINHEIRO PENDURADO" — condicao para o relogio poder
+ * apagar um registro de pessoa.
+ *
+ * `PaymentCharge` e `RefundIntent` apontam para `PublicOrderTicket` e para
+ * `DeliveryOrder` com `onDelete: Restrict` (schema.prisma:3401, 3453-3454).
+ * Sem esta guarda o `DELETE` da purga levantaria violacao de chave estrangeira
+ * na primeira linha paga que vencesse o prazo — e como a purga roda dentro de
+ * uma transacao `Serializable`, a excecao derrubaria o lote INTEIRO daquele
+ * tenant, todo dia, em silencio (o relogio registra `failures` e segue).
+ *
+ * O predicado nao e um contorno tecnico: e a OBRIGACAO FISCAL escrita em SQL.
+ * Um pedido que movimentou dinheiro tem cobranca ou estorno vinculado, e a
+ * evidencia financeira precisa sobreviver ao prazo de guarda do dado pessoal.
+ * O que sobra para a purga e exatamente o que nunca virou venda: carrinho
+ * abandonado, pedido recusado, pedido expirado — todos com nome, telefone,
+ * endereco e coordenada de uma pessoa que nao comprou nada.
+ */
+const NO_MONEY_ATTACHED_TICKET =
+  'NOT EXISTS (SELECT 1 FROM "PaymentCharge" pc WHERE pc."tenantId" = t."tenantId" AND pc."publicOrderTicketId" = t."id")' +
+  ' AND NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."publicOrderTicketId" = t."id")';
+
+/** O mesmo, do lado da entrega: `RefundIntent` restringe `DeliveryOrder`. */
+const NO_MONEY_ATTACHED_DELIVERY =
+  'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."id")';
+
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
   'AI_DERIVED',
@@ -27,6 +53,8 @@ export const RETENTION_DATA_CLASSES = [
   'TECHNICAL_TRANSIENT',
   'INTEGRATION_HISTORY',
   'COMMERCIAL_LEDGER',
+  'PERSONAL_INTAKE',
+  'PERSONAL_REGISTRY',
 ] as const;
 
 export type RetentionDataClass = (typeof RETENTION_DATA_CLASSES)[number];
@@ -443,6 +471,370 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale: 'Reserva atomica explica recusas e consumo finalizado de quota.',
   },
+
+  /*
+   * ===================================================================
+   * DADO PESSOAL DE CLIENTE FINAL — declarado em 29/08/2026.
+   * ===================================================================
+   *
+   * O QUE A MEDICAO ACHOU. Ate 28/08/2026 esta politica cobria 31 recursos e
+   * NENHUM deles guardava dado de cliente final. `PublicOrderTicket`,
+   * `DeliveryOrder`, `Customer` e `DeliveryProofPhoto` ficavam de fora — e o
+   * unico job que tocava um ticket publico (`public-order.expire`) so troca o
+   * status para EXPIRED: nome, telefone, endereco completo e coordenada
+   * continuavam na linha, para sempre. Um prazo de guarda que nao cobre o dado
+   * do cliente nao e um prazo de guarda; e um prazo de guarda de log.
+   *
+   * DUAS CLASSES, e a divisao decide quem o relogio pode apagar.
+   *
+   *   PERSONAL_INTAKE  — dado coletado para EXECUTAR um pedido. A finalidade
+   *                      acaba quando o pedido acaba (LGPD art. 15, I e art.
+   *                      16). Tudo aqui e DELETE, entao `classesPurgaveis()`
+   *                      inclui a classe e o relogio diario passa a limpar
+   *                      sozinho.
+   *   PERSONAL_REGISTRY — CADASTRO que o restaurante mantem por escolha dele.
+   *                      ARCHIVE_ONLY de proposito: ver a justificativa em
+   *                      `customer`, abaixo. A eliminacao aqui e por PEDIDO DO
+   *                      TITULAR, e nao por relogio.
+   *
+   * As duas classes ficam SEPARADAS por uma razao mecanica alem da conceitual:
+   * `classesPurgaveis()` (retention.monitor.ts:98) so autoriza uma classe cujos
+   * recursos sejam TODOS `DELETE`. Um `Customer` ARCHIVE_ONLY na mesma classe
+   * dos tickets bloquearia a purga dos tickets junto — a politica ficaria
+   * escrita e o relogio continuaria parado.
+   */
+  {
+    key: 'public-order-ticket',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'PublicOrderTicket',
+    table: 'PublicOrderTicket',
+    timestampColumn: 'createdAt',
+    retentionDays: 180,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    extraPredicate: NO_MONEY_ATTACHED_TICKET,
+    rationale:
+      'Pedido do link publico guarda nome, telefone, endereco completo e coordenada de quem talvez nunca tenha comprado. 180 dias cobrem contestacao de entrega e reincidencia de fraude; alem disso a finalidade acabou. Ticket com cobranca ou estorno vinculado fica de fora pelo predicado: ali vale a obrigacao fiscal, e a evidencia financeira vence a minimizacao.',
+  },
+  {
+    key: 'delivery-order',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryOrder',
+    table: 'DeliveryOrder',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    extraPredicate: NO_MONEY_ATTACHED_DELIVERY,
+    rationale:
+      'A entrega guarda nome, telefone, endereco, a coordenada da casa e a GEOMETRIA da rota ate a porta. Dois anos e o horizonte em que o restaurante ainda compara desempenho de entrega ano a ano; a NOTA e a conta continuam no Order/Bill, que esta purga nao toca (DeliveryOrder aponta para Order, e nao o contrario). Entrega com estorno vinculado fica de fora pelo predicado.',
+  },
+  {
+    key: 'delivery-proof-photo',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'DeliveryProofPhoto',
+    table: 'DeliveryProofPhoto',
+    timestampColumn: 'createdAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Foto da porta da casa do cliente, com latitude e longitude, guardada como BYTES dentro do banco. Serve para contestar "nao recebi", e essa contestacao morre em semanas. 90 dias e generoso para a finalidade e curto para o risco: um vazamento desta tabela e um album de enderecos residenciais.',
+  },
+  {
+    key: 'courier-run-token',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'CourierRunToken',
+    table: 'CourierRunToken',
+    timestampColumn: 'createdAt',
+    retentionDays: 30,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O proprio link vive 16 horas (COURIER_RUN_TTL_MS); 30 dias cobrem a investigacao de um turno contestado e nada alem disso.',
+  },
+  {
+    key: 'customer',
+    dataClass: 'PERSONAL_REGISTRY',
+    model: 'Customer',
+    table: 'Customer',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    /*
+     * POR QUE ARCHIVE_ONLY, e nao DELETE — a decisao mais importante desta
+     * lista.
+     *
+     * Seria facil escrever `DELETE` aqui e declarar o problema resolvido. Seria
+     * errado, e o motivo e o CARIMBO. A politica corta por UMA coluna de tempo,
+     * e a unica que o `Customer` oferece e `createdAt`: a data em que o cadastro
+     * NASCEU. Um cliente fiel desde 2019, que jantou ontem, tem `createdAt` de
+     * seis anos atras — e o relogio o apagaria junto com o cadastro que ninguem
+     * nunca usou. `updatedAt` nao salva: ele se move quando alguem edita a
+     * ficha, e nao quando a pessoa volta ao restaurante. Nenhuma das duas mede
+     * ATIVIDADE, que e a unica coisa que justificaria um TTL de cadastro.
+     *
+     * Entao a eliminacao de cadastro nao e do relogio: e por PEDIDO DO TITULAR,
+     * pela rota `DELETE /customers/:id` (customers/data-subject.service.ts).
+     * Declarar o recurso aqui mesmo assim NAO e decorativo — e o que faz o
+     * `dryRun` contar as linhas, medir a tabela e mostrar o cadastro ao lado do
+     * resto do inventario. O que estava errado antes nao era a disposicao; era
+     * a AUSENCIA: ninguem sabia que este dado existia para a retencao.
+     */
+    rationale:
+      'Cadastro de cliente com nome, telefone, e-mail e data de nascimento. ARCHIVE_ONLY porque nenhum carimbo desta tabela mede ATIVIDADE — apagar por createdAt apagaria o cliente mais fiel primeiro. A eliminacao aqui e direito do titular exercido por rota, com as excecoes de legal hold e obrigacao fiscal auditadas.',
+  },
+  {
+    key: 'customer-note',
+    dataClass: 'PERSONAL_REGISTRY',
+    model: 'CustomerNote',
+    table: 'CustomerNote',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Texto livre que a equipe escreve SOBRE uma pessoa ("nao gosta de cebola", "reclamou da conta") — a nota e mais sensivel que a ficha. Segue o cadastro: some junto por cascata quando o titular pede eliminacao, e nunca por relogio isolado, que deixaria a ficha sem a nota ou a nota sem a ficha.',
+  },
+] as const;
+
+/**
+ * O INVENTARIO DE DADO PESSOAL, EXECUTAVEL — 29/08/2026.
+ *
+ * O QUE EXISTIA. `docs/lgpd-baseline-operacional.md`, de 13/07/2026, por
+ * CATEGORIA ("dados de contato", "dados de localizacao"). Uma categoria nao
+ * responde a pergunta que um pedido de titular faz: em QUAL tabela, em QUAL
+ * coluna. E, principalmente, um documento nao reprova nada quando alguem
+ * adiciona uma coluna de telefone numa tabela nova.
+ *
+ * O QUE ESTA LISTA FAZ que o documento nao fazia: ela e comparada, no teste,
+ * contra `RETENTION_RESOURCES`. Toda entrada precisa apontar para um recurso
+ * com prazo declarado OU carregar, escrito, o motivo de ainda nao ter um. A
+ * lacuna deixa de ser invisivel e passa a ser uma linha que alguem assinou.
+ *
+ * O QUE ELA NAO E: uma varredura automatica do schema. Uma varredura por nome
+ * de coluna acha `Product.name` e `Category.name` e afoga o sinal em ruido —
+ * "nome" de um prato nao e dado pessoal. A classificacao e humana de proposito;
+ * o que e automatico e a COBRANCA de que ela exista.
+ */
+export type PersonalDataSubject =
+  /** Cliente final do restaurante. */
+  | 'CUSTOMER'
+  /** Funcionario ou usuario do sistema. */
+  | 'EMPLOYEE'
+  /** Entregador (proprio ou de parceiro). */
+  | 'COURIER'
+  /** Fornecedor — pessoa fisica ou contato de pessoa juridica. */
+  | 'SUPPLIER'
+  /** Quem ainda nao e cliente: tentativa de cadastro, prospect. */
+  | 'PROSPECT';
+
+export type PersonalDataModelDeclaration = {
+  model: string;
+  subject: PersonalDataSubject;
+  /** Colunas que identificam a pessoa. Nao e a tabela inteira. */
+  fields: readonly string[];
+  /** Chave em RETENTION_RESOURCES, ou null quando ainda nao ha prazo. */
+  retentionKey: string | null;
+  /** Base legal (LGPD) e, quando `retentionKey` e null, o motivo da lacuna. */
+  note: string;
+};
+
+export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
+  {
+    model: 'Customer',
+    subject: 'CUSTOMER',
+    fields: ['name', 'phone', 'email', 'birthDate', 'preferences'],
+    retentionKey: 'customer',
+    note: 'Art. 7 V (execucao de contrato) e IX (legitimo interesse do relacionamento). Eliminacao por pedido do titular; ver customers/data-subject.service.ts.',
+  },
+  {
+    model: 'CustomerNote',
+    subject: 'CUSTOMER',
+    fields: ['note', 'createdBy'],
+    retentionKey: 'customer-note',
+    note: 'Art. 7 IX. Some por cascata com o cadastro do titular.',
+  },
+  {
+    model: 'PublicOrderTicket',
+    subject: 'CUSTOMER',
+    fields: [
+      'customerName',
+      'customerPhone',
+      'customerNote',
+      'addressLabel',
+      'addressStreet',
+      'addressNumber',
+      'addressComplement',
+      'addressDistrict',
+      'addressCity',
+      'addressState',
+      'addressPostalCode',
+      'addressReference',
+      'latitude',
+      'longitude',
+      'sourceIpHash',
+    ],
+    retentionKey: 'public-order-ticket',
+    note: 'Art. 7 V. 180 dias; ticket com dinheiro vinculado fica pela obrigacao fiscal.',
+  },
+  {
+    model: 'DeliveryOrder',
+    subject: 'CUSTOMER',
+    fields: [
+      'customerName',
+      'phone',
+      'addressLine',
+      'neighborhood',
+      'latitude',
+      'longitude',
+      'arrivedLatitude',
+      'arrivedLongitude',
+      'routeGeometry',
+    ],
+    retentionKey: 'delivery-order',
+    note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal.',
+  },
+  {
+    model: 'DeliveryProofPhoto',
+    subject: 'CUSTOMER',
+    fields: ['bytes', 'latitude', 'longitude'],
+    retentionKey: 'delivery-proof-photo',
+    note: 'Art. 7 IX (prova de entrega). 90 dias. Tabela sem escritor hoje: o prazo nasce ARMADO, antes do primeiro byte.',
+  },
+  {
+    model: 'CourierRunToken',
+    subject: 'COURIER',
+    fields: ['lastLatitude', 'lastLongitude', 'tokenHash'],
+    retentionKey: 'courier-run-token',
+    note: 'Art. 7 V (contrato de trabalho/prestacao). 30 dias. Tabela sem escritor hoje: o prazo nasce ARMADO.',
+  },
+  {
+    model: 'Reservation',
+    subject: 'CUSTOMER',
+    fields: ['name', 'phone', 'notes'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): guarda COPIA PROPRIA do nome e telefone, independente do Customer. A eliminacao por pedido do titular ja redige estas colunas (data-subject.service.ts); falta prazo automatico para a reserva de quem nunca teve cadastro. Requer decisao do dono sobre o horizonte.',
+  },
+  {
+    model: 'WaitlistEntry',
+    subject: 'CUSTOMER',
+    fields: ['name', 'phone', 'notes'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): mesma copia propria da Reservation, mesmo tratamento na eliminacao por pedido, mesma falta de prazo automatico.',
+  },
+  {
+    model: 'Order',
+    subject: 'CUSTOMER',
+    fields: ['customerName', 'customerPhone'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): o pedido e a base da NOTA FISCAL e do fechamento de caixa. Prazo e obrigacao fiscal (5 anos), mas a purga do Order arrastaria itens, conta e pagamento — decisao do dono, com prova de que relatorio e conciliacao sobrevivem.',
+  },
+  {
+    model: 'CouponRedemption',
+    subject: 'CUSTOMER',
+    fields: ['customerPhone'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): telefone guardado para impor o teto por pessoa do cupom. Some por cascata com o ticket publico; o resgate de balcao ainda nao tem prazo.',
+  },
+  {
+    model: 'ChannelOrderLink',
+    subject: 'CUSTOMER',
+    fields: [
+      'customerPhoneLocalizer',
+      'customerDocument',
+      'courierName',
+      'courierPhotoUrl',
+    ],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): CPF/CNPJ do cliente do marketplace e nome/foto do entregador do parceiro. O prazo depende do contrato com o parceiro (iFood), que nao esta homologado.',
+  },
+  {
+    model: 'ChannelDriverRequest',
+    subject: 'CUSTOMER',
+    fields: [
+      'addressStreet',
+      'addressNumber',
+      'addressComplement',
+      'addressDistrict',
+      'addressCity',
+      'addressState',
+      'addressPostalCode',
+      'customerPhone',
+    ],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): endereco completo enviado ao parceiro de logistica. Some por cascata com a DeliveryOrder quando ha vinculo; o pedido sem entrega propria fica.',
+  },
+  {
+    model: 'ChannelReview',
+    subject: 'CUSTOMER',
+    fields: ['customerName'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): avaliacao publica do marketplace, espelhada. Prazo depende do contrato com o parceiro.',
+  },
+  {
+    model: 'Courier',
+    subject: 'COURIER',
+    fields: ['name', 'phone', 'document', 'plate'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): cadastro de entregador com documento. Vinculo trabalhista tem prazo proprio (nao e de 5 anos por padrao) e a decisao e do dono.',
+  },
+  {
+    model: 'User',
+    subject: 'EMPLOYEE',
+    fields: ['name', 'email'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): usuario do sistema. Desativacao existe; eliminacao nao, e apagar usuario apaga a autoria da trilha de auditoria — precisa de anonimizacao, nao de DELETE.',
+  },
+  {
+    model: 'Supplier',
+    subject: 'SUPPLIER',
+    fields: ['name', 'phone', 'email', 'document'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): contato de fornecedor. Ligado a compras e estoque, com obrigacao fiscal propria.',
+  },
+  {
+    model: 'SignupAttempt',
+    subject: 'PROSPECT',
+    fields: ['email', 'restaurantName', 'ownerName', 'requestIpRef'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): quem TENTOU se cadastrar e nunca virou cliente. E o dado com menor justificativa de guarda do sistema inteiro e o candidato mais claro ao proximo prazo curto.',
+  },
+  {
+    model: 'ProvisionAttempt',
+    subject: 'PROSPECT',
+    fields: ['ownerEmail', 'tenantName'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): mesma familia do SignupAttempt, do lado do provisionamento.',
+  },
+  {
+    model: 'EmailSuppression',
+    subject: 'PROSPECT',
+    fields: ['email'],
+    retentionKey: null,
+    note: 'PERMANENTE POR DESENHO (29/08/2026): a lista de quem pediu para NAO receber e-mail so cumpre a funcao enquanto existir. Apagar a supressao e voltar a enviar. Art. 7 II (obrigacao legal de respeitar a oposicao).',
+  },
+  {
+    model: 'EmailDeliveryAttempt',
+    subject: 'PROSPECT',
+    fields: ['recipient'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): endereco de destino de cada envio. Evidencia de entregabilidade; prazo curto e viavel e ainda nao foi decidido.',
+  },
+  {
+    model: 'SaasBillingCustomer',
+    subject: 'EMPLOYEE',
+    fields: ['displayName'],
+    retentionKey: null,
+    note: 'LACUNA CONHECIDA (29/08/2026): identificacao do LOJISTA junto ao provedor de cobranca, nao do cliente final. Ledger comercial com obrigacao fiscal propria.',
+  },
 ] as const;
 
 /** Projecoes sao derivadas e administradas por rebuild, nao por retencao. */
@@ -485,6 +877,44 @@ export function validateRetentionPolicy(): void {
       (!Number.isInteger(resource.retentionDays) || resource.retentionDays < 1)
     ) {
       throw new Error(`Invalid retention days in ${resource.key}`);
+    }
+  }
+  validatePersonalDataInventory(keys);
+}
+
+/**
+ * O inventario nao pode apontar para um prazo que nao existe.
+ *
+ * Sem esta checagem, renomear a chave de um recurso deixaria a declaracao de
+ * dado pessoal apontando para o vazio — e o inventario continuaria dizendo
+ * "coberto" para uma tabela que voltou a nao ter prazo nenhum.
+ */
+function validatePersonalDataInventory(resourceKeys: ReadonlySet<string>) {
+  const byKey = new Map(
+    RETENTION_RESOURCES.map((resource) => [resource.key, resource]),
+  );
+  const seen = new Set<string>();
+  for (const declaration of PERSONAL_DATA_MODELS) {
+    if (seen.has(declaration.model)) {
+      throw new Error(`Duplicate personal data model: ${declaration.model}`);
+    }
+    seen.add(declaration.model);
+    if (declaration.fields.length === 0) {
+      throw new Error(`Personal data model without fields: ${declaration.model}`);
+    }
+    if (declaration.note.trim().length < 24) {
+      throw new Error(`Personal data model without note: ${declaration.model}`);
+    }
+    if (declaration.retentionKey === null) continue;
+    if (!resourceKeys.has(declaration.retentionKey)) {
+      throw new Error(
+        `Personal data model ${declaration.model} points at unknown retention key ${declaration.retentionKey}`,
+      );
+    }
+    if (byKey.get(declaration.retentionKey)?.model !== declaration.model) {
+      throw new Error(
+        `Personal data model ${declaration.model} points at a retention key for another model`,
+      );
     }
   }
 }

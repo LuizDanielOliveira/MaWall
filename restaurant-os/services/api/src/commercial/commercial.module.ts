@@ -19,6 +19,7 @@ import {
 import { CommercialAdminService } from './commercial-admin.service';
 import { CommercialProvisioningService } from './commercial-provisioning.service';
 import { EntitlementsService } from './entitlements.service';
+import { PosCoreGate } from './pos-core.gate';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
 import { MercadoPagoBillingChargeProvider } from './mercadopago-billing-charge.provider';
 import { MercadoPagoBillingWebhookController } from './mercadopago-billing-webhook.controller';
@@ -75,6 +76,7 @@ import { ResourceCapacityService } from './resource-capacity.service';
     CommercialAdminService,
     CommercialProvisioningService,
     EntitlementsService,
+    PosCoreGate,
     UsageReservationsService,
     ResourceCapacityService,
     BillingService,
@@ -114,6 +116,9 @@ import { ResourceCapacityService } from './resource-capacity.service';
     CommercialAdminService,
     CommercialProvisioningService,
     EntitlementsService,
+    // Exportado para os servicos core (orders, cash-registers): e a ignicao do
+    // contrato, e ela so vale se o modulo do PDV conseguir injetar o portao.
+    PosCoreGate,
     UsageReservationsService,
     ResourceCapacityService,
     BillingService,

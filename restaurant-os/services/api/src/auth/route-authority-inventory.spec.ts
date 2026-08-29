@@ -171,6 +171,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'DELETE /auth/mfa | AUTHENTICATED | StepUpGuard',
   'DELETE /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
   'DELETE /channel-shipping/requests/:id | delivery.manage | ReleaseCapabilityGuard',
+  // 29/08/2026 — ELIMINACAO de dado pessoal (LGPD art. 18, VI). `customer.manage`
+  // e a mesma permissao de editar a ficha, e a decisao e deliberada: quem pode
+  // corrigir o cadastro de uma pessoa e quem responde por ele. O que separa uma
+  // edicao de uma eliminacao aqui nao e outra permissao — e a confirmacao
+  // digitada com o nome exato do titular e a trilha nominal que sobra.
+  'DELETE /customers/:id | customer.manage',
   'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId | settings.manage | ReleaseCapabilityGuard',
   'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
   'DELETE /payments/terminals/:publicId | settings.manage',
@@ -244,6 +250,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /customers/:id | customer.view',
   'GET /customers/:id/history | customer.view',
   'GET /customers/:id/notes | customer.view',
+  // 29/08/2026 — ACESSO e PORTABILIDADE (art. 18, II e V). `customer.manage` e
+  // NAO `customer.view` como as quatro linhas acima: `view` e a permissao de
+  // quem atende o salao e mostra um cliente por vez na tela; esta rota produz um
+  // documento com tudo que o sistema sabe sobre uma pessoa — reservas, visitas,
+  // enderecos de entrega, anotacoes internas da equipe — que sai do sistema e
+  // passa a viver no computador de alguem.
+  'GET /customers/:id/personal-data | customer.manage',
   'GET /delivery/config | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers | delivery.view | ReleaseCapabilityGuard',
   'GET /delivery/couriers/summary | delivery.view | ReleaseCapabilityGuard',
