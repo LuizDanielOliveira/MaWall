@@ -16,6 +16,7 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { BillingNotificationsService } from './billing-notifications.service';
 import {
   BILLING_CHARGE_PROVIDER,
   BillingChargeError,
@@ -339,6 +340,16 @@ export class SubscriptionLifecycleService {
     @Inject(BILLING_CHARGE_PROVIDER)
     private readonly chargeProvider: BillingChargeProviderPort,
     private readonly tenantContext: TenantContextService,
+    /*
+     * O AVISO AO RESTAURANTE. Ate esta frente, a regua inteira corria muda: o
+     * template `billing-invoice` existia e ninguem o chamava, entao um cliente
+     * podia atravessar D+1, D+15, D+25 e ser SUSPENSO em D+30 sem receber uma
+     * linha. Os tres pontos de costura estao marcados abaixo, e todos os tres
+     * ficam FORA da transacao que moveu o estado — pelo mesmo motivo que o I/O
+     * do provedor de cobranca fica: uma chamada de rede dentro de uma transacao
+     * segura o lock do tenant pelo tempo do terceiro.
+     */
+    private readonly notifications: BillingNotificationsService,
   ) {}
 
   /**
@@ -572,6 +583,45 @@ export class SubscriptionLifecycleService {
         include: { plan: true },
       });
       if (!target) {
+        /*
+         * DOIS "NAO ACHEI" QUE NAO SAO A MESMA COISA — BLK-PRICING-001.
+         *
+         * Ate aqui os dois desfechos saiam pelo mesmo 400 generico, e eles
+         * pedem respostas opostas de quem os recebe:
+         *
+         *   - "voce pediu um plano que nao existe"  → 400, corrija o pedido;
+         *   - "NAO EXISTE CATALOGO DE PRECO NENHUM" → 503, nao ha o que pedir.
+         *
+         * O segundo e o estado REAL de hoje: `BLK-PRICING-001` (packaging,
+         * preco, limites e suporte) e uma decisao do dono que ainda nao foi
+         * tomada, e sem ela `PlanVersion` esta vazia. Devolver "plano
+         * indisponivel" ali faz a tela e o cliente procurarem o erro no pedido
+         * — no codigo do plano, na versao, na digitacao — quando o que falta e
+         * uma decisao de negocio que nenhum deles pode tomar.
+         *
+         * O que esta rota NUNCA pode fazer e a terceira opcao: escolher
+         * sozinha "o plano mais parecido" e trocar em silencio. Uma troca de
+         * plano cobra pro-rata de verdade no cartao do dono; um plano fantasma
+         * cobraria um preco que ninguem aprovou.
+         */
+        const catalogoVazio =
+          (await tx.planVersion.count({
+            where: {
+              plan: { isActive: true },
+              effectiveAt: { lte: now },
+              OR: [{ retiredAt: null }, { retiredAt: { gt: now } }],
+            },
+          })) === 0;
+        if (catalogoVazio) {
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'BILLING_PRICE_CATALOG_EMPTY',
+            message:
+              'Nenhum plano vigente publicado (BLK-PRICING-001): a oferta, os ' +
+              'precos e os limites ainda dependem de decisao do dono. Troca de ' +
+              'plano indisponivel ate o catalogo existir.',
+          });
+        }
         throw new BadRequestException('Plano/versao indisponivel.');
       }
       if (target.currency !== current.planVersion.currency) {
@@ -832,25 +882,31 @@ export class SubscriptionLifecycleService {
       }),
     );
     for (const candidate of due) {
-      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
-        this.prisma.$transaction(async (tx) => {
+      await this.tenantContext.runWithTenant(candidate.tenantId, async () => {
+        /*
+         * A transacao devolve a fatura que NASCEU neste tick (ou null), e o
+         * aviso sai depois do commit. Avisar de dentro da transacao mandaria
+         * e-mail sobre uma fatura que um rollback ainda pode desfazer — e o
+         * e-mail nao tem rollback.
+         */
+        const faturaEmitida = await this.prisma.$transaction(async (tx) => {
           await lockCommercialTenant(tx, candidate.tenantId);
           const subscription = await tx.tenantSubscription.findFirst({
             where: { id: candidate.id, tenantId: candidate.tenantId },
             include: { planVersion: true },
           });
-          if (!subscription || subscription.cancelAtPeriodEnd) return;
+          if (!subscription || subscription.cancelAtPeriodEnd) return null;
           let periodStart: Date;
           if (subscription.status === SubscriptionStatus.TRIAL) {
             if (!subscription.trialEndsAt || subscription.trialEndsAt > now) {
-              return;
+              return null;
             }
             periodStart = subscription.trialEndsAt;
           } else if (subscription.status === SubscriptionStatus.ACTIVE) {
-            if (subscription.currentPeriodEnd > now) return;
+            if (subscription.currentPeriodEnd > now) return null;
             periodStart = subscription.currentPeriodEnd;
           } else {
-            return;
+            return null;
           }
           const periodEnd = addDays(periodStart, BILLING_CYCLE_DAYS);
           const priceCents = subscription.planVersion.monthlyPriceCents;
@@ -873,9 +929,17 @@ export class SubscriptionLifecycleService {
           const amountDueCents = existingInvoice
             ? existingInvoice.amountCents
             : priceCents - creditApplied;
+          /*
+           * So a fatura que NASCEU aqui, e so se sobrou algo a pagar, vira
+           * aviso. Fatura ja existente e recuperacao pos-crash (o aviso saiu no
+           * tick que a criou), e fatura quitada por credito de pro-rata nao tem
+           * o que cobrar — mandar "valor: R$ 0,00" seria ruido travestido de
+           * cobranca.
+           */
+          let faturaNova: { id: string } | null = null;
           if (!existingInvoice) {
             const settled = amountDueCents === 0;
-            await tx.billingInvoice.create({
+            const criada = await tx.billingInvoice.create({
               data: {
                 tenantId: subscription.tenantId,
                 subscriptionId: subscription.id,
@@ -896,7 +960,9 @@ export class SubscriptionLifecycleService {
                   creditAppliedCents: creditApplied,
                 },
               },
+              select: { id: true },
             });
+            if (!settled) faturaNova = criada;
           }
           const wasTrial = subscription.status === SubscriptionStatus.TRIAL;
           assertSubscriptionTransition(
@@ -937,8 +1003,15 @@ export class SubscriptionLifecycleService {
             },
           });
           report.cyclesOpened += 1;
-        }),
-      );
+          return faturaNova;
+        });
+        if (faturaEmitida) {
+          await this.notifications.notifyInvoiceIssued({
+            tenantId: candidate.tenantId,
+            invoiceId: faturaEmitida.id,
+          });
+        }
+      });
     }
   }
 
@@ -1114,52 +1187,74 @@ export class SubscriptionLifecycleService {
       }),
     );
     for (const candidate of due) {
-      await this.tenantContext.runWithTenant(candidate.tenantId, () =>
-        this.prisma.$transaction(async (tx) => {
-          await lockCommercialTenant(tx, candidate.tenantId);
-          const subscription = await tx.tenantSubscription.findFirst({
-            where: { id: candidate.id, tenantId: candidate.tenantId },
-          });
-          if (
-            !subscription ||
-            !input.from.includes(subscription.status) ||
-            !subscription.graceEndsAt
-          ) {
-            return;
-          }
-          const degrau = addDays(
-            this.dunningStartedAt(subscription.graceEndsAt),
-            input.dayOffset,
-          );
-          if (degrau > now) return;
+      await this.tenantContext.runWithTenant(candidate.tenantId, async () => {
+        /*
+         * A transacao devolve a data PROMETIDA quando o degrau que acabou de
+         * ser aplicado e o de D+25 — e so entao ha aviso a mandar. O degrau de
+         * D+15 (`LIMITED`) nao manda e-mail nenhum: ele nao muda nada que o
+         * restaurante sinta na operacao, e um aviso por degrau treinaria o
+         * cliente a ignorar justamente o que vem depois.
+         */
+        const suspensaoPrometida = await this.prisma.$transaction(
+          async (tx) => {
+            await lockCommercialTenant(tx, candidate.tenantId);
+            const subscription = await tx.tenantSubscription.findFirst({
+              where: { id: candidate.id, tenantId: candidate.tenantId },
+            });
+            if (
+              !subscription ||
+              !input.from.includes(subscription.status) ||
+              !subscription.graceEndsAt
+            ) {
+              return null;
+            }
+            const degrau = addDays(
+              this.dunningStartedAt(subscription.graceEndsAt),
+              input.dayOffset,
+            );
+            if (degrau > now) return null;
 
-          assertSubscriptionTransition(subscription.status, input.to);
-          const updated = await tx.tenantSubscription.update({
-            where: {
-              tenantId_id: {
-                tenantId: subscription.tenantId,
-                id: subscription.id,
+            assertSubscriptionTransition(subscription.status, input.to);
+            const updated = await tx.tenantSubscription.update({
+              where: {
+                tenantId_id: {
+                  tenantId: subscription.tenantId,
+                  id: subscription.id,
+                },
               },
-            },
-            data: {
-              status: input.to,
-              ...(input.schedulesSuspension
-                ? { suspensionScheduledFor: subscription.graceEndsAt }
-                : {}),
-            },
+              data: {
+                status: input.to,
+                ...(input.schedulesSuspension
+                  ? { suspensionScheduledFor: subscription.graceEndsAt }
+                  : {}),
+              },
+            });
+            await this.audit.createWithin(tx, {
+              tenantId: subscription.tenantId,
+              userId: LIFECYCLE_ACTOR,
+              action: input.action,
+              entity: 'TenantSubscription',
+              entityId: subscription.id,
+              before: auditJson(subscription),
+              after: auditJson(updated),
+            });
+            report[input.counter] += 1;
+            return input.schedulesSuspension
+              ? {
+                  subscriptionId: subscription.id,
+                  scheduledFor: subscription.graceEndsAt,
+                }
+              : null;
+          },
+        );
+        if (suspensaoPrometida) {
+          await this.notifications.notifySuspensionScheduled({
+            tenantId: candidate.tenantId,
+            subscriptionId: suspensaoPrometida.subscriptionId,
+            scheduledFor: suspensaoPrometida.scheduledFor,
           });
-          await this.audit.createWithin(tx, {
-            tenantId: subscription.tenantId,
-            userId: LIFECYCLE_ACTOR,
-            action: input.action,
-            entity: 'TenantSubscription',
-            entityId: subscription.id,
-            before: auditJson(subscription),
-            after: auditJson(updated),
-          });
-          report[input.counter] += 1;
-        }),
-      );
+        }
+      });
     }
   }
 
@@ -1509,9 +1604,9 @@ export class SubscriptionLifecycleService {
    * que emitiu. Um aviso forjado que passasse pela assinatura no maximo
    * provocaria uma consulta inocua.
    */
-  async convergePendingCharge(externalChargeId: string): Promise<
-    'SETTLED' | 'STILL_AWAITING' | 'RELEASED' | 'NOT_FOUND'
-  > {
+  async convergePendingCharge(
+    externalChargeId: string,
+  ): Promise<'SETTLED' | 'STILL_AWAITING' | 'RELEASED' | 'NOT_FOUND'> {
     const referencia = externalChargeId.trim();
     if (!referencia) return 'NOT_FOUND';
 
@@ -1699,7 +1794,10 @@ export class SubscriptionLifecycleService {
        * ha algo em voo sobre uma fatura que nao precisa mais de nada — e, pior,
        * mostraria ao cliente um QR de uma conta que ja foi paga.
        */
-      if (!currentInvoice || currentInvoice.status !== BillingInvoiceStatus.OPEN) {
+      if (
+        !currentInvoice ||
+        currentInvoice.status !== BillingInvoiceStatus.OPEN
+      ) {
         return;
       }
       await tx.billingInvoice.updateMany({
@@ -1707,7 +1805,7 @@ export class SubscriptionLifecycleService {
         data: {
           pendingChargeId: outcome.externalChargeId,
           pendingChargeExpiresAt: outcome.expiresAt,
-          pendingChargeArtifact: outcome.artifact as unknown as Prisma.InputJsonValue,
+          pendingChargeArtifact: outcome.artifact,
         },
       });
       await this.audit.createWithin(tx, {
@@ -1839,7 +1937,13 @@ export class SubscriptionLifecycleService {
     failureCode: string,
     now: Date,
   ) {
-    await this.prisma.$transaction(async (tx) => {
+    /*
+     * O `true` significa "esta tentativa virou degrau de dunning AGORA" — e e
+     * exatamente essa a condicao do aviso. O segundo gravador de uma corrida
+     * devolve `false` e nao manda nada, entao dois ticks concorrentes produzem
+     * um degrau e UM e-mail, pela mesma releitura que ja protegia o dinheiro.
+     */
+    const avisarRecusa = await this.prisma.$transaction(async (tx) => {
       await lockCommercialTenant(tx, invoice.tenantId);
       const currentInvoice = await tx.billingInvoice.findFirst({
         where: { id: invoice.id, tenantId: invoice.tenantId },
@@ -1850,7 +1954,9 @@ export class SubscriptionLifecycleService {
       // FATURA e vira no-op. O contador so cresce — mesmo que o dunning da
       // assinatura seja resetado (reativacao manual, sucesso de outra
       // fatura), a proxima chave de cobranca nasce virgem no provider.
-      if (!currentInvoice || currentInvoice.chargeAttempts >= attempt) return;
+      if (!currentInvoice || currentInvoice.chargeAttempts >= attempt) {
+        return false;
+      }
       await tx.billingInvoice.update({
         where: {
           tenantId_id: { tenantId: invoice.tenantId, id: currentInvoice.id },
@@ -1871,7 +1977,7 @@ export class SubscriptionLifecycleService {
         !subscription ||
         !COLLECTABLE_STATUSES.includes(subscription.status)
       ) {
-        return;
+        return false;
       }
       // O degrau de dunning e estado da ASSINATURA e progride por si
       // (dunningAttempts + 1) — desacoplado da numeracao de tentativas da
@@ -1918,7 +2024,15 @@ export class SubscriptionLifecycleService {
           dunningStep,
         },
       });
+      return true;
     });
+    if (avisarRecusa) {
+      await this.notifications.notifyChargeFailed({
+        tenantId: invoice.tenantId,
+        invoiceId: invoice.id,
+        attempt,
+      });
+    }
   }
 
   private findCurrentSubscription(

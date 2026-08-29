@@ -755,6 +755,38 @@ test("P1.2 rederiva findings operacionais inclusive em inventario parcial", asyn
   }
 });
 
+test("veredito da projecao Railway nomeia o reu: o erro carrega problems", () => {
+  const inventory = partialRailwayInventoryV2();
+  inventory.services.api.latestAttempt.gitSha = "e".repeat(40);
+  const expected = railwayInventoryProblems(inventory);
+  assert.ok(expected.length > 0, "a fixture precisa reprovar para medir algo");
+
+  let thrown = null;
+  try {
+    assertValidRailwayInventoryProjection(inventory);
+  } catch (error) {
+    thrown = error;
+  }
+
+  assert.ok(thrown instanceof Error);
+  assert.equal(thrown.message, "RAILWAY_INVENTORY_PROJECTION_INVALID");
+  // `Array.isArray(error?.problems)` e EXATAMENTE o predicado que o coletor usa
+  // para decidir se imprime a lista (scripts/collect-railway-inventory.mjs).
+  assert.ok(Array.isArray(thrown.problems));
+  assert.deepEqual(thrown.problems, expected);
+  assert.ok(thrown.problems.every((problem) => typeof problem === "string"));
+  // O codigo sozinho nao diz QUAL campo divergiu; a lista diz.
+  assert.match(
+    thrown.problems.join("\n"),
+    /igual ao currentDeployment exige id, gitSha, status e createdAt exatos/u,
+  );
+  assert.doesNotMatch(
+    thrown.message,
+    /igual ao currentDeployment/u,
+    "a mensagem continua sendo um codigo estavel; o detalhe mora em problems",
+  );
+});
+
 test("P1.2 inclui o SHA do latestAttempt na prova Git do candidate", () => {
   const inventory = completeRailwayInventoryV2();
   inventory.services.api.latestAttempt = {

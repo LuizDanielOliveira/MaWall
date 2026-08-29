@@ -692,8 +692,13 @@ const selfTestPlanner = () => {
     );
   }
 
+  // 29/08: full-quality SAIU desta lista de proposito. Ficava aqui como "job caro
+  // restrito ao dispatch", e por isso a suite de integracao (82 suites, 642 testes,
+  // Postgres real) nunca rodava em pull_request: dois merges quebraram invariantes
+  // de dinheiro sem nada ficar vermelho. Manter o nome nesta lista tambem era prova
+  // que nao prova -- a busca e por substring no bloco inteiro, entao as duas
+  // condicoes de PASSO que sobraram satisfaziam a assercao mesmo sem o if do job.
   for (const manualJob of [
-    "full-quality",
     "browser-quality-build",
     "browser-quality-shard",
     "browser-quality-aggregate",
@@ -702,6 +707,34 @@ const selfTestPlanner = () => {
     if (!block.includes("github.event_name == 'workflow_dispatch'")) {
       throw new Error(
         `ci.yml: job caro ${manualJob} nao esta restrito ao dispatch manual`,
+      );
+    }
+  }
+
+  // O inverso do de cima, e a razao de ele existir: ninguem devolve a suite de
+  // dinheiro ao dispatch manual sem derrubar este autoteste. Condicao de JOB e o
+  // unico jeito de faze-lo -- condicoes de passo apenas pulam etapas nomeadas.
+  const fullQualityBlock = workflowJobBlock(ciWorkflow, "full-quality");
+  if (/^ {4}if:/m.test(fullQualityBlock)) {
+    throw new Error(
+      "ci.yml: full-quality voltou a ter condicao de job; a suite de dinheiro precisa rodar em todo pull_request",
+    );
+  }
+  if (
+    !/^ {4}name: Full static, database and integration suite\s*$/m.test(
+      fullQualityBlock,
+    )
+  ) {
+    throw new Error(
+      "ci.yml: nome de full-quality mudou ou virou dinamico; o check exigido no ruleset deixa de casar e o merge para de ser bloqueado por ele",
+    );
+  }
+  // `run:` e nao substring solta: o proprio cabecalho deste job cita os comandos
+  // em prosa, e um comentario nao executa suite nenhuma.
+  for (const suiteScript of ["test:integration", "test:e2e"]) {
+    if (!fullQualityBlock.includes(`run: pnpm ${suiteScript}`)) {
+      throw new Error(
+        `ci.yml: full-quality nao executa mais ${suiteScript}; o job continuaria verde sem provar dinheiro`,
       );
     }
   }

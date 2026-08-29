@@ -84,7 +84,24 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
     defaultDiscountLimitPercent: 100,
     serviceFeePercent: 0,
   };
-  const walletState = { failCompensationOnce: false };
+  /*
+   * A CARTEIRA DEIXOU DE SER SO UM PONTO DE FALHA — 29/08/2026.
+   *
+   * `holds` existe porque a liquidacao online com caixa fechado passou a MANDAR
+   * dinheiro para a carteira da filial (ver o caso "caixa fechado ... CARTEIRA"
+   * mais abaixo). Sem gravar a chamada, o teste so conseguiria afirmar que o
+   * pagamento existe sem caixa — o que tambem seria verdade no estado ANTIGO e
+   * ruim, em que o dinheiro entrava solto. O destino e a parte que importa.
+   */
+  const walletState = {
+    failCompensationOnce: false,
+    holds: [] as Array<{
+      paymentId: string;
+      method: string;
+      amountCents: number;
+      reason: string;
+    }>,
+  };
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
@@ -106,6 +123,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
   beforeEach(async () => {
     settingsState.requireOpenCashRegisterForPayments = false;
     walletState.failCompensationOnce = false;
+    walletState.holds.length = 0;
     tenantId = randomUUID();
     await harness.createTenant(prismaControl, {
       data: {
@@ -165,9 +183,11 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
      * fechou o buraco de treze filiais creditando a mesma conta.
      *
      * Estas specs construiam o servico com cinco argumentos e ficaram vermelhas
-     * na mudanca. Passaram DESPERCEBIDAS porque a suite de integracao e
-     * `workflow_dispatch`: o CI de PR nao a executa. O duble ja existia, escrito
-     * junto da mudanca, e so as specs unitarias tinham sido religadas nele.
+     * na mudanca. Passaram DESPERCEBIDAS porque a suite de integracao vivia
+     * atras de `workflow_dispatch` e o CI de PR nao a executava. O duble ja
+     * existia, escrito junto da mudanca, e so as specs unitarias tinham sido
+     * religadas nele. Esse ponto cego foi fechado em 29/08/2026: o job
+     * `full-quality` do `ci.yml` da raiz roda em todo PR, merge queue e push.
      *
      * Ele embrulha o MESMO cliente que este teste ja dirige, com o mesmo
      * transporte falso. Nenhuma asserção sobre requisicao, idempotencia,
@@ -853,6 +873,136 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
     },
   );
 
+  /*
+   * =====================================================================
+   * ESTE CASO MUDOU DE VEREDITO EM 29/08/2026 — e a mudanca e uma MELHORA.
+   * =====================================================================
+   *
+   * O QUE ELE AFIRMAVA ATE ONTEM. Com `requireOpenCashRegisterForPayments`
+   * ligado e nenhum caixa aberto, a liquidacao de uma cobranca ONLINE ja paga
+   * era RECUSADA pelo dominio: a cobranca ficava PAID com `settleError`, a
+   * varredura contava `requiresManual: 1` e a conta ficava com ZERO pagamentos.
+   *
+   * POR QUE AQUILO ERA UM DEFEITO, e nao uma protecao. O provedor ja tinha
+   * confirmado; o cliente ja tinha sido debitado. O dinheiro existia no mundo e
+   * nao existia no razao — porque ninguem tinha aberto a gaveta. E cobranca
+   * online liquida por VARREDURA e por webhook a qualquer hora, inclusive antes
+   * da abertura e depois do fechamento do caixa, que e justamente quando o link
+   * publico de delivery mais vende. A "protecao" da gaveta estava sendo aplicada
+   * a um dinheiro que nunca passa pela gaveta.
+   *
+   * O QUE MUDOU (PR #150). `resolvePaymentDestination`
+   * (`bills/payment-destination.ts`) devolve `{kind:'WALLET'}` quando ha
+   * `walletReason`, ANTES de chegar ao ramo `requireOpenRegister ? BLOCKED`, e a
+   * liquidacao (`payment-charges.service.ts`) passou a mandar SEMPRE um motivo
+   * nomeando trilho e provedor. Sem caixa aberto o dinheiro e ACEITO e fica na
+   * carteira da filial, com trava propria e entrada compensatoria no estorno.
+   * Com caixa aberto nada muda — a primeira linha do resolvedor decide antes.
+   *
+   * A INVARIANTE DO CASO ANTIGO NAO MORREU: ela mudou de gatilho e vive no caso
+   * seguinte. "Recusa do dominio vira requiresManual e nunca duplica dinheiro"
+   * continua sendo verdade e continua sendo provado — o que deixou de ser uma
+   * recusa foi o caixa fechado, especificamente.
+   */
+  ti(
+    'caixa fechado NAO prende mais dinheiro online: liquida na CARTEIRA, uma vez so',
+    async () => {
+      const fixture = await seedRequestedBill();
+      const { charges } = pixHarness({
+        createOrder: [pagseguroGoldenReplies.orderCreated()],
+        consultOrder: [pagseguroGoldenReplies.orderPaid()],
+      });
+      const charge = await charges.createPixCharge(
+        fixture.user,
+        fixture.billId,
+        {
+          amountCents: BILL_TOTAL_CENTS,
+        },
+      );
+
+      // A filial exige caixa aberto e nao ha nenhum: o cenario que ate 28/08
+      // engolia o pagamento.
+      settingsState.requireOpenCashRegisterForPayments = true;
+      const scope = { tenantId: fixture.tenantId, branchId: fixture.branchId };
+      const first = await charges.reconcileStuckCharges({
+        scope,
+        now: new Date(Date.now() + 10_000),
+        graceMs: 0,
+      });
+      expect(first).toMatchObject({
+        scanned: 1,
+        settled: 1,
+        requiresManual: 0,
+        failed: 0,
+      });
+
+      const settled = await charges.getCharge(fixture.user, charge.id);
+      expect(settled.status).toBe('SETTLED');
+      expect(settled.settleError).toBeNull();
+
+      // O DINHEIRO NAO SUMIU: uma linha no razao, pelo valor exato, no metodo do
+      // trilho — e SEM caixa, porque nao havia caixa.
+      const payments = await paymentsOf(fixture.tenantId, fixture.billId);
+      expect(payments).toHaveLength(1);
+      expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
+      expect(payments[0].method).toBe('PIX_ONLINE');
+      expect(payments[0].cashRegisterId).toBeNull();
+
+      // E TEM DESTINO, que e a diferenca entre "aceito" e "solto": a carteira da
+      // filial recebeu o mesmo pagamento, pelo mesmo valor, com um motivo que
+      // diz contra QUAL extrato conferir.
+      expect(walletState.holds).toHaveLength(1);
+      expect(walletState.holds[0]).toMatchObject({
+        paymentId: payments[0].id,
+        method: 'PIX_ONLINE',
+        amountCents: BILL_TOTAL_CENTS,
+      });
+      expect(walletState.holds[0].reason).toContain('sem caixa aberto');
+
+      // A conta enxerga o dinheiro: quitada, e nao presa em WAITING_PAYMENT.
+      const bill = await bills.findOne(fixture.user, fixture.billId);
+      expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
+      expect(bill.status).toBe(BillStatus.PAID);
+
+      // E NAO DUPLICA. Segunda varredura (agora ate com o caixa exigido de
+      // volta ao normal) nao encontra nada e nao cria um segundo pagamento nem
+      // uma segunda entrada de carteira.
+      settingsState.requireOpenCashRegisterForPayments = false;
+      const second = await charges.reconcileStuckCharges({
+        scope,
+        now: new Date(Date.now() + 20_000),
+        graceMs: 0,
+      });
+      expect(second.scanned).toBe(0);
+      expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
+        1,
+      );
+      expect(walletState.holds).toHaveLength(1);
+    },
+  );
+
+  /*
+   * A INVARIANTE SOBREVIVEU AO PR #150 — so trocou de gatilho (29/08/2026).
+   *
+   * O caixa fechado deixou de ser uma recusa (caso acima), entao a pergunta
+   * honesta e: AINDA EXISTE alguma recusa do dominio na liquidacao online? Sim,
+   * e ha varias em `bills.service.ts#registerPaymentInternal` — conta que nao
+   * aceita mais pagamentos (CANCELLED/CLOSED/`closedAt`), entrega cancelada,
+   * saldo do alvo ja zerado, pagamento acima do restante fora do dinheiro,
+   * pagamento parcial desabilitado.
+   *
+   * ESCOLHEMOS A CONTA CANCELADA EM VOO por ser a mais real das cinco: o cliente
+   * paga o QR no celular no mesmo minuto em que o salao cancela a comanda. O
+   * provedor confirma, o dominio recusa, e o dinheiro existe no gateway sem ter
+   * onde entrar. Esse dinheiro NAO pode ser inventado no razao nem devolvido por
+   * conta propria — ele e um caso de estorno com gente decidindo, e e para isso
+   * que serve `requiresManual`.
+   *
+   * A SEGUNDA VARREDURA e a metade que mais importa: mesmo com a conta liberada
+   * de volta, o journal de idempotencia mantem o desfecho ambiguo TRANCADO. A
+   * varredura reporta de novo e NAO reexecuta — porque "eu nao sei se o registro
+   * chegou a acontecer" nunca pode virar "vou registrar de novo".
+   */
   ti(
     'reconciler: recusa do dominio vira requiresManual e NUNCA duplica dinheiro',
     async () => {
@@ -869,8 +1019,18 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
         },
       );
 
-      // A filial exige caixa aberto: o dominio recusa o registro do dinheiro.
-      settingsState.requireOpenCashRegisterForPayments = true;
+      // A conta e cancelada enquanto o QR esta na mao do cliente. Direto no
+      // banco de proposito: o ponto do teste e o que a LIQUIDACAO faz ao
+      // encontrar a conta terminal, e nao como ela chegou la.
+      await prismaControl.bill.updateMany({
+        where: {
+          id: fixture.billId,
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+        },
+        data: { status: BillStatus.CANCELLED },
+      });
+
       const scope = { tenantId: fixture.tenantId, branchId: fixture.branchId };
       const refused = await charges.reconcileStuckCharges({
         scope,
@@ -884,11 +1044,22 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
         0,
       );
+      // Nem carteira: a recusa e do DOMINIO, e nao do destino. Dinheiro que o
+      // dominio nao aceita nao pode aparecer guardado em lugar nenhum.
+      expect(walletState.holds).toHaveLength(0);
 
-      // Mesmo depois de liberar o caixa, o journal de idempotencia mantem o
-      // desfecho ambiguo TRANCADO: a varredura reporta (requiresManual) e vai
-      // para o runbook de conciliacao — jamais reexecuta por conta propria.
-      settingsState.requireOpenCashRegisterForPayments = false;
+      // Mesmo depois de a conta voltar a aceitar pagamento, o journal de
+      // idempotencia mantem o desfecho ambiguo TRANCADO: a varredura reporta
+      // (requiresManual) e vai para o runbook de conciliacao — jamais reexecuta
+      // por conta propria.
+      await prismaControl.bill.updateMany({
+        where: {
+          id: fixture.billId,
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+        },
+        data: { status: BillStatus.PAYMENT_REQUESTED },
+      });
       const swept = await charges.reconcileStuckCharges({
         scope,
         now: new Date(Date.now() + 20_000),
@@ -898,6 +1069,7 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
         0,
       );
+      expect(walletState.holds).toHaveLength(0);
       const ambiguousKey = await prismaControl.idempotencyKey.findFirst({
         where: {
           tenantId: fixture.tenantId,
@@ -1306,7 +1478,15 @@ async function seedOccupiedTable(prisma: PrismaService, tenantId: string) {
 function billsService(
   prisma: PrismaService,
   settingsState: Record<string, unknown>,
-  walletState: { failCompensationOnce: boolean },
+  walletState: {
+    failCompensationOnce: boolean;
+    holds: Array<{
+      paymentId: string;
+      method: string;
+      amountCents: number;
+      reason: string;
+    }>;
+  },
 ) {
   const audit = {
     create: jest.fn().mockResolvedValue(undefined),
@@ -1337,7 +1517,25 @@ function billsService(
     consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
   } as unknown as StockService;
   const wallet = {
-    holdWithin: jest.fn().mockResolvedValue(undefined),
+    holdWithin: jest.fn().mockImplementation(
+      (
+        _tx: unknown,
+        input: {
+          paymentId: string;
+          method: string;
+          amountCents: number;
+          reason: string;
+        },
+      ) => {
+        walletState.holds.push({
+          paymentId: input.paymentId,
+          method: input.method,
+          amountCents: input.amountCents,
+          reason: input.reason,
+        });
+        return Promise.resolve(undefined);
+      },
+    ),
     lockEntryForCompensation: jest.fn().mockImplementation(() => {
       if (walletState.failCompensationOnce) {
         walletState.failCompensationOnce = false;

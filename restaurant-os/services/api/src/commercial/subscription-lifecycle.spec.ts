@@ -184,6 +184,9 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       clock,
       fake,
       new TenantContextService(),
+      // O aviso ao cliente esta atras do mesmo gate: um tick desligado nao
+      // move dinheiro e, por consequencia, nao tem nada a avisar.
+      {} as never,
     );
     await expect(service.tick()).resolves.toMatchObject({
       enabled: false,
@@ -204,6 +207,7 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       clock,
       new DisabledBillingChargeProvider(),
       new TenantContextService(),
+      {} as never,
     );
     await expect(service.tick()).resolves.toMatchObject({ enabled: false });
   });
@@ -216,6 +220,7 @@ describe('SubscriptionLifecycleService kill switch (default-off)', () => {
       clock,
       new FakeBillingChargeProvider(),
       new TenantContextService(),
+      {} as never,
     );
     await expect(
       service.changePlan({

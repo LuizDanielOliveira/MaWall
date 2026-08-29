@@ -11,8 +11,17 @@ name: restaurant-os-ci
 #
 # O caminho automatico usa um unico runner: docs irrelevantes encerram verde
 # sem pnpm, workflows/deploy validam somente o contrato, e codigo executa o
-# gate rapido com cache. Banco, Redis, Redpanda, E2E, observabilidade em Docker
-# e os 8 shards Chromium continuam exclusivamente no dispatch manual abaixo.
+# gate rapido com cache.
+#
+# A SUITE DE BANCO VOLTOU A SER VIGIADA — 29/08/2026. Banco, Redis, Redpanda,
+# E2E e observabilidade em Docker (`full-quality`) rodavam SO no dispatch
+# manual. Como o dispatch nunca era acionado, as ~580 specs que carregam os
+# invariantes de dinheiro nao rodavam em PR nem em push, e dois merges seguidos
+# (#144 e #150) invalidaram specs de dinheiro sem que ninguem soubesse por dois
+# dias. Agora ela roda em todo PR, merge queue e push de main; o custo esta
+# medido no cabecalho do proprio job. SO os 8 shards Chromium continuam
+# exclusivamente no dispatch manual abaixo — eles sao o que de fato pesa na
+# cota, e nao guardam invariante de dinheiro nenhum.
 on:
   pull_request:
     branches: [main]
@@ -129,12 +138,66 @@ jobs:
             echo "- reason: \`${{ steps.plan.outputs.reason || 'planner-failed' }}\`"
             echo "- workflow lint: \`${{ steps.plan.outputs.workflow_lint || 'planner-failed' }}\`"
             echo "- Program Truth: \`${{ steps.plan.outputs.program_truth || 'planner-failed' }}\`"
-            echo "- full database, broker and browser suites: manual workflow_dispatch"
+            echo "- full database and broker suites: automatic (job \`Full static, database and integration suite\`)"
+            echo "- 8 Chromium shards: manual workflow_dispatch"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # ==========================================================================
+  # A SUITE DE DINHEIRO DEIXOU DE SER OPCIONAL — 29/08/2026.
+  # ==========================================================================
+  #
+  # O QUE ESTAVA ERRADO. Este job era o UNICO lugar do repositorio com
+  # PostgreSQL, Redis, Redpanda e `TEST_DATABASE_URL`, e portanto o unico que
+  # executava `pnpm test:integration`, `pnpm test:e2e` e as provas de processo.
+  # Ele vivia atras de `if: github.event_name == 'workflow_dispatch'`. O
+  # dispatch existe desde 06/08/2026 e foi acionado QUATRO vezes em vinte e tres
+  # dias — nenhuma delas verde. Na pratica: as suites que carregam os
+  # invariantes de dinheiro (exactly-once por centavo, conciliacao da filial,
+  # jornada de delivery, ciclo de vida da cobranca) nao rodavam em lugar nenhum.
+  #
+  # E ISSO COBROU. Em 27-29/08/2026 dois merges nossos invalidaram specs de
+  # integracao e o CI ficou verde nos dois: o PR #144 acrescentou
+  # `reversedCents` ao resumo de `reconciliation()` e quebrou dois `toEqual`
+  # estritos da jornada de delivery; o PR #150 mudou de proposito o destino da
+  # liquidacao online com caixa fechado e derrubou um caso do ciclo de vida do
+  # Pix. Nenhuma das duas quebras era defeito de dinheiro — e esse e exatamente
+  # o ponto: se um teste de dinheiro pode ficar vermelho por dois dias sem que
+  # ninguem descubra, o dia em que ele ficar vermelho por um defeito REAL vai ser
+  # igualzinho a estes dois.
+  #
+  # O CUSTO, E O QUE DELE ESTA MEDIDO. O historico de execucoes NAO tem uma
+  # unica conclusao verde deste job para citar: quatro dispatches em vinte e
+  # tres dias, os quatro vermelhos, o ultimo (26/08, run 32990372840) morrendo em
+  # `check:program-truth` aos 77 segundos. Entao o custo total do job em runner
+  # da GitHub e, honestamente, DESCONHECIDO ate a primeira execucao verde — e
+  # quem a vir deve trocar este paragrafo pelo numero real.
+  #
+  # O que ESTA medido e a parte que se acrescenta ao PR e assusta: em
+  # 29/08/2026, contra PostgreSQL 16 local, `pnpm --filter api test:integration`
+  # rodou 82 suites / 642 testes, todos verdes, em 211 s de Jest e ~4 min de
+  # relogio incluindo criar o banco descartavel, aplicar as 233 migracoes e
+  # solta-lo. O teto do job continua em 40 min, que e folga larga sobre isso.
+  #
+  # O QUE CONTINUA MANUAL, E POR QUE. Os 8 shards Chromium (`browser-quality-*`
+  # abaixo) — 356 casos, dois temas, um build dedicado. Eles guardam contraste,
+  # tokens e a11y, e nao invariante de dinheiro; sao o que de fato pesa na cota.
+  # Dentro DESTE job, dois passos seguem presos ao dispatch: `check:program-truth`
+  # (gate de ENVELHECIMENTO de documento, que o job `quality` ja roteia pelo
+  # planner exatamente quando as fontes dele mudam — deixa-lo solto aqui pintaria
+  # de vermelho todo PR no dia em que a documentacao atrasasse) e a sonda de SHA
+  # publicado (fala com producao pela rede; nao e assunto de PR).
+  #
+  # DIVIDA CONHECIDA, DEIXADA A DESCOBERTO DE PROPOSITO. `scripts/gate-local.mjs`
+  # (linhas 695-707) afirma que os QUATRO jobs caros — este incluido — estao
+  # restritos ao dispatch manual, e o faz procurando a string
+  # `github.event_name == 'workflow_dispatch'` no bloco INTEIRO do job. Com o
+  # `if:` do job removido, a asserção continua verde por causa dos dois passos
+  # condicionados acima: ela passa sem ser verdade. E uma prova que nao prova, e
+  # o conserto é tirar `full-quality` daquela lista e afirmar no lugar que ele
+  # roda em `pull_request` — mudanca de UMA linha naquele arquivo, que nao cabia
+  # nesta entrega.
   full-quality:
-    name: Full static, database and integration suite (manual)
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    name: Full static, database and integration suite
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -246,7 +309,18 @@ jobs:
       # modo de falha e o `derived_digest`; o teto responde por documento
       # abandonado. A calibracao medida de cada numero esta no cabecalho do
       # script.
+      #
+      # PRESO AO DISPATCH DESDE 29/08/2026, quando este job passou a rodar em
+      # todo PR. Ele nao mede o COMMIT: mede o quanto `docs/program/` envelheceu
+      # em relacao ao commit. Solto aqui, o primeiro dia em que a documentacao
+      # atrasasse pintaria de vermelho TODO PR aberto, por um motivo que nenhum
+      # deles causou — e foi exatamente onde a ultima execucao manual (26/08)
+      # morreu, no segundo 71. O gate NAO se perde: o job `quality`, que e o
+      # obrigatorio, ja o executa pelo planner sempre que as fontes dele mudam
+      # (`steps.plan.outputs.program_truth == 'true'`), que e o momento em que a
+      # pergunta pertence ao autor da mudanca.
       - name: Enforce program truth anchoring and self-consistency
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: pnpm check:program-truth
 
       - name: Enforce tenant isolation contract
@@ -416,7 +490,16 @@ jobs:
       # ficaram fora desta execucao, para que cobertura parcial nunca se pareca
       # com cobertura total. Enquanto o segredo nao existir, este passo continua
       # provando exatamente o que provava antes, e nada a mais.
+      #
+      # PRESA AO DISPATCH DESDE 29/08/2026 pelo mesmo motivo que a anterior, mas
+      # por um argumento diferente: ela FALA COM PRODUCAO pela rede. Com o job
+      # agora rodando em todo PR e push, mante-la solta multiplicaria por vinte
+      # ou trinta ao dia as batidas nas origens publicas para responder uma
+      # pergunta que nenhum PR faz ("o que esta no ar agora?"). O portao de
+      # promocao continua sendo, como sempre foi, `pnpm
+      # check:published-sha:strict --sha=<commit deployado>` depois do deploy.
       - name: Probe published SHA against production origins (informative)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         continue-on-error: true
         env:
           PUBLISHED_API_ORIGIN: https://intelligent-charm-production-277c.up.railway.app

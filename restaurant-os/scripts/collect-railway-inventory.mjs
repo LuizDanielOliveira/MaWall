@@ -172,6 +172,14 @@ try {
   }
 } catch (error) {
   process.stderr.write(`[railway-inventory] NO_GO: ${safeErrorCode(error)}\n`);
+  // O codigo diz QUE reprovou; a lista diz O QUE reprovou. Sem ela, quem
+  // captura o inventario recebe um veredito sem reu (ver o comentario em
+  // `assertValidRailwayInventoryProjection`).
+  if (Array.isArray(error?.problems)) {
+    for (const problem of error.problems) {
+      process.stderr.write(`[railway-inventory]   - ${problem}\n`);
+    }
+  }
   process.exitCode = 1;
 }
 

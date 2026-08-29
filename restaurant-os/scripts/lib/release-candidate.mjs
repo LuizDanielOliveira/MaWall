@@ -1353,7 +1353,23 @@ export function assertValidRailwayInventoryProjection(
     expectedEnvironment,
   });
   if (problems.length > 0) {
-    throw new Error("RAILWAY_INVENTORY_PROJECTION_INVALID");
+    /*
+     * O ERRO CARREGA A LISTA — 29/08/2026.
+     *
+     * Ate aqui este boundary lancava so o codigo, e o coletor imprimia
+     * `NO_GO: RAILWAY_INVENTORY_PROJECTION_INVALID` e nada mais. Quem captura
+     * o inventario ficava com um veredito sem reu: a projecao tem dezenas de
+     * campos por servico, e adivinhar qual deles divergiu custa mais que a
+     * captura inteira. Uma ferramenta que reprova sem dizer o que reprovou
+     * ensina a contornar a ferramenta.
+     *
+     * Os problemas sao estruturais (nome de servico, status, campo divergente)
+     * e a projecao ja nasce sanitizada — `NAMES_ONLY`, sem valor de segredo —,
+     * entao publicar a lista nao abre nada que o proprio arquivo nao publique.
+     */
+    const error = new Error("RAILWAY_INVENTORY_PROJECTION_INVALID");
+    error.problems = problems;
+    throw error;
   }
   return inventory;
 }

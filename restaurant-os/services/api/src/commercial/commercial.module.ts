@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { HttpTransportModule } from '../integrations/http-transport.module';
+import { MailModule } from '../mail/mail.module';
 import { SecretsModule } from '../secrets/secrets.module';
 import { ConfigService } from '@nestjs/config';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -16,8 +17,10 @@ import {
   CommercialPlansPlatformController,
   CommercialPlatformController,
 } from './commercial-platform.controller';
+import { BillingNotificationsService } from './billing-notifications.service';
 import { CommercialAdminService } from './commercial-admin.service';
 import { CommercialProvisioningService } from './commercial-provisioning.service';
+import { SubscriptionSelfServiceController } from './subscription-self-service.controller';
 import { EntitlementsService } from './entitlements.service';
 import { PosCoreGate } from './pos-core.gate';
 import { FakeBillingChargeProvider } from './fake-billing-charge.provider';
@@ -63,11 +66,19 @@ import { ResourceCapacityService } from './resource-capacity.service';
    * depende de um token tem de DIZER que depende, senao a unica coisa que o
    * segura de pe e a ordem em que outro modulo foi carregado.
    */
-  imports: [HttpTransportModule, SecretsModule],
+  /*
+   * `MailModule` entrou junto com a costura do aviso de cobranca
+   * (`BillingNotificationsService`), e entrou DECLARADO pela mesma licao escrita
+   * logo acima: `MailModule` nao e `@Global()`, entao aqui a omissao nem sequer
+   * teria a sorte do `SecretsModule` — quebraria no boot do `AppModule`
+   * inteiro, e nao so na suite que monta o modulo sozinho.
+   */
+  imports: [HttpTransportModule, SecretsModule, MailModule],
   controllers: [
     CommercialController,
     CommercialPlatformController,
     CommercialPlansPlatformController,
+    SubscriptionSelfServiceController,
     BillingPlatformController,
     MercadoPagoBillingWebhookController,
   ],
@@ -108,6 +119,7 @@ import { ResourceCapacityService } from './resource-capacity.service';
           mercadoPago,
         ),
     },
+    BillingNotificationsService,
     SubscriptionLifecycleService,
     SubscriptionLifecycleMonitor,
     BillingInvoiceReconcilerMonitor,
