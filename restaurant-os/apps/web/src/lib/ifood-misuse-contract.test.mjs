@@ -94,7 +94,16 @@ test("the api.ts types mirror the backend families and violation types", () => {
   const backendFamilies = unionMembers(backendCore, "IfoodEndpointFamily");
   const webFamilies = unionMembers(apiSource, "IfoodEndpointFamily");
   assert.deepEqual(webFamilies, backendFamilies);
-  assert.equal(backendFamilies.length, 14);
+  // 29/08/2026: 14 -> 16. `opening-hours` saiu de `merchants` (o portal nao
+  // lista o endpoint na tabela de limites, e os erros dele inflavam uma taxa
+  // que o iFood corta em 2%) e `token` saiu de `other` (sem familia propria,
+  // a falta de renovacao de token nao era mensuravel).
+  assert.equal(backendFamilies.length, 16);
+  assert.ok(backendFamilies.includes("opening-hours"));
+  assert.ok(backendFamilies.includes("token"));
+  // A ORDEM E FORMATO DE FIO: o espelho no Redis grava o INDICE da lista de
+  // familias e sobrevive 25 h a um deploy. Familia nova entra no FIM.
+  assert.deepEqual(backendFamilies.slice(-2), ["opening-hours", "token"]);
 
   const violationTypes = (source) =>
     [...source.matchAll(/type: ["']([A-Z_]+)["'];/g)].map((m) => m[1]);
@@ -117,8 +126,29 @@ test("the api.ts types mirror the backend families and violation types", () => {
     "INACTIVITY",
   ]);
 
+  // A FAIXA DE AVISO e uma uniao SEPARADA, e espelhada do mesmo jeito: um
+  // aviso novo no servidor sem texto na tela viraria "Aviso desconhecido".
+  const backendWarnings = violationTypes(
+    backendCore.match(
+      /export type IfoodMisuseWarning =([\s\S]*?)export type IfoodMisuseWarningType/,
+    )[1],
+  );
+  const webWarnings = violationTypes(
+    apiSource.match(
+      /export type IfoodMisuseWarning =([\s\S]*?)export type IfoodMisuseWarningType/,
+    )[1],
+  );
+  assert.deepEqual(webWarnings, backendWarnings);
+  assert.deepEqual(backendWarnings, [
+    "ERROR_RATE_NEAR_LIMIT",
+    "ACK_RATIO_NEAR_LIMIT",
+    "INACTIVITY_NEAR",
+    "POLLING_FAILURE_STREAK",
+    "TOKEN_REFRESH_FAILING",
+  ]);
+
   // A tela tem um caso por tipo — sem isso um tipo cai no "desconhecida".
-  for (const type of backendViolations) {
+  for (const type of [...backendViolations, ...backendWarnings]) {
     assert.match(
       center,
       new RegExp(`case "${type}":`),
@@ -131,7 +161,9 @@ test("the api.ts types mirror the backend families and violation types", () => {
     "ack",
     "orderDetail",
     "polling",
+    "token",
     "violations",
+    "warnings",
     "thresholds",
     "sampled",
     "totals",
@@ -143,6 +175,40 @@ test("the api.ts types mirror the backend families and violation types", () => {
     apiSource,
     /mirror: \{ configured: boolean; processes: number; error: string \| null \}/,
   );
+});
+
+/**
+ * O FURO MAIS PERIGOSO, prendido dos dois lados: o iFood mede por APLICACAO
+ * (Client ID) e pune o aplicativo inteiro — o nivel III bloqueia as APIs para
+ * TODOS os merchants integrados. A rota tem de devolver o total do aplicativo,
+ * a tela tem de mostra-lo, e nada disso pode carregar a credencial.
+ */
+test("the application total crosses the whole contract, and never carries the credential", () => {
+  assert.match(apiSource, /export type IfoodApplicationMisuseReport =/);
+  assert.match(
+    apiSource,
+    /application: \{\s*ref: string;\s*connections: number;\s*report: IfoodApplicationMisuseReport;\s*\} \| null;/,
+  );
+  assert.match(backendController, /application: await this\.applicationReport\(/);
+  // O agrupamento e por impressao digital, nunca pelo proprio Client ID.
+  assert.match(backendCore, /export function ifoodApplicationRef\(/);
+  assert.match(backendCore, /createHash\('sha256'\)/);
+  assert.match(center, /usage\.data\?\.application \?\? null/);
+  assert.match(center, /misuse\.application\.note/);
+
+  // Nenhum dos tres arquivos que atravessam a rede escreve `clientId` na
+  // resposta: o clientId viaja no mesmo corpo do clientSecret no POST de
+  // token e nao pode aparecer em rota, tela ou metrica.
+  const semComentarios = (source) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const misuseTypes = apiSource.slice(
+    apiSource.indexOf("export type IfoodEndpointFamily ="),
+    apiSource.indexOf("export type IfoodMisuseResponse ="),
+  );
+  assert.ok(!semComentarios(misuseTypes).includes("clientId"));
+  const core = semComentarios(backendCore);
+  assert.ok(!core.includes("clientId"), "o nucleo nao pode ler clientId");
+  assert.ok(!core.includes("clientSecret"));
 });
 
 test("every misuse string exists in BOTH catalogs", () => {
@@ -166,8 +232,22 @@ test("every misuse string exists in BOTH catalogs", () => {
   ]) {
     used.add(`violations.${type}`);
   }
+  for (const type of [
+    "ERROR_RATE_NEAR_LIMIT",
+    "ACK_RATIO_NEAR_LIMIT",
+    "INACTIVITY_NEAR",
+    "POLLING_FAILURE_STREAK",
+    "TOKEN_REFRESH_FAILING",
+    "unknown",
+  ]) {
+    used.add(`warnings.${type}`);
+  }
   // Plurais do i18next: a tela pede a base, o catalogo tem _one/_other.
-  for (const plural of ["mirrorProcesses", "topOrderReads"]) {
+  for (const plural of [
+    "mirrorProcesses",
+    "topOrderReads",
+    "application.shared",
+  ]) {
     assert.ok(used.has(plural), `a tela precisa usar misuse.${plural}`);
     used.delete(plural);
     used.add(`${plural}_one`);

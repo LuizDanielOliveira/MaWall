@@ -176,11 +176,22 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // continuaria dizendo "ninguem imprimindo" com o aparelho ja batendo. O que
   // protege contra abuso aqui e o throttle da rota, nao a identidade do
   // comando.
-  total: 263,
-  required: 207,
+  //
+  // +3 em `total` e `required` (29/08/2026): as tres operacoes do DONO da
+  // assinatura — `POST /commercial/subscription/cancellation`, o `/revoke` dela
+  // e `POST /commercial/subscription/plan-change`. Elas ja existiam no servico,
+  // provadas contra Postgres, e nao tinham controller nenhum: ninguem
+  // conseguia chama-las.
+  //
+  // As duas de cancelamento entram no embrulho HTTP (`execution: 'http'`, pelo
+  // `@RequireTransactionalMutations` da classe) porque nao falam com ninguem de
+  // fora — marcam intencao no banco e acabam. A troca de plano entra como
+  // `domain` e esta justificada em `CRITICAL_COMMAND_ROUTES`.
+  total: 266,
+  required: 210,
   explicitSkip: 56,
   legacy: 0,
-  sha256: '762291ce48c04871524c8dd1cd9cbaf7f451d33ce7fe28e52e1e323830cfc4f9',
+  sha256: '61fd13ac69c267d6356448b0dcf5c7094a30c957d7305aafd1921c0e8d169289',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -326,6 +337,15 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /cash-registers/:id/movements': 'cash-register.movement.create',
   'POST /cash-registers/:id/reopen': 'cash-register.reopen',
   'POST /cash-registers/open': 'cash-register.open',
+  // A troca de plano entra aqui pela MESMA divisao do Pix e da maquininha
+  // abaixo: o upgrade cobra a diferenca pro-rata no provedor DEPOIS do commit,
+  // e o servico ja diz por escrito que "I/O de provider nunca dentro de tx".
+  // Sob o embrulho do interceptor essa chamada de rede rodaria com a transacao
+  // aberta e o lock consultivo do tenant na mao, esperando o Mercado Pago. A
+  // identidade nao se perde: ela e do dominio, em `BillingEventReceipt` sob
+  // `unique(provider, eventId)`, e um replay com corpo diferente e recusado.
+  'POST /commercial/subscription/plan-change':
+    'commercial-subscription.change-plan',
   'POST /orders': 'order.create',
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/direct': 'order.direct.create',

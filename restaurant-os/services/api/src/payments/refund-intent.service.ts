@@ -545,7 +545,12 @@ export class RefundIntentService {
    */
   private async resolveMercadoPagoRefund(
     intent: ClaimedRefund,
-    charge: { tenantId: string; branchId: string; paidAt: Date | null; status: string },
+    charge: {
+      tenantId: string;
+      branchId: string;
+      paidAt: Date | null;
+      status: string;
+    },
     providerChargeId: string,
   ): Promise<{
     outcome: RefundIntentOutcome;
@@ -686,39 +691,39 @@ export class RefundIntentService {
       ({ outcome, providerRefundId, refundedCents, providerStatus } =
         await this.resolveMercadoPagoRefund(intent, charge, providerChargeId));
     } else {
-    const consulted = await this.pagseguro.consultCharge(providerChargeId);
+      const consulted = await this.pagseguro.consultCharge(providerChargeId);
 
-    if (consulted.canceledChargeId) {
-      if (consulted.refundedCents !== intent.amountCents) {
-        throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+      if (consulted.canceledChargeId) {
+        if (consulted.refundedCents !== intent.amountCents) {
+          throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+        }
+        outcome = RefundIntentOutcome.REFUNDED;
+        providerRefundId = consulted.canceledChargeId;
+        refundedCents = consulted.refundedCents;
+        providerStatus = 'CANCELED';
+      } else if (consulted.paid && consulted.paidChargeId) {
+        const refund = await this.pagseguro.refundPixCharge({
+          providerPaidChargeId: consulted.paidChargeId,
+          amountCents: intent.amountCents,
+          idempotencyKey: `refund-intent:${intent.id}`,
+        });
+        outcome = RefundIntentOutcome.REFUNDED;
+        providerRefundId = refund.providerRefundId;
+        refundedCents = refund.refundedCents;
+        providerStatus = refund.status;
+      } else if (
+        this.isProviderNotCapturedTerminal(consulted.providerStatus) &&
+        !charge.paidAt &&
+        charge.status !== 'PAID' &&
+        charge.status !== 'SETTLED'
+      ) {
+        outcome = RefundIntentOutcome.NOT_CAPTURED;
+        providerRefundId = providerChargeId;
+        refundedCents = 0;
+        providerStatus = consulted.providerStatus;
+      } else {
+        throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
       }
-      outcome = RefundIntentOutcome.REFUNDED;
-      providerRefundId = consulted.canceledChargeId;
-      refundedCents = consulted.refundedCents;
-      providerStatus = 'CANCELED';
-    } else if (consulted.paid && consulted.paidChargeId) {
-      const refund = await this.pagseguro.refundPixCharge({
-        providerPaidChargeId: consulted.paidChargeId,
-        amountCents: intent.amountCents,
-        idempotencyKey: `refund-intent:${intent.id}`,
-      });
-      outcome = RefundIntentOutcome.REFUNDED;
-      providerRefundId = refund.providerRefundId;
-      refundedCents = refund.refundedCents;
-      providerStatus = refund.status;
-    } else if (
-      this.isProviderNotCapturedTerminal(consulted.providerStatus) &&
-      !charge.paidAt &&
-      charge.status !== 'PAID' &&
-      charge.status !== 'SETTLED'
-    ) {
-      outcome = RefundIntentOutcome.NOT_CAPTURED;
-      providerRefundId = providerChargeId;
-      refundedCents = 0;
-      providerStatus = consulted.providerStatus;
-    } else {
-      throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
-    }
     }
 
     if (outcome === RefundIntentOutcome.REFUNDED && charge.billId) {

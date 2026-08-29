@@ -8,10 +8,28 @@ import { IntegrationAdapterError } from '../contracts/integration-adapter';
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const ABSOLUTE_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Teto de tempo de UMA chamada externa quando o chamador nao pede outro.
+ *
+ * EXPORTADO em 29/08/2026 porque ele deixou de ser detalhe interno: o
+ * criterio de homologacao do iFood (modulo Shipping) pede alerta para
+ * "endpoint lento > 30s", e este numero e a razao de esse limiar ser
+ * INOBSERVAVEL — a requisicao aborta aos 10 s, muito antes. Quem instrumenta
+ * a duracao (`ifood.adapter.ts`) deriva o limiar DAQUI em vez de copiar um
+ * literal, para que subir ou baixar este teto mova o limiar junto.
+ *
+ * NAO SUBIR PARA 30 s so para "atender" o criterio: o polling do iFood roda a
+ * cada 30 s e a pagina do sync tem prazo de 5-60 s. Um transporte que pode
+ * segurar 30 s empilha execucoes e tira a loja do ar esperando uma resposta
+ * que ja nao serve para nada.
+ */
+export const INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS = 10_000;
+
 export class FetchHttpTransport implements IntegrationHttpTransport {
   async request(request: HttpRequest): Promise<HttpResponse> {
     const controller = new AbortController();
-    const relativeDeadline = Date.now() + (request.timeoutMs ?? 10_000);
+    const relativeDeadline =
+      Date.now() + (request.timeoutMs ?? INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS);
     const deadline = Math.min(
       relativeDeadline,
       request.deadlineAt?.getTime() ?? Number.POSITIVE_INFINITY,

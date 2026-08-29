@@ -159,7 +159,7 @@ function buildService(
     undefined,
     undefined,
     undefined,
-    cardRegistry as never,
+    cardRegistry,
   );
   return {
     service,
@@ -196,7 +196,9 @@ const CARTAO = {
 
 describe('cobranca de cartao — a fase 2 fora da transacao', () => {
   it('recusa partir de dentro de uma unidade de trabalho aberta', async () => {
-    const { service, emissorDeCartao, cardRegistry } = buildService({ ambientTransaction: true });
+    const { service, emissorDeCartao, cardRegistry } = buildService({
+      ambientTransaction: true,
+    });
     await expect(service.chargeReservedCard(CARTAO)).rejects.toThrow(
       'PAYMENT_CARD_CHARGE_INSIDE_TRANSACTION',
     );

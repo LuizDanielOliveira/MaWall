@@ -24,14 +24,16 @@ describe('medidor de exposicao do Pix publico', () => {
   function monitor(groupBy: jest.Mock) {
     const prisma = { branchSettings: { groupBy } };
     const tenantContext = {
-      runWithSystemScope: jest.fn(
-        (_escopo: unknown, executar: () => unknown) => executar(),
+      runWithSystemScope: jest.fn((_escopo: unknown, executar: () => unknown) =>
+        executar(),
       ),
     };
     return {
       instancia: new PixChargeReconcilerMonitor(
         { get: () => undefined } as never,
-        { reconcileStuckCharges: jest.fn().mockResolvedValue({ scanned: 0 }) } as never,
+        {
+          reconcileStuckCharges: jest.fn().mockResolvedValue({ scanned: 0 }),
+        } as never,
         undefined,
         prisma as never,
         tenantContext as never,
@@ -96,7 +98,9 @@ describe('medidor de exposicao do Pix publico', () => {
   it('sem prisma injetado o medidor e no-op silencioso', async () => {
     const instancia = new PixChargeReconcilerMonitor(
       { get: () => undefined } as never,
-      { reconcileStuckCharges: jest.fn().mockResolvedValue({ scanned: 0 }) } as never,
+      {
+        reconcileStuckCharges: jest.fn().mockResolvedValue({ scanned: 0 }),
+      } as never,
     );
 
     await expect(instancia.tick()).resolves.toBeUndefined();

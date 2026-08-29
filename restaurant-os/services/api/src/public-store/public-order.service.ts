@@ -2010,7 +2010,10 @@ export class PublicOrderService {
          * valor. `additional_info` e decorativo para a analise — nunca pode ser
          * o que impede uma cobranca de existir.
          */
-        if (!Number.isSafeInteger(unitPriceCents) || Number(unitPriceCents) <= 0) {
+        if (
+          !Number.isSafeInteger(unitPriceCents) ||
+          Number(unitPriceCents) <= 0
+        ) {
           return [];
         }
         return [

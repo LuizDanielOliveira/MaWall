@@ -59,10 +59,10 @@ type Enviado = {
   body?: string;
 };
 
-function transporteQueResponde(resposta: {
-  status: number;
-  body?: unknown;
-}): { http: { request: jest.Mock }; enviados: Enviado[] } {
+function transporteQueResponde(resposta: { status: number; body?: unknown }): {
+  http: { request: jest.Mock };
+  enviados: Enviado[];
+} {
   const enviados: Enviado[] = [];
   const request = jest.fn().mockImplementation((req: Enviado) => {
     enviados.push(req);
@@ -108,7 +108,7 @@ describe('adapter de cartao — o cartao NAO atravessa', () => {
     });
     const client = new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-token-da-filial-a'),
-      http as never,
+      http,
     );
 
     await client.createCardCharge(ENTRADA);
@@ -143,7 +143,7 @@ describe('adapter de cartao — o cartao NAO atravessa', () => {
     });
     const client = new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     );
 
     await client.createCardCharge({ ...ENTRADA, amountCents: 1129 });
@@ -154,7 +154,7 @@ describe('adapter de cartao — o cartao NAO atravessa', () => {
     const { http, enviados } = transporteQueResponde({ status: 201 });
     const client = new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     );
 
     await expect(
@@ -177,11 +177,11 @@ describe('adapter de cartao — cada filial cobra na conta dela', () => {
 
     await new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-token-da-filial-a'),
-      primeira.http as never,
+      primeira.http,
     ).createCardCharge(ENTRADA);
     await new MercadoPagoCardClient(
       credencial(CONTA_B, 'TEST-token-da-filial-b'),
-      segunda.http as never,
+      segunda.http,
     ).createCardCharge(ENTRADA);
 
     expect(primeira.enviados[0].headers.Authorization).toBe(
@@ -212,7 +212,7 @@ describe('adapter de cartao — cada filial cobra na conta dela', () => {
     });
     const cobranca = await new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     ).createCardCharge(ENTRADA);
 
     expect(cobranca.accountRef).toBe(CONTA_B);
@@ -238,7 +238,7 @@ describe('adapter de cartao — cada filial cobra na conta dela', () => {
     });
     await new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     ).createCardCharge(ENTRADA);
 
     expect(enviados[0].headers['X-Idempotency-Key']).toBe('ch-1');
@@ -250,7 +250,7 @@ describe('adapter de cartao — o desfecho sai do que o provedor disse', () => {
     const { http } = transporteQueResponde({ status, body });
     return new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     ).createCardCharge(ENTRADA);
   }
 
@@ -391,7 +391,7 @@ describe('adapter de cartao — a fronteira dos quatro digitos', () => {
     });
     const cobranca = await new MercadoPagoCardClient(
       credencial(CONTA_A, 'TEST-t'),
-      http as never,
+      http,
     ).createCardCharge(ENTRADA);
 
     expect(cobranca.card.last4).toBeNull();
@@ -407,7 +407,7 @@ describe('adapter de cartao — a fronteira dos quatro digitos', () => {
       });
       const cobranca = await new MercadoPagoCardClient(
         credencial(CONTA_A, 'TEST-t'),
-        http as never,
+        http,
       ).createCardCharge(ENTRADA);
       expect(cobranca.card.last4).toBeNull();
     },
@@ -430,19 +430,16 @@ describe('adapter de cartao — recusa do provedor, sem eco', () => {
     ).rejects.toBeInstanceOf(CardOnlineProviderUnavailableError);
   });
 
-  it.each([[500], [429]])(
-    'HTTP %s e retentavel; 400 nao e',
-    async (status) => {
-      const { http } = transporteQueResponde({ status, body: {} });
-      const erro = await new MercadoPagoCardClient(
-        credencial(CONTA_A, 'TEST-t'),
-        http as never,
-      )
-        .createCardCharge(ENTRADA)
-        .catch((e: IntegrationAdapterError) => e);
-      expect((erro as IntegrationAdapterError).retryable).toBe(true);
-    },
-  );
+  it.each([[500], [429]])('HTTP %s e retentavel; 400 nao e', async (status) => {
+    const { http } = transporteQueResponde({ status, body: {} });
+    const erro = await new MercadoPagoCardClient(
+      credencial(CONTA_A, 'TEST-t'),
+      http as never,
+    )
+      .createCardCharge(ENTRADA)
+      .catch((e: IntegrationAdapterError) => e);
+    expect((erro as IntegrationAdapterError).retryable).toBe(true);
+  });
 
   it('o corpo do erro do provedor NAO sobe na mensagem', async () => {
     /*

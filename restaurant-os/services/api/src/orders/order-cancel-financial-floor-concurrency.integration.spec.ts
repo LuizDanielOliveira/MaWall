@@ -204,9 +204,7 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
         // Piso: com dinheiro recebido nenhum cancelamento pode vencer, nao
         // importa quantos cheguem ao mesmo tempo nem em que ordem o Postgres
         // os serialize.
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(
-          0,
-        );
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(0);
         for (const result of results) {
           expect(result.status).toBe('rejected');
           expect((result as PromiseRejectedResult).reason.message).toContain(
@@ -288,7 +286,10 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
               contender.bills.registerPayment(
                 user,
                 fixture.billId,
-                { method: PaymentMethod.CASH, amountCents: SLICE_PAYMENT_CENTS },
+                {
+                  method: PaymentMethod.CASH,
+                  amountCents: SLICE_PAYMENT_CENTS,
+                },
                 `slice-${randomUUID()}`,
               ),
             ),
@@ -315,9 +316,9 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
         expect(state.bill.totalCents).toBeGreaterThanOrEqual(
           state.bill.paidCents,
         );
-        expect(
-          state.payments.reduce((sum, p) => sum + p.amountCents, 0),
-        ).toBe(state.bill.paidCents);
+        expect(state.payments.reduce((sum, p) => sum + p.amountCents, 0)).toBe(
+          state.bill.paidCents,
+        );
         expect(state.payments).toHaveLength(paymentsWon);
         expect(state.bill.paidCents).toBe(paymentsWon * SLICE_PAYMENT_CENTS);
 
@@ -338,9 +339,9 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
           expect(state.cancelEvents).toBe(0);
           for (const result of cancelResults) {
             expect(result.status).toBe('rejected');
-            expect(
-              (result as PromiseRejectedResult).reason.message,
-            ).toContain('abaixo do que ja foi recebido');
+            expect((result as PromiseRejectedResult).reason.message).toContain(
+              'abaixo do que ja foi recebido',
+            );
           }
         }
         expect(cancelAudits(audit)).toBe(cancelsWon);
@@ -362,7 +363,10 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
             contender.bills.registerPayment(
               user,
               fixture.billId,
-              { method: PaymentMethod.CASH, amountCents: PARTIAL_PAYMENT_CENTS },
+              {
+                method: PaymentMethod.CASH,
+                amountCents: PARTIAL_PAYMENT_CENTS,
+              },
               key,
             ),
           ),
@@ -380,9 +384,9 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
               /^IDEMPOTENCY_(COMMAND_PENDING|OUTCOME_UNKNOWN|COMMAND_NOT_EXECUTABLE)$/,
             );
           } else {
-            expect(
-              (result.value as { paidCents: number }).paidCents,
-            ).toBe(PARTIAL_PAYMENT_CENTS);
+            expect((result.value as { paidCents: number }).paidCents).toBe(
+              PARTIAL_PAYMENT_CENTS,
+            );
           }
         }
 
@@ -458,7 +462,9 @@ describe('PAY-FINANCIAL-FLOOR-001: piso financeiro sob concorrencia e replay', (
             { method: PaymentMethod.CASH, amountCents: SLICE_PAYMENT_CENTS },
             key,
           ),
-        ).rejects.toThrow('Chave de idempotencia reutilizada com payload diferente.');
+        ).rejects.toThrow(
+          'Chave de idempotencia reutilizada com payload diferente.',
+        );
 
         const state = await snapshot(prisma, fixture);
         expect(state.payments).toHaveLength(1);

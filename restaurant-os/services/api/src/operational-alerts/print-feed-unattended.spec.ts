@@ -61,10 +61,7 @@ describe('regra de impressao automatica desassistida (varredura)', () => {
     );
   }
 
-  function build(options: {
-    status: PrintFeedWatchStatus;
-    pending?: number;
-  }) {
+  function build(options: { status: PrintFeedWatchStatus; pending?: number }) {
     // Duble TIPADO: `jest.fn()` cru devolve `any`, e ler `mock.calls` de um
     // `any` apagaria justamente a afirmacao de que a consulta leva tenant e
     // filial.
@@ -144,7 +141,7 @@ describe('regra de impressao automatica desassistida (varredura)', () => {
     await run();
 
     expect(upsert).toHaveBeenCalledTimes(1);
-    const [, input] = upsert.mock.calls[0]!;
+    const [, input] = upsert.mock.calls[0];
     expect(input.type).toBe(PRINT_FEED_UNATTENDED);
     expect(input.severity).toBe(AlertSeverity.WARNING);
     // Uma linha por filial: a condicao e da filial, nao de cada comanda.
@@ -157,7 +154,7 @@ describe('regra de impressao automatica desassistida (varredura)', () => {
 
     // A janela comeca no ULTIMO BATIMENTO: comanda impressa antes da queda nao
     // pode entrar na conta e inflar o alerta.
-    const [consulta] = count.mock.calls[0]!;
+    const [consulta] = count.mock.calls[0];
     expect(consulta.where.createdAt).toEqual({
       gte: new Date(ultimoBatimento),
     });
@@ -171,7 +168,7 @@ describe('regra de impressao automatica desassistida (varredura)', () => {
 
     await run();
 
-    const [, input] = upsert.mock.calls[0]!;
+    const [, input] = upsert.mock.calls[0];
     expect(input.severity).toBe(AlertSeverity.CRITICAL);
     // MESMA linha da filial na escalada: senao a central vira carrossel do
     // mesmo aviso a cada varredura.
@@ -230,7 +227,7 @@ describe('regra de impressao automatica desassistida (varredura)', () => {
 
     await run();
 
-    const [consulta] = count.mock.calls[0]!;
+    const [consulta] = count.mock.calls[0];
     expect(consulta.where).toMatchObject({
       tenantId: ctx.tenantId,
       branchId: ctx.branchId,

@@ -27,7 +27,8 @@ import type { ChannelLogisticsEvent } from './channel-order-materializer';
  * Vive aqui (e nao no sync) porque o sync importa o servico de revisao —
  * importar de volta fecharia um ciclo de modulos.
  */
-export const CANCELLATION_REFUSED_ISSUE_TYPE = 'CANCELLATION_REFUSED_BY_PARTNER';
+export const CANCELLATION_REFUSED_ISSUE_TYPE =
+  'CANCELLATION_REFUSED_BY_PARTNER';
 
 export type ChannelCancellationState =
   /** Pedido ao parceiro em voo, ou aceito (202) sem veredito ainda. */
@@ -220,7 +221,10 @@ export function syntheticCancellationEvents(
       metadata: { source: 'LOCAL' },
     });
   }
-  if (TERMINAL_REFUSALS.has(command.status) && !has('CANCELLATION_REQUEST_FAILED')) {
+  if (
+    TERMINAL_REFUSALS.has(command.status) &&
+    !has('CANCELLATION_REQUEST_FAILED')
+  ) {
     events.push({
       fullCode: 'CANCELLATION_REQUEST_FAILED',
       at: (
@@ -238,9 +242,7 @@ export function syntheticCancellationEvents(
 export async function loadLatestCancellationCommands(
   prisma: {
     providerCommandJournal: {
-      findMany: (
-        args: Prisma.ProviderCommandJournalFindManyArgs,
-      ) => Promise<
+      findMany: (args: Prisma.ProviderCommandJournalFindManyArgs) => Promise<
         Array<
           ChannelCancellationCommandRow & {
             connectionId: string;

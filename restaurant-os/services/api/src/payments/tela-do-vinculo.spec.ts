@@ -19,7 +19,8 @@ import type { JwtPayload } from '../auth/auth.types';
 const CONFIG_COM_OAUTH = new ConfigService({
   MERCADOPAGO_CLIENT_ID: 'client-id',
   MERCADOPAGO_CLIENT_SECRET: 'client-secret',
-  MERCADOPAGO_REDIRECT_URI: 'https://exemplo.test/api/payments/accounts/mercadopago/callback',
+  MERCADOPAGO_REDIRECT_URI:
+    'https://exemplo.test/api/payments/accounts/mercadopago/callback',
 });
 
 const CONFIG_SEM_OAUTH = new ConfigService({});
@@ -165,7 +166,10 @@ describe('a tela do vinculo', () => {
     });
     const { service: semLinha } = servico(CONFIG_COM_OAUTH, null);
 
-    const revogado = await comLinha.status({ tenantId: 't-1', branchId: 'b-1' });
+    const revogado = await comLinha.status({
+      tenantId: 't-1',
+      branchId: 'b-1',
+    });
     const nunca = await semLinha.status({ tenantId: 't-1', branchId: 'b-1' });
 
     expect(revogado.state).toBe('REVOKED');
@@ -437,7 +441,9 @@ describe('a tela do vinculo', () => {
      */
     it('marca o motivo como sendo do operador', async () => {
       const { instancia, oauth } = controller();
-      await instancia.unlink(USUARIO, { reason: 'autorizei com a conta pessoal' });
+      await instancia.unlink(USUARIO, {
+        reason: 'autorizei com a conta pessoal',
+      });
 
       expect(oauth.revoke).toHaveBeenCalledWith({
         tenantId: 't-1',

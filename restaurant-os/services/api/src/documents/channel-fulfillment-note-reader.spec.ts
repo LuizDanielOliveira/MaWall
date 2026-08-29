@@ -41,7 +41,9 @@ describe('readChannelFulfillmentNote', () => {
     expect(
       readChannelFulfillmentNote('Entrega: Rua A, 1').deliveryObservations,
     ).toBeNull();
-    expect(readChannelFulfillmentNote('Obs.:   ').deliveryObservations).toBeNull();
+    expect(
+      readChannelFulfillmentNote('Obs.:   ').deliveryObservations,
+    ).toBeNull();
     expect(readChannelFulfillmentNote(null)).toEqual({
       addressLine: null,
       deliveryObservations: null,
@@ -83,8 +85,9 @@ describe('readChannelFulfillmentNote', () => {
 
   it('aceita o prefixo com e sem ponto (Obs: / Obs.:) e CRLF', () => {
     expect(
-      readChannelFulfillmentNote('Obs: sem campainha\r\nTaxa de entrega: R$ 1,00')
-        .deliveryObservations,
+      readChannelFulfillmentNote(
+        'Obs: sem campainha\r\nTaxa de entrega: R$ 1,00',
+      ).deliveryObservations,
     ).toBe('sem campainha');
   });
 });

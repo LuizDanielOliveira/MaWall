@@ -167,6 +167,15 @@ export type CommandState = {
    * chamador sem ganhar seguranca nenhuma.
    */
   type: string;
+  /**
+   * Semente do JITTER do backoff (29/08/2026). Em producao e a chave de
+   * idempotencia da linha — estavel entre tentativas e distinta entre
+   * comandos, que e exatamente o que espalha um lote reprovado em bloco.
+   *
+   * Opcional porque a ausencia tem significado claro e seguro: sem semente o
+   * agendamento e o valor NOMINAL da escada, identico ao de antes desta data.
+   */
+  seed?: string;
 };
 
 export type CommandTransition = {
@@ -189,10 +198,73 @@ export type CommandTransition = {
 const BASE_BACKOFF_MS = 2_000;
 /** Teto: alem disso a espera deixa de proteger e vira pedido parado. */
 const MAX_BACKOFF_MS = 5 * 60_000;
+/**
+ * Amplitude do JITTER, como fracao do atraso: +-25% (fator 0,75 a 1,25).
+ *
+ * 29/08/2026 — CRITERIO DE HOMOLOGACAO DO IFOOD (modulo Shipping, "Nao
+ * funcionais > Retry"): "Retry com backoff exponencial, multiplicador 2x COM
+ * JITTER (1s, 2s, 4s, 8s), maximo 3-5 tentativas". O 2x e o teto ja existiam
+ * neste arquivo desde sempre; o jitter nao existia NESTE caminho — que e
+ * justamente o de confirmar/cancelar/despachar pedido.
+ *
+ * Por que importa alem do criterio: um pico do parceiro (5xx/429) reprova a
+ * rodada inteira de comandos ao mesmo tempo, e sem jitter todos voltam no
+ * MESMO milissegundo, batendo de novo em bloco no endpoint que acabou de
+ * ceder. A politica de uso indevido conta cada resposta de erro na taxa de
+ * 24 h que bloqueia a conta (>2% em /confirm e /requestCancellation), entao o
+ * rebanho sincronizado nao e so ineficiente: ele custa strike.
+ *
+ * A disciplina e a MESMA que o projeto ja usa em dois lugares — o jitter
+ * DETERMINISTICO derivado de um identificador estavel
+ * (`integrationRetryDelayMs` no integration-sync, `retryDelayMs` no
+ * webhook-delivery). Deterministico, e nao `Math.random()`, porque o
+ * agendamento do diario precisa ser reproduzivel num teste sem relogio nem
+ * gerador fixado, e porque dois processos que reprocessem a mesma linha
+ * calculam o mesmo instante em vez de brigar.
+ */
+const BACKOFF_JITTER_RATIO = 0.25;
 
-export function backoffMs(attempts: number): number {
+/**
+ * `seed` ausente = SEM jitter (o valor puro de antes de 29/08/2026). Nao e
+ * default silencioso: quem agenda de verdade (`nextCommandState` a partir de
+ * `CommandState.seed`, alimentado pela chave de idempotencia em
+ * `dispatchProviderCommand`) sempre tem semente. A forma sem semente segue
+ * existindo para quem quer o valor NOMINAL da escada (1s, 2s, 4s...), que e o
+ * que o criterio do portal enuncia.
+ */
+export function backoffMs(attempts: number, seed?: string): number {
   const exponent = Math.max(0, attempts - 1);
-  return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exponent);
+  const base = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** exponent);
+  if (!seed) return base;
+  // Espalha em [1-ratio, 1+ratio] e RECORTA no teto: o jitter nao pode
+  // empurrar a retentativa para alem do maximo que o diario aceita esperar.
+  return Math.min(
+    MAX_BACKOFF_MS,
+    Math.round(base * jitterFactor(seed, attempts)),
+  );
+}
+
+/**
+ * Fator de jitter em [1-ratio, 1+ratio], derivado de (semente, tentativa).
+ *
+ * Mesma construcao de `integrationRetryDelayMs`: os 8 primeiros hex do sha256
+ * viram um inteiro de 32 bits e ele e normalizado. Depende da TENTATIVA
+ * tambem, senao um comando teria sempre o mesmo desvio relativo e duas linhas
+ * com sementes proximas andariam coladas por toda a escada.
+ */
+function jitterFactor(seed: string, attempts: number): number {
+  const bucket = Number.parseInt(
+    createHash('sha256')
+      .update(`${seed}:${attempts}`)
+      .digest('hex')
+      .slice(0, 8),
+    16,
+  );
+  return (
+    1 -
+    BACKOFF_JITTER_RATIO +
+    (bucket / 0xffffffff) * (2 * BACKOFF_JITTER_RATIO)
+  );
 }
 
 /**
@@ -261,7 +333,9 @@ export function nextCommandState(
     return {
       status: ProviderCommandStatus.PENDING,
       attempts,
-      nextAttemptAt: new Date(now.getTime() + backoffMs(attempts)),
+      nextAttemptAt: new Date(
+        now.getTime() + backoffMs(attempts, current.seed),
+      ),
       lastError: outcome.error,
       requiresReconciliation: false,
     };

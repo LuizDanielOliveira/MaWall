@@ -10,10 +10,10 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260829130000_pos_core_a_capability_do_produto",
-    "schemaFingerprint": "sha256:18f20cdc9105a5b5",
-    "datamodelFingerprint": "sha256:d65ae5facc52a89d61ef0911028e77b82da77e5c7cd5c5a518553a23d20fe127",
-    "migrationCount": 233
+    "migrationHead": "20260829140000_livro_diario_do_uso_da_api_do_ifood",
+    "schemaFingerprint": "sha256:11d8ad3934f58e8e",
+    "datamodelFingerprint": "sha256:072e20b95f8567ea9a001efc269c87c284b1581619d56d77256edb4591ef1850",
+    "migrationCount": 234
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",

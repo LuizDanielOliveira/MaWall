@@ -1145,6 +1145,20 @@ export type MerchantStatus = {
   state: MerchantStatusState;
   validations: MerchantStatusValidation[];
   /**
+   * A loja esta ACEITANDO PEDIDO agora, NESTA operacao (29/08/2026).
+   *
+   * Criterio literal do checklist Merchant do iFood: loja ABERTA responde
+   * `state OK|WARNING` com `available: true`; loja FECHADA responde
+   * `state CLOSED` com `available: false`. E a resposta de "da para pedir?",
+   * que o `state` sozinho nao da: o `state` conta a SITUACAO e as
+   * `validations` contam o PORQUE.
+   *
+   * TRES estados: `true`, `false` e ausente/`null` = "o iFood nao informou".
+   * A tela mostra os tres separados — ler ausencia como `false` anunciaria
+   * uma loja fechada que ninguem fechou.
+   */
+  available?: boolean | null;
+  /**
    * `false` num estado fechado = fechamento por PENALIDADE do iFood: NAO
    * reabre pela API, so pelo Portal do Parceiro.
    *
@@ -1220,14 +1234,19 @@ export type IfoodEndpointFamily =
   | "interruptions"
   | "catalog"
   | "financial"
-  | "other";
+  | "other"
+  | "opening-hours"
+  | "token";
 
 export type IfoodMisuseFamilyStats = {
   requests: number;
   ok: number;
   errors4xx: number;
   errors5xx: number;
+  /** 400 e 403 sao infracoes NOMEADAS pela politica, e nao 4xx generico. */
+  status400: number;
   status401: number;
+  status403: number;
   status404: number;
   status429: number;
   transportFailures: number;
@@ -1235,7 +1254,11 @@ export type IfoodMisuseFamilyStats = {
   errorRatePct: number | null;
   /** `null` = a politica nao mede taxa nesta familia. */
   thresholdPct: number | null;
+  /** Faixa de aviso (70% do limite); `null` onde nao ha limite. */
+  warnThresholdPct: number | null;
   violated: boolean;
+  /** Passou do aviso e ainda nao do limite. */
+  warned: boolean;
 };
 
 export type IfoodMisuseViolation =
@@ -1270,6 +1293,53 @@ export type IfoodMisuseViolation =
 
 export type IfoodMisuseViolationType = IfoodMisuseViolation["type"];
 
+/**
+ * AVISO: ainda NAO e infracao. Ou chega antes do limite da politica (70% do
+ * caminho, ack em 97%, inatividade aos 60 dias), ou vem do criterio de
+ * homologacao do modulo Shipping — polling falhando seguido e token sem
+ * renovar. Lista separada de `violations` de proposito: a tela nao pode dizer
+ * "fora da politica" para quem ainda esta dentro.
+ */
+export type IfoodMisuseWarning =
+  | {
+      type: "ERROR_RATE_NEAR_LIMIT";
+      family: IfoodEndpointFamily;
+      ratePct: number;
+      warnThresholdPct: number;
+      thresholdPct: number;
+      requests: number;
+      errors: number;
+    }
+  | {
+      type: "ACK_RATIO_NEAR_LIMIT";
+      ratioPct: number;
+      warnThresholdPct: number;
+      thresholdPct: number;
+      received: number;
+      acknowledged: number;
+    }
+  | {
+      type: "INACTIVITY_NEAR";
+      lastActivityAtMs: number | null;
+      warnLimitMs: number;
+      limitMs: number;
+    }
+  | {
+      type: "POLLING_FAILURE_STREAK";
+      consecutiveFailures: number;
+      limit: number;
+      lastStatus: number;
+    }
+  | {
+      type: "TOKEN_REFRESH_FAILING";
+      consecutiveFailures: number;
+      failures: number;
+      requests: number;
+      lastStatus: number;
+    };
+
+export type IfoodMisuseWarningType = IfoodMisuseWarning["type"];
+
 export type IfoodMisuseReport = {
   connectionId: string;
   observedAtMs: number;
@@ -1302,20 +1372,53 @@ export type IfoodMisuseReport = {
     lastAtMs: number | null;
     minIntervalMs: number | null;
     fastIntervals: number;
+    /** Falhas seguidas ATE AGORA; um polling bom zera. */
+    consecutiveFailures: number;
+    maxConsecutiveFailures: number;
+    lastFailureStatus: number | null;
+  };
+  /** `POST /oauth/token`: sem isto a falta de renovacao era invisivel. */
+  token: {
+    requests: number;
+    failures: number;
+    consecutiveFailures: number;
+    lastFailureStatus: number | null;
+    lastSuccessAtMs: number | null;
   };
   violations: IfoodMisuseViolation[];
+  warnings: IfoodMisuseWarning[];
   thresholds: {
     errorRatePctByFamily: Partial<Record<IfoodEndpointFamily, number>>;
+    errorRateWarnPctByFamily: Partial<Record<IfoodEndpointFamily, number>>;
     minRequestsForErrorRate: number;
     ackRatioMinPct: number;
+    ackRatioWarnPct: number;
     minEventsForAckRatio: number;
     orderDetailMaxReads: number;
     pollingMinIntervalMs: number;
     pollingFastIntervalsTolerated: number;
+    pollingFailureStreakTolerated: number;
+    tokenFailureStreakTolerated: number;
     inactivityMs: number;
+    inactivityWarnMs: number;
   };
   /** De quantos processos as amostras vieram; `configured: false` = sem Redis. */
   mirror: { configured: boolean; processes: number; error: string | null };
+};
+
+/**
+ * O total do APLICATIVO (Client ID), somando as conexoes do tenant que
+ * compartilham a credencial — que e a unidade em que o iFood pune: o nivel
+ * III do bloqueio tira TODOS os merchants do aplicativo do ar.
+ *
+ * `applicationRef` NUNCA e o Client ID: e a impressao digital irreversivel.
+ */
+export type IfoodApplicationMisuseReport = Omit<
+  IfoodMisuseReport,
+  "connectionId"
+> & {
+  applicationRef: string;
+  connectionIds: string[];
 };
 
 export type IfoodMisuseResponse = {
@@ -1329,6 +1432,12 @@ export type IfoodMisuseResponse = {
   /** `false` = provedor sem politica de uso indevido medida (nao e iFood). */
   supported: boolean;
   report: IfoodMisuseReport | null;
+  /** `null` quando o Client ID desta conexao nao e compartilhado. */
+  application: {
+    ref: string;
+    connections: number;
+    report: IfoodApplicationMisuseReport;
+  } | null;
 };
 
 /**
@@ -3694,8 +3803,18 @@ export type AwaitingChannelOrder = {
   createdAt: string;
   /**
    * Agendamento na fila de aceite (opcional: a chamada degrada sem chip se o
-   * backend ainda nao devolver). SCHEDULED muda o SLA — a confirmacao conta
-   * de `preparationStartAt`, nao da chegada.
+   * backend ainda nao devolver).
+   *
+   * CORRIGIDO EM 29/08/2026 — o texto anterior dizia que "SCHEDULED muda o
+   * SLA: a confirmacao conta de `preparationStartAt`, nao da chegada". E
+   * FALSO, e era a semente documental do defeito. O criterio do portal
+   * (/pt-BR/docs/food/guides/modules/order/homologation) e literal:
+   * "Confirme pedidos dentro do SLA maximo de 8 minutos para pedidos DELIVERY
+   * e TAKEOUT, INDEPENDENTE do orderTiming (imediato ou agendado)". O relogio
+   * de ACEITE conta SEMPRE da chegada (`partnerCreatedAt ?? createdAt`) — ver
+   * `channelAcceptanceDeadlineMs` em components/orders/orders.utils.ts, que
+   * nem aceita mais `orderTiming`/`preparationStartAt` na entrada.
+   * `preparationStartAt` e outro relogio: o de nao abrir a cozinha cedo.
    */
   orderTiming?: string | null;
   scheduledTo?: string | null;
@@ -3752,8 +3871,16 @@ export type ChannelOrderLogistics = {
   /**
    * Agendamento congelado no espelho na materializacao (homologacao iFood):
    * `orderTiming` IMMEDIATE|SCHEDULED; `preparationStartAt` e a hora de ABRIR
-   * a cozinha — antes dela o preparo NAO pode comecar, e o SLA de confirmacao
-   * de agendado conta a partir dela, nao do createdAt.
+   * a cozinha — antes dela o preparo NAO pode comecar.
+   *
+   * CORRIGIDO EM 29/08/2026: a frase que vinha aqui ("o SLA de confirmacao de
+   * agendado conta a partir dela, nao do createdAt") esta ERRADA. O criterio
+   * do portal (/pt-BR/docs/food/guides/modules/order/homologation) diz
+   * "Confirme pedidos dentro do SLA maximo de 8 minutos para pedidos DELIVERY
+   * e TAKEOUT, INDEPENDENTE do orderTiming (imediato ou agendado)". Sao DOIS
+   * relogios diferentes: o de ACEITE conta da CHEGADA (sempre), e este aqui
+   * so decide quando a cozinha pode abrir. Confundi-los atrasava o aceite de
+   * todo pedido agendado ate o iFood cancelar com penalidade.
    */
   schedule: {
     orderTiming: string | null;
@@ -9499,11 +9626,19 @@ export const api = {
   fetchMerchantProfile(
     token: string,
     publicId: string,
-    options: { refresh?: boolean } = {},
+    options: { refresh?: boolean; page?: number; size?: number } = {},
   ) {
     const path = `/integrations/connections/${encodeURIComponent(publicId)}/merchant/profile`;
+    // `page`/`size` sao o criterio de paginacao do checklist Merchant
+    // (29/08/2026): `?page=1&size=10` devolve no maximo 10 lojas. Sem opcao
+    // nenhuma a URL continua limpa — o servidor usa pagina 1 com ate 50.
+    const query = new URLSearchParams();
+    if (options.refresh) query.set("refresh", "1");
+    if (options.page !== undefined) query.set("page", String(options.page));
+    if (options.size !== undefined) query.set("size", String(options.size));
+    const search = query.toString();
     return apiFetch<MerchantProfile | MerchantUnavailable>(
-      options.refresh ? `${path}?refresh=1` : path,
+      search ? `${path}?${search}` : path,
       { token },
     );
   },

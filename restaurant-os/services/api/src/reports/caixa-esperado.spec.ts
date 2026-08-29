@@ -38,7 +38,11 @@ describe('dinheiroEmEspecie', () => {
      */
     expect(
       dinheiroEmEspecie([
-        { method: 'CASH', amountCents: 10_000, reversals: [{ amountCents: 4_000 }] },
+        {
+          method: 'CASH',
+          amountCents: 10_000,
+          reversals: [{ amountCents: 4_000 }],
+        },
       ]),
     ).toBe(6_000);
   });
@@ -93,7 +97,11 @@ describe('caixaEsperadoCents', () => {
     const gaveta = {
       openingAmountCents: 20_000,
       paymentRecords: [
-        { method: 'CASH', amountCents: 50_000, reversals: [{ amountCents: 7_000 }] },
+        {
+          method: 'CASH',
+          amountCents: 50_000,
+          reversals: [{ amountCents: 7_000 }],
+        },
       ],
       movements: [{ type: 'ADJUSTMENT', amountCents: -1_200 }],
     };

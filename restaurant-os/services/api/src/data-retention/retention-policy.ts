@@ -271,6 +271,64 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Serie operacional agregada e reconstruivel; 90 dias mantem baseline do piloto.',
   },
   {
+    /*
+     * 29/08/2026 — O RESUMO DIARIO DO USO DA API DO IFOOD.
+     *
+     * A tabela nasce para responder a um e-mail de "uso indevido" do iFood COM
+     * PROVA: hoje a janela que a integracao mede vive 24 h em memoria e um
+     * deploy apaga a evidencia. Ela tambem e o registro que o criterio de
+     * homologacao do modulo Shipping exige guardar por no minimo 30 dias.
+     *
+     * ===== POR QUE `OPERATIONAL_SNAPSHOT`, E NAO `INTEGRATION_HISTORY` =====
+     *
+     * A proposta que chegou aqui era `INTEGRATION_HISTORY` com `DELETE` de 90
+     * dias. Isso seria uma promessa que NUNCA executa, e a razao esta em
+     * `classesPurgaveis()` (retention.monitor.ts): uma classe so entra na
+     * varredura quando TODOS os seus recursos sao `DELETE`. As sete tabelas de
+     * integracao vizinhas sao `ARCHIVE_ONLY`, entao um oitavo recurso `DELETE`
+     * ali dentro nao seria purgado — ele apenas TIRARIA a classe inteira de
+     * qualquer purga futura, e a politica passaria a declarar um prazo de 90
+     * dias que o relogio jamais aplicaria. Prazo que nao roda e pior que prazo
+     * ausente: ele responde "sim, temos retencao" a uma pergunta de auditoria
+     * sem nada por tras.
+     *
+     * `OPERATIONAL_SNAPSHOT` e o lugar certo tambem pela natureza, e nao so
+     * pela mecanica: a linha aqui e exatamente o que `OperationalMetricSnapshot`
+     * ja e — contagem agregada por janela, sem payload, reconstruivel enquanto a
+     * janela viva existir. Mesma classe, mesmo prazo de 90 dias, mesma
+     * disposicao. E a classe continua purgavel, ou seja, o prazo ANDA.
+     *
+     * ===== POR QUE `DELETE` E ACEITAVEL AQUI =====
+     * Nao ha payload, nao ha dado de cliente e nao ha dinheiro: sao contadores
+     * (requests, erros por codigo, eventos, maior numero de leituras do mesmo
+     * pedido, menor intervalo entre pollings). O `applicationRef` e impressao
+     * digital da aplicacao, nao credencial. Nada disso sustenta contestacao
+     * financeira nem trilha de auditoria — o que ele sustenta e uma conversa
+     * com o parceiro sobre os ULTIMOS dias.
+     *
+     * ===== POR QUE 90 DIAS =====
+     * A politica de uso indevido do iFood mede as ULTIMAS 24 HORAS e da, no
+     * pior nivel, 15 dias corridos para corrigir. O criterio do Shipping pede
+     * 30 dias. Noventa cobrem os dois com folga (o triplo do minimo do
+     * Shipping) e ainda alcancam o "aplicativo inativo por 90 dias
+     * consecutivos", que e a unica infracao da politica com janela longa — sem
+     * 90 dias de historico, nao daria para PROVAR que o app nao ficou inativo.
+     *
+     * A poda usa `IfoodApiUsageDaily_day_idx`, criado para isso.
+     */
+    key: 'ifood-api-usage-daily',
+    dataClass: 'OPERATIONAL_SNAPSHOT',
+    model: 'IfoodApiUsageDaily',
+    table: 'IfoodApiUsageDaily',
+    timestampColumn: 'createdAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Resumo agregado do uso da API do iFood (contadores, sem payload e sem dado de cliente): sustenta a resposta a um e-mail de uso indevido do parceiro e o minimo de 30 dias do criterio Shipping. 90 dias cobrem os 15 dias corridos de prazo de correcao da politica e a janela de 90 dias da infracao de inatividade.',
+  },
+  {
     key: 'outbox-published',
     dataClass: 'TECHNICAL_TRANSIENT',
     model: 'OutboxEvent',
@@ -390,6 +448,42 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Mapeamentos ativos e arquivados explicam a identidade aplicada no restaurante.',
+  },
+  {
+    /*
+     * 29/08/2026 — O DIARIO DE COMANDOS ENTRA NA POLITICA.
+     *
+     * Ate hoje `ProviderCommandJournal` nao tinha linha nenhuma aqui. Ele
+     * cumpria o "manter logs por no minimo 30 dias" que a homologacao do
+     * modulo Shipping do iFood exige POR ACIDENTE — nada no sistema o apaga —
+     * e por isso nao havia o que mostrar a um auditor: prazo por omissao nao
+     * e prazo declarado.
+     *
+     * O criterio literal do portal (Shipping, "Nao funcionais > Logging"):
+     * "registrar todas as operacoes criticas com orderId, eventId, timestamp
+     * e status. Manter logs por minimo 30 dias." Esta tabela E esse registro:
+     * cada confirmacao, cancelamento e despacho enviados ao parceiro, com
+     * tentativa, desfecho e `providerRef`.
+     *
+     * 365 dias e ARCHIVE_ONLY, iguais aos vizinhos de integracao, por um
+     * motivo proprio: a linha e a UNICA prova de que um comando de dinheiro
+     * saiu (ou nao saiu) daqui, e `FAILED` significa efeito DESCONHECIDO no
+     * provedor (ver provider-command-journal.ts). Purgar isso apagaria a
+     * evidencia de contestacao antes da propria contestacao.
+     */
+    key: 'provider-command-journal',
+    dataClass: 'INTEGRATION_HISTORY',
+    model: 'ProviderCommandJournal',
+    table: 'ProviderCommandJournal',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    // Payload de comando: codigo de cancelamento, centavos, ids do parceiro e
+    // o texto que a LOJA escreve numa avaliacao. Nada do cliente final.
+    containsPotentialPersonalData: false,
+    rationale:
+      'Diario de confirmacao/cancelamento/despacho enviados ao parceiro: e o log de operacao critica que a homologacao do iFood (Shipping) exige por no minimo 30 dias, e a unica prova de efeito desconhecido num comando de dinheiro.',
   },
   {
     key: 'tenant-subscription',
@@ -900,7 +994,9 @@ function validatePersonalDataInventory(resourceKeys: ReadonlySet<string>) {
     }
     seen.add(declaration.model);
     if (declaration.fields.length === 0) {
-      throw new Error(`Personal data model without fields: ${declaration.model}`);
+      throw new Error(
+        `Personal data model without fields: ${declaration.model}`,
+      );
     }
     if (declaration.note.trim().length < 24) {
       throw new Error(`Personal data model without note: ${declaration.model}`);

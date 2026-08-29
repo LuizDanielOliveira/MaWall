@@ -254,7 +254,11 @@ export class PaymentTerminalsService {
       });
       await tx.paymentTerminal.updateMany({
         where: { id: alvo.id, tenantId: user.tenantId },
-        data: { active: true, acceptsRemoteOrders: true, lastSeenAt: new Date() },
+        data: {
+          active: true,
+          acceptsRemoteOrders: true,
+          lastSeenAt: new Date(),
+        },
       });
     });
     return this.panel(user);

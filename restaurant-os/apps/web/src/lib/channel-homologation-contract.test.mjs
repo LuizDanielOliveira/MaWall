@@ -620,8 +620,11 @@ test("the incoming call shows delivery observations in their own highlighted blo
 });
 
 test("the acceptance SLA is a LIVE countdown with 'expiring' (< 2 min) and 'overdue' states — call and card", () => {
-  // Helper unico: prazo = createdAt + SLA (imediato) ou preparationStartAt +
-  // SLA (agendado), SLA vindo do summary do backend quando existe.
+  // Helper unico: prazo = chegada + SLA, para imediato E agendado (29/08/2026
+  // — a homologacao cobra os 8 min "independente do orderTiming"; o prazo
+  // contado de `preparationStartAt` deixava o agendado sem cronometro). SLA
+  // vindo do summary do backend quando existe. O COMPORTAMENTO dos dois
+  // relogios tem prova propria em `channel-acceptance-sla-clock.test.mjs`.
   assert.match(
     ordersUtils,
     /export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 \* 60;/,

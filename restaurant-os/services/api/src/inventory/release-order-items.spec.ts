@@ -47,7 +47,11 @@ type MovementRow = {
   referenceId: string | null;
 };
 
-const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1', orderId: 'order-1' };
+const SCOPE = {
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  orderId: 'order-1',
+};
 
 function item(overrides: Partial<ItemRow> = {}): ItemRow {
   return {
@@ -106,7 +110,7 @@ function harness(input: {
           return (expected as { in: unknown[] }).in.includes(value);
         }
         if (expected && typeof expected === 'object' && 'not' in expected) {
-          return value !== (expected as { not: unknown }).not;
+          return value !== expected.not;
         }
         return value === expected;
       }),
@@ -120,7 +124,10 @@ function harness(input: {
             if (row.tenantId !== where.tenantId) return false;
             if (row.branchId !== where.branchId) return false;
             if (row.orderId !== where.orderId) return false;
-            if (where.id && !(where.id as { in: string[] }).in.includes(row.id)) {
+            if (
+              where.id &&
+              !(where.id as { in: string[] }).in.includes(row.id)
+            ) {
               return false;
             }
             if (where.stockConsumedAt && row.stockConsumedAt === null) {
@@ -175,8 +182,9 @@ function harness(input: {
       updateMany: jest.fn((args: { where: Args; data: Args }) => {
         const id = args.where.id as string;
         if (!(id in stock)) return Promise.resolve({ count: 0 });
-        const increment = (args.data.currentStock as { increment: Prisma.Decimal })
-          .increment;
+        const increment = (
+          args.data.currentStock as { increment: Prisma.Decimal }
+        ).increment;
         stock[id] += Number(increment);
         return Promise.resolve({ count: 1 });
       }),
@@ -259,7 +267,9 @@ describe('releaseOrderItemsWithin', () => {
     });
     expect(h.stock['ing-farinha']).toBe(10.5);
     expect(
-      h.movements.filter((row) => row.referenceType === ORDER_ITEM_RELEASE_REFERENCE),
+      h.movements.filter(
+        (row) => row.referenceType === ORDER_ITEM_RELEASE_REFERENCE,
+      ),
     ).toHaveLength(1);
   });
 

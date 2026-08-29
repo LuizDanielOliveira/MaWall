@@ -79,12 +79,10 @@ describe('o relogio da regua de inadimplencia', () => {
     const emVoo = new Promise<void>((r) => {
       liberar = r;
     });
-    const tick = jest
-      .fn()
-      .mockImplementation(async () => {
-        await emVoo;
-        return relatorioVazio();
-      });
+    const tick = jest.fn().mockImplementation(async () => {
+      await emVoo;
+      return relatorioVazio();
+    });
     const m = monitor({ BILLING_LIFECYCLE_ENABLED: 'true' }, tick);
 
     const primeiro = m.tick();
@@ -129,22 +127,22 @@ describe('o relogio da regua de inadimplencia', () => {
       enabled: true,
       chargesAwaiting: 3,
     });
-    const m = monitor(
-      { BILLING_LIFECYCLE_ENABLED: 'true' },
-      tick,
-    );
+    const m = monitor({ BILLING_LIFECYCLE_ENABLED: 'true' }, tick);
     const logado: string[] = [];
     jest
-      .spyOn((m as never as { logger: { log: (m: string) => void } }).logger, 'log')
+      .spyOn(
+        (m as never as { logger: { log: (m: string) => void } }).logger,
+        'log',
+      )
       .mockImplementation((mensagem: string) => {
         logado.push(String(mensagem));
       });
 
     await m.tick();
 
-    expect(logado.some((linha) => linha.includes('billing_lifecycle_tick'))).toBe(
-      true,
-    );
+    expect(
+      logado.some((linha) => linha.includes('billing_lifecycle_tick')),
+    ).toBe(true);
     expect(logado.some((linha) => linha.includes('"chargesAwaiting":3'))).toBe(
       true,
     );

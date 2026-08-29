@@ -42,7 +42,9 @@ export function parseIfoodWebhookAllowedIps(
  * o socket escuta em dual-stack; a allowlist e escrita em IPv4 puro. Sem
  * esta normalizacao todo IP legitimo seria recusado nesse modo.
  */
-export function normalizeClientIp(ip: string | null | undefined): string | null {
+export function normalizeClientIp(
+  ip: string | null | undefined,
+): string | null {
   if (typeof ip !== 'string') return null;
   const trimmed = ip.trim().toLowerCase();
   if (!trimmed) return null;

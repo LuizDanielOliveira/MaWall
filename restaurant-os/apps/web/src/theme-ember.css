@@ -1067,13 +1067,11 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   .panel,
-  .metrics-grid .metric-card,
-  .gmap-beacon.is-service,
-  .gmap-beacon.is-service::after,
-  .gmap-steam i,
-  .gmap-flags b.is-ready,
-  .gmap-scene-label::before,
-  .realtime-indicator.is-active span {
+.gmap-beacon.is-service,
+.gmap-beacon.is-service::after,
+.gmap-steam i,
+.gmap-flags b.is-ready,
+.gmap-scene-label::before {
     animation: none;
   }
 }

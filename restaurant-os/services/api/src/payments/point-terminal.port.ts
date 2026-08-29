@@ -117,12 +117,7 @@ export interface PointIntentInput {
  * estados novos do provedor caem e param de ser notados.
  */
 export type PointIntentState =
-  | 'OPEN'
-  | 'ON_TERMINAL'
-  | 'PROCESSING'
-  | 'FINISHED'
-  | 'CANCELED'
-  | 'ERROR';
+  'OPEN' | 'ON_TERMINAL' | 'PROCESSING' | 'FINISHED' | 'CANCELED' | 'ERROR';
 
 export interface PointIntentSnapshot {
   /** Id da INTENCAO no provedor. Nao e o id do pagamento. */

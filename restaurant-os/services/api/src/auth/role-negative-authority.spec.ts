@@ -380,11 +380,7 @@ const NUNCA: Record<ActionKey, readonly string[]> = {
    * emite QR o dia inteiro e NAO decide para qual banco o dinheiro vai —
    * que e exatamente a separacao que faz a emissao ser segura.
    */
-  'conta.vincular_recebimento': [
-    'cashier',
-    ...SEM_CAIXA,
-    ...POSTURAS_DE_CAIXA,
-  ],
+  'conta.vincular_recebimento': ['cashier', ...SEM_CAIXA, ...POSTURAS_DE_CAIXA],
   'conta.desvincular_recebimento': [
     'cashier',
     ...SEM_CAIXA,

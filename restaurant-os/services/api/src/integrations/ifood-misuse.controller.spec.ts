@@ -51,14 +51,28 @@ describe('IfoodMisuseController', () => {
     ).toMatchObject({ capability: 'INTEGRATION_WRITES_ENABLED' });
   });
 
-  function build(connection: Record<string, unknown>) {
+  /** O que a rota precisa enxergar do argumento da consulta de aplicacao. */
+  type ConsultaComEscopo = { where: Record<string, unknown> };
+
+  function build(
+    connection: Record<string, unknown>,
+    peers: Array<{
+      id: string;
+      config: unknown;
+      secretRef: string | null;
+    }> = [],
+  ) {
     const findScoped = jest.fn().mockResolvedValue(connection);
+    const findMany = jest
+      .fn<Promise<typeof peers>, [ConsultaComEscopo]>()
+      .mockResolvedValue(peers);
     const misuse = new IfoodMisuseMetricsService();
     const controller = new IfoodMisuseController(
       { findScoped } as never,
       misuse,
+      { integrationConnection: { findMany } } as never,
     );
-    return { controller, findScoped, misuse };
+    return { controller, findScoped, findMany, misuse };
   }
 
   const user = { tenantId: 't1', branchId: 'b1', sub: 'u1' } as never;
@@ -108,6 +122,60 @@ describe('IfoodMisuseController', () => {
     expect(response.report?.violations.map((v) => v.type)).toEqual([
       'INACTIVITY',
     ]);
+  });
+
+  it('adds the APPLICATION total when the Client ID is shared, scoped by tenant', async () => {
+    // O furo que este bloco fecha: o iFood soma por Client ID. Duas filiais
+    // com a mesma credencial podem aparecer em 0,8% cada com o aplicativo em
+    // 1,6%, e o bloqueio de nivel III derruba TODAS as lojas do aplicativo.
+    const peers = [
+      { id: 'conn-1', config: { clientId: 'cid-A' }, secretRef: 'sealed:v1:x' },
+      { id: 'conn-2', config: { clientId: 'cid-A' }, secretRef: 'sealed:v1:y' },
+      { id: 'conn-3', config: { clientId: 'cid-B' }, secretRef: 'sealed:v1:z' },
+    ];
+    const { controller, findMany, misuse } = build(ifood, peers);
+    for (const connectionId of ['conn-1', 'conn-2', 'conn-3']) {
+      misuse.record({
+        connectionId,
+        method: 'GET',
+        url: 'https://merchant-api.ifood.com.br/events/v1.0/events:polling',
+        status: 204,
+      });
+    }
+    const response = await controller.misuseReport(user, 'pub-1');
+    // A consulta leva o tenant literal (a catraca de escopo le o argumento).
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 't1',
+      provider: 'ifood',
+    });
+    expect(response.application?.connections).toBe(2);
+    // Duas conexoes do MESMO Client ID somadas; a terceira ficou de fora.
+    expect(response.application?.report.families.polling.requests).toBe(2);
+    expect(response.report?.families.polling.requests).toBe(1);
+    // A referencia e impressao digital: o Client ID nao aparece em lugar
+    // nenhum da resposta.
+    expect(response.application?.ref).toMatch(/^app-[0-9a-f]{24}$/);
+    expect(JSON.stringify(response)).not.toContain('cid-A');
+  });
+
+  it('omits the application block when the Client ID is not shared', async () => {
+    const { controller } = build(ifood, [
+      { id: 'conn-1', config: { clientId: 'cid-A' }, secretRef: null },
+    ]);
+    // Com uma conexao so o agregado seria a copia do retrato da conexao.
+    expect(
+      (await controller.misuseReport(user, 'pub-1')).application,
+    ).toBeNull();
+  });
+
+  it('omits the application block when no credential material identifies it', async () => {
+    const { controller } = build(ifood, [
+      { id: 'conn-1', config: null, secretRef: null },
+      { id: 'conn-2', config: null, secretRef: null },
+    ]);
+    expect(
+      (await controller.misuseReport(user, 'pub-1')).application,
+    ).toBeNull();
   });
 
   it('answers supported:false for a provider without a misuse policy', async () => {

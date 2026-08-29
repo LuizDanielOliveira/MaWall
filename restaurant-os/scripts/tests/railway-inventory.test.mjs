@@ -65,6 +65,25 @@ test("collector valida a projecao integral antes da serializacao", async () => {
   assert.doesNotMatch(source, /"deployment",\s*"list"/u);
 });
 
+test("coletor imprime a lista de problems depois do codigo NO_GO", async () => {
+  const source = await readFile(
+    new URL("../collect-railway-inventory.mjs", import.meta.url),
+    "utf8",
+  );
+  // Regressao de 29/08/2026: o coletor imprimia so
+  // `NO_GO: RAILWAY_INVENTORY_PROJECTION_INVALID` e engolia a lista que o
+  // boundary ja tinha em maos — veredito sem reu. O par (erro carrega
+  // `problems`, coletor imprime `problems`) so serve junto: a metade da lib
+  // esta medida em release-candidate.test.mjs.
+  const noGoAt = source.indexOf("] NO_GO: ${safeErrorCode(error)}");
+  const guardAt = source.indexOf("Array.isArray(error?.problems)");
+  const printAt = source.indexOf("for (const problem of error.problems)");
+  assert.ok(noGoAt >= 0, "o coletor precisa imprimir o codigo do NO_GO");
+  assert.ok(guardAt > noGoAt, "a lista so entra depois do codigo");
+  assert.ok(printAt > guardAt, "cada problema precisa sair em uma linha");
+  assert.match(source, /\[railway-inventory\] {3}- \$\{problem\}/u);
+});
+
 test("snapshot completo captura identidade, deploys, config, dominio e volume", () => {
   const fixture = completeFixture();
   const inventory = buildRailwayInventory(fixture.input);

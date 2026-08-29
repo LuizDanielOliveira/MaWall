@@ -6,7 +6,6 @@ import type {
   PixOnlineProviderRegistry,
   PixOnlineRefund,
   PixOnlineRefundInput,
-  PixOnlineScope,
 } from '../pix-online-provider.port';
 
 /**
@@ -62,7 +61,9 @@ export function pixProviderDouble(
       return cliente.environment?.() ?? 'sandbox';
     },
     accountRef,
-    async createPixCharge(input: PixOnlineChargeInput): Promise<PixOnlineCharge> {
+    async createPixCharge(
+      input: PixOnlineChargeInput,
+    ): Promise<PixOnlineCharge> {
       const criada = await cliente.createPixCharge(input);
       return { ...criada, accountRef };
     },
@@ -91,7 +92,11 @@ export function pixRegistryDouble(
 ): PixOnlineProviderRegistry {
   const provider = pixProviderDouble(cliente, accountRef);
   return {
-    for: async (_scope: PixOnlineScope) => provider,
+    // Sem parametro declarado, e nao um `_scope` que ninguem le: o duble
+    // devolve o MESMO provider para qualquer escopo, e uma assinatura menor
+    // continua satisfazendo `PixOnlineProviderRegistry`. Escrever o parametro
+    // so para descarta-lo sugeria uma dependencia de escopo que nao existe.
+    for: async () => provider,
     availableFor: async () => true,
   };
 }

@@ -51,8 +51,7 @@ export type MercadoPagoWebhookAuthenticityReason =
   | 'MISMATCH';
 
 export type MercadoPagoWebhookAuthenticityVerdict =
-  | { ok: true }
-  | { ok: false; reason: MercadoPagoWebhookAuthenticityReason };
+  { ok: true } | { ok: false; reason: MercadoPagoWebhookAuthenticityReason };
 
 /** `ts=123,v1=abc` -> `{ ts: '123', v1: 'abc' }`. Ordem e espacos livres. */
 export function parseSignatureHeader(
@@ -145,8 +144,7 @@ export function verifyMercadoPagoWebhookAuthenticity(input: {
 const contadores = new Map<string, number>();
 
 export type MercadoPagoWebhookVerdictLabel =
-  | MercadoPagoWebhookAuthenticityReason
-  | 'ACCEPTED';
+  MercadoPagoWebhookAuthenticityReason | 'ACCEPTED';
 
 export function recordMercadoPagoWebhookVerdict(
   label: MercadoPagoWebhookVerdictLabel,

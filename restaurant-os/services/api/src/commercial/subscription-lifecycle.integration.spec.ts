@@ -43,6 +43,8 @@ describe('Subscription lifecycle (clock-driven)', () => {
   let service: SubscriptionLifecycleService;
   let entitlements: EntitlementsService;
   let tenantId: string;
+  /** Cada aviso que a regua MANDARIA, na ordem em que ela o produziu. */
+  let avisos: Array<Record<string, unknown>>;
   const fixture = new TenantIntegrationHarness();
   const tenantFixture: TenantScopedFixture = {
     runInTenant: <T>(callback: () => T) =>
@@ -76,6 +78,16 @@ describe('Subscription lifecycle (clock-driven)', () => {
     });
     fake = new FakeBillingChargeProvider();
     clock = new FixedBillingClock(T0);
+    /*
+     * O AVISO AO RESTAURANTE, GRAVADO EM VEZ DE ENVIADO.
+     *
+     * O dublê nao esta aqui so para calar o mailer: ele e o INSTRUMENTO que
+     * torna a costura observavel. Ate esta frente o template `billing-invoice`
+     * existia e ninguem o chamava; com o gravador, "a regua avisou" deixa de
+     * ser promessa de comentario e vira asserção — e passa a reprovar se
+     * alguem, um dia, remover a chamada de dentro do tick.
+     */
+    avisos = [];
     service = new SubscriptionLifecycleService(
       prisma,
       new AuditLogService(prisma),
@@ -83,6 +95,36 @@ describe('Subscription lifecycle (clock-driven)', () => {
       clock,
       fake,
       fixture.tenantContext,
+      {
+        // O `tenantId` fica de fora do registro de proposito: ele e constante
+        // dentro de um caso e so faria ruido nas comparacoes.
+        notifyInvoiceIssued: (input: { invoiceId: string }) => {
+          avisos.push({
+            momento: 'invoice_issued',
+            invoiceId: input.invoiceId,
+          });
+          return Promise.resolve();
+        },
+        notifyChargeFailed: (input: { invoiceId: string; attempt: number }) => {
+          avisos.push({
+            momento: 'charge_failed',
+            invoiceId: input.invoiceId,
+            attempt: input.attempt,
+          });
+          return Promise.resolve();
+        },
+        notifySuspensionScheduled: (input: {
+          subscriptionId: string;
+          scheduledFor: Date;
+        }) => {
+          avisos.push({
+            momento: 'suspension_scheduled',
+            subscriptionId: input.subscriptionId,
+            scheduledFor: input.scheduledFor,
+          });
+          return Promise.resolve();
+        },
+      } as never,
     );
   });
 
@@ -889,6 +931,100 @@ describe('Subscription lifecycle (clock-driven)', () => {
     },
   );
 
+  ti(
+    'a regua avisa o restaurante nos tres momentos, e uma vez em cada um',
+    async () => {
+      /*
+       * A COSTURA DO E-MAIL, MEDIDA NO CICLO INTEIRO.
+       *
+       * O template `billing-invoice` existia completo desde MAIL-001 e NENHUMA
+       * linha o chamava — o estado real era um restaurante atravessando D+1,
+       * D+15, D+25 e chegando SUSPENSO em D+30 sem receber uma mensagem. Este
+       * caso percorre a regua de verdade contra Postgres e exige que os tres
+       * avisos existam, com a identidade certa e sem repeticao.
+       *
+       * Ele reprova nas duas direcoes, que e o que o torna util: some um aviso
+       * (alguem remove a chamada do tick) e a lista encolhe; nasce um aviso
+       * repetido (a chave de deduplicacao deixa de distinguir o momento ou a
+       * tentativa) e a lista cresce.
+       */
+      const { subscription } = await seedSubscription({
+        priceCents: 9_900,
+        status: SubscriptionStatus.TRIAL,
+        startsAt: addDays(T0, -14),
+        trialEndsAt: T0,
+        periodStart: addDays(T0, -14),
+        periodEnd: T0,
+      });
+      fake.failAlwaysWith('card_declined');
+
+      const conversionNow = addHours(T0, 1);
+      clock.set(conversionNow);
+      await service.tick(); // abre o ciclo e falha a tentativa 1
+      clock.set(addHours(addDays(conversionNow, 1), 1));
+      await service.tick(); // D+1 -> tentativa 2
+      clock.set(addHours(addDays(conversionNow, 3), 1));
+      await service.tick(); // D+3 -> tentativa 3
+      clock.set(addHours(addDays(conversionNow, 5), 1));
+      await service.tick(); // D+5 -> tentativa 4 (esgota os degraus)
+      clock.set(
+        addHours(addDays(conversionNow, DUNNING_SUSPENSION_NOTICE_DAY), 1),
+      );
+      await service.tick(); // D+25 -> LIMITED e SUSPENSION_SCHEDULED
+
+      const invoice = await prisma.billingInvoice.findFirstOrThrow({
+        where: { subscriptionId: subscription.id },
+      });
+      const graca = await prisma.tenantSubscription.findUniqueOrThrow({
+        where: { id: subscription.id },
+        select: { graceEndsAt: true },
+      });
+
+      // A fatura nasceu -> UM aviso, e so um, mesmo com cinco ticks passando
+      // por cima dela.
+      expect(avisos.filter((a) => a.momento === 'invoice_issued')).toEqual([
+        { momento: 'invoice_issued', invoiceId: invoice.id },
+      ]);
+
+      /*
+       * Cada RECUSA e um aviso, e a tentativa entra na identidade. Uma chave
+       * por fatura calaria D+3 e D+5 — o cliente sabia da primeira recusa e
+       * nunca mais ouvia falar da divida ate ser suspenso.
+       */
+      expect(avisos.filter((a) => a.momento === 'charge_failed')).toEqual([
+        { momento: 'charge_failed', invoiceId: invoice.id, attempt: 1 },
+        { momento: 'charge_failed', invoiceId: invoice.id, attempt: 2 },
+        { momento: 'charge_failed', invoiceId: invoice.id, attempt: 3 },
+        { momento: 'charge_failed', invoiceId: invoice.id, attempt: 4 },
+      ]);
+
+      /*
+       * D+25 avisa UMA vez, e com a data PROMETIDA — a mesma que a rede de
+       * seguranca de `graceEndsAt` vai usar em D+30. Promessa e execucao nao
+       * podem divergir, e por isso o aviso carrega o valor do banco, e nao um
+       * calculo proprio.
+       */
+      expect(
+        avisos.filter((a) => a.momento === 'suspension_scheduled'),
+      ).toEqual([
+        {
+          momento: 'suspension_scheduled',
+          subscriptionId: subscription.id,
+          scheduledFor: graca.graceEndsAt,
+        },
+      ]);
+
+      // E o degrau de D+15 NAO avisa: `LIMITED` nao muda nada que o
+      // restaurante sinta, e um e-mail por degrau treina o cliente a ignorar
+      // justamente o que vem depois.
+      expect(avisos).toHaveLength(6);
+
+      // Reentrancia: um tick a mais no MESMO instante nao produz aviso novo.
+      await service.tick();
+      expect(avisos).toHaveLength(6);
+    },
+  );
+
   /*
    * O CAMINHO QUE RODA EM PRODUCAO NAO TEM TENANT NENHUM NO CONTEXTO — e e por
    * isso que estes casos usam `it` puro em vez de `ti`.
@@ -914,9 +1050,9 @@ describe('Subscription lifecycle (clock-driven)', () => {
       );
 
       // Nenhum escopo aberto aqui. E exatamente o que o controller faz.
-      await expect(
-        service.convergePendingCharge(emVoo.chargeId),
-      ).resolves.toBe('SETTLED');
+      await expect(service.convergePendingCharge(emVoo.chargeId)).resolves.toBe(
+        'SETTLED',
+      );
 
       await fixture.runInTenant(tenantId, async () => {
         const fatura = await prisma.billingInvoice.findUniqueOrThrow({

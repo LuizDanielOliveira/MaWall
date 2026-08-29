@@ -80,6 +80,19 @@ function partnerGroupOf(planned: ItemOptionGroupPlan) {
   };
 }
 
+/**
+ * O MESMO grupo do parceiro, sem a chave `options` — o caso "parceiro que
+ * informa o grupo sem as opcoes".
+ *
+ * Escrito como funcao com nome em vez de `const { options: _x, ...resto }` no
+ * meio do teste: o descarte anonimo era uma variavel que ninguem le (o que
+ * `no-unused-vars` acusa) e escondia a intencao atras de um underscore.
+ */
+function partnerGroupSemOpcoes(planned: ItemOptionGroupPlan) {
+  const { id, name, min, max, status } = partnerGroupOf(planned);
+  return { id, name, min, max, status };
+}
+
 describe('planCatalogPublication', () => {
   describe('externalCode', () => {
     it('grava o NOSSO id como externalCode', () => {
@@ -596,11 +609,7 @@ describe('planCatalogPublication', () => {
         items: [
           {
             ...partnerBase,
-            optionGroups: planned.map((entry) => {
-              const { options: _options, ...withoutOptions } =
-                partnerGroupOf(entry);
-              return withoutOptions;
-            }),
+            optionGroups: planned.map((entry) => partnerGroupSemOpcoes(entry)),
           },
         ],
       });

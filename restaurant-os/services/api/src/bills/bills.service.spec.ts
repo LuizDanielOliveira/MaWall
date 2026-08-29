@@ -1340,13 +1340,17 @@ describe('BillsService workflow guards', () => {
     PaymentMethod.CARD_TERMINAL_CREDIT,
     PaymentMethod.CARD_TERMINAL_DEBIT,
   ])('recusa %s enquanto o trilho da maquininha estiver fechado', (method) => {
-    const { service } = createService({}, {}, {
-      NODE_ENV: 'test',
-      PUBLIC_STORE_ENABLED: 'true',
-      PUBLIC_STOREFRONT: 'true',
-      PUBLIC_PIX_ONLINE: 'true',
-      PUBLIC_CARD_ONLINE: 'true',
-    });
+    const { service } = createService(
+      {},
+      {},
+      {
+        NODE_ENV: 'test',
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_CARD_ONLINE: 'true',
+      },
+    );
 
     // Ligar todos os OUTROS trilhos e parte da prova: nenhuma chave vizinha
     // abre esta porta por tabela.
@@ -1366,10 +1370,14 @@ describe('BillsService workflow guards', () => {
      * boot nomeando a contradicao. Este caso e o que impede alguem "destravar"
      * o trilho por variavel de ambiente antes do hardware existir.
      */
-    const { service } = createService({}, {}, {
-      NODE_ENV: 'production',
-      TERMINAL_PAYMENTS: 'true',
-    });
+    const { service } = createService(
+      {},
+      {},
+      {
+        NODE_ENV: 'production',
+        TERMINAL_PAYMENTS: 'true',
+      },
+    );
 
     expect(() => service.assertManualOnlinePaymentEnabled(method)).toThrow(
       'Cartao na maquininha indisponivel',
@@ -1387,10 +1395,14 @@ describe('BillsService workflow guards', () => {
      * perdeu (cobranca criada, resposta perdida, dinheiro na conta) so entra na
      * comanda por aqui.
      */
-    const { service } = createService({}, {}, {
-      NODE_ENV: 'test',
-      TERMINAL_PAYMENTS: 'true',
-    });
+    const { service } = createService(
+      {},
+      {},
+      {
+        NODE_ENV: 'test',
+        TERMINAL_PAYMENTS: 'true',
+      },
+    );
 
     expect(() =>
       service.assertManualOnlinePaymentEnabled(method),
@@ -1509,9 +1521,11 @@ describe('BillsService workflow guards', () => {
           items: [{ totalCents: 4_000 }],
           payments: [payment],
         }),
-        update: jest.fn().mockImplementation(({ data }) =>
-          Promise.resolve({ ...bill, ...data }),
-        ),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...bill, ...data }),
+          ),
       },
       paymentReversal: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -1584,14 +1598,12 @@ describe('BillsService workflow guards', () => {
 
     await service.findAll(user as never, { search: 'maquininha' } as never);
 
-    const [{ where }] = (
-      prisma.bill as unknown as { findMany: jest.Mock }
-    ).findMany.mock.calls[0] as [
+    const [{ where }] = (prisma.bill as unknown as { findMany: jest.Mock })
+      .findMany.mock.calls[0] as [
       { where: { OR: Array<Record<string, unknown>> } },
     ];
     const porMetodo = where.OR.find((clause) => 'payments' in clause) as
-      | { payments: { some: { method: { in: PaymentMethod[] } } } }
-      | undefined;
+      { payments: { some: { method: { in: PaymentMethod[] } } } } | undefined;
     expect(porMetodo?.payments.some.method.in).toEqual([
       PaymentMethod.CREDIT_MACHINE,
       PaymentMethod.DEBIT_MACHINE,
@@ -1611,14 +1623,12 @@ describe('BillsService workflow guards', () => {
 
     await service.findAll(user as never, { search: 'point' } as never);
 
-    const [{ where }] = (
-      prisma.bill as unknown as { findMany: jest.Mock }
-    ).findMany.mock.calls[0] as [
+    const [{ where }] = (prisma.bill as unknown as { findMany: jest.Mock })
+      .findMany.mock.calls[0] as [
       { where: { OR: Array<Record<string, unknown>> } },
     ];
     const porMetodo = where.OR.find((clause) => 'payments' in clause) as
-      | { payments: { some: { method: { in: PaymentMethod[] } } } }
-      | undefined;
+      { payments: { some: { method: { in: PaymentMethod[] } } } } | undefined;
     expect(porMetodo?.payments.some.method.in).toEqual([
       PaymentMethod.CARD_TERMINAL_CREDIT,
       PaymentMethod.CARD_TERMINAL_DEBIT,

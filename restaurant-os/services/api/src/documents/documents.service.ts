@@ -268,7 +268,9 @@ export class DocumentsService {
           customerDocument: link.customerDocument,
         })
       : null;
-    const payloadPayment = payload ? extractChannelPaymentContext(payload) : null;
+    const payloadPayment = payload
+      ? extractChannelPaymentContext(payload)
+      : null;
     const payment =
       linkPayment?.paymentContext ?? payloadPayment?.paymentContext ?? null;
     const benefits = linkPayment?.benefits ?? payloadPayment?.benefits ?? [];
@@ -317,8 +319,7 @@ export class DocumentsService {
         orderTiming || scheduledTo || preparationStartAt
           ? { orderTiming, scheduledTo, scheduledToEnd, preparationStartAt }
           : null,
-      deliveryObservations:
-        delivery?.observations ?? note.deliveryObservations,
+      deliveryObservations: delivery?.observations ?? note.deliveryObservations,
       // Observacao do PEDIDO: espelho primeiro (`orderObservations` do
       // payload canonico), nota do pedido (`Obs. do pedido:`) como reserva.
       orderObservations:
@@ -585,7 +586,11 @@ export class DocumentsService {
           .filter((payment) => payment.method === method)
           .reduce((total, payment) => total + payment.amountCents, 0);
         const estornado = estornadoPorMetodo.get(method) ?? 0;
-        return { method, amountCents: bruto - estornado, reversedCents: estornado };
+        return {
+          method,
+          amountCents: bruto - estornado,
+          reversedCents: estornado,
+        };
       })
       .filter((row) => row.amountCents > 0 || row.reversedCents > 0);
 

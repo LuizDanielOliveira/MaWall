@@ -180,8 +180,14 @@ describe('DL-01: If-Match na borda HTTP', () => {
   it('reassign sem If-Match responde 428 sem chamar o servico', () => {
     const reassign = jest.fn();
     let capturado: unknown;
+    // O retorno passou a ser guardado, e isso e prova, nao arrumacao: a rota
+    // devolve promessa: se um dia a recusa deixar de ser SINCRONA, `devolvido`
+    // deixa de ser `undefined`, o 428 vira rejeicao solta (que o Nest nao
+    // transforma em resposta a tempo) e este caso reprova em vez de seguir
+    // verde sobre uma promessa que ninguem esperou.
+    let devolvido: unknown;
     try {
-      controllerCom({ reassign }).reassign(
+      devolvido = controllerCom({ reassign }).reassign(
         user,
         DELIVERY_ID,
         { courierId: 'courier-2', reason: 'Moto quebrou' },
@@ -190,6 +196,7 @@ describe('DL-01: If-Match na borda HTTP', () => {
     } catch (error) {
       capturado = error;
     }
+    expect(devolvido).toBeUndefined();
     expect(capturado).toMatchObject({ status: 428 });
     expect(reassign).not.toHaveBeenCalled();
   });

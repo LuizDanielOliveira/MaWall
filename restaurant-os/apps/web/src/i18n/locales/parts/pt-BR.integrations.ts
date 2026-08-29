@@ -531,6 +531,10 @@ const ptBRIntegrations = {
             "Página {{page}}, até {{size}} por página — {{count}} encontrada(s).",
           listedEmpty: "Nenhuma loja listada para esta credencial.",
           listedFailed: "Não foi possível listar as lojas: {{reason}}",
+          // Checklist Merchant do iFood (29/08/2026): `?page=1&size=10` tem
+          // que devolver no máximo 10 lojas — o número escolhido aqui viaja
+          // como `?size=` e volta ecoado em `listedHint`.
+          pageSizeLabel: "Lojas por página",
           linked: "Vinculada a esta conexão",
           fetchedAt: "Lido do iFood em {{time}}.",
           reason: {
@@ -547,6 +551,16 @@ const ptBRIntegrations = {
           closed: "Fechada",
           error: "Erro",
           unavailable: "Indisponível",
+        },
+        // `available` do GET /merchants/{id}/status (checklist Merchant,
+        // 29/08/2026): loja ABERTA responde OK/WARNING com available:true;
+        // FECHADA responde CLOSED com available:false. O `state` diz a
+        // situação; este campo diz se dá para pedir AGORA. Ausente não é
+        // "não": tem frase própria, senão a tela fecharia loja aberta.
+        available: {
+          yes: "Aceitando pedidos agora",
+          no: "Não está aceitando pedidos agora",
+          unknown: "O iFood não informou se está aceitando pedidos",
         },
         operation: {
           delivery: "Entrega",
@@ -897,15 +911,20 @@ const ptBRIntegrations = {
           overRead: "pedidos lidos > {{limit}}x",
           notMeasured: "—",
           seconds: "{{value}} s",
+          pollingStreak: "falhas seguidas no polling",
+          tokenFailures: "falhas de token",
         },
         families: {
           heading: "Por endpoint",
           endpoint: "Endpoint",
           requests: "Chamadas",
+          status400: "400",
+          status403: "403",
           errors4xx: "4xx",
           errors5xx: "5xx",
           rate: "Taxa de erro",
-          threshold: "Limite",
+          threshold: "Aviso / limite",
+          limits: "{{warn}}% / {{threshold}}%",
           noThreshold: "sem limite",
           empty: "Nenhuma chamada nas últimas 24 h.",
           names: {
@@ -920,8 +939,10 @@ const ptBRIntegrations = {
             merchants: "Loja (merchants)",
             "merchant-status": "Status da loja",
             interruptions: "Pausas (interruptions)",
+            "opening-hours": "Horários de funcionamento",
             catalog: "Catálogo",
             financial: "Financeiro",
+            token: "Token (autenticação)",
             other: "Outros",
           },
         },
@@ -939,11 +960,44 @@ const ptBRIntegrations = {
           INACTIVITY: "Integração sem uso há mais de {{days}} dias; o parceiro desativa o aplicativo.",
           unknown: "Violação desconhecida.",
         },
+        /**
+         * A FAIXA DE AVISO. O texto precisa dizer, em toda linha, que ainda
+         * está DENTRO da política — senão vira mais uma violação na lista e o
+         * operador aprende a ignorar as duas.
+         */
+        warnings: {
+          heading: "Avisos (ainda dentro da política)",
+          ERROR_RATE_NEAR_LIMIT:
+            "Taxa de erro de {{rate}}% em {{family}}: passou dos {{warn}}% de aviso e o limite do iFood é {{threshold}}% ({{errors}} de {{requests}} chamadas).",
+          ACK_RATIO_NEAR_LIMIT:
+            "{{ratio}}% dos eventos confirmados: abaixo dos {{warn}}% de aviso, com mínimo de {{threshold}}% ({{acknowledged}} de {{received}}).",
+          INACTIVITY_NEAR:
+            "Integração sem uso há mais de {{days}} dias; aos {{limit}} o iFood desativa o aplicativo.",
+          POLLING_FAILURE_STREAK:
+            "{{count}} falhas seguidas no polling (limite {{limit}}). Enquanto durar, pedidos novos do iFood não chegam.",
+          TOKEN_REFRESH_FAILING:
+            "Token não renovou {{count}} vezes seguidas em {{requests}} tentativas. Sem token, nenhuma chamada ao iFood funciona.",
+          unknown: "Aviso desconhecido.",
+        },
+        /**
+         * O TOTAL DO APLICATIVO. O iFood mede por Client ID: cada loja pode
+         * aparecer dentro do limite enquanto a soma que o parceiro vê está
+         * fora — e o bloqueio de nível III derruba todas de uma vez.
+         */
+        application: {
+          heading: "Total do aplicativo (Client ID)",
+          shared_one: "{{count}} conexão com este Client ID",
+          shared_other: "{{count}} conexões com este Client ID",
+          requests: "{{requests}} chamadas somadas",
+          ref: "impressão digital {{ref}}",
+          none: "Nenhuma violação no total do aplicativo.",
+          note: "O iFood soma por Client ID: o bloqueio atinge todas as lojas deste aplicativo, não só esta.",
+        },
         topOrders: "Pedidos mais lidos",
         topOrderReads_one: "{{count}} leitura",
         topOrderReads_other: "{{count}} leituras",
         thresholdsNote:
-          "Limites do iFood: erro >2% em pedido/aceite/cancelamento/loja/pausas e >1% em polling/status; ACK <95%; mesmo pedido >10 leituras; polling <30 s; 90 dias sem uso.",
+          "Limites do iFood: erro >2% em pedido/aceite/cancelamento/loja/pausas e >1% em polling/status; ACK <95%; mesmo pedido >10 leituras; polling <30 s; 90 dias sem uso. O aviso sai a 70% do limite (ACK a 97%, inatividade aos 60 dias).",
       },
       timeline: {
         title: "Timeline de sincronização",

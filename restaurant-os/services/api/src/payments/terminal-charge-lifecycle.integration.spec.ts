@@ -30,7 +30,10 @@ import {
   ScriptedTransport,
   type ScriptEntry,
 } from '../../test/provider-harness';
-import { MercadoPagoPixClient, type MercadoPagoCredential } from './mercadopago.client';
+import {
+  MercadoPagoPixClient,
+  type MercadoPagoCredential,
+} from './mercadopago.client';
 import { MercadoPagoPointClient } from './mercadopago-point.client';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
@@ -191,10 +194,7 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
      * habilitado aqui abriria um caminho de consulta que este arquivo nao quer
      * exercitar e que mascararia uma resolucao de provedor errada.
      */
-    const pagseguro = new PagSeguroClient(
-      new ConfigService({}),
-      transport,
-    );
+    const pagseguro = new PagSeguroClient(new ConfigService({}), transport);
     const charges = new PaymentChargesService(
       prisma,
       pagseguro,
@@ -510,40 +510,45 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
    * guarda de "uma cobranca viva por alvo" o impede. Uma linha que nao fecha ao
    * cancelar deixa a mesa travada ate a expiracao.
    */
-  ti('cancelamento CANCELED: a linha fecha e a conta volta a poder ser cobrada', async () => {
-    const fixture = await seedRequestedBillComMaquininha();
-    const { charges, controller } = terminalHarness({
-      criarIntencao: [intencaoCriada(), intencaoCriada()],
-      cancelarIntencao: [{ status: 200, body: {} }],
-    });
+  ti(
+    'cancelamento CANCELED: a linha fecha e a conta volta a poder ser cobrada',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha();
+      const { charges, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada(), intencaoCriada()],
+        cancelarIntencao: [{ status: 200, body: {} }],
+      });
 
-    const criada = await controller.createTerminalCharge(
-      fixture.user,
-      fixture.billId,
-      { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
-      `terminal-charge-${randomUUID()}`,
-    );
+      const criada = await controller.createTerminalCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+        `terminal-charge-${randomUUID()}`,
+      );
 
-    const cancelada = await charges.cancelTerminalCharge(
-      fixture.user,
-      criada.chargeId,
-    );
-    expect(cancelada.verdict).toBe('CANCELED');
-    expect(cancelada.state).toBe('CANCELED');
+      const cancelada = await charges.cancelTerminalCharge(
+        fixture.user,
+        criada.chargeId,
+      );
+      expect(cancelada.verdict).toBe('CANCELED');
+      expect(cancelada.state).toBe('CANCELED');
 
-    const linha = await charges.getCharge(fixture.user, criada.chargeId);
-    expect(linha.status).toBe('CANCELLED');
-    expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+      const linha = await charges.getCharge(fixture.user, criada.chargeId);
+      expect(linha.status).toBe('CANCELLED');
+      expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
+        0,
+      );
 
-    // A conta destravou: uma nova cobranca nasce em vez de bater no conflito.
-    const outra = await controller.createTerminalCharge(
-      fixture.user,
-      fixture.billId,
-      { amountCents: BILL_TOTAL_CENTS, kind: 'credit' },
-      `terminal-charge-${randomUUID()}`,
-    );
-    expect(outra.chargeId).not.toBe(criada.chargeId);
-  });
+      // A conta destravou: uma nova cobranca nasce em vez de bater no conflito.
+      const outra = await controller.createTerminalCharge(
+        fixture.user,
+        fixture.billId,
+        { amountCents: BILL_TOTAL_CENTS, kind: 'credit' },
+        `terminal-charge-${randomUUID()}`,
+      );
+      expect(outra.chargeId).not.toBe(criada.chargeId);
+    },
+  );
 
   /**
    * CASO 5b — `ALREADY_PAID` NAO REABRE A CONTA: LIQUIDA.
@@ -634,7 +639,9 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
       const linha = await charges.getCharge(fixture.user, criada.chargeId);
       expect(linha.status).toBe('PENDING');
       expect(linha.settleError).toBeNull();
-      expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+      expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(
+        0,
+      );
     },
   );
 
@@ -820,16 +827,16 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
         {
           for: () => Promise.resolve(aparelho as never),
           availableFor: () => Promise.resolve(true),
-        } as never,
+        },
         harness.tenantContext,
       );
 
       await expect(
         harness.runInTenant(vizinho, () =>
-          terminais.pair(
-            actor(vizinho, fixtureVizinha.branchId),
-            { deviceId: DEVICE_ID, label: 'Balcao' },
-          ),
+          terminais.pair(actor(vizinho, fixtureVizinha.branchId), {
+            deviceId: DEVICE_ID,
+            label: 'Balcao',
+          }),
         ),
       ).rejects.toMatchObject({
         response: { code: 'TERMINAL_CLAIMED_ELSEWHERE' },
@@ -955,30 +962,33 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
    * aparelho nenhum trava a conta ate expirar, e o unico sintoma e o garcom nao
    * conseguindo cobrar.
    */
-  ti('sem maquininha pareada: 503 com code e reason, e nenhuma linha criada', async () => {
-    const fixture = await seedRequestedBillComMaquininha({ pareada: false });
-    const { transport, controller } = terminalHarness({
-      criarIntencao: [intencaoCriada()],
-    });
+  ti(
+    'sem maquininha pareada: 503 com code e reason, e nenhuma linha criada',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha({ pareada: false });
+      const { transport, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada()],
+      });
 
-    await expect(
-      controller.createTerminalCharge(
-        fixture.user,
-        fixture.billId,
-        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
-        `terminal-charge-${randomUUID()}`,
-      ),
-    ).rejects.toMatchObject({
-      status: 503,
-      response: {
-        code: 'POINT_TERMINAL_UNAVAILABLE',
-        reason: 'NO_TERMINAL_PAIRED',
-      },
-    });
+      await expect(
+        controller.createTerminalCharge(
+          fixture.user,
+          fixture.billId,
+          { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+          `terminal-charge-${randomUUID()}`,
+        ),
+      ).rejects.toMatchObject({
+        status: 503,
+        response: {
+          code: 'POINT_TERMINAL_UNAVAILABLE',
+          reason: 'NO_TERMINAL_PAIRED',
+        },
+      });
 
-    expect(transport.calls).toHaveLength(0);
-    expect(await chargesOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
-  });
+      expect(transport.calls).toHaveLength(0);
+      expect(await chargesOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+    },
+  );
 
   /**
    * CASO 8b — maquininha em MODO AUTONOMO tambem recusa, e com razao propria.
@@ -989,32 +999,35 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
    * sem erro, sem tela vermelha, com um cliente esperando. A recusa antecipada
    * troca isso por uma frase que diz o que fazer.
    */
-  ti('maquininha em modo autonomo: 503 TERMINAL_NOT_ACCEPTING, e nenhuma linha criada', async () => {
-    const fixture = await seedRequestedBillComMaquininha({
-      acceptsRemoteOrders: false,
-    });
-    const { transport, controller } = terminalHarness({
-      criarIntencao: [intencaoCriada()],
-    });
+  ti(
+    'maquininha em modo autonomo: 503 TERMINAL_NOT_ACCEPTING, e nenhuma linha criada',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha({
+        acceptsRemoteOrders: false,
+      });
+      const { transport, controller } = terminalHarness({
+        criarIntencao: [intencaoCriada()],
+      });
 
-    await expect(
-      controller.createTerminalCharge(
-        fixture.user,
-        fixture.billId,
-        { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
-        `terminal-charge-${randomUUID()}`,
-      ),
-    ).rejects.toMatchObject({
-      status: 503,
-      response: {
-        code: 'POINT_TERMINAL_UNAVAILABLE',
-        reason: 'TERMINAL_NOT_ACCEPTING',
-      },
-    });
+      await expect(
+        controller.createTerminalCharge(
+          fixture.user,
+          fixture.billId,
+          { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+          `terminal-charge-${randomUUID()}`,
+        ),
+      ).rejects.toMatchObject({
+        status: 503,
+        response: {
+          code: 'POINT_TERMINAL_UNAVAILABLE',
+          reason: 'TERMINAL_NOT_ACCEPTING',
+        },
+      });
 
-    expect(transport.calls).toHaveLength(0);
-    expect(await chargesOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
-  });
+      expect(transport.calls).toHaveLength(0);
+      expect(await chargesOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+    },
+  );
 
   /**
    * CASO 9 — A UNIDADE. O corpo que sai para a maquininha leva CENTAVOS
@@ -1109,7 +1122,8 @@ type ProviderScript = Partial<Record<RotaDoProvedor, ScriptEntry[]>>;
 
 function rotaDe(request: HttpRequest): RotaDoProvedor | null {
   const { method, url } = request;
-  if (method === 'POST' && url.endsWith('/v1/payments')) return 'criarPagamento';
+  if (method === 'POST' && url.endsWith('/v1/payments'))
+    return 'criarPagamento';
   if (url.includes('/v1/payments/')) return 'consultarPagamento';
   if (method === 'POST' && url.endsWith('/payment-intents')) {
     return 'criarIntencao';
@@ -1137,7 +1151,7 @@ class FakeMercadoPagoTransport implements IntegrationHttpTransport {
       Object.entries(script).map(([rota, entradas]) => [
         rota as RotaDoProvedor,
         // `https://` casa toda URL: o roteamento ja foi decidido aqui em cima.
-        new ScriptedTransport({ 'https://': entradas as ScriptEntry[] }),
+        new ScriptedTransport({ 'https://': entradas }),
       ]),
     );
   }
@@ -1166,15 +1180,14 @@ class FakeMercadoPagoTransport implements IntegrationHttpTransport {
   }
 }
 
-function corpoDe(request: HttpRequest): Record<string, never> &
-  Record<string, unknown> {
+function corpoDe(
+  request: HttpRequest,
+): Record<string, never> & Record<string, unknown> {
   return JSON.parse(request.body ?? '{}') as Record<string, never> &
     Record<string, unknown>;
 }
 
-function corpoDaResposta(entry: {
-  body?: unknown;
-}): Record<string, unknown> {
+function corpoDaResposta(entry: { body?: unknown }): Record<string, unknown> {
   return (entry.body ?? {}) as Record<string, unknown>;
 }
 

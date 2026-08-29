@@ -79,7 +79,9 @@ describe('parede de release do pareamento da maquininha', () => {
     const { controller, terminals } = build('false');
 
     await expect(controller.panel(USER)).resolves.toEqual({ terminals: [] });
-    await expect(controller.unpair(USER, 'pt_1')).resolves.toEqual({ ok: true });
+    await expect(controller.unpair(USER, 'pt_1')).resolves.toEqual({
+      ok: true,
+    });
 
     expect(terminals.panel).toHaveBeenCalledTimes(1);
     expect(terminals.unpair).toHaveBeenCalledTimes(1);

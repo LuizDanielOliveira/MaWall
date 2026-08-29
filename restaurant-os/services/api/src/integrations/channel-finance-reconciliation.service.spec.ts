@@ -294,7 +294,9 @@ describe('merchantBenefitsFromLink', () => {
 describe('planReconcileWindows', () => {
   it('sem cursor: 4 janelas de 7 dias cobrindo os ultimos 28, a consulta 3 dias mais larga no inicio', () => {
     const windows = planReconcileWindows(null, '2026-07-31');
-    expect(windows.map((w) => [w.begin, w.end, w.fetchBegin, w.closed])).toEqual([
+    expect(
+      windows.map((w) => [w.begin, w.end, w.fetchBegin, w.closed]),
+    ).toEqual([
       ['2026-07-04', '2026-07-10', '2026-07-01', true],
       ['2026-07-11', '2026-07-17', '2026-07-08', true],
       ['2026-07-18', '2026-07-24', '2026-07-15', true],
@@ -364,9 +366,15 @@ function buildHarness(options: {
       }),
     },
   };
-  const fetchFinancialEvents = options.fetchError
+  // O erro sai da opcao ANTES do closure. Lido de dentro dele, o tipo volta a
+  // ser `Error | undefined` (o `if` de fora nao estreita a propriedade la
+  // dentro) e `only-throw-error` acusa o `throw` de um possivel `undefined` —
+  // que tambem seria um duble mentiroso: `throw undefined` nao e falha de
+  // rede nenhuma.
+  const erroDeBusca = options.fetchError;
+  const fetchFinancialEvents = erroDeBusca
     ? jest.fn(async () => {
-        throw options.fetchError;
+        throw erroDeBusca;
       })
     : jest.fn(async () => ({
         page: 1,
@@ -489,7 +497,9 @@ describe('ChannelFinanceReconciliationService', () => {
       ],
       link: coveredLink({
         grossCents: 5_079,
-        benefits: [{ valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' }],
+        benefits: [
+          { valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' },
+        ],
         commissionCents: 609, // estimativa antiga sobre o total pago
         paymentFeeCents: 163,
         deliveryFeeCents: 0,
@@ -566,11 +576,25 @@ describe('ChannelFinanceReconciliationService', () => {
     expect(summary.updated).toBe(0);
     // Janelas de 7 dias, cada consulta 3 dias mais larga no inicio para
     // pegar o evento publicado antes de o vinculo existir.
-    expect(h.fetchFinancialEvents.mock.calls.map((call: any[]) => call[1])).toEqual([
-      expect.objectContaining({ beginDate: '2026-07-01', endDate: '2026-07-10' }),
-      expect.objectContaining({ beginDate: '2026-07-08', endDate: '2026-07-17' }),
-      expect.objectContaining({ beginDate: '2026-07-15', endDate: '2026-07-24' }),
-      expect.objectContaining({ beginDate: '2026-07-22', endDate: '2026-07-31' }),
+    expect(
+      h.fetchFinancialEvents.mock.calls.map((call: any[]) => call[1]),
+    ).toEqual([
+      expect.objectContaining({
+        beginDate: '2026-07-01',
+        endDate: '2026-07-10',
+      }),
+      expect.objectContaining({
+        beginDate: '2026-07-08',
+        endDate: '2026-07-17',
+      }),
+      expect.objectContaining({
+        beginDate: '2026-07-15',
+        endDate: '2026-07-24',
+      }),
+      expect.objectContaining({
+        beginDate: '2026-07-22',
+        endDate: '2026-07-31',
+      }),
     ]);
     expect(summary.windows).toBe(4);
   });

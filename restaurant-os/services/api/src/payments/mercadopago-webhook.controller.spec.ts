@@ -30,11 +30,13 @@ function monta(opts?: {
       .mockResolvedValue(opts?.desfecho ?? ('OK' as Desfecho)),
   };
   const authenticity = {
-    verify: jest.fn().mockReturnValue(
-      opts?.verdictOk === false
-        ? { ok: false, reason: 'INVALID_SIGNATURE' }
-        : { ok: true },
-    ),
+    verify: jest
+      .fn()
+      .mockReturnValue(
+        opts?.verdictOk === false
+          ? { ok: false, reason: 'INVALID_SIGNATURE' }
+          : { ok: true },
+      ),
   };
   const config = {
     get: jest.fn().mockReturnValue(opts?.secret ?? 'segredo-do-webhook'),
@@ -67,9 +69,9 @@ test('forma legada sem data.id e ACEITA com 200 — sem autenticar, sem consulta
   await expect(
     controller.receive(undefined, undefined, 'merchant_order'),
   ).resolves.toEqual({ ok: true });
-  await expect(
-    controller.receive('', undefined, 'payment'),
-  ).resolves.toEqual({ ok: true });
+  await expect(controller.receive('', undefined, 'payment')).resolves.toEqual({
+    ok: true,
+  });
   expect(authenticity.verify).not.toHaveBeenCalled();
   expect(charges.settleFromWebhook).not.toHaveBeenCalled();
 });
@@ -84,17 +86,17 @@ test('com data.id, assinatura invalida continua 401 e nada muda', async () => {
 
 test('assunto que nao e payment (com data.id assinado) e aceito sem liquidar', async () => {
   const { controller, charges } = monta();
-  await expect(
-    controller.receive('3646717608', 'mp-connect'),
-  ).resolves.toEqual({ ok: true });
+  await expect(controller.receive('3646717608', 'mp-connect')).resolves.toEqual(
+    { ok: true },
+  );
   expect(charges.settleFromWebhook).not.toHaveBeenCalled();
 });
 
 test('payment assinado liquida pela reconsulta; falha de liquidacao vira 5xx para reentrega', async () => {
   const ok = monta();
-  await expect(ok.controller.receive('175917864848', 'payment')).resolves.toEqual(
-    { ok: true },
-  );
+  await expect(
+    ok.controller.receive('175917864848', 'payment'),
+  ).resolves.toEqual({ ok: true });
   expect(ok.charges.settleFromWebhook).toHaveBeenCalledWith(
     '175917864848',
     'mercadopago',

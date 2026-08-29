@@ -120,9 +120,14 @@
   line-height: 1.45;
 }
 
-/* A single control geometry across operational and management screens. */
+/* A single control geometry across operational and management screens.
+   `.cust-danger` was missing from this list until 29/08/2026 — the same
+   "class with no rule" defect wearing a third face. The consequence was
+   ergonomic: on a phone the DESTRUCTIVE button was the smallest target in
+   the row (37px) while the ghost next to it kept the 44px guardrail. */
 [data-ui-version="2"] :where(
   .cust-primary,
+  .cust-danger,
   .cust-ghost,
   .adm-ghost,
   .set-ghost,

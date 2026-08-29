@@ -112,11 +112,32 @@ describe('RetentionService', () => {
 
   it('limits deletion to one audited batch for an explicitly deletable class', async () => {
     const context = createContext();
-    context.queryRaw
-      .mockResolvedValueOnce([{ locked: true }])
-      .mockResolvedValueOnce([{ count: 2n, oldest: NOW, newest: NOW }])
-      .mockResolvedValueOnce([{ rows: 100n, bytes: 4096n }])
-      .mockResolvedValueOnce([{ id: 'one' }, { id: 'two' }]);
+    /*
+     * 29/08/2026 — MOCK POR CONTEUDO, e nao por POSICAO NA FILA.
+     *
+     * A fila de `mockResolvedValueOnce` amarrava este teste ao numero de
+     * recursos da classe: com um segundo recurso em OPERATIONAL_SNAPSHOT
+     * (`IfoodApiUsageDaily`), a resposta do DELETE era consumida pela consulta
+     * de estatistica do recurso novo e o teste passava a medir zero exclusao —
+     * um vermelho que acusava o teste, nao o codigo. Casar pelo SQL amarra a
+     * afirmacao ao que ela realmente quer dizer: UM lote auditado na tabela
+     * que este `it` nomeia.
+     */
+    context.queryRaw.mockImplementation((sql: string) => {
+      if (sql.includes('pg_try_advisory_xact_lock')) {
+        return Promise.resolve([{ locked: true }]);
+      }
+      if (sql.includes('pg_total_relation_size')) {
+        return Promise.resolve([{ rows: 100n, bytes: 4096n }]);
+      }
+      if (sql.includes('"OperationalMetricSnapshot"')) {
+        return sql.includes('FOR UPDATE SKIP LOCKED')
+          ? Promise.resolve([{ id: 'one' }, { id: 'two' }])
+          : Promise.resolve([{ count: 2n, oldest: NOW, newest: NOW }]);
+      }
+      // Demais recursos da classe: nada elegivel, nada excluido.
+      return Promise.resolve([]);
+    });
 
     const result = await context.service.purge({
       ...SCOPE,
@@ -126,7 +147,7 @@ describe('RetentionService', () => {
       confirmation: retentionPurgeConfirmation(SCOPE, 'OPERATIONAL_SNAPSHOT'),
     });
 
-    expect(result.deletedByResource).toEqual({
+    expect(result.deletedByResource).toMatchObject({
       'operational-metric-snapshot': 2,
     });
     expect(rawSql(context)).toContain('FOR UPDATE SKIP LOCKED');
@@ -185,6 +206,23 @@ describe('RetentionService', () => {
 
 function createContext() {
   const queryRaw = jest.fn();
+  /*
+   * 29/08/2026 — PADRAO VAZIO DEPOIS DA FILA DE `mockResolvedValueOnce`.
+   *
+   * Ate aqui os testes montavam a fila de respostas contando com o numero
+   * EXATO de recursos da classe medida (uma consulta de estatistica + uma de
+   * estimativa por recurso). Acrescentar um recurso a qualquer classe fazia a
+   * fila acabar no meio, o mock devolvia `undefined` e o servico estourava
+   * `Cannot read properties of undefined (reading '0')` — um vermelho que
+   * acusava o TESTE, nao o codigo. Foi o que aconteceu quando
+   * `IfoodApiUsageDaily` entrou em OPERATIONAL_SNAPSHOT.
+   *
+   * Lista vazia e o que o Postgres devolve para uma tabela sem linha elegivel:
+   * o servico ja trata (`rows[0]?.count ?? 0`). As filas montadas em cada `it`
+   * continuam valendo para o PRIMEIRO recurso da classe, que e o que cada um
+   * deles afirma; os demais entram como "nada a purgar".
+   */
+  queryRaw.mockResolvedValue([]);
   const auditCreate = jest.fn(
     (input: { data: { action: string } }): Promise<{ id: string }> => {
       void input;

@@ -512,6 +512,63 @@ groups:
           description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
           runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
 
+      # O IFOOD PUNE O APLICATIVO, NAO A CONEXAO. O bloqueio de nivel III corta
+      # as APIs para TODOS os merchants integrados por aquele Client ID: uma
+      # violacao aqui nao derruba uma loja, derruba a carteira inteira que
+      # compartilha a credencial.
+      #
+      # DAS DUAS UNIDADES, SO ESTA GANHA REGRA AQUI. A violacao POR CONEXAO ja
+      # vira alerta operacional dentro do produto (CHANNEL_API_MISUSE, com dono,
+      # tela e resolucao), e duplica-la no Prometheus so acordaria duas vezes
+      # pelo mesmo defeito. A da APLICACAO nao e coberta la por inteiro: o motor
+      # de alertas agrupa por tenant de proposito, e um Client ID compartilhado
+      # entre contratantes continua sendo medido em pedacos. Esta serie e
+      # global, e e ela que fecha esse pedaco.
+      #
+      # `for: 5m` porque a janela do retrato e ROLANTE de 24 h — uma violacao
+      # nao pisca; o atraso existe so para nao acender por falha de scrape.
+      - alert: MaWallIfoodApplicationMisuse
+        expr: max by (application, type) (restaurant_os_ifood_application_misuse_violation) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall is breaching the iFood misuse policy for an entire application
+          description: The combined usage of every connection sharing this iFood Client ID is outside the partner policy; a level III block takes all of those stores offline at once, not just one.
+          runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisuse
+
+      # A FAIXA DE AVISO DO MESMO APLICATIVO — ainda DENTRO da politica.
+      #
+      # A regra acima acende quando ja e infracao: chegariamos junto com a
+      # punicao. Esta acende antes, no ponto em que ainda ha o que corrigir
+      # (70% do limite de taxa, 97% de ack, 60 dias parado), e tambem quando o
+      # polling falha em serie ou o token para de renovar — dois dos quatro
+      # alertas do criterio de homologacao do modulo Shipping.
+      #
+      # DE NOVO SO A UNIDADE DE APLICACAO. O aviso POR CONEXAO ja vira alerta
+      # operacional dentro do produto, com dono, tela e resolucao
+      # (CHANNEL_API_MISUSE_WARNING, CHANNEL_POLLING_FAILING,
+      # CHANNEL_TOKEN_REFRESH_FAILING); duplicar aqui acordaria duas vezes pelo
+      # mesmo defeito. O aviso da APLICACAO nao tem outra saida nenhuma: o motor
+      # de alertas so levanta alerta de aplicativo quando ha VIOLACAO e descarta
+      # os avisos do agregado — e, mesmo se nao descartasse, ele agrupa por
+      # contratante, e um Client ID compartilhado entre contratantes continuaria
+      # medido em pedacos. Esta serie e global.
+      #
+      # `warning`, nao `critical`: por definicao ninguem esta fora da politica
+      # ainda. `for: 15m` (30 ciclos da sonda) para que uma unica renovacao de
+      # token que falhou e voltou nao vire chamado — o custo e desprezivel
+      # diante de uma janela rolante de 24 h.
+      - alert: MaWallIfoodApplicationMisuseWarning
+        expr: max by (application, type) (restaurant_os_ifood_application_misuse_warning) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall is approaching the iFood misuse limit for an entire application
+          description: The combined usage of every connection sharing this iFood Client ID entered the warning band, or the application stopped polling or refreshing its token; it is still inside the partner policy and there is still time to fix it.
+          runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisusewarning
+
   - name: mawall-telemetry-delivery
     interval: 30s
     rules:

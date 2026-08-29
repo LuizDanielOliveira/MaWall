@@ -341,7 +341,9 @@ export function merchantBenefitsFromLink(benefits: unknown): number | null {
     if (!raw || typeof raw !== 'object') continue;
     const entry = raw as { valueCents?: unknown; sponsor?: unknown };
     const sponsor =
-      typeof entry.sponsor === 'string' ? entry.sponsor.trim().toUpperCase() : '';
+      typeof entry.sponsor === 'string'
+        ? entry.sponsor.trim().toUpperCase()
+        : '';
     if (!MERCHANT_SPONSOR_NAMES.has(sponsor)) continue;
     const value = Number(entry.valueCents);
     if (Number.isSafeInteger(value) && value >= 0) total += value;
@@ -532,7 +534,10 @@ export class ChannelFinanceReconciliationService {
       },
       select: { id: true, cursor: true, version: true },
     });
-    const windows = planReconcileWindows(cursorRow?.cursor ?? null, isoDay(now));
+    const windows = planReconcileWindows(
+      cursorRow?.cursor ?? null,
+      isoDay(now),
+    );
     const unknown = new Set<string>();
     let cursorState: { id: string; version: number } | null = cursorRow
       ? { id: cursorRow.id, version: cursorRow.version }
@@ -554,7 +559,9 @@ export class ChannelFinanceReconciliationService {
           // Sandbox e credencial sem o modulo Financial v3 respondem 404 — o
           // adapter tipa como FINANCIAL_UNAVAILABLE. E o caminho ESPERADO fora
           // de producao homologada: pula com motivo, sem barulho.
-          if (reconciliationErrorCode(error).includes('FINANCIAL_UNAVAILABLE')) {
+          if (
+            reconciliationErrorCode(error).includes('FINANCIAL_UNAVAILABLE')
+          ) {
             return { ...outcome, skippedReason: 'FINANCIAL_UNAVAILABLE' };
           }
           throw error;
@@ -574,7 +581,12 @@ export class ChannelFinanceReconciliationService {
       }
 
       const byOrder = summarizeFinancialEvents(events);
-      const applied = await this.applyWindow(connection, window, byOrder, unknown);
+      const applied = await this.applyWindow(
+        connection,
+        window,
+        byOrder,
+        unknown,
+      );
       outcome.updated += applied.updated;
       outcome.unchanged += applied.unchanged;
 

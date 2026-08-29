@@ -29,7 +29,11 @@ describe('vigia do feed de impressao (logica pura)', () => {
     const status = summarizePrintFeedWatch(
       {
         watchers: [
-          { deviceId: 'caixa-1', atMs: NOW - PRINT_FEED_WATCH_TTL_MS - 1, watchingSinceMs: null },
+          {
+            deviceId: 'caixa-1',
+            atMs: NOW - PRINT_FEED_WATCH_TTL_MS - 1,
+            watchingSinceMs: null,
+          },
         ],
         lastBeatAtMs: NOW - PRINT_FEED_WATCH_TTL_MS - 1,
       },
@@ -48,7 +52,11 @@ describe('vigia do feed de impressao (logica pura)', () => {
       {
         watchers: [
           { deviceId: 'antigo', atMs: NOW - 60_000, watchingSinceMs: null },
-          { deviceId: 'novo', atMs: NOW - 5_000, watchingSinceMs: NOW - 3_600_000 },
+          {
+            deviceId: 'novo',
+            atMs: NOW - 5_000,
+            watchingSinceMs: NOW - 3_600_000,
+          },
         ],
         lastBeatAtMs: null,
       },
@@ -151,7 +159,11 @@ describe('registro de vigia (servico)', () => {
     expect(afterBeat.configured).toBe(false);
     expect(afterBeat.error).toBeNull();
 
-    const later = await service.status('t1', 'b1', NOW + PRINT_FEED_WATCH_TTL_MS + 1);
+    const later = await service.status(
+      't1',
+      'b1',
+      NOW + PRINT_FEED_WATCH_TTL_MS + 1,
+    );
     expect(later.attended).toBe(false);
     expect(later.unattendedSinceMs).toBe(NOW);
   });

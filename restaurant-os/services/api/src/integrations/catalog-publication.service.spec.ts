@@ -342,28 +342,52 @@ function buildHarness(
       findMany: jest.fn(async () => options.modifierGroups ?? []),
     },
     modifier: {
-      findMany: jest.fn(async ({ where }: AnyRecord) =>
-        (options.modifiers ?? []).filter((row) =>
-          where.modifierGroupId.in.includes(row.modifierGroupId),
-        ),
+      // O `where` sai de `AnyRecord` e passa a ter FORMA. Sob `AnyRecord`,
+      // `where.modifierGroupId.in` era `any`, e `.includes(...)` uma chamada
+      // sem tipo nenhum (`no-unsafe-call`): errar o nome do filtro no dublê
+      // nao daria erro de compilacao, daria `undefined.includes` em tempo de
+      // teste — a falha aparecendo longe da causa. Escrita a forma, o dublê
+      // reprova a consulta errada onde ela e escrita.
+      findMany: jest.fn(
+        async ({ where }: { where: { modifierGroupId: { in: string[] } } }) =>
+          (options.modifiers ?? []).filter((row: { modifierGroupId: string }) =>
+            where.modifierGroupId.in.includes(row.modifierGroupId),
+          ),
       ),
     },
     integrationMapping: {
-      findMany: jest.fn(async ({ where }: AnyRecord) =>
-        mappings.filter(
-          (row) =>
-            row.connectionId === where.connectionId &&
-            row.executionRevision === where.executionRevision &&
-            row.localEntityType === where.localEntityType &&
-            row.archivedAt === null &&
-            // `localEntityId` AUSENTE significa "sem filtro por produto", que e
-            // o que o Prisma real faz — e o que `loadPartnerItemLinks` usa para
-            // ler os vinculos do cardapio inteiro. Exigir `.in` aqui fazia este
-            // falso explodir numa consulta perfeitamente valida, e as 10 falhas
-            // apontavam para o servico em vez de para o dublê incompleto.
-            (where.localEntityId === undefined ||
-              where.localEntityId.in.includes(row.localEntityId)),
-        ),
+      findMany: jest.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            connectionId: string;
+            executionRevision: number;
+            localEntityType: string;
+            localEntityId?: { in: string[] };
+          };
+        }) =>
+          mappings.filter(
+            (row: {
+              connectionId: string;
+              executionRevision: number;
+              localEntityType: string;
+              localEntityId: string;
+              archivedAt: Date | null;
+            }) =>
+              row.connectionId === where.connectionId &&
+              row.executionRevision === where.executionRevision &&
+              row.localEntityType === where.localEntityType &&
+              row.archivedAt === null &&
+              // `localEntityId` AUSENTE significa "sem filtro por produto", que
+              // e o que o Prisma real faz — e o que `loadPartnerItemLinks` usa
+              // para ler os vinculos do cardapio inteiro. Exigir `.in` aqui
+              // fazia este falso explodir numa consulta perfeitamente valida, e
+              // as 10 falhas apontavam para o servico em vez de para o dublê
+              // incompleto. A opcionalidade agora esta no TIPO.
+              (where.localEntityId === undefined ||
+                where.localEntityId.in.includes(row.localEntityId)),
+          ),
       ),
     },
     auditLog: {
@@ -2212,7 +2236,9 @@ describe('CatalogPublicationService', () => {
       );
       expect(result.summary.published).toBe(20);
       // As 8 fotos subiram e foram cacheadas no vinculo dos itens certos.
-      expect(h.adapter.uploadCatalogImage as jest.Mock).toHaveBeenCalledTimes(8);
+      expect(h.adapter.uploadCatalogImage as jest.Mock).toHaveBeenCalledTimes(
+        8,
+      );
       const cachedImageOwners = h.creates
         .filter(
           (row) =>

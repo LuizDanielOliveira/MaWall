@@ -19,6 +19,19 @@ import { TenantContextService } from '../database/tenant-context.service';
 
 const RELOGIO = { now: () => new Date('2026-08-26T12:00:00.000Z') };
 
+/**
+ * O aviso ao restaurante nao participa de nenhuma decisao de dinheiro — ele so
+ * observa. O dublê existe para que estas provas continuem falando de
+ * convergencia, e nao de e-mail.
+ */
+function avisoStub() {
+  return {
+    notifyInvoiceIssued: jest.fn(() => Promise.resolve()),
+    notifyChargeFailed: jest.fn(() => Promise.resolve()),
+    notifySuspensionScheduled: jest.fn(() => Promise.resolve()),
+  };
+}
+
 function servico(opcoes: {
   fatura?: Record<string, unknown> | null;
   desfecho?: Record<string, unknown>;
@@ -78,15 +91,18 @@ function servico(opcoes: {
     $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
   };
 
-  const getCharge = jest.fn(async () => opcoes.desfecho ?? { status: 'UNKNOWN' });
+  const getCharge = jest.fn(
+    async () => opcoes.desfecho ?? { status: 'UNKNOWN' },
+  );
 
   const service = new SubscriptionLifecycleService(
     prisma as never,
     { createWithin: jest.fn(async () => ({})) } as never,
     new ConfigService({ BILLING_LIFECYCLE_ENABLED: 'true' }),
-    RELOGIO as never,
+    RELOGIO,
     { provider: 'mercadopago', enabled: true, getCharge } as never,
     new TenantContextService(),
+    avisoStub() as never,
   );
 
   return { service, prisma, getCharge, atualizacoes, pagamentos };
@@ -102,9 +118,11 @@ describe('convergePendingCharge', () => {
     const { service, prisma } = servico({});
     await service.convergePendingCharge('pay-1');
 
-    const where = (prisma.billingInvoice.findFirst.mock.calls[0][0] as never as {
-      where: Record<string, unknown>;
-    }).where;
+    const where = (
+      prisma.billingInvoice.findFirst.mock.calls[0][0] as never as {
+        where: Record<string, unknown>;
+      }
+    ).where;
     expect(where).toMatchObject({
       provider: 'mercadopago',
       pendingChargeId: 'pay-1',
@@ -189,9 +207,9 @@ describe('convergePendingCharge', () => {
      * perfeitamente corretos, e o provedor reentregaria por horas.
      */
     const { service, getCharge } = servico({ fatura: null });
-    await expect(service.convergePendingCharge('pay-desconhecida')).resolves.toBe(
-      'NOT_FOUND',
-    );
+    await expect(
+      service.convergePendingCharge('pay-desconhecida'),
+    ).resolves.toBe('NOT_FOUND');
     expect(getCharge).not.toHaveBeenCalled();
   });
 

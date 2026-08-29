@@ -515,36 +515,55 @@ export class ChannelOrderReviewService {
           AND: [
             snapshotWhere,
             {
-              // Imediato: vencido pelo relogio do PARCEIRO quando ele existe
-              // (`partnerCreatedAt`, A-06), senao pelo local. Agendado: pelo
-              // inicio do preparo.
+              // O RELOGIO DO ACEITE CONTA DA CHEGADA, SEMPRE — inclusive no
+              // AGENDADO (29/08/2026).
+              //
+              // A homologacao do iFood
+              // (guides/modules/order/homologation, "Confirmacao de pedidos")
+              // exige confirmar DELIVERY e TAKEOUT em ate 8 minutos
+              // "independente do orderTiming (imediato ou agendado)". Ate aqui
+              // havia um terceiro ramo — `preparationStartAt <= corte` — que
+              // trocava o relogio do agendado pelo inicio do PREPARO, e errava
+              // nos dois sentidos: um pedido que chega hoje para amanha so
+              // entraria na contagem amanha (o avaliador cria o agendado,
+              // espera 8 minutos e ninguem na loja e avisado), e um agendado
+              // de hoje cuja janela de preparo ja abriu nascia "vencido" no
+              // segundo em que chegou, sem que o operador tivesse um minuto.
+              //
+              // SAO DOIS RELOGIOS E OS DOIS ESTAO CERTOS NO QUE MEDEM. Este
+              // mede ACEITAR e so vale enquanto o pedido esta em DRAFT. Quem
+              // mede COMECAR O PREPARO — e impede a cozinha, o "pronto" e o
+              // despacho de acontecerem horas antes da hora combinada —
+              // continua sendo `preparationStartAt`, nos tres `accept*` e nos
+              // guardas de `notifyReady`/`notifyDispatched`. Trocar um pelo
+              // outro foi o defeito; por isso ele sai DAQUI e so daqui.
+              //
+              // Gemeo de `channelAcceptanceDeadlineMs` do front
+              // (apps/web/src/components/orders/orders.utils.ts): servidor e
+              // tela precisam contar o mesmo prazo, senao a fila acusa um
+              // numero que o cronometro do card contradiz.
               OR: [
+                // Relogio do PARCEIRO (A-06): quando ele existe, vence o
+                // `createdAt` local — o iFood conta os 8 min de quando o
+                // cliente fechou o pedido, e o nosso registro nasce no
+                // polling, ate 30 s depois.
+                {
+                  channelLink: {
+                    partnerCreatedAt: { lte: overdueCutoff },
+                  },
+                },
+                // Sem relogio do parceiro (pedido sem vinculo, ou vinculo
+                // anterior a A-06): o local e o unico que ha.
                 {
                   AND: [
                     { createdAt: { lte: overdueCutoff } },
                     {
                       OR: [
                         { channelLink: { is: null } },
-                        {
-                          channelLink: {
-                            preparationStartAt: null,
-                            partnerCreatedAt: null,
-                          },
-                        },
+                        { channelLink: { partnerCreatedAt: null } },
                       ],
                     },
                   ],
-                },
-                {
-                  channelLink: {
-                    preparationStartAt: null,
-                    partnerCreatedAt: { lte: overdueCutoff },
-                  },
-                },
-                {
-                  channelLink: {
-                    preparationStartAt: { lte: overdueCutoff },
-                  },
                 },
               ],
             },
@@ -2573,7 +2592,8 @@ export class ChannelOrderReviewService {
     link: { connectionId: string; externalId: string; externalStatus: string },
     timeline: readonly ChannelLogisticsEvent[],
   ): Promise<{
-    cancellation: (ChannelCancellation & { requestedByName: string | null }) | null;
+    cancellation:
+      (ChannelCancellation & { requestedByName: string | null }) | null;
     syntheticEvents: ChannelLogisticsEvent[];
   }> {
     const order = await this.prisma.order.findFirst({

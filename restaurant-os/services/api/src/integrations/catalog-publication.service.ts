@@ -1125,7 +1125,8 @@ export class CatalogPublicationService {
             cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
           });
         }
-        if (!image) image = { imagePath: null, warning: null, freshCache: null };
+        if (!image)
+          image = { imagePath: null, warning: null, freshCache: null };
 
         // Os cortes, imediatamente antes do PUT: o que decide e o relogio e a
         // lease no instante em que ESTE PUT comecaria.

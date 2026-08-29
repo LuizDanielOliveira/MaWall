@@ -35,6 +35,7 @@ import {
   type IntegrationAuthorityPolicy,
   type IfoodEndpointFamily,
   type IfoodMisuseViolation,
+  type IfoodMisuseWarning,
   type IntegrationDataHealth,
   type IntegrationInboundReceipt,
   type IntegrationProvider,
@@ -2947,6 +2948,18 @@ const MERCHANT_VALIDATION_KEYS: Record<string, string> = {
 const MERCHANT_PAUSE_PRESETS = [30, 60, 120, 240] as const;
 
 /**
+ * Tamanhos de pagina da lista de lojas (`GET /merchants?page=1&size=N`).
+ *
+ * O criterio do checklist Merchant do iFood e literal: `size=10` devolve no
+ * MAXIMO 10 lojas. Sem um seletor, o parametro so existiria no servidor e
+ * nao haveria como demonstra-lo — nem para o analista, nem para o dono que
+ * quer conferir se a credencial enxerga mais lojas do que a vinculada. O 50
+ * (ultimo da lista) e o padrao e mantem a leitura que a tela sempre fez; o
+ * teto de verdade e do servidor, este numero e so o pedido.
+ */
+const MERCHANT_LIST_SIZES = [10, 25, 50] as const;
+
+/**
  * Quanto esperar antes de reconciliar a lista de pausas com o parceiro.
  *
  * A lista do iFood e EVENTUALMENTE CONSISTENTE: a sonda mediu ~5-6s para a
@@ -3088,6 +3101,35 @@ function merchantStateLabel(t: Translator, state: MerchantStatus["state"]) {
   return key ? t(`integrations.center.merchant.state.${key}`) : String(state);
 }
 
+/**
+ * "A loja esta aceitando pedido AGORA?" — o `available` do status, por
+ * operacao (criterio literal do checklist Merchant do iFood, 29/08/2026:
+ * loja ABERTA = state OK/WARNING com available:true; FECHADA = state CLOSED
+ * com available:false).
+ *
+ * TRES respostas, nunca duas: sim, nao e "o iFood nao informou". O parceiro
+ * pode simplesmente omitir o campo, e transformar essa omissao em "nao aceita
+ * pedidos" poria uma loja aberta como fechada na tela de quem opera.
+ */
+function merchantAvailableTone(available: boolean | null | undefined): string {
+  if (available === true) return "is-ok";
+  if (available === false) return "is-closed";
+  return "is-unknown";
+}
+
+function merchantAvailableLabel(
+  t: Translator,
+  available: boolean | null | undefined,
+) {
+  if (available === true) {
+    return t("integrations.center.merchant.available.yes");
+  }
+  if (available === false) {
+    return t("integrations.center.merchant.available.no");
+  }
+  return t("integrations.center.merchant.available.unknown");
+}
+
 function merchantOperationLabel(t: Translator, operation: string) {
   const key = (
     {
@@ -3191,6 +3233,10 @@ function ChannelMerchantPanel({
   /** Alguem mudou o horario no iFood por fora enquanto havia edicao aberta. */
   const [hoursStale, setHoursStale] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  /** Itens por pagina pedidos ao iFood na lista de lojas (criterio Merchant). */
+  const [listSize, setListSize] = useState<number>(
+    MERCHANT_LIST_SIZES[MERCHANT_LIST_SIZES.length - 1],
+  );
   const statusKey = ["integrations", connection.publicId, "merchant-status"];
   const interruptionsKey = [
     "integrations",
@@ -3202,7 +3248,15 @@ function ChannelMerchantPanel({
     connection.publicId,
     "merchant-opening-hours",
   ];
-  const profileKey = ["integrations", connection.publicId, "merchant-profile"];
+  // O tamanho de pagina entra na CHAVE: sem ele, trocar de 50 para 10
+  // devolveria a resposta guardada e a tela afirmaria um teto que ninguem
+  // aplicou — que e exatamente o que o criterio do iFood manda demonstrar.
+  const profileKey = [
+    "integrations",
+    connection.publicId,
+    "merchant-profile",
+    String(listSize),
+  ];
   /** Proxima leitura de status atravessa o cache do servidor (?refresh=1). */
   const forceStatusRef = useRef(false);
   /** Idem para o cadastro: o botao "Atualizar" ignora os 60s de cache. */
@@ -3244,7 +3298,10 @@ function ChannelMerchantPanel({
     queryFn: () => {
       const refresh = forceProfileRef.current;
       forceProfileRef.current = false;
-      return api.fetchMerchantProfile(token, connection.publicId, { refresh });
+      return api.fetchMerchantProfile(token, connection.publicId, {
+        refresh,
+        size: listSize,
+      });
     },
     // Cadastro muda por semanas: sem intervalo — quem quer ver a mudanca
     // feita no Portal do Parceiro clica em "Atualizar".
@@ -3746,6 +3803,34 @@ function ChannelMerchantPanel({
                   count: profileData.listedMerchants.length,
                 })}
               </small>
+              {/* Criterio do checklist Merchant (29/08/2026): `GET
+                  /merchants?page=1&size=10` devolve no MAXIMO 10 lojas. O
+                  numero escolhido aqui viaja como `?size=` e volta ecoado na
+                  linha acima (`listedPage`), que e o que torna o criterio
+                  demonstravel sem curl. O teto de verdade e do servidor. */}
+              <div
+                className="integration-merchant-pagesize"
+                role="group"
+                aria-label={t(
+                  "integrations.center.merchant.profile.pageSizeLabel",
+                )}
+              >
+                <span>
+                  {t("integrations.center.merchant.profile.pageSizeLabel")}
+                </span>
+                {MERCHANT_LIST_SIZES.map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    className={listSize === size ? "is-active" : undefined}
+                    aria-pressed={listSize === size}
+                    disabled={profile.isFetching}
+                    onClick={() => setListSize(size)}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
               {profileData.listedMerchantsReason !== null ? (
                 <p role="alert">
                   {t("integrations.center.merchant.profile.listedFailed", {
@@ -3798,6 +3883,15 @@ function ChannelMerchantPanel({
         className="integration-merchant-status"
         aria-label={t("integrations.center.merchant.statusAria")}
       >
+        {/* O unico dos cinco blocos que nao tinha titulo VISIVEL: o
+            `aria-label` respondia ao leitor de tela e nada respondia a quem
+            olha. Na tela da homologacao esta lista aparecia solta debaixo do
+            cadastro, sem dizer do que ela e o estado. Mesma chave do
+            `aria-label` — nenhum texto novo entra por aqui. */}
+        <div className="integration-merchant-blockhead">
+          <CircleDot size={14} aria-hidden="true" />
+          <strong>{t("integrations.center.merchant.statusAria")}</strong>
+        </div>
         {status.isLoading ? (
           <p role="status">{t("integrations.center.merchant.loading")}</p>
         ) : status.isError || statusUnavailable !== null ? (
@@ -3835,6 +3929,22 @@ function ChannelMerchantPanel({
                     {merchantStateLabel(t, operation.state)}
                   </span>
                 </div>
+                {/* Criterio do checklist Merchant (29/08/2026): o `available`
+                    do GET /merchants/{id}/status e a unica resposta direta a
+                    "da para pedir agora?", e o iFood a manda POR OPERACAO —
+                    a loja pode aceitar entrega e ja ter fechado a retirada.
+                    Linha propria, e nao mais um chip na fila, para o analista
+                    ler a frase inteira sem decodificar cor. */}
+                <p
+                  className={`integration-merchant-availability ${merchantAvailableTone(operation.available)}`}
+                >
+                  {operation.available === true ? (
+                    <Check size={12} aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle size={12} aria-hidden="true" />
+                  )}
+                  <span>{merchantAvailableLabel(t, operation.available)}</span>
+                </p>
                 {(operation.validations ?? []).length > 0 && (
                   <ul className="integration-merchant-validations">
                     {(operation.validations ?? []).map((validation) => (
@@ -4218,7 +4328,13 @@ function ChannelMerchantPanel({
  * nao espelhou), `mirror.error` (o espelho nao respondeu: o retrato e so
  * deste processo) e o retrato de verdade com as violacoes por tipo.
  */
+/**
+ * Ordem de LEITURA da tabela (a do backend e formato de fio e nao pode mudar):
+ * `token` na frente porque sem ele nada mais acontece, e `opening-hours` junto
+ * das outras de loja, ainda que sem limite na tabela do portal.
+ */
 const IFOOD_MISUSE_FAMILY_ORDER: IfoodEndpointFamily[] = [
+  "token",
   "polling",
   "ack",
   "order-detail",
@@ -4230,6 +4346,7 @@ const IFOOD_MISUSE_FAMILY_ORDER: IfoodEndpointFamily[] = [
   "merchants",
   "merchant-status",
   "interruptions",
+  "opening-hours",
   "catalog",
   "financial",
   "other",
@@ -4297,8 +4414,52 @@ function IfoodApiUsageCard({
         return t("integrations.center.misuse.violations.unknown");
     }
   };
+  /**
+   * A FAIXA DE AVISO, em texto proprio: quem le precisa saber que AINDA esta
+   * dentro da politica — a mesma frase de violacao ensinaria a ignorar a lista.
+   */
+  const describeWarning = (warning: IfoodMisuseWarning) => {
+    switch (warning.type) {
+      case "ERROR_RATE_NEAR_LIMIT":
+        return t("integrations.center.misuse.warnings.ERROR_RATE_NEAR_LIMIT", {
+          rate: warning.ratePct,
+          family: familyName(warning.family),
+          warn: warning.warnThresholdPct,
+          threshold: warning.thresholdPct,
+          errors: warning.errors,
+          requests: warning.requests,
+        });
+      case "ACK_RATIO_NEAR_LIMIT":
+        return t("integrations.center.misuse.warnings.ACK_RATIO_NEAR_LIMIT", {
+          ratio: warning.ratioPct,
+          warn: warning.warnThresholdPct,
+          threshold: warning.thresholdPct,
+          acknowledged: warning.acknowledged,
+          received: warning.received,
+        });
+      case "INACTIVITY_NEAR":
+        return t("integrations.center.misuse.warnings.INACTIVITY_NEAR", {
+          days: Math.round(warning.warnLimitMs / 86_400_000),
+          limit: Math.round(warning.limitMs / 86_400_000),
+        });
+      case "POLLING_FAILURE_STREAK":
+        return t("integrations.center.misuse.warnings.POLLING_FAILURE_STREAK", {
+          count: warning.consecutiveFailures,
+          limit: warning.limit,
+        });
+      case "TOKEN_REFRESH_FAILING":
+        return t("integrations.center.misuse.warnings.TOKEN_REFRESH_FAILING", {
+          count: warning.consecutiveFailures,
+          requests: warning.requests,
+        });
+      default:
+        return t("integrations.center.misuse.warnings.unknown");
+    }
+  };
+  const application = usage.data?.application ?? null;
   const tone =
-    report && report.violations.length > 0
+    (report && report.violations.length > 0) ||
+    (application && application.report.violations.length > 0)
       ? "is-warning"
       : report?.sampled
         ? "is-good"
@@ -4388,6 +4549,18 @@ function IfoodApiUsageCard({
               <strong>{formatNumber(report.totals.transportFailures)}</strong>{" "}
               {t("integrations.center.misuse.stats.transportFailures")}
             </span>
+            {/* Os dois sinais que o modulo Shipping exige e que nao existiam:
+                sequencia de falhas do polling e token que parou de renovar. */}
+            <span>
+              <strong>
+                {formatNumber(report.polling.consecutiveFailures)}
+              </strong>{" "}
+              {t("integrations.center.misuse.stats.pollingStreak")}
+            </span>
+            <span>
+              <strong>{formatNumber(report.token.failures)}</strong>{" "}
+              {t("integrations.center.misuse.stats.tokenFailures")}
+            </span>
           </div>
           <small className="ifood-usage-meta">
             {t("integrations.center.misuse.stats.ackDetail", {
@@ -4428,6 +4601,67 @@ function IfoodApiUsageCard({
             </ul>
           )}
 
+          {/* A FAIXA DE AVISO. So aparece quando existe: um bloco vazio com
+              "nenhum aviso" competiria com as violacoes pela atencao. */}
+          {report.warnings.length > 0 && (
+            <>
+              <h4 className="ifood-usage-heading">
+                {t("integrations.center.misuse.warnings.heading")}
+              </h4>
+              <ul className="ifood-usage-violations is-warning-band">
+                {report.warnings.map((warning, index) => (
+                  <li key={`${warning.type}-${index}`}>
+                    <AlertTriangle size={14} />
+                    <span>{describeWarning(warning)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {/* O TOTAL DO APLICATIVO. O iFood mede por Client ID e o bloqueio de
+              nivel III derruba todas as lojas dele: sem este bloco a tela
+              ficaria verde no dia em que a conta do parceiro estourasse. */}
+          {application && (
+            <>
+              <h4 className="ifood-usage-heading">
+                {t("integrations.center.misuse.application.heading")}
+              </h4>
+              <small className="ifood-usage-meta">
+                {t("integrations.center.misuse.application.shared", {
+                  count: application.connections,
+                })}
+                {" · "}
+                {t("integrations.center.misuse.application.requests", {
+                  requests: formatNumber(
+                    application.report.totals.requests,
+                  ),
+                })}
+                {" · "}
+                {t("integrations.center.misuse.application.ref", {
+                  ref: application.ref,
+                })}
+              </small>
+              {application.report.violations.length === 0 ? (
+                <small className="ifood-usage-meta">
+                  {t("integrations.center.misuse.application.none")}
+                </small>
+              ) : (
+                <ul className="ifood-usage-violations">
+                  {application.report.violations.map((violation, index) => (
+                    <li key={`app-${violation.type}-${index}`}>
+                      <AlertTriangle size={14} />
+                      <span>{describe(violation)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <small className="ifood-usage-meta">
+                {t("integrations.center.misuse.application.note")}
+              </small>
+            </>
+          )}
+
           <h4 className="ifood-usage-heading">
             {t("integrations.center.misuse.families.heading")}
           </h4>
@@ -4442,6 +4676,10 @@ function IfoodApiUsageCard({
                   <tr>
                     <th>{t("integrations.center.misuse.families.endpoint")}</th>
                     <th>{t("integrations.center.misuse.families.requests")}</th>
+                    {/* 400 e 403 tem coluna propria: a politica NOMEIA as duas
+                        como infracoes distintas, e "4xx" nao diz qual. */}
+                    <th>{t("integrations.center.misuse.families.status400")}</th>
+                    <th>{t("integrations.center.misuse.families.status403")}</th>
                     <th>{t("integrations.center.misuse.families.errors4xx")}</th>
                     <th>{t("integrations.center.misuse.families.errors5xx")}</th>
                     <th>{t("integrations.center.misuse.families.rate")}</th>
@@ -4454,10 +4692,18 @@ function IfoodApiUsageCard({
                     return (
                       <tr
                         key={family}
-                        className={stats.violated ? "is-violated" : undefined}
+                        className={
+                          stats.violated
+                            ? "is-violated"
+                            : stats.warned
+                              ? "is-warned"
+                              : undefined
+                        }
                       >
                         <td>{familyName(family)}</td>
                         <td>{formatNumber(stats.requests)}</td>
+                        <td>{formatNumber(stats.status400)}</td>
+                        <td>{formatNumber(stats.status403)}</td>
                         <td>{formatNumber(stats.errors4xx)}</td>
                         <td>{formatNumber(stats.errors5xx)}</td>
                         <td>
@@ -4468,7 +4714,10 @@ function IfoodApiUsageCard({
                         <td>
                           {stats.thresholdPct === null
                             ? t("integrations.center.misuse.families.noThreshold")
-                            : `${stats.thresholdPct}%`}
+                            : t("integrations.center.misuse.families.limits", {
+                                warn: stats.warnThresholdPct ?? "—",
+                                threshold: stats.thresholdPct,
+                              })}
                         </td>
                       </tr>
                     );

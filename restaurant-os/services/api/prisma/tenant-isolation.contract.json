@@ -80,6 +80,7 @@
       "FloorArea",
       "FloorMap",
       "FloorObject",
+      "IfoodApiUsageDaily",
       "ImpactMetricRollup",
       "Ingredient",
       "IntegrationAuthorityPolicy",

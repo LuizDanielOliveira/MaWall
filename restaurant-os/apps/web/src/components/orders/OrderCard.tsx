@@ -47,8 +47,11 @@ export function OrderCard({
   // O card diz isso; o R$ 0,00 antigo era uma afirmacao falsa sobre dinheiro.
   const totalCents = getOrderTotalCents(order);
   // SLA de ACEITE do iFood (8 min): so enquanto o pedido esta em DRAFT — e o
-  // unico periodo em que o parceiro cancela sozinho. Agendado conta do inicio
-  // do preparo, como o backend; o cronometro usa o mesmo `now` do card.
+  // unico periodo em que o parceiro cancela sozinho. Conta da CHEGADA tambem
+  // no agendado (29/08/2026): a homologacao cobra os 8 min "independente do
+  // orderTiming". O relogio da hora do preparo continua no chip AGENDADO do
+  // topo e em `isOrderLate`, que nao existe para DRAFT — nunca ha dois avisos
+  // de atraso no mesmo card. O cronometro usa o mesmo `now` do card.
   const acceptanceDeadline =
     order.origin === "IFOOD" && order.status === "DRAFT"
       ? channelAcceptanceDeadlineMs({
@@ -56,8 +59,6 @@ export function OrderCard({
           // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
           // fechou o pedido, nao de quando o polling o trouxe.
           partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-          orderTiming: order.channelLink?.orderTiming ?? null,
-          preparationStartAt: order.channelLink?.preparationStartAt ?? null,
         })
       : null;
   const acceptanceSla =

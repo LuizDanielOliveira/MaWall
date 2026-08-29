@@ -737,7 +737,8 @@ describe('ChannelReviewsService.answer', () => {
           connectionId: 'conn-1',
           externalId: 'ext-1',
           status: ProviderCommandStatus.REJECTED,
-          lastError: 'IFOOD_REVIEW_ALREADY_ANSWERED: O iFood ja tem uma resposta publicada para esta avaliacao (HTTP 409).',
+          lastError:
+            'IFOOD_REVIEW_ALREADY_ANSWERED: O iFood ja tem uma resposta publicada para esta avaliacao (HTTP 409).',
         },
       ],
     });
@@ -1059,28 +1060,54 @@ describe('ChannelReviewsService.fetchPartnerReview', () => {
       orderId: 'order-x',
       createdAt: '2026-08-20T12:00:00.000Z',
       answered: true,
-      answer: { text: 'Sentimos muito.', createdAt: '2026-08-21T09:00:00.000Z' },
+      answer: {
+        text: 'Sentimos muito.',
+        createdAt: '2026-08-21T09:00:00.000Z',
+      },
     }));
     const h = buildService(prisma, { fetchReview });
 
     const view = await h.service.fetchPartnerReview(USER, 'review-1');
     expect(fetchReview).toHaveBeenCalledWith(expect.anything(), 'ext-1');
     expect(view.unavailable).toBe(false);
-    expect(view.partner).toMatchObject({ id: 'ext-1', answered: true, answer: { text: 'Sentimos muito.' } });
+    expect(view.partner).toMatchObject({
+      id: 'ext-1',
+      answered: true,
+      answer: { text: 'Sentimos muito.' },
+    });
     expect(view.mirror).toMatchObject({
       answered: true,
       answerText: 'Sentimos muito.',
       answeredByUserId: null,
     });
-    expect(calls.updated[0].where).toMatchObject({ id: 'review-1', tenantId: 'tenant-1', answered: false });
+    expect(calls.updated[0].where).toMatchObject({
+      id: 'review-1',
+      tenantId: 'tenant-1',
+      answered: false,
+    });
     expect(reviews[0].answered).toBe(true);
   });
 
   it('parceiro SEM resposta nao apaga o texto gravado aqui; 404 la e 404 aqui; adapter sem o metodo degrada com motivo', async () => {
-    const local = { ...review(), answered: true, answerText: 'na fila', answeredAt: new Date(), answeredByUserId: 'user-1' };
+    const local = {
+      ...review(),
+      answered: true,
+      answerText: 'na fila',
+      answeredAt: new Date(),
+      answeredByUserId: 'user-1',
+    };
     const { prisma, calls } = buildPrisma({ reviews: [local] });
     const h = buildService(prisma, {
-      fetchReview: jest.fn(async () => ({ id: 'ext-1', rating: 5, comment: null, customerName: null, orderId: null, createdAt: null, answered: false, answer: null })),
+      fetchReview: jest.fn(async () => ({
+        id: 'ext-1',
+        rating: 5,
+        comment: null,
+        customerName: null,
+        orderId: null,
+        createdAt: null,
+        answered: false,
+        answer: null,
+      })),
     });
     const view = await h.service.fetchPartnerReview(USER, 'review-1');
     expect(view.mirror.answerText).toBe('na fila');
@@ -1088,15 +1115,21 @@ describe('ChannelReviewsService.fetchPartnerReview', () => {
 
     const gone = buildService(prisma, {
       fetchReview: jest.fn(async () => {
-        throw Object.assign(new Error('404'), { code: 'IFOOD_REVIEW_NOT_FOUND' });
+        throw Object.assign(new Error('404'), {
+          code: 'IFOOD_REVIEW_NOT_FOUND',
+        });
       }),
     });
-    await expect(gone.service.fetchPartnerReview(USER, 'review-1')).rejects.toMatchObject({
+    await expect(
+      gone.service.fetchPartnerReview(USER, 'review-1'),
+    ).rejects.toMatchObject({
       response: { code: 'CHANNEL_REVIEW_PARTNER_NOT_FOUND' },
     });
 
     const without = buildService(prisma, {});
-    expect(await without.service.fetchPartnerReview(USER, 'review-1')).toMatchObject({
+    expect(
+      await without.service.fetchPartnerReview(USER, 'review-1'),
+    ).toMatchObject({
       unavailable: true,
       reason: 'ADAPTER_WITHOUT_REVIEW_DETAIL',
       partner: null,

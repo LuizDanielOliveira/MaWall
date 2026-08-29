@@ -832,15 +832,39 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
         {},
       );
       expect(report.allOk).toBe(true);
+      /*
+       * `toEqual` ESTRITO, e de proposito — 29/08/2026.
+       *
+       * O PR #144 (b6674c2c) deu a `reconciliation()` um campo novo em cada
+       * bloco do resumo: `summary.sales.reversedCents` (devolvido nas contas do
+       * conjunto, sobre a vida inteira delas) e `summary.payments.reversedCents`
+       * (devolvido NO PERIODO). Estes dois `toEqual` ficaram vermelhos no dia,
+       * e ninguem soube: a suite de integracao so rodava em `workflow_dispatch`.
+       *
+       * A TENTACAO ERRADA seria trocar por `toMatchObject`. O estrito e
+       * exatamente quem pega campo novo no resumo do dinheiro — e campo novo no
+       * resumo do dinheiro e a classe de mudanca que MAIS precisa de um humano
+       * olhando, porque uma tela que soma o que o servidor manda passa a somar
+       * uma coluna que ninguem decidiu. Afrouxar aqui trocaria uma falha
+       * barulhenta e correta por silencio permanente.
+       *
+       * O VALOR CERTO PARA ESTA JORNADA E ZERO, e nao "qualquer coisa": o link
+       * publico vende uma vez, o entregador acerta em dinheiro e nada e
+       * devolvido. Um `reversedCents` diferente de zero aqui seria dinheiro
+       * saindo de uma jornada que nunca pediu estorno — e agora o teste diz
+       * isso em voz alta em vez de nao olhar.
+       */
       expect(report.summary.sales).toEqual({
         closedBills: 1,
         totalCents: TOTAL_CENTS,
         paidCents: TOTAL_CENTS,
+        reversedCents: 0,
       });
       expect(report.summary.payments).toEqual({
         totalCents: TOTAL_CENTS,
         inCashCents: TOTAL_CENTS,
         outCashCents: 0,
+        reversedCents: 0,
       });
       expect(report.summary.cost.cmvCents).toBe(EXPECTED_CMV_CENTS);
       expect(report.summary.cash.closedRegisters).toBe(1);

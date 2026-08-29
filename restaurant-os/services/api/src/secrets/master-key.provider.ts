@@ -82,12 +82,16 @@ export class EnvMasterKeyProvider implements MasterKeyProvider {
   constructor(private readonly config: ConfigService) {}
 
   currentVersion(): number {
-    const version = Number(this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1));
+    const version = Number(
+      this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1),
+    );
     return Number.isInteger(version) && version > 0 ? version : 1;
   }
 
   previousVersion(): number | null {
-    const version = this.config.get<number>('SECRETS_MASTER_KEY_PREVIOUS_VERSION');
+    const version = this.config.get<number>(
+      'SECRETS_MASTER_KEY_PREVIOUS_VERSION',
+    );
     if (version === undefined || version === null) return null;
     const numeric = Number(version);
     return Number.isInteger(numeric) && numeric > 0 ? numeric : null;

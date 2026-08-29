@@ -972,11 +972,15 @@ describe('QA-PROVIDER-001 — injecao de falha', () => {
       // mobilizado: por isso reagenda em vez de abrir reconciliacao.
       expect(afterFirst.status).toBe(ProviderCommandStatus.PENDING);
       expect(onlyTransition(first).requiresReconciliation).toBe(false);
+      // 29/08/2026: o agendamento passou a levar JITTER deterministico
+      // semeado pela chave de idempotencia (criterio Shipping do iFood,
+      // "multiplicador 2x com jitter"). A escada continua a mesma — o que
+      // muda e que a espera desta LINHA e a dela, e nao a nominal.
       expect(afterFirst.nextAttemptAt?.getTime()).toBe(
-        NOW.getTime() + backoffMs(1),
+        NOW.getTime() + backoffMs(1, key),
       );
 
-      clock.advance(backoffMs(1) - 1);
+      clock.advance(backoffMs(1, key) - 1);
       expect(
         dispatchedCount(
           await drainDueCommands(fake, FAKE_CONTEXT, journal, clock.now()),
@@ -1181,6 +1185,25 @@ describe('QA-PROVIDER-001 — replay e idempotencia', () => {
   });
 
   it('REPLAY_IDEMPOTENCY: o webhook reentregue 3x pelo parceiro devolve a MESMA identidade canonica, e cada reentrega custa UMA leitura — o adapter nao deduplica nada', async () => {
+    /*
+     * 29/08/2026 — O EVENTO DESTE CENARIO PASSOU DE `CFM` PARA `PLC`.
+     *
+     * Nao e maquiagem de teste: o adapter mudou, e este cenario precisa medir
+     * o que ele ainda faz. A partir desta data o caminho do webhook aplica a
+     * MESMA economia que o polling ja tinha (A-05): evento de STATUS de um
+     * pedido cujo detalhe ja foi lido NAO rele o detalhe — a regra do iFood e
+     * "consulte os detalhes do pedido apenas UMA VEZ, os detalhes sao
+     * imutaveis", e com webhook e polling ligados o mesmo pedido estava sendo
+     * lido pelas duas vias.
+     *
+     * `PLC` (pedido novo) e o unico codigo que ainda exige o corpo, e por isso
+     * e ele que sustenta a afirmacao original deste it: o adapter NAO guarda
+     * memoria de evento, tres entregas do mesmo PLC custam tres leituras, e
+     * quem impede o duplicado e a escrita unica por `providerEventId`.
+     *
+     * A economia do CFM tem prova propria em `ifood.adapter.spec.ts`
+     * ("webhook: evento de status de pedido ja lido NAO rele o detalhe").
+     */
     // Adapter COM ESTADO e com I/O: o corpo do webhook nao carrega o pedido, e
     // o iFood so vira registro depois de um GET autenticado. E isto que torna
     // a afirmacao nao-trivial — a identidade do registro tem de sair do id do
@@ -1233,7 +1256,8 @@ describe('QA-PROVIDER-001 — replay e idempotencia', () => {
     };
     const body = {
       id: 'evt-replay-1',
-      code: 'CFM',
+      // Ver o bloco no topo deste it: PLC e o codigo que ainda exige o corpo.
+      code: 'PLC',
       orderId: 'pedido-replay',
       createdAt: '2026-08-06T11:59:30Z',
     };

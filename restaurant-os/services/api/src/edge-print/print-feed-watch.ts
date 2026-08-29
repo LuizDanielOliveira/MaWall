@@ -147,7 +147,9 @@ export function serializeWatcherBeat(beat: PrintFeedWatcherBeat): string {
 export function summarizePrintFeedWatch(
   snapshot: PrintFeedWatchSnapshot,
   nowMs: number,
-  options: { configured: boolean; error?: string | null } = { configured: true },
+  options: { configured: boolean; error?: string | null } = {
+    configured: true,
+  },
 ): PrintFeedWatchStatus {
   const floor = nowMs - PRINT_FEED_WATCH_TTL_MS;
   const watchers = snapshot.watchers

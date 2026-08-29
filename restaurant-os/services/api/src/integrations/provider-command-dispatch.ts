@@ -270,6 +270,12 @@ export async function dispatchProviderCommand(input: {
       // Decide se um efeito DESCONHECIDO pode ser reenviado: sem o tipo, um
       // timeout de `dispatch` voltaria a ser um segundo `dispatch`.
       type: command.type,
+      // 29/08/2026 — semente do JITTER do backoff (criterio Shipping do
+      // iFood: "multiplicador 2x COM jitter"). A chave de idempotencia e o
+      // unico identificador da linha que e estavel entre tentativas E
+      // distinto entre comandos: e ela que faz um lote reprovado em bloco
+      // pelo mesmo 5xx voltar espalhado em vez de bater junto de novo.
+      seed: command.idempotencyKey,
     },
     outcome,
     now,

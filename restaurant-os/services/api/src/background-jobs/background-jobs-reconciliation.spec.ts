@@ -212,7 +212,13 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
   });
 
   it('para de REIDRATAR a DLQ acima do teto de retencao', async () => {
-    const source = failedJob();
+    // O `remove` sai nomeado aqui em vez de ser lido de volta como
+    // `source.remove` no expect: ler o metodo do objeto ja tipado como `Job`
+    // e o que `@typescript-eslint/unbound-method` acusa (teto ZERO), e o
+    // arquivo ja usa esta forma nos casos REC-CLEAN. A prova nao muda — e o
+    // MESMO duble, so referenciado direto.
+    const sourceRemove = jest.fn().mockResolvedValue(undefined);
+    const source = failedJob({ remove: sourceRemove as never });
     const { internals, sourceQueue, deadLetterQueue } = build([source]);
     // 5.000 falhas retidas x 4 filas de origem: acima disso a reconciliacao
     // repovoaria qualquer drenagem antes de o operador terminar o lote.
@@ -224,7 +230,7 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     // que a pausa impede. A varredura acontece — e o preco da limpeza abaixo.
     expect(sourceQueue.getJobs).toHaveBeenCalled();
     expect(deadLetterQueue.add).not.toHaveBeenCalled();
-    expect(source.remove).not.toHaveBeenCalled();
+    expect(sourceRemove).not.toHaveBeenCalled();
   });
 
   it('REC-CLEAN-01: acima do teto ele ainda LIMPA a falha que ja tem tombstone terminal', async () => {

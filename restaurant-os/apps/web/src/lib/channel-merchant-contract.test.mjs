@@ -74,12 +74,14 @@ test("api.ts declares the seven merchant routes exactly as the backend serves th
   // do status — o botao "Atualizar" atravessa os 60s de cache do servidor.
   assert.match(
     apiSource,
-    /fetchMerchantProfile\(\s*token: string,\s*publicId: string,\s*options: \{ refresh\?: boolean \} = \{\},/,
+    /fetchMerchantProfile\(\s*token: string,\s*publicId: string,\s*options: \{ refresh\?: boolean; page\?: number; size\?: number \} = \{\},/,
   );
   assert.match(apiSource, new RegExp(base + "\\/profile`"));
+  // A query e MONTADA (refresh + page + size do checklist Merchant), mas a
+  // rota-base continua a mesma e sem query nenhuma quando nada foi pedido.
   assert.match(
     apiSource,
-    /merchant\/profile`;\s*return apiFetch<MerchantProfile \| MerchantUnavailable>\(\s*options\.refresh \? `\$\{path\}\?refresh=1` : path,/,
+    /return apiFetch<MerchantProfile \| MerchantUnavailable>\(\s*search \? `\$\{path\}\?\$\{search\}` : path,/,
   );
 
   assert.match(
@@ -182,6 +184,81 @@ test("the penalty warning reads `reopenable` where the partner actually emits it
     /operation\.state === "CLOSED" \|\| operation\.state === "ERROR"/,
   );
   assert.match(center, /!partnerLocked && \(/);
+});
+
+test("the store's `available` flag crosses service -> type -> screen, per operation", () => {
+  // Criterio LITERAL do checklist Merchant (lido em 29/08/2026):
+  // "GET /merchants/{merchantId}/status com loja ABERTA -> state OK ou
+  // WARNING com available:true" / "com loja FECHADA -> state CLOSED com
+  // available:false". O adapter ja lia o campo, mas o servico o descartava e
+  // ele nao existia no tipo: a tela nao tinha como responder a unica pergunta
+  // que o analista faz olhando por cima do ombro — "a loja esta aceitando
+  // pedido AGORA?".
+  assert.match(
+    apiSource,
+    /export type MerchantStatus = \{[\s\S]*?available\?: boolean \| null;[\s\S]*?\r?\n\};/,
+    "sem o campo no tipo do STATUS, a tela nao ve o que o iFood mandou",
+  );
+
+  // Os TRES estados sao distinguidos: sim, nao e "o parceiro nao informou".
+  // Colapsar ausencia em `false` anunciaria loja fechada por omissao.
+  assert.match(
+    center,
+    /function merchantAvailableTone\(available: boolean \| null \| undefined\)/,
+  );
+  assert.match(center, /if \(available === true\) return "is-ok";/);
+  assert.match(center, /if \(available === false\) return "is-closed";/);
+  // E o valor lido e o da OPERACAO, nao um resumo da loja inteira.
+  assert.match(center, /merchantAvailableLabel\(t, operation\.available\)/);
+  assert.match(center, /merchantAvailableTone\(operation\.available\)/);
+  assert.match(center, /merchant\.available\.yes/);
+  assert.match(center, /merchant\.available\.no/);
+  assert.match(center, /merchant\.available\.unknown/);
+  assert.doesNotMatch(
+    center,
+    /operation\.available \?\?\s*false/,
+    "ausencia nunca vira false: a lei do projeto e preservar a diferenca",
+  );
+
+  for (const [name, catalog] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const key of ["yes", "no", "unknown"]) {
+      assert.match(
+        catalog,
+        new RegExp(`^\\s+${key}:`, "m"),
+        `${name}: falta merchant.available.${key}`,
+      );
+    }
+  }
+});
+
+test("the merchant listing page size is a real parameter, demonstrable on screen", () => {
+  // Criterio do checklist Merchant: "GET /merchants?page=1&size=10 -> maximo
+  // 10". O adapter aceitava page/size, mas o servico fixava 1/50 e a rota nao
+  // expunha nada: nao havia como demonstrar o criterio ao analista.
+  assert.match(
+    apiSource,
+    /fetchMerchantProfile\(\s*token: string,\s*publicId: string,\s*options: \{ refresh\?: boolean; page\?: number; size\?: number \} = \{\},/,
+  );
+  assert.match(apiSource, /query\.set\("size", String\(options\.size\)\)/);
+  assert.match(apiSource, /query\.set\("page", String\(options\.page\)\)/);
+  // O `?refresh=1` continua sendo o mesmo da releitura forcada.
+  assert.match(apiSource, /query\.set\("refresh", "1"\)/);
+
+  // A tela ESCOLHE o tamanho (senao o parametro so existe no servidor) e o
+  // tamanho entra na chave da query — sem isso o React Query devolveria a
+  // pagina anterior e a tela afirmaria um teto que ninguem aplicou.
+  assert.match(center, /MERCHANT_LIST_SIZES = \[10, 25, 50\]/);
+  assert.match(
+    center,
+    /api\.fetchMerchantProfile\(token, connection\.publicId, \{\s*refresh,\s*size: listSize,/,
+  );
+  assert.match(center, /profileKey = \[[\s\S]*?String\(listSize\),/);
+  assert.match(center, /merchant\.profile\.pageSizeLabel/);
+  // O TETO e do servidor (spec channel-merchant.service.spec.ts): o numero
+  // escolhido na tela e um pedido, nunca a lei.
 });
 
 test("writes reconcile LATER: the partner list is eventually consistent", () => {

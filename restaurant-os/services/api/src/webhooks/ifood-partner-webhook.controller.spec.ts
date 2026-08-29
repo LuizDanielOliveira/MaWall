@@ -70,13 +70,15 @@ describe('contrato da rota do webhook do iFood', () => {
     expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(202);
   });
 
-  it('a URL unica entrega publicId NULO e o IP de origem ao servico', () => {
+  it('a URL unica entrega publicId NULO e o IP de origem ao servico', async () => {
     const receive = jest.fn();
     const controller = new IfoodPartnerWebhookController({
       receive,
     } as never);
 
-    controller.receiveForApp('sig', {
+    // `await`: a rota devolve promessa. Solta, uma rejeicao dela escapava do
+    // caso como unhandled rejection e o teste continuava verde.
+    await controller.receiveForApp('sig', {
       headers: { 'content-type': 'application/json' },
       body: { id: 'evt-1', merchantId: 'merchant-1' },
       rawBody: Buffer.from('{}'),
@@ -93,13 +95,13 @@ describe('contrato da rota do webhook do iFood', () => {
     );
   });
 
-  it('a URL por conexao tambem leva o IP (a allowlist vale nas duas)', () => {
+  it('a URL por conexao tambem leva o IP (a allowlist vale nas duas)', async () => {
     const receive = jest.fn();
     const controller = new IfoodPartnerWebhookController({
       receive,
     } as never);
 
-    controller.receive('public-1', undefined, {
+    await controller.receive('public-1', undefined, {
       headers: {},
       body: undefined,
       ip: '::ffff:34.202.11.230',
@@ -123,7 +125,7 @@ describe('contrato da rota do webhook do iFood', () => {
     expect(reason).toMatch(/HMAC/);
   });
 
-  it('entrega corpo vazio quando o raw body nao existe, em vez de quebrar', () => {
+  it('entrega corpo vazio quando o raw body nao existe, em vez de quebrar', async () => {
     // Sem raw body nao ha o que assinar: a requisicao segue e o verificador
     // reprova. Quebrar aqui daria 500 onde o certo e 401.
     const receive = jest.fn();
@@ -131,7 +133,9 @@ describe('contrato da rota do webhook do iFood', () => {
       receive,
     } as never);
 
-    controller.receive('public-1', undefined, {
+    // O `await` e parte da prova deste caso: "em vez de quebrar" so vale se a
+    // promessa RESOLVER. Sem ele, uma rejeicao passaria despercebida.
+    await controller.receive('public-1', undefined, {
       headers: {},
       body: undefined,
     } as never);

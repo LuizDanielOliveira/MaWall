@@ -26,7 +26,8 @@ import {
 
 const CONFIG = new ConfigService({
   MERCADOPAGO_SAAS_ACCESS_TOKEN: 'APP_USR-saas-token',
-  MERCADOPAGO_SAAS_WEBHOOK_URL: 'https://exemplo.test/api/billing/webhooks/mercadopago',
+  MERCADOPAGO_SAAS_WEBHOOK_URL:
+    'https://exemplo.test/api/billing/webhooks/mercadopago',
 });
 
 const PEDIDO = {
@@ -39,11 +40,21 @@ const PEDIDO = {
   idempotencyKey: 'slc-1:1',
 };
 
-type Chamada = { method: string; url: string; headers: Record<string, string>; body?: string };
+type Chamada = {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+};
 
 function adapter(opcoes: {
   respostas?: Array<{ status: number; body: unknown }>;
-  lanca?: unknown;
+  // `Error`, e nao `unknown`: os quatro roteiros que usam esta porta ja
+  // passam `new Error(...)`, e o transporte real (undici/fetch) so rejeita
+  // com Error. Aceitar `unknown` deixava o duble roteirizar uma falha que a
+  // producao nao consegue produzir — e fazia o spec ensaiar `throw` de
+  // nao-erro, que e o que `only-throw-error` proibe.
+  lanca?: Error;
   cliente?: Record<string, unknown> | null;
   config?: ConfigService;
   cardId?: string;
@@ -63,7 +74,11 @@ function adapter(opcoes: {
     saasBillingCustomer: {
       findFirst: jest.fn(async () =>
         opcoes.cliente === undefined
-          ? { externalCustomerRef: 'cust-1', credentialRef: 'scoped:v1:d:x', defaultMethod: 'CARD' }
+          ? {
+              externalCustomerRef: 'cust-1',
+              credentialRef: 'scoped:v1:d:x',
+              defaultMethod: 'CARD',
+            }
           : opcoes.cliente,
       ),
     },
@@ -250,7 +265,9 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
        * que o caminho de estorno ficou quebrado com a suite verde.
        */
       const { provider } = adapter({
-        respostas: [{ status: 201, body: { id: 1329482041, status: 'approved' } }],
+        respostas: [
+          { status: 201, body: { id: 1329482041, status: 'approved' } },
+        ],
       });
       await expect(provider.charge(PEDIDO)).resolves.toEqual({
         status: 'SUCCEEDED',
@@ -296,7 +313,11 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
      */
     it('pix pendente vira AWAITING_PAYMENT com copia-e-cola e prazo', async () => {
       const { provider } = adapter({
-        cliente: { externalCustomerRef: null, credentialRef: null, defaultMethod: 'PIX' },
+        cliente: {
+          externalCustomerRef: null,
+          credentialRef: null,
+          defaultMethod: 'PIX',
+        },
         respostas: [
           {
             status: 201,
@@ -332,7 +353,11 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
      */
     it('recusa pix pendente sem copia-e-cola em vez de esperar por nada', async () => {
       const { provider } = adapter({
-        cliente: { externalCustomerRef: null, credentialRef: null, defaultMethod: 'PIX' },
+        cliente: {
+          externalCustomerRef: null,
+          credentialRef: null,
+          defaultMethod: 'PIX',
+        },
         respostas: [
           {
             status: 201,
@@ -351,7 +376,11 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
 
     it('boleto pendente vira AWAITING_PAYMENT com a linha digitavel', async () => {
       const { provider } = adapter({
-        cliente: { externalCustomerRef: null, credentialRef: null, defaultMethod: 'BOLETO' },
+        cliente: {
+          externalCustomerRef: null,
+          credentialRef: null,
+          defaultMethod: 'BOLETO',
+        },
         respostas: [
           {
             status: 201,
@@ -360,7 +389,9 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
               status: 'pending',
               date_of_expiration: '2026-08-27T12:00:00.000Z',
               barcode: { content: '23793.38128 60007.827136' },
-              transaction_details: { external_resource_url: 'https://boleto.test/x' },
+              transaction_details: {
+                external_resource_url: 'https://boleto.test/x',
+              },
             },
           },
         ],
@@ -387,7 +418,11 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
 
     it('recusa conta marcada como CARTAO e sem cartao cadastrado', async () => {
       const { provider, http } = adapter({
-        cliente: { externalCustomerRef: null, credentialRef: null, defaultMethod: 'CARD' },
+        cliente: {
+          externalCustomerRef: null,
+          credentialRef: null,
+          defaultMethod: 'CARD',
+        },
       });
       await expect(provider.charge(PEDIDO)).rejects.toBeInstanceOf(
         BillingChargeInvalidRequestError,
@@ -482,8 +517,16 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
             status: 200,
             body: {
               results: [
-                { id: 'antiga', status: 'cancelled', date_created: '2026-08-01T00:00:00Z' },
-                { id: 'nova', status: 'approved', date_created: '2026-08-20T00:00:00Z' },
+                {
+                  id: 'antiga',
+                  status: 'cancelled',
+                  date_created: '2026-08-01T00:00:00Z',
+                },
+                {
+                  id: 'nova',
+                  status: 'approved',
+                  date_created: '2026-08-20T00:00:00Z',
+                },
               ],
             },
           },
@@ -606,9 +649,15 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
     const real = { provider: 'mercadopago' } as never;
 
     it('escolhe o real so quando pedido pelo nome', () => {
-      expect(selectBillingChargeProvider('mercadopago', fake, disabled, real)).toBe(real);
-      expect(selectBillingChargeProvider('fake', fake, disabled, real)).toBe(fake);
-      expect(selectBillingChargeProvider('disabled', fake, disabled, real)).toBe(disabled);
+      expect(
+        selectBillingChargeProvider('mercadopago', fake, disabled, real),
+      ).toBe(real);
+      expect(selectBillingChargeProvider('fake', fake, disabled, real)).toBe(
+        fake,
+      );
+      expect(
+        selectBillingChargeProvider('disabled', fake, disabled, real),
+      ).toBe(disabled);
     });
 
     it('qualquer coisa nao reconhecida cai no desabilitado', () => {
@@ -617,13 +666,23 @@ describe('a cobranca da mensalidade no Mercado Pago', () => {
        * proximo da lista": um fallback silencioso aqui cobraria a mensalidade
        * pelo caminho errado sem ninguem ter escolhido.
        */
-      for (const codigo of [undefined, '', 'MERCADOPAGO', 'mercado-pago', 'stripe']) {
-        expect(selectBillingChargeProvider(codigo, fake, disabled, real)).toBe(disabled);
+      for (const codigo of [
+        undefined,
+        '',
+        'MERCADOPAGO',
+        'mercado-pago',
+        'stripe',
+      ]) {
+        expect(selectBillingChargeProvider(codigo, fake, disabled, real)).toBe(
+          disabled,
+        );
       }
     });
 
     it('sem provider real registrado, mercadopago tambem cai no desabilitado', () => {
-      expect(selectBillingChargeProvider('mercadopago', fake, disabled)).toBe(disabled);
+      expect(selectBillingChargeProvider('mercadopago', fake, disabled)).toBe(
+        disabled,
+      );
     });
   });
 });

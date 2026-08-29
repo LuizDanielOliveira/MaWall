@@ -301,7 +301,10 @@ describe('MercadoPagoCardClient risk signals', () => {
     expect(semRecuo.resultado.challengeRequested).toBe(true);
 
     const comRecuo = await cobrarComRespostas([
-      { status: 400, body: { message: 'invalid parameter three_d_secure_mode' } },
+      {
+        status: 400,
+        body: { message: 'invalid parameter three_d_secure_mode' },
+      },
       { status: 201, body: RESPOSTA_APROVADA },
     ]);
     expect(comRecuo.resultado.challengeRequested).toBe(false);
@@ -483,7 +486,7 @@ describe('MercadoPagoCardClient risk signals', () => {
       },
     };
     const client = new MercadoPagoCardClient(
-      { ...CREDENCIAL, ...credencialExtra } as never,
+      { ...CREDENCIAL, ...credencialExtra },
       http,
     );
     await client.createCardCharge({ ...BASE, ...extra } as never);

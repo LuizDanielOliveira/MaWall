@@ -10,11 +10,13 @@ import { randomUUID } from 'node:crypto';
 import { RedisConnectionFactory } from '../config/redis-connection';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import {
+  computeIfoodApplicationSnapshot,
   computeIfoodMisuseSnapshot,
   IFOOD_MISUSE_THRESHOLDS,
   IfoodMisuseMetricsRecorder,
   packIfoodRequestSamples,
   unpackIfoodRequestSamples,
+  type IfoodApplicationMisuseSnapshot,
   type IfoodMisuseSnapshot,
   type IfoodRequestObservation,
   type IfoodRequestSample,
@@ -31,6 +33,19 @@ export type IfoodMisuseReport = IfoodMisuseSnapshot & {
   mirror: {
     configured: boolean;
     /** Processos cujas amostras entraram (este incluso quando tem amostra). */
+    processes: number;
+    error: string | null;
+  };
+};
+
+/**
+ * O mesmo retrato, na unidade que o parceiro pune: a APLICACAO (Client ID).
+ * Ver o cabecalho de `ifood-misuse-metrics.ts` — cada conexao pode estar em
+ * 0,8% enquanto a soma que o iFood ve esta em 1,6%.
+ */
+export type IfoodApplicationMisuseReport = IfoodApplicationMisuseSnapshot & {
+  mirror: {
+    configured: boolean;
     processes: number;
     error: string | null;
   };
@@ -182,6 +197,55 @@ export class IfoodMisuseMetricsService implements OnModuleDestroy {
         },
       };
     }
+  }
+
+  /**
+   * O RETRATO DA APLICACAO: a uniao das amostras das conexoes que
+   * compartilham o Client ID, avaliada com os MESMOS limiares.
+   *
+   * Quem sabe quais conexoes formam a aplicacao e quem tem banco (a rota e o
+   * motor de alertas): este servico nunca resolve credencial, e a
+   * `applicationRef` que chega aqui ja e a impressao digital publicavel —
+   * nenhum clientId entra neste arquivo.
+   *
+   * Um erro de espelho em UMA conexao nao esconde as outras: as amostras
+   * locais valem, e `mirror.error` conta que o retrato esta incompleto.
+   */
+  async snapshotApplication(
+    applicationRef: string,
+    connectionIds: readonly string[],
+    nowMs = Date.now(),
+  ): Promise<IfoodApplicationMisuseReport> {
+    const samples: IfoodRequestSample[] = [];
+    let processes = 0;
+    let error: string | null = null;
+    for (const connectionId of connectionIds) {
+      const local = this.recorder.exportSamples(connectionId, nowMs);
+      samples.push(...local);
+      if (local.length > 0) processes += 1;
+      if (!this.redis) continue;
+      try {
+        const peers = await this.withDeadline(() =>
+          this.readPeers(`${IFOOD_MISUSE_KEY_PREFIX}${connectionId}:*`),
+        );
+        samples.push(...peers.samples);
+        processes += peers.processes;
+      } catch (readError) {
+        error ??=
+          safeErrorDescriptor(readError).errorCode ??
+          'IFOOD_MISUSE_MIRROR_READ';
+      }
+    }
+    const merged = mergeSamples(samples, [], nowMs);
+    return {
+      ...computeIfoodApplicationSnapshot(
+        applicationRef,
+        connectionIds,
+        merged,
+        nowMs,
+      ),
+      mirror: { configured: Boolean(this.redis), processes, error },
+    };
   }
 
   /**

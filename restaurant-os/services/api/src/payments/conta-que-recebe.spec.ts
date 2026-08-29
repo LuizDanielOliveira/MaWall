@@ -28,7 +28,8 @@ import { centavosParaReais, reaisParaCentavos } from './mercadopago.client';
 const CONFIG = new ConfigService({
   SECRETS_MASTER_KEY: '11'.repeat(32),
   SECRETS_MASTER_KEY_VERSION: 1,
-  MERCADOPAGO_WEBHOOK_URL: 'https://exemplo.test/api/payments/webhooks/mercadopago',
+  MERCADOPAGO_WEBHOOK_URL:
+    'https://exemplo.test/api/payments/webhooks/mercadopago',
 });
 
 const HTTP_QUE_NUNCA_E_CHAMADO = {
@@ -43,7 +44,10 @@ function cofre() {
 
 function parSelado(vault: SecretResolverService, scope: PixOnlineScope) {
   return vault.sealScoped(
-    JSON.stringify({ accessToken: 'APP_USR-token', refreshToken: 'TG-refresh' }),
+    JSON.stringify({
+      accessToken: 'APP_USR-token',
+      refreshToken: 'TG-refresh',
+    }),
     { ...scope, provider: MERCADOPAGO_PROVIDER },
   );
 }
@@ -74,7 +78,7 @@ describe('a conta que recebe', () => {
       prismaCom(null) as never,
       cofre(),
       CONFIG,
-      HTTP_QUE_NUNCA_E_CHAMADO as never,
+      HTTP_QUE_NUNCA_E_CHAMADO,
     );
 
     await expect(registry.for(filialA)).rejects.toBeInstanceOf(
@@ -107,7 +111,7 @@ describe('a conta que recebe', () => {
       }) as never,
       vault,
       CONFIG,
-      HTTP_QUE_NUNCA_E_CHAMADO as never,
+      HTTP_QUE_NUNCA_E_CHAMADO,
     );
 
     // Na filial dona, abre.
@@ -136,7 +140,7 @@ describe('a conta que recebe', () => {
       }) as never,
       cofre(),
       CONFIG,
-      HTTP_QUE_NUNCA_E_CHAMADO as never,
+      HTTP_QUE_NUNCA_E_CHAMADO,
     );
     await expect(registry.for(filialA)).rejects.toMatchObject({
       reason: 'NO_ACCOUNT_LINKED',
@@ -153,7 +157,7 @@ describe('a conta que recebe', () => {
       }) as never,
       vault,
       CONFIG,
-      HTTP_QUE_NUNCA_E_CHAMADO as never,
+      HTTP_QUE_NUNCA_E_CHAMADO,
     );
     await expect(registry.for(filialA)).rejects.toMatchObject({
       reason: 'NO_ACCOUNT_LINKED',
@@ -174,7 +178,7 @@ describe('a conta que recebe', () => {
       prisma as never,
       cofre(),
       CONFIG,
-      HTTP_QUE_NUNCA_E_CHAMADO as never,
+      HTTP_QUE_NUNCA_E_CHAMADO,
     );
     await registry.availableFor(filialA).catch(() => undefined);
 
@@ -295,7 +299,9 @@ describe('o state do OAuth', () => {
       Buffer.from(corpo, 'base64url').toString('utf8').replace('b-a', 'b-z'),
       'utf8',
     ).toString('base64url');
-    expect(verifyOAuthState(chave, `${outroCorpo}.${assinatura}`, agora)).toEqual({
+    expect(
+      verifyOAuthState(chave, `${outroCorpo}.${assinatura}`, agora),
+    ).toEqual({
       ok: false,
       reason: 'BAD_SIGNATURE',
     });

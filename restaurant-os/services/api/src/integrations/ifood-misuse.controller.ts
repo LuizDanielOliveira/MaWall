@@ -14,9 +14,16 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { withInactivityFallback } from './ifood-misuse-metrics';
+import { PrismaService } from '../database/prisma.service';
+import {
+  ifoodApplicationRef,
+  IFOOD_APPLICATION_REF_UNKNOWN,
+  withInactivityFallback,
+} from './ifood-misuse-metrics';
+import { ifoodApplicationMaterial } from './ifood-application-identity';
 import {
   IfoodMisuseMetricsService,
+  type IfoodApplicationMisuseReport,
   type IfoodMisuseReport,
 } from './ifood-misuse-metrics.service';
 import { IntegrationConnectionsService } from './integration-connections.service';
@@ -32,6 +39,18 @@ export type IfoodMisuseResponse = {
   /** `false` = provedor sem politica de uso indevido medida (nao e iFood). */
   supported: boolean;
   report: IfoodMisuseReport | null;
+  /**
+   * O total do APLICATIVO (Client ID), somando as conexoes do tenant que
+   * compartilham a credencial. `null` quando a aplicacao tem so esta conexao
+   * — ali o total seria a copia do retrato acima.
+   *
+   * `ref` NUNCA e o Client ID: e a impressao digital irreversivel.
+   */
+  application: {
+    ref: string;
+    connections: number;
+    report: IfoodApplicationMisuseReport;
+  } | null;
 };
 
 /**
@@ -49,6 +68,7 @@ export class IfoodMisuseController {
   constructor(
     private readonly connections: IntegrationConnectionsService,
     private readonly misuse: IfoodMisuseMetricsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get('connections/:publicId/misuse')
@@ -74,7 +94,12 @@ export class IfoodMisuseController {
         connection.lastSuccessfulSyncAt?.toISOString() ?? null,
     };
     if (connection.provider !== 'ifood') {
-      return { connection: summary, supported: false, report: null };
+      return {
+        connection: summary,
+        supported: false,
+        report: null,
+        application: null,
+      };
     }
     const report = await this.misuse.snapshot(connection.id);
     // Inatividade de 90 dias nao cabe na janela de 24 h do gravador: o
@@ -88,6 +113,42 @@ export class IfoodMisuseController {
       connection: summary,
       supported: true,
       report: { ...report, ...completed, mirror: report.mirror },
+      application: await this.applicationReport(user.tenantId, connection.id),
+    };
+  }
+
+  /**
+   * O TOTAL QUE O IFOOD SOMA. A politica pune a APLICACAO (Client ID) e o
+   * nivel III bloqueia as APIs para todos os merchants integrados por ela:
+   * duas filiais com o mesmo Client ID podem aparecer em 0,8% cada enquanto o
+   * numero do parceiro esta em 1,6%, e a tela ficaria verde no dia do
+   * bloqueio.
+   *
+   * Escopo de TENANT: e o que o gate de escopo exige e o que faz sentido —
+   * somar credenciais de contratantes diferentes inventaria uma taxa que
+   * nenhum aplicativo tem.
+   */
+  private async applicationReport(tenantId: string, connectionId: string) {
+    const peers = await this.prisma.integrationConnection.findMany({
+      where: { tenantId, provider: 'ifood' },
+      select: { id: true, config: true, secretRef: true },
+    });
+    const self = peers.find((peer) => peer.id === connectionId);
+    if (!self) return null;
+    const ref = ifoodApplicationRef(ifoodApplicationMaterial(self));
+    if (ref === IFOOD_APPLICATION_REF_UNKNOWN) return null;
+    const ids = peers
+      .filter(
+        (peer) => ifoodApplicationRef(ifoodApplicationMaterial(peer)) === ref,
+      )
+      .map((peer) => peer.id);
+    // Uma conexao so: o agregado seria a copia do retrato da conexao, e a
+    // tela mostraria o mesmo numero duas vezes com dois nomes.
+    if (ids.length < 2) return null;
+    return {
+      ref,
+      connections: ids.length,
+      report: await this.misuse.snapshotApplication(ref, ids),
     };
   }
 }

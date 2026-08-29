@@ -3,6 +3,12 @@
 /* Harmoniza os primitivos compartilhados entre TODAS as telas de gestão      */
 /* (clientes, reservas, admin, settings, relatórios, alertas, documentos)     */
 /* sobre os tokens do :root, sem tocar no tema operacional (mapa/KDS).         */
+/*                                                                            */
+/* 29/08/2026: as listas de seletores perderam os ramos .adm-*, .set-*,        */
+/* .rep-*, .alr-*, .cust-card/.cust-kicker, .rsv-kicker, .doc-badge,          */
+/* .menu-p*, .session-*, .stat-card e .workflow-state-card — classes que não   */
+/* existem em nenhum componente (folha morta). Os ramos VIVOS das mesmas       */
+/* regras ficaram intactos.                                                    */
 /* ========================================================================== */
 
 :root {
@@ -19,10 +25,6 @@
 
 .cust-ghost,
 .cust-primary,
-.adm-ghost,
-.set-ghost,
-.rep-ghost,
-.alr-ghost,
 .doc-print-btn,
 .doc-print-btn-primary,
 .doc-btn {
@@ -45,10 +47,6 @@
 
 /* "ghost" canônico (fundo claro, borda) */
 .cust-ghost,
-.adm-ghost,
-.set-ghost,
-.rep-ghost,
-.alr-ghost,
 .doc-print-btn {
   display: inline-flex;
   align-items: center;
@@ -63,10 +61,6 @@
 }
 
 .cust-ghost:hover,
-.adm-ghost:hover,
-.set-ghost:hover,
-.rep-ghost:hover,
-.alr-ghost:hover,
 .doc-print-btn:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent-strong);
@@ -105,13 +99,7 @@
 /* -------------------------------------------------------------------------- */
 
 .cc-kicker,
-.panel-kicker,
-.cust-kicker,
-.rsv-kicker,
-.adm-kicker,
-.set-kicker,
-.rep-kicker,
-.alr-kicker {
+.panel-kicker {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -127,12 +115,9 @@
 /* -------------------------------------------------------------------------- */
 
 .rsv-pill,
-.menu-pill,
 .bill-status-pill,
 .order-status-pill,
-.session-status-pill,
-.ticket-status-pill,
-.doc-badge {
+.ticket-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -148,7 +133,6 @@
 /* 4. Inputs / selects / textareas — base consistente                          */
 /* -------------------------------------------------------------------------- */
 
-.cust-card input,
 .rsv-card input,
 input[type="text"],
 input[type="email"],
@@ -183,10 +167,6 @@ textarea:focus-visible,
 /* -------------------------------------------------------------------------- */
 
 .rep-toolbar-actions,
-.cust-head-actions,
-.adm-head-actions,
-.set-head-actions,
-.alr-head-actions,
 .cash-header-actions {
   flex-wrap: wrap;
 }
@@ -209,19 +189,13 @@ textarea:focus-visible,
 .inventory-list-panel,
 .orders-list-panel,
 .order-detail-panel,
-.session-detail-panel,
 .selected-table-panel,
-.menu-products-panel,
 .menu-form-panel,
 .modifier-form-panel,
 .product-modifier-panel,
 .product-recipe-panel,
 .set-panel,
 .table-directory-panel,
-.overview-hero-panel,
-.operation-summary-panel,
-.account-flow-panel,
-.section-intro-panel,
 .coming-soon-panel,
 .shift-open-panel {
   border-radius: var(--radius-lg);
@@ -234,14 +208,9 @@ textarea:focus-visible,
 .bill-card,
 .order-card,
 .order-mini-card,
-.session-mini-card,
-.menu-product-card,
 .table-card,
 .table-directory-card,
-.metric-card,
-.stat-card,
-.cc-empty-card,
-.workflow-state-card {
+.cc-empty-card {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
 }

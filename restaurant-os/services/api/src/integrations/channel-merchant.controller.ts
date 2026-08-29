@@ -36,7 +36,51 @@ import {
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
-import { ChannelMerchantService, WEEK_DAYS } from './channel-merchant.service';
+import {
+  ChannelMerchantService,
+  MERCHANT_LIST_MAX_SIZE,
+  WEEK_DAYS,
+} from './channel-merchant.service';
+
+/**
+ * Query do cadastro: releitura forcada + PAGINACAO (29/08/2026).
+ *
+ * O checklist Merchant do iFood pede, letra por letra, "GET
+ * /merchants?page=1&size=10 -> maximo 10 lojas". O adapter sempre aceitou
+ * page/size, mas ate hoje o servico fixava 1/50 e a rota nao expunha nada:
+ * nao havia como demonstrar o criterio sem recompilar a API.
+ *
+ * DTO e nao `@Query('x')` solto porque o ValidationPipe global roda com
+ * `whitelist + forbidNonWhitelisted`: query desconhecida vira 400 explicito
+ * em vez de ser ignorada em silencio. Por isso o `refresh`, que ja existia,
+ * precisa continuar declarado AQUI — fora do DTO ele passaria a ser recusado.
+ */
+export class MerchantProfileQueryDto {
+  /** "1"/"true" = atravessa o cache de 60s do servico. */
+  @IsOptional()
+  @IsString()
+  refresh?: string;
+
+  /** Pagina da lista de merchants (1-based, como o parceiro conta). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  /**
+   * Itens por pagina. O teto vem do servico (`MERCHANT_LIST_MAX_SIZE`) e nao
+   * de um literal repetido: `GET /merchants` e o endpoint mais apertado do
+   * parceiro (100 req/min), e duas fontes para o mesmo numero e como um dos
+   * dois lados afrouxa sozinho.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MERCHANT_LIST_MAX_SIZE)
+  size?: number;
+}
 
 export class CreateMerchantInterruptionDto {
   /** Motivo OBRIGATORIO: pausa sem motivo e indistinguivel de pane. */
@@ -138,16 +182,22 @@ export class ChannelMerchantController {
    * de 60s no servico; `?refresh=1` atravessa o cache como no status (mesmo
    * piso de 30s). `settings.view` pelo mesmo motivo do status: conferir o
    * cadastro nao e reconfigurar a integracao.
+   *
+   * `?page=` e `?size=` (29/08/2026) sao o criterio de paginacao do checklist
+   * Merchant: `?page=1&size=10` tem que devolver no maximo 10 lojas. Sem
+   * parametro, nada muda — pagina 1 com ate 50, como a tela sempre leu.
    */
   @Get('connections/:publicId/merchant/profile')
   @RequirePermissions('settings.view')
   profile(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
-    @Query('refresh') refresh?: string,
+    @Query() query: MerchantProfileQueryDto,
   ) {
     return this.merchant.merchantProfile(user, publicId, {
-      refresh: refresh === '1' || refresh === 'true',
+      refresh: query.refresh === '1' || query.refresh === 'true',
+      page: query.page,
+      size: query.size,
     });
   }
 

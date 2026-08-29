@@ -802,7 +802,7 @@ describe('BackgroundJobsService drenagem em lote da DLQ', () => {
           confirmation: `REDRIVE:${envelopeId(1)}`,
           reason: 'Reprocessamento interativo de um grupo unico pelo operador',
           actor,
-        } as never),
+        }),
       ).rejects.toThrow('Fila de falhas excede o limite seguro de resolucao');
     } finally {
       relogio.mockRestore();

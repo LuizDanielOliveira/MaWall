@@ -817,6 +817,13 @@ describe('BILL-SAAS-001 callbacks de cobranca (replay, corrida e falha)', () => 
       clock,
       fake,
       fixture.tenantContext,
+      // O aviso e observador do ciclo, nunca participante: estas provas sao
+      // sobre idempotencia de callback, e um mailer real so acrescentaria I/O.
+      {
+        notifyInvoiceIssued: () => Promise.resolve(),
+        notifyChargeFailed: () => Promise.resolve(),
+        notifySuspensionScheduled: () => Promise.resolve(),
+      } as never,
     );
     return { service, fake, clock, subscription };
   }

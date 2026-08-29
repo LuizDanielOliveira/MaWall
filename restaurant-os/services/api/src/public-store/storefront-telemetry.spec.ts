@@ -152,7 +152,9 @@ describe('StorefrontBeaconDto', () => {
     });
 
   it('aceita os dois sinais na forma que o navegador emite', () => {
-    expect(valida({ version: 1, kind: 'funnel', rung: 'cart' })).toHaveLength(0);
+    expect(valida({ version: 1, kind: 'funnel', rung: 'cart' })).toHaveLength(
+      0,
+    );
     expect(
       valida({
         version: 1,
@@ -207,7 +209,12 @@ describe('StorefrontBeaconDto', () => {
       }),
     ).not.toHaveLength(0);
     expect(
-      valida({ version: 1, kind: 'funnel', rung: 'cart', referrer: 'https://x' }),
+      valida({
+        version: 1,
+        kind: 'funnel',
+        rung: 'cart',
+        referrer: 'https://x',
+      }),
     ).not.toHaveLength(0);
   });
 
@@ -228,9 +235,9 @@ describe('StorefrontBeaconDto', () => {
 
   it('a versao do formato e obrigatoria', () => {
     expect(valida({ kind: 'funnel', rung: 'cart' })).not.toHaveLength(0);
-    expect(valida({ version: 2, kind: 'funnel', rung: 'cart' })).not.toHaveLength(
-      0,
-    );
+    expect(
+      valida({ version: 2, kind: 'funnel', rung: 'cart' }),
+    ).not.toHaveLength(0);
   });
 });
 

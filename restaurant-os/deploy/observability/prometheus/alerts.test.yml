@@ -955,3 +955,98 @@ tests:
               summary: MaWall channel integration probe is blind
               description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
+
+  # O CASO QUE A SERIE POR CONEXAO NAO CONSEGUE CONTAR: as duas conexoes do
+  # aplicativo estao limpas (cada uma abaixo do piso de amostra da politica) e
+  # a soma que o iFood mede ja violou. O painel por conexao ficaria verde no
+  # dia em que o parceiro bloqueasse as duas lojas.
+  - name: an iFood application over the policy pages even with every connection clean
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_misuse_violation{connection="conn-A1",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x10"
+      - series: 'restaurant_os_ifood_misuse_violation{connection="conn-A2",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x10"
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ERROR_RATE_ENDPOINT"}'
+        values: "1x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              application: app-0123456789abcdef01234567
+              type: ERROR_RATE_ENDPOINT
+            exp_annotations:
+              summary: MaWall is breaching the iFood misuse policy for an entire application
+              description: The combined usage of every connection sharing this iFood Client ID is outside the partner policy; a level III block takes all of those stores offline at once, not just one.
+              runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisuse
+
+  # A serie sai SEMPRE, inclusive zerada, para todos os tipos: sem este caso a
+  # regra poderia estar acendendo com `> 0` sobre um gauge que nunca zera.
+  - name: an iFood application inside the policy stays quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x20"
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ACK_RATIO_LOW"}'
+        values: "0x20"
+      - series: restaurant_os_ifood_applications_observed
+        values: "2x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts: []
+
+  # A FAIXA DE AVISO CHEGA ANTES DA PUNICAO, E NAO NO LUGAR DELA.
+  #
+  # O caso e o token: ele e POR CLIENT ID, entao uma credencial revogada para a
+  # renovacao em TODAS as conexoes do aplicativo de uma vez. Nada aqui esta fora
+  # da politica ainda — e por isso o critico tem que continuar calado enquanto o
+  # aviso acende. Se um dia alguem dobrar as duas series numa so com um rotulo
+  # `severity`, e este caso que reprova.
+  - name: an iFood application entering the warning band pages before the block, not with it
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_application_misuse_warning{application="app-0123456789abcdef01234567",type="TOKEN_REFRESH_FAILING"}'
+        values: "1x25"
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x25"
+    alert_rule_test:
+      # Antes do `for`: nem o aviso nem o critico.
+      - eval_time: 10m
+        alertname: MaWallIfoodApplicationMisuseWarning
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: MaWallIfoodApplicationMisuseWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: app-0123456789abcdef01234567
+              type: TOKEN_REFRESH_FAILING
+            exp_annotations:
+              summary: MaWall is approaching the iFood misuse limit for an entire application
+              description: The combined usage of every connection sharing this iFood Client ID entered the warning band, or the application stopped polling or refreshing its token; it is still inside the partner policy and there is still time to fix it.
+              runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisusewarning
+      # O CRITICO CONTINUA CALADO: ninguem esta fora da politica.
+      - eval_time: 20m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts: []
+
+  # A serie de aviso sai SEMPRE, para todos os cinco tipos, inclusive zerada.
+  # Sem este caso a regra poderia estar acendendo com `> 0` sobre um gauge que
+  # nunca chega a valer zero.
+  - name: an iFood application below the warning band stays quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_application_misuse_warning{application="app-0123456789abcdef01234567",type="TOKEN_REFRESH_FAILING"}'
+        values: "0x25"
+      - series: 'restaurant_os_ifood_application_misuse_warning{application="app-0123456789abcdef01234567",type="ERROR_RATE_NEAR_LIMIT"}'
+        values: "0x25"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MaWallIfoodApplicationMisuseWarning
+        exp_alerts: []

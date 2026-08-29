@@ -38,7 +38,9 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
     return new ConfigService({ NODE_ENV: 'test', ...extra });
   }
 
-  function vaultWithFake(versions = { current: 2, previous: 1 as number | null }) {
+  function vaultWithFake(
+    versions = { current: 2, previous: 1 as number | null },
+  ) {
     const kms = new FakeMasterKeyProvider(versions, { 1: KEY_V1, 2: KEY_V2 });
     const vault = new SecretResolverService(configWithoutKeys(), kms);
     return { kms, vault };
@@ -61,7 +63,10 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
       expect(sealed).not.toContain(secret);
       expect(scoped).not.toContain(secret);
       expect(vault.inspect(sealed)).toEqual({ kind: 'sealed', version: 2 });
-      expect(vault.inspect(scoped)).toMatchObject({ kind: 'scoped', version: 2 });
+      expect(vault.inspect(scoped)).toMatchObject({
+        kind: 'scoped',
+        version: 2,
+      });
 
       await expect(vault.resolve(sealed)).resolves.toBe(secret);
       await expect(vault.resolve(scoped, scope)).resolves.toBe(secret);
@@ -106,7 +111,9 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
         vault.resolve(ref.replace(/^sealed:v2:/, 'sealed:v9:')).catch((e) => e),
         vault.resolve('lixo').catch((error) => error),
         vault.resolve(ref, scope).catch((error) => error),
-        Promise.resolve().then(() => vault.seal('')).catch((error) => error),
+        Promise.resolve()
+          .then(() => vault.seal(''))
+          .catch((error) => error),
       ]);
 
       for (const failure of failures) {
@@ -158,7 +165,10 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
       const before = kms.keyForCalls().length;
 
       expect(vault.inspect(sealed)).toEqual({ kind: 'sealed', version: 2 });
-      expect(vault.inspect(scoped)).toMatchObject({ kind: 'scoped', version: 2 });
+      expect(vault.inspect(scoped)).toMatchObject({
+        kind: 'scoped',
+        version: 2,
+      });
       expect(vault.inspect('env:ROS_PROVIDER_SECRET')).toEqual({
         kind: 'env',
         name: 'ROS_PROVIDER_SECRET',
@@ -200,7 +210,9 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
         .filter((key) => key.startsWith('SECRETS_'));
       expect(keysAsked).toEqual([]);
       expect(kms.keyForCalls().length).toBeGreaterThanOrEqual(4);
-      expect(kms.keyForCalls().every((call) => call.outcome === 'ok')).toBe(true);
+      expect(kms.keyForCalls().every((call) => call.outcome === 'ok')).toBe(
+        true,
+      );
 
       // Contraprova: o MESMO ConfigService sem chaves, com o provider local,
       // nao consegue selar — e o que prova que o fake e quem esta fornecendo.
@@ -353,10 +365,12 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
         expect(failure).toMatchObject({ code: 'SECRET_CIPHERTEXT_CORRUPT' });
         expect(typeof failure).not.toBe('string');
       }
-      expect(kms.keyForCalls().slice(-2).map((c) => c.outcome)).toEqual([
-        'wrong-material',
-        'wrong-material',
-      ]);
+      expect(
+        kms
+          .keyForCalls()
+          .slice(-2)
+          .map((c) => c.outcome),
+      ).toEqual(['wrong-material', 'wrong-material']);
       await expect(vault.resolve(ref)).resolves.toBe(secret);
     });
 
@@ -398,9 +412,10 @@ describe('SEC-VAULT-001 — cofre de segredos sobre a porta do KMS', () => {
       expect(new Set(results)).toEqual(new Set([secret]));
       expect(kms.keyForCalls()).toHaveLength(before + 25);
       expect(
-        kms.keyForCalls().slice(before).every(
-          (call) => call.version === 2 && call.outcome === 'ok',
-        ),
+        kms
+          .keyForCalls()
+          .slice(before)
+          .every((call) => call.version === 2 && call.outcome === 'ok'),
       ).toBe(true);
       // Leitura nao muda versao corrente nem anterior.
       expect(vault.currentKeyVersion()).toBe(2);

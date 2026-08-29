@@ -16,7 +16,10 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
-import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
+import {
+  OpaqueCursorCodec,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -630,6 +633,260 @@ describe('channel order review (database)', () => {
       }),
     );
     expect(order.status).toBe(OrderStatus.DRAFT);
+  });
+
+  /**
+   * O CRONOMETRO DE ACEITE (`summary.overdueCount`), CONTRA O BANCO.
+   *
+   * A regra e literal na homologacao do iFood
+   * (guides/modules/order/homologation, "Confirmacao de pedidos"): confirmar
+   * DELIVERY e TAKEOUT em ate 8 minutos "independente do orderTiming
+   * (imediato ou agendado)". O relogio e SEMPRE o da CHEGADA —
+   * `partnerCreatedAt` quando o parceiro o mandou (A-06), senao o `createdAt`
+   * local.
+   *
+   * POR QUE CONTRA POSTGRES E NAO CONTRA MOCK. O defeito morava dentro de um
+   * PREDICADO Prisma (o `OR` de tres ramos do `count`). Um teste unitario so
+   * poderia afirmar que o objeto passado ao mock e igual ao objeto que o
+   * codigo montou — tautologia perfeita: ele passaria identico antes e depois
+   * da correcao. So o banco responde a pergunta que importa, que e "quantas
+   * linhas este predicado seleciona".
+   *
+   * SAO DOIS RELOGIOS E OS DOIS ESTAO CERTOS NO QUE MEDEM. Este mede ACEITAR.
+   * O outro — `preparationStartAt` — impede a cozinha de abrir horas antes da
+   * hora combinada, e o ultimo caso deste bloco existe para provar que ele
+   * continua inteiro depois da correcao.
+   */
+  describe('vencimento do aceite (overdueCount)', () => {
+    const OITO_MINUTOS_EM_SEGUNDOS = 8 * 60;
+
+    /** Um rascunho de canal a mais, com os dois relogios sob controle. */
+    async function semearAguardando(input: {
+      createdAt: Date;
+      /** `null` = pedido SEM vinculo de canal (link publico). */
+      link: {
+        partnerCreatedAt?: Date | null;
+        preparationStartAt?: Date | null;
+        orderTiming?: string | null;
+        scheduledTo?: Date | null;
+      } | null;
+    }) {
+      const id = randomUUID();
+      const externalId = `ext-${id}`;
+      await prisma.order.create({
+        data: {
+          id,
+          tenantId,
+          branchId,
+          channel: OrderChannel.DELIVERY,
+          origin: input.link
+            ? OrderOrigin.IFOOD
+            : // Link publico: nasce sem vinculo, e o relogio so pode ser o
+              // `createdAt` local — nao ha parceiro para ter um.
+              OrderOrigin.PUBLIC_LINK,
+          originRef: externalId,
+          status: OrderStatus.DRAFT,
+          createdBy: userId,
+          createdAt: input.createdAt,
+        },
+      });
+      if (input.link) {
+        await prisma.channelOrderLink.create({
+          data: {
+            tenantId,
+            branchId,
+            connectionId,
+            merchantRef: 'merchant-1',
+            externalId,
+            externalStatus: 'PLC',
+            authorityMode: IntegrationAuthorityMode.RESTAURANT_OS_SOR,
+            sourceChecksum: `chk-${id}`,
+            materializedAt: new Date(),
+            orderId: id,
+            orderTiming: input.link.orderTiming ?? null,
+            scheduledTo: input.link.scheduledTo ?? null,
+            preparationStartAt: input.link.preparationStartAt ?? null,
+            partnerCreatedAt: input.link.partnerCreatedAt ?? null,
+          },
+        });
+      }
+      return id;
+    }
+
+    /**
+     * O resumo da fila no instante `asOf`. Cursor montado a mao (a interface e
+     * um objeto simples): o que esta em prova aqui e o `count`, nao a
+     * paginacao — que ja tem os dois testes acima.
+     */
+    async function resumoEm(asOf: Date) {
+      const request: PreparedCursorRequest = {
+        limit: 100,
+        asOf,
+        after: null,
+        scope: 'channel-orders-awaiting-overdue-proof',
+        expiresAt: asOf.getTime() + 60_000,
+      };
+      const { summary } = await subject().listAwaitingPage(user(), request);
+      return summary;
+    }
+
+    ti(
+      'agendado que chegou ha 9 min JA venceu, mesmo com o preparo so amanha',
+      async () => {
+        const asOf = new Date();
+        const chegouHa9Min = new Date(asOf.getTime() - 9 * 60_000);
+        const preparoAmanha = new Date(asOf.getTime() + 25 * 60 * 60_000);
+        const janelaAmanha = new Date(asOf.getTime() + 26 * 60 * 60_000);
+
+        // Como o iFood manda: agendado, com o relogio do parceiro no payload.
+        await semearAguardando({
+          createdAt: chegouHa9Min,
+          link: {
+            orderTiming: 'SCHEDULED',
+            scheduledTo: janelaAmanha,
+            preparationStartAt: preparoAmanha,
+            partnerCreatedAt: chegouHa9Min,
+          },
+        });
+        // O MESMO agendado sem `createdAt` no payload (vinculo anterior a
+        // A-06): o relogio local assume, e o vencimento e o mesmo.
+        await semearAguardando({
+          createdAt: chegouHa9Min,
+          link: {
+            orderTiming: 'SCHEDULED',
+            scheduledTo: janelaAmanha,
+            preparationStartAt: preparoAmanha,
+            partnerCreatedAt: null,
+          },
+        });
+
+        const summary = await resumoEm(asOf);
+
+        expect(summary.overdueAfterSeconds).toBe(OITO_MINUTOS_EM_SEGUNDOS);
+        // Tres na fila (os dois agendados + o imediato recem-chegado da
+        // fixture), e so os dois agendados venceram.
+        expect(summary.total).toBe(3);
+        expect(summary.overdueCount).toBe(2);
+      },
+    );
+
+    ti('agendado que chegou ha 3 min ainda NAO venceu', async () => {
+      const asOf = new Date();
+      const chegouHa3Min = new Date(asOf.getTime() - 3 * 60_000);
+      await semearAguardando({
+        createdAt: chegouHa3Min,
+        link: {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: new Date(asOf.getTime() + 26 * 60 * 60_000),
+          preparationStartAt: new Date(asOf.getTime() + 25 * 60 * 60_000),
+          partnerCreatedAt: chegouHa3Min,
+        },
+      });
+
+      const summary = await resumoEm(asOf);
+
+      expect(summary.total).toBe(2);
+      expect(summary.overdueCount).toBe(0);
+    });
+
+    ti(
+      'imediato: o relogio do PARCEIRO manda sobre o `createdAt` local (A-06)',
+      async () => {
+        const asOf = new Date();
+        await semearAguardando({
+          // O nosso registro nasceu agora, no polling...
+          createdAt: new Date(asOf.getTime() - 60_000),
+          link: {
+            orderTiming: 'IMMEDIATE',
+            // ...mas o cliente fechou o pedido ha 9 minutos, e e disso que o
+            // parceiro conta os 8.
+            partnerCreatedAt: new Date(asOf.getTime() - 9 * 60_000),
+          },
+        });
+
+        const summary = await resumoEm(asOf);
+
+        expect(summary.total).toBe(2);
+        expect(summary.overdueCount).toBe(1);
+      },
+    );
+
+    ti('pedido local sem vinculo de canal vence pelo createdAt', async () => {
+      const asOf = new Date();
+      await semearAguardando({
+        createdAt: new Date(asOf.getTime() - 9 * 60_000),
+        link: null,
+      });
+
+      const summary = await resumoEm(asOf);
+
+      expect(summary.total).toBe(2);
+      expect(summary.overdueCount).toBe(1);
+    });
+
+    ti(
+      'preparo que JA comecou nao vence o aceite de quem acabou de chegar',
+      async () => {
+        const asOf = new Date();
+        const chegouHa3Min = new Date(asOf.getTime() - 3 * 60_000);
+        // Agendado para HOJE, com a janela de preparo ja aberta ha uma hora, e
+        // que chegou agora: o operador tem os 8 minutos inteiros para aceitar.
+        // Contar `preparationStartAt` aqui inventava um vencido que nao existe
+        // — o falso POSITIVO do relogio antigo, gemeo do falso negativo do
+        // agendado de amanha.
+        await semearAguardando({
+          createdAt: chegouHa3Min,
+          link: {
+            orderTiming: 'SCHEDULED',
+            scheduledTo: new Date(asOf.getTime() + 20 * 60_000),
+            preparationStartAt: new Date(asOf.getTime() - 60 * 60_000),
+            partnerCreatedAt: chegouHa3Min,
+          },
+        });
+
+        const summary = await resumoEm(asOf);
+
+        expect(summary.total).toBe(2);
+        expect(summary.overdueCount).toBe(0);
+      },
+    );
+
+    ti(
+      'o relogio da PRODUCAO segue intacto: agendado nao abre cozinha nem avisa pronto antes da hora',
+      async () => {
+        // O MESMO pedido da fixture, agora agendado para daqui a duas horas.
+        const preparoDaquiA2h = new Date(Date.now() + 2 * 60 * 60_000);
+        await prisma.channelOrderLink.updateMany({
+          where: { orderId, tenantId, branchId },
+          data: {
+            orderTiming: 'SCHEDULED',
+            scheduledTo: new Date(Date.now() + 2.5 * 60 * 60_000),
+            preparationStartAt: preparoDaquiA2h,
+          },
+        });
+
+        const service = subject();
+        await service.accept(user(), orderId);
+
+        // Aceitar e assumir o compromisso; produzir e outra decisao, do
+        // relogio do preparo. Se a correcao do cronometro de aceite tivesse
+        // vazado para ca, a cozinha abriria duas horas cedo.
+        const order = await prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: { status: true },
+        });
+        expect(order.status).toBe(OrderStatus.SENT);
+        expect(await prisma.kitchenTicket.count({ where: { orderId } })).toBe(
+          0,
+        );
+
+        // E o servidor continua recusando "avisar que esta pronto" antes da
+        // janela — chamar o cliente duas horas cedo e a mesma violacao.
+        await expect(
+          service.notifyReady(user(), orderId),
+        ).rejects.toBeInstanceOf(ConflictException);
+      },
+    );
   });
 });
 

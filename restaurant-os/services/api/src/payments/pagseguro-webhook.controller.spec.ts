@@ -68,7 +68,10 @@ describe('PagSeguroWebhookController security boundary', () => {
     await expect(controller.receive(request, header)).resolves.toEqual({
       ok: true,
     });
-    expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1', 'pagseguro');
+    expect(charges.settleFromWebhook).toHaveBeenCalledWith(
+      'charge-1',
+      'pagseguro',
+    );
     expect(charges.settleFromWebhook).toHaveBeenCalledTimes(1);
   });
 
@@ -156,7 +159,7 @@ describe('PagSeguroWebhookController security boundary', () => {
     );
 
     const bom = signed({ reference_id: 'cobranca-1', status: 'PAID' });
-    await controller.receive(bom.request as never, bom.header);
+    await controller.receive(bom.request, bom.header);
 
     // O que o sandbox faz hoje: notifica sem header nenhum.
     const semHeader = signed({ reference_id: 'cobranca-2', status: 'PAID' });
@@ -192,7 +195,10 @@ describe('PagSeguroWebhookController security boundary', () => {
     };
     const controller = new PagSeguroWebhookController(
       charges as never,
-      policy({ PAGSEGURO_ENV: 'sandbox', PAGSEGURO_WEBHOOK_AUTHENTICITY: 'off' }),
+      policy({
+        PAGSEGURO_ENV: 'sandbox',
+        PAGSEGURO_WEBHOOK_AUTHENTICITY: 'off',
+      }),
     );
 
     const semHeader = signed({ reference_id: 'cobranca-4', status: 'PAID' });
@@ -203,7 +209,10 @@ describe('PagSeguroWebhookController security boundary', () => {
     expect(readPagSeguroWebhookVerdicts()).toEqual([
       { verdict: 'ACCEPTED_UNENFORCED', count: 1 },
     ]);
-    expect(charges.settleFromWebhook).toHaveBeenCalledWith('cobranca-4', 'pagseguro');
+    expect(charges.settleFromWebhook).toHaveBeenCalledWith(
+      'cobranca-4',
+      'pagseguro',
+    );
   });
 
   it('CONTRACT: em producao a autenticidade e obrigatoria mesmo com a variavel em off', async () => {

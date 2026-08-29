@@ -569,8 +569,8 @@ describe('CashRegistersService', () => {
     expect(data.map((row) => row.method)).not.toContain(
       PaymentMethod.CARD_TERMINAL_CREDIT,
     );
-    expect(
-      data.find((row) => row.method === PaymentMethod.CASH),
-    ).toMatchObject({ systemAmountCents: 70_000, confirmedAmountCents: 70_000 });
+    expect(data.find((row) => row.method === PaymentMethod.CASH)).toMatchObject(
+      { systemAmountCents: 70_000, confirmedAmountCents: 70_000 },
+    );
   });
 });

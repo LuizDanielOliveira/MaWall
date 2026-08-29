@@ -89,10 +89,10 @@ describe('a trilha de auditoria e o dado pessoal', () => {
      * ela. E um `null` que passa e um campo que a proxima leitura considera
      * ja tratado.
      */
-    const redigido = redactPersonalData({ phone: null, status: null }) as Record<
-      string,
-      unknown
-    >;
+    const redigido = redactPersonalData({
+      phone: null,
+      status: null,
+    }) as Record<string, unknown>;
     expect(redigido.phone).toBe(AUDIT_REDACTED);
     expect(redigido.status).toBeNull();
   });

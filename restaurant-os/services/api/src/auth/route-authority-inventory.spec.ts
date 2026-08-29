@@ -551,6 +551,27 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /channel-reviews/:id/answer | report.view+settings.manage | ReleaseCapabilityGuard',
   'POST /channel-shipping/quotes | delivery.manage | ReleaseCapabilityGuard',
   'POST /channel-shipping/requests | delivery.manage | ReleaseCapabilityGuard',
+  /*
+   * AS TRES OPERACOES DO DONO DA ASSINATURA (29/08/2026) — as unicas rotas
+   * `tenant.manage` fora de `/feature-flags`, e e deliberado.
+   *
+   * `requestCancellation`, `revokeCancellation` e `changePlan` existiam
+   * implementadas, testadas contra Postgres e SEM CONTROLLER NENHUM: para
+   * cancelar a propria assinatura o cliente dependia de alguem com super-admin.
+   *
+   * `tenant.manage` e nao `settings.manage` (que as tres LEITURAS vizinhas de
+   * `/commercial` usam) porque `settings.manage` e "gerenciar configuracoes da
+   * FILIAL" e mora tambem no `manager`; `tenant.manage` e a unica permissao que
+   * o template `manager` explicitamente nao recebe. Cancelar o contrato e
+   * trocar de plano — que cobra pro-rata de verdade — sao decisoes da EMPRESA.
+   *
+   * `StepUpGuard` pelo motivo escrito no proprio guard ("mexer em dinheiro"), e
+   * pela simetria com as mutacoes de `/platform/tenants/:tenantId/commercial`,
+   * que sao estas mesmas operacoes pelo lado do super-admin.
+   */
+  'POST /commercial/subscription/cancellation | tenant.manage | StepUpGuard',
+  'POST /commercial/subscription/cancellation/revoke | tenant.manage | StepUpGuard',
+  'POST /commercial/subscription/plan-change | tenant.manage | StepUpGuard',
   'POST /customers | customer.manage',
   'POST /customers/:id/notes | customer.manage',
   'POST /delivery | delivery.create | ReleaseCapabilityGuard',

@@ -19,10 +19,7 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
-import {
-  OPEN_POS_CORE_GATE,
-  PosCoreGate,
-} from '../commercial/pos-core.gate';
+import { OPEN_POS_CORE_GATE, PosCoreGate } from '../commercial/pos-core.gate';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
 import {
@@ -392,7 +389,9 @@ export class OrdersService {
     user: JwtPayload,
     branchId: string,
     rows: T[],
-  ): Promise<Array<Omit<T, 'channelLink'> & { channelLink: ChannelLinkView | null }>> {
+  ): Promise<
+    Array<Omit<T, 'channelLink'> & { channelLink: ChannelLinkView | null }>
+  > {
     const targets = rows.flatMap((row) =>
       row.status === OrderStatus.CANCELLED && row.channelLink
         ? [
@@ -411,7 +410,8 @@ export class OrdersService {
     return rows.map((row) => {
       const { channelLink, ...rest } = row;
       // Pedido sem vinculo segue como veio: a forma da linha e a do Prisma.
-      if (!channelLink) return row as Omit<T, 'channelLink'> & { channelLink: null };
+      if (!channelLink)
+        return row as Omit<T, 'channelLink'> & { channelLink: null };
       const { connectionId, externalId, ...visible } = channelLink;
       const resolved =
         row.status === OrderStatus.CANCELLED

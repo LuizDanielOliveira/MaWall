@@ -44,7 +44,9 @@ const IFOOD_PROVIDER = 'ifood';
  */
 type WebhookConnection = NonNullable<
   Awaited<
-    ReturnType<IntegrationProviderWebhookService['resolveConnectionForSignature']>
+    ReturnType<
+      IntegrationProviderWebhookService['resolveConnectionForSignature']
+    >
   >
 >;
 

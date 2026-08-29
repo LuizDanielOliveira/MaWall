@@ -452,7 +452,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       this.runtime.mode !== 'queue' ||
       !this.runtime.producer ||
       this.producerState !== 'up' ||
-      !this.criticalProcessingGuaranteed()
+      !this.criticalProcessingGuaranteed(name)
     ) {
       throw this.enqueueUnavailable(name);
     }
@@ -3009,19 +3009,32 @@ return 0
    * Redis aceitar um `add` prova somente persistencia na fila. Para responder
    * sucesso tambem precisamos de uma fotografia fresca e saudavel do pipeline
    * e de ao menos um worker vivo na lane que realmente recebera o job.
+   *
+   * 29/08/2026: a sonda passou a ser fail-closed tambem quando ELA PROPRIA
+   * falha. Uma fotografia incompleta (sem `workerLanes`, ou sem a lane desta
+   * topologia) estourava TypeError daqui, e o TypeError cru subia por
+   * `enqueueCritical` no lugar da recusa nomeada que o contrato publico do
+   * metodo promete. Sonda que nao consegue responder nao e prova de saude:
+   * registra o erro de infraestrutura e devolve `false`, que o chamador
+   * traduz em BACKGROUND_JOBS_ENQUEUE_UNAVAILABLE.
    */
-  private criticalProcessingGuaranteed(): boolean {
-    const operational = this.observability.status();
-    const lane =
-      operational.workerLanes[
-        this.topology === 'legacy' ? 'legacy' : BackgroundJobLane.Critical
-      ];
-    return (
-      operational.ready &&
-      operational.state === 'up' &&
-      lane.required &&
-      lane.activeWorkers > 0
-    );
+  private criticalProcessingGuaranteed(name: BackgroundJobName): boolean {
+    try {
+      const operational = this.observability.status();
+      const lane =
+        operational.workerLanes[
+          this.topology === 'legacy' ? 'legacy' : BackgroundJobLane.Critical
+        ];
+      return (
+        operational.ready &&
+        operational.state === 'up' &&
+        lane.required &&
+        lane.activeWorkers > 0
+      );
+    } catch (error) {
+      this.reportInfrastructureError(`critical-readiness:${name}`, error);
+      return false;
+    }
   }
 
   private productionBackgroundJobsRequired(): boolean {
