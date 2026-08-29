@@ -14,9 +14,29 @@
  * A DIFERENCA para o servidor do admin: aqui NAO existe sessao nem cookie.
  * Entao "Cross-Origin-Resource-Policy" e "cross-origin" — a pagina PRECISA ser
  * referenciavel de fora, porque o link circula em WhatsApp e Instagram, que
- * buscam a previa. E "Referrer-Policy" e "origin-when-cross-origin": o
- * restaurante consegue ver que o trafego veio do Instagram sem que o caminho
- * completo do pedido vaze para terceiros.
+ * buscam a previa. E "Referrer-Policy" e "origin-when-cross-origin": o caminho
+ * completo do pedido — que carrega slug e, no acompanhamento, o token — nunca
+ * vaza para terceiros; so a origem sai.
+ *
+ * ESTE BLOCO DIZIA OUTRA COISA ATE 29/08/2026, e a frase era falsa em dois
+ * niveis. Ela justificava o afrouxamento (o admin usa "no-referrer") dizendo
+ * que "o restaurante consegue ver que o trafego veio do Instagram" — e (1)
+ * ninguem nunca leu origem nenhuma: nao havia leitura de `Referer` em lugar
+ * algum do sistema, nem coluna para guardar, nem linha na tela do dono; e (2)
+ * o cabecalho nao entregaria isso nem se alguem lesse, porque
+ * "Referrer-Policy" governa o referer que ESTA pagina manda para FORA, e nao o
+ * "Referer" que o Instagram manda para CA.
+ *
+ * A promessa foi cumprida em outro lugar, que e o unico onde ela cabe: o
+ * navegador do cliente le o proprio `document.referrer`, classifica em UMA de
+ * seis palavras (`src/telemetry.ts`, `trafficOriginOf`) e manda so a palavra
+ * junto com a leitura do cabecalho da loja — a mesma requisicao em que o
+ * servidor ja conta a visita. A URL de referencia, que pode carregar o termo
+ * buscado ou o id do post, nunca sai do aparelho.
+ *
+ * O valor deste cabecalho fica como esta: ele continua sendo a metade de
+ * PRIVACIDADE da decisao, que e verdadeira e util por si — e agora e a unica
+ * coisa que ele afirma.
  */
 
 import { createServer } from 'node:http';
@@ -798,8 +818,10 @@ export const SECURITY_HEADERS = Object.freeze({
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
-  // `origin-when-cross-origin`: o restaurante consegue ver que o trafego veio do
-  // Instagram sem que o caminho completo do pedido vaze para terceiros.
+  // `origin-when-cross-origin`: o caminho completo do pedido — slug, e o token
+  // no acompanhamento — nunca vaza para terceiros; so a origem sai. Este
+  // cabecalho NAO diz de onde o cliente veio (ele governa o referer de SAIDA);
+  // quem responde isso e `src/telemetry.ts`. Ver o cabecalho do modulo.
   'Referrer-Policy': 'origin-when-cross-origin',
   // A API já declara HSTS; a origem do frontend não declarava nenhuma.
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',

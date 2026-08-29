@@ -1,0 +1,124 @@
+{
+  "capability": "REL-ROLLBACK-001",
+  "evidencia": "ensaio de rollback de migration EXECUTADO sobre o schema de hoje",
+  "medidoEm": "2026-08-29T09:05:42.009Z",
+  "repositorioSha": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+  "comandos": [
+    "docker exec restaurant_os_postgres psql -U restaurant -d postgres -c \"CREATE DATABASE onda3e_rollback_drill;\"",
+    "DATABASE_URL=postgresql://restaurant:***@127.0.0.1:5432/onda3e_rollback_drill pnpm --filter api db:migrate:deploy",
+    "node scripts/rollback-drill.mjs migration plan --last=12",
+    "node scripts/rollback-drill.mjs migration execute --database-url=postgresql://restaurant:***@127.0.0.1:5432/onda3e_rollback_drill --name=20260826130000_cliente_de_cobranca_do_mawall"
+  ],
+  "bancoDescartavel": "onda3e_rollback_drill (postgres:16-alpine local, container restaurant_os_postgres)",
+  "aplicacaoIntegral": {
+    "migrationsAplicadas": 233,
+    "resultado": "todas aplicaram limpo em banco vazio",
+    "duracaoMs": 21456
+  },
+  "ensaioExecutado": {
+    "version": 2,
+    "executedAt": "2026-08-29T09:05:42.009Z",
+    "databaseSuffix": "_rollback_drill",
+    "migrationsInRepo": 233,
+    "appliedBefore": "233",
+    "appliedAfter": "233",
+    "steps": [
+      {
+        "migration": "20260826130000_cliente_de_cobranca_do_mawall",
+        "direction": "down",
+        "elapsedMs": 467
+      },
+      {
+        "migration": "20260826130000_cliente_de_cobranca_do_mawall",
+        "direction": "forward",
+        "elapsedMs": 3868
+      }
+    ],
+    "schemaProof": {
+      "linhasNoSchemaDePartida": 3958,
+      "linhasRemovidasPeloRollback": 34,
+      "linhasAdicionadasPeloRollback": 0,
+      "identicoDepoisDaReaplicacao": true,
+      "faltandoDepoisDaReaplicacao": [],
+      "sobrandoDepoisDaReaplicacao": []
+    },
+    "rtoMs": 467,
+    "result": "passed",
+    "failure": null
+  },
+  "planoOffline": {
+    "geradoEm": "2026-08-29T09:03:59.031Z",
+    "migrationsNoRepositorio": 233,
+    "janelaAnalisada": "as 12 mais novas",
+    "reversiveis": [
+      "20260826130000_cliente_de_cobranca_do_mawall",
+      "20260826150000_chave_publica_da_conta"
+    ],
+    "irreversiveis": [
+      {
+        "name": "20260826135000_money01_caixa_zerado",
+        "regras": [
+          "drop-constraint"
+        ]
+      },
+      {
+        "name": "20260826140000_money01_validacao",
+        "regras": []
+      },
+      {
+        "name": "20260826160000_maquininha_pareada_por_filial",
+        "regras": [
+          "alter-type-add-value"
+        ]
+      },
+      {
+        "name": "20260826170000_pagar_antes_de_a_loja_ver",
+        "regras": [
+          "data-write",
+          "set-default"
+        ]
+      },
+      {
+        "name": "20260826180000_pix_e_cartao_ja_vem_ligados",
+        "regras": [
+          "set-default",
+          "data-write"
+        ]
+      },
+      {
+        "name": "20260827120000_pix_ligado_so_onde_ha_conta",
+        "regras": [
+          "data-write"
+        ]
+      },
+      {
+        "name": "20260827140000_o_pedido_so_chega_depois_de_pago",
+        "regras": [
+          "set-default",
+          "data-write"
+        ]
+      },
+      {
+        "name": "20260827160000_o_link_aceita_qualquer_valor",
+        "regras": [
+          "set-default",
+          "data-write"
+        ]
+      },
+      {
+        "name": "20260829120000_logistica_reversa_ate_a_origem",
+        "regras": [
+          "alter-type-add-value"
+        ]
+      },
+      {
+        "name": "20260829130000_pos_core_a_capability_do_produto",
+        "regras": [
+          "data-write"
+        ]
+      }
+    ]
+  },
+  "vereditoDatado": "A PONTA DA MAIN DE HOJE NAO VOLTA POR SQL. 10 das 12 migrations mais novas sao IRREVERSIVEIS (ALTER TYPE ADD VALUE, UPDATE/INSERT de dado e SET DEFAULT sem o default anterior escrito). A migration mais nova (20260829130000_pos_core_a_capability_do_produto) e escrita de dado pura: o ensaio a RECUSA sem tocar no banco. Hoje, a volta e RESTORE, nao rollback.",
+  "recusaMedida": "node scripts/rollback-drill.mjs migration execute --last=1 -> ERRO: 20260829130000_pos_core_a_capability_do_produto e IRREVERSIVEL: nao existe SQL de volta e NADA foi executado."
+}

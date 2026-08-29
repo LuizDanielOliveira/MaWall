@@ -147,6 +147,54 @@ describe("REL-SHA-001 sonda do SHA publicado contra origem HTTP falsa", () => {
     );
   });
 
+  /*
+   * REGRESSAO 29/08/2026 — o teste acima passava e a producao 404ava.
+   *
+   * `runProbe` monta `PUBLISHED_API_ORIGIN` como `${base}/api`: o TESTE
+   * fornecia o prefixo global. O workflow real fornece a origem NUA
+   * (`PUBLISHED_API_ORIGIN: https://intelligent-charm-production-277c.up.railway.app`,
+   * .github/workflows/ci.yml), e a sonda concatenava `/health/fleet` direto —
+   * um caminho que a API nao serve, porque tudo nela mora sob `api`
+   * (`setGlobalPrefix('api')`). O assert de `/api/health/fleet` era verdadeiro
+   * por causa da fixture, nao por causa do codigo: bastava o teste escrever o
+   * prefixo para o defeito ficar invisivel.
+   *
+   * Este caso fixa a FORMA DE ENTRADA QUE O CI USA. Ele falha contra a sonda
+   * de antes de 29/08/2026 e passa depois — que e a unica definicao util de
+   * teste de regressao.
+   */
+  it("REGRESSION: origem NUA (a forma que o CI passa) alcanca /api/health/fleet, e nao /health/fleet", async () => {
+    origin.serve(healthyRoutes());
+    const run = await runProbe(origin, ["--strict", `--sha=${RELEASE_SHA}`], {
+      PUBLISHED_API_ORIGIN: origin.base,
+    });
+
+    assert.equal(run.exitCode, 0, run.stderr);
+    const paths = run.requests.map((request) => request.path);
+    assert.ok(
+      paths.includes("/api/health/fleet"),
+      `a sonda pediu ${JSON.stringify(paths)} — sem o prefixo global "api" a frota inteira some atras de um 404`,
+    );
+    assert.equal(paths.includes("/health/fleet"), false);
+    const report = parseReport(run.stdout);
+    assert.equal(report.fleet.status, "aligned");
+  });
+
+  it("REGRESSION: origem JA com /api nao vira /api/api — runbook e workflow escrevem as duas formas", async () => {
+    origin.serve(healthyRoutes());
+    const run = await runProbe(origin, ["--strict", `--sha=${RELEASE_SHA}`], {
+      PUBLISHED_API_ORIGIN: `${origin.base}/api/`,
+    });
+
+    assert.equal(run.exitCode, 0, run.stderr);
+    const paths = run.requests.map((request) => request.path);
+    assert.ok(paths.includes("/api/health/fleet"), JSON.stringify(paths));
+    assert.equal(
+      paths.some((path) => path.includes("/api/api")),
+      false,
+    );
+  });
+
   it("FAULT_INJECTION: origem fora do ar (503) nunca vira PASS de promocao", async () => {
     origin.serve({
       ...healthyRoutes(),

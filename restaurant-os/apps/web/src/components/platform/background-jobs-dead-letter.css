@@ -90,9 +90,77 @@
 }
 
 .pc-dlq-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
   font-weight: 720;
   color: var(--ros-text);
+}
+
+/* Veredito do classificador: a classificacao e a acao recomendada juntas.
+   Cor sozinha nao carrega o significado — o texto da classificacao esta
+   sempre ali, para quem nao distingue as cores e para o leitor de tela. */
+.pc-dlq-verdict {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.pc-dlq-verdict span {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  opacity: 0.82;
+}
+
+.pc-dlq-verdict.is-replay-safe {
+  color: var(--ros-success);
+  background: color-mix(in srgb, var(--ros-success) 12%, transparent);
+}
+
+.pc-dlq-verdict.is-expired {
+  color: var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning) 13%, transparent);
+}
+
+.pc-dlq-verdict.is-poison {
+  color: var(--ros-danger);
+  background: color-mix(in srgb, var(--ros-danger) 12%, transparent);
+}
+
+.pc-dlq-verdict-reason {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pc-dlq-verdict-block {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.pc-dlq-verdict-block p {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pc-dlq-verdict-block span {
+  color: var(--ros-text-muted);
+  font-size: 11px;
 }
 
 .pc-dlq-meta {

@@ -53,11 +53,27 @@ const ptBRPlatform = {
         attempts_other: "{{count}} tentativas",
         attemptsUnknown: "— tentativas",
         errorSummary: "erro {{type}} · {{fingerprint}}",
-        resolve: "Resolver sem replay",
+        resolve: "Resolver grupo",
+      },
+      // Veredito do classificador — as MESMAS 7 regras que a campanha de
+      // drenagem usa, calculadas no servidor. A tela só traduz o resultado.
+      verdict: {
+        replaySafe: "Reprocessável",
+        expired: "Expirado",
+        poison: "Irreprocessável",
+        actions: {
+          redrive: "recomendado: reprocessar",
+          discard: "recomendado: descartar",
+          quarantine: "recomendado: decisão humana",
+        },
+        horizon:
+          "Régua do veredito: slot expira em {{slotHours}}h; tick expira em {{replayDays}} dias.",
       },
       preview: {
         killSwitchOff:
           "O kill switch de descarte está desligado. Nenhuma confirmação será enviada enquanto ele permanecer assim.",
+        redriveKillSwitchOff:
+          "O kill switch de reprocessamento está desligado. Nenhuma confirmação será enviada enquanto ele permanecer assim.",
         job: "Job",
         sanitizedRef: "Referência sanitizada",
         confirmedScope: "Escopo confirmado",
@@ -68,11 +84,17 @@ const ptBRPlatform = {
         confirmationCode: "Código de confirmação",
       },
       modal: {
-        title: "Descartar grupo da DLQ",
+        title: "Resolver grupo da DLQ",
         subtitle:
           "Ação terminal protegida por superadmin, MFA e escopo congelado",
         confirming: "Registrando resolução…",
         confirm: "Descartar com auditoria",
+        confirmRedrive: "Reprocessar com auditoria",
+        actionLabel: "Ação sobre o grupo",
+        actionRedrive: "Reprocessar (redrive)",
+        actionDiscard: "Descartar sem replay",
+        actionHint: "Classificador {{action}}.",
+        categoryHint: "Categoria sugerida pelo classificador: {{category}}.",
         calculatingScope: "Calculando o escopo autoritativo…",
         scopeWarning:
           "O número acima vem diretamente do backend. Se o grupo mudar antes do envio, a operação será recusada sem remover nada.",

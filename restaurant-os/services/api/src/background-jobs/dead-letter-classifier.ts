@@ -78,6 +78,18 @@ const CLASSIFICATION_SEVERITY: Record<DeadLetterClassification, number> = {
   [DeadLetterClassification.Poison]: 2,
 };
 
+/**
+ * Ordem de severidade dos vereditos, exportada para que QUEM CONSOME o
+ * veredito (a API administrativa, e por ela a tela) escolha o pior de um grupo
+ * sem reimplementar a ordem. Duas copias da ordem divergiriam do mesmo jeito
+ * que duas copias das regras: no dia do descarte errado.
+ */
+export function deadLetterClassificationSeverity(
+  classification: DeadLetterClassification,
+): number {
+  return CLASSIFICATION_SEVERITY[classification];
+}
+
 function verdict(
   classification: DeadLetterClassification,
   rule: DeadLetterClassifierRule,

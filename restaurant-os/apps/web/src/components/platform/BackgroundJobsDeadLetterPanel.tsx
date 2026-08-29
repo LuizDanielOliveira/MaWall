@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
@@ -15,8 +16,10 @@ import {
 import {
   api,
   ApiError,
+  type BackgroundDeadLetterClassification,
   type BackgroundDeadLetterResolutionPreview,
   type BackgroundDeadLetterDiscardCategory,
+  type BackgroundDeadLetterVerdict,
   type PlatformBackgroundDeadLetter,
 } from "../../lib/api";
 import { Button, Input, Modal, Select } from "../../ui/components";
@@ -29,7 +32,12 @@ type DeadLetterGroup = {
   key: string;
   primary: PlatformBackgroundDeadLetter;
   items: PlatformBackgroundDeadLetter[];
+  /** O pior veredito do grupo — resolver o grupo age sobre todos os itens. */
+  verdict: BackgroundDeadLetterVerdict;
 };
+
+/** Acao que o operador pode executar por grupo direto desta tela. */
+type ResolutionAction = "redrive" | "discard";
 
 const categoryKeys: Record<BackgroundDeadLetterDiscardCategory, string> = {
   DEPLOYMENT_VERSION_SKEW: "platformPage.dlq.categories.deploymentVersionSkew",
@@ -38,6 +46,43 @@ const categoryKeys: Record<BackgroundDeadLetterDiscardCategory, string> = {
   OPERATOR_CONFIRMED_NO_REPLAY:
     "platformPage.dlq.categories.operatorConfirmedNoReplay",
 };
+
+const classificationKeys: Record<BackgroundDeadLetterClassification, string> = {
+  REPLAY_SAFE: "platformPage.dlq.verdict.replaySafe",
+  EXPIRED: "platformPage.dlq.verdict.expired",
+  POISON: "platformPage.dlq.verdict.poison",
+};
+
+const recommendedActionKeys: Record<
+  BackgroundDeadLetterVerdict["recommendedAction"],
+  string
+> = {
+  redrive: "platformPage.dlq.verdict.actions.redrive",
+  discard: "platformPage.dlq.verdict.actions.discard",
+  quarantine: "platformPage.dlq.verdict.actions.quarantine",
+};
+
+const classificationTone: Record<BackgroundDeadLetterClassification, string> = {
+  REPLAY_SAFE: "is-replay-safe",
+  EXPIRED: "is-expired",
+  POISON: "is-poison",
+};
+
+/**
+ * O pior veredito do grupo, escolhido pelo `severity` que o SERVIDOR mandou.
+ * A tela nao conhece a ordem das classificacoes nem as 7 regras: uma segunda
+ * copia de qualquer uma das duas divergiria, e o dia da divergencia seria o
+ * dia do descarte errado.
+ */
+function worstVerdict(
+  entries: PlatformBackgroundDeadLetter[],
+): BackgroundDeadLetterVerdict {
+  return entries.reduce(
+    (worst, entry) =>
+      entry.verdict.severity > worst.severity ? entry.verdict : worst,
+    entries[0]!.verdict,
+  );
+}
 
 function groupDeadLetters(
   entries: PlatformBackgroundDeadLetter[],
@@ -57,6 +102,7 @@ function groupDeadLetters(
     .map(([key, items]) => ({
       key,
       items,
+      verdict: worstVerdict(items),
       primary:
         items.find(
           (item) =>
@@ -73,6 +119,25 @@ function groupDeadLetters(
       (left, right) =>
         Date.parse(left.primary.queuedAt) - Date.parse(right.primary.queuedAt),
     );
+}
+
+/** Badge do veredito: classificacao + acao recomendada, com o motivo no title. */
+function VerdictBadge({
+  verdict,
+  t,
+}: {
+  verdict: BackgroundDeadLetterVerdict;
+  t: Translator;
+}) {
+  return (
+    <span
+      className={`pc-dlq-verdict ${classificationTone[verdict.classification]}`}
+      title={verdict.reason}
+    >
+      <strong>{t(classificationKeys[verdict.classification])}</strong>
+      <span>{t(recommendedActionKeys[verdict.recommendedAction])}</span>
+    </span>
+  );
 }
 
 function schemaSummary(
@@ -115,8 +180,10 @@ function errorMessage(t: Translator, error: unknown): string {
 
 function ResolutionPreview({
   preview,
+  action,
 }: {
   preview: BackgroundDeadLetterResolutionPreview;
+  action: ResolutionAction;
 }) {
   const { t } = useTranslation();
   const versions = preview.envelopes.reduce<Record<number, number>>(
@@ -126,13 +193,35 @@ function ResolutionPreview({
     }),
     {},
   );
+  const enabled =
+    action === "redrive" ? preview.redriveEnabled : preview.discardEnabled;
 
   return (
     <div className="pc-dlq-preview">
-      {!preview.discardEnabled && (
+      {!enabled && (
         <div className="pc-dlq-error" role="alert">
           <AlertTriangle size={15} />{" "}
-          {t("platformPage.dlq.preview.killSwitchOff")}
+          {t(
+            action === "redrive"
+              ? "platformPage.dlq.preview.redriveKillSwitchOff"
+              : "platformPage.dlq.preview.killSwitchOff",
+          )}
+        </div>
+      )}
+      {preview.groupVerdict && (
+        <div className="pc-dlq-verdict-block">
+          <VerdictBadge verdict={preview.groupVerdict} t={t} />
+          <p>{preview.groupVerdict.reason}</p>
+          <span>
+            {t("platformPage.dlq.verdict.horizon", {
+              slotHours: Math.round(
+                preview.classifierHorizon.maxSlotAgeMs / 3_600_000,
+              ),
+              replayDays: Math.round(
+                preview.classifierHorizon.maxReplayAgeMs / 86_400_000,
+              ),
+            })}
+          </span>
         </div>
       )}
       <dl className="pc-dlq-preview-grid">
@@ -176,15 +265,20 @@ function ResolutionPreview({
       </dl>
       <div className="pc-dlq-preview-errors">
         {preview.envelopes.map((envelope) => (
-          <code key={envelope.id}>
+          <code key={envelope.id} title={envelope.verdict.reason}>
             v{envelope.schemaVersion} · {envelope.errorType} ·{" "}
-            {envelope.errorFingerprint.slice(0, 12)}
+            {envelope.errorFingerprint.slice(0, 12)} ·{" "}
+            {t(classificationKeys[envelope.verdict.classification])}
           </code>
         ))}
       </div>
       <div className="pc-dlq-confirmation-code">
         <span>{t("platformPage.dlq.preview.confirmationCode")}</span>
-        <code>{preview.confirmation}</code>
+        <code>
+          {action === "redrive"
+            ? preview.redriveConfirmation
+            : preview.confirmation}
+        </code>
       </div>
     </div>
   );
@@ -200,6 +294,13 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
   const [reason, setReason] = useState("");
   const [typedConfirmation, setTypedConfirmation] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  /**
+   * A acao NASCE do veredito, mas continua editavel: o classificador julga o
+   * envelope, quem responde pelo descarte e a pessoa. `quarantine` cai em
+   * descarte apenas como posicao inicial do formulario — todas as travas
+   * (kill switch, confirmacao digitada, motivo) seguem valendo.
+   */
+  const [action, setAction] = useState<ResolutionAction>("discard");
 
   const deadLettersQuery = useQuery({
     queryKey: ["platform-background-dead-letter"],
@@ -225,6 +326,28 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
     refetchOnWindowFocus: false,
   });
 
+  const resolved = (result: {
+    alreadyResolved: boolean;
+    removedDeadLetterCount: number;
+    removedSourceCount: number;
+  }) => {
+    setNotice(
+      result.alreadyResolved
+        ? t("platformPage.dlq.notice.alreadyResolved")
+        : t("platformPage.dlq.notice.resolved", {
+            envelopes: result.removedDeadLetterCount,
+            failures: result.removedSourceCount,
+          }),
+    );
+    setSelected(null);
+    setCategory("");
+    setReason("");
+    setTypedConfirmation("");
+    void queryClient.invalidateQueries({
+      queryKey: ["platform-background-dead-letter"],
+    });
+  };
+
   const discard = useMutation({
     mutationFn: async () => {
       const deadLetterId = selected?.primary.id;
@@ -240,31 +363,52 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
         category,
       });
     },
-    onSuccess: (result) => {
-      setNotice(
-        result.alreadyResolved
-          ? t("platformPage.dlq.notice.alreadyResolved")
-          : t("platformPage.dlq.notice.resolved", {
-              envelopes: result.removedDeadLetterCount,
-              failures: result.removedSourceCount,
-            }),
-      );
-      setSelected(null);
-      setCategory("");
-      setReason("");
-      setTypedConfirmation("");
-      void queryClient.invalidateQueries({
-        queryKey: ["platform-background-dead-letter"],
-      });
-    },
+    onSuccess: resolved,
   });
 
+  /**
+   * O reprocessamento estava so na API: a tela oferecia descarte e nada mais.
+   * Com o veredito aparecendo — e ele recomenda `redrive` no caso mais comum —,
+   * um painel so de descarte empurraria o operador para a acao ERRADA por
+   * falta de botao. As travas sao as mesmas: step-up, confirmacao digitada e
+   * motivo auditavel.
+   */
+  const redrive = useMutation({
+    mutationFn: async () => {
+      const deadLetterId = selected?.primary.id;
+      const preview = previewQuery.data;
+      if (!deadLetterId || !preview) {
+        throw new Error(t("platformPage.dlq.errors.previewIncomplete"));
+      }
+      return api.platformRedriveBackgroundDeadLetter(token, deadLetterId, {
+        confirmation: typedConfirmation.trim(),
+        reason: reason.trim(),
+      });
+    },
+    onSuccess: (result) =>
+      resolved({
+        alreadyResolved: result.alreadyResolved,
+        removedDeadLetterCount: result.removedDeadLetterCount,
+        removedSourceCount: result.removedSourceCount,
+      }),
+  });
+
+  const pending = discard.isPending || redrive.isPending;
+  const preview = previewQuery.data;
+  const expectedConfirmation =
+    action === "redrive" ? preview?.redriveConfirmation : preview?.confirmation;
+  const actionEnabled = Boolean(
+    action === "redrive" ? preview?.redriveEnabled : preview?.discardEnabled,
+  );
   const canConfirm =
-    Boolean(previewQuery.data?.discardEnabled) &&
-    Boolean(category) &&
-    typedConfirmation.trim() === previewQuery.data?.confirmation &&
+    actionEnabled &&
+    // A categoria continua obrigatoria SO no descarte: reprocessar nao tem
+    // categoria de descarte, e exigir uma seria pedir uma decisao inexistente.
+    (action === "discard" ? Boolean(category) : true) &&
+    Boolean(expectedConfirmation) &&
+    typedConfirmation.trim() === expectedConfirmation &&
     reason.trim().length >= 8 &&
-    !discard.isPending;
+    !pending;
 
   return (
     <section
@@ -329,8 +473,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               <article className="pc-dlq-row" key={group.key}>
                 <div className="pc-dlq-row-main">
                   <div className="pc-dlq-job">
-                    {data?.sourceJobName ??
-                      t("platformPage.dlq.row.invalidEnvelope")}
+                    <span>
+                      {data?.sourceJobName ??
+                        t("platformPage.dlq.row.invalidEnvelope")}
+                    </span>
+                    <VerdictBadge verdict={group.verdict} t={t} />
                   </div>
                   <div className="pc-dlq-meta">
                     <span>
@@ -362,6 +509,9 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                       })}
                     </code>
                   )}
+                  <p className="pc-dlq-verdict-reason">
+                    {group.verdict.reason}
+                  </p>
                 </div>
                 <Button
                   size="sm"
@@ -374,7 +524,17 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                     setCategory("");
                     setReason("");
                     setTypedConfirmation("");
+                    // A acao proposta e a RECOMENDADA pelo classificador;
+                    // `quarantine` nao tem botao proprio (o motor recusaria a
+                    // identidade), entao ela abre no descarte, que e onde a
+                    // decisao humana e obrigatoria.
+                    setAction(
+                      group.verdict.recommendedAction === "redrive"
+                        ? "redrive"
+                        : "discard",
+                    );
                     discard.reset();
+                    redrive.reset();
                   }}
                 >
                   {t("platformPage.dlq.row.resolve")}
@@ -392,26 +552,38 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
           icon={<ShieldAlert size={18} />}
           size="md"
           onClose={() => {
-            if (!discard.isPending) setSelected(null);
+            if (!pending) setSelected(null);
           }}
           footer={
             <>
               <Button
                 variant="ghost"
-                disabled={discard.isPending}
+                disabled={pending}
                 onClick={() => setSelected(null)}
               >
                 {t("platformPage.common.cancel")}
               </Button>
               <Button
-                variant="danger"
-                icon={<Trash2 size={15} />}
+                variant={action === "redrive" ? "primary" : "danger"}
+                icon={
+                  action === "redrive" ? (
+                    <RotateCcw size={15} />
+                  ) : (
+                    <Trash2 size={15} />
+                  )
+                }
                 disabled={!canConfirm}
-                onClick={() => discard.mutate()}
+                onClick={() =>
+                  action === "redrive" ? redrive.mutate() : discard.mutate()
+                }
               >
-                {discard.isPending
+                {pending
                   ? t("platformPage.dlq.modal.confirming")
-                  : t("platformPage.dlq.modal.confirm")}
+                  : t(
+                      action === "redrive"
+                        ? "platformPage.dlq.modal.confirmRedrive"
+                        : "platformPage.dlq.modal.confirm",
+                    )}
               </Button>
             </>
           }
@@ -427,31 +599,74 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 {errorMessage(t, previewQuery.error)}
               </div>
             ) : previewQuery.data ? (
-              <ResolutionPreview preview={previewQuery.data} />
+              <ResolutionPreview preview={previewQuery.data} action={action} />
             ) : null}
             <div className="pc-dlq-warning">
               <AlertTriangle size={17} />
               <p>{t("platformPage.dlq.modal.scopeWarning")}</p>
             </div>
             <Select
-              label={t("platformPage.dlq.modal.categoryLabel")}
+              label={t("platformPage.dlq.modal.actionLabel")}
               required
-              value={category}
-              onChange={(event) =>
-                setCategory(
-                  event.target.value as BackgroundDeadLetterDiscardCategory,
-                )
+              value={action}
+              onChange={(event) => {
+                setAction(event.target.value as ResolutionAction);
+                // Trocar a acao troca o codigo exigido: manter o texto
+                // digitado deixaria o botao habilitado com a confirmacao da
+                // OUTRA acao.
+                setTypedConfirmation("");
+              }}
+              hint={
+                preview?.groupVerdict
+                  ? t("platformPage.dlq.modal.actionHint", {
+                      action: t(
+                        recommendedActionKeys[
+                          preview.groupVerdict.recommendedAction
+                        ],
+                      ),
+                    })
+                  : undefined
               }
             >
-              <option value="">
-                {t("platformPage.dlq.modal.categoryPlaceholder")}
+              <option value="redrive">
+                {t("platformPage.dlq.modal.actionRedrive")}
               </option>
-              {Object.entries(categoryKeys).map(([value, labelKey]) => (
-                <option value={value} key={value}>
-                  {t(labelKey)}
-                </option>
-              ))}
+              <option value="discard">
+                {t("platformPage.dlq.modal.actionDiscard")}
+              </option>
             </Select>
+            {action === "discard" && (
+              <Select
+                label={t("platformPage.dlq.modal.categoryLabel")}
+                required
+                value={category}
+                onChange={(event) =>
+                  setCategory(
+                    event.target.value as BackgroundDeadLetterDiscardCategory,
+                  )
+                }
+                hint={
+                  preview?.groupVerdict?.suggestedDiscardCategory
+                    ? t("platformPage.dlq.modal.categoryHint", {
+                        category: t(
+                          categoryKeys[
+                            preview.groupVerdict.suggestedDiscardCategory
+                          ],
+                        ),
+                      })
+                    : undefined
+                }
+              >
+                <option value="">
+                  {t("platformPage.dlq.modal.categoryPlaceholder")}
+                </option>
+                {Object.entries(categoryKeys).map(([value, labelKey]) => (
+                  <option value={value} key={value}>
+                    {t(labelKey)}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Input
               label={t("platformPage.dlq.modal.reasonLabel")}
               required
@@ -472,16 +687,17 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               autoComplete="off"
               spellCheck={false}
               hint={
-                previewQuery.data
+                expectedConfirmation
                   ? t("platformPage.dlq.modal.confirmationHint", {
-                      code: previewQuery.data.confirmation,
+                      code: expectedConfirmation,
                     })
                   : t("platformPage.dlq.modal.confirmationWaiting")
               }
             />
-            {discard.isError && (
+            {(discard.isError || redrive.isError) && (
               <div className="pc-dlq-error" role="alert">
-                <AlertTriangle size={15} /> {errorMessage(t, discard.error)}
+                <AlertTriangle size={15} />{" "}
+                {errorMessage(t, discard.error ?? redrive.error)}
               </div>
             )}
           </div>

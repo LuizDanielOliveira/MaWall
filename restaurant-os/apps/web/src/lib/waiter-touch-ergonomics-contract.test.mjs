@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync as bytesDoArquivo } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,18 @@ import {
   KEYBOARD_INSET_PROPERTY,
   keyboardInsetFrom,
 } from "./keyboard-inset.js";
+
+/*
+ * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
+ * e os recortes deste contrato (indexOf/slice/regex com \n) sao escritos em
+ * LF: sem isto ele reprova nesta maquina e passa no CI — o falso vermelho que
+ * ensina a ignorar o CI. Mesma cura de
+ * `platform-provisioning-contract.test.mjs`; nenhuma assercao muda.
+ */
+const readFileSync = (alvo, opcoes) => {
+  const bruto = bytesDoArquivo(alvo, opcoes);
+  return typeof bruto === "string" ? bruto.replace(/\r\n/g, "\n") : bruto;
+};
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ler = (caminho) => readFileSync(join(raiz, caminho), "utf8");

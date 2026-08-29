@@ -508,6 +508,34 @@ function contemAsEntradas(esperado, servido) {
  * uma sonda que calasse sem token pareceria cobrir sete processos enquanto
  * cobria dois.
  */
+/**
+ * O PREFIXO GLOBAL — o defeito que fazia a metade da frota nunca ser olhada.
+ *
+ * MEDIDO EM 29/08/2026. A sonda montava `${origin}/health/fleet` e a API monta
+ * TODAS as suas rotas sob `api` (`app.setGlobalPrefix('api')`,
+ * services/api/src/api.bootstrap.ts:38, sem `exclude`). O endereco real e
+ * `/api/health/fleet`. Medido contra producao no mesmo minuto:
+ * `/api/health` -> 200, `/api/health/fleet` -> 404 sem token e 200 com token,
+ * `/health/fleet` -> 404 sempre. Ou seja: o caminho que a sonda pedia NAO
+ * EXISTE, e nunca existiu.
+ *
+ * POR QUE ISSO PASSOU DESPERCEBIDO POR TRES SEMANAS. O 404 e um estado
+ * PREVISTO desta rota — ela responde 404 de proposito quando o token nao
+ * confere, para nao revelar a um terceiro que o alvo existe. Entao a sonda
+ * lia 404, concluia "token errado" e imprimia uma mensagem mandando conferir o
+ * segredo. A explicacao era plausivel, estava escrita no proprio codigo, e
+ * apontava para o lugar errado: o segredo estava certo o tempo todo. Com o
+ * caminho corrigido a mesma execucao devolve os CINCO processos alinhados.
+ *
+ * A tolerancia ao `/api` ja presente existe porque `PUBLISHED_API_ORIGIN` e
+ * digitada a mao em workflow e em runbook: quem escrever a origem com o
+ * prefixo nao pode acabar pedindo `/api/api/health/fleet`.
+ */
+function fleetBase(origin) {
+  const semBarra = origin.replace(/\/+$/u, "");
+  return /\/api$/u.test(semBarra) ? semBarra : `${semBarra}/api`;
+}
+
 async function probeFleet() {
   const origin = (process.env.PUBLISHED_API_ORIGIN ?? "").trim();
   const token = (process.env.METRICS_TOKEN ?? "").trim();
@@ -525,7 +553,7 @@ async function probeFleet() {
     };
   }
 
-  const url = `${origin.replace(/\/+$/, "")}/health/fleet`;
+  const url = `${fleetBase(origin)}/health/fleet`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let payload;
@@ -545,7 +573,7 @@ async function probeFleet() {
         status: "unreachable",
         detail:
           response.status === 404
-            ? `HTTP 404 em ${url} — a rota some quando o METRICS_TOKEN nao confere; verifique o segredo antes de suspeitar do deploy`
+            ? `HTTP 404 em ${url} — DUAS causas produzem este mesmo 404 e a mensagem antiga so citava uma: (a) o caminho nao existe no artefato publicado (confira que ${fleetBase(origin)}/health responde 200 — a API monta tudo sob o prefixo global "api"), ou (b) o METRICS_TOKEN nao confere, e ai a rota some de proposito. Comece por (a): ela e silenciosa e foi o que escondeu a frota inteira ate 29/08/2026.`
             : `HTTP ${response.status} em ${url}`,
       };
     }

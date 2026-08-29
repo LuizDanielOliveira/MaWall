@@ -641,13 +641,48 @@ async function resolveCurrentArtifact() {
   }
 
   const distinct = [...new Set(readable.map(([, commit]) => commit))];
-  if (distinct.length > 1) {
-    throw new Error(
-      "As origens de producao servem SHAs DIFERENTES entre si (" +
-        readable.map(([id, commit]) => `${id}=${commit}`).join(" != ") +
-        "). Nao existe um unico artefato atual para planejar a volta: conserte a " +
-        "deriva primeiro (pnpm check:published-sha) ou escolha o alvo a mao com " +
-        "--current=<sha>.",
+  // ORIGENS EM SHAS DIFERENTES NEM SEMPRE E DERIVA — corrigido em 29/08/2026.
+  //
+  // Ate hoje esta funcao exigia IGUALDADE entre as origens e recusava qualquer
+  // diferenca. Sob `watchPatterns` da Railway, porem, cada servico so faz build
+  // quando as ENTRADAS DELE mudam: um commit que toca apenas o admin deixa o
+  // storefront no commit anterior, e as duas origens ficam em SHAs diferentes
+  // com as duas CERTAS. `check-published-sha.mjs` ja tinha aprendido isso — o
+  // cabecalho dele registra o FAIL falso que a versao crua produziu contra o
+  // storefront em 09/08/2026 — e a regra antiga sobreviveu aqui.
+  //
+  // O efeito era pior que um alarme falso: em 29/08/2026 o `deploy plan` era
+  // IMPOSSIVEL de rodar contra producao (admin=fb55cc9a, storefront=70c1f0ef,
+  // ambos no ultimo commit das proprias entradas), e o unico ensaio que responde
+  // "a volta do artefato cabe?" ficava indisponivel exatamente no dia em que
+  // alguem precisaria dele.
+  //
+  // A pergunta certa nao e "sao iguais?", e sim "sao a MESMA LINHA DA
+  // HISTORIA?". Se um dos commits descende de todos os outros, a frota esta
+  // escalonada ao longo de um unico ramo e o artefato atual, para efeito de
+  // janela de migration, e o MAIS NOVO — a escolha conservadora, porque a
+  // janela `alvo..mais-novo` contem toda migration que qualquer origem ja viu.
+  // Commits em ramos SEM parentesco continuam recusados: ali a divergencia e
+  // real e planejar a volta sobre ela seria inventar uma janela.
+  let commit;
+  if (distinct.length === 1) {
+    commit = distinct[0];
+  } else {
+    for (const candidate of distinct) await assertCommitExists(candidate);
+    const newest = await descendantOfAll(distinct);
+    if (!newest) {
+      throw new Error(
+        "As origens de producao servem commits SEM PARENTESCO entre si (" +
+          readable.map(([id, c]) => `${id}=${c}`).join(" != ") +
+          "). Nenhum deles descende dos outros, entao nao existe uma janela de " +
+          "migration unica para planejar a volta: conserte a deriva primeiro " +
+          "(pnpm check:published-sha) ou escolha o alvo a mao com --current=<sha>.",
+      );
+    }
+    commit = newest;
+    log(
+      `origens escalonadas na mesma linha (${readable.map(([id, c]) => `${id}=${c.slice(0, 8)}`).join(", ")}); ` +
+        `artefato atual = ${commit.slice(0, 8)}, o mais novo — janela conservadora.`,
     );
   }
   if (readable.length < origins.length) {
@@ -661,9 +696,41 @@ async function resolveCurrentArtifact() {
     );
   }
 
-  const commit = distinct[0];
   await assertCommitExists(commit);
-  return { commit, source: "publicado pelas origens", published };
+  return {
+    commit,
+    source:
+      distinct.length === 1
+        ? "publicado pelas origens"
+        : "publicado pelas origens (escalonadas; o mais novo)",
+    published,
+  };
+}
+
+/**
+ * Devolve o commit que descende de TODOS os outros, ou null se a lista contiver
+ * ramos sem parentesco. `git merge-base --is-ancestor A B` sai 0 quando A e
+ * ancestral de B; um commit e ancestral de si mesmo, entao o candidato nao
+ * precisa de caso especial contra ele proprio.
+ */
+async function descendantOfAll(commits) {
+  for (const candidate of commits) {
+    let cobreTodos = true;
+    for (const other of commits) {
+      if (other === candidate) continue;
+      const result = await runCaptured(
+        "git",
+        ["merge-base", "--is-ancestor", other, candidate],
+        {},
+      );
+      if (result.code !== 0) {
+        cobreTodos = false;
+        break;
+      }
+    }
+    if (cobreTodos) return candidate;
+  }
+  return null;
 }
 
 async function assertCommitExists(commit) {

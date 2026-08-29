@@ -256,6 +256,40 @@ test("cobertura completa nao reprova", () => {
   assert.equal(verdict.failure, null);
 });
 
+test("drill com MAIS migrations que o repositorio e evidencia incomparavel, nunca folga", () => {
+  // O caso real medido em 29/08/2026 no banco de desenvolvimento desta
+  // maquina: 235 aplicadas contra 233 no repositorio, e a intersecao NAO era
+  // total — faltavam ali as DUAS mais novas da main e sobravam QUATRO de um
+  // ramo morto. Pela conta antiga (233 - 235 = -2) o `uncovered > 0` era falso
+  // e o veredito ficava VERDE, declarando exercitadas justamente as duas
+  // migrations que o dump nunca conteve.
+  const verdict = restoreCoverageVerdict({
+    migrationsInRepository: 233,
+    localDrillMigrations: 235,
+    productionRestore: null,
+  });
+
+  assert.equal(verdict.migrationsExercised, 235);
+  assert.equal(verdict.uncovered, -2);
+  assert.notEqual(
+    verdict.failure,
+    null,
+    "contagem acima do repositorio nao pode passar por cobertura completa",
+  );
+  assert.match(verdict.failure, /nao e cobertura de sobra/u);
+});
+
+test("cobertura exata continua passando — o guard so pega o EXCESSO", () => {
+  const verdict = restoreCoverageVerdict({
+    migrationsInRepository: 233,
+    localDrillMigrations: 233,
+    productionRestore: null,
+  });
+
+  assert.equal(verdict.uncovered, 0);
+  assert.equal(verdict.failure, null);
+});
+
 // --- a evidencia REAL, do repositorio --------------------------------------
 
 test("os artefatos REL-00 versionados sao reconhecidos como evidencia", async () => {

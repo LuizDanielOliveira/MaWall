@@ -5,6 +5,7 @@ import {
 } from '@restaurant-os/money-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MenuItem } from '../api';
+import { reachedFunnelRung } from '../telemetry.ts';
 import {
   allSatisfied,
   configuredUnitCents,
@@ -394,6 +395,25 @@ export function useCart(slug: string) {
   }, [slug, lines]);
 
   const add = useCallback((line: Omit<CartLine, 'quantity'>, quantity = 1) => {
+    /*
+     * O PRIMEIRO DEGRAU DO MEIO DO FUNIL.
+     *
+     * Aqui e nao no componente porque `add` e o unico caminho por onde comida
+     * entra na sacola: o cardapio, o configurador e a sugestao rapida chamam os
+     * tres esta mesma funcao, e instrumentar os tres lugares garantiria que um
+     * deles ficasse para tras na proxima tela nova.
+     *
+     * FORA do updater de proposito. `setLines` roda dentro do render e o React
+     * o invoca duas vezes em desenvolvimento; efeito colateral la dentro
+     * mandaria o sinal em dobro. Aqui e um manipulador de evento, que roda uma
+     * vez por toque.
+     *
+     * Recusa por limite nao distorce a contagem: o degrau e enviado NO MAXIMO
+     * UMA VEZ por carga de pagina (`reachedFunnelRung` deduplica), e a unica
+     * chamada que conta e a primeira — feita com a sacola vazia, onde nenhum
+     * limite recusa.
+     */
+    reachedFunnelRung('cart');
     // A função pura repete os limites do controle antes de tocar no estado.
     setLines((current) => addCartLine(current, line, quantity));
   }, []);

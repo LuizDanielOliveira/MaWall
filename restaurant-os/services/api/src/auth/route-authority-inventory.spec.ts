@@ -278,6 +278,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /documents/purchase-orders/:id | document.print_purchase_order',
   'GET /documents/purchase-orders/:id/escpos | document.print_purchase_order',
   'GET /documents/reports/daily | document.print_report',
+  // 29/08/2026 — VIGIA do feed de impressao automatica. `order.view` e a
+  // MESMA permissao do feed que estas rotas observam
+  // (`GET /orders/auto-print-candidates`): quem nao pode ler as comandas
+  // candidatas nao pode declarar que as esta imprimindo, nem perguntar quem
+  // esta. Nao ha permissao nova, e de proposito — inventar uma faria a
+  // impressao parar para quem imprime hoje.
+  'GET /edge-print/watch/status | order.view',
   'GET /feature-flags/effective | AUTHENTICATED',
   'GET /floor-maps/:id | floor_map.view',
   'GET /floor-maps/active | floor_map.view',
@@ -562,6 +569,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
   'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
   'POST /documents/print-log | document.view',
+  // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
+  'POST /edge-print/watch/heartbeat | order.view',
   'POST /floor-maps | floor_map.edit',
   'POST /floor-maps/seed-default | floor_map.edit',
   'POST /idempotency/commands/:id/reconcile | settings.manage | StepUpGuard',
@@ -621,6 +630,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /platform/tenants/:tenantId/integrations/branches/:branchId/secrets/:provider/environment | AUTHENTICATED | SuperAdminGuard,ReleaseCapabilityGuard,StepUpGuard',
   'POST /platform/users/:id/password-reset-link | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /products | product.manage',
+  // Telemetria anonima da loja: erro nao tratado no navegador do cliente e
+  // degrau do MEIO do funil. PUBLIC pelo mesmo motivo das irmas — quem chama e
+  // o consumidor final, que nao tem conta —, e com a mesma autoridade real: o
+  // `PublicStoreGuard` resolve o slug e amarra o tenant. Nao le nem grava dado
+  // de dominio, responde 204 sem corpo, e todo campo aceito e vocabulario
+  // fechado ou preso por expressao regular.
+  'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel | PUBLIC | PublicStoreGuard',

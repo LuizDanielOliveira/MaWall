@@ -1,0 +1,50 @@
+{
+  "capability": "REL-ROLLBACK-002 (rollback de DEPLOY)",
+  "evidencia": "PLANO de rollback de deploy contra o inventario REAL de producao. O RTO nao esta aqui: medi-lo exige um Redeploy, que e ato do dono.",
+  "medidoEm": "2026-08-29T09:12:00.967Z",
+  "repositorioSha": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+  "comando": "node scripts/rollback-drill.mjs deploy plan",
+  "plano": {
+    "version": 2,
+    "generatedAt": "2026-08-29T09:12:00.967Z",
+    "currentCommit": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+    "currentCommitSource": "publicado pelas origens (escalonadas; o mais novo)",
+    "publishedByOrigin": {
+      "admin": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+      "storefront": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb"
+    },
+    "targetCommit": "7ec87dc69c5471c86010be159e7c4f5ca2f03069",
+    "migrationsBetween": [
+      "20260829130000_pos_core_a_capability_do_produto"
+    ],
+    "artifactRollbackSafe": false,
+    "verdict": "ROLLBACK_DE_ARTEFATO_PROIBIDO"
+  },
+  "origensLidas": {
+    "admin": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+    "storefront": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+    "nota": "origens escalonadas na MESMA linha da historia (70c1f0ef e ancestral de fb55cc9a, provado por git merge-base --is-ancestor). Sob watchPatterns isto e o estado correto, nao deriva. O artefato atual adotado e o mais novo — janela conservadora."
+  },
+  "vereditoDatado": "ROLLBACK DE ARTEFATO PROIBIDO. Ha 1 migration entre o alvo (7ec87dc6) e o atual (fb55cc9a): 20260829130000_pos_core_a_capability_do_produto — a mesma que o ensaio de migration de hoje classificou IRREVERSIVEL. Os dois caminhos de volta puramente tecnicos estao fechados ao mesmo tempo: voltar so o container faria codigo velho falar com schema novo, e a migration da janela nao volta por SQL. Sobra corrigir para a frente, ou RESTORE.",
+  "rtoDeRollbackDeDeploy": {
+    "estado": "DESCONHECIDO — NUNCA MEDIDO",
+    "porque": "O cronometro (deploy verify) so produz numero observando uma volta REAL: ele le /version.json das origens ate elas servirem o SHA alvo. Disparar o Redeploy e mutacao em producao.",
+    "naoInventado": "Nenhum arquivo deploy-rollback-rto-*.json foi criado. Um ensaio que nao rodou nao vira artefato."
+  },
+  "atoDoDono": {
+    "passo1": "Num terminal, ANTES de qualquer clique: node scripts/rollback-drill.mjs deploy verify --sha=7ec87dc69c5471c86010be159e7c4f5ca2f03069",
+    "passo2": "Em outra janela: Railway > servico > Deployments > selecionar o deployment do SHA alvo > Redeploy. O CLI railway redeploy NAO seleciona N-1: ele repete apenas o deployment mais recente.",
+    "passo3": "Quando a sonda terminar ela grava artifacts/rollback/deploy-rollback-rto-<ts>.json sozinha; registrar o numero na tabela MEDIDO de docs/recuperacao-rpo-rto.md.",
+    "aviso": "O cronometro precisa comecar ANTES do Redeploy. Apontado para um SHA que as origens JA servem, o comando recusa de proposito (result: ja-publicado) em vez de gravar o tempo de uma requisicao HTTP como se fosse o RTO.",
+    "servicosQueVoltamJuntos": [
+      "api",
+      "worker",
+      "worker-analytics",
+      "worker-outbound",
+      "kafka-consumer",
+      "web",
+      "menu"
+    ],
+    "avisoParcial": "Rollback parcial deixa duas versoes do mesmo contrato no ar."
+  }
+}

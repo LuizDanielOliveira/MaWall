@@ -13,6 +13,7 @@ import {
   Optional,
   Param,
   Post,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -40,6 +41,11 @@ import {
 } from './delivery-quote.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { PublicQuoteDto } from './dto/public-quote.dto';
+import {
+  StorefrontBeaconDto,
+  readTrafficOrigin,
+} from './dto/storefront-beacon.dto';
+import { StorefrontTelemetryService } from './storefront-telemetry.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import {
   CaptchaService,
@@ -173,12 +179,57 @@ export class PublicStoreController {
     @Optional()
     @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
     private readonly pixProviders?: PixOnlineProviderRegistry,
+    /*
+     * A TELEMETRIA DA LOJA ENTRA POR ULTIMO E OPCIONAL, pela regra que o
+     * `funnel` acima ja documenta e pelo mesmo argumento dele: os specs deste
+     * controller constroem por POSICAO, entao dependencia nova no meio desloca
+     * todas as seguintes.
+     *
+     * `@Optional` aqui significa exatamente o que significa no `funnel`: um
+     * controller montado a mao num teste nao tem telemetria, e o comportamento
+     * correto e o do repositorio antes desta frente existir — a loja serve o
+     * cardapio e recebe o pedido igual. O que NAO pode acontecer e a loja deixar
+     * de subir porque o receptor de diagnostico faltou; seria a observabilidade
+     * derrubando a coisa observada, que e o defeito que esta frente existe para
+     * NAO cometer.
+     */
+    @Optional() private readonly telemetry?: StorefrontTelemetryService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('s/:storeSlug')
-  async store(@CurrentStore() store: ResolvedStore) {
+  async store(
+    @CurrentStore() store: ResolvedStore,
+    /**
+     * DE ONDE O CLIENTE VEIO — a promessa que `apps/menu/serve.mjs` fazia por
+     * escrito e ninguem cumpria.
+     *
+     * Aquele arquivo justifica uma decisao de seguranca REAL — a loja abriu mao
+     * de `no-referrer`, que e o que o admin usa, e ficou em
+     * `origin-when-cross-origin` — com a frase "o restaurante consegue ver que o
+     * trafego veio do Instagram". O custo foi pago em 2026 e o beneficio nunca
+     * existiu: nenhuma linha do sistema lia origem nenhuma, e a tela do funil
+     * nao tinha onde mostrar.
+     *
+     * E o cabecalho nao entregava isso nem se alguem lesse: `Referrer-Policy`
+     * governa o referer que a pagina MANDA para fora, e nao o `Referer` que o
+     * Instagram manda para ca. Quem sabe e o navegador do cliente, e por isso a
+     * classificacao acontece la (`trafficOriginOf`) e chega aqui ja reduzida a
+     * UMA de seis palavras.
+     *
+     * NA QUERY DESTA ROTA, e nao numa rota nova, porque esta e a requisicao em
+     * que a visita e contada: origem e visita nascem no mesmo instante, sem uma
+     * segunda ida a rede por visitante anonimo — que numa loja onde a maioria
+     * abre e fecha a aba seria dobrar o custo do publico que menos rende.
+     *
+     * `readTrafficOrigin` devolve `null` para qualquer coisa fora do
+     * vocabulario, e `null` simplesmente nao registra. Recusar a requisicao
+     * seria deixar a loja em branco por causa de um parametro de telemetria — a
+     * observabilidade derrubando a coisa observada.
+     */
+    @Query('from') from?: string,
+  ) {
     /*
      * A ABERTURA DA LOJA — a metade de cima do funil, que nao existia.
      *
@@ -196,6 +247,24 @@ export class PublicStoreController {
       branchId: store.branchId,
       at: new Date(),
     });
+
+    /*
+     * A ORIGEM ANDA AO LADO DA VISITA, e nao DENTRO dela.
+     *
+     * `observeVisit` promete por escrito "nao recebe nem guarda nada do
+     * visitante. So (filial, hora)", e o spec dele chega a fixar a aridade para
+     * que ninguem acrescente um campo em silencio. Essa promessa continua
+     * inteira: a origem e uma segunda observacao, com o mesmo escopo e nenhuma
+     * escrita de banco.
+     */
+    const origin = readTrafficOrigin(from);
+    if (origin) {
+      this.telemetry?.observeEntryOrigin({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        origin,
+      });
+    }
 
     const release = this.releaseCapabilities();
     const settings = await this.prisma.branchSettings.findFirst({
@@ -1180,6 +1249,77 @@ export class PublicStoreController {
       resourceType: 'PublicOrderTicket',
       handler: () => this.inbox.cancelarPeloCliente(store, trackingTokenHash),
     });
+  }
+
+  /**
+   * O QUE A LOJA CONTA SOBRE SI MESMA — a rota que faltava.
+   *
+   * O defeito que ela fecha: ate aqui, um erro no celular do cliente morria no
+   * console dele. A loja e o unico lugar do sistema onde o cliente FINAL vive —
+   * quem nao tem conta, nao abre chamado e nao consegue descrever o que viu —, e
+   * era o unico lugar de onde nada voltava. A peca que reduz o erro a
+   * fingerprint anonimo ja existia no navegador; ela so nao tinha para onde ir.
+   *
+   * UMA ROTA PARA DOIS SINAIS, e nao duas. Erro e degrau de funil compartilham
+   * exatamente a mesma politica — anonima, sem PII, com teto, que falha em
+   * silencio e nao grava dominio nenhum. Duas rotas seriam duas superficies
+   * anonimas para revisar, duas entradas no inventario e duas chances de uma
+   * delas divergir da outra na proxima mudanca.
+   *
+   * 204 SEM CORPO de proposito. Nao ha nada que o cliente deva fazer com a
+   * resposta, e um corpo aqui seria um canal de volta numa rota anonima — ver o
+   * `Cache-Control: no-store` ao lado pela mesma razao.
+   *
+   * O TETO E POR IP e mais generoso que o do pedido porque o sinal e barato e
+   * legitimo em rajada curta: uma tela que quebra tende a quebrar algumas vezes
+   * antes de o cliente desistir. O cliente ja se limita sozinho (no maximo oito
+   * sinais por carga de pagina, com deduplicacao por fingerprint); este teto e
+   * contra quem ignorar aquele.
+   */
+  @PublicRoute(
+    'Telemetria anonima do storefront do consumidor final: erro nao tratado no ' +
+      'navegador e degrau do meio do funil (sacola, fechamento, endereco). Nao ' +
+      'autentica ninguem, nao le nem grava dado de dominio e nao devolve corpo. ' +
+      'Aceita apenas vocabulario fechado e campos presos por expressao regular — ' +
+      'classe de falha, classe de rota, sha do release e fingerprint —, entao nao ' +
+      'existe campo capaz de carregar mensagem, endereco, telefone, nome, slug da ' +
+      'loja ou token de acompanhamento. Escopada pelo PublicStoreGuard como as ' +
+      'demais rotas desta classe e limitada a 60 chamadas por 10 minutos por IP.',
+  )
+  @Throttle({ default: { limit: 60, ttl: 600_000 } })
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Sinal de observabilidade que nao persiste pedido nem estado de dominio: emite uma linha do SafeStructuredLogger e responde 204 sem corpo, entao um recibo HTTP congelaria uma resposta vazia.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  @HttpCode(204)
+  @Post('s/:storeSlug/beacon')
+  beacon(
+    @CurrentStore() store: ResolvedStore,
+    @Body() dto: StorefrontBeaconDto,
+  ): void {
+    /*
+     * SEM `await` e sem valor de retorno, pela mesma regra do contador de
+     * visita: quem esta do outro lado e um cliente com fome, e ele nao pode
+     * esperar a nossa observabilidade. O servico ja engole a propria falha.
+     */
+    if (dto.kind === 'funnel' && dto.rung) {
+      this.telemetry?.observeFunnelRung({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        rung: dto.rung,
+      });
+      return;
+    }
+    if (dto.kind === 'error') {
+      this.telemetry?.observeClientError({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        beacon: dto,
+      });
+    }
   }
 
   private releaseCapabilities() {

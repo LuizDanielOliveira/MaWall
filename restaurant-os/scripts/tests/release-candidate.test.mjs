@@ -1244,6 +1244,86 @@ test("FULL_CAPABILITY_SANDBOX enumera tudo e nunca promove adapter fake/manual/s
   );
 });
 
+// A auditoria de 20/08/2026 pede, com todas as letras, que adapter obrigatorio
+// em fake/manual/shadow/disabled REPROVE e que nao exista waiver silencioso. O
+// codigo ja fazia as duas coisas; o que faltava era prova. Sem estes casos, um
+// futuro `mode` tratado como aceitavel — ou um `waivers` que passa a ser
+// respeitado — sairia verde, e a lista de blockers do manifesto viraria
+// decoracao. O caso do waiver e o mais perigoso dos dois: ele nao muda numero
+// nenhum na tela, so apaga a parede.
+test("adapter obrigatorio nao-real reprova em TODOS os modos, um por um", () => {
+  const base = {
+    schemaVersion: 1,
+    profileId: "FULL_CAPABILITY_SANDBOX",
+    environment: "sandbox",
+    capabilities: { ...FULL_CAPABILITY_SANDBOX_CAPABILITIES },
+    adapters: Object.fromEntries(
+      FULL_CAPABILITY_REQUIRED_ADAPTERS.map((name) => [
+        name,
+        { mode: "DISABLED", evidenceId: null },
+      ]),
+    ),
+    blockingAdapters: [...FULL_CAPABILITY_REQUIRED_ADAPTERS].sort(),
+    status: "BLOCKED",
+    decision: "NO_GO",
+    promotionEligible: false,
+  };
+  assert.deepEqual(fullCapabilitySandboxProblems(base), []);
+
+  // Cada modo que nao e REAL_SANDBOX precisa continuar bloqueando por si so.
+  // Omitir o adapter da lista e a forma barata de esconder a parede.
+  for (const mode of ["FAKE", "MANUAL", "SHADOW", "DISABLED", "NOOP"]) {
+    const hidden = structuredClone(base);
+    hidden.adapters.pix = { mode, evidenceId: null };
+    hidden.blockingAdapters = hidden.blockingAdapters.filter(
+      (name) => name !== "pix",
+    );
+    assert.match(
+      fullCapabilitySandboxProblems(hidden).join("\n"),
+      /blockingAdapters diverge dos adapters nao reais/u,
+      `modo ${mode} deveria continuar bloqueando mesmo omitido da lista`,
+    );
+  }
+
+  // Nem mesmo REAL_SANDBOX promove sozinho no schemaVersion 1: sem receipt
+  // externo, evidenceId declarativo nao vale prova.
+  const declarative = structuredClone(base);
+  declarative.adapters.pix = { mode: "REAL_SANDBOX", evidenceId: "EV-PIX-001" };
+  declarative.blockingAdapters = declarative.blockingAdapters.filter(
+    (name) => name !== "pix",
+  );
+  assert.match(
+    fullCapabilitySandboxProblems(declarative).join("\n"),
+    /REAL_SANDBOX exige receipt externo/u,
+  );
+});
+
+test("promotion.waivers nao aceita waiver silencioso", async () => {
+  const manifest = JSON.parse(
+    await readFile(
+      new URL("../../docs/releases/rel-00-beta-candidate.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(candidateManifestProblems(manifest), []);
+  assert.deepEqual(manifest.promotion.waivers, []);
+
+  const waived = structuredClone(manifest);
+  waived.promotion.waivers = [
+    { code: "RAILWAY_INVENTORY_AUTHENTICATED_PARTIAL", reason: "depois eu vejo" },
+  ];
+  assert.match(
+    candidateManifestProblems(waived).join("\n"),
+    /waivers deve permanecer vazio; waiver silencioso e proibido/u,
+  );
+
+  // Apagar o blocker da lista tambem nao promove: sem blocker o manifesto passa
+  // a dever PENDING_FINAL_GATES, e um NO_GO orfao vira contradicao declarada.
+  const erased = structuredClone(manifest);
+  erased.promotion.blockerCodes = [];
+  assert.ok(candidateManifestProblems(erased).length > 0);
+});
+
 test("perfil beta usa exatamente as chaves canonicas do backend", () => {
   const source = `
 export const RELEASE_CAPABILITY_DEFINITIONS = {

@@ -2563,6 +2563,15 @@ const enUS: TranslationResource = {
         printing_other: "{{count}} channel tickets queued — one at a time.",
         open: "Open ticket",
       },
+      printFeed: {
+        here: "Printing on this device",
+        elsewhere_one: "Another device is printing",
+        elsewhere_other: "{{count}} devices printing",
+        unattended: "No device is printing",
+        unattendedHint:
+          "No browser is consuming the print queue. Turn the switch above on at the computer wired to the printer — channel tickets do not print by themselves.",
+        unknown: "Automatic printing: could not verify",
+      },
     },
     toolbar: {
       allOrigins: "All origins",

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { EdgePrintModule } from '../edge-print/edge-print.module';
 import { IfoodMisuseMetricsModule } from '../integrations/ifood-misuse-metrics.module';
 import { AlertDeliveryService } from './alert-delivery.service';
 import { WebPushTransport } from './alert-push.transport';
@@ -19,11 +20,17 @@ import { PushSubscriptionController } from './push-subscription.controller';
   // motor le o retrato de uso da API do iFood (gravador + espelho) para avisar
   // antes de o parceiro bloquear a integracao. E um modulo minusculo, sem
   // dependencia de volta — importar o IntegrationsModule inteiro seria ciclo.
+  // EdgePrintModule entra por causa de `checkPrintFeedUnattended`: o motor
+  // precisa perguntar ao registro de vigia se ainda existe navegador
+  // consumindo o feed de impressao. O registro mora no Redis justamente
+  // porque quem recebe o batimento (API) e quem pergunta (worker) sao
+  // processos diferentes.
   imports: [
     AuthModule,
     SettingsModule,
     DomainEventsModule,
     IfoodMisuseMetricsModule,
+    EdgePrintModule,
   ],
   controllers: [OperationalAlertsController, PushSubscriptionController],
   providers: [

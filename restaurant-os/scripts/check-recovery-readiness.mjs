@@ -406,6 +406,46 @@ export function restoreCoverageVerdict({
   );
   const uncovered = migrationsInRepository - strongest.migrations;
 
+  // CONTAGEM MAIOR QUE O REPOSITORIO NAO E COBERTURA DE SOBRA: E EVIDENCIA
+  // INCOMPARAVEL. Descoberto em 29/08/2026, medindo em vez de supondo.
+  //
+  // Este veredito compara NUMEROS quando a pergunta e de CONJUNTOS ("todas as
+  // migrations do repositorio ja passaram por um restore?"). Enquanto o drill
+  // ficou atras do repositorio a diferenca de contagem era um limite inferior
+  // seguro. Mas um banco de origem que TAMBEM tenha migrations que o
+  // repositorio nao tem quebra a equivalencia nos dois sentidos ao mesmo tempo.
+  //
+  // O caso real, medido no banco de desenvolvimento desta maquina: 235
+  // migrations aplicadas contra 233 no repositorio — e a intersecao NAO era
+  // total. Faltavam ali justamente as duas mais novas
+  // (`20260829120000_logistica_reversa_ate_a_origem` e
+  // `20260829130000_pos_core_a_capability_do_produto`) e sobravam QUATRO de um
+  // ramo que ja nao existe. Um drill tirado desse banco reportaria 235, a conta
+  // daria `233 - 235 = -2`, o `uncovered > 0` seria falso e o veredito ficaria
+  // VERDE — declarando exercitadas exatamente as duas migrations que o dump
+  // jamais conteve. O numero maior parecia folga e era deriva.
+  //
+  // Nao da para consertar isto comparando conjuntos aqui: o `.drill.json` grava
+  // uma CONTAGEM, nao a lista de nomes (scripts/postgres-backup.mjs). Entao a
+  // regra e a unica honesta com o dado disponivel — contagem acima do
+  // repositorio significa "esta evidencia nao descreve o schema deste
+  // repositorio", e evidencia incomparavel nunca vira aprovacao.
+  if (uncovered < 0) {
+    return {
+      migrationsExercised: strongest.migrations,
+      source: strongest.source,
+      uncovered,
+      failure:
+        `A evidencia mais forte de restore (${strongest.source}) diz ter exercitado ` +
+        `${strongest.migrations} migrations, e o repositorio tem apenas ${migrationsInRepository}. ` +
+        "Contagem ACIMA do repositorio nao e cobertura de sobra: significa que o banco de origem " +
+        "do dump tem migrations que este repositorio nao tem (ramo abandonado, ou schema a frente " +
+        "da main) e que a contagem nao pode mais ser lida como cobertura — o mesmo banco pode " +
+        "estar SEM as mais novas da main e ainda assim somar mais. Refaca o drill a partir de um " +
+        "banco migrado exatamente para este repositorio.",
+    };
+  }
+
   return {
     migrationsExercised: strongest.migrations,
     source: strongest.source,

@@ -266,6 +266,117 @@ const includeConditionalDelivery = process.argv.includes(
   "--include-conditional-delivery",
 );
 
+/**
+ * OS PERCURSOS QUE TERMINAM EM PAGAMENTO ONLINE — e por que eles precisam de um
+ * interruptor proprio.
+ *
+ * Os doze percursos historicos terminam TODOS em dinheiro ou troco. Isso nao e
+ * descuido: o perfil hermetico do gate e o da loja beta, que so recebe na
+ * porta. Mas significa que a classe de defeito mais cara deste produto — "a CSP
+ * barra o script do provedor e a tela nao reclama de nada" — nunca teve
+ * instrumento. Ela derrubou producao DUAS vezes em agosto: primeiro faltavam
+ * `secure-fields`/`api-static` em `connect-src` e `frame-src` (os tres campos
+ * ficavam na tela sem aceitar uma tecla), depois faltava o host do antifraude
+ * (`card-tokenization.ts:98-162`). Nos dois casos o sintoma para o cliente e o
+ * mesmo: nada. Nenhum erro, nenhum log, nenhuma requisicao.
+ *
+ * CONDICIONAIS PELO MESMO MOTIVO DA ENTREGA, e nao por comodidade: o perfil
+ * beta do fixture desliga pagamento online (`STORE_FIXTURE.onlinePayment`
+ * ausente = `disabled`, `state/online-payment.ts:45`), exatamente como desliga
+ * `delivery`. Liga-los por padrao faria o PASS beta afirmar uma capability que
+ * a loja beta nao tem. O flag e a declaracao explicita de que se esta medindo
+ * OUTRO perfil de filial.
+ */
+const ONLINE_PAYMENT_JOURNEY_IDS = new Set(["pix-online", "card-online"]);
+const includeConditionalOnlinePayment = process.argv.includes(
+  "--include-conditional-online-payment",
+);
+
+/**
+ * Um percurso condicional so entra na matriz quando o flag DELE foi pedido.
+ * Mapa em vez de dois `if`: o dia em que nascer o terceiro perfil condicional,
+ * o filtro da matriz e a checagem de entrada obsoleta continuam concordando
+ * sozinhos — foi a divergencia entre esses dois lugares que deixou as entradas
+ * de entrega congeladas sem o toque de troco por duas semanas.
+ */
+const CONDITIONAL_JOURNEYS = new Map([
+  ...[...CONDITIONAL_JOURNEY_IDS].map((id) => [id, includeConditionalDelivery]),
+  ...[...ONLINE_PAYMENT_JOURNEY_IDS].map((id) => [
+    id,
+    includeConditionalOnlinePayment,
+  ]),
+]);
+
+function journeyIsRequested(journeyId) {
+  return CONDITIONAL_JOURNEYS.get(journeyId) ?? true;
+}
+
+/**
+ * A CHAVE PUBLICA DO DUBLÊ — e por que ela NAO comeca com `TEST-`.
+ *
+ * `holderFieldError` afrouxa a regra do titular quando a chave e de teste
+ * (`state/card-form.ts:213-224`): em teste o nome so nao pode estar vazio,
+ * porque o provedor usa aquele campo como comando (`APRO`, `FUND`). Medir com
+ * uma chave `TEST-` mediria o caminho relaxado — e o formulario que o cliente
+ * de verdade preenche e o outro, o que exige nome com sobrenome. O prefixo
+ * `APP_USR-` e o de producao, que e o que se quer sob catraca.
+ */
+const CARD_PUBLIC_KEY = "APP_USR-quality-storefront-public-key";
+
+/**
+ * AS DUAS FILIAIS QUE NAO EXISTEM NO PERFIL BETA.
+ *
+ * Cada percurso online liga UM trilho e desliga o resto da porta. Nao e
+ * economia de fixture: `tapByText(".shop-pay__card", "Pix")` casaria tanto com
+ * "Pix" (online) quanto com "Pix na retirada" se as duas estivessem na lista, e
+ * o gate mediria o cartao errado sem reclamar. Uma forma online + dinheiro na
+ * porta deixa a escolha do percurso sem ambiguidade e ainda mantem na tela a
+ * comparacao que o cliente faz de verdade ("pago agora ou na entrega?").
+ */
+const PIX_ONLINE_POLICY = Object.freeze({
+  pix: "offered",
+  requiredAboveCents: 0,
+  card: null,
+});
+
+const CARD_ONLINE_POLICY = Object.freeze({
+  pix: "disabled",
+  requiredAboveCents: 0,
+  card: {
+    mode: "offered",
+    provider: "mercadopago",
+    publicKey: CARD_PUBLIC_KEY,
+    maxInstallments: 6,
+    minInstallmentCents: 500,
+    environment: "production",
+  },
+});
+
+const ONLY_CASH_AT_THE_DOOR = Object.freeze({
+  cash: true,
+  card: false,
+  pix: false,
+  voucher: false,
+});
+
+/**
+ * OS RETANGULOS EMPRESTADOS, por NOME.
+ *
+ * Copia declarada de `SECURE_FIELD_IDS` (`state/card-tokenization.ts:175`), e a
+ * copia e proposital: o gate mede o ARTEFATO em `dist`, e importar a constante
+ * do fonte faria o percurso procurar o id que o codigo de hoje declara dentro
+ * de um bundle que pode ser de ontem. Um id renomeado sem rebuild deve aparecer
+ * como campo que nao monta — que e exatamente o defeito que o cliente sofre.
+ */
+const SECURE_FIELD_IDS = Object.freeze({
+  cardNumber: "card-secure-number",
+  expirationDate: "card-secure-expiry",
+  securityCode: "card-secure-cvc",
+});
+
+/** Perfil de dispositivo com a FORMA medida em producao: `armor.<64>.<32>`. */
+const DEVICE_PROFILE = `armor.${"a1b2c3d4".repeat(8)}.${"f0e1d2c3".repeat(4)}`;
+
 /** Alvo minimo de toque em controle destrutivo (§5.0). */
 const DESTRUCTIVE_TARGET_PX = 44;
 
@@ -343,11 +454,7 @@ async function main() {
 
     const auditedJourneys = requestedJourneys.length
       ? JOURNEYS.filter((journey) => requestedJourneys.includes(journey.id))
-      : includeConditionalDelivery
-        ? JOURNEYS
-        : JOURNEYS.filter(
-            (journey) => !CONDITIONAL_JOURNEY_IDS.has(journey.id),
-          );
+      : JOURNEYS.filter((journey) => journeyIsRequested(journey.id));
     const auditedViewports = requestedViewports.length
       ? RATCHET_VIEWPORTS.filter((viewport) =>
           requestedViewports.includes(viewport.name),
@@ -451,13 +558,23 @@ async function main() {
                 "node scripts/check-menu-browser-quality.mjs --include-conditional-delivery",
               pin: "exige artefato construido com VITE_MAPBOX_PUBLIC_TOKEN e habilitacao externa explicita; nao participa do PASS beta",
             },
+            conditionalOnlinePayment: {
+              status: includeConditionalOnlinePayment ? "requested" : "not-run",
+              command:
+                "node scripts/check-menu-browser-quality.mjs --include-conditional-online-payment",
+              journeys: [...ONLINE_PAYMENT_JOURNEY_IDS],
+              profile:
+                "filial com pre-pagamento ligado (onlinePayment) e so dinheiro na porta; o perfil beta nao tem nenhuma das duas coisas e por isso estes percursos nao entram no PASS beta",
+              measures:
+                "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao)",
+            },
           },
           determinism: {
             clock: `controlado pelo harness a partir de ${CLOCK_EPOCH}; avancado ${FILL_TIME_MS}ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)`,
             longTimers:
               "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
             network:
-              "fetch de /public/v1/* dublado no documento; nada sai da maquina",
+              "fetch de /public/v1/* dublado no documento. Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente, e uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade. RESSALVA MEDIDA: nos doze percursos historicos NAO ha interceptacao, e o `security.js` que apps/menu/serve.mjs injeta no <head> de toda resposta HTML (serve.mjs:696,754) e buscado na internet de verdade — buraco de hermetismo herdado, deixado de fora desta onda porque fecha-lo mexeria no transporte das doze entradas ja congeladas",
             screenshots:
               "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
           },
@@ -604,8 +721,24 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
         menu: MENU_FIXTURE,
         store: storeFixtureForJourney(journey),
         quote: QUOTE_FIXTURE,
+        tracking: journey.tracking ?? null,
       })});`,
     });
+
+    // O DUBLÊ DO PROVEDOR SO EXISTE ONDE HA PAGAMENTO ONLINE.
+    //
+    // Ele nao e instalado nos doze percursos historicos de proposito: a
+    // interceptacao muda o caminho de rede da aba, e uma baseline de doze
+    // entradas medida com o transporte de ontem nao pode ser comparada com uma
+    // medida com o transporte de hoje. O que ISSO deixa em aberto esta escrito
+    // no relatorio, em `determinism.network`: naqueles percursos o
+    // `security.js` que `serve.mjs` injeta no `<head>` continua sendo buscado de
+    // verdade na internet.
+    const providerDouble = journey.onlinePayment
+      ? await installProviderDouble(cdp, {
+          fullDevice: Boolean(journey.onlinePayment.card),
+        })
+      : null;
 
     await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
     await waitForCondition(
@@ -628,7 +761,7 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
       driveError = error instanceof Error ? error.message : String(error);
     }
 
-    const measurement = await session.finish(driveError);
+    const measurement = await session.finish(driveError, providerDouble);
     return {
       journey: journey.id,
       viewport: viewport.name,
@@ -1743,6 +1876,124 @@ const JOURNEYS = [
       session.measureFrom("correcao", "stepsToFixQuantity");
     },
   },
+  {
+    id: "pix-online",
+    title: "Pix agora (pagamento dentro do site)",
+    onlinePayment: PIX_ONLINE_POLICY,
+    // O acompanhamento COMPLETO: e dele que `paymentStatus` chega a tela, e sem
+    // ele o bloco de pagamento nao sabe dizer se o dinheiro entrou.
+    tracking: {
+      paymentStatus: "PENDING",
+      awaitingPayment: true,
+    },
+    notes:
+      "O primeiro percurso do gate que NAO termina em dinheiro. Mede o trilho curto do pre-pagamento: escolher Pix, enviar, e receber o copia-e-cola na confirmacao. O desfecho aqui e um texto que o cliente precisa conseguir copiar — sem ele a tela diz 'o codigo nao saiu', que e o desfecho de provedor fora do ar.",
+    async drive(session) {
+      await session.waitFor(".shop-card__add");
+      await session.probe("cardapio");
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item ao pedido (+ do card)",
+      });
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await session.tapByText(".shop-pay__card", "Pix", {
+        label: "Pagar com Pix agora",
+      });
+      // A explicacao nasce SOB o card escolhido (`CheckoutScreen.tsx:1615`).
+      // Esperar por ela e o que separa "o radio marcou" de "a tela respondeu".
+      await session.waitFor(".shop-pay__expand .shop-pay__note");
+      await session.probe("checkout (Pix agora)");
+      await fillIdentityAndSend(session);
+
+      // O DESFECHO CHEGOU A TELA? Para o Pix a pergunta e literal: existe um
+      // codigo copiavel, e ele tem tamanho de codigo.
+      await session.waitFor(".shop-pix__code");
+      await session.probe("confirmacao (Pix agora)");
+      const codigo = await session.textOf(".shop-pix__code");
+      assert(
+        typeof codigo === "string" && codigo.length >= 40,
+        `MENU_PIX_CODE_MISSING: a confirmacao do Pix nao trouxe copia-e-cola utilizavel (${JSON.stringify(codigo)})`,
+      );
+      // O botao de copiar precisa estar ao alcance do dedo: um codigo de 100
+      // caracteres sem copia-e-cola no celular e um pedido que ninguem paga.
+      await session.recordReach(
+        ".shop-pix button",
+        "Copiar codigo Pix na confirmacao",
+      );
+      await session.recordCspEvidence();
+    },
+  },
+  {
+    id: "card-online",
+    title: "Cartao agora (campos seguros do provedor)",
+    onlinePayment: CARD_ONLINE_POLICY,
+    tracking: {
+      // PAGO — e o unico jeito de a tela mostrar o selo. O defeito de 27/08 foi
+      // exatamente um pedido PAGO que a tela nao sabia dizer que estava pago.
+      paymentStatus: "PAID",
+    },
+    notes:
+      "O percurso que existe por causa da classe de defeito que derrubou producao duas vezes em agosto: a CSP barra um recurso do provedor e a tela nao reclama de nada. Ele carrega a biblioteca do CDN (script-src), faz o preflight dos campos (connect-src), monta os tres iframes (frame-src), DIGITA dentro deles, resolve bandeira e emite token (connect-src) e conta o que a politica recusou.",
+    async drive(session) {
+      await session.waitFor(".shop-card__add");
+      await session.probe("cardapio");
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item ao pedido (+ do card)",
+      });
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await session.tapByText(".shop-pay__card", "Cartão de crédito", {
+        label: "Pagar com cartao agora",
+      });
+      await session.waitFor(".shop-cardpay");
+      // AQUI E ONDE A CSP QUEBRADA VIRA UM NOME. Sem esta espera o percurso
+      // seguiria digitando em retangulos vazios e morreria tres passos adiante,
+      // com "o campo nao tem area visivel" — o sintoma, e nao a causa.
+      await session.waitForCardForm();
+      await session.probe("checkout (cartao agora)");
+
+      await session.typeIntoSecureField(
+        SECURE_FIELD_IDS.cardNumber,
+        "5031433215406351",
+        { label: "Numero do cartao (campo do provedor)" },
+      );
+      await session.typeIntoSecureField(
+        SECURE_FIELD_IDS.expirationDate,
+        "1130",
+        { label: "Validade (campo do provedor)" },
+      );
+      await session.typeIntoSecureField(SECURE_FIELD_IDS.securityCode, "123", {
+        label: "Codigo de seguranca (campo do provedor)",
+      });
+
+      // Os campos do TITULAR sao nossos: eles ficam deste lado da fronteira
+      // porque nome e CPF nao sao dado de cartao.
+      await session.fill(
+        ".shop-cardpay input[autocomplete='cc-name']",
+        "CLIENTE QUALIDADE",
+        { label: "Nome impresso no cartao" },
+      );
+      await session.fill(
+        ".shop-cardpay input[inputmode='numeric']",
+        "11144477735",
+        { label: "CPF do titular" },
+      );
+      await session.fill(
+        ".shop-cardpay input[type='email']",
+        "cliente@exemplo.com",
+        { label: "E-mail do pagador" },
+      );
+
+      await fillIdentityAndSend(session);
+      // O SELO DE PAGO. `.shop-done2` ja foi esperado dentro do envio; o que
+      // falta e o desfecho do DINHEIRO chegando a tela.
+      await session.waitFor(".shop-paid");
+      await session.probe("confirmacao (cartao pago)");
+      await session.recordCspEvidence();
+    },
+  },
 ];
 
 /* ── A sessao: quem conta os passos e roda as sondas ─────────────────────── */
@@ -1889,6 +2140,313 @@ function createSession({ cdp, viewport, journey }) {
         characters: value.length,
       });
       await settleFrames(cdp);
+    },
+
+    /**
+     * DIGITAR DENTRO DO CAMPO DO PROVEDOR — a unica prova de que ele e operavel.
+     *
+     * `session.tap` NAO serve aqui, e a razao e estrutural: um clique num
+     * iframe de outra origem nao produz evento `click` no documento da loja, e
+     * a sentinela de `tapElement` esperaria para sempre por um efeito que nunca
+     * chega. Pior — `elementFromPoint` devolve o proprio `<iframe>` e nunca o
+     * que ha dentro dele, porque a politica de mesma-origem do navegador para
+     * exatamente ali.
+     *
+     * Entao a prova muda de lado: o ponteiro e o teclado sao despachados no
+     * ponto do campo, o navegador roteia para o widget do frame filho, e quem
+     * confirma o recebimento e o PROPRIO documento do provedor, por
+     * `postMessage`. Se a CSP tiver barrado o `frame-src`, nao ha iframe para
+     * receber nada e este passo falha com o nome do campo — que e a frase que
+     * faltava nos dois incidentes de agosto.
+     *
+     * Conta como UM passo digitado, igual a `fill`: para o cliente, preencher o
+     * numero do cartao e um gesto so.
+     */
+    async typeIntoSecureField(containerId, value, { label } = {}) {
+      const spot = await evaluate(
+        cdp,
+        (id) => {
+          const host = document.getElementById(id);
+          if (!host) {
+            return { ok: false, reason: `contêiner ${id} nao existe na tela` };
+          }
+          const frame = host.querySelector("iframe");
+          if (!frame) {
+            return {
+              ok: false,
+              reason: `o provedor nao montou o campo em ${id} (nenhum iframe dentro do retangulo emprestado)`,
+            };
+          }
+          frame.scrollIntoView({ block: "center", behavior: "instant" });
+          const rect = frame.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) {
+            return { ok: false, reason: `o campo ${id} nao tem area visivel` };
+          }
+          const x = Math.round(rect.left + rect.width / 2);
+          const y = Math.round(rect.top + rect.height / 2);
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || (hit !== frame && !frame.contains(hit))) {
+            return {
+              ok: false,
+              reason: `o ponto (${x},${y}) do campo ${id} pertence a <${
+                hit?.tagName?.toLowerCase() ?? "nada"
+              }>, e nao ao campo do provedor`,
+            };
+          }
+          return { ok: true, x, y, width: Math.round(rect.width) };
+        },
+        containerId,
+      );
+      assert(spot.ok, `MENU_SECURE_FIELD_UNREACHABLE: ${spot.reason}`);
+
+      const base = { x: spot.x, y: spot.y, button: "left", clickCount: 1 };
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        ...base,
+        buttons: 0,
+      });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        ...base,
+        buttons: 1,
+      });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        ...base,
+        buttons: 0,
+      });
+      await delay(60);
+      /*
+       * O CURSOR ENTRA NO CAMPO POR PEDIDO, e nao pelo ponteiro — e isto foi
+       * MEDIDO antes de ser escrito.
+       *
+       * O toque acima chega: `document.activeElement` da loja passa a ser o
+       * `<iframe>`. Mas o Chromium headless nao roteia o evento sintetico ate o
+       * processo do provedor (o campo e um OOPIF), e o `<input>` la dentro
+       * nunca recebe foco — nem `focus`, nem `keydown`, nem `input`.
+       *
+       * A saida NAO e simular a digitacao por dentro: isso mediria o nosso
+       * dublê e nao a fronteira. O que se faz e pedir o foco ao unico lado que
+       * pode dar (o documento do provedor, por `postMessage`) e continuar
+       * digitando com eventos de teclado DE VERDADE, que o navegador roteia
+       * para o widget focado — que agora e o do provedor.
+       *
+       * O que se perde: a prova de que o ponteiro sintetico atravessa a
+       * fronteira do processo. O que se mantem, e e o que importa: o campo esta
+       * na tela, alcancavel pelo mesmo teste de `elementFromPoint` do resto do
+       * gate, e ACEITA TECLA. Se a CSP derrubar o `frame-src`, nao ha frame
+       * para focar e o passo falha com o nome do campo.
+       */
+      await evaluate(
+        cdp,
+        (id) => {
+          const frame = document.getElementById(id)?.querySelector("iframe");
+          frame?.contentWindow?.postMessage(
+            { __menuGateSecureFieldCommand: "focus" },
+            "*",
+          );
+          return null;
+        },
+        containerId,
+      );
+      await waitForCondition(
+        cdp,
+        (kind) =>
+          (globalThis.__menuGate?.provider?.fieldsFocused ?? []).includes(kind),
+        secureFieldKindOf(containerId),
+        4_000,
+        `o campo ${containerId} do provedor aceitar o cursor`,
+      );
+      // TECLA POR TECLA, e nao `Input.insertText` — a diferenca foi medida
+      // aqui. `insertText` e uma confirmacao de IME entregue ao widget RAIZ da
+      // aba; o campo do provedor vive num processo proprio (site isolation
+      // torna um iframe de outra origem um OOPIF), entao o texto era aceito
+      // pela pagina e nunca chegava ao documento do provedor — os tres campos
+      // ficavam vazios com a medicao dizendo que tudo subiu. `dispatchKeyEvent`
+      // e roteado pelo navegador ate o widget FOCADO, que depois do toque acima
+      // e o do provedor. E tambem o que o cliente faz.
+      for (const character of value) {
+        await typeCharacter(cdp, character);
+      }
+
+      // A CONFIRMACAO VEM DE DENTRO DO FRAME. Esperar por tempo aqui seria
+      // reprovar por sorteio numa maquina lenta; esperar pelo eco do provedor e
+      // esperar pelo unico fato que interessa.
+      await waitForCondition(
+        cdp,
+        ({ kind, length }) =>
+          (globalThis.__menuGate?.provider?.typed?.[kind] ?? 0) >= length,
+        { kind: secureFieldKindOf(containerId), length: value.length },
+        6_000,
+        `o campo ${containerId} do provedor confirmar ${value.length} caracteres`,
+      );
+      record("type", label ?? containerId, {
+        selector: `#${containerId}`,
+        characters: value.length,
+        provider: true,
+      });
+      await settleFrames(cdp);
+    },
+
+    /** O livro-caixa do provedor e a lista de recusas da propria politica. */
+    providerEvidence() {
+      return evaluate(cdp, () => ({
+        ...(globalThis.__menuGate?.provider ?? {}),
+        onBin: undefined,
+        cspViolations: globalThis.__menuGate?.cspViolations ?? [],
+      }));
+    },
+
+    /**
+     * Espera o formulario do provedor estar DE PE: biblioteca carregada,
+     * preflight respondido e os tres campos anunciados de dentro dos iframes.
+     * E aqui que a CSP quebrada vira estouro de prazo com nome — em vez de um
+     * formulario bonito que nao aceita tecla.
+     */
+    async waitForCardForm(timeoutMs = 12_000) {
+      try {
+        await waitForCondition(
+          cdp,
+          () => {
+            const livro = globalThis.__menuGate?.provider;
+            return Boolean(
+              livro &&
+              livro.sdkLoaded &&
+              livro.preflight !== null &&
+              livro.fieldsReady.length === 3,
+            );
+          },
+          undefined,
+          timeoutMs,
+          "a biblioteca do provedor carregar e os tres campos seguros anunciarem que subiram",
+        );
+      } catch (error) {
+        /*
+         * A CAUSA, E NAO O SINTOMA.
+         *
+         * Sem este bloco a mensagem seria "os campos nao subiram" — que e o que
+         * o cliente ve, e e tres passos a frente de onde se conserta. A politica
+         * ja disse exatamente qual host recusou e em qual diretiva; jogar essa
+         * lista dentro do erro e a diferenca entre meia hora de investigacao e
+         * uma linha de `vite.config.ts`.
+         */
+        const evidence = await session.providerEvidence().catch(() => null);
+        const blocked = (evidence?.cspViolations ?? []).filter((violation) =>
+          /^https?:/i.test(violation.blockedURI ?? ""),
+        );
+        const diagnosis = blocked.length
+          ? `A CSP DESTA PAGINA BARROU ${blocked.length} recurso(s) do provedor: ${JSON.stringify(
+              blocked,
+            )}. Nenhuma requisicao chegou a sair — o navegador recusou antes. Conserto: as origens em apps/menu/vite.config.ts (script-src/connect-src/frame-src) e o script-src que apps/menu/serve.mjs reescreve.`
+          : `Nenhuma violacao de CSP registrada. Estado do provedor: sdk=${evidence?.sdkLoaded}, preflight=${evidence?.preflight}, montados=${JSON.stringify(evidence?.fieldsMounted)}, vivos=${JSON.stringify(evidence?.fieldsReady)}.`;
+        throw new Error(`${error.message}\n  ${diagnosis}`);
+      }
+    },
+
+    /** O texto de um elemento — usado onde o DESFECHO e uma string. */
+    textOf(selector) {
+      return evaluate(
+        cdp,
+        (candidate) => {
+          const element = document.querySelector(candidate);
+          return element ? (element.textContent ?? "").trim() : null;
+        },
+        selector,
+      );
+    },
+
+    /**
+     * O VEREDITO SOBRE A POLITICA E SOBRE O TRILHO — num lugar so.
+     *
+     * Duas naturezas de conclusao convivem aqui de proposito:
+     *
+     *   CATRACA (`session.tally`): quantos recursos a politica recusou e
+     *   quantos campos do provedor faltaram. Sao contadores que so podem
+     *   melhorar, e e neles que uma diretiva apagada aparece como numero;
+     *
+     *   FALHA DURA (`assert`): a medicao nao pode existir. Uma politica que
+     *   barra o provedor nao produz um percurso pior — produz um percurso que
+     *   nao acontece, e congelar zero ali seria fabricar baseline que aprova
+     *   tudo.
+     *
+     * O CONTADOR CONTA HOSTS, e nao violacoes: com `advancedFraudPrevention`
+     * ligado o SDK pendura um `<script>` inline que a politica bloqueia de
+     * proposito, todo carregamento (`card-tokenization.ts:379-420`). Um
+     * contador que ja nasce em 1 por ruido conhecido nao serve para notar o dia
+     * em que virar 2.
+     */
+    async recordCspEvidence() {
+      const evidence = await session.providerEvidence();
+      const blocked = (evidence.cspViolations ?? []).filter((violation) =>
+        /^https?:/i.test(violation.blockedURI ?? ""),
+      );
+      const wantsCard = Boolean(journey.onlinePayment?.card);
+      session.tally("cspBlockedResources", blocked.length);
+      session.tally(
+        "secureFieldsMissing",
+        wantsCard ? 3 - (evidence.fieldsReady?.length ?? 0) : 0,
+      );
+
+      assert(
+        blocked.length === 0,
+        `MENU_CSP_BLOCKED_PROVIDER: a politica desta pagina recusou ${blocked.length} recurso(s) do provedor de pagamento — ${JSON.stringify(
+          blocked,
+        )}. O cliente NAO ve erro nenhum quando isto acontece: os campos ficam na tela e nao aceitam tecla. Confira as origens em apps/menu/vite.config.ts e o script-src que apps/menu/serve.mjs reescreve.`,
+      );
+      if (!wantsCard) return evidence;
+
+      assert(
+        evidence.sdkLoaded === true,
+        "MENU_CARD_SDK_NOT_LOADED: a biblioteca do provedor nao chegou a executar. Sem violacao de CSP na lista, o suspeito e o script-src ou o proprio endereco (CARD_SDK_URL).",
+      );
+      assert(
+        evidence.preflight === "cache" || evidence.preflight === "source",
+        `MENU_CARD_PREFLIGHT_BLOCKED: o preflight dos campos seguros nao respondeu (${evidence.preflight}). E o defeito de 27/08: sem secure-fields/api-static em connect-src os tres retangulos nunca viram campo.`,
+      );
+      assert(
+        (evidence.fieldsReady ?? []).length === 3,
+        `MENU_CARD_FIELDS_MISSING: so ${(evidence.fieldsReady ?? []).length} de 3 campos do provedor subiram (${JSON.stringify(evidence.fieldsReady)}). Formulario com um campo a menos parece incompleto por CSS, e nao por erro.`,
+      );
+      assert(
+        (evidence.bins ?? []).length > 0,
+        "MENU_CARD_BIN_SILENT: o campo do numero aceitou digitos e nao emitiu binChange — a bandeira nunca acende e paymentMethodId nao existe.",
+      );
+      assert(
+        evidence.paymentMethodQueries > 0 && evidence.tokenRequests > 0,
+        `MENU_CARD_API_NOT_CALLED: bandeira=${evidence.paymentMethodQueries}, token=${evidence.tokenRequests}. Sem api.mercadopago.com em connect-src o toque em Pagar morre no navegador, sem um byte na rede.`,
+      );
+      const charged = evidence.chargedCard;
+      assert(
+        charged && charged.token,
+        "MENU_CARD_NOT_CHARGED: o pedido saiu sem token de cartao no corpo.",
+      );
+      assert(
+        charged.deviceId === DEVICE_PROFILE,
+        `MENU_CARD_DEVICE_PROFILE_MISSING: a cobranca saiu com deviceId ${JSON.stringify(charged.deviceId)}. E o defeito MUDO de 27/08: a cobranca sai identica a de quem usa bloqueador e o provedor recusa por risco.`,
+      );
+      // A FRONTEIRA DO ESCOPO PCI, conferida por conjunto exato: uma chave a
+      // mais aqui e dado de portador atravessando o nosso servidor.
+      assert(
+        JSON.stringify(charged.keys) ===
+          JSON.stringify(
+            [
+              "deviceId",
+              "installments",
+              "issuerId",
+              "paymentMethodId",
+              "payerDocument",
+              "payerEmail",
+              "token",
+            ].sort(),
+          ),
+        `MENU_CARD_PCI_SURFACE_CHANGED: o corpo do cartao mudou de forma — ${JSON.stringify(charged.keys)}. Cada chave nova aqui e um dado do portador a mais atravessando o nosso servidor.`,
+      );
+      return evidence;
+    },
+
+    /** Um numero medido que entra na catraca sem ser contagem de passos. */
+    tally(key, value) {
+      derived[key] = value;
     },
 
     /** Marca o inicio de uma contagem parcial (usada pela metrica da UX2). */
@@ -2096,13 +2654,18 @@ function createSession({ cdp, viewport, journey }) {
       return pinAdjust;
     },
 
-    async finish(driveError) {
+    async finish(driveError, providerDouble = null) {
       const runtime = await evaluate(cdp, () => ({
         errors: globalThis.__menuGate?.runtimeErrors ?? [],
         network: globalThis.__menuGate?.calls ?? {},
         longTimers: globalThis.__menuGate?.longTimers ?? [],
         clockOffsetMs: globalThis.__menuGate?.clockOffsetMs ?? 0,
         shadowAccepted: Boolean(globalThis.__menuGate?.shadowAccepted),
+        cspViolations: globalThis.__menuGate?.cspViolations ?? [],
+        provider: {
+          ...(globalThis.__menuGate?.provider ?? {}),
+          onBin: undefined,
+        },
         confirmation: (() => {
           const done = document.querySelector(".shop-done2");
           if (!done) return null;
@@ -2171,6 +2734,24 @@ function createSession({ cdp, viewport, journey }) {
         }
       }
 
+      /*
+       * HERMETISMO NAO E PROMESSA, E MEDICAO.
+       *
+       * O relatorio deste gate afirma que nada sai da maquina. Nos percursos
+       * com dublê de provedor a afirmacao passa a ser conferida: uma URL das
+       * origens do provedor que o dublê nao reconheca vira falha DURA, e nao um
+       * 404 discreto. Sem isto, uma dependencia nova da biblioteca viraria uma
+       * chamada real para a internet dentro de uma rodada que se declara
+       * hermetica — e o gate passaria a depender do CDN do provedor estar no ar.
+       */
+      if (providerDouble?.unmapped.length) {
+        hardFailures.push(
+          `o dublê do provedor nao reconheceu ${providerDouble.unmapped.length} requisicao(oes): ${JSON.stringify(
+            providerDouble.unmapped.slice(0, 4),
+          )}`,
+        );
+      }
+
       return {
         steps,
         typedFields,
@@ -2186,6 +2767,10 @@ function createSession({ cdp, viewport, journey }) {
         neutralizedLongTimers: runtime.longTimers,
         clockOffsetMs: runtime.clockOffsetMs,
         runtimeErrors: runtime.errors,
+        cspViolations: runtime.cspViolations,
+        provider: providerDouble
+          ? { ...runtime.provider, servedByDouble: providerDouble.served }
+          : null,
         abandonment,
         hardFailures,
       };
@@ -2675,6 +3260,40 @@ function deterministicEnvironment(config) {
     runtimeErrors: [],
     longTimers: [],
     calls: {},
+    /**
+     * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
+     *
+     * `securitypolicyviolation` e o UNICO sinal que o navegador emite quando
+     * ele mesmo barra um recurso: nao ha requisicao na rede para inspecionar,
+     * nao ha `error` no console do app, e o codigo do provedor engole a
+     * rejeicao. Por duas vezes em agosto o desfecho foi tres retangulos na tela
+     * que nao aceitavam uma tecla — e nada mais.
+     */
+    cspViolations: [],
+    /**
+     * O LIVRO-CAIXA DO PROVEDOR DUBLADO.
+     *
+     * Existe AQUI, no ambiente que roda antes do primeiro script, e nao dentro
+     * do double: um SDK que a CSP barrou nunca executa, e um livro que nascesse
+     * junto dele nao existiria justamente no caso que se quer medir.
+     */
+    provider: {
+      sdkLoaded: false,
+      constructed: null,
+      preflight: null,
+      fieldsMounted: [],
+      fieldsReady: [],
+      fieldsFocused: [],
+      keys: {},
+      typed: {},
+      bins: [],
+      lastBin: null,
+      paymentMethodQueries: 0,
+      tokenRequests: 0,
+      deviceProfile: null,
+      chargedCard: null,
+      onBin: null,
+    },
     vitals: {
       cls: 0,
       lcp: 0,
@@ -2749,6 +3368,71 @@ function deterministicEnvironment(config) {
   globalThis.addEventListener("unhandledrejection", (event) =>
     record("unhandledrejection", event.reason),
   );
+
+  // A RECUSA DA PROPRIA POLITICA, anotada com o host e a diretiva.
+  //
+  // NAO entra em `runtimeErrors` de proposito: aquela lista e da catraca
+  // historica dos doze percursos, e o `advancedFraudPrevention` do provedor
+  // produz UMA violacao esperada por carregamento (o script inline que a CSP
+  // bloqueia de proposito — `card-tokenization.ts:416`). Misturar as duas
+  // faria o ruido conhecido subir o numero de todo mundo.
+  document.addEventListener("securitypolicyviolation", (event) => {
+    gate.cspViolations.push({
+      blockedURI: String(event.blockedURI ?? "").slice(0, 160),
+      directive: String(event.effectiveDirective || event.violatedDirective),
+      disposition: String(event.disposition ?? "enforce"),
+    });
+  });
+
+  /*
+   * O QUE OS CAMPOS DO PROVEDOR CONTAM DE DENTRO DELES.
+   *
+   * `postMessage` e o unico canal que existe: os campos sao iframes de OUTRA
+   * origem, e a politica de mesma-origem do navegador impede ler o que ha la
+   * dentro — que e exatamente a propriedade que os torna melhores que inputs
+   * nossos. O ouvinte mora aqui e nao no double para que "o campo carregou"
+   * continue sendo mensuravel mesmo se o SDK nunca subir.
+   */
+  globalThis.addEventListener("message", (event) => {
+    const payload = event.data;
+    if (!payload || payload.__menuGateSecureField !== true) return;
+    const provider = gate.provider;
+    if (payload.type === "ready") {
+      if (!provider.fieldsReady.includes(payload.kind)) {
+        provider.fieldsReady.push(payload.kind);
+      }
+      return;
+    }
+    if (payload.type === "focus" || payload.type === "focus-ack") {
+      if (!provider.fieldsFocused.includes(payload.kind)) {
+        provider.fieldsFocused.push(payload.kind);
+      }
+      return;
+    }
+    if (payload.type === "key") {
+      provider.keys[payload.kind] = (provider.keys[payload.kind] ?? 0) + 1;
+      return;
+    }
+    if (payload.type === "input") {
+      provider.typed[payload.kind] = payload.length;
+      if (payload.kind === "cardNumber") {
+        // `binChange` DISPARA NA MUDANCA, e nao a cada tecla — o nome do evento
+        // ja diz. A primeira versao deste dublê avisava a cada caractere, e o
+        // efeito foi visivel na medicao: doze consultas de bandeira para um
+        // cartao so, quando o real faz uma. Um dublê mais barulhento que o
+        // original nao e conservador — ele mede um app que nao existe.
+        const bin = payload.bin ?? null;
+        if (bin === provider.lastBin) return;
+        provider.lastBin = bin;
+        if (bin && !provider.bins.includes(bin)) provider.bins.push(bin);
+        try {
+          provider.onBin?.(bin);
+        } catch {
+          /* a tela que falhar ao pintar a bandeira nao derruba o campo */
+        }
+      }
+    }
+  });
 
   // Relogio CONTROLADO, nao congelado — ver o cabecalho do arquivo. `now` anda
   // apenas quando o harness manda, entao duas rodadas veem exatamente a mesma
@@ -2921,6 +3605,33 @@ function deterministicEnvironment(config) {
     }
     if (method === "GET" && path.includes("/t/")) {
       count("track");
+      /*
+       * O ACOMPANHAMENTO COMPLETO SO EXISTE NOS PERCURSOS ONLINE, e a limitacao
+       * e deliberada.
+       *
+       * A resposta curta abaixo NAO satisfaz `trackedOrderResponseV1`
+       * (`public-response-schemas.ts:584-598` exige nove campos): o schema
+       * recusa, a tela trata como leitura remota falha e segue mostrando o que
+       * o envio ja devolveu. E assim que os doze percursos historicos foram
+       * medidos, e trocar isso aqui mudaria a tela de confirmacao de todos eles
+       * — uma baseline inteira reescrita para atender um percurso novo.
+       *
+       * Nos percursos de pagamento online o acompanhamento e o unico lugar de
+       * onde `paymentStatus` chega (`DoneScreen`), e sem ele o selo de PAGO nao
+       * existe. Por isso o fixture completo e por percurso.
+       */
+      if (config.tracking) {
+        return json({
+          journeyStep: "PENDING_REVIEW",
+          fulfillment: "PICKUP",
+          promisedWindow: null,
+          totalCents: gate.lastTotalCents ?? 0,
+          placedAt: new Date().toISOString(),
+          serverNow: new Date().toISOString(),
+          rejectReason: null,
+          ...config.tracking,
+        });
+      }
       return json({
         status: "PENDING_REVIEW",
         totalCents: gate.lastTotalCents ?? 0,
@@ -2972,6 +3683,64 @@ function deterministicEnvironment(config) {
         totalCents += config.quote.delivery.feeCents;
       }
       gate.lastTotalCents = totalCents;
+
+      /*
+       * O DESFECHO DO PAGAMENTO ONLINE — as duas formas, e o que cada uma
+       * devolve.
+       *
+       * PIX: o servidor real abre a cobranca na mesma transacao e devolve o
+       * copia-e-cola. Sem ele a tela de confirmacao mostra "o codigo nao saiu",
+       * que e o desfecho de PROVEDOR FORA DO AR — medir aquilo achando que se
+       * mediu o caminho bom e o tipo de engano que este gate existe para
+       * impedir.
+       *
+       * CARTAO: nao ha QR. O que prova que a cobranca saiu e o corpo que o
+       * cliente mandou — token de uso unico, bandeira resolvida pelo provedor e
+       * o perfil de dispositivo do antifraude. Ele fica anotado no livro-caixa
+       * porque um `deviceId` nulo aqui e exatamente o defeito mudo de 27/08: a
+       * cobranca sai igualzinha, e o provedor recusa por risco.
+       */
+      const intent = String(body.paymentIntent ?? "");
+      if (intent === "PIX_ONLINE") {
+        return json({
+          trackingToken: "quality-tracking-token",
+          status: "PENDING_REVIEW",
+          totalCents,
+          payment: {
+            chargeId: "quality-charge",
+            qrCodeText:
+              "00020126580014BR.GOV.BCB.PIX0136quality-storefront-copia-e-cola5204000053039865802BR6009SAO PAULO62070503***6304QUAL",
+            qrCodeImageUrl: null,
+            expiresAt: new Date(Date.now() + 900_000).toISOString(),
+          },
+        });
+      }
+      if (intent === "CARD_ONLINE") {
+        const card = body.card ?? null;
+        gate.provider.chargedCard = card
+          ? {
+              token: String(card.token ?? ""),
+              paymentMethodId: card.paymentMethodId ?? null,
+              issuerId: card.issuerId ?? null,
+              installments: card.installments ?? null,
+              deviceId: card.deviceId ?? null,
+              payerDocumentDigits:
+                typeof card.payerDocument === "string"
+                  ? card.payerDocument.length
+                  : 0,
+              // O PAN NUNCA PODE ESTAR AQUI. A lista de chaves e a fronteira do
+              // escopo PCI (`card-tokenization.ts:576-596`), e uma chave nova
+              // no corpo e um dado de portador atravessando o nosso servidor.
+              keys: Object.keys(card).sort(),
+            }
+          : null;
+        return json({
+          trackingToken: "quality-tracking-token",
+          status: "PENDING_REVIEW",
+          totalCents,
+        });
+      }
+
       return json({
         trackingToken: "quality-tracking-token",
         status: "PENDING_REVIEW",
@@ -2981,6 +3750,408 @@ function deterministicEnvironment(config) {
 
     return json({ code: "QUALITY_UNMAPPED", message: path }, 404);
   };
+}
+
+/* ── O provedor de pagamento, dublado SEM desligar a CSP ────────────────── */
+
+/**
+ * AS SEIS ORIGENS DO TRILHO DO CARTAO — e por que o dublê fala com todas elas.
+ *
+ * O caminho preguicoso seria trocar `window.MercadoPago` por um objeto pronto
+ * antes do primeiro script e nunca pedir nada a rede. Isso mediria o nosso
+ * codigo e NADA da politica: a CSP so opina sobre requisicao, e um dublê que
+ * nao requisita nao e barrado por diretiva nenhuma. O gate ficaria verde com a
+ * mesma politica que derrubou producao duas vezes.
+ *
+ * O desenho aqui e o oposto: o dublê pede exatamente o que a biblioteca do
+ * provedor pede, para as mesmas origens, nas mesmas diretivas —
+ *
+ *   `script-src`   `sdk.mercadopago.com` (a biblioteca) e
+ *                  `www.mercadopago.com` (o `security.js`, que este servidor
+ *                  injeta com nonce por requisicao — `serve.mjs:710`);
+ *   `connect-src`  o preflight dos campos, a API que resolve bandeira e emite
+ *                  token, e o XHR do antifraude;
+ *   `frame-src`    os tres iframes dos campos e o iframe do antifraude.
+ *
+ * O NAVEGADOR DECIDE ANTES DA REDE. Quando a politica barra, a requisicao nao
+ * chega nem a este interceptador — dispara `securitypolicyviolation` e morre
+ * ali. E por isso que este desenho consegue distinguir "a CSP barrou" de "a
+ * rede caiu", que sao a mesma tela para o cliente e conserto oposto para nos.
+ *
+ * E NADA SAI DA MAQUINA: toda resposta e fabricada aqui, por
+ * `Fetch.fulfillRequest`. Uma URL destas origens que o dublê nao reconheca
+ * volta 404 anotado, em vez de ir para a internet — assim uma dependencia nova
+ * do provedor aparece no relatorio, em vez de virar uma chamada real silenciosa
+ * dentro de um gate que se declara hermetico.
+ */
+const PROVIDER_ORIGINS = Object.freeze({
+  sdk: "https://sdk.mercadopago.com",
+  api: "https://api.mercadopago.com",
+  fields: "https://secure-fields.mercadopago.com",
+  assets: "https://api-static.mercadopago.com",
+  device: "https://www.mercadopago.com",
+  antifraud: "https://www.mercadolibre.com",
+});
+
+const PROVIDER_FETCH_PATTERNS = Object.values(PROVIDER_ORIGINS).map(
+  (origin) => ({ urlPattern: `${origin}/*`, requestStage: "Request" }),
+);
+
+function secureFieldKindOf(containerId) {
+  const found = Object.entries(SECURE_FIELD_IDS).find(
+    ([, id]) => id === containerId,
+  );
+  assert(found, `MENU_SECURE_FIELD_UNKNOWN:${containerId}`);
+  return found[0];
+}
+
+/**
+ * O DOCUMENTO DE UM CAMPO SEGURO — outra origem, outro documento, de verdade.
+ *
+ * Ele nao herda a CSP da loja (heranca so existe para `srcdoc`, `data:` e
+ * `about:blank`), entao o script inline daqui roda sem nonce — igual ao
+ * documento real do provedor, que tem politica propria.
+ *
+ * O `<input>` ocupa o retangulo inteiro porque e ELE que precisa receber o
+ * toque do harness: o clique no iframe nao produz evento nenhum no documento da
+ * loja, e a unica prova de que o campo e operavel e o caractere chegando do
+ * outro lado da fronteira e voltando por `postMessage`.
+ */
+function secureFieldDocument() {
+  return [
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">',
+    "<style>html,body{margin:0;height:100%}",
+    "input{width:100%;height:100%;box-sizing:border-box;border:0;padding:0 .875rem;",
+    "font:400 1rem system-ui,sans-serif;background:transparent;color:#171719}</style>",
+    '</head><body><input id="campo" inputmode="numeric" autocomplete="off">',
+    "<script>",
+    "var kind = new URLSearchParams(location.search).get('kind');",
+    "var campo = document.getElementById('campo');",
+    "var post = function (payload) {",
+    "  payload.__menuGateSecureField = true;",
+    "  payload.kind = kind;",
+    "  parent.postMessage(payload, '*');",
+    "};",
+    // FOCO E TECLA, anunciados separadamente do texto. Sao tres diagnosticos
+    // diferentes com conserto diferente: 'nem foco chegou' (o toque nao entrou
+    // no frame), 'foco sim, tecla nao' (o evento nao foi roteado ate o processo
+    // do provedor) e 'tecla sim, texto nao' (o campo recusou o caractere).
+    "campo.addEventListener('focus', function () { post({ type: 'focus' }); });",
+    // O PEDIDO DE FOCO, vindo da loja. Ver `typeIntoSecureField`: o ponteiro
+    // sintetico chega ao <iframe> e o navegador headless nao o roteia ate o
+    // processo do provedor. Quem poe o cursor no campo e o proprio documento
+    // do provedor, que e quem tem permissao para isso.
+    "addEventListener('message', function (evento) {",
+    "  if (!evento.data || evento.data.__menuGateSecureFieldCommand !== 'focus') return;",
+    "  campo.focus();",
+    "  post({ type: 'focus-ack', focused: document.activeElement === campo });",
+    "});",
+    "campo.addEventListener('keydown', function () { post({ type: 'key' }); });",
+    "campo.addEventListener('input', function () {",
+    "  var digitos = campo.value.replace(/\\D+/g, '');",
+    "  post({",
+    "    type: 'input',",
+    "    length: campo.value.length,",
+    "    bin: digitos.length >= 6 ? digitos.slice(0, 6) : null,",
+    "  });",
+    "});",
+    "post({ type: 'ready' });",
+    "</script></body></html>",
+  ].join("");
+}
+
+/**
+ * A BIBLIOTECA DO PROVEDOR, com a superficie que esta loja usa e o
+ * COMPORTAMENTO DE REDE que a politica precisa autorizar.
+ *
+ * O que ele reproduz do bundle real, e por que cada peca importa:
+ *
+ *   - PREFLIGHT antes do iframe. O SDK real pergunta `fetchPage(cacheUrl)` e,
+ *     na falha, `fetchPage(sourceUrl)`; so entao aponta o `src`. Sem as duas
+ *     origens em `connect-src` o preflight morre e os campos nunca sobem — foi
+ *     literalmente este o defeito de 27/08;
+ *   - o `src` do iframe sai da origem que RESPONDEU, inclusive a de reserva.
+ *     Por isso as duas precisam estar tambem em `frame-src`;
+ *   - `getPaymentMethods` e `createCardToken` sao IDA A REDE. No trilho antigo
+ *     (PagBank) a cifra era local e uma origem bastava; aqui o token nasce na
+ *     API do provedor;
+ *   - com `advancedFraudPrevention` ligado o SDK pendura um `<script>` INLINE
+ *     que a nossa politica bloqueia DE PROPOSITO. E ruido conhecido e esperado
+ *     (`card-tokenization.ts:379-420`), e ele fica aqui para que o contador da
+ *     catraca conte HOSTS barrados e nao violacoes em geral — um contador que
+ *     ja nasce em 1 nao serve para notar o dia em que virar 2.
+ *
+ * O TOKEN SO NASCE SE O CAMPO RECEBEU DIGITO. E a diferenca entre "o formulario
+ * existe" e "o formulario funciona": um retangulo que nao aceita tecla e
+ * exatamente o sintoma que o cliente relata, e um dublê generoso o aprovaria.
+ */
+function cardSdkDouble() {
+  const origins = JSON.stringify(PROVIDER_ORIGINS);
+  return `(function () {
+  var origens = ${origins};
+  var livro = globalThis.__menuGate && globalThis.__menuGate.provider;
+  if (!livro) return;
+  livro.sdkLoaded = true;
+
+  function preflight(estado) {
+    if (estado.pendente) return estado.pendente;
+    estado.pendente = fetch(origens.fields + "/", { method: "GET" })
+      .then(function () {
+        livro.preflight = "cache";
+        return origens.fields + "/secure-fields";
+      })
+      .catch(function () {
+        return fetch(origens.assets + "/secure-fields", { method: "GET" })
+          .then(function () {
+            livro.preflight = "source";
+            return origens.assets + "/secure-fields";
+          })
+          .catch(function () {
+            livro.preflight = "blocked";
+            return null;
+          });
+      });
+    return estado.pendente;
+  }
+
+  function perfilDeDispositivo() {
+    var bruto = globalThis.MP_DEVICE_SESSION_ID;
+    return typeof bruto === "string" && bruto ? bruto : null;
+  }
+
+  function MercadoPago(publicKey, options) {
+    var opcoes = options || {};
+    var estado = { pendente: null };
+    livro.constructed = {
+      publicKey: String(publicKey || ""),
+      locale: opcoes.locale || null,
+      advancedFraudPrevention: opcoes.advancedFraudPrevention === true,
+      trackingDisabled: opcoes.trackingDisabled === true,
+    };
+
+    if (opcoes.advancedFraudPrevention === true) {
+      // O caminho do widget: script INLINE, que a politica bloqueia. Nao lanca
+      // excecao — o navegador so nao executa —, e e assim no real.
+      try {
+        var inline = document.createElement("script");
+        inline.appendChild(
+          document.createTextNode("window.__menuGateInlineWidget = true;"),
+        );
+        document.head.appendChild(inline);
+      } catch (erro) {
+        void erro;
+      }
+    }
+
+    this.fields = {
+      create: function (kind) {
+        var node = null;
+        return {
+          mount: function (containerId) {
+            var host = document.getElementById(containerId);
+            if (!host) throw new Error("gate_container_missing:" + containerId);
+            if (livro.fieldsMounted.indexOf(kind) === -1) {
+              livro.fieldsMounted.push(kind);
+            }
+            preflight(estado).then(function (base) {
+              if (!base) return;
+              var frame = document.createElement("iframe");
+              frame.src = base + "?kind=" + encodeURIComponent(kind);
+              frame.setAttribute("title", "campo do provedor");
+              host.appendChild(frame);
+              node = frame;
+            });
+            return node;
+          },
+          unmount: function () {
+            if (node && node.parentNode) node.parentNode.removeChild(node);
+            node = null;
+          },
+          on: function (evento, handler) {
+            if (evento === "binChange" && kind === "cardNumber") {
+              livro.onBin = function (bin) {
+                handler({ bin: bin });
+              };
+            }
+          },
+        };
+      },
+      createCardToken: function (input) {
+        livro.tokenRequests += 1;
+        var digitos = livro.typed.cardNumber || 0;
+        if (digitos < 13) {
+          // O campo nao recebeu numero. E o desfecho honesto: sem PAN nao ha
+          // token, e o cliente leva a recusa que a tela sabe explicar.
+          return Promise.reject(new Error("gate_card_field_empty"));
+        }
+        return fetch(
+          origens.api + "/v1/card_tokens?public_key=" +
+            encodeURIComponent(publicKey),
+          {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify(input || {}),
+          },
+        ).then(function (resposta) {
+          return resposta.json();
+        });
+      },
+    };
+
+    this.getPaymentMethods = function (input) {
+      livro.paymentMethodQueries += 1;
+      return fetch(
+        origens.api + "/v1/payment_methods/search?public_key=" +
+          encodeURIComponent(publicKey) +
+          "&bins=" + encodeURIComponent((input && input.bin) || ""),
+      ).then(function (resposta) {
+        return resposta.json();
+      });
+    };
+
+    livro.deviceProfile = perfilDeDispositivo();
+  }
+
+  globalThis.MercadoPago = MercadoPago;
+})();`;
+}
+
+/**
+ * O `security.js`, que NAO e do build: quem o injeta e `apps/menu/serve.mjs`,
+ * com nonce por requisicao. O dublê publica o mesmo global e — nos percursos de
+ * cartao — dispara as duas coisas que custaram um deploy: o XHR do etid
+ * (`connect-src`) e o iframe do armor (`frame-src`), os dois no host
+ * `www.mercadolibre.com`, que nao tem "mercadopago" no nome e por isso ficou de
+ * fora da politica ate 27/08.
+ */
+function deviceProfileDouble(full) {
+  return `(function () {
+  globalThis.MP_DEVICE_SESSION_ID = ${JSON.stringify(DEVICE_PROFILE)};
+  var livro = globalThis.__menuGate && globalThis.__menuGate.provider;
+  if (livro) livro.deviceProfile = globalThis.MP_DEVICE_SESSION_ID;
+  ${
+    full
+      ? `try {
+    fetch(${JSON.stringify(`${PROVIDER_ORIGINS.antifraud}/jms/lgz/background/etid`)}).catch(function () {});
+    var frame = document.createElement("iframe");
+    frame.src = ${JSON.stringify(`${PROVIDER_ORIGINS.antifraud}/jms/lgz/background?dps=armor`)};
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("tabindex", "-1");
+    frame.style.cssText =
+      "position:absolute;left:-9999px;top:0;width:0;height:0;border:0";
+    (document.body || document.documentElement).appendChild(frame);
+  } catch (erro) {
+    void erro;
+  }`
+      : "/* percurso sem cartao: so o global, para nada sair da maquina */"
+  }
+})();`;
+}
+
+/** A resposta que o dublê fabrica para cada URL do provedor. */
+function providerReplyFor(request, { fullDevice }) {
+  const url = new URL(request.url);
+  const key = `${url.origin}${url.pathname}`;
+  const cors = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "*",
+    "Cache-Control": "no-store",
+  };
+  if (request.method === "OPTIONS") {
+    return { status: 204, headers: cors, body: "" };
+  }
+
+  const script = (body) => ({
+    status: 200,
+    headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" },
+    body,
+  });
+  const html = (body) => ({
+    status: 200,
+    headers: { ...cors, "Content-Type": "text/html; charset=utf-8" },
+    body,
+  });
+  const data = (payload) => ({
+    status: 200,
+    headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(payload),
+  });
+
+  switch (key) {
+    case `${PROVIDER_ORIGINS.sdk}/js/v2`:
+      return script(cardSdkDouble());
+    case `${PROVIDER_ORIGINS.device}/v2/security.js`:
+      return script(deviceProfileDouble(fullDevice));
+    case `${PROVIDER_ORIGINS.fields}/`:
+      return data({ ok: true });
+    case `${PROVIDER_ORIGINS.fields}/secure-fields`:
+    case `${PROVIDER_ORIGINS.assets}/secure-fields`:
+      return html(secureFieldDocument());
+    case `${PROVIDER_ORIGINS.api}/v1/payment_methods/search`:
+      // A BANDEIRA VEM DO PROVEDOR, no vocabulario dele (`master`, e nao
+      // `mastercard`) — ver `resolvePaymentMethod`.
+      return data({
+        results: [{ id: "master", issuer: { id: 24 } }],
+      });
+    case `${PROVIDER_ORIGINS.api}/v1/card_tokens`:
+      return data({ id: "quality-card-token" });
+    case `${PROVIDER_ORIGINS.antifraud}/jms/lgz/background/etid`:
+      return data({ etid: "quality-etid" });
+    case `${PROVIDER_ORIGINS.antifraud}/jms/lgz/background`:
+      return html("<!doctype html><title>armor</title>");
+    default:
+      return {
+        status: 404,
+        headers: { ...cors, "Content-Type": "application/json" },
+        body: JSON.stringify({ code: "GATE_PROVIDER_UNMAPPED" }),
+        unmapped: true,
+      };
+  }
+}
+
+/**
+ * Pendura o dublê no transporte CDP desta aba.
+ *
+ * O ouvinte e do SOCKET e nao do `CdpClient`: aquela classe vem do gate irmao,
+ * que a exporta como INFRAESTRUTURA, e acrescentar politica de pagamento la
+ * dentro seria mover a regra deste gate para um arquivo que nao e dele. Um
+ * segundo `addEventListener("message")` no mesmo socket nao atrapalha o
+ * primeiro — o dele so olha `Network.*` e respostas com `id`.
+ */
+async function installProviderDouble(cdp, { fullDevice }) {
+  const served = [];
+  const unmapped = [];
+
+  cdp.socket.addEventListener("message", (event) => {
+    let message;
+    try {
+      message = JSON.parse(String(event.data));
+    } catch {
+      return;
+    }
+    if (message.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = message.params;
+    const reply = providerReplyFor(request, { fullDevice });
+    const registry = reply.unmapped ? unmapped : served;
+    registry.push(`${request.method} ${request.url}`);
+    cdp
+      .send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: reply.status,
+        responseHeaders: Object.entries(reply.headers).map(([name, value]) => ({
+          name,
+          value,
+        })),
+        body: Buffer.from(reply.body, "utf8").toString("base64"),
+      })
+      .catch(() => {
+        // A aba pode ter fechado no meio da rodada; a falha aqui nao e do
+        // percurso e nao pode derrubar a matriz.
+      });
+  });
+
+  await cdp.send("Fetch.enable", { patterns: PROVIDER_FETCH_PATTERNS });
+  return { served, unmapped };
 }
 
 /* ── Os dados do dublê ──────────────────────────────────────────────────── */
@@ -3017,6 +4188,13 @@ const STORE_FIXTURE = {
 };
 
 function storeFixtureForJourney(journey) {
+  if (journey.onlinePayment) {
+    return {
+      ...STORE_FIXTURE,
+      onlinePayment: journey.onlinePayment,
+      onDeliveryPayment: ONLY_CASH_AT_THE_DOOR,
+    };
+  }
   if (!CONDITIONAL_JOURNEY_IDS.has(journey.id)) return STORE_FIXTURE;
   return {
     ...STORE_FIXTURE,
@@ -3354,8 +4532,7 @@ async function auditRatchet(results, { update, scoped }) {
   if (!scoped) {
     for (const key of Object.keys(baselineEntries)) {
       const journeyId = key.slice(key.indexOf(":") + 1);
-      const intentionallyExternal =
-        !includeConditionalDelivery && CONDITIONAL_JOURNEY_IDS.has(journeyId);
+      const intentionallyExternal = !journeyIsRequested(journeyId);
       if (!measured.has(key) && !intentionallyExternal) {
         failures.push(
           `baseline contem entrada obsoleta ${key}; rode pnpm check:menu:browser:update`,
@@ -3423,6 +4600,35 @@ function evaluateWithArgument(cdp, callback, argument) {
  * clique despachado em y=489 chegar como clientY=578 no gate de jornada. Botao
  * grande absorve; botao de 36px — que e o tamanho do stepper desta loja — nao.
  */
+/**
+ * Um caractere, do jeito que o teclado o produz.
+ *
+ * `keyDown` com `text` e o par `keyUp`: e a sequencia que o navegador roteia
+ * ate o widget focado, inclusive quando ele mora em outro processo. So digito
+ * e usado hoje (numero, validade e CVV), e o codigo de tecla e derivado do
+ * proprio caractere — inventar uma tabela maior seria codigo sem chamador.
+ */
+async function typeCharacter(cdp, character) {
+  const isDigit = character >= "0" && character <= "9";
+  const virtualKeyCode = isDigit ? character.charCodeAt(0) : 0;
+  const base = {
+    key: character,
+    text: character,
+    unmodifiedText: character,
+    code: isDigit ? `Digit${character}` : "",
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
+  };
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...base });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: character,
+    code: base.code,
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
+  });
+}
+
 async function tapElement(cdp, selector, index) {
   let lastReason = "nunca tentado";
   // Cinco tentativas com pausa curta. NAO e tolerancia a instabilidade: entre

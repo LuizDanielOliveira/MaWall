@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile as bytesDoArquivoAsync,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,6 +16,18 @@ import {
   createSpaServer,
   resolveRequestPath,
 } from "../../serve.mjs";
+
+/*
+ * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
+ * e os recortes deste contrato (indexOf/slice/regex com \n) sao escritos em
+ * LF: sem isto ele reprova nesta maquina e passa no CI — o falso vermelho que
+ * ensina a ignorar o CI. Mesma cura de
+ * `platform-provisioning-contract.test.mjs`; nenhuma assercao muda.
+ */
+const readFile = async (alvo, opcoes) => {
+  const bruto = await bytesDoArquivoAsync(alvo, opcoes);
+  return typeof bruto === "string" ? bruto.replace(/\r\n/g, "\n") : bruto;
+};
 
 /**
  * Cabecalhos de seguranca da ORIGEM do frontend (achado B2 da auditoria).

@@ -1,0 +1,149 @@
+{
+  "capability": "REL-SHA-001",
+  "evidencia": "sonda de SHA publicado em modo ESTRITO contra as origens publicas de producao",
+  "medidoEm": "2026-08-29T09:16:39.829Z",
+  "repositorioSha": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+  "comando": "PUBLISHED_API_ORIGIN=https://intelligent-charm-production-277c.up.railway.app METRICS_TOKEN=<lido de railway variables --service intelligent-charm, nunca impresso> node scripts/check-published-sha.mjs --strict",
+  "exitCode": 0,
+  "veredito": "PASS (strict)",
+  "cobertura": "7 de 7 processos: 2 origens estaticas + 5 processos de backend",
+  "defeitoCorrigidoNesteEnsaio": {
+    "o_que": "A sonda montava /health/fleet, mas a API monta TODAS as rotas sob o prefixo global \"api\" (services/api/src/api.bootstrap.ts:38). O endereco real e /api/health/fleet.",
+    "medida": "/api/health -> 200 | /api/health/fleet -> 404 sem token, 200 com token | /health/fleet -> 404 sempre",
+    "consequencia": "A metade da frota (5 processos de backend) NUNCA foi observada por esta sonda. O 404 e um estado previsto da rota quando o token nao confere, entao a mensagem de erro acusava o segredo — que estava certo o tempo todo.",
+    "porque_o_teste_nao_pegou": "scripts/tests/rel-sha-001-published-identity.test.mjs:406 passava PUBLISHED_API_ORIGIN ja com /api. O assert de /api/health/fleet era verdadeiro por causa da fixture, nao do codigo.",
+    "conserto": "scripts/check-published-sha.mjs fleetBase() + 2 testes de regressao que fixam a forma de entrada do CI (origem NUA)"
+  },
+  "relatorio": {
+    "probe": "published-sha",
+    "mode": "strict",
+    "expectedCommit": null,
+    "expectationSource": "none",
+    "ciCommit": null,
+    "crossOriginConsistency": {
+      "status": "consistent-by-inputs",
+      "commits": [
+        "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+        "fb55cc9ab4adc74f527affcf575df8205302a2ba"
+      ],
+      "detail": "2 origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela (admin=fb55cc9ab4adc74f527affcf575df8205302a2ba, storefront=70c1f0ef3a9f9a5d378448748710cb03d4da9ecb) — sob watchPatterns isto e o estado correto, nao deriva"
+    },
+    "targets": [
+      {
+        "id": "admin",
+        "service": "restaurant-os-web",
+        "manifesto": "web",
+        "origin": "https://restaurant-os.up.railway.app",
+        "url": "https://restaurant-os.up.railway.app/version.json",
+        "status": "unknown-expectation",
+        "detail": "publicado fb55cc9ab4adc74f527affcf575df8205302a2ba, mas nenhum SHA esperado foi informado",
+        "manifestProblems": [],
+        "publishedCommit": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+        "publishedConfigFingerprint": "sha256:25a144c0a79ec34b",
+        "publishedBuiltAt": "2026-08-29T09:07:51.408Z",
+        "expectedFromInputs": "35aec2f9eb14ff9f9af9e8fdbd063b79dff70b3b",
+        "inputsIncluded": true
+      },
+      {
+        "id": "storefront",
+        "service": "restaurant-os-menu",
+        "manifesto": "menu",
+        "origin": "https://storefront-production-aa20.up.railway.app",
+        "url": "https://storefront-production-aa20.up.railway.app/version.json",
+        "status": "unknown-expectation",
+        "detail": "publicado 70c1f0ef3a9f9a5d378448748710cb03d4da9ecb, mas nenhum SHA esperado foi informado",
+        "manifestProblems": [],
+        "publishedCommit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+        "publishedConfigFingerprint": "sha256:f323292ecc93bf89",
+        "publishedBuiltAt": "2026-08-29T08:04:09.949Z",
+        "expectedFromInputs": "7ec87dc69c5471c86010be159e7c4f5ca2f03069",
+        "inputsIncluded": true
+      }
+    ],
+    "fleet": {
+      "members": [
+        {
+          "component": "api",
+          "role": "api",
+          "instance": "530dcea5-6969-47e5-b0a3-06effbafec4d",
+          "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+          "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+          "builtAt": "2026-08-29T08:12:27.892Z",
+          "configFingerprint": "30f3deec4eaca47d",
+          "migrationHead": "20260829120000_logistica_reversa_ate_a_origem",
+          "schemaFingerprint": "sha256:df43dc5492ca6c59",
+          "startedAt": "2026-08-29T08:14:11.419Z",
+          "seenAt": "2026-08-29T09:15:42.034Z",
+          "heartbeatAgeSeconds": 24.958
+        },
+        {
+          "component": "kafka-consumer",
+          "role": "kafka",
+          "instance": "dfa3d2db-c3a3-441a-b028-26ce10424ebe",
+          "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+          "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+          "builtAt": "2026-08-29T08:14:56.717Z",
+          "configFingerprint": "194c7b5632663864",
+          "migrationHead": "20260829120000_logistica_reversa_ate_a_origem",
+          "schemaFingerprint": "sha256:df43dc5492ca6c59",
+          "startedAt": "2026-08-29T08:16:46.071Z",
+          "seenAt": "2026-08-29T09:15:46.296Z",
+          "heartbeatAgeSeconds": 20.696
+        },
+        {
+          "component": "worker-analytics",
+          "role": "analytics",
+          "instance": "fa921b01-7a22-4afa-bc52-88941d6b0498",
+          "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+          "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+          "builtAt": "2026-08-29T08:12:29.821Z",
+          "configFingerprint": "038479e0dc1f945f",
+          "migrationHead": "20260829120000_logistica_reversa_ate_a_origem",
+          "schemaFingerprint": "sha256:df43dc5492ca6c59",
+          "startedAt": "2026-08-29T08:14:01.651Z",
+          "seenAt": "2026-08-29T09:16:02.093Z",
+          "heartbeatAgeSeconds": 4.899
+        },
+        {
+          "component": "worker-critical",
+          "role": "critical",
+          "instance": "399678e0-e9ef-409c-8bba-1c7a8c234086",
+          "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+          "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+          "builtAt": "2026-08-29T08:13:57.472Z",
+          "configFingerprint": "99158b48730542b0",
+          "migrationHead": "20260829120000_logistica_reversa_ate_a_origem",
+          "schemaFingerprint": "sha256:df43dc5492ca6c59",
+          "startedAt": "2026-08-29T08:15:50.429Z",
+          "seenAt": "2026-08-29T09:15:50.744Z",
+          "heartbeatAgeSeconds": 16.248
+        },
+        {
+          "component": "worker-outbound",
+          "role": "outbound",
+          "instance": "013e2d83-afe7-4225-ba59-1859922afd0a",
+          "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+          "commitSource": "RAILWAY_GIT_COMMIT_SHA",
+          "builtAt": "2026-08-29T08:14:54.669Z",
+          "configFingerprint": "2b5e30e0a82d993a",
+          "migrationHead": "20260829120000_logistica_reversa_ate_a_origem",
+          "schemaFingerprint": "sha256:df43dc5492ca6c59",
+          "startedAt": "2026-08-29T08:16:24.674Z",
+          "seenAt": "2026-08-29T09:15:54.925Z",
+          "heartbeatAgeSeconds": 12.067
+        }
+      ],
+      "commit": "70c1f0ef3a9f9a5d378448748710cb03d4da9ecb",
+      "expected": [
+        "api",
+        "worker-critical",
+        "worker-outbound",
+        "worker-analytics",
+        "kafka-consumer"
+      ],
+      "problems": [],
+      "status": "aligned",
+      "detail": "5 processo(s) vivo(s) no mesmo commit 70c1f0ef3a9f9a5d378448748710cb03d4da9ecb"
+    }
+  }
+}

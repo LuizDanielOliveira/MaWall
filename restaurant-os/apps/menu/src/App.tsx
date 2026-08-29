@@ -158,6 +158,7 @@ import {
   slugFromPath,
   type Step,
 } from "./state/steps";
+import { currentTrafficOrigin, reachedFunnelRung } from "./telemetry";
 import { t } from "./strings";
 
 /**
@@ -511,6 +512,23 @@ export function App() {
     (next: Step, options?: { replace?: boolean; token?: string | null }) => {
       if (submissionLockedRef.current && next !== "checkout" && next !== "done")
         return;
+      /*
+       * OS OUTROS DOIS DEGRAUS DO MEIO DO FUNIL.
+       *
+       * `goTo` é o único lugar por onde o cliente AVANÇA de passo, e é por isso
+       * que a medição mora aqui e não nos botões: cada tela que ganhar um botão
+       * novo de "Fechar pedido" já nasce contada.
+       *
+       * `menu` e `done` ficam de fora, e as razões são diferentes. `menu` é para
+       * onde o Voltar leva — contá-lo mediria arrependimento como progresso.
+       * `done` é o pedido enviado, que o servidor JÁ conta a partir da tabela de
+       * tickets; um contador nosso seria uma segunda verdade sobre o mesmo
+       * número, que é exatamente o que `StorefrontFunnelService` recusa fazer.
+       *
+       * O `popstate` (mais abaixo) chama `setStep` direto e não passa por aqui —
+       * também de propósito, pelo mesmo motivo do `menu`.
+       */
+      if (next === "checkout" || next === "address") reachedFunnelRung(next);
       setStep(next);
       if (!slug) return;
       // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
@@ -765,7 +783,23 @@ export function App() {
     // fonte reserva e re-metrificar quando o woff2 chega move a página sem
     // gesto nenhum do cliente — o gate mediu 0,125 de CLS exatamente nisso.
     Promise.all([
-      api.store(slug, { signal: controller.signal }),
+      /*
+       * A ORIGEM VIAJA COM O CABEÇALHO, e só com ele.
+       *
+       * Esta é a requisição em que o servidor conta a visita — o topo do funil.
+       * Mandar a origem aqui a coloca no mesmo instante em que a visita existe,
+       * sem uma segunda ida à rede por visitante anônimo. A OUTRA chamada de
+       * `api.store` desta tela (a que renova a sessão de carrinho, em
+       * `quoteMemory`) NÃO manda origem de propósito: ela é uma recuperação de
+       * sessão, e mandar de novo contaria a mesma pessoa duas vezes.
+       *
+       * O que sai é uma das seis palavras de `TRAFFIC_ORIGINS`, nunca o
+       * `document.referrer` — ver o comentário de `trafficOriginOf`.
+       */
+      api.store(slug, {
+        signal: controller.signal,
+        from: currentTrafficOrigin(),
+      }),
       api.menu(slug, { signal: controller.signal }),
       fontsSettled(),
     ])

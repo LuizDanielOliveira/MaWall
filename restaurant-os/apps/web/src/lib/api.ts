@@ -513,11 +513,33 @@ export type BackgroundDeadLetterDiscardCategory =
   | "INVALID_LEGACY_ENVELOPE"
   | "OPERATOR_CONFIRMED_NO_REPLAY";
 
+export type BackgroundDeadLetterClassification =
+  | "REPLAY_SAFE"
+  | "POISON"
+  | "EXPIRED";
+
+/**
+ * Veredito do classificador da DLQ, calculado NO SERVIDOR pelas mesmas 7 regras
+ * que a campanha de drenagem usa. A tela nunca reimplementa a classificacao —
+ * duas copias divergem, e o dia da divergencia e o dia do descarte errado.
+ * `severity` vem junto para que a tela escolha o pior veredito de um grupo sem
+ * uma segunda copia da ordem de severidade.
+ */
+export type BackgroundDeadLetterVerdict = {
+  classification: BackgroundDeadLetterClassification;
+  rule: string;
+  reason: string;
+  recommendedAction: "redrive" | "discard" | "quarantine";
+  suggestedDiscardCategory: BackgroundDeadLetterDiscardCategory | null;
+  severity: number;
+};
+
 export type PlatformBackgroundDeadLetter = {
   id: string | null;
   state: string;
   actionable: boolean;
   queuedAt: string;
+  verdict: BackgroundDeadLetterVerdict;
   data: {
     schemaVersion: 1 | 2;
     sourceQueue: "background-v1";
@@ -550,9 +572,28 @@ export type BackgroundDeadLetterResolutionPreview = {
     failedAt: string;
     errorType: string;
     errorFingerprint: string;
+    verdict: BackgroundDeadLetterVerdict;
   }>;
+  /** O mais severo do grupo: resolver o grupo age sobre todos os envelopes. */
+  groupVerdict: BackgroundDeadLetterVerdict | null;
+  /** A regua que produziu o veredito, para "expirado" ter referencia na tela. */
+  classifierHorizon: { maxSlotAgeMs: number; maxReplayAgeMs: number };
   discardEnabled: boolean;
+  redriveEnabled: boolean;
   confirmation: string;
+  redriveConfirmation: string;
+};
+
+export type BackgroundDeadLetterRedriveResult = {
+  redriven: true;
+  alreadyResolved: boolean;
+  resolutionId: string;
+  sourceJobName: string | null;
+  redriveJobId: string | null;
+  resolvedEnvelopeCount: number;
+  removedDeadLetterCount: number;
+  removedSourceCount: number;
+  queuedAt: string;
 };
 
 export type BackgroundDeadLetterDiscardResult = {
@@ -3510,6 +3551,27 @@ export type AutoPrintCandidate = {
   ticketId: string;
   candidateAt: string;
   order: AutoPrintCandidateOrder;
+};
+
+/**
+ * Quem esta consumindo o feed de impressao nesta filial, AGORA.
+ *
+ * `configured: false` (ambiente sem espelho) e `error` chegam de proposito:
+ * "ninguem imprimindo" e "nao consegui perguntar" levam a acoes opostas, e uma
+ * tela que confunde os dois manda o operador conferir a impressora que esta boa.
+ */
+export type PrintFeedWatchStatus = {
+  watchers: Array<{
+    deviceId: string;
+    atMs: number;
+    watchingSinceMs: number | null;
+  }>;
+  lastBeatAtMs: number | null;
+  configured: boolean;
+  error: string | null;
+  attended: boolean;
+  unattendedSinceMs: number | null;
+  heartbeatIntervalMs: number;
 };
 
 /** Agendamento do pedido de canal, como a lista de pedidos o recebe. */
@@ -6717,6 +6779,21 @@ export const api = {
     );
   },
 
+  /**
+   * Reprocessamento de UM grupo. Mesmas travas do descarte ao lado: step-up,
+   * confirmacao digitada (`REDRIVE:<id>`, publicada pelo preview) e motivo.
+   */
+  platformRedriveBackgroundDeadLetter(
+    token: string,
+    deadLetterId: string,
+    body: { confirmation: string; reason: string },
+  ) {
+    return apiFetch<BackgroundDeadLetterRedriveResult>(
+      `/platform/background-jobs/dead-letter/${encodeURIComponent(deadLetterId)}/redrive`,
+      { method: "POST", token, body },
+    );
+  },
+
   platformTenantDetail(token: string, id: string) {
     return apiFetch<{
       id: string;
@@ -7435,6 +7512,29 @@ export const api = {
       "/orders/auto-print-candidates",
       { token, query },
     );
+  },
+
+  /**
+   * Batimento do VIGIA do feed de impressao: enquanto esta aba consome as
+   * comandas candidatas, ela declara que existe navegador imprimindo. O
+   * servidor so consegue perceber que a impressao parou pela AUSENCIA deste
+   * sinal — a aba que caiu nao avisa que caiu.
+   */
+  printFeedHeartbeat(
+    token: string,
+    body: { deviceId: string; watchingSinceMs?: number },
+  ) {
+    return apiFetch<PrintFeedWatchStatus>("/edge-print/watch/heartbeat", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  printFeedWatchStatus(token: string) {
+    return apiFetch<PrintFeedWatchStatus>("/edge-print/watch/status", {
+      token,
+    });
   },
 
   ordersSummary(token: string, query?: OrdersSummaryQuery) {
