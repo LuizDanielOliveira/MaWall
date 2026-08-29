@@ -595,10 +595,22 @@ jobs:
           docker logs mawall-ci-redpanda 2>&1 || true
           docker rm --force mawall-ci-redpanda >/dev/null 2>&1 || true
 
+      # 29/08: `PROCESS_PROOF_DEBUG_WORKER` nao e verbosidade -- e o que separa
+      # um diagnostico de minutos de um de horas. Quando este passo reprovou
+      # pela primeira vez (ele nunca havia sido alcancado: as falhas anteriores
+      # morriam nos passos 24 e 26), o log trouxe apenas
+      # `{"event":"worker.bootstrap.failed","errorType":"TenantScopeRequiredError"}`.
+      # A mensagem do erro JA CARREGAVA o modelo e a operacao
+      # (`TENANT_SCOPE_REQUIRED IntegrationConnection.findFirst`), e foi o
+      # registrador de producao -- que embaralha texto livre para nao vazar dado
+      # de cliente em log -- que a engoliu. Correto para producao, cego para uma
+      # prova de CI. A mensagem passa por `sanitizedDebugMessage`, que mascara
+      # credencial e token, entao ligar aqui nao troca privacidade por conforto.
       - name: Prove separate API and worker through Redis
         run: pnpm --filter api test:background-jobs:process
         env:
           REDIS_URL: redis://127.0.0.1:6379
+          PROCESS_PROOF_DEBUG_WORKER: "true"
 
       - name: Prove terminal DLQ resolution through Redis and PostgreSQL
         run: pnpm --filter api test:background-jobs:resolution

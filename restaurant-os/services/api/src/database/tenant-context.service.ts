@@ -19,6 +19,20 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   'integration-observability': ['IntegrationObservabilityService.refresh'],
   'outbox-observability': ['OutboxObservabilityService.refresh'],
   'secret-rewrap-discovery': ['SecretRewrapService.listTenantIds'],
+  /*
+   * "AINDA EXISTE ALGUMA CONEXAO NUVEM FISCAL VIVA?"
+   *
+   * A pergunta nasce ANTES de existir requisicao: no `onApplicationBootstrap`,
+   * quando `SECRETS_MASTER_KEY` nao foi declarada e o processo precisa decidir
+   * se pode servir sem ela. Nao ha tenant a escopar — nao existe chamador —, e
+   * a resposta e um booleano sobre a frota inteira: `select` traz so `id`,
+   * nunca de quem e. Escopo proprio, e nao `database-bootstrap`, porque quem
+   * le a auditoria precisa distinguir "o Prisma subiu" de "o preflight fiscal
+   * perguntou por conexoes de todos os tenants".
+   */
+  'fiscal-secrets-preflight': [
+    'NuvemFiscalSecretsPreflight.onApplicationBootstrap',
+  ],
   'tenant-discovery': ['PublicStoreResolverService.resolve'],
   'identity-resolution': [
     'UsersService.resolveIdentity',
