@@ -344,7 +344,12 @@ describe('planChannelOrderMaterialization', () => {
         additionalFeesCents: 100,
         benefitsCents: 0,
         items: [
-          { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 2_100 },
+          {
+            externalRef: 'SKU-PIZZA',
+            name: 'Pizza',
+            quantity: 1,
+            unitPriceCents: 2_100,
+          },
         ],
       }),
       mappings,
@@ -1141,7 +1146,9 @@ describe('computeChannelFinance (v2)', () => {
         subTotalCents: 5_980,
         additionalFeesCents: 99,
         benefitsCents: 1_000,
-        benefits: [{ valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' }],
+        benefits: [
+          { valueCents: 1_000, sponsor: 'IFOOD', description: 'cupom' },
+        ],
         deliveryFeeCents: 0,
         pendingCents: 0,
         deliveredBy: 'MERCHANT',
@@ -1161,7 +1168,13 @@ describe('computeChannelFinance (v2)', () => {
         totalCents: 4_980,
         subTotalCents: 5_980,
         benefitsCents: 1_000,
-        benefits: [{ valueCents: 1_000, sponsor: 'MERCHANT', description: 'cupom da casa' }],
+        benefits: [
+          {
+            valueCents: 1_000,
+            sponsor: 'MERCHANT',
+            description: 'cupom da casa',
+          },
+        ],
         pendingCents: 0,
         deliveredBy: 'MERCHANT',
       },
@@ -1748,33 +1761,36 @@ describe('pedidos de cancelamento do polling na linha do tempo', () => {
     'CANCELLATION_REQUESTED',
     'CONSUMER_CANCELLATION_REQUESTED',
     'DELIVERY_CANCELLATION_REQUESTED',
-  ])('%s deixa de ser so confirmado: entra na timeline com o motivo do parceiro', (fullCode) => {
-    const grouped = groupLogisticsEventsByOrder([
-      {
-        fullCode,
-        orderId: 'order-1',
-        createdAt: '2026-08-22T12:00:00.000Z',
-        metadata: {
-          CANCEL_CODE: '501',
-          CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
-          CANCEL_ORIGIN: 'MERCHANT',
-          // Objeto aninhado e descartado: o metadata persistido e ENXUTO.
-          CANCELLATION_OCCURRENCE: { restaurant: {} },
+  ])(
+    '%s deixa de ser so confirmado: entra na timeline com o motivo do parceiro',
+    (fullCode) => {
+      const grouped = groupLogisticsEventsByOrder([
+        {
+          fullCode,
+          orderId: 'order-1',
+          createdAt: '2026-08-22T12:00:00.000Z',
+          metadata: {
+            CANCEL_CODE: '501',
+            CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
+            CANCEL_ORIGIN: 'MERCHANT',
+            // Objeto aninhado e descartado: o metadata persistido e ENXUTO.
+            CANCELLATION_OCCURRENCE: { restaurant: {} },
+          },
         },
-      },
-    ]);
-    expect(grouped.get('order-1')).toEqual([
-      {
-        fullCode,
-        at: '2026-08-22T12:00:00.000Z',
-        metadata: {
-          CANCEL_CODE: '501',
-          CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
-          CANCEL_ORIGIN: 'MERCHANT',
+      ]);
+      expect(grouped.get('order-1')).toEqual([
+        {
+          fullCode,
+          at: '2026-08-22T12:00:00.000Z',
+          metadata: {
+            CANCEL_CODE: '501',
+            CANCEL_REASON: 'PROBLEMAS DE SISTEMA NA LOJA',
+            CANCEL_ORIGIN: 'MERCHANT',
+          },
         },
-      },
-    ]);
-  });
+      ]);
+    },
+  );
 });
 
 /**
@@ -1788,7 +1804,12 @@ describe('DINE_IN (Totem) nasce confirmado', () => {
     displayId: '1',
     totalCents: 3_800,
     items: [
-      { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 3_800 },
+      {
+        externalRef: 'SKU-PIZZA',
+        name: 'Pizza',
+        quantity: 1,
+        unitPriceCents: 3_800,
+      },
     ],
   };
 
@@ -1833,12 +1854,21 @@ describe('orderObservations no plano', () => {
   const base: ChannelOrderPayload = {
     status: 'CONFIRMED',
     items: [
-      { externalRef: 'SKU-PIZZA', name: 'Pizza', quantity: 1, unitPriceCents: 100 },
+      {
+        externalRef: 'SKU-PIZZA',
+        name: 'Pizza',
+        quantity: 1,
+        unitPriceCents: 100,
+      },
     ],
   };
   it('copia o texto e separa da observacao da entrega', () => {
     const result = planChannelOrderMaterialization(
-      { ...base, orderObservations: ' Sem talher ', deliveryObservations: 'Portao azul' },
+      {
+        ...base,
+        orderObservations: ' Sem talher ',
+        deliveryObservations: 'Portao azul',
+      },
       mappings,
     );
     if (result.kind !== 'PLANNED') throw new Error(result.kind);

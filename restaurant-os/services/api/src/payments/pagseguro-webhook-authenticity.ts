@@ -34,10 +34,7 @@ import { ConfigService } from '@nestjs/config';
 export const PAGSEGURO_AUTHENTICITY_HEADER = 'x-authenticity-token';
 
 export type PagSeguroWebhookAuthenticityReason =
-  | 'MISSING_SECRET'
-  | 'MISSING_HEADER'
-  | 'EMPTY_BODY'
-  | 'MISMATCH';
+  'MISSING_SECRET' | 'MISSING_HEADER' | 'EMPTY_BODY' | 'MISMATCH';
 
 export type PagSeguroWebhookAuthenticityVerdict =
   | { ok: true; enforced: boolean }
@@ -48,7 +45,8 @@ export function pagseguroAuthenticityToken(
   token: string,
   rawBody: Buffer | string,
 ): string {
-  const body = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody;
+  const body =
+    typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody;
   return createHash('sha256')
     .update(Buffer.from(`${token}-`, 'utf8'))
     .update(body)
@@ -63,9 +61,11 @@ export function verifyPagSeguroWebhookAuthenticity(input: {
   const token = (input.token ?? '').trim();
   if (!token) return { ok: false, reason: 'MISSING_SECRET' };
   const rawBody = input.rawBody;
-  if (!rawBody || rawBody.length === 0) return { ok: false, reason: 'EMPTY_BODY' };
+  if (!rawBody || rawBody.length === 0)
+    return { ok: false, reason: 'EMPTY_BODY' };
   const header = Array.isArray(input.header) ? input.header[0] : input.header;
-  const presented = typeof header === 'string' ? header.trim().toLowerCase() : '';
+  const presented =
+    typeof header === 'string' ? header.trim().toLowerCase() : '';
   if (!presented) return { ok: false, reason: 'MISSING_HEADER' };
   const expected = pagseguroAuthenticityToken(token, rawBody);
   const presentedBuffer = Buffer.from(presented, 'utf8');

@@ -39,8 +39,8 @@ function servico(opcoes: { pagbankLigado: boolean; comRegistry: boolean }) {
     { paymentCharge: { findFirst: jest.fn(async () => null) } } as never,
     pagseguro as never,
     {} as never,
-    undefined as never,
-    registry as never,
+    undefined,
+    registry,
   );
 }
 
@@ -112,7 +112,7 @@ describe('o desfecho do estorno no Mercado Pago', () => {
       {} as never,
       { enabled: () => false } as never,
       {} as never,
-      undefined as never,
+      undefined,
       { for: async () => provedor, availableFor: async () => true } as never,
     );
     const chamar = (intent: { id: string; amountCents: number }) =>
@@ -134,11 +134,17 @@ describe('o desfecho do estorno no Mercado Pago', () => {
 
   it('estorna uma cobranca paga e devolve o comprovante do provedor', async () => {
     const { chamar, provedor } = resolver(
-      { paid: true, refundableChargeId: 'MP-1', providerStatus: 'approved/accredited' },
+      {
+        paid: true,
+        refundableChargeId: 'MP-1',
+        providerStatus: 'approved/accredited',
+      },
       { providerRefundId: 'REF-9', status: 'approved', refundedCents: 5000 },
     );
 
-    await expect(chamar({ id: 'i1', amountCents: 5000 })).resolves.toMatchObject({
+    await expect(
+      chamar({ id: 'i1', amountCents: 5000 }),
+    ).resolves.toMatchObject({
       outcome: 'REFUNDED',
       providerRefundId: 'REF-9',
       refundedCents: 5000,
@@ -161,7 +167,9 @@ describe('o desfecho do estorno no Mercado Pago', () => {
       providerStatus: 'refunded',
     });
 
-    await expect(chamar({ id: 'i1', amountCents: 5000 })).resolves.toMatchObject({
+    await expect(
+      chamar({ id: 'i1', amountCents: 5000 }),
+    ).resolves.toMatchObject({
       outcome: 'REFUNDED',
       refundedCents: 5000,
     });
@@ -180,9 +188,11 @@ describe('o desfecho do estorno no Mercado Pago', () => {
       providerStatus: 'refunded',
     });
 
-    await expect(chamar({ id: 'i1', amountCents: 5000 })).rejects.toMatchObject({
-      code: 'REFUND_PROVIDER_RECEIPT_MISMATCH',
-    });
+    await expect(chamar({ id: 'i1', amountCents: 5000 })).rejects.toMatchObject(
+      {
+        code: 'REFUND_PROVIDER_RECEIPT_MISMATCH',
+      },
+    );
   });
 
   /*
@@ -193,8 +203,10 @@ describe('o desfecho do estorno no Mercado Pago', () => {
   it('recusa concluir enquanto o provedor nao decidiu', async () => {
     const { chamar } = resolver({ paid: false, providerStatus: 'pending' });
 
-    await expect(chamar({ id: 'i1', amountCents: 5000 })).rejects.toMatchObject({
-      code: 'REFUND_PROVIDER_NOT_TERMINAL',
-    });
+    await expect(chamar({ id: 'i1', amountCents: 5000 })).rejects.toMatchObject(
+      {
+        code: 'REFUND_PROVIDER_NOT_TERMINAL',
+      },
+    );
   });
 });

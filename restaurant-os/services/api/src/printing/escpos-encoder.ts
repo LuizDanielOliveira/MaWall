@@ -156,13 +156,11 @@ export class EscPosBuilder {
  * "  Obs:" continuar alinhado nas linhas seguintes.
  */
 export function wrapText(text: string, width = THERMAL_COLUMNS): string[] {
-  return text
-    .split(/\r?\n/)
-    .flatMap((line) => wrapLine(line, width));
+  return text.split(/\r?\n/).flatMap((line) => wrapLine(line, width));
 }
 
 function wrapLine(text: string, width: number): string[] {
-  const indent = Math.min((text.match(/^ */)?.[0].length ?? 0), 8);
+  const indent = Math.min(text.match(/^ */)?.[0].length ?? 0, 8);
   const usable = Math.max(width - indent, 1);
   const pad = ' '.repeat(indent);
   const words = text.split(/\s+/).filter(Boolean);

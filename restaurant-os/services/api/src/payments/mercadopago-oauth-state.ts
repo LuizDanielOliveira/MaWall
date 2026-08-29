@@ -47,10 +47,7 @@ export interface OAuthStatePayload {
   nonce: string;
 }
 
-export type OAuthStateRejection =
-  | 'MALFORMED'
-  | 'BAD_SIGNATURE'
-  | 'EXPIRED';
+export type OAuthStateRejection = 'MALFORMED' | 'BAD_SIGNATURE' | 'EXPIRED';
 
 export type OAuthStateVerdict =
   | { ok: true; payload: OAuthStatePayload }
@@ -124,8 +121,10 @@ export function verifyOAuthState(
     if (!bruto || typeof bruto !== 'object') {
       return { ok: false, reason: 'MALFORMED' };
     }
-    const { accountId, tenantId, branchId, expiresAt, nonce } =
-      bruto as Record<string, unknown>;
+    const { accountId, tenantId, branchId, expiresAt, nonce } = bruto as Record<
+      string,
+      unknown
+    >;
     if (
       typeof accountId !== 'string' ||
       typeof tenantId !== 'string' ||

@@ -21,7 +21,23 @@
  * transporte (timeout, socket cortado, rejeicao pre-flight do limiter) nao
  * entra na taxa de erro — o parceiro nao serviu essa resposta e nao a conta.
  * Ela fica em `transportFailures`, separada, porque e diagnostico nosso.
+ *
+ * 29/08/2026 — A UNIDADE QUE O PARCEIRO MEDE E A APLICACAO, NAO A CONEXAO.
+ * A politica de uso indevido pune o APLICATIVO (Client ID): o nivel III
+ * bloqueia as APIs para TODOS os merchants integrados por aquele app. Se duas
+ * filiais compartilham o mesmo Client ID, cada uma pode aparecer em 0,8%
+ * enquanto o total que o iFood soma esta em 1,6% — a tela verde no dia do
+ * bloqueio. Por isso existe, alem do retrato por conexao,
+ * `computeIfoodApplicationSnapshot`, que avalia os mesmos limiares sobre a
+ * UNIAO das amostras das conexoes da mesma aplicacao.
+ *
+ * O identificador da aplicacao NUNCA e o clientId: ele e credencial (mora no
+ * segredo selado, ou em `config.clientId` ao lado dele). O que circula em
+ * metrica, log, rota e tela e `ifoodApplicationRef(...)` — uma impressao
+ * digital SHA-256 truncada, estavel entre processos e irreversivel.
  */
+
+import { createHash } from 'node:crypto';
 
 export type IfoodEndpointFamily =
   | 'polling'
@@ -37,8 +53,16 @@ export type IfoodEndpointFamily =
   | 'interruptions'
   | 'catalog'
   | 'financial'
-  | 'other';
+  | 'other'
+  | 'opening-hours'
+  | 'token';
 
+/**
+ * A ORDEM E FORMATO DE FIO: `packIfoodRequestSamples` grava o INDICE desta
+ * lista, e o espelho no Redis sobrevive 25 h a um deploy. Inserir familia no
+ * meio faria o processo novo ler as amostras do antigo com a familia trocada
+ * durante toda a janela. Familia nova entra NO FIM, sempre.
+ */
 export const IFOOD_ENDPOINT_FAMILIES: readonly IfoodEndpointFamily[] = [
   'polling',
   'ack',
@@ -54,6 +78,8 @@ export const IFOOD_ENDPOINT_FAMILIES: readonly IfoodEndpointFamily[] = [
   'catalog',
   'financial',
   'other',
+  'opening-hours',
+  'token',
 ];
 
 /**
@@ -72,6 +98,28 @@ export const IFOOD_ENDPOINT_FAMILIES: readonly IfoodEndpointFamily[] = [
  * disparar um GET dentro da janela (integration-sync `start`), e a
  * retentativa do run falho tem piso de 30 s. Nao sobrou intervalo curto
  * legitimo: o primeiro ja e a violacao que o parceiro contaria.
+ *
+ * 29/08/2026 — A FAIXA DE AVISO (`*Warn*`). Ate aqui o unico limiar era o da
+ * punicao: o alerta chegava JUNTO com o bloqueio, nunca na frente dele.
+ * `errorRateWarnPctByFamily` e 70% do limite da politica (0,7% onde o iFood
+ * corta em 1%, 1,4% onde corta em 2%) e `ackRatioWarnPct` e 97% (o corte e
+ * 95%): passar dali ainda nao e infracao, mas e a hora de olhar.
+ *
+ * DUAS CONDICOES NAO GANHARAM FAIXA DE AVISO, E DE PROPOSITO:
+ * - polling rapido demais: a tolerancia ja e ZERO e a punicao do iFood e por
+ *   cadencia acumulada; o primeiro intervalo curto JA e o aviso previo;
+ * - releitura de pedido: a politica corta em "mais de 10 vezes o mesmo
+ *   pedido" e pune por reincidencia, entao a 11a leitura de UM pedido ja e o
+ *   aviso — avisar na 8a so ensinaria a ignorar a lista.
+ *
+ * `inactivityWarnMs`: 60 dias. O corte da politica (90) era tambem o unico
+ * aviso — chegar aos 90 e o bloqueio, nao o alarme.
+ *
+ * `pollingFailureStreakTolerated` e `tokenFailureStreakTolerated` nao vem da
+ * politica de uso indevido, e sim do criterio de homologacao do modulo
+ * Shipping ("Alertas para: falhas consecutivas de polling (> 5) ... falta de
+ * renovacao de token"). Um token que falha uma vez pode ser rede; duas
+ * seguidas significa que a renovacao parou e TODA chamada seguinte sera 401.
  */
 export const IFOOD_MISUSE_THRESHOLDS = {
   windowMs: 24 * 60 * 60 * 1_000,
@@ -84,13 +132,26 @@ export const IFOOD_MISUSE_THRESHOLDS = {
     merchants: 2,
     interruptions: 2,
   } as Partial<Record<IfoodEndpointFamily, number>>,
+  errorRateWarnPctByFamily: {
+    polling: 0.7,
+    'merchant-status': 0.7,
+    'order-detail': 1.4,
+    confirm: 1.4,
+    requestCancellation: 1.4,
+    merchants: 1.4,
+    interruptions: 1.4,
+  } as Partial<Record<IfoodEndpointFamily, number>>,
   minRequestsForErrorRate: 20,
   ackRatioMinPct: 95,
+  ackRatioWarnPct: 97,
   minEventsForAckRatio: 20,
   orderDetailMaxReads: 10,
   pollingMinIntervalMs: 30_000,
   pollingFastIntervalsTolerated: 0,
+  pollingFailureStreakTolerated: 5,
+  tokenFailureStreakTolerated: 1,
   inactivityMs: 90 * 24 * 60 * 60 * 1_000,
+  inactivityWarnMs: 60 * 24 * 60 * 60 * 1_000,
   /** Teto de amostras por conexao: acima disto as mais antigas caem. */
   maxSamplesPerConnection: 100_000,
 } as const;
@@ -144,7 +205,15 @@ export type IfoodFamilyStats = {
   ok: number;
   errors4xx: number;
   errors5xx: number;
+  /**
+   * 400 e 403 saem do balde generico desde 29/08/2026: a politica NOMEIA as
+   * duas como infracoes distintas ("enviar requisicoes com formato invalido"
+   * e "consultar merchants nao autorizados"). Quem recebe o e-mail do iFood
+   * precisa saber QUAL das duas, e `errors4xx` sozinho nao diz.
+   */
+  status400: number;
   status401: number;
+  status403: number;
   status404: number;
   status429: number;
   transportFailures: number;
@@ -152,7 +221,11 @@ export type IfoodFamilyStats = {
   errorRatePct: number | null;
   /** `null` = a politica nao mede taxa nesta familia. */
   thresholdPct: number | null;
+  /** Faixa de aviso (70% do limite); `null` onde nao ha limite. */
+  warnThresholdPct: number | null;
   violated: boolean;
+  /** Passou do aviso mas ainda nao do limite. */
+  warned: boolean;
 };
 
 export type IfoodMisuseViolation =
@@ -200,6 +273,66 @@ export const IFOOD_MISUSE_VIOLATION_TYPES: readonly IfoodMisuseViolationType[] =
     'INACTIVITY',
   ];
 
+/**
+ * AVISO: ainda NAO e infracao. Chega antes do limite da politica (ou vem de
+ * um criterio de homologacao que nao e a politica de uso indevido), e por
+ * isso mora numa lista propria — misturar com `violations` faria a tela e o
+ * alerta dizerem "fora da politica" para quem ainda esta dentro.
+ *
+ * `POLLING_FAILURE_STREAK` e `TOKEN_REFRESH_FAILING` sao os dois alertas que
+ * o modulo Shipping exige e que nao existiam: o disjuntor por host do
+ * transporte tem limiar 5, mas e memoria de processo, por HOST, e nao emite
+ * alerta nenhum; e as falhas de token colapsavam num alerta generico de
+ * degradacao cuja mensagem nem citava a causa.
+ */
+export type IfoodMisuseWarning =
+  | {
+      type: 'ERROR_RATE_NEAR_LIMIT';
+      family: IfoodEndpointFamily;
+      ratePct: number;
+      warnThresholdPct: number;
+      thresholdPct: number;
+      requests: number;
+      errors: number;
+    }
+  | {
+      type: 'ACK_RATIO_NEAR_LIMIT';
+      ratioPct: number;
+      warnThresholdPct: number;
+      thresholdPct: number;
+      received: number;
+      acknowledged: number;
+    }
+  | {
+      type: 'INACTIVITY_NEAR';
+      lastActivityAtMs: number | null;
+      warnLimitMs: number;
+      limitMs: number;
+    }
+  | {
+      type: 'POLLING_FAILURE_STREAK';
+      consecutiveFailures: number;
+      limit: number;
+      lastStatus: number;
+    }
+  | {
+      type: 'TOKEN_REFRESH_FAILING';
+      consecutiveFailures: number;
+      failures: number;
+      requests: number;
+      lastStatus: number;
+    };
+
+export type IfoodMisuseWarningType = IfoodMisuseWarning['type'];
+
+export const IFOOD_MISUSE_WARNING_TYPES: readonly IfoodMisuseWarningType[] = [
+  'ERROR_RATE_NEAR_LIMIT',
+  'ACK_RATIO_NEAR_LIMIT',
+  'INACTIVITY_NEAR',
+  'POLLING_FAILURE_STREAK',
+  'TOKEN_REFRESH_FAILING',
+];
+
 export type IfoodMisuseSnapshot = {
   connectionId: string;
   observedAtMs: number;
@@ -236,17 +369,41 @@ export type IfoodMisuseSnapshot = {
     /** Entre pollings consecutivos que o parceiro respondeu (401 fora). */
     minIntervalMs: number | null;
     fastIntervals: number;
+    /** Falhas seguidas ATE O FIM da janela (2xx zera). Shipping pede > 5. */
+    consecutiveFailures: number;
+    /** Maior sequencia de falhas vista na janela. */
+    maxConsecutiveFailures: number;
+    /** Status da ultima falha de polling; 0 = transporte nao respondeu. */
+    lastFailureStatus: number | null;
+  };
+  /**
+   * `POST /authentication/v1.0/oauth/token`. Sem isto a falta de renovacao de
+   * token era invisivel: as chamadas ao token caiam na familia `other`,
+   * misturadas com tracking e cancellationReasons.
+   */
+  token: {
+    requests: number;
+    failures: number;
+    consecutiveFailures: number;
+    lastFailureStatus: number | null;
+    lastSuccessAtMs: number | null;
   };
   violations: IfoodMisuseViolation[];
+  warnings: IfoodMisuseWarning[];
   thresholds: {
     errorRatePctByFamily: Partial<Record<IfoodEndpointFamily, number>>;
+    errorRateWarnPctByFamily: Partial<Record<IfoodEndpointFamily, number>>;
     minRequestsForErrorRate: number;
     ackRatioMinPct: number;
+    ackRatioWarnPct: number;
     minEventsForAckRatio: number;
     orderDetailMaxReads: number;
     pollingMinIntervalMs: number;
     pollingFastIntervalsTolerated: number;
+    pollingFailureStreakTolerated: number;
+    tokenFailureStreakTolerated: number;
     inactivityMs: number;
+    inactivityWarnMs: number;
   };
 };
 
@@ -298,11 +455,25 @@ export function classifyIfoodEndpoint(
     if (sub === 'interruptions') {
       return { family: 'interruptions', orderId: null };
     }
+    // 29/08/2026 — `opening-hours` SAIU de `merchants`. A tabela de limites do
+    // portal nao lista este endpoint: somado a /merchants, um PUT recusado
+    // (turnos sobrepostos -> 400) inflava uma taxa que o iFood corta em 2% e
+    // podia acender alerta falso; e o volume de horarios tambem podia diluir
+    // e MASCARAR a taxa real de /merchants. Familia propria, sem limiar.
+    if (sub === 'opening-hours') {
+      return { family: 'opening-hours', orderId: null };
+    }
     return { family: 'merchants', orderId: null };
   }
   if (segments[0] === 'catalog') return { family: 'catalog', orderId: null };
   if (segments[0] === 'financial') {
     return { family: 'financial', orderId: null };
+  }
+  // O token tem familia propria para que a FALTA DE RENOVACAO seja mensuravel
+  // (criterio do modulo Shipping); a politica de uso indevido tambem nomeia
+  // "tokens invalidos ou expirados (401)" como infracao.
+  if (segments[0] === 'authentication') {
+    return { family: 'token', orderId: null };
   }
   return { family: 'other', orderId: null };
 }
@@ -483,19 +654,26 @@ export class IfoodMisuseMetricsRecorder {
   }
 }
 
-function emptyFamilyStats(thresholdPct: number | null): IfoodFamilyStats {
+function emptyFamilyStats(
+  thresholdPct: number | null,
+  warnThresholdPct: number | null,
+): IfoodFamilyStats {
   return {
     requests: 0,
     ok: 0,
     errors4xx: 0,
     errors5xx: 0,
+    status400: 0,
     status401: 0,
+    status403: 0,
     status404: 0,
     status429: 0,
     transportFailures: 0,
     errorRatePct: null,
     thresholdPct,
+    warnThresholdPct,
     violated: false,
+    warned: false,
   };
 }
 
@@ -515,6 +693,7 @@ export function computeIfoodMisuseSnapshot(
   for (const family of IFOOD_ENDPOINT_FAMILIES) {
     families[family] = emptyFamilyStats(
       thresholds.errorRatePctByFamily[family] ?? null,
+      thresholds.errorRateWarnPctByFamily[family] ?? null,
     );
   }
   const totals = {
@@ -532,6 +711,14 @@ export function computeIfoodMisuseSnapshot(
   let lastAnsweredPollingAtMs: number | null = null;
   let minIntervalMs: number | null = null;
   let fastIntervals = 0;
+  let pollingFailureStreak = 0;
+  let pollingMaxFailureStreak = 0;
+  let pollingLastFailureStatus: number | null = null;
+  let tokenRequests = 0;
+  let tokenFailures = 0;
+  let tokenFailureStreak = 0;
+  let tokenLastFailureStatus: number | null = null;
+  let tokenLastSuccessAtMs: number | null = null;
   let firstSampleAtMs: number | null = null;
   let lastActivityAtMs: number | null = null;
 
@@ -554,16 +741,43 @@ export function computeIfoodMisuseSnapshot(
     } else if (sample.status >= 400) {
       stats.errors4xx += 1;
       totals.errors4xx += 1;
+      if (sample.status === 400) stats.status400 += 1;
       if (sample.status === 401) stats.status401 += 1;
+      if (sample.status === 403) stats.status403 += 1;
       if (sample.status === 404) stats.status404 += 1;
       if (sample.status === 429) stats.status429 += 1;
     } else {
       stats.ok += 1;
     }
+    const failed = sample.status === 0 || sample.status >= 400;
+
+    if (sample.family === 'token') {
+      tokenRequests += 1;
+      if (failed) {
+        tokenFailures += 1;
+        tokenFailureStreak += 1;
+        tokenLastFailureStatus = sample.status;
+      } else {
+        tokenFailureStreak = 0;
+        tokenLastSuccessAtMs = sample.atMs;
+      }
+    }
 
     if (sample.family === 'polling') {
       pollingRequests += 1;
       lastPollingAtMs = sample.atMs;
+      // Sequencia de falhas ATE O FIM da janela: 2xx zera. O criterio do
+      // Shipping fala de falhas CONSECUTIVAS, nao de total — cinco falhas
+      // espalhadas em 24 h e rede ruim, cinco seguidas e a loja sem pedido.
+      if (failed) {
+        pollingFailureStreak += 1;
+        pollingLastFailureStatus = sample.status;
+        if (pollingFailureStreak > pollingMaxFailureStreak) {
+          pollingMaxFailureStreak = pollingFailureStreak;
+        }
+      } else {
+        pollingFailureStreak = 0;
+      }
       // 401 e o token revogado: o adapter repolla na hora com token novo, e
       // esse par nao e "polling rapido demais" — e UMA leitura com retry.
       if (sample.status !== 401 && sample.status !== 0) {
@@ -591,6 +805,7 @@ export function computeIfoodMisuseSnapshot(
   }
 
   const violations: IfoodMisuseViolation[] = [];
+  const warnings: IfoodMisuseWarning[] = [];
 
   for (const family of IFOOD_ENDPOINT_FAMILIES) {
     const stats = families[family];
@@ -613,6 +828,25 @@ export function computeIfoodMisuseSnapshot(
         requests: answered,
         errors,
       });
+    } else if (
+      stats.warnThresholdPct !== null &&
+      stats.thresholdPct !== null &&
+      stats.errorRatePct !== null &&
+      answered >= thresholds.minRequestsForErrorRate &&
+      stats.errorRatePct > stats.warnThresholdPct
+    ) {
+      // `else if`: passar do limite ja produziu a violacao; repetir como aviso
+      // faria a tela listar a mesma taxa duas vezes com dois nomes.
+      stats.warned = true;
+      warnings.push({
+        type: 'ERROR_RATE_NEAR_LIMIT',
+        family,
+        ratePct: stats.errorRatePct,
+        warnThresholdPct: stats.warnThresholdPct,
+        thresholdPct: stats.thresholdPct,
+        requests: answered,
+        errors,
+      });
     }
   }
 
@@ -628,6 +862,19 @@ export function computeIfoodMisuseSnapshot(
     violations.push({
       type: 'ACK_RATIO_LOW',
       ratioPct: ackRatioPct,
+      thresholdPct: thresholds.ackRatioMinPct,
+      received: eventsReceived,
+      acknowledged: eventsAcknowledged,
+    });
+  } else if (
+    ackRatioPct !== null &&
+    eventsReceived >= thresholds.minEventsForAckRatio &&
+    ackRatioPct < thresholds.ackRatioWarnPct
+  ) {
+    warnings.push({
+      type: 'ACK_RATIO_NEAR_LIMIT',
+      ratioPct: ackRatioPct,
+      warnThresholdPct: thresholds.ackRatioWarnPct,
       thresholdPct: thresholds.ackRatioMinPct,
       received: eventsReceived,
       acknowledged: eventsAcknowledged,
@@ -678,6 +925,35 @@ export function computeIfoodMisuseSnapshot(
       lastActivityAtMs,
       limitMs: thresholds.inactivityMs,
     });
+  } else if (
+    lastActivityAtMs !== null &&
+    nowMs - lastActivityAtMs > thresholds.inactivityWarnMs
+  ) {
+    warnings.push({
+      type: 'INACTIVITY_NEAR',
+      lastActivityAtMs,
+      warnLimitMs: thresholds.inactivityWarnMs,
+      limitMs: thresholds.inactivityMs,
+    });
+  }
+
+  if (pollingFailureStreak > thresholds.pollingFailureStreakTolerated) {
+    warnings.push({
+      type: 'POLLING_FAILURE_STREAK',
+      consecutiveFailures: pollingFailureStreak,
+      limit: thresholds.pollingFailureStreakTolerated,
+      lastStatus: pollingLastFailureStatus ?? 0,
+    });
+  }
+
+  if (tokenFailureStreak > thresholds.tokenFailureStreakTolerated) {
+    warnings.push({
+      type: 'TOKEN_REFRESH_FAILING',
+      consecutiveFailures: tokenFailureStreak,
+      failures: tokenFailures,
+      requests: tokenRequests,
+      lastStatus: tokenLastFailureStatus ?? 0,
+    });
   }
 
   return {
@@ -707,17 +983,33 @@ export function computeIfoodMisuseSnapshot(
       lastAtMs: lastPollingAtMs,
       minIntervalMs,
       fastIntervals,
+      consecutiveFailures: pollingFailureStreak,
+      maxConsecutiveFailures: pollingMaxFailureStreak,
+      lastFailureStatus: pollingLastFailureStatus,
+    },
+    token: {
+      requests: tokenRequests,
+      failures: tokenFailures,
+      consecutiveFailures: tokenFailureStreak,
+      lastFailureStatus: tokenLastFailureStatus,
+      lastSuccessAtMs: tokenLastSuccessAtMs,
     },
     violations,
+    warnings,
     thresholds: {
       errorRatePctByFamily: { ...thresholds.errorRatePctByFamily },
+      errorRateWarnPctByFamily: { ...thresholds.errorRateWarnPctByFamily },
       minRequestsForErrorRate: thresholds.minRequestsForErrorRate,
       ackRatioMinPct: thresholds.ackRatioMinPct,
+      ackRatioWarnPct: thresholds.ackRatioWarnPct,
       minEventsForAckRatio: thresholds.minEventsForAckRatio,
       orderDetailMaxReads: thresholds.orderDetailMaxReads,
       pollingMinIntervalMs: thresholds.pollingMinIntervalMs,
       pollingFastIntervalsTolerated: thresholds.pollingFastIntervalsTolerated,
+      pollingFailureStreakTolerated: thresholds.pollingFailureStreakTolerated,
+      tokenFailureStreakTolerated: thresholds.tokenFailureStreakTolerated,
       inactivityMs: thresholds.inactivityMs,
+      inactivityWarnMs: thresholds.inactivityWarnMs,
     },
   };
 }
@@ -736,11 +1028,27 @@ export function withInactivityFallback(
   thresholds: IfoodMisuseThresholds = IFOOD_MISUSE_THRESHOLDS,
 ): IfoodMisuseSnapshot {
   if (snapshot.sampled || lastKnownActivityAtMs === null) return snapshot;
-  if (
-    snapshot.observedAtMs - lastKnownActivityAtMs <=
-    thresholds.inactivityMs
-  ) {
-    return snapshot;
+  const idleMs = snapshot.observedAtMs - lastKnownActivityAtMs;
+  if (idleMs <= thresholds.inactivityWarnMs) return snapshot;
+  if (idleMs <= thresholds.inactivityMs) {
+    // 29/08/2026 — a faixa de aviso. Ate aqui o unico sinal saia aos 90 dias,
+    // que e o proprio prazo em que o iFood desativa o aplicativo: o alerta
+    // chegava junto com o bloqueio. Aos 60 ainda ha um mes para religar.
+    return {
+      ...snapshot,
+      lastActivityAtMs: lastKnownActivityAtMs,
+      warnings: [
+        ...snapshot.warnings.filter(
+          (entry) => entry.type !== 'INACTIVITY_NEAR',
+        ),
+        {
+          type: 'INACTIVITY_NEAR',
+          lastActivityAtMs: lastKnownActivityAtMs,
+          warnLimitMs: thresholds.inactivityWarnMs,
+          limitMs: thresholds.inactivityMs,
+        },
+      ],
+    };
   }
   return {
     ...snapshot,
@@ -753,6 +1061,9 @@ export function withInactivityFallback(
         limitMs: thresholds.inactivityMs,
       },
     ],
+    warnings: snapshot.warnings.filter(
+      (entry) => entry.type !== 'INACTIVITY_NEAR',
+    ),
   };
 }
 
@@ -778,6 +1089,248 @@ export function describeIfoodMisuseViolation(
     default:
       return 'violação desconhecida';
   }
+}
+
+/** O mesmo, para a faixa de aviso: linguagem de quem AINDA pode consertar. */
+export function describeIfoodMisuseWarning(
+  warning: IfoodMisuseWarning,
+): string {
+  switch (warning.type) {
+    case 'ERROR_RATE_NEAR_LIMIT':
+      return `taxa de erro de ${warning.ratePct}% em ${warning.family} se aproximando do limite de ${warning.thresholdPct}% (${warning.errors} de ${warning.requests} chamadas)`;
+    case 'ACK_RATIO_NEAR_LIMIT':
+      return `${warning.ratioPct}% dos eventos confirmados, perto do mínimo de ${warning.thresholdPct}% (${warning.acknowledged} de ${warning.received})`;
+    case 'INACTIVITY_NEAR':
+      return `sem uso há mais de ${Math.round(warning.warnLimitMs / 86_400_000)} dias; o iFood desativa aos ${Math.round(warning.limitMs / 86_400_000)}`;
+    case 'POLLING_FAILURE_STREAK':
+      return `${warning.consecutiveFailures} falhas seguidas no polling (limite ${warning.limit}; última resposta ${warning.lastStatus || 'sem resposta'})`;
+    case 'TOKEN_REFRESH_FAILING':
+      return `token não renovado: ${warning.consecutiveFailures} falhas seguidas em ${warning.requests} pedidos de token (última resposta ${warning.lastStatus || 'sem resposta'})`;
+    default:
+      return 'aviso desconhecido';
+  }
+}
+
+// ---- Agregacao por APLICACAO (Client ID) ---------------------------------
+
+/**
+ * Prefixo de dominio da impressao digital. Fixo de proposito: o retrato e
+ * montado por processos diferentes (a API serve a rota, o worker faz o
+ * polling) e um sal por processo faria a MESMA aplicacao virar duas.
+ */
+const IFOOD_APPLICATION_FINGERPRINT_DOMAIN = 'restaurant-os:ifood-application:';
+
+/** Aplicacao que nao pode ser identificada (conexao sem credencial ainda). */
+export const IFOOD_APPLICATION_REF_UNKNOWN = 'app-desconhecida';
+
+/**
+ * Material identificador -> referencia PUBLICAVEL da aplicacao.
+ *
+ * O clientId do iFood e credencial: ele viaja no corpo do POST /oauth/token
+ * junto do clientSecret e mora dentro do segredo selado (ou em
+ * `config.clientId`, ao lado dele). Ele NUNCA pode aparecer em metrica, log,
+ * rota, tela ou linha de banco — e por isso o que sai daqui e um SHA-256
+ * truncado com separador de dominio, irreversivel e estavel.
+ *
+ * 12 bytes (24 hex) e folga enorme para o numero de aplicacoes que uma conta
+ * tem, e o `app-` na frente existe para que ninguem confunda a impressao
+ * digital com o proprio identificador do parceiro.
+ */
+export function ifoodApplicationRef(
+  material: string | null | undefined,
+): string {
+  const trimmed = typeof material === 'string' ? material.trim() : '';
+  if (!trimmed) return IFOOD_APPLICATION_REF_UNKNOWN;
+  const digest = createHash('sha256')
+    .update(`${IFOOD_APPLICATION_FINGERPRINT_DOMAIN}${trimmed}`)
+    .digest('hex');
+  return `app-${digest.slice(0, 24)}`;
+}
+
+export type IfoodApplicationMisuseSnapshot = Omit<
+  IfoodMisuseSnapshot,
+  'connectionId'
+> & {
+  applicationRef: string;
+  /** Conexoes cujas amostras foram somadas, em ordem. */
+  connectionIds: string[];
+};
+
+/**
+ * O RETRATO QUE O IFOOD ENXERGA. Mesmos limiares, outra unidade: a uniao das
+ * amostras de todas as conexoes que compartilham o Client ID.
+ *
+ * UMA EXCECAO DELIBERADA — `POLLING_TOO_FAST` nao e emitida quando a
+ * aplicacao tem mais de uma conexao. Com N conexoes polando a cada 30 s cada,
+ * o intervalo da UNIAO e estruturalmente ~30/N s, e isso nao e a infracao que
+ * a politica descreve (um laco de polling martelando): o proprio portal
+ * recomenda `x-polling-merchants` justamente porque varias lojas por
+ * aplicativo e o desenho normal. A cadencia continua sendo julgada por
+ * conexao, onde ela significa alguma coisa; os NUMEROS do agregado seguem
+ * visiveis em `polling` para quem quiser conferir.
+ */
+export function computeIfoodApplicationSnapshot(
+  applicationRef: string,
+  connectionIds: readonly string[],
+  samples: readonly IfoodRequestSample[],
+  nowMs: number,
+  thresholds: IfoodMisuseThresholds = IFOOD_MISUSE_THRESHOLDS,
+): IfoodApplicationMisuseSnapshot {
+  const base = computeIfoodMisuseSnapshot(
+    applicationRef,
+    samples,
+    nowMs,
+    thresholds,
+  );
+  const ids = [...connectionIds].sort();
+  // Campos LISTADOS um a um, e nao `...base`: espalhar carregaria junto o
+  // `connectionId` do retrato por conexao, que aqui valeria a referencia da
+  // aplicacao — um campo com nome errado numa resposta que vai para a tela.
+  return {
+    applicationRef,
+    connectionIds: ids,
+    observedAtMs: base.observedAtMs,
+    windowMs: base.windowMs,
+    sampled: base.sampled,
+    firstSampleAtMs: base.firstSampleAtMs,
+    lastActivityAtMs: base.lastActivityAtMs,
+    totals: base.totals,
+    families: base.families,
+    ack: base.ack,
+    orderDetail: base.orderDetail,
+    polling: base.polling,
+    token: base.token,
+    violations:
+      ids.length > 1
+        ? base.violations.filter((entry) => entry.type !== 'POLLING_TOO_FAST')
+        : base.violations,
+    warnings: base.warnings,
+    thresholds: base.thresholds,
+  };
+}
+
+/**
+ * Agrupa amostras por aplicacao. `refOf` traduz conexao -> impressao digital
+ * (quem tem banco resolve; quem nao tem cai em `app-desconhecida`).
+ *
+ * Conexoes sem aplicacao conhecida ficam CADA UMA na sua chave, e nao todas
+ * juntas em `app-desconhecida`: somar credenciais possivelmente diferentes
+ * inventaria uma taxa que nenhum aplicativo tem.
+ */
+export function groupIfoodSamplesByApplication(
+  bySource: ReadonlyMap<string, readonly IfoodRequestSample[]>,
+  refOf: (connectionId: string) => string,
+): Map<string, { connectionIds: string[]; samples: IfoodRequestSample[] }> {
+  const grouped = new Map<
+    string,
+    { connectionIds: string[]; samples: IfoodRequestSample[] }
+  >();
+  for (const [connectionId, samples] of bySource) {
+    const ref = refOf(connectionId);
+    const key =
+      ref === IFOOD_APPLICATION_REF_UNKNOWN
+        ? `${IFOOD_APPLICATION_REF_UNKNOWN}:${connectionId}`
+        : ref;
+    const bucket = grouped.get(key) ?? { connectionIds: [], samples: [] };
+    bucket.connectionIds.push(connectionId);
+    bucket.samples.push(...samples);
+    grouped.set(key, bucket);
+  }
+  for (const bucket of grouped.values()) {
+    bucket.connectionIds.sort();
+    bucket.samples.sort((left, right) => left.atMs - right.atMs);
+  }
+  return grouped;
+}
+
+// ---- Resumo diario persistido --------------------------------------------
+
+/**
+ * UMA LINHA DO LIVRO DIARIO. A memoria + espelho Redis morrem em ~25 h e o
+ * flush SOBRESCREVE a chave do processo: um deploy no meio do dia apaga as
+ * 24 h anteriores. Se o iFood mandar e-mail hoje sobre a taxa de ontem, sem
+ * isto nao ha o que conferir — e o modulo Shipping ainda exige "manter logs
+ * por no minimo 30 dias".
+ *
+ * A janela do retrato e ROLANTE de 24 h, que e exatamente o que a politica
+ * mede; por isso a linha guarda `windowStartAt`/`windowEndAt` alem do `day`,
+ * e nao finge ser um fechamento de meia-noite.
+ */
+export type IfoodUsageDailyRow = {
+  /** `YYYY-MM-DD` em UTC do INICIO da janela. */
+  day: string;
+  applicationRef: string;
+  connectionId: string;
+  family: IfoodEndpointFamily;
+  windowStartAtMs: number;
+  windowEndAtMs: number;
+  requests: number;
+  successes: number;
+  status400: number;
+  status401: number;
+  status403: number;
+  status404: number;
+  status429: number;
+  errors4xx: number;
+  errors5xx: number;
+  transportFailures: number;
+  eventsReceived: number;
+  eventsAcknowledged: number;
+  redeliveredEvents: number;
+  orderDetailMaxReads: number;
+  pollingMinIntervalMs: number | null;
+};
+
+/** `YYYY-MM-DD` em UTC. Data do parceiro e a nossa: sem fuso, sem discussao. */
+export function ifoodUsageDay(atMs: number): string {
+  return new Date(atMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Retrato -> linhas do livro, UMA POR FAMILIA QUE TEVE CHAMADA.
+ *
+ * As quatro grandezas de CONEXAO (eventos recebidos/confirmados, reentregas,
+ * maior releitura de um pedido, menor intervalo de polling) repetem em cada
+ * linha da mesma conexao/dia de proposito: a linha e prova para responder um
+ * e-mail, e quem a le precisa do quadro inteiro sem uma segunda consulta.
+ */
+export function toIfoodUsageDailyRows(
+  snapshot: IfoodMisuseSnapshot,
+  applicationRef: string,
+  connectionId: string = snapshot.connectionId,
+): IfoodUsageDailyRow[] {
+  const windowEndAtMs = snapshot.observedAtMs;
+  const windowStartAtMs = windowEndAtMs - snapshot.windowMs;
+  const day = ifoodUsageDay(windowStartAtMs);
+  const rows: IfoodUsageDailyRow[] = [];
+  for (const family of IFOOD_ENDPOINT_FAMILIES) {
+    const stats = snapshot.families[family];
+    if (!stats || stats.requests === 0) continue;
+    rows.push({
+      day,
+      applicationRef,
+      connectionId,
+      family,
+      windowStartAtMs,
+      windowEndAtMs,
+      requests: stats.requests,
+      successes: stats.ok,
+      status400: stats.status400,
+      status401: stats.status401,
+      status403: stats.status403,
+      status404: stats.status404,
+      status429: stats.status429,
+      errors4xx: stats.errors4xx,
+      errors5xx: stats.errors5xx,
+      transportFailures: stats.transportFailures,
+      eventsReceived: snapshot.ack.eventsReceived,
+      eventsAcknowledged: snapshot.ack.eventsAcknowledged,
+      redeliveredEvents: snapshot.ack.redeliveredEvents,
+      orderDetailMaxReads: snapshot.orderDetail.maxReadsPerOrder,
+      pollingMinIntervalMs: snapshot.polling.minIntervalMs,
+    });
+  }
+  return rows;
 }
 
 /**

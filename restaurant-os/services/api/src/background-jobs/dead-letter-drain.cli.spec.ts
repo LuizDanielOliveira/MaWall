@@ -135,9 +135,7 @@ describe('CLI de drenagem da DLQ - escopo de sistema', () => {
       inventory: {
         page: () => {
           const ativo = tenantContext.current()?.scope ?? null;
-          escopos.push(
-            ativo ? (ativo as unknown as Record<string, unknown>) : null,
-          );
+          escopos.push(ativo ? ativo : null);
           return Promise.resolve([]);
         },
       },

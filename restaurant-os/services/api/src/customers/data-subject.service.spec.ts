@@ -3,7 +3,10 @@ import type { AuditLogService } from '../audit/audit.service';
 import { redactAuditPayload } from '../audit/audit-personal-data-redaction';
 import type { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
-import { DataSubjectService, ERASED_SUBJECT_NAME } from './data-subject.service';
+import {
+  DataSubjectService,
+  ERASED_SUBJECT_NAME,
+} from './data-subject.service';
 
 /**
  * OS DIREITOS DO TITULAR, PROVADOS PELA FALHA.
@@ -150,11 +153,17 @@ function montar(
     create: (input: Record<string, unknown>) => {
       // A redacao real e aplicada, e nao simulada: a prova sobre o conteudo da
       // trilha precisa ver o mesmo texto que iria para o banco.
-      auditoria.push({ ...input, metadata: redactAuditPayload(input.metadata) });
+      auditoria.push({
+        ...input,
+        metadata: redactAuditPayload(input.metadata),
+      });
       return Promise.resolve({});
     },
     createWithin: (_tx: unknown, input: Record<string, unknown>) => {
-      auditoria.push({ ...input, metadata: redactAuditPayload(input.metadata) });
+      auditoria.push({
+        ...input,
+        metadata: redactAuditPayload(input.metadata),
+      });
       return Promise.resolve({});
     },
   } as unknown as AuditLogService;

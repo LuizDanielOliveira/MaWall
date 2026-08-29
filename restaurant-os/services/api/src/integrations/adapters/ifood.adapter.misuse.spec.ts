@@ -114,8 +114,13 @@ describe('IfoodAdapter x gravador de uso indevido', () => {
       { orderId: 'ord-2', reads: 3 },
       { orderId: 'ord-1', reads: 1 },
     ]);
-    // O token tambem passa pelo gravador (familia `other`).
-    expect(snapshot.families.other).toMatchObject({ requests: 1, ok: 1 });
+    // O token tambem passa pelo gravador. 29/08/2026: ele saiu da familia
+    // generica `other` e ganhou a familia propria `token` — o classificador
+    // de `ifood-misuse-metrics.ts` passou a separa-lo, e a assercao segue a
+    // classificacao nova em vez de continuar medindo um balde que ele nao
+    // ocupa mais.
+    expect(snapshot.families.token).toMatchObject({ requests: 1, ok: 1 });
+    expect(snapshot.families.other).toMatchObject({ requests: 0 });
     // Nada alem do que o transporte realmente fez.
     expect(snapshot.totals.requests).toBe(calls.length);
     expect(recorder.connectionIds()).toEqual(['conn-misuse']);
@@ -149,9 +154,9 @@ describe('IfoodAdapter x gravador de uso indevido', () => {
     // a prova de que o teste olha o caminho certo.
     const tokenCall = calls.find((call) => call.url.includes('/oauth/token'));
     expect(tokenCall?.body).toContain('clientSecret=cs');
-    expect(seen.some((obs) => String(obs.requestBody ?? '').includes('cs'))).toBe(
-      true,
-    );
+    expect(
+      seen.some((obs) => String(obs.requestBody ?? '').includes('cs')),
+    ).toBe(true);
 
     const samples = recorder.exportSamples('conn-misuse');
     expect(samples.length).toBeGreaterThan(0);
@@ -163,9 +168,27 @@ describe('IfoodAdapter x gravador de uso indevido', () => {
     for (const text of serialized) {
       expect(text).not.toContain('clientSecret');
       expect(text).not.toContain('client_secret');
-      expect(text).not.toMatch(/cs/);
+      // 29/08/2026 — ISTO ERA UMA PROVA QUE NAO PROVAVA. A linha estava
+      // escrita com um caractere de CONTROLE literal (backspace, 0x08) dos
+      // dois lados de "cs", e nao com o escape de fronteira de palavra: o
+      // editor trocou a barra-b por 0x08. O padrao passou a exigir um
+      // backspace no meio do JSON — coisa que nunca existe — e por isso a
+      // assercao passava SEMPRE, inclusive se o clientSecret tivesse
+      // vazado inteiro para a amostra.
+      //
+      // Reescrita com classe de caractere explicita: some o caractere de
+      // controle (o teto de `no-control-regex` volta a fechar em 1, com a
+      // unica ocorrencia legitima em public-store/sanitize.ts) e a
+      // assercao passa a medir de verdade o segredo "cs" isolado.
+      expect(text).not.toMatch(/(^|[^A-Za-z0-9_])cs([^A-Za-z0-9_]|$)/);
       expect(text).not.toContain('cid');
-      expect(text).not.toContain('tok');
+      // Mesmo tratamento do `cs` acima, e pelo mesmo motivo de precisao: o
+      // `toContain('tok')` cru passou a reprovar sozinho em 29/08/2026, quando
+      // a amostra ganhou a familia `"token"` — o nome do BALDE contem o
+      // prefixo do segredo. Medir o token como palavra isolada mantem a
+      // prova que importa (o access token nunca entra na amostra) sem
+      // reprovar por causa de um rotulo de metrica.
+      expect(text).not.toMatch(/(^|[^A-Za-z0-9_])tok([^A-Za-z0-9_]|$)/);
     }
     // A amostra e so o que a politica mede: sem url nem corpo.
     for (const sample of samples) {

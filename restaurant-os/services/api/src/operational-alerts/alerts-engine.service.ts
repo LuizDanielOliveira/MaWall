@@ -35,6 +35,9 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import {
   CHANNEL_API_MISUSE,
+  CHANNEL_API_MISUSE_WARNING,
+  CHANNEL_POLLING_FAILING,
+  CHANNEL_TOKEN_REFRESH_FAILING,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
@@ -46,8 +49,13 @@ import {
 import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
 import {
   describeIfoodMisuseViolation,
+  describeIfoodMisuseWarning,
+  ifoodApplicationRef,
+  IFOOD_APPLICATION_REF_UNKNOWN,
+  toIfoodUsageDailyRows,
   withInactivityFallback,
   type IfoodMisuseSnapshot,
+  type IfoodMisuseWarning,
 } from '../integrations/ifood-misuse-metrics';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
 import {
@@ -84,6 +92,44 @@ const IDEMPOTENCY_PRESSURE_WARNING = 0.7;
 const IDEMPOTENCY_PRESSURE_CRITICAL = 0.9;
 const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
 const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
+
+/**
+ * Os codigos que o adapter do iFood lanca quando a credencial nao produz
+ * token. Os dois ultimos nunca viram resposta HTTP — sao lançados ANTES do
+ * POST /oauth/token —, entao o gravador de uso nao os enxerga e o unico
+ * vestigio deles e o `lastErrorCode` da conexao.
+ */
+const IFOOD_AUTH_ERROR_CODES = new Set([
+  'IFOOD_AUTH_FAILED',
+  'IFOOD_AUTH_INVALID',
+  'IFOOD_CREDENTIALS_DISABLED',
+  'IFOOD_SECRET_INVALID',
+]);
+
+/**
+ * O material que identifica a APLICACAO da conexao, antes da impressao
+ * digital. Nunca sai daqui: quem circula e `ifoodApplicationRef(...)`.
+ *
+ * `config.clientId` e o caminho normal do assistente (o adapter aceita o par
+ * "segredo cru + config.clientId"); quando o segredo e o JSON
+ * `{clientId, clientSecret}`, o clientId esta selado e inacessivel sem abrir
+ * o cofre — ali a `secretRef` serve de aproximacao: conexoes que apontam para
+ * a MESMA ref selada sao a mesma credencial, e as demais ficam separadas, que
+ * e o lado seguro (mede-se menos, nunca se inventa um total).
+ */
+function ifoodApplicationMaterial(connection: {
+  config: Prisma.JsonValue | null;
+  secretRef: string | null;
+}): string | null {
+  const config = connection.config;
+  if (config && typeof config === 'object' && !Array.isArray(config)) {
+    const clientId = (config as Record<string, unknown>).clientId;
+    if (typeof clientId === 'string' && clientId.trim()) {
+      return clientId.trim();
+    }
+  }
+  return connection.secretRef ?? null;
+}
 
 /**
  * ENXURRADA NO LINK PUBLICO — a metade que se mede lendo o banco.
@@ -219,6 +265,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   private intervalMs = 60_000;
   private scheduledFailures = 0;
   private degradedSinceMs: number | null = null;
+  /** `tenant:conexao` -> ultimo dia ja gravado no livro de uso do iFood. */
+  private readonly ifoodUsageDayWritten = new Map<string, string>();
 
   constructor(
     private readonly config: ConfigService,
@@ -1140,11 +1188,59 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           ],
         },
       },
-      select: { id: true, displayName: true, lastSuccessfulSyncAt: true },
+      select: {
+        id: true,
+        displayName: true,
+        lastSuccessfulSyncAt: true,
+        lastErrorCode: true,
+        config: true,
+        secretRef: true,
+      },
     });
 
+    // AS CONEXOES DA MESMA APLICACAO, EM TODAS AS FILIAIS DO TENANT.
+    //
+    // O iFood soma por Client ID: se tres filiais compartilham a credencial,
+    // cada uma pode aparecer em 0,8% enquanto o total que o parceiro mede
+    // esta em 1,6% — e a tela ficaria verde no dia do bloqueio. Sem esta
+    // segunda consulta a varredura so enxergaria a fatia da propria filial.
+    //
+    // Escopo de TENANT (nao global): o gate de escopo exige `tenantId` na
+    // consulta e, alem disso, somar credenciais de contratantes diferentes
+    // seria inventar uma taxa que nenhum aplicativo tem. Uma aplicacao
+    // compartilhada entre TENANTS continua sendo medida em pedacos — limite
+    // conhecido, escrito aqui de proposito.
+    const applicationPeers = await this.prisma.integrationConnection.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, config: true, secretRef: true },
+    });
+    const connectionsByApplication = new Map<string, string[]>();
+    for (const peer of applicationPeers) {
+      const ref = ifoodApplicationRef(ifoodApplicationMaterial(peer));
+      if (ref === IFOOD_APPLICATION_REF_UNKNOWN) continue;
+      const bucket = connectionsByApplication.get(ref) ?? [];
+      bucket.push(peer.id);
+      connectionsByApplication.set(ref, bucket);
+    }
+
     const violating: string[] = [];
+    const warned: string[] = [];
+    const pollingFailing: string[] = [];
+    const tokenFailing: string[] = [];
+    const applicationsChecked = new Set<string>();
     for (const connection of connections) {
+      const applicationRef = ifoodApplicationRef(
+        ifoodApplicationMaterial(connection),
+      );
       let report: IfoodMisuseSnapshot;
       try {
         report = withInactivityFallback(
@@ -1156,36 +1252,289 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         // e resolvido abaixo so quando a leitura volta limpa.
         continue;
       }
-      if (report.violations.length === 0) continue;
-      violating.push(connection.id);
-      // POLLING_TOO_FAST: o PRIMEIRO intervalo curto e WARNING (tolerancia
-      // zero no gravador; um unico escorregao — restart de pod, clique
-      // manual numa versao antiga — nao e bloqueio iminente); repetido vira
-      // CRITICAL, porque ai e cadencia, e cadencia e o que o iFood pune.
-      const critical = report.violations.some(
-        (violation) =>
-          violation.type === 'ACK_RATIO_LOW' ||
-          (violation.type === 'POLLING_TOO_FAST' &&
-            violation.fastIntervals > 1),
+      await this.persistIfoodUsageDaily(
+        claim,
+        ctx,
+        connection.id,
+        applicationRef,
+        report,
       );
-      const summary = report.violations
-        .map((violation) => describeIfoodMisuseViolation(violation))
-        .join(' · ');
+
+      if (report.violations.length > 0) {
+        violating.push(connection.id);
+        // POLLING_TOO_FAST: o PRIMEIRO intervalo curto e WARNING (tolerancia
+        // zero no gravador; um unico escorregao — restart de pod, clique
+        // manual numa versao antiga — nao e bloqueio iminente); repetido vira
+        // CRITICAL, porque ai e cadencia, e cadencia e o que o iFood pune.
+        const critical = report.violations.some(
+          (violation) =>
+            violation.type === 'ACK_RATIO_LOW' ||
+            (violation.type === 'POLLING_TOO_FAST' &&
+              violation.fastIntervals > 1),
+        );
+        const summary = report.violations
+          .map((violation) => describeIfoodMisuseViolation(violation))
+          .join(' · ');
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_API_MISUSE,
+          severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+          title: 'Uso da API do iFood fora da política',
+          message: `${connection.displayName}: ${summary}. O iFood pode bloquear a integração; abra Integrações > Saúde.`,
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          metadata: {
+            violations: report.violations.map((violation) => violation.type),
+            observedAt: new Date(report.observedAtMs).toISOString(),
+          },
+        });
+      }
+
+      await this.raiseIfoodWarnings(
+        claim,
+        ctx,
+        connection,
+        report.warnings,
+        report.observedAtMs,
+        { warned, pollingFailing, tokenFailing },
+      );
+
+      // O RETRATO DA APLICACAO. So quando ela tem mais de uma conexao: com
+      // uma so, o agregado seria a copia do retrato acima e o operador
+      // receberia o mesmo problema duas vezes, com dois nomes.
+      const peers = connectionsByApplication.get(applicationRef) ?? [];
+      if (peers.length < 2 || applicationsChecked.has(applicationRef)) continue;
+      applicationsChecked.add(applicationRef);
+      try {
+        const application = await this.ifoodMisuse.snapshotApplication(
+          applicationRef,
+          peers,
+          now.getTime(),
+        );
+        if (application.violations.length === 0) continue;
+        violating.push(applicationRef);
+        const summary = application.violations
+          .map((violation) => describeIfoodMisuseViolation(violation))
+          .join(' · ');
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_API_MISUSE,
+          severity: AlertSeverity.CRITICAL,
+          title: 'Uso da API do iFood fora da política (aplicativo inteiro)',
+          message: `Somando as ${peers.length} conexões que compartilham este Client ID: ${summary}. O bloqueio do iFood atinge TODAS as lojas do aplicativo, não só esta.`,
+          entity: 'IfoodApplication',
+          entityId: applicationRef,
+          metadata: {
+            violations: application.violations.map(
+              (violation) => violation.type,
+            ),
+            connections: peers.length,
+            observedAt: new Date(application.observedAtMs).toISOString(),
+          },
+        });
+      } catch {
+        // Mesma regra do retrato por conexao: nao consegui ler nao e violar.
+      }
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE], violating);
+    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE_WARNING], warned);
+    await this.resolveStaleAlerts(
+      claim,
+      [CHANNEL_POLLING_FAILING],
+      pollingFailing,
+    );
+    await this.resolveStaleAlerts(
+      claim,
+      [CHANNEL_TOKEN_REFRESH_FAILING],
+      tokenFailing,
+    );
+  }
+
+  /**
+   * A FAIXA DE AVISO E OS DOIS ALERTAS DO CRITERIO SHIPPING.
+   *
+   * Tres tipos distintos de propósito: "a taxa esta subindo" e uma coisa,
+   * "o polling falhou seis vezes seguidas" e outra (a loja esta cega AGORA) e
+   * "o token parou de renovar" e uma terceira (nada vai funcionar ate alguem
+   * mexer na credencial). Colapsar os tres num alerta generico e exatamente o
+   * defeito que este trecho veio corrigir.
+   */
+  private async raiseIfoodWarnings(
+    claim: BranchScanClaim,
+    ctx: Ctx,
+    connection: {
+      id: string;
+      displayName: string;
+      lastErrorCode: string | null;
+    },
+    warnings: readonly IfoodMisuseWarning[],
+    observedAtMs: number,
+    active: {
+      warned: string[];
+      pollingFailing: string[];
+      tokenFailing: string[];
+    },
+  ) {
+    const observedAt = new Date(observedAtMs).toISOString();
+    const pollingStreak = warnings.find(
+      (warning) => warning.type === 'POLLING_FAILURE_STREAK',
+    );
+    const tokenWarning = warnings.find(
+      (warning) => warning.type === 'TOKEN_REFRESH_FAILING',
+    );
+    const nearLimit = warnings.filter(
+      (warning) =>
+        warning.type !== 'POLLING_FAILURE_STREAK' &&
+        warning.type !== 'TOKEN_REFRESH_FAILING',
+    );
+
+    if (nearLimit.length > 0) {
+      active.warned.push(connection.id);
       await this.upsertAlert(claim, {
         ...ctx,
-        type: CHANNEL_API_MISUSE,
-        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
-        title: 'Uso da API do iFood fora da política',
-        message: `${connection.displayName}: ${summary}. O iFood pode bloquear a integração; abra Integrações > Saúde.`,
+        type: CHANNEL_API_MISUSE_WARNING,
+        severity: AlertSeverity.WARNING,
+        title: 'Uso da API do iFood se aproximando do limite',
+        message: `${connection.displayName}: ${nearLimit
+          .map((warning) => describeIfoodMisuseWarning(warning))
+          .join(' · ')}. Ainda dentro da política — é a hora de corrigir.`,
         entity: 'IntegrationConnection',
         entityId: connection.id,
         metadata: {
-          violations: report.violations.map((violation) => violation.type),
-          observedAt: new Date(report.observedAtMs).toISOString(),
+          warnings: nearLimit.map((warning) => warning.type),
+          observedAt,
         },
       });
     }
-    await this.resolveStaleAlerts(claim, [CHANNEL_API_MISUSE], violating);
+
+    if (pollingStreak && pollingStreak.type === 'POLLING_FAILURE_STREAK') {
+      active.pollingFailing.push(connection.id);
+      // Acima do DOBRO do limite ja e a loja cega ha uns cinco minutos (um
+      // polling a cada 30 s): deixa de ser aviso e vira urgência.
+      const critical =
+        pollingStreak.consecutiveFailures > pollingStreak.limit * 2;
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: CHANNEL_POLLING_FAILING,
+        severity: critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+        title: 'Polling do iFood falhando seguidamente',
+        message: `${connection.displayName}: ${describeIfoodMisuseWarning(pollingStreak)}. Enquanto isso durar, pedidos novos do iFood não chegam.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          consecutiveFailures: pollingStreak.consecutiveFailures,
+          lastStatus: pollingStreak.lastStatus,
+          observedAt,
+        },
+      });
+    }
+
+    // O ERRO DE CREDENCIAL QUE NUNCA CHEGA A VIRAR RESPOSTA HTTP.
+    //
+    // `IFOOD_CREDENTIALS_DISABLED` e `IFOOD_SECRET_INVALID` sao lançados
+    // ANTES do POST de token, então o gravador nunca vê uma amostra deles: o
+    // sintoma é a integração inteira parada em silêncio. O último código de
+    // erro da conexão é o que cobre esse caso.
+    const authErrorCode = IFOOD_AUTH_ERROR_CODES.has(
+      connection.lastErrorCode ?? '',
+    )
+      ? connection.lastErrorCode
+      : null;
+    if (tokenWarning?.type === 'TOKEN_REFRESH_FAILING' || authErrorCode) {
+      active.tokenFailing.push(connection.id);
+      const detail =
+        tokenWarning?.type === 'TOKEN_REFRESH_FAILING'
+          ? describeIfoodMisuseWarning(tokenWarning)
+          : `a última execução parou em ${authErrorCode}`;
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: CHANNEL_TOKEN_REFRESH_FAILING,
+        severity: AlertSeverity.CRITICAL,
+        title: 'Token do iFood não está renovando',
+        message: `${connection.displayName}: ${detail}. Sem token nenhuma chamada ao iFood funciona; confira Client ID e segredo em Integrações.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          lastErrorCode: authErrorCode,
+          consecutiveFailures:
+            tokenWarning?.type === 'TOKEN_REFRESH_FAILING'
+              ? tokenWarning.consecutiveFailures
+              : null,
+          observedAt,
+        },
+      });
+    }
+  }
+
+  /**
+   * O LIVRO DIARIO: uma vez por dia, por conexao, a partir do retrato.
+   *
+   * A memoria + espelho Redis morrem em ~25 h e o flush SOBRESCREVE a chave
+   * do processo — um deploy no meio do dia apagava as 24 h anteriores. Sem
+   * isto, um e-mail do iFood sobre a taxa de ONTEM nao teria resposta
+   * possivel do nosso lado.
+   *
+   * `day` e a data do INICIO da janela: a primeira varredura de cada dia
+   * grava o retrato cuja janela rolante de 24 h cobre, quase exatamente, o
+   * dia anterior. As varreduras seguintes do mesmo dia NAO reescrevem — a
+   * linha deixaria de descrever o dia que nomeia. A guarda de memoria evita
+   * a ida ao banco; o indice unico com `ON CONFLICT DO NOTHING` e quem de
+   * fato garante a idempotencia entre replicas.
+   */
+  private async persistIfoodUsageDaily(
+    claim: BranchScanClaim,
+    ctx: Ctx,
+    connectionId: string,
+    applicationRef: string,
+    report: IfoodMisuseSnapshot,
+  ) {
+    const rows = toIfoodUsageDailyRows(report, applicationRef, connectionId);
+    if (rows.length === 0) return;
+    const day = rows[0].day;
+    const memoKey = `${ctx.tenantId}:${connectionId}`;
+    if (this.ifoodUsageDayWritten.get(memoKey) === day) return;
+    // Teto de memoria: a guarda e otimizacao, nao correcao — perde-la so
+    // custa um INSERT que o indice unico descarta.
+    if (this.ifoodUsageDayWritten.size > 5_000) {
+      this.ifoodUsageDayWritten.clear();
+    }
+    try {
+      await this.withBranchScanEffect(claim, (tx) =>
+        tx.ifoodApiUsageDaily.createMany({
+          data: rows.map((row) => ({
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            day: row.day,
+            applicationRef: row.applicationRef,
+            connectionId: row.connectionId,
+            family: row.family,
+            windowStartAt: new Date(row.windowStartAtMs),
+            windowEndAt: new Date(row.windowEndAtMs),
+            requests: row.requests,
+            successes: row.successes,
+            status400: row.status400,
+            status401: row.status401,
+            status403: row.status403,
+            status404: row.status404,
+            status429: row.status429,
+            errors4xx: row.errors4xx,
+            errors5xx: row.errors5xx,
+            transportFailures: row.transportFailures,
+            eventsReceived: row.eventsReceived,
+            eventsAcknowledged: row.eventsAcknowledged,
+            redeliveredEvents: row.redeliveredEvents,
+            orderDetailMaxReads: row.orderDetailMaxReads,
+            pollingMinIntervalMs: row.pollingMinIntervalMs,
+          })),
+          skipDuplicates: true,
+        }),
+      );
+      this.ifoodUsageDayWritten.set(memoKey, day);
+    } catch (error) {
+      // O livro nao pode derrubar a varredura: perder a linha de um dia e
+      // ruim, perder os alertas do dia inteiro e pior.
+      this.logFailure('ifood_usage_daily', error);
+    }
   }
 
   // ---- Pressao de comandos ambiguos --------------------------------------

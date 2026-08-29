@@ -253,6 +253,18 @@ describe('relatorio de pagamentos — nenhuma forma some do grafico', () => {
           `${method}: ${carregam.length} linha(s) nomeada(s) carregam o valor`,
         );
       }
+      /*
+       * `totalCents` sai do `resto` porque ele TAMBEM carrega os 7.777 —
+       * deixa-lo dentro faria toda forma parecer compartilhada. Mas ele deixou
+       * de ser um descarte: a outra metade da promessa e que a forma chegue ao
+       * TOTAL. Linha nomeada sem entrar no total e o mesmo relatorio que nao
+       * bate consigo mesmo, so pelo outro lado.
+       */
+      if (totalCents !== 7_777) {
+        semLinhaPropria.push(
+          `${method}: fora do total (totalCents=${totalCents})`,
+        );
+      }
     }
 
     expect(semLinhaPropria).toEqual([]);

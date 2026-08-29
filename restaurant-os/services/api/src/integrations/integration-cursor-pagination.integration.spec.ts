@@ -315,7 +315,10 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
         const receiptIds = receipts.items.map((row) => row.id);
         expect(new Set(receiptIds).size).toBe(SIDE_LIST_ROWS);
         assertStrictlyDescending(
-          receipts.items.map((row) => ({ createdAt: row.receivedAt, id: row.id })),
+          receipts.items.map((row) => ({
+            createdAt: row.receivedAt,
+            id: row.id,
+          })),
         );
         expect(receipts.pages).toBe(Math.ceil(SIDE_LIST_ROWS / PAGE_LIMIT));
 
@@ -372,7 +375,10 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
         const reference = errorBody(() =>
           codec.prepare({ cursor: 'nao-e-um-cursor' }, scope),
         );
-        expect(reference).toMatchObject({ status: 400, title: 'Cursor invalido' });
+        expect(reference).toMatchObject({
+          status: 400,
+          title: 'Cursor invalido',
+        });
 
         const tampered: Record<string, string> = {
           assinatura: `${payload}.${flipLastChar(signature)}`,
@@ -386,12 +392,17 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
           // Escopo trocado para o recurso de recibos, assinado corretamente.
           escopo: signed({
             ...decoded,
-            s: scopeHashFor({ ...scope, resource: 'integration-webhook-receipts' }),
+            s: scopeHashFor({
+              ...scope,
+              resource: 'integration-webhook-receipts',
+            }),
           }),
           // Posicao alem do asOf (createdAt > asOf), assinada corretamente.
           futuro: signed({
             ...decoded,
-            c: new Date(new Date(decoded.a as string).getTime() + 1).toISOString(),
+            c: new Date(
+              new Date(decoded.a as string).getTime() + 1,
+            ).toISOString(),
           }),
         };
         for (const [label, cursor] of Object.entries(tampered)) {
@@ -414,7 +425,9 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
 
         // Tenant A apresenta o cursor do tenant B.
         expect(
-          errorBody(() => codec.prepare({ cursor: cursorB }, runsScope(tenantA))),
+          errorBody(() =>
+            codec.prepare({ cursor: cursorB }, runsScope(tenantA)),
+          ),
         ).toEqual(reference);
         // Filial A2 apresenta o cursor da filial A1 (mesmo tenant).
         expect(
@@ -562,7 +575,7 @@ async function walk<T>(
     await onPage?.(pages, page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
-  return { items, pages, asOf: asOf! };
+  return { items, pages, asOf: asOf };
 }
 
 function assertStrictlyDescending(

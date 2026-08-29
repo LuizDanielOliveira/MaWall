@@ -133,7 +133,12 @@ export type FinanceEventsReport = {
   summary: {
     count: number;
     transferImpactCents: number;
-    byName: Array<{ name: string; count: number; valueCents: number; transferImpact: boolean }>;
+    byName: Array<{
+      name: string;
+      count: number;
+      valueCents: number;
+      transferImpact: boolean;
+    }>;
     /** Datas esperadas de repasse presentes nos eventos, ordenadas. */
     expectedSettlementDates: string[];
   };
@@ -229,13 +234,15 @@ const RECONCILIATION_PRIVATE_COLUMNS = new Set(['cnpj']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/u;
 
-function isUnavailable<T>(value: FinanceResult<T>): value is FinanceUnavailable {
+function isUnavailable<T>(
+  value: FinanceResult<T>,
+): value is FinanceUnavailable {
   return (value as FinanceUnavailable).unavailable === true;
 }
 
 function errorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
-    return String((error as { code: unknown }).code).slice(0, 120);
+    return String(error.code).slice(0, 120);
   }
   return 'CHANNEL_FINANCE_READ_FAILED';
 }
@@ -326,7 +333,7 @@ export function parseReconciliationCsv(text: string): {
     return cells.map((cell) => cell.trim());
   };
   const columns = split(lines[0]).map((column) =>
-    column.replace(/^﻿/u, '').toLowerCase(),
+    column.replace(/^\uFEFF/u, '').toLowerCase(),
   );
   const rows = lines.slice(1).map((line) => {
     const cells = split(line);
@@ -375,11 +382,13 @@ export function summarizeReconciliation(parsed: {
       .sort((a, b) => b.count - a.count),
     orders: orders.size,
     columns: publicColumns,
-    sample: parsed.rows.slice(0, RECONCILIATION_SAMPLE_ROWS).map((row) =>
-      Object.fromEntries(
-        publicColumns.map((column) => [column, row[column] ?? '']),
+    sample: parsed.rows
+      .slice(0, RECONCILIATION_SAMPLE_ROWS)
+      .map((row) =>
+        Object.fromEntries(
+          publicColumns.map((column) => [column, row[column] ?? '']),
+        ),
       ),
-    ),
   };
 }
 
@@ -437,7 +446,8 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
   for (const row of report.rows) {
     // Nossa estimativa e custo positivo no vinculo; no arquivo vira debito.
     const ourCommissionDebit =
-      row.local?.commissionCents === null || row.local?.commissionCents === undefined
+      row.local?.commissionCents === null ||
+      row.local?.commissionCents === undefined
         ? null
         : -row.local.commissionCents;
     // Divergencia no MESMO sinal das colunas ao lado: (comissao_ifood -
@@ -468,7 +478,7 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
       ].join(';'),
     );
   }
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
 @Injectable()
@@ -659,7 +669,10 @@ export class ChannelFinanceService {
       IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS,
     );
     const partner = await this.partner(user, publicId);
-    if (!partner || typeof partner.adapter.requestOnDemandReconciliation !== 'function') {
+    if (
+      !partner ||
+      typeof partner.adapter.requestOnDemandReconciliation !== 'function'
+    ) {
       return unsupported();
     }
     const branchId = user.branchId as string;
@@ -675,15 +688,16 @@ export class ChannelFinanceService {
         // igual em andamento mas nao devolve o ponteiro. A ultima linha
         // persistida do MESMO periodo e esse ponteiro — reaproveitar e o
         // caminho; sem linha, a verdade e "existe la e nao temos o id".
-        const previous = await this.prisma.channelFinanceOnDemandRequest.findFirst({
-          where: {
-            tenantId: user.tenantId,
-            connectionId: partner.connection.id,
-            beginDate: range.beginDate,
-            endDate: range.endDate,
-          },
-          orderBy: { createdAt: 'desc' },
-        });
+        const previous =
+          await this.prisma.channelFinanceOnDemandRequest.findFirst({
+            where: {
+              tenantId: user.tenantId,
+              connectionId: partner.connection.id,
+              beginDate: range.beginDate,
+              endDate: range.endDate,
+            },
+            orderBy: { createdAt: 'desc' },
+          });
         if (!previous) return unavailableFrom(error);
         return {
           requestId: previous.requestId,
@@ -781,7 +795,10 @@ export class ChannelFinanceService {
       });
     }
     const partner = await this.partner(user, publicId);
-    if (!partner || typeof partner.adapter.fetchOnDemandReconciliation !== 'function') {
+    if (
+      !partner ||
+      typeof partner.adapter.fetchOnDemandReconciliation !== 'function'
+    ) {
       return unsupported();
     }
     try {
@@ -825,7 +842,10 @@ export class ChannelFinanceService {
     publicId: string,
     input: { beginDate?: string; endDate?: string },
   ): Promise<{ filename: string; csv: string } | FinanceUnavailable> {
-    const report = await this.sales(user, publicId, { ...input, refresh: false });
+    const report = await this.sales(user, publicId, {
+      ...input,
+      refresh: false,
+    });
     if (isUnavailable(report)) return report;
     return {
       filename: `ifood-vendas-${report.range.beginDate}-${report.range.endDate}.csv`,
@@ -838,9 +858,10 @@ export class ChannelFinanceService {
    * falha de download vira `summaryReason`, nunca derruba o ponteiro do
    * arquivo — o operador ainda pode baixar pelo link.
    */
-  private async downloadSummary(
-    downloadPath: string,
-  ): Promise<{ summary: ReconciliationSummary | null; summaryReason: string | null }> {
+  private async downloadSummary(downloadPath: string): Promise<{
+    summary: ReconciliationSummary | null;
+    summaryReason: string | null;
+  }> {
     if (!/^https:\/\//u.test(downloadPath)) {
       return { summary: null, summaryReason: 'DOWNLOAD_URL_NOT_HTTPS' };
     }
@@ -857,7 +878,10 @@ export class ChannelFinanceService {
         clearTimeout(timer);
       }
       if (!response.ok) {
-        return { summary: null, summaryReason: `DOWNLOAD_HTTP_${response.status}` };
+        return {
+          summary: null,
+          summaryReason: `DOWNLOAD_HTTP_${response.status}`,
+        };
       }
       const declared = Number(response.headers.get('content-length') ?? '0');
       if (declared > RECONCILIATION_MAX_BYTES) {
@@ -973,8 +997,7 @@ export class ChannelFinanceService {
     const cached = this.cache.get(cacheKey);
     const now = Date.now();
     const forced =
-      refresh &&
-      (!cached || now - cached.forcedAt >= REFRESH_MIN_INTERVAL_MS);
+      refresh && (!cached || now - cached.forcedAt >= REFRESH_MIN_INTERVAL_MS);
     if (!forced && cached && cached.expiresAt > now) {
       return cached.value as FinanceResult<T>;
     }

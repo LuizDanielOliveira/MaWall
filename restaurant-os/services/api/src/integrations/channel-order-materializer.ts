@@ -1344,11 +1344,17 @@ export type ChannelOrderStatusEvent = {
 export function groupOrderStatusEventsByOrder(
   events: unknown,
 ): Map<string, ChannelOrderStatusEvent> {
+  // O instante de comparacao mora AO LADO do evento, nao dentro dele. Antes
+  // ele era um campo extra misturado ao proprio evento e precisava ser
+  // arrancado depois com um descarte sem nome (`createdAtMs: _ignored`); com a
+  // caixa em volta, o que sai do laco ja e exatamente o evento publicado —
+  // e um campo novo em `ChannelOrderStatusEvent` passa a viajar sozinho, sem
+  // ninguem precisar lembrar de repeti-lo aqui.
   const byOrder = new Map<
     string,
-    ChannelOrderStatusEvent & { createdAtMs: number | null }
+    { createdAtMs: number | null; event: ChannelOrderStatusEvent }
   >();
-  if (!Array.isArray(events)) return byOrder;
+  if (!Array.isArray(events)) return new Map();
   for (const raw of events) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const entry = raw as Record<string, unknown>;
@@ -1375,15 +1381,17 @@ export function groupOrderStatusEventsByOrder(
     if (olderThanCurrent) continue;
     const metadata = slimMetadata(entry.metadata);
     byOrder.set(orderId, {
-      code,
-      externalStatus,
-      at: createdAtMs !== null ? new Date(createdAtMs).toISOString() : null,
-      ...(metadata ? { metadata } : {}),
       createdAtMs,
+      event: {
+        code,
+        externalStatus,
+        at: createdAtMs !== null ? new Date(createdAtMs).toISOString() : null,
+        ...(metadata ? { metadata } : {}),
+      },
     });
   }
   const result = new Map<string, ChannelOrderStatusEvent>();
-  for (const [orderId, { createdAtMs: _ignored, ...event }] of byOrder) {
+  for (const [orderId, { event }] of byOrder) {
     result.set(orderId, event);
   }
   return result;

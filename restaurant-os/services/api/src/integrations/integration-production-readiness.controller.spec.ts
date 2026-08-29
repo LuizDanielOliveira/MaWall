@@ -44,14 +44,17 @@ describe('rota do checklist de prontidao', () => {
     ).toBeUndefined();
   });
 
-  it('repassa o usuario da sessao ao servico, sem aceitar tenant do cliente', () => {
+  it('repassa o usuario da sessao ao servico, sem aceitar tenant do cliente', async () => {
     const readiness = jest.fn();
     const controller = new IntegrationProductionReadinessController({
       readiness,
     } as never);
     const user = { tenantId: 'tenant-1', branchId: 'branch-1' };
 
-    controller.get(user as never);
+    // Com `await`, uma rejeicao da rota REPROVA este teste. Solta, ela virava
+    // unhandled rejection depois do fim do caso e o teste passava mesmo com a
+    // rota quebrada.
+    await controller.get(user as never);
 
     expect(readiness).toHaveBeenCalledWith(user);
   });

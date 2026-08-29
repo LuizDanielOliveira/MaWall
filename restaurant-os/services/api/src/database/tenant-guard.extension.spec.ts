@@ -1254,14 +1254,20 @@ describe('tenant-guard', () => {
       expect(
         resolveTenantRawSqlIntent(
           '$queryRawUnsafe',
-          [`${scoped}\n  -- os DOIS trilhos, e nao a constante antiga`, 'tenant-a'],
+          [
+            `${scoped}\n  -- os DOIS trilhos, e nao a constante antiga`,
+            'tenant-a',
+          ],
           'tenant-a',
         ),
       ).toBe('tenant-predicate');
       expect(
         resolveTenantRawSqlIntent(
           '$queryRawUnsafe',
-          [`SELECT * FROM "Order" /* por que os dois */ WHERE "tenantId" = $1`, 'tenant-a'],
+          [
+            `SELECT * FROM "Order" /* por que os dois */ WHERE "tenantId" = $1`,
+            'tenant-a',
+          ],
           'tenant-a',
         ),
       ).toBe('tenant-predicate');
@@ -1322,7 +1328,10 @@ describe('tenant-guard', () => {
       expect(
         resolveTenantRawSqlIntent(
           '$queryRawUnsafe',
-          [`SELECT * FROM "Order" WHERE "note" = '-- nao e comentario' AND "tenantId" = $1`, 'tenant-a'],
+          [
+            `SELECT * FROM "Order" WHERE "note" = '-- nao e comentario' AND "tenantId" = $1`,
+            'tenant-a',
+          ],
           'tenant-a',
         ),
       ).toBeNull();
@@ -1330,7 +1339,10 @@ describe('tenant-guard', () => {
       expect(
         resolveTenantRawSqlIntent(
           '$queryRawUnsafe',
-          [`SELECT * FROM "Order" WHERE "note" = 'texto' AND "tenantId" = $1`, 'tenant-a'],
+          [
+            `SELECT * FROM "Order" WHERE "note" = 'texto' AND "tenantId" = $1`,
+            'tenant-a',
+          ],
           'tenant-a',
         ),
       ).toBe('tenant-predicate');

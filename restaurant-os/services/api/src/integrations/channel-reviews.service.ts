@@ -913,17 +913,29 @@ export class ChannelReviewsService {
       adapter = this.registry.get(
         connection.provider,
         connection.adapterVersion,
-      ) as unknown as IfoodReviewCapable;
+      );
     } catch {
-      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: 'ADAPTER_WITHOUT_REVIEWS', partner: null, mirror: mirrorOf(review) };
+      return {
+        fetchedAt: new Date().toISOString(),
+        unavailable: true,
+        reason: 'ADAPTER_WITHOUT_REVIEWS',
+        partner: null,
+        mirror: mirrorOf(review),
+      };
     }
     if (typeof adapter.fetchReview !== 'function') {
-      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: 'ADAPTER_WITHOUT_REVIEW_DETAIL', partner: null, mirror: mirrorOf(review) };
+      return {
+        fetchedAt: new Date().toISOString(),
+        unavailable: true,
+        reason: 'ADAPTER_WITHOUT_REVIEW_DETAIL',
+        partner: null,
+        mirror: mirrorOf(review),
+      };
     }
     let partner: PartnerReviewItem;
     try {
       partner = await adapter.fetchReview(
-        this.connections.context(connection as never),
+        this.connections.context(connection),
         review.externalId,
       );
     } catch (error) {
@@ -931,10 +943,17 @@ export class ChannelReviewsService {
       if (code === 'IFOOD_REVIEW_NOT_FOUND') {
         throw new NotFoundException({
           code: 'CHANNEL_REVIEW_PARTNER_NOT_FOUND',
-          message: 'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+          message:
+            'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
         });
       }
-      return { fetchedAt: new Date().toISOString(), unavailable: true, reason: code, partner: null, mirror: mirrorOf(review) };
+      return {
+        fetchedAt: new Date().toISOString(),
+        unavailable: true,
+        reason: code,
+        partner: null,
+        mirror: mirrorOf(review),
+      };
     }
 
     // Parceiro respondido + espelho sem resposta = a resposta nasceu la (app
@@ -947,7 +966,8 @@ export class ChannelReviewsService {
         data: {
           answered: true,
           answerText: partnerAnswerText,
-          answeredAt: parseDate(partner.answer?.createdAt ?? null) ?? new Date(),
+          answeredAt:
+            parseDate(partner.answer?.createdAt ?? null) ?? new Date(),
           answeredByUserId: null,
         },
       });
@@ -971,7 +991,10 @@ export class ChannelReviewsService {
         createdAt: partner.createdAt,
         answered: partner.answered || partnerAnswerText !== null,
         answer: partnerAnswerText
-          ? { text: partnerAnswerText, createdAt: partner.answer?.createdAt ?? null }
+          ? {
+              text: partnerAnswerText,
+              createdAt: partner.answer?.createdAt ?? null,
+            }
           : null,
       },
       mirror: mirrorOf(review),

@@ -26,7 +26,11 @@ function snapshot(
     },
     productsWithoutMapping: 0,
     ordersAwaitingReprocess: 0,
-    finance: { partnerSourcedLinks: 5, totalLinks: 10, homologationHeader: false },
+    finance: {
+      partnerSourcedLinks: 5,
+      totalLinks: 10,
+      homologationHeader: false,
+    },
     disputes: { open: 0 },
     webhook: {
       routeEnabled: true,
@@ -74,7 +78,11 @@ describe('prontidao para producao — nucleo puro', () => {
         connection: null,
         catalog: { activeMappings: 0, lastPublishedAt: null },
         productsWithoutMapping: null,
-        finance: { partnerSourcedLinks: 0, totalLinks: 0, homologationHeader: false },
+        finance: {
+          partnerSourcedLinks: 0,
+          totalLinks: 0,
+          homologationHeader: false,
+        },
         disputes: { open: 0 },
         webhook: { routeEnabled: false, lastReceiptAt: null, receipts: 0 },
         adapter: null,
@@ -200,7 +208,11 @@ describe('prontidao para producao — nucleo puro', () => {
     it('so aprova com pedido realmente conciliado pelo parceiro', () => {
       const result = buildProductionReadiness(
         snapshot({
-          finance: { partnerSourcedLinks: 0, totalLinks: 80, homologationHeader: false },
+          finance: {
+            partnerSourcedLinks: 0,
+            totalLinks: 80,
+            homologationHeader: false,
+          },
         }),
       );
 
@@ -218,7 +230,11 @@ describe('prontidao para producao — nucleo puro', () => {
     it('header de homologacao ligado e ACTION_REQUIRED do sistema: o Financial responde dado sintetico', () => {
       const on = buildProductionReadiness(
         snapshot({
-          finance: { partnerSourcedLinks: 5, totalLinks: 10, homologationHeader: true },
+          finance: {
+            partnerSourcedLinks: 5,
+            totalLinks: 10,
+            homologationHeader: true,
+          },
         }),
       );
       expect(item(on, 'finance_homologation_header')).toMatchObject({
@@ -229,13 +245,19 @@ describe('prontidao para producao — nucleo puro', () => {
       expect(item(on, 'finance_homologation_header').detail).toMatch(
         /IFOOD_FINANCIAL_HOMOLOGATION_HEADER/,
       );
-      expect(item(on, 'finance_homologation_header').detail).toMatch(/preflight/);
+      expect(item(on, 'finance_homologation_header').detail).toMatch(
+        /preflight/,
+      );
 
       // Desligado e um fato observado na configuracao: READY, como o zero de
       // disputas — e independente da conciliacao ter acontecido ou nao.
       const off = buildProductionReadiness(
         snapshot({
-          finance: { partnerSourcedLinks: 0, totalLinks: 0, homologationHeader: false },
+          finance: {
+            partnerSourcedLinks: 0,
+            totalLinks: 0,
+            homologationHeader: false,
+          },
         }),
       );
       expect(item(off, 'finance_homologation_header')).toMatchObject({
@@ -319,7 +341,9 @@ describe('prontidao para producao — nucleo puro', () => {
       const result = buildProductionReadiness(snapshot());
 
       expect(item(result, 'homologation_order').detail).toMatch(/4 h/);
-      expect(item(result, 'homologation_order').detail).toMatch(/Nova homologacao/);
+      expect(item(result, 'homologation_order').detail).toMatch(
+        /Nova homologacao/,
+      );
       expect(item(result, 'homologation_logistics').detail).toMatch(
         /verifyDeliveryCode/,
       );

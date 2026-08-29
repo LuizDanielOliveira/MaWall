@@ -815,9 +815,9 @@ function buildServiceHarness(options: {
     prisma as never,
     client,
     bills as never,
-    undefined as never,
     undefined,
-    pixRegistryDouble(client as never) as never,
+    undefined,
+    pixRegistryDouble(client as never),
   );
   return {
     service,
@@ -1140,7 +1140,7 @@ describe('contrato de entrega — cobranca Pix (servico sobre o fake)', () => {
       // trilho — entao o servico e remontado sem ele.
       const semTrilho = new PaymentChargesService(
         harness.prisma as never,
-        harness.client as never,
+        harness.client,
         {} as never,
       );
       const summary = await semTrilho.reconcileStuckCharges({

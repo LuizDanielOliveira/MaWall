@@ -72,7 +72,7 @@ clicar e o que o analista vai ver.
 | 1 | Selecionar app de teste, loja de teste, tipo **Polling** | — | Nada a fazer. Não escolher Webhook (exige URL pública HTTPS; polling é o que está provado). |
 | 2 | Conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de TODOS os eventos, uma vez, logo após persistir; 204 = vazio. | Automático. Evidência: `IntegrationSyncCursor.updatedAt` andando a cada ~30 s; `Saúde` mostra "leitura de eventos há menos de 5 min". |
 | 3 | Pedido imediato: **receber** | Materializar em ≤30 s; exibir tudo (§3). Detalhe 404 logo após o evento → retry com backoff até 10 min (corrigido em 22/08: antes confirmávamos o evento e perdíamos o pedido). | A campainha toca e o pedido aparece em **Central de Pedidos > Aguardando**. Não precisa recarregar. |
-| 4 | **Confirmar** | Até **8 min** do `createdAt` (IMMEDIATE). 202 assíncrono; o CFM volta pelo polling. | Clicar **Aceitar**. Diário: `ACCEPT_ORDER SUCCEEDED`; comanda abre na cozinha; evento CFM fecha o laço. Cronômetro do SLA na fila (22/08). |
+| 4 | **Confirmar** | Até **8 min** do `createdAt` — **em DELIVERY e TAKEOUT, imediato E agendado** (ver nota 2). 202 assíncrono; o CFM volta pelo polling. | Clicar **Aceitar**. Diário: `ACCEPT_ORDER SUCCEEDED`; comanda abre na cozinha; evento CFM fecha o laço. Cronômetro do SLA na fila (22/08; passou a valer para o agendado em 29/08). |
 | 5 | **Cancelar** (pedido imediato) | `GET cancellationReasons` **dinâmico** (hardcode reprova) → operador escolhe → `POST requestCancellation` com `cancellationCode` → refletir CANCELLED / CANCELLATION_REQUEST_FAILED. | Pedido novo: **Recusar** (abre a lista ao vivo). Pedido já aceito: **Cancelar no iFood** (22/08 — antes não existia caminho pelo parceiro). Mensagem honesta: "cancelamento solicitado"; o CAN do polling fecha. |
 | 6 | **Despachar** | `POST dispatch` com entrega própria (`deliveredBy MERCHANT`); TAKEOUT usa `readyToPickup` e nunca `dispatch`; entrega do iFood nunca recebe nosso dispatch. | Cozinha: **Marcar pronto** → passe **Entregue ao salão** (TAKEOUT: botão **Avisar o iFood** = readyToPickup); saída para entrega pela **Central de Rotas** (despacho) ou `POST /api/channel-orders/:id/dispatch` (quem não usa a Central; exige header `idempotency-key`). Diário: `DISPATCH_ORDER SUCCEEDED` (provado 21/08). |
 | 7 | **Concluir** | Entrega própria: o iFood conclui sozinho após o dispatch (evento CON); entregador pode confirmar em confirmacao-entrega-propria.ifood.com.br com o **localizador**. | Nada a clicar. CON → pedido local DELIVERED. |
@@ -80,12 +80,26 @@ clicar e o que o analista vai ver.
 
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
-- **Pedido AGENDADO** (orderTiming SCHEDULED): pode confirmar ao receber;
-  confirmar até 8 min após `preparationStartDateTime`; **nunca** abrir cozinha
+- **Pedido AGENDADO** (orderTiming SCHEDULED) — **nota 2, corrigida em
+  29/08**: confirmar em até **8 min do `createdAt`**, igual ao imediato. O
+  critério oficial (Order > homologação, "Confirmação de pedidos") diz:
+  *"Confirme pedidos dentro do SLA máximo de 8 minutos para pedidos DELIVERY e
+  TAKEOUT, independente do orderTiming (imediato ou agendado)."* Esta linha
+  dizia "confirmar até 8 min após `preparationStartDateTime`" — leitura errada
+  que virou código: `orders.utils.ts` calculava o prazo do agendado a partir do
+  `preparationStartAt`, então um pedido que chegava agora para amanhã não
+  acionava cronômetro nem chip de vencendo. Se o avaliador criar um agendado e
+  esperar 8 minutos, ninguém era avisado. Corrigido em 29/08 (prova de
+  comportamento: `apps/web/src/lib/channel-acceptance-sla-clock.test.mjs`).
+- **São DOIS relógios e os dois continuam valendo.** O `preparationStartAt`
+  não move o prazo de ACEITE; ele governa a COZINHA: **nunca** abrir cozinha
   nem anunciar preparo antes da hora (corrigido 22/08 para pedido sem praça de
-  produção); `startPreparation` na hora. Nosso lado: chip **AGENDADO** na fila,
+  produção); `startPreparation` na hora. Nosso lado: chip **AGENDADO** na fila
+  (a hora combinada), cronômetro de aceite de 8 min contado da chegada,
   Aceitar grava SENT sem comanda, o tick abre a comanda na hora; alarme no
-  preparationStart.
+  preparationStart. Enquanto o pedido está DRAFT quem fala é o cronômetro de
+  aceite; o atraso de produção não existe para DRAFT — nunca há dois avisos de
+  atraso no mesmo card.
 - **Status alterado por outro app**: confirmar/cancelar no **Gestor de
   Pedidos web** da loja de teste → nossa fila reflete no polling seguinte
   (CFM promove sem re-confirmar; CAN cancela pedido, comanda e itens; diário
@@ -111,11 +125,27 @@ Critérios adicionais que o avaliador (ou a análise final) olha:
 | Troco (`cash.changeFor`) | — | ✅ | ✅ (22/08) |
 | Cupom com patrocinador (IFOOD/MERCHANT) | — | ✅ | ✅ (22/08) |
 | CPF/CNPJ na nota | — | ✅ | ✅ (22/08) |
-| Observações dos itens | ✅ (22/08) | ✅ | ✅ |
+| Observações dos itens | — (ver nota 1) | ✅ | ✅ |
 | **Observações da entrega** em destaque | ✅ destaque (22/08) | ✅ seção própria (22/08) | ✅ seção ENTREGA (22/08) |
 | displayId / localizador / código de coleta | ✅ (22/08) | ✅ | ✅ (22/08) |
 | Endereço + complemento + referência | — | ✅ | ✅ (22/08) |
 | Janela do agendado | ✅ chip | ✅ | ✅ (22/08) |
+
+**Nota 1 — observações dos itens não aparecem na fila (corrigido em 29/08).**
+Esta linha dizia "✅ (22/08)" na coluna Fila e era falsa. A campainha
+(`apps/web/src/features/commerce/StorefrontAlert.tsx`) normaliza cada linha do
+pedido como `{ key, quantity, name }` e renderiza só `{quantity}× {nome}`; o
+campo `note` da chamada é fixado em `null` para pedido de canal. O `notes` do
+item viaja na API (`AwaitingChannelOrder.items[].notes`) e é descartado ali.
+
+O critério do iFood **continua atendido**, por três superfícies:
+`OrderItemsList.tsx` (detalhe do pedido, `.order-item-note`), `KdsTicketCard.tsx`
+(KDS, `.kds-ticket-note`) e `TicketDocument.tsx` (comanda impressa,
+`.doc-ticket-note`) — todas com `white-space: pre-line`, prendido por
+`channel-homologation-contract.test.mjs`. Quem aceita pela campainha não lê a
+observação do item ali; ela chega a quem produz. Se o avaliador exigir a
+observação já na tela de aceite, é uma linha a abrir — não uma linha a marcar
+como pronta.
 
 ## 4. Ensaio no sandbox (fazer ANTES de abrir o wizard)
 

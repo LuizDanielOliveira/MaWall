@@ -52,7 +52,9 @@ export class SubscriptionLifecycleMonitor
   ) {}
 
   onModuleInit() {
-    if (this.config.get<string>('BILLING_LIFECYCLE_ENABLED', 'false') !== 'true') {
+    if (
+      this.config.get<string>('BILLING_LIFECYCLE_ENABLED', 'false') !== 'true'
+    ) {
       this.logger.log('Relogio da regua de inadimplencia desabilitado (flag)');
       return;
     }

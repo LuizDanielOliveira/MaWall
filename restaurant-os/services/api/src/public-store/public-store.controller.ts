@@ -312,14 +312,18 @@ export class PublicStoreController {
       this.cardProviders &&
       podeOferecerCartao(
         release.PUBLIC_CARD_ONLINE,
-        settings && { acceptsOnlineCard: settings.publicOrderAcceptsOnlineCard },
+        settings && {
+          acceptsOnlineCard: settings.publicOrderAcceptsOnlineCard,
+        },
       )
     ) {
       const chave = await this.cardProviders.publicKeyFor({
         tenantId: store.tenantId,
         branchId: store.branchId,
       });
-      contaDeCartao = chave ? { provider: 'mercadopago', publicKey: chave } : null;
+      contaDeCartao = chave
+        ? { provider: 'mercadopago', publicKey: chave }
+        : null;
     }
 
     /*

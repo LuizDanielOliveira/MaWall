@@ -122,9 +122,7 @@ function identificador(valor: unknown): string | null {
 }
 
 @Injectable()
-export class MercadoPagoBillingChargeProvider
-  implements BillingChargeProviderPort
-{
+export class MercadoPagoBillingChargeProvider implements BillingChargeProviderPort {
   readonly provider = 'mercadopago';
 
   constructor(
@@ -205,7 +203,9 @@ export class MercadoPagoBillingChargeProvider
       .map((item) => corpoDe(item))
       .filter((item): item is Corpo => item !== null)
       .sort((a, b) =>
-        String(b.date_created ?? '').localeCompare(String(a.date_created ?? '')),
+        String(b.date_created ?? '').localeCompare(
+          String(a.date_created ?? ''),
+        ),
       )[0];
     if (!maisRecente) throw new BillingChargeProtocolError();
 
@@ -430,7 +430,8 @@ export class MercadoPagoBillingChargeProvider
     }
 
     const detalhes = corpoDe(corpo.transaction_details);
-    const linha = texto(corpo.barcode) ?? texto(corpoDe(corpo.barcode)?.content);
+    const linha =
+      texto(corpo.barcode) ?? texto(corpoDe(corpo.barcode)?.content);
     if (linha) {
       return {
         kind: 'BOLETO' as const,

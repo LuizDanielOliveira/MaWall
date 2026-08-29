@@ -220,7 +220,8 @@ export class IntegrationProviderWebhookService {
     return this.tenantContext.runWithSystemScope(
       {
         name: 'integration-webhook-lookup',
-        owner: 'IntegrationProviderWebhookService.resolveConnectionsForMerchant',
+        owner:
+          'IntegrationProviderWebhookService.resolveConnectionsForMerchant',
         reason: 'Resolver o tenant dono do merchant do callback de integracao',
       },
       () =>
@@ -249,8 +250,10 @@ export class IntegrationProviderWebhookService {
     return this.tenantContext.runWithSystemScope(
       {
         name: 'integration-webhook-lookup',
-        owner: 'IntegrationProviderWebhookService.listLiveConnectionsForProvider',
-        reason: 'Conferir o KEEPALIVE do app contra as conexoes vivas do provider',
+        owner:
+          'IntegrationProviderWebhookService.listLiveConnectionsForProvider',
+        reason:
+          'Conferir o KEEPALIVE do app contra as conexoes vivas do provider',
       },
       () =>
         this.prisma.integrationConnection.findMany({

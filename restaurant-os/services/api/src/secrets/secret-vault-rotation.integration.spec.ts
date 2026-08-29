@@ -716,10 +716,26 @@ describe('secret vault rotation (dual-key rewrap)', () => {
         where: { id: fixture.endpoint.id },
       });
       for (const [ref, scope, expected] of [
-        [connection.secretRef!, fixture.connectionScope, fixture.canaries.connectionSecret.value],
-        [connection.webhookSecretRef!, fixture.connectionScope, fixture.canaries.webhookSecret.value],
-        [endpoint.secretRef, fixture.endpointScope, fixture.canaries.endpointSecret.value],
-        [endpoint.nextSecretRef!, fixture.endpointScope, fixture.canaries.nextSecret.value],
+        [
+          connection.secretRef!,
+          fixture.connectionScope,
+          fixture.canaries.connectionSecret.value,
+        ],
+        [
+          connection.webhookSecretRef!,
+          fixture.connectionScope,
+          fixture.canaries.webhookSecret.value,
+        ],
+        [
+          endpoint.secretRef,
+          fixture.endpointScope,
+          fixture.canaries.endpointSecret.value,
+        ],
+        [
+          endpoint.nextSecretRef!,
+          fixture.endpointScope,
+          fixture.canaries.nextSecret.value,
+        ],
       ] as const) {
         expect(ref).toMatch(/^scoped:v2:/);
         await expect(vaultV2Only.resolve(ref, scope)).resolves.toBe(expected);

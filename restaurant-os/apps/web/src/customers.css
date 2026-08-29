@@ -51,6 +51,66 @@
   opacity: 0.6;
 }
 
+/*
+ * O TERCEIRO BOTAO DA FAMILIA — o que executa o irreversivel.
+ *
+ * `.cust-primary` e `.cust-ghost` sempre moraram aqui; `.cust-danger` nasceu
+ * so no JSX e NENHUMA folha o definia (varredura de 29/08/2026: seis botoes em
+ * quatro arquivos, zero regras). Sem regra, o navegador desenhava o cinza
+ * padrao dele: desconectar canal, revogar credencial de parceiro, desativar
+ * webhook e registrar bloqueio de onboarding sairam identicos a um botao
+ * qualquer. Botao destrutivo indistinguivel de botao comum e defeito de
+ * seguranca de interface, nao de estetica — e a tela "existia", entao ninguem
+ * viu.
+ *
+ * A regra e GLOBAL de proposito. Vestir caso a caso conserta as telas de hoje
+ * e deixa a proxima ocorrencia nascer cinza de novo: a classe sem regra volta
+ * por construcao. A familia `cust-*` e vocabulario compartilhado — quem
+ * escreve `cust-primary` recebe o botao de acao sem pedir, e `cust-danger`
+ * precisa da mesma garantia.
+ *
+ * Geometria copiada de `.cust-ghost`, nao de `.cust-primary`: quatro das seis
+ * ocorrencias ficam lado a lado com um ghost na mesma linha de acoes, e um
+ * botao mais alto que o vizinho leria como erro de layout. A diferenca de
+ * peso vem do preenchimento (solido x contorno), que sobrevive em tons de
+ * cinza e no daltonismo — a cor e reforco, nao o unico sinal: os seis sitios
+ * ja carregam a palavra ("Desconectar", "Revogar", "Desativar") e quatro
+ * carregam icone proprio.
+ *
+ * Contraste medido pela formula de catalog-publication-contrast.test.mjs:
+ * `--ros-text-inverse` sobre `--ros-danger` da 5,00:1 no claro e 5,70:1 no
+ * escuro; no hover, sobre `--ros-danger-strong`, 7,12:1 e 7,41:1. O par
+ * funciona nos dois temas porque `--ros-text-inverse` vira tinta escura no
+ * escuro — branco fixo daria 2,97:1 la e seria ilegivel.
+ */
+.cust-danger {
+  display: inline-flex;
+  align-items: center;
+  /* Duas das quatro casas forcam `width: 100%` no telefone
+     (`.partner-credential-list > li > button`, `.onboarding-ready button`):
+     sem isto o rotulo ficaria encostado na esquerda de uma barra vermelha
+     larga. Invisivel na largura automatica do desktop. */
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--ros-danger);
+  background: var(--ros-danger);
+  color: var(--ros-text-inverse);
+  font-weight: 750;
+  font-size: 12.5px;
+  flex: 0 0 auto;
+}
+
+.cust-danger:hover:not(:disabled) {
+  border-color: var(--ros-danger-strong);
+  background: var(--ros-danger-strong);
+}
+
+.cust-danger:disabled {
+  opacity: 0.6;
+}
+
 .cust-metrics {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

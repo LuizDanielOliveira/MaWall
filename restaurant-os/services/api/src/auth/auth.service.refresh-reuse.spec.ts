@@ -80,7 +80,11 @@ describe('AuthService refresh reuse', () => {
   });
 
   it('derruba TODAS as sessões quando um token já revogado é reapresentado', async () => {
-    const { service, prisma, auditLogService } = setup({
+    // Sem `auditLogService` aqui: este caso mede a REVOGAÇÃO. O traço na
+    // auditoria tem caso próprio logo abaixo ('registra o reuso na
+    // auditoria'), com asserção de verdade — manter o binding solto aqui só
+    // sugeria uma cobertura que este caso nunca teve.
+    const { service, prisma } = setup({
       ...validToken,
       revokedAt: new Date(Date.now() - 1_000),
     });

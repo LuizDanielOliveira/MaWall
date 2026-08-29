@@ -110,7 +110,7 @@ function comAlertas(overrides: { settleRejectsWith?: Error } = {}) {
     prisma as never,
     provider as never,
     bills as never,
-    undefined as never,
+    undefined,
     undefined,
     {
       for: () => Promise.resolve({ provider, accountRef: '516844801' }),

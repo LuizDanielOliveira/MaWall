@@ -38,8 +38,16 @@ describe('pseudonimo persistido de endereco', () => {
    * criacao de uma conta nova.
    */
   it('separa universos por dominio', () => {
-    const auth = persistedIpPseudonym('203.0.113.9', 'auth.account-action', CHAVE);
-    const signup = persistedIpPseudonym('203.0.113.9', 'onboarding.signup', CHAVE);
+    const auth = persistedIpPseudonym(
+      '203.0.113.9',
+      'auth.account-action',
+      CHAVE,
+    );
+    const signup = persistedIpPseudonym(
+      '203.0.113.9',
+      'onboarding.signup',
+      CHAVE,
+    );
     expect(auth).not.toBe(signup);
   });
 

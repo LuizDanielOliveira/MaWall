@@ -231,7 +231,8 @@ describe('INT-CURSOR-001: carga da paginacao por cursor (10k execucoes)', () => 
         {
           name: 'test-fixture',
           owner: 'TenantIsolationTestHarness',
-          reason: 'EXPLAIN diagnostico da consulta paginada no banco descartavel',
+          reason:
+            'EXPLAIN diagnostico da consulta paginada no banco descartavel',
         },
         () =>
           prisma.$queryRaw<Array<{ 'QUERY PLAN': string }>>(

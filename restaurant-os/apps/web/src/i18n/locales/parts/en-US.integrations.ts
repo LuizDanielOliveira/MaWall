@@ -523,6 +523,9 @@ const enUSIntegrations: IntegrationsResource = {
             "Page {{page}}, up to {{size}} per page — {{count}} found.",
           listedEmpty: "No store listed for this credential.",
           listedFailed: "Could not list the stores: {{reason}}",
+          // iFood Merchant checklist (29/08/2026): `?page=1&size=10` must
+          // return at most 10 stores.
+          pageSizeLabel: "Stores per page",
           linked: "Linked to this connection",
           fetchedAt: "Read from iFood at {{time}}.",
           reason: {
@@ -539,6 +542,15 @@ const enUSIntegrations: IntegrationsResource = {
           closed: "Closed",
           error: "Error",
           unavailable: "Unavailable",
+        },
+        // `available` from GET /merchants/{id}/status (iFood Merchant
+        // checklist, 29/08/2026): open store answers OK/WARNING with
+        // available:true, closed store answers CLOSED with available:false.
+        // Missing is NOT false — it gets its own sentence.
+        available: {
+          yes: "Taking orders right now",
+          no: "Not taking orders right now",
+          unknown: "iFood did not report whether it is taking orders",
         },
         operation: {
           delivery: "Delivery",
@@ -879,15 +891,20 @@ const enUSIntegrations: IntegrationsResource = {
           overRead: "orders read > {{limit}}x",
           notMeasured: "—",
           seconds: "{{value}} s",
+          pollingStreak: "consecutive polling failures",
+          tokenFailures: "token failures",
         },
         families: {
           heading: "By endpoint",
           endpoint: "Endpoint",
           requests: "Calls",
+          status400: "400",
+          status403: "403",
           errors4xx: "4xx",
           errors5xx: "5xx",
           rate: "Error rate",
-          threshold: "Limit",
+          threshold: "Warning / limit",
+          limits: "{{warn}}% / {{threshold}}%",
           noThreshold: "no limit",
           empty: "No call in the last 24 h.",
           names: {
@@ -902,8 +919,10 @@ const enUSIntegrations: IntegrationsResource = {
             merchants: "Store (merchants)",
             "merchant-status": "Store status",
             interruptions: "Pauses (interruptions)",
+            "opening-hours": "Opening hours",
             catalog: "Catalog",
             financial: "Financial",
+            token: "Token (authentication)",
             other: "Other",
           },
         },
@@ -921,11 +940,34 @@ const enUSIntegrations: IntegrationsResource = {
           INACTIVITY: "Integration unused for more than {{days}} days; the partner deactivates the app.",
           unknown: "Unknown violation.",
         },
+        warnings: {
+          heading: "Warnings (still within the policy)",
+          ERROR_RATE_NEAR_LIMIT:
+            "Error rate of {{rate}}% on {{family}}: past the {{warn}}% warning band, and the iFood limit is {{threshold}}% ({{errors}} of {{requests}} calls).",
+          ACK_RATIO_NEAR_LIMIT:
+            "{{ratio}}% of the events acknowledged: below the {{warn}}% warning band, minimum is {{threshold}}% ({{acknowledged}} of {{received}}).",
+          INACTIVITY_NEAR:
+            "Integration unused for more than {{days}} days; at {{limit}} iFood deactivates the app.",
+          POLLING_FAILURE_STREAK:
+            "{{count}} consecutive polling failures (limit {{limit}}). While it lasts, new iFood orders do not arrive.",
+          TOKEN_REFRESH_FAILING:
+            "Token failed to renew {{count}} times in a row across {{requests}} attempts. Without a token no iFood call works.",
+          unknown: "Unknown warning.",
+        },
+        application: {
+          heading: "Application total (Client ID)",
+          shared_one: "{{count}} connection on this Client ID",
+          shared_other: "{{count}} connections on this Client ID",
+          requests: "{{requests}} calls combined",
+          ref: "fingerprint {{ref}}",
+          none: "No violation on the application total.",
+          note: "iFood measures per Client ID: a block hits every store on this application, not just this one.",
+        },
         topOrders: "Most-read orders",
         topOrderReads_one: "{{count}} read",
         topOrderReads_other: "{{count}} reads",
         thresholdsNote:
-          "iFood limits: error >2% on order/accept/cancellation/store/pauses and >1% on polling/status; ACK <95%; same order >10 reads; polling <30 s; 90 days unused.",
+          "iFood limits: error >2% on order/accept/cancellation/store/pauses and >1% on polling/status; ACK <95%; same order >10 reads; polling <30 s; 90 days unused. The warning band fires at 70% of the limit (ACK at 97%, inactivity at 60 days).",
       },
       timeline: {
         title: "Sync timeline",

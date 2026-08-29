@@ -10,6 +10,15 @@ import {
 
 type AnyRecord = Record<string, any>;
 
+/**
+ * Leitura do parceiro que responde na hora (29/08/2026).
+ *
+ * `jest.fn(async () => valor)` e o idioma antigo deste arquivo, mas `async`
+ * sem `await` e divida no orcamento de lint do servico — e o que este helper
+ * poupa nao e estilo: e a catraca de lint parar de subir a cada teste novo.
+ */
+const respondeCom = <T>(valor: T) => jest.fn(() => Promise.resolve(valor));
+
 const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
@@ -115,6 +124,10 @@ describe('ChannelMerchantService', () => {
           operation: 'delivery',
           salesChannel: 'ifood-app',
           state: 'OK',
+          // `available` AUSENTE no payload nao vira `false`: vira `null`, que
+          // a tela le como "o iFood nao informou". Afirmar "nao aceita
+          // pedidos" por omissao inventaria uma loja fechada.
+          available: null,
           reopenable: { reopenable: false, identifier: '', type: '' },
           validations: [
             { id: 'is-connected', state: 'OK', message: 'Loja conectada' },
@@ -122,6 +135,93 @@ describe('ChannelMerchantService', () => {
           ],
         },
       ]);
+    });
+
+    /**
+     * `available` — criterio LITERAL do checklist Merchant (29/08/2026):
+     * "GET /merchants/{merchantId}/status com loja ABERTA -> state OK ou
+     * WARNING com available:true" e "com loja FECHADA -> state CLOSED com
+     * available:false". O adapter ja lia o campo; ate 29/08 o servico o
+     * DESCARTAVA em `normalizeOperations`, entao a resposta da nossa rota nao
+     * tinha como demonstrar o criterio nem a tela como mostrar "aceitando
+     * pedido agora".
+     */
+    describe('available (checklist Merchant: a loja aceita pedido agora?)', () => {
+      it('loja ABERTA: available:true atravessa ate a resposta da rota', async () => {
+        const h = buildHarness({
+          fetchMerchantStatus: respondeCom([
+            {
+              operation: 'DELIVERY',
+              salesChannel: 'IFOOD',
+              state: 'OK',
+              available: true,
+              validations: [{ id: 'is-connected', state: 'OK' }],
+            },
+          ]),
+        });
+
+        await expect(h.service.status(USER, 'public-1')).resolves.toEqual([
+          expect.objectContaining({ operation: 'DELIVERY', available: true }),
+        ]);
+      });
+
+      it('loja FECHADA: available:false atravessa junto do state CLOSED', async () => {
+        const h = buildHarness({
+          fetchMerchantStatus: respondeCom([
+            {
+              operation: 'DELIVERY',
+              state: 'CLOSED',
+              available: false,
+              validations: [{ id: 'opening-hours', state: 'CLOSED' }],
+            },
+          ]),
+        });
+
+        await expect(h.service.status(USER, 'public-1')).resolves.toEqual([
+          expect.objectContaining({ state: 'CLOSED', available: false }),
+        ]);
+      });
+
+      it('cada OPERACAO carrega o seu: o iFood responde por operacao', async () => {
+        const h = buildHarness({
+          fetchMerchantStatus: respondeCom([
+            { operation: 'DELIVERY', state: 'OK', available: true },
+            { operation: 'TAKEOUT', state: 'CLOSED', available: false },
+          ]),
+        });
+
+        const result = (await h.service.status(USER, 'public-1')) as Array<{
+          operation: string;
+          available: boolean | null;
+        }>;
+
+        expect(result.map((row) => [row.operation, row.available])).toEqual([
+          ['DELIVERY', true],
+          ['TAKEOUT', false],
+        ]);
+      });
+
+      it.each([
+        ['ausente', {}],
+        ['null', { available: null }],
+        ['string "false"', { available: 'false' }],
+      ])(
+        'AUSENCIA nao vira false (%s): fica null, e a tela diz "nao informado"',
+        async (_caso, patch) => {
+          const h = buildHarness({
+            fetchMerchantStatus: respondeCom([
+              { operation: 'DELIVERY', state: 'OK', ...patch },
+            ]),
+          });
+
+          const result = (await h.service.status(USER, 'public-1')) as Array<{
+            available: boolean | null;
+          }>;
+
+          expect(result[0].available).toBeNull();
+          expect(result[0].available).not.toBe(false);
+        },
+      );
     });
 
     it('cacheia por 30s: a segunda chamada nao volta ao parceiro', async () => {
@@ -326,7 +426,11 @@ describe('ChannelMerchantService', () => {
       },
     };
     const RAW_LIST = [
-      { id: 'merchant-1', name: 'Loja Teste', corporateName: 'Loja Teste LTDA' },
+      {
+        id: 'merchant-1',
+        name: 'Loja Teste',
+        corporateName: 'Loja Teste LTDA',
+      },
       { id: 'merchant-2', name: null, corporateName: null },
     ];
 
@@ -351,6 +455,118 @@ describe('ChannelMerchantService', () => {
       });
       // Leitura pura: nenhuma linha de auditoria.
       expect(h.audits).toHaveLength(0);
+    });
+
+    /**
+     * Cenario LITERAL do checklist Merchant (29/08/2026): "GET
+     * /merchants?page=1&size=10 -> maximo 10". Ate 29/08 o servico fixava
+     * page=1/size=50 e nao havia como demonstrar o criterio: o parametro nao
+     * existia na nossa rota.
+     */
+    describe('paginacao demonstravel (?page & ?size)', () => {
+      const listaDe = (quantidade: number) =>
+        Array.from({ length: quantidade }, (_, indice) => ({
+          id: `merchant-${indice + 1}`,
+          name: null,
+          corporateName: null,
+        }));
+
+      it('size=10 vai ao parceiro E limita a resposta a 10', async () => {
+        const listMerchants = respondeCom(listaDe(12));
+        const h = buildHarness({
+          fetchMerchantDetails: respondeCom(RAW_DETAILS),
+          listMerchants,
+        });
+
+        const result = (await h.service.merchantProfile(USER, 'public-1', {
+          size: 10,
+        })) as AnyRecord;
+
+        expect(listMerchants).toHaveBeenCalledWith(expect.anything(), {
+          page: 1,
+          size: 10,
+        });
+        // O teto e NOSSO tambem: parceiro que ignora o `size` e cortado aqui,
+        // senao a tela mostraria 12 com "ate 10 por pagina" escrito ao lado.
+        expect(result.listedMerchants).toHaveLength(10);
+        expect(result.listedPage).toEqual({ page: 1, size: 10 });
+      });
+
+      it('page=2 e repassada e ecoada — o analista ve qual pagina leu', async () => {
+        const listMerchants = respondeCom(listaDe(1));
+        const h = buildHarness({
+          fetchMerchantDetails: respondeCom(RAW_DETAILS),
+          listMerchants,
+        });
+
+        const result = (await h.service.merchantProfile(USER, 'public-1', {
+          page: 2,
+          size: 10,
+        })) as AnyRecord;
+
+        expect(listMerchants).toHaveBeenCalledWith(expect.anything(), {
+          page: 2,
+          size: 10,
+        });
+        expect(result.listedPage).toEqual({ page: 2, size: 10 });
+      });
+
+      it('teto de 50 e piso de 1: pedido fora da faixa e CORRIGIDO, nunca obedecido', async () => {
+        const listMerchants = respondeCom(listaDe(1));
+        const h = buildHarness({
+          fetchMerchantDetails: respondeCom(RAW_DETAILS),
+          listMerchants,
+        });
+
+        // O rate limit do parceiro em GET /merchants e 100 req/min: uma pagina
+        // gigante pedida pela URL nao pode virar carga nossa contra ele.
+        await h.service.merchantProfile(USER, 'public-1', { size: 500 });
+        expect(listMerchants).toHaveBeenCalledWith(expect.anything(), {
+          page: 1,
+          size: 50,
+        });
+
+        await h.service.merchantProfile(USER, 'public-1', { size: 0, page: 0 });
+        expect(listMerchants).toHaveBeenLastCalledWith(expect.anything(), {
+          page: 1,
+          size: 1,
+        });
+      });
+
+      it('o cache e POR pagina/tamanho: trocar o size relê o parceiro', async () => {
+        const listMerchants = respondeCom(listaDe(3));
+        const h = buildHarness({
+          fetchMerchantDetails: respondeCom(RAW_DETAILS),
+          listMerchants,
+        });
+
+        // Sem o tamanho na chave, pedir 10 depois de 50 devolveria a resposta
+        // guardada e a tela afirmaria um teto que ninguem aplicou.
+        await h.service.merchantProfile(USER, 'public-1', { size: 50 });
+        await h.service.merchantProfile(USER, 'public-1', { size: 10 });
+        expect(listMerchants).toHaveBeenCalledTimes(2);
+        await h.service.merchantProfile(USER, 'public-1', { size: 10 });
+        expect(listMerchants).toHaveBeenCalledTimes(2);
+      });
+
+      it('sem parametro nenhum, nada muda: pagina 1, ate 50', async () => {
+        const listMerchants = respondeCom(listaDe(2));
+        const h = buildHarness({
+          fetchMerchantDetails: respondeCom(RAW_DETAILS),
+          listMerchants,
+        });
+
+        const result = (await h.service.merchantProfile(
+          USER,
+          'public-1',
+        )) as AnyRecord;
+
+        expect(listMerchants).toHaveBeenCalledWith(expect.anything(), {
+          page: 1,
+          size: 50,
+        });
+        expect(result.listedPage).toEqual({ page: 1, size: 50 });
+      });
     });
 
     it('cacheia por 60s por tenant:conexao; refresh atravessa com piso de 30s', async () => {

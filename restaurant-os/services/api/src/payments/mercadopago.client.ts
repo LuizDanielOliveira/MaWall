@@ -137,7 +137,10 @@ export function texto(valor: unknown): string | null {
  * como EXPIRED com dinheiro dentro do provedor. Sem `id` legivel, a resposta e
  * recusada como erro RETENTAVEL e a cobranca continua viva.
  */
-export function exigeCorpo(response: HttpResponse, code: string): Record<string, unknown> {
+export function exigeCorpo(
+  response: HttpResponse,
+  code: string,
+): Record<string, unknown> {
   const corpo = objeto(response.body);
   if (!corpo || !texto(String(corpo.id ?? ''))) {
     throw new IntegrationAdapterError(
@@ -242,7 +245,9 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
     };
   }
 
-  async consultCharge(providerChargeId: string): Promise<PixOnlineChargeStatus> {
+  async consultCharge(
+    providerChargeId: string,
+  ): Promise<PixOnlineChargeStatus> {
     const response = await this.http.request({
       method: 'GET',
       url: `${BASE_URL}/v1/payments/${encodeURIComponent(providerChargeId)}`,
@@ -400,7 +405,10 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
    * casos, eco de cabecalho. Sobe o codigo e a classificacao; o detalhe fica no
    * provedor, onde ja esta.
    */
-  private recusa(code: string, response: HttpResponse): IntegrationAdapterError {
+  private recusa(
+    code: string,
+    response: HttpResponse,
+  ): IntegrationAdapterError {
     const retentavel = response.status >= 500 || response.status === 429;
     const corpo = objeto(response.body);
     const mpCode = corpo ? texto(corpo.error) : null;
@@ -412,10 +420,10 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
      * vinculo, que e um clique.
      */
     if (response.status === 401 || response.status === 403) {
-      return Object.assign(
-        pixOnlineUnavailable('ACCOUNT_REVOKED'),
-        { code, retryable: false },
-      ) as unknown as IntegrationAdapterError;
+      return Object.assign(pixOnlineUnavailable('ACCOUNT_REVOKED'), {
+        code,
+        retryable: false,
+      }) as unknown as IntegrationAdapterError;
     }
 
     return new IntegrationAdapterError(

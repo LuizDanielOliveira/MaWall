@@ -907,12 +907,17 @@ export type PartnerRejectionKey =
   | 'PARTNER_VALIDATION'
   | 'PARTNER_REJECTED';
 
-const PARTNER_REJECTION_KEYS: ReadonlySet<string> = new Set<PartnerRejectionKey>(
-  ['PARTNER_CONFLICT', 'PARTNER_NOT_FOUND', 'PARTNER_VALIDATION', 'PARTNER_REJECTED'],
-);
+const PARTNER_REJECTION_KEYS: ReadonlySet<string> =
+  new Set<PartnerRejectionKey>([
+    'PARTNER_CONFLICT',
+    'PARTNER_NOT_FOUND',
+    'PARTNER_VALIDATION',
+    'PARTNER_REJECTED',
+  ]);
 
 const CONFLICT_PHRASES = /conflict|already[ _-]?exist|duplicat/i;
-const NOT_FOUND_PHRASES = /not[ _-]?found|does not exist|no such|not_in_catalog/i;
+const NOT_FOUND_PHRASES =
+  /not[ _-]?found|does not exist|no such|not_in_catalog/i;
 const VALIDATION_CODES = /validation|bad[ _-]?request|invalid|unprocessable/i;
 const VALIDATION_PHRASES =
   /invalid|is not valid|must be|required|too long|exceed|max(?:imum)? (?:length|size)|not a /i;
@@ -985,9 +990,10 @@ export function parsePartnerRejection(error: string): {
   outcomeKey: PartnerRejectionKey;
   detail: string;
 } {
-  const match = /(?:^|\s)(?:(PARTNER_[A-Z_]+) )?HTTP (\d{3})(?::\s*([\s\S]*))?$/.exec(
-    error,
-  );
+  const match =
+    /(?:^|\s)(?:(PARTNER_[A-Z_]+) )?HTTP (\d{3})(?::\s*([\s\S]*))?$/.exec(
+      error,
+    );
   if (!match) {
     return {
       outcomeKey: classifyPartnerRejection({ message: error }),

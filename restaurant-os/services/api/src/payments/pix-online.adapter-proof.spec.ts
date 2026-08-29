@@ -61,7 +61,9 @@ function buildClient(
   return { client, transport };
 }
 
-function pixInput(overrides: Partial<Parameters<PagSeguroClient['createPixCharge']>[0]> = {}) {
+function pixInput(
+  overrides: Partial<Parameters<PagSeguroClient['createPixCharge']>[0]> = {},
+) {
   return {
     referenceId: 'charge-local-1',
     amountCents: 5_000,
@@ -185,7 +187,9 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         refundedCents: 5_000,
       });
       const call = transport.refundCalls()[0];
-      expect(call.url).toContain(`/charges/${encodeURIComponent(PAID_CHARGE_ID)}/cancel`);
+      expect(call.url).toContain(
+        `/charges/${encodeURIComponent(PAID_CHARGE_ID)}/cancel`,
+      );
       expect(call.headers?.['x-idempotency-key']).toBe('refund-charge-local-1');
     });
 
@@ -232,13 +236,19 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
     });
 
     it('CONTRACT: autenticidade do webhook = sha256(`${token}-${corpo cru}`) em hex, comparada em tempo constante', () => {
-      const rawBody = Buffer.from('{"reference_id":"charge-1","status":"PAID"}');
+      const rawBody = Buffer.from(
+        '{"reference_id":"charge-1","status":"PAID"}',
+      );
       const expected = pagseguroAuthenticityToken(FAKE_TOKEN, rawBody);
       expect(expected).toMatch(/^[0-9a-f]{64}$/);
       expect(PAGSEGURO_AUTHENTICITY_HEADER).toBe('x-authenticity-token');
 
       expect(
-        verifyPagSeguroWebhookAuthenticity({ token: FAKE_TOKEN, rawBody, header: expected }),
+        verifyPagSeguroWebhookAuthenticity({
+          token: FAKE_TOKEN,
+          rawBody,
+          header: expected,
+        }),
       ).toEqual({ ok: true, enforced: true });
       // Header em maiusculas (alguns proxies normalizam) tambem confere.
       expect(
@@ -266,13 +276,25 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         }),
       ).toEqual({ ok: false, reason: 'MISMATCH' });
       expect(
-        verifyPagSeguroWebhookAuthenticity({ token: 'outro-token', rawBody, header: expected }),
+        verifyPagSeguroWebhookAuthenticity({
+          token: 'outro-token',
+          rawBody,
+          header: expected,
+        }),
       ).toEqual({ ok: false, reason: 'MISMATCH' });
       expect(
-        verifyPagSeguroWebhookAuthenticity({ token: FAKE_TOKEN, rawBody, header: undefined }),
+        verifyPagSeguroWebhookAuthenticity({
+          token: FAKE_TOKEN,
+          rawBody,
+          header: undefined,
+        }),
       ).toEqual({ ok: false, reason: 'MISSING_HEADER' });
       expect(
-        verifyPagSeguroWebhookAuthenticity({ token: '', rawBody, header: expected }),
+        verifyPagSeguroWebhookAuthenticity({
+          token: '',
+          rawBody,
+          header: expected,
+        }),
       ).toEqual({ ok: false, reason: 'MISSING_SECRET' });
       expect(
         verifyPagSeguroWebhookAuthenticity({
@@ -290,7 +312,10 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         new ConfigService({ PAGSEGURO_TOKEN: FAKE_TOKEN }),
       );
       expect(required.enforced()).toBe(true);
-      expect(required.verify(rawBody, header)).toEqual({ ok: true, enforced: true });
+      expect(required.verify(rawBody, header)).toEqual({
+        ok: true,
+        enforced: true,
+      });
       expect(required.verify(rawBody, undefined)).toEqual({
         ok: false,
         reason: 'MISSING_HEADER',
@@ -303,7 +328,10 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         }),
       );
       expect(sandboxOff.enforced()).toBe(false);
-      expect(sandboxOff.verify(rawBody, undefined)).toEqual({ ok: true, enforced: false });
+      expect(sandboxOff.verify(rawBody, undefined)).toEqual({
+        ok: true,
+        enforced: false,
+      });
 
       const productionOff = new PagSeguroWebhookAuthenticityPolicy(
         new ConfigService({
@@ -324,7 +352,10 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         new ConfigService({ PAGSEGURO_ENV: 'production' }),
       );
       expect(
-        productionNoSecret.verify(rawBody, pagseguroAuthenticityToken('', rawBody)),
+        productionNoSecret.verify(
+          rawBody,
+          pagseguroAuthenticityToken('', rawBody),
+        ),
       ).toEqual({ ok: false, reason: 'MISSING_SECRET' });
     });
   });
@@ -379,7 +410,10 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
   describe('FAULT_INJECTION', () => {
     it('FAULT_INJECTION: timeout na criacao -> INTEGRATION_HTTP_DEADLINE_EXCEEDED retryable, e o pedido CHEGOU ao fio (retentativa reusa a chave)', async () => {
       const { client, transport } = buildClient({
-        createOrder: [{ kind: 'timeout' }, pagseguroGoldenReplies.orderCreated()],
+        createOrder: [
+          { kind: 'timeout' },
+          pagseguroGoldenReplies.orderCreated(),
+        ],
       });
       const error = await captureError(client.createPixCharge(pixInput()));
       expect(error).toMatchObject({
@@ -418,7 +452,9 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
         retryable: true,
       });
       for (let i = 0; i < 3; i += 1) {
-        expect(await captureError(client.consultCharge(ORDER_ID))).toMatchObject({
+        expect(
+          await captureError(client.consultCharge(ORDER_ID)),
+        ).toMatchObject({
           code: 'PAGSEGURO_CONSULT_INVALID',
           retryable: true,
         });
@@ -429,14 +465,18 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       const { client } = buildClient({
         createOrder: [{ status: 201, body: { status: 'PENDING' } }],
       });
-      expect(await captureError(client.createPixCharge(pixInput()))).toMatchObject({
+      expect(
+        await captureError(client.createPixCharge(pixInput())),
+      ).toMatchObject({
         code: 'PAGSEGURO_CHARGE_INVALID',
       });
     });
 
     it('FAULT_INJECTION: estorno com comprovante divergente/ilegivel/recusado -> MISMATCH/INVALID/REFUSED tipados, nunca comprovante', async () => {
       const mismatch = pagseguroGoldenReplies.refundAccepted();
-      (mismatch.body as { amount: { summary: { refunded: number } } }).amount.summary.refunded = 4_000;
+      (
+        mismatch.body as { amount: { summary: { refunded: number } } }
+      ).amount.summary.refunded = 4_000;
       const { client } = buildClient({
         refundCharge: [
           mismatch,
@@ -473,9 +513,9 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       const body = pagseguroWebhookPaidBody('charge-1');
       const { request, header } = signed(body);
 
-      await expect(controller.receive(request, undefined)).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(
+        controller.receive(request, undefined),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
       await expect(controller.receive(request, '')).rejects.toBeInstanceOf(
         UnauthorizedException,
       );
@@ -497,9 +537,14 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       expect(charges.settleFromWebhook).not.toHaveBeenCalled();
 
       // A assinatura certa do corpo certo passa — uma unica vez chamada.
-      await expect(controller.receive(request, header)).resolves.toEqual({ ok: true });
+      await expect(controller.receive(request, header)).resolves.toEqual({
+        ok: true,
+      });
       expect(charges.settleFromWebhook).toHaveBeenCalledTimes(1);
-      expect(charges.settleFromWebhook).toHaveBeenCalledWith('charge-1', 'pagseguro');
+      expect(charges.settleFromWebhook).toHaveBeenCalledWith(
+        'charge-1',
+        'pagseguro',
+      );
     });
 
     it('FAULT_INJECTION: webhook malformado (assinado) -> 400 e nada muda; sem credencial -> 404 antes de tudo', async () => {
@@ -517,10 +562,12 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
 
       const off = webhookHarness();
       off.charges.webhookEnabled.mockReturnValue(false);
-      const { request, header } = off.signed(pagseguroWebhookPaidBody('charge-1'));
-      await expect(off.controller.receive(request, header)).rejects.toBeInstanceOf(
-        NotFoundException,
+      const { request, header } = off.signed(
+        pagseguroWebhookPaidBody('charge-1'),
       );
+      await expect(
+        off.controller.receive(request, header),
+      ).rejects.toBeInstanceOf(NotFoundException);
       expect(off.charges.settleFromWebhook).not.toHaveBeenCalled();
     });
 
@@ -531,7 +578,9 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       const { charges, controller, signed } = webhookHarness();
       charges.settleFromWebhook.mockRejectedValueOnce(new Error('banco fora'));
       const { request, header } = signed(pagseguroWebhookPaidBody('charge-1'));
-      await expect(controller.receive(request, header)).rejects.toThrow('banco fora');
+      await expect(controller.receive(request, header)).rejects.toThrow(
+        'banco fora',
+      );
     });
   });
 
@@ -551,14 +600,22 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       const keys = transport
         .createOrderCalls()
         .map((call) => call.headers?.['x-idempotency-key']);
-      expect(keys).toEqual(['charge-local-1', 'charge-local-1', 'charge-local-1']);
+      expect(keys).toEqual([
+        'charge-local-1',
+        'charge-local-1',
+        'charge-local-1',
+      ]);
     });
 
     it('REPLAY_IDEMPOTENCY: verificar a assinatura do webhook e puro — 5x o mesmo corpo, 5 vezes o mesmo veredito, zero estado', () => {
       const { policy } = webhookHarness();
-      const rawBody = Buffer.from(JSON.stringify(pagseguroWebhookPaidBody('charge-1')));
+      const rawBody = Buffer.from(
+        JSON.stringify(pagseguroWebhookPaidBody('charge-1')),
+      );
       const header = pagseguroAuthenticityToken(FAKE_TOKEN, rawBody);
-      const verdicts = Array.from({ length: 5 }, () => policy.verify(rawBody, header));
+      const verdicts = Array.from({ length: 5 }, () =>
+        policy.verify(rawBody, header),
+      );
       expect(verdicts).toEqual(Array(5).fill({ ok: true, enforced: true }));
       expect(pagseguroAuthenticityToken(FAKE_TOKEN, rawBody)).toBe(header);
     });
@@ -567,11 +624,15 @@ describe('PAY-PIX-PILOT-001 — adapter Pix online (PagSeguro) sobre o fake', ()
       const { charges, controller, signed } = webhookHarness();
       const { request, header } = signed(pagseguroWebhookPaidBody('charge-1'));
       for (let i = 0; i < 5; i += 1) {
-        await expect(controller.receive(request, header)).resolves.toEqual({ ok: true });
+        await expect(controller.receive(request, header)).resolves.toEqual({
+          ok: true,
+        });
       }
       expect(charges.settleFromWebhook).toHaveBeenCalledTimes(5);
       expect(
-        charges.settleFromWebhook.mock.calls.every(([ref]) => ref === 'charge-1'),
+        charges.settleFromWebhook.mock.calls.every(
+          ([ref]) => ref === 'charge-1',
+        ),
       ).toBe(true);
     });
   });

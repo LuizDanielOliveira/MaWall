@@ -423,7 +423,10 @@ describe('release capabilities', () => {
      *      assinatura nenhuma: so com venda, cancelamento, QUEDA, retomada e
      *      settlement em aparelho real.
      */
-    it.each([['com vitrine aberta', 'true'], ['com vitrine fechada', 'false']])(
+    it.each([
+      ['com vitrine aberta', 'true'],
+      ['com vitrine fechada', 'false'],
+    ])(
       'cartao online segue o opt-in em producao %s, sem soltar a maquininha',
       (_caso, storefront) => {
         const values = {

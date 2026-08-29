@@ -17,7 +17,9 @@ import {
  * tivesse quebrado.
  */
 const FRESH_FAILURE = new Date(Date.now() - 60 * 60_000).toISOString();
-const STALE_FAILURE = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
+const STALE_FAILURE = new Date(
+  Date.now() - 30 * 24 * 60 * 60_000,
+).toISOString();
 
 type ListedDeadLetter = Awaited<
   ReturnType<
@@ -87,7 +89,7 @@ describe('veredito da DLQ na API administrativa', () => {
       );
     }
 
-    const fresh = byId(entries, fakeEnvelopeId(seeds[0]!));
+    const fresh = byId(entries, fakeEnvelopeId(seeds[0]));
     expect(fresh.verdict).toMatchObject({
       classification: DeadLetterClassification.ReplaySafe,
       rule: DeadLetterClassifierRule.ReplaySafeDefault,
@@ -95,7 +97,7 @@ describe('veredito da DLQ na API administrativa', () => {
       suggestedDiscardCategory: null,
     });
 
-    const stale = byId(entries, fakeEnvelopeId(seeds[1]!));
+    const stale = byId(entries, fakeEnvelopeId(seeds[1]));
     expect(stale.verdict).toMatchObject({
       classification: DeadLetterClassification.Expired,
       rule: DeadLetterClassifierRule.TickSuperseded,
@@ -103,7 +105,7 @@ describe('veredito da DLQ na API administrativa', () => {
       suggestedDiscardCategory: 'OBSOLETE_JOB',
     });
 
-    const legacy = byId(entries, fakeEnvelopeId(seeds[2]!));
+    const legacy = byId(entries, fakeEnvelopeId(seeds[2]));
     expect(legacy.verdict).toMatchObject({
       classification: DeadLetterClassification.Poison,
       rule: DeadLetterClassifierRule.LegacyEnvelope,
@@ -184,7 +186,7 @@ describe('veredito da DLQ na API administrativa', () => {
     const { service } = world();
 
     const preview = await service.previewDeadLetterResolution(
-      fakeEnvelopeId(seeds[0]!),
+      fakeEnvelopeId(seeds[0]),
     );
 
     // "Expirado" sem a regua e uma palavra sem referencia para quem le a tela.
@@ -193,11 +195,9 @@ describe('veredito da DLQ na API administrativa', () => {
       preview.classifierHorizon.maxSlotAgeMs,
     );
     // As travas nao mudaram: confirmacao digitada por acao, com o id no texto.
-    expect(preview.confirmation).toBe(
-      `DISCARD:${fakeEnvelopeId(seeds[0]!)}`,
-    );
+    expect(preview.confirmation).toBe(`DISCARD:${fakeEnvelopeId(seeds[0])}`);
     expect(preview.redriveConfirmation).toBe(
-      `REDRIVE:${fakeEnvelopeId(seeds[0]!)}`,
+      `REDRIVE:${fakeEnvelopeId(seeds[0])}`,
     );
   });
 });

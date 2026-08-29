@@ -256,8 +256,10 @@ export class IntegrationProductionReadinessService {
    */
   private financialHomologationHeaderEnabled() {
     return (
-      this.config.get<string>('IFOOD_FINANCIAL_HOMOLOGATION_HEADER', 'false') ===
-      'true'
+      this.config.get<string>(
+        'IFOOD_FINANCIAL_HOMOLOGATION_HEADER',
+        'false',
+      ) === 'true'
     );
   }
 

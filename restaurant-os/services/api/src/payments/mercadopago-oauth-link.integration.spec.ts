@@ -4,7 +4,6 @@ import { ConfigService as RealConfigService } from '@nestjs/config';
 import { FakeMasterKeyProvider } from '../../test/provider-harness';
 import { PrismaService } from '../database/prisma.service';
 import type {
-  HttpRequest,
   HttpResponse,
   IntegrationHttpTransport,
 } from '../integrations/contracts/integration-adapter';
@@ -261,10 +260,14 @@ class TransporteRoteirizado implements IntegrationHttpTransport {
       status: resposta.status,
       headers: {},
       body: resposta.body,
-    } as HttpResponse;
+    };
   }
 
-  request(_request: HttpRequest): Promise<HttpResponse> {
+  // Sem parametro: o roteiro nao olha a requisicao, e um metodo com MENOS
+  // parametros continua implementando `IntegrationHttpTransport`. O
+  // `_request` era um nome que ninguem lia fingindo que a resposta dependia
+  // do pedido.
+  request(): Promise<HttpResponse> {
     this.chamadas += 1;
     if (!this.proxima)
       throw new Error('Transporte sem roteiro para esta chamada');

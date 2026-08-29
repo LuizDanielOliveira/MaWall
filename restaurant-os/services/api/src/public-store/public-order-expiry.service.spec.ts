@@ -333,25 +333,34 @@ describe('reconcileStuckPublicOrderCharges', () => {
   function servico(cobrancas: Cobranca[], reconciliar = jest.fn()) {
     const prisma = {
       paymentCharge: {
-        groupBy: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
-          Array.from(
-            new Map(
-              cobrancas
-                .filter(
-                  (c) =>
-                    c.createdAt <
-                      (where.createdAt as { lt: Date }).lt &&
-                    casaComTrilho(c, where.rail),
-                )
-                .map((c) => [
-                  `${c.tenantId}:${c.branchId}`,
-                  { tenantId: c.tenantId, branchId: c.branchId },
-                ]),
-            ).values(),
-          ),
+        groupBy: jest.fn(
+          async ({ where }: { where: Record<string, unknown> }) =>
+            Array.from(
+              new Map(
+                cobrancas
+                  .filter(
+                    (c) =>
+                      c.createdAt < (where.createdAt as { lt: Date }).lt &&
+                      casaComTrilho(c, where.rail),
+                  )
+                  .map((c) => [
+                    `${c.tenantId}:${c.branchId}`,
+                    { tenantId: c.tenantId, branchId: c.branchId },
+                  ]),
+              ).values(),
+            ),
         ),
         findMany: jest.fn(
-          async ({ where }: { where: { tenantId: string; branchId: string; createdAt: { lt: Date }; rail?: unknown } }) =>
+          async ({
+            where,
+          }: {
+            where: {
+              tenantId: string;
+              branchId: string;
+              createdAt: { lt: Date };
+              rail?: unknown;
+            };
+          }) =>
             cobrancas
               .filter(
                 (c) =>
@@ -370,16 +379,34 @@ describe('reconcileStuckPublicOrderCharges', () => {
       { record: jest.fn() } as never,
       undefined,
       undefined,
-      { reconcilePublicOrderCharge: reconciliar } as never,
+      { reconcilePublicOrderCharge: reconciliar },
     );
     return { alvo, prisma, reconciliar };
   }
 
   it('reconsulta cada cobranca presa, uma filial por vez e com escopo explicito', async () => {
     const { alvo, reconciliar, prisma } = servico([
-      { id: 'c1', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
-      { id: 'c2', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
-      { id: 'c3', tenantId: 't2', branchId: 'b9', createdAt: hours(-1), rail: 'CARD' },
+      {
+        id: 'c1',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: hours(-1),
+        rail: 'CARD',
+      },
+      {
+        id: 'c2',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: hours(-1),
+        rail: 'CARD',
+      },
+      {
+        id: 'c3',
+        tenantId: 't2',
+        branchId: 'b9',
+        createdAt: hours(-1),
+        rail: 'CARD',
+      },
     ]);
 
     const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
@@ -419,9 +446,27 @@ describe('reconcileStuckPublicOrderCharges', () => {
      * explicita, nao por um filtro largo.
      */
     const { alvo, reconciliar } = servico([
-      { id: 'cartao-preso', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
-      { id: 'pix-preso', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'PIX' },
-      { id: 'maquininha', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'TERMINAL' },
+      {
+        id: 'cartao-preso',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: hours(-1),
+        rail: 'CARD',
+      },
+      {
+        id: 'pix-preso',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: hours(-1),
+        rail: 'PIX',
+      },
+      {
+        id: 'maquininha',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: hours(-1),
+        rail: 'TERMINAL',
+      },
     ]);
 
     const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
@@ -442,7 +487,13 @@ describe('reconcileStuckPublicOrderCharges', () => {
      * pedidos do minuto.
      */
     const { alvo, reconciliar } = servico([
-      { id: 'nova', tenantId: 't1', branchId: 'b1', createdAt: T0, rail: 'PIX' },
+      {
+        id: 'nova',
+        tenantId: 't1',
+        branchId: 'b1',
+        createdAt: T0,
+        rail: 'PIX',
+      },
     ]);
     const resultado = await alvo.reconcileStuckPublicOrderCharges(T0);
     expect(resultado).toEqual({ branches: 0, reconciled: 0, failed: 0 });
@@ -462,8 +513,20 @@ describe('reconcileStuckPublicOrderCharges', () => {
       .mockResolvedValue(undefined);
     const { alvo } = servico(
       [
-        { id: 'ruim', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'CARD' },
-        { id: 'boa', tenantId: 't1', branchId: 'b1', createdAt: hours(-1), rail: 'PIX' },
+        {
+          id: 'ruim',
+          tenantId: 't1',
+          branchId: 'b1',
+          createdAt: hours(-1),
+          rail: 'CARD',
+        },
+        {
+          id: 'boa',
+          tenantId: 't1',
+          branchId: 'b1',
+          createdAt: hours(-1),
+          rail: 'PIX',
+        },
       ],
       reconciliar,
     );

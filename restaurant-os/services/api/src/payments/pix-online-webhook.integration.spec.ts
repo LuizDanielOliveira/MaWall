@@ -403,7 +403,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         JSON.stringify(pagseguroWebhookPaidBody('outra-cobranca')),
       );
       await expect(
-        deliver(body, { header: pagseguroAuthenticityToken(FAKE_TOKEN, otherRaw) }),
+        deliver(body, {
+          header: pagseguroAuthenticityToken(FAKE_TOKEN, otherRaw),
+        }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
 
       expect(transport.consultOrderCalls()).toHaveLength(0);
@@ -452,7 +454,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       const wrongAmount = pagseguroGoldenReplies.orderPaid();
       const wrongCharge = (
         wrongAmount.body as {
-          charges: Array<{ amount: { value: number; summary: { paid: number } } }>;
+          charges: Array<{
+            amount: { value: number; summary: { paid: number } };
+          }>;
         }
       ).charges[0];
       wrongCharge.amount.value = 500;
@@ -474,9 +478,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         { amountCents: BILL_TOTAL_CENTS },
       );
 
-      await expect(deliver(pagseguroWebhookPaidBody(charge.id))).resolves.toEqual(
-        { ok: true },
-      );
+      await expect(
+        deliver(pagseguroWebhookPaidBody(charge.id)),
+      ).resolves.toEqual({ ok: true });
       const refused = await chargeRow(charge.id);
       expect(refused.status).toBe('PENDING');
       expect(refused.paidAt).toBeNull();
@@ -485,7 +489,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       );
       expect(await paymentsOf(fixture.billId)).toHaveLength(0);
       const alerts = warn.mock.calls
-        .map(([message]) => JSON.parse(String(message)) as Record<string, unknown>)
+        .map(
+          ([message]) => JSON.parse(String(message)) as Record<string, unknown>,
+        )
         .filter((entry) => entry.event === 'pix_charge_amount_mismatch');
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toMatchObject({
@@ -507,7 +513,11 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         now: new Date(Date.now() + 10_000),
         graceMs: 0,
       });
-      expect(summary).toMatchObject({ scanned: 1, requiresManual: 1, settled: 0 });
+      expect(summary).toMatchObject({
+        scanned: 1,
+        requiresManual: 1,
+        settled: 0,
+      });
       expect(alerts.length).toBeLessThanOrEqual(
         warn.mock.calls.filter((call) =>
           String(call[0]).includes('pix_charge_amount_mismatch'),
@@ -548,11 +558,7 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         createOrder: [pagseguroGoldenReplies.orderCreated()],
         // 2 respostas ilegiveis (webhook + varredura) e depois o provedor
         // volta a informar o valor.
-        consultOrder: [
-          semValor,
-          semValor,
-          pagseguroGoldenReplies.orderPaid(),
-        ],
+        consultOrder: [semValor, semValor, pagseguroGoldenReplies.orderPaid()],
       });
       const charge = await charges.createPixCharge(
         fixture.user,
@@ -560,9 +566,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         { amountCents: BILL_TOTAL_CENTS },
       );
 
-      await expect(deliver(pagseguroWebhookPaidBody(charge.id))).resolves.toEqual(
-        { ok: true },
-      );
+      await expect(
+        deliver(pagseguroWebhookPaidBody(charge.id)),
+      ).resolves.toEqual({ ok: true });
       const recusada = await chargeRow(charge.id);
       expect(recusada.status).toBe('PENDING');
       expect(recusada.paidAt).toBeNull();
@@ -573,7 +579,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       expect(await paymentsOf(fixture.billId)).toHaveLength(0);
 
       const alertas = warn.mock.calls
-        .map(([message]) => JSON.parse(String(message)) as Record<string, unknown>)
+        .map(
+          ([message]) => JSON.parse(String(message)) as Record<string, unknown>,
+        )
         .filter((entry) => entry.event === 'pix_charge_amount_unreadable');
       expect(alertas).toHaveLength(1);
       expect(alertas[0]).toMatchObject({
@@ -617,7 +625,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       const laterDifferent = pagseguroGoldenReplies.orderPaid();
       (
         laterDifferent.body as {
-          charges: Array<{ amount: { value: number; summary: { paid: number } } }>;
+          charges: Array<{
+            amount: { value: number; summary: { paid: number } };
+          }>;
         }
       ).charges[0].amount.summary.paid = 4_000;
       const { transport, charges, deliver } = pixHarness({
@@ -701,9 +711,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       );
       expect(new Set([first.id, second.id, third.id]).size).toBe(1);
       expect(transport.createOrderCalls()).toHaveLength(1);
-      expect(transport.createOrderCalls()[0].headers?.['x-idempotency-key']).toBe(
-        first.id,
-      );
+      expect(
+        transport.createOrderCalls()[0].headers?.['x-idempotency-key'],
+      ).toBe(first.id);
       const rows = await prismaControl.paymentCharge.findMany({
         where: { tenantId, billId: fixture.billId },
       });
@@ -883,7 +893,8 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
 
         const first = order === 'cancel-first' ? startCancel() : startWebhook();
         await sleep(QUEUE_WINDOW_MS);
-        const second = order === 'cancel-first' ? startWebhook() : startCancel();
+        const second =
+          order === 'cancel-first' ? startWebhook() : startCancel();
         await sleep(QUEUE_WINDOW_MS);
         releaseLock();
         await holder;
@@ -896,7 +907,9 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         expect(webhookResult.status).toBe('fulfilled');
 
         const [bill, dbOrder, settled, payments] = await Promise.all([
-          prismaControl.bill.findUniqueOrThrow({ where: { id: fixture.billId } }),
+          prismaControl.bill.findUniqueOrThrow({
+            where: { id: fixture.billId },
+          }),
           prismaControl.order.findUniqueOrThrow({
             where: { id: fixture.orderId },
           }),
@@ -1100,7 +1113,6 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
       180_000,
     );
   }
-
 });
 
 function sleep(ms: number) {

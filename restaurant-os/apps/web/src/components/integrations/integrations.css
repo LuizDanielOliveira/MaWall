@@ -332,11 +332,11 @@
   justify-items: end;
   text-align: end;
 }
-.integration-status-score {
-  color: var(--ros-text-muted);
-  font-size: 10px;
-  font-weight: 700;
-}
+/* REMOVIDA em 29/08/2026: `.integration-status-score` — tres declaracoes que
+   nenhum arquivo do repositorio usava. Folha morta passa em todo teste porque
+   teste nenhum olha para CSS nao usado, e sobrevive como armadilha: a proxima
+   busca por "score" pousava aqui e a correcao nao teria efeito. O irmao
+   `.integration-status-stack` continua vivo (IntegrationCenter.tsx:1105). */
 .integration-actions {
   margin: 15px 0;
 }
@@ -482,14 +482,42 @@
   padding: 0;
   list-style: none;
 }
+/*
+ * DUAS FAIXAS QUE PRECISAM SE DISTINGUIR A PRIMEIRA VISTA.
+ *
+ * A mesma lista serve a dois estados opostos da politica do iFood:
+ *   - sem modificador = VIOLACAO ("Violacoes agora"): o limite JA foi cruzado,
+ *     e o parceiro ja pode bloquear a integracao;
+ *   - `.is-warning-band` = AVISO ("Avisos (ainda dentro da politica)"): o
+ *     numero encostou no limite e ainda da tempo de corrigir.
+ * Ate 29/08/2026 `.is-warning-band` era modificador SEM REGRA: as duas faixas
+ * saiam identicas, no mesmo ambar, e a tela pedia a mesma urgencia para o
+ * problema que ja aconteceu e para o que ainda nao aconteceu. Pior: a faixa
+ * grave era a que estava sub-sinalizada.
+ *
+ * A distincao NAO e so cor. O rotulo <h4> acima de cada lista ja carrega a
+ * palavra, e aqui entra a FORMA: barra esquerda de 3px SOLIDA na violacao
+ * (fato consumado) contra TRACEJADA no aviso (limite ainda nao cruzado). Em
+ * tons de cinza, ou para quem nao separa vermelho de ambar, a barra continua
+ * dizendo qual e qual.
+ *
+ * Contraste (formula de catalog-publication-contrast.test.mjs, sobre o
+ * ivory-200 do cartao com o proprio tingimento da faixa por cima):
+ * texto `--ros-text` 13,28:1 claro / 9,92:1 escuro na violacao e 13,35:1 /
+ * 9,34:1 no aviso; icones em `-strong` para nao dependerem do piso de 3:1 de
+ * grafico — 5,59:1 / 4,89:1 (danger-strong) e 5,02:1 / 6,68:1
+ * (warning-strong). Os puros `--ros-danger` e `--ros-warning` ficavam em
+ * 3,7-4,2:1 aqui e reprovariam AA se alguem promovesse o icone a texto.
+ */
 .ifood-usage-violations li {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 45%, var(--ros-border));
+  border-left: 3px solid var(--ros-danger);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--ros-warning) 8%, transparent);
+  background: color-mix(in srgb, var(--ros-danger) 8%, transparent);
   color: var(--ros-text);
   font-size: 11px;
   line-height: 1.4;
@@ -497,7 +525,15 @@
 .ifood-usage-violations li svg {
   flex: none;
   margin-top: 1px;
-  color: var(--ros-warning);
+  color: var(--ros-danger-strong);
+}
+.ifood-usage-violations.is-warning-band li {
+  border-color: color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  border-left: 3px dashed var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning) 8%, transparent);
+}
+.ifood-usage-violations.is-warning-band li svg {
+  color: var(--ros-warning-strong);
 }
 /* `.data-health-card > div` e o grid de 4 colunas dos numeros; a tabela e
    outro div filho direto e precisa sair dele, senao fica numa coluna so. */
@@ -1474,6 +1510,20 @@
 .catalog-publication__result li small.catalog-publication__imageWarning {
   color: var(--ros-warning-strong);
 }
+/* O TEXTO CRU DO PARCEIRO, quando a recusa ja veio CLASSIFICADA.
+   Sem regra (era classe sem folha ate 29/08/2026), este span herdava o
+   `danger-strong` do `small` e ficava com o MESMO peso da frase traduzida que
+   vem antes dele — duas sentencas vermelhas coladas, e o operador lendo a do
+   parceiro (em ingles, com codigo interno) em vez da que diz o que fazer.
+   `text-soft` rebaixa o detalhe a nota de rodape sem escondê-lo: 6,89:1 no
+   claro e 7,38:1 no escuro sobre o ivory-200 da linha, folgado acima do piso
+   AA de 4,5:1 (`--ros-text-muted` daria 4,53:1 no claro — passa por 0,03 e
+   quebraria no primeiro ajuste de token, a 10px). O travessao que separa os
+   dois textos vive no JSX; aqui ele ganha o respiro. */
+.catalog-publication__result li small .catalog-publication__detail {
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
 
 @media (max-width: 900px) {
   .catalog-publication__preview {
@@ -2409,6 +2459,1007 @@
 .integration-fees-actions {
   display: flex;
   justify-content: flex-end;
+}
+
+/* ==========================================================================
+   LOJA NO IFOOD (`ChannelMerchantPanel`) — cadastro, estado por operacao,
+   pausas e horario da semana.
+
+   POR QUE ESTE BLOCO EXISTE. Ate 29/08/2026 o painel inteiro renderizava sem
+   UMA regra: `.integration-subpanel` dava a casca (padding, borda, fundo) e,
+   dentro dela, TODAS as classes `integration-merchant-*` do JSX nao casavam
+   com nada. O navegador desenhava com o estilo dele — <dl> com o recuo do
+   agente de usuario, <ul> com marcador, o selo de estado como texto corrido
+   no meio da frase. E a tela onde a homologacao do modulo Merchant e
+   demonstrada AO VIVO para o analista do iFood. Este e o par gemeo do defeito
+   "regra sem classe": classe sem regra.
+
+   A HIERARQUIA SERVE A ORDEM EM QUE O ANALISTA PERGUNTA:
+     1. "que loja e essa?"        -> nome da loja em 15px ocupando a linha
+                                     inteira do cadastro; ID do merchant em
+                                     mono logo abaixo, quebravel (e uuid).
+     2. "da para pedir AGORA?"    -> bloco de estado: nome da OPERACAO em
+                                     13,5px (a loja pode aceitar entrega e ja
+                                     ter fechado a retirada), selo do estado
+                                     alinhado a direita e — em faixa PROPRIA,
+                                     nunca mais um selo na fila — a frase do
+                                     `available`, que e a unica resposta
+                                     direta a essa pergunta.
+     3. "o que esta pausado?"     -> faixa de pausa ativa com o horario do
+                                     fim, e cada pausa da lista com trilho de
+                                     alerta a esquerda.
+     4. "que horas abre?"         -> uma linha por dia, dia em 5,5rem fixos
+                                     para a coluna dos dias ficar reta.
+
+   ESTADO NUNCA SO POR COR. Cada selo carrega a PALAVRA ("Aberta", "Atencao",
+   "Fechada") e uma FORMA propria: circulo cheio no aberto, quadrado
+   arredondado na atencao, anel vazado no fechado. A linha do `available` traz
+   icone que muda (check x triangulo). Quem nao separa verde de vermelho le
+   exatamente a mesma coisa.
+
+   COR SO POR TOKEN `--ros-*` — todos flipam no tema escuro em tokens.css, e
+   nenhuma cor deste bloco tem definicao unica dentro de bloco de tema. Cada
+   par texto/fundo daqui foi calculado nos DOIS temas contra o fundo real
+   (mesma formula de `catalog-publication-contrast.test.mjs`) e nenhum fica
+   abaixo de 4,5:1 — por isso as variantes `-strong` no lugar de `--ros-danger`
+   cru, que da 4,36:1 no claro. O unico literal e o vermelho da marca do
+   iFood, no mesmo trilho de `.catalog-publication`, e nunca como cor de
+   texto.
+   ========================================================================== */
+
+.integration-merchant {
+  display: grid;
+  gap: 11px;
+  /* `.integration-detail` e bloco, nao grid: sem margem propria o painel
+     colaria no painel de taxas acima. Mesma medida do `.catalog-publication`. */
+  margin: 10px 0;
+  box-shadow: inset 3px 0 0 0 #ea1d2c;
+}
+
+.integration-merchant > header {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.integration-merchant > header > div {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* `> div > span` e nao `header span`: o seletor largo alcancaria tambem o selo
+   da marca (mesmo descendente) e venceria por especificidade, deixando a
+   marca com a cor do subtitulo. */
+.integration-merchant > header > div > span {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.integration-merchant-brand {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
+  border-radius: 999px;
+  color: var(--ros-text);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* --------------------------------------------------- os cinco blocos --- */
+
+/* Cada assunto e um cartao sobre `--ros-surface` DENTRO do subpainel (que e
+   ivory-200): dois niveis de fundo separam "a tela" de "o assunto" sem
+   nenhuma linha extra, e o fundo mais claro e o que faz o selo vermelho de
+   "Fechada" passar de 4,38:1 (sobre o ivory) para 5,31:1 no tema escuro. */
+.integration-merchant-profile,
+.integration-merchant-status,
+.integration-merchant-pause,
+.integration-merchant-hours,
+.integration-merchant-autoaccept {
+  display: grid;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  min-width: 0;
+}
+
+.integration-merchant-blockhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.integration-merchant-blockhead > svg {
+  flex: 0 0 auto;
+  color: var(--ros-brand-strong);
+}
+
+.integration-merchant-blockhead > strong {
+  flex: 1 1 auto;
+  color: var(--ros-text);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.integration-merchant-blockhead > button,
+.integration-merchant-blockhead > label {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+/* Carregando / vazio: os <p> sem classe do painel. `.integration-subpanel p`
+   os deixa em 10px muted — tamanho de nota de rodape para uma frase que e a
+   UNICA coisa na tela enquanto o iFood nao responde. */
+.integration-merchant .integration-merchant-profile > p:not([class]),
+.integration-merchant .integration-merchant-status > p:not([class]),
+.integration-merchant .integration-merchant-hours > p:not([class]) {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* Falha de leitura do parceiro (5 pontos do painel usam esta mesma caixa). */
+.integration-merchant-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid
+    color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border));
+  border-radius: 9px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.integration-merchant-unavailable > svg {
+  flex: 0 0 auto;
+  color: var(--ros-danger-strong);
+}
+
+.integration-merchant-unavailable > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.integration-merchant-unavailable > button {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+/* ---------------------------------------------------------- cadastro --- */
+
+.integration-merchant-profile-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 9px 14px;
+  margin: 0;
+}
+
+.integration-merchant-profile-fields > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+/* "Que loja e essa?" — a primeira pergunta do analista ganha a linha inteira
+   e o maior corpo do painel. O <dl> monta Nome sempre em primeiro. */
+.integration-merchant-profile-fields > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.integration-merchant-profile-fields > div:first-child dd {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.integration-merchant-profile-fields dt {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-profile-fields dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  /* O ID do merchant e um uuid: sem isto ele estoura a coluna no celular. */
+  overflow-wrap: anywhere;
+}
+
+.integration-merchant-profile-fields dd code {
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.integration-merchant-profile-addressline {
+  display: block;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.integration-merchant-profile-operations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-merchant-profile-operations > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.integration-merchant-profile-operations small {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+}
+
+/* Lista de lojas visiveis para a credencial (o criterio `?page=&size=`). */
+.integration-merchant-profile-listing {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-canvas-soft);
+}
+
+.integration-merchant-profile-listing > strong {
+  color: var(--ros-text);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.integration-merchant-profile-listing > small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.integration-merchant .integration-merchant-profile-listing > p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+}
+
+.integration-merchant .integration-merchant-profile-listing > p[role="alert"] {
+  color: var(--ros-danger-strong);
+  font-weight: 700;
+}
+
+/* Ate 50 lojas cabem nesta lista quando o analista pede o tamanho maior: ela
+   rola DENTRO do proprio cartao, e nao empurrando o painel inteiro. */
+.integration-merchant-profile-listing > ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.integration-merchant-profile-listing > ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+}
+
+/* A loja vinculada a ESTA conexao: trilho + selo. A ordem visual poe nome e
+   selo na primeira linha, e o uuid embaixo, onde pode quebrar a vontade. */
+.integration-merchant-profile-listing > ul > li.is-linked {
+  border-color: color-mix(in srgb, var(--ros-success) 45%, var(--ros-border));
+  box-shadow: inset 3px 0 0 0 var(--ros-success);
+}
+
+.integration-merchant-profile-listing > ul > li > span {
+  order: 1;
+  min-width: 0;
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.integration-merchant-profile-listing > ul > li > em {
+  order: 1;
+  justify-self: end;
+  align-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.integration-merchant-profile-listing > ul > li > code {
+  order: 2;
+  grid-column: 1 / -1;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.integration-merchant-profile-listing > ul > li > small {
+  order: 3;
+  grid-column: 1 / -1;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.integration-merchant-pagesize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.integration-merchant-pagesize > span {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-profile-fetchedat {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+}
+
+/* -------------------------------------------- estado por operacao --- */
+
+.integration-merchant-operations {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-merchant-operations > li {
+  display: grid;
+  gap: 7px;
+  padding: 11px 0;
+  border-top: 1px solid var(--ros-border);
+  min-width: 0;
+}
+
+.integration-merchant-operations > li:first-child {
+  padding-top: 1px;
+  border-top: 0;
+}
+
+.integration-merchant-operations > li:last-child {
+  padding-bottom: 1px;
+}
+
+.integration-merchant-opline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  min-width: 0;
+}
+
+.integration-merchant-opline > strong {
+  color: var(--ros-text);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.integration-merchant-opline > small {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-opline > .integration-merchant-chip {
+  margin-inline-start: auto;
+}
+
+/* Selo de estado. A palavra vem do i18n; a forma do ponto e a redundancia que
+   sobrevive a quem nao distingue as cores. */
+.integration-merchant-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.integration-merchant-chip::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  content: "";
+}
+
+.integration-merchant-chip.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.integration-merchant-chip.is-warning {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+/* Quadrado arredondado — segunda forma. */
+.integration-merchant-chip.is-warning::before {
+  border-radius: 2px;
+}
+
+.integration-merchant-chip.is-closed {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* Anel vazado — terceira forma. */
+.integration-merchant-chip.is-closed::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentcolor;
+}
+
+/* No CADASTRO o mesmo selo rotula operacoes que a loja tem ("Entrega",
+   "Retirada"), e o JSX as marca `is-ok` fixo. Verde ali seria um estado que
+   ninguem mediu, colado ao verde do bloco de estado, que e medido: neste
+   contexto o selo volta a ser neutro. Vem depois das variantes de tom de
+   proposito — mesma especificidade, a ordem e que decide. */
+.integration-merchant-profile-operations .integration-merchant-chip {
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+}
+
+.integration-merchant-profile-operations .integration-merchant-chip::before {
+  display: none;
+}
+
+/* A resposta direta a "da para pedir agora?". `.integration-subpanel p`
+   alcanca este paragrafo com (0,1,1) e o encolheria para 10px muted; o
+   prefixo do painel sobe para (0,2,0). Nao e enfeite de especificidade. */
+.integration-merchant .integration-merchant-availability {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.integration-merchant .integration-merchant-availability > svg {
+  flex: 0 0 auto;
+}
+
+.integration-merchant .integration-merchant-availability.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.integration-merchant .integration-merchant-availability.is-closed {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.integration-merchant .integration-merchant-availability.is-unknown {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+}
+
+/* As validacoes do parceiro. Em duas colunas onde couber: sao ate oito por
+   operacao, e uma coluna unica empurraria os horarios para fora da tela. */
+.integration-merchant-validations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-merchant-validations > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.integration-merchant-validations > li > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.integration-merchant-validations > li.is-ok {
+  color: var(--ros-text-soft);
+}
+
+.integration-merchant-validations > li.is-ok > svg {
+  color: var(--ros-success-strong);
+}
+
+/* A validacao REPROVADA e a pista do "por que fechou": peso e cor de atencao
+   para ela sair da lista das que passaram. */
+.integration-merchant-validations > li.is-off {
+  color: var(--ros-warning-strong);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------- pausa --- */
+
+.integration-merchant-pause-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-canvas-soft);
+}
+
+.integration-merchant-pause-form > span {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-pause-form > label {
+  display: grid;
+  gap: 5px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.integration-merchant-pause-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.integration-merchant-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Os dois grupos de botao-pilula do painel (tamanho de pagina e duracao da
+   pausa). 32px de altura com 44px de largura minima: alvo de toque honesto
+   num painel que tambem e usado no celular do lojista. */
+.integration-merchant-pagesize > button,
+.integration-merchant-presets > button {
+  min-width: 44px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.integration-merchant-pagesize > button:hover:not(:disabled),
+.integration-merchant-presets > button:hover:not(:disabled) {
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-strong);
+}
+
+/* `aria-pressed` ja diz o estado ao leitor de tela; aqui ele tambem tem
+   contorno e fundo proprios, e nao so uma cor de texto diferente. */
+.integration-merchant-pagesize > button.is-active,
+.integration-merchant-presets > button.is-active {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.integration-merchant-pagesize > button:disabled,
+.integration-merchant-presets > button:disabled {
+  opacity: 0.55;
+}
+
+.integration-merchant-pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* `.cust-danger` NAO tem regra em lugar nenhum do apps/web (varredura de
+   29/08/2026: 4 componentes a usam, zero folhas a definem) — a confirmacao
+   destrutiva desta tela sairia como botao cinza do navegador. Vestida SO
+   dentro deste painel: a classe e compartilhada com paineis de outras
+   frentes, e defini-la global mudaria a tela delas sem aviso. */
+.integration-merchant-pause-actions .cust-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 15px;
+  border: 1px solid var(--ros-danger);
+  border-radius: var(--radius-control, 11px);
+  background: var(--ros-danger);
+  color: var(--ros-text-inverse);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.integration-merchant-pause-actions .cust-danger:disabled {
+  opacity: 0.5;
+}
+
+.integration-merchant .integration-merchant-pausednow,
+.integration-merchant .integration-merchant-penalty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.integration-merchant .integration-merchant-pausednow > svg,
+.integration-merchant .integration-merchant-penalty > svg {
+  flex: 0 0 auto;
+}
+
+.integration-merchant .integration-merchant-pausednow {
+  border: 1px solid
+    color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+/* Fechada por penalidade do parceiro: nem o dono reabre daqui. */
+.integration-merchant .integration-merchant-penalty {
+  border: 1px solid
+    color-mix(in srgb, var(--ros-danger) 45%, var(--ros-border));
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* "Nenhuma pausa ativa" e uma AFIRMACAO ("a loja esta vendendo"), nao o vazio
+   da lista — por isso texto de leitura, e nao cinza de rodape. */
+.integration-merchant .integration-merchant-nopause {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
+.integration-merchant-interruptions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-merchant-interruptions > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--ros-warning);
+  border-radius: 9px;
+  background: var(--ros-canvas-soft);
+}
+
+.integration-merchant-interruptions > li > span {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 2px;
+  min-width: 0;
+}
+
+.integration-merchant-interruptions > li strong {
+  color: var(--ros-text);
+  font-size: 12px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.integration-merchant-interruptions > li small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.integration-merchant-interruptions > li > button {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+/* ---------------------------------------------------------- horarios --- */
+
+.integration-merchant .integration-merchant-hours-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--ros-warning);
+  border-radius: 6px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.integration-merchant .integration-merchant-hours-warning > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--ros-warning-strong);
+}
+
+.integration-merchant-week {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-merchant-week > li {
+  display: grid;
+  gap: 7px;
+  padding: 9px 0;
+  border-top: 1px solid var(--ros-border);
+  min-width: 0;
+}
+
+.integration-merchant-week > li:first-child {
+  padding-top: 1px;
+  border-top: 0;
+}
+
+.integration-merchant-dayline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Largura fixa do dia: a coluna dos sete dias fica reta e a semana se le de
+   cima para baixo sem procurar onde cada linha comeca. */
+.integration-merchant-dayline > strong {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  color: var(--ros-text);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.integration-merchant-dayline > em {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-dayline > button {
+  margin-inline-start: auto;
+}
+
+.integration-merchant-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-canvas-soft);
+}
+
+.integration-merchant-shift > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.integration-merchant-shift > label:first-of-type {
+  flex: 0 1 8.5rem;
+}
+
+.integration-merchant-shift > label:last-of-type {
+  flex: 0 1 7rem;
+}
+
+.integration-merchant-shift input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Colada ao turno que ela apaga, e nao na borda direita do cartao: a mesma
+   lixeira a 600px do campo e um clique de destino ambiguo quando o dia tem
+   dois turnos. */
+.integration-merchant-shift > button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.integration-merchant-shift > button:hover {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
+/* ------------------------------------------------------ aceite auto --- */
+
+.integration-merchant-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 8px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.integration-merchant-switch input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ros-brand-action);
+  cursor: pointer;
+}
+
+/* O rotulo ja diz "Ligado"/"Desligado" — o fundo verde e reforco, nao o sinal. */
+.integration-merchant-switch:has(input:checked) {
+  border-color: color-mix(in srgb, var(--ros-success) 50%, var(--ros-border));
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.integration-merchant .integration-merchant-autoaccept > p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------------ celular --- */
+
+/* Abaixo desta largura, `margin-inline-start: auto` deixaria selo e botao
+   sozinhos e encostados na direita depois da quebra — mais longe do texto que
+   eles qualificam do que do proximo bloco. */
+@media (max-width: 540px) {
+  .integration-merchant-opline > .integration-merchant-chip,
+  .integration-merchant-blockhead > button,
+  .integration-merchant-blockhead > label,
+  .integration-merchant-dayline > button,
+  .integration-merchant-interruptions > li > button,
+  .integration-merchant-unavailable > button {
+    margin-inline-start: 0;
+  }
+  .integration-merchant-blockhead > strong {
+    flex: 1 1 100%;
+  }
+  .integration-merchant-profile-fields > div:first-child dd {
+    font-size: 14px;
+  }
+  .integration-merchant-dayline > strong {
+    min-width: 0;
+  }
+  /* Inicio | Duracao | remover numa linha so: no flex a lixeira caia sozinha
+     numa terceira linha, longe do turno que ela apaga. */
+  .integration-merchant-shift {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .integration-merchant-shift > label:first-of-type,
+  .integration-merchant-shift > label:last-of-type {
+    flex: none;
+  }
+  /* O selo da loja vinculada disputava a linha com o nome e o espremia em
+     cinco linhas de uma palavra; aqui ele desce para o rodape do cartao. */
+  .integration-merchant-profile-listing > ul > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .integration-merchant-profile-listing > ul > li > em {
+    order: 4;
+    justify-self: start;
+  }
+  .integration-merchant-profile,
+  .integration-merchant-status,
+  .integration-merchant-pause,
+  .integration-merchant-hours,
+  .integration-merchant-autoaccept {
+    padding: 10px;
+  }
 }
 
 /* ========================================================================== */

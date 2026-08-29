@@ -334,9 +334,7 @@ export const PAYMENT_CHARGE_STUCK = 'PAYMENT_CHARGE_STUCK';
  * campainhas diferentes.
  */
 type ClasseDePreso =
-  | 'SETTLE_BLOCKED'
-  | 'AMOUNT_UNVERIFIED'
-  | 'REFUND_IN_FLIGHT';
+  'SETTLE_BLOCKED' | 'AMOUNT_UNVERIFIED' | 'REFUND_IN_FLIGHT';
 
 /**
  * A CLASSE, lida do marcador — a mesma leitura que `attentionOf` faz na rota de

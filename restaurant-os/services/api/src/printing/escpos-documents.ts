@@ -240,7 +240,10 @@ function renderTicketChannel(
 
   if (channel.schedule?.orderTiming === 'SCHEDULED') {
     const window = scheduleWindow(channel.schedule, branch);
-    builder.bold(true).row('AGENDADO', window ?? '').bold(false);
+    builder
+      .bold(true)
+      .row('AGENDADO', window ?? '')
+      .bold(false);
     if (channel.schedule.preparationStartAt) {
       builder.row(
         'Iniciar preparo',

@@ -31,7 +31,9 @@ import type { MercadoPagoCredential } from './mercadopago.client';
 const CONTA = '516844801';
 const APARELHO = 'GERTEC_MP35P__8701234567890123';
 
-function credencial(accessToken = 'TEST-token-da-filial'): MercadoPagoCredential {
+function credencial(
+  accessToken = 'TEST-token-da-filial',
+): MercadoPagoCredential {
   return {
     accessToken,
     accountRef: CONTA,
@@ -88,10 +90,7 @@ describe('adapter da maquininha — a unidade do valor', () => {
       status: 201,
       body: intencaoAberta(),
     });
-    await new MercadoPagoPointClient(
-      credencial(),
-      http as never,
-    ).createIntent(INTENCAO);
+    await new MercadoPagoPointClient(credencial(), http).createIntent(INTENCAO);
 
     const corpo = JSON.parse(enviados[0].body ?? '{}') as {
       amount: number;
@@ -116,9 +115,10 @@ describe('adapter da maquininha — a unidade do valor', () => {
         status: 201,
         body: intencaoAberta({ amount: centavos }),
       });
-      await new MercadoPagoPointClient(credencial(), http as never).createIntent(
-        { ...INTENCAO, amountCents: centavos },
-      );
+      await new MercadoPagoPointClient(credencial(), http).createIntent({
+        ...INTENCAO,
+        amountCents: centavos,
+      });
       expect(JSON.parse(enviados[0].body ?? '{}').amount).toBe(centavos);
     },
   );
@@ -134,14 +134,14 @@ describe('adapter da maquininha — a unidade do valor', () => {
     });
     const retrato = await new MercadoPagoPointClient(
       credencial(),
-      http as never,
+      http,
     ).consultIntent('intent-1');
     expect(retrato.paidCents).toBe(4500);
   });
 
   it('valor invalido nem chega a sair — recusa antes da rede', async () => {
     const { http, enviados } = transporte({ status: 201 });
-    const client = new MercadoPagoPointClient(credencial(), http as never);
+    const client = new MercadoPagoPointClient(credencial(), http);
     await expect(
       client.createIntent({ ...INTENCAO, amountCents: 0 }),
     ).rejects.toBeInstanceOf(IntegrationAdapterError);
@@ -162,7 +162,7 @@ describe('adapter da maquininha — a ordem que sai', () => {
       status: 201,
       body: intencaoAberta(),
     });
-    await new MercadoPagoPointClient(credencial(), http as never).createIntent({
+    await new MercadoPagoPointClient(credencial(), http).createIntent({
       ...INTENCAO,
       kind: 'debit',
       installments: 3,
@@ -182,9 +182,7 @@ describe('adapter da maquininha — a ordem que sai', () => {
       status: 201,
       body: intencaoAberta(),
     });
-    await new MercadoPagoPointClient(credencial(), http as never).createIntent(
-      INTENCAO,
-    );
+    await new MercadoPagoPointClient(credencial(), http).createIntent(INTENCAO);
     expect(JSON.parse(enviados[0].body ?? '{}').payment.installments_cost).toBe(
       'seller',
     );
@@ -195,9 +193,7 @@ describe('adapter da maquininha — a ordem que sai', () => {
       status: 201,
       body: intencaoAberta(),
     });
-    await new MercadoPagoPointClient(credencial(), http as never).createIntent(
-      INTENCAO,
-    );
+    await new MercadoPagoPointClient(credencial(), http).createIntent(INTENCAO);
     const corpo = JSON.parse(enviados[0].body ?? '{}');
     expect(corpo.additional_info.external_reference).toBe('ch-1');
     expect(enviados[0].headers['X-Idempotency-Key']).toBe('ch-1');
@@ -212,11 +208,11 @@ describe('adapter da maquininha — a ordem que sai', () => {
     const b = transporte({ status: 201, body: intencaoAberta() });
     await new MercadoPagoPointClient(
       credencial('TEST-token-da-filial-a'),
-      a.http as never,
+      a.http,
     ).createIntent(INTENCAO);
     await new MercadoPagoPointClient(
       credencial('TEST-token-da-filial-b'),
-      b.http as never,
+      b.http,
     ).createIntent(INTENCAO);
 
     expect(a.enviados[0].headers.Authorization).toBe(
@@ -234,10 +230,9 @@ describe('adapter da maquininha — os estados, sem balde de "outros"', () => {
       status: 200,
       body: intencaoAberta({ state, ...extra }),
     });
-    return new MercadoPagoPointClient(
-      credencial(),
-      http as never,
-    ).consultIntent('intent-1');
+    return new MercadoPagoPointClient(credencial(), http).consultIntent(
+      'intent-1',
+    );
   }
 
   it.each([
@@ -262,9 +257,12 @@ describe('adapter da maquininha — os estados, sem balde de "outros"', () => {
      * nunca mais muda. Erro RETENTAVEL mantem a linha aberta e faz alguem
      * olhar — que e o unico caminho em que a informacao nova nao se perde.
      */
-    await expect(consultar('ALGO_QUE_O_PROVEDOR_INVENTOU')).rejects.toMatchObject(
-      { code: 'MERCADOPAGO_POINT_UNKNOWN_STATE', retryable: true },
-    );
+    await expect(
+      consultar('ALGO_QUE_O_PROVEDOR_INVENTOU'),
+    ).rejects.toMatchObject({
+      code: 'MERCADOPAGO_POINT_UNKNOWN_STATE',
+      retryable: true,
+    });
   });
 
   it('intencao e pagamento sao ids DIFERENTES, e o retrato nao os confunde', async () => {
@@ -303,7 +301,7 @@ describe('adapter da maquininha — os estados, sem balde de "outros"', () => {
 describe('adapter da maquininha — a corrida do cancelamento', () => {
   async function cancelar(resposta: { status: number; body?: unknown }) {
     const { http } = transporte(resposta);
-    return new MercadoPagoPointClient(credencial(), http as never).cancelIntent({
+    return new MercadoPagoPointClient(credencial(), http).cancelIntent({
       deviceId: APARELHO,
       intentId: 'intent-1',
     });
@@ -349,7 +347,7 @@ describe('adapter da maquininha — a corrida do cancelamento', () => {
     };
     const veredito = await new MercadoPagoPointClient(
       credencial(),
-      http as never,
+      http,
     ).cancelIntent({ deviceId: APARELHO, intentId: 'intent-1' });
     expect(veredito).toBe('UNKNOWN');
   });
@@ -374,7 +372,7 @@ describe('adapter da maquininha — os aparelhos e o modo', () => {
     });
     const aparelhos = await new MercadoPagoPointClient(
       credencial(),
-      http as never,
+      http,
     ).listDevices();
     expect(aparelhos.map((a) => a.acceptsRemoteOrders)).toEqual([true, false]);
   });
@@ -388,7 +386,7 @@ describe('adapter da maquininha — os aparelhos e o modo', () => {
     });
     const aparelhos = await new MercadoPagoPointClient(
       credencial(),
-      http as never,
+      http,
     ).listDevices();
     expect(aparelhos).toHaveLength(1);
     expect(aparelhos[0].id).toBe('B__2');
@@ -403,17 +401,16 @@ describe('adapter da maquininha — os aparelhos e o modo', () => {
     });
     const [aparelho] = await new MercadoPagoPointClient(
       credencial(),
-      http as never,
+      http,
     ).listDevices();
     expect(aparelho.label).toBe('GERTEC MP35P');
   });
 
   it('ligar o modo integrado manda o PATCH com o modo certo', async () => {
     const { http, enviados } = transporte({ status: 200, body: {} });
-    await new MercadoPagoPointClient(
-      credencial(),
-      http as never,
-    ).enableRemoteOrders(APARELHO);
+    await new MercadoPagoPointClient(credencial(), http).enableRemoteOrders(
+      APARELHO,
+    );
     expect(enviados[0].method).toBe('PATCH');
     expect(JSON.parse(enviados[0].body ?? '{}').operating_mode).toBe('PDV');
   });

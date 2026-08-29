@@ -53,10 +53,7 @@ class PrintFeedWatchTimeoutError extends Error {
 export class PrintFeedWatchService implements OnModuleDestroy {
   private readonly logger = new Logger(PrintFeedWatchService.name);
   private readonly redis: Redis | null;
-  private readonly local = new Map<
-    string,
-    Map<string, PrintFeedWatcherBeat>
-  >();
+  private readonly local = new Map<string, Map<string, PrintFeedWatcherBeat>>();
   private readonly localLastBeat = new Map<string, number>();
   private connecting: Promise<void> | null = null;
 
@@ -211,7 +208,10 @@ export class PrintFeedWatchService implements OnModuleDestroy {
   private async readBranch(
     tenantId: string,
     branchId: string,
-  ): Promise<{ watchers: PrintFeedWatcherBeat[]; lastBeatAtMs: number | null }> {
+  ): Promise<{
+    watchers: PrintFeedWatcherBeat[];
+    lastBeatAtMs: number | null;
+  }> {
     await this.connected();
     // Duas leituras de chave CONHECIDA. Nada de `SCAN MATCH`: o keyspace e
     // compartilhado com o BullMQ, e varre-lo a cada filial a cada varredura de
@@ -298,13 +298,10 @@ export class PrintFeedWatchService implements OnModuleDestroy {
       redis.once('ready', onReady);
       redis.once('error', onError);
       redis.once('end', onEnd);
-      const timer = setTimeout(
-        () => {
-          cleanup();
-          reject(new PrintFeedWatchTimeoutError());
-        },
-        OPERATION_TIMEOUT_MS,
-      );
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new PrintFeedWatchTimeoutError());
+      }, OPERATION_TIMEOUT_MS);
       timer.unref?.();
     });
   }

@@ -11,7 +11,21 @@ import {
   ORDER_DETAIL_UNAVAILABLE_CODE,
   assignDriverBody,
   buildShippingExternalOrderPayload,
+  IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS,
+  IFOOD_ORDER_READ_BUDGET_CODE,
+  IFOOD_ORDER_STALE_AFTER_DELIVERY_MS,
+  IFOOD_ORDER_WINDOW_EXPIRED_CODE,
+  IFOOD_SLOW_CALL_THRESHOLD_MS,
+  ifoodTokenRefreshMarginMs,
+  isOutsidePartnerOrderWindow,
+  resolveOrderDeliveryInstant,
 } from './ifood.adapter';
+import {
+  IFOOD_ORDER_DETAIL_READ_BUDGET,
+  InMemoryIfoodOrderReadStore,
+} from '../ifood-order-read-ledger';
+import { INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS } from './fetch-http.transport';
+import { IntegrationAdapterError } from '../contracts/integration-adapter';
 import type {
   AdapterContext,
   HttpRequest,
@@ -335,7 +349,10 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }] },
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }],
+          },
         ],
         '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
       });
@@ -359,9 +376,24 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           {
             status: 200,
             body: [
-              { id: 'ev-cfm', code: 'CFM', fullCode: 'CONFIRMED', orderId: 'order-k' },
-              { id: 'ev-dsp', code: 'DSP', fullCode: 'DISPATCHED', orderId: 'order-k' },
-              { id: 'ev-con', code: 'CON', fullCode: 'CONCLUDED', orderId: 'order-k' },
+              {
+                id: 'ev-cfm',
+                code: 'CFM',
+                fullCode: 'CONFIRMED',
+                orderId: 'order-k',
+              },
+              {
+                id: 'ev-dsp',
+                code: 'DSP',
+                fullCode: 'DISPATCHED',
+                orderId: 'order-k',
+              },
+              {
+                id: 'ev-con',
+                code: 'CON',
+                fullCode: 'CONCLUDED',
+                orderId: 'order-k',
+              },
             ],
           },
         ],
@@ -389,7 +421,10 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-cfm', code: 'CFM', orderId: 'order-k' }] },
+          {
+            status: 200,
+            body: [{ id: 'ev-cfm', code: 'CFM', orderId: 'order-k' }],
+          },
         ],
         '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
       });
@@ -409,7 +444,10 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }] },
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }],
+          },
         ],
         '/order/v1.0/orders/order-k': [{ status: 200, body: ORDER }],
       });
@@ -439,8 +477,18 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           {
             status: 200,
             body: [
-              { id: 'ev-a', code: 'PLC', orderId: 'order-a', createdAt: new Date().toISOString() },
-              { id: 'ev-b', code: 'PLC', orderId: 'order-b', createdAt: new Date().toISOString() },
+              {
+                id: 'ev-a',
+                code: 'PLC',
+                orderId: 'order-a',
+                createdAt: new Date().toISOString(),
+              },
+              {
+                id: 'ev-b',
+                code: 'PLC',
+                orderId: 'order-b',
+                createdAt: new Date().toISOString(),
+              },
             ],
           },
         ],
@@ -524,14 +572,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/oauth/token': [TOKEN_OK],
         '/confirm': [{ status: 401 }, { status: 202 }],
       });
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType('ACCEPT_ORDER'),
         externalId: 'order-1',
         idempotencyKey: 'k1',
       });
       expect(outcome.kind).toBe('SUCCESS');
       expect(
-        request.mock.calls.filter(([input]) => input.url.includes('/oauth/token')),
+        request.mock.calls.filter(([input]) =>
+          input.url.includes('/oauth/token'),
+        ),
       ).toHaveLength(2);
       expect(
         request.mock.calls.filter(([input]) => input.url.endsWith('/confirm')),
@@ -543,7 +593,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/oauth/token': [TOKEN_OK],
         '/confirm': [{ status: 401 }],
       });
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType('ACCEPT_ORDER'),
         externalId: 'order-1',
         idempotencyKey: 'k1',
@@ -560,20 +610,28 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/requestCancellation': [{ status: 401 }, { status: 202 }],
         '/cancellationReasons': [
           { status: 401 },
-          { status: 200, body: [{ cancelCodeId: '501', description: 'Sem estoque' }] },
+          {
+            status: 200,
+            body: [{ cancelCodeId: '501', description: 'Sem estoque' }],
+          },
         ],
       });
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType('REQUEST_CANCELLATION'),
         externalId: 'order-1',
         idempotencyKey: 'k2',
         payload: { code: '501', description: 'Sem estoque' },
       });
       expect(outcome.kind).toBe('SUCCESS');
-      const reasons = await adapter.fetchCancellationReasons(context, 'order-1');
+      const reasons = await adapter.fetchCancellationReasons(
+        context,
+        'order-1',
+      );
       expect(reasons).toEqual([{ code: '501', description: 'Sem estoque' }]);
       expect(
-        request.mock.calls.filter(([input]) => input.url.includes('/oauth/token')),
+        request.mock.calls.filter(([input]) =>
+          input.url.includes('/oauth/token'),
+        ),
       ).toHaveLength(3);
     });
 
@@ -584,7 +642,14 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           { status: 401 },
           {
             status: 200,
-            body: [{ operation: 'DELIVERY', salesChannel: 'IFOOD', available: true, state: 'OK' }],
+            body: [
+              {
+                operation: 'DELIVERY',
+                salesChannel: 'IFOOD',
+                available: true,
+                state: 'OK',
+              },
+            ],
           },
         ],
       });
@@ -602,7 +667,10 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }] },
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }],
+          },
         ],
         '/order/v1.0/orders/order-1': [
           {
@@ -633,12 +701,20 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }] },
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-1' }],
+          },
         ],
         '/order/v1.0/orders/order-1': [
           {
             status: 200,
-            body: { id: 'order-1', displayId: '7', extraInfo: '   ', items: [] },
+            body: {
+              id: 'order-1',
+              displayId: '7',
+              extraInfo: '   ',
+              items: [],
+            },
           },
         ],
       });
@@ -1664,7 +1740,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       const patch = calls.find((call) => call.url.endsWith('/items/price'));
       expect(patch?.method).toBe('PATCH');
-      expect(patch?.url).toContain('/catalog/v2.0/merchants/merchant-1/items/price');
+      expect(patch?.url).toContain(
+        '/catalog/v2.0/merchants/merchant-1/items/price',
+      );
       expect(JSON.parse(String(patch?.body))).toEqual({
         itemId: 'i1',
         price: { value: 19.9 },
@@ -1918,14 +1996,19 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         ),
       ).toEqual({ kind: 'SUCCESS', providerRef: 'acceptCancellation:order-1' });
       expect(
-        await adapter.sendCommand(context, decision('DENY_CONSUMER_CANCELLATION')),
+        await adapter.sendCommand(
+          context,
+          decision('DENY_CONSUMER_CANCELLATION'),
+        ),
       ).toEqual({ kind: 'SUCCESS', providerRef: 'denyCancellation:order-1' });
 
       const posts = calls.filter(
         (call) => call.method === 'POST' && call.url.includes('/order/'),
       );
       expect(posts.map((call) => call.url)).toEqual([
-        expect.stringContaining('/order/v1.0/orders/order-1/acceptCancellation'),
+        expect.stringContaining(
+          '/order/v1.0/orders/order-1/acceptCancellation',
+        ),
         expect.stringContaining('/order/v1.0/orders/order-1/denyCancellation'),
       ]);
     });
@@ -2494,7 +2577,11 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       const events = await adapter.pollEvents(context);
 
-      expect(events.map((event) => event.merchantId)).toEqual(['m-1', null, null]);
+      expect(events.map((event) => event.merchantId)).toEqual([
+        'm-1',
+        null,
+        null,
+      ]);
     });
 
     it('evento sem fullCode segue vivo com os campos historicos', async () => {
@@ -2906,10 +2993,18 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       },
       payments: {
         methods: [
-          { method: 'PIX', currency: 'BRL', type: 'ONLINE', value: 50.79, liability: 'IFOOD' },
+          {
+            method: 'PIX',
+            currency: 'BRL',
+            type: 'ONLINE',
+            value: 50.79,
+            liability: 'IFOOD',
+          },
         ],
       },
-      orderStatusHistory: [{ value: 'CONCLUDED', createdAt: '2025-08-01T16:06:48.221Z' }],
+      orderStatusHistory: [
+        { value: 'CONCLUDED', createdAt: '2025-08-01T16:06:48.221Z' },
+      ],
       billingSummary: {
         saleBalance: 50.71,
         billingEntries: [
@@ -2983,10 +3078,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     it('sales: janela acima de 8 dias e recusada ANTES da rede (o parceiro responde 400)', async () => {
       const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
       await expect(
-        adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-09' }),
+        adapter.fetchSales(context, {
+          beginDate: '2025-08-01',
+          endDate: '2025-08-09',
+        }),
       ).rejects.toMatchObject({ code: 'IFOOD_FINANCIAL_WINDOW_TOO_LONG' });
       await expect(
-        adapter.fetchSales(context, { beginDate: '2025-08-09', endDate: '2025-08-01' }),
+        adapter.fetchSales(context, {
+          beginDate: '2025-08-09',
+          endDate: '2025-08-01',
+        }),
       ).rejects.toMatchObject({ code: 'IFOOD_FINANCIAL_WINDOW_INVALID' });
       expect(calls).toHaveLength(0);
     });
@@ -2999,27 +3100,54 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/financial-events': [{ status: 200, body: { financialEvents: [] } }],
         '/settlements': [{ status: 200, body: { settlements: [] } }],
       });
-      await adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
-      await adapter.fetchFinancialEvents(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
-      await adapter.fetchSettlements(context, { beginDate: '2025-08-01', endDate: '2025-08-02' });
-      const financial = calls.filter((call) => call.url.includes('/financial/'));
+      await adapter.fetchSales(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-02',
+      });
+      await adapter.fetchFinancialEvents(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-02',
+      });
+      await adapter.fetchSettlements(context, {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-02',
+      });
+      const financial = calls.filter((call) =>
+        call.url.includes('/financial/'),
+      );
       expect(financial).toHaveLength(3);
       for (const call of financial) {
-        expect(call.headers).toMatchObject({ 'x-request-homologation': 'true' });
+        expect(call.headers).toMatchObject({
+          'x-request-homologation': 'true',
+        });
       }
     });
 
     it('sales/settlements: 404 e 403 viram FINANCIAL_UNAVAILABLE (credencial sem o modulo)', async () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
-        '/sales': [{ status: 404, body: { error: { code: '404', message: 'no route' } } }],
+        '/sales': [
+          {
+            status: 404,
+            body: { error: { code: '404', message: 'no route' } },
+          },
+        ],
         '/settlements': [{ status: 403 }],
       });
       await expect(
-        adapter.fetchSales(context, { beginDate: '2025-08-01', endDate: '2025-08-02' }),
-      ).rejects.toMatchObject({ code: 'FINANCIAL_UNAVAILABLE', retryable: false });
+        adapter.fetchSales(context, {
+          beginDate: '2025-08-01',
+          endDate: '2025-08-02',
+        }),
+      ).rejects.toMatchObject({
+        code: 'FINANCIAL_UNAVAILABLE',
+        retryable: false,
+      });
       await expect(
-        adapter.fetchSettlements(context, { beginDate: '2025-08-01', endDate: '2025-08-02' }),
+        adapter.fetchSettlements(context, {
+          beginDate: '2025-08-01',
+          endDate: '2025-08-02',
+        }),
       ).rejects.toMatchObject({ code: 'FINANCIAL_UNAVAILABLE' });
     });
 
@@ -3043,11 +3171,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         ],
       });
 
-      expect(await adapter.fetchReconciliationFile(context, '2025-08')).toEqual({
-        competence: '2025-08',
-        downloadPath: 'https://files.example.com/2025-08.csv.gz?sig=1',
-        createdAt: '2025-09-16T19:16:20Z',
-      });
+      expect(await adapter.fetchReconciliationFile(context, '2025-08')).toEqual(
+        {
+          competence: '2025-08',
+          downloadPath: 'https://files.example.com/2025-08.csv.gz?sig=1',
+          createdAt: '2025-09-16T19:16:20Z',
+        },
+      );
       expect(calls[calls.length - 1]?.url).toContain(
         '/financial/v3.0/merchants/merchant-1/reconciliation?competence=2025-08',
       );
@@ -3056,7 +3186,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND' });
       await expect(
         adapter.fetchReconciliationFile(context, '2026-13'),
-      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_COMPETENCE_INVALID' });
+      ).rejects.toMatchObject({
+        code: 'IFOOD_RECONCILIATION_COMPETENCE_INVALID',
+      });
     });
 
     it('reconciliacao sob demanda: POST 202 com requestId, 409 reaproveita o id, GET le o status', async () => {
@@ -3076,9 +3208,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/on-demand?': [
           {
             status: 202,
-            body: { competence: '2026-08', merchantId: 'merchant-1', requestId: 'req-1' },
+            body: {
+              competence: '2026-08',
+              merchantId: 'merchant-1',
+              requestId: 'req-1',
+            },
           },
-          { status: 409, body: { requestId: 'req-1', message: 'already requested' } },
+          {
+            status: 409,
+            body: { requestId: 'req-1', message: 'already requested' },
+          },
         ],
       });
 
@@ -3104,7 +3243,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       expect(again).toMatchObject({ requestId: 'req-1', status: 'existing' });
 
-      expect(await adapter.fetchOnDemandReconciliation(context, 'req-1')).toEqual({
+      expect(
+        await adapter.fetchOnDemandReconciliation(context, 'req-1'),
+      ).toEqual({
         requestId: 'req-1',
         status: 'created',
         competence: '2026-08',
@@ -3116,16 +3257,30 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         '/on-demand?': [
-          { status: 409, body: { message: 'already requested for this period' } },
+          {
+            status: 409,
+            body: { message: 'already requested for this period' },
+          },
           { status: 202, body: { competence: '2026-08' } },
         ],
       });
       await expect(
-        adapter.requestOnDemandReconciliation(context, { beginDate: '2026-08-15', endDate: '2026-08-22' }),
-      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING', retryable: false });
+        adapter.requestOnDemandReconciliation(context, {
+          beginDate: '2026-08-15',
+          endDate: '2026-08-22',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING',
+        retryable: false,
+      });
       await expect(
-        adapter.requestOnDemandReconciliation(context, { beginDate: '2026-08-15', endDate: '2026-08-22' }),
-      ).rejects.toMatchObject({ code: 'IFOOD_RECONCILIATION_ON_DEMAND_MALFORMED' });
+        adapter.requestOnDemandReconciliation(context, {
+          beginDate: '2026-08-15',
+          endDate: '2026-08-22',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_RECONCILIATION_ON_DEMAND_MALFORMED',
+      });
     });
 
     it('liquidacoes por data de pagamento e antecipacoes por data de CALCULO, mesmo envelope, banco mascarado', async () => {
@@ -3148,7 +3303,11 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
                       product: 'IFOOD',
                       amount: 1234.56,
                       status: 'PAID',
-                      accountDetails: { bank: '341', agency: '0001', account: '123456789' },
+                      accountDetails: {
+                        bank: '341',
+                        agency: '0001',
+                        account: '123456789',
+                      },
                       paymentDate: '2025-08-27',
                     },
                   ],
@@ -3160,7 +3319,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/anticipations': [
           {
             status: 200,
-            body: { beginDate: '2025-08-01', endDate: '2025-09-30', balance: 0, merchantId: 'merchant-1', settlements: [] },
+            body: {
+              beginDate: '2025-08-01',
+              endDate: '2025-09-30',
+              balance: 0,
+              merchantId: 'merchant-1',
+              settlements: [],
+            },
           },
         ],
       });
@@ -3185,18 +3350,22 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(Object.keys(settlements.settlements[0]).sort()).toEqual(
         [...IFOOD_SETTLEMENT_ITEM_FIELDS].sort(),
       );
-      expect(JSON.stringify(settlements.settlements[0])).not.toContain('123456789');
-      expect(JSON.stringify(settlements.settlements[0])).not.toContain('0001');
-      expect(calls.find((call) => call.url.includes('/settlements'))?.url).toContain(
-        'beginPaymentDate=2025-08-01&endPaymentDate=2025-09-30',
+      expect(JSON.stringify(settlements.settlements[0])).not.toContain(
+        '123456789',
       );
+      expect(JSON.stringify(settlements.settlements[0])).not.toContain('0001');
+      expect(
+        calls.find((call) => call.url.includes('/settlements'))?.url,
+      ).toContain('beginPaymentDate=2025-08-01&endPaymentDate=2025-09-30');
 
       const anticipations = await adapter.fetchAnticipations(context, {
         beginDate: '2025-08-01',
         endDate: '2025-09-30',
       });
       expect(anticipations.settlements).toEqual([]);
-      expect(calls.find((call) => call.url.includes('/anticipations'))?.url).toContain(
+      expect(
+        calls.find((call) => call.url.includes('/anticipations'))?.url,
+      ).toContain(
         'beginCalculationDate=2025-08-01&endCalculationDate=2025-09-30',
       );
     });
@@ -3218,13 +3387,24 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
                   product: 'IFOOD',
                   trigger: 'ORDER_CONCLUDED',
                   competence: '2025-08',
-                  period: { beginDate: '2025-08-01', endDate: '2025-08-03', idSaldo: '190190415' },
-                  reference: { type: 'ORDER', id: 'f892eb0b', date: '2025-08-01T15:23:33.832970Z' },
+                  period: {
+                    beginDate: '2025-08-01',
+                    endDate: '2025-08-03',
+                    idSaldo: '190190415',
+                  },
+                  reference: {
+                    type: 'ORDER',
+                    id: 'f892eb0b',
+                    date: '2025-08-01T15:23:33.832970Z',
+                  },
                   hasTransferImpact: true,
                   amount: { value: -7.18 },
                   billing: { baseValue: '59.8', feePercentage: '12' },
                   settlement: { expectedDate: '2025-08-27' },
-                  receiver: { merchantId: 'merchant-1', merchantDocument: '999' },
+                  receiver: {
+                    merchantId: 'merchant-1',
+                    merchantDocument: '999',
+                  },
                   payment: { method: 'PIX', liability: 'MERCHANT' },
                 },
               ],
@@ -3241,8 +3421,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         description: 'PARTIAL_AREA_MARKETPLACE_COMMISSION',
         trigger: 'ORDER_CONCLUDED',
         competence: '2025-08',
-        period: { beginDate: '2025-08-01', endDate: '2025-08-03', balanceId: '190190415' },
-        reference: { type: 'ORDER', id: 'f892eb0b', date: '2025-08-01T15:23:33.832970Z' },
+        period: {
+          beginDate: '2025-08-01',
+          endDate: '2025-08-03',
+          balanceId: '190190415',
+        },
+        reference: {
+          type: 'ORDER',
+          id: 'f892eb0b',
+          date: '2025-08-01T15:23:33.832970Z',
+        },
         amount: { value: '-7.18' },
         billing: { baseValue: '59.8', feePercentage: '12' },
         payment: { method: 'PIX', liability: 'MERCHANT' },
@@ -4556,11 +4744,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         '/reviews?': [
-          { status: 200, body: { page: 1, size: 50, reviews: [], total: 0, pageCount: 0 } },
+          {
+            status: 200,
+            body: { page: 1, size: 50, reviews: [], total: 0, pageCount: 0 },
+          },
         ],
       });
       const page = await adapter.fetchReviews(context, { page: 1, size: 500 });
-      expect(calls[calls.length - 1].url).toContain(`pageSize=${IFOOD_REVIEW_PAGE_SIZE_MAX}`);
+      expect(calls[calls.length - 1].url).toContain(
+        `pageSize=${IFOOD_REVIEW_PAGE_SIZE_MAX}`,
+      );
       expect(calls[calls.length - 1].url).not.toContain('pageSize=500');
       expect(page.size).toBe(50);
     });
@@ -4576,11 +4769,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
               score: 2,
               comment: 'Frio',
               createdAt: '2026-08-20T12:00:00Z',
-              answer: { text: 'Sentimos muito, vamos melhorar.', createdAt: '2026-08-21T09:00:00Z' },
+              answer: {
+                text: 'Sentimos muito, vamos melhorar.',
+                createdAt: '2026-08-21T09:00:00Z',
+              },
             },
           },
         ],
-        '/reviews/rev-404': [{ status: 404, body: { errorMessage: 'Not Found' } }],
+        '/reviews/rev-404': [
+          { status: 404, body: { errorMessage: 'Not Found' } },
+        ],
         '/reviews/rev-403': [{ status: 403, body: {} }],
       });
       const review = await adapter.fetchReview(context, 'rev-1');
@@ -4594,10 +4792,14 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         answered: true,
         answer: { text: 'Sentimos muito, vamos melhorar.' },
       });
-      await expect(adapter.fetchReview(context, 'rev-404')).rejects.toMatchObject({
+      await expect(
+        adapter.fetchReview(context, 'rev-404'),
+      ).rejects.toMatchObject({
         code: 'IFOOD_REVIEW_NOT_FOUND',
       });
-      await expect(adapter.fetchReview(context, 'rev-403')).rejects.toMatchObject({
+      await expect(
+        adapter.fetchReview(context, 'rev-403'),
+      ).rejects.toMatchObject({
         code: 'IFOOD_REVIEWS_FORBIDDEN',
       });
       await expect(adapter.fetchReview(context, '  ')).rejects.toMatchObject({
@@ -4948,7 +5150,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       for (const status of [409, 422]) {
         const { adapter } = buildAdapter({
           '/oauth/token': [TOKEN_OK],
-          answers: [{ status, body: { errorMessage: 'Review already answered' } }],
+          answers: [
+            { status, body: { errorMessage: 'Review already answered' } },
+          ],
         });
         await expect(
           adapter.answerReview(context, 'rev-1', 'Obrigado pelo retorno!'),
@@ -6283,5 +6487,653 @@ describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
       ).rejects.toMatchObject({ code: 'SHIPPING_EXTERNAL_ORDER_INCOMPLETE' });
       expect(request).not.toHaveBeenCalled();
     });
+  });
+});
+
+/*
+ * =============================================================================
+ * HOMOLOGACAO IFOOD — ONDA DE 29/08/2026
+ * =============================================================================
+ *
+ * Cada bloco abaixo cita a regra do portal que o motivou. Todos foram escritos
+ * PELA FALHA: rodados contra o adapter de 28/08 eles reprovam.
+ */
+
+describe('29/08 — margem de renovacao do token (Melhores Praticas: "apenas quando estiver prestes a expirar")', () => {
+  it('a margem e fracao do TTL com piso de 5 min e teto de 10 min', () => {
+    // 6 h: 10% = 36 min -> teto de 10 min.
+    expect(ifoodTokenRefreshMarginMs(6 * 60 * 60_000)).toBe(10 * 60_000);
+    // 1 h: 10% = 6 min, entre piso e teto -> 6 min.
+    expect(ifoodTokenRefreshMarginMs(60 * 60_000)).toBe(6 * 60_000);
+    // 20 min: 10% = 2 min -> piso de 5 min (metade do TTL sao 10 min, nao aperta).
+    expect(ifoodTokenRefreshMarginMs(20 * 60_000)).toBe(5 * 60_000);
+  });
+
+  it('A ARMADILHA: a margem nunca passa de METADE do tempo de vida', () => {
+    // O piso de 60 s de `requestAccessToken` (parceiro sem `expiresIn`). Com
+    // margem fixa de 10 min o token NASCERIA VENCIDO e o adapter pediria um
+    // token novo a cada requisicao — a infracao que o modulo Order proibe
+    // literalmente ("renove apenas quando expirado, nao antecipadamente").
+    expect(ifoodTokenRefreshMarginMs(60_000)).toBe(30_000);
+    expect(ifoodTokenRefreshMarginMs(2 * 60_000)).toBe(60_000);
+    for (const ttlMs of [1_000, 60_000, 120_000, 600_000, 3_600_000]) {
+      expect(ifoodTokenRefreshMarginMs(ttlMs)).toBeLessThanOrEqual(ttlMs / 2);
+    }
+    // TTL absurdo nao vira margem negativa.
+    expect(ifoodTokenRefreshMarginMs(0)).toBe(0);
+    expect(ifoodTokenRefreshMarginMs(Number.NaN)).toBe(0);
+  });
+
+  it('token de 1 h e trocado 6 min antes de vencer (com 30 s de folga, so aos 59:30)', async () => {
+    const { adapter, request } = buildAdapter({
+      '/oauth/token': [
+        { status: 200, body: { accessToken: 'tk', expiresIn: 3600 } },
+      ],
+      'events:polling': [{ status: 204 }],
+    });
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-08-29T12:00:00.000Z'));
+      await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      // 55 min depois: faltam 5 min para vencer, menos que a margem de 6 min.
+      jest.setSystemTime(new Date('2026-08-29T12:55:00.000Z'));
+      await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    // Com a folga antiga de 30 s, o cache ainda estaria "no prazo" aqui e
+    // haveria UMA autenticacao — o token chegaria ao parceiro nos ultimos
+    // segundos de vida, e cada 401 conta na taxa de erro de 24 h.
+    expect(
+      request.mock.calls.filter(([input]) =>
+        input.url.includes('/oauth/token'),
+      ),
+    ).toHaveLength(2);
+  });
+});
+
+describe('29/08 — renovacao reativa no 401 cobre TODAS as familias', () => {
+  it('o DETALHE DO PEDIDO (familia descoberta ate 28/08) renova e repete', async () => {
+    const { adapter, request } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [
+        {
+          status: 200,
+          body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-401' }],
+        },
+      ],
+      '/order/v1.0/orders/order-401': [
+        { status: 401 },
+        { status: 200, body: { id: 'order-401', displayId: '9', items: [] } },
+      ],
+    });
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 10,
+    });
+    expect(page.records.map((record) => record.externalId)).toEqual([
+      'order-401',
+    ]);
+    expect(
+      request.mock.calls.filter(([input]) =>
+        input.url.includes('/oauth/token'),
+      ),
+    ).toHaveLength(2);
+    expect(
+      request.mock.calls.filter(([input]) =>
+        input.url.includes('/order/v1.0/orders/order-401'),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('a familia de AVALIACOES (descoberta ate 28/08) renova e repete', async () => {
+    const { adapter, request } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      '/reviews': [
+        { status: 401 },
+        { status: 200, body: { reviews: [], total: 0, pageCount: 0 } },
+      ],
+    });
+    const page = await adapter.fetchReviews(context, { page: 1, size: 10 });
+    expect(page.items).toEqual([]);
+    expect(
+      request.mock.calls.filter(([input]) =>
+        input.url.includes('/oauth/token'),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('401 no proprio POST de token NAO entra em laco (nao ha Bearer para trocar)', async () => {
+    const { adapter, request } = buildAdapter({
+      '/oauth/token': [{ status: 401 }],
+      'events:polling': [{ status: 204 }],
+    });
+    await expect(
+      adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 }),
+    ).rejects.toMatchObject({ code: 'IFOOD_AUTH_FAILED' });
+    expect(
+      request.mock.calls.filter(([input]) =>
+        input.url.includes('/oauth/token'),
+      ),
+    ).toHaveLength(1);
+  });
+});
+
+/**
+ * Constroi o adapter com um livro-caixa EXPLICITO, para o spec exercitar o
+ * orcamento e a janela de 8 h sem Redis e sem relogio real.
+ */
+function buildAdapterWithLedger(
+  responses: Record<string, StubResponse[]>,
+  ledger = new InMemoryIfoodOrderReadStore(),
+) {
+  const calls: HttpRequest[] = [];
+  const request = jest.fn((input: HttpRequest): Promise<HttpResponse> => {
+    calls.push(input);
+    const key = Object.keys(responses).find((entry) =>
+      input.url.includes(entry),
+    );
+    const queue = key ? responses[key] : undefined;
+    if (!queue || queue.length === 0) {
+      return Promise.reject(new Error(`sem stub para ${input.url}`));
+    }
+    const next = queue.length > 1 ? queue.shift()! : queue[0];
+    return Promise.resolve({ status: next.status, body: next.body });
+  });
+  const secrets: IntegrationSecretResolver = {
+    resolve: jest
+      .fn()
+      .mockResolvedValue('{"clientId":"cid","clientSecret":"cs"}'),
+  };
+  const adapter = new IfoodAdapter(
+    secrets,
+    { request },
+    undefined,
+    undefined,
+    ledger,
+  );
+  return { adapter, calls, request, ledger };
+}
+
+const ORDER_BODY = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  displayId: '77',
+  createdAt: '2026-08-29T12:00:00.000Z',
+  items: [],
+  total: { orderAmount: 10 },
+  ...extra,
+});
+
+describe('29/08 - o corte de 8 horas (Melhores Praticas: "a API nao e um backup de dados")', () => {
+  it('a referencia e a ENTREGA, e o agendado nao e cortado pela data de criacao', () => {
+    // Agendado: a janela do parceiro vence a criacao. Um pedido criado hoje
+    // para entregar daqui a cinco dias NAO pode ser cortado por createdAt.
+    expect(
+      resolveOrderDeliveryInstant(
+        {
+          createdAt: '2026-08-29T12:00:00.000Z',
+          schedule: {
+            deliveryDateTimeStart: '2026-09-03T19:00:00.000Z',
+            deliveryDateTimeEnd: '2026-09-03T20:00:00.000Z',
+          },
+        },
+        null,
+      ),
+    ).toBe(Date.parse('2026-09-03T20:00:00.000Z'));
+    // Imediato com horario explicito.
+    expect(
+      resolveOrderDeliveryInstant(
+        { delivery: { deliveryDateTime: '2026-08-29T13:00:00.000Z' } },
+        null,
+      ),
+    ).toBe(Date.parse('2026-08-29T13:00:00.000Z'));
+    // Imediato SEM horario: estimativa conservadora sobre a criacao.
+    expect(
+      resolveOrderDeliveryInstant(
+        { createdAt: '2026-08-29T12:00:00.000Z' },
+        null,
+      ),
+    ).toBe(
+      Date.parse('2026-08-29T12:00:00.000Z') +
+        IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS,
+    );
+    // Corpo mutilado, mas com o evento: o evento serve de referencia.
+    expect(resolveOrderDeliveryInstant({}, 1_000)).toBe(
+      1_000 + IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS,
+    );
+    // Sem nada: NAO SEI - e "nao sei" nunca vira "agora".
+    expect(resolveOrderDeliveryInstant({}, null)).toBeNull();
+  });
+
+  it('a janela so fecha quando o pedido esta velho DOS DOIS LADOS', () => {
+    const now = Date.parse('2026-08-29T20:00:00.000Z');
+    const velho = now - IFOOD_ORDER_STALE_AFTER_DELIVERY_MS - 60_000;
+    // Entrega velha E conhecido aqui ha mais de 8 h: fechado.
+    expect(
+      isOutsidePartnerOrderWindow(
+        { deliveryAtMs: velho, firstSeenAtMs: velho },
+        now,
+      ),
+    ).toBe(true);
+    // Entrega velha, mas o parceiro acabou de nos ANUNCIAR o pedido: aberto.
+    // Fechar aqui produziria o cancelamento 901 ("pedido nao chegou ao PDV").
+    expect(
+      isOutsidePartnerOrderWindow(
+        { deliveryAtMs: velho, firstSeenAtMs: now - 1_000 },
+        now,
+      ),
+    ).toBe(false);
+    // Primeira leitura: a idade nao e conhecivel antes dela.
+    expect(
+      isOutsidePartnerOrderWindow(
+        { deliveryAtMs: velho, firstSeenAtMs: 0 },
+        now,
+      ),
+    ).toBe(false);
+    // Entrega desconhecida: nao bloqueia.
+    expect(
+      isOutsidePartnerOrderWindow(
+        { deliveryAtMs: null, firstSeenAtMs: 1 },
+        now,
+      ),
+    ).toBe(false);
+    // Dentro da janela: aberto.
+    expect(
+      isOutsidePartnerOrderWindow(
+        { deliveryAtMs: now - 60_000, firstSeenAtMs: velho },
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it('CONSULTA: pedido fora da janela nao chega a virar requisicao', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const velho = Date.now() - IFOOD_ORDER_STALE_AFTER_DELIVERY_MS - 3_600_000;
+    await ledger.spend('conn-1', 'order-velho', velho);
+    await ledger.noteDeliveryAt('conn-1', 'order-velho', velho);
+    const { adapter, calls } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-velho': [
+          { status: 200, body: ORDER_BODY('order-velho') },
+        ],
+      },
+      ledger,
+    );
+    await expect(
+      adapter.handleWebhook(context, {
+        providerEventId: 'ev-velho',
+        headers: {},
+        body: { id: 'ev-velho', code: 'PLC', orderId: 'order-velho' },
+      }),
+    ).rejects.toMatchObject({
+      code: IFOOD_ORDER_WINDOW_EXPIRED_CODE,
+      // PERMANENTE: reagendar o recibo bateria na mesma recusa gastando o
+      // que a guarda existe para poupar.
+      retryable: false,
+    });
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/')),
+    ).toHaveLength(0);
+  });
+
+  it('ATUALIZACAO: comando de pedido fora da janela e recusado antes da rede', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const velho = Date.now() - IFOOD_ORDER_STALE_AFTER_DELIVERY_MS - 3_600_000;
+    await ledger.spend('conn-1', 'order-velho', velho);
+    await ledger.noteDeliveryAt('conn-1', 'order-velho', velho);
+    const { adapter, calls } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/dispatch': [{ status: 202 }],
+      },
+      ledger,
+    );
+    const outcome = await adapter.sendCommand(context, {
+      type: commandType('DISPATCH_ORDER'),
+      externalId: 'order-velho',
+      idempotencyKey: 'k-velho',
+    });
+    expect(outcome).toMatchObject({ kind: 'PERMANENT' });
+    expect((outcome as { error: string }).error).toContain(
+      IFOOD_ORDER_WINDOW_EXPIRED_CODE,
+    );
+    expect(calls.filter((call) => call.url.includes('/dispatch'))).toHaveLength(
+      0,
+    );
+  });
+
+  it('ATUALIZACAO: pedido DENTRO da janela segue normalmente', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    await ledger.spend('conn-1', 'order-novo', Date.now());
+    await ledger.noteDeliveryAt('conn-1', 'order-novo', Date.now());
+    const { adapter, calls } = buildAdapterWithLedger(
+      { '/oauth/token': [TOKEN_OK], '/dispatch': [{ status: 202 }] },
+      ledger,
+    );
+    const outcome = await adapter.sendCommand(context, {
+      type: commandType('DISPATCH_ORDER'),
+      externalId: 'order-novo',
+      idempotencyKey: 'k-novo',
+    });
+    expect(outcome.kind).toBe('SUCCESS');
+    expect(calls.filter((call) => call.url.includes('/dispatch'))).toHaveLength(
+      1,
+    );
+  });
+
+  it('o ack de evento NAO e um comando de pedido e nunca cai no corte', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const velho = Date.now() - IFOOD_ORDER_STALE_AFTER_DELIVERY_MS - 3_600_000;
+    await ledger.spend('conn-1', 'order-velho', velho);
+    await ledger.noteDeliveryAt('conn-1', 'order-velho', velho);
+    const { adapter, calls } = buildAdapterWithLedger(
+      { '/oauth/token': [TOKEN_OK], '/acknowledgment': [{ status: 202 }] },
+      ledger,
+    );
+    const outcome = await adapter.sendCommand(context, {
+      type: commandType('ACKNOWLEDGE_EVENTS'),
+      externalId: 'order-velho',
+      idempotencyKey: 'k-ack',
+      payload: { eventIds: ['ev-1'] },
+    });
+    expect(outcome.kind).toBe('SUCCESS');
+    expect(
+      calls.filter((call) => call.url.includes('/acknowledgment')),
+    ).toHaveLength(1);
+  });
+});
+
+describe('29/08 - orcamento de leituras COMPARTILHADO entre polling e webhook', () => {
+  it('o webhook DEBITA do mesmo contador do polling, e o teto de 10 vale para a soma', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const { adapter, calls } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-x': [
+          { status: 200, body: ORDER_BODY('order-x') },
+        ],
+      },
+      ledger,
+    );
+    const deliver = () =>
+      adapter.handleWebhook(context, {
+        providerEventId: 'ev-x',
+        headers: {},
+        // PLC e o unico codigo que ainda exige o corpo (ver a economia A-05
+        // abaixo): e por isso o que gasta orcamento.
+        body: { id: 'ev-x', code: 'PLC', orderId: 'order-x' },
+      });
+
+    for (
+      let attempt = 0;
+      attempt < IFOOD_ORDER_DETAIL_READ_BUDGET;
+      attempt += 1
+    ) {
+      const result = await deliver();
+      expect(result.records).toHaveLength(1);
+    }
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/order-x')),
+    ).toHaveLength(IFOOD_ORDER_DETAIL_READ_BUDGET);
+
+    // A 11a leitura e a infracao ("consultar mais de 10 vezes o mesmo
+    // pedido"). Ate 28/08 ela acontecia: o webhook nao debitava nada.
+    await expect(deliver()).rejects.toMatchObject({
+      code: IFOOD_ORDER_READ_BUDGET_CODE,
+      retryable: false,
+    });
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/order-x')),
+    ).toHaveLength(IFOOD_ORDER_DETAIL_READ_BUDGET);
+  });
+
+  it('o polling e o webhook somam no MESMO pedido', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const { adapter } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-y' }],
+          },
+        ],
+        '/order/v1.0/orders/order-y': [
+          { status: 200, body: ORDER_BODY('order-y') },
+        ],
+      },
+      ledger,
+    );
+    await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+    expect((await ledger.get('conn-1', 'order-y')).reads).toBe(1);
+    await adapter.handleWebhook(context, {
+      providerEventId: 'ev-2',
+      headers: {},
+      body: { id: 'ev-2', code: 'PLC', orderId: 'order-y' },
+    });
+    // 2, e nao "1 no polling e 1 num contador separado do webhook".
+    expect((await ledger.get('conn-1', 'order-y')).reads).toBe(2);
+  });
+
+  it('o orcamento SOBREVIVE ao processo: outra instancia do adapter ve o mesmo saldo', async () => {
+    // O `Map` por processo de ate 28/08 era zerado por restart e por replica -
+    // e o contador do iFood, que e por pedido, nao reabria junto.
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const primeiro = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-z': [
+          { status: 200, body: ORDER_BODY('order-z') },
+        ],
+      },
+      ledger,
+    );
+    for (
+      let attempt = 0;
+      attempt < IFOOD_ORDER_DETAIL_READ_BUDGET;
+      attempt += 1
+    ) {
+      await primeiro.adapter.handleWebhook(context, {
+        providerEventId: `ev-z-${attempt}`,
+        headers: {},
+        body: { id: `ev-z-${attempt}`, code: 'PLC', orderId: 'order-z' },
+      });
+    }
+    // "Reinicio": adapter novo, MESMO livro-caixa.
+    const segundo = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-z': [
+          { status: 200, body: ORDER_BODY('order-z') },
+        ],
+      },
+      ledger,
+    );
+    await expect(
+      segundo.adapter.handleWebhook(context, {
+        providerEventId: 'ev-z-restart',
+        headers: {},
+        body: { id: 'ev-z-restart', code: 'PLC', orderId: 'order-z' },
+      }),
+    ).rejects.toMatchObject({ code: IFOOD_ORDER_READ_BUDGET_CODE });
+    expect(
+      segundo.calls.filter((call) => call.url.includes('/order/v1.0/orders/')),
+    ).toHaveLength(0);
+  });
+
+  it('leitura bem-sucedida zera o BACKOFF do 404, nunca o orcamento', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    await ledger.spend('conn-1', 'order-w', Date.now());
+    await ledger.noteMiss('conn-1', 'order-w', {
+      attempts: 2,
+      nextAttemptAtMs: Date.now() + 60_000,
+      firstSeenAtMs: Date.now(),
+    });
+    await ledger.clearMiss('conn-1', 'order-w');
+    const state = await ledger.get('conn-1', 'order-w');
+    expect(state.attempts).toBe(0);
+    expect(state.nextAttemptAtMs).toBe(0);
+    // O parceiro nao reabre o orcamento dele quando o detalhe responde.
+    expect(state.reads).toBe(1);
+  });
+});
+
+describe('29/08 - webhook e polling ligados juntos: a economia A-05 chega ao webhook', () => {
+  it('evento de STATUS de pedido ja lido NAO rele o detalhe (o evento segue viajando)', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    const { adapter, calls } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [{ id: 'ev-1', code: 'PLC', orderId: 'order-k' }],
+          },
+        ],
+        '/order/v1.0/orders/order-k': [
+          { status: 200, body: ORDER_BODY('order-k') },
+        ],
+      },
+      ledger,
+    );
+    await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/order-k')),
+    ).toHaveLength(1);
+
+    const result = await adapter.handleWebhook(context, {
+      providerEventId: 'ev-cfm',
+      headers: {},
+      body: { id: 'ev-cfm', code: 'CFM', orderId: 'order-k' },
+    });
+    // NENHUMA leitura nova: "os detalhes sao imutaveis, consulte uma vez so".
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/order-k')),
+    ).toHaveLength(1);
+    expect(result.records).toEqual([]);
+    // O evento SEGUE: e dele que `applyChannelOrderStatusEvents` tira o status.
+    expect(result.channelEvents).toEqual([
+      expect.objectContaining({ code: 'CFM', orderId: 'order-k' }),
+    ]);
+  });
+
+  it('PLC continua relendo: pedido novo precisa do corpo', async () => {
+    const ledger = new InMemoryIfoodOrderReadStore();
+    await ledger.spend('conn-1', 'order-p', Date.now());
+    const { adapter, calls } = buildAdapterWithLedger(
+      {
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-p': [
+          { status: 200, body: ORDER_BODY('order-p') },
+        ],
+      },
+      ledger,
+    );
+    const result = await adapter.handleWebhook(context, {
+      providerEventId: 'ev-plc',
+      headers: {},
+      body: { id: 'ev-plc', code: 'PLC', orderId: 'order-p' },
+    });
+    expect(result.records).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.url.includes('/order/v1.0/orders/order-p')),
+    ).toHaveLength(1);
+  });
+});
+
+describe('29/08 - duracao de chamada instrumentada (criterio Shipping: endpoint lento)', () => {
+  it('sem amostra, o retrato diz "ninguem chamou" e nao "esta rapido"', () => {
+    const { adapter } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+    expect(adapter.latencyReport('conn-1')).toMatchObject({
+      calls: 0,
+      slowCalls: 0,
+      timeouts: 0,
+      maxDurationMs: 0,
+      thresholdMs: IFOOD_SLOW_CALL_THRESHOLD_MS,
+      // O limiar de ">30s" do criterio e INOBSERVAVEL: o transporte aborta
+      // aos 10 s. O retrato carrega o teto para quem ler saber por que.
+      transportTimeoutMs: INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS,
+    });
+    expect(IFOOD_SLOW_CALL_THRESHOLD_MS).toBeLessThan(
+      INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS,
+    );
+  });
+
+  it('mede TODA chamada e marca a que passa do limiar', async () => {
+    let clock = 1_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    try {
+      const request = jest.fn((input: HttpRequest): Promise<HttpResponse> => {
+        // Polling demora 9 s (acima do limiar de 8 s); o token, 10 ms.
+        clock += input.url.includes('events:polling') ? 9_000 : 10;
+        return Promise.resolve(
+          input.url.includes('/oauth/token')
+            ? { status: 200, body: { accessToken: 'tk', expiresIn: 3600 } }
+            : { status: 204 },
+        );
+      });
+      const adapter = new IfoodAdapter(
+        {
+          resolve: jest
+            .fn()
+            .mockResolvedValue('{"clientId":"cid","clientSecret":"cs"}'),
+        },
+        { request },
+      );
+      await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      const report = adapter.latencyReport('conn-1');
+      expect(report.calls).toBe(2);
+      expect(report.slowCalls).toBe(1);
+      expect(report.maxDurationMs).toBe(9_000);
+      expect(report.slowestUrl).toContain('events:polling');
+      expect(report.lastSlowAtMs).not.toBeNull();
+      // A URL guardada nunca leva query: credencial em URL e infracao.
+      expect(report.slowestUrl).not.toContain('?');
+      expect(
+        adapter.latencyReports().map((entry) => entry.connectionId),
+      ).toEqual(['conn-1']);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('o TIMEOUT do transporte conta como lentidao - a unica evidencia possivel do ">30s"', async () => {
+    const request = jest.fn(() =>
+      Promise.reject(
+        new IntegrationAdapterError(
+          'INTEGRATION_HTTP_DEADLINE_EXCEEDED',
+          'A requisicao externa excedeu seu prazo absoluto.',
+          true,
+        ),
+      ),
+    );
+    const adapter = new IfoodAdapter(
+      {
+        resolve: jest
+          .fn()
+          .mockResolvedValue('{"clientId":"cid","clientSecret":"cs"}'),
+      },
+      { request },
+    );
+    await expect(
+      adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 }),
+    ).rejects.toBeTruthy();
+    const report = adapter.latencyReport('conn-1');
+    expect(report.timeouts).toBe(1);
+    expect(report.slowCalls).toBe(1);
   });
 });

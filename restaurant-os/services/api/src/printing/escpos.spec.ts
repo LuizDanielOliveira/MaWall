@@ -156,8 +156,18 @@ describe('M4 — renderização de documentos térmicos', () => {
             reference: 'Portão azul',
           },
           payment: [
-            { method: 'CASH', brand: null, prepaid: false, changeForCents: 10000 },
-            { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+            {
+              method: 'CASH',
+              brand: null,
+              prepaid: false,
+              changeForCents: 10000,
+            },
+            {
+              method: 'CREDIT',
+              brand: 'VISA',
+              prepaid: true,
+              changeForCents: null,
+            },
           ],
           benefits: [
             { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom 5' },

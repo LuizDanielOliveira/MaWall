@@ -162,7 +162,9 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       status: 200,
       body: { paging: { total: 0 }, results: [] },
     });
-    await expect(client.findChargeByReference('nao-existe')).resolves.toBeNull();
+    await expect(
+      client.findChargeByReference('nao-existe'),
+    ).resolves.toBeNull();
   });
 
   it('entre dois retratos do mesmo pedido, o APROVADO decide', async () => {
@@ -176,7 +178,11 @@ describe('findChargeByReference — a cobranca sem id do provedor', () => {
       status: 200,
       body: {
         results: [
-          { id: 'recusado', status: 'rejected', status_detail: 'cc_rejected_high_risk' },
+          {
+            id: 'recusado',
+            status: 'rejected',
+            status_detail: 'cc_rejected_high_risk',
+          },
           {
             id: 'aprovado',
             status: 'approved',

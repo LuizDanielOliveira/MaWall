@@ -29,6 +29,11 @@ describe('retention policy', () => {
     expect(deletable).toEqual([
       'AiPromptLog',
       'OperationalMetricSnapshot',
+      // 29/08/2026 — resumo AGREGADO do uso da API do iFood: contadores por
+      // janela, sem payload e sem dado de cliente. Entra em DELETE (e na
+      // MESMA classe do vizinho acima) porque e a unica forma de o prazo de
+      // 90 dias efetivamente RODAR — ver a armadilha de `classesPurgaveis`.
+      'IfoodApiUsageDaily',
       'OutboxEvent',
       'IdempotencyKey',
       'KafkaInboxAttempt',
@@ -265,9 +270,7 @@ describe('retention policy', () => {
     // pertenca a uma PESSOA (e nao a um log tecnico) precisa aparecer no
     // inventario. Sem isto, adicionar uma tabela de telefone ao sistema volta
     // a ser uma mudanca que nao reprova nada.
-    const inventoried = new Set(
-      PERSONAL_DATA_MODELS.map(({ model }) => model),
-    );
+    const inventoried = new Set(PERSONAL_DATA_MODELS.map(({ model }) => model));
     for (const key of [
       'customer',
       'customer-note',
@@ -294,5 +297,91 @@ describe('retention policy', () => {
     for (const declaration of PERSONAL_DATA_MODELS) {
       expect(doc).toContain(`\`${declaration.model}\``);
     }
+  });
+
+  /*
+   * ===================================================================
+   * HOMOLOGACAO IFOOD — LOG DE OPERACAO CRITICA (29/08/2026)
+   * ===================================================================
+   *
+   * Criterio literal do modulo Shipping: "Logging: registrar todas as
+   * operacoes criticas com orderId, eventId, timestamp e status. Manter logs
+   * por minimo 30 dias." O `ProviderCommandJournal` E esse registro e, ate
+   * 29/08/2026, nao tinha NENHUMA linha nesta politica: cumpria os 30 dias
+   * por acidente (nada o apagava) e nao havia prazo declarado para mostrar ao
+   * analista. Este teste reprova a volta ao estado anterior.
+   */
+  it('declara prazo para o diario de comandos do parceiro (30 dias minimos da homologacao)', () => {
+    const journal = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'provider-command-journal',
+    );
+    expect(journal).toBeDefined();
+    expect(journal?.model).toBe('ProviderCommandJournal');
+    expect(journal?.table).toBe('ProviderCommandJournal');
+    expect(journal?.dataClass).toBe('INTEGRATION_HISTORY');
+    // Nunca DELETE: `FAILED` no diario significa efeito DESCONHECIDO no
+    // provedor, e apagar isso apagaria a prova de contestacao.
+    expect(journal?.disposition).toBe('ARCHIVE_ONLY');
+    // Muito acima do piso de 30 dias do criterio, e igual aos vizinhos.
+    expect(journal?.retentionDays).toBeGreaterThanOrEqual(30);
+    expect(journal?.retentionDays).toBe(365);
+    expect(journal?.rationale.length).toBeGreaterThan(80);
+  });
+
+  /*
+   * ===================================================================
+   * RESUMO DIARIO DO USO DA API DO IFOOD (29/08/2026)
+   * ===================================================================
+   *
+   * A tabela existe para responder um e-mail de "uso indevido" do parceiro COM
+   * PROVA (a janela viva e de 24 h em memoria e um deploy a apaga) e para
+   * atender o minimo de 30 dias do criterio Shipping.
+   */
+  it('declara prazo executavel para o resumo diario de uso da API do iFood', () => {
+    const usage = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'ifood-api-usage-daily',
+    );
+    expect(usage).toBeDefined();
+    expect(usage?.model).toBe('IfoodApiUsageDaily');
+    expect(usage?.timestampColumn).toBe('createdAt');
+    expect(usage?.retentionDays).toBe(90);
+    expect(usage?.disposition).toBe('DELETE');
+    expect(usage?.containsPotentialPersonalData).toBe(false);
+    // Tres vezes o minimo de 30 dias do Shipping, e alem dos 15 dias corridos
+    // de prazo de correcao da politica de uso indevido.
+    expect(usage!.retentionDays!).toBeGreaterThanOrEqual(30);
+    expect(usage?.rationale.length).toBeGreaterThan(80);
+  });
+
+  it('A ARMADILHA: o prazo do resumo de uso precisa RODAR, e nao so estar escrito', () => {
+    // `classesPurgaveis()` so elege a classe quando TODOS os seus recursos sao
+    // DELETE. A proposta original punha esta tabela em INTEGRATION_HISTORY,
+    // onde as sete vizinhas sao ARCHIVE_ONLY: o DELETE nunca rodaria E a
+    // classe inteira sairia de qualquer purga futura — a politica passaria a
+    // declarar 90 dias que o relogio jamais aplicaria.
+    const usage = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'ifood-api-usage-daily',
+    );
+    expect(usage?.dataClass).toBe('OPERATIONAL_SNAPSHOT');
+    expect(usage?.dataClass).not.toBe('INTEGRATION_HISTORY');
+    expect(classesPurgaveis()).toContain('OPERATIONAL_SNAPSHOT');
+    expect(
+      resourcesForClass('OPERATIONAL_SNAPSHOT').every(
+        ({ disposition }) => disposition === 'DELETE',
+      ),
+    ).toBe(true);
+  });
+
+  it('mantem o diario coerente com as demais tabelas de integracao', () => {
+    const integration = resourcesForClass('INTEGRATION_HISTORY');
+    const journal = integration.find(
+      ({ model }) => model === 'ProviderCommandJournal',
+    );
+    expect(journal).toBeDefined();
+    // Nenhum recurso de integracao pode ser purgavel: a classe inteira e
+    // ARCHIVE_ONLY, e o diario nao pode ser a excecao que abre a porta.
+    expect(
+      integration.every(({ disposition }) => disposition === 'ARCHIVE_ONLY'),
+    ).toBe(true);
   });
 });

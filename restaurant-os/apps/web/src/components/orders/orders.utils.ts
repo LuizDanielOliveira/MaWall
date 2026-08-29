@@ -353,9 +353,23 @@ export const CHANNEL_ORDER_ACCEPTANCE_WARNING_MS = 2 * 60_000;
  * Instante-limite para aceitar um pedido de canal (ms), ou null se nao der
  * para saber.
  *
- * Pedido IMEDIATO: contado da chegada (`createdAt`). AGENDADO: contado do
- * inicio do preparo (`preparationStartAt`) — e dali que o parceiro conta os
- * 8 minutos, e contar da chegada cancelaria sozinho um pedido de amanha.
+ * CONTA DA CHEGADA, SEMPRE — inclusive no AGENDADO (29/08/2026).
+ *
+ * A homologacao do iFood (guides/modules/order/homologation, "Confirmacao de
+ * pedidos") exige confirmar DELIVERY e TAKEOUT dentro de 8 minutos
+ * "independente do orderTiming (imediato ou agendado)". Ate aqui o agendado
+ * tinha prazo `preparationStartAt + 8 min`: um pedido que chegava agora para
+ * entregar amanha nascia com prazo para amanha — nao acionava cronometro, nao
+ * virava chip de "vencendo" e nao entrava em nenhuma contagem de vencidos. O
+ * avaliador cria um agendado, espera 8 minutos, e ninguem na loja e avisado.
+ *
+ * SAO DOIS RELOGIOS E OS DOIS ESTAO CERTOS NO QUE MEDEM. Este mede ACEITAR, e
+ * so vive enquanto o pedido esta em DRAFT (a fila de aceite). Quem mede
+ * COMECAR O PREPARO — e impede a cozinha de abrir horas antes — e
+ * `getOrderScheduledStart` / `isOrderScheduledAhead` /
+ * `getOrderElapsedMinutes`, que continuam em `preparationStartAt`. Trocar um
+ * pelo outro foi a confusao que produziu o furo; por isso `orderTiming` e
+ * `preparationStartAt` saem daqui, em vez de ficarem aceitos e ignorados.
  */
 export function channelAcceptanceDeadlineMs(
   input: {
@@ -366,19 +380,10 @@ export function channelAcceptanceDeadlineMs(
      * `createdAt` nasce ate 30 s depois, no polling.
      */
     partnerCreatedAt?: string | null;
-    orderTiming?: string | null;
-    preparationStartAt?: string | null;
   },
   slaSeconds = CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
 ): number | null {
-  const scheduled =
-    (input.orderTiming ?? "").toUpperCase() === "SCHEDULED" &&
-    input.preparationStartAt
-      ? Date.parse(input.preparationStartAt)
-      : Number.NaN;
-  const base = Number.isFinite(scheduled)
-    ? scheduled
-    : Date.parse(channelReceivedAt(input));
+  const base = Date.parse(channelReceivedAt(input));
   if (!Number.isFinite(base)) return null;
   return base + slaSeconds * 1_000;
 }

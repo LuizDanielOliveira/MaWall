@@ -34,6 +34,47 @@ export const PUBLIC_LINK_ORDER_WAITING_DECISION =
 export const CHANNEL_API_MISUSE = 'CHANNEL_API_MISUSE';
 
 /**
+ * A FAIXA DE AVISO da mesma politica — 29/08/2026.
+ *
+ * Ate aqui o unico limiar era o da punicao: o alerta nascia quando o numero JA
+ * tinha cruzado o corte do iFood, ou seja, chegava junto com o bloqueio e nao
+ * na frente dele. Este tipo cobre os 70% do caminho (0,7% onde o parceiro
+ * corta em 1%, 1,4% onde corta em 2%, ack em 97% para um minimo de 95%) e os
+ * 60 dias de inatividade num prazo de desativacao de 90.
+ *
+ * Tipo SEPARADO, e nao severidade menor do mesmo tipo: quando a taxa piora e
+ * vira violacao, o alerta de aviso precisa se resolver e o de violacao nascer
+ * — no mesmo tipo, o operador que ja tinha lido o aviso nunca mais veria o
+ * cartao mudar de cara.
+ */
+export const CHANNEL_API_MISUSE_WARNING = 'CHANNEL_API_MISUSE_WARNING';
+
+/**
+ * POLLING FALHANDO SEGUIDO — criterio do modulo Shipping da homologacao
+ * ("Alertas para: falhas consecutivas de polling (> 5)").
+ *
+ * O mais proximo que existia era o disjuntor do transporte, com limiar 5: ele
+ * mora na memoria de UM processo, conta por HOST e nao emite alerta nenhum —
+ * abre o circuito em silencio. Sequencia de falhas nao era medida em lugar
+ * nenhum, e enquanto ela dura a loja simplesmente nao recebe pedido: nada
+ * quebra, nada fica vermelho, o operador descobre pelo cliente.
+ */
+export const CHANNEL_POLLING_FAILING = 'CHANNEL_POLLING_FAILING';
+
+/**
+ * TOKEN QUE PAROU DE RENOVAR — o quarto alerta que o Shipping exige
+ * ("falta de renovacao de token").
+ *
+ * Os erros ja eram tipados no adapter (`IFOOD_AUTH_FAILED`,
+ * `IFOOD_AUTH_INVALID`, `IFOOD_CREDENTIALS_DISABLED`) e colapsavam num alerta
+ * generico de degradacao cuja mensagem nem citava a causa — quem lesse
+ * "integracao degradada" iria olhar rede, fila e adapter antes de desconfiar
+ * da credencial. E sem token nao ha UMA chamada: toda a integracao para, e o
+ * proprio uso indevido acende junto (401 e infracao nomeada na politica).
+ */
+export const CHANNEL_TOKEN_REFRESH_FAILING = 'CHANNEL_TOKEN_REFRESH_FAILING';
+
+/**
  * Comanda chegando e NENHUM navegador consumindo o feed de impressao.
  *
  * Quem imprime a comanda automatica e o navegador ligado na impressora — a
@@ -87,6 +128,12 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // canal: o bloqueio do parceiro tira a loja do ar inteira, e nao e assunto
   // de um cargo so.
   [CHANNEL_API_MISUSE]: 'SYSTEM',
+  // A faixa de aviso e os dois alertas do criterio Shipping (polling falhando
+  // seguido, token sem renovar) moram em 'SYSTEM' pela mesma razao do vizinho
+  // de cima: o que esta em jogo e o aplicativo inteiro, e nao um cargo.
+  [CHANNEL_API_MISUSE_WARNING]: 'SYSTEM',
+  [CHANNEL_POLLING_FAILING]: 'SYSTEM',
+  [CHANNEL_TOKEN_REFRESH_FAILING]: 'SYSTEM',
   // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
   // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de

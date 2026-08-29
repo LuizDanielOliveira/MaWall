@@ -89,6 +89,70 @@ describe('nextCommandState', () => {
     expect(backoffMs(50)).toBe(5 * 60_000);
   });
 
+  /*
+   * ===================================================================
+   * JITTER (29/08/2026) — criterio Shipping do iFood
+   * ===================================================================
+   *
+   * "Retry com backoff exponencial, multiplicador 2x COM JITTER (1s, 2s, 4s,
+   * 8s), maximo 3-5 tentativas." O 2x e o teto ja existiam; o jitter nao — e
+   * este e o caminho de confirmar/cancelar/despachar. Sem ele, um 5xx que
+   * reprova o lote inteiro faz TODOS os comandos voltarem no mesmo
+   * milissegundo, e cada resposta de erro conta na taxa de 24 h que bloqueia
+   * a conta (>2% em /confirm e /requestCancellation).
+   */
+  it('espalha a retentativa com jitter deterministico semeado pela chave', () => {
+    const nominal = backoffMs(3);
+    const sementes = [
+      'chave-comando-a',
+      'chave-comando-b',
+      'chave-comando-c',
+      'chave-comando-d',
+      'chave-comando-e',
+    ];
+    const esperas = sementes.map((seed) => backoffMs(3, seed));
+
+    // 1. Nenhuma linha cai no valor nominal: o rebanho deixou de ser
+    //    sincronizado. (Antes de 29/08 as cinco davam exatamente `nominal`.)
+    expect(new Set(esperas).size).toBe(sementes.length);
+    // 2. O desvio fica dentro de +-25% do nominal — jitter, nao outra escada.
+    for (const espera of esperas) {
+      expect(espera).toBeGreaterThanOrEqual(Math.floor(nominal * 0.75));
+      expect(espera).toBeLessThanOrEqual(Math.ceil(nominal * 1.25));
+    }
+    // 3. DETERMINISTICO: a mesma semente e a mesma tentativa devolvem o mesmo
+    //    instante — dois processos que reprocessem a linha nao brigam.
+    expect(backoffMs(3, sementes[0])).toBe(esperas[0]);
+    // 4. E depende da TENTATIVA, senao a linha teria sempre o mesmo desvio
+    //    relativo e duas sementes proximas andariam coladas na escada toda.
+    expect(backoffMs(4, sementes[0]) / 2).not.toBe(esperas[0]);
+  });
+
+  it('o jitter nunca empurra a espera alem do teto', () => {
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      expect(backoffMs(50, seed)).toBeLessThanOrEqual(5 * 60_000);
+    }
+  });
+
+  it('agenda a retentativa com a semente da linha, nao com o valor nominal', () => {
+    const seed = 'idem-key-do-comando';
+    const comJitter = nextCommandState(
+      { ...state({ attempts: 1 }), seed },
+      { kind: 'TRANSIENT', error: 'HTTP 503' },
+      now,
+    );
+    expect(comJitter.nextAttemptAt).toEqual(
+      new Date(now.getTime() + backoffMs(2, seed)),
+    );
+    // Sem semente, o comportamento historico segue intacto.
+    const semJitter = nextCommandState(
+      state({ attempts: 1 }),
+      { kind: 'TRANSIENT', error: 'HTTP 503' },
+      now,
+    );
+    expect(semJitter.nextAttemptAt).toEqual(new Date(now.getTime() + 4_000));
+  });
+
   /**
    * A distincao que justifica dois estados de falha. Em ambos o comando parou,
    * mas so um deles deixa duvida sobre o que aconteceu do outro lado.

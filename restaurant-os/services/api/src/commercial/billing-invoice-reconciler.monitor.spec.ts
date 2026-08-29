@@ -32,8 +32,7 @@ function monitor(opcoes: {
       }),
     },
   };
-  const converge =
-    opcoes.converge ?? jest.fn(async () => 'SETTLED' as const);
+  const converge = opcoes.converge ?? jest.fn(async () => 'SETTLED' as const);
   return {
     consultas,
     prisma,
@@ -170,8 +169,6 @@ describe('o reconciliador da mensalidade', () => {
      */
     const { instancia } = monitor({ enabled: false });
     instancia.onModuleInit();
-    expect(
-      (instancia as never as { active: boolean }).active,
-    ).toBe(false);
+    expect((instancia as never as { active: boolean }).active).toBe(false);
   });
 });

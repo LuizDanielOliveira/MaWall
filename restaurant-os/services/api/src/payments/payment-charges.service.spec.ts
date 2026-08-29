@@ -1,4 +1,7 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { RegisterPaymentDto } from '../bills/dto/register-payment.dto';
 import {
   CASH_REGISTER_REQUIRED,
@@ -269,32 +272,34 @@ function buildService(overrides: {
            * filial mais exigente — a unica configuracao em que o defeito
            * aparecia, e por isso a unica que vale testar.
            */
-          jest.fn((_actor: unknown, _billId: string, dto: RegisterPaymentDto) => {
-            const destino = resolvePaymentDestination({
-              hasOpenRegister: overrides.cashRegisterOpen === true,
-              requireOpenRegister: true,
-              walletReason: dto.walletReason,
-            });
-            if (destino.kind === 'BLOCKED') {
-              return Promise.reject(
-                new BadRequestException({
-                  statusCode: 400,
-                  code: CASH_REGISTER_REQUIRED,
-                  message: 'Nao ha caixa aberto.',
-                }),
-              );
-            }
-            destinos.push(destino);
-            return Promise.resolve({ ok: true });
-          }),
+          jest.fn(
+            (_actor: unknown, _billId: string, dto: RegisterPaymentDto) => {
+              const destino = resolvePaymentDestination({
+                hasOpenRegister: overrides.cashRegisterOpen === true,
+                requireOpenRegister: true,
+                walletReason: dto.walletReason,
+              });
+              if (destino.kind === 'BLOCKED') {
+                return Promise.reject(
+                  new BadRequestException({
+                    statusCode: 400,
+                    code: CASH_REGISTER_REQUIRED,
+                    message: 'Nao ha caixa aberto.',
+                  }),
+                );
+              }
+              destinos.push(destino);
+              return Promise.resolve({ ok: true });
+            },
+          ),
   };
   const service = new PaymentChargesService(
     prisma as never,
     pagseguro as never,
     bills as never,
-    undefined as never,
     undefined,
-    pixRegistryDouble(pagseguro as never) as never,
+    undefined,
+    pixRegistryDouble(pagseguro),
   );
   return { service, prisma, pagseguro, bills, destinos };
 }
@@ -454,9 +459,9 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
       prisma as never,
       pagseguro as never,
       bills as never,
-      undefined as never,
       undefined,
-      semVinculo as never,
+      undefined,
+      semVinculo,
     );
 
     const erro = await semConta
@@ -468,9 +473,9 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     expect(erro).toBeInstanceOf(ServiceUnavailableException);
     // O motivo viaja no corpo para a tela poder escolher entre "vincule sua
     // conta" e "refaca a autorizacao", que sao botoes diferentes.
-    expect(
-      (erro as ServiceUnavailableException).getResponse(),
-    ).toMatchObject({ reason: 'NO_ACCOUNT_LINKED' });
+    expect((erro as ServiceUnavailableException).getResponse()).toMatchObject({
+      reason: 'NO_ACCOUNT_LINKED',
+    });
   });
 
   it('recusa Pix em conta OPEN para nunca receber no provedor antes do domínio', async () => {

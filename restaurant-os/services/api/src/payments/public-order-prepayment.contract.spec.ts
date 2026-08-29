@@ -317,7 +317,7 @@ function buildHarness(options: {
     bills as never,
     new TenantContextService(),
     refunds as never,
-    pixRegistryDouble(client as never) as never,
+    pixRegistryDouble(client as never),
   );
   return {
     service,

@@ -61,7 +61,8 @@ export class FakeMasterKeyProvider implements MasterKeyProvider {
 
   /** Revoga a chave anterior: N-1 deixa de existir no inventario. */
   revokePrevious(): void {
-    if (this.versions.previous !== null) this.keys.delete(this.versions.previous);
+    if (this.versions.previous !== null)
+      this.keys.delete(this.versions.previous);
     this.versions.previous = null;
   }
 

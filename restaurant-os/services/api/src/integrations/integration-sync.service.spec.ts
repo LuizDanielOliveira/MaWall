@@ -20,7 +20,14 @@ import {
   linkChannelOrders,
   loadKnownExternalIds,
   parseProviderWebhookRecords,
+  CONFIRMATION_ECHO_ISSUE_TYPE,
+  eventDeliveryMode,
+  hasPartnerConfirmationEcho,
+  PARTNER_CONFIRMATION_ECHO_DEADLINE_MS,
   POLLING_MIN_INTERVAL_MS,
+  sweepConfirmationsWithoutEcho,
+  WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
+  webhookFallbackIntervalSeconds,
   POLLING_STREAM_RETRY_FLOOR_MS,
   PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS,
   PROVIDER_WEBHOOK_LIMITS_BY_VERSION,
@@ -277,7 +284,11 @@ function channelTx(
      * estava CANCELLED (a casa pediu antes do CAN).
      */
     bill?: { id: string; status: string; paidCents: number } | null;
-    consumedItems?: Array<{ id: string; ingredientId: string; quantity: number }>;
+    consumedItems?: Array<{
+      id: string;
+      ingredientId: string;
+      quantity: number;
+    }>;
     startedItemIds?: string[];
     orderAlreadyCancelled?: boolean;
   } = {},
@@ -394,7 +405,9 @@ function channelTx(
     externalPaymentRecord: {
       create: jest.fn((args: CreateArgs) => {
         channelPaymentCreates.push(args);
-        return Promise.resolve({ id: `payment-${channelPaymentCreates.length}` });
+        return Promise.resolve({
+          id: `payment-${channelPaymentCreates.length}`,
+        });
       }),
     },
     // Devolucao ao estoque (release-order-items): a guarda de preparo le os
@@ -461,7 +474,7 @@ function channelTx(
       // que comecaram); com `stockConsumedAt` sao os itens com baixa; sem
       // nada e "todos os itens do pedido".
       findMany: jest.fn((args: FindArgs) => {
-        const where = (args.where ?? {}) as Args;
+        const where = args.where ?? {};
         if (where.OR) {
           return Promise.resolve(
             (options.startedItemIds ?? []).map((id) => ({ id })),
@@ -855,7 +868,11 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
    */
   it('CAN cancela a conta do canal sem pagamento, na MESMA transacao e com tenant', async () => {
     const h = channelTx({
-      bill: { id: 'bill-1', status: BillStatus.PAYMENT_REQUESTED, paidCents: 0 },
+      bill: {
+        id: 'bill-1',
+        status: BillStatus.PAYMENT_REQUESTED,
+        paidCents: 0,
+      },
     });
 
     await linkChannelOrders(
@@ -974,7 +991,11 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
     const h = channelTx({
       orderAlreadyCancelled: true,
       link: existingLink({ externalStatus: 'CONFIRMED' }),
-      bill: { id: 'bill-1', status: BillStatus.PAYMENT_REQUESTED, paidCents: 0 },
+      bill: {
+        id: 'bill-1',
+        status: BillStatus.PAYMENT_REQUESTED,
+        paidCents: 0,
+      },
       consumedItems: [
         { id: 'item-1', ingredientId: 'ing-farinha', quantity: 0.5 },
       ],
@@ -1391,7 +1412,11 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
     const h = channelTx({
       link: null,
       productMappings: [
-        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
       ],
     });
 
@@ -1402,7 +1427,12 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
         orderRecord({
           status: 'CONFIRMED',
           items: [
-            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+            {
+              externalRef: 'SKU-1',
+              name: 'Prato',
+              quantity: 1,
+              unitPriceCents: 2500,
+            },
           ],
           totalCents: 2500,
         }),
@@ -1634,7 +1664,10 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
     expect(service.claimWebhook).toHaveBeenCalledWith(
       expect.objectContaining({
         source: 'PARTNER',
-        deferred: { payload: body, headers: { 'x-ifood-event-type': 'PLACED' } },
+        deferred: {
+          payload: body,
+          headers: { 'x-ifood-event-type': 'PLACED' },
+        },
       }),
     );
     expect(handleWebhook).not.toHaveBeenCalled();
@@ -1657,7 +1690,11 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
 });
 
 describe('webhookReceiptRetryDelayMs: escalonamento do processador (P1-4/W7)', () => {
-  const retryable = new IntegrationAdapterError('IFOOD_ORDER_DETAIL_UNAVAILABLE', 'x', true);
+  const retryable = new IntegrationAdapterError(
+    'IFOOD_ORDER_DETAIL_UNAVAILABLE',
+    'x',
+    true,
+  );
   const permanent = new IntegrationAdapterError('IFOOD_ORDER_INVALID', 'x');
 
   it('1 s, 2 s, 4 s a partir da primeira tentativa do processador, depois desiste', () => {
@@ -1665,7 +1702,9 @@ describe('webhookReceiptRetryDelayMs: escalonamento do processador (P1-4/W7)', (
     expect(webhookReceiptRetryDelayMs(2, retryable)).toBe(1_000);
     expect(webhookReceiptRetryDelayMs(3, retryable)).toBe(2_000);
     expect(webhookReceiptRetryDelayMs(4, retryable)).toBe(4_000);
-    expect(webhookReceiptRetryDelayMs(WEBHOOK_RECEIPT_MAX_ATTEMPTS, retryable)).toBeNull();
+    expect(
+      webhookReceiptRetryDelayMs(WEBHOOK_RECEIPT_MAX_ATTEMPTS, retryable),
+    ).toBeNull();
     expect(webhookReceiptRetryDelayMs(99, retryable)).toBeNull();
   });
 
@@ -2016,10 +2055,10 @@ describe('linkChannelOrders — conta do pedido de canal', () => {
 
     expect(h.orderCreates).toHaveLength(1);
     expect(h.billCreates).toHaveLength(1);
-    const conta = h.billCreates[0].data as Args;
+    const conta = h.billCreates[0].data;
     expect(conta.paidCents).toBe(conta.totalCents);
     expect(h.channelPaymentCreates).toHaveLength(1);
-    expect((h.channelPaymentCreates[0].data as Args).method).toBe(
+    expect(h.channelPaymentCreates[0].data.method).toBe(
       PaymentMethod.CHANNEL_PREPAID,
     );
   });
@@ -2678,7 +2717,11 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     const h = journalHarness(
       row({
         type: 'REQUEST_CANCELLATION',
-        payload: { code: '501', description: 'Acabou', orderId: 'order-local-1' },
+        payload: {
+          code: '501',
+          description: 'Acabou',
+          orderId: 'order-local-1',
+        },
       }),
     );
     const issueUpserts: UpsertArgs[] = [];
@@ -3799,7 +3842,9 @@ describe('applyChannelOrderStatusEvents (status sem registro, A-05)', () => {
   };
 
   it('CAN de pedido vinculado cancela o pedido local com o motivo do evento e atualiza o status externo', async () => {
-    const h = channelTx({ link: existingLink({ externalStatus: 'CONFIRMED' }) });
+    const h = channelTx({
+      link: existingLink({ externalStatus: 'CONFIRMED' }),
+    });
     const updated: string[] = [];
     const applied = await applyChannelOrderStatusEvents(
       h.tx as never,
@@ -3869,7 +3914,12 @@ describe('applyChannelOrderStatusEvents (status sem registro, A-05)', () => {
       [
         CAN_EVENT,
         { id: 'ev-plc', code: 'PLC', orderId: 'ext-2' },
-        { id: 'ev-adr', code: 'ADR', fullCode: 'ASSIGN_DRIVER', orderId: 'ext-1' },
+        {
+          id: 'ev-adr',
+          code: 'ADR',
+          fullCode: 'ASSIGN_DRIVER',
+          orderId: 'ext-1',
+        },
       ],
       { executionRevision: 1, recordedExternalIds: new Set() },
     );
@@ -4016,17 +4066,19 @@ describe('executeClaimed: commit antes do ack (A-09)', () => {
     };
     const prisma = {
       ...tx,
-      $transaction: jest.fn(async (fn: (client: unknown) => Promise<unknown>) => {
-        transactions += 1;
-        // 1a transacao = pagina (persistPage); 2a = commit final.
-        if (options.failFinalCommit && transactions === 2) {
-          timeline.push('commit:failed');
-          throw new Error('deadlock detected');
-        }
-        const result = await fn(tx);
-        timeline.push(`transaction:${transactions}`);
-        return result;
-      }),
+      $transaction: jest.fn(
+        async (fn: (client: unknown) => Promise<unknown>) => {
+          transactions += 1;
+          // 1a transacao = pagina (persistPage); 2a = commit final.
+          if (options.failFinalCommit && transactions === 2) {
+            timeline.push('commit:failed');
+            throw new Error('deadlock detected');
+          }
+          const result = await fn(tx);
+          timeline.push(`transaction:${transactions}`);
+          return result;
+        },
+      ),
     };
     const sendCommand = jest.fn((_: unknown, command: { type: string }) => {
       timeline.push(`ack:${command.type}`);
@@ -4145,7 +4197,13 @@ describe('withTimeout cancela a operacao (A-17)', () => {
   it('chama onTimeout e rejeita com o codigo; operacao que termina antes nao cancela', async () => {
     const onTimeout = jest.fn();
     await expect(
-      withTimeout(new Promise(() => undefined), 5, 'X_TIMEOUT', 'prazo', onTimeout),
+      withTimeout(
+        new Promise(() => undefined),
+        5,
+        'X_TIMEOUT',
+        'prazo',
+        onTimeout,
+      ),
     ).rejects.toMatchObject({ code: 'X_TIMEOUT', retryable: true });
     expect(onTimeout).toHaveBeenCalledTimes(1);
 
@@ -4168,7 +4226,11 @@ describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
     const h = channelTx({
       link: null,
       productMappings: [
-        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
       ],
     });
     const materialized: string[] = [];
@@ -4182,7 +4244,12 @@ describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
           status: 'PLACED',
           orderType: 'DINE_IN',
           items: [
-            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+            {
+              externalRef: 'SKU-1',
+              name: 'Prato',
+              quantity: 1,
+              unitPriceCents: 2500,
+            },
           ],
           totalCents: 2500,
         }),
@@ -4213,7 +4280,11 @@ describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
     const h = channelTx({
       link: null,
       productMappings: [
-        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
       ],
     });
     const partnerConfirmed: string[] = [];
@@ -4225,7 +4296,12 @@ describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
           status: 'PLACED',
           orderType: 'DELIVERY',
           items: [
-            { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+            {
+              externalRef: 'SKU-1',
+              name: 'Prato',
+              quantity: 1,
+              unitPriceCents: 2500,
+            },
           ],
           totalCents: 2500,
         }),
@@ -4254,7 +4330,7 @@ describe('start(): "Sincronizar agora" respeita o piso do polling (P1-5)', () =>
       integrationSyncRun: {
         findFirst: jest.fn((args: FindArgs) => {
           // 1a leitura: execucao ativa (nenhuma); 2a: a ultima, para o piso.
-          const where = (args.where ?? {}) as Args;
+          const where = args.where ?? {};
           if (where.status) return Promise.resolve(null);
           return Promise.resolve(
             lastPollAt
@@ -4337,5 +4413,325 @@ describe('start(): "Sincronizar agora" respeita o piso do polling (P1-5)', () =>
     const never = harness(null);
     await never.service.start(input);
     expect('availableAt' in never.creates[0].data).toBe(false);
+  });
+});
+
+/*
+ * =============================================================================
+ * TAREFA 4 (29/08/2026) — WEBHOOK E POLLING LIGADOS AO MESMO TEMPO
+ * =============================================================================
+ *
+ * O assistente de homologacao do iFood nao sabe testar webhook COM polling de
+ * fallback: o wizard escolhe um por vez. E, com os dois na cadencia cheia, o
+ * mesmo pedido era lido pelas duas vias. O recuo e EXPLICITO — ver
+ * `pollingIntervalSecondsFor`.
+ */
+describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
+  it('a via de eventos so e WEBHOOK quando o operador declarou', () => {
+    expect(eventDeliveryMode(null)).toBe('POLLING');
+    expect(eventDeliveryMode({})).toBe('POLLING');
+    expect(eventDeliveryMode({ ifoodEventDelivery: 'webhook' })).toBe(
+      'WEBHOOK',
+    );
+    expect(eventDeliveryMode({ ifoodEventDelivery: 'WEBHOOK' })).toBe(
+      'WEBHOOK',
+    );
+    // Valor desconhecido cai na via que nao depende da rede publica.
+    expect(eventDeliveryMode({ ifoodEventDelivery: 'CARRIER_PIGEON' })).toBe(
+      'POLLING',
+    );
+    expect(eventDeliveryMode(['WEBHOOK'] as never)).toBe('POLLING');
+  });
+
+  it('a cadencia de fallback respeita o piso de 30 s e o teto de 300 s', () => {
+    expect(webhookFallbackIntervalSeconds({})).toBe(
+      WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
+    );
+    expect(
+      webhookFallbackIntervalSeconds({
+        CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS: '5',
+      }),
+    ).toBe(30);
+    expect(
+      webhookFallbackIntervalSeconds({
+        CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS: '9000',
+      }),
+    ).toBe(300);
+    expect(
+      webhookFallbackIntervalSeconds({
+        CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS: 'nao-e-numero',
+      }),
+    ).toBe(WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT);
+  });
+
+  function enqueueHarness(input: {
+    lastPollAt: Date;
+    config: unknown;
+    webhookSecretRef: string | null;
+    recentReceipt: boolean;
+  }) {
+    const creates: CreateArgs[] = [];
+    const receiptFindFirst = jest.fn(() =>
+      Promise.resolve(input.recentReceipt ? { id: 'receipt-1' } : null),
+    );
+    const service = Object.create(IntegrationSyncService.prototype) as Pick<
+      IntegrationSyncService,
+      'enqueueDueConnections'
+    > & { prisma: unknown; registry: unknown };
+    service.prisma = {
+      integrationConnection: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              id: 'conn-1',
+              tenantId: 'tenant-1',
+              branchId: 'branch-1',
+              provider: 'ifood',
+              adapterVersion: 1,
+              executionRevision: 1,
+              webhookSecretRef: input.webhookSecretRef,
+              config: input.config,
+            },
+          ]),
+        ),
+      },
+      integrationWebhookReceipt: { findFirst: receiptFindFirst },
+      integrationSyncRun: {
+        count: jest.fn(() => Promise.resolve(0)),
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            createdAt: input.lastPollAt,
+            startedAt: input.lastPollAt,
+            lastPollAt: input.lastPollAt,
+          }),
+        ),
+        create: jest.fn((args: CreateArgs) => {
+          creates.push(args);
+          return Promise.resolve(args);
+        }),
+      },
+    };
+    service.registry = { get: () => ({ streams: ['orders'] }) };
+    return { service, creates, receiptFindFirst };
+  }
+
+  const NOW = new Date('2026-08-29T12:00:00.000Z');
+  /** 60 s desde o ultimo polling: passa do teto de 30 s, nao do de 120 s. */
+  const POLLED_60S_AGO = new Date(NOW.getTime() - 60_000);
+
+  it('webhook DECLARADO e saudavel: o polling RECUA (nao enfileira aos 60 s)', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_60S_AGO,
+      config: { ifoodEventDelivery: 'WEBHOOK' },
+      webhookSecretRef: 'secret://ifood/webhook',
+      recentReceipt: true,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 0,
+      connections: 1,
+    });
+    expect(h.creates).toHaveLength(0);
+    // A saude do webhook e medida por RECIBO recente, nao por configuracao.
+    expect(h.receiptFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('webhook declarado mas MUDO: o polling assume na cadencia cheia', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_60S_AGO,
+      config: { ifoodEventDelivery: 'WEBHOOK' },
+      webhookSecretRef: 'secret://ifood/webhook',
+      recentReceipt: false,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+    });
+    // E EXATAMENTE o teste manual que o portal descreve ("desligue o endpoint
+    // e valide que o Polling assume"), so que automatico e sem ninguem olhando.
+    expect(h.creates).toHaveLength(1);
+  });
+
+  it('segredo de webhook gravado NAO basta: sem declaracao, a cadencia e a de sempre', async () => {
+    // Recuar sozinho trocaria um risco de POLITICA por um de RECEITA: a loja
+    // sai do ar para o consumidor quando o polling para.
+    const h = enqueueHarness({
+      lastPollAt: POLLED_60S_AGO,
+      config: {},
+      webhookSecretRef: 'secret://ifood/webhook',
+      recentReceipt: true,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+    });
+    expect(h.receiptFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('declaracao WEBHOOK sem segredo gravado tambem nao recua', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_60S_AGO,
+      config: { ifoodEventDelivery: 'WEBHOOK' },
+      webhookSecretRef: null,
+      recentReceipt: true,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+    });
+    expect(h.receiptFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('mesmo recuado, o polling NAO some: passados 121 s ele roda', async () => {
+    const h = enqueueHarness({
+      lastPollAt: new Date(NOW.getTime() - 121_000),
+      config: { ifoodEventDelivery: 'WEBHOOK' },
+      webhookSecretRef: 'secret://ifood/webhook',
+      recentReceipt: true,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+    });
+  });
+});
+
+/*
+ * =============================================================================
+ * TAREFA 5 (29/08/2026) — A CONFIRMACAO QUE RESPONDE 202 E NUNCA VOLTA
+ * =============================================================================
+ *
+ * "A confirmacao retorna 202. O pedido so e efetivamente confirmado quando o
+ * EVENTO de confirmacao aparece no polling." Nos acertavamos em nao tratar o
+ * 202 como confirmacao — mas ninguem vigiava o evento que nunca chega.
+ */
+describe('29/08 - vigia da confirmacao sem eco', () => {
+  const CONNECTION = {
+    id: 'conn-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  };
+  const NOW = new Date('2026-08-29T12:00:00.000Z');
+  const CONFIRMED_AT = new Date(
+    NOW.getTime() - PARTNER_CONFIRMATION_ECHO_DEADLINE_MS - 60_000,
+  );
+
+  it('so os status que PROVAM o eco contam como eco', () => {
+    expect(hasPartnerConfirmationEcho('CONFIRMED')).toBe(true);
+    expect(hasPartnerConfirmationEcho('DISPATCHED')).toBe(true);
+    // Cancelado depois de confirmado tambem e eco: o parceiro reconheceu o
+    // pedido e seguiu. O que se persegue e o SILENCIO.
+    expect(hasPartnerConfirmationEcho('CANCELLED')).toBe(true);
+    expect(hasPartnerConfirmationEcho('PLACED')).toBe(false);
+    expect(hasPartnerConfirmationEcho('')).toBe(false);
+    expect(hasPartnerConfirmationEcho(null)).toBe(false);
+  });
+
+  function echoHarness(
+    link: { externalStatus: string; orderId: string } | null,
+  ) {
+    const upserts: UpsertArgs[] = [];
+    const updates: UpdateArgs[] = [];
+    const prisma = {
+      providerCommandJournal: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              id: 'cmd-1',
+              tenantId: CONNECTION.tenantId,
+              branchId: CONNECTION.branchId,
+              connectionId: CONNECTION.id,
+              merchantRef: 'merchant-1',
+              externalId: 'pedido-mudo',
+              respondedAt: CONFIRMED_AT,
+              providerRef: 'confirm:pedido-mudo',
+            },
+          ]),
+        ),
+      },
+      channelOrderLink: {
+        findUnique: jest.fn(() => Promise.resolve(link)),
+      },
+      integrationReconciliationIssue: {
+        upsert: jest.fn((args: UpsertArgs) => {
+          upserts.push(args);
+          return Promise.resolve({});
+        }),
+        updateMany: jest.fn((args: UpdateArgs) => {
+          updates.push(args);
+          return Promise.resolve({ count: 1 });
+        }),
+      },
+    };
+    return { prisma, upserts, updates };
+  }
+
+  it('confirmado ha mais do que o prazo e ainda PLACED la: abre pendencia CRITICAL', async () => {
+    const h = echoHarness({ externalStatus: 'PLACED', orderId: 'order-local' });
+    const result = await sweepConfirmationsWithoutEcho(
+      h.prisma as never,
+      CONNECTION,
+      NOW,
+    );
+    expect(result).toMatchObject({ checked: 1, opened: 1, resolved: 0 });
+    expect(h.upserts).toHaveLength(1);
+    const created = asRecord(asRecord(h.upserts[0]).create);
+    expect(created.issueType).toBe(CONFIRMATION_ECHO_ISSUE_TYPE);
+    expect(created.severity).toBe('CRITICAL');
+    expect(created.externalId).toBe('pedido-mudo');
+    expect(created.localEntityId).toBe('order-local');
+    expect(asRecord(created.actual)).toMatchObject({
+      partnerStatus: 'PLACED',
+      commandStatus: 'SUCCEEDED',
+      providerRef: 'confirm:pedido-mudo',
+    });
+    // A chave e do PEDIDO: o mesmo silencio nao abre dez pendencias.
+    expect(
+      asRecord(
+        asRecord(asRecord(h.upserts[0]).where)
+          .connectionId_executionRevision_issueKey,
+      ).issueKey,
+    ).toBe(`${CONFIRMATION_ECHO_ISSUE_TYPE}:pedido-mudo`);
+  });
+
+  it('sem vinculo nenhum tambem e silencio (o pedido nem chegou a existir aqui)', async () => {
+    const h = echoHarness(null);
+    await expect(
+      sweepConfirmationsWithoutEcho(h.prisma as never, CONNECTION, NOW),
+    ).resolves.toMatchObject({ opened: 1 });
+    expect(
+      asRecord(asRecord(asRecord(h.upserts[0]).create).actual).partnerStatus,
+    ).toBe('SEM VINCULO');
+  });
+
+  it('eco que chegou atrasado RESOLVE a pendencia — vigia que so acende vira ruido', async () => {
+    const h = echoHarness({
+      externalStatus: 'CONFIRMED',
+      orderId: 'order-local',
+    });
+    const result = await sweepConfirmationsWithoutEcho(
+      h.prisma as never,
+      CONNECTION,
+      NOW,
+    );
+    expect(result).toMatchObject({ opened: 0, resolved: 1 });
+    expect(h.upserts).toHaveLength(0);
+    expect(asRecord(asRecord(h.updates[0]).data).status).toBe('RESOLVED');
+  });
+
+  it('a eleicao e tenant-scoped e so pega ACCEPT_ORDER que JA respondeu', async () => {
+    const h = echoHarness({ externalStatus: 'PLACED', orderId: 'order-local' });
+    await sweepConfirmationsWithoutEcho(h.prisma as never, CONNECTION, NOW);
+    const where = asRecord(
+      asRecord(h.prisma.providerCommandJournal.findMany.mock.calls[0][0]).where,
+    );
+    expect(where.tenantId).toBe('tenant-1');
+    expect(where.connectionId).toBe('conn-1');
+    expect(where.type).toBe('ACCEPT_ORDER');
+    expect(where.status).toBe('SUCCEEDED');
+    // O prazo e medido do `respondedAt`: um comando que acabou de sair nao
+    // pode ser cobrado de eco no mesmo instante.
+    expect(asRecord(where.respondedAt).lte).toEqual(
+      new Date(NOW.getTime() - PARTNER_CONFIRMATION_ECHO_DEADLINE_MS),
+    );
   });
 });

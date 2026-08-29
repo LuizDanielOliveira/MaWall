@@ -1,11 +1,17 @@
 import { RequestMethod } from '@nestjs/common';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import type { JwtPayload } from '../auth/auth.types';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { handlerOf } from '../testing/controller-metadata';
-import { ChannelMerchantController } from './channel-merchant.controller';
+import {
+  ChannelMerchantController,
+  MerchantProfileQueryDto,
+} from './channel-merchant.controller';
 
 /**
  * O que este spec prende:
@@ -81,6 +87,66 @@ describe('ChannelMerchantController', () => {
     expect(route('saveOpeningHours')).toEqual({
       method: RequestMethod.PUT,
       path: 'connections/:publicId/merchant/opening-hours',
+    });
+  });
+
+  /**
+   * Checklist Merchant do iFood (29/08/2026): "GET /merchants?page=1&size=10
+   * -> maximo 10 lojas". Sem estes parametros na NOSSA rota, o criterio nao
+   * tinha como ser demonstrado — o servico fixava page=1/size=50.
+   */
+  describe('MerchantProfileQueryDto (?page & ?size do checklist Merchant)', () => {
+    const validateQuery = (query: Record<string, unknown>) =>
+      validate(plainToInstance(MerchantProfileQueryDto, query));
+
+    it('aceita a query vazia — sem parametro o servico usa o padrao', async () => {
+      await expect(validateQuery({})).resolves.toEqual([]);
+    });
+
+    it('aceita `?page=1&size=10` como o parceiro escreve na URL (texto)', async () => {
+      const dto = plainToInstance(MerchantProfileQueryDto, {
+        page: '1',
+        size: '10',
+      });
+      await expect(validate(dto)).resolves.toEqual([]);
+      // Query chega sempre como STRING: sem a conversao, o @IsInt reprovaria
+      // justamente a chamada do criterio.
+      expect(dto.size).toBe(10);
+      expect(dto.page).toBe(1);
+    });
+
+    it('mantem o `?refresh=1` que ja existia — a query e whitelist', async () => {
+      await expect(validateQuery({ refresh: '1' })).resolves.toEqual([]);
+    });
+
+    it.each([
+      ['size zero', { size: '0' }],
+      ['size acima do teto', { size: '51' }],
+      ['size nao numerico', { size: 'dez' }],
+      ['size fracionado', { size: '10.5' }],
+      ['page zero', { page: '0' }],
+    ])('recusa %s', async (_caso, query) => {
+      await expect(validateQuery(query)).resolves.not.toEqual([]);
+    });
+  });
+
+  it('a rota do cadastro REPASSA page/size ao servico (senao o parametro e enfeite)', async () => {
+    const merchantProfile = jest.fn(() => Promise.resolve({ merchant: null }));
+    const controller = new ChannelMerchantController({
+      merchantProfile,
+    } as never);
+    const user = { tenantId: 't', branchId: 'b' } as unknown as JwtPayload;
+
+    await controller.profile(
+      user,
+      'public-1',
+      plainToInstance(MerchantProfileQueryDto, { size: '10', page: '2' }),
+    );
+
+    expect(merchantProfile).toHaveBeenCalledWith(user, 'public-1', {
+      refresh: false,
+      page: 2,
+      size: 10,
     });
   });
 

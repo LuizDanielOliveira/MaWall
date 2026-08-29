@@ -66,7 +66,7 @@ function servico(opcoes: {
     {} as never,
     tenantContext as never,
     undefined,
-    registry as never,
+    registry,
   );
 
   if (opcoes.aoLiquidar) {
@@ -120,7 +120,9 @@ describe('a varredura de stuck-paid', () => {
       comRegistryDoPix: false,
     });
 
-    const resumo = await service.reconcileStuckCharges({ scope: 'SYSTEM_SWEEP' });
+    const resumo = await service.reconcileStuckCharges({
+      scope: 'SYSTEM_SWEEP',
+    });
 
     expect(findMany).not.toHaveBeenCalled();
     expect(resumo.scanned).toBe(0);

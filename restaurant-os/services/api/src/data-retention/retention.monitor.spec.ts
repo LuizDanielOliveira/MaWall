@@ -58,10 +58,12 @@ function monitor(opcoes: {
   };
   const escoposUsados: Array<Record<string, unknown>> = [];
   const tenantContext = {
-    runWithSystemScope: jest.fn((request: Record<string, unknown>, cb: () => unknown) => {
-      escoposUsados.push(request);
-      return cb();
-    }),
+    runWithSystemScope: jest.fn(
+      (request: Record<string, unknown>, cb: () => unknown) => {
+        escoposUsados.push(request);
+        return cb();
+      },
+    ),
   };
   const instancia = new RetentionMonitor(
     opcoes.cfg ?? config(),
@@ -258,7 +260,9 @@ describe('o relogio da retencao', () => {
     expect(donos).toContain(RETENTION_SCHEDULER_SYSTEM_SCOPE.owner);
     // Owner PROPRIO, e nao o do CLI: a auditoria de escopo precisa distinguir
     // "um humano rodou um comando" de "o relogio passou".
-    expect(RETENTION_SCHEDULER_SYSTEM_SCOPE.owner).not.toBe('RetentionCli.main');
+    expect(RETENTION_SCHEDULER_SYSTEM_SCOPE.owner).not.toBe(
+      'RetentionCli.main',
+    );
     expect(
       RETENTION_SCHEDULER_SYSTEM_SCOPE.reason.trim().length,
     ).toBeGreaterThanOrEqual(12);

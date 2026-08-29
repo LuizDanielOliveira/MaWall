@@ -116,8 +116,14 @@ type IncomingCall = {
   localizer: string | null;
   deliveryObservations: string | null;
   /**
-   * Limite para aceitar (ms) — imediato conta da chegada, agendado conta do
-   * inicio do preparo. Null = sem SLA (link publico nao cancela sozinho).
+   * Limite para aceitar (ms) — contado da CHEGADA, imediato ou agendado
+   * (29/08/2026: a homologacao do iFood cobra os 8 min "independente do
+   * orderTiming"). Null = sem SLA (link publico nao cancela sozinho).
+   *
+   * Nao confundir com `scheduledTo` logo acima: aquele e a hora de COMECAR o
+   * preparo, o relogio que impede a cozinha de abrir cedo. Os dois convivem
+   * na chamada porque dizem coisas diferentes — "aceite agora" e "produza as
+   * 20h" — e cada um tem a sua linha.
    */
   acceptanceDeadlineMs: number | null;
 };
@@ -192,7 +198,9 @@ function fromChannelOrder(
     localizer: order.customerPhoneLocalizer?.trim() || null,
     deliveryObservations: order.deliveryObservations?.trim() || null,
     // So o iFood cancela por decurso de prazo; o SLA vem do summary da fila
-    // (`overdueAfterSeconds`) para bater com o que o backend conta.
+    // (`overdueAfterSeconds`) para bater com o que o backend conta. O helper
+    // le apenas `createdAt`/`partnerCreatedAt` — o agendamento do pedido nao
+    // adia o aceite (29/08/2026, criterio de homologacao do iFood).
     acceptanceDeadlineMs: isIfood
       ? channelAcceptanceDeadlineMs(order, slaSeconds)
       : null,

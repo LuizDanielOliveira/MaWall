@@ -443,10 +443,7 @@ describe('CashMovement money01: o valor que a gaveta aceita, no banco de verdade
 
     // Negativo em abertura e fechamento continua recusado: o zero que a
     // correcao liberou e o piso, nao o comeco de uma faixa com sinal.
-    for (const type of [
-      CashMovementType.OPENING,
-      CashMovementType.CLOSING,
-    ]) {
+    for (const type of [CashMovementType.OPENING, CashMovementType.CLOSING]) {
       await expect(
         prismaControl.cashMovement.create({
           data: {

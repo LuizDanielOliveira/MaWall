@@ -1,6 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,7 +46,8 @@ const SCHEMA_FINGERPRINT = 'sha256:06a15efa82f12a20';
 /** Placeholders MAIUSCULOS: nenhum segredo real entra em fixture. */
 const OBSERVABILITY_TOKEN = 'FAKE_METRICS_TOKEN_PLACEHOLDER';
 const SECRET_VALUES = {
-  DATABASE_URL: 'postgresql://user@database.internal:5432/DATABASE_SECRET_PLACEHOLDER',
+  DATABASE_URL:
+    'postgresql://user@database.internal:5432/DATABASE_SECRET_PLACEHOLDER',
   JWT_ACCESS_SECRET: 'JWT_ACCESS_SECRET_PLACEHOLDER',
   METRICS_TOKEN: OBSERVABILITY_TOKEN,
 };
@@ -94,7 +101,10 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     const { controller } = healthController(environment);
 
     const payload = controller.version(`Bearer ${OBSERVABILITY_TOKEN}`);
-    const identidade = resolveBuildIdentity(environment, join(workspace, 'ausente.json'));
+    const identidade = resolveBuildIdentity(
+      environment,
+      join(workspace, 'ausente.json'),
+    );
 
     expect(payload.service).toBe('restaurant-os-api');
     expect(payload.commit).toBe(identidade.commit);
@@ -113,7 +123,8 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     const base = releaseEnvironment();
     const outroSegredo = {
       ...base,
-      DATABASE_URL: 'postgresql://outro@database.internal:5432/OUTRO_PLACEHOLDER',
+      DATABASE_URL:
+        'postgresql://outro@database.internal:5432/OUTRO_PLACEHOLDER',
       JWT_ACCESS_SECRET: 'OUTRO_JWT_PLACEHOLDER',
       METRICS_TOKEN: OBSERVABILITY_TOKEN,
     };
@@ -131,9 +142,9 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     }
     // Trocar uma chave de COMPORTAMENTO muda o hash: o fingerprint continua
     // servindo para detectar deriva de configuracao no mesmo servico.
-    expect(computeConfigFingerprint({ ...base, AI_MODE: 'read-only' })).not.toBe(
-      computeConfigFingerprint(base),
-    );
+    expect(
+      computeConfigFingerprint({ ...base, AI_MODE: 'read-only' }),
+    ).not.toBe(computeConfigFingerprint(base));
   });
 
   it('CONTRACT: o preflight de producao recusa capacidade proibida e nomeia SO a variavel, nunca o valor', () => {
@@ -181,12 +192,14 @@ describe('REL-SHA-001 identidade de release do processo', () => {
 
   it('CONTRACT: producao sem identidade de release declarada e recusada antes do boot', () => {
     const semSha = productionEnvironment();
-    delete (semSha as Record<string, unknown>).APP_GIT_SHA;
+    delete semSha.APP_GIT_SHA;
 
     const resultado = checkProductionDeploy(semSha, 'api');
 
     expect(resultado.ok).toBe(false);
-    expect(resultado.issues.map((issue) => issue.name)).toContain('APP_GIT_SHA');
+    expect(resultado.issues.map((issue) => issue.name)).toContain(
+      'APP_GIT_SHA',
+    );
   });
 
   it('FAKE_ADAPTER: build-info.json do artefato fecha commit e builtAt sem nenhuma variavel de runtime', () => {
@@ -211,9 +224,9 @@ describe('REL-SHA-001 identidade de release do processo', () => {
     });
     // Variavel explicita continua vencendo o arquivo: quem constroi fora da
     // plataforma precisa conseguir declarar o commit.
-    expect(resolveBuildIdentity({ APP_GIT_SHA: PLATFORM_SHA }, path).commit).toBe(
-      PLATFORM_SHA,
-    );
+    expect(
+      resolveBuildIdentity({ APP_GIT_SHA: PLATFORM_SHA }, path).commit,
+    ).toBe(PLATFORM_SHA);
   });
 
   it('FAKE_ADAPTER: o ConfigService duble registra as leituras — /health/version le a allowlist e nenhum segredo', () => {
@@ -333,7 +346,9 @@ describe('REL-SHA-001 identidade de release do processo', () => {
       'Bearer TOKEN_ERRADO_PLACEHOLDER',
       OBSERVABILITY_TOKEN,
     ]) {
-      expect(() => controller.version(authorization)).toThrow(NotFoundException);
+      expect(() => controller.version(authorization)).toThrow(
+        NotFoundException,
+      );
     }
     expect(() =>
       controller.version(`Bearer ${OBSERVABILITY_TOKEN}`),
@@ -382,7 +397,9 @@ describe('REL-SHA-001 identidade de release do processo', () => {
   });
 
   it('REPLAY_IDEMPOTENCY: o preflight julga duas vezes o mesmo ambiente com o mesmo veredito e sem mutar a entrada', () => {
-    const environment = productionEnvironment({ IMPERSONATION_ENABLED: 'true' });
+    const environment = productionEnvironment({
+      IMPERSONATION_ENABLED: 'true',
+    });
     const copia = structuredClone(environment);
 
     const primeira = checkProductionDeploy(environment, 'api');

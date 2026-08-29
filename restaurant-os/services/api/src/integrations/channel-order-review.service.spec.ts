@@ -1932,8 +1932,20 @@ describe('cancelamento do pedido ACEITO com aviso ao parceiro (cancelAccepted)',
       channelOrder({
         status: OrderStatus.IN_PREPARATION,
         items: [
-          { id: 'item-1', kitchenStationId: 's1', quantity: 1, product: { name: 'P' }, status: 'SENT' },
-          { id: 'item-2', kitchenStationId: 's1', quantity: 1, product: { name: 'P' }, status: 'IN_PREPARATION' },
+          {
+            id: 'item-1',
+            kitchenStationId: 's1',
+            quantity: 1,
+            product: { name: 'P' },
+            status: 'SENT',
+          },
+          {
+            id: 'item-2',
+            kitchenStationId: 's1',
+            quantity: 1,
+            product: { name: 'P' },
+            status: 'IN_PREPARATION',
+          },
         ],
         kitchenTickets: [{ id: 'ticket-1', status: 'IN_PREPARATION' }],
         delivery: { id: 'delivery-9', status: 'ASSIGNED' },
@@ -2345,7 +2357,10 @@ describe('disputas (Plataforma de Negociacao)', () => {
         body: { type: 'REFUND', amountCents: 2001 },
       }),
     ).rejects.toMatchObject({
-      response: { code: 'CHANNEL_DISPUTE_REFUND_ABOVE_MAX', maxAmountCents: 2000 },
+      response: {
+        code: 'CHANNEL_DISPUTE_REFUND_ABOVE_MAX',
+        maxAmountCents: 2000,
+      },
     });
     expect(respondDispute).not.toHaveBeenCalled();
 
@@ -2356,31 +2371,35 @@ describe('disputas (Plataforma de Negociacao)', () => {
     });
     expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
       kind: 'ALTERNATIVE',
-      body: { alternativeId: 'alt-9', type: 'REFUND', amount: { value: '20.00' } },
+      body: {
+        alternativeId: 'alt-9',
+        type: 'REFUND',
+        amount: { value: '20.00' },
+      },
     });
   });
 
   it('A-02: a logistica expoe as ALTERNATIVAS da disputa com limites — a tela monta um botao por alternativa', async () => {
     const row = openDispute({
-        payload: {
-          orderId: 'ext-1',
-          at: '2026-07-31T18:00:00Z',
-          metadata: {
-            alternatives: [
-              {
-                id: 'alt-9',
-                type: 'REFUND',
-                metadata: { maxAmount: { value: '20.00' } },
-              },
-              {
-                id: 'alt-2',
-                type: 'ADDITIONAL_TIME',
-                metadata: { allowedsAdditionalTime: ['5', '10'] },
-              },
-            ],
-          },
+      payload: {
+        orderId: 'ext-1',
+        at: '2026-07-31T18:00:00Z',
+        metadata: {
+          alternatives: [
+            {
+              id: 'alt-9',
+              type: 'REFUND',
+              metadata: { maxAmount: { value: '20.00' } },
+            },
+            {
+              id: 'alt-2',
+              type: 'ADDITIONAL_TIME',
+              metadata: { allowedsAdditionalTime: ['5', '10'] },
+            },
+          ],
         },
-      });
+      },
+    });
     const h = buildHarness(channelOrder({ status: OrderStatus.DELIVERED }), {
       dispute: row,
     });
@@ -2700,7 +2719,11 @@ describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => 
     channelOrder({
       status,
       channel: 'DELIVERY',
-      channelLink: { ...LINK, externalStatus: 'CONFIRMED', logisticsEvents: events },
+      channelLink: {
+        ...LINK,
+        externalStatus: 'CONFIRMED',
+        logisticsEvents: events,
+      },
     });
 
   it('a logistica expoe o pedido PENDENTE com motivo/codigo e os botoes liberados', async () => {
@@ -2982,13 +3005,25 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
           customerDocument: '12345678901',
           paymentContext: {
             methods: [
-              { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+              {
+                method: 'CASH',
+                brand: null,
+                prepaid: false,
+                changeForCents: 5000,
+              },
             ],
           },
           benefits: [{ valueCents: 500, sponsor: 'IFOOD', description: null }],
         },
       },
-      { id: 'order-2', code: 'P-2', createdAt: new Date(), fulfillmentNote: null, items: [], channelLink: null },
+      {
+        id: 'order-2',
+        code: 'P-2',
+        createdAt: new Date(),
+        fulfillmentNote: null,
+        items: [],
+        channelLink: null,
+      },
     ]);
 
     const rows = await h.service.listAwaiting(USER);
@@ -3604,22 +3639,22 @@ describe('estado do cancelamento na logistica e "Reabrir pedido" (reopen)', () =
     const pending = buildHarness(cancelledOrder(), {
       cancellationCommands: [command()],
     });
-    await expect(
-      pending.service.reopen(USER, 'order-1'),
-    ).rejects.toMatchObject({
-      response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
-    });
+    await expect(pending.service.reopen(USER, 'order-1')).rejects.toMatchObject(
+      {
+        response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
+      },
+    );
 
     const noState = buildHarness(cancelledOrder(), {
       cancellationCommands: [
         command({ status: 'REJECTED', payload: { code: '501' } }),
       ],
     });
-    await expect(
-      noState.service.reopen(USER, 'order-1'),
-    ).rejects.toMatchObject({
-      response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
-    });
+    await expect(noState.service.reopen(USER, 'order-1')).rejects.toMatchObject(
+      {
+        response: { code: 'CHANNEL_REOPEN_NOT_REFUSED' },
+      },
+    );
     expect(noState.updates).toHaveLength(0);
   });
 });

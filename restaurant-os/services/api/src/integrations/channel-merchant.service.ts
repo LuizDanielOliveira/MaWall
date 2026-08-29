@@ -56,6 +56,11 @@ type IfoodMerchantCapable = {
       operation: string;
       salesChannel?: string;
       state: string;
+      /**
+       * "A loja aceita pedido AGORA?" — criterio literal do checklist
+       * Merchant (29/08/2026). `null`/ausente = o parceiro nao informou.
+       */
+      available?: boolean | null;
       validations: Array<{ id: string; state: string; message?: string }>;
     }>
   >;
@@ -110,6 +115,21 @@ export interface MerchantOperationState {
   operation: string;
   salesChannel: string | null;
   state: string;
+  /**
+   * A loja esta ACEITANDO PEDIDO agora, nesta operacao (29/08/2026).
+   *
+   * Criterio literal do checklist Merchant do iFood: "GET
+   * /merchants/{merchantId}/status com loja ABERTA -> state OK ou WARNING com
+   * `available: true`"; "com loja FECHADA -> state CLOSED com
+   * `available: false`". E o `state` responde POR QUE (as validations
+   * explicam), enquanto o `available` responde SE — sao perguntas diferentes,
+   * e o parceiro ja mandou as duas desde sempre.
+   *
+   * TRES estados, nao dois: `null` e "o parceiro nao informou" e NUNCA vira
+   * `false`. Colapsar ausencia em `false` anunciaria uma loja fechada que
+   * ninguem fechou — a mesma lei que ja governa `start`/`end` da pausa aqui.
+   */
+  available: boolean | null;
   validations: MerchantOperationValidation[];
   /**
    * `reopenable:false` = fechamento por PENALIDADE automatica — nao reabre
@@ -282,9 +302,20 @@ export const STATUS_REFRESH_MIN_INTERVAL_MS = 30_000;
  * chegar ao parceiro quando o blip passa.
  */
 const PROFILE_CACHE_TTL_MS = 60_000;
-/** Primeira pagina da lista de merchants: o que a tela mostra. */
+/**
+ * Paginacao da lista de merchants (checklist Merchant, 29/08/2026).
+ *
+ * O criterio e literal: "GET /merchants?page=1&size=10 -> maximo 10 lojas".
+ * O padrao continua sendo pagina 1 com ate 50 — o que a tela sempre mostrou —
+ * e o TETO existe do nosso lado tambem: `GET /merchants` e o endpoint mais
+ * apertado do parceiro (100 req/min) e um `?size=5000` vindo da URL nao pode
+ * virar carga nossa contra ele. Parceiro que ignora o `size` tambem e cortado
+ * aqui: a tela escreve "ate N por pagina" ao lado da lista, e devolver N+1
+ * transformaria o proprio rotulo em mentira.
+ */
 const MERCHANT_LIST_PAGE = 1;
 const MERCHANT_LIST_SIZE = 50;
+export const MERCHANT_LIST_MAX_SIZE = 50;
 
 /**
  * Gestao da LOJA no parceiro (onda 2): status por operacao, pausas
@@ -342,10 +373,24 @@ export class ChannelMerchantService {
   async merchantProfile(
     user: JwtPayload,
     publicId: string,
-    options: { refresh?: boolean } = {},
+    options: { refresh?: boolean; page?: number; size?: number } = {},
   ): Promise<MerchantProfileResult> {
     const { connection, partner } = await this.partner(user, publicId);
-    const cacheKey = `${user.tenantId}:${connection.id}`;
+    const page = clampListParam(
+      options.page,
+      MERCHANT_LIST_PAGE,
+      Number.MAX_SAFE_INTEGER,
+    );
+    const size = clampListParam(
+      options.size,
+      MERCHANT_LIST_SIZE,
+      MERCHANT_LIST_MAX_SIZE,
+    );
+    // Pagina/tamanho entram na CHAVE do cache: sem isso, pedir `size=10`
+    // logo depois de `size=50` devolveria a resposta guardada, e a tela
+    // afirmaria um teto que ninguem aplicou (o criterio do iFood reprova
+    // exatamente essa demonstracao).
+    const cacheKey = `${user.tenantId}:${connection.id}:${page}:${size}`;
     const cached = this.profileCache.get(cacheKey);
     const now = Date.now();
     const forced =
@@ -353,7 +398,7 @@ export class ChannelMerchantService {
       (!cached || now - cached.forcedAt >= STATUS_REFRESH_MIN_INTERVAL_MS);
     if (!forced && cached && cached.expiresAt > now) return cached.value;
 
-    const value = await this.readProfile(partner);
+    const value = await this.readProfile(partner, { page, size });
     const fetchedAt = Date.now();
     // "Positivo" = o detalhe veio. Lista falhando com detalhe em maos ainda e
     // um cadastro legivel; detalhe ausente fica com o TTL curto da falha, para
@@ -377,6 +422,7 @@ export class ChannelMerchantService {
    */
   private async readProfile(
     partner: { adapter: IfoodMerchantCapable; context: AdapterContext } | null,
+    pageRequest: { page: number; size: number },
   ): Promise<MerchantProfileResult> {
     if (!partner) {
       return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
@@ -390,8 +436,8 @@ export class ChannelMerchantService {
       fetchMerchantDetails.call(adapter, context),
       typeof adapter.listMerchants === 'function'
         ? adapter.listMerchants(context, {
-            page: MERCHANT_LIST_PAGE,
-            size: MERCHANT_LIST_SIZE,
+            page: pageRequest.page,
+            size: pageRequest.size,
           })
         : Promise.reject(
             Object.assign(new Error('listMerchants ausente'), {
@@ -411,11 +457,11 @@ export class ChannelMerchantService {
         details.status === 'rejected' ? reasonOf(details.reason) : null,
       listedMerchants:
         listing.status === 'fulfilled'
-          ? normalizeMerchantListing(listing.value)
+          ? normalizeMerchantListing(listing.value, pageRequest.size)
           : [],
       listedMerchantsReason:
         listing.status === 'rejected' ? reasonOf(listing.reason) : null,
-      listedPage: { page: MERCHANT_LIST_PAGE, size: MERCHANT_LIST_SIZE },
+      listedPage: { page: pageRequest.page, size: pageRequest.size },
       fetchedAt: new Date().toISOString(),
     };
   }
@@ -1071,8 +1117,17 @@ function normalizeMerchantAddress(raw: unknown): MerchantProfileAddress | null {
   return Object.values(result).some((value) => value !== null) ? result : null;
 }
 
-/** Primeira pagina, no maximo `MERCHANT_LIST_SIZE`; entrada sem id cai. */
-function normalizeMerchantListing(raw: unknown): MerchantListing[] {
+/**
+ * Uma pagina, no maximo `size` itens; entrada sem id cai.
+ *
+ * O corte e nosso e nao do parceiro (29/08/2026): o criterio do checklist
+ * Merchant e "?size=10 -> maximo 10", e um parceiro que ignore o parametro
+ * faria a tela mostrar 12 lojas embaixo do rotulo "ate 10 por pagina".
+ */
+function normalizeMerchantListing(
+  raw: unknown,
+  size: number,
+): MerchantListing[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .flatMap((entry) => {
@@ -1090,11 +1145,30 @@ function normalizeMerchantListing(raw: unknown): MerchantListing[] {
         },
       ];
     })
-    .slice(0, MERCHANT_LIST_SIZE);
+    .slice(0, size);
 }
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Parametro de paginacao vindo da URL: inteiro dentro da faixa, ou o padrao.
+ *
+ * CORRIGE em vez de recusar (29/08/2026): a validacao dura (400) mora no DTO
+ * do controlador, e aqui o servico e o ultimo cinto — chamada interna com
+ * `size: 500` vira 50, nunca uma rajada contra o endpoint mais apertado do
+ * parceiro (GET /merchants, 100 req/min).
+ */
+function clampListParam(
+  value: number | undefined,
+  fallback: number,
+  max: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const integer = Math.trunc(value);
+  if (integer < 1) return 1;
+  return integer > max ? max : integer;
 }
 
 /** Parser tolerante por contrato: entrada sem os campos minimos e descartada. */
@@ -1120,6 +1194,11 @@ function normalizeOperations(raw: unknown): MerchantOperationState[] {
             ? operation.salesChannel
             : null,
         state,
+        // So `boolean` conta como resposta: ausente, `null` ou lixo do
+        // parceiro viram `null` = "nao informou" (criterio Merchant,
+        // 29/08/2026). Ausencia jamais vira `false`.
+        available:
+          typeof operation.available === 'boolean' ? operation.available : null,
         validations: normalizeValidations(operation.validations),
         ...(operation.reopenable !== undefined
           ? { reopenable: operation.reopenable }

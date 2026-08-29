@@ -13,6 +13,7 @@ import {
   IntegrationAuthorityMode,
   IntegrationConnectionStatus,
   IntegrationEntityType,
+  IntegrationReconciliationStatus,
   IntegrationRecordOperation,
   IntegrationSyncRunStatus,
   ProviderCommandStatus,
@@ -180,6 +181,61 @@ const WEBHOOK_RECEIPT_BATCH_SIZE = 10;
  */
 const COMMAND_DRAIN_SWEEP_INTERVAL_MS = 5_000;
 
+/*
+ * ===========================================================================
+ * WEBHOOK x POLLING — o recuo explicito (29/08/2026)
+ * ===========================================================================
+ * Ver `IntegrationSyncService.pollingIntervalSecondsFor` para a decisao
+ * inteira. Aqui ficam so os numeros.
+ */
+
+/**
+ * Quanto tempo sem NENHUM recibo de webhook para considerar o webhook doente
+ * e devolver o polling a cadencia cheia.
+ *
+ * Tres minutos: o iFood emite KEEPALIVE, entao uma loja com webhook de pe
+ * recebe algo bem antes disso mesmo sem pedido nenhum. Uma janela mais curta
+ * ficaria oscilando entre as duas cadencias numa madrugada tranquila; uma
+ * mais longa deixaria a loja depender por minutos de um endpoint morto.
+ */
+export const WEBHOOK_HEALTH_WINDOW_MS = 3 * 60_000;
+
+/** Cadencia do polling de FALLBACK quando o webhook esta saudavel. */
+export const WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT = 120;
+
+export function webhookFallbackIntervalSeconds(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const configured = Number(
+    env.CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS ??
+      WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
+  );
+  // Mesmo piso do polling normal: nada aqui pode virar infracao de cadencia.
+  return Number.isFinite(configured)
+    ? Math.min(300, Math.max(30, Math.floor(configured)))
+    : WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT;
+}
+
+/**
+ * A via de eventos DECLARADA pelo operador nesta conexao.
+ *
+ * `POLLING` e o default e o unico valor que existia ate 29/08/2026 (na
+ * pratica, ninguem escolhia nada: o polling rodava sempre). Qualquer valor
+ * desconhecido tambem vira POLLING — a via mais segura, porque e a que nao
+ * depende de a rede publica alcancar este servidor.
+ */
+export function eventDeliveryMode(
+  config: Prisma.JsonValue | null | undefined,
+): 'POLLING' | 'WEBHOOK' {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return 'POLLING';
+  }
+  const declared = (config as Record<string, unknown>).ifoodEventDelivery;
+  return typeof declared === 'string' && declared.toUpperCase() === 'WEBHOOK'
+    ? 'WEBHOOK'
+    : 'POLLING';
+}
+
 export const PROVIDER_WEBHOOK_LIMITS_BY_VERSION = {
   1: { maxRecords: 100 },
 } as const;
@@ -193,7 +249,10 @@ export const CURRENT_PROVIDER_WEBHOOK_CONTRACT_VERSION = 1 as const;
  */
 const DRAINABLE_CONNECTION_WHERE: Prisma.IntegrationConnectionWhereInput = {
   status: {
-    in: [IntegrationConnectionStatus.ACTIVE, IntegrationConnectionStatus.DEGRADED],
+    in: [
+      IntegrationConnectionStatus.ACTIVE,
+      IntegrationConnectionStatus.DEGRADED,
+    ],
   },
 };
 
@@ -472,7 +531,6 @@ export class IntegrationSyncService {
     const intervalSeconds = Number.isFinite(configured)
       ? Math.min(300, Math.max(30, configured))
       : 30;
-    const dueBefore = new Date(nowValue.getTime() - intervalSeconds * 1_000);
 
     const connections = await this.prisma.integrationConnection.findMany({
       where: {
@@ -490,6 +548,10 @@ export class IntegrationSyncService {
         provider: true,
         adapterVersion: true,
         executionRevision: true,
+        // 29/08/2026: os dois campos que decidem se o polling RECUA — ver
+        // `pollingIntervalSecondsFor`.
+        webhookSecretRef: true,
+        config: true,
       },
     });
 
@@ -515,11 +577,27 @@ export class IntegrationSyncService {
       });
       if (inFlight > 0) continue;
 
+      // RECUO DO POLLING QUANDO O WEBHOOK ESTA DE PE (29/08/2026) — ver
+      // `pollingIntervalSecondsFor`. Cadencia por CONEXAO, nao global.
+      const connectionIntervalSeconds = await this.pollingIntervalSecondsFor(
+        connection,
+        stream,
+        intervalSeconds,
+        nowValue,
+      );
+      const dueBefore = new Date(
+        nowValue.getTime() - connectionIntervalSeconds * 1_000,
+      );
+
       // O intervalo e medido do ULTIMO GET de polling (`lastPollAt`), nao do
       // `createdAt` da execucao: a execucao pode esperar na fila antes de
       // rodar, e uma retentativa faz um segundo GET com o mesmo `createdAt`
       // — nos dois casos o relogio antigo liberava um polling cedo demais.
-      const lastPollAt = await lastPollInstant(this.prisma, connection.id, stream);
+      const lastPollAt = await lastPollInstant(
+        this.prisma,
+        connection.id,
+        stream,
+      );
       if (lastPollAt && lastPollAt > dueBefore) continue;
 
       await this.prisma.integrationSyncRun.create({
@@ -539,6 +617,75 @@ export class IntegrationSyncService {
       enqueued += 1;
     }
     return { enqueued, connections: connections.length };
+  }
+
+  /**
+   * A CADENCIA DE POLLING DESTA CONEXAO (29/08/2026).
+   *
+   * ================= O PROBLEMA =================
+   * Ate 29/08/2026 o polling rodava a 30 s para TODA conexao ativa, existisse
+   * ou nao segredo de webhook. Com as duas frentes ligadas, o MESMO pedido era
+   * lido pelas duas vias — e o assistente de homologacao do iFood nem sabe
+   * testar esse desenho: o wizard escolhe Polling OU Webhook, um por vez, e a
+   * propria documentacao manda validar o par manualmente ("complete o wizard
+   * com Webhook, desligue o endpoint, valide que o Polling assume").
+   *
+   * ================= A DECISAO =================
+   * O recuo e EXPLICITO, nunca automatico pela mera presenca de um segredo:
+   *
+   *   `config.ifoodEventDelivery = 'WEBHOOK'` -> o operador declarou que o
+   *   webhook e a via primaria desta loja.
+   *
+   * POR QUE NAO AUTOMATICO. O comentario de `enqueueDueConnections` registra
+   * um incidente real: a loja SAI DO AR para o consumidor quando o polling
+   * para, porque o parceiro condiciona o estado online a ele. Esticar a
+   * cadencia sozinho, em toda conexao que por acaso tenha um segredo de
+   * webhook gravado, trocaria um risco de POLITICA por um risco de RECEITA.
+   * Uma indisponibilidade de vitrine e pior que uma leitura a mais, e a troca
+   * precisa ser uma decisao de quem opera a loja — que e tambem quem vai
+   * declarar a via no formulario de homologacao.
+   *
+   * ================= O RECUO =================
+   * Declarado o modo WEBHOOK, o polling NAO some — ele e o fallback legitimo,
+   * e o proprio iFood reconhece o desenho. Ele passa a rodar na cadencia de
+   * `CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS` (padrao 120 s), e VOLTA
+   * SOZINHO para 30 s no instante em que o webhook fica quieto por mais de
+   * `WEBHOOK_HEALTH_WINDOW_MS`. Isso e exatamente o teste manual que o portal
+   * descreve, automatizado: desligue o endpoint e o polling assume em menos de
+   * um ciclo.
+   *
+   * O piso NUNCA cai abaixo de 30 s (infracao de uso indevido) e o teto e 300 s.
+   */
+  private async pollingIntervalSecondsFor(
+    connection: {
+      id: string;
+      tenantId: string;
+      webhookSecretRef?: string | null;
+      config?: Prisma.JsonValue | null;
+    },
+    stream: string,
+    defaultIntervalSeconds: number,
+    now: Date,
+  ): Promise<number> {
+    // So o stream de eventos tem essa dualidade; catalogo e fiscal nao.
+    if (stream !== 'orders') return defaultIntervalSeconds;
+    if (!connection.webhookSecretRef) return defaultIntervalSeconds;
+    if (eventDeliveryMode(connection.config) !== 'WEBHOOK') {
+      return defaultIntervalSeconds;
+    }
+    const healthySince = new Date(now.getTime() - WEBHOOK_HEALTH_WINDOW_MS);
+    const recent = await this.prisma.integrationWebhookReceipt.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        receivedAt: { gte: healthySince },
+      },
+      select: { id: true },
+    });
+    // Webhook mudo = webhook doente. O polling assume na cadencia normal sem
+    // esperar ninguem perceber.
+    if (!recent) return defaultIntervalSeconds;
+    return Math.max(defaultIntervalSeconds, webhookFallbackIntervalSeconds());
   }
 
   /**
@@ -1991,8 +2138,17 @@ export class IntegrationSyncService {
         eventCode?: unknown;
         eventCreatedAt?: unknown;
         expired?: unknown;
+        reason?: unknown;
       };
       if (typeof item.orderId !== 'string' || !item.orderId) continue;
+      // 29/08/2026: o adapter passou a dizer POR QUE o detalhe nao veio. Ate
+      // aqui as tres causas viravam o MESMO texto ("HTTP 404 por mais de 10
+      // minutos"), inclusive quando nenhum 404 aconteceu — a pendencia mentia
+      // o diagnostico justamente para quem ia resolve-la.
+      const reason =
+        item.reason === 'READ_BUDGET' || item.reason === 'TOO_OLD'
+          ? item.reason
+          : 'DETAIL_404';
       if (item.expired !== true) {
         unavailableOrderLogger.warn(
           `Detalhe do pedido ${item.orderId} indisponivel (404); evento ${String(item.eventCode ?? '?')} segurado para o proximo polling.`,
@@ -2027,14 +2183,16 @@ export class IntegrationSyncService {
                   : null,
             },
             actual: {
-              detail: 'HTTP 404 por mais de 10 minutos; evento confirmado e descartado',
+              reason,
+              detail: unavailableOrderDetail(reason),
               gaveUpAt: now.toISOString(),
             },
           },
           update: {
             lastSeenAt: now,
             actual: {
-              detail: 'HTTP 404 por mais de 10 minutos; evento confirmado e descartado',
+              reason,
+              detail: unavailableOrderDetail(reason),
               gaveUpAt: now.toISOString(),
             },
           },
@@ -2618,9 +2776,7 @@ function nextIntegrationRetryAt(
   attempt: number,
   stream?: string | null,
 ) {
-  return new Date(
-    Date.now() + integrationRetryDelayMs(runId, attempt, stream),
-  );
+  return new Date(Date.now() + integrationRetryDelayMs(runId, attempt, stream));
 }
 
 export function resolveSyncLimits(
@@ -2953,16 +3109,20 @@ const webhookReceiptLogger = new Logger('IntegrationWebhookReceipts');
  * null (distinto do DbNull, que e "sem payload" = recibo legado); o resto
  * ja e JSON porque veio do parser do corpo da requisicao.
  */
-function jsonInput(value: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+function jsonInput(
+  value: unknown,
+): Prisma.InputJsonValue | typeof Prisma.JsonNull {
   if (value === null || value === undefined) return Prisma.JsonNull;
-  return value as Prisma.InputJsonValue;
+  return value;
 }
 
 /**
  * Headers gravados no recibo (JSON) -> mapa de strings para o parser. So o
  * allowlist do controller chega aqui; qualquer outra forma vira vazio.
  */
-function jsonStringRecord(value: Prisma.JsonValue | null): Record<string, string> {
+function jsonStringRecord(
+  value: Prisma.JsonValue | null,
+): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
@@ -3141,6 +3301,227 @@ export async function drainProviderCommands(
       }
     }
   }
+
+  // A VIGIA DA CONFIRMACAO QUE NAO VOLTA (29/08/2026). Roda no mesmo passo do
+  // escoamento e depois dele: um comando que acabou de sair nao pode ser
+  // cobrado de eco no mesmo instante.
+  try {
+    await sweepConfirmationsWithoutEcho(prisma, connection, now);
+  } catch (error) {
+    providerCommandDrainLogger.error(
+      `Falha na vigia de confirmacao sem eco na conexao ${connection.id}: ${safeErrorMessage(error)}`,
+    );
+  }
+}
+
+/*
+ * ===========================================================================
+ * TAREFA 5 — A CONFIRMACAO QUE RESPONDE 202 E NUNCA VOLTA (29/08/2026)
+ * ===========================================================================
+ *
+ * Melhores Praticas do iFood: "Confirmacao assincrona: a confirmacao retorna
+ * status 202. O pedido so e efetivamente confirmado quando o EVENTO de
+ * confirmacao aparece no polling."
+ *
+ * Nos ja acertavamos a primeira metade: `postOrderAction` devolve SUCCESS no
+ * 202 e o pedido local so e promovido quando o CFM chega
+ * (`promotePartnerConfirmed`). O QUE NINGUEM VIGIAVA ERA A SEGUNDA: se o
+ * comando responde 202 e o evento NUNCA aparece, o pedido fica pendente aqui,
+ * PLACED la, e nenhum alerta dispara.
+ *
+ * POR QUE O ALERTA EXISTENTE NAO PEGA. A sonda de observabilidade
+ * (`IntegrationObservabilityService`) mede duas coisas: comando PENDING velho
+ * (`oldestDueCommandAgeSeconds`) e comando FAILED (`unconfirmedCommands`).
+ * Este caso nao e nenhum dos dois — a linha esta SUCCEEDED, com `providerRef`,
+ * e para a sonda o comando "deu certo". O silencio e do outro lado.
+ *
+ * O que esta vigia faz: para cada ACCEPT_ORDER SUCCEEDED ha mais de
+ * `PARTNER_CONFIRMATION_ECHO_DEADLINE_MS`, confere o `externalStatus` do
+ * vinculo. Se ele ainda esta em PLACED (ou vazio), abre a pendencia
+ * `PARTNER_CONFIRMATION_WITHOUT_ECHO`. Se o eco chegou, RESOLVE a pendencia
+ * que porventura tenha aberto — vigia que so acende nunca e desligada por
+ * ninguem e vira ruido.
+ */
+
+/**
+ * O texto humano de `ORDER_DETAIL_UNAVAILABLE`, por causa (29/08/2026).
+ *
+ * As tres levam ao mesmo lugar — pedido anunciado pelo parceiro que o PDV nao
+ * mostrou — mas exigem acoes DIFERENTES de quem resolve, e por isso nao podem
+ * dividir a mesma frase.
+ */
+function unavailableOrderDetail(
+  reason: 'DETAIL_404' | 'READ_BUDGET' | 'TOO_OLD',
+): string {
+  if (reason === 'READ_BUDGET') {
+    return 'orcamento de 10 leituras do mesmo pedido esgotado (politica de uso indevido do iFood); o evento foi confirmado e a leitura parou aqui';
+  }
+  if (reason === 'TOO_OLD') {
+    return 'pedido fora da janela de 8 horas apos o horario de entrega; a politica do iFood proibe consultar ou atualizar o pedido a partir daqui';
+  }
+  return 'HTTP 404 por mais de 10 minutos; evento confirmado e descartado';
+}
+
+/** Tipo da pendencia que o motor de alertas deve consumir. */
+export const CONFIRMATION_ECHO_ISSUE_TYPE = 'PARTNER_CONFIRMATION_WITHOUT_ECHO';
+
+/**
+ * Quanto esperar pelo eco antes de acender.
+ *
+ * Cinco minutos = dez pollings de 30 s. O SLA de aceite do iFood e de 8
+ * minutos e ja foi cumprido quando o 202 voltou; o que se mede aqui e o
+ * silencio DEPOIS disso. Menos que isso acenderia por uma janela de polling
+ * perdida; mais que isso deixaria o pedido divergente por meia hora.
+ */
+export const PARTNER_CONFIRMATION_ECHO_DEADLINE_MS = 5 * 60_000;
+
+/** Alem disto o caso e velho demais para ser novidade — nao se varre eterno. */
+const PARTNER_CONFIRMATION_ECHO_LOOKBACK_MS = 24 * 60 * 60_000;
+
+/**
+ * Status de vinculo que PROVAM que o eco chegou. Qualquer coisa fora daqui
+ * (PLACED, string vazia) e ausencia de eco.
+ *
+ * CANCELLED entra de proposito: cancelado depois de confirmado tambem e eco —
+ * o parceiro reconheceu o pedido e seguiu adiante. O que se persegue e o
+ * SILENCIO, nao o desfecho infeliz.
+ */
+const CONFIRMATION_ECHO_STATUSES = new Set([
+  'CONFIRMED',
+  'READY',
+  'DISPATCHED',
+  'CONCLUDED',
+  'CANCELLED',
+]);
+
+export function hasPartnerConfirmationEcho(
+  externalStatus: string | null | undefined,
+): boolean {
+  return CONFIRMATION_ECHO_STATUSES.has((externalStatus ?? '').toUpperCase());
+}
+
+export async function sweepConfirmationsWithoutEcho(
+  prisma: PrismaService,
+  connection: { id: string; tenantId: string; branchId?: string },
+  now: Date,
+): Promise<{ checked: number; opened: number; resolved: number }> {
+  const confirmedBefore = new Date(
+    now.getTime() - PARTNER_CONFIRMATION_ECHO_DEADLINE_MS,
+  );
+  const notOlderThan = new Date(
+    now.getTime() - PARTNER_CONFIRMATION_ECHO_LOOKBACK_MS,
+  );
+  const commands = await prisma.providerCommandJournal.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      type: ProviderCommandType.ACCEPT_ORDER,
+      status: ProviderCommandStatus.SUCCEEDED,
+      respondedAt: { lte: confirmedBefore, gte: notOlderThan },
+    },
+    select: {
+      id: true,
+      tenantId: true,
+      branchId: true,
+      connectionId: true,
+      merchantRef: true,
+      externalId: true,
+      respondedAt: true,
+      providerRef: true,
+    },
+    orderBy: { respondedAt: 'asc' },
+    take: 50,
+  });
+  let opened = 0;
+  let resolved = 0;
+  for (const command of commands) {
+    const link = await prisma.channelOrderLink.findUnique({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: command.connectionId,
+          merchantRef: command.merchantRef,
+          externalId: command.externalId,
+        },
+        tenantId: command.tenantId,
+      },
+      select: { externalStatus: true, orderId: true },
+    });
+    const issueKey = `${CONFIRMATION_ECHO_ISSUE_TYPE}:${command.externalId}`;
+    if (link && hasPartnerConfirmationEcho(link.externalStatus)) {
+      // O eco chegou (mesmo que atrasado): fecha o que estiver aberto. Uma
+      // vigia que so acende acaba desligada na marra por quem opera.
+      const closed = await prisma.integrationReconciliationIssue.updateMany({
+        where: {
+          tenantId: command.tenantId,
+          connectionId: command.connectionId,
+          issueKey,
+          status: IntegrationReconciliationStatus.OPEN,
+        },
+        data: {
+          status: IntegrationReconciliationStatus.RESOLVED,
+          resolvedAt: now,
+          resolutionNote: `Eco de confirmacao chegou: vinculo em ${link.externalStatus}.`,
+        },
+      });
+      resolved += closed.count;
+      continue;
+    }
+    const silentForMs =
+      now.getTime() - (command.respondedAt?.getTime() ?? now.getTime());
+    await prisma.integrationReconciliationIssue.upsert({
+      where: {
+        connectionId_executionRevision_issueKey: {
+          connectionId: command.connectionId,
+          // Revisao fixa em 1 pelo MESMO motivo de
+          // `raiseCancellationRefusedIssue`: a pendencia e do PEDIDO e precisa
+          // ser encontrada por chave estavel, nao por revisao de sincronizacao.
+          executionRevision: 1,
+          issueKey,
+        },
+      },
+      create: {
+        tenantId: command.tenantId,
+        branchId: command.branchId,
+        connectionId: command.connectionId,
+        executionRevision: 1,
+        issueKey,
+        issueType: CONFIRMATION_ECHO_ISSUE_TYPE,
+        // CRITICAL: o pedido esta confirmado AQUI e PLACED la. A cozinha esta
+        // produzindo algo que o parceiro ainda pode cancelar por decurso.
+        severity: 'CRITICAL',
+        entityType: IntegrationEntityType.ORDER,
+        externalId: command.externalId,
+        localEntityType: 'Order',
+        localEntityId: link?.orderId ?? null,
+        expected: { partnerStatus: 'CONFIRMED', via: 'evento CFM do polling' },
+        actual: {
+          partnerStatus: link?.externalStatus ?? 'SEM VINCULO',
+          commandStatus: 'SUCCEEDED',
+          providerRef: command.providerRef,
+          confirmedAt: command.respondedAt?.toISOString() ?? null,
+          silentForSeconds: Math.floor(silentForMs / 1_000),
+        },
+      },
+      update: {
+        lastSeenAt: now,
+        status: IntegrationReconciliationStatus.OPEN,
+        actual: {
+          partnerStatus: link?.externalStatus ?? 'SEM VINCULO',
+          commandStatus: 'SUCCEEDED',
+          providerRef: command.providerRef,
+          confirmedAt: command.respondedAt?.toISOString() ?? null,
+          silentForSeconds: Math.floor(silentForMs / 1_000),
+        },
+      },
+    });
+    opened += 1;
+  }
+  if (opened > 0) {
+    providerCommandDrainLogger.warn(
+      `Confirmacao sem eco na conexao ${connection.id}: ${opened} pedido(s) confirmados ha mais de ${Math.floor(PARTNER_CONFIRMATION_ECHO_DEADLINE_MS / 1_000)}s sem evento CFM do parceiro.`,
+    );
+  }
+  return { checked: commands.length, opened, resolved };
 }
 
 /**
@@ -3166,8 +3547,7 @@ async function raiseCancellationRefusedIssue(
     command.payload && typeof command.payload === 'object'
       ? (command.payload as Record<string, unknown>)
       : {};
-  const orderId =
-    typeof payload.orderId === 'string' ? (payload.orderId as string) : null;
+  const orderId = typeof payload.orderId === 'string' ? payload.orderId : null;
   const issueKey = `${CANCELLATION_REFUSED_ISSUE_TYPE}:${command.externalId}`;
   const actual = {
     orderId,
@@ -3198,7 +3578,12 @@ async function raiseCancellationRefusedIssue(
       expected: { partnerStatus: 'CANCELLED' },
       actual,
     },
-    update: { lastSeenAt: outcome.now, status: 'OPEN', resolvedAt: null, actual },
+    update: {
+      lastSeenAt: outcome.now,
+      status: 'OPEN',
+      resolvedAt: null,
+      actual,
+    },
   });
 }
 
@@ -4710,7 +5095,6 @@ async function reconcileJournalFromPartnerStatus(
   }
 }
 
-
 /** O que o vinculo precisa saber do pedido local para aplicar um status. */
 type PartnerOrderStatusInput = {
   existing: { orderId: string | null; externalStatus: string };
@@ -4931,8 +5315,7 @@ export async function applyPartnerOrderStatus(
               connectionId: connection.id,
               externalId: input.externalId,
               externalStatus,
-              effects:
-                cancellationEffects as unknown as Prisma.InputJsonValue,
+              effects: cancellationEffects,
             },
           },
         });
@@ -5163,7 +5546,10 @@ async function settlePartnerCancellation(
     now: Date;
   },
 ): Promise<PartnerCancellationEffects> {
-  const scope = { tenantId: connection.tenantId, branchId: connection.branchId };
+  const scope = {
+    tenantId: connection.tenantId,
+    branchId: connection.branchId,
+  };
   let changed = false;
 
   let billEffect: PartnerCancellationEffects['bill'] = { effect: 'NONE' };

@@ -77,9 +77,7 @@ function baseTicket(order: Record<string, unknown>) {
           quantity: 2,
           notes: 'sem picles',
           product: { name: 'X-Burger' },
-          modifiers: [
-            { groupNameSnapshot: 'Ponto', nameSnapshot: 'Ao ponto' },
-          ],
+          modifiers: [{ groupNameSnapshot: 'Ponto', nameSnapshot: 'Ao ponto' }],
         },
       },
     ],
@@ -131,7 +129,7 @@ describe('DocumentsService.ticket — comanda da casa', () => {
     h.prisma.kitchenTicket.findFirst.mockResolvedValue(baseTicket({}));
 
     const envelope = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
-    const data = envelope.data as TicketDocumentData;
+    const data = envelope.data;
 
     expect(envelope.type).toBe('KITCHEN_TICKET');
     expect(data).toEqual({
@@ -178,7 +176,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
     });
 
     const envelope = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
-    const data = envelope.data as TicketDocumentData;
+    const data = envelope.data;
 
     // O espelho e lido pelo vinculo (conexao + id externo), o mais recente.
     expect(h.prisma.integrationExternalRecord.findFirst).toHaveBeenCalledWith(
@@ -239,7 +237,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
     h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(null);
 
     const envelope = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
-    const channel = (envelope.data as TicketDocumentData).channel;
+    const channel = envelope.data.channel;
 
     expect(channel?.address).toEqual({
       line: 'Rua TESTE, 999 (Ap 12 · Centro)',
@@ -269,7 +267,7 @@ describe('DocumentsService.ticket — comanda de pedido iFood', () => {
     );
 
     const envelope = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
-    const channel = (envelope.data as TicketDocumentData).channel;
+    const channel = envelope.data.channel;
 
     expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
     expect(channel).toEqual({

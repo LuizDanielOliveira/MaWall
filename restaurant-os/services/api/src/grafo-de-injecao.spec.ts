@@ -178,22 +178,26 @@ describe('o grafo de injecao monta', () => {
   it.each([
     ['PaymentsModule', PaymentsModule],
     ['CommercialModule', CommercialModule],
-  ])('%s se sustenta sozinho, sem o AppModule por baixo', async (_nome, alvo) => {
-    const modulo = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
-        DatabaseModule,
-        AuditModule,
-        ProjectionsModule,
-        RealtimeModule,
-        alvo,
-      ],
-    })
-      .overrideProvider(PrismaService)
-      .useValue(prismaFalso)
-      .compile();
+  ])(
+    '%s se sustenta sozinho, sem o AppModule por baixo',
+    async (_nome, alvo) => {
+      const modulo = await Test.createTestingModule({
+        imports: [
+          ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+          DatabaseModule,
+          AuditModule,
+          ProjectionsModule,
+          RealtimeModule,
+          alvo,
+        ],
+      })
+        .overrideProvider(PrismaService)
+        .useValue(prismaFalso)
+        .compile();
 
-    expect(modulo).toBeDefined();
-    await modulo.close();
-  }, 120_000);
+      expect(modulo).toBeDefined();
+      await modulo.close();
+    },
+    120_000,
+  );
 });

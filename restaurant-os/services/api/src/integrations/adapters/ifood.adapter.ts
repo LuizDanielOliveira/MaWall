@@ -1,5 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   commandOutcomeFromError,
   INTEGRATION_HTTP_TRANSPORT,
@@ -9,12 +16,18 @@ import {
   type AdapterContext,
   type AdapterWebhookRequest,
   type AdapterWebhookResult,
+  type HttpRequest,
   type HttpResponse,
   type IntegrationAdapter,
   type IntegrationHttpTransport,
   type IntegrationSecretResolver,
   type PullRequest,
 } from '../contracts/integration-adapter';
+import {
+  IFOOD_ORDER_DETAIL_READ_BUDGET,
+  IfoodOrderReadLedger,
+  type IfoodOrderReadStore,
+} from '../ifood-order-read-ledger';
 import {
   IFOOD_MISUSE_METRICS,
   type IfoodMisuseMetricsSink,
@@ -30,7 +43,10 @@ import {
   classifyPartnerRejection,
   formatPartnerRejection,
 } from '../catalog-publication';
-import { FetchHttpTransport } from './fetch-http.transport';
+import {
+  FetchHttpTransport,
+  INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS,
+} from './fetch-http.transport';
 
 /**
  * Evento cru do polling, ja saneado.
@@ -81,6 +97,22 @@ export type IfoodUnavailableOrder = {
   eventCode: string;
   eventCreatedAt: string | null;
   expired: boolean;
+  /**
+   * POR QUE o detalhe nao veio (29/08/2026). Ate esta data so existia
+   * `expired`, e as tres causas viravam a mesma pendencia com o texto "HTTP
+   * 404 por mais de 10 minutos" — inclusive quando o 404 nunca aconteceu.
+   *
+   * - `DETAIL_404`: consistencia eventual do parceiro (o comportamento
+   *   historico; o unico que se resolve sozinho).
+   * - `READ_BUDGET`: o orcamento de 10 leituras do pedido acabou. Continuar
+   *   lendo seria a infracao, entao paramos e chamamos gente.
+   * - `TOO_OLD`: passou das 8 horas do horario de ENTREGA. "A API nao e um
+   *   backup de dados" — nao vamos mais perguntar por este pedido.
+   *
+   * Opcional para nao quebrar quem ja consome a lista; ausente significa o
+   * historico (`DETAIL_404`).
+   */
+  reason?: 'DETAIL_404' | 'READ_BUDGET' | 'TOO_OLD';
 };
 
 export type IfoodOrdersPage = CanonicalPage & {
@@ -123,7 +155,11 @@ export type IfoodFinancialEvent = {
   /** Competencia `YYYY-MM` da apuracao. */
   competence: string | null;
   /** Janela de apuracao (seg-dom) e o id do saldo em que o evento entra. */
-  period: { beginDate: string | null; endDate: string | null; balanceId: string | null };
+  period: {
+    beginDate: string | null;
+    endDate: string | null;
+    balanceId: string | null;
+  };
   amount: { value: string | null };
   billing: { baseValue: string | null; feePercentage: string | null };
   reference: { type: string | null; id: string | null; date: string | null };
@@ -150,10 +186,18 @@ export type IfoodSale = {
   salesChannel: string | null;
   currentStatus: string | null;
   merchantId: string | null;
-  gross: { bagCents: number | null; deliveryFeeCents: number | null; serviceFeeCents: number | null };
+  gross: {
+    bagCents: number | null;
+    deliveryFeeCents: number | null;
+    serviceFeeCents: number | null;
+  };
   benefits: {
     totalCents: number | null;
-    entries: Array<{ target: string | null; valueCents: number | null; sponsorships: Array<{ name: string | null; valueCents: number | null }> }>;
+    entries: Array<{
+      target: string | null;
+      valueCents: number | null;
+      sponsorships: Array<{ name: string | null; valueCents: number | null }>;
+    }>;
   };
   delivery: {
     type: string | null;
@@ -164,7 +208,13 @@ export type IfoodSale = {
     discountCents: number | null;
     netCents: number | null;
   };
-  payments: Array<{ method: string | null; type: string | null; valueCents: number | null; liability: string | null; currency: string | null }>;
+  payments: Array<{
+    method: string | null;
+    type: string | null;
+    valueCents: number | null;
+    liability: string | null;
+    currency: string | null;
+  }>;
   statusHistory: Array<{ value: string | null; createdAt: string | null }>;
   billing: {
     saleBalanceCents: number | null;
@@ -618,15 +668,49 @@ export const IFOOD_EXTERNAL_ORDER_REJECTED_FIELDS = [
 ] as const;
 
 /**
- * M2 — espelho READ_ONLY de pedidos do iFood (Merchant API).
+ * Adapter do iFood (Merchant API) — leitura E escrita do ciclo do pedido.
  *
  * Mesma arquitetura dos demais adapters: OAuth client_credentials com o
  * segredo fora do banco, transporte injetável (testável sem rede) e registros
  * canônicos ORDER. O stream usa o endpoint de polling de eventos do
  * marketplace; cada evento de pedido vira um GET de detalhes e um UPSERT
- * canônico. Confirmação de recebimento (acknowledgment) é um WRITE no
- * provedor e fica DESLIGADA nesta versão read-only — sem ack, eventos
- * reaparecem no polling e o UPSERT idempotente absorve a repetição.
+ * canônico.
+ *
+ * ===========================================================================
+ * ATÉ 29/08/2026 ESTE BLOCO DIZIA "espelho READ_ONLY" E AFIRMAVA QUE O
+ * ACKNOWLEDGMENT "fica DESLIGADA nesta versão read-only". ISSO DESCREVIA
+ * JULHO E JÁ ERA FALSO HÁ SEMANAS.
+ * ===========================================================================
+ *
+ * O texto obsoleto não é cosmético: quem lê o cabeçalho para decidir o que
+ * falta construir reconstrói o que já existe. O mesmo parágrafo vivia em
+ * `docs/plano-apex-total.md` e foi corrigido lá pelo mesmo motivo.
+ *
+ * O que o adapter FAZ hoje, para o cabeçalho parar de mentir:
+ *
+ * - **Acknowledgment LIGADO.** `ACKNOWLEDGE_EVENTS` envia os ids consumidos em
+ *   lotes de até `IFOOD_MAX_ACK_IDS` (2000, teto do parceiro), DEPOIS do
+ *   commit da página. Sem ack a fila do parceiro nunca drena e a taxa de ack
+ *   (mínimo 95%) cai — o iFood aplica throttling automático antes mesmo das
+ *   sanções da política de uso indevido.
+ * - **Escrita do ciclo do pedido:** `ACCEPT_ORDER` (confirm),
+ *   `START_PREPARATION`, `READY_TO_PICKUP`, `DISPATCH_ORDER`,
+ *   `REQUEST_CANCELLATION` e as respostas ao cancelamento pedido pelo cliente
+ *   (`ACCEPT_/DENY_CONSUMER_CANCELLATION`) — ver `sendCommand`.
+ * - **Escrita de catálogo:** publicação de item, `PATCH` de status (86) e de
+ *   preço, criação de seção.
+ * - **Escrita de logística reversa** (`REPORT_*`), **resposta a avaliação**
+ *   (`ANSWER_REVIEW`) e **Sob Demanda** (`REQUEST_DRIVER`,
+ *   `CANCEL_DRIVER_REQUEST`).
+ *
+ * O que continua valendo do texto antigo: o UPSERT canônico é idempotente, e
+ * é por isso que um evento reentregue (antes do ack, ou por falha de
+ * persistência) não duplica pedido.
+ *
+ * `mode = 'READ_ONLY'` continua declarado, e não é contradição: ele descreve a
+ * INGESTÃO (o pedido do parceiro é espelhado, nunca reescrito por aqui). Quem
+ * autoriza cada escrita de saída é a matriz de autoridade por conexão, não
+ * este campo — ver `integration-authority.ts`.
  */
 
 const IFOOD_BASE_URL = 'https://merchant-api.ifood.com.br';
@@ -1002,7 +1086,71 @@ const SHIPPING_SAFE_DELIVERY_PATH = (orderId: string) =>
  */
 const SHIPPING_EXTERNAL_ORDER_PATH = (merchantId: string) =>
   `/shipping/v1.0/merchants/${merchantId}/orders`;
-const TOKEN_CACHE_SAFETY_MS = 30_000;
+/*
+ * ===========================================================================
+ * MARGEM DE RENOVACAO DO TOKEN (29/08/2026)
+ * ===========================================================================
+ *
+ * ATE 29/08/2026 ISTO ERA `TOKEN_CACHE_SAFETY_MS = 30_000` — trinta segundos
+ * de folga fixos. Trinta segundos nao satisfazem NENHUM dos modulos que vamos
+ * homologar, e o portal e contraditorio de proposito aparente:
+ *
+ * - Order: "Renove tokens de autenticacao apenas quando expirados, NAO
+ *   antecipadamente."
+ * - Shipping: "Renove tokens antes do vencimento (recomendado: 5 minutos
+ *   antes)."
+ * - Analytics: "renovacao automatica de token (renovar 5-10 min antes de
+ *   expirar)" — e lista "token nao renovado proativamente" como MOTIVO DE
+ *   REJEICAO.
+ *
+ * A pagina de Melhores Praticas resolve o conflito com uma frase so:
+ * "Reutilize tokens: solicite novo token apenas quando o atual estiver
+ * PRESTES A EXPIRAR." Ou seja, o alvo do Order nunca foi a margem — era pedir
+ * token a cada requisicao. Renovar as vesperas do vencimento satisfaz os
+ * tres.
+ *
+ * A margem virou FRACAO DO TEMPO DE VIDA com piso e teto (10%, min 5 min, max
+ * 10 min) em vez de um numero fixo, porque um numero fixo so esta certo para
+ * um TTL: 30 s eram nada num token de 6 h e seriam metade da vida de um token
+ * de 1 min.
+ *
+ * O ARGUMENTO TECNICO, alem da conformidade: cada 401 conta na taxa de erro
+ * que o iFood mede nas ultimas 24 h por endpoint (>1% no /events:polling,
+ * >2% nos demais) e que BLOQUEIA a integracao. Token que vence entre a
+ * verificacao e a chegada da requisicao ao parceiro nao e so um retry: e um
+ * strike.
+ */
+export const TOKEN_REFRESH_MARGIN_RATIO = 0.1;
+export const TOKEN_REFRESH_MARGIN_MIN_MS = 5 * 60_000;
+export const TOKEN_REFRESH_MARGIN_MAX_MS = 10 * 60_000;
+
+/**
+ * Quanto ANTES do vencimento o token e trocado, dado o tempo de vida dele.
+ *
+ * A ARMADILHA QUE ESTA FUNCAO EXISTE PARA FECHAR: `requestAccessToken` tem um
+ * piso de 60 s quando o parceiro nao manda `expiresIn`. Com margem fixa de 10
+ * minutos, um token de 60 s NASCERIA VENCIDO — a proxima chamada veria o
+ * cache "fora do prazo" e pediria outro token, e outro, a cada requisicao.
+ * Isso e exatamente a infracao que o Order proibe ("nao antecipadamente") e
+ * ainda estoura o rate limit de 100 req/min do `POST /oauth/token`.
+ *
+ * Por isso o ultimo recorte e METADE DO TTL: qualquer que seja o tempo de
+ * vida, sobra pelo menos metade dele de uso real do token.
+ *
+ *   TTL 6 h  -> 10% = 36 min -> teto 10 min  (metade = 3 h, nao aperta)
+ *   TTL 3 h  -> 10% = 18 min -> teto 10 min
+ *   TTL 20 m -> 10% =  2 min -> piso  5 min  (metade = 10 min, nao aperta)
+ *   TTL 60 s -> 10% =  6 s   -> piso  5 min  -> METADE = 30 s  <- o recorte
+ */
+export function ifoodTokenRefreshMarginMs(ttlMs: number): number {
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) return 0;
+  const proportional = Math.floor(ttlMs * TOKEN_REFRESH_MARGIN_RATIO);
+  const bounded = Math.min(
+    TOKEN_REFRESH_MARGIN_MAX_MS,
+    Math.max(TOKEN_REFRESH_MARGIN_MIN_MS, proportional),
+  );
+  return Math.min(bounded, Math.floor(ttlMs / 2));
+}
 /**
  * Limites do texto da resposta a avaliacao, provados na sonda (400 do
  * parceiro). Exportados para a API e a tela usarem o MESMO contador de
@@ -1092,6 +1240,193 @@ export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 5;
  */
 export const ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS = 6_000;
 
+/*
+ * ===========================================================================
+ * O CORTE DE 8 HORAS (29/08/2026)
+ * ===========================================================================
+ *
+ * Melhores Praticas do iFood, literal: "Nao consulte nem atualize pedidos
+ * apos 8 HORAS do horario de entrega. A API nao e um backup de dados."
+ *
+ * Ate 29/08/2026 nao existia NENHUMA guarda de idade: um pedido de tres dias
+ * atras podia ser relido (reconciliacao, replay de recibo, evento atrasado) e
+ * podia receber comando (um `dispatch` enfileirado que ficou represado por um
+ * kill switch e escoou depois). Cada uma dessas chamadas e uso indevido pela
+ * regra acima.
+ *
+ * A REFERENCIA E A ENTREGA, NAO A CRIACAO. Um pedido AGENDADO nasce hoje para
+ * entregar daqui a cinco dias; cortar por `createdAt + 8h` mataria justamente
+ * o pedido agendado, que e o caso que a homologacao do modulo Order manda
+ * tratar ("SLA de 8 minutos independente do orderTiming").
+ */
+export const IFOOD_ORDER_STALE_AFTER_DELIVERY_MS = 8 * 60 * 60 * 1_000;
+
+/**
+ * Quanto depois da CRIACAO um pedido IMEDIATO e considerado entregue, quando
+ * o parceiro nao mandou horario de entrega nenhum.
+ *
+ * O payload do iFood so traz janela de entrega no AGENDADO
+ * (`schedule.deliveryDateTimeStart/End`); no imediato existe, quando muito,
+ * `delivery.deliveryDateTime`. Sem nenhum dos dois, a alternativa honesta a
+ * "nao sei" e uma estimativa CONSERVADORA: duas horas. Um pedido imediato
+ * entregue duas horas depois de criado ja e uma anomalia operacional, e o
+ * corte real so cai duas horas + oito = DEZ horas apos a criacao — folga de
+ * sobra para o ciclo inteiro de um pedido, e ainda assim finito.
+ *
+ * Quando nem `createdAt` existe (payload mutilado), a decisao e NAO BLOQUEAR:
+ * ver `resolveOrderDeliveryInstant`. Recusar leitura por uma idade que nao
+ * sabemos calcular esconderia pedido novo, que e um defeito pior que o de
+ * ler um pedido velho.
+ */
+export const IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS = 2 * 60 * 60 * 1_000;
+
+/** Codigo da recusa por idade — cabe tanto na leitura quanto no comando. */
+export const IFOOD_ORDER_WINDOW_EXPIRED_CODE = 'IFOOD_ORDER_WINDOW_EXPIRED';
+/** Codigo da recusa por orcamento de leituras estourado. */
+export const IFOOD_ORDER_READ_BUDGET_CODE = 'IFOOD_ORDER_READ_BUDGET_EXHAUSTED';
+
+/**
+ * Desfecho de uma tentativa de ler o detalhe do pedido.
+ *
+ * Discriminado de proposito: "o parceiro ainda nao tem" (404, consistencia
+ * eventual, RETENTAVEL) e coisa diferente de "nos nos recusamos a perguntar"
+ * (idade ou orcamento, NUNCA retentavel). Ate 29/08/2026 os dois eram `null`,
+ * e por isso nao havia como recusar sem que a releitura de 404 martelasse.
+ */
+export type IfoodOrderDetailOutcome =
+  | { kind: 'RECORD'; record: CanonicalRecord }
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'BUDGET_EXHAUSTED'; reads: number }
+  | { kind: 'TOO_OLD'; deliveryAtMs: number };
+
+/**
+ * QUANDO ESTE PEDIDO E (ou sera) ENTREGUE — a referencia do corte de 8 horas.
+ *
+ * Ordem de preferencia, da evidencia mais forte para a mais fraca:
+ *
+ * 1. `schedule.deliveryDateTimeEnd` / `Start` — o AGENDADO. E a unica fonte
+ *    que o parceiro publica como promessa ao cliente, e usar `createdAt` no
+ *    lugar dela derrubaria todo pedido agendado (nasce dias antes).
+ * 2. `delivery.deliveryDateTime` — quando o payload do imediato traz.
+ * 3. `createdAt` + `IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS` — estimativa
+ *    conservadora para o imediato, que nao carrega horario de entrega.
+ * 4. O `createdAt` DO EVENTO, pela mesma soma, quando o corpo nao trouxe data
+ *    nenhuma.
+ *
+ * `null` = nenhuma das quatro. E a resposta honesta, e ela significa NAO
+ * BLOQUEAR: recusar leitura por uma idade que nao sabemos calcular esconderia
+ * pedido novo, defeito pior do que ler um pedido velho uma vez.
+ */
+export function isOutsidePartnerOrderWindow(
+  state: { deliveryAtMs: number | null; firstSeenAtMs: number },
+  nowMs: number,
+): boolean {
+  if (state.deliveryAtMs === null) return false;
+  if (nowMs <= state.deliveryAtMs + IFOOD_ORDER_STALE_AFTER_DELIVERY_MS) {
+    return false;
+  }
+  // A SEGUNDA CONDICAO: o pedido tambem precisa ser CONHECIDO AQUI ha mais de
+  // 8 horas. Ela existe por um caso real e por uma armadilha.
+  //
+  // O caso: um evento atrasado do parceiro anuncia HOJE um pedido cuja
+  // entrega ja passou. Se a primeira condicao bastasse, nos nos recusariamos
+  // a ler o unico pedido que o iFood esta pedindo para processar — ele ficaria
+  // sem confirmacao e viraria o cancelamento 901 ("pedido nao chegou ao PDV")
+  // que a homologacao pune. O parceiro esta ANUNCIANDO; ele nao esta sendo
+  // minerado.
+  //
+  // A armadilha: `deliveryAtMs` pode ser uma ESTIMATIVA nossa (criacao + 2 h)
+  // quando o payload nao traz horario de entrega. Uma estimativa errada nunca
+  // pode fechar a porta antes de a operacao ter tido a janela inteira para
+  // agir sobre o pedido.
+  //
+  // `firstSeenAtMs === 0` = nunca lemos este pedido: a PRIMEIRA leitura e
+  // sempre permitida, porque a idade nao e conhecivel antes dela.
+  if (state.firstSeenAtMs === 0) return false;
+  return nowMs > state.firstSeenAtMs + IFOOD_ORDER_STALE_AFTER_DELIVERY_MS;
+}
+
+export function resolveOrderDeliveryInstant(
+  body: unknown,
+  eventCreatedAtMs: number | null,
+): number | null {
+  const order =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  const schedule = (order.schedule ?? {}) as Record<string, unknown>;
+  const delivery = (order.delivery ?? {}) as Record<string, unknown>;
+  const scheduled =
+    parseInstant(schedule.deliveryDateTimeEnd) ??
+    parseInstant(schedule.deliveryDateTimeStart);
+  if (scheduled !== null) return scheduled;
+  const explicit = parseInstant(delivery.deliveryDateTime);
+  if (explicit !== null) return explicit;
+  const created = parseInstant(order.createdAt) ?? eventCreatedAtMs;
+  if (created === null) return null;
+  return created + IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS;
+}
+
+/** ISO (ou numero de epoch) -> milissegundos; qualquer outra coisa = null. */
+function parseInstant(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Date.parse(value.trim());
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/*
+ * ===========================================================================
+ * DURACAO DA CHAMADA AO PARCEIRO (29/08/2026)
+ * ===========================================================================
+ *
+ * Criterio do modulo Shipping: "Alertas para: ... atraso anormal de endpoints
+ * (> 30s)". Ate 29/08/2026 NENHUMA duracao de chamada ao parceiro era medida
+ * neste adapter — nem para alerta, nem para painel.
+ *
+ * O OBSTACULO ESTRUTURAL, dito por inteiro: o tempo limite do transporte e de
+ * 10 s (`INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS`, fetch-http.transport.ts). Uma
+ * chamada NUNCA chega a 30 s — ela e abortada aos 10. Ou seja, ">30s" e
+ * inobservavel por construcao, e um alerta com esse limiar jamais dispararia:
+ * seria um criterio "atendido" que nunca acende.
+ *
+ * A DECISAO (e o trade-off): NAO subir o tempo limite para 30 s. O polling
+ * roda a cada 30 s e a pagina do sync tem prazo de 5-60 s; um transporte que
+ * pode segurar 30 s empilharia execucoes e faria a loja sair do ar esperando
+ * uma resposta que ja nao serve. Em vez disso, o limiar OBSERVAVEL vira 80%
+ * do teto (8 s) e o proprio TIMEOUT conta como evento de lentidao — que e o
+ * que o criterio quer detectar ("o endpoint do parceiro esta anormalmente
+ * lento"), so que com a unica evidencia que este desenho consegue produzir.
+ *
+ * O relatorio de homologacao deve declarar este desvio com a justificativa,
+ * como o proprio processo do Shipping permite ("indicar desvios com
+ * justificativa").
+ */
+export const IFOOD_SLOW_CALL_THRESHOLD_MS = 8_000;
+/** Amostras de duracao guardadas por conexao. Teto de memoria, nao estatistica. */
+export const IFOOD_LATENCY_SAMPLE_LIMIT = 200;
+
+/** Retrato de latencia de UMA conexao — o campo que o alerta deve ler. */
+export type IfoodCallLatencyReport = {
+  connectionId: string;
+  /** Chamadas com duracao medida na janela de amostras. */
+  calls: number;
+  /** Chamadas acima de `thresholdMs` (inclui as que estouraram o tempo). */
+  slowCalls: number;
+  /** Chamadas que estouraram o tempo limite do transporte. */
+  timeouts: number;
+  maxDurationMs: number;
+  p95DurationMs: number;
+  thresholdMs: number;
+  /** Teto do transporte, para quem ler saber por que o limiar nao e 30 s. */
+  transportTimeoutMs: number;
+  /** URL (sem query) da chamada lenta mais recente; null = nenhuma. */
+  slowestUrl: string | null;
+  lastSlowAtMs: number | null;
+};
+
 /**
  * Dorme `ms`, acordando ANTES se `signal` disparar. Sinal ja disparado = nao
  * dorme. Nunca lanca: quem chama decide o que fazer com o cancelamento.
@@ -1110,6 +1445,38 @@ function sleep(ms: number, signal?: AbortSignal) {
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
+
+/**
+ * Comandos cujo `externalId` E UM PEDIDO — os unicos sujeitos ao corte de 8
+ * horas do lado da escrita (29/08/2026).
+ *
+ * Por STRING, e nao pelo enum do client, pelo mesmo motivo que o resto do
+ * arquivo ja compara por string: varios destes literais entram no enum por
+ * migration ANTES de o client Prisma regenerar.
+ *
+ * Fora da lista, de proposito: `ACKNOWLEDGE_EVENTS` (fala de eventos, nao de
+ * pedido — e confirmar um evento velho e obrigacao, nao infracao),
+ * `ANSWER_REVIEW` (o alvo e uma avaliacao, cuja janela e de 90 dias) e todos
+ * os de catalogo (o alvo e um item).
+ */
+const ORDER_SCOPED_COMMANDS = new Set<string>([
+  'ACCEPT_ORDER',
+  'START_PREPARATION',
+  'READY_FOR_PICKUP',
+  'READY_TO_PICKUP',
+  'DISPATCH_ORDER',
+  'CONCLUDE_ORDER',
+  'REQUEST_CANCELLATION',
+  'ACCEPT_CONSUMER_CANCELLATION',
+  'DENY_CONSUMER_CANCELLATION',
+  'REPORT_DRIVER_ASSIGNED',
+  'REPORT_GOING_TO_ORIGIN',
+  'REPORT_ARRIVED_AT_ORIGIN',
+  'REPORT_DISPATCHED',
+  'REPORT_ARRIVED_AT_DESTINATION',
+  'REQUEST_DRIVER',
+  'CANCEL_DRIVER_REQUEST',
+]);
 
 const ORDER_EVENT_CODES = new Set([
   'PLC', // placed
@@ -1206,7 +1573,7 @@ export function normalizeIfoodEvent(entry: unknown): IfoodPolledEvent {
 }
 
 @Injectable()
-export class IfoodAdapter implements IntegrationAdapter {
+export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   readonly provider = 'ifood';
   readonly contractVersion = 1;
   readonly mode = 'READ_ONLY' as const;
@@ -1295,9 +1662,15 @@ export class IfoodAdapter implements IntegrationAdapter {
     },
   ] as const;
 
+  /**
+   * `refreshMarginMs` viaja JUNTO com o token (29/08/2026) porque ela depende
+   * do TTL daquele token especifico — guardar a margem numa constante global
+   * era o que fazia a folga de 30 s valer igual para um token de 6 h e para um
+   * de 60 s. Ver `ifoodTokenRefreshMarginMs`.
+   */
   private readonly tokenCache = new Map<
     string,
-    { accessToken: string; expiresAt: number }
+    { accessToken: string; expiresAt: number; refreshMarginMs: number }
   >();
   private readonly tokenRequests = new Map<string, Promise<string>>();
   /**
@@ -1307,14 +1680,23 @@ export class IfoodAdapter implements IntegrationAdapter {
    */
   orderDetailRetryDelayMs = ORDER_DETAIL_404_RETRY_DELAY_MS;
   /**
-   * Pedidos cujo detalhe deu 404, com o orcamento de releitura. Por processo
-   * de proposito: o que importa e nao martelar o parceiro a partir DAQUI; um
-   * restart zera e recomeca o backoff, o que e aceitavel.
+   * ORCAMENTO DE LEITURAS + BACKOFF DE 404, por (conexao, pedido).
+   *
+   * ATE 29/08/2026 ISTO ERA UM `Map` EM MEMORIA (`detailMisses`) e o proprio
+   * comentario dele admitia: "por processo de proposito; um restart zera e
+   * recomeca o backoff, o que e aceitavel". Nao era aceitavel por dois
+   * motivos que a leitura do portal deixou explicitos:
+   *
+   * 1. O orcamento do iFood e POR PEDIDO, do lado DELE. Um restart (ou uma
+   *    segunda replica) reabria o nosso e nao reabria o dele: as 11 leituras
+   *    continuavam sendo 11 para quem conta.
+   * 2. O caminho do WEBHOOK nunca debitava nada deste contador — ele fazia as
+   *    proprias leituras, e o processador de recibos reagendava mais 3.
+   *
+   * Agora os dois caminhos gastam do MESMO livro-caixa, compartilhado por
+   * Redis quando ha Redis (ver `ifood-order-read-ledger.ts`).
    */
-  private readonly detailMisses = new Map<
-    string,
-    { attempts: number; nextAttemptAtMs: number; firstSeenAtMs: number }
-  >();
+  readonly orderReads: IfoodOrderReadStore;
   /**
    * Instantaneo do catalogo do parceiro por CONEXAO, para os comandos de
    * item (86/preco) traduzirem o nosso id no `itemId` do parceiro.
@@ -1336,13 +1718,19 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
   >();
 
-  private sweepDetailMisses(nowMs: number) {
-    for (const [orderId, miss] of this.detailMisses) {
-      if (nowMs - miss.firstSeenAtMs > 2 * ORDER_DETAIL_404_GIVE_UP_MS) {
-        this.detailMisses.delete(orderId);
-      }
+  /** Duracao das chamadas ao parceiro, por conexao (ver o bloco de 6c). */
+  private readonly latency = new Map<
+    string,
+    {
+      durations: number[];
+      slowCalls: number;
+      timeouts: number;
+      slowestUrl: string | null;
+      lastSlowAtMs: number | null;
     }
-  }
+  >();
+
+  private readonly logger = new Logger(IfoodAdapter.name);
 
   constructor(
     @Optional()
@@ -1360,7 +1748,44 @@ export class IfoodAdapter implements IntegrationAdapter {
     @Optional()
     @Inject(IFOOD_MISUSE_METRICS)
     private readonly misuse?: IfoodMisuseMetricsSink,
-  ) {}
+    /**
+     * Configuracao, so para abrir o espelho do livro-caixa de leituras no
+     * Redis. `@Optional()` pelo mesmo motivo do gravador acima: sem ela o
+     * orcamento vale por processo — que e exatamente o comportamento de antes
+     * de 29/08/2026, nunca pior — e os specs que constroem
+     * `new IfoodAdapter(secrets, transport)` seguem valendo.
+     *
+     * NAO ha registro novo em modulo nenhum: `ConfigService` e global no app,
+     * e este e o mesmo caminho que `IfoodMisuseMetricsService` ja usa para
+     * abrir o espelho dele.
+     */
+    @Optional()
+    @Inject(ConfigService)
+    config?: ConfigService,
+    /**
+     * Livro-caixa injetavel. Existe para o spec exercitar o orcamento sem
+     * Redis e sem relogio — e para uma instalacao poder trocar o espelho sem
+     * mexer no adapter.
+     */
+    @Optional()
+    orderReads?: IfoodOrderReadStore,
+  ) {
+    this.orderReads = orderReads ?? new IfoodOrderReadLedger(config);
+  }
+
+  /**
+   * Fecha o cliente do livro-caixa no desligamento. Mesma disciplina do
+   * gravador de uso indevido: quem abriu a conexao e quem a fecha, e um
+   * `quit` que falha nunca pode segurar o encerramento do processo.
+   */
+  async onModuleDestroy() {
+    const closable = this.orderReads as { close?: () => Promise<void> };
+    try {
+      await closable.close?.();
+    } catch {
+      /* fechar um cliente que nunca abriu nao e falha */
+    }
+  }
 
   async testConnection(context: AdapterContext) {
     const accessToken = await this.accessToken(context, true);
@@ -1489,7 +1914,6 @@ export class IfoodAdapter implements IntegrationAdapter {
     const records: CanonicalRecord[] = [];
     const unavailableOrders: IfoodUnavailableOrder[] = [];
     const nowMs = Date.now();
-    this.sweepDetailMisses(nowMs);
     // Orcamento de SONO da pagina (A-17): a soma dos backoffs curtos de 404
     // nao passa do teto, e o sinal de cancelamento do sync acorda qualquer
     // espera em andamento.
@@ -1520,27 +1944,37 @@ export class IfoodAdapter implements IntegrationAdapter {
       ) {
         continue;
       }
-      const miss = this.detailMisses.get(orderId);
+      // 29/08/2026: o estado do 404 e o ORCAMENTO saem do `Map` por processo
+      // e passam a vir do livro-caixa compartilhado — a mesma linha que o
+      // caminho do webhook debita.
+      const miss = await this.orderReads.get(context.connectionId, orderId);
+      const hasMiss = miss.attempts > 0;
       const eventCreatedAtMs = status?.createdAtMs ?? null;
       const eventCreatedAt =
         eventCreatedAtMs !== null
           ? new Date(eventCreatedAtMs).toISOString()
           : null;
-      const ageMs =
-        eventCreatedAtMs !== null ? nowMs - eventCreatedAtMs : null;
-      const unavailable = (expired: boolean) => {
+      const ageMs = eventCreatedAtMs !== null ? nowMs - eventCreatedAtMs : null;
+      const unavailable = async (
+        expired: boolean,
+        reason: 'DETAIL_404' | 'READ_BUDGET' | 'TOO_OLD' = 'DETAIL_404',
+      ) => {
         // Tirar o pedido de `fetchedOrders` e o que impede o ack abaixo de
         // confirmar o evento: ele volta no proximo polling. Expirado e
         // confirmado — nao para "dar certo", e sim para nao inflar o polling
         // por 8 h com um evento que o iFood nunca vai completar; o sync abre
         // pendencia para um humano.
-        if (expired) this.detailMisses.delete(orderId);
-        else fetchedOrders.delete(orderId);
+        if (expired) {
+          await this.orderReads.clearMiss(context.connectionId, orderId);
+        } else {
+          fetchedOrders.delete(orderId);
+        }
         unavailableOrders.push({
           orderId,
           eventCode: status?.code ?? 'UNKNOWN',
           eventCreatedAt,
           expired,
+          reason,
         });
       };
 
@@ -1549,26 +1983,32 @@ export class IfoodAdapter implements IntegrationAdapter {
       // em backoff curto (1s, 2s); as seguintes, UMA por polling e so quando
       // o intervalo dobrado venceu (30s, 60s, 2min, 4min) — 7 leituras ao todo
       // (ver ORDER_DETAIL_404_MAX_POLL_ATTEMPTS), com folga para o resto do
-      // ciclo do pedido.
-      if (miss && nowMs < miss.nextAttemptAtMs) {
-        unavailable(false);
+      // ciclo do pedido. O TETO DURO de 10 (compartilhado com o webhook) vive
+      // no livro-caixa e e cobrado dentro do proprio `fetchOrder`.
+      if (hasMiss && nowMs < miss.nextAttemptAtMs) {
+        await unavailable(false);
         continue;
       }
       if (
-        miss &&
+        hasMiss &&
         (miss.attempts >= ORDER_DETAIL_404_MAX_POLL_ATTEMPTS ||
           (ageMs !== null && ageMs > ORDER_DETAIL_404_GIVE_UP_MS))
       ) {
-        unavailable(true);
+        await unavailable(true);
         continue;
       }
-      let record = await this.fetchOrder(
+      let outcome = await this.fetchOrder(
         context,
         accessToken,
         orderId,
         status?.code,
+        eventCreatedAtMs,
       );
-      if (record === null && !miss && this.orderDetailRetryDelayMs >= 0) {
+      if (
+        outcome.kind === 'NOT_FOUND' &&
+        !hasMiss &&
+        this.orderDetailRetryDelayMs >= 0
+      ) {
         // Consistencia eventual: o evento chegou antes de o detalhe existir.
         // As releituras param quando o orcamento de sono da pagina acaba ou
         // o sync cancelou o prazo — o pedido volta no proximo polling.
@@ -1583,35 +2023,49 @@ export class IfoodAdapter implements IntegrationAdapter {
           await sleep(delayMs, signal);
           sleptMs += delayMs;
           if (signal?.aborted) break;
-          record = await this.fetchOrder(
+          outcome = await this.fetchOrder(
             context,
             accessToken,
             orderId,
             status?.code,
+            eventCreatedAtMs,
           );
-          if (record) break;
+          if (outcome.kind !== 'NOT_FOUND') break;
         }
       }
-      if (record) {
-        this.detailMisses.delete(orderId);
-        records.push(record);
+      if (outcome.kind === 'RECORD') {
+        // Zera SO o backoff do 404. O orcamento de leituras NAO volta: ele e
+        // por pedido e o parceiro nao o reabre quando o detalhe responde.
+        await this.orderReads.clearMiss(context.connectionId, orderId);
+        records.push(outcome.record);
         continue;
       }
-      const attempts = (miss?.attempts ?? 0) + 1;
+      if (outcome.kind === 'BUDGET_EXHAUSTED' || outcome.kind === 'TOO_OLD') {
+        // As duas recusas NOSSAS. Nao viram backoff (repetir daria o mesmo) e
+        // sao `expired: true` para o evento ser confirmado — deixa-lo voltar a
+        // cada 30 s eternamente inflaria o polling com algo que nao vamos ler.
+        // O sync abre pendencia com o motivo e um humano decide.
+        await unavailable(
+          true,
+          outcome.kind === 'BUDGET_EXHAUSTED' ? 'READ_BUDGET' : 'TOO_OLD',
+        );
+        continue;
+      }
+      const attempts = miss.attempts + 1;
       if (
         attempts >= ORDER_DETAIL_404_MAX_POLL_ATTEMPTS ||
         (ageMs !== null && ageMs > ORDER_DETAIL_404_GIVE_UP_MS)
       ) {
-        unavailable(true);
+        await unavailable(true);
         continue;
       }
-      this.detailMisses.set(orderId, {
+      await this.orderReads.noteMiss(context.connectionId, orderId, {
         attempts,
         nextAttemptAtMs:
           nowMs + ORDER_DETAIL_404_POLL_BACKOFF_MS * 2 ** (attempts - 1),
-        firstSeenAtMs: miss?.firstSeenAtMs ?? nowMs,
+        firstSeenAtMs: miss.firstSeenAtMs || nowMs,
       });
-      unavailable(false);
+      await unavailable(false);
     }
 
     return {
@@ -2151,7 +2605,10 @@ export class IfoodAdapter implements IntegrationAdapter {
         };
       }
       if (item.priceCents === targetCents) {
-        return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
+        return {
+          kind: 'SUCCESS',
+          providerRef: `PRICE:${targetCents}:${item.id}`,
+        };
       }
       const response = await this.withFreshTokenOn401(context, (token) =>
         this.http(context).request({
@@ -2170,7 +2627,10 @@ export class IfoodAdapter implements IntegrationAdapter {
       if (response.status >= 200 && response.status < 300) {
         // Ver o PATCH de status: o instantaneo reflete o preco novo.
         item.priceCents = targetCents;
-        return { kind: 'SUCCESS', providerRef: `PRICE:${targetCents}:${item.id}` };
+        return {
+          kind: 'SUCCESS',
+          providerRef: `PRICE:${targetCents}:${item.id}`,
+        };
       }
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
@@ -2182,6 +2642,45 @@ export class IfoodAdapter implements IntegrationAdapter {
     } catch (error) {
       return commandOutcomeFromError(error, 'ifood item price falhou');
     }
+  }
+
+  /**
+   * O corte de 8 horas aplicado a um COMANDO. `null` = pode enviar.
+   *
+   * A referencia e o horario de ENTREGA aprendido na leitura do detalhe e
+   * guardado no livro-caixa. Tres casos, e os tres sao decisoes escritas:
+   *
+   * 1. Entrega conhecida e a janela venceu -> PERMANENT. Nao e TRANSIENT: o
+   *    tempo nao volta e reagendar so gastaria tentativas contra um pedido
+   *    que o parceiro nao aceita mais atualizar. A linha do diario fica
+   *    REJECTED com este codigo, e a tela do pedido mostra o motivo.
+   * 2. Entrega conhecida e dentro da janela -> segue.
+   * 3. ENTREGA DESCONHECIDA -> SEGUE. E o caso do comando enfileirado antes
+   *    de qualquer leitura do detalhe (auto-aceite no mesmo ciclo, por
+   *    exemplo) e do livro-caixa que expirou. Bloquear por uma idade que nao
+   *    sabemos calcular travaria confirmacao de pedido NOVO — que custa
+   *    cancelamento 901 na homologacao. Ler o detalhe so para descobrir a
+   *    idade seria pior ainda: gastaria do orcamento de 10 leituras para
+   *    responder uma pergunta sobre economia de leituras.
+   */
+  private async refuseIfOutsidePartnerWindow(
+    context: AdapterContext,
+    externalId: string,
+    commandType: string,
+  ): Promise<CommandOutcome | null> {
+    const orderId = typeof externalId === 'string' ? externalId.trim() : '';
+    if (!orderId) return null;
+    const state = await this.orderReads.get(context.connectionId, orderId);
+    const nowMs = Date.now();
+    if (!isOutsidePartnerOrderWindow(state, nowMs)) return null;
+    const overdueMs =
+      nowMs -
+      ((state.deliveryAtMs ?? nowMs) + IFOOD_ORDER_STALE_AFTER_DELIVERY_MS);
+    const hours = Math.floor(overdueMs / 3_600_000);
+    return {
+      kind: 'PERMANENT',
+      error: `${IFOOD_ORDER_WINDOW_EXPIRED_CODE}: ${commandType} recusado — o pedido ${orderId} passou das 8 horas do horario de entrega (ha ${hours} h alem do corte). A politica do iFood proibe atualizar o pedido a partir daqui.`,
+    };
   }
 
   private async postOrderAction(
@@ -2240,13 +2739,17 @@ export class IfoodAdapter implements IntegrationAdapter {
         },
       });
     };
-    let response = await poll(false);
     // 401 com token dentro do prazo = token revogado/rotacionado do lado do
-    // parceiro. Sem esta releitura o cache envenenado derrubava o polling (e
-    // a loja, que so fica online enquanto ele roda) por ate 6 h. UMA
-    // releitura: se o token novo tambem falhar, a credencial e que esta
-    // errada e o erro abaixo e o certo.
-    if (response.status === 401) response = await poll(true);
+    // parceiro. Sem a releitura, o cache envenenado derrubava o polling (e a
+    // loja, que so fica online enquanto ele roda) por ate 6 h.
+    //
+    // 29/08/2026: a releitura saiu DAQUI e passou a ser feita pelo envoltorio
+    // de transporte (`http()`), que agora a aplica a TODA chamada com Bearer.
+    // Fazer as duas produziria dois tokens e duas requisicoes por 401 — e
+    // cada resposta 401 conta na taxa de erro de 1% que o parceiro mede neste
+    // endpoint. O parametro `forceRefresh` do `poll` permanece porque o
+    // `testConnection` e a rotacao deliberada ainda o usam.
+    const response = await poll(false);
     // 204 = sem eventos novos: pagina vazia, nunca erro.
     if (response.status === 204) return [];
     if (response.status < 200 || response.status >= 300) {
@@ -2282,6 +2785,26 @@ export class IfoodAdapter implements IntegrationAdapter {
       payload?: Record<string, unknown>;
     },
   ): Promise<CommandOutcome> {
+    // ===== CORTE DE 8 HORAS, LADO DA ESCRITA (29/08/2026) =====
+    //
+    // "Nao consulte nem ATUALIZE pedidos apos 8 horas do horario de entrega."
+    // A leitura ja tinha guarda dentro de `fetchOrder`; a escrita nao tinha
+    // nenhuma. O caso real que isto fecha: um `dispatch` (ou um relato de
+    // logistica) que ficou represado por um kill switch, por uma conexao
+    // PAUSED ou por reconciliacao humana e escoa dias depois — o diario o
+    // reenviaria alegremente para um pedido que o parceiro ja arquivou.
+    //
+    // Cobre so os comandos que falam de um PEDIDO. Catalogo (86, preco,
+    // secao), avaliacao e acknowledgment nao tem horario de entrega e ficam
+    // de fora — a chave `externalId` deles nem e um pedido.
+    if (ORDER_SCOPED_COMMANDS.has(command.type)) {
+      const refused = await this.refuseIfOutsidePartnerWindow(
+        context,
+        command.externalId,
+        command.type,
+      );
+      if (refused) return refused;
+    }
     if (command.type === 'ACCEPT_ORDER') {
       return this.postOrderAction(context, command.externalId, 'confirm');
     }
@@ -3240,14 +3763,52 @@ export class IfoodAdapter implements IntegrationAdapter {
     if (!ORDER_EVENT_CODES.has(event.code) || !event.orderId) {
       return { records: [], channelEvents };
     }
+    // ===== A-05 NO WEBHOOK (29/08/2026) =====
+    //
+    // O polling ja tinha esta economia: evento de STATUS de pedido conhecido
+    // NAO rele o detalhe, porque o detalhe do iFood nao carrega status (o
+    // evento e a unica fonte) e o sync aplica CFM/RTP/DSP/CON/CAN a partir do
+    // proprio evento (`applyChannelOrderStatusEvents`, que roda nos DOIS
+    // caminhos). O webhook nao tinha: ele relia o detalhe para TODO codigo.
+    //
+    // Com as duas frentes ligadas, o MESMO pedido era lido pelas duas vias.
+    // A regra do parceiro e mais dura que a nossa economia: "Consulte os
+    // detalhes do pedido apenas UMA VEZ. Os detalhes sao imutaveis."
+    //
+    // O criterio aqui e o livro-caixa (`reads > 0` = ja lemos o corpo deste
+    // pedido) em vez de `knownExternalIds`, porque `handleWebhook` nao recebe
+    // o conjunto de vinculos do sync — e, sendo o detalhe imutavel, "ja li"
+    // responde a mesma pergunta sem precisar do contrato do sync.
+    //
+    // A DIFERENCA RESIDUAL, dita por inteiro: o polling pula quando o pedido
+    // esta VINCULADO; aqui pulamos quando ele foi LIDO. Um pedido lido cuja
+    // materializacao falhou cai nessa fresta — o evento viaja em
+    // `channelEvents` e e gravado, mas `applyChannelOrderStatusEvents` nao tem
+    // vinculo para aplicar. Quem cobre e o proprio polling, que continua
+    // relendo o detalhe de pedido nao vinculado e materializa na proxima
+    // janela. Fechar a fresta exigiria passar `knownExternalIds` ao webhook,
+    // ou seja, mudar o contrato do adapter — nao vale o preco, porque a
+    // alternativa (reler sempre) e a infracao que este bloco existe para
+    // impedir.
+    const ledger = await this.orderReads.get(
+      context.connectionId,
+      event.orderId,
+    );
+    if (event.code !== 'PLC' && ledger.reads > 0) {
+      return { records: [], channelEvents };
+    }
     const accessToken = await this.accessToken(context);
-    const record = await this.fetchOrder(
+    const outcome = await this.fetchOrder(
       context,
       accessToken,
       event.orderId,
       event.code,
+      parseInstant(event.createdAt),
     );
-    if (!record) {
+    if (outcome.kind === 'RECORD') {
+      return { records: [outcome.record], channelEvents };
+    }
+    if (outcome.kind === 'NOT_FOUND') {
       // 404 no detalhe logo depois do evento e a consistencia eventual
       // documentada do parceiro (ver ORDER_DETAIL_404_RETRY_DELAY_MS). Antes
       // isto devolvia `records: []` e o recibo fechava PROCESSED em silencio:
@@ -3261,7 +3822,19 @@ export class IfoodAdapter implements IntegrationAdapter {
         true,
       );
     }
-    return { records: [record], channelEvents };
+    // As duas recusas NOSSAS (orcamento estourado, 8 h da entrega) sao
+    // PERMANENTES de proposito: marcadas como retentaveis, o processador de
+    // recibos reagendaria 1 s / 2 s / 4 s e cada tentativa bateria na mesma
+    // recusa — gastando exatamente o que a guarda existe para poupar.
+    throw new IntegrationAdapterError(
+      outcome.kind === 'BUDGET_EXHAUSTED'
+        ? IFOOD_ORDER_READ_BUDGET_CODE
+        : IFOOD_ORDER_WINDOW_EXPIRED_CODE,
+      outcome.kind === 'BUDGET_EXHAUSTED'
+        ? `Pedido ${event.orderId} ja consumiu as ${IFOOD_ORDER_DETAIL_READ_BUDGET} leituras permitidas pela politica do iFood; o evento ${event.code} nao releu o detalhe.`
+        : `Pedido ${event.orderId} passou das 8 horas do horario de entrega; a politica do iFood proibe consultar ou atualizar o pedido a partir daqui.`,
+      false,
+    );
   }
 
   /**
@@ -3995,7 +4568,11 @@ export class IfoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     range: { beginDate: string; endDate: string },
   ): Promise<IfoodOnDemandReconciliation> {
-    assertFinancialWindow(range, IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS, 'on-demand');
+    assertFinancialWindow(
+      range,
+      IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS,
+      'on-demand',
+    );
     const merchantId = this.merchantId(context);
     const accessToken = await this.accessToken(context);
     const query = new URLSearchParams({
@@ -4014,11 +4591,10 @@ export class IfoodAdapter implements IntegrationAdapter {
     const accepted =
       (response.status >= 200 && response.status < 300) ||
       response.status === 409;
-    if (!accepted) this.financialBody(response, 'IFOOD_RECONCILIATION_ON_DEMAND');
+    if (!accepted)
+      this.financialBody(response, 'IFOOD_RECONCILIATION_ON_DEMAND');
     const body = (
-      response.body && typeof response.body === 'object'
-        ? response.body
-        : {}
+      response.body && typeof response.body === 'object' ? response.body : {}
     ) as Record<string, unknown>;
     const requestId = nullableText(body.requestId) ?? nullableText(body.id);
     if (!requestId) {
@@ -4039,7 +4615,9 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     return {
       requestId,
-      status: nullableText(body.status) ?? (response.status === 409 ? 'existing' : 'created'),
+      status:
+        nullableText(body.status) ??
+        (response.status === 409 ? 'existing' : 'created'),
       competence: nullableText(body.competence),
       downloadPath: nullableText(body.downloadPath),
     };
@@ -4068,7 +4646,8 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
     const body = this.financialBody(response, 'IFOOD_RECONCILIATION_ON_DEMAND');
     return {
-      requestId: nullableText(body.id) ?? nullableText(body.requestId) ?? requestId,
+      requestId:
+        nullableText(body.id) ?? nullableText(body.requestId) ?? requestId,
       status: nullableText(body.status),
       competence: nullableText(body.competence),
       downloadPath: nullableText(body.downloadPath),
@@ -4691,18 +5270,50 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
   }
 
+  /**
+   * O FUNIL UNICO do `GET /orders/{id}` — e, por isso, o unico lugar onde as
+   * duas guardas da politica do parceiro precisam existir (29/08/2026).
+   *
+   * Ele e chamado pelo polling E pelo webhook. Colocar as guardas aqui, e nao
+   * em cada chamador, e o que impede o proximo caminho novo de nascer sem
+   * elas — que e exatamente como o webhook nasceu sem debitar o orcamento.
+   *
+   * GUARDA 1 — CORTE DE 8 HORAS. "Nao consulte nem atualize pedidos apos 8
+   * horas do horario de entrega. A API nao e um backup de dados."
+   * GUARDA 2 — ORCAMENTO. "Consultar mais de 10 vezes o mesmo pedido" e
+   * infracao; o debito e compartilhado entre polling e webhook.
+   *
+   * O desfecho e um objeto DISCRIMINADO, e nao `CanonicalRecord | null`: o
+   * chamador precisa distinguir "o parceiro ainda nao tem o pedido" (404,
+   * retentavel) de "nos nos recusamos a perguntar" (idade/orcamento, nunca
+   * retentavel). Colapsar os tres em `null` faria a releitura de 404 martelar
+   * um pedido que nao pode mais ser lido.
+   */
   private async fetchOrder(
     context: AdapterContext,
     accessToken: string,
     orderId: string,
     eventCode?: string,
-  ): Promise<CanonicalRecord | null> {
+    eventCreatedAtMs?: number | null,
+  ): Promise<IfoodOrderDetailOutcome> {
+    const nowMs = Date.now();
+    const state = await this.orderReads.get(context.connectionId, orderId);
+    if (isOutsidePartnerOrderWindow(state, nowMs)) {
+      return { kind: 'TOO_OLD', deliveryAtMs: state.deliveryAtMs as number };
+    }
+    const spend = await this.orderReads.spend(
+      context.connectionId,
+      orderId,
+      nowMs,
+    );
+    if (!spend.allowed) return { kind: 'BUDGET_EXHAUSTED', reads: spend.reads };
+
     const response = await this.http(context).request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}`,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (response.status === 404) return null;
+    if (response.status === 404) return { kind: 'NOT_FOUND' };
     if (response.status < 200 || response.status >= 300) {
       throw new IntegrationAdapterError(
         'IFOOD_ORDER_FETCH_FAILED',
@@ -4710,7 +5321,16 @@ export class IfoodAdapter implements IntegrationAdapter {
         response.status >= 500 || response.status === 429,
       );
     }
-    return this.toCanonical(orderId, response.body, eventCode);
+    const record = this.toCanonical(orderId, response.body, eventCode);
+    // Aprende o horario de entrega da UNICA leitura que a politica autoriza.
+    // Sem isto o corte de 8 h nunca teria referencia — e a referencia e a
+    // ENTREGA, nao a criacao (um agendado nasce dias antes).
+    await this.orderReads.noteDeliveryAt(
+      context.connectionId,
+      orderId,
+      resolveOrderDeliveryInstant(response.body, eventCreatedAtMs ?? null),
+    );
+    return { kind: 'RECORD', record };
   }
 
   private toCanonical(
@@ -5155,24 +5775,28 @@ export class IfoodAdapter implements IntegrationAdapter {
   }
 
   /**
-   * Envia com o token do cache; num 401, rele o token UMA vez e repete.
+   * Envia com o token do cache. A renovacao no 401 MUDOU DE LUGAR em
+   * 29/08/2026: ela agora acontece no envoltorio de transporte (`http()`), o
+   * que a torna universal em vez de por metodo.
    *
-   * O polling ja fazia isto (token revogado/rotacionado do lado do parceiro
-   * com o cache ainda "no prazo"); as ESCRITAS nao — um confirm, um pedido
-   * de cancelamento ou uma pausa da loja voltavam 401 -> PERMANENT/erro ate o
-   * proximo polling renovar o token por tabela (A-11). UMA releitura: se o
-   * token novo tambem falhar, a credencial e que esta errada e o 401 segue
-   * para quem chamou decidir.
+   * HISTORIA, para ninguem reintroduzir a releitura aqui: ate 28/08 este
+   * metodo fazia `send(token)` e, no 401, `send(await accessToken(force))`.
+   * Isso cobria ~12 dos ~25 pontos de chamada — o proprio comentario dizia
+   * "nao cobre a familia financeira/avaliacoes" — e deixava de fora o GET do
+   * DETALHE DO PEDIDO, cujo limite de erro do parceiro (2% em 24 h) e o que
+   * mais importa. Repetir a releitura aqui AGORA seria pior que inutil: com o
+   * envoltorio ja repetindo, daria dois tokens novos e duas requisicoes extras
+   * por 401 — e cada uma delas conta na mesma taxa de erro.
    *
-   * Nao cobre a familia financeira/avaliacoes, que tem dono proprio.
+   * O metodo permanece (em vez de sumir com os call sites) porque ele nomeia a
+   * intencao no ponto de uso e porque os specs que contam tokens por comando
+   * apontam para ele.
    */
   private async withFreshTokenOn401(
     context: AdapterContext,
     send: (accessToken: string) => Promise<HttpResponse>,
   ): Promise<HttpResponse> {
-    const first = await send(await this.accessToken(context));
-    if (first.status !== 401) return first;
-    return send(await this.accessToken(context, true));
+    return send(await this.accessToken(context));
   }
 
   private async accessToken(context: AdapterContext, forceRefresh = false) {
@@ -5185,7 +5809,10 @@ export class IfoodAdapter implements IntegrationAdapter {
     const cacheKey = this.tokenCacheKey(context);
     if (forceRefresh) this.tokenCache.delete(cacheKey);
     const cached = this.tokenCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now() + TOKEN_CACHE_SAFETY_MS) {
+    // "Solicite novo token apenas quando o atual estiver PRESTES A EXPIRAR"
+    // (Melhores Praticas do iFood). A margem e a do PROPRIO token, calculada
+    // do TTL que o parceiro devolveu — ver `ifoodTokenRefreshMarginMs`.
+    if (cached && cached.expiresAt > Date.now() + cached.refreshMarginMs) {
       return cached.accessToken;
     }
     const inFlight = this.tokenRequests.get(cacheKey);
@@ -5290,39 +5917,97 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const expiresIn = Number(bodyObject.expiresIn ?? bodyObject.expires_in);
+    // Piso de 60 s quando o parceiro nao diz quanto vale o token. Ele e a
+    // razao de `ifoodTokenRefreshMarginMs` recortar a margem em METADE do
+    // TTL: com a margem de 10 min de Analytics/Shipping, um token de 60 s
+    // nasceria vencido e o adapter pediria token novo a cada requisicao —
+    // a infracao que o modulo Order proibe literalmente.
     const boundedSeconds =
       Number.isFinite(expiresIn) && expiresIn > 0
         ? Math.min(6 * 60 * 60, Math.max(60, Math.floor(expiresIn)))
         : 60;
+    const ttlMs = boundedSeconds * 1000;
     this.tokenCache.set(cacheKey, {
       accessToken,
-      expiresAt: Date.now() + boundedSeconds * 1000,
+      expiresAt: Date.now() + ttlMs,
+      refreshMarginMs: ifoodTokenRefreshMarginMs(ttlMs),
     });
     return accessToken;
   }
 
   /**
-   * Transporte da chamada, envolvido pelo gravador de uso indevido quando ha
-   * um e a chamada tem conexao. O envoltorio so OBSERVA: resposta e erro
-   * seguem identicos, e uma falha do proprio gravador e engolida — a metrica
-   * nunca pode derrubar o polling que ela mede. Rejeicao pre-flight
-   * (`neverDispatched`: limiter/disjuntor) nao vira amostra, porque o
-   * parceiro nunca viu a requisicao e a politica dele nao a conta.
+   * Transporte da chamada, com TRES envoltorios, nesta ordem de dentro para
+   * fora: gravador de uso indevido, cronometro e renovacao reativa de token.
+   *
+   * 1. GRAVADOR (uso indevido): so OBSERVA — resposta e erro seguem
+   *    identicos, e uma falha do proprio gravador e engolida, porque a
+   *    metrica nunca pode derrubar o polling que ela mede. Rejeicao pre-flight
+   *    (`neverDispatched`: limiter/disjuntor) nao vira amostra, porque o
+   *    parceiro nunca viu a requisicao e a politica dele nao a conta.
+   *
+   * 2. CRONOMETRO (29/08/2026): mede a duracao de TODA chamada ao parceiro —
+   *    ver `IFOOD_SLOW_CALL_THRESHOLD_MS`. Antes desta data nenhuma duracao
+   *    era medida em lugar nenhum do adapter.
+   *
+   * 3. RENOVACAO REATIVA NO 401 (29/08/2026): 401 numa requisicao que levava
+   *    `Authorization: Bearer` significa token revogado/rotacionado do lado do
+   *    parceiro com o cache ainda "no prazo". O token e renovado UMA vez e a
+   *    requisicao repetida com o novo.
+   *
+   *    POR QUE AQUI, E NAO EM CADA METODO. Ate 29/08/2026 isso existia em dois
+   *    lugares (`pollEvents`, a mao, e `withFreshTokenOn401`, para uma parte
+   *    das escritas) e o proprio comentario de `withFreshTokenOn401` admitia:
+   *    "nao cobre a familia financeira/avaliacoes". Eram ~25 pontos de chamada
+   *    e so 12 cobertos — os descobertos incluiam o GET do DETALHE DO PEDIDO,
+   *    justamente o endpoint com o limite de erro mais apertado que importa
+   *    (2% em 24 h). Estendendo metodo a metodo, a proxima rota nova nasceria
+   *    descoberta de novo. Aqui, a cobertura e por construcao.
+   *
+   *    O CUSTO DE NAO FAZER, alem da conformidade (Logistics exige as duas
+   *    renovacoes, proativa E reativa): cada 401 conta na taxa de erro que o
+   *    iFood mede nas ultimas 24 h e que bloqueia a integracao.
+   *
+   *    Nunca entra em laco: a requisicao do PROPRIO token nao leva header
+   *    `Authorization`, e a repeticao acontece no maximo uma vez.
    */
-  private http(
-    context?: Pick<AdapterContext, 'connectionId'>,
-  ): IntegrationHttpTransport {
+  private http(context?: AdapterContext): IntegrationHttpTransport {
     const transport = this.configuredHttp ?? new FetchHttpTransport();
     const sink = this.misuse;
     const connectionId = context?.connectionId;
-    if (!sink || !connectionId) return transport;
-    return {
-      request: async (request) => {
-        let response: HttpResponse;
-        try {
-          response = await transport.request(request);
-        } catch (error) {
-          if (!requestNeverDispatched(error)) {
+
+    const send = async (request: HttpRequest): Promise<HttpResponse> => {
+      const startedAtMs = Date.now();
+      try {
+        const response = await transport.request(request);
+        this.observeDuration(
+          connectionId,
+          request,
+          Date.now() - startedAtMs,
+          false,
+        );
+        if (sink && connectionId) {
+          this.observeMisuse(sink, {
+            connectionId,
+            method: request.method,
+            url: request.url,
+            status: response.status,
+            requestBody: request.body ?? null,
+            responseBody: response.body,
+          });
+        }
+        return response;
+      } catch (error) {
+        const neverDispatched = requestNeverDispatched(error);
+        // Pre-flight barrado nao mede latencia do PARCEIRO: o limiter
+        // recusou aqui dentro e o relogio media a nossa fila, nao a dele.
+        if (!neverDispatched) {
+          this.observeDuration(
+            connectionId,
+            request,
+            Date.now() - startedAtMs,
+            isDeadlineExceeded(error),
+          );
+          if (sink && connectionId) {
             this.observeMisuse(sink, {
               connectionId,
               method: request.method,
@@ -5331,19 +6016,97 @@ export class IfoodAdapter implements IntegrationAdapter {
               requestBody: request.body ?? null,
             });
           }
-          throw error;
         }
-        this.observeMisuse(sink, {
-          connectionId,
-          method: request.method,
-          url: request.url,
-          status: response.status,
-          requestBody: request.body ?? null,
-          responseBody: response.body,
-        });
-        return response;
+        throw error;
+      }
+    };
+
+    return {
+      request: async (request) => {
+        const response = await send(request);
+        if (response.status !== 401) return response;
+        if (!context?.secretRef || !this.secrets) return response;
+        if (!bearerHeaderName(request.headers)) return response;
+        const refreshed = await this.accessToken(context, true);
+        return send(withBearerToken(request, refreshed));
       },
     };
+  }
+
+  /**
+   * Cronometro por conexao. Guarda uma janela curta de duracoes (teto de
+   * memoria, nao estatistica de verdade) e conta o que passou do limiar.
+   */
+  private observeDuration(
+    connectionId: string | undefined,
+    request: HttpRequest,
+    durationMs: number,
+    timedOut: boolean,
+  ) {
+    if (!connectionId) return;
+    let entry = this.latency.get(connectionId);
+    if (!entry) {
+      entry = {
+        durations: [],
+        slowCalls: 0,
+        timeouts: 0,
+        slowestUrl: null,
+        lastSlowAtMs: null,
+      };
+      this.latency.set(connectionId, entry);
+    }
+    entry.durations.push(durationMs);
+    if (entry.durations.length > IFOOD_LATENCY_SAMPLE_LIMIT) {
+      entry.durations.shift();
+    }
+    if (timedOut) entry.timeouts += 1;
+    if (durationMs >= IFOOD_SLOW_CALL_THRESHOLD_MS || timedOut) {
+      entry.slowCalls += 1;
+      entry.slowestUrl = urlWithoutQuery(request.url);
+      entry.lastSlowAtMs = Date.now();
+      // O alerta e de outro modulo; o log e a evidencia que o processo de
+      // homologacao do Shipping pede ("fornecer exemplos de logs de operacoes
+      // criticas"). Sem URL com query: a politica do parceiro proibe
+      // credencial em URL e um log nao pode ser a excecao.
+      this.logger.warn(
+        `ifood_slow_call connection=${connectionId} method=${request.method} url=${urlWithoutQuery(request.url)} durationMs=${durationMs} thresholdMs=${IFOOD_SLOW_CALL_THRESHOLD_MS} timedOut=${timedOut}`,
+      );
+    }
+  }
+
+  /**
+   * O RETRATO QUE O MOTOR DE ALERTAS DEVE LER (criterio Shipping: "atraso
+   * anormal de endpoints"). Sem amostra devolve `calls: 0` — que e "ninguem
+   * chamou", nao "esta rapido".
+   */
+  latencyReport(connectionId: string): IfoodCallLatencyReport {
+    const entry = this.latency.get(connectionId);
+    const durations = [...(entry?.durations ?? [])].sort((a, b) => a - b);
+    const p95 =
+      durations.length === 0
+        ? 0
+        : durations[
+            Math.min(durations.length - 1, Math.floor(durations.length * 0.95))
+          ];
+    return {
+      connectionId,
+      calls: durations.length,
+      slowCalls: entry?.slowCalls ?? 0,
+      timeouts: entry?.timeouts ?? 0,
+      maxDurationMs: durations.length ? durations[durations.length - 1] : 0,
+      p95DurationMs: p95,
+      thresholdMs: IFOOD_SLOW_CALL_THRESHOLD_MS,
+      transportTimeoutMs: INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS,
+      slowestUrl: entry?.slowestUrl ?? null,
+      lastSlowAtMs: entry?.lastSlowAtMs ?? null,
+    };
+  }
+
+  /** Todas as conexoes com amostra neste processo. */
+  latencyReports(): IfoodCallLatencyReport[] {
+    return [...this.latency.keys()].map((connectionId) =>
+      this.latencyReport(connectionId),
+    );
   }
 
   private observeMisuse(
@@ -5356,6 +6119,49 @@ export class IfoodAdapter implements IntegrationAdapter {
       // Ver `http()`: o gravador nunca derruba a chamada observada.
     }
   }
+}
+
+/** Nome real do header de autorizacao (o contrato nao normaliza a caixa). */
+function bearerHeaderName(
+  headers: Record<string, string> | undefined,
+): string | null {
+  if (!headers) return null;
+  for (const name of Object.keys(headers)) {
+    if (
+      name.toLowerCase() === 'authorization' &&
+      typeof headers[name] === 'string' &&
+      headers[name].startsWith('Bearer ')
+    ) {
+      return name;
+    }
+  }
+  return null;
+}
+
+/** Copia a requisicao trocando SO o token — corpo e demais headers intactos. */
+function withBearerToken(
+  request: HttpRequest,
+  accessToken: string,
+): HttpRequest {
+  const name = bearerHeaderName(request.headers) ?? 'Authorization';
+  return {
+    ...request,
+    headers: { ...(request.headers ?? {}), [name]: `Bearer ${accessToken}` },
+  };
+}
+
+/** A requisicao estourou o tempo limite do transporte? */
+function isDeadlineExceeded(error: unknown): boolean {
+  return (
+    error instanceof IntegrationAdapterError &&
+    error.code === 'INTEGRATION_HTTP_DEADLINE_EXCEEDED'
+  );
+}
+
+/** URL sem query: credencial em URL e infracao, e log nao e excecao. */
+function urlWithoutQuery(url: string): string {
+  const cut = url.indexOf('?');
+  return cut === -1 ? url : url.slice(0, cut);
 }
 
 /** Janela de datas do Financial: ISO `YYYY-MM-DD`, ordenada, dentro do teto. */
@@ -5403,13 +6209,19 @@ function parseIfoodSale(entry: unknown): IfoodSale | null {
   const gross = (sale.saleGrossValue ?? {}) as Record<string, unknown>;
   const benefits = (sale.benefits ?? {}) as Record<string, unknown>;
   const delivery = (sale.delivery ?? {}) as Record<string, unknown>;
-  const deliveryParameters = (delivery.deliveryParameters ?? {}) as Record<string, unknown>;
+  const deliveryParameters = (delivery.deliveryParameters ?? {}) as Record<
+    string,
+    unknown
+  >;
   const deliveryPrices = (delivery.prices ?? {}) as Record<string, unknown>;
   const payments = (sale.payments ?? {}) as Record<string, unknown>;
   const billing = (sale.billingSummary ?? {}) as Record<string, unknown>;
   const list = (value: unknown) => (Array.isArray(value) ? value : []);
   const record = (value: unknown) =>
-    (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    (value && typeof value === 'object' ? value : {}) as Record<
+      string,
+      unknown
+    >;
   return {
     id,
     shortId: flexibleText(sale.shortId),
@@ -5511,7 +6323,9 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
         paymentDate: flexibleText(closing.paymentDate ?? closing.date),
         account: account
           ? {
-              bank: flexibleText(account.bank ?? account.bankName ?? account.bankCode),
+              bank: flexibleText(
+                account.bank ?? account.bankName ?? account.bankCode,
+              ),
               suffix: accountNumber ? accountNumber.slice(-4) : null,
             }
           : null,

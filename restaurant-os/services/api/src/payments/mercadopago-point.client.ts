@@ -47,7 +47,11 @@ import {
   type PointIntentState,
   type PointTerminalProvider,
 } from './point-terminal.port';
-import { objeto, texto, type MercadoPagoCredential } from './mercadopago.client';
+import {
+  objeto,
+  texto,
+  type MercadoPagoCredential,
+} from './mercadopago.client';
 import type { PixOnlineEnvironment } from './pix-online-provider.port';
 
 const BASE_URL = 'https://api.mercadopago.com';

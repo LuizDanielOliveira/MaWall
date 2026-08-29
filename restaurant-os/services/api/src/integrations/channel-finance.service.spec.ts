@@ -36,15 +36,21 @@ const CSV_ROWS = [
 
 describe('assertFinanceRange', () => {
   it('recusa formato, ordem e janela acima do teto com codigos proprios (400, nao o 400 cru do parceiro)', () => {
-    expect(() => assertFinanceRange({ beginDate: '2026/08/01', endDate: '2026-08-02' }, 8)).toThrow(
-      BadRequestException,
-    );
-    expect(() => assertFinanceRange({ beginDate: '2026-08-05', endDate: '2026-08-01' }, 8)).toThrow(
+    expect(() =>
+      assertFinanceRange({ beginDate: '2026/08/01', endDate: '2026-08-02' }, 8),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertFinanceRange({ beginDate: '2026-08-05', endDate: '2026-08-01' }, 8),
+    ).toThrow(
       expect.objectContaining({
-        response: expect.objectContaining({ code: 'CHANNEL_FINANCE_RANGE_INVALID' }),
+        response: expect.objectContaining({
+          code: 'CHANNEL_FINANCE_RANGE_INVALID',
+        }),
       }),
     );
-    expect(() => assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-09' }, 8)).toThrow(
+    expect(() =>
+      assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-09' }, 8),
+    ).toThrow(
       expect.objectContaining({
         response: expect.objectContaining({
           code: 'CHANNEL_FINANCE_RANGE_TOO_LONG',
@@ -54,7 +60,9 @@ describe('assertFinanceRange', () => {
       }),
     );
     // 8 dias inclusivos cabem.
-    expect(assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-08' }, 8)).toEqual({
+    expect(
+      assertFinanceRange({ beginDate: '2026-08-01', endDate: '2026-08-08' }, 8),
+    ).toEqual({
       beginDate: '2026-08-01',
       endDate: '2026-08-08',
     });
@@ -89,14 +97,25 @@ describe('CSV de conciliacao do parceiro', () => {
     expect(summary.orders).toBe(2);
     expect(summary.byType).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: 'Pagamento', count: 2, valueCents: 5079 + 3000 }),
-        expect.objectContaining({ type: 'Comissão', count: 1, valueCents: -718 }),
+        expect.objectContaining({
+          type: 'Pagamento',
+          count: 2,
+          valueCents: 5079 + 3000,
+        }),
+        expect.objectContaining({
+          type: 'Comissão',
+          count: 1,
+          valueCents: -718,
+        }),
       ]),
     );
     // CNPJ nunca sai para a tela: nem nas colunas, nem na amostra.
     expect(summary.columns).not.toContain('cnpj');
     expect(JSON.stringify(summary.sample)).not.toContain('99999999999999');
-    expect(summary.sample[1]).toMatchObject({ valor: '-7.18', impacto_no_repasse: 'SIM' });
+    expect(summary.sample[1]).toMatchObject({
+      valor: '-7.18',
+      impacto_no_repasse: 'SIM',
+    });
   });
 
   it('campo entre aspas com ponto-e-virgula dentro nao quebra a coluna', () => {
@@ -106,7 +125,9 @@ describe('CSV de conciliacao do parceiro', () => {
 
   it('gzip (magic 1f 8b) e texto puro sao lidos do mesmo jeito', () => {
     const text = `${CSV_HEADER}\n${CSV_ROWS[0]}`;
-    expect(decodeReconciliationBuffer(gzipSync(Buffer.from(text, 'utf8')))).toBe(text);
+    expect(
+      decodeReconciliationBuffer(gzipSync(Buffer.from(text, 'utf8'))),
+    ).toBe(text);
     expect(decodeReconciliationBuffer(Buffer.from(text, 'utf8'))).toBe(text);
   });
 });
@@ -115,7 +136,9 @@ type AnyRecord = Record<string, any>;
 
 /** O Prisma ignora `undefined` no update; o duble precisa fazer o mesmo. */
 function definedOnly(data: AnyRecord): AnyRecord {
-  return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  );
 }
 
 const SALE: IfoodSale = {
@@ -138,7 +161,15 @@ const SALE: IfoodSale = {
     discountCents: 0,
     netCents: 0,
   },
-  payments: [{ method: 'PIX', type: 'ONLINE', valueCents: 5079, liability: 'IFOOD', currency: 'BRL' }],
+  payments: [
+    {
+      method: 'PIX',
+      type: 'ONLINE',
+      valueCents: 5079,
+      liability: 'IFOOD',
+      currency: 'BRL',
+    },
+  ],
   statusHistory: [],
   billing: {
     saleBalanceCents: 5071,
@@ -152,14 +183,20 @@ const SALE: IfoodSale = {
   },
 };
 
-const USER = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' } as any;
+const USER = {
+  sub: 'user-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+} as any;
 
-function buildHarness(options: {
-  adapter?: AnyRecord | null;
-  links?: AnyRecord[];
-  registryThrows?: boolean;
-  onDemandRows?: AnyRecord[];
-} = {}) {
+function buildHarness(
+  options: {
+    adapter?: AnyRecord | null;
+    links?: AnyRecord[];
+    registryThrows?: boolean;
+    onDemandRows?: AnyRecord[];
+  } = {},
+) {
   const connection = {
     id: 'conn-1',
     tenantId: 'tenant-1',
@@ -178,13 +215,20 @@ function buildHarness(options: {
     channelFinanceOnDemandRequest: {
       upsert: jest.fn(async (args: AnyRecord) => {
         const existing = onDemandRows.find(
-          (row) => row.requestId === args.where.connectionId_requestId.requestId,
+          (row) =>
+            row.requestId === args.where.connectionId_requestId.requestId,
         );
         if (existing) {
           Object.assign(existing, definedOnly(args.update));
           return existing;
         }
-        const created = { id: `row-${onDemandRows.length + 1}`, ...args.create, createdAt: new Date(), updatedAt: new Date(), lastCheckedAt: null };
+        const created = {
+          id: `row-${onDemandRows.length + 1}`,
+          ...args.create,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastCheckedAt: null,
+        };
         onDemandRows.push(created);
         return created;
       }),
@@ -198,13 +242,15 @@ function buildHarness(options: {
         }
         return { count };
       }),
-      findFirst: jest.fn(async (args: AnyRecord) =>
-        [...onDemandRows]
-          .reverse()
-          .find(
-            (row) =>
-              row.beginDate === args.where.beginDate && row.endDate === args.where.endDate,
-          ) ?? null,
+      findFirst: jest.fn(
+        async (args: AnyRecord) =>
+          [...onDemandRows]
+            .reverse()
+            .find(
+              (row) =>
+                row.beginDate === args.where.beginDate &&
+                row.endDate === args.where.endDate,
+            ) ?? null,
       ),
       findMany: jest.fn(async () => [...onDemandRows].reverse()),
     },
@@ -226,7 +272,11 @@ function buildHarness(options: {
       return adapter;
     }),
   };
-  const service = new ChannelFinanceService(prisma as any, connections as any, registry as any);
+  const service = new ChannelFinanceService(
+    prisma as any,
+    connections as any,
+    registry as any,
+  );
   return { service, prisma, adapter, connections, onDemandRows };
 }
 
@@ -293,7 +343,11 @@ describe('ChannelFinanceService.sales', () => {
     });
     expect(h.prisma.channelOrderLink.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-1', connectionId: 'conn-1', externalId: { in: ['sale-1'] } },
+        where: {
+          tenantId: 'tenant-1',
+          connectionId: 'conn-1',
+          externalId: { in: ['sale-1'] },
+        },
       }),
     );
   });
@@ -301,51 +355,86 @@ describe('ChannelFinanceService.sales', () => {
   it('venda sem vinculo nosso e legitima: local null e contada em unmatched', async () => {
     const h = buildHarness({
       adapter: {
-        fetchSales: jest.fn(async () => ({ page: 1, size: 1, total: 1, pageCount: 1, beginSalesDate: null, endSalesDate: null, sales: [SALE] })),
+        fetchSales: jest.fn(async () => ({
+          page: 1,
+          size: 1,
+          total: 1,
+          pageCount: 1,
+          beginSalesDate: null,
+          endSalesDate: null,
+          sales: [SALE],
+        })),
       },
       links: [],
     });
-    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    const report = await h.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-02',
+    });
     if ('unavailable' in report) throw new Error('indisponivel');
     expect(report.rows[0].local).toBeNull();
     expect(report.summary.unmatched).toBe(1);
   });
 
   it('le todas as paginas anunciadas e marca truncated quando bate no teto', async () => {
-    const fetchSales = jest.fn(async (_context: unknown, range: { page?: number }) => ({
-      page: range.page ?? 1,
-      size: 1,
-      total: 3,
-      pageCount: 3,
-      beginSalesDate: null,
-      endSalesDate: null,
-      sales: [{ ...SALE, id: `sale-${range.page}` }],
-    }));
+    const fetchSales = jest.fn(
+      async (_context: unknown, range: { page?: number }) => ({
+        page: range.page ?? 1,
+        size: 1,
+        total: 3,
+        pageCount: 3,
+        beginSalesDate: null,
+        endSalesDate: null,
+        sales: [{ ...SALE, id: `sale-${range.page}` }],
+      }),
+    );
     const h = buildHarness({ adapter: { fetchSales } });
-    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    const report = await h.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-02',
+    });
     if ('unavailable' in report) throw new Error('indisponivel');
     expect(fetchSales).toHaveBeenCalledTimes(3);
-    expect(report.rows.map((row) => row.sale.id)).toEqual(['sale-1', 'sale-2', 'sale-3']);
+    expect(report.rows.map((row) => row.sale.id)).toEqual([
+      'sale-1',
+      'sale-2',
+      'sale-3',
+    ]);
     expect(report.pages).toEqual({ read: 3, announced: 3, truncated: false });
 
     const endless = buildHarness({
       adapter: {
         fetchSales: jest.fn(async (_c: unknown, range: { page?: number }) => ({
-          page: range.page ?? 1, size: 1, total: 999, pageCount: 999, beginSalesDate: null, endSalesDate: null,
+          page: range.page ?? 1,
+          size: 1,
+          total: 999,
+          pageCount: 999,
+          beginSalesDate: null,
+          endSalesDate: null,
           sales: [{ ...SALE, id: `sale-${range.page}` }],
         })),
       },
     });
-    const truncated = await endless.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    const truncated = await endless.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-02',
+    });
     if ('unavailable' in truncated) throw new Error('indisponivel');
-    expect(truncated.pages).toEqual({ read: 20, announced: 999, truncated: true });
+    expect(truncated.pages).toEqual({
+      read: 20,
+      announced: 999,
+      truncated: true,
+    });
   });
 
   it('janela acima de 8 dias e 400 com codigo proprio, sem tocar o parceiro', async () => {
     const fetchSales = jest.fn();
     const h = buildHarness({ adapter: { fetchSales } });
     await expect(
-      h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-20' }),
+      h.service.sales(USER, 'pub-1', {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-20',
+      }),
     ).rejects.toMatchObject({
       response: { code: 'CHANNEL_FINANCE_RANGE_TOO_LONG', maxDays: 8 },
     });
@@ -353,21 +442,38 @@ describe('ChannelFinanceService.sales', () => {
   });
 
   it('credencial sem o modulo degrada com motivo (nunca 500) e o cache da falha e curto', async () => {
-    const error = Object.assign(new Error('HTTP 404'), { code: 'FINANCIAL_UNAVAILABLE' });
+    const error = Object.assign(new Error('HTTP 404'), {
+      code: 'FINANCIAL_UNAVAILABLE',
+    });
     const fetchSales = jest.fn(async () => {
       throw error;
     });
     const h = buildHarness({ adapter: { fetchSales } });
-    const report = await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
-    expect(report).toEqual({ unavailable: true, reason: 'FINANCIAL_UNAVAILABLE', detail: 'HTTP 404' });
+    const report = await h.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-02',
+    });
+    expect(report).toEqual({
+      unavailable: true,
+      reason: 'FINANCIAL_UNAVAILABLE',
+      detail: 'HTTP 404',
+    });
     // Mesma consulta dentro do TTL: cache, sem segunda chamada.
-    await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' });
+    await h.service.sales(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-02',
+    });
     expect(fetchSales).toHaveBeenCalledTimes(1);
   });
 
   it('adapter sem o modulo financeiro: ADAPTER_UNSUPPORTED', async () => {
     const h = buildHarness({ adapter: {} });
-    expect(await h.service.sales(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-02' })).toEqual({
+    expect(
+      await h.service.sales(USER, 'pub-1', {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-02',
+      }),
+    ).toEqual({
       unavailable: true,
       reason: 'ADAPTER_UNSUPPORTED',
       detail: null,
@@ -375,7 +481,15 @@ describe('ChannelFinanceService.sales', () => {
   });
 
   it('refresh forcado atravessa o cache, com piso de 5s entre forcados', async () => {
-    const fetchSales = jest.fn(async () => ({ page: 1, size: 0, total: 0, pageCount: 1, beginSalesDate: null, endSalesDate: null, sales: [] }));
+    const fetchSales = jest.fn(async () => ({
+      page: 1,
+      size: 0,
+      total: 0,
+      pageCount: 1,
+      beginSalesDate: null,
+      endSalesDate: null,
+      sales: [],
+    }));
     const h = buildHarness({ adapter: { fetchSales } });
     const input = { beginDate: '2025-08-01', endDate: '2025-08-02' };
     await h.service.sales(USER, 'pub-1', input);
@@ -391,15 +505,29 @@ describe('ChannelFinanceService.sales', () => {
 
 describe('ChannelFinanceService.events / settlements / reconciliation', () => {
   it('eventos: soma so o que tem impacto no repasse e lista as datas esperadas', async () => {
-    const event = (name: string, value: string, impact: boolean, date: string | null) => ({
-      name, description: null, product: 'IFOOD', trigger: 'ORDER_CONCLUDED', competence: '2025-08',
+    const event = (
+      name: string,
+      value: string,
+      impact: boolean,
+      date: string | null,
+    ) => ({
+      name,
+      description: null,
+      product: 'IFOOD',
+      trigger: 'ORDER_CONCLUDED',
+      competence: '2025-08',
       period: { beginDate: null, endDate: null, balanceId: null },
-      amount: { value }, billing: { baseValue: null, feePercentage: null },
-      reference: { type: 'ORDER', id: 'o1', date: null }, hasTransferImpact: impact,
-      settlement: { expectedDate: date }, payment: { method: null, liability: 'MERCHANT' },
+      amount: { value },
+      billing: { baseValue: null, feePercentage: null },
+      reference: { type: 'ORDER', id: 'o1', date: null },
+      hasTransferImpact: impact,
+      settlement: { expectedDate: date },
+      payment: { method: null, liability: 'MERCHANT' },
     });
     const fetchFinancialEvents = jest.fn(async () => ({
-      page: 1, size: 100, hasNextPage: false,
+      page: 1,
+      size: 100,
+      hasNextPage: false,
       financialEvents: [
         event('ORDER_PAYMENT', '50.79', true, '2025-08-27'),
         event('ORDER_COMMISSION', '-7.18', true, '2025-08-27'),
@@ -407,45 +535,84 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
       ],
     }));
     const h = buildHarness({ adapter: { fetchFinancialEvents } });
-    const report = await h.service.events(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-08-31' });
+    const report = await h.service.events(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-08-31',
+    });
     if ('unavailable' in report) throw new Error('indisponivel');
     expect(report.summary.count).toBe(3);
     expect(report.summary.transferImpactCents).toBe(5079 - 718);
     expect(report.summary.expectedSettlementDates).toEqual(['2025-08-27']);
-    expect(report.summary.byName[0]).toEqual({ name: 'ORDER_PAYMENT', count: 2, valueCents: 8079, transferImpact: true });
+    expect(report.summary.byName[0]).toEqual({
+      name: 'ORDER_PAYMENT',
+      count: 2,
+      valueCents: 8079,
+      transferImpact: true,
+    });
   });
 
   it('eventos: janela acima de 33 dias e recusada antes da rede', async () => {
     const fetchFinancialEvents = jest.fn();
     const h = buildHarness({ adapter: { fetchFinancialEvents } });
     await expect(
-      h.service.events(USER, 'pub-1', { beginDate: '2025-07-01', endDate: '2025-08-31' }),
-    ).rejects.toMatchObject({ response: { code: 'CHANNEL_FINANCE_RANGE_TOO_LONG', maxDays: 33 } });
+      h.service.events(USER, 'pub-1', {
+        beginDate: '2025-07-01',
+        endDate: '2025-08-31',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_FINANCE_RANGE_TOO_LONG', maxDays: 33 },
+    });
     expect(fetchFinancialEvents).not.toHaveBeenCalled();
   });
 
   it('liquidacoes e antecipacoes passam o periodo ao adapter e devolvem o envelope com fetchedAt', async () => {
-    const page = { beginDate: '2025-08-01', endDate: '2025-09-30', balanceCents: 0, merchantId: 'merchant-1', settlements: [] };
+    const page = {
+      beginDate: '2025-08-01',
+      endDate: '2025-09-30',
+      balanceCents: 0,
+      merchantId: 'merchant-1',
+      settlements: [],
+    };
     const fetchSettlements = jest.fn(async () => page);
     const fetchAnticipations = jest.fn(async () => page);
-    const h = buildHarness({ adapter: { fetchSettlements, fetchAnticipations } });
-    const settlements = await h.service.settlements(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-09-30' });
-    const anticipations = await h.service.anticipations(USER, 'pub-1', { beginDate: '2025-08-01', endDate: '2025-09-30' });
-    expect(settlements).toMatchObject({ settlements: [], range: { beginDate: '2025-08-01', endDate: '2025-09-30' } });
+    const h = buildHarness({
+      adapter: { fetchSettlements, fetchAnticipations },
+    });
+    const settlements = await h.service.settlements(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-09-30',
+    });
+    const anticipations = await h.service.anticipations(USER, 'pub-1', {
+      beginDate: '2025-08-01',
+      endDate: '2025-09-30',
+    });
+    expect(settlements).toMatchObject({
+      settlements: [],
+      range: { beginDate: '2025-08-01', endDate: '2025-09-30' },
+    });
     expect(anticipations).toMatchObject({ settlements: [] });
-    expect(fetchSettlements).toHaveBeenCalledWith(expect.anything(), { beginDate: '2025-08-01', endDate: '2025-09-30' });
+    expect(fetchSettlements).toHaveBeenCalledWith(expect.anything(), {
+      beginDate: '2025-08-01',
+      endDate: '2025-09-30',
+    });
     expect(fetchAnticipations).toHaveBeenCalledTimes(1);
   });
 
   it('conciliacao mensal: competencia invalida e 400; mes sem arquivo degrada com o codigo do adapter', async () => {
     const fetchReconciliationFile = jest.fn(async () => {
-      throw Object.assign(new Error('sem arquivo'), { code: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND' });
+      throw Object.assign(new Error('sem arquivo'), {
+        code: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND',
+      });
     });
     const h = buildHarness({ adapter: { fetchReconciliationFile } });
-    await expect(h.service.reconciliation(USER, 'pub-1', { competence: '2026-13' })).rejects.toMatchObject({
+    await expect(
+      h.service.reconciliation(USER, 'pub-1', { competence: '2026-13' }),
+    ).rejects.toMatchObject({
       response: { code: 'CHANNEL_FINANCE_COMPETENCE_INVALID' },
     });
-    expect(await h.service.reconciliation(USER, 'pub-1', { competence: '2026-08' })).toEqual({
+    expect(
+      await h.service.reconciliation(USER, 'pub-1', { competence: '2026-08' }),
+    ).toEqual({
       unavailable: true,
       reason: 'IFOOD_RECONCILIATION_FILE_NOT_FOUND',
       detail: 'sem arquivo',
@@ -454,12 +621,24 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
 
   it('conciliacao sob demanda: requestId invalido e 400; POST devolve o pedido com fetchedAt', async () => {
     const requestOnDemandReconciliation = jest.fn(async () => ({
-      requestId: 'req-1', status: 'created', competence: '2026-08', downloadPath: null,
+      requestId: 'req-1',
+      status: 'created',
+      competence: '2026-08',
+      downloadPath: null,
     }));
     const h = buildHarness({ adapter: { requestOnDemandReconciliation } });
-    const request = await h.service.requestOnDemand(USER, 'pub-1', { beginDate: '2026-08-15', endDate: '2026-08-22' });
-    expect(request).toMatchObject({ requestId: 'req-1', status: 'created', summary: null });
-    await expect(h.service.onDemandStatus(USER, 'pub-1', 'nao vale!')).rejects.toMatchObject({
+    const request = await h.service.requestOnDemand(USER, 'pub-1', {
+      beginDate: '2026-08-15',
+      endDate: '2026-08-22',
+    });
+    expect(request).toMatchObject({
+      requestId: 'req-1',
+      status: 'created',
+      summary: null,
+    });
+    await expect(
+      h.service.onDemandStatus(USER, 'pub-1', 'nao vale!'),
+    ).rejects.toMatchObject({
       response: { code: 'CHANNEL_FINANCE_REQUEST_ID_INVALID' },
     });
   });
@@ -467,15 +646,31 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
   it('sob demanda PERSISTE o pedido (tenant, filial, periodo, requestId) e o 409 com id cai na mesma linha', async () => {
     const requestOnDemandReconciliation = jest
       .fn()
-      .mockResolvedValueOnce({ requestId: 'req-1', status: 'created', competence: '2026-08', downloadPath: null })
-      .mockResolvedValueOnce({ requestId: 'req-1', status: 'existing', competence: '2026-08', downloadPath: null });
+      .mockResolvedValueOnce({
+        requestId: 'req-1',
+        status: 'created',
+        competence: '2026-08',
+        downloadPath: null,
+      })
+      .mockResolvedValueOnce({
+        requestId: 'req-1',
+        status: 'existing',
+        competence: '2026-08',
+        downloadPath: null,
+      });
     const h = buildHarness({ adapter: { requestOnDemandReconciliation } });
     const range = { beginDate: '2026-08-15', endDate: '2026-08-22' };
     await h.service.requestOnDemand(USER, 'pub-1', range);
     await h.service.requestOnDemand(USER, 'pub-1', range);
-    expect(h.prisma.channelFinanceOnDemandRequest.upsert).toHaveBeenCalledTimes(2);
-    expect(h.prisma.channelFinanceOnDemandRequest.upsert.mock.calls[0][0]).toMatchObject({
-      where: { connectionId_requestId: { connectionId: 'conn-1', requestId: 'req-1' } },
+    expect(h.prisma.channelFinanceOnDemandRequest.upsert).toHaveBeenCalledTimes(
+      2,
+    );
+    expect(
+      h.prisma.channelFinanceOnDemandRequest.upsert.mock.calls[0][0],
+    ).toMatchObject({
+      where: {
+        connectionId_requestId: { connectionId: 'conn-1', requestId: 'req-1' },
+      },
       create: {
         tenantId: 'tenant-1',
         branchId: 'branch-1',
@@ -494,10 +689,21 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
 
     const list = await h.service.listOnDemand(USER, 'pub-1');
     expect(list.items).toHaveLength(1);
-    expect(list.items[0]).toMatchObject({ requestId: 'req-1', beginDate: '2026-08-15', endDate: '2026-08-22', downloadPath: null });
-    expect(h.prisma.channelFinanceOnDemandRequest.findMany).toHaveBeenCalledWith(
+    expect(list.items[0]).toMatchObject({
+      requestId: 'req-1',
+      beginDate: '2026-08-15',
+      endDate: '2026-08-22',
+      downloadPath: null,
+    });
+    expect(
+      h.prisma.channelFinanceOnDemandRequest.findMany,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-1', branchId: 'branch-1', connectionId: 'conn-1' },
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          connectionId: 'conn-1',
+        },
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
@@ -505,7 +711,9 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
   });
 
   it('409 SEM requestId reaproveita a ultima linha do mesmo periodo em vez de MALFORMED', async () => {
-    const existing = Object.assign(new Error('409'), { code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING' });
+    const existing = Object.assign(new Error('409'), {
+      code: 'IFOOD_RECONCILIATION_ON_DEMAND_EXISTING',
+    });
     const requestOnDemandReconciliation = jest.fn(async () => {
       throw existing;
     });
@@ -513,14 +721,39 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
     const h = buildHarness({
       adapter: { requestOnDemandReconciliation },
       onDemandRows: [
-        { id: 'row-old', tenantId: 'tenant-1', connectionId: 'conn-1', requestId: 'req-old', beginDate: '2026-08-15', endDate: '2026-08-22', competence: '2026-08', status: 'processing', downloadPath: null, requestedById: 'user-1', createdAt: new Date('2026-08-22T10:00:00Z'), updatedAt: new Date(), lastCheckedAt: null },
+        {
+          id: 'row-old',
+          tenantId: 'tenant-1',
+          connectionId: 'conn-1',
+          requestId: 'req-old',
+          beginDate: '2026-08-15',
+          endDate: '2026-08-22',
+          competence: '2026-08',
+          status: 'processing',
+          downloadPath: null,
+          requestedById: 'user-1',
+          createdAt: new Date('2026-08-22T10:00:00Z'),
+          updatedAt: new Date(),
+          lastCheckedAt: null,
+        },
       ],
     });
     const reused = await h.service.requestOnDemand(USER, 'pub-1', range);
-    expect(reused).toMatchObject({ requestId: 'req-old', status: 'processing', competence: '2026-08' });
-    expect(h.prisma.channelFinanceOnDemandRequest.findFirst).toHaveBeenCalledWith(
+    expect(reused).toMatchObject({
+      requestId: 'req-old',
+      status: 'processing',
+      competence: '2026-08',
+    });
+    expect(
+      h.prisma.channelFinanceOnDemandRequest.findFirst,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-1', connectionId: 'conn-1', beginDate: '2026-08-15', endDate: '2026-08-22' },
+        where: {
+          tenantId: 'tenant-1',
+          connectionId: 'conn-1',
+          beginDate: '2026-08-15',
+          endDate: '2026-08-22',
+        },
       }),
     );
 
@@ -536,19 +769,52 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
   it('consultar o status atualiza a linha (status, downloadPath, lastCheckedAt) sem apagar um downloadPath ja conhecido', async () => {
     const fetchOnDemandReconciliation = jest
       .fn()
-      .mockResolvedValueOnce({ requestId: 'req-1', status: 'done', competence: '2026-08', downloadPath: 'http://insecure.example/x.csv.gz' })
-      .mockResolvedValueOnce({ requestId: 'req-1', status: 'done', competence: '2026-08', downloadPath: null });
+      .mockResolvedValueOnce({
+        requestId: 'req-1',
+        status: 'done',
+        competence: '2026-08',
+        downloadPath: 'http://insecure.example/x.csv.gz',
+      })
+      .mockResolvedValueOnce({
+        requestId: 'req-1',
+        status: 'done',
+        competence: '2026-08',
+        downloadPath: null,
+      });
     const h = buildHarness({
       adapter: { fetchOnDemandReconciliation },
       onDemandRows: [
-        { id: 'row-1', tenantId: 'tenant-1', connectionId: 'conn-1', requestId: 'req-1', beginDate: '2026-08-15', endDate: '2026-08-22', competence: null, status: 'created', downloadPath: null, requestedById: 'user-1', createdAt: new Date(), updatedAt: new Date(), lastCheckedAt: null },
+        {
+          id: 'row-1',
+          tenantId: 'tenant-1',
+          connectionId: 'conn-1',
+          requestId: 'req-1',
+          beginDate: '2026-08-15',
+          endDate: '2026-08-22',
+          competence: null,
+          status: 'created',
+          downloadPath: null,
+          requestedById: 'user-1',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastCheckedAt: null,
+        },
       ],
     });
     const first = await h.service.onDemandStatus(USER, 'pub-1', 'req-1');
-    expect(first).toMatchObject({ status: 'done', summaryReason: 'DOWNLOAD_URL_NOT_HTTPS' });
-    expect(h.onDemandRows[0]).toMatchObject({ status: 'done', competence: '2026-08', downloadPath: 'http://insecure.example/x.csv.gz' });
+    expect(first).toMatchObject({
+      status: 'done',
+      summaryReason: 'DOWNLOAD_URL_NOT_HTTPS',
+    });
+    expect(h.onDemandRows[0]).toMatchObject({
+      status: 'done',
+      competence: '2026-08',
+      downloadPath: 'http://insecure.example/x.csv.gz',
+    });
     expect(h.onDemandRows[0].lastCheckedAt).toBeInstanceOf(Date);
-    expect(h.prisma.channelFinanceOnDemandRequest.updateMany.mock.calls[0][0].where).toEqual({
+    expect(
+      h.prisma.channelFinanceOnDemandRequest.updateMany.mock.calls[0][0].where,
+    ).toEqual({
       tenantId: 'tenant-1',
       connectionId: 'conn-1',
       requestId: 'req-1',
@@ -556,7 +822,9 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
 
     await h.service.onDemandStatus(USER, 'pub-1', 'req-1');
     // Leitura sem downloadPath NAO apaga o link ja persistido.
-    expect(h.onDemandRows[0].downloadPath).toBe('http://insecure.example/x.csv.gz');
+    expect(h.onDemandRows[0].downloadPath).toBe(
+      'http://insecure.example/x.csv.gz',
+    );
   });
 });
 
@@ -567,20 +835,45 @@ describe('salesReportToCsv', () => {
       fetchedAt: '2026-08-22T12:00:00.000Z',
       pages: { read: 1, announced: 1, truncated: false },
       summary: {
-        count: 1, concluded: 1, cancelled: 0, grossBagCents: 5980, commissionCents: -718, paymentFeeCents: -191,
-        serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: 0, balanceCents: 5071, unmatched: 0,
+        count: 1,
+        concluded: 1,
+        cancelled: 0,
+        grossBagCents: 5980,
+        commissionCents: -718,
+        paymentFeeCents: -191,
+        serviceFeeCents: -99,
+        subsidyCents: 1000,
+        deliveryFeeCents: 0,
+        balanceCents: 5071,
+        unmatched: 0,
       },
       rows: [
         {
           sale: SALE,
-          partner: { commissionCents: -718, paymentFeeCents: -191, serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: null, balanceCents: 5071 },
-          local: { orderId: 'order-1', orderCode: 'A-0042', grossCents: 5980, commissionCents: 718, paymentFeeCents: 191, netCents: 5071, financeSource: 'ESTIMATE', commissionDivergenceCents: 0 },
+          partner: {
+            commissionCents: -718,
+            paymentFeeCents: -191,
+            serviceFeeCents: -99,
+            subsidyCents: 1000,
+            deliveryFeeCents: null,
+            balanceCents: 5071,
+          },
+          local: {
+            orderId: 'order-1',
+            orderCode: 'A-0042',
+            grossCents: 5980,
+            commissionCents: 718,
+            paymentFeeCents: 191,
+            netCents: 5071,
+            financeSource: 'ESTIMATE',
+            commissionDivergenceCents: 0,
+          },
         },
       ],
     });
     const lines = csv.trim().split('\r\n');
     // Primeira linha: a convencao de sinal, para quem abre no Excel.
-    expect(lines[0].replace(/^﻿/u, '')).toBe(SALES_CSV_SIGN_NOTE);
+    expect(lines[0].replace(/^\uFEFF/u, '')).toBe(SALES_CSV_SIGN_NOTE);
     expect(lines[0]).toMatch(/debito negativo/);
     expect(lines[1]).toBe(
       'pedido_ifood;pedido_curto;criado_em;status;canal;entrega;bruto_sacola;taxa_entrega;taxa_servico;comissao_ifood;taxa_pagamento;subsidio_ifood;saldo_venda;nosso_pedido;nossa_comissao_estimada;nosso_liquido;fonte_nossa;divergencia_comissao',
@@ -598,17 +891,42 @@ describe('salesReportToCsv', () => {
       fetchedAt: '2026-08-22T12:00:00.000Z',
       pages: { read: 1, announced: 1, truncated: false },
       summary: {
-        count: 1, concluded: 1, cancelled: 0, grossBagCents: 5980, commissionCents: -718, paymentFeeCents: -191,
-        serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: 0, balanceCents: 5071, unmatched: 0,
+        count: 1,
+        concluded: 1,
+        cancelled: 0,
+        grossBagCents: 5980,
+        commissionCents: -718,
+        paymentFeeCents: -191,
+        serviceFeeCents: -99,
+        subsidyCents: 1000,
+        deliveryFeeCents: 0,
+        balanceCents: 5071,
+        unmatched: 0,
       },
       rows: [
         {
           sale: SALE,
-          partner: { commissionCents: -718, paymentFeeCents: -191, serviceFeeCents: -99, subsidyCents: 1000, deliveryFeeCents: null, balanceCents: 5071 },
+          partner: {
+            commissionCents: -718,
+            paymentFeeCents: -191,
+            serviceFeeCents: -99,
+            subsidyCents: 1000,
+            deliveryFeeCents: null,
+            balanceCents: 5071,
+          },
           // Estimativa antiga sobre o total pago: 6,09. O parceiro cobrou 7,18.
           // No relatorio a divergencia (nossa - parceiro, em custo) e -109; no
           // arquivo, em debito, tambem -1.09: "o iFood cobrou 1,09 a mais".
-          local: { orderId: 'order-1', orderCode: 'A-0042', grossCents: 5079, commissionCents: 609, paymentFeeCents: 163, netCents: 4307, financeSource: 'ESTIMATE', commissionDivergenceCents: 609 - 718 },
+          local: {
+            orderId: 'order-1',
+            orderCode: 'A-0042',
+            grossCents: 5079,
+            commissionCents: 609,
+            paymentFeeCents: 163,
+            netCents: 4307,
+            financeSource: 'ESTIMATE',
+            commissionDivergenceCents: 609 - 718,
+          },
         },
       ],
     });
@@ -622,7 +940,9 @@ describe('decodeReconciliationBuffer com teto do inflado', () => {
   it('gzip que estoura RECONCILIATION_MAX_INFLATED_BYTES lanca ERR_BUFFER_TOO_LARGE, que vira FILE_TOO_LARGE', () => {
     // 65 MB de zeros comprimem para ~64 KB: passa no teto do download e
     // estouraria a memoria no inflado sem `maxOutputLength`.
-    const bomb = gzipSync(Buffer.alloc(RECONCILIATION_MAX_INFLATED_BYTES + 1024 * 1024, 0x30));
+    const bomb = gzipSync(
+      Buffer.alloc(RECONCILIATION_MAX_INFLATED_BYTES + 1024 * 1024, 0x30),
+    );
     expect(bomb.byteLength).toBeLessThan(1024 * 1024);
     let thrown: unknown = null;
     try {

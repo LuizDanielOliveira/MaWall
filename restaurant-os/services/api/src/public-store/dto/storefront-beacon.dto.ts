@@ -116,11 +116,11 @@ export class StorefrontBeaconDto {
   @IsIn([1])
   version!: number;
 
-  @IsIn(STOREFRONT_BEACON_KINDS as unknown as string[])
+  @IsIn(STOREFRONT_BEACON_KINDS)
   kind!: StorefrontBeaconKind;
 
   @ValidateIf((dto: StorefrontBeaconDto) => dto.kind === 'funnel')
-  @IsIn(STOREFRONT_FUNNEL_RUNGS as unknown as string[])
+  @IsIn(STOREFRONT_FUNNEL_RUNGS)
   rung?: StorefrontFunnelRung;
 
   /** Qual tela falhou. `menu`, `checkout`, `window`, `promise`, ... */

@@ -131,7 +131,9 @@ function buildHarness(
     },
     productChannelPrice: {
       findMany: jest.fn(async () =>
-        (options.priceOverrides ?? []).map((connectionId) => ({ connectionId })),
+        (options.priceOverrides ?? []).map((connectionId) => ({
+          connectionId,
+        })),
       ),
     },
     providerCommandJournal: {
@@ -192,8 +194,20 @@ describe('ChannelAvailabilityService.propagatePrice', () => {
 
   it('preco invalido nem consulta o banco', async () => {
     const h = buildHarness({ mappings: [publishedMapping()] });
-    await h.service.propagatePrice(h.db as never, SCOPE, 'produto-1', 12.5, PRICE_CONTEXT);
-    await h.service.propagatePrice(h.db as never, SCOPE, 'produto-1', -1, PRICE_CONTEXT);
+    await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      12.5,
+      PRICE_CONTEXT,
+    );
+    await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      -1,
+      PRICE_CONTEXT,
+    );
     expect(h.db.integrationMapping.findMany).not.toHaveBeenCalled();
   });
 
@@ -225,7 +239,7 @@ describe('ChannelAvailabilityService.propagatePrice', () => {
         connectionId: 'conn-1',
         merchantRef: 'merchant-1',
         externalId: 'produto-1',
-        type: 'UPDATE_CATALOG_ITEM_PRICE' as never,
+        type: 'UPDATE_CATALOG_ITEM_PRICE',
         attemptEpoch: 2,
       }),
     );

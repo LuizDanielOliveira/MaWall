@@ -73,7 +73,7 @@ function montar(opcoes: {
     {} as never,
     tenantContext as never,
     undefined,
-    registry as never,
+    registry,
   );
   /*
    * `settleIfPaid` e substituido DE PROPOSITO, e isso nao torna a prova
@@ -158,9 +158,9 @@ describe('reconcilePublicOrderCharge — PIX SEM providerChargeId', () => {
       branchId: B1,
       id: 'ch-pix',
     });
-    expect(
-      updateMany.mock.invocationCallOrder[0],
-    ).toBeLessThan(liquidar.mock.invocationCallOrder[0]);
+    expect(updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      liquidar.mock.invocationCallOrder[0],
+    );
   });
 
   it('`null` da busca e resposta BOA: nada a gravar, e a linha segue para o caminho local', async () => {
@@ -312,7 +312,10 @@ describe('MercadoPagoPixClient.findChargeByReference', () => {
   });
 
   it('corpo ilegivel LANCA como retentavel — 200 com lixo nao e "pode expirar"', async () => {
-    const { client } = clienteCom({ status: 200, body: '<html>gateway</html>' });
+    const { client } = clienteCom({
+      status: 200,
+      body: '<html>gateway</html>',
+    });
     await expect(client.findChargeByReference('ref')).rejects.toThrow();
   });
 });

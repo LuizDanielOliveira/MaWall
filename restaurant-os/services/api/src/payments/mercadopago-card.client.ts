@@ -719,7 +719,8 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
      * como "pode deixar expirar".
      */
     const corpo = objeto(response.body);
-    const resultados = corpo && Array.isArray(corpo.results) ? corpo.results : null;
+    const resultados =
+      corpo && Array.isArray(corpo.results) ? corpo.results : null;
     if (!resultados) {
       throw new IntegrationAdapterError(
         'MERCADOPAGO_CARD_SEARCH_MALFORMED',

@@ -6742,3 +6742,73 @@ enum PaymentProviderAccountStatus {
   /// Distinta de REVOKED porque a causa e outra e o caminho de volta tambem.
   SUSPENDED
 }
+
+/// LIVRO DIARIO DO USO DA API DO IFOOD — a prova que evaporava.
+///
+/// O gravador de uso indevido (`ifood-misuse-metrics.ts`) vive em memoria com
+/// espelho no Redis de ~25 h, e cada flush SOBRESCREVE a chave do processo:
+/// um deploy no meio do dia apagava as 24 h anteriores. Se o iFood mandasse
+/// e-mail hoje sobre a taxa de ontem — e a política de uso indevido manda,
+/// com "tipo de infração, evidências e prazo" —, não havia o que conferir.
+///
+/// Isto também é o que atende o critério do módulo Shipping da homologação:
+/// "registrar todas as operações críticas ... manter logs por mínimo 30 dias".
+/// A retenção decidida aqui é de 90 dias (ver `data-retention`).
+///
+/// GRÃO: dia × aplicação × conexão × família de endpoint. As grandezas de
+/// CONEXÃO (eventos, releitura, cadência) repetem em cada família da mesma
+/// conexão/dia de propósito — a linha é prova para responder um e-mail e quem
+/// a lê precisa do quadro inteiro sem uma segunda consulta.
+///
+/// `applicationRef` NÃO é o Client ID: é a impressão digital SHA-256 truncada
+/// (`ifoodApplicationRef`). O clientId é credencial e nunca chega ao banco em
+/// claro fora do segredo selado.
+///
+/// SEM RELAÇÃO (FK) COM `IntegrationConnection`, e de propósito: `onDelete:
+/// Cascade` destruiria a evidência junto com a conexão, e é exatamente depois
+/// de desligar uma integração problemática que alguém precisa dela.
+model IfoodApiUsageDaily {
+  id String @id @default(uuid())
+
+  tenantId String
+  branchId String
+
+  /// `YYYY-MM-DD` (UTC) do INÍCIO da janela de 24 h retratada.
+  day             String
+  applicationRef  String
+  connectionId    String
+  family          String
+  /// A janela é ROLANTE de 24 h — que é o que a política mede. Estes dois
+  /// campos existem para que a linha não finja ser um fechamento de meia-noite.
+  windowStartAt   DateTime
+  windowEndAt     DateTime
+
+  requests            Int @default(0)
+  successes           Int @default(0)
+  /// Erros por código: a política NOMEIA 400 ("formato inválido") e 403
+  /// ("merchants não autorizados") como infrações distintas.
+  status400           Int @default(0)
+  status401           Int @default(0)
+  status403           Int @default(0)
+  status404           Int @default(0)
+  status429           Int @default(0)
+  errors4xx           Int @default(0)
+  errors5xx           Int @default(0)
+  transportFailures   Int @default(0)
+
+  eventsReceived      Int @default(0)
+  eventsAcknowledged  Int @default(0)
+  redeliveredEvents   Int @default(0)
+  /// Maior número de leituras do detalhe de UM mesmo pedido (limite: 10).
+  orderDetailMaxReads Int @default(0)
+  /// Menor intervalo entre pollings respondidos, em ms (piso da política: 30 s).
+  /// `null` = menos de dois pollings na janela.
+  pollingMinIntervalMs Int?
+
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, branchId, connectionId, day, family], map: "IfoodApiUsageDaily_scope_day_family_key")
+  @@index([tenantId, branchId, day])
+  @@index([tenantId, applicationRef, day])
+  @@index([day])
+}
