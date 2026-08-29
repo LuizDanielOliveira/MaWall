@@ -61,7 +61,7 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
 
 describe('jornada publica do pedido', () => {
   describe('a allow-list da resposta', () => {
-    it('devolve DEZ campos, sempre os mesmos, em qualquer estado', () => {
+    it('devolve ONZE campos, sempre os mesmos, em qualquer estado', () => {
       // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
       // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
       // dois lugares no mesmo commit.
@@ -76,6 +76,10 @@ describe('jornada publica do pedido', () => {
         'paymentStatus',
         'awaitingPayment',
         'displayCode',
+        // 29/08: a hora agendada passou a atravessar para o link sobreviver a
+        // ser reaberto noutro aparelho. A lista CRESCEU — nenhuma prova antiga
+        // saiu daqui, e e por isso que uma chave removida continua quebrando.
+        'scheduledFor',
       ];
 
       const estados: TrackingSnapshot[] = [
@@ -131,6 +135,38 @@ describe('jornada publica do pedido', () => {
       // Retrato de construtor anterior a coluna (sem `code`): mesmo contrato.
       const semCode = projectPublicTracking(snapshot(), SERVIDOR);
       expect(semCode.displayCode).toBeNull();
+    });
+
+    it('publica a hora agendada para o link sobreviver a outro aparelho', () => {
+      /*
+       * A PROVA DE QUE O CAMPO E O DO BANCO, e nao um enfeite.
+       *
+       * Antes de 29/08 o agendamento vivia so na memoria de quem acabou de
+       * enviar: reabrir o link no celular de outra pessoa mostrava um pedido
+       * sem hora nenhuma. Aqui isso e medido pelos dois lados — o pedido
+       * agendado devolve o instante em ISO, e o pedido de sempre devolve `null`
+       * em vez de sumir com a chave.
+       */
+      const agendado = projectPublicTracking(
+        snapshot({
+          ticket: { scheduledFor: new Date('2026-08-29T23:30:00.000Z') },
+        }),
+        SERVIDOR,
+      );
+      expect(agendado.scheduledFor).toBe('2026-08-29T23:30:00.000Z');
+
+      // Pedido para agora: a chave continua presente e nula. Chave que some
+      // conforme o caso vira `undefined` na tela.
+      const paraAgora = projectPublicTracking(
+        snapshot({ ticket: { scheduledFor: null } }),
+        SERVIDOR,
+      );
+      expect(paraAgora.scheduledFor).toBeNull();
+
+      // Retrato de construtor anterior a coluna: ausente significa "para
+      // agora", que e a verdade historica de todo pedido antes de D2.
+      const retratoAntigo = projectPublicTracking(snapshot(), SERVIDOR);
+      expect(retratoAntigo.scheduledFor).toBeNull();
     });
 
     it('diz "aguardando pagamento" so enquanto a loja nao recebeu o pedido', () => {

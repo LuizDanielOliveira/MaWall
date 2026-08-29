@@ -84,6 +84,31 @@ export function sectionAllowsAction(
   context?: SectionAccessContext,
 ): boolean;
 
+export type ProductionQueueId = "kitchen" | "bar";
+
+export type ProductionQueueAuthority = Readonly<{
+  canView: boolean;
+  canStart: boolean;
+  canReady: boolean;
+  canDeliver: boolean;
+  canSignalReady: boolean;
+}>;
+
+export function productionQueueAuthority(
+  queueId: string,
+  context?: SectionAccessContext,
+): ProductionQueueAuthority;
+
+export type PlatformConsoleReason = "no-session" | "not-super-admin";
+
+export function platformConsoleDecision(
+  user: { isSuperAdmin?: boolean } | null | undefined,
+): Readonly<{ allowed: boolean; reason: PlatformConsoleReason | null }>;
+
+export function isPlatformConsoleAllowed(
+  user: { isSuperAdmin?: boolean } | null | undefined,
+): boolean;
+
 export function sectionRequiresCapability(sectionId: string): boolean;
 
 export function sectionPermissionSnapshot(

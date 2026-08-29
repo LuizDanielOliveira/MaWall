@@ -33,7 +33,40 @@ import { INTEGRATION_RECORD_WINNER_ORDER_SQL } from './integration-record-winner
 
 export const INTEGRATION_RECONCILIATION_TARGET = 0.95;
 
-type ReconciliationFinding = {
+/**
+ * Uma pendencia a materializar, com o `issueType` aberto.
+ *
+ * Aberto de proposito: a coluna `issueType` de `IntegrationReconciliationIssue`
+ * e `String` no schema, e desde 27/08/2026 ha um SEGUNDO produtor de pendencias
+ * (`catalog-reconciliation.service.ts`, o espelho do cardapio) que grava tipos
+ * proprios na mesma tabela. Fechar o tipo aqui obrigaria o outro produtor a
+ * duplicar as ~60 linhas de SQL do upsert — que e exatamente o erro que esta
+ * casa ja pagou duas vezes.
+ *
+ * Quem tem uniao FECHADA continua sendo cada produtor (ver
+ * `ReconciliationFinding` logo abaixo): a lista de tipos e o que permite
+ * resolver so o proprio conjunto quando ele converge.
+ */
+export type ReconciliationIssueWrite = {
+  issueType: string;
+  severity: 'WARNING' | 'CRITICAL';
+  entityType: IntegrationEntityType;
+  externalId: string;
+  localEntityType?: string;
+  localEntityId?: string;
+  expected?: Prisma.InputJsonValue;
+  actual?: Prisma.InputJsonValue;
+};
+
+/** Escopo de uma rodada de pendencias. A revisao entra na chave unica. */
+export type ReconciliationIssueScope = {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  executionRevision: number;
+};
+
+type ReconciliationFinding = ReconciliationIssueWrite & {
   issueType:
     | 'MAPPING_MISSING'
     | 'LOCAL_TARGET_MISSING'
@@ -42,13 +75,6 @@ type ReconciliationFinding = {
     | 'FISCAL_STATUS_UNSUPPORTED'
     | 'LOCAL_VALUE_DRIFT'
     | 'ADAPTER_VERSION_DRIFT';
-  severity: 'WARNING' | 'CRITICAL';
-  entityType: IntegrationEntityType;
-  externalId: string;
-  localEntityType?: string;
-  localEntityId?: string;
-  expected?: Prisma.InputJsonValue;
-  actual?: Prisma.InputJsonValue;
 };
 
 type CurrentExternalRecord = {
@@ -920,7 +946,19 @@ export class IntegrationReconciliationService {
             branchId: input.branchId,
             connectionId: input.connectionId,
             executionRevision: current.executionRevision,
-            issueType: { in: ['MAPPING_MISSING', 'LOCAL_TARGET_MISSING'] },
+            // `CATALOG_PARTNER_ONLY_ITEM` entrou nesta lista em 27/08/2026,
+            // junto com o espelho de conferencia do cardapio: a pendencia dele
+            // e literalmente "existe um item la sem produto daqui", que e a
+            // MESMA pergunta de `MAPPING_MISSING` e se resolve pela mesma acao
+            // — apontar o produto local. Sem esta linha, a unica pendencia
+            // acionavel do novo produtor nasceria sem botao.
+            issueType: {
+              in: [
+                'MAPPING_MISSING',
+                'LOCAL_TARGET_MISSING',
+                'CATALOG_PARTNER_ONLY_ITEM',
+              ],
+            },
             status: { in: ['OPEN', 'ACKNOWLEDGED'] },
           },
         });
@@ -1609,19 +1647,47 @@ function resolvePreviousFindings(
   connectionId: string,
   executionRevision: number,
 ) {
+  return resolveOpenReconciliationIssues(
+    tx,
+    { tenantId, branchId, connectionId, executionRevision },
+    RECONCILIATION_ISSUE_TYPES,
+    'A identidade voltou a reconciliar com a fonte canônica.',
+  );
+}
+
+/**
+ * Fecha as pendencias ABERTAS de um conjunto de tipos, antes de reabrir as que
+ * continuam valendo.
+ *
+ * O par resolver-entao-reinserir e o que faz "convergiu -> resolvida" acontecer
+ * sem ninguem escrever essa regra: o `ON CONFLICT` de
+ * `upsertReconciliationIssues` devolve para OPEN exatamente o que a rodada
+ * reencontrou, e o que sumiu fica RESOLVED.
+ *
+ * `issueTypes` NAO e enfeite: sem ele, o espelho do cardapio fecharia as
+ * pendencias de pedido e fiscal a cada hora — elas voltariam so na proxima
+ * rodada da conciliacao de pedidos, e no meio-tempo a tela diria que esta tudo
+ * certo.
+ */
+export function resolveOpenReconciliationIssues(
+  tx: Prisma.TransactionClient,
+  scope: ReconciliationIssueScope,
+  issueTypes: readonly string[],
+  resolutionNote: string,
+) {
   return tx.integrationReconciliationIssue.updateMany({
     where: {
-      tenantId,
-      branchId,
-      connectionId,
-      executionRevision,
-      issueType: { in: RECONCILIATION_ISSUE_TYPES },
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: scope.connectionId,
+      executionRevision: scope.executionRevision,
+      issueType: { in: [...issueTypes] },
       status: { in: ['OPEN', 'ACKNOWLEDGED'] },
     },
     data: {
       status: IntegrationReconciliationStatus.RESOLVED,
       resolvedAt: new Date(),
-      resolutionNote: 'A identidade voltou a reconciliar com a fonte canônica.',
+      resolutionNote,
     },
   });
 }
@@ -1634,10 +1700,43 @@ async function upsertFindings(
   executionRevision: number,
   findings: ReconciliationFinding[],
 ) {
+  await upsertReconciliationIssues(
+    tx,
+    { tenantId, branchId, connectionId, executionRevision },
+    findings,
+    RECONCILIATION_ISSUE_KEY_PREFIX,
+  );
+}
+
+/**
+ * Prefixo da chave de dedupe das pendencias de PEDIDO e FISCAL.
+ *
+ * Existe como constante desde que ha um segundo produtor: a chave unica e
+ * `(connectionId, executionRevision, issueKey)`, entao dois produtores com o
+ * mesmo prefixo colidiriam num item que aparece nos dois — e o ultimo a gravar
+ * sobrescreveria a pendencia do outro em silencio.
+ */
+export const RECONCILIATION_ISSUE_KEY_PREFIX = 'reconciliation';
+
+/**
+ * Materializa pendencias numa unica ida ao banco.
+ *
+ * Um `INSERT ... SELECT jsonb_to_recordset` e nao N upserts: o cardapio de um
+ * parceiro tem centenas de itens, e N idas seriam N round-trips segurando a
+ * transacao. O `CROSS JOIN scope` com o `WHERE` redundante e o que impede a
+ * linha de nascer em outro tenant caso o `id` colida.
+ */
+export async function upsertReconciliationIssues(
+  tx: Prisma.TransactionClient,
+  scope: ReconciliationIssueScope,
+  findings: ReconciliationIssueWrite[],
+  keyPrefix: string,
+) {
+  const { tenantId, branchId, connectionId, executionRevision } = scope;
   if (findings.length === 0) return;
   const rows = findings.map((finding) => ({
     id: randomUUID(),
-    issueKey: reconciliationIssueKey(finding),
+    issueKey: reconciliationIssueKey(finding, keyPrefix),
     issueType: finding.issueType,
     severity: finding.severity,
     entityType: finding.entityType,
@@ -1708,9 +1807,12 @@ async function upsertFindings(
   }
 }
 
-function reconciliationIssueKey(finding: ReconciliationFinding) {
+function reconciliationIssueKey(
+  finding: ReconciliationIssueWrite,
+  keyPrefix: string,
+) {
   const identity = `${finding.issueType}:${finding.entityType}:${finding.externalId}`;
-  return `reconciliation:${createHash('sha256').update(identity).digest('hex')}`;
+  return `${keyPrefix}:${createHash('sha256').update(identity).digest('hex')}`;
 }
 
 function ratio(numerator: number, denominator: number) {

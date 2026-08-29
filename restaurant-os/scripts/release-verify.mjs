@@ -355,14 +355,28 @@ try {
   // A lista precisa acompanhar `test:db-backup` do package.json. Ate 15/08/2026
   // ela ficara para tras: storage-budget e verify existiam e nenhum gate os
   // rodava, que e a mesma coisa que nao existirem.
+  //
+  // E ficou para tras DE NOVO. Em 29/08/2026 outras cinco suites de
+  // `services/db-backup/test/` estavam na mesma situacao — entre elas
+  // `ops-backup-001.test.mjs`, que e a prova da capability OPS-BACKUP-001, e
+  // `restore-guards.test.mjs`, que guarda as travas do restore. Elas rodavam
+  // por `pnpm gate:local` e por nenhum gate OBRIGATORIO, o que quer dizer que
+  // um PR podia apagar a trava do restore e ficar verde. A lista abaixo passou
+  // a ser a pasta INTEIRA (menos `integration/`, que exige Postgres, e os
+  // `.mjs` que nao sao teste): custo medido de +1,06 s.
   await commandPhase("backup-contract", process.execPath, [
     "--test",
+    "services/db-backup/test/alert-delivery.test.mjs",
     "services/db-backup/test/backup-restore.test.mjs",
     "services/db-backup/test/deployment-contract.test.mjs",
+    "services/db-backup/test/drill-mode.test.mjs",
+    "services/db-backup/test/failure-diagnostics.test.mjs",
+    "services/db-backup/test/ops-backup-001.test.mjs",
     "services/db-backup/test/restore-evidence.test.mjs",
-    "services/db-backup/test/watchdog-config.test.mjs",
+    "services/db-backup/test/restore-guards.test.mjs",
     "services/db-backup/test/storage-budget.test.mjs",
     "services/db-backup/test/verify.test.mjs",
+    "services/db-backup/test/watchdog-config.test.mjs",
   ]);
   await commandPhase("synthetic-monitor-contract", process.execPath, [
     "--test",
@@ -371,14 +385,30 @@ try {
   await commandPhase("external-watchdog-config", process.execPath, [
     "services/external-watchdog/scripts/check-config.mjs",
   ]);
+  // Mesma historia do `backup-contract` acima, e com as duas provas que mais
+  // doem de faltar: `alert-chain.test.mjs` (a corrente que leva um alerta real
+  // ate o Discord — a capability OPS-ALERT) e `rel-sha-001-release-window.test.mjs`
+  // (a janela de release do REL-SHA-001). As duas rodavam so por
+  // `pnpm gate:local` ate 29/08/2026, ou seja: a prova de que o dono FICA
+  // SABENDO quando algo quebra nao era exigida por nenhum gate obrigatorio.
+  // Suites `.runtime.test.mjs` continuam fora — elas tem fase propria
+  // (`external-watchdog-runtime`) porque precisam do runtime do Worker.
+  // Custo medido da inclusao: +0,28 s.
   await commandPhase("external-watchdog-contract", process.execPath, [
     "--test",
+    "services/external-watchdog/test/alert-chain.test.mjs",
     "services/external-watchdog/test/config.test.mjs",
+    "services/external-watchdog/test/cron.test.mjs",
+    "services/external-watchdog/test/delivery.test.mjs",
+    "services/external-watchdog/test/false-alarms.test.mjs",
     "services/external-watchdog/test/heartbeat-authority-contract.test.mjs",
     "services/external-watchdog/test/ingest.test.mjs",
+    "services/external-watchdog/test/message.test.mjs",
     "services/external-watchdog/test/metrics.test.mjs",
+    "services/external-watchdog/test/ops-backup-001-r2.test.mjs",
     "services/external-watchdog/test/probes.test.mjs",
     "services/external-watchdog/test/readonly-r2-s3.test.mjs",
+    "services/external-watchdog/test/rel-sha-001-release-window.test.mjs",
     "services/external-watchdog/test/scheduled.test.mjs",
   ]);
   await pnpmPhase("external-watchdog-runtime", [

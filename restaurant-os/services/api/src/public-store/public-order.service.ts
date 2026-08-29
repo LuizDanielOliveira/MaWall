@@ -113,6 +113,17 @@ const SCHEDULE_MAX_LEAD_DAYS = 7;
  */
 const SCHEDULED_TTL_AFTER_WINDOW_HOURS = 2;
 
+/**
+ * A frase do agendamento fora da agenda — UMA fonte, dois recusadores.
+ *
+ * `resolveSchedule` recusa na entrada e o fence do commit recusa de novo contra
+ * o horario recem-lido (a agenda pode ter mudado no meio). Duas copias do texto
+ * divergiriam na primeira correcao, e o cliente leria uma frase ou outra
+ * dependendo de qual das duas o pegou — para a MESMA condicao.
+ */
+const HORARIO_FORA_DA_AGENDA =
+  'A loja nao esta aberta no horario escolhido. Escolha outro horario.';
+
 const NOOP_AUDIT_LOG = {
   create: () => Promise.resolve(null),
 } as unknown as AuditLogService;
@@ -694,22 +705,49 @@ export class PublicOrderService {
     const agora = new Date();
     const horario = await readStoreOpenInput(this.prisma, store, agora);
     const abertura = decideStoreOpen(horario);
-    if (!abertura.open) {
-      throw new ConflictException(
-        storeClosedMessage(abertura, horario.timezone, agora),
-      );
-    }
 
     /*
      * PEDIDO AGENDADO (D2) — validado contra o MESMO horario, nunca contra o
      * relogio solto.
      *
-     * A janela vem depois da checagem de "aberto agora" de proposito: uma loja
-     * fechada nao pode receber agendamento tampouco, e inverter a ordem faria a
-     * mensagem de erro falar de janela para quem so queria pedir com a loja
-     * fechada.
+     * A ORDEM FOI INVERTIDA EM 29/08/2026, e a inversao E a correcao.
+     *
+     * A versao anterior conferia "aberto agora" ANTES de olhar `scheduledFor` e
+     * o comentario que estava aqui defendia isso: "uma loja fechada nao pode
+     * receber agendamento tampouco". Ele descrevia o codigo com fidelidade e
+     * estava errado sobre o negocio — matava exatamente o pedido que o
+     * agendamento existe para capturar. Quem abre o link a uma da manha, com a
+     * loja fechada, e escolhe "amanha as 12:30" levava 409 de loja fechada com
+     * o formulario inteiro preenchido; a venda da madrugada era justamente a
+     * que o recurso deveria ganhar, e ela era a unica que nunca passava.
+     *
+     * A REGRA NOVA E ESTRITA, e nao "fechada passa": o agendamento so atravessa
+     * a loja fechada quando cai DENTRO de uma faixa de funcionamento cadastrada
+     * — `resolveSchedule` ja recusa o resto (piso de antecedencia, teto de dias
+     * e `scheduleAcceptsAt`, que confere a agenda no INSTANTE alvo). Um pedido
+     * "para agora" com a loja fechada continua recusado com a frase de sempre.
+     *
+     * `windows.length > 0` E A SEGUNDA METADE DA REGRA, e sem ela a inversao
+     * abriria um buraco maior que o defeito. `scheduleAcceptsAt` devolve `true`
+     * para filial SEM horario cadastrado (nao ha agenda contra a qual validar —
+     * ver o cabecalho dela), entao ali o agendamento nao prova janela nenhuma.
+     * Numa filial dessas, aberto e fechado sao decididos pelo TURNO, e deixar o
+     * agendamento passar transformaria "esqueci de abrir o turno" em "aceita
+     * pedido as tres da manha" — o defeito que C1 fechou, de volta pela porta
+     * do agendamento. Sem faixa cadastrada, a loja fechada recusa como sempre.
+     *
+     * A ordem tambem melhorou a MENSAGEM: quem escolheu um horario fora da
+     * agenda le "a loja nao esta aberta no horario escolhido" em vez de "a loja
+     * esta fechada no momento", que falava do relogio errado.
      */
     const scheduledFor = this.resolveSchedule(dto, horario, agora);
+    const agendadoParaJanelaFutura =
+      scheduledFor !== null && horario.windows.length > 0;
+    if (!abertura.open && !agendadoParaJanelaFutura) {
+      throw new ConflictException(
+        storeClosedMessage(abertura, horario.timezone, agora),
+      );
+    }
 
     /*
      * O TETO HORARIO SAIU DAQUI e foi para dentro da transacao de escrita.
@@ -1547,9 +1585,36 @@ export class PublicOrderService {
         commitNow,
       );
       const commitState = decideStoreOpen(commitInput);
-      if (!commitState.open) {
+      /*
+       * O FENCE TAMBEM PRECISOU DA INVERSAO DE 29/08/2026 — e foi o teste novo
+       * de "agendado para janela futura aberta" que o encontrou.
+       *
+       * Havia DUAS recusas de loja fechada neste fluxo, nao uma: a de `create`
+       * e esta. Inverter so a de cima deixava o pedido agendado atravessar a
+       * porta da frente e morrer aqui dentro, com a MESMA frase de loja fechada
+       * — o defeito inteiro de pe, so que sessenta linhas depois e dentro de uma
+       * transacao. Quem duplica uma regra assina duplicar a correcao dela.
+       *
+       * A JANELA E RE-MEDIDA CONTRA O HORARIO RECEM-LIDO, e nao herdada da
+       * checagem de cima: e exatamente para isso que este fence existe. Se o
+       * dono apagou a faixa de sabado entre a validacao e o commit, o
+       * agendamento para sabado deixa de valer AGORA, em vez de nascer contra
+       * uma agenda que ja nao existe.
+       *
+       * `windows.length > 0` pelo mesmo motivo de la: sem faixa cadastrada o
+       * agendamento nao prova janela nenhuma, e a filial volta a ser decidida
+       * pelo turno.
+       */
+      const agendadoNoCommit = normalizarAgendamento(data.scheduledFor);
+      const janelaAindaAceita =
+        agendadoNoCommit !== null &&
+        commitInput.windows.length > 0 &&
+        scheduleAcceptsAt(commitInput, agendadoNoCommit);
+      if (!commitState.open && !janelaAindaAceita) {
         throw new ConflictException(
-          storeClosedMessage(commitState, commitInput.timezone, commitNow),
+          agendadoNoCommit
+            ? HORARIO_FORA_DA_AGENDA
+            : storeClosedMessage(commitState, commitInput.timezone, commitNow),
         );
       }
 
@@ -2193,9 +2258,7 @@ export class PublicOrderService {
       );
     }
     if (!scheduleAcceptsAt(horario, alvo)) {
-      throw new ConflictException(
-        'A loja nao esta aberta no horario escolhido. Escolha outro horario.',
-      );
+      throw new ConflictException(HORARIO_FORA_DA_AGENDA);
     }
 
     return alvo;
@@ -2248,6 +2311,30 @@ export class PublicOrderService {
  * cliente vem buscar produziria uma comanda que parece entrega e um pedido que
  * o entregador poderia pegar por engano.
  */
+/**
+ * A HORA AGENDADA COMO `Date`, lida de volta do que vai para o Prisma.
+ *
+ * O fence de commit precisa re-medir a janela contra o horario recem-lido, e a
+ * unica copia do agendamento que ele alcanca e a coluna ja montada em
+ * `PublicOrderTicketUncheckedCreateInput`. Prisma aceita `DateTime` como `Date`
+ * OU como string ISO, e o tipo de entrada declara as duas: ler so `Date` daria
+ * um `null` silencioso — que ali dentro significa "nao e agendado" e voltaria a
+ * recusar o pedido da madrugada, o defeito inteiro de volta sem barulho.
+ *
+ * Data impossivel devolve `null` de proposito: sem instante nao ha janela que
+ * possa ser provada, e a recusa de loja fechada e a resposta segura.
+ */
+function normalizarAgendamento(valor: unknown): Date | null {
+  if (valor instanceof Date) {
+    return Number.isFinite(valor.getTime()) ? valor : null;
+  }
+  if (typeof valor === 'string') {
+    const data = new Date(valor);
+    return Number.isFinite(data.getTime()) ? data : null;
+  }
+  return null;
+}
+
 function addressColumns(
   quote: QuoteTokenPayload | null,
   addressMapEnabled = true,

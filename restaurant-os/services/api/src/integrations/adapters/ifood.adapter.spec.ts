@@ -3250,11 +3250,18 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
   });
   describe('comandos REPORT_* (logistica reversa)', () => {
-    it('declara os tres comandos novos como suportados', () => {
+    it('declara a escada INTEIRA do modulo Logistics como suportada', () => {
+      // assignDriver > goingToOrigin > arrivedAtOrigin > dispatch >
+      // arrivedAtDestination. Os dois da ORIGEM entraram em 29/08/2026: sem
+      // eles no `supportedCommands`, `assertCommandSupported` recusaria a
+      // emissao deliberada da sessao de homologacao com "o provider nao
+      // suporta" — que seria falso.
       const { adapter } = buildAdapter({});
       expect(adapter.supportedCommands).toEqual(
         expect.arrayContaining([
           'REPORT_DRIVER_ASSIGNED',
+          'REPORT_GOING_TO_ORIGIN',
+          'REPORT_ARRIVED_AT_ORIGIN',
           'REPORT_DISPATCHED',
           'REPORT_ARRIVED_AT_DESTINATION',
         ]),
@@ -3297,6 +3304,12 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
 
     it.each([
+      // Os dois da ORIGEM usam o MESMO base path dos outros. Os nomes vem da
+      // doc do parceiro (sao os DOCUMENTADOS; `goingToDestination` e o inverso:
+      // responde 202 e nao esta na doc) e ainda nao tem 202 medido — o que este
+      // spec prende e o CAMINHO e a forma do corpo, nao a resposta real.
+      ['REPORT_GOING_TO_ORIGIN', 'goingToOrigin'],
+      ['REPORT_ARRIVED_AT_ORIGIN', 'arrivedAtOrigin'],
       ['REPORT_DISPATCHED', 'goingToDestination'],
       ['REPORT_ARRIVED_AT_DESTINATION', 'arrivedAtDestination'],
     ])('%s marca o pedido via %s com corpo vazio', async (type, action) => {

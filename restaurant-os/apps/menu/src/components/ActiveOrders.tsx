@@ -182,9 +182,16 @@ export function ActiveOrderStrips({
    * PARA QUANDO, quando o pedido foi agendado.
    *
    * A faixa dizia so o degrau, e num pedido para amanha "Pedido enviado" faz a
-   * pessoa esperar comida hoje. O dado vem do tombstone — o acompanhamento
-   * publico nao devolve `scheduledFor` — e `null` continua sendo o pedido de
-   * sempre, sem linha nenhuma.
+   * pessoa esperar comida hoje. `null` continua sendo o pedido de sempre, sem
+   * linha nenhuma.
+   *
+   * O DADO VEM DO TOMBSTONE, e continua vindo de la depois de 29/08 — quando o
+   * acompanhamento tambem passou a devolver `scheduledFor`. A faixa e uma lista
+   * de VARIOS pedidos e nao consulta nenhum deles: ler a hora do servidor aqui
+   * custaria um GET por pedido no cardapio, para pintar uma linha que a memoria
+   * local ja tem. Quem consulta e a tela de acompanhamento, que abre um pedido
+   * so — e e la que o campo novo importa, porque e ela que reabre noutro
+   * aparelho.
    */
   const scheduleOf = (order: ConfirmedOrderTransaction): string | null => {
     const at = order.outcome.result.scheduledFor;

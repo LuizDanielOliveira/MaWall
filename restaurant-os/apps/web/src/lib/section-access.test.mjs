@@ -11,6 +11,9 @@ import {
   sectionAccessDecision,
   sectionAllowsAction,
   sectionAllowsQuery,
+  productionQueueAuthority,
+  platformConsoleDecision,
+  isPlatformConsoleAllowed,
 } from "./section-access.js";
 
 const enabledCapabilities = Object.freeze({
@@ -266,4 +269,156 @@ test("matriz do frontend espelha os controllers nos pontos antes contraditórios
     ),
     true,
   );
+});
+
+// --- KDS: as duas filas de producao derivam do manifesto ---------------------
+
+test("productionQueueAuthority deriva cozinha e bar do manifesto, sem espelho a mao", () => {
+  // O que o KDS media a mao ate 29/08/2026: `granted.includes("kitchen.item.start")`
+  // e a mesma linha com prefixo `bar.`. Agora as duas saem daqui, e este teste
+  // e a prova de que a derivacao continua dando a MESMA resposta.
+  const cozinheiro = context([
+    "kitchen.queue.view",
+    "kitchen.item.start",
+    "kitchen.item.ready",
+  ]);
+  assert.deepEqual(productionQueueAuthority("kitchen", cozinheiro), {
+    canView: true,
+    canStart: true,
+    canReady: true,
+    canDeliver: true,
+    // Avisar o canal exige permissao PROPRIA: quem cozinha nao a tem por
+    // tabela.
+    canSignalReady: false,
+  });
+
+  // A mesma pessoa no monitor do BAR nao ve nada — as filas nao se emprestam.
+  assert.deepEqual(productionQueueAuthority("bar", cozinheiro), {
+    canView: false,
+    canStart: false,
+    canReady: false,
+    canDeliver: false,
+    canSignalReady: false,
+  });
+});
+
+test("fila de producao sem a permissao de ver recusa tudo, inclusive o passe", () => {
+  // `canView: false` nao pode conviver com `canReady: true`: seria um botao
+  // funcionando numa tela que a pessoa nao tinha autoridade para montar.
+  const semFila = context(["kitchen.item.ready", "order.notify_ready"]);
+  assert.deepEqual(productionQueueAuthority("kitchen", semFila), {
+    canView: false,
+    canStart: false,
+    canReady: false,
+    canDeliver: false,
+    canSignalReady: false,
+  });
+});
+
+test("entregar no passe pesa o mesmo que declarar pronto", () => {
+  // Nao existe permissao separada de "deliver" no backend (`*.item.ready`
+  // cobre as duas transicoes). Se um dia existir, este teste e o lugar que
+  // obriga a separar tambem no manifesto.
+  const soStart = context(["bar.queue.view", "bar.item.start"]);
+  const authority = productionQueueAuthority("bar", soStart);
+  assert.equal(authority.canStart, true);
+  assert.equal(authority.canReady, false);
+  assert.equal(authority.canDeliver, authority.canReady);
+});
+
+test("avisar o canal exige order.notify_ready nas duas filas", () => {
+  for (const queue of ["kitchen", "bar"]) {
+    const base = [`${queue}.queue.view`, `${queue}.item.ready`];
+    assert.equal(
+      productionQueueAuthority(queue, context(base)).canSignalReady,
+      false,
+    );
+    assert.equal(
+      productionQueueAuthority(queue, context([...base, "order.notify_ready"]))
+        .canSignalReady,
+      true,
+    );
+  }
+});
+
+test("fila desconhecida no KDS recusa tudo (fail-closed)", () => {
+  // `/kds?queue=sobremesa` nao pode cair na cozinha por descuido — era o que o
+  // antigo `kind === "bar" ? "bar" : "kitchen"` fazia.
+  const dono = context([
+    "kitchen.queue.view",
+    "kitchen.item.start",
+    "kitchen.item.ready",
+    "bar.queue.view",
+    "order.notify_ready",
+  ]);
+  for (const desconhecida of ["sobremesa", "", "overview", "__proto__"]) {
+    assert.deepEqual(productionQueueAuthority(desconhecida, dono), {
+      canView: false,
+      canStart: false,
+      canReady: false,
+      canDeliver: false,
+      canSignalReady: false,
+    });
+  }
+});
+
+// --- Console de plataforma (/platform) --------------------------------------
+
+test("o console cross-tenant so abre para isSuperAdmin estritamente true", () => {
+  assert.equal(isPlatformConsoleAllowed({ isSuperAdmin: true }), true);
+  assert.deepEqual(platformConsoleDecision({ isSuperAdmin: true }), {
+    allowed: true,
+    reason: null,
+  });
+});
+
+test("o console recusa qualquer valor que nao seja o booleano true", () => {
+  // ESTE e o teste que faltava. `Boolean(user?.isSuperAdmin)` — a forma que a
+  // pagina usava — aprova TODOS os valores desta lista menos os tres ultimos.
+  // O campo chega opcional do servidor (`isSuperAdmin?: boolean`) e atravessa
+  // JSON; bastava voltar como texto para o console cross-tenant abrir.
+  for (const impostor of ["false", "true", 1, "yes", {}, [], "0"]) {
+    assert.equal(
+      isPlatformConsoleAllowed({ isSuperAdmin: impostor }),
+      false,
+      `isSuperAdmin=${JSON.stringify(impostor)} nao pode abrir o console`,
+    );
+  }
+  for (const vazio of [false, 0, null, undefined, ""]) {
+    assert.equal(isPlatformConsoleAllowed({ isSuperAdmin: vazio }), false);
+  }
+});
+
+test("sessao ausente recusa o console com motivo proprio", () => {
+  for (const semSessao of [null, undefined]) {
+    assert.deepEqual(platformConsoleDecision(semSessao), {
+      allowed: false,
+      reason: "no-session",
+    });
+  }
+  // Usuario logado que nao e super-admin recebe motivo DIFERENTE: a tela
+  // precisa saber distinguir "nao ha sessao" de "ha sessao sem autoridade".
+  assert.deepEqual(platformConsoleDecision({ isSuperAdmin: false }), {
+    allowed: false,
+    reason: "not-super-admin",
+  });
+});
+
+test("o manifesto recusa a carga se uma acao de fila sumir", async () => {
+  // A verificacao de integridade das filas roda no import de
+  // `section-access.js` — mesma disciplina da checagem das 21 secoes. Aqui a
+  // prova e indireta e barata: as seis acoes citadas existem de fato, entao a
+  // folha carregou; se alguma faltasse, este arquivo inteiro teria falhado no
+  // import, que e exatamente o comportamento desejado.
+  for (const [queue, actions] of [
+    ["kitchen", ["kitchen-start", "kitchen-ready", "kitchen-notify"]],
+    ["bar", ["bar-start", "bar-ready", "bar-notify"]],
+  ]) {
+    for (const actionId of actions) {
+      assert.ok(
+        SECTION_ACCESS[queue].actions.some(({ id }) => id === actionId),
+        `${queue}.${actionId} precisa existir no manifesto`,
+      );
+    }
+  }
 });

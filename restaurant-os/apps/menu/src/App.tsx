@@ -1681,12 +1681,20 @@ export function App() {
           charge={placed?.charge ?? null}
           cardChallenge={placed?.cardChallenge ?? null}
           /*
-           * O AGENDAMENTO sobrevive so na memoria desta sessao, como a forma
-           * de pagamento: o acompanhamento publico nao devolve `scheduledFor`
-           * (o corpo dele e uma lista fechada de campos, e o link circula em
-           * grupo de familia). Quem reabre o link de outro aparelho ve a tela
-           * sem a linha — que e o caminho honesto de sempre: nao mostrar o
-           * dado que nao veio, nunca inventa-lo.
+           * O AGENDAMENTO DESTA SESSAO — que desde 29/08 e a SEMENTE e nao a
+           * unica fonte.
+           *
+           * Ate aqui o comentario daqui dizia que quem reabrisse o link noutro
+           * aparelho veria a tela sem a linha, e chamava isso de honesto. Era
+           * honesto e era uma perda: o link de acompanhamento existe justamente
+           * para circular, e o pedido de amanha as 20:30 ficava sem hora
+           * nenhuma para quem o abrisse fora desta aba. O acompanhamento passou
+           * a devolver `scheduledFor` (allow-list de onze campos), e a tela
+           * sobrescreve esta prop com o que o servidor disser.
+           *
+           * A prop CONTINUA existindo porque ela chega ANTES: o primeiro poll
+           * demora, e quem acabou de agendar precisa ver a hora na primeira
+           * pintura, nao quinze segundos depois.
            */
           scheduledFor={placed?.scheduledFor ?? null}
           awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
@@ -2094,6 +2102,11 @@ export function App() {
             store={store}
             cart={cart}
             availability={availability.state}
+            /* A hora da volta, para o agendamento com a loja FECHADA (29/08):
+               o campo nasce sugerindo a abertura em vez de "daqui a meia hora",
+               que a uma da manha e exatamente o horario que o servidor recusa.
+               Mesmo campo que o cartao de loja fechada ja anuncia. */
+            nextOpenAt={availability.nextOpenAt}
             fulfillment={fulfillment}
             onFulfillmentChange={changeFulfillment}
             deliveryForm={addressForm}

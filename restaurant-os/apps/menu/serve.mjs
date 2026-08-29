@@ -243,6 +243,69 @@ export async function fetchStorefront(slug, fetcher = fetch) {
   }
 }
 
+/**
+ * O CARDAPIO PARA O BUSCADOR — a segunda leitura por slug, e a unica que existe
+ * so para o robo.
+ *
+ * O PROBLEMA MEDIDO: o cardapio nao existia no HTML. Quem procura "marguerita
+ * em Sorocaba" nunca encontrava a loja, porque o unico lugar onde os pratos
+ * aparecem e depois de o JS rodar e buscar `/menu` — e o robo que indexa a
+ * pagina de um restaurante pequeno raramente espera por isso. A ficha JSON-LD
+ * ja publicava nome, telefone e endereco; faltava a comida, que e a coisa pela
+ * qual a pessoa procura.
+ *
+ * FALHA ABERTA, SEMPRE. Qualquer desfecho que nao seja 200 com corpo utilizavel
+ * devolve `null`, e `null` significa "ficha sem cardapio" — nunca uma pagina
+ * quebrada e nunca uma espera. O cardapio e um ENFEITE de indexacao: derrubar a
+ * loja de quem esta com fome para enriquecer um dado de busca seria a troca mais
+ * cara possivel.
+ *
+ * Cache proprio com o MESMO TTL do cabecalho: as duas leituras envelhecem
+ * juntas, e um cardapio de um minuto atras ao lado de um nome de agora seria
+ * duas verdades com idades diferentes na mesma ficha. O 429 tambem para esta
+ * leitura pelo `injectionPausedUntil` compartilhado — o teto e por IP e este
+ * processo e um IP so para todos os visitantes.
+ */
+const menuCache = new Map();
+
+function cacheMenu(slug, value, ttl) {
+  if (menuCache.size >= META_MAX_ENTRIES) menuCache.clear();
+  menuCache.set(slug, { value, until: Date.now() + ttl });
+  return value;
+}
+
+export async function fetchStoreMenu(slug, fetcher = fetch) {
+  if (!STOREFRONT_API) return null;
+  const cached = menuCache.get(slug);
+  if (cached && cached.until > Date.now()) return cached.value;
+  if (Date.now() < injectionPausedUntil) return null;
+
+  try {
+    const response = await fetcher(
+      `${STOREFRONT_API}/public/v1/s/${encodeURIComponent(slug)}/menu`,
+      {
+        headers: { accept: 'application/json' },
+        // O MESMO teto curto do cabecalho: a ficha do buscador nao vale segurar
+        // a pagina de quem esta com fome. Estourou, a ficha sai sem cardapio.
+        signal: AbortSignal.timeout(1_200),
+      },
+    );
+    if (response.status === 429) {
+      injectionPausedUntil = Date.now() + 60_000;
+      return null;
+    }
+    if (!response.ok) return cacheMenu(slug, null, MISS_TTL_MS);
+    const body = await response.json();
+    if (!body || !Array.isArray(body.categories)) {
+      return cacheMenu(slug, null, MISS_TTL_MS);
+    }
+    return cacheMenu(slug, body, META_TTL_MS);
+  } catch {
+    // Nao cacheia falha de rede, pelo mesmo motivo do cabecalho.
+    return null;
+  }
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -340,7 +403,100 @@ export function jsonLdScript(payload) {
  * antes de a CSP ser consultada. Por isso ele convive com o `script-src 'self'`
  * do build (`vite.config.ts`) sem `'unsafe-inline'` e sem violação no console.
  */
-export function storefrontJsonLd(store, { description, image, canonicalUrl }) {
+/**
+ * Tetos do cardapio que viaja no `<head>`.
+ *
+ * A ficha e HTML servido a cada visita, e um cardapio de trezentos itens viraria
+ * dezenas de KB antes de o primeiro byte da pagina sair. Os tetos escolhem o
+ * COMECO de cada lista de proposito: a ordem do payload ja e a da vitrine (as
+ * secoes em destaque primeiro), entao cortar o fim corta o que a propria loja
+ * considera menos importante.
+ */
+const JSON_LD_MAX_SECTIONS = 20;
+const JSON_LD_MAX_ITEMS_PER_SECTION = 40;
+const JSON_LD_MAX_ITEMS_TOTAL = 150;
+const JSON_LD_ITEM_NAME_MAX = 120;
+const JSON_LD_ITEM_DESCRIPTION_MAX = 300;
+
+/**
+ * O CARDAPIO COMO FICHA — `hasMenu` / `hasMenuSection` / `hasMenuItem`.
+ *
+ * POR QUE ELE ENTRA, depois de o cabecalho deste arquivo ter dito que nada do
+ * cardapio entraria: aquela frase protegia contra dado que MUDA durante o
+ * servico, e ela continua valendo inteira. O que muda durante o servico e o
+ * PRECO e a DISPONIBILIDADE — e nenhum dos dois viaja aqui. O que viaja e a
+ * estrutura: quais secoes a loja tem e quais pratos moram nelas, que e
+ * exatamente o que faz "marguerita" encontrar a pizzaria e nao muda entre o
+ * almoco e o jantar.
+ *
+ * O QUE FICA DE FORA, E POR QUE — a regra e a mesma de `openingHours`:
+ *
+ *   - PRECO (`offers`/`price`). Este HTML fica cacheado por 60s e o buscador o
+ *     guarda por muito mais. Preco em dado estruturado aparece no resultado da
+ *     busca, e preco errado anunciado como se fosse da casa e problema de CDC,
+ *     nao de SEO. O cliente ve o preco de verdade no cardapio, que e buscado
+ *     fresco a cada abertura;
+ *   - DISPONIBILIDADE. "Esgotado" e o estado mais volatil que existe aqui:
+ *     publica-lo seria a mentira mais rapida da ficha. O item continua listado
+ *     porque a loja continua servindo aquele prato — a pergunta que o robo faz
+ *     e "este restaurante tem marguerita?", nao "tem agora?";
+ *   - IDS internos, popularidade e complementos: nada disso ajuda quem procura,
+ *     e a posicao no ranking entregaria a concorrente o que mais sai da loja.
+ *
+ * `null` quando nao ha nada honesto a dizer — cardapio ausente, vazio, ou sem
+ * um unico item nomeado. O modo de falhar deste arquivo continua sendo "some".
+ */
+export function menuJsonLd(menu) {
+  if (!menu || !Array.isArray(menu.categories)) return null;
+
+  const sections = [];
+  let total = 0;
+  for (const category of menu.categories) {
+    if (sections.length >= JSON_LD_MAX_SECTIONS) break;
+    if (total >= JSON_LD_MAX_ITEMS_TOTAL) break;
+    if (!category || typeof category.name !== 'string') continue;
+    const name = trimmedText(category.name, JSON_LD_ITEM_NAME_MAX);
+    if (!name || !Array.isArray(category.items)) continue;
+
+    const items = [];
+    for (const item of category.items) {
+      if (items.length >= JSON_LD_MAX_ITEMS_PER_SECTION) break;
+      if (total >= JSON_LD_MAX_ITEMS_TOTAL) break;
+      if (!item || typeof item.name !== 'string') continue;
+      const itemName = trimmedText(item.name, JSON_LD_ITEM_NAME_MAX);
+      if (!itemName) continue;
+      /** @type {Record<string, unknown>} */
+      const entry = { '@type': 'MenuItem', name: itemName };
+      const itemDescription = trimmedText(
+        item.description,
+        JSON_LD_ITEM_DESCRIPTION_MAX,
+      );
+      // Campo ausente e OMITIDO, nunca `null` — a mesma regra do cabecalho da
+      // loja: `"description": null` afirma que o prato nao tem descricao.
+      if (itemDescription) entry.description = itemDescription;
+      items.push(entry);
+      total += 1;
+    }
+
+    // Secao vazia nao entra: uma `hasMenuSection` sem `hasMenuItem` diz ao robo
+    // que a loja tem uma secao sem comida nenhuma.
+    if (items.length > 0) {
+      sections.push({
+        '@type': 'MenuSection',
+        name,
+        hasMenuItem: items,
+      });
+    }
+  }
+
+  if (sections.length === 0) return null;
+  return { '@type': 'Menu', hasMenuSection: sections };
+}
+
+export function storefrontJsonLd(
+  store,
+  { description, image, canonicalUrl, menu = null },
+) {
   if (!store || typeof store.name !== 'string') return null;
 
   const phone = trimmedText(store.contactPhone, 40);
@@ -368,6 +524,11 @@ export function storefrontJsonLd(store, { description, image, canonicalUrl }) {
   if (/^[A-Za-z]{3}$/.test(currency ?? '')) {
     payload.currenciesAccepted = currency.toUpperCase();
   }
+  // O cardapio POR ULTIMO: e o bloco mais longo da ficha, e nenhum campo acima
+  // depende dele. Ausente e o caso normal quando a leitura do menu falhou —
+  // a ficha continua valida sem ele, so menos encontravel.
+  const cardapio = menuJsonLd(menu);
+  if (cardapio) payload.hasMenu = cardapio;
 
   return jsonLdScript(payload);
 }
@@ -383,7 +544,12 @@ export function storefrontJsonLd(store, { description, image, canonicalUrl }) {
  * o payload público os ganhou numa frente paralela, e uma API mais antiga no ar
  * não pode deixar a loja sem identidade nenhuma.
  */
-export function injectStorefrontMeta(html, store, canonicalUrl = null) {
+export function injectStorefrontMeta(
+  html,
+  store,
+  canonicalUrl = null,
+  menu = null,
+) {
   if (!store || typeof store.name !== 'string') return html;
 
   const title = `${store.name} · Peça online`;
@@ -426,7 +592,12 @@ export function injectStorefrontMeta(html, store, canonicalUrl = null) {
   // Por último: a ficha do buscador é o bloco mais longo e nenhuma outra tag
   // depende da posição dela. As meta tags continuam no topo do `<head>`, que é
   // até onde vários robôs de prévia leem antes de desistir.
-  const ficha = storefrontJsonLd(store, { description, image, canonicalUrl });
+  const ficha = storefrontJsonLd(store, {
+    description,
+    image,
+    canonicalUrl,
+    menu,
+  });
   // A guarda é a mesma que abre esta função, então hoje `ficha` nunca é nula.
   // Ela existe para que uma condição NOVA lá dentro não escreva `null` no
   // `<head>` — o modo de falhar deste arquivo é sempre "some", nunca "mente".
@@ -456,9 +627,27 @@ export function injectStorefrontMeta(html, store, canonicalUrl = null) {
 async function storefrontHtml(html, pathname) {
   const slug = STORE_PATH.exec(pathname.toLowerCase())?.[1];
   if (!slug) return html;
-  const store = await fetchStorefront(slug);
+  /*
+   * AS DUAS LEITURAS EM PARALELO, e nao em sequencia.
+   *
+   * Encadea-las somaria os dois tetos de 1,2s no caminho de quem esta com fome,
+   * para enriquecer um dado que so o robo le. Em paralelo o pior caso continua
+   * sendo 1,2s — o mesmo de antes de o cardapio entrar na ficha.
+   *
+   * O cardapio de um slug INEXISTENTE tambem e pedido, e isso e de proposito: a
+   * alternativa (perguntar o menu so depois de saber que a loja existe) e a
+   * versao sequencial. A ausencia e cacheada dos dois lados, entao uma varredura
+   * de slugs inventados nao vira uma chamada por requisicao.
+   */
+  const [store, menu] = await Promise.all([
+    fetchStorefront(slug),
+    fetchStoreMenu(slug),
+  ]);
+  // A guarda continua sendo do CABECALHO, e so dele: sem loja o HTML sai byte a
+  // byte igual ao de fabrica, com ou sem cardapio em maos. E o que impede este
+  // servidor de virar um oraculo de existencia de slug.
   if (!store) return html;
-  return injectStorefrontMeta(html, store, storeCanonicalUrl(slug));
+  return injectStorefrontMeta(html, store, storeCanonicalUrl(slug), menu);
 }
 
 /**

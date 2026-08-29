@@ -391,6 +391,107 @@ describe('D2 — pedido agendado', () => {
   });
 });
 
+/**
+ * D2b — O AGENDADO ATRAVESSA A LOJA FECHADA (29/08/2026).
+ *
+ * Ate aqui `create` conferia "aberto agora" ANTES de olhar `scheduledFor`, e o
+ * comentario no codigo defendia a ordem. Ela recusava exatamente o pedido que o
+ * agendamento existe para capturar: quem abre o link a uma da manha e escolhe
+ * "amanha as 12:30". A loja perdia a venda da madrugada — a unica que o recurso
+ * deveria ganhar — depois de a pessoa preencher o formulario inteiro.
+ *
+ * TODAS AS TRES PORTAS SAO MEDIDAS AQUI, e a do meio e a que mudou. Sem as
+ * outras duas o teste provaria "loja fechada aceita", que e o defeito oposto e
+ * pior: a inversao precisa continuar recusando o pedido de agora e o
+ * agendamento para hora fechada, ou C1 volta pela porta do futuro.
+ *
+ * O RELOGIO DESTE BLOCO E OUTRO: 11:00 de segunda, com a filial abrindo as
+ * 18:00. `decideStoreOpen` diz FECHADA em todos os quatro casos, e e essa a
+ * condicao que interessa — no bloco D2 acima a loja esta aberta e a inversao
+ * seria invisivel.
+ */
+describe('D2b — a loja fechada AGORA nao recusa mais o pedido para depois', () => {
+  /** 2026-08-10, segunda, 11:00 em Sao Paulo: sete horas antes de abrir. */
+  const SEGUNDA_11H = new Date('2026-08-10T14:00:00.000Z');
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_11H);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('IMEDIATO com a loja fechada continua recusado, com a frase de sempre', async () => {
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(
+      'A loja esta fechada no momento. Voltamos a receber hoje as 18:00.',
+    );
+    expect(criados).toHaveLength(0);
+  });
+
+  it('AGENDADO para janela futura ABERTA passa, com a loja fechada agora', async () => {
+    // Hoje as 19:30 local — dentro da faixa 18:00-23:00 de segunda, sete horas
+    // e meia depois do envio. Este e o pedido que a ordem antiga matava.
+    const alvo = new Date('2026-08-10T22:30:00.000Z');
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ scheduledFor: alvo.toISOString() }),
+      '203.0.113.9',
+    );
+
+    expect(resposta.scheduledFor).toBe(alvo.toISOString());
+    expect(criados).toHaveLength(1);
+    expect(criados[0].scheduledFor).toEqual(alvo);
+  });
+
+  it('AGENDADO para hora FECHADA recusa, e fala da janela e nao do relogio', async () => {
+    // Terca as 19:00 local: a filial so abre segunda. A inversao nao pode
+    // transformar "escolhi um horario impossivel" em pedido aceito — e a frase
+    // que o cliente le tem de ser a do horario ESCOLHIDO, porque e ele que
+    // precisa mudar.
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ scheduledFor: '2026-08-11T22:00:00.000Z' }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow(/nao esta aberta no horario escolhido/);
+    expect(criados).toHaveLength(0);
+  });
+
+  it('filial SEM horario cadastrado nao ganha porta nova pelo agendamento', async () => {
+    /*
+     * A SEGUNDA METADE DA REGRA, e sem ela a inversao abriria um buraco maior
+     * que o defeito que fechou.
+     *
+     * `scheduleAcceptsAt` devolve `true` para filial sem faixa cadastrada — nao
+     * ha agenda contra a qual validar. Numa filial dessas quem decide aberto e
+     * fechado e o TURNO, entao um agendamento passaria sem provar janela
+     * nenhuma: "esqueci de abrir o turno" viraria "aceita pedido as tres da
+     * manha", que e o defeito que C1 fechou. Por isso o guard exige
+     * `windows.length > 0` para deixar o agendado atravessar.
+     */
+    const { service, criados } = servico({ windows: [], turnosAbertos: 0 });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ scheduledFor: '2026-08-10T22:30:00.000Z' }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow('A loja esta fechada no momento');
+    expect(criados).toHaveLength(0);
+  });
+});
+
 describe('pre-pagamento Pix — o consumidor que faltava', () => {
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['nextTick'] });

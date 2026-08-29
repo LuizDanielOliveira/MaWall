@@ -1,4 +1,10 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import type { RegisterPaymentDto } from '../bills/dto/register-payment.dto';
+import {
+  CASH_REGISTER_REQUIRED,
+  resolvePaymentDestination,
+  type PaymentDestination,
+} from '../bills/payment-destination';
 import { PaymentChargesService } from './payment-charges.service';
 import { pixOnlineUnavailable } from './pix-online-provider.port';
 import { pixRegistryDouble } from './testing/pix-registry-double';
@@ -30,6 +36,18 @@ function buildService(overrides: {
     settlementDateIso?: string | null;
   };
   registerRejects?: boolean;
+  /**
+   * O ESTADO DA GAVETA, para as provas de destino do dinheiro.
+   *
+   * Quando presente, `bills.registerPayment` deixa de ser um `mockResolvedValue`
+   * e passa a EXECUTAR a regra real (`resolvePaymentDestination`, importada de
+   * `bills/payment-destination.ts`) sobre o que a liquidacao lhe entregou. E a
+   * diferenca entre um teste que confere um literal que nos mesmos escrevemos e
+   * um que confere a CONSEQUENCIA dele: sem isto, apagar `walletReason` do
+   * settle continuaria verde, porque um duble que sempre resolve nunca soube o
+   * que era um caixa fechado.
+   */
+  cashRegisterOpen?: boolean;
   enabled?: boolean;
   activeCharge?: Record<string, unknown> | null;
   split?: Record<string, unknown>;
@@ -233,10 +251,42 @@ function buildService(overrides: {
         : { paid: false, providerStatus: 'PENDING', paidCents: null },
     ),
   };
+  /**
+   * O DESTINO que cada liquidacao de fato conquistou — preenchido apenas pelo
+   * duble fiel abaixo, e lido pelas provas de caixa fechado.
+   */
+  const destinos: PaymentDestination[] = [];
   const bills = {
     registerPayment: overrides.registerRejects
       ? jest.fn().mockRejectedValue(new Error('caixa fechado'))
-      : jest.fn().mockResolvedValue({ ok: true }),
+      : overrides.cashRegisterOpen === undefined
+        ? jest.fn().mockResolvedValue({ ok: true })
+        : /*
+           * O DUBLE FIEL DO `registerPayment`, reduzido ao que esta prova
+           * precisa: ele nao recalcula conta nem escreve razao, mas toma a
+           * MESMA decisao de destino que o servico real toma, com o MESMO
+           * codigo, e falha do mesmo jeito. `requireOpenRegister: true` e a
+           * filial mais exigente — a unica configuracao em que o defeito
+           * aparecia, e por isso a unica que vale testar.
+           */
+          jest.fn((_actor: unknown, _billId: string, dto: RegisterPaymentDto) => {
+            const destino = resolvePaymentDestination({
+              hasOpenRegister: overrides.cashRegisterOpen === true,
+              requireOpenRegister: true,
+              walletReason: dto.walletReason,
+            });
+            if (destino.kind === 'BLOCKED') {
+              return Promise.reject(
+                new BadRequestException({
+                  statusCode: 400,
+                  code: CASH_REGISTER_REQUIRED,
+                  message: 'Nao ha caixa aberto.',
+                }),
+              );
+            }
+            destinos.push(destino);
+            return Promise.resolve({ ok: true });
+          }),
   };
   const service = new PaymentChargesService(
     prisma as never,
@@ -246,7 +296,7 @@ function buildService(overrides: {
     undefined,
     pixRegistryDouble(pagseguro as never) as never,
   );
-  return { service, prisma, pagseguro, bills };
+  return { service, prisma, pagseguro, bills, destinos };
 }
 
 describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
@@ -502,6 +552,81 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
         data: expect.not.objectContaining({ status: 'FAILED' }) as unknown,
       }),
     );
+  });
+
+  /*
+   * ===== O CAIXA FECHADO NAO PODE ENGOLIR DINHEIRO JA PAGO (29/08/2026) =====
+   *
+   * Estas tres provas exercitam a MESMA liquidacao com a gaveta em estados
+   * diferentes. Elas usam o duble fiel de `registerPayment` (ver
+   * `cashRegisterOpen` em `buildService`), que roda a regra REAL de destino:
+   * conferir aqui o literal `walletReason` que o servico monta seria conferir a
+   * nossa propria escrita, e continuaria verde no dia em que o resolvedor
+   * mudasse de ideia sobre o que fazer com ele.
+   */
+  it('caixa FECHADO: a cobranca paga liquida na CARTEIRA, na hora', async () => {
+    const { service, destinos } = buildService({
+      consult: { paid: true, providerStatus: 'PAID' },
+      cashRegisterOpen: false,
+    });
+
+    const result = await service.refreshAndSettle(USER, 'ch-1');
+
+    // SETTLED, e nao uma cobranca carimbada com falha: o defeito nao era o
+    // dinheiro ir para o lugar errado, era ele NAO IR A LUGAR NENHUM enquanto o
+    // provedor ja tinha debitado o cliente.
+    expect((result as Record<string, unknown>).status).toBe('SETTLED');
+    expect(destinos).toEqual([
+      expect.objectContaining({ kind: 'WALLET' }) as unknown,
+    ]);
+    // O motivo NOMEIA o trilho e o provedor: e por ele que o dono sabe, no
+    // extrato da carteira, contra qual extrato conferir este dinheiro.
+    expect((destinos[0] as { reason: string }).reason).toContain('Pix');
+  });
+
+  it('caixa FECHADO: nada de excecao engolida e nada de carimbo de falha', async () => {
+    /*
+     * O CONTRAPESO. O defeito antigo nao aparecia como erro: `registerPayment`
+     * lancava `CASH_REGISTER_REQUIRED`, o `catch` do settle capturava, chamava
+     * `markSettleFailure` e devolvia a cobranca como se nada tivesse acontecido.
+     * Por isso esta prova nao olha so o desfecho feliz — ela exige que o
+     * carimbo de falha NAO tenha sido escrito. Sem esta assercao, um dia em que
+     * a liquidacao voltasse a falhar em silencio passaria despercebido.
+     */
+    const { service, prisma } = buildService({
+      consult: { paid: true, providerStatus: 'PAID' },
+      cashRegisterOpen: false,
+    });
+
+    await service.refreshAndSettle(USER, 'ch-1');
+
+    const escritas = prisma.paymentCharge.update.mock.calls.map(
+      (call: [{ data: Record<string, unknown> }]) => call[0].data,
+    );
+    expect(escritas).not.toContainEqual(
+      expect.objectContaining({ settleError: expect.any(String) }) as unknown,
+    );
+    expect(escritas).toContainEqual(
+      expect.objectContaining({ status: 'SETTLED' }) as unknown,
+    );
+  });
+
+  it('caixa ABERTO: continua indo para a GAVETA, como sempre foi', async () => {
+    /*
+     * A outra metade da promessa. `walletReason` viaja SEMPRE, e e o resolvedor
+     * que o ignora havendo gaveta (`payment-destination.ts:31`). Se algum dia
+     * essa precedencia inverter, dinheiro de caixa aberto passaria a vazar para
+     * a carteira e a conferencia de gaveta ficaria furada — sem nada vermelho.
+     * Esta prova e o alarme desse dia.
+     */
+    const { service, destinos } = buildService({
+      consult: { paid: true, providerStatus: 'PAID' },
+      cashRegisterOpen: true,
+    });
+
+    await service.refreshAndSettle(USER, 'ch-1');
+
+    expect(destinos).toEqual([{ kind: 'REGISTER' }]);
   });
 
   it('settle registra o pagamento REAL com idempotência derivada da cobrança', async () => {

@@ -18,11 +18,21 @@ describe('StockService', () => {
   ) {
     const auditLogService = { create: jest.fn() };
     const realtimeService = { emitToBranch: jest.fn() };
-    const prisma = { $transaction: jest.fn() };
+    // Efeitos adiados para DEPOIS do commit: guardados em vez de executados, e
+    // e o teste que decide quando "o commit aconteceu". Rodar na hora esconderia
+    // exatamente o defeito — um drain disparado dentro da transacao le o diario
+    // por outra conexao e nao acha o comando.
+    const afterCommit: Array<() => void | Promise<void>> = [];
+    const prisma = {
+      $transaction: jest.fn(),
+      deferAfterCommit: jest.fn((operation: () => void | Promise<void>) => {
+        afterCommit.push(operation);
+      }),
+    };
     const settingsService = {
       ensureBranchSettings: jest.fn().mockResolvedValue(settings),
     };
-    const channelAvailability = { propagate: jest.fn() };
+    const channelAvailability = { propagate: jest.fn(), drainNow: jest.fn() };
     const service = new StockService(
       prisma as never,
       auditLogService as never,
@@ -34,6 +44,7 @@ describe('StockService', () => {
     return {
       service,
       prisma,
+      afterCommit,
       auditLogService,
       realtimeService,
       settingsService,
@@ -364,6 +375,87 @@ describe('StockService', () => {
       expect(productIds).toEqual(['produto-1', 'produto-2']);
       expect(available).toBe(false);
       expect(context).toMatchObject({ requestedBy: 'estoque-sem-lastro' });
+    });
+
+    /**
+     * E ESCOA EM ATE 2 s, NAO EM 5.
+     *
+     * A pausa nascia atomica com a baixa e ficava esperando a varredura de ~5 s
+     * do escoamento. A homologacao do catalogo cobra reflexo em ate 2 s — a
+     * exigencia esta escrita no construtor da `IntegrationSyncService`, onde o
+     * dreno imediato e registrado. Os caminhos MANUAIS do cardapio ja chamavam
+     * `drainNow` logo apos a escrita; o caminho do ESTOQUE, que e o automatico
+     * e o que tira o prato do ar no meio do rush, nunca chamava.
+     */
+    describe('escoamento imediato do 86 do estoque', () => {
+      function serviceComPropagacao(enqueued: number) {
+        const harness = createService({
+          allowNegativeStock: true,
+          autoMarkProductUnavailableWithoutStock: true,
+        });
+        const result = {
+          enqueued,
+          outcomes: [
+            {
+              productId: 'produto-1',
+              connectionId: 'conn-1',
+              decision: 'ENQUEUED',
+            },
+          ],
+        };
+        harness.channelAvailability.propagate.mockResolvedValue(result);
+        return { ...harness, result };
+      }
+
+      it('agenda o drain para DEPOIS do commit, nunca dentro da transacao', async () => {
+        const h = serviceComPropagacao(1);
+        const tx = txWithoutStock([{ id: 'produto-1' }]);
+
+        await h.service.consumeOrderItems(tx as never, user as never, [
+          'item-1',
+        ]);
+
+        // Dentro da transacao: NADA saiu. O comando ainda nao e visivel para a
+        // conexao do drain e um rollback o faria desaparecer.
+        expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
+        expect(h.prisma.deferAfterCommit).toHaveBeenCalledTimes(1);
+
+        // O commit acontece: o gancho roda e o comando escoa agora.
+        for (const operation of h.afterCommit) await operation();
+        expect(h.channelAvailability.drainNow).toHaveBeenCalledWith(
+          h.result,
+          user,
+        );
+      });
+
+      it('propagacao que nao enfileirou nada nao agenda drain', async () => {
+        // `ALREADY_IN_STATE`, `NOT_PUBLISHED_BY_US`, freio de oscilacao: sem
+        // comando novo, escoar seria uma chamada a conexao por nada.
+        const h = serviceComPropagacao(0);
+        const tx = txWithoutStock([{ id: 'produto-1' }]);
+
+        await h.service.consumeOrderItems(tx as never, user as never, [
+          'item-1',
+        ]);
+
+        expect(h.prisma.deferAfterCommit).not.toHaveBeenCalled();
+        expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
+      });
+
+      it('sem o gancho do PrismaService o drain ainda acontece', async () => {
+        // Duplo de teste antigo (ou porta sem unidade de trabalho ambiente):
+        // cair para a chamada direta e melhor que nao escoar. A varredura de
+        // 5 s continua sendo a rede por baixo dos dois caminhos.
+        const h = serviceComPropagacao(1);
+        delete (h.prisma as { deferAfterCommit?: unknown }).deferAfterCommit;
+        const tx = txWithoutStock([{ id: 'produto-1' }]);
+
+        await h.service.consumeOrderItems(tx as never, user as never, [
+          'item-1',
+        ]);
+
+        expect(h.channelAvailability.drainNow).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('com a blindagem DESLIGADA nada e propagado', async () => {

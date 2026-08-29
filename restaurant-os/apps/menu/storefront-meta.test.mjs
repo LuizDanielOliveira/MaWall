@@ -5,6 +5,7 @@ import {
   cspNonce,
   hardenTrackingHtml,
   injectStorefrontMeta,
+  menuJsonLd,
   resolvePublicOrigin,
   storeCanonicalUrl,
   withDeviceProfile,
@@ -631,7 +632,10 @@ const LOJA_PUBLICADA = Object.freeze({
  * Testar `injectStorefrontMeta` direto prova o formato da tag; so isto prova a
  * costura — variavel de ambiente, consulta por slug e resposta HTTP.
  */
-async function comLojaServida({ origem, loja = LOJA_PUBLICADA }, executar) {
+async function comLojaServida(
+  { origem, loja = LOJA_PUBLICADA, cardapio = null },
+  executar,
+) {
   const { createServer } = await import('node:http');
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
@@ -641,6 +645,14 @@ async function comLojaServida({ origem, loja = LOJA_PUBLICADA }, executar) {
     if (request.url === `/public/v1/s/${loja.slug}`) {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(JSON.stringify(loja));
+      return;
+    }
+    // O cardapio so existe quando o caso pede: sem ele a rota cai no 404
+    // uniforme abaixo, que e o cenario de "a leitura do menu falhou" — e a
+    // ficha tem de continuar valida sem cardapio nenhum.
+    if (cardapio && request.url === `/public/v1/s/${loja.slug}/menu`) {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(cardapio));
       return;
     }
     // A rota publica responde 404 UNIFORME para slug inexistente e para loja
@@ -915,5 +927,255 @@ test('CONTRATO: o script-src que o servidor procura e o que o build escreve', ()
       `const BUILT_SCRIPT_SRC = "script-src 'self' https://sdk.mercadopago.com"`,
     ),
     'serve.mjs precisa procurar exatamente o script-src que o build escreve',
+  );
+});
+
+/**
+ * O CARDAPIO NO DADO ESTRUTURADO (29/08/2026).
+ *
+ * O defeito era de descoberta e nao de tela: os pratos so existiam depois de o
+ * JS rodar e buscar `/menu`, entao quem procura por comida — "marguerita perto
+ * de mim", que e como as pessoas procuram restaurante — nunca encontrava a
+ * loja. A ficha ja tinha nome, telefone e endereco; faltava a comida.
+ */
+const CARDAPIO = Object.freeze({
+  etag: 'abc123',
+  categories: [
+    {
+      id: 'cat-1',
+      name: 'Pizzas',
+      featured: true,
+      items: [
+        {
+          id: 'p-1',
+          name: 'Marguerita',
+          description: 'Molho de tomate, muçarela e manjericão.',
+          priceCents: 5_900,
+          priceFromCents: 5_900,
+          available: true,
+          popularity: 1,
+        },
+        {
+          id: 'p-2',
+          name: 'Calabresa',
+          description: null,
+          priceCents: 6_200,
+          priceFromCents: 6_200,
+          // ESGOTADA de propósito: a ficha não pode afirmar disponibilidade.
+          available: false,
+          popularity: null,
+        },
+      ],
+    },
+    {
+      id: 'cat-2',
+      name: 'Bebidas',
+      featured: false,
+      items: [
+        {
+          id: 'b-1',
+          name: 'Guaraná',
+          description: null,
+          priceCents: 800,
+          priceFromCents: 800,
+          available: true,
+          popularity: null,
+        },
+      ],
+    },
+  ],
+});
+
+test('a ficha publica o cardapio — secoes e pratos, sem preco e sem estoque', () => {
+  const ficha = menuJsonLd(CARDAPIO);
+
+  assert.deepEqual(ficha, {
+    '@type': 'Menu',
+    hasMenuSection: [
+      {
+        '@type': 'MenuSection',
+        name: 'Pizzas',
+        hasMenuItem: [
+          {
+            '@type': 'MenuItem',
+            name: 'Marguerita',
+            description: 'Molho de tomate, muçarela e manjericão.',
+          },
+          // Sem `description`: campo ausente e OMITIDO, nunca `null` — dizer
+          // `"description": null` afirma que o prato nao tem descricao.
+          { '@type': 'MenuItem', name: 'Calabresa' },
+        ],
+      },
+      {
+        '@type': 'MenuSection',
+        name: 'Bebidas',
+        hasMenuItem: [{ '@type': 'MenuItem', name: 'Guaraná' }],
+      },
+    ],
+  });
+
+  /*
+   * O CONTRAPESO DESTE TESTE, e o motivo de ele existir separado do deepEqual
+   * acima: o que NAO pode viajar.
+   *
+   * Preco e disponibilidade sao os dois campos que mudam durante o servico, e
+   * este HTML fica cacheado 60s (o buscador guarda por muito mais). Preco
+   * errado anunciado com a cara do restaurante e problema de CDC, nao de SEO; e
+   * "esgotado" e o estado mais volatil que existe aqui. O `deepEqual` ja
+   * provaria isso hoje — esta varredura continua provando depois de alguem
+   * acrescentar um campo novo qualquer a ficha.
+   */
+  const cru = JSON.stringify(ficha);
+  for (const proibido of [
+    '5900',
+    '6200',
+    '800',
+    'price',
+    'availab',
+    'cat-1',
+    'p-1',
+    'popularity',
+  ]) {
+    assert.equal(
+      cru.includes(proibido),
+      false,
+      `a ficha vazou "${proibido}" — preco, estoque e id interno nao viajam`,
+    );
+  }
+});
+
+test('cardapio ausente, vazio ou torto nao vira ficha mentirosa', () => {
+  // Falha de leitura: `null` = "ficha sem cardapio", nunca ficha quebrada.
+  for (const nada of [null, undefined, {}, { categories: null }]) {
+    assert.equal(menuJsonLd(nada), null, JSON.stringify(nada) ?? 'undefined');
+  }
+  // Secao sem item nenhum nao entra: `hasMenuSection` sem `hasMenuItem` diz ao
+  // robo que a loja tem uma secao sem comida.
+  assert.equal(
+    menuJsonLd({ categories: [{ name: 'Sobremesas', items: [] }] }),
+    null,
+  );
+  // Item sem nome nao vira prato anonimo, e a secao que so tinha ele some.
+  assert.equal(
+    menuJsonLd({ categories: [{ name: 'X', items: [{ priceCents: 100 }] }] }),
+    null,
+  );
+});
+
+test('o cardapio no <head> tem teto — 150 pratos, e nao o cardapio inteiro', () => {
+  // Uma loja com 30 secoes de 60 itens: sem teto seriam 1800 pratos no HTML de
+  // TODA visita, antes do primeiro byte da pagina sair.
+  const enorme = {
+    categories: Array.from({ length: 30 }, (_, secao) => ({
+      name: `Secao ${secao}`,
+      items: Array.from({ length: 60 }, (_, item) => ({
+        name: `Prato ${secao}-${item}`,
+      })),
+    })),
+  };
+  const ficha = menuJsonLd(enorme);
+  const pratos = ficha.hasMenuSection.reduce(
+    (total, secao) => total + secao.hasMenuItem.length,
+    0,
+  );
+  assert.ok(ficha.hasMenuSection.length <= 20, 'teto de secoes');
+  assert.equal(pratos, 150);
+  // O corte e no FIM: a ordem do payload ja e a da vitrine (destaques
+  // primeiro), entao o que sai e o que a propria loja pos por ultimo.
+  assert.equal(ficha.hasMenuSection[0].name, 'Secao 0');
+  assert.equal(ficha.hasMenuSection[0].hasMenuItem[0].name, 'Prato 0-0');
+
+  // Nome e descricao tem teto proprio: um texto de dois mil caracteres colado
+  // pelo dono viraria parede de bytes no `<head>` de toda visita.
+  const comprido = menuJsonLd({
+    categories: [
+      {
+        name: 'S',
+        items: [{ name: 'x'.repeat(500), description: 'y'.repeat(2_000) }],
+      },
+    ],
+  });
+  assert.equal(comprido.hasMenuSection[0].hasMenuItem[0].name.length, 120);
+  assert.equal(
+    comprido.hasMenuSection[0].hasMenuItem[0].description.length,
+    300,
+  );
+});
+
+test('servida de verdade, a loja leva o cardapio na ficha — e o </script> nao escapa', async () => {
+  await comLojaServida(
+    {
+      origem: 'https://pedir.mawall.com.br',
+      cardapio: {
+        etag: 'e1',
+        categories: [
+          {
+            name: 'Pizzas</script><script>alert(1)</script>',
+            items: [{ name: 'Marguerita', description: null }],
+          },
+        ],
+      },
+    },
+    async ({ base }) => {
+      const html = await (await fetch(`${base}/pedir/cantina-do-ze`)).text();
+      const ficha = fichaDe(html);
+
+      assert.deepEqual(ficha.hasMenu, {
+        '@type': 'Menu',
+        hasMenuSection: [
+          {
+            '@type': 'MenuSection',
+            name: 'Pizzas</script><script>alert(1)</script>',
+            hasMenuItem: [{ '@type': 'MenuItem', name: 'Marguerita' }],
+          },
+        ],
+      });
+      // O nome da secao volta INTEIRO do JSON (nada foi corrompido) e mesmo
+      // assim nao existe um segundo elemento de script no documento: o escape
+      // unicode do `<` fecha essa porta. Uma ficha por documento, como sempre.
+      assert.equal(html.split('application/ld+json').length - 1, 1);
+      assert.equal(html.includes('<script>alert(1)</script>'), false);
+      // E o resto da ficha continua igual: o cardapio e um campo a mais, e nao
+      // uma ficha nova.
+      assert.equal(ficha.name, 'Cantina do Zé');
+      assert.equal(ficha['@type'], 'Restaurant');
+    },
+  );
+});
+
+test('cardapio fora do ar nao tira a loja da ficha nem do ar', async () => {
+  // A API falsa responde 404 na rota do menu (nenhum `cardapio` neste caso). A
+  // pagina precisa sair igual ao que saia antes de o cardapio existir na ficha:
+  // enriquecer a busca nunca pode custar a pagina de quem esta com fome.
+  await comLojaServida(
+    { origem: 'https://pedir.mawall.com.br' },
+    async ({ base }) => {
+      const resposta = await fetch(`${base}/pedir/cantina-do-ze`);
+      assert.equal(resposta.status, 200);
+      const ficha = fichaDe(await resposta.text());
+      assert.equal(ficha.name, 'Cantina do Zé');
+      assert.equal('hasMenu' in ficha, false);
+    },
+  );
+});
+
+test('slug desconhecido continua byte a byte igual, mesmo com cardapio no ar', async () => {
+  /*
+   * O ORACULO DE EXISTENCIA DE SLUG, agora com DUAS leituras por slug.
+   *
+   * A segunda chamada e a chance nova de este servidor responder diferente para
+   * um slug que existe e um que nao existe. A guarda continua sendo o
+   * CABECALHO — sem loja o HTML sai de fabrica, com ou sem cardapio em maos —,
+   * e e isto que prova que a leitura nova nao abriu a porta.
+   */
+  await comLojaServida(
+    { origem: 'https://pedir.mawall.com.br', cardapio: CARDAPIO },
+    async ({ base }) => {
+      const inventada = await (
+        await fetch(`${base}/pedir/loja-que-nao-existe`)
+      ).text();
+      assert.equal(inventada, HTML);
+      assert.equal(fichaDe(inventada), null);
+    },
   );
 });

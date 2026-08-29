@@ -14,13 +14,12 @@ import { CsvBrPosAdapter } from './adapters/csv-br-pos.adapter';
 import { FixtureBrPosAdapter } from './adapters/fixture-br-pos.adapter';
 import { IfoodAdapter } from './adapters/ifood.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
-import { CircuitBreakerHttpTransport } from './adapters/circuit-breaker-http.transport';
-import { FetchHttpTransport } from './adapters/fetch-http.transport';
-import { RateLimitedHttpTransport } from './adapters/rate-limited-http.transport';
-import {
-  INTEGRATION_HTTP_TRANSPORT,
-  INTEGRATION_SECRET_RESOLVER,
-} from './contracts/integration-adapter';
+// Os tres transportes e o token `INTEGRATION_HTTP_TRANSPORT` saiam importados
+// aqui e nao eram usados por nada: sobraram da mudanca que levou o transporte
+// para `http-transport.module.ts` (ver a nota no fim de `providers`). Import
+// morto e o tipo de coisa que faz o proximo leitor procurar o provider que
+// nunca existiu neste arquivo.
+import { INTEGRATION_SECRET_RESOLVER } from './contracts/integration-adapter';
 import { HttpTransportModule } from './http-transport.module';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
@@ -36,6 +35,9 @@ import { CatalogImportController } from './catalog-import.controller';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogPublicationController } from './catalog-publication.controller';
 import { CatalogPublicationService } from './catalog-publication.service';
+import { CatalogChannelPriceService } from './catalog-channel-price.service';
+import { CatalogReconciliationService } from './catalog-reconciliation.service';
+import { ChannelPriceController } from './channel-price.controller';
 import { ChannelFinanceController } from './channel-finance.controller';
 import { ChannelFinanceService } from './channel-finance.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
@@ -79,6 +81,13 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     // mesmo motivo do de publicacao: a permissao e de cardapio, nao de
     // configuracao de integracao.
     CatalogImportController,
+    // Preco por canal. Ate 27/08/2026 `ProductChannelPrice` so era escrita
+    // dentro da importacao (catalog-import.service.ts:643) — sem rota, sem
+    // DTO, sem tela: quem nao importou do iFood publicava no canal o preco do
+    // salao, com a comissao do marketplace comendo a margem. Controlador
+    // proprio pelo mesmo motivo dos dois de catalogo ao lado: a permissao e de
+    // CARDAPIO, nao de configuracao de integracao.
+    ChannelPriceController,
     ChannelFinanceController,
     ChannelMerchantController,
     // Uso da API do iFood (politica de uso indevido do parceiro), por
@@ -102,6 +111,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     MenuStockService,
     CatalogPublicationService,
     CatalogImportService,
+    CatalogChannelPriceService,
     // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao
     // adapter por duck-typing do contrato (1); adapter sem os metodos degrada
     // para "indisponivel".
@@ -178,6 +188,18 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     // mesmo motivo) do BackgroundJobLeaseService — o estado vive no Postgres,
     // entao a segunda instancia e inofensiva.
     ChannelAvailabilityService,
+    // Conferencia do CARDAPIO publicado contra o que a casa decidiu (preco,
+    // nome, disponibilidade, item so do parceiro). Mesmo padrao dos outros
+    // satelites — uma rodada por hora por conexao, pegando carona no ciclo do
+    // scheduler —, por isso PRECISA vir antes do IntegrationSyncService.
+    //
+    // COSTURA PENDENTE (27/08/2026): o tick ainda nao existe. Falta injetar
+    // este servico como `@Optional()` no fim do construtor de
+    // `integration-sync.service.ts` e chamar `reconcileDueConnections()` num
+    // try/catch em `processPending`, junto dos demais satelites. O arquivo
+    // pertence a outro agente nesta onda; ate la a conferencia so roda por
+    // chamada direta a `reconcileConnection`.
+    CatalogReconciliationService,
     IntegrationSyncService,
     IntegrationReconciliationService,
     // Sonda de metrica das integracoes. Roda no processo da API (early-return
@@ -202,6 +224,10 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     IntegrationKillSwitchService,
     IntegrationSyncService,
     IntegrationReconciliationService,
+    // Exportado para que a costura no `IntegrationSyncService` (e a
+    // reconferencia sob demanda da tela da onda 2) possa injeta-lo sem
+    // reimportar este modulo inteiro.
+    CatalogReconciliationService,
   ],
 })
 export class IntegrationsModule {}

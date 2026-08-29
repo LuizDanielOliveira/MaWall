@@ -1,4 +1,9 @@
-import { BillStatus, KitchenTicketStatus, OrderStatus } from '@prisma/client';
+import {
+  BillStatus,
+  KitchenTicketStatus,
+  OrderStatus,
+  PaymentMethod,
+} from '@prisma/client';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
@@ -295,6 +300,7 @@ function channelTx(
   const commandUpserts: UpsertArgs[] = [];
   const journalUpdates: UpdateArgs[] = [];
   const billCreates: CreateArgs[] = [];
+  const channelPaymentCreates: CreateArgs[] = [];
   const billItemCreates: Args[] = [];
   const tx = {
     branch: {
@@ -380,6 +386,15 @@ function channelTx(
       createMany: jest.fn((args: { data: Args[] }) => {
         for (const row of args.data) billItemCreates.push(row);
         return Promise.resolve({ count: args.data.length });
+      }),
+    },
+    // A linha de pagamento do PRE-PAGO (29/08/2026). Presente no duble mesmo
+    // nos casos que nao a exercitam: um duble sem o metodo faria o teste passar
+    // por um caminho MAIS CURTO que a producao.
+    externalPaymentRecord: {
+      create: jest.fn((args: CreateArgs) => {
+        channelPaymentCreates.push(args);
+        return Promise.resolve({ id: `payment-${channelPaymentCreates.length}` });
       }),
     },
     // Devolucao ao estoque (release-order-items): a guarda de preparo le os
@@ -555,6 +570,7 @@ function channelTx(
     journalUpdates,
     itemUpdates,
     billCreates,
+    channelPaymentCreates,
     billItemCreates,
     billUpdates,
     stockMovementCreates,
@@ -1973,7 +1989,18 @@ describe('linkChannelOrders — conta do pedido de canal', () => {
     expect(linhas.every((linha) => linha.tenantId === 'tenant-1')).toBe(true);
   });
 
-  it('PRE-PAGO no marketplace NAO ganha conta — cobrar de novo na porta e pior', async () => {
+  /*
+   * RE-EXPRESSO EM 29/08/2026, pelo mesmo motivo do caso gemeo em
+   * `channel-order-review.service.spec.ts`: `PaymentMethod.CHANNEL_PREPAID`
+   * passou a existir e o pre-pago ganha conta JA PAGA, com a linha de pagamento
+   * na mesma transacao.
+   *
+   * O que a regra antiga protegia continua protegido — o perigo nunca foi a
+   * conta existir, foi ela nascer com SALDO EM ABERTO e fazer `completeDelivery`
+   * cobrar na porta um dinheiro que o aplicativo ja cobrou. A assercao passou a
+   * dizer isso diretamente.
+   */
+  it('PRE-PAGO no marketplace ganha conta JA PAGA, com a linha do repasse', async () => {
     const h = channelTx({
       link: null,
       policy: BILLING_POLICY_ROW,
@@ -1988,7 +2015,13 @@ describe('linkChannelOrders — conta do pedido de canal', () => {
     );
 
     expect(h.orderCreates).toHaveLength(1);
-    expect(h.billCreates).toHaveLength(0);
+    expect(h.billCreates).toHaveLength(1);
+    const conta = h.billCreates[0].data as Args;
+    expect(conta.paidCents).toBe(conta.totalCents);
+    expect(h.channelPaymentCreates).toHaveLength(1);
+    expect((h.channelPaymentCreates[0].data as Args).method).toBe(
+      PaymentMethod.CHANNEL_PREPAID,
+    );
   });
 
   it('pedido SEM `pendingCents` (o parceiro nao disse) tambem nao ganha conta', async () => {

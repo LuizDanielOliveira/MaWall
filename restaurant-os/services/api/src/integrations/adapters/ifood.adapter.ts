@@ -804,6 +804,19 @@ const DISPUTE_ALTERNATIVE_PATH = (disputeId: string, alternativeId: string) =>
  * - POST /logistics/v1.0/orders/{id}/arrivedAtDestination {} -> 202
  * As variantes assign-driver, /order/v1.0/.../assignDriver e /driver
  * responderam 404 "no Route matched" — nao usar.
+ *
+ * OS DOIS DEGRAUS DA ORIGEM (29/08/2026). A escada que a homologacao do modulo
+ * Logistics cobra e `assignDriver > goingToOrigin > arrivedAtOrigin > dispatch
+ * > arrivedAtDestination`, e ate esta data faltavam `goingToOrigin` e
+ * `arrivedAtOrigin` — nao havia como emiti-los nem a mao. Eles entram no mesmo
+ * `LOGISTICS_ORDER_PATH`, com a mesma forma dos outros ({} -> 202 esperado):
+ * - POST /logistics/v1.0/orders/{id}/goingToOrigin {}
+ * - POST /logistics/v1.0/orders/{id}/arrivedAtOrigin {}
+ * DIFERENCA DE PROVA, que importa a quem for depurar: os tres de cima tem 202
+ * medido na sonda; estes dois vem da DOC do parceiro (sao, alias, os nomes
+ * DOCUMENTADOS — `goingToDestination` e o inverso: responde 202 e nao esta na
+ * doc). Nunca foram exercitados contra o sandbox; a primeira resposta real
+ * chega no diario, com o motivo do parceiro no PERMANENT.
  */
 const LOGISTICS_ORDER_PATH = (orderId: string) =>
   `/logistics/v1.0/orders/${orderId}`;
@@ -1127,9 +1140,17 @@ const STATUS_BY_CODE: Record<string, string> = {
  *
  * `REPORT_DISPATCHED` vira `goingToDestination`: no vocabulario do iFood o
  * despacho da frota propria e "o entregador saiu em direcao ao cliente".
+ *
+ * A ORDEM das chaves e a ordem da escada da homologacao do modulo Logistics
+ * (`assignDriver > goingToOrigin > arrivedAtOrigin > dispatch >
+ * arrivedAtDestination`) de proposito: quem vier conferir se falta um degrau le
+ * a sequencia inteira aqui, num lugar so. Os dois da ORIGEM entraram em
+ * 29/08/2026 pela migration `logistica_reversa_ate_a_origem`.
  */
 const REPORT_LOGISTICS_PATHS: Record<string, string> = {
   REPORT_DRIVER_ASSIGNED: 'assignDriver',
+  REPORT_GOING_TO_ORIGIN: 'goingToOrigin',
+  REPORT_ARRIVED_AT_ORIGIN: 'arrivedAtOrigin',
   REPORT_DISPATCHED: 'goingToDestination',
   REPORT_ARRIVED_AT_DESTINATION: 'arrivedAtDestination',
 };
@@ -1223,6 +1244,14 @@ export class IfoodAdapter implements IntegrationAdapter {
     // Entra no enum pela migration `catalog_item_price_command`.
     'UPDATE_CATALOG_ITEM_PRICE',
     'REPORT_DRIVER_ASSIGNED',
+    // Os dois degraus da ORIGEM entram no enum pela migration
+    // `logistica_reversa_ate_a_origem` (29/08/2026) — mesmo cast duplo. Sao
+    // suportados mesmo sem gatilho automatico para `REPORT_GOING_TO_ORIGIN`:
+    // `assertCommandSupported` e o que separa "a casa nao emite isto sozinha"
+    // de "o adapter nao sabe fazer isto", e a emissao deliberada da sessao de
+    // homologacao precisa do segundo.
+    'REPORT_GOING_TO_ORIGIN',
+    'REPORT_ARRIVED_AT_ORIGIN',
     'REPORT_DISPATCHED',
     'REPORT_ARRIVED_AT_DESTINATION',
     // Onda 3. Entram no enum pela migration `reviews_and_shipping` — mesmo

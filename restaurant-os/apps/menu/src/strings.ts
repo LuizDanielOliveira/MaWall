@@ -388,6 +388,20 @@ export const t = {
      * pode recusar. A frase troca a promessa por uma expectativa honesta.
      */
     fieldHint: "Escolha um horário em que a loja atende.",
+    /*
+     * A DICA DE QUEM CHEGOU COM A LOJA FECHADA (29/08).
+     *
+     * Ela diz a HORA da volta porque essa é a única informação que resolve o
+     * problema de quem abriu o link à uma da manhã. "A loja confirma no envio"
+     * — a dica normal — é verdadeira e inútil aqui: a pessoa não está em
+     * dúvida sobre a confirmação, está em dúvida sobre que horas dá para pedir.
+     */
+    closedHint: (quando: string) =>
+      `A loja está fechada agora e volta a receber ${quando}. Agende a partir daí.`,
+    // Sem `nextOpenAt` (filial sem horário cadastrado, ou abertura além do teto
+    // de dias) não há hora para prometer — e prometer uma seria pior que calar.
+    closedHintNoTime:
+      "A loja está fechada agora. Escolha um horário em que ela atende.",
     tooSoon: (minutos: number) =>
       `Agende com pelo menos ${minutos} min de antecedência.`,
     tooFar: (dias: number) => `Dá para agendar até ${dias} dias à frente.`,

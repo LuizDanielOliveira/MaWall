@@ -12,28 +12,60 @@ evidência vence.
 
 ---
 
-## 1. Estado medido em 08/08/2026
+## 1. Estado medido em 29/08/2026
+
+> **O que mudou nesta revisão.** As duas linhas de **produção** abaixo diziam
+> `DESCONHECIDO` com o motivo "Railway exige plano Pro". Esse motivo descrevia
+> o mundo de **14/07/2026** e ficou para trás: o backup de produção deixou de
+> depender do plano da Railway quando o serviço próprio (`services/db-backup`)
+> passou a escrever no R2, cifrado com `age` — e em **21/08/2026** um restore
+> de produção foi executado, do R2 até um banco isolado, com o dinheiro
+> conferido. O documento continuou dizendo `DESCONHECIDO` por oito dias sobre
+> uma coisa que já tinha sido medida, e `pnpm db:drill:audit` continuou
+> concordando com ele porque **só sabia abrir `artifacts/backups`**.
+>
+> As duas pontas foram corrigidas: os números abaixo são os medidos, e o
+> auditor passou a ler as evidências REL-00 versionadas em `docs/releases/`
+> (com prazo de validade de 30 dias — ver §1.1).
 
 ### RPO — quanto dado se perde
 
-| Escopo                                     | Valor                | Como foi obtido                                                                                                                                                                                                         |
-| ------------------------------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backup lógico local (`artifacts/backups/`) | **22 dias — MEDIDO** | Dump mais novo é `restaurant-os-2026-07-16T04-57-52-423Z-a4c7c8b1.dump`; idade calculada por `pnpm db:drill:audit`                                                                                                      |
-| Backup de **produção**                     | **DESCONHECIDO**     | Não existe nenhum dump de produção. Backup e PITR da Railway exigem plano Pro; verificado em 14/07/2026 (`docs/backup-e-restore.md`). Sem plano contratado não há agenda, não há retenção e não há ponto de recuperação |
-| Cópia fora do provedor                     | **INEXISTENTE**      | Nenhum destino externo com versionamento/object lock configurado                                                                                                                                                        |
+| Escopo                                     | Valor                | Como foi obtido                                                                                                                                                                                                                                                  |
+| ------------------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backup lógico local (`artifacts/backups/`) | **20 dias — MEDIDO** | Dump mais novo é `restaurant-os-2026-08-09T06-16-44-242Z-70eaede7.dump`; idade calculada por `pnpm db:drill:audit`                                                                                                                                               |
+| Backup de **produção**                     | **13,68 h — MEDIDO** | `docs/releases/rel-00-restore-drill-20260821.json`: distância entre o fim do backup (`2026-08-21T06:15:26Z`) e o fim do restore verificado (`2026-08-21T19:56:32Z`). O backup em si foi conferido em `rel-00-backup-verify-2026-08-21.json` (12,66 h, teto 30 h) |
+| Cópia fora do provedor                     | **EXISTE — R2**      | `mawall-production/daily/...dump.age` no Cloudflare R2, cifrado com `age` (recipiente `sha256:ca47081342d7b39b875be926`). Fora da Railway, portanto sobrevive à perda da conta do provedor                                                                       |
 
-O RPO local de 22 dias **não é uma política**: é o intervalo desde o último
-backup feito à mão. Não há agenda automática em lugar nenhum.
+O RPO local de 20 dias **não é uma política**: é o intervalo desde o último
+backup feito à mão nesta máquina. Quem tem política é o de produção — diário,
+pelo serviço `db-backup`.
 
 ### RTO — quanto tempo até voltar
 
-| Cenário                                              | Valor                               | Como foi obtido                                                                                                                                          |
-| ---------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Restore lógico local (dump de 3,5 MB, 40 migrations) | **8.494 ms — MEDIDO em 13/07/2026** | `restaurant-os-2026-07-13T07-49-20-189Z-8f73ddd2.dump.drill.json`. **Evidência vencida**: cobre 40 das 178 migrations de hoje e validou apenas contagens |
-| Restore lógico local no schema de hoje               | **DESCONHECIDO**                    | Docker Desktop desligado nesta máquina; o drill não roda sem PostgreSQL. Comando pronto na §3                                                            |
-| Restore em **produção**                              | **DESCONHECIDO**                    | Nunca exercitado. Exige janela autorizada e ambiente isolado                                                                                             |
-| Rollback de **migration**                            | **DESCONHECIDO**                    | Nunca executado. O _plano_ é gerado e testado (§4); a execução exige PostgreSQL                                                                          |
-| Rollback de **deploy**                               | **DESCONHECIDO**                    | Nunca executado. Exige acesso ao painel/CLI da Railway (§5)                                                                                              |
+| Cenário                                               | Valor                                | Como foi obtido                                                                                                                                                                                                      |
+| ----------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Restore lógico local (dump de 3,5 MB, 178 migrations) | **45.064 ms — MEDIDO em 09/08/2026** | `restaurant-os-2026-08-09T06-16-44-242Z-70eaede7.dump.drill.json`. Validou dinheiro (332 métricas), mas cobre 178 das 232 migrations de hoje                                                                         |
+| Restore em **produção**                               | **34.300 ms — MEDIDO em 21/08/2026** | `docs/releases/rel-00-restore-drill-20260821.json`: 34,3 s do início ao veredito, dos quais 26,04 s de dados. 210 migrations, 1.410 entradas no `restore list`, impressão digital financeira batendo em 371 métricas |
+| Restore em produção **no schema de hoje**             | **DESCONHECIDO**                     | O ensaio de 21/08 cobriu 210 migrations; a árvore tem 232. As 22 restantes nunca voltaram de um backup — é o que `pnpm db:drill:audit` reprova hoje                                                                  |
+| Rollback de **migration**                             | **453 ms — MEDIDO**                  | `artifacts/rollback/migration-rollback-drill-*.json`                                                                                                                                                                 |
+| Rollback de **deploy**                                | **DESCONHECIDO**                     | Nunca executado. Exige acesso ao painel/CLI da Railway (§5)                                                                                                                                                          |
+
+### 1.1 Por que a evidência REL-00 tem prazo
+
+`docs/releases/rel-00-restore-drill-20260821.json` vai continuar dizendo
+`"status": "VERIFIED"` para sempre — arquivo nenhum sabe que o mundo andou. É
+exatamente o defeito que criou este documento, só que uma camada acima: antes
+era o `.drill.json` local de 13/07 sustentando um programa sobre 40 migrations;
+agora seria um relatório de produção sustentando um programa sobre um schema
+que já mudou.
+
+Por isso `scripts/check-recovery-readiness.mjs` aceita a evidência REL-00
+**com teto de 30 dias** — o mesmo do drill local, porque a evidência de
+produção é mais **forte**, não mais **durável**. Passado o prazo, RPO e RTO de
+produção voltam a `DESCONHECIDO` com o motivo escrito, e o auditor volta a
+medir a cobertura pelo ensaio local. A regra está provada em
+`scripts/tests/recovery-readiness-evidence.test.mjs`, com o relógio injetado —
+o vencimento é testado sem esperar 31 dias.
 
 ### Reversibilidade das migrations — medido em 08/08/2026
 
@@ -190,21 +222,30 @@ Para auditar a validade da evidência **sem Docker**:
 pnpm db:drill:audit
 ```
 
-Saída esperada hoje (é o estado real, não uma falha do comando):
+Saída esperada em 29/08/2026 (é o estado real, não uma falha do comando):
 
 ```
-- O dump mais novo (...2026-07-16...) NAO tem .drill.json: ele nunca foi restaurado nem verificado.
-- O drill cobriu 40 migrations e o repositorio tem 178. 138 migrations nunca foram exercitadas num restore.
-- ...drill.json e um relatorio v1: ele comparou CONTAGENS, nunca somas de dinheiro.
-- O manifesto de ...2026-07-16... nao carrega impressao digital financeira (ausente):
-  nenhum drill sobre este dump consegue afirmar quanto dinheiro ele deveria conter.
+2b. EVIDENCIA REL-00 DE PRODUCAO (docs/releases)
+   restore de producao       : rel-00-restore-drill-20260821.json (7 dias, VALE)
+     migrations no restore   : 210
+     dinheiro conferido      : SIM (371 metricas)
+   verificacao do backup     : rel-00-backup-verify-2026-08-21.json (7 dias, VALE)
+
+2c. COBERTURA DE RESTORE
+   evidencia mais forte      : restore de PRODUCAO (rel-00-restore-drill-20260821.json)
+   migrations exercitadas    : 210 de 232
+
+VEREDITO: 1 problema(s) de prontidao:
+- A evidencia mais forte de restore (restore de PRODUCAO (...)) cobriu 210 migrations
+  e o repositorio tem 232. 22 migrations nunca foram exercitadas num restore.
 ```
 
-> **Não executado nesta máquina.** Docker Desktop está desligado e não há
-> binários `psql`/`pg_dump` no PATH. O drill de restore com validação financeira
-> **não foi rodado**; o que foi provado é o comparador (32 testes puros, §6) e a
-> auditoria de frescor. O primeiro `pnpm db:backup:drill` com Docker ligado
-> preenche as duas linhas DESCONHECIDO da §1.
+> **A única reprovação que resta é verdadeira**: 22 migrations entraram na
+> árvore depois do ensaio de 21/08 e nunca voltaram de um backup. Até
+> 29/08/2026 o comando reprovava com **54** — o número medido contra o drill
+> LOCAL de 09/08, porque ele não sabia abrir `docs/releases/`. Não era uma
+> falha de leitura de um número: era o auditor medindo contra a evidência mais
+> fraca que tinha em mãos enquanto uma mais forte estava versionada ao lado.
 
 ---
 
@@ -376,8 +417,8 @@ O que trava não é código: é acesso e autorização.
 > anterior; (2) inicio `deploy verify --sha=<anterior>`; (3) **você** clica
 > `Redeploy` no deployment anterior dos 7 serviços; (4) o cronômetro registra o
 > RTO real; (5) **você** clica `Redeploy` no artefato atual para voltar ao
-> estado normal e eu meço de novo. Resultado: as duas linhas DESCONHECIDO da §1
-> viram número, e o valor fica em `artifacts/rollback/deploy-rollback-rto-*.json`.
+> estado normal e eu meço de novo. Resultado: a última linha DESCONHECIDO da §1
+> vira número, e o valor fica em `artifacts/rollback/deploy-rollback-rto-*.json`.
 >
 > Se a janela não for autorizada, o RTO de rollback de deploy continua
 > DESCONHECIDO — e isso precisa estar escrito em qualquer critério de release que
@@ -407,13 +448,20 @@ nada: derruba `pnpm db:backup` e `pnpm db:restore:drill` por inteiro.
 
 ## 7. Checklist para fechar as linhas DESCONHECIDO
 
-- [ ] Ligar o Docker Desktop e rodar `pnpm db:backup:drill` → preenche RTO de
-      restore local no schema de 178 migrations, com validação financeira.
-- [ ] Rodar `node scripts/rollback-drill.mjs migration execute ...` → preenche
-      RTO de rollback de migration e produz a prova de schema (desfaz, reaplica,
-      compara fato a fato).
-- [ ] Obter a janela da §5.3 → preenche RTO de rollback de deploy.
-- [ ] Contratar destino de backup externo/PITR (`BLK-BACKUP-001`) → transforma o
-      RPO de produção de DESCONHECIDO em um número com agenda.
-- [ ] Definir a agenda automática do dump lógico → transforma o RPO local de "22
-      dias desde o último backup manual" em política.
+- [x] **RPO e RTO de produção** — fechados em 21/08/2026 pelo ensaio REL-00
+      (13,68 h e 34,3 s, `docs/releases/rel-00-restore-drill-20260821.json`).
+      A evidência vale por 30 dias; depois disso volta a DESCONHECIDO sozinha.
+- [x] **Cópia fora do provedor** — fechada: R2, cifrada com `age`, escrita pelo
+      serviço `db-backup`. O `BLK-BACKUP-001` abaixo nasceu do mundo em que o
+      backup dependia do plano da Railway.
+- [ ] Repetir o ensaio REL-00 sobre o schema de hoje → fecha as **22
+      migrations** que entraram depois de 21/08 e nunca voltaram de um backup.
+      É a única reprovação que `pnpm db:drill:audit` ainda emite.
+- [ ] Rodar `node scripts/rollback-drill.mjs migration execute ...` → o RTO de
+      rollback de migration já está medido (453 ms); falta a prova de schema
+      (desfaz, reaplica, compara fato a fato) sobre o schema atual.
+- [ ] Obter a janela da §5.3 → preenche RTO de rollback de deploy, a última
+      linha DESCONHECIDO da §1.
+- [ ] Definir a agenda automática do dump lógico LOCAL → transforma o RPO local
+      de "20 dias desde o último backup manual" em política. (O de produção já
+      tem agenda diária.)

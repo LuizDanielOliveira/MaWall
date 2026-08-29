@@ -1,0 +1,809 @@
+import { AppModule } from '../app.module';
+import { collectModuleRoutes } from '../testing/module-route-graph';
+import { PERMISSION_KEYS } from './rbac-catalog';
+
+/**
+ * INVENTARIO DE AUTORIDADE, ROTA A ROTA (matriz papel x rota GLOBAL).
+ *
+ * O QUE FALTAVA. O sistema ja tinha DUAS provas fortes de autorizacao, e as
+ * duas param antes deste ponto:
+ *
+ *   - `route-authentication-contract.spec.ts` prova quem esta FORA do JWT — a
+ *     fronteira publica. Nada diz sobre o que a rota autenticada exige.
+ *   - `role-negative-authority.spec.ts` prova o que cada PAPEL nao pode, mas
+ *     sobre 6 controllers escolhidos a mao (caixa, conta, pagamento, papeis,
+ *     usuarios, MP). Ela e exaustiva no eixo dos PAPEIS e estreita no eixo das
+ *     ROTAS.
+ *
+ * No meio das duas ficavam ~450 rotas autenticadas cuja permissao nao era
+ * afirmada em lugar nenhum. Trocar `@RequirePermissions('cash_register.manage')`
+ * por `('cash_register.view')`, ou apagar o decorador inteiro, nao derrubava um
+ * unico teste — o efeito so aparecia como "fulano conseguiu fazer X" meses
+ * depois, em producao. Este arquivo fecha esse eixo: a autoridade de CADA rota
+ * vira uma linha cravada, e mudar permissao passa a exigir mudar o inventario.
+ *
+ * COMO ESTA LISTA E HONESTA:
+ *
+ *  1. Ela NAO e redigitada a partir dos controllers: e comparada, como
+ *     CONJUNTO INTEIRO, contra os metadados reais lidos do grafo de `imports`
+ *     do `AppModule` — a mesma travessia (`src/testing/module-route-graph.ts`)
+ *     que o contrato de rota publica usa. Uma copia da travessia divergiria em
+ *     silencio; uma so nao pode.
+ *  2. A comparacao e de igualdade de conjunto, nao `toContain`. Rota NOVA sem
+ *     linha reprova, e linha que sobrou de uma rota apagada tambem.
+ *  3. Alem da lista congelada, ha INVARIANTES que valem para qualquer rota
+ *     futura (guard presente, vocabulario fechado, /platform sob super-admin).
+ *     A lista pega a mudanca; os invariantes pegam a classe de erro.
+ *
+ * FORMATO DE CADA LINHA: `VERB /caminho | autoridade | guards`
+ *
+ *   - `autoridade` e `PUBLIC` (fora do JWT — o motivo escrito mora no contrato
+ *     de rota publica), `AUTHENTICATED` (dentro do JWT e sem exigir permissao
+ *     alguma — so as revisadas em `AUTHENTICATED_ONLY` podem estar assim), ou
+ *     as permissoes exigidas unidas por `+` (E logico: o `PermissionGuard`
+ *     exige TODAS).
+ *   - `guards` lista apenas os guards ALEM da dupla de base
+ *     (`JwtAuthGuard` + `PermissionGuard`), que aparecem em quase toda rota e
+ *     so fariam ruido. A dupla de base nao fica sem prova: os invariantes
+ *     abaixo cobram `PermissionGuard` de toda rota com permissao, e o
+ *     `JwtAuthGuard` e `APP_GUARD` global — afirmado no outro contrato.
+ *
+ * ACHADOS DA PRIMEIRA GERACAO (29/08/2026) — revisados a mao, um a um, e
+ * CRAVADOS COMO ESTAO HOJE. Cravar nao e aprovar: e impedir que o proximo
+ * movimento aconteca sem que alguem leia esta linha.
+ *
+ *   (a) `DELETE /assistant/autopilot/emergency-stop | table.manage` — SOLTAR o
+ *       trinco de emergencia da IA autonoma custa `table.manage`, a mesma
+ *       permissao de editar uma mesa do salao. Quem para a IA e quem a
+ *       religa deveriam pesar o mesmo que `settings.manage`; hoje nao pesam.
+ *       (`core-ai/ai.controller.ts:190-193`.) Fica cravado para que subir esse
+ *       degrau seja uma decisao escrita, e nao um efeito colateral.
+ *   (b) `POST /assistant/recommendations/:id/apply | report.view` — aplicar
+ *       uma recomendacao da IA executa uma acao de verdade sob uma permissao de
+ *       LEITURA. Aqui a rota e apenas o piso: `ActionService.apply`
+ *       (`core-ai/actions/action.service.ts:507`) revalida
+ *       `catalog.permission` do usuario no momento da execucao, entao a
+ *       autoridade real e a da acao aplicada. O irmao `dismiss` NAO revalida —
+ *       e correto, porque descartar sugestao nao move nada.
+ *   (c) `POST /cash-registers/:id/movements | cash_register.view` — uma rota,
+ *       quatro acoes (entrada, saida, sangria, ajuste). O piso e `view` de
+ *       proposito e esta escrito no controller
+ *       (`cash-registers/cash-registers.controller.ts:195-206`): a autoridade
+ *       de dinheiro sai do CORPO, cobrada pelo `CashMovementAuthorityGuard`
+ *       conforme o tipo — foi um `@RequirePermissions` estatico que um dia fez
+ *       `manage` autorizar sangria.
+ *   (d) `GET /settings/regionalization | AUTHENTICATED` e
+ *       `GET /feature-flags/effective | AUTHENTICATED` — as duas unicas
+ *       leituras de configuracao abertas a QUALQUER sessao. Deliberadas (toda
+ *       tela precisa de moeda/fuso e das flags do tenant), e por isso
+ *       aparecem em `AUTHENTICATED_ONLY` com motivo escrito.
+ *   (e) `POST /assistant/chat/conversations/:id/share | report.view` —
+ *       compartilhar uma conversa da IA com outro usuario da filial exige so
+ *       leitura de relatorio. Aceitavel porque o alvo e um usuario do mesmo
+ *       tenant e o conteudo ja e visivel a quem tem `report.view`.
+ *   (f) Os oito `GET /integrations/connections/:publicId/finance/*` aparecem
+ *       aqui SEM `ReleaseCapabilityGuard`. Nao e esquecimento: o guard saiu da
+ *       classe em 29/08/2026 (`integrations/channel-finance.controller.ts:62-79`,
+ *       pela frente do iFood) porque LEITURA DE RELATORIO NAO PODE DEPENDER DE
+ *       UMA CAPABILITY DE ESCRITA — `INTEGRATION_WRITES_ENABLED` nasce `false`,
+ *       e na classe ela trancava oito relatorios junto com o unico POST,
+ *       respondendo 404 no painel financeiro de qualquer ambiente sem escrita de
+ *       integracao ligada. A exigencia continua inteira onde e verdadeira:
+ *       `POST .../finance/reconciliation/on-demand | settings.manage |
+ *       ReleaseCapabilityGuard`, que cria artefato do lado do parceiro.
+ *       Esta linha e o motivo de o inventario existir: um afrouxamento
+ *       CORRETO, que agora so acontece por escrito.
+ *
+ * NAO houve nenhuma permissao FORA do catalogo RBAC na geracao (o invariante
+ * de vocabulario fechado nasceu verde) e nenhuma rota com permissao sem
+ * `PermissionGuard`.
+ *
+ * A LISTA E VIVA, e a arvore anda. Entre a primeira geracao e o fechamento
+ * desta frente, outra frente adicionou o CRUD de preco por canal
+ * (`/channel-prices/...`) e moveu a capability do financeiro acima — as duas
+ * mudancas apareceram como diff aqui, que e exatamente o comportamento
+ * desejado. Quando este teste reprovar depois de uma mudanca consciente, o
+ * conserto e reler a linha e regerar (instrucao logo abaixo), nunca apagar a
+ * asserção.
+ */
+
+/** A dupla de base, omitida da coluna de guards para a lista ficar legivel. */
+const BASELINE_GUARDS = new Set(['JwtAuthGuard', 'PermissionGuard']);
+
+/**
+ * Rotas autenticadas que, por decisao, NAO exigem permissao nenhuma.
+ *
+ * Rotas de `/platform` nao entram aqui: elas nao usam RBAC porque passam pelo
+ * `SuperAdminGuard`, que e um portao mais estreito que qualquer permissao — e
+ * ha invariante proprio cobrando isso de todas elas.
+ */
+const AUTHENTICATED_ONLY: Readonly<Record<string, string>> = {
+  'GET /auth/me':
+    'A propria identidade da sessao. Exigir permissao para o usuario se ver seria circular.',
+  'GET /auth/mfa':
+    'Estado do segundo fator DA PROPRIA conta. Quem le e o dono; nao ha alvo alheio.',
+  'POST /auth/mfa/enrollment':
+    'Cadastro do proprio segundo fator. Exigir permissao aqui impediria justamente quem tem menos poder de se proteger melhor.',
+  'POST /auth/mfa/enrollment/confirm':
+    'Confirma o cadastro do proprio segundo fator com um codigo TOTP valido — a prova esta no corpo, nao no RBAC.',
+  'POST /auth/mfa/step-up':
+    'E a rota que EMITE a prova de segundo fator; ela nao pode depender do que so existe depois dela.',
+  'POST /auth/mfa/recovery-codes/regenerate':
+    'Regenera os proprios codigos de recuperacao. O portao aqui e o StepUpGuard (segundo fator agora), nao uma permissao de cargo.',
+  'DELETE /auth/mfa':
+    'Desliga o proprio segundo fator, e por isso exige StepUpGuard: so quem ACABOU de provar o fator pode remove-lo.',
+  'GET /settings/regionalization':
+    'Contexto minimo e nao sensivel da filial (moeda, fuso, formato). Toda tela autenticada precisa dele antes de saber quem e o usuario.',
+  'GET /feature-flags/effective':
+    'Flags EFETIVAS do proprio tenant, resolvidas pelo tenantId da sessao. Sao o que a UI daquele usuario ja consegue ver na pratica.',
+};
+
+/**
+ * A UNICA rota fora de `/platform` que eleva para super-admin.
+ *
+ * Impersonacao nasce de uma sessao normal e por isso nao mora sob o prefixo —
+ * mas e a mais poderosa do sistema. Fica nomeada aqui para que uma SEGUNDA
+ * rota assim nao apareca sem revisao.
+ */
+const SUPER_ADMIN_OUTSIDE_PLATFORM = ['POST /auth/impersonate'];
+
+/**
+ * INVENTARIO CONGELADO. Gerado em 29/08/2026 a partir da main e revisado linha
+ * a linha (ver ACHADOS acima). Mudar qualquer permissao ou guard de qualquer
+ * rota obriga a mudar a linha correspondente aqui.
+ *
+ * COMO ATUALIZAR, quando a mudanca for consciente:
+ *
+ *   ROUTE_AUTHORITY_INVENTORY_PRINT=1 pnpm exec jest src/auth/route-authority-inventory
+ *
+ * Ele imprime a lista NOVA, ja no formato deste arquivo, pronta para colar.
+ * Nao existe modo que atualize sozinho, e isso e deliberado: o valor inteiro
+ * deste arquivo esta em alguem LER a linha que mudou. Um `--update-snapshot`
+ * aqui transformaria uma revisao de autorizacao numa tecla.
+ *
+ * (Quando o teste reprova sem a variavel, o diff do Jest ja mostra linha a
+ * linha o que entrou e o que saiu — costuma bastar.)
+ */
+const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
+  'DELETE /assistant/autopilot/emergency-stop | table.manage | ReleaseCapabilityGuard',
+  'DELETE /assistant/chat/conversations/:id/share/:targetUserId | report.view | ReleaseCapabilityGuard',
+  'DELETE /assistant/chat/requests/:requestId | report.view | ReleaseCapabilityGuard',
+  'DELETE /auth/mfa | AUTHENTICATED | StepUpGuard',
+  'DELETE /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
+  'DELETE /channel-shipping/requests/:id | delivery.manage | ReleaseCapabilityGuard',
+  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId | settings.manage | ReleaseCapabilityGuard',
+  'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
+  'DELETE /payments/terminals/:publicId | settings.manage',
+  'DELETE /tables/:id | table.manage',
+  'DELETE /v1/storefront/config/opening-exceptions/:date | branch.manage',
+  'GET /alerts/push/devices | alert.view',
+  'GET /alerts/push/public-key | alert.view',
+  'GET /assistant/autopilot | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/briefing | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/chat/conversations/:id/messages | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/chat/history | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/eval | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/interventions | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/labor-plan | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/learning | report.view | ReleaseCapabilityGuard',
+  'GET /assistant/recommendations | report.view | ReleaseCapabilityGuard',
+  'GET /audit-logs | audit.view',
+  'GET /auth/me | AUTHENTICATED',
+  'GET /auth/mfa | AUTHENTICATED',
+  'GET /bar/tickets | bar.queue.view',
+  'GET /bar/tickets/:id | bar.queue.view',
+  'GET /bills | bill.view',
+  'GET /bills/:id | bill.view',
+  'GET /bills/session/:tableSessionId | bill.view',
+  'GET /brain | report.view | ReleaseCapabilityGuard',
+  'GET /brain/agents | report.view | ReleaseCapabilityGuard',
+  'GET /brain/autonomy | report.view | ReleaseCapabilityGuard',
+  'GET /brain/benchmark | report.view | ReleaseCapabilityGuard',
+  'GET /brain/council | report.view | ReleaseCapabilityGuard',
+  'GET /brain/daily | report.view | ReleaseCapabilityGuard',
+  'GET /brain/economics | report.view | ReleaseCapabilityGuard',
+  'GET /brain/episodes | report.view | ReleaseCapabilityGuard',
+  'GET /brain/forecast | report.view | ReleaseCapabilityGuard',
+  'GET /brain/hypotheses | report.view | ReleaseCapabilityGuard',
+  'GET /brain/initiative | report.view | ReleaseCapabilityGuard',
+  'GET /brain/learning | report.view | ReleaseCapabilityGuard',
+  'GET /brain/memory/recall | report.view | ReleaseCapabilityGuard',
+  'GET /brain/menu | report.view | ReleaseCapabilityGuard',
+  'GET /brain/metacognition | report.view | ReleaseCapabilityGuard',
+  'GET /brain/profile | report.view | ReleaseCapabilityGuard',
+  'GET /brain/state | report.view | ReleaseCapabilityGuard',
+  'GET /brain/stock | report.view | ReleaseCapabilityGuard',
+  'GET /branches | branch.manage',
+  'GET /branches/current | system.access',
+  'GET /cash-registers | cash_register.view',
+  'GET /cash-registers/:id | cash_register.view',
+  'GET /cash-registers/:id/summary | cash_register.view',
+  'GET /cash-registers/current | cash_register.view',
+  'GET /cash-registers/pending-bills | cash_register.view',
+  'GET /cash-registers/unlinked-payments | cash_register.view',
+  'GET /cash-registers/wallet | cash_register.view',
+  'GET /catalog-import/connections/:publicId/preview | product.view+settings.view',
+  'GET /catalog-publication/connections/:publicId/preview | product.view+settings.view | ReleaseCapabilityGuard',
+  'GET /categories | product.view',
+  'GET /categories/:id | product.view',
+  'GET /channel-orders/:id/cancellation-reasons | order.item.cancel | ReleaseCapabilityGuard',
+  'GET /channel-orders/:id/logistics | order.view | ReleaseCapabilityGuard',
+  'GET /channel-orders/:id/tracking | order.view | ReleaseCapabilityGuard',
+  'GET /channel-orders/awaiting | order.view | ReleaseCapabilityGuard',
+  'GET /channel-orders/disputes | order.view | ReleaseCapabilityGuard',
+  'GET /channel-orders/menu-stock-diagnosis | product.view+inventory.view | ReleaseCapabilityGuard',
+  'GET /channel-prices/connections/:publicId | product.view+settings.view',
+  'GET /channel-reviews | report.view | ReleaseCapabilityGuard',
+  'GET /channel-reviews/:id/partner | report.view | ReleaseCapabilityGuard',
+  'GET /channel-shipping/external-order/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
+  'GET /channel-shipping/requests/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
+  'GET /commercial/entitlements | settings.manage',
+  'GET /commercial/subscription | settings.manage',
+  'GET /commercial/usage | settings.manage',
+  'GET /customers | customer.view',
+  'GET /customers/:id | customer.view',
+  'GET /customers/:id/history | customer.view',
+  'GET /customers/:id/notes | customer.view',
+  'GET /delivery/config | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/couriers | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/couriers/summary | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/isochrone | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/location | delivery.view | ReleaseCapabilityGuard',
+  'GET /delivery/overview | delivery.view | ReleaseCapabilityGuard',
+  'GET /documents/bar-ticket/:ticketId | document.print_bar',
+  'GET /documents/bar-ticket/:ticketId/escpos | document.print_bar',
+  'GET /documents/bills/:billId/final-bill | document.print_bill',
+  'GET /documents/bills/:billId/final-bill/escpos | document.print_bill',
+  'GET /documents/bills/:billId/pre-bill | document.print_bill',
+  'GET /documents/bills/:billId/pre-bill/escpos | document.print_bill',
+  'GET /documents/cash-registers/:id/summary | document.print_cash',
+  'GET /documents/cash-registers/:id/summary/escpos | document.print_cash',
+  'GET /documents/kitchen-ticket/:ticketId | document.print_kitchen',
+  'GET /documents/kitchen-ticket/:ticketId/escpos | document.print_kitchen',
+  'GET /documents/payments/:paymentId/receipt | document.print_bill',
+  'GET /documents/payments/:paymentId/receipt/escpos | document.print_bill',
+  'GET /documents/purchase-orders/:id | document.print_purchase_order',
+  'GET /documents/purchase-orders/:id/escpos | document.print_purchase_order',
+  'GET /documents/reports/daily | document.print_report',
+  'GET /feature-flags/effective | AUTHENTICATED',
+  'GET /floor-maps/:id | floor_map.view',
+  'GET /floor-maps/active | floor_map.view',
+  'GET /forensics/session/:tableSessionId | report.view',
+  'GET /forensics/timeline/:correlationId | report.view',
+  'GET /health | PUBLIC',
+  'GET /health/background-jobs | PUBLIC',
+  'GET /health/fleet | PUBLIC',
+  'GET /health/live | PUBLIC',
+  'GET /health/operations/outbox | PUBLIC',
+  'GET /health/ready | PUBLIC',
+  'GET /health/version | PUBLIC',
+  'GET /idempotency/commands/ambiguous | settings.manage',
+  'GET /impact/cockpit | report.view',
+  'GET /ingredients | inventory.view',
+  'GET /ingredients/:id | inventory.view',
+  'GET /integrations/connections | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/authority | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/commands | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/finance/anticipations | report.view',
+  'GET /integrations/connections/:publicId/finance/events | report.view',
+  'GET /integrations/connections/:publicId/finance/reconciliation | report.view',
+  'GET /integrations/connections/:publicId/finance/reconciliation/on-demand | report.view',
+  'GET /integrations/connections/:publicId/finance/reconciliation/on-demand/:requestId | report.view',
+  'GET /integrations/connections/:publicId/finance/sales | report.view',
+  'GET /integrations/connections/:publicId/finance/sales.csv | report.view',
+  'GET /integrations/connections/:publicId/finance/settlements | report.view',
+  'GET /integrations/connections/:publicId/merchant/interruptions | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/merchant/opening-hours | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/merchant/profile | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/merchant/status | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/misuse | settings.view | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/receipts | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/reconciliation/issues | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/reconciliation/mapping-suggestions | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/connections/:publicId/runs | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/data-health | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/mapping-targets/:entityType | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/providers | settings.manage | ReleaseCapabilityGuard',
+  'GET /integrations/readiness | settings.view | ReleaseCapabilityGuard',
+  'GET /kitchen-stations | product.view',
+  'GET /kitchen-stations/:id | product.view',
+  'GET /kitchen/ranking | kitchen.queue.view',
+  'GET /kitchen/tickets | kitchen.queue.view',
+  'GET /kitchen/tickets/:id | kitchen.queue.view',
+  'GET /metrics | PUBLIC',
+  'GET /modifier-groups | product.view',
+  'GET /modifier-groups/:id | product.view',
+  'GET /onboarding/current | settings.manage',
+  'GET /operational-alerts | alert.view',
+  'GET /operational-alerts/:id/context | alert.view',
+  'GET /operational-alerts/assignable-users | alert.manage',
+  'GET /operational-alerts/summary | alert.view',
+  'GET /operational-load/current | kitchen.queue.view',
+  'GET /operational-load/history | report.view',
+  'GET /orders | order.view',
+  'GET /orders/:id | order.view',
+  'GET /orders/auto-print-candidates | order.view',
+  'GET /orders/projection/consistency | order.view',
+  'GET /orders/projection/session/:tableSessionId | order.view',
+  'GET /orders/session/:tableSessionId | order.view',
+  'GET /orders/summary | order.view',
+  'GET /partner-applications | settings.manage',
+  'GET /payments/accounts/mercadopago | settings.view',
+  'GET /payments/accounts/mercadopago/callback | PUBLIC',
+  'GET /payments/charges | bill.payment.register',
+  'GET /payments/charges/:id | bill.payment.register',
+  'GET /payments/terminals | settings.view',
+  'GET /permissions | role.view',
+  'GET /platform/background-jobs/dead-letter | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/background-jobs/dead-letter/:id/preview | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/commercial/plans | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/outbox/dead-letter | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/overview | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/provision-runs/:onboardingRunId | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:id | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:tenantId/commercial/billing | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:tenantId/commercial/usage | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:tenantId/integrations/data-health | AUTHENTICATED | SuperAdminGuard,ReleaseCapabilityGuard',
+  'GET /platform/tenants/:tenantId/onboarding | AUTHENTICATED | SuperAdminGuard',
+  'GET /products | product.view',
+  'GET /products/:id | product.view',
+  'GET /products/:id/modifier-groups | product.view',
+  'GET /products/:id/recipe | inventory.view',
+  'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/status | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/t/:trackingToken | PUBLIC | PublicStoreGuard',
+  'GET /purchase-orders | inventory.view',
+  'GET /reports/cash | report.view',
+  'GET /reports/categories | report.view',
+  'GET /reports/channels | report.view',
+  'GET /reports/consistency | report.view',
+  'GET /reports/customers | report.view',
+  'GET /reports/full | report.view',
+  'GET /reports/inventory | report.view',
+  'GET /reports/overview | report.view',
+  'GET /reports/payments | report.view',
+  'GET /reports/production | report.view',
+  'GET /reports/products | report.view',
+  'GET /reports/projection-drift | report.view',
+  'GET /reports/reconciliation | report.view',
+  'GET /reports/reservations | report.view',
+  'GET /reports/tables | report.view',
+  'GET /reservations | reservation.manage',
+  'GET /reservations/:id | reservation.manage',
+  'GET /reservations/suggestions/tables | reservation.manage',
+  'GET /roles | role.view',
+  'GET /roles/:id | role.view',
+  'GET /settings/branch | settings.view',
+  'GET /settings/effective | settings.view',
+  'GET /settings/operational-flags | system.access',
+  'GET /settings/regionalization | AUTHENTICATED',
+  'GET /shifts | shift.view',
+  'GET /shifts/:id/summary | shift.view',
+  'GET /shifts/current | shift.view',
+  'GET /stock-movements | inventory.view',
+  'GET /suppliers | inventory.view',
+  'GET /table-sessions/:id | table.view',
+  'GET /table-sessions/:id/bill | bill.view',
+  'GET /table-sessions/open | table.view',
+  'GET /tables | table.view',
+  'GET /tables/:id | table.view',
+  'GET /tenants/current | system.access',
+  'GET /users | user.view',
+  'GET /users/:id | user.view',
+  'GET /users/me | system.access',
+  'GET /v1/branches | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  'GET /v1/orders | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  'GET /v1/orders/:id | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  'GET /v1/payments | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  'GET /v1/products | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
+  'GET /v1/storefront/config | branch.manage',
+  'GET /v1/storefront/config/opening-hours | branch.manage',
+  'GET /v1/storefront/coupons | branch.manage',
+  'GET /v1/storefront/coupons/:id | branch.manage',
+  'GET /v1/storefront/orders | order.view',
+  'GET /waitlist | waitlist.manage',
+  'GET /webhook-endpoints | settings.manage',
+  'GET /webhook-endpoints/:id/deliveries | settings.manage',
+  'PATCH /bar/tickets/:id/deliver | bar.item.ready',
+  'PATCH /bar/tickets/:id/items/:itemId/ready | bar.item.ready',
+  'PATCH /bar/tickets/:id/prioritize | bar.item.start',
+  'PATCH /bar/tickets/:id/ready | bar.item.ready',
+  'PATCH /bar/tickets/:id/start | bar.item.start',
+  'PATCH /bills/:id/close | bill.close',
+  'PATCH /bills/:id/discount | bill.discount.apply',
+  'PATCH /bills/:id/request-payment | bill.request_payment',
+  'PATCH /bills/:id/resume | bill.request_payment',
+  'PATCH /categories/:id | product.manage',
+  'PATCH /customers/:id | customer.manage',
+  'PATCH /customers/:id/notes/:noteId | customer.manage',
+  'PATCH /delivery/couriers/:id | delivery.courier.manage | ReleaseCapabilityGuard',
+  'PATCH /delivery/couriers/:id/status | delivery.courier.manage | ReleaseCapabilityGuard',
+  'PATCH /feature-flags/:key | tenant.manage',
+  'PATCH /floor-maps/:id | floor_map.edit',
+  'PATCH /ingredients/:id | inventory.manage',
+  'PATCH /integrations/connections/:publicId | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'PATCH /kitchen-stations/:id | product.manage',
+  'PATCH /kitchen/tickets/:id/deliver | kitchen.item.ready',
+  'PATCH /kitchen/tickets/:id/items/:itemId/ready | kitchen.item.ready',
+  'PATCH /kitchen/tickets/:id/prioritize | kitchen.item.start',
+  'PATCH /kitchen/tickets/:id/ready | kitchen.item.ready',
+  'PATCH /kitchen/tickets/:id/start | kitchen.item.start',
+  'PATCH /modifier-groups/:id | product.manage',
+  'PATCH /modifier-groups/:id/modifiers/:modifierId | product.manage',
+  'PATCH /operational-alerts/:id/acknowledge | alert.manage',
+  'PATCH /operational-alerts/:id/assign | alert.manage',
+  'PATCH /operational-alerts/:id/dismiss | alert.manage',
+  'PATCH /operational-alerts/:id/note | alert.manage',
+  'PATCH /operational-alerts/:id/resolve | alert.manage',
+  'PATCH /operational-alerts/:id/snooze | alert.manage',
+  'PATCH /orders/:id/cancel | order.item.cancel',
+  'PATCH /orders/:id/items/:itemId | order.item.add',
+  'PATCH /orders/:id/items/:itemId/cancel | order.item.cancel',
+  'PATCH /orders/:id/send | order.send_to_kitchen',
+  'PATCH /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'PATCH /platform/users/:id/email | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'PATCH /products/:id | product.manage',
+  'PATCH /products/:id/availability | product.manage',
+  'PATCH /purchase-orders/:id/receive | inventory.manage',
+  'PATCH /reservations/:id | reservation.manage',
+  'PATCH /reservations/:id/cancel | reservation.manage',
+  'PATCH /reservations/:id/confirm | reservation.manage',
+  'PATCH /reservations/:id/no-show | reservation.manage',
+  'PATCH /reservations/:id/seat | reservation.manage',
+  'PATCH /roles/:id | role.manage | StepUpGuard',
+  'PATCH /settings/branch | settings.manage',
+  'PATCH /suppliers/:id | supplier.manage',
+  'PATCH /table-sessions/:id/cancel | table.session.close',
+  'PATCH /table-sessions/:id/close | table.session.close',
+  'PATCH /table-sessions/:id/customer | table.session.open',
+  'PATCH /table-sessions/:id/merge | table.session.merge',
+  'PATCH /table-sessions/:id/tickets/:ticketId/deliver | table.manage',
+  'PATCH /table-sessions/:id/transfer | table.session.transfer',
+  'PATCH /tables/:id | table.manage',
+  'PATCH /tables/:id/status | table.manage',
+  'PATCH /users/:id | user.manage | StepUpGuard',
+  'PATCH /users/:id/activate | user.manage | StepUpGuard',
+  'PATCH /users/:id/block | user.manage | StepUpGuard',
+  'PATCH /users/:id/deactivate | user.manage | StepUpGuard',
+  'PATCH /users/:id/password | user.manage | StepUpGuard',
+  'PATCH /v1/storefront/coupons/:id | branch.manage',
+  'PATCH /waitlist/:id | waitlist.manage',
+  'PATCH /waitlist/:id/call | waitlist.manage',
+  'PATCH /waitlist/:id/cancel | waitlist.manage',
+  'PATCH /waitlist/:id/no-show | waitlist.manage',
+  'PATCH /waitlist/:id/seat | waitlist.manage',
+  'PATCH /webhook-endpoints/:id | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
+  'POST /alerts/push/subscribe | alert.view',
+  'POST /alerts/push/unsubscribe | alert.view',
+  'POST /assistant/autopilot | table.manage | ReleaseCapabilityGuard',
+  'POST /assistant/autopilot/emergency-stop | table.manage | ReleaseCapabilityGuard',
+  'POST /assistant/chat | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/chat/conversations/:id/share | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/feedback | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/recommendations/:id/apply | report.view | ReleaseCapabilityGuard',
+  'POST /assistant/recommendations/:id/dismiss | report.view | ReleaseCapabilityGuard',
+  'POST /auth/account-action/complete | PUBLIC',
+  'POST /auth/impersonate | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /auth/login | PUBLIC',
+  'POST /auth/logout | PUBLIC',
+  'POST /auth/mfa/enrollment | AUTHENTICATED',
+  'POST /auth/mfa/enrollment/confirm | AUTHENTICATED',
+  'POST /auth/mfa/login/complete | PUBLIC',
+  'POST /auth/mfa/recovery-codes/regenerate | AUTHENTICATED | StepUpGuard',
+  'POST /auth/mfa/step-up | AUTHENTICATED',
+  'POST /auth/password-reset/request | PUBLIC',
+  'POST /auth/refresh | PUBLIC',
+  'POST /auth/support/stop | PUBLIC',
+  'POST /billing/webhooks/mercadopago | PUBLIC',
+  'POST /bills/:id/payments | bill.payment.register | BillPaymentAuthorityGuard',
+  'POST /bills/:id/payments/:paymentId/reversals | bill.payment.reverse',
+  'POST /bills/session/:tableSessionId/recalculate | bill.view',
+  'POST /brain/council/deliberations | report.view | ReleaseCapabilityGuard',
+  'POST /brain/daily/summaries | report.view | ReleaseCapabilityGuard',
+  'POST /brain/initiative/config | settings.manage | ReleaseCapabilityGuard',
+  'POST /cash-registers/:id/close | cash_register.manage',
+  'POST /cash-registers/:id/link-payments | cash_register.manage',
+  'POST /cash-registers/:id/movements | cash_register.view | CashMovementAuthorityGuard',
+  'POST /cash-registers/:id/reopen | cash_register.manage',
+  'POST /cash-registers/open | cash_register.manage',
+  'POST /cash-registers/payments/ignore | cash_register.manage',
+  'POST /cash-registers/payments/mark-reviewed-outside | cash_register.manage',
+  'POST /cash-registers/wallet/hold | cash_register.manage',
+  'POST /cash-registers/wallet/settle | cash_register.manage',
+  'POST /cash-registers/wallet/withdraw | cash_register.withdraw',
+  'POST /catalog-import/connections/:publicId/import | menu.manage+product.view | StepUpGuard',
+  'POST /catalog-publication/connections/:publicId/publish | menu.manage+product.view | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /categories | product.manage',
+  'POST /channel-orders/:id/accept | order.send_to_kitchen | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/cancel | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/consumer-cancellation/accept | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/consumer-cancellation/deny | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/ready | order.notify_ready | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/reject | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/reopen | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/validate-pickup-code | order.view | ReleaseCapabilityGuard',
+  'POST /channel-orders/:id/verify-delivery-code | delivery.deliver | ReleaseCapabilityGuard',
+  'POST /channel-orders/disputes/:disputeId/respond | order.item.cancel | ReleaseCapabilityGuard',
+  'POST /channel-reviews/:id/answer | report.view+settings.manage | ReleaseCapabilityGuard',
+  'POST /channel-shipping/quotes | delivery.manage | ReleaseCapabilityGuard',
+  'POST /channel-shipping/requests | delivery.manage | ReleaseCapabilityGuard',
+  'POST /customers | customer.manage',
+  'POST /customers/:id/notes | customer.manage',
+  'POST /delivery | delivery.create | ReleaseCapabilityGuard',
+  'POST /delivery/:id/assign | delivery.assign | ReleaseCapabilityGuard',
+  'POST /delivery/:id/cancel | delivery.cancel | ReleaseCapabilityGuard',
+  'POST /delivery/:id/deliver | delivery.deliver | ReleaseCapabilityGuard',
+  'POST /delivery/:id/dispatch | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/:id/reassign | delivery.assign | ReleaseCapabilityGuard',
+  'POST /delivery/:id/return | delivery.return | ReleaseCapabilityGuard',
+  'POST /delivery/:id/route-options | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/:id/unassign | delivery.assign | ReleaseCapabilityGuard',
+  'POST /delivery/address/search | delivery.create | ReleaseCapabilityGuard',
+  'POST /delivery/config | delivery.config.manage | ReleaseCapabilityGuard',
+  'POST /delivery/courier/:courierId/optimize | delivery.dispatch | ReleaseCapabilityGuard',
+  'POST /delivery/couriers | delivery.courier.manage | ReleaseCapabilityGuard',
+  'POST /delivery/location | delivery.config.manage | ReleaseCapabilityGuard',
+  'POST /delivery/quote | delivery.create | ReleaseCapabilityGuard',
+  'POST /documents/print-log | document.view',
+  'POST /floor-maps | floor_map.edit',
+  'POST /floor-maps/seed-default | floor_map.edit',
+  'POST /idempotency/commands/:id/reconcile | settings.manage | StepUpGuard',
+  'POST /ingredients | inventory.manage',
+  'POST /integrations/connections | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/adapter-version | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/finance/reconciliation/on-demand | settings.manage | ReleaseCapabilityGuard',
+  'POST /integrations/connections/:publicId/merchant/interruptions | settings.manage | ReleaseCapabilityGuard',
+  'POST /integrations/connections/:publicId/reconcile | settings.manage | ReleaseCapabilityGuard',
+  'POST /integrations/connections/:publicId/reconciliation/issues/:issueId/map | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/reconciliation/mapping-suggestions/apply | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/replay/:stream | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/sync/:stream | settings.manage | ReleaseCapabilityGuard',
+  'POST /integrations/connections/:publicId/test | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/connections/:publicId/webhook-secret/rotate | settings.manage | StepUpGuard',
+  'POST /integrations/secrets/:provider | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'POST /integrations/v1/providers/:provider/connections/:publicId/events | PUBLIC',
+  'POST /kitchen-stations | product.manage',
+  'POST /modifier-groups | product.manage',
+  'POST /modifier-groups/:id/modifiers | product.manage',
+  'POST /onboarding/:runId/complete | settings.manage',
+  'POST /onboarding/:runId/steps/:key | settings.manage',
+  'POST /onboarding/:runId/steps/:key/verify | settings.manage',
+  'POST /onboarding/start | settings.manage',
+  'POST /orders | order.create',
+  'POST /orders/:id/items | order.item.add',
+  'POST /orders/direct | order.create',
+  'POST /partner-applications | settings.manage | StepUpGuard',
+  'POST /partner-applications/:applicationId/credentials | settings.manage | StepUpGuard',
+  'POST /payments/accounts/mercadopago/link | settings.manage',
+  'POST /payments/accounts/mercadopago/unlink | settings.manage',
+  'POST /payments/bills/:billId/pix-charges | bill.payment.register',
+  'POST /payments/bills/:billId/terminal-charges | bill.payment.register',
+  'POST /payments/charges/:id/refresh | bill.payment.register',
+  'POST /payments/charges/:id/refund | bill.payment.reverse',
+  'POST /payments/charges/:id/terminal/cancel | bill.payment.register',
+  'POST /payments/charges/:id/terminal/refresh | bill.payment.register',
+  'POST /payments/charges/reconcile | bill.payment.register',
+  'POST /payments/terminals/:publicId/activate | settings.manage',
+  'POST /payments/terminals/discover | settings.manage',
+  'POST /payments/terminals/pair | settings.manage',
+  'POST /payments/webhooks/mercadopago | PUBLIC',
+  'POST /payments/webhooks/pagseguro | PUBLIC',
+  'POST /platform/background-jobs/dead-letter/:id/discard | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/background-jobs/dead-letter/:id/redrive | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/background-jobs/dead-letter/discard-batch | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/background-jobs/dead-letter/redrive-batch | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/billing/:provider/events/:eventId | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/outbox/dead-letter/:id/redrive | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/provision-runs/:onboardingRunId/rollback | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/commercial/billing/reconcile | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/commercial/overrides | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/commercial/overrides/:overrideId/revoke | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/commercial/subscription/reactivate | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/integrations/branches/:branchId/secrets/:provider/environment | AUTHENTICATED | SuperAdminGuard,ReleaseCapabilityGuard,StepUpGuard',
+  'POST /platform/users/:id/password-reset-link | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /products | product.manage',
+  'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
+  'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel | PUBLIC | PublicStoreGuard',
+  'POST /public/v1/signup | PUBLIC | SelfSignupGuard',
+  'POST /purchase-orders | inventory.manage',
+  'POST /reservations | reservation.manage',
+  'POST /roles | role.manage | StepUpGuard',
+  'POST /shifts/:id/close | shift.manage',
+  'POST /shifts/open | shift.manage',
+  'POST /simulator/what-if | report.view',
+  'POST /stock-movements/adjustment | inventory.manage',
+  'POST /stock-movements/manual-in | inventory.manage',
+  'POST /stock-movements/manual-out | inventory.manage',
+  'POST /stock-movements/waste | inventory.manage',
+  'POST /suppliers | supplier.manage',
+  'POST /table-sessions/:id/events | table.view',
+  'POST /table-sessions/open | table.session.open',
+  'POST /tables | table.manage',
+  'POST /users | user.manage | StepUpGuard',
+  'POST /users/:id/revoke-sessions | user.manage',
+  'POST /v1/media/uploads | branch.manage',
+  'POST /v1/media/uploads/confirm | branch.manage',
+  'POST /v1/storefront/coupons | branch.manage',
+  'POST /v1/storefront/orders/:id/accept | order.create',
+  'POST /v1/storefront/orders/:id/reject | order.create',
+  'POST /waitlist | waitlist.manage',
+  'POST /webhook-endpoints | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
+  'POST /webhook-endpoints/:id/signing-secret/rotate | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
+  'POST /webhook-endpoints/deliveries/:id/replay | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
+  'POST /webhooks/providers/ifood | PUBLIC',
+  'POST /webhooks/providers/ifood/:publicId | PUBLIC',
+  'PUT /bills/:id/splits | bill.payment.register',
+  'PUT /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
+  'PUT /channel-shipping/external-order/:deliveryOrderId | delivery.manage | ReleaseCapabilityGuard',
+  'PUT /floor-maps/:id/layout | floor_map.edit',
+  'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',
+  'PUT /integrations/connections/:publicId/merchant/opening-hours | settings.manage | ReleaseCapabilityGuard',
+  'PUT /products/:id/modifier-groups | product.manage',
+  'PUT /products/:id/recipe | inventory.manage',
+  'PUT /products/reorder | product.manage',
+  'PUT /roles/:id/permissions | role.manage | StepUpGuard',
+  'PUT /users/:id/roles | user.manage | StepUpGuard',
+  'PUT /v1/storefront/config | branch.manage',
+  'PUT /v1/storefront/config/opening-exceptions | branch.manage',
+  'PUT /v1/storefront/config/opening-hours | branch.manage',
+  'PUT /v1/storefront/config/pause | branch.manage',
+  'PUT /v1/storefront/config/slug | branch.manage',
+  'PUT /v1/storefront/coupons/:id/active | branch.manage',
+];
+
+describe('inventario de autoridade das rotas', () => {
+  const routes = collectModuleRoutes(AppModule);
+
+  /** A mesma linha que a lista congelada guarda, montada a partir do real. */
+  function describeAuthority(route: (typeof routes)[number]) {
+    const authority = route.publicReason
+      ? 'PUBLIC'
+      : (route.permissions?.join('+') ?? 'AUTHENTICATED');
+    const extraGuards = [
+      ...new Set(route.guards.filter((guard) => !BASELINE_GUARDS.has(guard))),
+    ].join(',');
+    return `${route.route} | ${authority}${
+      extraGuards ? ` | ${extraGuards}` : ''
+    }`;
+  }
+
+  it('enxerga o grafo inteiro de rotas do AppModule', () => {
+    // Piso de sanidade, nao alvo: se a travessia quebrar (mudanca no Nest,
+    // modulo dinamico novo), a comparacao abaixo poderia passar vazia contra
+    // uma lista vazia e dar falsa seguranca. Eram 488 rotas em 29/08/2026.
+    expect(routes.length).toBeGreaterThan(400);
+  });
+
+  it('afirma a autoridade de CADA rota registrada, sem sobra nem falta', () => {
+    const current = routes.map(describeAuthority).sort();
+
+    if (process.env.ROUTE_AUTHORITY_INVENTORY_PRINT === '1') {
+      // Modo AJUDANTE, nunca modo automatico: imprime a lista nova para quem
+      // vai revisar colar aqui. O teste continua afirmando o mesmo.
+      console.log(
+        `\n${current.map((line) => `  '${line.replace(/'/gu, "\\'")}',`).join('\n')}\n`,
+      );
+    }
+
+    // Igualdade de conjunto inteiro: pega a rota nova sem revisao E a linha
+    // orfa de uma rota que deixou de existir.
+    expect(current).toEqual([...ROUTE_AUTHORITY_INVENTORY]);
+  });
+
+  it('nao deixa @RequirePermissions decorativo: quem exige permissao declara o PermissionGuard', () => {
+    // `@RequirePermissions` sozinho e um comentario: sem o guard na cadeia,
+    // ninguem le o metadado e a rota fica aberta a qualquer sessao. O guard
+    // pode vir da classe ou do metodo — as duas formas contam.
+    const decorative = routes
+      .filter(
+        (route) =>
+          route.permissions !== null &&
+          !route.guards.includes('PermissionGuard'),
+      )
+      .map((route) => `${route.route} (${route.controller}.${route.handler})`);
+
+    expect(decorative).toEqual([]);
+  });
+
+  it('so aceita rota autenticada sem permissao na lista revisada', () => {
+    // Rota dentro do JWT e sem permissao nenhuma vale para TODO usuario
+    // logado, do faxineiro ao dono. Isso pode ser certo (a propria identidade,
+    // o proprio MFA) — mas nunca por esquecimento.
+    const unreviewed = routes
+      .filter(
+        (route) =>
+          !route.publicReason &&
+          route.permissions === null &&
+          !route.guards.includes('SuperAdminGuard') &&
+          !(route.route in AUTHENTICATED_ONLY),
+      )
+      .map((route) => `${route.route} (${route.controller}.${route.handler})`);
+
+    expect(unreviewed).toEqual([]);
+  });
+
+  it('exige justificativa descritiva em cada rota apenas-autenticada', () => {
+    for (const [route, reason] of Object.entries(AUTHENTICATED_ONLY)) {
+      expect(`${route}: ${reason}`.length).toBeGreaterThanOrEqual(60);
+    }
+  });
+
+  it('nao deixa entrada morta em AUTHENTICATED_ONLY', () => {
+    // A excecao que deixou de ser necessaria e tao perigosa quanto a que
+    // faltou: ela envelhece como aprovacao herdada de uma rota que mudou.
+    const registered = new Set(routes.map((route) => route.route));
+    const stale = Object.keys(AUTHENTICATED_ONLY).filter(
+      (route) => !registered.has(route),
+    );
+
+    expect(stale).toEqual([]);
+  });
+
+  it('poe toda rota de /platform sob o SuperAdminGuard', () => {
+    const platform = routes.filter((route) =>
+      route.path.startsWith('/platform'),
+    );
+    expect(platform.length).toBeGreaterThan(20);
+
+    const unguarded = platform
+      .filter((route) => !route.guards.includes('SuperAdminGuard'))
+      .map((route) => route.route);
+
+    expect(unguarded).toEqual([]);
+  });
+
+  it('so eleva a super-admin fora de /platform na impersonacao', () => {
+    // O `SuperAdminGuard` chama `elevateToPlatform`, que abre escopo
+    // CROSS-TENANT. Uma segunda rota assim, fora do prefixo que a torre
+    // inteira vigia, e exatamente o tipo de porta que ninguem procura.
+    const elevated = routes
+      .filter(
+        (route) =>
+          route.guards.includes('SuperAdminGuard') &&
+          !route.path.startsWith('/platform'),
+      )
+      .map((route) => route.route)
+      .sort();
+
+    expect(elevated).toEqual([...SUPER_ADMIN_OUTSIDE_PLATFORM].sort());
+  });
+
+  it('fecha o vocabulario: nenhuma rota exige permissao fora do catalogo RBAC', () => {
+    // Este e o invariante que nao tem como ser pego por revisao humana:
+    // `@RequirePermissions('report.veiw')` compila, passa no lint, e torna a
+    // rota inalcancavel por TODO MUNDO — inclusive pelo dono — porque nenhum
+    // cargo jamais tera essa chave. O sintoma e "a tela nao abre para
+    // ninguem", e a causa esta a tres letras de distancia.
+    //
+    // O catalogo NAO e redigitado aqui: e `PERMISSION_CATALOG`, o mesmo que
+    // `prisma/seed.ts` grava e do qual `TenantsService` clona os cargos.
+    const known = new Set(PERMISSION_KEYS);
+    const orphans = routes
+      .flatMap((route) =>
+        (route.permissions ?? []).map((permission) => ({ route, permission })),
+      )
+      .filter(({ permission }) => !known.has(permission))
+      .map(({ route, permission }) => `${route.route} -> ${permission}`);
+
+    expect(orphans).toEqual([]);
+  });
+
+  it('nao deixa rota publica carregando permissao (contradicao de contrato)', () => {
+    // Rota fora do JWT nunca tem usuario para o `PermissionGuard` inspecionar.
+    // Uma permissao ali e uma falsa sensacao de defesa: o guard responderia
+    // 401 por falta de sessao, e nao 403 por falta de autoridade — ou, pior,
+    // deixaria passar se a rota tambem fosse marcada publica no guard.
+    const contradictory = routes
+      .filter((route) => route.publicReason !== null && route.permissions)
+      .map((route) => `${route.route} (${route.controller}.${route.handler})`);
+
+    expect(contradictory).toEqual([]);
+  });
+});

@@ -219,6 +219,41 @@ test("status e tracking exigem relogio autoritativo e allowlist exata", () => {
   assert.throws(() =>
     trackedOrderResponseV1.parse({ ...trackedRetido, debug: "extra" }),
   );
+
+  /*
+   * A HORA AGENDADA (29/08) — decima primeira chave, e as TRES formas da porta.
+   *
+   * O CONTRAPESO E A PRIMEIRA LINHA: se `scheduledFor` sair da allow-list, a
+   * resposta com o campo passa a ser rejeitada inteira e esta asserção quebra.
+   * Sem ela o teste provaria apenas que o parser existe — e o acompanhamento do
+   * pedido agendado morreria em producao do mesmo jeito que morreu com
+   * `awaitingPayment` e com `REFUND_PENDING`.
+   */
+  const trackedAgendado = { ...tracked, scheduledFor: now };
+  assert.equal(trackedOrderResponseV1.parse(trackedAgendado), trackedAgendado);
+  // `null` e o servidor dizendo "para agora": chave presente, sem hora.
+  const trackedParaAgora = { ...tracked, scheduledFor: null };
+  assert.equal(
+    trackedOrderResponseV1.parse(trackedParaAgora),
+    trackedParaAgora,
+  );
+  // Ausente e a API anterior ao campo — `tracked` acima ja prova que passa.
+  //
+  // E texto que NAO e data nao atravessa: esta tela formata o valor com fuso e
+  // locale, e um "depois do almoco" viraria "Invalid Date" no numero gigante da
+  // confirmacao. O mesmo vale para data sem fuso, que o `timestamp` recusa.
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({
+      ...tracked,
+      scheduledFor: "depois do almoco",
+    }),
+  );
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({
+      ...tracked,
+      scheduledFor: "2026-08-29T20:00:00",
+    }),
+  );
 });
 
 test("cancelamento devolve UM campo, so com desfechos que satisfazem a intencao", () => {

@@ -1,4 +1,9 @@
-import { BillStatus, type OrderChannel, type Prisma } from '@prisma/client';
+import {
+  BillStatus,
+  PaymentMethod,
+  type OrderChannel,
+  type Prisma,
+} from '@prisma/client';
 
 /**
  * =====================================================================
@@ -53,6 +58,22 @@ export type ChannelBillPlan = {
  */
 const DELIVERY_FEE_LINE = 'Taxa de entrega';
 const RESIDUAL_LINE = 'Outros valores do canal';
+
+/**
+ * Quem assina o pagamento pre-pago e a conferencia dele fora da gaveta.
+ *
+ * Um slug e nao um id de usuario, pela mesma forma que `createdBy: 'public-store'`
+ * (`payments/payment-charges.service.ts:1111`) e `'public-order-expiry'`: nenhum
+ * humano apertou nada. Escrever aqui o id de quem aceitou o pedido diria, no
+ * livro do dinheiro, que uma pessoa conferiu um recebimento que ela nao viu.
+ */
+const CHANNEL_PREPAID_ACTOR = 'channel-prepaid';
+
+/**
+ * Sem acento, como o resto das strings operacionais do modulo de canal (o gate
+ * de i18n conta acentos em `.ts`).
+ */
+const PREPAID_NOTE = 'Pago no aplicativo do parceiro (repasse do marketplace)';
 
 /**
  * A conta do pedido de canal, com as duas invariantes fechadas por construcao.
@@ -128,27 +149,60 @@ export function planChannelBill(input: {
  * uma conta gravada numa segunda transacao existe numa janela em que o pedido
  * pode ter revertido, e o caixa passa a somar uma venda que nao aconteceu.
  *
- * ===== PRE-PAGO NAO GANHA CONTA, E ISSO E DELIBERADO =====
+ * ===== PRE-PAGO GANHA CONTA DESDE 29/08/2026, E O QUE MUDOU FOI O ENUM =====
  *
- * Um pedido que o marketplace ja recebeu do cliente PRECISARIA nascer com o
- * pagamento registrado, senao `DeliveryService.completeDelivery` le
- * `total - pago > 0`, exige forma de pagamento e caixa aberto, e cobra de novo
- * na porta um dinheiro que ja entrou — regressao pior que o 400 de hoje.
- * Registrar o pagamento, por sua vez, exige um valor de `PaymentMethod` que
- * signifique "recebido pelo marketplace", e o enum nao tem nenhum: usar
- * `CREDIT_MACHINE` ou `PIX_EXTERNAL` colocaria na conferencia da maquininha e
- * na do Pix um dinheiro que nunca passou por elas, e `PENDING` e excluido de
- * `paidCents` por `recalculateBill` — o saldo voltaria a aberto no primeiro
- * recalculo e a cobranca em dobro voltaria junto.
+ * O comentario que ficava aqui dizia que o pre-pago NAO podia ganhar conta
+ * porque registrar o pagamento "exige um valor de `PaymentMethod` que signifique
+ * recebido pelo marketplace, e o enum nao tem nenhum". Isso deixou de ser
+ * verdade: `PaymentMethod.CHANNEL_PREPAID` existe (schema.prisma:143, migration
+ * 20260811150000) e o relatorio de pagamentos ja o LE
+ * (`reports.service.ts:1702`, `channelPrepaidCents`). A peca estava inteira dos
+ * dois lados e sem ninguem no meio: NADA no sistema escrevia esse valor, entao a
+ * linha do relatorio era permanentemente zero e o pre-pago de marketplace nao
+ * existia como receita em lugar nenhum.
  *
- * A regra do repositorio para esse impasse ja esta escrita em
- * `public-store/public-order-inbox.service.ts:43-57`: o mapa de forma de
- * pagamento e PARCIAL de proposito, e a lacuna e a parte importante — "escolher
- * um aqui gravaria registro financeiro que ninguem conferiu, e o relatorio de
- * formas de pagamento passaria a mentir com aparencia de precisao". Por isso o
- * pre-pago segue exatamente como hoje (sem conta) ate existir a forma de
- * pagamento propria, e o pedido A RECEBER — o que quebrava na porta — passa a
- * ter conta de verdade.
+ * O impasse original continua valendo onde ele foi escrito
+ * (`public-store/public-order-inbox.service.ts:43-57`): nao se escolhe um metodo
+ * PARECIDO para tapar buraco. O que mudou nao foi a regra, foi o enum ganhar o
+ * valor EXATO — e usar `CREDIT_MACHINE` ou `PIX_EXTERNAL` continuaria tao errado
+ * quanto era.
+ *
+ * ===== AS TRES DECISOES DE DINHEIRO DESTA CONTA =====
+ *
+ * 1. NASCE PAID, com `paidCents = total`. Nao e enfeite: e o que impede a
+ *    cobranca em dobro na porta. `DeliveryService.completeDelivery` calcula
+ *    `remaining = total - pago` e so exige forma de pagamento e caixa aberto
+ *    quando ele e positivo (delivery.service.ts:1937-1939, `const prepaid =
+ *    remainingCents === 0`). Com o pagamento gravado o saldo nasce zero, o
+ *    caminho canonico da baixa aceita a entrega sem pedir dinheiro nenhum, e
+ *    fecha a conta preservando `paidCents` (delivery.service.ts:2024, `...(
+ *    prepaid ? {} : { paidCents: bill.totalCents })`).
+ *
+ * 2. QUEM FECHA CONTINUA SENDO A BAIXA DA ENTREGA, e nao este modulo. A conta
+ *    a receber nasce PAYMENT_REQUESTED e e fechada la; a pre-paga nasce PAID e e
+ *    fechada no MESMO lugar. Fechar aqui reconheceria a receita no ACEITE — a
+ *    venda entraria no faturamento do dia antes de a comida sair, e um
+ *    cancelamento depois do aceite exigiria estorno de uma conta ja fechada.
+ *
+ * 3. O PAGAMENTO NASCE COM DESTINO — `reviewedOutsideCashAt` preenchido. Esta e
+ *    a decisao que mais custaria se fosse esquecida. `PAYMENT_WITHOUT_DESTINATION`
+ *    (`cash-registers/payment-destination.ts:37-42`) define "dinheiro sem
+ *    destino" como as quatro colunas nulas, e QUATRO superficies leem esse
+ *    filtro — a lista de pendencias do Caixa, o laudo `payments_without_cash`, a
+ *    reconciliacao de pagamentos e o painel do dono. Um registro pre-pago com as
+ *    quatro nulas apareceria nas quatro como pendencia, e nenhum gesto humano a
+ *    apagaria: o dinheiro esta com o marketplace, nao ha gaveta para vincular
+ *    nem carteira para guardar. Seria o alarme permanente que aquele modulo
+ *    inteiro existe para nao criar (ver o cabecalho dele, linhas 26-32).
+ *    "Conferido fora do caixa" e a verdade literal do caso: quem conferiu foi o
+ *    marketplace, fora de qualquer gaveta desta casa.
+ *
+ * IDEMPOTENCIA SOB REPLAY: e a mesma do caminho a receber, e vem do banco.
+ * `Bill.orderId` e unico, entao o segundo `bill.create` do mesmo pedido estoura
+ * P2002 e derruba a transacao INTEIRA do chamador — o registro de pagamento
+ * nasce e morre junto com a conta porque e criado no mesmo `tx`. Nao ha janela
+ * em que a conta exista sem o pagamento, nem em que o pagamento exista duas
+ * vezes.
  *
  * @returns o id da conta criada, ou null quando a conta nao deve nascer.
  */
@@ -158,15 +212,23 @@ export async function openChannelBillWithin(
   input: {
     orderId: string;
     channel: OrderChannel;
-    /** `null` = o parceiro nao informou; tratado como pre-pago (nao cobra). */
+    /**
+     * `true` = ja pago no marketplace; `false` = a receber na porta; `null` = o
+     * parceiro nao informou, e nesse caso NENHUMA conta nasce (ver o corpo).
+     */
     prepaid: boolean | null;
     plan: ChannelBillPlan;
   },
 ): Promise<string | null> {
-  // `!== false` e nao `=== true`: "nao sei se foi pago" cai do lado seguro.
-  // Do lado inseguro, um payload sem `pendingCents` viraria cobranca na porta.
-  if (input.prepaid !== false) return null;
+  // `null` continua sendo o lado seguro: "o parceiro nao informou se foi pago"
+  // nao e pre-pago nem a receber. Registrar `CHANNEL_PREPAID` num pedido que na
+  // verdade era a receber daria a conta por quitada e o dinheiro nunca seria
+  // cobrado; abrir a receber um que ja foi pago cobraria de novo na porta. As
+  // duas escolhas erram caro, entao a ausencia de informacao nao vira nenhuma.
+  if (input.prepaid === null) return null;
   if (input.plan.totalCents <= 0) return null;
+
+  const prepaid = input.prepaid;
 
   const bill = await tx.bill.create({
     data: {
@@ -178,17 +240,54 @@ export async function openChannelBillWithin(
       tableSessionId: null,
       orderId: input.orderId,
       channel: input.channel,
-      // PAYMENT_REQUESTED e nao OPEN: nao ha mesa consumindo, o valor ja esta
-      // fechado e o proximo gesto e receber. OPEN ainda faria `recalculateBill`
-      // recalcular a taxa de servico da filial sobre uma venda de marketplace.
-      status: BillStatus.PAYMENT_REQUESTED,
+      // A RECEBER nasce PAYMENT_REQUESTED e nao OPEN: nao ha mesa consumindo, o
+      // valor ja esta fechado e o proximo gesto e receber. OPEN ainda faria
+      // `recalculateBill` recalcular a taxa de servico da filial sobre uma venda
+      // de marketplace.
+      //
+      // PRE-PAGO nasce PAID pela mesma leitura levada ate o fim: o proximo gesto
+      // NAO e receber, porque ja foi recebido. E o estado que `recalculateBill`
+      // atribuiria sozinho no primeiro recalculo (bills.service.ts:2626-2628,
+      // `PAYMENT_REQUESTED` com `total <= pago` vira `PAID`) — escreve-lo aqui
+      // evita uma janela em que a conta afirma que falta dinheiro que nao falta.
+      status: prepaid ? BillStatus.PAID : BillStatus.PAYMENT_REQUESTED,
       subtotalCents: input.plan.subtotalCents,
       serviceFeeCents: 0,
       discountCents: input.plan.discountCents,
       totalCents: input.plan.totalCents,
+      // O ESPELHO da linha de pagamento abaixo. `paidCents` e coluna derivada, e
+      // quem a recomputa (`recalculateBill`) chega exatamente neste numero: so
+      // `PENDING` fica de fora da soma e nao ha estorno numa conta que acabou de
+      // nascer (bills.service.ts:2605-2612).
+      paidCents: prepaid ? input.plan.totalCents : 0,
     },
     select: { id: true },
   });
+
+  if (prepaid) {
+    await tx.externalPaymentRecord.create({
+      data: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        billId: bill.id,
+        method: PaymentMethod.CHANNEL_PREPAID,
+        amountCents: input.plan.totalCents,
+        // `tendered = amount` e `change = 0`: nao houve gaveta, nao houve troco.
+        // As duas colunas sao obrigatorias e descrevem um balcao que nao existiu.
+        tenderedCents: input.plan.totalCents,
+        changeCents: 0,
+        // Sem caixa: este dinheiro nunca passou por gaveta nenhuma desta casa.
+        cashRegisterId: null,
+        // O DESTINO, escrito no nascimento. Ver a decisao 3 no cabecalho: sem
+        // ele o registro cairia em `PAYMENT_WITHOUT_DESTINATION` e acenderia,
+        // em quatro telas, uma pendencia que nenhum humano consegue resolver.
+        reviewedOutsideCashAt: new Date(),
+        reviewedOutsideCashBy: CHANNEL_PREPAID_ACTOR,
+        createdBy: CHANNEL_PREPAID_ACTOR,
+        note: PREPAID_NOTE,
+      },
+    });
+  }
 
   await tx.billItem.createMany({
     data: input.plan.lines.map((line) => ({

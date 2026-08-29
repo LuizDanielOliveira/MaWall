@@ -899,7 +899,22 @@ export class RefundIntentService {
                 entity: 'RefundIntent',
                 entityId: intent.id,
                 metadata: {
-                  module: 'billing',
+                  /*
+                   * 'SYSTEM', e nao 'billing' — 29/08/2026.
+                   *
+                   * `'billing'` nao existe em `AlertModule` (os valores sao
+                   * KITCHEN, BAR, TABLES, BILLS, CASH, INVENTORY, RESERVATIONS,
+                   * WAITLIST, SYSTEM). Nao quebrava a listagem por sorte: quem
+                   * decide o modulo na leitura e `moduleOfType(alert.type)`
+                   * (`operational-alerts.service.ts:959-964`), que ignora este
+                   * campo e cai em 'SYSTEM' por default. Ou seja, o valor daqui
+                   * era dado morto que CONTRADIZIA a leitura — e a primeira
+                   * pessoa a filtrar por `metadata.module` acreditaria nele.
+                   *
+                   * O valor certo e o mesmo que `createOrUpdate` escreveria
+                   * sozinho neste tipo, e agora os dois concordam.
+                   */
+                  module: 'SYSTEM',
                   refundRef: opaqueOperationalRef(intent.id),
                   attempts: intent.attempts,
                   errorCode,

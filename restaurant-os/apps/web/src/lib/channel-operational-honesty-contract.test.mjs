@@ -47,6 +47,9 @@ const reviewsPanel = read("../components/integrations/ChannelReviewsPanel.tsx");
 const reportsCenter = read("../components/reports/ReportsCenter.tsx");
 const kdsPass = read("../kds/KdsPassView.tsx");
 const kdsApi = read("../kds/kds-api.ts");
+// Manifesto canonico de acesso: desde 29/08/2026 e dele que a autoridade do
+// KDS sai, entao ele entra neste contrato junto com o adaptador.
+const sectionAccess = read("./section-access.js");
 const kdsModel = read("../kds/kds-model.ts");
 const apiSource = read("./api.ts");
 const ptBR = readCatalogSource("pt-BR");
@@ -117,8 +120,23 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   // Painel: `canSignalReady`, nunca mais `canReview`.
   assert.ok(has(orderPanel, "canSignalReady: boolean;"));
   assert.ok(has(orderPanel, "canSignalReady &&"));
-  // KDS: permissao espelhada e botao no passe.
-  assert.ok(has(kdsApi, 'canSignalReady: granted.includes("order.notify_ready"),'));
+  // KDS: permissao do manifesto e botao no passe.
+  //
+  // Ate 29/08/2026 esta linha grepava o espelho a mao no `kds-api.ts`
+  // (`canSignalReady: granted.includes("order.notify_ready"),`). Esse espelho
+  // deixou de existir: a autoridade do KDS passou a ser DERIVADA de
+  // `section-access.js`, que ja declarava a mesma permissao nas acoes
+  // `kitchen-notify`/`bar-notify` das secoes `kitchen` e `bar`.
+  //
+  // A afirmacao aqui nao afrouxou — ficou mais forte. Antes ela provava que
+  // UMA linha de UM arquivo estava escrita de um jeito; agora prova que a
+  // permissao vive na fonte canonica, a mesma que o dashboard usa, e que o
+  // adaptador do KDS le de la. `productionQueueAuthority` tem prova de
+  // COMPORTAMENTO em `section-access.test.mjs` (inclusive a das duas filas
+  // exigindo `order.notify_ready`), que e o que este grep nunca conseguiu ser.
+  assert.ok(has(kdsApi, "productionQueueAuthority(kind, { permissions: granted })"));
+  assert.ok(has(sectionAccess, 'action("kitchen-notify", { allOf: ["order.notify_ready"] })'));
+  assert.ok(has(sectionAccess, 'action("bar-notify", { allOf: ["order.notify_ready"] })'));
   assert.ok(has(kdsModel, "export function needsChannelReadySignal("));
   assert.ok(has(kdsModel, 'if (order.origin !== "IFOOD") return false;'));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));

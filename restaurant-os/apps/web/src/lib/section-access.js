@@ -414,6 +414,67 @@ if (
   );
 }
 
+/**
+ * As duas filas de produção do KDS, ligadas às seções do manifesto.
+ *
+ * O KDS (`src/kds/`) roda em DOIS modos — embutido no dashboard (`KdsSection`,
+ * carregado pelo loader das seções `kitchen`/`bar` acima) e em quiosque numa
+ * rota própria (`/kds?queue=bar`). O modo quiosque redigitava as permissões à
+ * mão (`granted.includes("kitchen.item.start")`), o que é a mesma autoridade
+ * escrita duas vezes: a tela cheia do monitor da cozinha podia divergir da aba
+ * do dashboard sem que nada acusasse, porque nenhuma das duas cópias era prova
+ * da outra. Agora as duas leem daqui.
+ */
+const PRODUCTION_QUEUE_ACTIONS = Object.freeze({
+  kitchen: Object.freeze({
+    start: "kitchen-start",
+    ready: "kitchen-ready",
+    notify: "kitchen-notify",
+  }),
+  bar: Object.freeze({
+    start: "bar-start",
+    ready: "bar-ready",
+    notify: "bar-notify",
+  }),
+});
+
+// Integridade em tempo de carga, igual à verificação das seções acima: se
+// alguém renomear `kitchen-ready` no manifesto, o KDS não pode passar a
+// responder "não pode" em silêncio — a folha inteira precisa recusar a carga.
+for (const [sectionId, actions] of Object.entries(PRODUCTION_QUEUE_ACTIONS)) {
+  const definition = sectionDefinition(sectionId);
+  if (!definition) {
+    throw new Error(`Production queue section is missing: ${sectionId}`);
+  }
+  for (const actionId of Object.values(actions)) {
+    if (!definition.actions.some(({ id }) => id === actionId)) {
+      throw new Error(
+        `Production queue action is missing from SECTION_ACCESS: ${sectionId}.${actionId}`,
+      );
+    }
+  }
+}
+
+/**
+ * Busca a seção pelo id, SEM cair na cadeia de protótipos.
+ *
+ * `SECTION_ACCESS["__proto__"]` não é `undefined`: devolve `Object.prototype`,
+ * que é truthy e passa direto pelo `if (!definition)` de todo mundo aqui. O
+ * resultado não era "seção desconhecida" — era `requirements.allOf.every` sobre
+ * `undefined`, ou seja, um TypeError estourando dentro da decisão de acesso.
+ * O mesmo vale para `constructor`, `toString` e o resto de `Object.prototype`.
+ *
+ * O id não é literal do código: ele vem da URL (`/app/:section`). Uma exceção
+ * dentro da função que decide quem pode ver o quê é a pior forma de recusar —
+ * ela não recusa, ela quebra a tela, e o que a chamou pode nem ter `catch`.
+ * Encontrado em 29/08/2026 ao escrever o teste de fila desconhecida do KDS.
+ */
+function sectionDefinition(sectionId) {
+  return Object.hasOwn(SECTION_ACCESS, sectionId)
+    ? SECTION_ACCESS[sectionId]
+    : undefined;
+}
+
 function requirementsAllow(requirements, permissionSet) {
   const allAllowed = requirements.allOf.every((permission) =>
     permissionSet.has(permission),
@@ -434,14 +495,14 @@ function capabilityAllows(capability, context) {
 }
 
 export function sectionCapabilityAllows(sectionId, context = {}) {
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   return Boolean(
     definition && capabilityAllows(definition.capability, context),
   );
 }
 
 export function sectionAccessDecision(sectionId, context = {}) {
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   if (!definition) {
     return Object.freeze({ allowed: false, reason: "unknown-section" });
   }
@@ -457,7 +518,7 @@ export function sectionAccessDecision(sectionId, context = {}) {
 }
 
 export function isSectionPermissionAllowed(sectionId, permissions = []) {
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   return Boolean(
     definition && requirementsAllow(definition, new Set(permissions)),
   );
@@ -478,7 +539,7 @@ export function authorizedMobileSections(context = {}) {
 
 export function sectionAllowsQuery(sectionId, queryId, context = {}) {
   if (!sectionAccessDecision(sectionId, context).allowed) return false;
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   const queryDefinition = definition.queries.find(({ id }) => id === queryId);
   return Boolean(
     queryDefinition &&
@@ -494,7 +555,7 @@ export function sectionsAllowQuery(sectionIds, queryId, context = {}) {
 
 export function sectionAllowsAction(sectionId, actionId, context = {}) {
   if (!sectionAccessDecision(sectionId, context).allowed) return false;
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   const actionDefinition = definition.actions.find(({ id }) => id === actionId);
   return Boolean(
     actionDefinition &&
@@ -502,8 +563,75 @@ export function sectionAllowsAction(sectionId, actionId, context = {}) {
   );
 }
 
+const DENIED_QUEUE = Object.freeze({
+  canView: false,
+  canStart: false,
+  canReady: false,
+  canDeliver: false,
+  canSignalReady: false,
+});
+
+/**
+ * Autoridade de uma fila de produção (`kitchen` | `bar`), DERIVADA do manifesto.
+ *
+ * É o que o KDS consome nos dois modos. Fila desconhecida devolve tudo negado —
+ * fail-closed, e não o antigo `kind === "bar" ? "bar" : "kitchen"`, que
+ * silenciosamente tratava qualquer valor estranho como cozinha.
+ *
+ * `canDeliver` acompanha `canReady` de propósito: entregar o pedido no passe é
+ * a mesma autoridade de declará-lo pronto (`*.item.ready` no backend), e não
+ * existe ação separada no manifesto porque não existe permissão separada.
+ */
+export function productionQueueAuthority(queueId, context = {}) {
+  const actions = PRODUCTION_QUEUE_ACTIONS[queueId];
+  if (!actions) return DENIED_QUEUE;
+
+  if (!sectionAccessDecision(queueId, context).allowed) return DENIED_QUEUE;
+
+  const canReady = sectionAllowsAction(queueId, actions.ready, context);
+  return Object.freeze({
+    canView: true,
+    canStart: sectionAllowsAction(queueId, actions.start, context),
+    canReady,
+    canDeliver: canReady,
+    canSignalReady: sectionAllowsAction(queueId, actions.notify, context),
+  });
+}
+
+/**
+ * Portão do console de plataforma (`/platform`), fora do manifesto de seções
+ * porque não é uma seção do dashboard — é a superfície CROSS-TENANT, cujo par
+ * no servidor é o `SuperAdminGuard`.
+ *
+ * Estava escrito na página como `Boolean(user?.isSuperAdmin)`, sem nenhum teste
+ * (era o único portão do front nessa situação). `Boolean` é um coador largo
+ * demais para um portão: qualquer valor TRUTHY abre. A string `"false"` abre.
+ * O número `1` abre. `"no"` abre. O campo chega do servidor como opcional
+ * (`isSuperAdmin?: boolean` em `lib/api.ts`), ou seja, atravessa JSON — e um
+ * dia em que ele voltasse como texto, o console cross-tenant abriria para
+ * quem não é super-admin, sem erro nenhum na tela.
+ *
+ * A comparação estrita é a mesma que `auth-context.tsx` já usa na impressão
+ * digital de autorização (`user.isSuperAdmin === true`); a página é que estava
+ * fora de compasso com o resto da sessão.
+ */
+export function platformConsoleDecision(user) {
+  if (!user || typeof user !== "object") {
+    return Object.freeze({ allowed: false, reason: "no-session" });
+  }
+  if (user.isSuperAdmin !== true) {
+    return Object.freeze({ allowed: false, reason: "not-super-admin" });
+  }
+  return Object.freeze({ allowed: true, reason: null });
+}
+
+/** Atalho booleano do portão acima, para uso direto na renderização. */
+export function isPlatformConsoleAllowed(user) {
+  return platformConsoleDecision(user).allowed;
+}
+
 export function sectionRequiresCapability(sectionId) {
-  return Boolean(SECTION_ACCESS[sectionId]?.capability);
+  return Boolean(sectionDefinition(sectionId)?.capability);
 }
 
 export function sectionPermissionSnapshot(sectionId, context = {}) {
@@ -512,7 +640,7 @@ export function sectionPermissionSnapshot(sectionId, context = {}) {
 }
 
 export function loadSectionModule(sectionId, context, loaderOverride) {
-  const definition = SECTION_ACCESS[sectionId];
+  const definition = sectionDefinition(sectionId);
   if (!definition)
     return Promise.reject(new Error("Unknown dashboard section"));
   if (context && !sectionAccessDecision(sectionId, context).allowed) {

@@ -87,6 +87,11 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   // proprio adapter ja registra a prova ao mapear o 409 destes POSTs: "o pedido
   // ja passou desse marco — repetir nao muda nada" (`postLogisticsReport`).
   REPORT_DRIVER_ASSIGNED: 'REPLAY_SAFE',
+  // Os dois degraus da ORIGEM (29/08/2026) seguem a mesma regra dos irmaos:
+  // afirmam POSICAO do entregador ("indo para a loja", "na loja"), nao um
+  // incremento, e o 409 do parceiro ja significa "esse marco ja passou".
+  REPORT_GOING_TO_ORIGIN: 'REPLAY_SAFE',
+  REPORT_ARRIVED_AT_ORIGIN: 'REPLAY_SAFE',
   REPORT_DISPATCHED: 'REPLAY_SAFE',
   REPORT_ARRIVED_AT_DESTINATION: 'REPLAY_SAFE',
   // O parceiro aceita UMA resposta por avaliacao — o proprio schema registra

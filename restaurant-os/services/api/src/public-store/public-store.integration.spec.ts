@@ -1379,10 +1379,16 @@ describe('storefront publico', () => {
               'paymentStatus',
               'awaitingPayment',
               'displayCode',
+              // 29/08: a hora agendada, para o link sobreviver a ser reaberto
+              // noutro aparelho. A lista CRESCEU — nenhuma chave saiu.
+              'scheduledFor',
             ]);
             // Recem-enviado nao tem pedido interno: o numero do balcao ainda
             // nao existe — presente e nulo, nunca ausente.
             expect(body.displayCode).toBeNull();
+            // Pedido para agora: presente e nulo, pelo mesmo motivo. Este caso
+            // nao agenda nada, entao `null` e a verdade.
+            expect(body.scheduledFor).toBeNull();
             // Pedido que paga na entrega não tem cobrança: o campo existe e é
             // nulo, em vez de aparecer só às vezes — chave que some conforme o
             // caso é o que faz a tela do cliente virar `undefined`.
