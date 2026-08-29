@@ -232,6 +232,89 @@ test("importar o gate de Chromium nao dispara a matriz", () => {
  * padrao "verde por nao ter executado" que a auditoria de 07/08/2026 apontou
  * nos checks de seguranca.
  */
+/**
+ * UMA SO DEFINICAO DE "VISIVEL" — e este teste existe porque a segunda ja
+ * divergiu DUAS vezes.
+ *
+ * 09/08/2026: a espera olhava so o seletor de prontidao e a auditoria tambem
+ * cobrava controle interativo; o gate reprovou `desktop/login` com o bundle
+ * byte a byte identico ao de um commit verde. A cura duplicou o filtro de
+ * interativo na espera, com um comentario avisando que divergir traria o bug de
+ * volta.
+ *
+ * 29/08/2026: divergiu. A copia da espera media so geometria (caixa com area);
+ * o `smokeAudit` media geometria E estilo computado (visibility, display,
+ * opacity). Como `.wt-page` entra com `animation: wt-fade`, cujo primeiro
+ * quadro e `opacity: 0`, existia uma janela de 7ms a 41ms — medida — em que a
+ * espera aprovava e a auditoria reprovava. O gate reprovou `e43fb6dd`, um
+ * commit que nao toca nenhum arquivo de frontend.
+ *
+ * O comentario nao segurou a invariante nas duas vezes. Este teste segura: toda
+ * medicao de visibilidade tem de morar DENTRO do `smokeAudit`, e a espera tem
+ * de chamar essa mesma funcao em vez de reimplementa-la.
+ */
+test("a espera e o veredito compartilham UMA sonda de visibilidade", () => {
+  const interactiveSelector =
+    'a[href], button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
+  assert.equal(
+    firefoxSource.split(interactiveSelector).length - 1,
+    1,
+    "o seletor de controle interativo voltou a ter mais de uma copia; " +
+      "duas copias ja divergiram duas vezes e as duas viraram vermelho por sorteio",
+  );
+
+  const probeStart = firefoxSource.indexOf("function smokeAudit(");
+  const probeEnd = firefoxSource.indexOf("function renderConvergenceFailures(");
+  assert.ok(
+    probeStart > 0 && probeEnd > probeStart,
+    "smokeAudit/renderConvergenceFailures nao encontrados — este contrato precisa ser reescrito junto",
+  );
+
+  const forasteiros = [
+    ...firefoxSource.matchAll(/getComputedStyle|getBoundingClientRect/g),
+  ]
+    .filter((match) => match.index < probeStart || match.index > probeEnd)
+    .map(
+      (match) =>
+        `${match[0]} fora do smokeAudit, em "${firefoxSource
+          .slice(Math.max(0, match.index - 60), match.index + 40)
+          .split("\n")
+          .pop()}"`,
+    );
+  assert.deepEqual(
+    forasteiros,
+    [],
+    "alguem voltou a medir visibilidade fora da sonda unica",
+  );
+
+  assert.match(
+    firefoxSource,
+    /async function waitForRenderedRoute\([\s\S]*?evaluateJson\(\s*client,\s*context,\s*smokeAudit,/,
+    "a espera parou de chamar o proprio smokeAudit — ela precisa esperar exatamente o que o veredito depois cobra",
+  );
+});
+
+/**
+ * A espera nao pode virar relogio de parede. O que ela aguarda e um ESTADO — a
+ * lista de afirmacoes de renderizacao ficar vazia —, nunca um prazo fixo; o
+ * unico `delay` legitimo aqui e o intervalo entre duas leituras desse estado.
+ */
+test("a espera e por estado, nao por tempo", () => {
+  const wait = firefoxSource.match(
+    /async function waitForRenderedRoute\([\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(wait, "waitForRenderedRoute nao encontrada");
+  assert.match(wait, /unmet\.length === 0/);
+  const delays = [...wait.matchAll(/delay\(([^)]*)\)/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(
+    delays,
+    ["RENDER_POLL_INTERVAL_MS"],
+    "surgiu uma espera de tempo fixo dentro do laco; a convergencia tem de ser provada por leitura de estado",
+  );
+});
+
 test("o escape de ambiente so cobre a ausencia do navegador", () => {
   const escapeUses = [...firefoxSource.matchAll(/skipWhenUnavailable/g)];
   assert.equal(

@@ -161,8 +161,15 @@ const VIEWPORTS = {
 };
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
-const SELECTOR_TIMEOUT_MS = 20_000;
+const RENDER_TIMEOUT_MS = 20_000;
+const RENDER_POLL_INTERVAL_MS = 200;
 const BROWSER_READY_TIMEOUT_MS = 90_000;
+
+// Limiares em UM lugar so. Ate 29/08/2026 o `40` e o `1` viviam duplicados
+// entre a espera e o veredito, e foi exatamente uma duplicata dessas — a
+// definicao de "visivel" — que fez este gate reprovar por sorteio.
+const MIN_VISIBLE_TEXT_LENGTH = 40;
+const MIN_VISIBLE_INTERACTIVE = 1;
 
 const skipWhenUnavailable = process.env.WEB_FIREFOX_SMOKE === "off";
 const runningInCi = process.env.CI === "true";
@@ -354,40 +361,30 @@ async function auditRoute({
       NAVIGATION_TIMEOUT_MS,
     );
 
-    const selectorFailure = await waitForSelector(
+    const { audit, timedOut, unmet, lastError } = await waitForRenderedRoute(
       client,
       context,
       route.readySelector,
     );
 
-    const audit = selectorFailure
-      ? null
-      : await evaluateJson(client, context, smokeAudit, route.readySelector);
-
     const failures = [];
-    if (selectorFailure) failures.push(selectorFailure);
+
+    if (timedOut) {
+      failures.push(
+        `WEB_FIREFOX_RENDER_TIMEOUT:${route.readySelector}: a tela nao convergiu em ${RENDER_TIMEOUT_MS}ms` +
+          (unmet.length > 0 ? ` (pendente: ${unmet.join(" | ")})` : "") +
+          (lastError ? ` (ultimo erro de avaliacao: ${lastError})` : ""),
+      );
+    }
 
     if (audit) {
+      // As MESMAS afirmacoes que a espera acabou de exigir, lidas da MESMA
+      // amostra que a espera aprovou. Nao ha segunda medicao entre esperar e
+      // julgar — e por isso nao ha janela onde o estado possa ter mudado.
+      failures.push(...renderConvergenceFailures(audit, route.readySelector));
+
       if (audit.finalPath !== route.path) {
         failures.push(`redirecionou para ${audit.finalPath}`);
-      }
-      if (!audit.readyVisible) {
-        failures.push(
-          `seletor de prontidao existe mas nao renderiza area visivel (${route.readySelector})`,
-        );
-      }
-      if (!audit.mainVisible) {
-        failures.push("landmark main sem area visivel renderizada");
-      }
-      if (audit.visibleTextLength < 40) {
-        failures.push(
-          `pagina renderizada com texto visivel insuficiente (${audit.visibleTextLength} caracteres)`,
-        );
-      }
-      if (audit.visibleInteractiveCount < 1) {
-        failures.push(
-          "pagina renderizada sem nenhum controle interativo visivel",
-        );
       }
       if (!audit.documentLanguage) {
         failures.push("documento sem atributo lang");
@@ -472,6 +469,12 @@ function preloadDeclaration(authenticated) {
  * Auditoria PORTATIL entre motores. Nada aqui mede pixel, cor ou fonte — so
  * fatos que os dois motores tem de concordar: renderizou, tem conteudo, tem
  * controle, nao lancou, nao vazou.
+ *
+ * ESTA E A UNICA SONDA. A espera (`waitForRenderedRoute`) chama exatamente esta
+ * funcao em laco, e o veredito le a amostra que ela aprovou. Nao existe uma
+ * segunda definicao de "visivel" em lugar nenhum deste arquivo — ver o
+ * cabecalho de `waitForRenderedRoute` para o vermelho que a segunda copia
+ * custou.
  */
 function smokeAudit(readySelector) {
   const isVisible = (element) => {
@@ -502,9 +505,21 @@ function smokeAudit(readySelector) {
     "#root:empty",
   ].find((selector) => document.querySelector(selector));
 
+  // Diagnostico do seletor de prontidao. Sem ele a mensagem do CI diz apenas
+  // "existe mas nao renderiza area visivel" e quem le nao sabe se faltou
+  // caixa, se sobrou `display: none` ou se a opacidade ainda era 0 — que foi
+  // exatamente a duvida que custou uma investigacao inteira em 29/08/2026.
+  const readyRect = ready ? ready.getBoundingClientRect() : null;
+  const readyStyle = ready ? globalThis.getComputedStyle(ready) : null;
+
   const root = document.documentElement;
   return JSON.stringify({
     finalPath: globalThis.location.pathname,
+    readyFound: Boolean(ready),
+    readyDiagnostic: readyRect
+      ? `caixa ${Math.round(readyRect.width)}x${Math.round(readyRect.height)}, ` +
+        `opacity ${readyStyle.opacity}, visibility ${readyStyle.visibility}, display ${readyStyle.display}`
+      : "elemento ausente do DOM",
     readyVisible: isVisible(ready),
     mainVisible: isVisible(main),
     visibleTextLength: (main?.innerText ?? document.body?.innerText ?? "")
@@ -519,74 +534,108 @@ function smokeAudit(readySelector) {
 }
 
 /**
- * A ESPERA PRECISA COBRIR O QUE A AUDITORIA MEDE — e nao cobria.
+ * A ESPERA E O VEREDITO SAO A MESMA MEDICAO. Foram duas, e as duas divergiram.
  *
- * O DEFEITO, medido em 09/08/2026. Este gate esperava apenas o `readySelector`
- * ficar visivel (em `/login`, `main h1`) e entao auditava, entre outras coisas,
- * a existencia de CONTROLE INTERATIVO. Sao duas coisas diferentes: o React pinta
- * o titulo antes de hidratar o formulario, e existe uma janela real em que o
- * `h1` ja tem area e os campos ainda nao. O Chromium quase sempre vence essa
- * corrida; o Gecko as vezes nao.
+ * PRIMEIRO DEFEITO, 09/08/2026. A espera olhava so o `readySelector`; a
+ * auditoria, logo depois, tambem cobrava CONTROLE INTERATIVO. Sao coisas
+ * diferentes: o React pinta o titulo antes de hidratar o formulario. Em
+ * `311a7e8f` o gate falhou com "pagina renderizada sem nenhum controle
+ * interativo visivel" em `desktop/login`, enquanto o commit anterior — com o
+ * bundle de frontend BYTE A BYTE IDENTICO, porque so tocara arquivos da API —
+ * passara minutos antes. A cura da epoca: a espera passou a exigir tambem o
+ * controle interativo, com uma COPIA LITERAL do filtro do `smokeAudit`, e o
+ * comentario avisava que divergir reintroduziria o bug.
  *
- * O resultado era reprovacao por SORTEIO: em `311a7e8f` o gate falhou com
- * "pagina renderizada sem nenhum controle interativo visivel" em
- * `desktop/login`, enquanto o commit anterior — com o bundle de frontend
- * BYTE A BYTE IDENTICO, porque aquele commit so tocou arquivos da API — passara
- * minutos antes. Gate que reprova por sorteio e pior que gate vermelho: ensina
- * a rodar de novo ate passar, e este aqui bloqueia deploy.
+ * SEGUNDO DEFEITO, 29/08/2026 — a copia divergiu, exatamente como avisado. O
+ * `smokeAudit` define visivel como "caixa com area E `getComputedStyle` que nao
+ * esconde (visibility, display, opacity)". A copia da espera ficou so com a
+ * metade geometrica: caixa com area. Faltava a opacidade — e `.wt-page` entra
+ * com `animation: wt-fade 140ms`, cujo primeiro quadro e `opacity: 0`.
  *
- * A CORRECAO NAO AFROUXA NADA. A espera passou a exigir as DUAS condicoes que a
- * auditoria depois afirma — seletor de prontidao visivel E pelo menos um
- * controle interativo visivel — usando a MESMA definicao de interativo do
- * `smokeAudit` (o seletor abaixo e copia literal dele; divergir aqui reintroduz
- * a mesma classe de bug, so que invertida). Pagina que de fato nao tem controle
- * nenhum continua reprovando: a espera estoura o prazo e a mensagem diz qual das
- * duas condicoes faltou.
+ * MEDIDO, nao suposto. Sonda com `MutationObserver` no instante em que o React
+ * insere `.wt-page` em `/waiter/tables`, Firefox headless, quatro cargas:
+ *
+ *   insercao   caixa 744x1167   opacity 0   wt-fade running, currentTime 0
+ *   rAF #1     caixa 744x1167   opacity 0   wt-fade running, currentTime 0
+ *   task 0ms   caixa 744x1167   opacity 0   (em 3 das 4 cargas)
+ *   rAF #2     caixa 744x1167   opacity 1   animacao ja concluida
+ *
+ * Ou seja: existe uma janela real de 7ms a 41ms, medida nesta maquina, em que o
+ * elemento tem area de sobra e o estilo computado diz `opacity: 0`. A espera
+ * antiga aprovava essa janela; a auditoria, uma ida-e-volta de BiDi depois,
+ * reprovava — "seletor de prontidao existe mas nao renderiza area visivel". Com
+ * poll de 200ms, cair dentro da janela e sorteio de ~1 em 10; foi o que reprovou
+ * `e43fb6dd`, um commit que nao toca UM arquivo de frontend. E `prefers-reduced-
+ * motion` NAO fecha essa janela: o reset da folha do garcom encurta a duracao
+ * para 0,01ms, mas o primeiro quadro continua sendo amostrado em progresso 0.
+ *
+ * A CURA E ESTRUTURAL, NAO TEMPORAL. Nao ha `sleep` maior, nem tolerancia nova,
+ * nem condicao afrouxada: o laco abaixo chama o PROPRIO `smokeAudit` — a mesma
+ * funcao, o mesmo predicado de visibilidade, os mesmos limiares — e so devolve
+ * quando a amostra ja passa nas afirmacoes de renderizacao. Quem julga depois le
+ * ESSA amostra. Nao existe segunda medicao entre esperar e julgar, entao nao
+ * existe janela para o estado mudar no meio. Duas copias do predicado ja
+ * divergiram duas vezes; agora ha uma, e `firefox-smoke-contract.test.mjs` cobra
+ * que continue havendo uma.
+ *
+ * O QUE NAO MUDOU: tela que de fato nunca renderiza continua reprovando, agora
+ * com diagnostico (caixa, opacity, visibility, display) em vez de um veredito
+ * mudo, e com os erros de runtime coletados ate o fim do prazo — antes eles
+ * eram descartados justamente no caso em que mais explicam.
  */
-async function waitForSelector(client, context, selector) {
-  const deadline = Date.now() + SELECTOR_TIMEOUT_MS;
-  let lastState = "nunca consultado";
+function renderConvergenceFailures(audit, readySelector) {
+  const failures = [];
+  if (!audit.readyVisible) {
+    failures.push(
+      audit.readyFound
+        ? `seletor de prontidao existe mas nao renderiza area visivel (${readySelector}; ${audit.readyDiagnostic})`
+        : `seletor de prontidao nunca apareceu no DOM (${readySelector})`,
+    );
+  }
+  if (!audit.mainVisible) {
+    failures.push("landmark main sem area visivel renderizada");
+  }
+  if (audit.visibleTextLength < MIN_VISIBLE_TEXT_LENGTH) {
+    failures.push(
+      `pagina renderizada com texto visivel insuficiente (${audit.visibleTextLength} caracteres)`,
+    );
+  }
+  if (audit.visibleInteractiveCount < MIN_VISIBLE_INTERACTIVE) {
+    failures.push("pagina renderizada sem nenhum controle interativo visivel");
+  }
+  return failures;
+}
+
+async function waitForRenderedRoute(client, context, readySelector) {
+  const deadline = Date.now() + RENDER_TIMEOUT_MS;
+  let audit = null;
+  let unmet = ["a sonda nunca respondeu"];
+  let lastError = null;
+
   while (Date.now() < deadline) {
-    const state = await evaluateJson(
+    // Enquanto o documento troca de contexto o `evaluate` lanca; isso e um
+    // estado de transicao, nao um veredito, e por isso vira nova tentativa.
+    const sample = await evaluateJson(
       client,
       context,
-      (candidate) => {
-        const element = document.querySelector(candidate);
-        // MESMO seletor e MESMO filtro de `smokeAudit`. Mantidos em duas copias
-        // porque cada um roda num `evaluate` isolado no navegador — se um dia
-        // divergirem, a espera passa a garantir uma coisa e a auditoria a cobrar
-        // outra, que e exatamente o defeito que este bloco conserta.
-        const interactive = [
-          ...document.querySelectorAll(
-            'a[href], button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])',
-          ),
-        ].filter((node) => {
-          if (node.hasAttribute("disabled")) return false;
-          const box = node.getBoundingClientRect();
-          return box.width > 0 && box.height > 0;
-        });
-        if (!element)
-          return JSON.stringify({
-            found: false,
-            interactive: interactive.length,
-            readyState: document.readyState,
-          });
-        const rect = element.getBoundingClientRect();
-        return JSON.stringify({
-          found: true,
-          visible: rect.width > 0 && rect.height > 0,
-          interactive: interactive.length,
-          readyState: document.readyState,
-        });
-      },
-      selector,
-    ).catch((error) => ({ error: String(error?.message ?? error) }));
+      smokeAudit,
+      readySelector,
+    ).catch((error) => {
+      lastError = String(error?.message ?? error);
+      return null;
+    });
 
-    if (state?.found && state.visible && state.interactive > 0) return null;
-    lastState = JSON.stringify(state);
-    await delay(200);
+    if (sample) {
+      audit = sample;
+      unmet = renderConvergenceFailures(sample, readySelector);
+      if (unmet.length === 0)
+        return { audit, timedOut: false, unmet, lastError };
+    }
+
+    await delay(RENDER_POLL_INTERVAL_MS);
   }
-  return `WEB_FIREFOX_READY_SELECTOR_TIMEOUT:${selector}:${lastState}`;
+
+  return { audit, timedOut: true, unmet, lastError };
 }
 
 async function evaluateJson(client, context, callback, argument) {
