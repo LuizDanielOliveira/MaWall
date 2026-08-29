@@ -256,6 +256,43 @@ export type IntegrationMetricSnapshot = {
 export type IfoodMisuseMetricSnapshot = {
   observedAtMs: number | null;
   connections: IfoodMisuseConnectionMetric[];
+  /**
+   * A UNIDADE QUE O PARCEIRO PUNE. O iFood mede o APLICATIVO (Client ID) e o
+   * bloqueio de nivel III derruba todos os merchants integrados por ele. Com
+   * duas filiais na mesma credencial, cada uma pode estar limpa (abaixo do
+   * piso de 20 respostas, por exemplo) enquanto a soma que o parceiro ve ja
+   * viola — e o painel por conexao ficaria verde no dia do bloqueio.
+   *
+   * So entram aplicacoes com MAIS DE UMA conexao: com uma so, o agregado
+   * seria a copia da serie por conexao. E a mesma regra da rota e do alerta.
+   */
+  applications: IfoodMisuseApplicationMetric[];
+  /**
+   * Quantas aplicacoes compartilhadas a sonda enxergou ANTES do teto por
+   * ciclo. Publicada para que o teto agindo seja visivel: `observed` maior
+   * que o numero de series e o unico jeito de saber que algo ficou de fora.
+   */
+  applicationsObserved: number;
+};
+
+export type IfoodMisuseApplicationMetric = {
+  /**
+   * Impressao digital publicavel (`app-` + 24 hex de SHA-256), NUNCA o
+   * clientId nem a `secretRef`. Metrica e texto que vai para painel e para
+   * disco: material de credencial nao pode virar rotulo.
+   */
+  applicationRef: string;
+  /** Conexoes somadas — o raio do bloqueio. */
+  connections: number;
+  /**
+   * So as familias que a POLITICA MEDE (as que tem limiar). A taxa somada de
+   * uma familia sem limiar nao responde nenhuma pergunta que o painel faca, e
+   * os numeros crus dela continuam visiveis por conexao.
+   */
+  families: Array<{ family: string; errorRatePct: number | null }>;
+  ackRatioPct: number | null;
+  /** Tipo -> 1 quando violado AGORA, 0 caso contrario; todos os tipos saem. */
+  violations: Record<string, 0 | 1>;
 };
 
 export type IfoodMisuseConnectionMetric = {
@@ -508,6 +545,12 @@ export class MetricsService {
         families: connection.families.map((family) => ({ ...family })),
         violations: { ...connection.violations },
       })),
+      applications: snapshot.applications.map((application) => ({
+        ...application,
+        families: application.families.map((family) => ({ ...family })),
+        violations: { ...application.violations },
+      })),
+      applicationsObserved: snapshot.applicationsObserved,
     };
   }
 
@@ -1144,6 +1187,73 @@ export class MetricsService {
       for (const type of Object.keys(connection.violations).sort()) {
         lines.push(
           `restaurant_os_ifood_misuse_violation${labelSet({ connection: connection.connectionId, type })} ${connection.violations[type]}`,
+        );
+      }
+    }
+    this.renderIfoodApplications(lines, snapshot);
+  }
+
+  /**
+   * AS SERIES DA APLICACAO (Client ID compartilhado).
+   *
+   * NOME DE METRICA PROPRIO, e nao um rotulo `application` a mais nas series
+   * por conexao: uma metrica cujo conjunto de rotulos muda de amostra para
+   * amostra quebra qualquer `sum by`, e somar conexao com aplicacao contaria
+   * a mesma chamada duas vezes.
+   *
+   * O ROTULO E A IMPRESSAO DIGITAL. `applicationRef` e `app-` + 24 hex de
+   * SHA-256 com separador de dominio, produzido em
+   * `ifoodApplicationRef(...)`. O clientId e credencial e nao entra aqui em
+   * nenhuma hipotese — este texto vai para o painel e para o disco do
+   * Prometheus.
+   */
+  private renderIfoodApplications(
+    lines: string[],
+    snapshot: IfoodMisuseMetricSnapshot,
+  ) {
+    const applications = [...snapshot.applications].sort((a, b) =>
+      a.applicationRef.localeCompare(b.applicationRef),
+    );
+    lines.push(
+      '# HELP restaurant_os_ifood_applications_observed Aplicativos do iFood (Client ID compartilhado por mais de uma conexao) que a sonda enxergou; maior que o numero de series abaixo significa teto por ciclo agindo.',
+      '# TYPE restaurant_os_ifood_applications_observed gauge',
+      `restaurant_os_ifood_applications_observed ${snapshot.applicationsObserved}`,
+      '# HELP restaurant_os_ifood_application_connections Conexoes que compartilham o mesmo Client ID do iFood; e o raio do bloqueio, que atinge todas de uma vez.',
+      '# TYPE restaurant_os_ifood_application_connections gauge',
+    );
+    for (const application of applications) {
+      lines.push(
+        `restaurant_os_ifood_application_connections${labelSet({ application: application.applicationRef })} ${application.connections}`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_application_error_rate_pct Taxa de erro do APLICATIVO inteiro nas ultimas 24 h, por familia com limiar na politica; -1 significa sem resposta na janela.',
+      '# TYPE restaurant_os_ifood_application_error_rate_pct gauge',
+    );
+    for (const application of applications) {
+      for (const family of application.families) {
+        lines.push(
+          `restaurant_os_ifood_application_error_rate_pct${labelSet({ application: application.applicationRef, family: family.family })} ${(family.errorRatePct ?? -1).toFixed(2)}`,
+        );
+      }
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_application_ack_ratio_pct Eventos confirmados sobre entregues no APLICATIVO inteiro nas ultimas 24 h; -1 significa nenhum evento.',
+      '# TYPE restaurant_os_ifood_application_ack_ratio_pct gauge',
+    );
+    for (const application of applications) {
+      lines.push(
+        `restaurant_os_ifood_application_ack_ratio_pct${labelSet({ application: application.applicationRef })} ${(application.ackRatioPct ?? -1).toFixed(2)}`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_ifood_application_misuse_violation A politica de uso indevido do iFood esta sendo violada AGORA (1) pelo APLICATIVO inteiro, somando as conexoes que compartilham o Client ID.',
+      '# TYPE restaurant_os_ifood_application_misuse_violation gauge',
+    );
+    for (const application of applications) {
+      for (const type of Object.keys(application.violations).sort()) {
+        lines.push(
+          `restaurant_os_ifood_application_misuse_violation${labelSet({ application: application.applicationRef, type })} ${application.violations[type]}`,
         );
       }
     }

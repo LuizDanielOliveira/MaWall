@@ -668,6 +668,39 @@ As séries são emitidas sempre, inclusive zeradas. Causas mais comuns:
 investigar o Prometheus) ou o processo da API está sem acesso ao PostgreSQL —
 neste caso `MaWallDatabaseNotReady` também estará ativo.
 
+### MaWallIfoodApplicationMisuse
+
+**Trate como SEV1.** O iFood pune o **aplicativo** (Client ID), não a conexão:
+o bloqueio de nível III corta as APIs para **todos os merchants integrados por
+aquela credencial**. Este alerta diz que o uso somado das conexões que
+compartilham um Client ID já está fora da política — e cada conexão sozinha
+pode estar verde, porque a política tem piso de amostra e a soma cruza o corte
+que nenhuma parte cruza.
+
+O rótulo `application` é uma **impressão digital irreversível** (`app-` + 24
+hex), nunca o Client ID. Para descobrir de quais conexões se trata, abra
+**Integrações > Saúde** em cada filial: a resposta da rota de uso indevido traz
+o mesmo `ref` no bloco `application`. O rótulo `type` diz qual condição estourou
+(`ERROR_RATE_ENDPOINT`, `ACK_RATIO_LOW`, `ORDER_DETAIL_OVERREAD`,
+`POLLING_TOO_FAST`, `INACTIVITY`).
+
+Ordem de trabalho:
+
+1. Veja `restaurant_os_ifood_application_error_rate_pct` por família para achar
+   o endpoint que está puxando a taxa, e
+   `restaurant_os_ifood_application_connections` para saber quantas lojas caem
+   junto.
+2. Compare com `restaurant_os_ifood_api_errors_24h` por conexão: normalmente
+   uma conexão responde pela maior parte dos erros, e é ela que se corrige
+   primeiro.
+3. Não "resolva" pausando conexões: a janela da política é rolante de 24 h, e
+   pausar não apaga o que já foi contado do lado do parceiro.
+
+Este alerta é o único do módulo que existe **também** no Prometheus: a violação
+por conexão já vira alerta operacional dentro do produto. A da aplicação não é
+coberta por inteiro lá, porque o motor de alertas agrupa por contratante e um
+Client ID compartilhado entre contratantes seria medido em pedaços.
+
 ## Incidentes de segurança, LGPD e IA
 
 Para possível incidente de dados, siga também

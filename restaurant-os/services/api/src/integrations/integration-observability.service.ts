@@ -16,16 +16,21 @@ import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import {
   MetricsService,
+  type IfoodMisuseApplicationMetric,
   type IfoodMisuseConnectionMetric,
   type IfoodMisuseMetricSnapshot,
   type IntegrationMetricSnapshot,
 } from '../observability/metrics.service';
 import {
+  ifoodApplicationMaterial,
+  ifoodApplicationRef,
+  IFOOD_APPLICATION_REF_UNKNOWN,
   IFOOD_ENDPOINT_FAMILIES,
   IFOOD_MISUSE_VIOLATION_TYPES,
 } from './ifood-misuse-metrics';
 import {
   IfoodMisuseMetricsService,
+  type IfoodApplicationMisuseReport,
   type IfoodMisuseReport,
 } from './ifood-misuse-metrics.service';
 
@@ -37,6 +42,19 @@ import {
  */
 const INTEGRATION_PROBE_INTERVAL_MS = 30_000;
 const INTEGRATION_SNAPSHOT_MAX_AGE_SECONDS = 90;
+
+/**
+ * TETO DE APLICACOES POR CICLO. O agregado de uma aplicacao nao pode ser
+ * derivado das series por conexao (releitura do MESMO pedido em duas conexoes
+ * soma, e taxa nao se soma): cada uma custa uma passada pelo espelho no Redis
+ * a cada 30 s. O teto limita esse custo e, junto, a cardinalidade.
+ *
+ * A ORDEM E POR NUMERO DE CONEXOES, decrescente: se o teto morder, o que
+ * sobrevive e o aplicativo cujo bloqueio derruba mais lojas. E
+ * `applicationsObserved` sai na metrica justamente para que o teto agindo
+ * apareca, em vez de esconder aplicacao em silencio.
+ */
+const IFOOD_APPLICATION_METRIC_LIMIT = 50;
 
 function emptyByStatus(): Record<IntegrationConnectionStatus, number> {
   const result = {} as Record<IntegrationConnectionStatus, number>;
@@ -274,18 +292,100 @@ export class IntegrationObservabilityService
    */
   private async refreshIfoodMisuse() {
     if (!this.ifoodMisuse) return;
+    let reports: IfoodMisuseReport[];
     try {
-      const reports = await this.ifoodMisuse.snapshotAll();
-      this.metrics.observeIfoodMisuse(toIfoodMisuseMetricSnapshot(reports));
+      reports = await this.ifoodMisuse.snapshotAll();
     } catch {
       this.logger.warn('ifood_misuse_probe_failed');
+      return;
     }
+    // O AGREGADO DEGRADA SOZINHO. Ele depende do banco (so ele sabe quais
+    // conexoes formam um aplicativo) e a serie por conexao nao: um `catch`
+    // unico em volta dos dois apagaria TODAS as series do iFood do painel
+    // porque a consulta de credencial falhou — trocando um retrato incompleto
+    // por nenhum retrato.
+    let applications: IfoodApplicationMisuseReport[] = [];
+    let observed = 0;
+    try {
+      ({ applications, observed } = await this.ifoodApplicationReports());
+    } catch {
+      this.logger.warn('ifood_application_misuse_probe_failed');
+    }
+    this.metrics.observeIfoodMisuse(
+      toIfoodMisuseMetricSnapshot(reports, applications, observed),
+    );
+  }
+
+  /**
+   * O RETRATO DA APLICACAO PARA A METRICA.
+   *
+   * Quem sabe quais conexoes formam um aplicativo e quem tem banco; o
+   * gravador so conhece conexao. Esta consulta faz a traducao e joga fora o
+   * material de credencial no MESMO passo em que o le: o que sai daqui e
+   * `applicationRef`, a impressao digital irreversivel.
+   *
+   * ESCOPO GLOBAL, e nao por tenant — ao contrario da rota e do alerta, que
+   * pertencem a um contratante. Aqui nao ha dono: o rotulo e a impressao
+   * digital, e agrupar por tenant faria a MESMA aplicacao sair duas vezes com
+   * o mesmo conjunto de rotulos, que e serie duplicada no scrape. Somar
+   * global tambem e o que o parceiro faz — ele conta por Client ID, nao por
+   * cliente nosso.
+   *
+   * SO ACTIVE/DEGRADED, como no motor de alertas: sao as conexoes que de fato
+   * chamam a API, e a serie precisa contar a mesma historia do alerta que ela
+   * acompanha.
+   */
+  private async ifoodApplicationReports(): Promise<{
+    applications: IfoodApplicationMisuseReport[];
+    observed: number;
+  }> {
+    if (!this.ifoodMisuse) return { applications: [], observed: 0 };
+    const rows = await this.prisma.$queryRaw<IfoodConnectionRow[]>(Prisma.sql`
+      SELECT "id", "config", "secretRef"
+      FROM "IntegrationConnection"
+      WHERE "provider" = 'ifood'
+        AND "status" IN ('ACTIVE', 'DEGRADED')
+    `);
+    const byApplication = new Map<string, string[]>();
+    for (const row of rows) {
+      const ref = ifoodApplicationRef(ifoodApplicationMaterial(row));
+      // Conexao sem material identificavel nao vira aplicacao: juntar
+      // credenciais possivelmente diferentes inventaria uma taxa que nenhum
+      // aplicativo tem.
+      if (ref === IFOOD_APPLICATION_REF_UNKNOWN) continue;
+      const bucket = byApplication.get(ref) ?? [];
+      bucket.push(row.id);
+      byApplication.set(ref, bucket);
+    }
+    // Aplicacao com UMA conexao so fica de fora: o agregado seria a copia da
+    // serie por conexao. E o que mantem a cardinalidade em ZERO na instalacao
+    // onde ninguem compartilha credencial, que e a esmagadora maioria.
+    const shared = [...byApplication.entries()]
+      .filter(([, ids]) => ids.length > 1)
+      .sort(
+        ([leftRef, left], [rightRef, right]) =>
+          right.length - left.length || leftRef.localeCompare(rightRef),
+      );
+    const applications: IfoodApplicationMisuseReport[] = [];
+    for (const [ref, ids] of shared.slice(0, IFOOD_APPLICATION_METRIC_LIMIT)) {
+      applications.push(
+        await this.ifoodMisuse.snapshotApplication(ref, [...ids].sort()),
+      );
+    }
+    return { applications, observed: shared.length };
   }
 }
 
 /** Retrato do gravador -> so os numeros que viram serie. Exportado para o spec. */
 export function toIfoodMisuseMetricSnapshot(
   reports: readonly IfoodMisuseReport[],
+  applicationReports: readonly IfoodApplicationMisuseReport[] = [],
+  /**
+   * Quantas aplicacoes compartilhadas existiam antes do teto por ciclo.
+   * Separado da lista de proposito: e o unico jeito de o painel saber que o
+   * teto mordeu, em vez de a aplicacao sumir calada.
+   */
+  applicationsObserved = applicationReports.length,
 ): IfoodMisuseMetricSnapshot {
   const connections: IfoodMisuseConnectionMetric[] = reports.map((report) => {
     const violations = {} as Record<string, 0 | 1>;
@@ -314,10 +414,42 @@ export function toIfoodMisuseMetricSnapshot(
       violations,
     };
   });
-  return { observedAtMs: Date.now(), connections };
+  const applications: IfoodMisuseApplicationMetric[] = applicationReports.map(
+    (report) => {
+      const violations = {} as Record<string, 0 | 1>;
+      for (const type of IFOOD_MISUSE_VIOLATION_TYPES) violations[type] = 0;
+      for (const violation of report.violations) violations[violation.type] = 1;
+      return {
+        applicationRef: report.applicationRef,
+        connections: report.connectionIds.length,
+        // So as familias com limiar na politica. Uma familia sem limiar nao
+        // tem "perto do corte" para o painel desenhar, e publicar as 16
+        // dobraria a cardinalidade deste bloco sem responder pergunta nenhuma.
+        families: IFOOD_ENDPOINT_FAMILIES.filter(
+          (family) => report.families[family].thresholdPct !== null,
+        ).map((family) => ({
+          family,
+          errorRatePct: report.families[family].errorRatePct,
+        })),
+        ackRatioPct: report.ack.ratioPct,
+        violations,
+      };
+    },
+  );
+  return {
+    observedAtMs: Date.now(),
+    connections,
+    applications,
+    applicationsObserved,
+  };
 }
 
 type ConnectionRow = { status: string; total: bigint };
+type IfoodConnectionRow = {
+  id: string;
+  config: Prisma.JsonValue | null;
+  secretRef: string | null;
+};
 type OldestSyncRow = { ageSeconds: number | null };
 type CommandRow = {
   type: string;

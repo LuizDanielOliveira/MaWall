@@ -16,6 +16,7 @@ import {
 } from '../config/release-capability.guard';
 import { PrismaService } from '../database/prisma.service';
 import {
+  ifoodApplicationMaterial,
   ifoodApplicationRef,
   IFOOD_APPLICATION_REF_UNKNOWN,
   withInactivityFallback,
@@ -150,25 +151,4 @@ export class IfoodMisuseController {
       report: await this.misuse.snapshotApplication(ref, ids),
     };
   }
-}
-
-/**
- * Material identificador da aplicacao. NUNCA sai daqui: o que a resposta
- * carrega e a impressao digital de `ifoodApplicationRef`. `config.clientId` e
- * o caminho normal do assistente; sem ele, a `secretRef` selada agrupa quem
- * aponta para a mesma credencial e separa o resto — mede-se menos, nunca se
- * inventa um total.
- */
-function ifoodApplicationMaterial(connection: {
-  config: unknown;
-  secretRef: string | null;
-}): string | null {
-  const config = connection.config;
-  if (config && typeof config === 'object' && !Array.isArray(config)) {
-    const clientId = (config as Record<string, unknown>).clientId;
-    if (typeof clientId === 'string' && clientId.trim()) {
-      return clientId.trim();
-    }
-  }
-  return connection.secretRef ?? null;
 }

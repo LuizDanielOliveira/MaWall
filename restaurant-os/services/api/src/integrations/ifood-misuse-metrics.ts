@@ -1147,6 +1147,47 @@ export function ifoodApplicationRef(
   return `app-${digest.slice(0, 24)}`;
 }
 
+/**
+ * Material identificador da aplicacao — a ENTRADA de `ifoodApplicationRef`.
+ *
+ * `config.clientId` e o caminho normal do assistente de conexao. Quando o
+ * segredo selado guarda o JSON `{clientId, clientSecret}`, o clientId esta
+ * inacessivel sem abrir o cofre, e ali a `secretRef` serve de aproximacao:
+ * conexoes que apontam para a MESMA ref selada sao a mesma credencial, e as
+ * demais ficam separadas. Esse e o lado seguro do erro — mede-se menos, nunca
+ * se inventa um total que nenhum aplicativo tem.
+ *
+ * O QUE SAI DAQUI E CREDENCIAL e nao pode circular: quem viaja em metrica,
+ * log, rota, tela ou linha de banco e sempre `ifoodApplicationRef(...)`.
+ *
+ * 29/08/2026 — CONSOLIDACAO. Esta funcao existia em TRES copias privadas
+ * identicas (`ifood-misuse.controller.ts`, `alerts-engine.service.ts` e
+ * `integration-observability.service.ts`). Divergir uma delas faria a serie
+ * Prometheus agrupar diferente do alerta operacional e da rota — duas
+ * verdades sobre o mesmo aplicativo, sem nada acusando a discordancia. O lugar
+ * natural e aqui, coladinha em `ifoodApplicationRef`, que e a unica coisa que
+ * consome o retorno.
+ *
+ * O parametro e tipado ESTRUTURALMENTE (`config: unknown`), e nao com
+ * `Prisma.JsonValue`: este nucleo nao conhece Nest, Prisma nem Redis, e
+ * `unknown` e a assinatura mais frouxa que serve as tres chamadoras — a
+ * controller passava `unknown` e as outras duas `Prisma.JsonValue | null`,
+ * que e atribuivel a `unknown`.
+ */
+export function ifoodApplicationMaterial(connection: {
+  config: unknown;
+  secretRef: string | null;
+}): string | null {
+  const config = connection.config;
+  if (config && typeof config === 'object' && !Array.isArray(config)) {
+    const clientId = (config as Record<string, unknown>).clientId;
+    if (typeof clientId === 'string' && clientId.trim()) {
+      return clientId.trim();
+    }
+  }
+  return connection.secretRef ?? null;
+}
+
 export type IfoodApplicationMisuseSnapshot = Omit<
   IfoodMisuseSnapshot,
   'connectionId'

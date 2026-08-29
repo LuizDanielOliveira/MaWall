@@ -955,3 +955,48 @@ tests:
               summary: MaWall channel integration probe is blind
               description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
+
+  # O CASO QUE A SERIE POR CONEXAO NAO CONSEGUE CONTAR: as duas conexoes do
+  # aplicativo estao limpas (cada uma abaixo do piso de amostra da politica) e
+  # a soma que o iFood mede ja violou. O painel por conexao ficaria verde no
+  # dia em que o parceiro bloqueasse as duas lojas.
+  - name: an iFood application over the policy pages even with every connection clean
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_misuse_violation{connection="conn-A1",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x10"
+      - series: 'restaurant_os_ifood_misuse_violation{connection="conn-A2",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x10"
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ERROR_RATE_ENDPOINT"}'
+        values: "1x10"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              application: app-0123456789abcdef01234567
+              type: ERROR_RATE_ENDPOINT
+            exp_annotations:
+              summary: MaWall is breaching the iFood misuse policy for an entire application
+              description: The combined usage of every connection sharing this iFood Client ID is outside the partner policy; a level III block takes all of those stores offline at once, not just one.
+              runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisuse
+
+  # A serie sai SEMPRE, inclusive zerada, para todos os tipos: sem este caso a
+  # regra poderia estar acendendo com `> 0` sobre um gauge que nunca zera.
+  - name: an iFood application inside the policy stays quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ERROR_RATE_ENDPOINT"}'
+        values: "0x20"
+      - series: 'restaurant_os_ifood_application_misuse_violation{application="app-0123456789abcdef01234567",type="ACK_RATIO_LOW"}'
+        values: "0x20"
+      - series: restaurant_os_ifood_applications_observed
+        values: "2x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MaWallIfoodApplicationMisuse
+        exp_alerts: []

@@ -50,6 +50,7 @@ import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
 import {
   describeIfoodMisuseViolation,
   describeIfoodMisuseWarning,
+  ifoodApplicationMaterial,
   ifoodApplicationRef,
   IFOOD_APPLICATION_REF_UNKNOWN,
   toIfoodUsageDailyRows,
@@ -105,31 +106,6 @@ const IFOOD_AUTH_ERROR_CODES = new Set([
   'IFOOD_CREDENTIALS_DISABLED',
   'IFOOD_SECRET_INVALID',
 ]);
-
-/**
- * O material que identifica a APLICACAO da conexao, antes da impressao
- * digital. Nunca sai daqui: quem circula e `ifoodApplicationRef(...)`.
- *
- * `config.clientId` e o caminho normal do assistente (o adapter aceita o par
- * "segredo cru + config.clientId"); quando o segredo e o JSON
- * `{clientId, clientSecret}`, o clientId esta selado e inacessivel sem abrir
- * o cofre — ali a `secretRef` serve de aproximacao: conexoes que apontam para
- * a MESMA ref selada sao a mesma credencial, e as demais ficam separadas, que
- * e o lado seguro (mede-se menos, nunca se inventa um total).
- */
-function ifoodApplicationMaterial(connection: {
-  config: Prisma.JsonValue | null;
-  secretRef: string | null;
-}): string | null {
-  const config = connection.config;
-  if (config && typeof config === 'object' && !Array.isArray(config)) {
-    const clientId = (config as Record<string, unknown>).clientId;
-    if (typeof clientId === 'string' && clientId.trim()) {
-      return clientId.trim();
-    }
-  }
-  return connection.secretRef ?? null;
-}
 
 /**
  * ENXURRADA NO LINK PUBLICO — a metade que se mede lendo o banco.
