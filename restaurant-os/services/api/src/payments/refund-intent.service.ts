@@ -20,6 +20,10 @@ import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
+import {
+  partitionKeyForEvent,
+  topicForEvent,
+} from '../domain-events/event-topics';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { opaqueOperationalRef } from '../observability/safe-log';
@@ -41,7 +45,28 @@ import {
  */
 const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
 
-const REFUND_TOPIC = 'restaurant.payments.v1';
+/**
+ * O AGREGADO, e nao o destino.
+ *
+ * Aqui morava `const REFUND_TOPIC = 'restaurant.payments.v1'` — um nome que
+ * nunca existiu no catalogo (`event-topics.ts`), nunca foi criado no broker
+ * (auto topic creation e falsa) e nunca esteve na allowlist do consumidor.
+ * Entre 27 e 29/08/2026 isso gerou 16 avisos e entregou zero: 8 morreram em
+ * dead-letter depois de 10 tentativas e os outros 8 nunca chegaram a ser
+ * tentados, porque o claim do outbox exige que nao exista predecessor
+ * nao-PUBLICADO na mesma `partitionKey` (`outbox.service.ts:389-397`) — cada
+ * morto trava para sempre o proximo aviso do MESMO estorno.
+ *
+ * A `partitionKey` escrita a mao tinha o mesmo vicio e era o segundo tiro:
+ * `${tenant}:${branch}:${id}` tem tres segmentos, e `assertKafkaRouting`
+ * (`kafka-inbox-consumer.service.ts:849-864`) recalcula quatro, com o
+ * `aggregateType` no meio, e rejeita a mensagem como rota invalida. Consertar
+ * so o topico deixaria o aviso morrendo do outro lado do cano, na quarentena.
+ *
+ * A cura das duas e a mesma: parar de escrever o endereco e perguntar ao
+ * catalogo, exatamente como faz `DomainEventsService.appendWithin`.
+ */
+const REFUND_AGGREGATE = 'RefundIntent';
 const MAX_ATTEMPTS = 8;
 const CLAIM_STALE_MS = 5 * 60_000;
 const MAX_BATCH = 50;
@@ -968,11 +993,16 @@ export class RefundIntentService {
       data: {
         tenantId: intent.tenantId,
         branchId: intent.branchId,
-        aggregateType: 'RefundIntent',
+        aggregateType: REFUND_AGGREGATE,
         aggregateId: intent.id,
         eventType,
-        topic: REFUND_TOPIC,
-        partitionKey: `${intent.tenantId}:${intent.branchId}:${intent.id}`,
+        topic: topicForEvent(eventType, REFUND_AGGREGATE),
+        partitionKey: partitionKeyForEvent({
+          tenantId: intent.tenantId,
+          branchId: intent.branchId,
+          aggregateType: REFUND_AGGREGATE,
+          aggregateId: intent.id,
+        }),
         payload,
         metadata: {
           source: 'RefundIntentService',

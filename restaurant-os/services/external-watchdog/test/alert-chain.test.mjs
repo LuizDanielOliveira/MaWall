@@ -803,7 +803,7 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
     assert.equal(kv.puts.get(CHECK_KEY), putsAfterAlert);
   });
 
-  it("REPLAY_IDEMPOTENCY: mudar o codigo da falha regrava o estado mas continua sem reenviar — so a recuperacao abre um novo envio", async () => {
+  it("REPLAY_IDEMPOTENCY: modo de falha que MELHORA dentro da hora regrava o estado sem reenviar — so a recuperacao abre um novo envio", async () => {
     const { kv, sink, config } = scenario();
     await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
     await recordObservation(config, failing(minutesAfter(5)), {
@@ -831,6 +831,194 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
     assert.equal(sink.calls.length, 2);
     assert.match(sink.calls[1].body.content, /NORMALIZADO/u);
     assert.match(sink.calls[1].body.content, /erro=RECOVERED/u);
+  });
+
+  /*
+   * A FORMA EXATA DO QUE ACONTECEU EM PRODUCAO, 26/08 a 29/08/2026.
+   *
+   * Sete dos dez checks entraram em `alerting` com RELEASE_IDENTITY_DIVERGED
+   * (SEV2, a tag do proprio vigia envelhecida) e ficaram la. Como um check em
+   * `alerting` nunca mais entregava, o canal do dono ficou MUDO por 2 dias e
+   * 13 horas — e teria continuado mudo se o admin, a vitrine, a frota ou o
+   * backup tivessem morrido de verdade nesse intervalo: a falha nova so
+   * trocaria o `code` gravado em KV, sem sair da maquina.
+   *
+   * Deduplicar o MESMO problema e certo. Engolir um problema PIOR porque o
+   * anterior ainda esta aberto e a doenca que este arquivo existe para curar:
+   * um canal que promete avisar e cala na hora que piora e pior que nenhum,
+   * porque o dono confia nele.
+   */
+  it("ESCALATION: check estacionado em SEV2 nao engole o SEV1 que chega depois — a gravidade que piora entrega na hora", async () => {
+    const { kv, sink, config } = scenario();
+    // Estaciona o check em `alerting` com um SEV2 (READY_JOBS_DOWN esta no
+    // mapa de gravidade por codigo; a venda continua, ninguem acorda).
+    await recordObservation(config, failing(NOW, { code: "READY_JOBS_DOWN" }), {
+      fetcher: sink.fetcher,
+    });
+    const parked = await recordObservation(
+      config,
+      failing(minutesAfter(5), { code: "READY_JOBS_DOWN" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(parked, { alerted: true, recovered: false });
+    assert.equal(sink.calls.length, 1);
+    assert.match(sink.calls[0].body.content, /erro=READY_JOBS_DOWN/u);
+    assert.equal((await readState(kv, CHECK_KEY)).phase, "alerting");
+
+    // Cinco minutos depois o banco cai: em `api-ready` isso e SEV1. O dono
+    // PRECISA saber agora, mesmo com o SEV2 anterior ainda aberto.
+    const escalated = await recordObservation(
+      config,
+      failing(minutesAfter(10), { code: "READY_DATABASE_DOWN" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(escalated, {
+      alerted: true,
+      recovered: false,
+      escalated: true,
+    });
+    assert.equal(sink.calls.length, 2);
+    assert.match(sink.calls[1].body.content, /erro=READY_DATABASE_DOWN/u);
+
+    const state = await readState(kv, CHECK_KEY);
+    assert.equal(state.phase, "alerting");
+    assert.equal(state.code, "READY_DATABASE_DOWN");
+    // O relogio da deduplicacao anda junto com o aviso que saiu, senao o
+    // proximo agravamento herdaria a janela do anterior.
+    assert.equal(state.lastAlertAt, minutesAfter(10).toISOString());
+    // `firstFailureAt` NAO se move: o incidente comecou no SEV2, e mentir a
+    // duracao e o defeito de 16/08 que o STATE_VERSION 2 existe para nao
+    // repetir.
+    assert.equal(state.firstFailureAt, NOW.toISOString());
+
+    // Repetir o SEV1 nao vira enxurrada: mesma gravidade, mesmo codigo.
+    const replay = await recordObservation(
+      config,
+      failing(minutesAfter(15), { code: "READY_DATABASE_DOWN" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(replay, {
+      alerted: false,
+      recovered: false,
+      deduplicated: true,
+    });
+    assert.equal(sink.calls.length, 2);
+  });
+
+  it("ESCALATION: modo de falha diferente com a MESMA gravidade espera a janela de uma hora, e a janela conta a partir do ultimo AVISO", async () => {
+    const { kv, sink, config } = scenario();
+    // Estaciona em RELEASE_IDENTITY_DIVERGED — o estado literal de producao.
+    const diverged = { code: "RELEASE_IDENTITY_DIVERGED" };
+    await recordObservation(config, failing(NOW, diverged), {
+      fetcher: sink.fetcher,
+    });
+    await recordObservation(config, failing(minutesAfter(5), diverged), {
+      fetcher: sink.fetcher,
+    });
+    assert.equal(sink.calls.length, 1);
+
+    // Vinte minutos depois o admin sai do ar. Mesma gravidade (SEV2), outro
+    // modo de falha, ainda dentro da hora: registra e cala, para um servico
+    // que oscila nao render 288 mensagens por dia.
+    const dentroDaHora = await recordObservation(
+      config,
+      failing(minutesAfter(25), { code: "HTTP_ROUTE_NOT_FOUND" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(dentroDaHora, {
+      alerted: false,
+      recovered: false,
+      deduplicated: true,
+    });
+    assert.equal(sink.calls.length, 1);
+    assert.equal((await readState(kv, CHECK_KEY)).code, "HTTP_ROUTE_NOT_FOUND");
+
+    /*
+     * Passada a hora, o aviso SAI — e sai comparando com o codigo que foi
+     * AVISADO, nao com o que ficou gravado em KV no meio do caminho. Sem essa
+     * distincao a mudanca de 25 min teria sido registrada e nunca anunciada:
+     * uma hora depois o codigo gravado ja seria igual ao observado e o vigia
+     * concluiria "nada mudou" sobre um fato que o dono nunca ouviu.
+     */
+    const passadaAHora = await recordObservation(
+      config,
+      failing(minutesAfter(70), { code: "HTTP_ROUTE_NOT_FOUND" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(passadaAHora, {
+      alerted: true,
+      recovered: false,
+      escalated: true,
+    });
+    assert.equal(sink.calls.length, 2);
+    assert.match(sink.calls[1].body.content, /erro=HTTP_ROUTE_NOT_FOUND/u);
+    assert.equal(
+      (await readState(kv, CHECK_KEY)).lastAlertAt,
+      minutesAfter(70).toISOString(),
+    );
+  });
+
+  it("ESCALATION: o mesmo problema aberto por dez horas continua rendendo UM aviso so — a deduplicacao nao foi trocada por um despertador", async () => {
+    const { kv, sink, config } = scenario();
+    await recordObservation(config, failing(NOW), { fetcher: sink.fetcher });
+    await recordObservation(config, failing(minutesAfter(5)), {
+      fetcher: sink.fetcher,
+    });
+    assert.equal(sink.calls.length, 1);
+    const putsAfterAlert = kv.puts.get(CHECK_KEY);
+
+    for (let hora = 1; hora <= 10; hora += 1) {
+      const replay = await recordObservation(
+        config,
+        failing(minutesAfter(5 + hora * 60)),
+        { fetcher: sink.fetcher },
+      );
+      assert.deepEqual(replay, {
+        alerted: false,
+        recovered: false,
+        deduplicated: true,
+      });
+    }
+    assert.equal(sink.calls.length, 1);
+    // Dez refreshes de relogio (1x/hora, pela dieta de escrita), nenhum envio.
+    assert.equal(kv.puts.get(CHECK_KEY), putsAfterAlert + 10);
+  });
+
+  it("ESCALATION: estado gravado por um build ANTERIOR (sem a gravidade avisada) ainda escala — a gravidade sai do codigo guardado", async () => {
+    const { kv, sink, config } = scenario();
+    // Exatamente o que esta em KV na producao hoje: `version` 2, `alerting`,
+    // e nenhum campo sobre a gravidade que foi avisada.
+    await kv.put(
+      CHECK_KEY,
+      JSON.stringify({
+        version: 2,
+        phase: "alerting",
+        definition: "0badc0de",
+        consecutiveFailures: 109,
+        firstFailureAt: NOW.toISOString(),
+        lastObservedAt: minutesAfter(5).toISOString(),
+        lastAlertAt: minutesAfter(5).toISOString(),
+        code: "RELEASE_IDENTITY_DIVERGED",
+        releaseSha: SHA,
+        deploymentId: null,
+      }),
+    );
+
+    const escalated = await recordObservation(
+      config,
+      failing(minutesAfter(10), { code: "READY_DATABASE_DOWN" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(escalated, {
+      alerted: true,
+      recovered: false,
+      escalated: true,
+    });
+    assert.equal(sink.calls.length, 1);
+    assert.match(sink.calls[0].body.content, /erro=READY_DATABASE_DOWN/u);
+    // O placar antigo sobrevive: o incidente nao recomeca do zero so porque o
+    // estado veio de um build anterior.
+    assert.equal((await readState(kv, CHECK_KEY)).consecutiveFailures, 110);
   });
 
   it("REPLAY_IDEMPOTENCY: re-tick saudavel com estado identico nao regrava KV nem reenvia, e a recuperacao sai uma vez so", async () => {

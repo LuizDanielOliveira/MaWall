@@ -1,5 +1,7 @@
 import { RefundIntentOutcome, RefundIntentStatus } from '@prisma/client';
 import { loadTenantScopedModels } from '../database/tenant-guard.extension';
+import { INTEGRATION_TOPIC_CATALOG } from '../domain-events/event-topics';
+import { assertKafkaRouting } from '../domain-events/kafka-inbox-consumer.service';
 import { RefundIntentService } from './refund-intent.service';
 
 const TENANT = 'tenant-px02';
@@ -147,6 +149,42 @@ describe('RefundIntentService (PX-02)', () => {
       aggregateId: 'refund-1',
       eventType: 'payment.refund.requested',
     });
+    /*
+     * O DESTINO, que era o unico campo que ninguem conferia.
+     *
+     * Este bloco existia sem estas quatro linhas, e por isso o servico pode
+     * publicar 16 avisos em `restaurant.payments.v1` — um canal que nunca
+     * existiu — sem uma unica voz discordante. A afirmacao nao e "o topico e
+     * esta string": e "o endereco escrito aqui e aceito pelo catalogo E pelo
+     * validador do consumidor", que e a mesma pergunta que producao faz.
+     *
+     * `assertKafkaRouting` e o codigo REAL do consumidor
+     * (`kafka-inbox-consumer.service.ts`), e nao uma copia: ele recalcula
+     * topico e `partitionKey` a partir do envelope e recusa a mensagem quando
+     * discordam. Passar por ele aqui prova o laco inteiro sem broker.
+     */
+    const rota = outboxCreate?.data as {
+      topic: string;
+      partitionKey: string;
+      eventType: string;
+      aggregateType: string;
+      aggregateId: string;
+    };
+    expect(INTEGRATION_TOPIC_CATALOG).toContain(rota.topic);
+    expect(() =>
+      assertKafkaRouting(rota.topic, rota.partitionKey, {
+        id: 'evento-1',
+        tenantId: TENANT,
+        branchId: BRANCH,
+        eventType: rota.eventType,
+        eventVersion: 1,
+        aggregateType: rota.aggregateType,
+        aggregateId: rota.aggregateId,
+        payload: {},
+        metadata: null,
+        createdAt: new Date().toISOString(),
+      }),
+    ).not.toThrow();
     expect(pagseguro.consultCharge).not.toHaveBeenCalled();
     expect(pagseguro.refundPixCharge).not.toHaveBeenCalled();
   });
