@@ -100,7 +100,20 @@ export function SetPasswordPage() {
   }
 
   return (
-    <main className="mfa-recovery-shell">
+    /*
+      `data-ui-version="2"` — O ATRIBUTO QUE FALTAVA, E ELE NAO E DECORACAO.
+      `tokens.css` declara TODO o vocabulario `--ros-*` sob esse seletor. Sem
+      ele, cada `var(--ros-...)` de `mfa.css` e de `login.css` resolve para
+      NADA, em silencio: nenhum erro de console, nenhum teste vermelho.
+      Medido nesta tela antes do atributo — `--ros-brand-strong` vazio,
+      `background` do botao `rgba(0,0,0,0)` e `color` branco: "Salvar senha"
+      era texto branco sobre o marfim do cartao, e os dois campos de senha
+      voltavam a desenhar a borda padrao do navegador dentro da moldura
+      arredondada.
+      Esta e a SEGUNDA porta do funil de cadastro: o convite do signup chega
+      aqui. `RecoveryCodesPage` ja carregava o atributo na mesma casca.
+    */
+    <main className="mfa-recovery-shell" data-ui-version="2">
       <section
         className="mfa-recovery-card identity-action-card"
         aria-labelledby="identity-action-title"
@@ -124,7 +137,17 @@ export function SetPasswordPage() {
         </header>
 
         {complete ? (
-          <div className="mfa-recovery-finish">
+          /*
+            `.mfa-recovery-finish` tem nome de recipiente e e um BOTAO:
+            `mfa.css` a declara duas vezes e a declaracao que vence pinta fundo
+            terracota, altura de controle e `:disabled`. Enquanto os tokens
+            estavam mortos aqui (ver o comentario da casca acima) isso nao
+            aparecia — a cor simplesmente nao resolvia. Com os tokens vivos, o
+            aviso de "senha definida" viraria um retangulo laranja com os
+            paragrafos enfileirados em linha. `.identity-action-finish` e a
+            caixa de verdade, compartilhada com o funil de cadastro.
+          */
+          <div className="identity-action-finish">
             <CheckCircle2 size={24} aria-hidden="true" />
             <strong>{t("auth.accountAction.completeTitle")}</strong>
             <p>{t("auth.accountAction.completeBody")}</p>

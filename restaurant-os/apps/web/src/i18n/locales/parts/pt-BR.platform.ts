@@ -210,6 +210,45 @@ const ptBRPlatform = {
         limit: "limite {{value}}",
         revoke: "Revogar",
         confirmRevoke: "Revogar override {{capability}} do tenant {{tenant}}?",
+        // As CONSEQUENCIAS de cada decisao comercial — o que o operador confere
+        // contra a tela antes de decidir. A caixa do navegador nunca teve onde
+        // escrever nenhuma delas.
+        consequenceEntitlements:
+          "As capacidades da conta passam a ser as do plano {{plan}}.",
+        consequencePeriod: "O período pago passa a valer de {{start}} a {{end}}.",
+        consequenceCancelsPrevious:
+          "A assinatura efetiva anterior é CANCELADA nesta mesma operação.",
+        consequenceAccessBack: "O acesso volta a valer até {{until}}.",
+        consequenceSameSubscription:
+          "A mesma assinatura é reaberta — nada é recriado.",
+        consequenceNewSubscription:
+          "Uma assinatura NOVA é aberta no mesmo plano.",
+        consequenceOldIsHistory:
+          "A assinatura cancelada permanece como histórico e não volta.",
+        consequenceClosesPos:
+          "O PDV de {{tenant}} fecha: quem estiver operando agora perde o acesso.",
+        consequenceOpenShiftsStay:
+          "Caixas e atendimentos abertos continuam gravados — nada é apagado.",
+        consequenceCancelTerminal:
+          "Cancelar é terminal: reabrir depois cria uma assinatura nova.",
+        consequenceSuspendReversible:
+          "Suspender é reversível: reativar devolve o acesso na mesma assinatura.",
+        consequenceStatusOnly: "O status registrado passa a ser {{to}}.",
+        consequenceGateFollows:
+          "O portão de acesso acompanha o novo status no próximo carregamento do cliente.",
+        consequenceOverrideBeatsPlan:
+          "A isenção de {{capability}} passa a valer ACIMA do que o plano permite.",
+        consequenceOverrideExpires: "Ela expira sozinha em {{date}}.",
+        consequenceOverrideForever:
+          "Sem data de expiração, ela vale até alguém revogar.",
+        consequenceBackToPlan:
+          "{{capability}} volta a seguir o que o plano do cliente permite.",
+        consequenceRevokeNow:
+          "O efeito é imediato: se o cliente usa isso hoje, ele perde agora.",
+        footnoteAudited:
+          "A operação fica registrada na auditoria com o seu nome.",
+        footnoteRegrant:
+          "Dá para conceder de novo depois, mas o intervalo sem a isenção não volta atrás.",
         footer:
           "Uso agregado no tenant, não por filial. Reservas ativas são exibidas separadamente.",
       },
@@ -259,7 +298,14 @@ const ptBRPlatform = {
       impact: {
         kicker: "Impacto",
         title: "Métricas não são agregadas no superadmin",
-        body: "O cockpit exige contexto de tenant e filial para preservar isolamento e definição da janela. Use “Entrar como” no Resumo para abrir a leitura operacional correta.",
+        body: "O cockpit exige contexto de tenant e filial para preservar isolamento e definição da janela. A leitura operacional desta conta mora dentro dela, não aqui.",
+        // Duas frases porque são dois estados de mundo diferentes, e o texto
+        // antigo mandava apertar um botão que a própria tela escondia quando o
+        // acesso de suporte estava desligado.
+        routeOpen:
+          "O caminho até lá é o acesso de suporte, na aba Resumo desta gaveta.",
+        routeClosed:
+          "O acesso de suporte está desligado neste release, então ainda não há caminho até esses números pela plataforma.",
         note: "Nenhum número foi inferido ou misturado entre filiais.",
       },
     },
@@ -328,14 +374,24 @@ const ptBRPlatform = {
         logEmpty: "Aguardando atividade dos clientes…",
       },
       clients: {
-        title: "Clientes",
+        title: "Carteira de clientes",
         accounts_one: "{{count}} conta",
         accounts_other: "{{count}} contas",
-        byActivity: "por atividade",
+        byActivity: "ordenada por atividade",
         emptyTitle: "Nenhuma conta ainda",
         emptyBody: "Provisione o primeiro cliente abaixo.",
         meta: "{{slug}} · {{users}}u · {{branches}}f",
         reqs: "reqs",
+        // O ponto verde sozinho não dizia nada a quem não vê cor.
+        liveNow: "ao vivo",
+        noPlan: "Sem assinatura",
+        // Dias até o corte, nos dois sentidos do relógio.
+        cutIn_one: "corte em {{count}} dia",
+        cutIn_other: "corte em {{count}} dias",
+        cutOverdue_one: "corte venceu há {{count}} dia",
+        cutOverdue_other: "corte venceu há {{count}} dias",
+        barAria_one: "{{count}} requisição no período observado",
+        barAria_other: "{{count}} requisições no período observado",
       },
       provision: {
         title: "Provisionar novo cliente",
@@ -366,9 +422,54 @@ const ptBRPlatform = {
           "A conta {{name}} ({{email}}) EXISTE: a tentativa foi concluída no servidor. Provisione de novo com os mesmos dados para reemitir o convite, ou desfaça o run.",
         runMissing:
           "Nada foi criado por esta tentativa. Pode provisionar de novo com segurança.",
+        /*
+         * O DESFAZER QUE `runFound` JÁ PROMETIA.
+         *
+         * A frase acima terminava em "ou desfaça o run" desde sempre, e não
+         * havia botão nenhum: `POST /platform/provision-runs/:id/rollback`
+         * existia na API, auditado e idempotente, alcançável só por quem
+         * tivesse acesso ao banco. O texto apontava para uma porta fechada.
+         */
+        rollbackReasonLabel: "Por que desfazer? (fica registrado)",
+        rollbackReasonPlaceholder:
+          "Ex.: e-mail do titular digitado errado; conta recriada em seguida",
+        rollbackCta: "Desfazer provisionamento",
+        rollbackHint:
+          "Só funciona enquanto ninguém ativou a conta. Se o titular já definiu a senha, se houve onboarding concluído ou se já existe qualquer pedido, o sistema recusa e explica qual sinal de vida barrou.",
+        rollbackConfirmTitle: "Desfazer este provisionamento?",
+        rollbackConfirmBody:
+          "A conta {{name}} ({{email}}) será removida junto com as filiais, os usuários que nunca ativaram e a assinatura criada por este run.",
+        rollbackWipesAccount:
+          "A conta, as filiais e os usuários que nunca ativaram são apagados.",
+        rollbackInviteDies:
+          "O convite de ativação já enviado deixa de funcionar.",
+        rollbackRefusesLife:
+          "Se alguém ativou a conta ou já existe pedido, o sistema recusa e nada é apagado.",
+        rollbackFootnote:
+          "Não há como desfazer o desfazer: para ter a conta de volta, provisione de novo do zero.",
+        rollbackConfirmAction: "Sim, desfazer e apagar",
+        rollbackDone:
+          "Provisionamento desfeito: {{name}} foi removida ({{users}} usuário(s), {{branches}} filial(is)). O registro do run fica no histórico.",
+        rollbackAlready:
+          "Este run já tinha sido desfeito antes — nada foi apagado agora.",
+        rollbackReconciled:
+          "O registro do run foi fechado: a conta já não existia por outro caminho e nada precisou ser apagado.",
         provisioning: "Provisionando…",
         cta: "Provisionar cliente",
-        note: "O dono define a própria senha por um convite de uso único. Ação auditada.",
+        // A nota descrevia UM caminho; agora são dois e ela precisa dizer os dois.
+        note: "Sem senha definida aqui, o dono escolhe a dele por um convite de uso único. Ação auditada nos dois casos.",
+        setPasswordNow: "Definir a senha do dono agora",
+        setPasswordNowHint:
+          "Para entregar a credencial de viva-voz na mesma conversa. Deixe desligado e o convite por e-mail é o único caminho.",
+        passwordLabel: "Senha do dono",
+        requireChangeHint:
+          "Recomendado: a senha nasce provisória, vence em 72 horas e o titular escolhe a dele no primeiro acesso.",
+        passwordCoexists:
+          "O convite de uso único continua sendo emitido — os dois caminhos coexistem.",
+        passwordSetProvisional:
+          "Senha definida como provisória: vale 72 horas e será trocada no primeiro acesso do titular.",
+        passwordSetPermanent:
+          "Senha definida como permanente: o titular não será obrigado a trocá-la.",
       },
       isolation: {
         title: "Isolamento",
@@ -397,12 +498,152 @@ const ptBRPlatform = {
         supportConsentConfirm:
           "Confirmo que o titular consentiu com este acesso somente leitura.",
         impersonate: "Entrar como",
-        password: "Gerar link de recuperação",
+        // O botão passou a existir SEMPRE. Desabilitado ele precisa dizer por
+        // quê — sumir apagava também a informação de que o poder existe.
+        impersonateOff:
+          "O acesso de suporte está desligado neste release (SUP-01).",
+        password: "Gerar link",
+        setPassword: "Trocar senha",
         email: "E-mail",
+        emailLabel: "Novo e-mail",
         resetLinkConfirm:
           "Emitir um novo link de recuperação para {{email}}? Links anteriores serão revogados.",
+        resetConfirmTitle: "Emitir link de recuperação",
+        resetConfirmBody:
+          "Um novo link de uso único será emitido para {{name}} ({{email}}).",
+        resetRevokesPrevious:
+          "Qualquer link de recuperação anterior deste usuário deixa de funcionar.",
+        resetSingleUse:
+          "O novo link vale uma única vez e expira sozinho.",
+        resetOnlyCopy:
+          "O link aparece uma vez só: se a janela fechar sem copiar, é preciso emitir outro.",
+        resetConfirmAction: "Emitir link",
+        userStatus: {
+          active: "Ativo",
+          inactive: "Inativo",
+          blocked: "Bloqueado",
+        },
         copyResetLink: "Copiar link",
         save: "Salvar",
+      },
+      // A faixa que responde “está tudo bem?” antes de qualquer número.
+      verdict: {
+        aria: "Situação geral da plataforma",
+        calm: "Tudo estável",
+        calmSub:
+          "Nenhum cliente em situação comercial crítica e nenhum trabalho parado.",
+        needsYou: "Há coisas esperando você",
+        needsYouSub:
+          "Cada fato abre o bloco que resolve aquele assunto.",
+        reading: "Lendo o estado da plataforma…",
+        readingSub: "Os números aparecem assim que a leitura voltar.",
+        unreadable: "Não foi possível ler o estado da plataforma",
+        unreadableSub:
+          "Enquanto a leitura não voltar, nada nesta tela pode ser lido como “tudo bem”.",
+        factCommercial_one: "{{count}} cliente em situação comercial crítica",
+        factCommercial_other:
+          "{{count}} clientes em situação comercial crítica",
+        factQueue_one: "{{count}} trabalho parado na fila de mortos",
+        factQueue_other: "{{count}} trabalhos parados na fila de mortos",
+        factNothing: "Nada exige ação agora",
+      },
+      support: {
+        title: "Abrir acesso de suporte",
+        subtitle: "Você vai navegar como {{name}} ({{email}}).",
+        consequenceSession:
+          "Sua sessão de super-admin é substituída pela sessão de suporte até você encerrá-la.",
+        consequenceReadOnly:
+          "O acesso é somente leitura: nada é escrito na conta do cliente por você.",
+        consequenceAudited:
+          "Ticket, motivo e consentimento ficam registrados na auditoria com o seu nome.",
+        ticketLabel: "Ticket de suporte",
+        ticketHint: "O número do chamado que autoriza este acesso.",
+        reasonLabel: "Motivo operacional",
+        consentRefLabel: "Referência do consentimento",
+        consentRefHint:
+          "Onde o consentimento do titular ficou registrado (e-mail, protocolo, gravação).",
+        consentLabel: "O titular consentiu com este acesso",
+        consentDescription:
+          "Sem consentimento registrado o servidor recusa a abertura da sessão.",
+        start: "Abrir acesso",
+        starting: "Abrindo…",
+      },
+      // Troca direta de senha: a folha existe, a rota do servidor ainda não.
+      password: {
+        title: "Trocar a senha deste usuário",
+        subtitle: "A senha de {{name}} ({{email}}) será substituída agora.",
+        firstCredential:
+          "Este usuário ainda não tinha senha própria — você acabou de entregar a primeira.",
+        hadOwnCredential:
+          "Este usuário já tinha senha própria. Ele foi desconectado de todas as sessões e avisado por e-mail.",
+        noticeSent: "Titular avisado em {{recipient}}.",
+        // Seis dos sete estados NÃO autorizam dizer que avisou.
+        noticeNotSent:
+          "O aviso ao titular não saiu ({{status}}). Avise por outro caminho ou emita o link de recuperação.",
+        expiresIn72h:
+          "Ele será obrigado a trocar no primeiro acesso, e esta senha vence em 72 horas.",
+        offerResetLink: "Emitir link de recuperação",
+        confirmationLabel: "Confirme o e-mail do usuário",
+        confirmationHint:
+          "Digite {{email}} exatamente. É o que garante que a conta afetada é esta.",
+        saving: "Gravando…",
+        errors: {
+          refused: "O servidor recusou a troca de senha.",
+          reasonRequired:
+            "O motivo é obrigatório e precisa ter pelo menos 12 caracteres.",
+          confirmationMismatch:
+            "O e-mail digitado não confere com o do usuário. Nada foi alterado.",
+          weak: "A senha não passou na política de contas privilegiadas.",
+          platformAccount:
+            "Contas da própria plataforma não têm a senha trocada por aqui.",
+          stateChanged:
+            "O usuário mudou enquanto esta janela estava aberta. Os dados foram recarregados — confira e refaça.",
+        },
+        valueLabel: "Nova senha",
+        meterAria: "Força da senha",
+        strength: {
+          empty: "Digite a nova senha.",
+          short: "Curta demais para a política do servidor.",
+          long: "Longa demais para a política do servidor.",
+          risky: "Padrão fácil de adivinhar — troque por uma frase.",
+          uncertain: "Aceitável, mas uma frase de várias palavras é melhor.",
+          likelyStrong: "Provavelmente forte. Quem aprova é o servidor.",
+          ok: "Dentro da regra de tamanho.",
+        },
+        reasonLabel: "Motivo",
+        reasonHint:
+          "Fica no registro de auditoria com o seu nome. Mínimo de 8 caracteres.",
+        mustChangeLabel: "Exigir troca no primeiro acesso",
+        mustChangeDescription:
+          "O titular define a própria senha ao entrar, e esta deixa de valer.",
+        submit: "Gravar nova senha",
+      },
+      // A fila de tarefas que falharam, vista pelo resumo. Silêncio é o normal.
+      queue: {
+        sectionTitle: "Fila de tarefas que falharam",
+        kicker: "Exige uma pessoa",
+        calm_one:
+          "Fila de falhas: em dia. {{count}} envelope guardado, nenhum esperando decisão.",
+        calm_other:
+          "Fila de falhas: em dia. {{count}} envelopes guardados, nenhum esperando decisão.",
+        awaiting_one: "{{count}} grupo espera uma decisão sua",
+        awaiting_other: "{{count}} grupos esperam uma decisão sua",
+        reasonCount_one: "{{count}} grupo",
+        reasonCount_other: "{{count}} grupos",
+        reasons: {
+          MONEY: "Envolve dinheiro",
+          POISON: "Não pode ser reexecutado",
+          REPLAY_SAFE: "Pode ser reexecutado",
+          HUMAN_ONLY: "Só uma pessoa decide",
+        },
+        jobTotals: "{{envelopes}} envelopes · {{groups}} grupos",
+        floorOnly:
+          "A varredura parou em {{scanned}} de {{total}} envelopes: os números acima são um piso, não o total.",
+        automaticOff:
+          "A limpeza automática está desligada neste ambiente — nada sai da fila sozinho.",
+        resolveLocked:
+          "A resolução manual está desligada neste ambiente, então nenhum botão de resolver aparece aqui: ele só recusaria.",
+        readFailed: "Não foi possível ler a fila de tarefas que falharam.",
       },
     },
     universe: {

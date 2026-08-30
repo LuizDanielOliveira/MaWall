@@ -427,12 +427,22 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
     tenantIds.add(provisioned.id);
 
     // Saida do contrato: ids, chave do run e o convite de uso unico.
+    //
+    // 29/08/2026 — `ownerUserId` entrou aqui quando a plataforma ganhou o
+    // poder de DEFINIR a senha de um cliente. Sem ele, encadear "criar conta
+    // -> definir a senha do dono" exigiria um segundo GET so para descobrir o
+    // id de quem acabou de ser criado. E `null` quando o dono nao existe (o
+    // replay de um run cujo titular foi removido depois).
+    //
+    // A lista e EXATA de proposito: campo novo na saida de provisionamento
+    // reprova aqui ate alguem decidir, por escrito, que ele deve existir.
     expect(Object.keys(provisioned).sort()).toEqual([
       'activation',
       'id',
       'name',
       'onboardingRunId',
       'ownerEmail',
+      'ownerUserId',
       'replayed',
       'slug',
     ]);

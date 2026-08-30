@@ -23,6 +23,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import {
+  DeliveryAccountGate,
+  OPEN_DELIVERY_ACCOUNT_GATE,
+} from './delivery-account-gate';
 import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
@@ -52,7 +56,30 @@ import {
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('delivery')
 export class DeliveryController {
-  constructor(private readonly delivery: DeliveryService) {}
+  constructor(
+    private readonly delivery: DeliveryService,
+    /*
+     * O PORTAO DA CONTA DO RESTAURANTE — ver `delivery-account-gate.ts` para o
+     * defeito que ele fecha, para o que ele deliberadamente NAO fecha e para
+     * por que a recusa fala com o operador em vez de ser traduzida.
+     *
+     * ELE MORA NO CONTROLLER, e nao dentro de `DeliveryService`, pelo mesmo
+     * motivo que o irmao do storefront mora em `PublicStoreController`: o
+     * portao precisa alcancar TRES rotas e nao pode alcancar as outras
+     * VINTE. Terminar entrega — atribuir, despachar, dar baixa, cancelar,
+     * confirmar retorno — nunca passou por portao de assinatura e nao passa por
+     * este; e, como `TenantLifecycleService` avisa por escrito a quem corta uma
+     * conta, entrega paga NAO tem rede automatica: se estas rotas fechassem, o
+     * dinheiro do consumidor ficaria congelado sem ninguem para mexer nele.
+     *
+     * NAO e `@Optional()`, de proposito e pelo mesmo contrato do
+     * `OPEN_POS_CORE_GATE` em `orders.controller.ts`: o tipo continua
+     * declarado, entao o Nest resolve o provider de verdade e o boot morre se
+     * ele faltar. O default so alcanca quem constroi este controller a mao com
+     * menos argumentos — um spec, nunca producao.
+     */
+    private readonly account: DeliveryAccountGate = OPEN_DELIVERY_ACCOUNT_GATE,
+  ) {}
 
   @RequirePermissions('delivery.view')
   @Get('overview')
@@ -164,10 +191,22 @@ export class DeliveryController {
       'Consulta privada ao geocoder sem qualquer escrita persistente no dominio.',
   })
   @Post('address/search')
-  searchAddress(
+  async searchAddress(
     @CurrentUser() user: JwtPayload,
     @Body() body: AddressSearchDto,
   ) {
+    /*
+     * A CONTA DO RESTAURANTE — mesma recusa das outras duas rotas de
+     * `delivery.create`.
+     *
+     * ANTES do geocoder, que e cobrado POR CHAMADA e roda a cada busca do
+     * operador. Sem esta linha a conta cortada seguiria gastando o orcamento da
+     * plataforma numa tela cujo unico botao final o `POST /delivery` recusa de
+     * qualquer jeito. E e o que faz a recusa aparecer no PRIMEIRO campo do
+     * modal, e nao depois de o operador montar o pedido inteiro com o cliente
+     * esperando no telefone.
+     */
+    await this.account.assertCanStartDelivery(user.tenantId, 'ADDRESS_SEARCH');
     return this.delivery.searchAddress(
       user.tenantId,
       this.branch(user),
@@ -183,7 +222,14 @@ export class DeliveryController {
       'Calcula distancia e tarifa sem criar entrega nem persistir qualquer estado.',
   })
   @Post('quote')
-  quote(@CurrentUser() user: JwtPayload, @Body() body: DeliveryAddressDto) {
+  async quote(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: DeliveryAddressDto,
+  ) {
+    // Mesma recusa e mesmo argumento da busca de endereco: a cotacao gasta
+    // roteador PAGO por chamada, e ela e o penultimo passo de uma venda que a
+    // rota seguinte ja nao deixa nascer.
+    await this.account.assertCanStartDelivery(user.tenantId, 'QUOTE');
     const point =
       body.lat != null && body.lng != null
         ? { lat: body.lat, lng: body.lng }
@@ -199,7 +245,26 @@ export class DeliveryController {
   // Criar pedido de entrega (a partir de "Pedidos").
   @RequirePermissions('delivery.create')
   @Post()
-  create(@CurrentUser() user: JwtPayload, @Body() body: CreateDeliveryDto) {
+  async create(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: CreateDeliveryDto,
+  ) {
+    /*
+     * A VENDA ESTA COMECANDO, E COMECAR E O QUE A DOUTRINA FECHA.
+     *
+     * A frase e a mesma de `orders.controller.ts`, e aqui ela vale sem
+     * ressalva: `DeliveryService.create` tem UM chamador — este — e nada foi
+     * cobrado do consumidor antes dele. Os outros dois caminhos que gravam
+     * `DeliveryOrder` (o inbox do link publico e o aceite de canal) escrevem a
+     * linha por conta propria e ja tem os portoes deles, que de proposito NAO
+     * derrubam pedido ja pago.
+     *
+     * A recusa acontece dentro do envelope de idempotencia da classe
+     * (`@RequireTransactionalMutations('delivery')`), e isso foi medido: chave
+     * `FAILED` e retentavel no kernel, entao a mesma venda pode ser refeita com
+     * a mesma chave assim que a assinatura for regularizada.
+     */
+    await this.account.assertCanStartDelivery(user.tenantId, 'ORDER');
     return this.delivery.create(user, {
       customerName: body.customerName,
       phone: body.phone,

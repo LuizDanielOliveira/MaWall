@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import {
   IsIn,
   IsInt,
@@ -38,7 +39,12 @@ import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service'
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
 import { ChargeAttentionQueryDto } from './dto/charge-attention-query.dto';
+import {
+  CloseRefundDeadLetterDto,
+  RedriveRefundDeadLetterDto,
+} from './dto/refund-dead-letter.dto';
 import { listChargesNeedingAttention } from './payment-attention.query';
+import { RefundIntentService } from './refund-intent.service';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -127,6 +133,28 @@ const PIX_CHARGE_IDEMPOTENCY = {
   },
 } as const;
 
+/**
+ * As duas SAIDAS de um estorno morto. `execution: 'http'` porque nenhuma delas
+ * toca a rede: as duas so escrevem no nosso banco (journal, alerta, outbox) e
+ * respondem, entao o interceptor pode ser dono da transacao sem segurar a
+ * conexao do Postgres esperando terceiro.
+ *
+ * Escopos SEPARADOS, e nao um so "resolver dead-letter": o inventario de
+ * idempotencia exige escopo unico por rota, e a razao dele existir vale aqui —
+ * as duas acoes tem desfechos opostos (uma recoloca a devolucao na fila, a
+ * outra declara que nao ha devolucao) e o journal e lido por conciliacao.
+ */
+const REFUND_DEAD_LETTER_IDEMPOTENCY = {
+  redrive: {
+    scope: MONEY_COMMAND_SCOPES.redriveRefundDeadLetter,
+    execution: 'http' as const,
+  },
+  close: {
+    scope: MONEY_COMMAND_SCOPES.closeRefundDeadLetter,
+    execution: 'http' as const,
+  },
+} as const;
+
 /** M3 — cobranças Pix integradas (PagSeguro), sob as permissões de conta. */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments')
@@ -145,6 +173,14 @@ export class PaymentsController {
      * levanta 503 com nome, igual à política financeira.
      */
     @Optional() private readonly prisma?: PrismaService,
+    /**
+     * As duas saidas do estorno morto. `@Optional()` pela mesma regra dos
+     * irmaos acima — e POR ULTIMO, porque dezenas de provas montam este
+     * controller por POSICAO e uma dependencia no meio deslocaria todas as
+     * seguintes em silencio. O modulo sempre injeta; quem chama sem ela leva
+     * 503 com nome, e nao um `undefined` estourando dentro de uma transacao.
+     */
+    @Optional() private readonly refunds?: RefundIntentService,
   ) {}
 
   @RequirePermissions('bill.payment.register')
@@ -376,6 +412,53 @@ export class PaymentsController {
   }
 
   /**
+   * TENTAR DEVOLVER DE NOVO — a porta que o estorno morto nao tinha.
+   *
+   * `bill.payment.reverse` e step-up `payment.charge.refund`, as mesmas chaves
+   * do estorno que ORIGINOU esta linha: decidir o destino de uma devolucao pesa
+   * o mesmo que pedi-la, e inventar chave propria daria ao dono mais uma coisa
+   * para configurar sem lhe dar protecao nenhuma a mais.
+   *
+   * `@Throttle` copiado do redrive do outbox: cinco por minuto. Nao e defesa
+   * contra abuso de quem tem a permissao — e contra o clique nervoso em cima de
+   * dinheiro parado, que e exatamente a situacao em que esta rota e usada.
+   */
+  @RequirePermissions('bill.payment.reverse')
+  @RequireIdempotency(REFUND_DEAD_LETTER_IDEMPOTENCY.redrive)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('refund-intents/:id/redrive')
+  async redriveRefundDeadLetter(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: RedriveRefundDeadLetterDto,
+  ) {
+    await this.requireFinancialPolicy().require(user, 'payment.charge.refund');
+    return this.requireRefunds().redriveDeadLetter(user, id, dto);
+  }
+
+  /**
+   * ENCERRAR SEM DEVOLVER — para a cobranca que nunca foi paga.
+   *
+   * A rota mais destrutiva deste controller em aparencia e a menos em efeito, e
+   * a diferenca precisa estar escrita: ela NAO move centavo nenhum. Ela declara
+   * que nao ha centavo a mover, grava o desfecho `NOT_CAPTURED` que o dominio ja
+   * usava e fecha o aviso. Quem quiser mesmo tirar dinheiro da conta continua
+   * passando pelo estorno, que fala com o PSP.
+   */
+  @RequirePermissions('bill.payment.reverse')
+  @RequireIdempotency(REFUND_DEAD_LETTER_IDEMPOTENCY.close)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('refund-intents/:id/close')
+  async closeRefundDeadLetter(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CloseRefundDeadLetterDto,
+  ) {
+    await this.requireFinancialPolicy().require(user, 'payment.charge.refund');
+    return this.requireRefunds().closeDeadLetter(user, id, dto);
+  }
+
+  /**
    * VARREDURA de stuck-paid confinada ao tenant/filial do operador.
    *
    * Mesma leitura do `refresh`, um nivel acima: o comando e "varra agora". Um
@@ -400,6 +483,14 @@ export class PaymentsController {
     throw new ServiceUnavailableException({
       code: 'FINANCIAL_STEP_UP_POLICY_UNAVAILABLE',
       message: 'Politica de seguranca financeira indisponivel.',
+    });
+  }
+
+  private requireRefunds(): RefundIntentService {
+    if (this.refunds) return this.refunds;
+    throw new ServiceUnavailableException({
+      code: 'REFUND_INTENT_SERVICE_UNAVAILABLE',
+      message: 'Resolucao de estorno indisponivel.',
     });
   }
 

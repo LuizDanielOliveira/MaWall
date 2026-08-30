@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { GeocodePrecisionSource, StorefrontSlugStatus } from '@prisma/client';
+import {
+  GeocodePrecisionSource,
+  StorefrontSlugStatus,
+  TenantLifecycleStatus,
+} from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { CouponsService } from '../coupons/coupons.service';
@@ -34,6 +38,12 @@ import { QuoteQuotaService } from './quote-quota.service';
 import { MemoryQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminService } from './storefront-admin.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
+import {
+  PUBLIC_STORE_UNAVAILABLE_CODE,
+  StoreAccountGate,
+} from './store-account-gate';
+import { EntitlementsService } from '../commercial/entitlements.service';
+import { PosCoreGate } from '../commercial/pos-core.gate';
 
 jest.setTimeout(45_000);
 
@@ -52,6 +62,23 @@ function httpStatus(value: unknown): number {
     throw new TypeError('Expected a numeric HTTP exception status.');
   }
   return status;
+}
+
+/**
+ * O corpo da excecao, lido por `Reflect` pelo mesmo motivo do `httpStatus`
+ * acima: `HttpException` entra neste arquivo como TIPO, entao chamar o metodo
+ * direto vira um diagnostico `no-unsafe-call` — e esse teto e DELIBERADO e
+ * esta em zero na catraca de lint da API.
+ */
+function httpBody(value: unknown): unknown {
+  if (!value || typeof value !== 'object') {
+    throw new TypeError('Expected an HTTP exception object.');
+  }
+  const getResponse: unknown = Reflect.get(value, 'getResponse');
+  if (typeof getResponse !== 'function') {
+    throw new TypeError('Expected an HTTP exception body method.');
+  }
+  return Reflect.apply(getResponse, value, []);
 }
 
 /**
@@ -83,6 +110,22 @@ describe('storefront publico', () => {
   /** O dublê dos contadores, para as rotas montadas dentro dos casos. */
   let storefrontSignals: PublicStorefrontSignalsService;
   let config: ConfigService;
+  /**
+   * O PORTAO DA CONTA DO RESTAURANTE, REAL e contra o MESMO Postgres.
+   *
+   * Ele entra aqui e nao como duble por um motivo que so o banco responde: a
+   * checagem le `Tenant` (modelo GLOBAL) e chama `EntitlementsService`, que
+   * consulta `TenantSubscription` e `SubscriptionOverride` — e tudo isso
+   * acontece DENTRO do escopo que o `PublicStoreGuard` vincula. Um duble
+   * provaria que o controller chama alguem; so o servico de verdade prova que
+   * essas consultas atravessam o guard de isolamento em vez de morrerem com
+   * `TenantScopeRequiredError` no primeiro pedido de producao.
+   *
+   * As fixtures nascem SEM assinatura nenhuma, entao o eixo comercial cai na
+   * falha-aberta B do `PosCoreGate` ("nunca houve contrato para vencer") e o
+   * comportamento medido aqui continua sendo o de sempre.
+   */
+  let storeAccountGate: StoreAccountGate;
 
   /** Teste de integração inteiro sob um TenantScope exclusivo. */
   function ti(name: string, callback: () => Promise<void>) {
@@ -223,6 +266,11 @@ describe('storefront publico', () => {
       // silencio — `isolatedModules` nao acusa.
       charges,
       coupons,
+    );
+
+    storeAccountGate = new StoreAccountGate(
+      prisma,
+      new PosCoreGate(new EntitlementsService(prisma), prisma),
     );
 
     // O lado do DONO. Entra aqui porque `publicOrderAcceptsDelivery` só existe
@@ -754,6 +802,16 @@ describe('storefront publico', () => {
           storefrontSignals,
           inbox,
           config,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          // O portao REAL: a cotacao e uma das duas rotas que ele fecha, e e
+          // aqui que a leitura de conta corre contra o banco de verdade.
+          storeAccountGate,
         );
 
         return controller.quote(resolvedStore(a), {
@@ -827,6 +885,45 @@ describe('storefront publico', () => {
             });
           },
         );
+
+        /**
+         * A LOJA DE UM CLIENTE CORTADO PARA DE COTAR — contra banco real, e com
+         * a coluna `Tenant.lifecycleStatus` de verdade no meio do caminho.
+         *
+         * E o par exato do teste acima: a filial continua com a entrega LIGADA,
+         * o cardapio no lugar e o slug publicado. A unica coisa que mudou entre
+         * o 200 dele e o 409 daqui foi o degrau administrativo da conta.
+         *
+         * O 409 tem de vir ANTES do geocoder: a plataforma nao segue pagando
+         * Mapbox pela loja de um cliente que ela mesma cortou.
+         */
+        ti('a cotacao para quando a plataforma suspende a conta', async () => {
+          const a = await seedStore(prisma, 'loja-cota-suspensa', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          await tenantContext.runWithSystemScope(
+            {
+              name: 'test-fixture',
+              owner: 'TenantIsolationTestHarness',
+              reason: 'Suspender a conta da fixture pelo degrau administrativo',
+            },
+            () =>
+              prisma.tenant.update({
+                where: { id: a.tenantId },
+                data: { lifecycleStatus: TenantLifecycleStatus.SUSPENDED },
+              }),
+          );
+
+          const recusa = await quoteRoute(a).catch(
+            (error: unknown) => error as HttpException,
+          );
+
+          expect(httpStatus(recusa)).toBe(409);
+          expect(JSON.stringify(httpBody(recusa))).toContain(
+            PUBLIC_STORE_UNAVAILABLE_CODE,
+          );
+        });
 
         ti(
           'o toggle aparece ligado na propria tela depois de salvar',
@@ -1310,6 +1407,13 @@ describe('storefront publico', () => {
             inbox,
             config,
             idempotency,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            storeAccountGate,
           );
         }
 

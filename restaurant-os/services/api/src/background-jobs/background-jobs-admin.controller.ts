@@ -38,6 +38,21 @@ export class BackgroundJobsAdminController {
     return this.backgroundJobs.listDeadLetters(limit);
   }
 
+  /**
+   * O RETRATO da fila, que a lista nunca deu.
+   *
+   * `GET dead-letter` devolve no maximo 100 envelopes e nao diz quantos
+   * existem: quem lia o painel via "100" e concluia que a fila tinha 100.
+   * Mediu-se em 29/08/2026 uma fila de 71.024 com exatamente essa aparencia.
+   * Este resumo devolve o total real, quantos grupos a faxina resolve sozinha,
+   * quantos exigem uma pessoa e por que — e diz, em `scanExhausted`, se o
+   * numero e exato ou um piso.
+   */
+  @Get('dead-letter/summary')
+  deadLetterSummary() {
+    return this.backgroundJobs.deadLetterSummary();
+  }
+
   @Get('dead-letter/:id/preview')
   preview(@Param('id') id: string) {
     return this.backgroundJobs.previewDeadLetterResolution(id);

@@ -1,3 +1,24 @@
+# TRES CAMPOS EM TODA REGRA DESTE ARQUIVO, e nenhum deles e decoracao:
+#
+#   `owner` — de QUEM e. Papel de autoridade, nunca pessoa; o vocabulario e o
+#     `roles:` do authority.yml do control plane. Alerta sem dono e alerta que
+#     ninguem atende, e foi assim que alerta critico ja foi dispensado aqui com
+#     uma justificativa de uma letra.
+#   `sla` — em QUANTO TEMPO alguem precisa confirmar. Sai da coluna Confirmacao
+#     da tabela de severidade, pela SEV que o runbook do proprio alerta declara.
+#     Rotulo, e nao anotacao, porque so rotulo entra na serie ALERTS: prazo que
+#     nao e rotulo nao vira consulta, painel nem roteamento.
+#   `release` — de QUAL VERSAO. ANOTACAO, e nao rotulo, de proposito: rotulo e
+#     identidade no Alertmanager, entao um SHA ali faria todo alerta aberto
+#     resolver e disparar de novo a cada deploy. A versao viraria o ruido.
+#
+# O `release` e byte a byte identico nas 43 regras porque grupos do Prometheus
+# avaliam concorrentemente: uma regra de gravacao compartilhada poderia nao ter
+# rodado ainda quando um alerta sem `for:` dispara. check-operations-contract.mjs
+# exige as 43 copias identicas, entao mudar a janela continua sendo uma edicao so.
+#
+# A justificativa de cada corte esta em docs/resposta-a-incidentes.md, secao
+# "Dono e prazo dentro do alerta".
 groups:
   # DEAD-MAN SWITCH.
   #
@@ -35,10 +56,17 @@ groups:
           # plantao acordar alguem a cada repeticao — o batimento viraria o
           # incidente. O roteamento dele e por `alertname`, nunca por gravidade.
           severity: none
+          # `owner`/`sla` valem para a AUSENCIA dele, nao para o disparo — que
+          # nunca e incidente. O runbook ja dizia que o heartbeat expirado
+          # "acorda o plantao como SEV1"; 10m e o prazo de confirmacao dessa
+          # SEV1, e quem confirma e quem tem autoridade sobre alerta e rollback.
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall alert pipeline is alive
           description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
           runbook: docs/resposta-a-incidentes.md#watchdog
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # O sinal vem do proprio Alertmanager, nunca da aplicacao: qualquer
       # metrica do MaWall descreveria o MaWall, e o que esta quebrado aqui e o
@@ -60,10 +88,13 @@ groups:
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall cannot deliver alerts to an on-call destination
           description: Alertmanager has failed to deliver notifications repeatedly in the last ten minutes. Some incident channel is accepting no POST - the heartbeat can stay green while nobody is being paged.
           runbook: docs/resposta-a-incidentes.md#mawallalertdeliveryfailing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-platform-availability
     interval: 30s
@@ -73,50 +104,65 @@ groups:
         for: 2m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall API metrics target is unavailable
           description: Prometheus has not completed a successful API metrics scrape for two minutes.
           runbook: docs/resposta-a-incidentes.md#mawallapitargetmissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallApiReadinessFailed
         expr: (max(probe_success{job="restaurant-os-readiness"}) or vector(0)) < 1
         for: 2m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall API readiness probe is failing
           description: The external readiness probe has failed continuously for two minutes.
           runbook: docs/resposta-a-incidentes.md#mawallapireadinessfailed
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallDatabaseNotReady
         expr: (max(restaurant_os_dependency_ready{dependency="database"}) or vector(0)) < 1
         for: 2m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall database readiness is failing
           description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
           runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallFleetUnhealthy
         expr: (max(restaurant_os_dependency_ready{dependency="fleet"}) or vector(0)) < 1
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall required process fleet is incomplete or inconsistent
           description: The API readiness fleet gate reports a missing or stale process, a role mismatch, or an unavailable registry.
           runbook: docs/resposta-a-incidentes.md#mawallfleetunhealthy
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallTelemetryTargetMissing
         expr: (sum(up{job="otel-collector"}) or vector(0)) < 1
         for: 2m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: OpenTelemetry Collector metrics target is unavailable
           description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
           runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-background-jobs
     interval: 30s
@@ -126,80 +172,104 @@ groups:
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall background jobs are not ready
           description: The consolidated BullMQ readiness signal has remained unhealthy or absent for one minute.
           runbook: docs/resposta-a-incidentes.md#mawalljobsreadinessfailed
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallWorkerMissing
         expr: (max(restaurant_os_background_jobs_workers_active) or vector(0)) < 1
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: No active MaWall background worker was observed
           description: The distributed heartbeat registry has reported no active worker for one minute.
           runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallWorkerLaneMissing
         expr: (max by (lane) (restaurant_os_background_jobs_worker_lane_required{lane!="critical"}) == 1) and on (lane) (max by (lane) (restaurant_os_background_jobs_worker_lane_active{lane!="critical"}) < 1)
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: A required MaWall worker lane is stopped
           description: Worker lane {{ $labels.lane }} has published no valid heartbeat for one minute; its Railway restart budget may be exhausted.
           runbook: docs/resposta-a-incidentes.md#mawallworkerlanemissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallWorkerCriticalMissing
         expr: (max by (lane) (restaurant_os_background_jobs_worker_lane_required{lane="critical"}) == 1) and on (lane) (max by (lane) (restaurant_os_background_jobs_worker_lane_active{lane="critical"}) < 1)
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: The MaWall critical worker heartbeat is missing
           description: The critical worker lane has published no valid heartbeat for one minute; deadlines, expirations and critical jobs cannot be trusted.
           runbook: docs/resposta-a-incidentes.md#mawallworkercriticalmissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallJobsSnapshotStale
         expr: ((max(restaurant_os_background_jobs_snapshot_age_seconds) or vector(-1)) < 0) or (max(restaurant_os_background_jobs_snapshot_age_seconds) > 30)
         for: 2m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall background jobs snapshot is stale
           description: The BullMQ operational snapshot is missing or older than thirty seconds.
           runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallJobsOldestPendingHigh
         expr: max(restaurant_os_background_jobs_oldest_pending_age_seconds) > 300
         for: 5m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall has a background job pending for over five minutes
           description: The oldest pending BullMQ job has exceeded five minutes continuously, indicating a stopped or undersized lane.
           runbook: docs/resposta-a-incidentes.md#mawalljobsoldestpendinghigh
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallSchedulerLagHigh
         expr: max by (job) (restaurant_os_background_jobs_scheduler_lag_seconds) > 300
         for: 5m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: A MaWall scheduled job is more than five minutes late
           description: Scheduled job {{ $labels.job }} has exceeded its expected interval by more than five minutes continuously.
           runbook: docs/resposta-a-incidentes.md#mawallschedulerlaghigh
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallDeadLetterPresent
         expr: max(restaurant_os_background_jobs_dead_letter_jobs) > 0
         for: 0m
         labels:
           severity: critical
+          owner: data-backup-owner
+          sla: 10m
         annotations:
           summary: MaWall background job dead-letter queue is not empty
           description: At least one job requires manual, audited review before any redrive.
           runbook: docs/resposta-a-incidentes.md#mawalldeadletterpresent
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-http-slo
     interval: 30s
@@ -209,20 +279,26 @@ groups:
         for: 15m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall API p95 latency is above one second
           description: Operational HTTP latency has exceeded the initial pilot threshold for fifteen minutes.
           runbook: docs/resposta-a-incidentes.md#mawallhttplatencyp95high
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallHttpErrorRateHigh
         expr: (sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*",status_code=~"5.."}[5m])) / clamp_min(sum(rate(restaurant_os_http_requests_total{route!~".*(health|metrics).*"}[5m])), 0.001)) > 0.02
         for: 10m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall API 5xx rate is above two percent
           description: The non-probe HTTP error ratio has exceeded two percent for ten minutes.
           runbook: docs/resposta-a-incidentes.md#mawallhttperrorratehigh
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-public-storefront
     interval: 30s
@@ -232,20 +308,26 @@ groups:
         for: 5m
         labels:
           severity: warning
+          owner: business-owner
+          sla: 30m
         annotations:
           summary: Public-order cancellations are elevated
           description: More than five customer cancellations were observed in fifteen minutes; verify storefront truth, menu availability and fulfillment promises.
           runbook: docs/resposta-a-incidentes.md#mawallpublicordercancellationspike
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallRateLimitDependencyDenied
         expr: sum(increase(restaurant_os_rate_limit_dependency_denied_total[5m])) > 0
         for: 1m
         labels:
           severity: critical
+          owner: security-reviewer
+          sla: 10m
         annotations:
           summary: Critical requests are being denied because shared rate limiting is unavailable
           description: Redis-backed rate limiting failed closed for at least one protected request; authenticate and order mutations may be unavailable.
           runbook: docs/resposta-a-incidentes.md#mawallratelimitdependencydenied
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-external-watchdog
     interval: 30s
@@ -255,40 +337,52 @@ groups:
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: The external watchdog metrics endpoint is unreachable
           description: Prometheus has been unable to scrape the independent watchdog for five minutes; use the Cloudflare-side notification as the second-zone check.
           runbook: docs/resposta-a-incidentes.md#mawallexternalwatchdogdown
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallExternalCheckUnhealthy
         expr: (min by (environment, check) (mawall_external_check_healthy) == 0) or absent(mawall_external_check_healthy)
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: An external watchdog check is unhealthy
           description: The independent watchdog has retained an unhealthy phase for this bounded check; inspect its sanitized code and the service runbook.
           runbook: docs/resposta-a-incidentes.md#mawallexternalcheckunhealthy
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallBackupStaleExternal
         expr: (max by (environment) (mawall_backup_age_seconds) > 108000) or absent(mawall_backup_age_seconds)
         for: 5m
         labels:
           severity: critical
+          owner: data-backup-owner
+          sla: 10m
         annotations:
           summary: The latest externally verified backup is older than thirty hours
           description: The Cloudflare-side manifest and ciphertext probe reports an RPO breach; freeze release and follow the backup recovery runbook.
           runbook: docs/resposta-a-incidentes.md#mawallbackupstaleexternal
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallSyntheticStaleExternal
         expr: (max by (environment) (mawall_synthetic_last_success_age_seconds) > 90000) or absent(mawall_synthetic_last_success_age_seconds)
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: No healthy synthetic storefront journey was recorded within the daily deadman window
           description: The Railway synthetic monitor has not reported a successful create-track-cancel journey to the independent watchdog.
           runbook: docs/resposta-a-incidentes.md#mawallsyntheticstaleexternal
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-postgres-capacity
     interval: 30s
@@ -298,60 +392,78 @@ groups:
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall PostgreSQL capacity monitoring is blind
           description: The database capacity snapshot is missing, stale or failing; storage and connection exhaustion can no longer be detected.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresobservabilityblind
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresStorageHigh
         expr: (max(restaurant_os_postgres_storage_usage_ratio) >= 0.80) and (max(restaurant_os_postgres_storage_usage_ratio) < 0.90)
         for: 15m
         labels:
           severity: warning
+          owner: data-backup-owner
+          sla: 30m
         annotations:
           summary: MaWall PostgreSQL storage is above eighty percent
           description: Database size has remained above eighty percent of the configured provider limit for fifteen minutes.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragehigh
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresStorageCritical
         expr: max(restaurant_os_postgres_storage_usage_ratio) >= 0.90
         for: 5m
         labels:
           severity: critical
+          owner: data-backup-owner
+          sla: 10m
         annotations:
           summary: MaWall PostgreSQL storage is above ninety percent
           description: Database size is close to the configured provider limit; freeze growth-producing changes and expand or reclaim storage.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragecritical
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresConnectionsHigh
         expr: (max(restaurant_os_postgres_connection_usage_ratio) >= 0.80) and (max(restaurant_os_postgres_connection_usage_ratio) < 0.90)
         for: 10m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall PostgreSQL connections are above eighty percent
           description: Server connections have remained above eighty percent of max_connections and may exhaust during traffic or rollout overlap.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionshigh
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresConnectionsCritical
         expr: max(restaurant_os_postgres_connection_usage_ratio) >= 0.90
         for: 3m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall PostgreSQL connections are above ninety percent
           description: PostgreSQL is close to refusing new sessions; reduce concurrency or expand the connection budget immediately.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionscritical
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresPoolWaiting
         expr: max(restaurant_os_postgres_pool_waiting_requests) > 0
         for: 2m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall API requests are waiting for a PostgreSQL pool slot
           description: The API pool has queued requests for two minutes; latency and readiness can cascade into restarts.
           runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolwaiting
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-outbox
     interval: 30s
@@ -361,40 +473,52 @@ groups:
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall transactional outbox is not ready
           description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallOutboxDeadLetterPresent
         expr: max(restaurant_os_outbox_events{status="DEAD_LETTER"}) > 0
         for: 0m
         labels:
           severity: critical
+          owner: data-backup-owner
+          sla: 10m
         annotations:
           summary: MaWall outbox contains a dead-letter event
           description: At least one integration event exhausted its delivery attempts and requires manual, audited reconciliation.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxdeadletterpresent
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallOutboxStaleProcessing
         expr: max(restaurant_os_outbox_stale_processing_events) > 0
         for: 1m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall outbox has stale processing leases
           description: At least one outbox event has remained PROCESSING beyond the configured lease timeout for one minute.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxstaleprocessing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallOutboxBacklogOld
         expr: (max(restaurant_os_outbox_enabled) == 1) and (max(restaurant_os_outbox_oldest_unpublished_age_seconds) > 120)
         for: 5m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall outbox backlog is older than two minutes
           description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-inbox-idempotency
     interval: 30s
@@ -416,10 +540,13 @@ groups:
         for: 5m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall inbox is absorbing a storm of duplicate deliveries
           description: More than thirty duplicate deliveries hit the same inbox consumer within fifteen minutes. Idempotency is holding, but a partner redelivery loop or a stuck acknowledgement is flooding the channel and may be delaying fresh events.
           runbook: docs/resposta-a-incidentes.md#mawallinboxduplicatestorm
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-tenant-isolation
     interval: 30s
@@ -433,10 +560,13 @@ groups:
         expr: sum(increase(restaurant_os_tenant_guard_violations_total[5m])) > 0
         labels:
           severity: critical
+          owner: security-reviewer
+          sla: 10m
         annotations:
           summary: MaWall crossed the tenant isolation boundary
           description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
           runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # A serie e sempre emitida, mesmo zerada. Se ela sumir, perdemos a unica
       # evidencia de isolamento — e a ausencia seria indistinguivel de "tudo bem".
@@ -445,10 +575,13 @@ groups:
         for: 10m
         labels:
           severity: warning
+          owner: security-reviewer
+          sla: 30m
         annotations:
           summary: MaWall tenant isolation metric is missing
           description: The isolation counter stopped being scraped; a violation would now be invisible.
           runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-channel-integrations
     interval: 30s
@@ -467,10 +600,13 @@ groups:
         for: 2m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall is not delivering commands to the delivery marketplace
           description: An outbound command has been due and unsent for more than four minutes; marketplace orders are silently expiring.
           runbook: docs/resposta-a-incidentes.md#mawallintegrationcommandbacklogold
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # O parceiro condiciona a LOJA ONLINE a um polling de no maximo 30s. Cinco
       # minutos sem sincronizacao bem-sucedida significa, na pratica, loja fora
@@ -480,10 +616,13 @@ groups:
         for: 5m
         labels:
           severity: critical
+          owner: operations-owner
+          sla: 10m
         annotations:
           summary: MaWall stopped polling a live marketplace connection
           description: A live channel connection has had no successful sync for more than five minutes; the storefront is likely offline for the marketplace.
           runbook: docs/resposta-a-incidentes.md#mawallintegrationpollingstale
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # DEGRADED nao e sinal binario de parceiro fora do ar (um guard de pagina
       # tambem degrada), por isso o `for:` longo e a severidade menor. O sintoma
@@ -494,10 +633,13 @@ groups:
         for: 15m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall has a degraded marketplace connection
           description: A channel connection has stayed degraded for fifteen minutes and will not recover without a successful connection test or sync.
           runbook: docs/resposta-a-incidentes.md#mawallintegrationconnectiondegraded
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # A serie e emitida sempre, inclusive zerada. Se ela sumir ou a sonda
       # cegar, voltamos exatamente ao silencio que este grupo existe para
@@ -507,10 +649,13 @@ groups:
         for: 10m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: MaWall channel integration probe is blind
           description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
           runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # O IFOOD PUNE O APLICATIVO, NAO A CONEXAO. O bloqueio de nivel III corta
       # as APIs para TODOS os merchants integrados por aquele Client ID: uma
@@ -532,10 +677,13 @@ groups:
         for: 5m
         labels:
           severity: critical
+          owner: business-owner
+          sla: 10m
         annotations:
           summary: MaWall is breaching the iFood misuse policy for an entire application
           description: The combined usage of every connection sharing this iFood Client ID is outside the partner policy; a level III block takes all of those stores offline at once, not just one.
           runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisuse
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       # A FAIXA DE AVISO DO MESMO APLICATIVO — ainda DENTRO da politica.
       #
@@ -564,10 +712,13 @@ groups:
         for: 15m
         labels:
           severity: warning
+          owner: business-owner
+          sla: next-business-day
         annotations:
           summary: MaWall is approaching the iFood misuse limit for an entire application
           description: The combined usage of every connection sharing this iFood Client ID entered the warning band, or the application stopped polling or refreshing its token; it is still inside the partner policy and there is still time to fix it.
           runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisusewarning
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
   - name: mawall-telemetry-delivery
     interval: 30s
@@ -577,7 +728,10 @@ groups:
         for: 5m
         labels:
           severity: warning
+          owner: operations-owner
+          sla: 30m
         annotations:
           summary: OpenTelemetry Collector cannot deliver spans
           description: The Collector has reported sustained trace export failures for five minutes.
           runbook: docs/resposta-a-incidentes.md#mawallcollectorexportfailures
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'

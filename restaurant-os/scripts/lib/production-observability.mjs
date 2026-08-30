@@ -43,6 +43,10 @@ export const REMOTE_WRITE_REQUIRED_SERIES = Object.freeze([
   "probe_success",
   "restaurant_os_http_requests_total",
   "restaurant_os_inbox_deliveries_total",
+  // A anotacao `release` das 43 regras le esta serie. Derruba-la do allowlist
+  // nao apaga nenhum painel: apaga o SHA de DENTRO de todo alerta de producao,
+  // que e o unico lugar onde ele e lido as 3 da manha.
+  "restaurant_os_build_info",
   "mawall_external_check_healthy",
   "mawall_external_check_age_seconds",
   "mawall_backup_age_seconds",

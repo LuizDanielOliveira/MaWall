@@ -1,7 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccountActionTokenType, Prisma, UserStatus } from '@prisma/client';
@@ -10,17 +14,47 @@ import { createHash, randomBytes } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { MailService } from '../mail/mail.service';
+import type { MailRenderRequest } from '../mail/templates/mail-templates';
 import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import {
   isPrivilegedRoleKey,
   privilegedPasswordVerdict,
 } from './password-policy';
+import { isSuperAdminEmail } from './super-admin';
 
 type TokenIssue = {
   token: string;
   expiresAt: Date;
 };
+
+/** Desfecho do aviso ao titular, como a tela precisa le-lo. */
+export type CredentialNotice = {
+  status: string;
+  recipient: string;
+};
+
+/** Corpo aceito por `setPlatformPassword`, ja validado pelo DTO da rota. */
+export type PlatformPasswordInput = {
+  password: string;
+  reason: string;
+  confirmation: string;
+  /**
+   * "Exigir troca no primeiro acesso". AUSENTE significa LIGADO — o caminho
+   * seguro e o default, e desliga-lo e um ato explicito do operador.
+   */
+  requireChange?: boolean;
+};
+
+const MIN_REASON_LENGTH = 12;
+const MAX_REASON_LENGTH = 500;
+
+/** Regionalizacao de ultimo recurso: filial apagada entre o read e o envio. */
+const FALLBACK_REGIONALIZATION = {
+  locale: 'pt-BR',
+  timeZone: 'America/Sao_Paulo',
+} as const;
 
 const GENERIC_ACCEPTED = {
   accepted: true as const,
@@ -69,11 +103,23 @@ const RECOVERY_UNAVAILABLE = {
 
 @Injectable()
 export class IdentityActionService {
+  private readonly logger = new Logger(IdentityActionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly audit: AuditLogService,
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    /*
+     * OPCIONAL no construtor, OBRIGATORIO no grafo.
+     *
+     * `@Optional()` existe aqui para que os specs unitarios e o harness de
+     * jornada continuem construindo este servico com tres argumentos — e nao
+     * para tolerar um modulo mal costurado. A costura e cobrada diretamente em
+     * `credential-mail-wiring.spec.ts`, que reprova se `AuthModule` ou
+     * `TenantsModule` perderem o import do `MailModule`.
+     */
+    @Optional() private readonly mail: MailService | null = null,
   ) {}
 
   /**
@@ -154,6 +200,88 @@ export class IdentityActionService {
     return url.toString();
   }
 
+  /**
+   * ENTREGA do segredo de uso unico pelo correio transacional (MAIL-001).
+   *
+   * Fica DEPOIS do commit de proposito: avisar sobre uma troca que a transacao
+   * ainda pode reverter e avisar sobre um fato que nunca aconteceu. O envio e
+   * best-effort e o desfecho volta na resposta — o link continua sendo
+   * devolvido ao operador, que e a saida quando o e-mail nao chega (endereco
+   * errado, dominio do cliente recusando, provedor fora do ar).
+   *
+   * O `referenceId` carrega o vencimento do token: cada REEMISSAO gera chave
+   * nova de envio, enquanto o retry do MESMO link continua deduplicado pelo
+   * journal de e-mail. O `actionUrl` nunca entra em journal nenhum.
+   */
+  private async deliverIdentityMail(input: {
+    tenantId: string;
+    branchId: string | null;
+    recipient: string;
+    /**
+     * Carrega o instante do token/da troca: cada REEMISSAO gera chave nova de
+     * envio, enquanto o retry do MESMO evento continua deduplicado pelo journal
+     * de e-mail. O `actionUrl` nunca entra em journal nenhum.
+     */
+    referenceId: string;
+    render: MailRenderRequest;
+  }): Promise<CredentialNotice> {
+    const notice = (status: string): CredentialNotice => ({
+      status,
+      recipient: input.recipient,
+    });
+    if (!this.mail?.isEnabled()) return notice('SKIPPED_DISABLED');
+
+    try {
+      const regionalization = await this.resolveRegionalization(
+        input.tenantId,
+        input.branchId,
+      );
+      const outcome = await this.tenantContext.runWithTenant(
+        input.tenantId,
+        () =>
+          this.mail!.send({
+            tenantId: input.tenantId,
+            recipient: input.recipient,
+            referenceId: input.referenceId,
+            regionalization,
+            ...input.render,
+          }),
+      );
+      return notice(outcome.status);
+    } catch (error) {
+      // O correio nunca derruba a operacao de identidade: a senha ja mudou e o
+      // link ja existe. O que a falha muda e a RESPOSTA — a tela precisa saber
+      // que o titular nao foi avisado, para repassar o link a mao.
+      this.logger.warn(
+        JSON.stringify({
+          event: 'identity.mail_failed',
+          template: input.render.template,
+          error: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
+      return notice('FAILED');
+    }
+  }
+
+  /**
+   * MONEY-01: locale/fuso saem da filial do TITULAR, nunca de constante. O
+   * fallback so existe para a corrida em que a filial some entre a leitura e o
+   * envio — e nesse caso um e-mail com data em pt-BR e melhor que nenhum.
+   */
+  private async resolveRegionalization(
+    tenantId: string,
+    branchId: string | null,
+  ) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId, ...(branchId ? { id: branchId } : {}) },
+      orderBy: { createdAt: 'asc' },
+      select: { locale: true, timezone: true },
+    });
+    return branch
+      ? { locale: branch.locale, timeZone: branch.timezone }
+      : { ...FALLBACK_REGIONALIZATION };
+  }
+
   async issuePlatformResetLink(actorEmail: string, userId: string) {
     const result = await this.prisma.$transaction(async (tx) => {
       // A operacao de plataforma e deliberadamente cross-tenant. Resolva
@@ -173,6 +301,7 @@ export class IdentityActionService {
           tenantId: true,
           branchId: true,
           email: true,
+          name: true,
           status: true,
         },
       });
@@ -203,30 +332,325 @@ export class IdentityActionService {
       return { user, issue };
     });
 
+    const actionUrl = this.actionUrl(
+      result.issue,
+      AccountActionTokenType.PASSWORD_RESET,
+    );
+    const notice = await this.deliverIdentityMail({
+      tenantId: result.user.tenantId,
+      branchId: result.user.branchId,
+      recipient: result.user.email,
+      referenceId: `platform-reset:${result.user.id}:${result.issue.expiresAt.getTime()}`,
+      render: {
+        template: 'password-recovery',
+        data: {
+          recipientName: result.user.name,
+          actionUrl,
+          expiresAt: result.issue.expiresAt,
+        },
+      },
+    });
+
     return {
       success: true as const,
       email: result.user.email,
       expiresAt: result.issue.expiresAt,
-      actionUrl: this.actionUrl(
-        result.issue,
-        AccountActionTokenType.PASSWORD_RESET,
-      ),
+      actionUrl,
+      notice,
+    };
+  }
+
+  /**
+   * A PLATAFORMA DEFINE A SENHA DE UM USUARIO DE OUTRO TENANT.
+   *
+   * POR QUE ESTA ROTA EXISTE. A versao por tenant e antiga
+   * (`users.service.ts`, `PATCH /users/:id/password`): um dono redefine a senha
+   * de um funcionario dele com step-up. Ela e presa ao tenant do ator na
+   * primeira linha, e o super-admin da plataforma nao pertence ao tenant do
+   * cliente — entao, para as contas que ele mesmo provisiona, nao havia
+   * caminho nenhum: so emitir um link e carrega-lo ate um navegador.
+   *
+   * O QUE ESTA ROTA E, SEM EUFEMISMO. E o poder de TOMAR A CONTA de um
+   * cliente. Nada aqui finge o contrario; o que existe sao as quatro amarras
+   * que separam isso de um sequestro:
+   *
+   *   1. FINALIDADE ESCRITA. `reason` e obrigatoria e nao aceita duas
+   *      palavras. Sem ela, meses depois, a linha de auditoria responde "quem"
+   *      e "quando" e nao responde "por que" — que e a unica pergunta que a
+   *      LGPD faz ao operador sobre dado de terceiro.
+   *   2. REGISTRO ANTES DA MUTACAO, na MESMA transacao. Uma falha entre o
+   *      update e a auditoria deixaria a senha trocada sem rastro nenhum. Na
+   *      ordem inversa, ou as duas acontecem ou nenhuma acontece.
+   *   3. ESCRITA CONDICIONAL que reafirma o estado LIDO. O `where` repete o
+   *      `passwordConfiguredAt` exato que a leitura viu: se o titular ativou a
+   *      conta entre as duas, a escrita atinge zero linhas e a operacao e
+   *      recusada, em vez de passar por cima de uma senha que acabou de nascer.
+   *   4. AVISO AO TITULAR, sempre, com caminho de volta. E a UNICA peca que a
+   *      pessoa afetada enxerga: sem ela, "o suporte me ajudou" e "alguem tomou
+   *      minha conta" sao o mesmo evento do lado de quem perdeu o acesso. O
+   *      aviso carrega um link de uso unico novo, para que retomar a conta nao
+   *      dependa de pedir nada a plataforma.
+   *
+   * O QUE NAO ESTA AQUI: a senha nao volta na resposta. Quem a escolheu ja a
+   * tem, e devolve-la a colocaria em log de proxy, em recibo de idempotencia e
+   * na tela de quem passar atras do operador.
+   */
+  async setPlatformPassword(
+    actorEmail: string,
+    userId: string,
+    input: PlatformPasswordInput,
+  ) {
+    const reason = input.reason?.trim() ?? '';
+    if (
+      reason.length < MIN_REASON_LENGTH ||
+      reason.length > MAX_REASON_LENGTH
+    ) {
+      throw new BadRequestException({
+        code: 'PLATFORM_PASSWORD_REASON_REQUIRED',
+        message:
+          'Descreva a finalidade desta troca em pelo menos 12 caracteres; ela fica registrada na trilha do cliente.',
+      });
+    }
+
+    const confirmation = input.confirmation?.trim().toLowerCase() ?? '';
+    const password = input.password ?? '';
+    if (password.length < 8 || password.length > 128) {
+      throw new BadRequestException(
+        'A senha deve ter entre 8 e 128 caracteres.',
+      );
+    }
+
+    // O hash fica FORA da transacao: argon2 custa centenas de milissegundos e
+    // segurar uma conexao do pool durante o KDF e o jeito mais barato de
+    // transformar uma rota administrativa rara num incidente de banco.
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Cross-tenant deliberado, com a mesma receita do link de plataforma:
+      // resolve primeiro a raiz global e depois le o usuario pela chave
+      // COMPOSTA, para que a consulta escopada nunca dependa so do id.
+      const tenant = await tx.tenant.findFirst({
+        where: { users: { some: { id: userId } } },
+        select: { id: true },
+      });
+      if (!tenant) throw new NotFoundException('Usuario nao encontrado.');
+      const user = await tx.user.findUnique({
+        where: { tenantId_id: { tenantId: tenant.id, id: userId } },
+        select: {
+          id: true,
+          tenantId: true,
+          branchId: true,
+          email: true,
+          name: true,
+          status: true,
+          passwordConfiguredAt: true,
+          roles: { include: { role: { select: { key: true } } } },
+        },
+      });
+      if (!user) throw new NotFoundException('Usuario nao encontrado.');
+      if (user.status !== UserStatus.ACTIVE) {
+        throw new BadRequestException(
+          'Ative o usuario antes de definir uma senha para ele.',
+        );
+      }
+
+      /*
+       * NENHUM SUPER-ADMIN MIRA OUTRO. Mesmo espirito da recusa em
+       * `AuthService.impersonate`: o poder de plataforma nao pode ser usado
+       * para tomar a conta de quem tem poder de plataforma. Sem esta linha,
+       * uma unica conta de super-admin comprometida escalaria para TODAS as
+       * outras — e o step-up da vitima nao a protegeria, porque a troca de
+       * senha acontece do lado de ca.
+       */
+      if (
+        isSuperAdminEmail(
+          user.email,
+          this.config.get<string>('SUPER_ADMIN_EMAILS'),
+        )
+      ) {
+        throw new ForbiddenException({
+          code: 'PLATFORM_PASSWORD_TARGET_IS_PLATFORM_ACCOUNT',
+          message:
+            'Contas da plataforma nao podem ter a senha definida por outra conta da plataforma.',
+        });
+      }
+
+      // CONFIRMACAO DERIVADA do proprio alvo, e nao uma palavra fixa: o
+      // operador tem catorze clientes e a tela ao lado mostra o e-mail. Digitar
+      // OUTRO e-mail e exatamente o erro que esta rota nao pode perdoar — a
+      // conta trocada seria a de um cliente que nao pediu nada.
+      if (confirmation !== user.email.toLowerCase()) {
+        throw new BadRequestException({
+          code: 'PLATFORM_PASSWORD_CONFIRMATION_MISMATCH',
+          message:
+            'A confirmacao precisa repetir exatamente o e-mail do usuario cuja senha sera definida.',
+        });
+      }
+
+      const privileged = user.roles.some(({ role }) =>
+        isPrivilegedRoleKey(role.key),
+      );
+      if (privileged) {
+        const verdict = privilegedPasswordVerdict(password, [
+          user.email,
+          user.name,
+        ]);
+        if (verdict) {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: verdict.code,
+            message: verdict.message,
+            requirements: verdict.requirements,
+          });
+        }
+      }
+
+      const now = new Date();
+      const hadOwnCredential = user.passwordConfiguredAt !== null;
+      // Default LIGADO: so `false` explicito entrega uma credencial definitiva.
+      const requireChange = input.requireChange !== false;
+
+      // (2) O REGISTRO VEM PRIMEIRO. `hadOwnCredential` e o campo que separa
+      // "entreguei a primeira credencial de uma conta que ninguem usou" de
+      // "tomei a conta de alguem que ja estava dentro". Sao dois atos com o
+      // mesmo verbo e riscos opostos, e quem auditar precisa distinguir os dois
+      // sem reconstruir a historia.
+      await this.audit.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId: user.id,
+        action: 'platform.user_password_set',
+        entity: 'User',
+        entityId: user.id,
+        metadata: {
+          reason,
+          hadOwnCredential,
+          requireChange,
+          actorEmailRef: this.identityRef(actorEmail),
+          targetEmailRef: this.identityRef(user.email),
+          occurredAt: now.toISOString(),
+        },
+      });
+
+      // (3) A ESCRITA CONDICIONAL. `updateMany` — e nao `update` — porque so o
+      // plural aceita um `where` que nao seja a chave primaria, e e justamente
+      // o resto do `where` que faz o trabalho aqui.
+      const passwordHash = await argon2.hash(password);
+      const changed = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          tenantId: user.tenantId,
+          status: UserStatus.ACTIVE,
+          passwordConfiguredAt: user.passwordConfiguredAt,
+        },
+        data: {
+          passwordHash,
+          /*
+           * AS DUAS COLUNAS SAO EXCLUDENTES, e e isso que a caixa "exigir troca
+           * no primeiro acesso" controla.
+           *
+           * LIGADA (default): a senha e PROVISORIA. `passwordConfiguredAt`
+           * continua nulo — porque o titular continua sem ter escolhido nada —
+           * e `provisionalPasswordAt` marca a entrega. O login abre pela porta
+           * provisoria, a sessao nasce com `mustChangePassword` e a credencial
+           * vence sozinha depois da janela.
+           *
+           * DESLIGADA: o operador assume que aquela senha e a definitiva do
+           * cliente. `passwordConfiguredAt` recebe agora e a marca cai — e daqui
+           * em diante o sistema nao tem como distinguir essa senha de uma que o
+           * proprio titular tivesse escolhido. E exatamente esse o poder que a
+           * caixa desmarcada concede, e por isso ela nao e o default.
+           */
+          passwordConfiguredAt: requireChange ? null : now,
+          provisionalPasswordAt: requireChange ? now : null,
+          authVersion: { increment: 1 },
+          failedLoginAttempts: 0,
+          loginLockedUntil: null,
+        },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException({
+          code: 'PLATFORM_PASSWORD_STATE_CHANGED',
+          message:
+            'O estado da conta mudou durante a operacao; recarregue e tente de novo.',
+        });
+      }
+
+      // Sessao viva do titular morre junto com a senha antiga. Sem isto, quem
+      // ja estava dentro continuaria dentro ate o access token vencer.
+      await tx.refreshToken.deleteMany({ where: { userId: user.id } });
+
+      // TODO link pendente morre, e nao so os do mesmo tipo. `issueWithin`
+      // revoga apenas os irmaos de tipo; um OWNER_INVITE emitido no
+      // provisionamento sobreviveria a esta troca e continuaria valendo como
+      // segunda chave para a mesma conta.
+      await tx.accountActionToken.updateMany({
+        where: { userId: user.id, consumedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      // O caminho de volta: um link novo de uso unico, emitido DENTRO da mesma
+      // transacao, para viajar no aviso que o titular recebe.
+      const issue = await this.issueWithin(tx, {
+        userId: user.id,
+        type: AccountActionTokenType.PASSWORD_RESET,
+        createdBy: actorEmail,
+      });
+
+      return { user, issue, hadOwnCredential, requireChange, now };
+    });
+
+    // (4) O AVISO, depois do commit.
+    const notice = await this.deliverIdentityMail({
+      tenantId: result.user.tenantId,
+      branchId: result.user.branchId,
+      recipient: result.user.email,
+      referenceId: `platform-password-set:${result.user.id}:${result.now.getTime()}`,
+      render: {
+        template: 'platform-password-changed',
+        data: {
+          recipientName: result.user.name,
+          changedAt: result.now,
+          actionUrl: this.actionUrl(
+            result.issue,
+            AccountActionTokenType.PASSWORD_RESET,
+          ),
+          expiresAt: result.issue.expiresAt,
+          requiresChange: result.requireChange,
+        },
+      },
+    });
+
+    return {
+      success: true as const,
+      userId: result.user.id,
+      email: result.user.email,
+      tenantId: result.user.tenantId,
+      hadOwnCredential: result.hadOwnCredential,
+      requireChange: result.requireChange,
+      changedAt: result.now,
+      notice,
     };
   }
 
   async requestPasswordReset(email: string, requestedIp?: string) {
-    // Sem um transportador de e-mail instalado, emitir um token oculto seria
-    // pior que nao emitir: qualquer terceiro poderia revogar repetidamente o
-    // link administrativo legitimo de outra pessoa. O fluxo publico so cria
-    // token quando o preview local foi explicitamente habilitado.
+    // A CONDICAO QUE MUDOU EM 29/08/2026: existe transportador.
+    //
+    // Enquanto nao existia, emitir um token oculto era pior que nao emitir —
+    // qualquer terceiro poderia revogar repetidamente o link administrativo
+    // legitimo de outra pessoa sem que ninguem recebesse nada. O comentario
+    // desta funcao dizia, por escrito, que a recusa cairia "quando o provedor
+    // de e-mail chegar". Ele chegou na campanha MAIL-001, ficou pronto e
+    // ligado, e continuou sem nenhum chamador de producao.
+    //
+    // A porta agora abre pelo correio; quem rodar com o correio desligado
+    // continua recebendo a recusa HONESTA (`RECOVERY_UNAVAILABLE`), que nomeia
+    // o caminho que funciona, em vez de prometer um envio que nao acontece.
+    const mailEnabled = this.mail?.isEnabled() === true;
     const exposePreview =
       this.config.get<string>('NODE_ENV') !== 'production' &&
       this.config.get<string>('AUTH_ACTION_LINK_DEV_EXPOSE') === 'true';
-    // A regra nao mudou — continua sem emitir token sem transportador. O que
-    // mudou foi a FRASE: antes esta linha afirmava um envio que nunca ocorreu.
     // O `email` e ignorado de proposito daqui para tras; ler o parametro seria
     // a unica forma de a resposta variar, e e justamente o que nao pode.
-    if (!exposePreview) return RECOVERY_UNAVAILABLE;
+    if (!mailEnabled && !exposePreview) return RECOVERY_UNAVAILABLE;
 
     return this.tenantContext.runWithSystemScope(
       {
@@ -234,13 +658,19 @@ export class IdentityActionService {
         owner: 'IdentityActionService.requestPasswordReset',
         reason: 'Resolver identidade global para recuperação pública de senha',
       },
-      () => this.requestPasswordResetWithinSystemScope(email, requestedIp),
+      () =>
+        this.requestPasswordResetWithinSystemScope(
+          email,
+          requestedIp,
+          exposePreview,
+        ),
     );
   }
 
   private async requestPasswordResetWithinSystemScope(
     email: string,
-    requestedIp?: string,
+    requestedIp: string | undefined,
+    exposePreview: boolean,
   ) {
     const normalized = email.trim().toLowerCase();
     // O e-mail e globalmente unico, mas User continua sendo tenant-scoped.
@@ -256,6 +686,8 @@ export class IdentityActionService {
             id: true,
             tenantId: true,
             branchId: true,
+            email: true,
+            name: true,
             status: true,
           },
         })
@@ -284,14 +716,43 @@ export class IdentityActionService {
       return issued;
     });
 
-    // Nao existe provedor de e-mail no monorepo. Em dev/test a URL pode ser
-    // explicitamente exposta para provar o fluxo; em producao a resposta segue
-    // generica e o endpoint administrativo entrega um link manual auditado.
-    return {
-      ...GENERIC_ACCEPTED,
-      previewUrl: this.actionUrl(issue, AccountActionTokenType.PASSWORD_RESET),
-      expiresAt: issue.expiresAt,
-    };
+    const actionUrl = this.actionUrl(
+      issue,
+      AccountActionTokenType.PASSWORD_RESET,
+    );
+    await this.deliverIdentityMail({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      recipient: user.email,
+      referenceId: `self-reset:${user.id}:${issue.expiresAt.getTime()}`,
+      render: {
+        template: 'password-recovery',
+        data: {
+          recipientName: user.name,
+          actionUrl,
+          expiresAt: issue.expiresAt,
+        },
+      },
+    });
+
+    /*
+     * A RESPOSTA CONTINUA UNIFORME, e o desfecho do envio NAO entra nela.
+     *
+     * Contar "enviado" para um endereco e "nada a enviar" para outro seria um
+     * oraculo de existencia de conta na propria rota que existe para nao ter
+     * um. O que o titular recebe (ou nao) e assunto do journal de e-mail, que
+     * o operador consulta autenticado.
+     *
+     * A `previewUrl` so aparece com `AUTH_ACTION_LINK_DEV_EXPOSE=true` fora de
+     * producao — ela e o que permite provar o fluxo sem caixa de entrada.
+     */
+    return exposePreview
+      ? {
+          ...GENERIC_ACCEPTED,
+          previewUrl: actionUrl,
+          expiresAt: issue.expiresAt,
+        }
+      : GENERIC_ACCEPTED;
   }
 
   async complete(rawToken: string, password: string) {
@@ -387,6 +848,11 @@ export class IdentityActionService {
         data: {
           passwordHash,
           passwordConfiguredAt: now,
+          // O TITULAR ASSUMIU. A marca da plataforma cai aqui e nao em lugar
+          // nenhum: deixa-la de pe faria a tela do super-admin continuar
+          // acusando "esta senha foi entregue por nos" sobre uma senha que o
+          // dono acabou de escolher — e ninguem teria como limpar.
+          provisionalPasswordAt: null,
           authVersion: { increment: 1 },
           failedLoginAttempts: 0,
           loginLockedUntil: null,

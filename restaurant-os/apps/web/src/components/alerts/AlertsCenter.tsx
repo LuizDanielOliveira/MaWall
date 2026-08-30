@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlarmClockOff,
+  Ban,
   BellRing,
   Check,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   Lock,
   MessageSquarePlus,
   Radio,
+  RotateCcw,
   ShieldCheck,
   Siren,
   Sparkles,
@@ -41,6 +43,7 @@ import { useRealtime } from "../../realtime/RealtimeProvider";
 import { useToast } from "../../ui/components";
 import {
   formatDateTime,
+  formatMoney,
   formatTime,
   formatAge,
   minutesSince,
@@ -111,6 +114,63 @@ const stateIcon: Record<OperationState, ReactNode> = {
   offline: <WifiOff size={18} />,
 };
 
+/**
+ * A DEVOLUCAO QUE ESGOTOU AS TENTATIVAS. Mesmo tipo que o servidor escreve em
+ * `operational-alerts/alert.constants.ts`, e o `entityId` deste alerta carrega
+ * o id do `RefundIntent` EM CLARO — e o que permite agir daqui. O `refundRef`
+ * do metadata nao serve: e digest irreversivel, feito para log.
+ */
+const PAYMENT_REFUND_DEAD_LETTER = "PAYMENT_REFUND_DEAD_LETTER";
+
+/** O piso do motivo, o mesmo que o servidor cobra antes de mexer no dinheiro. */
+const REFUND_REASON_MIN = 8;
+
+/**
+ * AS DUAS SAIDAS, com as chaves ESCRITAS POR EXTENSO.
+ *
+ * Montar a chave com template (`alerts.refundDeadLetter.${kind}`) economizaria
+ * estas linhas e custaria a unica coisa que importa numa tela de dinheiro:
+ * poder procurar. Quem le o texto que apareceu para o operador e vem procurar
+ * de onde ele saiu nao acha nada — e nenhum contrato consegue afirmar que a
+ * acao existe, porque nao ha string para afirmar sobre.
+ *
+ * `destructive` mora aqui, e nao num `kind === "close"` espalhado pelo JSX: e
+ * uma propriedade da acao, e e ela que decide botao vermelho, aviso de
+ * irreversibilidade e ordem na lista.
+ */
+const REFUND_DEAD_LETTER_ACTIONS = [
+  {
+    kind: "redrive" as const,
+    destructive: false,
+    labelKey: "alerts.refundDeadLetter.redrive",
+    helpKey: "alerts.refundDeadLetter.redriveHelp",
+    confirmKey: "alerts.refundDeadLetter.redriveConfirm",
+  },
+  {
+    kind: "close" as const,
+    destructive: true,
+    labelKey: "alerts.refundDeadLetter.close",
+    helpKey: "alerts.refundDeadLetter.closeHelp",
+    confirmKey: "alerts.refundDeadLetter.closeConfirm",
+  },
+];
+
+/**
+ * "O servidor disse que resolveu?" — a pergunta que o `onSuccess` nao fazia.
+ *
+ * `resolveAlert` devolve o contexto inteiro mais `resolved`, e as outras acoes
+ * devolvem um alerta cru. Ler o campo com guarda, em vez de confiar no tipo do
+ * union, mantem a leitura honesta se uma rota futura parar de mandar o campo:
+ * ausente vira `false`, que e o lado seguro — o toast avisa que nao encerrou.
+ */
+function serverResolved(data: unknown): boolean {
+  return Boolean(
+    data &&
+      typeof data === "object" &&
+      (data as { resolved?: boolean }).resolved === true,
+  );
+}
+
 function isToday(iso: string | null): boolean {
   if (!iso) return false;
   const d = new Date(iso);
@@ -151,12 +211,34 @@ export function AlertsCenter({
   const [ignoreFor, setIgnoreFor] = useState<string | null>(null);
   const [ignoreReason, setIgnoreReason] = useState("");
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
+  /*
+   * A acao de estorno guarda o ID junto com a escolha, e nao so a escolha: o
+   * painel troca de ocorrencia sem desmontar, e um formulario aberto que
+   * sobrevivesse a troca deixaria o operador confirmando "encerrar sem
+   * devolver" com o texto que ele escreveu para OUTRO estorno.
+   */
+  const [refundAction, setRefundAction] = useState<{
+    id: string;
+    kind: "redrive" | "close";
+  } | null>(null);
+  const [refundReason, setRefundReason] = useState("");
   const [noteDraft, setNoteDraft] = useState<string>("");
   const [noteEditing, setNoteEditing] = useState(false);
 
   const lastEventRef = useRef<string>("");
   const manageAuthorityRef = useRef(canManage);
   manageAuthorityRef.current = canManage;
+  /*
+   * A CHAVE DO DINHEIRO E OUTRA, e ela e cobrada aqui tambem — nao so no
+   * servidor. Gerir ocorrencias (`alert-manage`) nao autoriza mexer em
+   * devolucao; as duas rotas exigem `bill.payment.reverse`, a mesma chave do
+   * estorno. Sem esta leitura o garcom veria dois botoes que so sabem responder
+   * 403, e uma tela que oferece o que nao pode cumprir e a mesma familia de
+   * defeito que esta tela acabou de consertar.
+   */
+  const canReverseRefund = Boolean(
+    user?.permissions?.includes("bill.payment.reverse"),
+  );
 
   const activeQuery = useQuery({
     queryKey: ["operational-alerts", "control", "active"],
@@ -407,11 +489,20 @@ export function AlertsCenter({
   const mutate = useMutation({
     mutationFn: async (input: {
       id: string;
-      kind: "ack" | "resolve" | "dismiss" | "assign" | "snooze" | "note";
+      kind:
+        | "ack"
+        | "resolve"
+        | "dismiss"
+        | "assign"
+        | "snooze"
+        | "note"
+        | "refundRedrive"
+        | "refundClose";
       reason?: string;
       assignedTo?: string | null;
       until?: string | null;
       note?: string;
+      refundIntentId?: string;
     }) => {
       if (!token || !manageAuthorityRef.current) {
         throw new Error("Acesso restrito.");
@@ -429,10 +520,48 @@ export function AlertsCenter({
           return api.snoozeAlert(token, input.id, input.until ?? null);
         case "note":
           return api.noteAlert(token, input.id, input.note ?? "");
+        /*
+         * As duas acoes do estorno morto agem sobre o `RefundIntent`, e nao
+         * sobre o alerta — por isso o id vem em campo PROPRIO. Reaproveitar
+         * `input.id` pouparia uma linha e trocaria, em silencio, o id de uma
+         * ocorrencia pelo de uma linha de dinheiro no caminho de uma rota que
+         * encerra devolucao.
+         */
+        case "refundRedrive":
+        case "refundClose": {
+          const refundIntentId = input.refundIntentId;
+          if (!refundIntentId) throw new Error("Estorno sem identificador.");
+          return input.kind === "refundRedrive"
+            ? api.payments.redriveRefundDeadLetter(token, refundIntentId, {
+                reason: input.reason ?? "",
+              })
+            : api.payments.closeRefundDeadLetter(token, refundIntentId, {
+                reason: input.reason ?? "",
+              });
+        }
       }
     },
-    onSuccess: (_data, input) => {
+    onSuccess: (data, input) => {
       refresh();
+      /*
+       * O SERVIDOR TEM VOTO — e ate 29/08/2026 este handler nao o ouvia.
+       *
+       * `resolveAlert` responde 200 mesmo quando NAO resolve: quando `inspect`
+       * diz que a causa continua ativa, o corpo volta com `resolved: false` e o
+       * alerta segue OPEN. A assinatura aqui era `(_data, input)` — o corpo
+       * descartado — e o toast era escolhido pelo `input`, ou seja, pelo que a
+       * TELA pediu, nunca pelo que o servidor respondeu.
+       *
+       * O operador clicava em "Marcar resolvida", lia "Ocorrencia resolvida." e
+       * o cartao continuava la. Um toast que mente e pior do que um erro:
+       * ensina que a tela nao e confiavel. Foi assim que as oito ocorrencias
+       * criticas de estorno acabaram DISPENSADAS na mao, com justificativas de
+       * uma letra — dispensar era o unico botao com efeito.
+       */
+      if (input.kind === "resolve" && !serverResolved(data)) {
+        toast.danger(t("alerts.toasts.resolveRefused"));
+        return;
+      }
       const messages: Record<string, string> = {
         ack: t("alerts.toasts.acknowledged", "Reconhecido."),
         resolve: t("alerts.toasts.resolved", "Ocorrência resolvida."),
@@ -440,6 +569,8 @@ export function AlertsCenter({
         assign: t("alerts.toasts.assigned", "Responsável atualizado."),
         snooze: t("alerts.toasts.snoozed", "Ocorrência adiada."),
         note: t("alerts.toasts.noted", "Observação salva."),
+        refundRedrive: t("alerts.toasts.refundRedriven"),
+        refundClose: t("alerts.toasts.refundClosed"),
       };
       toast.success(messages[input.kind]);
       if (input.kind === "dismiss" || input.kind === "resolve") {
@@ -448,6 +579,10 @@ export function AlertsCenter({
       }
       if (input.kind === "snooze") setSnoozeFor(null);
       if (input.kind === "note") setNoteEditing(false);
+      if (input.kind === "refundRedrive" || input.kind === "refundClose") {
+        setRefundAction(null);
+        setRefundReason("");
+      }
     },
     onError: (error: unknown) => {
       const message =
@@ -796,6 +931,28 @@ export function AlertsCenter({
                       reason: ignoreReason.trim() || undefined,
                     })
                   }
+                  canReverseRefund={canReverseRefund}
+                  refundAction={
+                    refundAction?.id === selected.id ? refundAction.kind : null
+                  }
+                  refundReason={refundReason}
+                  onOpenRefundAction={(kind) => {
+                    setRefundAction((cur) =>
+                      cur?.id === selected.id && cur.kind === kind
+                        ? null
+                        : { id: selected.id, kind },
+                    );
+                    setRefundReason("");
+                  }}
+                  onRefundReason={setRefundReason}
+                  onConfirmRefundAction={(kind) =>
+                    mutate.mutate({
+                      id: selected.id,
+                      kind: kind === "redrive" ? "refundRedrive" : "refundClose",
+                      refundIntentId: selected.entityId ?? undefined,
+                      reason: refundReason.trim(),
+                    })
+                  }
                 />
               </RemoteDataBoundary>
             )}
@@ -983,6 +1140,12 @@ function ContextPanel(props: {
   onOpenIgnore: () => void;
   onIgnoreReason: (v: string) => void;
   onConfirmIgnore: () => void;
+  canReverseRefund: boolean;
+  refundAction: "redrive" | "close" | null;
+  refundReason: string;
+  onOpenRefundAction: (kind: "redrive" | "close") => void;
+  onRefundReason: (v: string) => void;
+  onConfirmRefundAction: (kind: "redrive" | "close") => void;
 }) {
   const { alert, priority, context, t, canManage, busy } = props;
   const target = context?.target ?? alert.target;
@@ -1007,6 +1170,21 @@ function ContextPanel(props: {
       ? stuckChargeHref(stuckKind, alert.entityId)
       : null;
   const evidence = context?.details ?? {};
+  /*
+   * ESTORNO MORTO: os fatos vem de `context.details`, que o servidor monta
+   * lendo a linha REAL do `RefundIntent` no momento do clique — e nao do
+   * `metadata` congelado no dia em que o alerta nasceu. A diferenca aparece no
+   * unico momento em que ela importa: entre a criacao do aviso e a leitura, o
+   * estorno pode ter sido resolvido por outra pessoa, e um painel alimentado
+   * pelo metadata ofereceria acoes sobre um problema que ja acabou.
+   */
+  const isRefundDeadLetter = alert.type === PAYMENT_REFUND_DEAD_LETTER;
+  const refundAmountCents =
+    typeof evidence.amountCents === "number" ? evidence.amountCents : null;
+  const refundAttempts =
+    typeof evidence.attempts === "number" ? evidence.attempts : null;
+  const refundStoppedAt =
+    typeof evidence.deadLetteredAt === "string" ? evidence.deadLetteredAt : null;
   const snoozed = isSnoozed(alert);
   const resolved = alert.status === "RESOLVED" || alert.status === "DISMISSED";
 
@@ -1077,6 +1255,128 @@ function ContextPanel(props: {
             <ChevronRight size={16} />
           </button>
         ))}
+
+      {/*
+        ESTORNO MORTO: as duas saidas, com o efeito escrito do lado.
+        Quem le e dono de restaurante, e as tres perguntas dele sao "o que
+        aconteceu", "o que eu posso fazer" e "o que acontece se eu fizer" —
+        nesta ordem, e a terceira nunca fica implicita num verbo.
+      */}
+      {isRefundDeadLetter && !resolved && canManage && (
+        <Section title={t("alerts.refundDeadLetter.title")}>
+          <div className="atw-refund">
+            <p className="atw-refund-what">{t("alerts.refundDeadLetter.what")}</p>
+            <ul className="atw-refund-facts">
+              {typeof refundAmountCents === "number" && (
+                <li>
+                  {t("alerts.refundDeadLetter.amount", {
+                    amount: formatMoney(refundAmountCents),
+                  })}
+                </li>
+              )}
+              {refundStoppedAt && (
+                <li>
+                  {t("alerts.refundDeadLetter.stoppedAt", {
+                    date: formatDateTime(refundStoppedAt),
+                  })}
+                </li>
+              )}
+              {typeof refundAttempts === "number" && (
+                <li>
+                  {t("alerts.refundDeadLetter.attempts", {
+                    count: refundAttempts,
+                  })}
+                </li>
+              )}
+            </ul>
+
+            {props.canReverseRefund ? (
+              <div className="atw-refund-choices">
+                {REFUND_DEAD_LETTER_ACTIONS.map((action) => {
+                  const kind = action.kind;
+                  const open = props.refundAction === kind;
+                  const destrutivo = action.destructive;
+                  const curto =
+                    props.refundReason.trim().length < REFUND_REASON_MIN;
+                  return (
+                    <div
+                      className={`atw-refund-choice${open ? " is-open" : ""}`}
+                      key={kind}
+                    >
+                      <button
+                        type="button"
+                        className={`ds-btn ds-btn-sm atw-refund-trigger ${
+                          destrutivo ? "ds-btn-danger-outline" : "ds-btn-secondary"
+                        }`}
+                        aria-expanded={open}
+                        disabled={busy}
+                        onClick={() => props.onOpenRefundAction(kind)}
+                      >
+                        {destrutivo ? (
+                          <Ban size={14} />
+                        ) : (
+                          <RotateCcw size={14} />
+                        )}
+                        {t(action.labelKey)}
+                      </button>
+                      <p className="atw-refund-help">{t(action.helpKey)}</p>
+                      {open && (
+                        <div className="atw-refund-form">
+                          {destrutivo && (
+                            <p className="atw-refund-warning" role="alert">
+                              <TriangleAlert size={13} />
+                              {t("alerts.refundDeadLetter.closeWarning")}
+                            </p>
+                          )}
+                          <label className="atw-refund-label">
+                            {t("alerts.refundDeadLetter.reasonLabel")}
+                            <textarea
+                              value={props.refundReason}
+                              rows={2}
+                              maxLength={200}
+                              placeholder={t(
+                                "alerts.refundDeadLetter.reasonPlaceholder",
+                              )}
+                              onChange={(e) =>
+                                props.onRefundReason(e.target.value)
+                              }
+                            />
+                          </label>
+                          <div className="atw-refund-form-actions">
+                            <button
+                              type="button"
+                              className="ds-btn ds-btn-secondary ds-btn-sm"
+                              disabled={busy}
+                              onClick={() => props.onOpenRefundAction(kind)}
+                            >
+                              {t("alerts.refundDeadLetter.cancel")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`ds-btn ds-btn-sm ${
+                                destrutivo ? "ds-btn-danger" : "ds-btn-primary"
+                              }`}
+                              disabled={busy || curto}
+                              onClick={() => props.onConfirmRefundAction(kind)}
+                            >
+                              {t(action.confirmKey)}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="atw-refund-locked">
+                <Lock size={13} />
+                {t("common.accessRestricted")}
+              </p>
+            )}
+          </div>
+        </Section>
+      )}
 
       {/* Resolvida automaticamente */}
       {resolved && alert.autoResolved && (

@@ -187,11 +187,58 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `@RequireTransactionalMutations` da classe) porque nao falam com ninguem de
   // fora — marcam intencao no banco e acabam. A troca de plano entra como
   // `domain` e esta justificada em `CRITICAL_COMMAND_ROUTES`.
-  total: 266,
-  required: 210,
-  explicitSkip: 56,
+  // +2 em `total` e `required` (29/08/2026): as duas SAIDAS de um estorno morto
+  // — `POST /payments/refund-intents/:id/redrive` e `.../close`. Ate aqui o
+  // `RefundIntent` em `DEAD_LETTER` nao tinha rota nenhuma: `processDue` nao o
+  // reivindica e nada no sistema limpava `deadLetteredAt`, entao o alerta
+  // CRITICAL ficava aberto para sempre e so "Ignorar" tinha efeito.
+  //
+  // As duas entram como REQUIRED com `execution: 'http'` — nao falam com o PSP,
+  // so escrevem no nosso banco (journal, outbox, alerta), entao o interceptor
+  // pode ser dono da transacao sem segurar conexao esperando terceiro. O recibo
+  // importa pelo motivo classico: sao rotas que a pessoa aperta com dinheiro de
+  // cliente parado na tela, e uma retentativa da rede nao pode virar duas
+  // decisoes opostas sobre a mesma devolucao.
+  // +4 em `total` e `required` (29/08/2026): os quatro degraus da ESCADA DE
+  // ENCERRAMENTO de um cliente — `POST /platform/tenants/:id/lifecycle/`
+  // `suspend`, `resume`, `deactivate` e `anonymize`.
+  //
+  // Entram como REQUIRED, herdando o recibo do
+  // `@RequireTransactionalMutations('platform')` da classe, e o recibo aqui e
+  // exatamente a protecao certa. Sao rotas que uma pessoa aperta uma vez, com
+  // a conta de um cliente inteiro do outro lado; uma retentativa da rede nao
+  // pode descer dois degraus da escada, e no caso da anonimizacao nao pode
+  // sequer TENTAR duas vezes — o segundo passe encontraria a conta ja em
+  // ANONYMIZED e a escrita condicional a recusaria, mas devolvendo 409 para
+  // uma operacao que na verdade deu certo. O recibo devolve a MESMA resposta.
+  //
+  // Nenhuma delas fala com terceiro: escrevem so no nosso banco (tenant,
+  // usuarios, assinatura, tabelas de dado pessoal e AuditLog), entao o
+  // interceptor pode ser dono da transacao sem segurar conexao esperando rede.
+  //
+  // +1 em `total` e `explicitSkip` (29/08/2026): `POST /platform/users/:id/password`
+  // — o super-admin define a senha de um usuario de qualquer cliente, sem link.
+  // RECONFERIDA pela frente dona da rota, que transcreve aqui o argumento:
+  //
+  // `AUTH_PROTOCOL` como TODA mutacao de credencial deste projeto
+  // (`/auth/account-action/complete`, `/auth/login`, `/auth/mfa/*`), por duas
+  // razoes que se somam. A primeira e mecanica: `execution: 'http'` abriria a
+  // transacao do interceptor em volta do handler INTEIRO, e o handler paga um
+  // argon2 de centenas de milissegundos — segurar uma conexao do pool durante
+  // um KDF e o jeito mais barato de transformar uma rota administrativa rara
+  // num incidente de banco. A segunda e semantica: repetir esta chamada com
+  // OUTRA senha e o caminho legitimo de correcao de quem digitou errado, e um
+  // recibo devolveria o desfecho da primeira em vez de trocar a senha.
+  //
+  // O que substitui o recibo e mais forte que ele: a escrita e condicional e
+  // reafirma o `passwordConfiguredAt` exato que a leitura viu, entao duas
+  // chamadas concorrentes nunca passam as duas — a segunda encontra estado
+  // diferente e recebe `PLATFORM_PASSWORD_STATE_CHANGED`.
+  total: 273,
+  required: 216,
+  explicitSkip: 57,
   legacy: 0,
-  sha256: '61fd13ac69c267d6356448b0dcf5c7094a30c957d7305aafd1921c0e8d169289',
+  sha256: '4ce3190f556c934949e63bb7dc2ca3714370c773e3155b6006d7b42c735978ee',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -274,6 +321,10 @@ const APPROVED_EXPLICIT_SKIPS = {
     'CANONICAL_DEFAULT_OFF',
   'POST /platform/outbox/dead-letter/:id/redrive': 'CANONICAL_DEFAULT_OFF',
   'POST /platform/tenants': 'ONE_TIME_SECRET',
+  // Mutacao de credencial: o KDF nao pode rodar dentro da transacao do
+  // interceptor, e repetir com outra senha e correcao, nao replay. Argumento
+  // inteiro na nota de EXPECTED_UNSAFE_INVENTORY.
+  'POST /platform/users/:id/password': 'AUTH_PROTOCOL',
   'POST /platform/users/:id/password-reset-link': 'ONE_TIME_SECRET',
   // Telemetria anonima da loja publica. READ_ONLY_POST pela mesma leitura do
   // `/quote` logo abaixo, e com um argumento ate mais simples: ela nao persiste

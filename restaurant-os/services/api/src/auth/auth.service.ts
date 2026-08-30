@@ -20,6 +20,10 @@ import {
   type SupportSessionPayload,
 } from './auth.types';
 import { requireDirectAccountSession } from './effective-actor';
+import {
+  mustChangePassword,
+  provisionalCredentialVerdict,
+} from './provisional-credential';
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
 import { parseDurationMs } from './duration.util';
 import { MfaService } from './mfa.service';
@@ -255,15 +259,40 @@ export class AuthService {
       );
     }
 
-    // Uma identidade convidada existe para permitir RBAC/auditoria, mas ainda
-    // nao possui credencial escolhida pelo titular. Nao conte a tentativa como
-    // senha errada: o unico caminho valido e o link de ativacao.
+    /*
+     * DOIS SIGNIFICADOS PARA O MESMO NULO, e a porta precisa separa-los.
+     *
+     * `passwordConfiguredAt` nulo sempre significou "o TITULAR nao escolheu
+     * senha nenhuma", e a porta ficava fechada: uma identidade convidada existe
+     * para RBAC e auditoria, e o unico caminho valido e o link de ativacao.
+     *
+     * Desde que a plataforma pode ENTREGAR a primeira credencial de um cliente
+     * (`POST /platform/users/:id/password`), o nulo passou a admitir um segundo
+     * caso: existe senha, ela e conhecida, e a troca esta pendente. Esse caso —
+     * e SOMENTE ele, marcado por `provisionalPasswordAt` — abre a porta.
+     *
+     * A janela e curta de proposito (`provisional-credential.ts`): vencida, a
+     * porta volta a fechar sozinha, e o compartilhamento do segredo entre
+     * operador e cliente tem fim sem depender de ninguem lembrar.
+     */
     if (user.passwordConfiguredAt === null) {
-      // Mesmo custo e mesma resposta do caminho de senha errada: uma identidade
-      // convidada nao pode ser distinguivel de uma inexistente nem de uma ativa.
-      await argon2.verify(await decoyHash(), password).catch(() => false);
-      await this.logFailedLogin(email, 'activation_pending', ip, user);
-      throw new UnauthorizedException(INVALID_CREDENTIALS);
+      const verdict = provisionalCredentialVerdict(user.provisionalPasswordAt);
+      if (verdict !== 'USABLE') {
+        // Mesmo custo e mesma resposta do caminho de senha errada: nem a
+        // identidade convidada nem a credencial vencida podem ser
+        // distinguiveis de uma conta inexistente ou ativa. A distincao entre
+        // as duas vive na trilha, que so quem esta autenticado le.
+        await argon2.verify(await decoyHash(), password).catch(() => false);
+        await this.logFailedLogin(
+          email,
+          verdict === 'EXPIRED'
+            ? 'provisional_credential_expired'
+            : 'activation_pending',
+          ip,
+          user,
+        );
+        throw new UnauthorizedException(INVALID_CREDENTIALS);
+      }
     }
 
     const passwordIsValid = await argon2.verify(user.passwordHash, password);
@@ -333,6 +362,16 @@ export class AuthService {
               authUser.email,
               this.configService.get<string>('SUPER_ADMIN_EMAILS'),
             ),
+            /*
+             * O CONTRATO DA TROCA PENDENTE.
+             *
+             * Verdadeiro enquanto a senha em uso foi ENTREGUE pela plataforma e
+             * o titular ainda nao escolheu a dele. A tela usa isto para levar a
+             * pessoa direto a troca; o servidor nao depende disso para nada —
+             * quem fecha a janela e o prazo da credencial provisoria, do lado
+             * de ca, e nao a boa vontade do cliente.
+             */
+            mustChangePassword: mustChangePassword(user),
           }
         : authUser,
     };
@@ -991,12 +1030,30 @@ export class AuthService {
         }
       : undefined;
 
+    /*
+     * A TROCA PENDENTE PRECISA SOBREVIVER AO RECARREGAMENTO DA PAGINA.
+     *
+     * `mustChangePassword` nasce na resposta do login, e uma tela que so o
+     * lesse ali perderia o aviso no primeiro F5 — justamente na sessao em que
+     * a senha ainda e a que o operador da plataforma digitou. A leitura extra
+     * e por chave composta (tenant + id) e traz dois timestamps.
+     *
+     * Durante uma sessao de suporte o sujeito e o CLIENTE, e a resposta e sobre
+     * ele: o operador nao pode ser levado a trocar a senha de quem esta
+     * impersonando (e `requireDirectAccountSession` ja recusa isso na rota).
+     */
+    const credential = await this.prisma.user.findUnique({
+      where: { tenantId_id: { tenantId: user.tenantId, id: user.id } },
+      select: { passwordConfiguredAt: true, provisionalPasswordAt: true },
+    });
+
     return {
       ...user,
       isSuperAdmin: isSuperAdminEmail(
         user.email,
         this.configService.get<string>('SUPER_ADMIN_EMAILS'),
       ),
+      mustChangePassword: credential ? mustChangePassword(credential) : false,
       ...(supportSession ? { supportSession } : {}),
     };
   }

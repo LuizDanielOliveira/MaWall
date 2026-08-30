@@ -10,6 +10,7 @@ import { useAuth } from "../auth/auth-context";
 import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
 import { SetPasswordPage } from "../auth/SetPasswordPage";
+import { MustChangePasswordGate } from "../auth/MustChangePasswordGate";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
@@ -56,6 +57,22 @@ const loadHelpCenter = () =>
   import("../components/help/HelpCenter").then((module) => ({
     default: module.HelpCenter,
   }));
+/**
+ * Cadastro publico. LAZY nos DOIS eixos — codigo e texto — e nao importado no
+ * topo como `LoginPage` e `SetPasswordPage`.
+ *
+ * O codigo, porque quem abre `/login` nao pode pagar no orcamento de
+ * transferencia daquela rota por uma tela que ele nunca vai ver. O texto pelo
+ * mesmo motivo, so que pior: o catalogo NUCLEO e o chunk mais perto do teto de
+ * 70 KiB, e o que couber nele decide se a proxima tela do produto passa no
+ * gate. As duas promessas resolvem em paralelo e o React so monta depois das
+ * duas, entao a tela nunca renderiza um frame com chave crua.
+ */
+const loadSignupPage = withLocalePart("signup", () =>
+  import("../auth/SignupPage").then((module) => ({
+    default: module.SignupPage,
+  })),
+);
 
 function LazyScreen<Props extends object>({
   loader,
@@ -155,12 +172,54 @@ export function App() {
     return <SetPasswordPage />;
   }
 
+  /*
+   * `/signup` fica AQUI: antes de `initializing` e antes do desvio para o
+   * login. Quem chega para criar conta nao tem sessao para inicializar, e
+   * fazer a tela esperar o resultado do refresh entregaria uma tela de boot a
+   * quem so quer preencher tres campos. Depois de `/auth/set-password` porque
+   * as duas sao a mesma familia — superficie publica de identidade — e ler as
+   * duas juntas deixa obvio que nenhuma delas depende de token.
+   */
+  if (path === "/signup") {
+    return (
+      <LazyScreen
+        key="signup"
+        routePath={path}
+        loader={loadSignupPage}
+        render={(Component) => <Component />}
+      />
+    );
+  }
+
   if (initializing) {
     return <RestaurantBootScreen routePath={path} phase="session" />;
   }
 
   if (!token || !user) {
     return <LoginPage />;
+  }
+
+  /*
+   * TROCA PENDENTE — AQUI, e nao mais para baixo.
+   *
+   * A credencial provisoria que a plataforma entrega vence em 72 horas, e o
+   * servidor a recusa depois disso com a mesma resposta de senha errada. Sem
+   * esta parada o titular descobriria o prazo perdendo o acesso. Ela fica logo
+   * depois de autenticar, ANTES da trava de viewport e de qualquer superficie,
+   * porque a pendencia nao depende de largura de tela nem de rota: em toda
+   * porta por onde ele entrar, o caminho e o mesmo.
+   *
+   * `=== true` e nao truthy: o campo e opcional e um backend anterior a ele
+   * manda `undefined`. Este e um sinal de PRODUTO, nao de autoridade — quem
+   * fecha a janela de verdade e o prazo, do lado do servidor —, entao a
+   * ausencia dele cai no comportamento de sempre em vez de trancar a operacao.
+   *
+   * Sessao de suporte fica de FORA: o sujeito da sessao e o cliente, e o
+   * operador da plataforma nao pode ser levado a trocar a senha de quem ele
+   * esta lendo. O servidor ja recusa a rota nesse estado.
+   */
+  if (user.mustChangePassword === true && !user.supportSession) {
+    return <MustChangePasswordGate />;
   }
 
   // Preserve the dedicated URL until the server-authoritative decision lands.

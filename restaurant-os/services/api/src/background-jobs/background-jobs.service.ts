@@ -96,6 +96,17 @@ import {
   deadLetterJobId,
 } from './dead-letter';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
+import {
+  DEAD_LETTER_SWEEP_ACTOR,
+  DEAD_LETTER_SWEEP_MAX_GROUPS,
+  DEAD_LETTER_SWEEP_MAX_SCAN,
+  DEAD_LETTER_SWEEP_REASON,
+  planDeadLetterSweep,
+  type DeadLetterSummary,
+  type DeadLetterSweepEnvelope,
+  type DeadLetterSweepPlan,
+  type DeadLetterSweepReport,
+} from './dead-letter-sweep';
 import { backgroundJobsRedisOps } from './redis-ops';
 
 const FAILED_JOB_RECONCILIATION_INTERVAL_MS = 60_000;
@@ -141,6 +152,24 @@ const BATCH_SOURCE_FAILURE_SCAN_BUDGET_MS = 90_000;
 const DEAD_LETTER_BATCH_SELECTION_BUDGET_MS = 10_000;
 const DEAD_LETTER_RESOLUTION_LOCK_TTL_MS = 120_000;
 const DEAD_LETTER_RESOLUTION_LOCK_RENEW_MS = 20_000;
+/**
+ * Cercamento da FAXINA. A frota tem quatro processos capazes de varrer a
+ * mesma fila (API + tres pistas de worker); sem o fence, os quatro pagariam a
+ * varredura inteira para que o lock por grupo devolvesse `ALREADY_RESOLVED`
+ * tres vezes. O TTL cobre com folga uma passada no teto de leitura.
+ */
+const DEAD_LETTER_SWEEP_FENCE_TTL_MS = 5 * 60_000;
+/** Orcamento de tempo de UMA passada. Estourar nao e erro: a proxima segue. */
+const DEAD_LETTER_SWEEP_SCAN_BUDGET_MS = 20_000;
+/** Teto de envelopes classificados pelo resumo lido pela tela. */
+const DEAD_LETTER_SUMMARY_MAX_SCAN = 2_000;
+/** Solta o fence da faxina somente se ele ainda for desta passada. */
+const SWEEP_FENCE_RELEASE_SCRIPT = `
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('del', KEYS[1])
+end
+return 0
+`;
 const DEAD_LETTER_STATES = [
   'wait',
   'active',
@@ -806,6 +835,249 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     if (!Object.values(DeadLetterDiscardCategory).includes(category)) {
       throw new ForbiddenException('Categoria de descarte invalida');
     }
+  }
+
+  /**
+   * A FAXINA. Uma passada sobre a fila de mortos que resolve sozinha o que o
+   * proprio sistema ja classificou como descartavel E cuja tarefa o proximo
+   * tique refaz inteira.
+   *
+   * Ela nao abre caminho de escrita novo: os grupos adotados vao pelo MESMO
+   * `discardDeadLetterBatch` que o operador usa, com lock por grupo, fence de
+   * tombstone, diario duravel e auditoria. A diferenca e o ator (o relogio, em
+   * vez de uma pessoa) e o escopo (so o que a fronteira em
+   * `dead-letter-disposition.ts` autoriza).
+   *
+   * O que ela NAO faz, e a lista e a parte importante: nao reprocessa nada,
+   * nao toca em grupo POISON, nao toca em grupo dentro do horizonte de replay
+   * e nao toca em tarefa de dinheiro — nem expirada. O que sobra depois de uma
+   * passada e, por construcao, o que exige uma pessoa.
+   */
+  async sweepExpiredDeadLetters(
+    options: { now?: Date } = {},
+  ): Promise<DeadLetterSweepReport> {
+    const now = options.now ?? new Date();
+    const idle = (skipped: DeadLetterSweepReport['skipped']) =>
+      this.emptySweepReport(now, skipped);
+
+    if (this.rawConfig('DEAD_LETTER_SWEEP_ENABLED', 'auto') === 'false') {
+      return idle('disabled');
+    }
+    // O kill switch do ambiente vale para a maquina exatamente como vale para
+    // a pessoa: "descarte desligado" precisa significar que NADA descarta.
+    if (this.rawConfig('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') !== 'true') {
+      return idle('discard-disabled');
+    }
+    const deadLetterQueue = this.deadLetterQueue;
+    if (this.closing || !deadLetterQueue) return idle('queue-unavailable');
+
+    const client = backgroundJobsRedisOps(await deadLetterQueue.client);
+    const fenceKey = `${this.queuePrefix()}:ops:dlq-sweep:v1`;
+    const fenceToken = randomUUID();
+    const acquired = await client.set(
+      fenceKey,
+      fenceToken,
+      'PX',
+      DEAD_LETTER_SWEEP_FENCE_TTL_MS,
+      'NX',
+    );
+    if (acquired !== 'OK') return idle('fenced');
+
+    try {
+      const inventory = await this.readDeadLetterInventory(
+        deadLetterQueue,
+        DEAD_LETTER_SWEEP_MAX_SCAN,
+      );
+      const plan = planDeadLetterSweep(inventory.envelopes, {
+        ...this.deadLetterClassifierOptions(),
+        now,
+        maxGroups: DEAD_LETTER_SWEEP_MAX_GROUPS,
+      });
+      return await this.executeSweepPlan(now, inventory.scanExhausted, plan);
+    } finally {
+      await client
+        .eval(SWEEP_FENCE_RELEASE_SCRIPT, 1, fenceKey, fenceToken)
+        .catch(() => undefined);
+    }
+  }
+
+  /**
+   * O retrato da fila para a tela. Ele existe porque a lista administrativa
+   * devolve no maximo 100 envelopes e nunca disse quantos sao: quem lia o
+   * painel via "100" e concluia que a fila tinha 100 — media-se em 29/08/2026
+   * uma fila de 71.024 com exatamente essa aparencia.
+   */
+  async deadLetterSummary(
+    options: { now?: Date } = {},
+  ): Promise<DeadLetterSummary> {
+    this.assertOperationalQueue();
+    const deadLetterQueue = this.deadLetterQueue;
+    if (!deadLetterQueue) {
+      throw new ServiceUnavailableException('DLQ indisponivel');
+    }
+    const now = options.now ?? new Date();
+    const classifierOptions = this.deadLetterClassifierOptions();
+    const [total, inventory] = await Promise.all([
+      deadLetterQueue.count(),
+      this.readDeadLetterInventory(
+        deadLetterQueue,
+        DEAD_LETTER_SUMMARY_MAX_SCAN,
+      ),
+    ]);
+    const plan = planDeadLetterSweep(inventory.envelopes, {
+      ...classifierOptions,
+      now,
+      // O resumo CONTA; ele nunca adota. O teto de grupos nao pode encolher a
+      // contagem que a tela vai exibir.
+      maxGroups: Number.MAX_SAFE_INTEGER,
+    });
+    const sweepDisabled =
+      this.rawConfig('DEAD_LETTER_SWEEP_ENABLED', 'auto') === 'false';
+    const discardDisabled =
+      this.rawConfig('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') !== 'true';
+
+    return {
+      measuredAt: now.toISOString(),
+      total,
+      scannedEnvelopes: plan.scannedEnvelopes,
+      scanExhausted: inventory.scanExhausted,
+      groups: plan.groups,
+      automaticGroups: plan.automaticGroups,
+      awaitingHumanGroups: plan.awaitingHumanGroups,
+      awaitingHumanReasons: plan.awaitingHumanReasons,
+      oldestAwaitingHumanAt: plan.oldestAwaitingHumanAt,
+      newestAwaitingHumanAt: plan.newestAwaitingHumanAt,
+      byJob: plan.byJob,
+      automatic: {
+        enabled: !sweepDisabled && !discardDisabled,
+        reason: sweepDisabled
+          ? 'disabled'
+          : discardDisabled
+            ? 'discard-disabled'
+            : null,
+      },
+      classifierHorizon: {
+        maxSlotAgeMs: classifierOptions.maxSlotAgeMs ?? DEFAULT_MAX_SLOT_AGE_MS,
+        maxReplayAgeMs:
+          classifierOptions.maxReplayAgeMs ?? DEFAULT_MAX_REPLAY_AGE_MS,
+      },
+    };
+  }
+
+  /**
+   * Enumeracao SOMENTE LEITURA da fila, paginada como o lote pagina e limitada
+   * por teto de envelopes E por tempo. Parar por orcamento nao e erro: quem
+   * chama recebe `scanExhausted: false` e diz isso em voz alta, em vez de
+   * apresentar um retrato parcial como se fosse o acervo.
+   */
+  private async readDeadLetterInventory(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    maxEnvelopes: number,
+  ): Promise<{ envelopes: DeadLetterSweepEnvelope[]; scanExhausted: boolean }> {
+    const deadline = Date.now() + DEAD_LETTER_SWEEP_SCAN_BUDGET_MS;
+    const envelopes: DeadLetterSweepEnvelope[] = [];
+    let start = 0;
+    for (;;) {
+      const page = await queue.getJobs(
+        [...DEAD_LETTER_STATES],
+        start,
+        start + DEAD_LETTER_SCAN_PAGE_SIZE - 1,
+        true,
+      );
+      for (const job of page) {
+        if (!job.id) continue;
+        envelopes.push({ id: String(job.id), data: job.data });
+      }
+      if (page.length < DEAD_LETTER_SCAN_PAGE_SIZE) {
+        return { envelopes, scanExhausted: true };
+      }
+      start += page.length;
+      if (envelopes.length >= maxEnvelopes || Date.now() >= deadline) {
+        return { envelopes, scanExhausted: false };
+      }
+    }
+  }
+
+  private async executeSweepPlan(
+    now: Date,
+    scanExhausted: boolean,
+    plan: DeadLetterSweepPlan,
+  ): Promise<DeadLetterSweepReport> {
+    const report = this.emptySweepReport(now, null);
+    report.scannedEnvelopes = plan.scannedEnvelopes;
+    report.scanExhausted = scanExhausted;
+    report.groups = plan.groups;
+    report.automaticGroups = plan.automaticGroups;
+    report.awaitingHumanGroups = plan.awaitingHumanGroups;
+    report.truncatedByLimit = plan.truncatedByLimit;
+    report.byJob = plan.byJob;
+    report.awaitingHumanReasons = plan.awaitingHumanReasons;
+
+    for (const batch of plan.batches) {
+      try {
+        const outcome = await this.discardDeadLetterBatch({
+          sourceJobName: batch.sourceJobName,
+          sourceQueue: null,
+          attempts: null,
+          deadLetterJobIds: batch.deadLetterJobIds,
+          limit: batch.deadLetterJobIds.length,
+          confirmation: `DISCARD-BATCH:${batch.sourceJobName}`,
+          reason: DEAD_LETTER_SWEEP_REASON,
+          category: DeadLetterDiscardCategory.ObsoleteJob,
+          actor: DEAD_LETTER_SWEEP_ACTOR,
+        });
+        report.discardedGroups += outcome.totals.resolved;
+        report.alreadyResolvedGroups += outcome.totals.alreadyResolved;
+        report.failedGroups += outcome.totals.failed;
+        report.removedDeadLetterCount += outcome.totals.removedDeadLetterCount;
+        report.removedSourceCount += outcome.totals.removedSourceCount;
+        for (const [reason, count] of Object.entries(outcome.failures)) {
+          report.failures[reason] = (report.failures[reason] ?? 0) + count;
+        }
+      } catch (error) {
+        // Uma tarefa recusada nao pode derrubar a passada inteira: as outras
+        // familias continuam, e o motivo sai no relatorio e no log.
+        report.failedGroups += batch.deadLetterJobIds.length;
+        const reason =
+          error instanceof HttpException
+            ? error.message
+            : `Falha nao classificada (${safeErrorDescriptor(error).errorFingerprint.slice(0, 16)})`;
+        report.failures[reason] =
+          (report.failures[reason] ?? 0) + batch.deadLetterJobIds.length;
+      }
+    }
+
+    this.logger.log(
+      JSON.stringify({
+        event: 'background_job_dead_letter_sweep',
+        ...report,
+      }),
+    );
+    return report;
+  }
+
+  private emptySweepReport(
+    now: Date,
+    skipped: DeadLetterSweepReport['skipped'],
+  ): DeadLetterSweepReport {
+    return {
+      ranAt: now.toISOString(),
+      skipped,
+      scannedEnvelopes: 0,
+      scanExhausted: false,
+      groups: 0,
+      automaticGroups: 0,
+      awaitingHumanGroups: 0,
+      truncatedByLimit: false,
+      discardedGroups: 0,
+      alreadyResolvedGroups: 0,
+      failedGroups: 0,
+      removedDeadLetterCount: 0,
+      removedSourceCount: 0,
+      byJob: {},
+      awaitingHumanReasons: {},
+      failures: {},
+    };
   }
 
   private async resolveDeadLetter(operation: DeadLetterResolutionOperation) {

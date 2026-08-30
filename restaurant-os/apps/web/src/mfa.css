@@ -702,3 +702,153 @@
   font-size: 11px;
   line-height: 1.45;
 }
+
+/*
+ * AS DUAS TELAS DE IDENTIDADE FORA DA CASCA DO LOGIN — `/signup` e
+ * `/auth/set-password`, as duas portas do funil de cadastro (a primeira recebe
+ * o pedido, a segunda recebe o convite que chega por e-mail).
+ *
+ * As duas reaproveitam `.mfa-recovery-shell` + `.mfa-recovery-card` +
+ * `.identity-action-card`, e e este ultimo que declara as variaveis `--login-*`
+ * para que as regras de `login.css` funcionem fora de `.login-shell`.
+ *
+ * O QUE PRECISOU DE REGRA PROPRIA, e por que: o reset do campo de texto em
+ * `login.css` esta escrito como `.login-shell .login-field-control input`. Fora
+ * daquela casca o navegador desenha a borda, o fundo e o contorno PADRAO dele
+ * DENTRO da moldura arredondada, e o campo aparece com duas bordas
+ * concentricas — foi assim que a tela de definir senha renderizou ate hoje.
+ *
+ * A ANCORA E `.identity-action-card`, e nao `.signup-card`: e a classe que as
+ * duas telas ja compartilham, e a mesma que declara as `--login-*` que este
+ * bloco consome. Ancorar so na tela nova consertaria uma e deixaria a vizinha
+ * quebrada exatamente do mesmo jeito. Unificar pelo outro lado — mexer no
+ * `.login-shell` de `login.css` — tocaria o seletor que a tela de login
+ * inteira consome, e essa nao e a mudanca menor.
+ */
+.identity-action-card .login-field-control input,
+.identity-action-card .login-field-control input:hover,
+.identity-action-card .login-field-control input:focus,
+.identity-action-card .login-field-control input:focus-visible {
+  width: auto;
+  min-width: 0;
+  min-height: 24px;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--login-text);
+  caret-color: var(--login-action);
+  font-family: var(--login-font);
+  font-size: 14px;
+  font-weight: 520;
+  letter-spacing: -0.01em;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* O cabecalho precisa respirar antes do primeiro rotulo: sem esta margem o
+   subtitulo encosta em "Nome do restaurante" (e em "Nova senha", na tela
+   vizinha) e as duas linhas leem como uma so. Medido nas telas renderizadas,
+   nao suposto. `.identity-action-card` cobre as duas — e so as duas. */
+.identity-action-card > header { margin-bottom: 20px; }
+.identity-action-card > header > span {
+  display: inline-flex;
+  color: var(--ros-brand-strong);
+}
+
+/* Rotulo unico e centrado: sem icone a direita, `space-between` encostaria o
+   texto na esquerda de um botao de largura total. Vale para as duas telas de
+   identidade — "Criar minha conta" e "Salvar senha" tambem nao tem icone. */
+.identity-action-card .login-submit {
+  justify-content: center;
+  padding: 0 20px;
+  text-decoration: none;
+}
+
+/* O "Entrar" do recibo e uma ancora com cara de botao: sem `width` explicita
+   ela encolheria para o texto e ficaria menor que o alvo de toque do resto da
+   tela. */
+.identity-action-finish .login-submit { width: auto; min-width: 12rem; }
+
+/*
+ * A dica do campo NAO e so vermelha. Ela troca de TEXTO quando ha erro
+ * ("informe um e-mail valido" x "e para ca que vai o convite") e o campo ganha
+ * `aria-invalid`, entao quem nao distingue a cor continua recebendo o estado
+ * por palavra e por leitor de tela.
+ */
+.signup-field-hint {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.login-field-control.is-invalid + .signup-field-hint {
+  color: var(--login-danger);
+  font-weight: 700;
+}
+
+.signup-legal {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.signup-legal a {
+  color: var(--ros-brand-strong);
+  font-weight: 700;
+}
+
+/*
+ * O RECIBO DO PEDIDO — recipiente, e nao botao.
+ *
+ * `.mfa-recovery-finish` parece o nome certo e nao e: ela e declarada DUAS
+ * vezes em `mfa.css` e a segunda vence, pintando fundo terracota, altura de
+ * controle e estado `:disabled`. E o botao "concluir" da tela de codigos de
+ * recuperacao. Aplicada a um bloco de texto, ela enfileira os paragrafos em
+ * linha dentro de um retangulo laranja e empurra a pagina para o lado.
+ */
+.identity-action-finish {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--ros-success) 34%, var(--ros-border));
+  border-radius: 14px;
+  background: var(--ros-success-soft);
+  color: var(--ros-text);
+}
+
+.identity-action-finish > svg { color: var(--ros-success); }
+.identity-action-finish strong { font-size: 16px; letter-spacing: -0.02em; }
+.identity-action-finish p { margin: 0; font-size: 13px; line-height: 1.55; }
+
+.signup-sent-note {
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+}
+
+/*
+ * A ISCA sai da tela sem `display:none` e sem `hidden`: os dois sao os
+ * primeiros lugares onde um robo olha antes de decidir preencher. Movida para
+ * fora da area visivel, ela continua sendo um campo comum aos olhos dele.
+ * `aria-hidden` e `tabindex="-1"` no JSX tiram do leitor de tela e do Tab.
+ */
+.signup-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (max-width: 480px) {
+  /* Nada aqui pode empurrar a pagina para o lado: o cartao ja e fluido, e o
+     unico elemento de largura fixa e a isca, que esta fora do fluxo. */
+  .signup-card { width: 100%; }
+}

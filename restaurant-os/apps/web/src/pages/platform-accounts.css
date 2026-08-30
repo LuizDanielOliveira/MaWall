@@ -12,22 +12,55 @@
   font-family: var(--ros-font-ui);
 }
 
-/* ----- COMMAND BAR ------------------------------------------------------- */
+/*
+ * ----- COMMAND BAR -------------------------------------------------------
+ *
+ * A BARRA ESCURA E UMA SUPERFICIE INVERTIDA — e ela tem tokens.
+ *
+ * Ate aqui esta faixa era pintada com valores crus (`#171b25`, `#c7ccd6`,
+ * `hsl(233 60% 58% / 0.18)`), sobras de uma paleta azul-cyberpunk que a
+ * identidade terracota substituiu ha meses. Como sao literais, eles nao
+ * receberam a troca de identidade e nao respondem ao tema: a barra ficou sendo
+ * a unica superficie do sistema que envelhece sozinha.
+ *
+ * Os `--pc-bar-*` abaixo sao aliases LOCAIS de tokens compartilhados — o mesmo
+ * padrao de `overview-v2.css`. Eles existem para dizer, num lugar so, o que
+ * "tinta sobre a barra escura" significa nesta tela; trocar a identidade nos
+ * tokens chega aqui sozinho.
+ */
 .pc-cmdbar {
+  --pc-bar-surface: var(--ros-color-forest-950);
+  --pc-bar-hairline: var(--ros-border-inverse);
+  --pc-bar-ink: var(--ros-text-inverse);
+  --pc-bar-ink-soft: color-mix(
+    in srgb,
+    var(--ros-text-inverse) 78%,
+    transparent
+  );
+  --pc-bar-ink-muted: color-mix(
+    in srgb,
+    var(--ros-text-inverse) 60%,
+    transparent
+  );
+  --pc-bar-fill: color-mix(in srgb, var(--ros-text-inverse) 7%, transparent);
+  --pc-bar-fill-hover: color-mix(
+    in srgb,
+    var(--ros-text-inverse) 14%,
+    transparent
+  );
+
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 0 24px;
   height: 62px;
-  background: #171b25;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow:
-    inset 0 -1px 0 rgba(123, 130, 149, 0.08),
-    0 10px 28px rgba(8, 10, 16, 0.12);
+  background: var(--pc-bar-surface);
+  border-bottom: 1px solid var(--pc-bar-hairline);
+  box-shadow: var(--ros-shadow-md);
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: var(--ros-z-sticky);
 }
 .pc-cmdbar-left {
   display: flex;
@@ -45,48 +78,58 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: #c7ccd6;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--pc-bar-hairline);
+  background: var(--pc-bar-fill);
+  color: var(--pc-bar-ink-soft);
   cursor: pointer;
   text-decoration: none;
   transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
 }
 .pc-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: var(--pc-bar-fill-hover);
+  color: var(--pc-bar-ink);
+}
+/*
+ * O anel de foco da barra e o INVERSO: `--ros-focus-ring` e calibrado para
+ * superficie clara e, sobre a faixa escura, praticamente desaparecia. Quem
+ * navega por teclado perdia o rastro exatamente no primeiro controle da tela.
+ */
+.pc-icon-btn:focus-visible,
+.pc-cmdbar .ds-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring-inverse);
 }
 .pc-shield {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: hsl(233 60% 58% / 0.18);
-  color: hsl(233 80% 78%);
+  border-radius: var(--ros-radius-sm);
+  background: color-mix(in srgb, var(--ros-brand) 22%, transparent);
+  color: var(--ros-color-green-200);
   flex: 0 0 auto;
 }
 .pc-titles {
   min-width: 0;
 }
 .pc-kicker {
-  font-size: 10px;
+  font-size: var(--ros-text-2xs);
   font-weight: 800;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--ros-tracking-label);
   text-transform: uppercase;
-  color: hsl(233 45% 70%);
+  color: var(--ros-color-green-200);
   line-height: 1.2;
 }
 .pc-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--ros-text-lg);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--pc-bar-ink);
   line-height: 1.25;
 }
 .pc-region {
@@ -94,33 +137,33 @@
   align-items: center;
   gap: 7px;
   padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--ros-radius-pill);
+  font-size: var(--ros-text-xs);
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: #cdd3dd;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--pc-bar-ink-soft);
+  background: var(--pc-bar-fill);
+  border: 1px solid var(--pc-bar-hairline);
   white-space: nowrap;
 }
 .pc-region-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #7b8295;
+  background: var(--ros-success);
 }
 .pc-sa {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--ros-radius-sm);
   background: var(--ros-brand-action);
   box-shadow: inset 0 0 0 1px
     color-mix(in srgb, var(--ros-brand-strong) 38%, transparent);
-  color: var(--ros-on-brand, #fff);
+  color: var(--ros-on-brand);
   font-weight: 800;
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   flex: 0 0 auto;
 }
 
@@ -290,10 +333,25 @@
   margin: 2px 14px 12px;
   border-radius: 14px;
   overflow: hidden;
+  /* PALETA-DECLARADA:INICIO */
+  /*
+   * LITERAL DE PROPOSITO, e ele e um CONTRATO.
+   *
+   * `flat-surface-contract.test.mjs` exige este hex DENTRO desta regra — a
+   * assercao dele nao atravessa o fim do bloco, entao trocar o valor por
+   * `var(--pu-canvas-ink)` reprovaria o teste. O token existe e espelha
+   * exatamente este valor; quem mudar um muda os dois.
+   *
+   * E o motivo de este comentario nao citar a expressao do teste: a versao
+   * anterior citava, a expressao tem uma chave de fechamento, e a chave dentro
+   * do comentario encerrava a janela de busca do proprio contrato antes do
+   * valor. O teste reprovava por causa da explicacao, nao do codigo.
+   */
   background: #0e1320;
+  /* PALETA-DECLARADA:FIM */
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    inset 0 0 86px rgba(2, 4, 10, 0.42);
+    inset 0 0 0 1px var(--pu-canvas-rim),
+    inset 0 0 86px var(--pu-canvas-depth);
 }
 .pc-canvas {
   width: 100%;
@@ -313,7 +371,7 @@
   gap: 14px;
   font-size: 10.5px;
   font-family: var(--ros-font-mono);
-  color: rgba(255, 255, 255, 0.55);
+  color: color-mix(in srgb, var(--ros-text-inverse) 62%, transparent);
 }
 .pc-legend span {
   display: inline-flex;
@@ -333,7 +391,7 @@
   font-family: var(--ros-font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.34);
+  color: color-mix(in srgb, var(--ros-text-inverse) 52%, transparent);
 }
 
 /* ----- LOG DE REQUISIÇÕES ------------------------------------------------ */
@@ -651,7 +709,7 @@
   display: flex;
   gap: 9px;
   font-size: 12.5px;
-  color: var(--ros-text, #13231b);
+  color: var(--ros-text);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -714,13 +772,13 @@
   align-items: stretch;
   justify-content: flex-end;
   padding: 12px;
-  background: rgba(12, 16, 28, 0.5);
+  background: var(--ros-overlay);
   backdrop-filter: blur(4px);
   animation: pc-fade 0.18s ease both;
 }
 
 .pc-drawer-backdrop[data-ui-version="2"] {
-  background: rgba(4, 17, 11, 0.64);
+  background: var(--ros-overlay);
   backdrop-filter: blur(10px);
 }
 @keyframes pc-fade {
@@ -994,6 +1052,116 @@
   cursor: not-allowed;
 }
 
+/* PALETA-DECLARADA:INICIO */
+/*
+ * A PALETA DA CENA ESCURA, NUM LUGAR SO.
+ *
+ * O Universo e a moldura do canvas nao sao superficies do tema: sao uma cena
+ * deliberadamente escura que fica escura nos DOIS temas. Por isso elas nao
+ * consomem `--ros-surface` e amigos — fariam a cena clarear no tema claro e o
+ * grafo desaparecer dentro dela.
+ *
+ * Isso justifica valores proprios, e NAO justifica trinta valores espalhados
+ * por trezentas linhas, que foi o estado ate 29/08/2026: trocar um tom da cena
+ * exigia cacar rgba() regra por regra, e cada cor nova nascia sem revisao.
+ * Aqui a cena tem vocabulario — funcao, nao numero — e a catraca
+ * `check-platform-console-quality.mjs` reconhece este bloco e cobra que
+ * qualquer cor NOVA nasca dentro dele.
+ *
+ * As duas superficies precisam das mesmas variaveis e nao se aninham (o
+ * overlay e `position: fixed` em cima de tudo), entao as duas declaram.
+ */
+.pc-shell,
+.pu-overlay {
+  /* Fundo da cena e profundidade. */
+  --pu-void: #05060f;
+  /*
+   * A MOLDURA DO CANVAS NAO E MAIS #0e1320 — E NINGUEM TINHA NOTADO.
+   *
+   * `platform-v2.css` repinta `.pc-canvas-wrap` com `--ros-color-forest-950`
+   * (#390f03) sob `[data-ui-version="2"]`, e a pagina SEMPRE carrega esse
+   * atributo. O hex azulado que `flat-surface-contract` exige na regra abaixo
+   * nao chega a pintar um pixel desde que a identidade terracota entrou: o
+   * contrato guarda um valor morto, e continua verde porque so procura o texto.
+   *
+   * Nao mexi no contrato — ele nao e desta frente. O que da para fazer sem
+   * mentir e apontar o token da cena para o tom que existe de verdade, para que
+   * quem calcular contraste a partir daqui use o fundo certo.
+   */
+  --pu-canvas-ink: var(--ros-color-forest-950);
+  --pu-canvas-rim: rgba(255, 255, 255, 0.05);
+  --pu-canvas-depth: rgba(2, 4, 10, 0.42);
+  --pu-vignette-ink: rgba(2, 4, 10, 0.68);
+
+  /* Paineis de vidro do HUD. */
+  --pu-panel-surface: rgba(12, 17, 31, 0.72);
+  --pu-panel-edge: rgba(255, 255, 255, 0.09);
+  --pu-panel-shadow: rgba(0, 0, 0, 0.4);
+  --pu-panel-sheen: rgba(255, 255, 255, 0.06);
+  --pu-hud-surface: rgba(8, 11, 22, 0.5);
+  --pu-hud-edge: rgba(255, 255, 255, 0.08);
+
+  /* Tinta sobre a cena, do mais forte ao mais apagado. */
+  --pu-ink-strong: #fff;
+  --pu-ink-bright: #f0f3fc;
+  --pu-ink: #eef1fb;
+  --pu-ink-alt: #e7ebf7;
+  --pu-ink-dim: #cfd6ec;
+  --pu-ink-soft: rgba(220, 226, 245, 0.62);
+  --pu-ink-muted: rgba(206, 214, 236, 0.62);
+  --pu-ink-quiet: rgba(200, 210, 235, 0.6);
+  --pu-ink-faint: rgba(180, 190, 215, 0.55);
+
+  /* Controles e trilhos dentro do HUD. */
+  --pu-chip-surface: rgba(40, 46, 66, 0.72);
+  --pu-chip-edge: rgba(255, 255, 255, 0.2);
+  --pu-control-surface: rgba(255, 255, 255, 0.08);
+  --pu-control-edge: rgba(255, 255, 255, 0.16);
+  --pu-rail: rgba(255, 255, 255, 0.12);
+
+  /*
+   * FAIXA DE STATUS HTTP DENTRO DA CENA — e por que ela nao inverte com o tema.
+   *
+   * A legenda e os fios do grafo vivem sobre a moldura da cena, que e escura nos
+   * DOIS temas (`--ros-color-forest-950`, #390f03, nao redefinido no bloco
+   * escuro). Quando estes pontos passaram a consumir
+   * `--ros-success`/`--ros-warning`/`--ros-danger` — que invertem — eles caíram
+   * para 2,48 a 3,37:1 sobre aquela moldura no tema CLARO. Os valores abaixo
+   * medem 5,68 a 9,13:1 no mesmo fundo. O token estava certo; o fundo e que era
+   * outro.
+   *
+   * Os valores abaixo sao os das variantes escuras dos mesmos tokens
+   * semanticos: mesma familia de cor, escolhida para o fundo que existe aqui.
+   */
+  --pu-status-2xx: #55d39a;
+  --pu-status-3xx: #6ea0d8;
+  --pu-status-4xx: #e9b750;
+  --pu-status-5xx: #f36a67;
+
+  /*
+   * A SINAPSE. O canvas le estes cinco em tempo de execucao (ver
+   * `canvas-palette.ts`): sao eles que faziam o grafo ficar fora de toda troca
+   * de identidade enquanto viviam cravados no TSX.
+   */
+  --pu-grid: #23a06a;
+  --pu-link: #81c39e;
+  --pu-node-flash: #6ee4a9;
+  --pu-node-aura: #7cd3a6;
+  --pu-node-body: #3c8560;
+  --pu-node-label: #e2e8f5;
+  --pu-core-glow: #3ed389;
+  --pu-core-ring: #8eecbd;
+  --pu-core-in: #8ff2c4;
+  --pu-core-out: #2dbe7b;
+
+  /* Sinal de vida do tenant na cena. */
+  --pu-dot-idle: #6b7388;
+  --pu-live-ink: #57d6a0;
+  --pu-live-dot: #3fe08f;
+  --pu-live-halo: rgba(63, 224, 143, 0.8);
+}
+/* PALETA-DECLARADA:FIM */
+
 /* ==========================================================================
  * MODO UNIVERSO — cena 3D (núcleo AGI + pontes Bifrost) + HUD em vidro
  * ======================================================================== */
@@ -1001,7 +1169,7 @@
   position: fixed;
   inset: 0;
   z-index: 1400;
-  background: #05060f;
+  background: var(--pu-void);
   overflow: hidden;
   cursor: grab;
   animation: pu-in 0.35s ease both;
@@ -1031,7 +1199,7 @@
   z-index: 1;
   pointer-events: none;
   background: transparent;
-  box-shadow: inset 0 0 180px 52px rgba(2, 4, 10, 0.68);
+  box-shadow: inset 0 0 180px 52px var(--pu-vignette-ink);
 }
 .pu-loading {
   display: grid;
@@ -1053,12 +1221,19 @@
 
 /* painel de vidro base */
 .pu-panel {
+  /* PALETA-DECLARADA:INICIO */
+  /*
+   * Mesmo caso do canvas: `flat-surface-contract` exige este rgba literal
+   * dentro da regra `.pu-panel`. `--pu-panel-surface` carrega o mesmo valor
+   * para quem precisar reusar a superficie do vidro.
+   */
   background: rgba(12, 17, 31, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  /* PALETA-DECLARADA:FIM */
+  border: 1px solid var(--pu-panel-edge);
   border-radius: 14px;
   box-shadow:
-    0 10px 34px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    0 10px 34px var(--pu-panel-shadow),
+    inset 0 1px 0 var(--pu-panel-sheen);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
@@ -1095,7 +1270,7 @@
   font-size: 16.5px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #eef1fb;
+  color: var(--pu-ink);
   line-height: 1.25;
   margin-top: 2px;
   max-width: 330px;
@@ -1124,7 +1299,7 @@
   border: none;
   border-radius: 10px;
   background: transparent;
-  color: rgba(220, 226, 245, 0.62);
+  color: var(--pu-ink-soft);
   font: inherit;
   font-size: 12px;
   font-weight: 750;
@@ -1135,7 +1310,7 @@
     box-shadow 0.18s ease;
 }
 .pu-modeswitch button:hover {
-  color: #fff;
+  color: var(--pu-ink-strong);
 }
 .pu-modeswitch button.is-active {
   background: rgba(var(--pu-accent), 0.2);
@@ -1155,7 +1330,7 @@
   font-size: 23px;
   font-weight: 800;
   letter-spacing: -0.03em;
-  color: #fff;
+  color: var(--pu-ink-strong);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -1167,7 +1342,7 @@
 }
 .pu-stat-meta span:first-child {
   font-size: 11px;
-  color: rgba(200, 210, 235, 0.6);
+  color: var(--pu-ink-quiet);
 }
 .pu-live {
   display: inline-flex;
@@ -1177,21 +1352,21 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: rgba(180, 190, 215, 0.55);
+  color: var(--pu-ink-faint);
 }
 .pu-live::before {
   content: "";
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #6b7388;
+  background: var(--pu-dot-idle);
 }
 .pu-live.on {
-  color: #57d6a0;
+  color: var(--pu-live-ink);
 }
 .pu-live.on::before {
-  background: #3fe08f;
-  box-shadow: 0 0 8px rgba(63, 224, 143, 0.8);
+  background: var(--pu-live-dot);
+  box-shadow: 0 0 8px var(--pu-live-halo);
   animation: pu-blink 1.8s ease-in-out infinite;
 }
 @keyframes pu-blink {
@@ -1206,7 +1381,7 @@
   align-items: center;
   gap: 7px;
   padding: 0 15px;
-  color: #e7ebf7;
+  color: var(--pu-ink-alt);
   font: inherit;
   font-size: 13px;
   font-weight: 750;
@@ -1216,20 +1391,20 @@
     border-color 0.18s ease;
 }
 .pu-exit:hover {
-  background: rgba(40, 46, 66, 0.72);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: var(--pu-chip-surface);
+  border-color: var(--pu-chip-edge);
 }
 .pu-exit kbd,
 .pu-controls kbd {
   display: inline-block;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--pu-control-surface);
+  border: 1px solid var(--pu-control-edge);
   font-family: var(--ros-font-mono);
   font-size: 10px;
   font-weight: 700;
-  color: #cfd6ec;
+  color: var(--pu-ink-dim);
 }
 
 .pu-controls {
@@ -1244,7 +1419,7 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: rgba(206, 214, 236, 0.62);
+  color: var(--pu-ink-muted);
   white-space: nowrap;
 }
 .pu-controls span {
@@ -1255,7 +1430,7 @@
 .pu-controls .pu-sep {
   width: 1px;
   height: 14px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--pu-rail);
 }
 @media (max-width: 720px) {
   .pu-hud-tr {
@@ -1291,8 +1466,8 @@
   padding: 4px 11px;
   border-radius: 10px;
   white-space: nowrap;
-  background: rgba(8, 11, 22, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--pu-hud-surface);
+  border: 1px solid var(--pu-hud-edge);
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
   transform: translateY(-6px);
@@ -1301,7 +1476,7 @@
   font-size: 12.5px;
   font-weight: 750;
   letter-spacing: -0.01em;
-  color: #f0f3fc;
+  color: var(--pu-ink-bright);
 }
 .pu-node-label span {
   font-size: 10px;

@@ -90,6 +90,101 @@
 .commerce-deadline.is-urgent { color: var(--ros-danger); }
 .commerce-deadline svg { flex: 0 0 auto; }
 
+/*
+ * AS TRES ACOES DA PROPRIA ASSINATURA.
+ *
+ * O bloco e um CARTAO e nao uma barra de acoes solta: cancelar contrato mora
+ * ao lado de trocar de plano, e as duas precisam do mesmo enquadramento que o
+ * cartao do plano acima — senao um botao vermelho aparece flutuando no meio da
+ * pagina, sem dizer sobre o que ele age.
+ *
+ * A cor nunca e o unico sinal: cada botao carrega icone e a palavra inteira
+ * ("Cancelar assinatura", "Manter assinatura"), o aviso de cancelamento
+ * agendado carrega triangulo, e o bloqueio de permissao carrega cadeado. Em
+ * tons de cinza a tela continua legivel.
+ */
+.commerce-self-service {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--ros-border);
+  border-radius: 16px;
+  background: var(--ros-surface);
+}
+
+.commerce-self-service > header { margin-bottom: 12px; }
+.commerce-self-service h3 { margin: 0 0 3px; font-size: 15px; letter-spacing: -.01em; }
+.commerce-self-service > header p { margin: 0; color: var(--ros-text-soft); font-size: 12px; line-height: 1.5; }
+
+.commerce-self-service-actions {
+  display: flex;
+  /* O telefone tem 360px de largura util: sem quebra de linha os tres botoes
+     empurrariam a pagina para o lado, e rolagem horizontal e defeito. */
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+/*
+ * A ORDEM VISUAL INVERTE A ORDEM DO DOM NO DESKTOP.
+ *
+ * No DOM o destrutivo vem por ultimo — quem navega por Tab alcanca primeiro os
+ * caminhos seguros. Aqui ele so recebe `margin-left: auto`, que o empurra para
+ * a ponta oposta da linha: separado dos outros dois por espaco, e nao por cor.
+ * No telefone a margem automatica e anulada (ver a consulta de midia abaixo),
+ * senao ela anularia o `stretch` da largura total.
+ */
+.commerce-self-service-actions .cust-danger { margin-left: auto; }
+
+.commerce-self-service-blocked,
+.commerce-self-service-scheduled,
+.commerce-self-service-notice,
+.commerce-self-service-failure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.commerce-self-service-blocked { color: var(--ros-text-soft); font-weight: 600; }
+.commerce-self-service-scheduled { color: var(--ros-warning); }
+.commerce-self-service-notice { color: var(--ros-success); }
+.commerce-self-service-failure { color: var(--ros-danger-strong, var(--ros-danger)); }
+
+.commerce-self-service-blocked svg,
+.commerce-self-service-scheduled svg,
+.commerce-self-service-failure svg { flex: 0 0 auto; margin-top: 1px; }
+
+.commerce-plan-change {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-color-ivory-200);
+}
+
+.commerce-plan-change p { margin: 0; color: var(--ros-text-soft); font-size: 12px; line-height: 1.5; }
+.commerce-plan-change label { color: var(--ros-text); font-size: 12px; font-weight: 750; }
+
+.commerce-plan-change select {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.commerce-plan-change-note { display: flex; align-items: flex-start; gap: 7px; }
+.commerce-plan-change-note svg { flex: 0 0 auto; margin-top: 2px; color: var(--ros-brand-strong); }
+.commerce-plan-change .cust-primary { justify-self: start; }
+
 .usage-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -155,4 +250,30 @@
   .integration-page { width: 100%; }
   .commerce-plan { padding: 15px; }
   .commerce-plan > div:first-child strong { font-size: 20px; }
+
+  /*
+   * NO TELEFONE OS TRES BOTOES VIRAM UMA COLUNA DE ALVOS INTEIROS.
+   *
+   * A geometria de `.cust-danger` e `.cust-ghost` (8px de padding vertical)
+   * da ~33px de altura — abaixo dos 44px que um dedo alcanca com seguranca, e
+   * era exatamente o defeito corrigido hoje em outra tela: a acao mais grave
+   * da linha sendo o menor alvo dela. `min-height` resolve sem mexer na
+   * geometria compartilhada da familia `cust-*`.
+   *
+   * `margin-left: auto` PRECISA morrer aqui: margem automatica anula o
+   * `stretch` do flex e o botao volta a ter a largura do texto, encolhendo
+   * justamente o alvo que esta regra existe para aumentar. E a anulacao tem de
+   * repetir o seletor de DUAS CLASSES da regra original — medido: com
+   * `.commerce-self-service-actions > button` (uma classe + elemento) a
+   * especificidade e MENOR, a margem automatica vencia, e o "Cancelar
+   * assinatura" saia com 162px de largura ao lado de vizinhos de 297px: a acao
+   * mais grave da tela como o menor alvo da coluna, exatamente o defeito que
+   * esta consulta de midia existe para impedir.
+   */
+  .commerce-self-service { padding: 14px; }
+  .commerce-self-service-actions { flex-direction: column; align-items: stretch; }
+  .commerce-self-service-actions > button { min-height: 44px; }
+  .commerce-self-service-actions .cust-danger { margin-left: 0; }
+  .commerce-plan-change .cust-primary { justify-self: stretch; min-height: 44px; }
+  .commerce-plan-change select { min-height: 44px; }
 }

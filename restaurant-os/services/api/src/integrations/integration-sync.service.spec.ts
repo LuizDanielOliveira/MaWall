@@ -1,9 +1,16 @@
+import { ForbiddenException } from '@nestjs/common';
 import {
   BillStatus,
   KitchenTicketStatus,
   OrderStatus,
   PaymentMethod,
+  TenantLifecycleStatus,
 } from '@prisma/client';
+import {
+  POS_CORE_BLOCKED_CODE,
+  type PosCoreGate,
+} from '../commercial/pos-core.gate';
+import { CHANNEL_ACCOUNT_BLOCKED_ISSUE } from './channel-account-gate';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
@@ -291,6 +298,14 @@ function channelTx(
     }>;
     startedItemIds?: string[];
     orderAlreadyCancelled?: boolean;
+    /**
+     * O degrau ADMINISTRATIVO da conta (`Tenant.lifecycleStatus`), lido pelo
+     * portao de conta do canal. `undefined` = ACTIVE, que e o default da
+     * coluna no schema e o unico estado em que os outros testes fazem sentido.
+     * `null` = nao existe linha de `Tenant` (banco corrompido), que o portao
+     * trata como fechado.
+     */
+    tenantLifecycle?: TenantLifecycleStatus | null;
   } = {},
 ) {
   const upserts: UpsertArgs[] = [];
@@ -314,6 +329,28 @@ function channelTx(
   const channelPaymentCreates: CreateArgs[] = [];
   const billItemCreates: Args[] = [];
   const tx = {
+    /*
+     * O degrau administrativo da conta. Presente no duble mesmo nos casos que
+     * nao o exercitam, pelo mesmo motivo escrito em `externalPaymentRecord`:
+     * um duble sem o metodo faria o teste passar por um caminho MAIS CURTO que
+     * a producao — aqui, por um `linkChannelOrders` que nunca perguntou se a
+     * plataforma cortou o cliente.
+     */
+    tenant: {
+      findUnique: jest.fn<
+        Promise<{ lifecycleStatus: TenantLifecycleStatus } | null>,
+        [FindArgs]
+      >(() =>
+        Promise.resolve(
+          options.tenantLifecycle === null
+            ? null
+            : {
+                lifecycleStatus:
+                  options.tenantLifecycle ?? TenantLifecycleStatus.ACTIVE,
+              },
+        ),
+      ),
+    },
     branch: {
       findUnique: jest.fn(() =>
         Promise.resolve({
@@ -4063,6 +4100,15 @@ describe('executeClaimed: commit antes do ack (A-09)', () => {
       },
       integrationMapping: { findMany: jest.fn(() => Promise.resolve([])) },
       channelOrderLink: { findMany: jest.fn(() => Promise.resolve([])) },
+      // O portao de conta do canal le o degrau administrativo DENTRO da
+      // transacao da pagina. Este duble e a prova de que a corrida de polling
+      // passa mesmo por ele: sem o metodo, a transacao explodia e este harness
+      // (que so queria medir a ordem do ack) ficava vermelho.
+      tenant: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({ lifecycleStatus: TenantLifecycleStatus.ACTIVE }),
+        ),
+      },
     };
     const prisma = {
       ...tx,
@@ -4733,5 +4779,300 @@ describe('29/08 - vigia da confirmacao sem eco', () => {
     expect(asRecord(where.respondedAt).lte).toEqual(
       new Date(NOW.getTime() - PARTNER_CONFIRMATION_ECHO_DEADLINE_MS),
     );
+  });
+});
+
+/**
+ * O PORTAO DE CONTA DO CANAL (`channel-account-gate.ts`).
+ *
+ * O buraco que estas provas fecham estava CONFESSADO por escrito em
+ * `orders.controller.ts` ("canais (iFood) continuam abrindo pedido com a
+ * assinatura bloqueada") e em `schema.prisma` ("um 'suspenso' que entra no
+ * sistema nao esta suspenso"). A medicao de 30/08/2026 confirmava a letra:
+ * `lifecycleStatus` nao aparecia UMA VEZ em `integrations/`.
+ *
+ * Cada teste abaixo foi rodado ANTES contra o defeito real (removendo a
+ * checagem do portao no `linkChannelOrders`) e reprovou; o controle
+ * `conta saudavel` e quem prova que a recusa vem do estado da conta, e nao de
+ * um fixture que nunca materializaria coisa alguma.
+ */
+describe('portao de conta do canal recusa pedido NOVO e nao abandona o antigo', () => {
+  const MAPEADO = [
+    { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+  ];
+
+  /** Pedido que o consumidor acabou de fazer no marketplace. */
+  function pedidoNovo() {
+    return orderRecord({
+      status: 'PLACED',
+      totalCents: 2_500,
+      items: [
+        {
+          externalRef: 'SKU-1',
+          name: 'Prato',
+          quantity: 1,
+          unitPriceCents: 2_500,
+        },
+      ],
+    });
+  }
+
+  /** `PosCoreGate` que recusa por CONTRATO — o corpo exato do portao real. */
+  function portaoComercialFechado(): PosCoreGate {
+    return {
+      assertCanStartWithin: jest.fn(() =>
+        Promise.reject(
+          new ForbiddenException({
+            code: POS_CORE_BLOCKED_CODE,
+            message: 'Nao da para abrir um pedido novo.',
+            capability: 'pos.core',
+            operation: 'ORDER_OPEN',
+          }),
+        ),
+      ),
+    } as unknown as PosCoreGate;
+  }
+
+  /*
+   * O CONTROLE. Sem ele os testes de recusa seriam tautologia: um fixture sem
+   * mapeamento de produto tambem produz zero pedidos, e por outro motivo.
+   */
+  it('conta saudavel materializa o MESMO pedido (o fixture nao e um beco sem saida)', async () => {
+    const h = channelTx({ link: null, productMappings: MAPEADO });
+    const materializedSink: string[] = [];
+
+    const resultado = await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [pedidoNovo()] as never,
+      1,
+      materializedSink,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(materializedSink).toEqual(['order-new-1']);
+    expect(resultado.materialized).toBe(1);
+    expect(h.issueUpserts).toHaveLength(0);
+  });
+
+  it('conta SUSPENDED pela plataforma nao vira venda — e o espelho continua inteiro', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: MAPEADO,
+      tenantLifecycle: TenantLifecycleStatus.SUSPENDED,
+    });
+    const materializedSink: string[] = [];
+    const partnerConfirmedSink: string[] = [];
+
+    const resultado = await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [pedidoNovo()] as never,
+      1,
+      materializedSink,
+      undefined,
+      partnerConfirmedSink,
+    );
+
+    // Nada COMECA: sem venda, sem comanda, sem conta.
+    expect(h.orderCreates).toHaveLength(0);
+    expect(h.ticketCreates).toHaveLength(0);
+    expect(h.billCreates).toHaveLength(0);
+    expect(resultado.materialized).toBe(0);
+    // Sem id no sink, `autoAcceptMaterializedOrders` nao tem o que CONFIRMAR
+    // no parceiro: a loja parada para de prometer comida ao consumidor.
+    expect(materializedSink).toHaveLength(0);
+    expect(partnerConfirmedSink).toHaveLength(0);
+    // Nenhum comando sai para o parceiro — nem cancelamento. Pedido que ja
+    // existe com dinheiro dentro nao e destruido por causa de assinatura.
+    expect(h.commandUpserts).toHaveLength(0);
+
+    // O ESPELHO CONTINUA: o pedido do consumidor fica gravado por inteiro, e
+    // o vinculo nasce sem `orderId` — que e exatamente o que a segunda passada
+    // procura no dia da regularizacao.
+    expect(h.upserts).toHaveLength(1);
+    expect(h.upserts[0].create.externalStatus).toBe('PLACED');
+    expect(h.upserts[0].create.orderId).toBeNull();
+    expect(h.upserts[0].create.grossCents).toBe(2_500);
+
+    // A pendencia nomeia QUAL pedido ficou de fora, e por qual eixo.
+    expect(h.issueUpserts).toHaveLength(1);
+    const pendencia = h.issueUpserts[0].create;
+    expect(pendencia.issueType).toBe(CHANNEL_ACCOUNT_BLOCKED_ISSUE);
+    expect(pendencia.severity).toBe('CRITICAL');
+    expect(pendencia.externalId).toBe('ext-1');
+    expect(pendencia.tenantId).toBe('tenant-1');
+    expect(asRecord(pendencia.actual).axis).toBe('PLATFORM');
+    expect(asRecord(pendencia.actual).accountState).toBe('SUSPENDED');
+
+    // A LEITURA do portao, e nao so o efeito dela: UMA linha, pelo id do
+    // tenant da conexao, e UMA coluna escalar. `select` largo aqui traria
+    // relacao para dentro da transacao de sincronizacao sem nenhum ganho, e
+    // ler por outro criterio decidiria pela conta errada.
+    expect(h.tx.tenant.findUnique).toHaveBeenCalledTimes(1);
+    expect(h.tx.tenant.findUnique).toHaveBeenCalledWith({
+      where: { id: 'tenant-1' },
+      select: { lifecycleStatus: true },
+    });
+  });
+
+  /*
+   * A ESCADA INTEIRA, e o banco corrompido junto. O portao NAO tem mapa
+   * proprio de degraus: ele deriva de `tenantAccountState`. Este teste e o que
+   * prova que um degrau novo no enum fecha o canal sozinho.
+   */
+  it.each([
+    [TenantLifecycleStatus.SUSPENDED, 'SUSPENDED'],
+    [TenantLifecycleStatus.INACTIVE, 'INACTIVE'],
+    [TenantLifecycleStatus.ANONYMIZED, 'ANONYMIZED'],
+  ])('degrau %s fecha o canal', async (lifecycle, estado) => {
+    const h = channelTx({
+      link: null,
+      productMappings: MAPEADO,
+      tenantLifecycle: lifecycle,
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [pedidoNovo()] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(0);
+    expect(asRecord(h.issueUpserts[0].create.actual).accountState).toBe(estado);
+  });
+
+  it('sem linha de Tenant o portao falha FECHADO', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: MAPEADO,
+      tenantLifecycle: null,
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [pedidoNovo()] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(0);
+    expect(asRecord(h.issueUpserts[0].create.actual).accountState).toBeNull();
+  });
+
+  /*
+   * O EIXO COMERCIAL E UMA CHAMADA, NAO UMA COPIA: o teste injeta o portao do
+   * balcao recusando e cobra a MESMA recusa aqui. O canal nao pode aceitar o
+   * que o balcao ja recusou.
+   */
+  it('pos.core bloqueada recusa o pedido do canal, com o eixo COMERCIAL no diagnostico', async () => {
+    const h = channelTx({ link: null, productMappings: MAPEADO });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [pedidoNovo()] as never,
+      1,
+      undefined,
+      undefined,
+      undefined,
+      portaoComercialFechado(),
+    );
+
+    expect(h.orderCreates).toHaveLength(0);
+    expect(h.issueUpserts).toHaveLength(1);
+    expect(asRecord(h.issueUpserts[0].create.actual).axis).toBe('SUBSCRIPTION');
+    // O estado comercial NAO viaja: quem responde pela fatura e o portao do
+    // balcao, e o motivo dele fala com o operador, nunca com o parceiro.
+    expect(asRecord(h.issueUpserts[0].create.actual).accountState).toBeNull();
+  });
+
+  it('falha que NAO e bloqueio de contrato atravessa, em vez de virar "conta cortada"', async () => {
+    const h = channelTx({ link: null, productMappings: MAPEADO });
+    const portaoQuebrado = {
+      assertCanStartWithin: jest.fn(() =>
+        Promise.reject(new Error('banco fora do ar')),
+      ),
+    } as unknown as PosCoreGate;
+
+    await expect(
+      linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [pedidoNovo()] as never,
+        1,
+        undefined,
+        undefined,
+        undefined,
+        portaoQuebrado,
+      ),
+    ).rejects.toThrow('banco fora do ar');
+
+    // Engolir o erro como "loja bloqueada" pararia de materializar pedido de
+    // cliente saudavel, e o sintoma chegaria longe da causa.
+    expect(h.issueUpserts).toHaveLength(0);
+  });
+
+  /*
+   * A SEGUNDA METADE DA DOUTRINA: recusar o NOVO, nunca abandonar o que ja
+   * existe com dinheiro dentro. Conta cortada, pedido JA materializado, e o
+   * CAN do parceiro chegando — a liquidacao tem de acontecer inteira.
+   */
+  it('pedido JA materializado continua terminando: o CAN cancela conta e comandas mesmo com a conta cortada', async () => {
+    const h = channelTx({
+      tenantLifecycle: TenantLifecycleStatus.SUSPENDED,
+      bill: {
+        id: 'bill-1',
+        status: BillStatus.PAYMENT_REQUESTED,
+        paidCents: 0,
+      },
+    });
+    const updatedSink: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CANCELLED' })] as never,
+      1,
+      [],
+      updatedSink,
+    );
+
+    expect(h.orderUpdates).toHaveLength(1);
+    expect(h.orderUpdates[0].data.status).toBe(OrderStatus.CANCELLED);
+    expect(h.ticketUpdates[0].data.status).toBe(KitchenTicketStatus.CANCELLED);
+    expect(h.billUpdates[0].data.status).toBe(BillStatus.CANCELLED);
+    // Nenhuma pendencia de conta bloqueada: nao ha pedido NOVO nesta pagina.
+    expect(h.issueUpserts).toHaveLength(0);
+  });
+
+  it('a segunda passada tambem para: vinculo pendente nao materializa com a conta cortada', async () => {
+    const h = channelTx({
+      tenantLifecycle: TenantLifecycleStatus.SUSPENDED,
+      pendingLinks: [{ externalId: 'ext-preso', financeSource: 'ESTIMATE' }],
+      mirrorPayload: {
+        status: 'CFM',
+        totalCents: 3_000,
+        items: [
+          {
+            externalRef: 'SKU-1',
+            name: 'Prato',
+            quantity: 1,
+            unitPriceCents: 3_000,
+          },
+        ],
+      },
+      productMappings: MAPEADO,
+    });
+    const materializedSink: string[] = [];
+
+    await linkChannelOrders(h.tx as never, CONNECTION, [], 1, materializedSink);
+
+    // Materializar aqui seria abrir venda nova por outra porta — e a leitura
+    // dos pendentes nem chega a acontecer.
+    expect(h.orderCreates).toHaveLength(0);
+    expect(materializedSink).toHaveLength(0);
+    expect(h.tx.channelOrderLink.findMany).not.toHaveBeenCalled();
   });
 });

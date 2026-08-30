@@ -21,37 +21,49 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall PostgreSQL capacity monitoring is blind
               description: The database capacity snapshot is missing, stale or failing; storage and connection exhaustion can no longer be detected.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresobservabilityblind
+              release: unknown
       - eval_time: 6m
         alertname: MaWallPostgresStorageCritical
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: data-backup-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall PostgreSQL storage is above ninety percent
               description: Database size is close to the configured provider limit; freeze growth-producing changes and expand or reclaim storage.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragecritical
+              release: unknown
       - eval_time: 6m
         alertname: MaWallPostgresConnectionsCritical
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall PostgreSQL connections are above ninety percent
               description: PostgreSQL is close to refusing new sessions; reduce concurrency or expand the connection budget immediately.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionscritical
+              release: unknown
       - eval_time: 6m
         alertname: MaWallPostgresPoolWaiting
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall API requests are waiting for a PostgreSQL pool slot
               description: The API pool has queued requests for two minutes; latency and readiness can cascade into restarts.
               runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolwaiting
+              release: unknown
       - eval_time: 6m
         alertname: MaWallPostgresStorageHigh
         exp_alerts: []
@@ -76,19 +88,25 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: data-backup-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall PostgreSQL storage is above eighty percent
               description: Database size has remained above eighty percent of the configured provider limit for fifteen minutes.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragehigh
+              release: unknown
       - eval_time: 16m
         alertname: MaWallPostgresConnectionsHigh
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall PostgreSQL connections are above eighty percent
               description: Server connections have remained above eighty percent of max_connections and may exhaust during traffic or rollout overlap.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionshigh
+              release: unknown
 
   # O dead-man switch e o unico alerta cujo teste precisa provar que ele
   # DISPARA — e que continua disparando. Um Watchdog quebrado nao produz erro:
@@ -112,19 +130,25 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: none
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall alert pipeline is alive
               description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
               runbook: docs/resposta-a-incidentes.md#watchdog
+              release: unknown
       - eval_time: 30m
         alertname: Watchdog
         exp_alerts:
           - exp_labels:
               severity: none
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall alert pipeline is alive
               description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
               runbook: docs/resposta-a-incidentes.md#watchdog
+              release: unknown
 
   # O complemento do batimento. O Watchdog sai por outra rota e outra URL, entao
   # ele continua verde enquanto o canal de plantao devolve 404 em todo POST — e
@@ -157,10 +181,13 @@ tests:
           - exp_labels:
               severity: critical
               integration: webhook
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall cannot deliver alerts to an on-call destination
               description: Alertmanager has failed to deliver notifications repeatedly in the last ten minutes. Some incident channel is accepting no POST - the heartbeat can stay green while nobody is being paged.
               runbook: docs/resposta-a-incidentes.md#mawallalertdeliveryfailing
+              release: unknown
 
   - name: critical platform and queue alerts fire after their hold periods
     interval: 1m
@@ -191,47 +218,62 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall API metrics target is unavailable
               description: Prometheus has not completed a successful API metrics scrape for two minutes.
               runbook: docs/resposta-a-incidentes.md#mawallapitargetmissing
+              release: unknown
       - eval_time: 3m
         alertname: MaWallApiReadinessFailed
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall API readiness probe is failing
               description: The external readiness probe has failed continuously for two minutes.
               runbook: docs/resposta-a-incidentes.md#mawallapireadinessfailed
+              release: unknown
       - eval_time: 2m
         alertname: MaWallJobsReadinessFailed
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall background jobs are not ready
               description: The consolidated BullMQ readiness signal has remained unhealthy or absent for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalljobsreadinessfailed
+              release: unknown
       - eval_time: 1m
         alertname: MaWallDeadLetterPresent
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: data-backup-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall background job dead-letter queue is not empty
               description: At least one job requires manual, audited review before any redrive.
               runbook: docs/resposta-a-incidentes.md#mawalldeadletterpresent
+              release: unknown
       - eval_time: 2m
         alertname: MaWallWorkerLaneMissing
         exp_alerts:
           - exp_labels:
               severity: critical
               lane: outbound
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: A required MaWall worker lane is stopped
               description: Worker lane outbound has published no valid heartbeat for one minute; its Railway restart budget may be exhausted.
               runbook: docs/resposta-a-incidentes.md#mawallworkerlanemissing
+              release: unknown
 
   - name: healthy platform signals keep minimum alerts quiet
     interval: 1m
@@ -278,38 +320,50 @@ tests:
           - exp_labels:
               severity: critical
               lane: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: The MaWall critical worker heartbeat is missing
               description: The critical worker lane has published no valid heartbeat for one minute; deadlines, expirations and critical jobs cannot be trusted.
               runbook: docs/resposta-a-incidentes.md#mawallworkercriticalmissing
+              release: unknown
       - eval_time: 2m
         alertname: MaWallFleetUnhealthy
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall required process fleet is incomplete or inconsistent
               description: The API readiness fleet gate reports a missing or stale process, a role mismatch, or an unavailable registry.
               runbook: docs/resposta-a-incidentes.md#mawallfleetunhealthy
+              release: unknown
       - eval_time: 6m
         alertname: MaWallJobsOldestPendingHigh
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall has a background job pending for over five minutes
               description: The oldest pending BullMQ job has exceeded five minutes continuously, indicating a stopped or undersized lane.
               runbook: docs/resposta-a-incidentes.md#mawalljobsoldestpendinghigh
+              release: unknown
       - eval_time: 6m
         alertname: MaWallSchedulerLagHigh
         exp_alerts:
           - exp_labels:
               severity: warning
               job: order.expire
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: A MaWall scheduled job is more than five minutes late
               description: Scheduled job order.expire has exceeded its expected interval by more than five minutes continuously.
               runbook: docs/resposta-a-incidentes.md#mawallschedulerlaghigh
+              release: unknown
 
   - name: healthy fleet heartbeat and job ages stay quiet
     interval: 1m
@@ -357,37 +411,49 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall transactional outbox is not ready
               description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+              release: unknown
       - eval_time: 1m
         alertname: MaWallOutboxDeadLetterPresent
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: data-backup-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall outbox contains a dead-letter event
               description: At least one integration event exhausted its delivery attempts and requires manual, audited reconciliation.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxdeadletterpresent
+              release: unknown
       - eval_time: 2m
         alertname: MaWallOutboxStaleProcessing
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall outbox has stale processing leases
               description: At least one outbox event has remained PROCESSING beyond the configured lease timeout for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxstaleprocessing
+              release: unknown
       - eval_time: 6m
         alertname: MaWallOutboxBacklogOld
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall outbox backlog is older than two minutes
               description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
+              release: unknown
 
   - name: disabled and healthy outbox signals remain quiet
     interval: 1m
@@ -427,10 +493,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall transactional outbox is not ready
               description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+              release: unknown
 
   # Duplicata isolada e a idempotencia FUNCIONANDO: o reenvio do parceiro
   # morre na Inbox sem efeito. Um gotejo continuo (1/min) fica quieto; so a
@@ -460,10 +529,13 @@ tests:
           - exp_labels:
               severity: warning
               consumer: channel-events
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall inbox is absorbing a storm of duplicate deliveries
               description: More than thirty duplicate deliveries hit the same inbox consumer within fifteen minutes. Idempotency is holding, but a partner redelivery loop or a stuck acknowledgement is flooding the channel and may be delaying fresh events.
               runbook: docs/resposta-a-incidentes.md#mawallinboxduplicatestorm
+              release: unknown
 
   - name: a single tenant isolation violation pages immediately
     interval: 1m
@@ -476,10 +548,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: security-reviewer
+              sla: 10m
             exp_annotations:
               summary: MaWall crossed the tenant isolation boundary
               description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
               runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
+              release: unknown
 
   - name: a quiet isolation counter does not alert
     interval: 1m
@@ -505,10 +580,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: security-reviewer
+              sla: 30m
             exp_annotations:
               summary: MaWall tenant isolation metric is missing
               description: The isolation counter stopped being scraped; a violation would now be invisible.
               runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing
+              release: unknown
 
   - name: unhealthy database, collector, worker and snapshot signals raise their alerts
     interval: 1m
@@ -527,37 +605,49 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall database readiness is failing
               description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
               runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+              release: unknown
       - eval_time: 3m
         alertname: MaWallTelemetryTargetMissing
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: OpenTelemetry Collector metrics target is unavailable
               description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
               runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+              release: unknown
       - eval_time: 2m
         alertname: MaWallWorkerMissing
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: No active MaWall background worker was observed
               description: The distributed heartbeat registry has reported no active worker for one minute.
               runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+              release: unknown
       - eval_time: 3m
         alertname: MaWallJobsSnapshotStale
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall background jobs snapshot is stale
               description: The BullMQ operational snapshot is missing or older than thirty seconds.
               runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+              release: unknown
 
   # O modo de falha caro nao e a serie em zero: e a serie que PARA DE EXISTIR.
   # Sem o ramo de ausencia, um processo morto some do grafico e o alerta fica
@@ -573,37 +663,49 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall database readiness is failing
               description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
               runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+              release: unknown
       - eval_time: 3m
         alertname: MaWallTelemetryTargetMissing
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: OpenTelemetry Collector metrics target is unavailable
               description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
               runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+              release: unknown
       - eval_time: 2m
         alertname: MaWallWorkerMissing
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: No active MaWall background worker was observed
               description: The distributed heartbeat registry has reported no active worker for one minute.
               runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+              release: unknown
       - eval_time: 3m
         alertname: MaWallJobsSnapshotStale
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall background jobs snapshot is stale
               description: The BullMQ operational snapshot is missing or older than thirty seconds.
               runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+              release: unknown
 
   - name: healthy database, collector, worker and snapshot signals stay quiet
     interval: 1m
@@ -655,10 +757,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall API p95 latency is above one second
               description: Operational HTTP latency has exceeded the initial pilot threshold for fifteen minutes.
               runbook: docs/resposta-a-incidentes.md#mawallhttplatencyp95high
+              release: unknown
 
   # A sonda de readiness e lenta por natureza e roda a cada 15s. Se ela entrasse
   # na conta, o SLO de latencia mediria o monitoramento, nao o restaurante.
@@ -702,10 +807,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall API 5xx rate is above two percent
               description: The non-probe HTTP error ratio has exceeded two percent for ten minutes.
               runbook: docs/resposta-a-incidentes.md#mawallhttperrorratehigh
+              release: unknown
 
   # Madrugada sem movimento: o denominador vai a zero. O `clamp_min` mantem a
   # razao em 0 em vez de produzir NaN, e o 503 da sonda fica de fora da conta —
@@ -741,10 +849,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: business-owner
+              sla: 30m
             exp_annotations:
               summary: Public-order cancellations are elevated
               description: More than five customer cancellations were observed in fifteen minutes; verify storefront truth, menu availability and fulfillment promises.
               runbook: docs/resposta-a-incidentes.md#mawallpublicordercancellationspike
+              release: unknown
 
   - name: fail-closed rate limiting pages after Redis denies a critical request
     interval: 1m
@@ -757,10 +868,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: security-reviewer
+              sla: 10m
             exp_annotations:
               summary: Critical requests are being denied because shared rate limiting is unavailable
               description: Redis-backed rate limiting failed closed for at least one protected request; authenticate and order mutations may be unavailable.
               runbook: docs/resposta-a-incidentes.md#mawallratelimitdependencydenied
+              release: unknown
 
   - name: external watchdog and its bounded freshness signals page independently
     interval: 1m
@@ -780,10 +894,13 @@ tests:
           - exp_labels:
               environment: production
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: The external watchdog metrics endpoint is unreachable
               description: Prometheus has been unable to scrape the independent watchdog for five minutes; use the Cloudflare-side notification as the second-zone check.
               runbook: docs/resposta-a-incidentes.md#mawallexternalwatchdogdown
+              release: unknown
       - eval_time: 6m
         alertname: MaWallExternalCheckUnhealthy
         exp_alerts:
@@ -791,30 +908,39 @@ tests:
               environment: production
               check: api-ready
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: An external watchdog check is unhealthy
               description: The independent watchdog has retained an unhealthy phase for this bounded check; inspect its sanitized code and the service runbook.
               runbook: docs/resposta-a-incidentes.md#mawallexternalcheckunhealthy
+              release: unknown
       - eval_time: 6m
         alertname: MaWallBackupStaleExternal
         exp_alerts:
           - exp_labels:
               environment: production
               severity: critical
+              owner: data-backup-owner
+              sla: 10m
             exp_annotations:
               summary: The latest externally verified backup is older than thirty hours
               description: The Cloudflare-side manifest and ciphertext probe reports an RPO breach; freeze release and follow the backup recovery runbook.
               runbook: docs/resposta-a-incidentes.md#mawallbackupstaleexternal
+              release: unknown
       - eval_time: 6m
         alertname: MaWallSyntheticStaleExternal
         exp_alerts:
           - exp_labels:
               environment: production
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: No healthy synthetic storefront journey was recorded within the daily deadman window
               description: The Railway synthetic monitor has not reported a successful create-track-cancel journey to the independent watchdog.
               runbook: docs/resposta-a-incidentes.md#mawallsyntheticstaleexternal
+              release: unknown
 
   - name: the collector losing spans raises its delivery alert
     interval: 1m
@@ -827,10 +953,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: OpenTelemetry Collector cannot deliver spans
               description: The Collector has reported sustained trace export failures for five minutes.
               runbook: docs/resposta-a-incidentes.md#mawallcollectorexportfailures
+              release: unknown
 
   - name: a collector that delivers every span stays quiet
     interval: 1m
@@ -859,10 +988,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall is not delivering commands to the delivery marketplace
               description: An outbound command has been due and unsent for more than four minutes; marketplace orders are silently expiring.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationcommandbacklogold
+              release: unknown
 
   # Um comando cujo adapter nao declara suporte fica PENDING para sempre por
   # desenho. Se ele entrasse na regra, o alerta gritaria eternamente e seria
@@ -888,10 +1020,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              owner: operations-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall stopped polling a live marketplace connection
               description: A live channel connection has had no successful sync for more than five minutes; the storefront is likely offline for the marketplace.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationpollingstale
+              release: unknown
 
   - name: a connection stuck in degraded eventually asks for a connection test
     interval: 1m
@@ -907,10 +1042,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall has a degraded marketplace connection
               description: A channel connection has stayed degraded for fifteen minutes and will not recover without a successful connection test or sync.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationconnectiondegraded
+              release: unknown
 
   # -1 e o sentinela de "nao ha o que medir": instalacao sem canal nenhum, ou
   # diario vazio. Emitir a serie zerada em vez de omiti-la e o que permite
@@ -951,10 +1089,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              owner: operations-owner
+              sla: 30m
             exp_annotations:
               summary: MaWall channel integration probe is blind
               description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
               runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
+              release: unknown
 
   # O CASO QUE A SERIE POR CONEXAO NAO CONSEGUE CONTAR: as duas conexoes do
   # aplicativo estao limpas (cada uma abaixo do piso de amostra da politica) e
@@ -980,10 +1121,13 @@ tests:
               severity: critical
               application: app-0123456789abcdef01234567
               type: ERROR_RATE_ENDPOINT
+              owner: business-owner
+              sla: 10m
             exp_annotations:
               summary: MaWall is breaching the iFood misuse policy for an entire application
               description: The combined usage of every connection sharing this iFood Client ID is outside the partner policy; a level III block takes all of those stores offline at once, not just one.
               runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisuse
+              release: unknown
 
   # A serie sai SEMPRE, inclusive zerada, para todos os tipos: sem este caso a
   # regra poderia estar acendendo com `> 0` sobre um gauge que nunca zera.
@@ -1027,10 +1171,13 @@ tests:
               severity: warning
               application: app-0123456789abcdef01234567
               type: TOKEN_REFRESH_FAILING
+              owner: business-owner
+              sla: next-business-day
             exp_annotations:
               summary: MaWall is approaching the iFood misuse limit for an entire application
               description: The combined usage of every connection sharing this iFood Client ID entered the warning band, or the application stopped polling or refreshing its token; it is still inside the partner policy and there is still time to fix it.
               runbook: docs/resposta-a-incidentes.md#mawallifoodapplicationmisusewarning
+              release: unknown
       # O CRITICO CONTINUA CALADO: ninguem esta fora da politica.
       - eval_time: 20m
         alertname: MaWallIfoodApplicationMisuse
@@ -1050,3 +1197,59 @@ tests:
       - eval_time: 20m
         alertname: MaWallIfoodApplicationMisuseWarning
         exp_alerts: []
+
+  # A PERGUNTA DAS 3 DA MANHA: "isso comecou com o release de ontem?".
+  #
+  # O alerta que mais precisa responder a ela e justamente o que dispara
+  # QUANDO A API PAROU DE SER COLETADA — e nesse instante a serie que carrega o
+  # commit tambem parou de chegar. Sem `last_over_time`, a anotacao cairia em
+  # `unknown` exatamente no caso em que ela vale alguma coisa.
+  #
+  # Aqui o build_info existe nos tres primeiros minutos e some junto com o
+  # scrape; a checagem e feita 22 minutos depois do silencio.
+  - name: an alert that fires because the API went away still names the release
+    interval: 1m
+    input_series:
+      - series: 'up{job="restaurant-os-api"}'
+        values: "1x2 0x28"
+      - series: 'restaurant_os_build_info{commit="8e1c1da4ce0d9f0b5a1d2e3f4a5b6c7d8e9f0a1b",commit_source="RAILWAY_GIT_COMMIT_SHA"}'
+        values: "1x2 _x28"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MaWallApiTargetMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              owner: operations-owner
+              sla: 10m
+            exp_annotations:
+              summary: MaWall API metrics target is unavailable
+              description: Prometheus has not completed a successful API metrics scrape for two minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallapitargetmissing
+              release: 8e1c1da4ce0d9f0b5a1d2e3f4a5b6c7d8e9f0a1b
+
+  # O mesmo commit precisa chegar num alerta que NAO e de indisponibilidade,
+  # senao a anotacao provaria apenas o caminho do `last_over_time`. Aqui a
+  # serie do build esta viva e o alerta e o de isolamento entre clientes, que
+  # dispara sem `for:` — o caso em que uma regra de gravacao compartilhada
+  # poderia nao ter sido avaliada ainda.
+  - name: a live build info series names the release on a rule without for
+    interval: 1m
+    input_series:
+      - series: restaurant_os_tenant_guard_violations_total
+        values: "0+1x10"
+      - series: 'restaurant_os_build_info{commit="8e1c1da4ce0d9f0b5a1d2e3f4a5b6c7d8e9f0a1b",commit_source="APP_GIT_SHA"}'
+        values: "1x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallTenantIsolationViolation
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              owner: security-reviewer
+              sla: 10m
+            exp_annotations:
+              summary: MaWall crossed the tenant isolation boundary
+              description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
+              runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
+              release: 8e1c1da4ce0d9f0b5a1d2e3f4a5b6c7d8e9f0a1b

@@ -20,6 +20,11 @@ import {
   type DeadLetterJobData,
 } from './background-jobs.types';
 import { deadLetterDataFromFailedJob, deadLetterJobId } from './dead-letter';
+import {
+  DEAD_LETTER_SWEEP_ACTOR,
+  DEAD_LETTER_SWEEP_REASON,
+} from './dead-letter-sweep';
+import { DeadLetterSweepScheduler } from './dead-letter-sweep.scheduler';
 
 describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => {
   const runId = randomUUID().replaceAll('-', '').slice(0, 20);
@@ -894,6 +899,98 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
       expect(internals.producerState).toBe('down');
     },
   );
+
+  /**
+   * A FAXINA contra Redis e Postgres REAIS.
+   *
+   * O que se prova aqui e a promessa do subtitulo da tela — "descartar
+   * preserva journal e auditoria permanentemente" — para o descarte que
+   * acontece SEM humano: as linhas duraveis e as duas entradas de auditoria
+   * existem no banco depois que os envelopes sumiram da fila. E se prova a
+   * fronteira no caminho quente: o envelope de `payment.reconcile`, igualmente
+   * expirado, continua la.
+   */
+  platformIt(
+    'a faxina automatica descarta o expirado auto-superavel e deixa o dinheiro',
+    async () => {
+      const sweepable = await addSweepEnvelope(
+        'faxina-relay',
+        BackgroundJobName.OutboxRelay,
+      );
+      const money = await addSweepEnvelope(
+        'faxina-dinheiro',
+        BackgroundJobName.PaymentReconcile,
+      );
+
+      const { service } = buildService();
+      const scheduler = new DeadLetterSweepScheduler(
+        testConfig(databaseUrl, redisUrl, queuePrefix),
+        service,
+        new TenantContextService(),
+      );
+      const report = await scheduler.tick();
+
+      expect(report.skipped).toBeNull();
+      expect(await deadLetterQueue.getJob(sweepable.id)).toBeUndefined();
+      expect(await deadLetterQueue.getJob(money.id)).toBeDefined();
+
+      const resolution = await prisma.backgroundDeadLetterResolution.findFirst({
+        where: { requestedDeadLetterId: sweepable.id },
+      });
+      expect(resolution).toMatchObject({
+        status: BackgroundDeadLetterResolutionStatus.COMPLETED,
+        outcome: BackgroundDeadLetterResolutionOutcome.DISCARD,
+        category: DeadLetterDiscardCategory.ObsoleteJob,
+        actorTenantId: DEAD_LETTER_SWEEP_ACTOR.tenantId,
+        actorUserId: DEAD_LETTER_SWEEP_ACTOR.userId,
+        reason: DEAD_LETTER_SWEEP_REASON,
+      });
+      // Pedido E conclusao: a trilha diz que a decisao foi tomada e cumprida.
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            entity: 'BackgroundDeadLetter',
+            entityId: sweepable.id,
+            action: {
+              in: [
+                'background_job.discard_requested',
+                'background_job.discard_completed',
+              ],
+            },
+            tenantId: DEAD_LETTER_SWEEP_ACTOR.tenantId,
+          },
+        }),
+      ).resolves.toBe(2);
+      // O dinheiro nao gerou decisao nenhuma — nem descarte, nem registro.
+      await expect(
+        prisma.auditLog.count({
+          where: { entity: 'BackgroundDeadLetter', entityId: money.id },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  /** Envelope expirado (falha alem do horizonte de replay de 7 dias). */
+  async function addSweepEnvelope(
+    label: string,
+    sourceJobName: BackgroundJobName,
+  ) {
+    const sourceJobRef = digest(`${runId}:${label}`).slice(0, 24);
+    const data: DeadLetterJobData = {
+      schemaVersion: 2,
+      sourceQueue: BACKGROUND_QUEUE_NAME,
+      sourceJobName,
+      sourceJobRef,
+      scheduledAt: null,
+      attempts: 5,
+      failedAt: '2026-07-14T10:01:00.000Z',
+      errorType: 'ExpectedIntegrationFailure',
+      errorFingerprint: digest(`sweep:${runId}:${label}`),
+    };
+    const id = deadLetterJobId(data);
+    await deadLetterQueue.add('dead-letter', data, retainedJob(id));
+    return { id, data };
+  }
 });
 
 function testConfig(

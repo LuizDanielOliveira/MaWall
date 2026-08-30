@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { IntegrationEntityType, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { MERCHANT_SPONSOR_NAMES } from './channel-order-materializer';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  resolveOpenReconciliationIssues,
+  upsertReconciliationIssues,
+  type ReconciliationIssueWrite,
+} from './integration-reconciliation.service';
 
 /**
  * Conciliacao do financeiro de canal com os eventos REAIS do parceiro.
@@ -235,6 +240,13 @@ type ReconcilableConnection = {
   branchId: string;
   provider: string;
   adapterVersion: number;
+  /**
+   * Entra na chave unica das pendencias e viaja no livro do repasse: trocar a
+   * fonte (merchant, credencial) comeca uma vida nova, e uma pendencia da vida
+   * anterior reaberta pela vida nova apontaria para um extrato que ja nao
+   * existe.
+   */
+  executionRevision: number;
   mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
   secretRef: string | null;
   config: Prisma.JsonValue | null;
@@ -274,7 +286,19 @@ export const RECONCILE_INITIAL_LOOKBACK_DAYS =
  *
  * FIM: o parceiro publica a comissao na conclusao do pedido, que pode cair no
  * dia seguinte. Uma janela so FECHA (cursor avanca) quando o fim dela esta a
- * mais de `margem` dias de hoje; ate la e relida a cada rodada.
+ * mais de `margem` dias de hoje; ate la e relida a cada rodada — e a consulta
+ * vai ate `fim + margem` (limitada a hoje), nao ate `fim`.
+ *
+ * O PORQUE DO SEGUNDO PEDACO (29/08/2026). `beginDate`/`endDate` do Financial
+ * v3 filtram pela data do EVENTO, nao pela data do pedido. Com a consulta
+ * parando em `end`, a releitura de uma janela ja completa pedia tres vezes
+ * exatamente os mesmos dias: a comissao de um pedido de 24/07 publicada em
+ * 25/07 nao cabia em consulta nenhuma daquela janela. Ela aparecia, sim, na
+ * consulta da janela SEGUINTE (que comeca `margem` dias antes) — e ali era
+ * descartada de proposito pela cobertura, porque o vinculo nasceu na janela
+ * anterior. Resultado: o dinheiro atrasado era buscado e jogado fora, e
+ * quando o cursor passava, deixava de existir para nos. A margem do fim so
+ * vale alguma coisa quando ela esta TAMBEM na consulta.
  */
 export const RECONCILE_COVERAGE_MARGIN_DAYS = 3;
 
@@ -297,7 +321,11 @@ export type ReconcileWindow = {
   /** Vinculos criados de `begin` 00:00 ate `end` 23:59:59 (UTC) gravam. */
   begin: string;
   end: string;
-  /** O que se pede ao parceiro: `begin - margem` ate `end`. */
+  /**
+   * O que se pede ao parceiro: `begin - margem` ate `min(hoje, end + margem)`.
+   * Mais larga que a janela nos DOIS lados, e por motivos diferentes — ver
+   * `RECONCILE_COVERAGE_MARGIN_DAYS`.
+   */
   fetchBegin: string;
   fetchEnd: string;
   /** `end` ja esta a mais de `margem` dias de hoje: o cursor pode avancar. */
@@ -321,11 +349,14 @@ export function planReconcileWindows(
   while (begin <= today && windows.length < RECONCILE_MAX_WINDOWS_PER_RUN) {
     const naturalEnd = addDays(begin, RECONCILE_WINDOW_DAYS - 1);
     const end = naturalEnd < today ? naturalEnd : today;
+    // `end + margem`, NUNCA depois de hoje: pedir o futuro ao parceiro e um
+    // 400 e, pior, mascararia o dia em que a janela de fato termina.
+    const fetchEnd = addDays(end, RECONCILE_COVERAGE_MARGIN_DAYS);
     windows.push({
       begin,
       end,
       fetchBegin: addDays(begin, -RECONCILE_COVERAGE_MARGIN_DAYS),
-      fetchEnd: end,
+      fetchEnd: fetchEnd < today ? fetchEnd : today,
       closed: end < closeBefore,
     });
     begin = addDays(end, 1);
@@ -409,6 +440,257 @@ export function reconciledNetCents(input: {
   );
 }
 
+/**
+ * ===== A VOZ DA DIVERGENCIA =====
+ *
+ * Ate 29/08/2026 a conciliacao encontrava a diferenca entre a NOSSA conta e a
+ * do parceiro e nao fazia nada com ela: sobrescrevia o vinculo e seguia. A
+ * diferenca so existia na tela de vendas do parceiro
+ * (`channel-finance.service.ts`, `commissionDivergenceCents`), para quem por
+ * acaso a abrisse — e achar sem registrar e achar e esquecer.
+ *
+ * Os tipos abrem pendencia em `IntegrationReconciliationIssue`, o mesmo motor
+ * (e a mesma tela) do espelho de cardapio e da conciliacao de pedidos.
+ */
+export const CHANNEL_FINANCE_DIVERGENCE_ISSUE = 'CHANNEL_FINANCE_DIVERGENCE';
+/**
+ * O parceiro reescreveu um numero que ELE MESMO ja tinha publicado. Nao tem
+ * limiar: um centavo ja e o caso que o livro do repasse existe para provar.
+ */
+export const CHANNEL_FINANCE_RESTATED_ISSUE = 'CHANNEL_FINANCE_RESTATED';
+
+export const CHANNEL_FINANCE_ISSUE_TYPES = [
+  CHANNEL_FINANCE_DIVERGENCE_ISSUE,
+  CHANNEL_FINANCE_RESTATED_ISSUE,
+] as const;
+
+/**
+ * Prefixo da chave de dedupe. A chave unica da pendencia e
+ * `(connectionId, executionRevision, issueKey)`, e dois produtores com o mesmo
+ * prefixo se sobrescreveriam num pedido que aparece nos dois — ver a nota de
+ * `RECONCILIATION_ISSUE_KEY_PREFIX`.
+ */
+export const CHANNEL_FINANCE_ISSUE_KEY_PREFIX = 'channel-finance';
+
+/**
+ * Piso da divergencia, em centavos.
+ *
+ * A estimativa nasce de uma comissao em basis points sobre o total pago; ela
+ * ERRA por arredondamento em quase todo pedido. Abrir pendencia por um centavo
+ * transformaria o painel em ruido e o ruido em ninguem olhando.
+ */
+export const FINANCE_DIVERGENCE_TOLERANCE_CENTS = 100;
+
+/** E tambem 2% da sacola: em pedido grande, R$ 1,00 seria ruido de novo. */
+export const FINANCE_DIVERGENCE_TOLERANCE_BPS = 200;
+
+/** Acima de 5x o limiar a diferenca deixa de ser erro de estimativa. */
+export const FINANCE_DIVERGENCE_CRITICAL_FACTOR = 5;
+
+export type FinanceNumbers = {
+  commissionCents: number | null;
+  paymentFeeCents: number | null;
+  deliveryFeeCents: number | null;
+  netCents: number | null;
+};
+
+export type FinanceDivergenceDecision =
+  | { kind: 'NONE'; magnitudeCents: number | null }
+  | {
+      kind: typeof CHANNEL_FINANCE_DIVERGENCE_ISSUE;
+      severity: 'WARNING' | 'CRITICAL';
+      magnitudeCents: number;
+      thresholdCents: number;
+    }
+  | {
+      kind: typeof CHANNEL_FINANCE_RESTATED_ISSUE;
+      severity: 'CRITICAL';
+      magnitudeCents: number;
+      thresholdCents: number;
+    };
+
+/** `depois - antes` quando os DOIS existem. Null nunca vira zero. */
+function deltaOf(before: number | null, after: number | null): number | null {
+  return before === null || after === null ? null : after - before;
+}
+
+/**
+ * O que a diferenca entre a nossa conta e a do parceiro merece.
+ *
+ * PURA de proposito: a regra que decide se o dono e incomodado (ou nao) sobre
+ * o proprio dinheiro precisa ser testavel sem banco e sem parceiro.
+ *
+ * A grandeza julgada e o LIQUIDO da casa — e o que sobra, que e a pergunta do
+ * dono. Quando ele nao existe dos dois lados (base desconhecida), cai para a
+ * soma das TAXAS, que e a outra metade da mesma conta. Sem nenhum dos dois nao
+ * ha divergencia mensuravel: null nao diverge de nada.
+ */
+export function decideFinanceDivergence(input: {
+  previousFinanceSource: string | null;
+  previous: FinanceNumbers;
+  next: FinanceNumbers;
+  /** Sacola do vinculo, para o limiar relativo. Null usa so o piso. */
+  grossCents: number | null;
+}): FinanceDivergenceDecision {
+  const netDelta = deltaOf(input.previous.netCents, input.next.netCents);
+  const feeDeltas = [
+    deltaOf(input.previous.commissionCents, input.next.commissionCents),
+    deltaOf(input.previous.paymentFeeCents, input.next.paymentFeeCents),
+    deltaOf(input.previous.deliveryFeeCents, input.next.deliveryFeeCents),
+  ].filter((delta): delta is number => delta !== null);
+  const feeDelta = feeDeltas.length > 0 ? sum(feeDeltas) : null;
+  const magnitude =
+    netDelta !== null
+      ? Math.abs(netDelta)
+      : feeDelta !== null
+        ? Math.abs(feeDelta)
+        : null;
+
+  const relative =
+    input.grossCents === null
+      ? 0
+      : Math.floor(
+          (Math.abs(input.grossCents) * FINANCE_DIVERGENCE_TOLERANCE_BPS) /
+            10_000,
+        );
+  const threshold = Math.max(FINANCE_DIVERGENCE_TOLERANCE_CENTS, relative);
+
+  // O parceiro corrigindo a si mesmo nao passa por limiar nenhum: ele publicou
+  // um numero, a loja fechou o dia com ele, e agora diz outro.
+  if (input.previousFinanceSource === 'PARTNER') {
+    if (magnitude === null || magnitude === 0) {
+      return { kind: 'NONE', magnitudeCents: magnitude };
+    }
+    return {
+      kind: CHANNEL_FINANCE_RESTATED_ISSUE,
+      severity: 'CRITICAL',
+      magnitudeCents: magnitude,
+      thresholdCents: threshold,
+    };
+  }
+
+  if (magnitude === null || magnitude < threshold) {
+    return { kind: 'NONE', magnitudeCents: magnitude };
+  }
+  return {
+    kind: CHANNEL_FINANCE_DIVERGENCE_ISSUE,
+    severity:
+      magnitude >= threshold * FINANCE_DIVERGENCE_CRITICAL_FACTOR
+        ? 'CRITICAL'
+        : 'WARNING',
+    magnitudeCents: magnitude,
+    thresholdCents: threshold,
+  };
+}
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+/** Um pedido cuja conciliacao divergiu, guardado ate o fim da rodada. */
+type FinanceFinding = {
+  kind:
+    | typeof CHANNEL_FINANCE_DIVERGENCE_ISSUE
+    | typeof CHANNEL_FINANCE_RESTATED_ISSUE;
+  severity: 'WARNING' | 'CRITICAL';
+  magnitudeCents: number;
+  thresholdCents: number;
+  externalId: string;
+  orderId: string | null;
+  previousCommissionCents: number | null;
+  previousNetCents: number | null;
+  commissionCents: number | null;
+  netCents: number | null;
+  window: string;
+};
+
+/** Quantos pedidos a pendencia cita pelo nome antes de so contar. */
+const FINANCE_ISSUE_SAMPLE_SIZE = 10;
+
+/**
+ * A pendencia e POR CONEXAO, e nao por pedido — e a decisao mais importante
+ * deste trecho.
+ *
+ * Uma comissao mal configurada faz TODO pedido divergir. Uma pendencia por
+ * pedido seria uma enxurrada de linhas que dizem a mesma coisa, e — pior —
+ * uma enxurrada que ninguem consegue fechar: nao existe rota de resolucao
+ * manual para pendencia de conciliacao (so `.../issues/:id/map`, que e do
+ * mapeamento de cardapio). Uma pilha que so cresce vira ruido, e ruido vira
+ * ninguem olhando: exatamente o defeito que a pendencia veio consertar.
+ *
+ * Por conexao, a pendencia CONVERGE sozinha: a rodada seguinte que nao achar
+ * divergencia material a resolve (o par resolver-entao-reinserir de
+ * `upsertReconciliationIssues`). O detalhe pedido a pedido nao se perde — ele
+ * mora no LIVRO (`ChannelFinanceLedgerEntry`), que e append-only e consultavel
+ * por `externalId`; a pendencia cita os piores pelo nome e conta o resto.
+ *
+ * O que ela afirma e, portanto, "a conciliacao RECENTE esta divergindo" — nao
+ * "existiu divergencia algum dia". A afirmacao historica e do livro.
+ */
+function financeIssueWrites(
+  findings: readonly FinanceFinding[],
+  windows: string,
+): ReconciliationIssueWrite[] {
+  const writes: ReconciliationIssueWrite[] = [];
+  for (const kind of CHANNEL_FINANCE_ISSUE_TYPES) {
+    const group = findings.filter((finding) => finding.kind === kind);
+    if (group.length === 0) continue;
+    const worst = group.reduce((a, b) =>
+      b.magnitudeCents > a.magnitudeCents ? b : a,
+    );
+    const netDeltas = group
+      .map((finding) => deltaOf(finding.previousNetCents, finding.netCents))
+      .filter((delta): delta is number => delta !== null);
+    writes.push({
+      issueType: kind,
+      severity: group.some((finding) => finding.severity === 'CRITICAL')
+        ? 'CRITICAL'
+        : 'WARNING',
+      entityType: IntegrationEntityType.ORDER,
+      // Sentinela ESTAVEL: a chave de dedupe e o hash de
+      // (tipo, entidade, externalId), e a pendencia e da conexao, nao de um
+      // pedido. O stream nomeia a fonte de onde a divergencia saiu — e um
+      // valor que muda a cada rodada (a faixa de datas, por exemplo) abriria
+      // uma pendencia nova por rodada e zeraria o `firstSeenAt`.
+      externalId: RECONCILE_CURSOR_STREAM,
+      // `expected` e a NOSSA conta, `actual` e a DELE — a mesma convencao das
+      // outras pendencias (a verdade e a nossa, a divergencia e do parceiro).
+      expected: {
+        financeSource: 'ESTIMATE',
+        orders: group.length,
+        commissionCents: sumNullable(
+          group.map((finding) => finding.previousCommissionCents),
+        ),
+        netCents: sumNullable(group.map((finding) => finding.previousNetCents)),
+      },
+      actual: {
+        financeSource: 'PARTNER',
+        orders: group.length,
+        commissionCents: sumNullable(
+          group.map((finding) => finding.commissionCents),
+        ),
+        netCents: sumNullable(group.map((finding) => finding.netCents)),
+        /** Negativo = sobrou menos para a casa do que a estimativa dizia. */
+        netDeltaCents: netDeltas.length > 0 ? sum(netDeltas) : null,
+        thresholdCents: worst.thresholdCents,
+        worstOrderExternalId: worst.externalId,
+        worstMagnitudeCents: worst.magnitudeCents,
+        sampleExternalIds: group
+          .slice(0, FINANCE_ISSUE_SAMPLE_SIZE)
+          .map((finding) => finding.externalId),
+        windows,
+      },
+    });
+  }
+  return writes;
+}
+
+/** Soma ignorando os nulos; tudo nulo devolve null — null nunca vira zero. */
+function sumNullable(values: readonly (number | null)[]): number | null {
+  const known = values.filter((value): value is number => value !== null);
+  return known.length > 0 ? sum(known) : null;
+}
+
 @Injectable()
 export class ChannelFinanceReconciliationService {
   /**
@@ -445,6 +727,12 @@ export class ChannelFinanceReconciliationService {
       connections: 0,
       updated: 0,
       unchanged: 0,
+      /**
+       * Pendencias de divergencia abertas/reabertas nesta rodada. Sai no
+       * retorno porque o numero e a resposta a "a conciliacao esta calada
+       * porque bate, ou porque nao esta olhando?".
+       */
+      issues: 0,
       /** Janelas lidas nesta rodada (todas as conexoes). */
       windows: 0,
       skipped: [] as Array<{ connectionId: string; reason: string }>,
@@ -454,6 +742,7 @@ export class ChannelFinanceReconciliationService {
     const connections = await this.prisma.$queryRaw<ReconcilableConnection[]>(
       Prisma.sql`
         SELECT "id", "tenantId", "branchId", "provider", "adapterVersion",
+               "executionRevision",
                "mode"::text AS "mode", "secretRef", "config"
         FROM "IntegrationConnection"
         WHERE "provider" = 'ifood'
@@ -487,6 +776,7 @@ export class ChannelFinanceReconciliationService {
         }
         summary.updated += outcome.updated;
         summary.unchanged += outcome.unchanged;
+        summary.issues += outcome.issues;
       } catch (error) {
         // Sem stack e sem corpo: mensagem de provedor pode carregar dado.
         summary.skipped.push({
@@ -504,6 +794,7 @@ export class ChannelFinanceReconciliationService {
   ): Promise<{
     updated: number;
     unchanged: number;
+    issues: number;
     windows: number;
     unknownEventNames: string[];
     skippedReason: string | null;
@@ -511,6 +802,7 @@ export class ChannelFinanceReconciliationService {
     const outcome = {
       updated: 0,
       unchanged: 0,
+      issues: 0,
       windows: 0,
       unknownEventNames: [] as string[],
       skippedReason: null as string | null,
@@ -539,6 +831,7 @@ export class ChannelFinanceReconciliationService {
       isoDay(now),
     );
     const unknown = new Set<string>();
+    const findings: FinanceFinding[] = [];
     let cursorState: { id: string; version: number } | null = cursorRow
       ? { id: cursorRow.id, version: cursorRow.version }
       : null;
@@ -586,6 +879,7 @@ export class ChannelFinanceReconciliationService {
         window,
         byOrder,
         unknown,
+        findings,
       );
       outcome.updated += applied.updated;
       outcome.unchanged += applied.unchanged;
@@ -599,7 +893,72 @@ export class ChannelFinanceReconciliationService {
       }
     }
     outcome.unknownEventNames = [...unknown].sort();
+    outcome.issues = await this.publishFindings(
+      connection,
+      windows,
+      findings,
+      outcome.skippedReason,
+    );
     return outcome;
+  }
+
+  /**
+   * Fecha a rodada abrindo (ou resolvendo) a pendencia de divergencia.
+   *
+   * O par RESOLVER-ENTAO-REINSERIR e o que faz "convergiu -> resolvida"
+   * acontecer sem ninguem escrever essa regra: a rodada resolve as suas
+   * pendencias abertas e reinsere as que ainda valem. So os DOIS tipos deste
+   * produtor entram na lista — resolver os tipos alheios apagaria a pendencia
+   * de cardapio e de pedido a cada hora.
+   *
+   * RODADA PULADA NAO RESOLVE NADA — mas continua ABRINDO. As duas metades
+   * nao sao simetricas, e a assimetria e o ponto:
+   *
+   * - ABRIR pede evidencia, e a evidencia existe: uma janela truncada ainda
+   *   assim leu janelas inteiras antes de truncar, e a divergencia que elas
+   *   mostraram e real. Engoli-la seria perder um achado por causa de uma
+   *   pagina que faltou.
+   * - RESOLVER pede a AUSENCIA de evidencia em toda a faixa, e uma rodada
+   *   interrompida nao tem como afirmar isso. Fechar aqui faria a tela dizer
+   *   "esta tudo certo" justamente quando ninguem terminou de olhar.
+   */
+  private async publishFindings(
+    connection: ReconcilableConnection,
+    windows: readonly ReconcileWindow[],
+    findings: readonly FinanceFinding[],
+    skippedReason: string | null,
+  ): Promise<number> {
+    const completed = skippedReason === null;
+    if (windows.length === 0 && findings.length === 0) return 0;
+    const range =
+      windows.length > 0
+        ? `${windows[0].begin}..${windows[windows.length - 1].end}`
+        : '';
+    const writes = financeIssueWrites(findings, range);
+    if (!completed && writes.length === 0) return 0;
+    const scope = {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      connectionId: connection.id,
+      executionRevision: connection.executionRevision,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      if (completed) {
+        await resolveOpenReconciliationIssues(
+          tx,
+          scope,
+          CHANNEL_FINANCE_ISSUE_TYPES,
+          'A conciliacao do repasse voltou a bater com a nossa conta.',
+        );
+      }
+      await upsertReconciliationIssues(
+        tx,
+        scope,
+        writes,
+        CHANNEL_FINANCE_ISSUE_KEY_PREFIX,
+      );
+    });
+    return writes.length;
   }
 
   /** Grava os resumos de UMA janela nos vinculos que ela cobre. */
@@ -608,6 +967,7 @@ export class ChannelFinanceReconciliationService {
     window: ReconcileWindow,
     byOrder: Map<string, OrderFinancialSummary>,
     unknown: Set<string>,
+    findings: FinanceFinding[],
   ): Promise<{ updated: number; unchanged: number }> {
     const coverageStart = dayStart(window.begin);
     const coverageEnd = new Date(dayStart(window.end).getTime() + DAY_MS);
@@ -624,6 +984,7 @@ export class ChannelFinanceReconciliationService {
         select: {
           id: true,
           tenantId: true,
+          orderId: true,
           createdAt: true,
           grossCents: true,
           deliveredBy: true,
@@ -687,11 +1048,78 @@ export class ChannelFinanceReconciliationService {
         unchanged += 1;
         continue;
       }
-      await this.prisma.channelOrderLink.update({
-        where: { id: link.id, tenantId: link.tenantId },
-        data: { ...next, financeSource: 'PARTNER' },
+
+      const verdict = decideFinanceDivergence({
+        previousFinanceSource: link.financeSource,
+        previous: {
+          commissionCents: link.commissionCents,
+          paymentFeeCents: link.paymentFeeCents,
+          deliveryFeeCents: link.deliveryFeeCents,
+          netCents: link.netCents,
+        },
+        next,
+        grossCents: link.grossCents,
+      });
+
+      // A ESCRITA, O LIVRO E A PENDENCIA NA MESMA TRANSACAO. Sobrescrever o
+      // vinculo sem a linha do livro seria de novo o defeito que este trecho
+      // conserta; a linha do livro sem a escrita citaria um numero que nao
+      // esta em lugar nenhum. Duas rodadas simultaneas colidem na chave
+      // `(channelOrderLinkId, revision)`: a perdedora volta inteira e a
+      // proxima rodada rele.
+      await this.prisma.$transaction(async (tx) => {
+        const priorEntries = await tx.channelFinanceLedgerEntry.count({
+          where: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            channelOrderLinkId: link.id,
+          },
+        });
+        await tx.channelFinanceLedgerEntry.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            executionRevision: connection.executionRevision,
+            channelOrderLinkId: link.id,
+            externalId: externalOrderId,
+            revision: priorEntries + 1,
+            source: 'PARTNER',
+            windowBegin: window.begin,
+            windowEnd: window.end,
+            previousCommissionCents: link.commissionCents,
+            previousPaymentFeeCents: link.paymentFeeCents,
+            previousDeliveryFeeCents: link.deliveryFeeCents,
+            previousNetCents: link.netCents,
+            previousFinanceSource: link.financeSource,
+            commissionCents: next.commissionCents,
+            paymentFeeCents: next.paymentFeeCents,
+            deliveryFeeCents: next.deliveryFeeCents,
+            netCents: next.netCents,
+            netDeltaCents: deltaOf(link.netCents, next.netCents),
+          },
+        });
+        await tx.channelOrderLink.update({
+          where: { id: link.id, tenantId: link.tenantId },
+          data: { ...next, financeSource: 'PARTNER' },
+        });
       });
       updated += 1;
+      if (verdict.kind !== 'NONE') {
+        findings.push({
+          kind: verdict.kind,
+          severity: verdict.severity,
+          magnitudeCents: verdict.magnitudeCents,
+          thresholdCents: verdict.thresholdCents,
+          externalId: externalOrderId,
+          orderId: link.orderId,
+          previousCommissionCents: link.commissionCents,
+          previousNetCents: link.netCents,
+          commissionCents: next.commissionCents,
+          netCents: next.netCents,
+          window: `${window.begin}..${window.end}`,
+        });
+      }
     }
     return { updated, unchanged };
   }

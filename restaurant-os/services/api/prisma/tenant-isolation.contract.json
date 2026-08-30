@@ -63,6 +63,7 @@
       "CashWalletEntry",
       "Category",
       "ChannelDriverRequest",
+      "ChannelFinanceLedgerEntry",
       "ChannelFinanceOnDemandRequest",
       "ChannelOrderDispute",
       "ChannelOrderLink",

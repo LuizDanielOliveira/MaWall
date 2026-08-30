@@ -29,6 +29,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   MODULES,
+  PAYMENT_REFUND_DEAD_LETTER,
   PRINT_FEED_UNATTENDED,
   SEVERITY_ORDER,
   moduleOfType,
@@ -914,6 +915,59 @@ export class OperationalAlertsService {
       message = conditionActive
         ? 'A diferença pertence a um caixa já fechado. Revise a conferência; ao resolver, a ocorrência ficará encerrada e auditada.'
         : 'O caixa não possui mais diferença pendente.';
+    } else if (alert.type === PAYMENT_REFUND_DEAD_LETTER) {
+      /*
+       * A CAUSA E VERIFICADA AGORA, e nao presumida — o mesmo argumento do
+       * vizinho de baixo, com um agravante.
+       *
+       * Este tipo nao tinha ramo nenhum, entao caia no default
+       * `conditionActive = true` e ficava ativo PARA SEMPRE: nada em lugar
+       * nenhum limpava `deadLetteredAt`, e `resolve` recusa encerrar com causa
+       * ativa (o atalho `canCloseAsReviewed` so vale para caixa). O resultado
+       * pratico e o que o dono descreveu: o alerta aparecia e nao tinha como
+       * resolver. Sobrava "Ignorar" — que fecha o cartao sem tocar no dinheiro.
+       *
+       * `deadLetteredAt`, e nao `status`, e a coluna que decide. Ela e a MESMA
+       * que `attentionOf` (`payments/payment-attention.query.ts`) usa para
+       * contar dinheiro preso: duas telas discordando sobre "isto ainda esta
+       * preso?" seria pior do que uma delas estar errada sozinha.
+       *
+       * Intent inexistente desliga a causa em vez de mante-la. Um `entityId`
+       * que nao aponta para nada nao e evidencia de problema ativo — e com o
+       * default anterior seria um cartao critico imortal.
+       */
+      const intent = alert.entityId
+        ? await this.prisma.refundIntent.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              status: true,
+              outcome: true,
+              amountCents: true,
+              attempts: true,
+              lastErrorCode: true,
+              deadLetteredAt: true,
+              nextAttemptAt: true,
+            },
+          })
+        : null;
+      conditionActive = Boolean(intent && intent.deadLetteredAt !== null);
+      details = {
+        refundIntentId: alert.entityId,
+        refundStatus: intent?.status ?? null,
+        refundOutcome: intent?.outcome ?? null,
+        amountCents: intent?.amountCents ?? null,
+        attempts: intent?.attempts ?? null,
+        lastErrorCode: intent?.lastErrorCode ?? null,
+        deadLetteredAt: intent?.deadLetteredAt ?? null,
+        nextAttemptAt: conditionActive ? null : (intent?.nextAttemptAt ?? null),
+      };
+      message = conditionActive
+        ? 'A devolucao continua parada. Escolha na ocorrencia: tentar de novo, ou encerrar sem devolver quando a cobranca nunca foi paga.'
+        : 'Esta devolucao ja saiu da fila de dinheiro preso.';
     } else if (alert.type === PRINT_FEED_UNATTENDED) {
       // A condicao e VERIFICADA AGORA, e nao lida do alerta: entre a varredura
       // e o clique do operador o aparelho pode ter voltado, e o padrao do

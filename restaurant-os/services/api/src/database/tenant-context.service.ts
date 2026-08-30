@@ -81,6 +81,19 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   // campanha e recusada grupo a grupo sob enforce — medido em producao em
   // 24/08/2026: 71.347 varridos, 71.347 recusados, zero removidos.
   'dlq-drain-campaign': ['DeadLetterDrainCli.main'],
+  /*
+   * A FAXINA da fila de mortos. Nome proprio, e nao `dlq-drain-campaign`, pela
+   * mesma razao que separa `RetentionCli.main` de `RetentionMonitor.tick`: um
+   * e um humano rodando um comando numa janela aprovada, o outro e o relogio
+   * passando de minuto em minuto. Na auditoria das tres da manha as duas
+   * frases pedem investigacoes diferentes.
+   *
+   * O poder e o MESMO da campanha (diario duravel e auditoria por grupo,
+   * tenant-scoped, atravessando todos os tenants porque a fila e da
+   * plataforma) — o que muda e o alcance: a faxina so toca o que a fronteira
+   * em `dead-letter-disposition.ts` declara auto-superavel.
+   */
+  'dead-letter-sweep': ['DeadLetterSweepScheduler.tick'],
   // Quantas filiais tem a SEGUNDA chave do Pix publico aberta. A pergunta e da
   // plataforma inteira por natureza — ela existe para responder "o canario
   // expoe algum cliente anonimo agora?", e uma resposta por tenant nao responde
@@ -154,6 +167,22 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'MercadoPagoOAuthService.assertAccountNotClaimedElsewhere',
   ],
   'platform-administration': ['SuperAdminGuard.canActivate'],
+  /*
+   * O FIM DA VIDA DE UMA CONTA — suspender, encerrar o contrato e anonimizar.
+   *
+   * Nome PROPRIO, e nao `tenant-provisioning`, apesar de ser o mesmo tenant e o
+   * mesmo super-admin. Na auditoria das tres da manha "provisionamento" e
+   * "encerramento" pedem investigacoes opostas: a primeira frase e uma conta
+   * nascendo, a segunda e uma conta sendo desligada e, no ultimo degrau, dado
+   * pessoal sendo eliminado em definitivo. Compartilhar o rotulo faria as duas
+   * lerem igual exatamente onde a diferenca e tudo.
+   *
+   * POR QUE PRECISA DE ESCOPO DE SISTEMA. A operacao atravessa o tenant alvo
+   * inteiro — usuarios, sessoes, assinatura, e no degrau 3 dezessete tabelas de
+   * dado pessoal — a mando do dono da PLATAFORMA, que nao pertence aquele
+   * tenant. Sob enforce, cada escrita seria recusada uma a uma.
+   */
+  'tenant-lifecycle': ['TenantLifecycleService'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
 

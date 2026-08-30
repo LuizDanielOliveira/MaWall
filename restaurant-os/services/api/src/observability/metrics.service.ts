@@ -4,6 +4,7 @@ import {
   ProviderCommandType,
 } from '@prisma/client';
 import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
+import { resolveBuildIdentity } from '../config/build-identity';
 import {
   readTenantGuardActions,
   readTenantGuardPassthroughs,
@@ -490,6 +491,51 @@ export class MetricsService {
   private database: DatabaseMetricSnapshot | null = null;
   private inFlight = 0;
 
+  /**
+   * Identidade do artefato que este processo esta rodando.
+   *
+   * Resolvida UMA vez: o build nao muda durante a vida do processo, e
+   * `resolveBuildIdentity` chega a ler `dist/build-info.json` do disco — repetir
+   * isso a cada scrape seria I/O por nada. Delegada ao helper unico de release
+   * (o mesmo de `/api/health/version` e `/api/health/fleet`) para que o commit
+   * nao seja redigitado numa terceira politica que pode divergir das outras.
+   */
+  private readonly buildIdentity = resolveBuildIdentity(process.env);
+
+  /**
+   * DE QUAL VERSAO O ALERTA ESTA FALANDO.
+   *
+   * A primeira pergunta as 3 da manha e "isso comecou com o release de ontem?",
+   * e ate aqui a resposta so existia atras de `METRICS_TOKEN` em
+   * `/api/health/version` — fora do alerta, no exato momento em que ninguem tem
+   * paciencia para ir caçar. Esta serie e o que faz o SHA viajar: as 43 regras
+   * do Prometheus a consultam na anotacao `release`.
+   *
+   * Padrao `*_build_info`: o valor e sempre 1 e a informacao esta nos rotulos.
+   * Uma serie nova por deploy e o proposito, nao um efeito colateral.
+   *
+   * SEM COMMIT, SEM SERIE. Publicar `commit="unknown"` tornaria um build sem
+   * procedencia indistinguivel de um commit chamado unknown — a mesma razao
+   * pela qual `resolveBuildIdentity` devolve `null` em vez de string. A
+   * anotacao do alerta ja tem o proprio fallback para esse caso.
+   */
+  private buildInfoLines(): string[] {
+    const { commit, commitSource, builtAt } = this.buildIdentity;
+    if (!commit) return [];
+    return [
+      '# HELP restaurant_os_build_info Identidade do artefato em execução; o valor é sempre 1 e a informação está nos rótulos.',
+      '# TYPE restaurant_os_build_info gauge',
+      // `built_at` vazio quando o build nao declarou instante: rotulo vazio e
+      // ausencia de rotulo sao a mesma coisa para o PromQL, entao a serie nao
+      // se parte em duas nem inventa um valor.
+      `restaurant_os_build_info${labelSet({
+        commit,
+        commit_source: commitSource ?? '',
+        built_at: builtAt ?? '',
+      })} 1`,
+    ];
+  }
+
   requestStarted() {
     this.inFlight += 1;
   }
@@ -724,6 +770,7 @@ export class MetricsService {
 
   renderPrometheus() {
     const lines: string[] = [
+      ...this.buildInfoLines(),
       '# HELP restaurant_os_process_uptime_seconds Uptime do processo da API em segundos.',
       '# TYPE restaurant_os_process_uptime_seconds gauge',
       `restaurant_os_process_uptime_seconds ${process.uptime().toFixed(3)}`,

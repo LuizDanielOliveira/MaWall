@@ -34,7 +34,11 @@ describe('privileged mutation step-up coverage', () => {
     },
   );
 
-  it.each(['provision', 'resetPasswordLink', 'updateEmail'])(
+  // `setPassword` entrou em 29/08/2026 e e a mais forte das quatro: as outras
+  // criam conta, OFERECEM um caminho ao titular ou trocam o login. Esta TROCA a
+  // credencial de um usuario de outro tenant — sem step-up, um access token
+  // roubado de super-admin viraria a conta de qualquer cliente.
+  it.each(['provision', 'resetPasswordLink', 'setPassword', 'updateEmail'])(
     'protects privileged PlatformController.%s',
     (method) => {
       expect(guards(PlatformController.prototype, method)).toContain(

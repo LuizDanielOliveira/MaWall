@@ -23,9 +23,19 @@ import {
   formatDateTime as formatBranchDateTime,
   formatNumber,
 } from "../../ui/formatters";
+import { SubscriptionSelfService } from "./SubscriptionSelfService";
 import "./commercial.css";
 
-type Props = { token: string };
+type Props = {
+  token: string;
+  /**
+   * `tenant.manage`. Vem de fora porque a AUTORIDADE do painel e outra: quem
+   * abre esta tela tem `settings.manage` (o gerente inclusive), e quem age na
+   * assinatura tem de ser o dono. Sem este segundo booleano o painel so podia
+   * escolher entre esconder as acoes de todo mundo ou oferecer 403 ao gerente.
+   */
+  canManageTenant?: boolean;
+};
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
 type Translator = (key: string, options?: Record<string, unknown>) => string;
@@ -41,7 +51,7 @@ const capabilityLabelKeys: Record<string, string> = {
   "onboarding.guided": "commercial.subscription.capabilities.guidedOnboarding",
 };
 
-export function SubscriptionPanel({ token }: Props) {
+export function SubscriptionPanel({ token, canManageTenant = false }: Props) {
   const { t } = useTranslation();
   const subscription = useQuery({
     queryKey: ["commercial", "subscription"],
@@ -135,6 +145,19 @@ export function SubscriptionPanel({ token }: Props) {
           </div>
         </div>
       )}
+
+      {/*
+        AS ACOES VEM LOGO DEPOIS DO CARTAO DO PLANO, e antes dos medidores de
+        consumo: quem abre esta tela para cancelar ou trocar de plano nao veio
+        ver quantas recomendacoes de IA sobraram no mes. Deixar as acoes no
+        rodape faria a tela responder a pergunta errada primeiro.
+      */}
+      <SubscriptionSelfService
+        token={token}
+        gate={gate}
+        canManageTenant={canManageTenant}
+        onChanged={refresh}
+      />
 
       <div className="usage-grid">
         {subscription.data.entitlements.length === 0 ? (

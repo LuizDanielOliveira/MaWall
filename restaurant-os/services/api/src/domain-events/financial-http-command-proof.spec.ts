@@ -171,6 +171,27 @@ const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
   // ele grava RefundIntent + outbox e termina. Quem cancela no PagBank e o
   // worker do PX-02, fora da transacao e depois do commit.
   'POST /payments/charges/:id/refund': 'payment.charge.refund',
+  /*
+   * As duas portas do estorno MORTO entram neste tier pelo mesmo argumento da
+   * linha acima — o request nao fala com o PSP —, e cada uma o cumpre por um
+   * motivo diferente, que precisa estar escrito porque os nomes assustam.
+   *
+   * `redrive` reposta a intencao no outbox e termina. Quem fala com o provedor
+   * e o worker, fora da transacao e depois do commit: e literalmente o mesmo
+   * desenho do estorno integrado que originou esta linha.
+   *
+   * `close` e a rota mais destrutiva deste controller em aparencia e a menos em
+   * efeito: ela NAO move centavo nenhum. Declara que nao ha centavo a mover,
+   * grava o desfecho `NOT_CAPTURED` que o dominio ja usava e fecha o aviso.
+   * Nao existe chamada de provedor para o recibo do interceptor inverter.
+   *
+   * As duas nasceram em 29/08/2026 do defeito do aviso de estorno postado num
+   * topico que nunca existiu: 16 eventos parados, nenhum entregue, e um alerta
+   * na tela sem nenhuma acao possivel. Elas sao a saida que faltava.
+   */
+  'POST /payments/refund-intents/:id/close': 'payment.refund.dead-letter.close',
+  'POST /payments/refund-intents/:id/redrive':
+    'payment.refund.dead-letter.redrive',
 };
 
 /**

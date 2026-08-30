@@ -4,6 +4,39 @@
 > runbook cobre a **campanha**: a operacao inteira sobre o acervo, com
 > dry-run, checkpoint/resume, fencing e relatorio final.
 
+## 0. Antes de tudo: a faxina automatica
+
+Desde 29/08/2026 existe um caminho que **nao pede humano nenhum** e que roda
+DENTRO da rede da Railway (o problema que parou a campanha de 24/08 foi o
+proxy TCP da maquina do dono, nao o codigo).
+
+- Codigo: `src/background-jobs/dead-letter-sweep.ts` (planejador puro),
+  `BackgroundJobsService.sweepExpiredDeadLetters` (a passada) e
+  `dead-letter-sweep.scheduler.ts` (o relogio, a cada
+  `DEAD_LETTER_SWEEP_INTERVAL_MS`, padrao 60s).
+- Alcance: grupos com veredito **EXPIRED** cuja tarefa esta declarada
+  `SELF_SUPERSEDING` em `dead-letter-disposition.ts`. Ate 200 grupos e 5.000
+  envelopes por passada, com fence Redis (`<prefixo>:ops:dlq-sweep:v1`) para
+  a frota inteira. Vazao: 200 grupos/minuto — o acervo de 71.024 leva ~6h.
+- **A fronteira, que nao se mexe sem decisao do dono**: nada de POISON, nada
+  de REPLAY_SAFE, e **nada de dinheiro** — `payment.reconcile` e
+  `public-order.expire` sao `MONEY` e ficam sempre para uma pessoa. Entrega a
+  terceiro (`webhook.delivery`, `integration.sync`) tambem fica.
+- Mesmo caminho de escrita do operador: `discardDeadLetterBatch` com lock por
+  grupo, tombstone, journal `BackgroundDeadLetterResolution` e auditoria
+  (`background_job.discard_requested` + `background_job.discard_completed`),
+  ator `platform` / `system:dead-letter-sweep`.
+- Chaves: `BACKGROUND_JOBS_DISCARD_ENABLED=true` (o kill switch do ambiente,
+  que vale para a maquina como vale para a pessoa) e `DEAD_LETTER_SWEEP_ENABLED`
+  (padrao `auto`; use `false` para parar so a faxina e manter a porta do
+  operador aberta).
+- Retrato para a tela: `GET platform/background-jobs/dead-letter/summary` —
+  total REAL da fila, quantos grupos a faxina resolve sozinha, quantos exigem
+  humano e por que, com `scanExhausted` dizendo se o numero e exato.
+
+A campanha por CLI abaixo continua valendo para o que a faxina **nao** toca:
+POISON, replay dentro do horizonte e as familias de dinheiro.
+
 ## Contexto
 
 - A DLQ real e uma unica fila BullMQ `background-dead-letter-v1` sob o
@@ -14,6 +47,16 @@
   `projection.catch-up` (22.754), `operational-load.capture` (3.087).
   Decisao registrada: descarte `OPERATOR_CONFIRMED_NO_REPLAY`
   (`docs/background-jobs-operacao.md`, inventario §5).
+- **Remedicao em producao, 30/08/2026 00:42 UTC** (leitura direta do Redis,
+  somente leitura): **71.024 envelopes = 71.024 grupos**, todos com 5
+  tentativas. Classificacao: **100% EXPIRED** — `TICK_SUPERSEDED` 68.260,
+  `SLOT_EXPIRED` 2.764; **zero POISON, zero REPLAY_SAFE**. Por tarefa:
+  `outbox.relay` 45.506, `projection.catch-up` 22.754,
+  `operational-load.capture` 2.762, `operational-alerts.scan` 2 — **nenhum de
+  dinheiro, de webhook ou de integracao**. Idade: 71.022 com mais de 30 dias,
+  2 entre 1 e 7 dias, **zero nas ultimas 24h**; mais antigo 18/07, mais novo
+  27/08. Ou seja: o acervo e historico e a fila parou de sangrar. Todos os
+  71.024 caem dentro do alcance da faxina automatica (§0).
 - **A ferramenta esta provada contra DLQ FAKE**
   (`src/background-jobs/dead-letter-drain.integration.spec.ts`): casos
   mistos, morte no meio + resume, fencing com duas execucoes, journal e

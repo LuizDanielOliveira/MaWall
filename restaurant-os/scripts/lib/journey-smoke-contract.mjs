@@ -184,6 +184,10 @@ export const I18N_NAMESPACES = [
   "sell",
   "settings",
   "shell",
+  // Funil público de cadastro (`/signup`) — a porta de entrada de quem ainda
+  // não é cliente. Ela é PRÉ-login e vive fora do shell autenticado, então uma
+  // chave crua ali seria a primeira coisa que um restaurante veria do produto.
+  "signup",
   // Comando do turno. Só `shift.action.*` mora no núcleo — é o vocabulário das
   // ações da IA, usado também pelo cartão do mapa do salão; o resto do
   // namespace vive na parte lazy `parts/*.brain.ts`, com a rota de IA.

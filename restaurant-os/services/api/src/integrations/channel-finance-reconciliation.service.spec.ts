@@ -1,5 +1,6 @@
 import {
   ChannelFinanceReconciliationService,
+  decideFinanceDivergence,
   KNOWN_FINANCIAL_EVENT_NAMES,
   merchantBenefitsFromLink,
   parseSignedAmountCents,
@@ -291,6 +292,139 @@ describe('merchantBenefitsFromLink', () => {
   });
 });
 
+describe('decideFinanceDivergence', () => {
+  /** Estimativa (ESTIMATE) contra o extrato, com sacola de R$ 96,00. */
+  const contra = (
+    previousNet: number,
+    nextNet: number,
+    over: Partial<Parameters<typeof decideFinanceDivergence>[0]> = {},
+  ) =>
+    decideFinanceDivergence({
+      previousFinanceSource: 'ESTIMATE',
+      previous: {
+        commissionCents: 1_000,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: previousNet,
+      },
+      next: {
+        commissionCents: 1_152,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: nextNet,
+      },
+      grossCents: 9_600,
+      ...over,
+    });
+
+  it('o limiar e 2% da sacola quando ele passa do piso de R$ 1,00', () => {
+    // 2% de 96,00 = 1,92. No limiar, abre; um centavo abaixo, silencio.
+    expect(contra(8_320, 8_128)).toMatchObject({
+      kind: 'CHANNEL_FINANCE_DIVERGENCE',
+      severity: 'WARNING',
+      magnitudeCents: 192,
+      thresholdCents: 192,
+    });
+    expect(contra(8_319, 8_128)).toEqual({
+      kind: 'NONE',
+      magnitudeCents: 191,
+    });
+  });
+
+  it('pedido pequeno cai no piso de R$ 1,00, nunca em 2% de quase nada', () => {
+    // Sacola de R$ 10,00: 2% seriam 20 centavos, e a estimativa erra isso
+    // sozinha. O piso e o que impede o painel de virar ruido.
+    const magro = (previousNet: number, nextNet: number) =>
+      contra(previousNet, nextNet, { grossCents: 1_000 });
+    expect(magro(8_128 + 99, 8_128)).toEqual({
+      kind: 'NONE',
+      magnitudeCents: 99,
+    });
+    expect(magro(8_128 + 100, 8_128)).toMatchObject({
+      kind: 'CHANNEL_FINANCE_DIVERGENCE',
+      thresholdCents: 100,
+    });
+  });
+
+  it('5x o limiar deixa de ser erro de estimativa e vira CRITICAL', () => {
+    expect(contra(8_128 + 959, 8_128)).toMatchObject({ severity: 'WARNING' });
+    expect(contra(8_128 + 960, 8_128)).toMatchObject({ severity: 'CRITICAL' });
+  });
+
+  it('sem liquido dos dois lados, julga pela soma das TAXAS', () => {
+    const decisao = decideFinanceDivergence({
+      previousFinanceSource: 'ESTIMATE',
+      previous: {
+        commissionCents: 500,
+        paymentFeeCents: 100,
+        deliveryFeeCents: null,
+        // Vinculo sem liquido: a estimativa nao fechou.
+        netCents: null,
+      },
+      next: {
+        commissionCents: 1_152,
+        paymentFeeCents: 320,
+        deliveryFeeCents: null,
+        netCents: null,
+      },
+      grossCents: 9_600,
+    });
+    // (1152-500) + (320-100) = 872 de taxa a mais.
+    expect(decisao).toMatchObject({
+      kind: 'CHANNEL_FINANCE_DIVERGENCE',
+      magnitudeCents: 872,
+    });
+  });
+
+  it('null nao diverge de nada: sem os dois lados nao ha o que acusar', () => {
+    expect(
+      decideFinanceDivergence({
+        previousFinanceSource: null,
+        previous: {
+          commissionCents: null,
+          paymentFeeCents: null,
+          deliveryFeeCents: null,
+          netCents: null,
+        },
+        next: {
+          commissionCents: 1_152,
+          paymentFeeCents: 320,
+          deliveryFeeCents: null,
+          netCents: 8_128,
+        },
+        grossCents: 9_600,
+      }),
+    ).toEqual({ kind: 'NONE', magnitudeCents: null });
+  });
+
+  it('o parceiro reescrevendo o proprio numero nao passa por limiar', () => {
+    const reescrita = (nextNet: number) =>
+      decideFinanceDivergence({
+        previousFinanceSource: 'PARTNER',
+        previous: {
+          commissionCents: 1_152,
+          paymentFeeCents: 320,
+          deliveryFeeCents: 500,
+          netCents: 8_128,
+        },
+        next: {
+          commissionCents: 1_152,
+          paymentFeeCents: 320,
+          deliveryFeeCents: 500,
+          netCents: nextNet,
+        },
+        grossCents: 9_600,
+      });
+    expect(reescrita(8_127)).toMatchObject({
+      kind: 'CHANNEL_FINANCE_RESTATED',
+      severity: 'CRITICAL',
+      magnitudeCents: 1,
+    });
+    // Igual continua sendo igual: repetir o extrato nao e reescrever.
+    expect(reescrita(8_128)).toEqual({ kind: 'NONE', magnitudeCents: 0 });
+  });
+});
+
 describe('planReconcileWindows', () => {
   it('sem cursor: 4 janelas de 7 dias cobrindo os ultimos 28, a consulta 3 dias mais larga no inicio', () => {
     const windows = planReconcileWindows(null, '2026-07-31');
@@ -322,6 +456,78 @@ describe('planReconcileWindows', () => {
     expect(windows[3].end).toBe('2026-05-29');
     expect(windows.every((w) => w.closed)).toBe(true);
   });
+
+  /**
+   * A MARGEM DO FIM tem que aparecer NA CONSULTA, nao so na decisao de fechar.
+   *
+   * A janela fechada existe para dar ao parceiro alguns dias de folga: ele
+   * publica a comissao na CONCLUSAO do pedido, que cai depois do dia do
+   * pedido. A releitura ate o fechamento so serve para alguma coisa se a
+   * consulta alcancar os dias em que esse evento atrasado foi publicado — o
+   * `beginDate`/`endDate` do Financial v3 filtra pela data do EVENTO.
+   *
+   * Com `fetchEnd = end`, a janela ja completa (`end` no passado, ainda
+   * aberta) era relida 3 vezes pedindo exatamente os mesmos dias, e o evento
+   * de D+1..D+3 nunca entrava em consulta nenhuma: quando o cursor avancava,
+   * aquele dinheiro tinha deixado de existir para nos.
+   */
+  it('a consulta alcanca a margem DEPOIS do fim: releitura que nao ve o evento atrasado nao concilia nada', () => {
+    // Hoje = 27/07: a janela 18-24/07 esta COMPLETA (o fim ja passou) e ainda
+    // ABERTA — e esta e a ULTIMA rodada antes de o cursor passar por ela.
+    const windows = planReconcileWindows('2026-07-17', '2026-07-27');
+    const [primeira] = windows;
+    expect([primeira.begin, primeira.end, primeira.closed]).toEqual([
+      '2026-07-18',
+      '2026-07-24',
+      false,
+    ]);
+    // A comissao de um pedido de 24/07 concluido em 25/07 tem data de EVENTO
+    // 25/07: a consulta precisa passar de `end`, senao a releitura pede tres
+    // vezes exatamente os mesmos dias e o dinheiro atrasado nunca aparece.
+    expect(primeira.fetchEnd).toBe('2026-07-27');
+    expect(primeira.fetchBegin).toBe('2026-07-15');
+  });
+
+  it('a margem do fim nunca pede o futuro: a janela que contem hoje para em hoje', () => {
+    const windows = planReconcileWindows('2026-07-24', '2026-07-31');
+    expect(windows).toHaveLength(1);
+    expect(windows[0].end).toBe('2026-07-31');
+    expect(windows[0].fetchEnd).toBe('2026-07-31');
+  });
+
+  /**
+   * D+1 E CONSEQUENCIA DAS JANELAS, e nao de um relogio proprio: a rodada de
+   * hoje sempre le uma janela que CONTEM ontem e hoje. Pinado porque uma
+   * "otimizacao" do cursor que parasse de reler a janela aberta tiraria a
+   * conciliacao diaria sem quebrar nenhum outro teste.
+   */
+  it('toda rodada cobre ontem e hoje, com ou sem cursor em dia', () => {
+    // O cursor so guarda fim de janela FECHADA, entao ele nunca chega a menos
+    // de 4 dias de hoje: estes sao os estados alcancaveis de verdade.
+    for (const cursor of [null, '2026-07-26', '2026-07-20', '2026-07-05']) {
+      const windows = planReconcileWindows(cursor, '2026-07-30');
+      const cobre = (dia: string) =>
+        windows.some((w) => w.begin <= dia && dia <= w.end);
+      expect(cobre('2026-07-29')).toBe(true);
+      expect(cobre('2026-07-30')).toBe(true);
+    }
+    // Conexao MUITO atrasada: a rodada anda 28 dias e a proxima continua — o
+    // dia de hoje so entra quando o cursor alcanca.
+    expect(planReconcileWindows('2026-05-01', '2026-07-30')).toHaveLength(4);
+  });
+
+  it('a consulta nunca estoura a janela maxima do Financial v3 (33 dias)', () => {
+    for (const cursor of [null, '2026-07-17', '2026-07-24', '2026-05-01']) {
+      for (const window of planReconcileWindows(cursor, '2026-07-30')) {
+        const span =
+          (Date.parse(`${window.fetchEnd}T00:00:00.000Z`) -
+            Date.parse(`${window.fetchBegin}T00:00:00.000Z`)) /
+          86_400_000;
+        expect(span).toBeGreaterThanOrEqual(0);
+        expect(span).toBeLessThan(33);
+      }
+    }
+  });
 });
 
 type AnyRecord = Record<string, any>;
@@ -332,6 +538,8 @@ function buildHarness(options: {
   fetchError?: Error & { code?: string };
   adapterWithoutMethod?: boolean;
   cursor?: { id: string; cursor: string | null; version: number } | null;
+  /** Quantas linhas o livro ja tem para este vinculo (a proxima e n+1). */
+  ledgerEntries?: number;
 }) {
   const connectionRow = {
     id: 'conn-1',
@@ -339,14 +547,38 @@ function buildHarness(options: {
     branchId: 'branch-1',
     provider: 'ifood',
     adapterVersion: 1,
+    executionRevision: 4,
     mode: 'READ_ONLY',
     secretRef: null,
     config: { merchantId: 'merchant-1' },
   };
   const updates: AnyRecord[] = [];
   const cursorWrites: AnyRecord[] = [];
+  const ledgerWrites: AnyRecord[] = [];
+  const issueResolves: AnyRecord[] = [];
+  /** Cada `Prisma.Sql` que passou pelo `$executeRaw` (as pendencias). */
+  const rawStatements: AnyRecord[] = [];
   const prisma: AnyRecord = {
     $queryRaw: jest.fn(async () => [connectionRow]),
+    $executeRaw: jest.fn((statement: AnyRecord) => {
+      rawStatements.push(statement);
+      return Promise.resolve(1);
+    }),
+    integrationReconciliationIssue: {
+      // `resolveOpenReconciliationIssues`: a rodada fecha as SUAS pendencias
+      // antes de reinserir as que ainda valem.
+      updateMany: jest.fn((args: AnyRecord) => {
+        issueResolves.push(args);
+        return Promise.resolve({ count: 0 });
+      }),
+    },
+    channelFinanceLedgerEntry: {
+      count: jest.fn(() => Promise.resolve(options.ledgerEntries ?? 0)),
+      create: jest.fn((args: AnyRecord) => {
+        ledgerWrites.push(args);
+        return Promise.resolve({ id: `ledger-${ledgerWrites.length}` });
+      }),
+    },
     channelOrderLink: {
       findFirst: jest.fn(async () => options.link ?? null),
       update: jest.fn(async (args: AnyRecord) => {
@@ -392,12 +624,47 @@ function buildHarness(options: {
       config: { merchantId: 'merchant-1' },
     })),
   };
+  // A escrita do vinculo, a linha do livro e a pendencia moram na MESMA
+  // transacao: o duble a executa direto, como o Prisma faz com a callback.
+  prisma.$transaction = jest.fn((run: (tx: AnyRecord) => unknown) =>
+    Promise.resolve(run(prisma)),
+  );
   const service = new ChannelFinanceReconciliationService(
     prisma as any,
     connections as any,
     registry as any,
   );
-  return { service, prisma, updates, cursorWrites, fetchFinancialEvents };
+  return {
+    service,
+    prisma,
+    updates,
+    cursorWrites,
+    ledgerWrites,
+    issueResolves,
+    rawStatements,
+    fetchFinancialEvents,
+  };
+}
+
+/**
+ * As pendencias que um `$executeRaw` gravou.
+ *
+ * `upsertReconciliationIssues` materializa tudo num INSERT ... SELECT
+ * `jsonb_to_recordset`, entao o conteudo viaja como UM parametro JSON — e e
+ * dele que sai a lista. Ler o parametro (e nao espionar a funcao) e o que faz
+ * este teste provar que a pendencia chega ao banco, e nao so que alguem
+ * chamou um metodo.
+ */
+function issuesFrom(rawStatements: AnyRecord[]): AnyRecord[] {
+  const findings: AnyRecord[] = [];
+  for (const statement of rawStatements) {
+    for (const value of (statement.values ?? []) as unknown[]) {
+      if (typeof value !== 'string' || !value.startsWith('[{')) continue;
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed)) findings.push(...(parsed as AnyRecord[]));
+    }
+  }
+  return findings;
 }
 
 const PARTNER_EVENTS: IfoodFinancialEvent[] = [
@@ -574,22 +841,24 @@ describe('ChannelFinanceReconciliationService', () => {
     const summary = await h.service.reconcileDueConnections(now);
     expect(h.updates).toHaveLength(0);
     expect(summary.updated).toBe(0);
-    // Janelas de 7 dias, cada consulta 3 dias mais larga no inicio para
-    // pegar o evento publicado antes de o vinculo existir.
+    // Janelas de 7 dias, cada consulta 3 dias mais larga nos DOIS lados: no
+    // inicio para pegar o evento publicado antes de o vinculo existir, no fim
+    // para pegar a comissao publicada DEPOIS do ultimo dia da janela (o
+    // filtro do parceiro e pela data do EVENTO). O fim nunca passa de hoje.
     expect(
       h.fetchFinancialEvents.mock.calls.map((call: any[]) => call[1]),
     ).toEqual([
       expect.objectContaining({
         beginDate: '2026-07-01',
-        endDate: '2026-07-10',
+        endDate: '2026-07-13',
       }),
       expect.objectContaining({
         beginDate: '2026-07-08',
-        endDate: '2026-07-17',
+        endDate: '2026-07-20',
       }),
       expect.objectContaining({
         beginDate: '2026-07-15',
-        endDate: '2026-07-24',
+        endDate: '2026-07-27',
       }),
       expect.objectContaining({
         beginDate: '2026-07-22',
@@ -597,6 +866,260 @@ describe('ChannelFinanceReconciliationService', () => {
       }),
     ]);
     expect(summary.windows).toBe(4);
+  });
+
+  /**
+   * O LIVRO. Sobrescrever o vinculo apaga o que o parceiro disse ontem, e e
+   * exatamente isso que alguem precisa quando o repasse nao bate. Cada
+   * escrita da conciliacao deixa UMA linha imutavel com o antes e o depois.
+   */
+  it('toda escrita da conciliacao deixa linha no livro, com o ANTES e o DEPOIS', async () => {
+    const h = buildHarness({ events: PARTNER_EVENTS, link: coveredLink() });
+    await h.service.reconcileDueConnections(new Date());
+    expect(h.updates).toHaveLength(1);
+    expect(h.ledgerWrites).toHaveLength(1);
+    expect(h.ledgerWrites[0].data).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      executionRevision: 4,
+      channelOrderLinkId: 'link-1',
+      externalId: 'pedido-1',
+      source: 'PARTNER',
+      // A linha nasce com o numero de sequencia seguinte ao que ja existe:
+      // gap no livro e visivel, e duas rodadas simultaneas colidem na chave
+      // unica em vez de inventarem duas versoes da mesma verdade.
+      revision: 1,
+      previousFinanceSource: 'ESTIMATE',
+      previousCommissionCents: 1_000,
+      previousNetCents: 8_180,
+      commissionCents: 1_152,
+      netCents: 8_128,
+    });
+    // A janela que produziu o numero fica gravada: sem ela ninguem sabe QUAL
+    // extrato do parceiro esta sendo citado.
+    expect(h.ledgerWrites[0]).toMatchObject({
+      data: {
+        windowBegin: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown,
+        windowEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown,
+      },
+    });
+  });
+
+  it('o livro continua de onde parou: com 2 linhas gravadas, a proxima e a 3', async () => {
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink(),
+      ledgerEntries: 2,
+    });
+    await h.service.reconcileDueConnections(new Date());
+    expect(h.ledgerWrites[0]).toMatchObject({ data: { revision: 3 } });
+  });
+
+  it('extrato identico nao escreve nada — nem no vinculo, nem no livro', async () => {
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink({
+        commissionCents: 1_152,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: 8_128,
+        financeSource: 'PARTNER',
+      }),
+    });
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.updated).toBe(0);
+    expect(h.updates).toHaveLength(0);
+    expect(h.ledgerWrites).toHaveLength(0);
+  });
+
+  /**
+   * A VOZ. Achar diferenca e nao abrir ocorrencia e achar e esquecer: ate
+   * aqui a divergencia so existia na tela de quem por acaso a abrisse.
+   */
+  it('divergencia MATERIAL entre a estimativa e o parceiro abre pendencia', async () => {
+    // A estimativa dizia comissao 5,00 e liquido 87,80; o extrato diz 11,52 e
+    // 81,28. Diferenca de 6,52 no liquido, contra um limiar de
+    // max(R$ 1,00, 2% da sacola de 96,00 = R$ 1,92).
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink({ commissionCents: 500, netCents: 8_780 }),
+    });
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.issues).toBe(1);
+    const issues = issuesFrom(h.rawStatements);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      issueType: 'CHANNEL_FINANCE_DIVERGENCE',
+      severity: 'WARNING',
+      entityType: 'ORDER',
+      // A pendencia e da CONEXAO: a sentinela nomeia a fonte, e o pedido
+      // aparece dentro dela. Uma pendencia por pedido nao teria como fechar.
+      externalId: 'financial-events',
+    });
+    expect(issues[0].expected).toMatchObject({
+      financeSource: 'ESTIMATE',
+      orders: 1,
+      commissionCents: 500,
+      netCents: 8_780,
+    });
+    expect(issues[0].actual).toMatchObject({
+      financeSource: 'PARTNER',
+      orders: 1,
+      commissionCents: 1_152,
+      netCents: 8_128,
+      netDeltaCents: -652,
+      worstOrderExternalId: 'pedido-1',
+      worstMagnitudeCents: 652,
+      sampleExternalIds: ['pedido-1'],
+    });
+    // E a rodada FECHA as suas pendencias antes de reinserir: e o que faz
+    // "convergiu -> resolvida" acontecer sem ninguem escrever essa regra.
+    expect(h.issueResolves).toHaveLength(1);
+    expect(h.issueResolves[0]).toMatchObject({
+      where: {
+        tenantId: 'tenant-1',
+        connectionId: 'conn-1',
+        executionRevision: 4,
+        issueType: {
+          in: ['CHANNEL_FINANCE_DIVERGENCE', 'CHANNEL_FINANCE_RESTATED'],
+        },
+      },
+    });
+  });
+
+  it('rodada que converge RESOLVE a pendencia e nao reinsere nada', async () => {
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink({
+        commissionCents: 1_151,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: 8_129,
+      }),
+    });
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.issues).toBe(0);
+    expect(h.issueResolves).toHaveLength(1);
+    expect(issuesFrom(h.rawStatements)).toHaveLength(0);
+  });
+
+  /**
+   * ABRIR pede evidencia; RESOLVER pede a AUSENCIA dela em toda a faixa. Uma
+   * rodada interrompida tem a primeira e nao tem a segunda — engolir o achado
+   * por causa de uma pagina que faltou perderia dinheiro visto de verdade.
+   */
+  it('rodada TRUNCADA ainda abre a pendencia do que ja tinha lido — mas nao resolve', async () => {
+    const now = new Date('2026-07-31T12:00:00Z');
+    const h = buildHarness({
+      // Vinculo da PRIMEIRA janela [04..10/07], que fecha antes de truncar.
+      link: coveredLink({
+        createdAt: new Date('2026-07-06T10:00:00Z'),
+        commissionCents: 500,
+        netCents: 8_780,
+      }),
+    });
+    let chamada = 0;
+    h.fetchFinancialEvents.mockImplementation(() => {
+      chamada += 1;
+      // 1a janela inteira; da 2a em diante o parceiro sempre anuncia mais.
+      return Promise.resolve({
+        page: chamada,
+        hasNextPage: chamada > 1,
+        financialEvents: chamada === 1 ? PARTNER_EVENTS : [],
+      });
+    });
+    const summary = await h.service.reconcileDueConnections(now);
+    expect(summary.skipped).toEqual([
+      { connectionId: 'conn-1', reason: 'FINANCIAL_EVENTS_TRUNCATED' },
+    ]);
+    expect(summary.updated).toBe(1);
+    expect(summary.issues).toBe(1);
+    expect(issuesFrom(h.rawStatements)).toHaveLength(1);
+    // Abriu, mas NAO fechou nada: a faixa nao foi lida ate o fim.
+    expect(h.issueResolves).toHaveLength(0);
+  });
+
+  it('rodada PULADA nao resolve nada: ausencia de evidencia nao e prova', async () => {
+    // Sandbox sem o modulo Financial: ninguem olhou o extrato. Fechar a
+    // pendencia aqui faria a tela dizer "esta tudo certo" sem ter olhado.
+    const h = buildHarness({
+      fetchError: Object.assign(new Error('nao habilitado'), {
+        code: 'IFOOD_FINANCIAL_UNAVAILABLE',
+      }),
+      link: coveredLink(),
+    });
+    const summary = await h.service.reconcileDueConnections(new Date());
+    expect(summary.skipped).toEqual([
+      { connectionId: 'conn-1', reason: 'FINANCIAL_UNAVAILABLE' },
+    ]);
+    expect(h.issueResolves).toHaveLength(0);
+    expect(issuesFrom(h.rawStatements)).toHaveLength(0);
+  });
+
+  it('diferenca de arredondamento NAO abre pendencia: o painel nao pode virar ruido', async () => {
+    // Estimativa a 1 centavo do que o parceiro cobrou.
+    const h = buildHarness({
+      events: PARTNER_EVENTS,
+      link: coveredLink({
+        commissionCents: 1_151,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: 8_129,
+      }),
+    });
+    await h.service.reconcileDueConnections(new Date());
+    expect(h.updates).toHaveLength(1);
+    // Escreveu (a verdade do parceiro vale mais), mas nao gritou.
+    expect(h.ledgerWrites).toHaveLength(1);
+    expect(issuesFrom(h.rawStatements)).toHaveLength(0);
+  });
+
+  it('parceiro que MUDA um numero ja conciliado abre pendencia CRITICA, sem limiar', async () => {
+    // O vinculo ja era PARTNER com 11,52; o extrato de agora diz outra coisa.
+    // Um centavo basta: ele esta reescrevendo o que ja publicou.
+    const h = buildHarness({
+      events: [
+        {
+          name: 'ORDER_PAYMENT',
+          amount: { value: '96.00' },
+          reference: { type: 'ORDER', id: 'pedido-1' },
+          hasTransferImpact: true,
+        },
+        {
+          name: 'ORDER_COMMISSION',
+          amount: { value: '-11.53' },
+          reference: { type: 'ORDER', id: 'pedido-1' },
+          hasTransferImpact: true,
+        },
+      ],
+      link: coveredLink({
+        commissionCents: 1_152,
+        paymentFeeCents: 320,
+        deliveryFeeCents: 500,
+        netCents: 8_128,
+        financeSource: 'PARTNER',
+      }),
+    });
+    await h.service.reconcileDueConnections(new Date());
+    const issues = issuesFrom(h.rawStatements);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      issueType: 'CHANNEL_FINANCE_RESTATED',
+      severity: 'CRITICAL',
+      externalId: 'financial-events',
+    });
+    expect(issues[0].actual).toMatchObject({
+      orders: 1,
+      worstOrderExternalId: 'pedido-1',
+      worstMagnitudeCents: 1,
+    });
+    // E o livro guarda as DUAS versoes: a linha nova cita a anterior.
+    expect(h.ledgerWrites[0].data).toMatchObject({
+      previousCommissionCents: 1_152,
+      commissionCents: 1_153,
+      previousFinanceSource: 'PARTNER',
+    });
   });
 
   it('so a janela que CONTEM o vinculo grava — um pedido de 12 dias atras nao recebe a soma de hoje', async () => {
