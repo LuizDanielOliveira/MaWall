@@ -1,6 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const dist = join(process.cwd(), "apps", "web", "dist");
 const assetsDir = join(dist, "assets");
@@ -38,6 +39,31 @@ const route = largest(
 );
 
 const KIB = 1024;
+// O MESMO teto de `check-web-browser-quality.mjs:239` (`scriptTransferBytes`).
+// Ele nao e um numero deste arquivo: e a regua do gate de navegador, repetida
+// aqui para poder reprovar em todo PR. Mexer nele sem mexer la (ou vice-versa)
+// e trocar duas medicoes concordantes por duas discordantes.
+const SCRIPT_TRANSFER_MAX = 400 * KIB;
+// `transferSize - brotli_q9(corpo)` no preview do gate de navegador, medido
+// asset por asset: constante em 300 bytes de cabecalho por resposta.
+const RESPONSE_HEADER_BYTES = 300;
+/**
+ * Secoes do painel que trazem uma parte do catalogo junto com o chunk. O nome
+ * da parte NAO e derivavel do id: `ai` carrega `brain`, e foi exatamente esse
+ * par que denunciou o modelo quando ele errou 12.633 bytes em `/app/ai`.
+ * `assertLocalePartMapIsCurrent` confere este mapa contra a fonte, entao
+ * acrescentar `withLocalePart` a uma secao sem atualizar aqui reprova.
+ */
+const SECTION_LOCALE_PART = Object.freeze({
+  ai: "brain",
+  // `cash` tambem carrega `reports`: o caixa monta `StuckChargesSection`, que
+  // mora no modulo de relatorios e fala com o catalogo de la. Sem esta linha o
+  // modelo cobraria da rota do caixa menos bytes do que o navegador baixa.
+  cash: "reports",
+  integrations: "integrations",
+  reports: "reports",
+  settings: "settings",
+});
 const budgets = [
   { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
   { label: "global CSS", value: globalCss.gzip, max: 100 * KIB, file: globalCss.name },
@@ -66,9 +92,197 @@ for (const budget of budgets) {
   );
 }
 
+console.log("");
+console.log(
+  `Script transferido por rota do painel (teto ${kib(SCRIPT_TRANSFER_MAX)}, brotli q9 + ${RESPONSE_HEADER_BYTES} B de cabecalho por resposta):`,
+);
+for (const route of await routeScriptTransfers()) {
+  const ok = route.transferBytes <= SCRIPT_TRANSFER_MAX;
+  failed ||= !ok;
+  console.log(
+    `${ok ? "PASS" : "FAIL"} ${route.section.padEnd(24)} ${kib(route.transferBytes).padStart(7)} / ${kib(SCRIPT_TRANSFER_MAX).padStart(7)}  ${route.chunkCount} respostas  ${route.chunk}`,
+  );
+}
+
 if (failed) {
   console.error("Bundle budget exceeded. Split or remove code before raising a budget.");
   process.exit(1);
+}
+
+/**
+ * ORCAMENTO DE SCRIPT POR ROTA — o mesmo teto do gate de navegador, medido sem
+ * navegador.
+ *
+ * POR QUE ELE EXISTE. `check-web-browser-quality.mjs:239` reprova qualquer rota
+ * que transfira mais de 400 KiB de script, e em 29/08/2026 duas rotas estavam
+ * ACIMA dele havia tempo — `/app/delivery` com 413.642 e `/app/integrations`
+ * com 420.271 — sem que ninguem soubesse, porque aquele job so roda por
+ * `workflow_dispatch`. Os orcamentos gzip acima nao viam nada: eles medem
+ * CHUNKS, um a um, e o que estourava era a SOMA do que uma rota baixa. As duas
+ * reguas medem coisas diferentes, e a que reprovava era a que ninguem rodava.
+ *
+ * ESTE bloco roda em todo PR, dentro do gate `bundle` que ja e obrigatorio, e
+ * responde exatamente a mesma pergunta.
+ *
+ * POR QUE O NUMERO E O MESMO QUE O NAVEGADOR MEDE, e nao uma aproximacao. O
+ * preview do gate serve os assets com brotli q9 (`check-web-browser-quality.mjs`),
+ * e `transferSize` do navegador e o corpo codificado mais os cabecalhos da
+ * resposta — que naquele servidor sao constantes. Medido em 29/08/2026, asset
+ * por asset: `transferSize - brotli_q9(corpo) = 300` em TODAS as respostas.
+ * Com essa identidade o modelo abaixo reproduziu, byte a byte, o que o Chromium
+ * mediu em sete rotas: delivery 344.704, integrations 350.892, settings
+ * 334.928, ai 321.768, floor 317.303, reports 314.876, orders 314.307.
+ *
+ * O QUE UMA ROTA DO PAINEL BAIXA, e por que esta lista e esta:
+ *   - os scripts declarados no `index.html` construido (theme-boot, entry,
+ *     registerSW) e o catalogo pt-BR pre-carregado por `modulepreload` — lidos
+ *     do proprio HTML, nunca escritos aqui;
+ *   - `motion-features`, que o provider raiz busca por import() em toda tela;
+ *   - `OperationalDashboard`, o shell de todas as rotas `/app`;
+ *   - o chunk da secao (do `loader` do manifesto em `section-access.js`) e,
+ *     quando existe, a parte do catalogo que `withLocalePart` traz junto;
+ *   - e o fecho dos imports ESTATICOS de tudo isso, que e o que o navegador
+ *     resolve antes de executar cada modulo.
+ *
+ * O QUE ELE NAO AFIRMA: paineis que a secao so busca no clique ficam de fora,
+ * como ficam no navegador. Se uma tela passar a buscar codigo novo NA MONTAGEM
+ * a partir de um modulo ja carregado, este modelo o ignora e o gate de
+ * navegador continua sendo a autoridade final — por isso ele nao foi
+ * substituido, foi antecipado.
+ */
+async function routeScriptTransfers() {
+  const html = readFileSync(join(dist, "index.html"), "utf8");
+  // Os scripts da raiz (`/theme-boot.js`, `/registerSW.js`) e os de `assets/`
+  // vem do HTML construido para que renomear qualquer um deles nao possa
+  // apagar uma linha do orcamento em silencio.
+  const documentScripts = [
+    ...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js|[^"/]+\.js)"/g),
+  ].map((match) => match[1]);
+  assertPresent(documentScripts.length >= 3, "index.html scripts");
+
+  const graph = buildChunkGraph();
+  const alwaysLoaded = [
+    ...documentScripts.map((name) => basename(name)),
+    graph.byPrefix("motion-features-"),
+    graph.byPrefix("OperationalDashboard-"),
+  ];
+
+  const { SECTION_ACCESS } = await import(
+    pathToFileURL(
+      join(process.cwd(), "apps", "web", "src", "lib", "section-access.js"),
+    ).href
+  );
+  assertLocalePartMapIsCurrent();
+
+  const rows = [];
+  for (const [id, definition] of Object.entries(SECTION_ACCESS)) {
+    const moduleMatch = String(definition.loader).match(
+      /import\(\s*["']([^"']+)["']\s*\)/,
+    );
+    assertPresent(moduleMatch, `loader import() da secao ${id}`);
+    const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
+    const part = SECTION_LOCALE_PART[id];
+    const roots = [...alwaysLoaded, chunk];
+    if (part) roots.push(graph.byPrefix(`pt-BR.${part}-`));
+
+    const reached = graph.staticClosure(roots);
+    let transferBytes = 0;
+    for (const name of reached) {
+      transferBytes += graph.transferSize(name);
+    }
+    rows.push({
+      section: id,
+      chunk,
+      chunkCount: reached.size,
+      transferBytes,
+    });
+  }
+  return rows.sort((a, b) => b.transferBytes - a.transferBytes);
+}
+
+function assertLocalePartMapIsCurrent() {
+  const source = readFileSync(
+    join(process.cwd(), "apps", "web", "src", "pages", "OperationalDashboard.tsx"),
+    "utf8",
+  );
+  const declared = new Set(
+    [...source.matchAll(/withLocalePart\(\s*["']([^"']+)["']/g)].map(
+      (match) => match[1],
+    ),
+  );
+  const mapped = new Set(Object.values(SECTION_LOCALE_PART));
+  const missing = [...declared].filter((part) => !mapped.has(part));
+  const stale = [...mapped].filter((part) => !declared.has(part));
+  if (missing.length > 0 || stale.length > 0) {
+    throw new Error(
+      `SECTION_LOCALE_PART fora de sincronia com OperationalDashboard.tsx` +
+        `${missing.length ? ` — faltando: ${missing.join(",")}` : ""}` +
+        `${stale.length ? ` — sobrando: ${stale.join(",")}` : ""}`,
+    );
+  }
+}
+
+function buildChunkGraph() {
+  const names = readdirSync(assetsDir).filter((name) => name.endsWith(".js"));
+  const dependencies = new Map();
+  for (const name of names) {
+    const source = readFileSync(join(assetsDir, name), "utf8");
+    const statics = new Set();
+    for (const match of source.matchAll(
+      /(?:\bfrom\s*|\bimport\s*)["'](\.[^"']+)["']/g,
+    )) {
+      statics.add(basename(match[1]));
+    }
+    // `import("./x.js")` casa com o padrao acima e NAO e estatico: o navegador
+    // so o busca quando a promessa e criada. Tira-lo aqui e o que impede o
+    // fecho de arrastar todas as secoes atras do shell.
+    for (const match of source.matchAll(
+      /\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g,
+    )) {
+      statics.delete(basename(match[1]));
+    }
+    dependencies.set(name, [...statics]);
+  }
+
+  const transferByName = new Map();
+  return {
+    byPrefix(prefix) {
+      const found = names.find((name) => name.startsWith(prefix));
+      assertPresent(found, `chunk ${prefix}*`);
+      return found;
+    },
+    staticClosure(roots) {
+      const reached = new Set();
+      const pending = [...roots];
+      while (pending.length > 0) {
+        const name = pending.pop();
+        if (!name || reached.has(name)) continue;
+        reached.add(name);
+        for (const dependency of dependencies.get(name) ?? []) {
+          if (dependencies.has(dependency)) pending.push(dependency);
+        }
+      }
+      return reached;
+    },
+    transferSize(name) {
+      const cached = transferByName.get(name);
+      if (cached !== undefined) return cached;
+      const path = existsSync(join(assetsDir, name))
+        ? join(assetsDir, name)
+        : join(dist, name);
+      const encoded = brotliCompressSync(readFileSync(path), {
+        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9 },
+      }).byteLength;
+      const total = encoded + RESPONSE_HEADER_BYTES;
+      transferByName.set(name, total);
+      return total;
+    },
+  };
+}
+
+function assertPresent(value, label) {
+  if (!value) throw new Error(`Build asset missing: ${label}`);
+  return value;
 }
 
 function largest(list, label) {

@@ -234,11 +234,35 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // reafirma o `passwordConfiguredAt` exato que a leitura viu, entao duas
   // chamadas concorrentes nunca passam as duas — a segunda encontra estado
   // diferente e recebe `PLATFORM_PASSWORD_STATE_CHANGED`.
-  total: 273,
-  required: 216,
+  //
+  // +3 em `total` e `required` (30/08/2026): os direitos do titular de quem
+  // TRABALHA aqui — `DELETE /users/:id/personal-data`,
+  // `PATCH /users/me/personal-data` e `DELETE /couriers/:id/personal-data`.
+  // Ate 29/08 as tres rotas de direito do titular deste sistema eram todas de
+  // `Customer`; funcionario e entregador nao tinham nenhuma.
+  //
+  // As duas eliminacoes entram como REQUIRED pelo mesmo argumento da
+  // `DELETE /customers/:id` logo acima, com um agravante: elas terminam com o
+  // nome do titular substituido por um marcador, e a confirmacao digitada e
+  // conferida CONTRA esse nome. Sem recibo, a retentativa de uma requisicao
+  // cuja resposta se perdeu na rede nao encontraria mais o par da confirmacao e
+  // responderia 400 — "confirmacao nao confere" para quem so viu a conexao
+  // cair, sobre uma operacao que ja tinha dado certo.
+  //
+  // A correcao do proprio nome entra como REQUIRED e nao como skip por ser uma
+  // escrita comum de dominio: um duplo toque no celular do garcom nao pode
+  // virar duas gravacoes, e uma retentativa perdida nao pode reescrever por
+  // cima de uma correcao que alguem ja fez nos segundos seguintes.
+  //
+  // `execution: 'http'` nas tres (herdado dos `@RequireTransactionalMutations`
+  // das classes) porque nenhuma toca a rede: escrevem no nosso banco — ficha,
+  // sessao, aparelho, segundo fator e `AuditLog` — sem segurar conexao
+  // esperando terceiro.
+  total: 276,
+  required: 219,
   explicitSkip: 57,
   legacy: 0,
-  sha256: '4ce3190f556c934949e63bb7dc2ca3714370c773e3155b6006d7b42c735978ee',
+  sha256: 'c26b624ac8645fd4ea13a6317bcf077fbdc30aaab5b9a76b1409c03024e5c723',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

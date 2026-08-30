@@ -32,6 +32,7 @@ import {
   sensitivePermissions,
 } from "./admin.utils";
 import { FeatureFlagsPanel } from "./FeatureFlagsPanel";
+import { UserPrivacyActions } from "../privacy/PersonalDataActions";
 import { Modal } from "../../ui/components";
 
 type Props = {
@@ -602,6 +603,17 @@ function UserDetail({
                 <Ban size={14} /> {t("admin.users.block")}
               </button>
             )}
+            {/* DIREITO DO TITULAR sobre esta pessoa (LGPD art. 18, II, V e VI).
+                Fica atras de `user.manage` e nao de `user.view` porque as duas
+                rotas exigem manage no servidor: `view` opera a lista na tela, a
+                exportacao produz um documento que sai do sistema. */}
+            <UserPrivacyActions
+              token={token}
+              userId={user.id}
+              userName={user.name}
+              isSelf={isSelf}
+              onAnonymized={onChanged}
+            />
           </div>
         )}
       </div>

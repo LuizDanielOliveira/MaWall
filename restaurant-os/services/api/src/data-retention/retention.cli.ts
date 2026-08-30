@@ -31,6 +31,15 @@ type ParsedArguments = {
  * allowlisted: nome, dono e motivo vao para o log estruturado de auditoria a
  * cada execucao, e o subject registra QUAL comando rodou.
  */
+/**
+ * O que se digita em `--tenant` para falar da plataforma, e nao de um cliente.
+ *
+ * Nao e um id: e uma palavra que nao pode ser um uuid. Um tenant de verdade
+ * jamais casa com ela, entao nao ha como pedir a purga global achando que se
+ * pede a de uma conta.
+ */
+export const PLATFORM_TENANT_ARGUMENT = '@platform';
+
 export const RETENTION_CLI_SYSTEM_SCOPE = {
   name: 'data-retention-administration',
   owner: 'RetentionCli.main',
@@ -82,9 +91,27 @@ export async function runRetentionCli(
     return;
   }
 
+  /*
+   * `--tenant @platform` E O ESCOPO SEM CONTA — 30/08/2026.
+   *
+   * O valor e escrito por extenso, e nao inferido de um `--tenant` ausente: a
+   * omissao de um argumento obrigatorio nunca deve virar uma operacao MAIOR do
+   * que a pedida. `@platform` nao e um uuid, entao nenhum tenant real pode ser
+   * confundido com ele nem por engano de copiar e colar.
+   *
+   * A partir daqui o escopo de plataforma e `tenantId: null`, que e o que o
+   * servico entende — a string vive so na fronteira digitada por humano.
+   */
+  const rawTenant = required(args, 'tenant');
+  const platform = rawTenant === PLATFORM_TENANT_ARGUMENT;
+  if (platform && optional(args, 'branch')) {
+    throw new Error(
+      `--tenant ${PLATFORM_TENANT_ARGUMENT} cannot be combined with --branch: the platform scope has no branch`,
+    );
+  }
   const actor = {
-    tenantId: required(args, 'tenant'),
-    branchId: optional(args, 'branch'),
+    tenantId: platform ? null : rawTenant,
+    branchId: platform ? null : optional(args, 'branch'),
     requestedBy: required(args, 'requested-by'),
   };
 
@@ -116,7 +143,11 @@ export async function runRetentionCli(
 
 async function runDatabaseCommand(
   args: ParsedArguments,
-  actor: { tenantId: string; branchId: string | null; requestedBy: string },
+  actor: {
+    tenantId: string | null;
+    branchId: string | null;
+    requestedBy: string;
+  },
   service: RetentionCliDependencies['service'],
 ): Promise<void> {
   const { tenantId, branchId, requestedBy } = actor;

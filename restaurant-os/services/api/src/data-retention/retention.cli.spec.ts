@@ -6,10 +6,12 @@ import {
   type DatabaseScope,
 } from '../database/tenant-context.service';
 import {
+  PLATFORM_TENANT_ARGUMENT,
   RETENTION_CLI_SYSTEM_SCOPE,
   runRetentionCli,
   type RetentionCliDependencies,
 } from './retention.cli';
+import { retentionPurgeConfirmation } from './retention.service';
 
 /**
  * TEN-01 — o CLI de retencao entra em SystemScope NOMEADO antes de tocar o
@@ -118,6 +120,74 @@ describe('retention.cli — SystemScope explicito (TEN-01)', () => {
     ]);
     expect(h.prisma.onModuleInit).toHaveBeenCalledTimes(1);
     expect(h.prisma.onModuleDestroy).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * ===================================================================
+   * O ESCOPO SEM CONTA, DIGITADO POR HUMANO (30/08/2026)
+   * ===================================================================
+   *
+   * `--tenant @platform` e a UNICA forma de pedir a purga global pela mao. Ele
+   * e escrito por extenso, e nao inferido de um `--tenant` ausente: a omissao
+   * de um argumento obrigatorio nunca deve virar uma operacao MAIOR do que a
+   * pedida. Na fronteira a palavra vira `tenantId: null`, que e o que o
+   * servico entende — a string nao entra no motor.
+   */
+  it('--tenant @platform vira escopo NULO, e nao um tenant chamado @platform', async () => {
+    const h = harness();
+
+    await runRetentionCli(
+      [
+        'report',
+        `--tenant=${PLATFORM_TENANT_ARGUMENT}`,
+        '--requested-by=dpo@example.test',
+      ],
+      h.dependencies,
+    );
+
+    expect(h.service.dryRun).toHaveBeenCalledWith({
+      tenantId: null,
+      branchId: null,
+      requestedBy: 'dpo@example.test',
+      dataClass: null,
+    });
+  });
+
+  it('o escopo de plataforma recusa --branch em vez de ignora-lo', async () => {
+    // Ignorar em silencio faria o operador acreditar que pediu uma faxina de
+    // filial e receber uma de plataforma inteira.
+    const h = harness();
+
+    await expect(
+      runRetentionCli(
+        [
+          'report',
+          `--tenant=${PLATFORM_TENANT_ARGUMENT}`,
+          '--branch=branch-1',
+          '--requested-by=dpo@example.test',
+        ],
+        h.dependencies,
+      ),
+    ).rejects.toThrow(/cannot be combined with --branch/);
+    expect(h.service.dryRun).not.toHaveBeenCalled();
+  });
+
+  it('a confirmacao de uma purga global nao serve para conta nenhuma', () => {
+    /*
+     * A confirmacao existe para uma purga nunca acertar escopo diferente do
+     * que o chamador enxergou. `@platform` nao e um uuid, entao a string de
+     * uma purga global jamais e aceita por uma purga de conta — e vice-versa.
+     */
+    const global = retentionPurgeConfirmation(
+      { tenantId: null, branchId: null },
+      'PERSONAL_PROSPECT',
+    );
+    const conta = retentionPurgeConfirmation(
+      { tenantId: 'tenant-1', branchId: null },
+      'PERSONAL_PROSPECT',
+    );
+    expect(global).toContain('@platform');
+    expect(global).not.toBe(conta);
   });
 
   it('hold:create entra no mesmo escopo com o subject proprio', async () => {

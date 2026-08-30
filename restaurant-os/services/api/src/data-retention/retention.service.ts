@@ -10,9 +10,11 @@ import {
 import {
   RETENTION_POLICY_VERSION,
   RETENTION_RESOURCES,
+  resourceScope,
   resourcesForClass,
   type RetentionDataClass,
   type RetentionResourcePolicy,
+  type RetentionScopeKind,
 } from './retention-policy';
 
 const MAX_PURGE_BATCH = 1_000;
@@ -20,8 +22,23 @@ const ARCHIVE_PAGE_SIZE = 500;
 const PARTITION_REVIEW_BYTES = 20 * 1024 * 1024 * 1024;
 const PARTITION_REVIEW_ROWS = 10_000_000;
 
+/**
+ * `tenantId: null` E O ESCOPO DA PLATAFORMA — 30/08/2026.
+ *
+ * Nao ha tenant sentinela e nao ha string magica: a ausencia de conta e
+ * representada pela ausencia de conta. `SignupAttempt` nasce ANTES de existir
+ * cliente, e inventar um dono para ela caber num campo obrigatorio seria
+ * mentir no unico lugar que ninguem re-le.
+ *
+ * O RISCO OBVIO desta escolha e "esqueci de passar o tenant e virou purga de
+ * plataforma". Ele esta fechado por uma regra, e nao por atencao:
+ * `assertScopeMatchesClass` exige que o escopo do CHAMADOR e o escopo da
+ * CLASSE concordem. Uma classe de tenant com `tenantId: null` e recusada; uma
+ * classe global com tenant tambem. Como a classe e sempre explicita, o
+ * esquecimento vira erro em vez de virar apagamento.
+ */
 export type RetentionScope = {
-  tenantId: string;
+  tenantId: string | null;
   branchId?: string | null;
 };
 
@@ -48,7 +65,8 @@ export type RetentionReport = {
   runId: string;
   mode: 'DRY_RUN' | 'ARCHIVE' | 'PURGE';
   policyVersion: string;
-  tenantId: string;
+  /** Nulo no escopo de plataforma: a execucao nao e de conta nenhuma. */
+  tenantId: string | null;
   branchId: string | null;
   dataClass: RetentionDataClass | null;
   generatedAt: string;
@@ -99,16 +117,29 @@ export class RetentionService {
     input: RetentionActorInput & { dataClass?: RetentionDataClass | null },
   ): Promise<RetentionReport> {
     this.assertActorInput(input);
+    if (input.dataClass) this.assertScopeMatchesClass(input, input.dataClass);
     const run = await this.startRun(input, 'DRY_RUN', input.dataClass ?? null);
     const now = this.clock();
+    const callerScope: RetentionScopeKind =
+      input.tenantId === null ? 'GLOBAL' : 'TENANT';
     try {
       return await this.prisma.$transaction(
         async (tx) => {
           await this.acquireTenantLock(tx, input.tenantId);
           await this.assertScopeExists(tx, input);
+          /*
+           * O dry-run sem classe le TUDO — mas "tudo" depende de quem pergunta.
+           * Sem este filtro, um dry-run de tenant mediria tambem os recursos
+           * globais com `$1` nulo (sempre zero linhas, um relatorio que diz
+           * "nada a apagar" sobre dado que existe), e um dry-run de plataforma
+           * varreria as tabelas de todos os clientes com o mesmo resultado
+           * falso.
+           */
           const resources = input.dataClass
             ? resourcesForClass(input.dataClass)
-            : RETENTION_RESOURCES;
+            : RETENTION_RESOURCES.filter(
+                (resource) => resourceScope(resource) === callerScope,
+              );
           const holds = await this.findActiveHolds(
             tx,
             input,
@@ -138,7 +169,7 @@ export class RetentionService {
         { isolationLevel: 'RepeatableRead', timeout: 120_000 },
       );
     } catch (error) {
-      await this.markRunFailed(run.id);
+      await this.markRunFailed(run.id, input);
       throw error;
     }
   }
@@ -156,8 +187,27 @@ export class RetentionService {
     if (!input.keyVersion.trim()) {
       throw new Error('Retention archive key version is required');
     }
+    this.assertScopeMatchesClass(input, input.dataClass);
     const resources = resourcesForClass(input.dataClass);
     if (resources.length === 0) throw new Error('Unknown retention data class');
+    if (input.tenantId === null) {
+      /*
+       * ARQUIVO NAO EXISTE EM ESCOPO DE PLATAFORMA, e a recusa e melhor que
+       * uma implementacao apressada.
+       *
+       * O arquivo cifrado e uma entrega: material de chave, diretorio de
+       * saida, manifesto e um humano que responde por ele — e o manifesto e
+       * carimbado com o tenant a quem o arquivo pertence. Uma classe global
+       * nao tem a quem entregar. Hoje isso e teorico (`PERSONAL_PROSPECT` e
+       * inteira DELETE, e nada ali pede preservacao), mas o dia em que alguem
+       * declarar um recurso global ARCHIVE_ONLY, e melhor encontrar esta
+       * recusa, que diz o que falta construir, do que um manifesto com um
+       * campo de tenant vazio.
+       */
+      throw new Error(
+        `${input.dataClass} is a platform-scoped class; encrypted archive has no tenant to be delivered to and is not implemented for it`,
+      );
+    }
     const run = await this.startRun(input, 'ARCHIVE', input.dataClass);
     const now = this.clock();
     let writer: EncryptedRetentionArchiveWriter;
@@ -179,7 +229,7 @@ export class RetentionService {
         now,
       });
     } catch (error) {
-      await this.markRunFailed(run.id);
+      await this.markRunFailed(run.id, input);
       input.encryptionKey.fill(0);
       throw error;
     }
@@ -263,7 +313,7 @@ export class RetentionService {
       );
     } catch (error) {
       await writer.abort();
-      await this.markRunFailed(run.id);
+      await this.markRunFailed(run.id, input);
       throw error;
     } finally {
       input.encryptionKey.fill(0);
@@ -276,6 +326,7 @@ export class RetentionService {
     skippedByLegalHold: boolean;
   }> {
     this.assertActorInput(input);
+    this.assertScopeMatchesClass(input, input.dataClass);
     this.assertPurgeAuthorization(input);
     const resources = resourcesForClass(input.dataClass);
     if (
@@ -357,7 +408,7 @@ export class RetentionService {
         { isolationLevel: 'Serializable', timeout: 120_000 },
       );
     } catch (error) {
-      await this.markRunFailed(run.id);
+      await this.markRunFailed(run.id, input);
       throw error;
     }
   }
@@ -371,6 +422,7 @@ export class RetentionService {
     },
   ) {
     this.assertActorInput(input);
+    const tenantId = this.assertTenantScopedOperation(input, 'legal hold');
     if (input.reason.trim().length < 10 || input.reason.trim().length > 1_000) {
       throw new Error(
         'Legal hold reason must contain between 10 and 1000 characters',
@@ -386,7 +438,7 @@ export class RetentionService {
         await this.assertScopeExists(tx, input);
         const hold = await tx.dataRetentionHold.create({
           data: {
-            tenantId: input.tenantId,
+            tenantId,
             branchId: input.branchId ?? null,
             dataClass: input.dataClass ?? null,
             reason: input.reason.trim(),
@@ -397,7 +449,7 @@ export class RetentionService {
         });
         await tx.auditLog.create({
           data: {
-            tenantId: input.tenantId,
+            tenantId,
             branchId: input.branchId ?? null,
             userId: null,
             action: 'data_retention.legal_hold_created',
@@ -425,6 +477,7 @@ export class RetentionService {
     },
   ) {
     this.assertActorInput(input);
+    const tenantId = this.assertTenantScopedOperation(input, 'legal hold');
     if (!input.holdId.trim()) throw new Error('Legal hold id is required');
     if (input.reason.trim().length < 10 || input.reason.trim().length > 1_000) {
       throw new Error(
@@ -437,7 +490,7 @@ export class RetentionService {
         await this.acquireTenantLock(tx, input.tenantId);
         await this.assertScopeExists(tx, input);
         const hold = await tx.dataRetentionHold.findFirst({
-          where: { id: input.holdId, tenantId: input.tenantId },
+          where: { id: input.holdId, tenantId },
         });
         if (!hold) throw new Error('Legal hold not found in tenant scope');
         if (input.branchId && hold.branchId !== input.branchId) {
@@ -447,7 +500,7 @@ export class RetentionService {
         }
         if (hold.releasedAt) throw new Error('Legal hold is already released');
         const claimed = await tx.dataRetentionHold.updateMany({
-          where: { id: hold.id, tenantId: input.tenantId, releasedAt: null },
+          where: { id: hold.id, tenantId, releasedAt: null },
           data: {
             releasedAt: now,
             releasedBy: input.requestedBy.trim(),
@@ -458,7 +511,7 @@ export class RetentionService {
           throw new Error('Legal hold release lost a race');
         await tx.auditLog.create({
           data: {
-            tenantId: input.tenantId,
+            tenantId,
             branchId: hold.branchId,
             userId: null,
             action: 'data_retention.legal_hold_released',
@@ -480,11 +533,35 @@ export class RetentionService {
     );
   }
 
+  /**
+   * Duas tabelas de evidencia, porque o contrato de isolamento exige duas.
+   *
+   * `DataRetentionRun.tenantId` e obrigatorio e sua chave estrangeira composta
+   * esta em `criticalRelations` E em `requiredValidatedConstraints` do
+   * `tenant-isolation.contract.json`; o gate ainda cobra, para a classe
+   * `branchOptional`, que aquele campo NAO seja opcional. Uma execucao sem
+   * tenant nao cabe la, e forcar a caber custaria tres regras do contrato.
+   * Entao ela tem a propria tabela, que nasce `global` (sem tenantId, sem
+   * branchId) — a forma que o contrato ja reconhece.
+   */
   private async startRun(
     input: RetentionActorInput,
     mode: RetentionReport['mode'],
     dataClass: RetentionDataClass | null,
-  ) {
+  ): Promise<{ id: string }> {
+    if (input.tenantId === null) {
+      return this.prisma.platformRetentionRun.create({
+        data: {
+          policyVersion: RETENTION_POLICY_VERSION,
+          dataClass,
+          mode,
+          status: 'RUNNING',
+          requestedBy: input.requestedBy.trim(),
+          startedAt: this.clock(),
+        },
+        select: { id: true },
+      });
+    }
     return this.prisma.dataRetentionRun.create({
       data: {
         tenantId: input.tenantId,
@@ -496,21 +573,34 @@ export class RetentionService {
         requestedBy: input.requestedBy.trim(),
         startedAt: this.clock(),
       },
+      select: { id: true },
     });
   }
 
-  private async markRunFailed(runId: string): Promise<void> {
+  private async markRunFailed(
+    runId: string,
+    scope: RetentionScope,
+  ): Promise<void> {
+    const data = {
+      status: 'FAILED',
+      finishedAt: this.clock(),
+      errorCode: 'RETENTION_OPERATION_FAILED',
+      errorMessage:
+        'Operation failed; inspect restricted service logs for the root cause.',
+    };
+    /*
+     * O `updateMany` com `status: 'RUNNING'` no WHERE e o que impede este
+     * carimbo de sobrescrever um desfecho ja gravado. Ele vale igual nas duas
+     * tabelas — o que muda e so em qual delas a execucao vive.
+     */
+    if (scope.tenantId === null) {
+      await this.prisma.platformRetentionRun
+        .updateMany({ where: { id: runId, status: 'RUNNING' }, data })
+        .catch(() => undefined);
+      return;
+    }
     await this.prisma.dataRetentionRun
-      .updateMany({
-        where: { id: runId, status: 'RUNNING' },
-        data: {
-          status: 'FAILED',
-          finishedAt: this.clock(),
-          errorCode: 'RETENTION_OPERATION_FAILED',
-          errorMessage:
-            'Operation failed; inspect restricted service logs for the root cause.',
-        },
-      })
+      .updateMany({ where: { id: runId, status: 'RUNNING' }, data })
       .catch(() => undefined);
   }
 
@@ -538,6 +628,33 @@ export class RetentionService {
           archiveRows: input.archive.manifest.rowCount,
         }
       : {};
+    if (input.input.tenantId === null) {
+      /*
+       * NA PLATAFORMA, A LINHA DA EXECUCAO E A PROPRIA AUDITORIA.
+       *
+       * `AuditLog.tenantId` e obrigatorio e nao existe convencao de linha de
+       * auditoria sem dono neste repositorio (medido em 30/08/2026). Escrever
+       * um tenant qualquer ali para "ter auditoria" poluiria a trilha de um
+       * cliente inocente com um ato que nao foi dele — pior do que a ausencia,
+       * porque pareceria verdade. `PlatformRetentionRun` guarda o mesmo que a
+       * linha de auditoria guardaria: quem pediu, quando, sob qual versao da
+       * politica, com que desfecho e o relatorio inteiro.
+       */
+      await tx.platformRetentionRun.update({
+        where: { id: input.runId },
+        data: {
+          status: input.status,
+          finishedAt: input.now,
+          report: asJson({
+            ...input.report,
+            requestedBy: input.input.requestedBy.trim(),
+            action: input.action,
+            policyVersion: RETENTION_POLICY_VERSION,
+          }),
+        },
+      });
+      return;
+    }
     await tx.dataRetentionRun.update({
       where: { id: input.runId },
       data: {
@@ -660,8 +777,7 @@ export class RetentionService {
     >(
       `SELECT COUNT(*) AS "count", MIN(t.${timestamp}) AS "oldest", MAX(t.${timestamp}) AS "newest"
        FROM ${table} t
-       WHERE t."tenantId" = $1
-         AND ${scopePredicate}
+       WHERE ${scopePredicate}
          AND t.${timestamp} < $3${extra}`,
       scope.tenantId,
       scope.branchId ?? null,
@@ -717,8 +833,7 @@ export class RetentionService {
                 t.${timestamp} AS "retentionTimestamp",
                 row_to_json(t)::text AS "recordJson"
          FROM ${table} t
-         WHERE t."tenantId" = $1
-           AND ${scopePredicate}
+         WHERE ${scopePredicate}
            AND t.${timestamp} < $3
            AND ($4::timestamptz IS NULL OR (t.${timestamp}, t."id") > ($4, $5))${extra}
          ORDER BY t.${timestamp} ASC, t."id" ASC
@@ -763,8 +878,7 @@ export class RetentionService {
       `WITH candidates AS (
          SELECT t."id"
          FROM ${table} t
-         WHERE t."tenantId" = $1
-           AND ${scopePredicate}
+         WHERE ${scopePredicate}
            AND t.${timestamp} < $3${extra}
          ORDER BY t.${timestamp} ASC, t."id" ASC
          FOR UPDATE SKIP LOCKED
@@ -788,9 +902,30 @@ export class RetentionService {
     dataClass: RetentionDataClass | null,
     now: Date,
   ): Promise<ActiveHold[]> {
+    /*
+     * QUAL BLOQUEIO LEGAL ALCANCA UMA PURGA QUE NAO E DE NINGUEM — 30/08/2026.
+     *
+     * `DataRetentionHold` tem `tenantId` obrigatorio com chave estrangeira
+     * para `Tenant`: um bloqueio de PLATAFORMA nao existe e nao pode ser
+     * criado sem mudar o contrato de isolamento. Restam duas leituras:
+     *
+     *   a) nenhum bloqueio alcanca o escopo global — e entao existe, neste
+     *      sistema, uma purga que NENHUMA ordem de preservacao consegue parar;
+     *   b) qualquer bloqueio ativo que cubra a classe para a varredura global.
+     *
+     * (b), por falha fechada. As linhas elegiveis sao, pelo predicado, as que
+     * nunca viraram conta — de fato nao sao de nenhum tenant —, entao (a) tem
+     * uma logica defensavel. Mas o custo dos dois erros nao e o mesmo: em (b)
+     * uma faxina de e-mails de prospect atrasa enquanto um bloqueio existir,
+     * o que e visivel no relatorio e reversivel ao solta-lo; em (a) um dado
+     * some durante uma ordem de preservacao, e isso nao volta.
+     *
+     * O bloqueio e raro e deliberado por desenho, entao o preco pratico de (b)
+     * e quase zero.
+     */
     return tx.dataRetentionHold.findMany({
       where: {
-        tenantId: scope.tenantId,
+        ...(scope.tenantId === null ? {} : { tenantId: scope.tenantId }),
         releasedAt: null,
         startsAt: { lte: now },
         AND: [
@@ -813,11 +948,18 @@ export class RetentionService {
 
   private async acquireTenantLock(
     tx: RetentionTransaction,
-    tenantId: string,
+    tenantId: string | null,
   ): Promise<void> {
     const rows = await tx.$queryRawUnsafe<Array<{ locked: boolean }>>(
       `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0)) AS "locked"`,
-      `data-retention:${tenantId}`,
+      /*
+       * A plataforma tem a propria trava, e ela NAO pode colidir com a de um
+       * tenant: o prefixo `@` nao aparece em uuid nenhum, entao a chave
+       * `data-retention:@platform` e inalcancavel por qualquer conta real.
+       * Duas varreduras globais simultaneas continuam se excluindo, que e
+       * exatamente o que a trava existe para fazer.
+       */
+      `data-retention:${tenantId ?? '@platform'}`,
     );
     if (rows[0]?.locked !== true) {
       throw new Error(
@@ -830,6 +972,12 @@ export class RetentionService {
     tx: RetentionTransaction,
     scope: RetentionScope,
   ): Promise<void> {
+    /*
+     * No escopo de plataforma nao ha o que conferir: a "existencia" que esta
+     * checagem protege e a de um tenant que o chamador digitou errado. A
+     * plataforma nao pode ser digitada errada — ou o escopo e nulo, ou nao e.
+     */
+    if (scope.tenantId === null) return;
     const tenant = await tx.tenant.findUnique({
       where: { id: scope.tenantId },
       select: { id: true },
@@ -846,10 +994,68 @@ export class RetentionService {
   }
 
   private assertActorInput(input: RetentionActorInput): void {
-    if (!input.tenantId?.trim())
+    if (input.tenantId !== null && !input.tenantId?.trim()) {
       throw new Error('Explicit tenant scope is required');
+    }
+    if (input.tenantId === null && input.branchId) {
+      throw new Error('Platform scope cannot name a branch');
+    }
     if (!input.requestedBy?.trim() || input.requestedBy.trim().length > 200) {
       throw new Error('A bounded requestedBy identity is required');
+    }
+  }
+
+  /**
+   * O ESCOPO DO CHAMADOR E O DA CLASSE PRECISAM SER O MESMO.
+   *
+   * Esta e a trava que torna `tenantId: null` seguro. Sem ela, esquecer o
+   * tenant numa purga de classe de tenant executaria a consulta com `$1` nulo:
+   * `t."tenantId" = $1` nao casaria nada — inofensivo hoje — enquanto uma
+   * classe global chamada COM tenant apagaria dado de plataforma dentro de uma
+   * transacao carimbada com o nome de um cliente, e o relatorio daquele
+   * cliente creditaria linhas que nunca foram dele.
+   *
+   * Recusar os dois lados custa uma comparacao e remove a categoria inteira.
+   */
+  /**
+   * Operacoes que EXIGEM uma conta, e devolvem o tenant ja estreitado.
+   *
+   * `DataRetentionHold.tenantId` e obrigatorio com chave estrangeira para
+   * `Tenant`: um bloqueio legal de plataforma nao existe neste schema. Recusar
+   * na entrada, com o nome da operacao, e o que impede a alternativa silenciosa
+   * — um `!` no meio do metodo, que vira `null` no banco em producao.
+   *
+   * O efeito de um bloqueio sobre a varredura GLOBAL continua existindo, e e
+   * o oposto deste limite: qualquer bloqueio ativo que cubra a classe a
+   * congela. Ver `findActiveHolds`.
+   */
+  private assertTenantScopedOperation(
+    scope: RetentionScope,
+    operation: string,
+  ): string {
+    if (scope.tenantId === null) {
+      throw new Error(
+        `Platform scope cannot own a ${operation}: it requires a tenant`,
+      );
+    }
+    return scope.tenantId;
+  }
+
+  private assertScopeMatchesClass(
+    scope: RetentionScope,
+    dataClass: RetentionDataClass,
+  ): void {
+    const resources = resourcesForClass(dataClass);
+    if (resources.length === 0) throw new Error('Unknown retention data class');
+    // `assertScopeHomogeneity` (politica) garante no boot que a classe tem um
+    // escopo unico; aqui basta ler o primeiro.
+    const classScope = resourceScope(resources[0]);
+    const callerScope: RetentionScopeKind =
+      scope.tenantId === null ? 'GLOBAL' : 'TENANT';
+    if (classScope !== callerScope) {
+      throw new Error(
+        `${dataClass} is a ${classScope}-scoped class; it cannot be swept with ${callerScope} scope`,
+      );
     }
   }
 
@@ -884,18 +1090,42 @@ export function retentionPurgeConfirmation(
   return [
     'PURGE',
     RETENTION_POLICY_VERSION,
-    scope.tenantId,
+    // `@platform` nunca colide com um uuid de tenant, entao a confirmacao de
+    // uma purga global jamais e aceita por uma purga de conta e vice-versa.
+    scope.tenantId ?? '@platform',
     scope.branchId ?? '*',
     dataClass,
   ].join('|');
 }
 
+/**
+ * A CLAUSA DE ESCOPO INTEIRA, e nao so a parte da filial — 30/08/2026.
+ *
+ * Ate hoje o `t."tenantId" = $1` vivia solto, escrito a mao nas tres
+ * consultas, e so a filial passava por aqui. Isso funcionava enquanto TODO
+ * recurso tinha tenant; um recurso `GLOBAL` nomearia uma coluna que a tabela
+ * nao tem e o Postgres recusaria a consulta no PARSE — nao em uma linha, mas
+ * na varredura inteira daquela conta, dentro de uma transacao Serializable,
+ * todo dia. Trazer o tenant para ca e o que faz existir UM lugar onde o escopo
+ * e decidido.
+ *
+ * As POSICOES dos parametros continuam as mesmas ($1 tenant, $2 filial, $3
+ * corte) de proposito, inclusive no caso global: as consultas mandam sempre a
+ * mesma quantidade de parametros, e um `$1` que sumisse do texto faria o
+ * Postgres recusar o bind por excesso de argumentos. No escopo global os dois
+ * primeiros chegam nulos e a clausa apenas AFIRMA isso — e a afirmacao nao e
+ * decorativa: se alguem passar um tenant para uma consulta global, ela nao
+ * casa nenhuma linha em vez de apagar o mundo com um filtro ignorado.
+ */
 export function retentionResourceScopePredicate(
-  resource: Pick<RetentionResourcePolicy, 'branchScoped'>,
+  resource: Pick<RetentionResourcePolicy, 'branchScoped' | 'scope'>,
 ): string {
+  if (resourceScope(resource) === 'GLOBAL') {
+    return '$1::text IS NULL AND $2::text IS NULL';
+  }
   return resource.branchScoped === false
-    ? '$2::text IS NULL'
-    : '($2::text IS NULL OR t."branchId" = $2)';
+    ? 't."tenantId" = $1 AND $2::text IS NULL'
+    : 't."tenantId" = $1 AND ($2::text IS NULL OR t."branchId" = $2)';
 }
 
 function quoteIdentifier(value: string): string {

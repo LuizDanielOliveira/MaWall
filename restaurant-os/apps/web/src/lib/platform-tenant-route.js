@@ -1,6 +1,11 @@
 export const PLATFORM_TENANT_TABS = Object.freeze([
   "summary",
   "plan",
+  // "billing" nasceu em 30/08/2026: a rota do extrato de mensalidade existia
+  // desde sempre e nunca teve tela. Fica ao lado de "plan" porque e a outra
+  // metade da mesma pergunta — o plano diz o que o cliente contratou, o extrato
+  // diz se ele pagou.
+  "billing",
   "onboarding",
   "integrations",
   "data-health",

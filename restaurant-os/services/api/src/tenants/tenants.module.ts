@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuditLogService } from '../audit/audit.service';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { CommercialModule } from '../commercial/commercial.module';
@@ -45,17 +46,28 @@ import { TenantsService } from './tenants.service';
      */
     {
       provide: TenantLifecycleService,
+      /*
+       * `ConfigService` entra pela chave do pseudonimo da trilha
+       * (`LOG_PSEUDONYM_KEY`): os quatro degraus registram QUEM mandou, e o
+       * ator vai para `AuditLog` como `actorEmailRef`, nunca como e-mail. Vem
+       * pelo `inject` — e nao pelo valor padrao do construtor — porque um
+       * `new ConfigService()` acertaria por acidente (ele le `process.env`) e
+       * deixaria a dependencia invisivel no unico caminho que importa. O
+       * `ConfigModule` e global desde `app.module.ts`, entao o token resolve.
+       */
       inject: [
         PrismaService,
         AuditLogService,
         TenantContextService,
         RealtimeService,
+        ConfigService,
       ],
       useFactory: (
         prisma: PrismaService,
         auditLogService: AuditLogService,
         tenantContext: TenantContextService,
         realtime: RealtimeService,
+        config: ConfigService,
       ) =>
         new TenantLifecycleService(
           prisma,
@@ -63,6 +75,7 @@ import { TenantsService } from './tenants.service';
           tenantContext,
           realtime,
           () => new Date(),
+          config,
         ),
     },
   ],

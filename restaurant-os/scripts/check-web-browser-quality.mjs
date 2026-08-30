@@ -2562,6 +2562,30 @@ function authenticatedQualityFixtureScript() {
       byMethod: [],
       entries: [],
     },
+    // DINHEIRO PRESO NO GATEWAY (`StuckChargesSection`, montado no caixa desde
+    // 29/08/2026). Sem esta chave o fixture responde 503, e o `quiet` da secao
+    // — que fica MUDO enquanto a consulta corre e FALA quando ela falha —
+    // desenhava um bloco de 288px ACIMA da carteira 1,3s depois do primeiro
+    // quadro (`retry: 1` com recuo de 1s em providers.tsx). O gate deixava de
+    // medir a tela para medir uma CORRIDA: em duas execucoes identicas da
+    // matriz, desktop:/app/cash saiu com 880 e com 1447 caracteres, 22 e 28
+    // controles, CLS 0,0037 e 0,1491 (teto 0,1). Servida a rota com a leitura
+    // VAZIA — que e o estado normal de um caixa sem cobranca travada — a secao
+    // se cala de proposito e a rota volta a ser deterministica.
+    "/api/payments/charges": {
+      data: [],
+      total: 0,
+      page: 1,
+      limit: 25,
+      summary: {
+        byKind: {
+          SETTLE_BLOCKED: 0,
+          AMOUNT_UNVERIFIED: 0,
+          REFUND_IN_FLIGHT: 0,
+          REFUND_DEAD_LETTER: 0,
+        },
+      },
+    },
     "/api/shifts/current": null,
     "/api/shifts": [],
     "/api/platform/tenants": [qualityTenant],
@@ -2573,6 +2597,27 @@ function authenticatedQualityFixtureScript() {
       openRegisters: 1,
     },
     "/api/platform/background-jobs/dead-letter": [],
+    // FALTA DE PROPOSITO, E ELA CUSTA COBERTURA — leia antes de "consertar".
+    //
+    // O posto de comando le `/dead-letter/summary` desde 30/08/2026 (faixa de
+    // veredito + bloco de acao). Sem a chave o fixture responde 503, e a tela
+    // tem DUAS verdades: durante ~1,3s (`retry: 1` com recuo de 1s em
+    // providers.tsx) o veredito e `is-neutral` e o bloco de acao e um esqueleto
+    // de 44px; assentada, a MESMA tela e `is-success` com um alerta e um botao
+    // "Tentar novamente". A foto estrutural cai dentro dessa janela, entao
+    // /platform e a gaveta de plano sao medidas CARREGANDO.
+    //
+    // Servir a rota (medido em 30/08/2026 com o retrato calmo:
+    // `awaitingHumanGroups: 0`, `scanExhausted: true`) conserta isso e ACENDE
+    // um defeito que estava escondido atras dela: em tablet-portrait o
+    // /platform pula 0,147 de CLS (teto 0,1) quando o esqueleto da carteira
+    // colapsa — `#pc-wallet` de 370px para 162px, arrastando `pc-grid`,
+    // `pc-kpis` e o bloco de acao para cima. O pulo JA EXISTE hoje (medido
+    // 0,189 sem a chave, 0,176 com ela); o que muda e o instante em que a
+    // sonda amostra. Reprovar por CLS pula a avaliacao de baseline inteira
+    // (ver `main`), o que voltaria a cegar o portao — entao a chave so entra
+    // junto do conserto do esqueleto da carteira e do redimensionamento de
+    // `pc-grid`, e essa dupla e decisao do dono.
     "/api/platform/tenants/quality-tenant": {
       ...qualityTenant,
       branches: [

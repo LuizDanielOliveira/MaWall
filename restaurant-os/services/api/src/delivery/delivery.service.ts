@@ -8,6 +8,7 @@ import {
   PreconditionFailedException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   BillStatus,
   OrderOrigin,
@@ -56,6 +57,7 @@ import { BillsService } from '../bills/bills.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
   applyDeliveryCancellation,
@@ -243,6 +245,12 @@ export class DeliveryService {
     private readonly idempotency?: IdempotencyService,
     @Optional()
     private readonly refunds?: RefundIntentService,
+    /*
+     * So a chave do pseudonimo da placa (`courierAuditSnapshot`). Com valor
+     * padrao para que os specs que ja constroem este servico a mao continuem
+     * valendo; o Nest injeta o real, porque `ConfigModule` e global.
+     */
+    private readonly config: ConfigService = new ConfigService(),
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -612,7 +620,7 @@ export class DeliveryService {
       action: 'courier.created',
       entity: 'Courier',
       entityId: courier.id,
-      after: courier,
+      after: this.courierAuditSnapshot(courier),
     });
     return { ...courier, activeCount: 0 };
   }
@@ -685,8 +693,10 @@ export class DeliveryService {
       action: 'courier.updated',
       entity: 'Courier',
       entityId: id,
-      before: before,
-      after: courier,
+      // Os DOIS lados: um conserto que so tratasse `after` deixaria a placa
+      // antiga gravada para sempre, e o sintoma seria zero.
+      before: this.courierAuditSnapshot(before),
+      after: this.courierAuditSnapshot(courier),
     });
     return courier;
   }
@@ -3318,6 +3328,51 @@ export class DeliveryService {
     });
     if (!courier) throw new NotFoundException('Entregador não encontrado');
     return courier;
+  }
+
+  /**
+   * A LINHA DO ENTREGADOR COMO ELA PODE IR PARA A TRILHA.
+   *
+   * `courier.created` e `courier.updated` despejam a linha inteira em
+   * `AuditLog.before`/`after`, e a rede de redacao pega quase tudo pelo nome:
+   * `name`, `phone`, `document` e `notes` viram `<redigido>` antes da
+   * gravacao. `plate` atravessa — e nao ha nome que a pegue: "placa" nao e
+   * palavra de dado pessoal em regra nenhuma, e um radical `plate` redigiria
+   * qualquer `plateCount` futuro sem nunca ter sido escrito para pessoas. O
+   * unico lugar que sabe que ali mora a placa de uma pessoa e aqui.
+   *
+   * POR QUE PSEUDONIMO E NAO `<redigido>`. O CPF do entregador ja e redigido
+   * pela rede, e para o CPF isso basta: ninguem audita frota por CPF. A placa
+   * responde duas perguntas que a trilha existe para responder — "a placa
+   * mudou nesta edicao?" (as duas referencias diferem) e "este veiculo ja esta
+   * cadastrado em outro nome?" (as duas referencias coincidem). `<redigido>`
+   * responderia so a primeira, e mal.
+   *
+   * A DECISAO DE POLITICA NAO E DESTE ARQUIVO. Se o dono decidir que placa e
+   * dado operacional da empresa e nao dado pessoal, o caminho de volta e uma
+   * linha: devolver `plate` cru. O que nao pode e o valor cru entrar em uma
+   * tabela ARCHIVE_ONLY de 1.825 dias por omissao, que era o estado ate aqui.
+   */
+  private courierAuditSnapshot<T extends { plate: string | null }>(courier: T) {
+    const { plate, ...resto } = courier;
+    return {
+      ...resto,
+      plateRef: plate ? this.identityRef(plate) : null,
+    };
+  }
+
+  /**
+   * O pseudonimo da trilha, na mesma forma de `auth/**` — `auth.service.ts`,
+   * `identity-action.service.ts` e `mfa.service.ts` tem este mesmo metodo, e e
+   * dele que sai o sufixo `Ref` que a rede de redacao ja reconhece como
+   * "pseudonimo pronto". Deterministico com a chave configurada, que em
+   * producao e obrigatoria (`production-deploy-preflight.ts`).
+   */
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.config.get<string>('LOG_PSEUDONYM_KEY'),
+    );
   }
 
   /**

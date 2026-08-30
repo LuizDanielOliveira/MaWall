@@ -1,6 +1,7 @@
 export const PLATFORM_TENANT_TABS: readonly [
   "summary",
   "plan",
+  "billing",
   "onboarding",
   "integrations",
   "data-health",

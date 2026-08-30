@@ -12,10 +12,11 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
+import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
 import { watchKeyboardInset } from "../lib/keyboard-inset";
 import { useRealtime } from "../realtime/RealtimeProvider";
@@ -35,6 +36,21 @@ import {
   prioritiesFromTables,
   useWaiterTables,
 } from "./waiter-data";
+
+/**
+ * "Meus dados" TAMBEM aqui, e nao so no painel.
+ *
+ * O garcom e a pessoa cujo direito de titular corria mais risco de existir so
+ * no papel: a rota do servidor pede `system.access` — o piso que todo cargo
+ * tem —, mas quem trabalha por este app nunca abre o menu da conta do painel.
+ * Sem este botao, a porta ficaria aberta para quem menos precisa dela.
+ *
+ * Sob demanda, como no painel: o chunk do garcom e o segundo maior do produto e
+ * a tela abre uma vez na vida.
+ */
+const MyPersonalDataModal = retryableLazyComponent(
+  () => import("../components/privacy/MyPersonalDataModal"),
+);
 
 type ConnectionState =
   | "synced"
@@ -152,6 +168,7 @@ export function WaiterShell() {
   };
 
   const [logoutGuard, setLogoutGuard] = useState<LogoutGuard>("idle");
+  const [personalDataOpen, setPersonalDataOpen] = useState(false);
   const pendingByLabel = useMemo(() => {
     const totals = new Map<string, number>();
     for (const entry of offline.pending) {
@@ -265,6 +282,22 @@ export function WaiterShell() {
                 <span>{user?.email}</span>
               </div>
               <HapticsToggle />
+              {/* Sem guarda de permissao: a rota exige `system.access`, e
+                  condicionar um direito do titular a qualquer privilegio a mais
+                  seria fechar a porta que o servidor abriu. */}
+              <button
+                type="button"
+                onClick={(event) => {
+                  // O popover e um `<details>` nao controlado: sem isto, fechar
+                  // o modal devolve a tela com o menu ainda aberto por cima do
+                  // salao.
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  setPersonalDataOpen(true);
+                }}
+              >
+                <UserRound size={17} />
+                {t("shell.user.personalData")}
+              </button>
               {import.meta.env.DEV && !demoMode && (
                 <button type="button" onClick={enterDemo}>
                   <CheckCircle2 size={17} />
@@ -291,6 +324,15 @@ export function WaiterShell() {
           </details>
         </div>
       </header>
+
+      {personalDataOpen && token && (
+        <Suspense fallback={null}>
+          <MyPersonalDataModal
+            token={token}
+            onClose={() => setPersonalDataOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {demoMode && (
         <div className="wt-demo-banner" role="status">

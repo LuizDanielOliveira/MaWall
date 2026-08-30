@@ -5,13 +5,78 @@ import {
   MONEY_COMMAND_SCOPE_NAMES,
 } from '../domain-events/money-command-scopes';
 import {
+  assertPersonalDataInventory,
+  assertScopeHomogeneity,
+  globalDataClasses,
   PERSONAL_DATA_MODELS,
   REBUILDABLE_PROJECTION_MODELS,
   RETENTION_RESOURCES,
+  type PersonalDataModelDeclaration,
+  type RetentionResourcePolicy,
   resourcesForClass,
   validateRetentionPolicy,
 } from './retention-policy';
-import { classesPurgaveis } from './retention.monitor';
+import {
+  classesPurgaveis,
+  classesPurgaveisGlobais,
+  classesPurgaveisPorTenant,
+} from './retention.monitor';
+
+const SCHEMA = readFileSync(
+  resolve(__dirname, '../../prisma/schema.prisma'),
+  'utf8',
+);
+
+function blocoDoModelo(model: string): string {
+  const inicio = SCHEMA.indexOf(`\nmodel ${model} {`);
+  if (inicio < 0) throw new Error(`Modelo ausente no schema: ${model}`);
+  const fim = SCHEMA.indexOf('\n}', inicio);
+  return SCHEMA.slice(inicio, fim);
+}
+
+function temColuna(bloco: string, coluna: string): boolean {
+  return new RegExp(`^\\s+${coluna}\\s`, 'm').test(bloco);
+}
+
+type SondaDeRecurso = Pick<
+  RetentionResourcePolicy,
+  'model' | 'timestampColumn' | 'branchScoped' | 'scope'
+>;
+
+/**
+ * As colunas que o SQL do motor NOMEIA e o schema nao tem.
+ *
+ * `resourceStats`, `archiveResource` e `deleteResourceBatch` montam a clausa
+ * de escopo a partir de `retentionResourceScopePredicate`. No escopo de
+ * TENANT ela nomeia `t."tenantId"` (e `t."branchId"`, salvo
+ * `branchScoped: false`). Coluna ausente nao e erro de dado: e erro de PARSE,
+ * que derruba a varredura inteira daquele tenant antes de comparar uma data.
+ */
+function colunasFaltantes(resource: SondaDeRecurso): string[] {
+  const bloco = blocoDoModelo(resource.model);
+  const exigidas = [resource.timestampColumn];
+  if ((resource.scope ?? 'TENANT') === 'TENANT') {
+    exigidas.push('tenantId');
+    if (resource.branchScoped !== false) exigidas.push('branchId');
+  }
+  return exigidas.filter((coluna) => !temColuna(bloco, coluna));
+}
+
+/**
+ * A METADE NOVA DO GUARDA (30/08/2026): colunas de escopo que o recurso
+ * GLOBAL nao pode ter.
+ *
+ * Um recurso global cuja tabela TENHA `tenantId` e um recurso classificado
+ * errado: ele deveria ser varrido conta a conta e passaria a ser apagado uma
+ * vez so, para todos os clientes de uma vez, numa transacao sem dono. E o
+ * espelho exato do defeito antigo, e sem esta metade o guarda so protegeria um
+ * dos dois lados.
+ */
+function colunasDeEscopoProibidas(resource: SondaDeRecurso): string[] {
+  if ((resource.scope ?? 'TENANT') !== 'GLOBAL') return [];
+  const bloco = blocoDoModelo(resource.model);
+  return ['tenantId', 'branchId'].filter((coluna) => temColuna(bloco, coluna));
+}
 
 describe('retention policy', () => {
   it('is internally valid and has unique resource keys', () => {
@@ -37,12 +102,24 @@ describe('retention policy', () => {
       'OutboxEvent',
       'IdempotencyKey',
       'KafkaInboxAttempt',
+      // 30/08/2026 — journal de envio com cerca de idempotencia, irmao dos
+      // dois acima. Guarda o endereco de e-mail do destinatario.
+      'EmailDeliveryAttempt',
       // 29/08/2026 — dado pessoal de cliente final, que ate esta data nao
       // aparecia em NENHUMA linha desta politica.
       'PublicOrderTicket',
       'DeliveryOrder',
       'DeliveryProofPhoto',
       'CourierRunToken',
+      // 30/08/2026 — as quatro tabelas de dado pessoal que ficaram com
+      // `retentionKey: null` na onda anterior e agora tem prazo que RODA.
+      'Reservation',
+      'WaitlistEntry',
+      'ChannelDriverRequest',
+      'ChannelReview',
+      // 30/08/2026 — o primeiro recurso de escopo GLOBAL do motor: dado de
+      // quem tentou se cadastrar e nunca virou cliente.
+      'SignupAttempt',
     ]);
     expect(deletable).not.toContain('AuditLog');
     expect(deletable).not.toContain('EventStoreEntry');
@@ -370,6 +447,381 @@ describe('retention policy', () => {
         ({ disposition }) => disposition === 'DELETE',
       ),
     ).toBe(true);
+  });
+
+  /*
+   * ===================================================================
+   * OS QUATORZE EM BRANCO (30/08/2026)
+   * ===================================================================
+   *
+   * A onda de 29/08 fechou quatro modelos e deixou QUATORZE com
+   * `retentionKey: null`. As provas abaixo sao escritas pela falha de hoje: a
+   * versao anterior deste arquivo passava inteira com os quatorze em branco,
+   * porque a unica cobranca era "a nota tem mais de 40 caracteres" — e
+   * "LACUNA CONHECIDA: ninguem decidiu" tem 40 caracteres.
+   */
+  it('nao deixa NENHUM modelo pessoal parado em lacuna sem decisao', () => {
+    const semDecisao = PERSONAL_DATA_MODELS.filter(
+      (declaracao) =>
+        declaracao.retentionKey === null &&
+        declaracao.coveredByResourceKey === undefined &&
+        // As tres formas de decidir NAO ter relogio. Escolher uma e o ato que
+        // separa "decidi, e eis por que" de "ainda nao olhei".
+        !/^(SEM PRAZO|PERMANENTE POR DESENHO|PRAZO CURTO DEVIDO)/.test(
+          declaracao.note,
+        ),
+    ).map((declaracao) => declaracao.model);
+
+    expect(semDecisao).toEqual([]);
+    // A formula antiga some junto: enquanto ela existir em qualquer linha, ha
+    // uma decisao pendente disfarcada de documentacao.
+    expect(
+      PERSONAL_DATA_MODELS.filter((declaracao) =>
+        declaracao.note.includes('LACUNA CONHECIDA'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('fecha os cinco que ganharam prazo, com a coluna de corte de cada um', () => {
+    const porModelo = new Map(
+      RETENTION_RESOURCES.map((recurso) => [recurso.model, recurso]),
+    );
+    const esperado = [
+      // `startsAt` e a diferenca que autorizou o relogio: mede ATIVIDADE (a
+      // noite reservada), e nao o nascimento do registro. Cortar por
+      // `createdAt` aqui poderia apagar reserva ANTES de ela acontecer.
+      ['Reservation', 'startsAt', 730],
+      ['WaitlistEntry', 'createdAt', 90],
+      // A mesma idade da entrega: a linha COM vinculo ja morria por cascata
+      // nesse prazo, e duas idades para o mesmo endereco nao teriam
+      // explicacao.
+      ['ChannelDriverRequest', 'createdAt', 730],
+      // `publishedAt` e nulo quando o parceiro nao informa, e `NULL < corte`
+      // nunca e verdadeiro: cortar por ele seria um prazo que nao anda
+      // justamente para as avaliacoes mal formadas.
+      ['ChannelReview', 'createdAt', 365],
+      ['EmailDeliveryAttempt', 'createdAt', 365],
+    ] as const;
+
+    for (const [model, coluna, dias] of esperado) {
+      const recurso = porModelo.get(model);
+      expect(recurso).toBeDefined();
+      expect(recurso?.timestampColumn).toBe(coluna);
+      expect(recurso?.retentionDays).toBe(dias);
+      expect(recurso?.disposition).toBe('DELETE');
+      expect(recurso?.containsPotentialPersonalData).toBe(true);
+      expect(recurso?.rationale.length).toBeGreaterThan(80);
+    }
+  });
+
+  it('mantem PERSONAL_INTAKE purgavel depois de quadruplicar de tamanho', () => {
+    // A armadilha de `classesPurgaveis()`: um unico ARCHIVE_ONLY entre os
+    // novos recursos desligaria a purga da classe INTEIRA — o ticket publico e
+    // a entrega, que ja rodavam, parariam sem que nada nesta politica dissesse
+    // que pararam.
+    expect(classesPurgaveis()).toContain('PERSONAL_INTAKE');
+    expect(classesPurgaveis()).toContain('TECHNICAL_TRANSIENT');
+    expect(resourcesForClass('PERSONAL_INTAKE')).toHaveLength(8);
+    expect(
+      resourcesForClass('PERSONAL_INTAKE').every(
+        ({ disposition }) => disposition === 'DELETE',
+      ),
+    ).toBe(true);
+    // E o cadastro continua fora, pelo mesmo motivo de 29/08.
+    expect(classesPurgaveis()).not.toContain('PERSONAL_REGISTRY');
+  });
+
+  it('nunca apaga a filha antes da mae: as duas guardas de dinheiro da entrega', () => {
+    const pedido = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'channel-driver-request',
+    );
+    // A guarda olha a coluna do VINCULO (`t."deliveryOrderId"`), e nao
+    // `t."id"`: sem isso, o pedido de entregador de uma entrega estornada
+    // (que a purga da entrega preserva) morreria por relogio, e o estorno
+    // ficaria sem o `feeCents` que o explica.
+    expect(pedido?.extraPredicate).toContain('"RefundIntent"');
+    expect(pedido?.extraPredicate).toContain(
+      '"deliveryOrderId" = t."deliveryOrderId"',
+    );
+    expect(pedido?.retentionDays).toBe(
+      RETENTION_RESOURCES.find(({ key }) => key === 'delivery-order')
+        ?.retentionDays,
+    );
+  });
+
+  it('so deixa expirar envio de e-mail com desfecho terminal', () => {
+    // A linha E a trava de duplicata (`claimAttempt` devolve DEDUPLICATED ao
+    // encontrar a chave em SENT). Apagar uma linha PENDING no meio da corrida
+    // faria o `finalize` gravar zero e a proxima tentativa criar chave nova —
+    // duplicando exatamente o e-mail que a cerca existe para impedir.
+    const envio = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'email-delivery-attempt',
+    );
+    expect(envio?.extraPredicate).toBe(`"status" <> 'PENDING'`);
+    // Sem `branchScoped: false` o predicado de escopo nomearia uma coluna que
+    // esta tabela nao tem, e a varredura falharia no parse todo dia.
+    expect(envio?.branchScoped).toBe(false);
+  });
+
+  /*
+   * ===================================================================
+   * O SQL DO MOTOR CONTRA O SCHEMA DE VERDADE (30/08/2026)
+   * ===================================================================
+   *
+   * Toda consulta do motor escreve `t."tenantId" = $1` literalmente, e o
+   * predicado de escopo padrao nomeia `t."branchId"`. Uma coluna que nao
+   * existe nao devolve zero linha: ela derruba a consulta no PARSE, dentro de
+   * uma transacao Serializable, para todo tenant, todo dia — e a mensagem fala
+   * de coluna, e nao de politica, entao ninguem a relaciona com a retencao.
+   *
+   * Ate hoje NADA conferia isso. `validateRetentionPolicy` so olhava o FORMATO
+   * do identificador (`SAFE_IDENTIFIER`), que aprova qualquer palavra bem
+   * formada, existente ou nao.
+   */
+  it('todo recurso da politica nomeia colunas que o schema realmente tem', () => {
+    const quebrados = RETENTION_RESOURCES.map((recurso) => ({
+      key: recurso.key,
+      faltando: colunasFaltantes(recurso),
+      proibidas: colunasDeEscopoProibidas(recurso),
+    })).filter(
+      ({ faltando, proibidas }) => faltando.length > 0 || proibidas.length > 0,
+    );
+
+    expect(quebrados).toEqual([]);
+  });
+
+  /*
+   * ===================================================================
+   * O GUARDA DAS DUAS METADES (evoluido em 30/08/2026)
+   * ===================================================================
+   *
+   * Ate hoje ele dizia uma coisa so: "SignupAttempt nao pode virar recurso".
+   * Depois que o motor ganhou escopo GLOBAL, ela PODE — mas so como recurso
+   * global. Apagar o guarda teria trocado uma protecao por um buraco, entao
+   * ele passou a afirmar as duas metades:
+   *
+   *   1. recurso de TENANT precisa ter `tenantId` (e `branchId`, salvo
+   *      `branchScoped: false`) — senao a consulta cai no PARSE, todo dia,
+   *      para todo cliente;
+   *   2. recurso GLOBAL nao pode ter `tenantId` — senao ele e uma tabela de
+   *      cliente sendo apagada de uma vez para todos, numa transacao sem dono.
+   */
+  it('O DETECTOR ACUSA os dois lados: tenant sem tenantId, e global COM tenantId', () => {
+    // METADE 1 — a de ontem. Declarar SignupAttempt como recurso de TENANT
+    // continua sendo o defeito que derruba a varredura de todos os clientes.
+    expect(
+      colunasFaltantes({
+        model: 'SignupAttempt',
+        timestampColumn: 'createdAt',
+        branchScoped: false,
+      }),
+    ).toEqual(['tenantId']);
+    expect(
+      colunasFaltantes({
+        model: 'EmailSuppression',
+        timestampColumn: 'createdAt',
+        branchScoped: false,
+      }),
+    ).toEqual(['tenantId']);
+
+    // METADE 2 — a nova. Declarar uma tabela DE CLIENTE como global e o
+    // defeito espelhado, e ele e pior: apagaria dado de todos os tenants numa
+    // varredura que nao pertence a nenhum.
+    expect(
+      colunasDeEscopoProibidas({
+        model: 'Reservation',
+        timestampColumn: 'startsAt',
+        scope: 'GLOBAL',
+      }),
+    ).toEqual(['tenantId', 'branchId']);
+    expect(
+      colunasDeEscopoProibidas({
+        model: 'EmailDeliveryAttempt',
+        timestampColumn: 'createdAt',
+        scope: 'GLOBAL',
+      }),
+    ).toEqual(['tenantId']);
+
+    // CONTROLES NEGATIVOS: o detector nao acusa quem esta certo — senao as
+    // listas vazias do teste acima seriam vazias por ele estar quebrado.
+    expect(
+      colunasFaltantes({
+        model: 'SignupAttempt',
+        timestampColumn: 'createdAt',
+        scope: 'GLOBAL',
+      }),
+    ).toEqual([]);
+    expect(
+      colunasDeEscopoProibidas({
+        model: 'SignupAttempt',
+        timestampColumn: 'createdAt',
+        scope: 'GLOBAL',
+      }),
+    ).toEqual([]);
+    expect(
+      colunasFaltantes({ model: 'Reservation', timestampColumn: 'startsAt' }),
+    ).toEqual([]);
+  });
+
+  it('SignupAttempt e recurso GLOBAL, sozinha na classe, e EmailSuppression continua sem prazo', () => {
+    const signup = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'signup-attempt',
+    );
+    expect(signup?.model).toBe('SignupAttempt');
+    expect(signup?.scope).toBe('GLOBAL');
+    expect(signup?.retentionDays).toBe(90);
+    expect(signup?.disposition).toBe('DELETE');
+    // `branchScoped` num recurso global e contradicao: nao ha filial a escopar.
+    expect(signup?.branchScoped).toBeUndefined();
+
+    // A classe e so dela — e precisa ser: `purge()` roda uma vez por conta, e
+    // uma classe mista apagaria o dado global na primeira conta da ordem
+    // alfabetica, creditando as linhas no relatorio de um cliente qualquer.
+    expect(resourcesForClass('PERSONAL_PROSPECT')).toHaveLength(1);
+    expect(globalDataClasses()).toEqual(['PERSONAL_PROSPECT']);
+    expect(classesPurgaveisGlobais()).toEqual(['PERSONAL_PROSPECT']);
+    expect(classesPurgaveisPorTenant()).not.toContain('PERSONAL_PROSPECT');
+
+    // EmailSuppression e irma dela (tambem `global`, tambem sem tenantId) e
+    // NAO ganhou prazo: a parede que caiu era de mecanismo, e a ausencia aqui
+    // sempre foi decisao. Dar prazo a esta tabela e voltar a enviar e-mail
+    // para quem se opos.
+    const modelos = new Set(RETENTION_RESOURCES.map(({ model }) => model));
+    expect(modelos.has('EmailSuppression')).toBe(false);
+    const supressao = PERSONAL_DATA_MODELS.find(
+      ({ model }) => model === 'EmailSuppression',
+    );
+    expect(supressao?.retentionKey).toBeNull();
+    expect(supressao?.note).toContain('PERMANENTE POR DESENHO');
+  });
+
+  it('so a tentativa que NUNCA virou conta e elegivel, e a guarda ancora no ProvisionAttempt', () => {
+    /*
+     * Uma tentativa apagada por engano leva embora a ORIGEM de um cliente
+     * real. `status` e `provisionedAt` sao gravados DEPOIS do
+     * provisionamento, num update separado — o proprio servico de cadastro
+     * diz, em comentario, que "o que garante UM tenant e o ProvisionAttempt,
+     * nao esta linha". Uma guarda apoiada so neles apagaria a origem de uma
+     * conta cujo update de desfecho falhou ou perdeu corrida.
+     */
+    const signup = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'signup-attempt',
+    );
+    expect(signup?.extraPredicate).toContain('"ProvisionAttempt"');
+    expect(signup?.extraPredicate).toContain(
+      'pa."onboardingRunId" = t."onboardingRunId"',
+    );
+    // E os outros dois sinais entram como CONJUNCAO: basta um dizer "virou
+    // conta" para a linha ficar.
+    expect(signup?.extraPredicate).toContain(`t."status" <> 'PROVISIONED'`);
+    expect(signup?.extraPredicate).toContain(`t."provisionedAt" IS NULL`);
+
+    // O vinculo existe nas duas pontas e e unico dos dois lados — sem isso o
+    // NOT EXISTS casaria a tentativa errada.
+    expect(blocoDoModelo('SignupAttempt')).toMatch(
+      /^\s+onboardingRunId\s+String\s+@unique/m,
+    );
+    expect(blocoDoModelo('ProvisionAttempt')).toMatch(
+      /^\s+onboardingRunId\s+String\s+@unique/m,
+    );
+  });
+
+  it('A PROVA DE QUE A PROVA PROVA: a politica recusa uma classe com dois escopos', () => {
+    const global = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'signup-attempt',
+    )!;
+    const doTenant = RETENTION_RESOURCES.find(
+      ({ key }) => key === 'public-order-ticket',
+    )!;
+
+    // Mistura na MESMA classe: o relogio varreria a classe uma vez por conta e
+    // o recurso global morreria na primeira delas.
+    expect(() =>
+      assertScopeHomogeneity([
+        doTenant,
+        { ...global, dataClass: doTenant.dataClass },
+      ]),
+    ).toThrow(/mixes TENANT and GLOBAL scopes/);
+
+    // `branchScoped` num recurso global e contradicao declarada.
+    expect(() =>
+      assertScopeHomogeneity([{ ...global, branchScoped: false }]),
+    ).toThrow(/cannot declare branchScoped/);
+
+    // Controle negativo: a politica de verdade passa.
+    expect(() => assertScopeHomogeneity(RETENTION_RESOURCES)).not.toThrow();
+  });
+
+  /*
+   * ===================================================================
+   * COBERTURA POR CASCATA: "sem prazo proprio" nao e "sem prazo"
+   * ===================================================================
+   */
+  it('declara a cobertura do resgate de cupom em vez de descreve-la', () => {
+    const resgate = PERSONAL_DATA_MODELS.find(
+      ({ model }) => model === 'CouponRedemption',
+    );
+    expect(resgate?.retentionKey).toBeNull();
+    expect(resgate?.coveredByResourceKey).toBe('public-order-ticket');
+
+    // A cascata que sustenta a declaracao existe no schema de verdade: sem o
+    // `Cascade` (ou com `ticketId` opcional) a linha sobreviveria ao ticket e
+    // a cobertura seria uma frase bonita.
+    const bloco = blocoDoModelo('CouponRedemption');
+    expect(bloco).toMatch(/^\s+ticketId\s+String\s*$/m);
+    expect(bloco).toContain('CouponRedemption_ticket_scope_fkey');
+    expect(bloco).toContain('onDelete: Cascade');
+  });
+
+  it('A PROVA DE QUE A PROVA PROVA: a cobertura por cascata reprova quando mente', () => {
+    const base: PersonalDataModelDeclaration = {
+      model: 'CouponRedemption',
+      subject: 'CUSTOMER',
+      fields: ['customerPhone'],
+      retentionKey: null,
+      note: 'SEM PRAZO PROPRIO — nota longa o bastante para passar do minimo.',
+    };
+
+    // 1. Chave de cobertura que nao existe.
+    expect(() =>
+      assertPersonalDataInventory(
+        [{ ...base, coveredByResourceKey: 'ticket-que-nao-existe' }],
+        RETENTION_RESOURCES,
+      ),
+    ).toThrow(/coverage by unknown retention key/);
+
+    // 2. Cobertura por um recurso que NUNCA apaga: ARCHIVE_ONLY nao mata
+    //    ninguem por cascata, entao a declaracao seria uma morte que nao vem.
+    expect(() =>
+      assertPersonalDataInventory(
+        [{ ...base, coveredByResourceKey: 'customer' }],
+        RETENTION_RESOURCES,
+      ),
+    ).toThrow(/which never deletes/);
+
+    // 3. Prazo proprio E cobertura ao mesmo tempo: duas verdades sobre a mesma
+    //    linha, e a segunda a ser lida venceria por acaso.
+    expect(() =>
+      assertPersonalDataInventory(
+        [
+          {
+            ...base,
+            retentionKey: 'public-order-ticket',
+            coveredByResourceKey: 'public-order-ticket',
+          },
+        ],
+        RETENTION_RESOURCES,
+      ),
+    ).toThrow(/both its own retention key and a covering resource/);
+
+    // 4. E o validador aceita a declaracao verdadeira — senao os tres acima
+    //    passariam por estar sempre quebrado.
+    expect(() =>
+      assertPersonalDataInventory(
+        [{ ...base, coveredByResourceKey: 'public-order-ticket' }],
+        RETENTION_RESOURCES,
+      ),
+    ).not.toThrow();
   });
 
   it('mantem o diario coerente com as demais tabelas de integracao', () => {

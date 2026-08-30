@@ -22,7 +22,7 @@ import {
   isPrivilegedRoleKey,
   privilegedPasswordVerdict,
 } from './password-policy';
-import { isSuperAdminEmail } from './super-admin';
+import { isPlatformAccountEmail } from './super-admin';
 
 type TokenIssue = {
   token: string;
@@ -459,9 +459,14 @@ export class IdentityActionService {
        * uma unica conta de super-admin comprometida escalaria para TODAS as
        * outras — e o step-up da vitima nao a protegeria, porque a troca de
        * senha acontece do lado de ca.
+       *
+       * O predicado e `isPlatformAccountEmail` (CEGO ao prazo) desde
+       * 30/08/2026, e nao `isSuperAdminEmail`. Concessao que vence tira o
+       * poder de AGIR; ela nao pode transformar a conta de quem acabou de
+       * perder o poder num alvo. Ver o cabecalho de `super-admin.ts`.
        */
       if (
-        isSuperAdminEmail(
+        isPlatformAccountEmail(
           user.email,
           this.config.get<string>('SUPER_ADMIN_EMAILS'),
         )

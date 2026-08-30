@@ -299,7 +299,10 @@ describe('tenant-guard', () => {
       const query = jest.fn().mockResolvedValue([alheia]);
 
       await tenantContext.runWithTenant('meu-tenant', async () => {
-        tenantContext.elevateToPlatform('TestController.crossTenant');
+        tenantContext.elevateToPlatform({
+          subject: 'TestController.crossTenant',
+          route: 'GET /platform/overview',
+        });
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
         ).resolves.toEqual([alheia]);
@@ -394,7 +397,10 @@ describe('tenant-guard', () => {
       const { guard, tenantContext } = hook();
       const query = jest.fn().mockResolvedValue([row('other')]);
       await tenantContext.runWithTenant('mine', async () => {
-        tenantContext.elevateToPlatform('TestController.crossTenant');
+        tenantContext.elevateToPlatform({
+          subject: 'TestController.crossTenant',
+          route: 'GET /platform/overview',
+        });
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
         ).resolves.toEqual([row('other')]);
@@ -688,7 +694,10 @@ describe('tenant-guard', () => {
       });
 
       await tenantContext.runWithTenant('tenant-a', async () => {
-        tenantContext.elevateToPlatform('TestController.crossTenant');
+        tenantContext.elevateToPlatform({
+          subject: 'TestController.crossTenant',
+          route: 'GET /platform/overview',
+        });
         await expect(
           guard({
             model: 'Tenant',

@@ -204,7 +204,10 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
 
   it('SystemScope auditado de plataforma atravessa tenants legitimamente', async () => {
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      tenantContext.elevateToPlatform('TenantGuardHarness.crossTenant');
+      tenantContext.elevateToPlatform({
+        subject: 'TenantGuardHarness.crossTenant',
+        route: 'GET /platform/overview',
+      });
       await expect(
         prisma.user.findUnique({ where: { id: tenantB.userId } }),
       ).resolves.toMatchObject({ id: tenantB.userId });

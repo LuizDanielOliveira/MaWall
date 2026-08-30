@@ -174,6 +174,11 @@ export const I18N_NAMESPACES = [
   // Cartao da fila do link publico — ver features/commerce/StorefrontInbox.
   "publicOrderCard",
   "platform",
+  // Direitos do titular de quem TRABALHA aqui (LGPD art. 18) — "Meus dados" no
+  // menu da conta, e as acoes do encarregado sobre funcionario e entregador.
+  // Mora no nucleo do catalogo porque as tres telas atravessam tres fronteiras
+  // lazy diferentes: e exatamente a forma de chave crua que este detector caca.
+  "privacy",
   "realtime",
   "reports",
   "remoteData",

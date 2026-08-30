@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
 import {
   AccountActionTokenType,
@@ -27,6 +28,7 @@ import { TenantContextService } from '../database/tenant-context.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
 import { MailService } from '../mail/mail.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import {
   cloneTemplateRoles,
@@ -168,6 +170,14 @@ export class TenantsService {
      * `auth/credential-mail-wiring.spec.ts`.
      */
     @Optional() private readonly mail: MailService | null = null,
+    /*
+     * Entra so para a chave do pseudonimo da trilha (`identityRef`, no fim
+     * desta classe). Com valor padrao pelo mesmo motivo de `tenantContext`
+     * acima: o Nest resolve `ConfigService` (o ConfigModule e global) e os
+     * specs que constroem este servico a mao continuam valendo sem argumento
+     * novo. A mesma costura ja esta em `SelfSignupService`.
+     */
+    private readonly config: ConfigService = new ConfigService(),
   ) {}
 
   private readonly logger = new Logger(TenantsService.name);
@@ -494,7 +504,35 @@ export class TenantsService {
         action: 'platform.user_email_changed',
         entity: 'User',
         entityId: userId,
-        metadata: { by: actorEmail, from: user.email, to: normalized },
+        /*
+         * OS TRES SAO PSEUDONIMO, INCLUSIVE O `to` — e este foi o unico ponto
+         * em que valeu a pena parar para decidir.
+         *
+         * O argumento a favor do valor legivel e serio: o registro DE QUE o
+         * e-mail de login mudou e, aqui, a prova do que mudou. Ele nao se
+         * sustenta. A trilha continua respondendo as duas perguntas que
+         * justificam ela existir: "por onde este login passou" (o `toEmailRef`
+         * de hoje e o `fromEmailRef` da proxima troca — o pseudonimo e
+         * deterministico, entao a corrente encadeia sozinha) e "foi este
+         * endereco?" (quem tem `LOG_PSEUDONYM_KEY` recalcula e compara). O que
+         * se perde e apenas LER o endereco sem ter a pergunta.
+         *
+         * E o que se perderia do outro lado e definitivo: `AuditLog` e
+         * ARCHIVE_ONLY por 1.825 dias e `purge()` recusa a classe inteira. O
+         * e-mail cru gravado aqui sobreviveria por cinco anos ao titular que
+         * pedisse eliminacao amanha — e sobreviveria, em particular, a
+         * anonimizacao da propria conta, que existe para apaga-lo.
+         *
+         * O DOMINIO ficou de fora de proposito: `to` mudar de um dominio
+         * corporativo para um provedor gratuito e sinal util de sequestro de
+         * conta, mas guardar dominio e uma decisao de politica nova, e nao a
+         * correcao de um vazamento. Esta escrita no relatorio como proposta.
+         */
+        metadata: {
+          actorEmailRef: this.identityRef(actorEmail),
+          fromEmailRef: this.identityRef(user.email),
+          toEmailRef: this.identityRef(normalized),
+        },
       })
       .catch(() => undefined);
 
@@ -862,7 +900,7 @@ export class TenantsService {
       metadata: {
         name: tenant.name,
         ownerEmail: email,
-        by: actorEmail,
+        actorEmailRef: this.identityRef(actorEmail),
         onboardingRunId: input.onboardingRunId,
         inviteExpiresAt: invite.expiresAt.toISOString(),
       },
@@ -1115,7 +1153,7 @@ export class TenantsService {
             entity: 'Tenant',
             entityId: attempt.tenantId,
             metadata: {
-              by: actorEmail,
+              actorEmailRef: this.identityRef(actorEmail),
               onboardingRunId: attempt.onboardingRunId,
               inviteExpiresAt: issued.expiresAt.toISOString(),
             },
@@ -1314,7 +1352,7 @@ export class TenantsService {
               entity: 'Tenant',
               entityId: attempt.tenantId,
               metadata: {
-                by: actorEmail,
+                actorEmailRef: this.identityRef(actorEmail),
                 onboardingRunId,
                 reason: trimmedReason,
                 ownerEmail: attempt.ownerEmail,
@@ -1340,6 +1378,36 @@ export class TenantsService {
       where: { onboardingRunId },
       select: { ...PROVISION_ATTEMPT_SELECT, tenantId: true },
     });
+  }
+
+  /**
+   * O E-MAIL QUE A TRILHA GUARDA SEM GUARDAR.
+   *
+   * A rede de redacao de `AuditLog` decide pelo NOME do campo, e faz isso bem:
+   * `ownerEmail` se entrega sozinho. `by`, `from` e `to` nao — os mesmos tres
+   * nomes carregam um status de entregador em `courier.status_changed`. Nao ha
+   * regra por nome que separe os dois casos; quem sabe o que a variavel contem
+   * e quem escreve a linha, e esta funcao e a resposta desse lado.
+   *
+   * COPIA DELIBERADA DE `auth/**` — `auth.service.ts`, `identity-action.service.ts`
+   * e `mfa.service.ts` tem exatamente este metodo, e e dele que saem
+   * `actorEmailRef`, `subjectEmailRef` e `targetEmailRef`, os campos que a
+   * propria rede de redacao lista como "isto ja e o pseudonimo". Um segundo
+   * mecanismo faria os dois lados da mesma pessoa deixarem de casar.
+   *
+   * DETERMINISTICO E O QUE FAZ A TRILHA CONTINUAR VALENDO: o HMAC e sobre o
+   * valor normalizado, entao o mesmo e-mail sempre da a mesma referencia, e o
+   * `to` de uma troca reencontra o `from` da troca seguinte. Em producao a
+   * chave existe por obrigacao — `production-deploy-preflight.ts` recusa o
+   * deploy sem `LOG_PSEUDONYM_KEY`, e o schema exige 32 caracteres, que e o
+   * piso que `pseudonymousOperationalRef` cobra para nao cair na chave
+   * efemera de processo.
+   */
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.config.get<string>('LOG_PSEUDONYM_KEY'),
+    );
   }
 }
 

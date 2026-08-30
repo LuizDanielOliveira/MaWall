@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -20,23 +21,84 @@ import { RequireTransactionalMutations } from '../domain-events/require-transact
 import type { JwtPayload } from '../auth/auth.types';
 import { requireDirectAccountSession } from '../auth/effective-actor';
 import {
+  AnonymizeUserDto,
+  CorrectOwnPersonalDataDto,
+} from './dto/user-data-subject.dto';
+import {
   CreateUserDto,
   ResetPasswordDto,
   SetUserRolesDto,
   UpdateUserDto,
 } from './dto/user.dto';
+import { UserDataSubjectService } from './user-data-subject.service';
 import { UsersService } from './users.service';
 
 @RequireTransactionalMutations('user')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly dataSubjectService: UserDataSubjectService,
+  ) {}
 
   @RequirePermissions('system.access')
   @Get('me')
   me(@CurrentUser() user: JwtPayload) {
     return this.usersService.findAuthUserById(user.sub);
+  }
+
+  /*
+   * ================================================================
+   * DIREITOS DO TITULAR FUNCIONARIO (LGPD art. 18) — 30/08/2026
+   * ================================================================
+   *
+   * Ate 29/08 este sistema tinha TRES rotas de direito do titular, e as tres
+   * eram de `Customer`. O funcionario — cujo nome e e-mail o inventario declara
+   * como dado pessoal (`subject: 'EMPLOYEE'`) — nao tinha nenhuma.
+   *
+   * AS DUAS PORTAS SAO DIFERENTES DE PROPOSITO, e a diferenca e a pergunta
+   * central desta frente: um funcionario pedindo os PROPRIOS dados nao e a
+   * mesma coisa que um gerente pedindo os de outro.
+   *
+   *   - As rotas `me/**` respondem ao TITULAR sobre si. Autoridade:
+   *     `system.access`, o piso que todo cargo tem — exigir mais seria
+   *     condicionar um direito a um privilegio. Nao ha id na URL: o alvo e
+   *     sempre a propria sessao.
+   *   - As rotas `:id/**` respondem ao ENCARREGADO sobre um terceiro.
+   *     Autoridade: `user.manage`, e nao `user.view`, pelo mesmo argumento
+   *     escrito em `customers.controller.ts` — `view` opera a lista na tela, a
+   *     exportacao produz um documento que sai do sistema. Alem da permissao,
+   *     o teto de privilegio (`assertCanManageUser`, no servico) impede que um
+   *     gerente exporte ou anonimize o dono.
+   *
+   * A CORRECAO por terceiro ja existia e continua onde estava: `PATCH :id`.
+   * O que faltava era a do proprio titular, e ela alcanca SO o nome — a razao
+   * esta escrita em `user-data-subject.dto.ts`.
+   */
+
+  @RequirePermissions('system.access')
+  @Get('me/personal-data')
+  exportOwnPersonalData(@CurrentUser() user: JwtPayload) {
+    return this.dataSubjectService.exportPersonalData(user, user.sub);
+  }
+
+  /**
+   * Correcao do proprio nome (art. 18, III).
+   *
+   * `requireDirectAccountSession` porque numa sessao de suporte `sub` e o
+   * funcionario e quem digita e o operador da plataforma: "corrigir o proprio
+   * nome" ali seria um terceiro escrevendo o nome de alguem sob a identidade da
+   * propria pessoa, e a trilha registraria o funcionario como autor.
+   */
+  @RequirePermissions('system.access')
+  @Patch('me/personal-data')
+  correctOwnPersonalData(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CorrectOwnPersonalDataDto,
+  ) {
+    requireDirectAccountSession(user);
+    return this.dataSubjectService.correctOwnPersonalData(user, dto);
   }
 
   @RequirePermissions('user.view')
@@ -49,6 +111,20 @@ export class UsersController {
   @Get(':id')
   findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.usersService.findOneDetail(user.tenantId, id);
+  }
+
+  /**
+   * Acesso e portabilidade sobre OUTRA pessoa (art. 18, II e V).
+   *
+   * `user.manage` e nao `user.view`, e a leitura e AUDITADA — ate 29/08 havia
+   * UMA leitura auditada no servidor inteiro (`customer.personal_data.exported`).
+   * Esta e da mesma familia: o que protege quem e exportado nao e limitar quem
+   * exporta, e poder dizer depois o que saiu, quando e por ordem de quem.
+   */
+  @RequirePermissions('user.manage')
+  @Get(':id/personal-data')
+  exportPersonalData(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.dataSubjectService.exportPersonalData(user, id);
   }
 
   @RequirePermissions('user.manage')
@@ -148,5 +224,42 @@ export class UsersController {
   revokeSessions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     requireDirectAccountSession(user);
     return this.usersService.revokeSessions(user, id);
+  }
+
+  /**
+   * ELIMINACAO (art. 18, VI) — que para um funcionario e ANONIMIZACAO.
+   *
+   * O CAMINHO E `:id/personal-data` E NAO `:id` DE PROPOSITO. `DELETE /users/:id`
+   * prometeria que a linha some, e ela nao some: `AuditLog.userId` aponta para
+   * ela e apagar destruiria a autoria de todo movimento de dinheiro registrado
+   * por essa pessoa. O que e eliminado e o DADO PESSOAL; o identificador
+   * permanece, sem ninguem atras dele. A URL diz exatamente isso.
+   *
+   * `@Delete` com corpo, como no irmao de `Customer` e pela mesma razao: a
+   * confirmacao digitada e o motivo do pedido precisam viajar com a requisicao,
+   * e coloca-los na query string escreveria o nome do titular na URL — ou seja,
+   * no log de acesso de todo proxy do caminho, exatamente no pedido cujo
+   * proposito e fazer esse nome sumir.
+   *
+   * `StepUpGuard` porque a operacao e irreversivel e tira alguem do ar; e
+   * `requireDirectAccountSession` porque uma sessao de suporte nao anonimiza
+   * funcionario de cliente — se o operador da plataforma precisa fazer isso, o
+   * caminho e a escada de encerramento da conta, que tem previa e degraus.
+   *
+   * O recibo de idempotencia vem do `@RequireTransactionalMutations('user')` da
+   * classe e aqui nao e cerimonia: sem ele, a retentativa de uma requisicao
+   * cuja resposta se perdeu na rede encontraria a confirmacao ja sem par (o
+   * nome virou marcador) e responderia 400 para quem so viu a conexao cair.
+   */
+  @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
+  @Delete(':id/personal-data')
+  anonymizePersonalData(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AnonymizeUserDto,
+  ) {
+    requireDirectAccountSession(user);
+    return this.dataSubjectService.anonymize(user, id, dto);
   }
 }

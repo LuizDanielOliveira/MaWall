@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PlatformActivityInterceptor } from './realtime/platform-activity.interceptor';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
+import { PlatformReadAuditInterceptor } from './audit/platform-read-audit.interceptor';
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
 import { validateEnv } from './config/env.schema';
@@ -29,6 +30,7 @@ import { InventoryModule } from './inventory/inventory.module';
 import { CashRegistersModule } from './cash-registers/cash-registers.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { CustomersModule } from './customers/customers.module';
+import { CouriersModule } from './couriers/couriers.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { RolesModule } from './roles/roles.module';
@@ -127,6 +129,7 @@ import { MediaModule } from './media/media.module';
     CashRegistersModule,
     ShiftsModule,
     CustomersModule,
+    CouriersModule,
     ReservationsModule,
     WaitlistModule,
     TablesModule,
@@ -172,6 +175,15 @@ import { MediaModule } from './media/media.module';
     { provide: APP_INTERCEPTOR, useClass: HttpIdempotencyInterceptor },
     // Stream de atividade da plataforma (console rede neural do super-admin).
     { provide: APP_INTERCEPTOR, useClass: PlatformActivityInterceptor },
+    /*
+     * Registro de LEITURA de dado pessoal de um cliente pelo dono da
+     * plataforma. E o mais INTERNO da lista de proposito: interceptors da
+     * resposta correm de dentro para fora, entao este ve o payload cru do
+     * handler — antes de `JsonNullResponseInterceptor` transformar, antes do
+     * recibo de idempotencia — e so o libera depois de a linha existir no
+     * banco. Ver `audit/platform-read-audit.interceptor.ts`.
+     */
+    { provide: APP_INTERCEPTOR, useClass: PlatformReadAuditInterceptor },
   ],
 })
 export class AppModule {}

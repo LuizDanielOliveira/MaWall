@@ -19,6 +19,25 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
+  # A RONDA DIARIA, ligada em 30/08/2026.
+  #
+  # POR QUE ELA PRECISA EXISTIR. A auditoria de dependencia que ja roda no job
+  # `semgrep` so acontece quando `steps.plan.outputs.dependencies` e true — ou
+  # seja, quando UM ARQUIVO DE DEPENDENCIA MUDOU. Isso e correto e economico para
+  # o PR, e cego para o caso mais comum de todos: a vulnerabilidade e divulgada
+  # CONTRA UM LOCKFILE QUE NINGUEM TOCOU. Sem ronda, esse CVE nunca aparece — o
+  # repositorio fica verde por nao ter perguntado.
+  #
+  # E o `secret-scan` ja tinha um passo condicionado a `schedule` que NUNCA pode
+  # ter rodado, porque este gatilho nao existia: codigo morto esperando um evento
+  # que ninguem havia criado.
+  #
+  # CUSTO MEDIDO: os tres jobs da ronda somam ~5 min. Uma vez por dia sao ~150
+  # min/mes dos 2.000 do plano privado (7,5%). `dast-baseline` fica FORA da ronda
+  # de proposito — ele bate em PRODUCAO e o alvo vem de um input de dispatch que
+  # agendamento nao preenche.
+  schedule:
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       dast_target:
@@ -350,7 +369,14 @@ jobs:
 
   codeql:
     name: CodeQL JavaScript and TypeScript
-    if: ${{ github.event_name == 'workflow_dispatch' && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
+    # 30/08/2026: entra na ronda diaria junto com os outros tres, e a parede REAL
+    # continua de pe. Em repositorio privado sem GitHub Advanced Security este job
+    # nao roda de jeito nenhum — nem no dispatch de hoje, nem na ronda. Mas no dia
+    # em que `GH_CODE_SECURITY_ENABLED` virar true ele passa a rodar SOZINHO, sem
+    # depender de alguem lembrar de editar este arquivo. Portao que so acorda com
+    # edicao manual e portao que nao acorda: foi assim que o `full-quality` ficou
+    # vinte dias travado atras de um `workflow_dispatch` que ninguem apertava.
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -373,9 +399,15 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
+  # A ronda diaria pega o CVE divulgado contra um lockfile PARADO, que o passo
+  # equivalente do job `semgrep` nao ve por so rodar quando dependencia muda.
+  # Nao entra em PR de proposito: la ele ja roda, e duplicar seria pagar minuto
+  # por cobertura que ja existe. Excecao triada vive em
+  # `pnpm-workspace.yaml#auditConfig.ignoreGhsas`, e cada entrada la exige
+  # justificativa verificavel MAIS um teste que falhe se ela deixar de valer.
   dependency-audit:
     name: Locked dependency vulnerability audit
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -406,9 +438,14 @@ jobs:
       - name: Block moderate-or-higher vulnerabilities in the locked graph
         run: pnpm audit --audit-level=moderate
 
+  # O passo `Scan the selected commit` deste job ja pedia `schedule` desde que
+  # foi escrito, e nunca rodou uma vez: o gatilho nao existia. Agora existe.
+  # O diff de PR continua sendo varrido dentro do job `semgrep`, em TODO PR
+  # (`planForPaths` fixa `secret_scan: "true"` porque segredo entra em qualquer
+  # extensao) — isto aqui e a segunda passada, sobre o commit ja publicado.
   secret-scan:
     name: Verified and unknown secret scan
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -433,9 +470,12 @@ jobs:
           version: "3.95.2"
           extra_args: --results=verified,unknown --fail-on-scan-errors
 
+  # Inventario de software: ele nao reprova nada, produz artefato. Por isso vai
+  # na ronda e nao no PR — gerar o mesmo SBOM a cada push seria pagar minuto para
+  # reescrever o mesmo arquivo.
   sbom:
     name: Generate immutable SPDX SBOM
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

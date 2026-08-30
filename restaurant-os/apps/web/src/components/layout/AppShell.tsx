@@ -83,6 +83,19 @@ const warmCommandPalette = () => {
 };
 const CommandPalette = retryableLazyComponent(loadCommandPalette);
 
+/**
+ * "Meus dados" — LGPD art. 18 para quem TRABALHA aqui.
+ *
+ * Carregado sob demanda porque este menu vive no chunk que toda rota do painel
+ * baixa: sem a fronteira lazy, cada boot de cada operador pagaria por uma tela
+ * que a maioria abre uma vez na vida. Os textos dela moram no NUCLEO do
+ * catalogo, e nao numa parte — o menu da conta nao e uma secao, entao nao ha
+ * `withLocalePart` que garanta a parte junto e a tela imprimiria chave crua.
+ */
+const MyPersonalDataModal = retryableLazyComponent(
+  () => import("../privacy/MyPersonalDataModal"),
+);
+
 export type AppSection = DashboardSection;
 
 export type NavBadgeTone = "critical" | "warning" | "normal" | "info";
@@ -323,6 +336,7 @@ export function AppShell({
     "idle" | "loading" | "error"
   >("idle");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [personalDataOpen, setPersonalDataOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [supportStopPending, setSupportStopPending] = useState(false);
   const [supportStopError, setSupportStopError] = useState<string | null>(null);
@@ -1653,6 +1667,24 @@ export function AppShell({
             </button>
           )}
 
+          {/*
+            SEM GUARDA DE PERMISSAO, e a ausencia e a decisao. A rota do
+            servidor exige `system.access`, o piso que todo cargo tem: esconder
+            o botao atras de qualquer outra permissao condicionaria um direito
+            do titular a um privilegio, que e exatamente o que o servidor
+            recusou fazer.
+          */}
+          <button
+            type="button"
+            onClick={() => {
+              setUserMenuOpen(false);
+              setPersonalDataOpen(true);
+            }}
+          >
+            <ShieldCheck size={15} />
+            {t("shell.user.personalData")}
+          </button>
+
           <div
             className="ros-usermenu-theme"
             role="group"
@@ -1825,6 +1857,29 @@ export function AppShell({
               else selectSection("floor");
             }}
             permissions={user?.permissions ?? []}
+          />
+        </Suspense>
+      )}
+
+      {/* ===== Meus dados (LGPD art. 18 — o titular sobre si mesmo) ===== */}
+      {personalDataOpen && token && (
+        <Suspense
+          fallback={
+            <div
+              className="ros-command-palette-loading"
+              role="status"
+              aria-live="polite"
+            >
+              <div>
+                <ShieldCheck size={18} aria-hidden="true" />
+                <span>{t("shell.user.personalDataLoading")}</span>
+              </div>
+            </div>
+          }
+        >
+          <MyPersonalDataModal
+            token={token}
+            onClose={() => setPersonalDataOpen(false)}
           />
         </Suspense>
       )}

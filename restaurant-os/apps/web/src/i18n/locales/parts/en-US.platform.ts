@@ -285,6 +285,77 @@ const enUSPlatform: PlatformResource = {
         stale: "stale",
         fresh: "recent",
       },
+      /** Customer scale: band and direction, never the amount. */
+      scale: {
+        kicker: "Scale",
+        title: "Customer volume",
+        window: "Closed month: {{month}} (UTC)",
+        bandLabel: "Revenue band",
+        bandSub: "Deliberately wide: the amount never leaves the restaurant.",
+        withheldValue: "Did not operate enough to be classified",
+        withheldSub:
+          "Below the floor of {{floor}} bills in the month the band is not published.",
+        trendLabel: "Direction",
+        trendSub: "Against the account's own history, never against other customers.",
+        billsLabel: "Closed bills",
+        billsSub: "Floor to classify: {{floor}}.",
+        churnSignal:
+          "This is a churn signal, not missing data: with {{bills}} bill(s) closed in the month (floor {{floor}}), the account is not operating — it is onboarding, testing, or dead.",
+        privacyNote:
+          "Band and direction derive from the customer's revenue; the computed amount never leaves the restaurant. Definition used:",
+        bands: {
+          UP_TO_50K: "Up to R$ 50k",
+          FROM_50K_TO_150K: "R$ 50k to R$ 150k",
+          FROM_150K_TO_400K: "R$ 150k to R$ 400k",
+          FROM_400K_TO_1M: "R$ 400k to R$ 1M",
+          ABOVE_1M: "Above R$ 1M",
+        },
+        trends: {
+          RISING: "Growing",
+          STEADY: "Steady",
+          FALLING: "Falling",
+          NO_BASELINE: "No baseline",
+        },
+      },
+      /** Subscription statement: what the CUSTOMER owes the platform. */
+      billing: {
+        kicker: "Subscription",
+        title: "Invoice and payment statement",
+        loadError: "The subscription statement could not be read.",
+        invoicesLabel: "Invoices in the statement",
+        invoicesSub: "The 100 most recent, newest first.",
+        openLabel: "Open",
+        openSub_one: "{{count}} past due.",
+        openSub_other: "{{count}} past due.",
+        emptyTitle: "No invoice issued",
+        emptyBody:
+          "This account has no subscription charge on record yet. This is not a read failure: the statement came back empty.",
+        period: "Period {{start}} to {{end}}",
+        noPeriod: "No period declared",
+        dueAt: "Due on",
+        paidAt: "Paid at",
+        attempts: "Attempts",
+        provider: "Provider",
+        none: "—",
+        noPayments: "No payment recorded on this invoice.",
+        pendingCharge:
+          "A charge was issued and is awaiting payment (Pix or bank slip), valid until {{expires}}. Do not issue another: the customer could pay both.",
+        footer:
+          "This is SaaS money. Nothing here comes from the restaurant's till — the two moneys never mix.",
+        status: {
+          DRAFT: "Draft",
+          OPEN: "Open",
+          PAID: "Paid",
+          VOID: "Void",
+          UNCOLLECTIBLE: "Uncollectible",
+        },
+        paymentStatus: {
+          PENDING: "Pending",
+          SUCCEEDED: "Confirmed",
+          FAILED: "Failed",
+          REFUNDED: "Refunded",
+        },
+      },
       impact: {
         kicker: "Impact",
         title: "Metrics are not aggregated in the superadmin",
@@ -303,6 +374,7 @@ const enUSPlatform: PlatformResource = {
       tabs: {
         summary: "Summary",
         plan: "Plan",
+        billing: "Subscription",
         onboarding: "Onboarding",
         integrations: "Integrations",
         dataHealth: "Quality",

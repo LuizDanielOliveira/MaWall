@@ -10,11 +10,13 @@ import {
   Link2,
   ListChecks,
   Plus,
+  ReceiptText,
   RefreshCcw,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -24,7 +26,14 @@ import {
   formatMoney as formatCanonicalMoney,
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
-import { Button, ConfirmDialog } from "../../ui/components";
+import {
+  Button,
+  ConfirmDialog,
+  MetricCard,
+  Skeleton,
+  StatusBadge,
+} from "../../ui/components";
+import type { StatusInfo, Tone } from "../../ui/status";
 import { UsageMeter } from "../commercial/SubscriptionPanel";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -36,6 +45,10 @@ import {
   type CommercialSubscriptionStatus,
   type IntegrationDataHealth,
   type OnboardingRun,
+  type PlatformBillingInvoice,
+  type PlatformBillingPayment,
+  type TenantScale,
+  type TenantScaleTrend,
 } from "../../lib/api";
 import {
   gateBlockedReasonKey,
@@ -884,6 +897,8 @@ export function PlatformTenantPlanPanel({
         </div>
       )}
 
+      <TenantScaleCard scale={subscription.data.scale ?? null} />
+
       <div className="pt-usage-grid">
         {subscription.data.entitlements.map((entitlement) => (
           <UsageMeter
@@ -994,6 +1009,316 @@ export function PlatformTenantPlanPanel({
 
       <footer className="pt-foot">
         <Gauge size={13} /> {t("platformPage.tenant.plan.footer")}
+      </footer>
+    </section>
+  );
+}
+
+/**
+ * PORTE DO CLIENTE — faixa e direcao, nunca o valor.
+ *
+ * O QUE ESTE CARTAO DECIDE MOSTRAR, e por que nao mostra mais.
+ * `tenant-scale.ts` publica faixa, direcao, contagem de contas e a janela; nao
+ * publica centavo nenhum, e o tipo do cliente tambem nao tem onde carregar um.
+ * O cartao repete a mesma disciplina: nao deriva, nao estima, nao divide.
+ *
+ * O ESTADO SEM FAIXA E O MAIS IMPORTANTE DA TELA, e ele nao e um vazio.
+ * Abaixo do piso de contas do mes a faixa NAO SAI — e a resposta certa nao e
+ * travessao, e "nao operou o suficiente para classificar", com o numero de
+ * contas ao lado. Um travessao ali diria "nao sei" sobre um fato que o sistema
+ * sabe perfeitamente, e o fato e o sinal de cancelamento que o dono da
+ * plataforma estava procurando. `platform-kpi.ts` existe nesta base porque a
+ * tira de KPIs cometeu exatamente esse erro com o zero.
+ *
+ * A JANELA E O ULTIMO MES FECHADO e aparece escrita: sem ela, "caindo" seria
+ * lido como "caindo hoje", e a decisao comercial sairia com a resolucao errada.
+ */
+function TenantScaleCard({ scale }: { scale: TenantScale | null }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+
+  /*
+   * Contrato ausente e diferente de piso nao atingido. Uma API mais antiga que
+   * o web nao manda `scale`, e desenhar "nao operou" nesse caso seria afirmar
+   * sobre o cliente uma coisa que ninguem mediu.
+   */
+  if (!scale) return null;
+
+  const period = t("platformPage.tenant.scale.window", {
+    month: formatPlatformMonth(scale.window.start, locale),
+  });
+  const withheld = scale.band === null;
+
+  return (
+    <section className="pt-scale" aria-labelledby="pt-scale-title">
+      <header>
+        <span className="cc-kicker">
+          {t("platformPage.tenant.scale.kicker")}
+        </span>
+        <h4 id="pt-scale-title">{t("platformPage.tenant.scale.title")}</h4>
+        <time dateTime={scale.window.start}>{period}</time>
+      </header>
+
+      <div className="pt-scale-grid">
+        <MetricCard
+          label={t("platformPage.tenant.scale.bandLabel")}
+          value={
+            withheld
+              ? t("platformPage.tenant.scale.withheldValue")
+              : t(`platformPage.tenant.scale.bands.${scale.band}`)
+          }
+          sub={
+            withheld
+              ? t("platformPage.tenant.scale.withheldSub", {
+                  floor: scale.floorBills,
+                })
+              : t("platformPage.tenant.scale.bandSub")
+          }
+          className={withheld ? "is-withheld" : undefined}
+          icon={<TrendingUp size={15} aria-hidden="true" />}
+        />
+        <MetricCard
+          label={t("platformPage.tenant.scale.trendLabel")}
+          value={
+            <StatusBadge info={scaleTrendInfo(t, scale.trend)} dot />
+          }
+          sub={t("platformPage.tenant.scale.trendSub")}
+        />
+        <MetricCard
+          label={t("platformPage.tenant.scale.billsLabel")}
+          value={String(scale.closedBills)}
+          sub={t("platformPage.tenant.scale.billsSub", {
+            floor: scale.floorBills,
+          })}
+        />
+      </div>
+
+      {withheld && (
+        /*
+         * NAO E ERRO E NAO E VAZIO: e sinal de cancelamento. O texto diz isso
+         * com essas palavras, e o `role="status"` o coloca no fluxo de leitura
+         * de quem usa leitor de tela — nao no de alerta, que seria mentira.
+         */
+        <p className="pt-scale-churn" role="status">
+          <AlertTriangle size={13} aria-hidden="true" />
+          {t("platformPage.tenant.scale.churnSignal", {
+            floor: scale.floorBills,
+            bills: scale.closedBills,
+          })}
+        </p>
+      )}
+
+      <footer>
+        {t("platformPage.tenant.scale.privacyNote")}
+        <code>{scale.revenueSource}</code>
+      </footer>
+    </section>
+  );
+}
+
+/**
+ * EXTRATO DE MENSALIDADE — o que o cliente deve a plataforma.
+ *
+ * A rota existe desde sempre (`GET .../commercial/billing`) e nunca teve tela:
+ * ate 30/08/2026 o unico jeito de saber se um cliente pagou era abrir o
+ * provedor de cobranca ou o banco. Sao os DOIS DINHEIROS separados — aqui nao
+ * ha nada do caixa do restaurante, so a assinatura do SaaS.
+ *
+ * O QUE A TELA NAO FAZ: somar. `amountCents` da fatura e `amountCents` do
+ * pagamento sao dinheiros diferentes — o segundo pode ser parcial, falho ou
+ * estornado —, e um total inventado aqui seria um terceiro numero que o
+ * servidor nunca afirmou. Cada linha mostra o que o servidor mandou.
+ */
+export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+  const query = useQuery({
+    queryKey: ["platform-tenant", tenantId, "commercial", "billing"],
+    queryFn: () => api.platformTenantBilling(token, tenantId),
+    staleTime: 30_000,
+  });
+
+  if (query.isLoading) {
+    return (
+      <section className="pt-panel" aria-labelledby="pt-billing-title">
+        <PanelHead
+          kicker={t("platformPage.tenant.billing.kicker")}
+          title={t("platformPage.tenant.billing.title")}
+          id="pt-billing-title"
+          onRefresh={() => void query.refetch()}
+          fetching
+        />
+        <div className="pt-invoice-list" aria-busy="true">
+          <Skeleton height={72} />
+          <Skeleton height={72} />
+          <Skeleton height={72} />
+        </div>
+      </section>
+    );
+  }
+  if (query.isError || !query.data) {
+    return (
+      <PanelError
+        text={t("platformPage.tenant.billing.loadError")}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+
+  const invoices = query.data;
+  const open = invoices.filter(
+    (invoice) => invoice.status === "OPEN" || invoice.status === "DRAFT",
+  );
+  const overdue = open.filter(
+    (invoice) => invoice.dueAt !== null && new Date(invoice.dueAt) < new Date(),
+  );
+
+  return (
+    <section className="pt-panel" aria-labelledby="pt-billing-title">
+      <PanelHead
+        kicker={t("platformPage.tenant.billing.kicker")}
+        title={t("platformPage.tenant.billing.title")}
+        id="pt-billing-title"
+        onRefresh={() => void query.refetch()}
+        fetching={query.isFetching}
+      />
+
+      <div className="pt-usage-grid">
+        <MetricCard
+          label={t("platformPage.tenant.billing.invoicesLabel")}
+          value={String(invoices.length)}
+          sub={t("platformPage.tenant.billing.invoicesSub")}
+        />
+        <MetricCard
+          label={t("platformPage.tenant.billing.openLabel")}
+          value={String(open.length)}
+          sub={t("platformPage.tenant.billing.openSub", {
+            count: overdue.length,
+          })}
+          className={overdue.length > 0 ? "is-withheld" : undefined}
+        />
+      </div>
+
+      {invoices.length === 0 ? (
+        <div className="pt-empty">
+          <ReceiptText size={20} aria-hidden="true" />
+          <span>
+            <strong>{t("platformPage.tenant.billing.emptyTitle")}</strong>
+            {t("platformPage.tenant.billing.emptyBody")}
+          </span>
+        </div>
+      ) : (
+        <ul className="pt-invoice-list">
+          {invoices.map((invoice) => (
+            <li key={invoice.id} className={`is-${invoice.status.toLowerCase()}`}>
+              <header>
+                <div>
+                  <strong>
+                    {formatPlatformMoney(
+                      invoice.amountCents,
+                      invoice.currency,
+                      locale,
+                    )}
+                  </strong>
+                  <span>
+                    {invoice.periodStart && invoice.periodEnd
+                      ? t("platformPage.tenant.billing.period", {
+                          start: formatPlatformDate(invoice.periodStart, locale),
+                          end: formatPlatformDate(invoice.periodEnd, locale),
+                        })
+                      : t("platformPage.tenant.billing.noPeriod")}
+                  </span>
+                </div>
+                <StatusBadge info={invoiceStatusInfo(t, invoice.status)} dot />
+              </header>
+              <dl>
+                <div>
+                  <dt>{t("platformPage.tenant.billing.dueAt")}</dt>
+                  <dd>
+                    {invoice.dueAt
+                      ? formatPlatformDate(invoice.dueAt, locale)
+                      : t("platformPage.tenant.billing.none")}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("platformPage.tenant.billing.paidAt")}</dt>
+                  <dd>
+                    {invoice.paidAt
+                      ? formatPlatformDateTime(invoice.paidAt, locale)
+                      : t("platformPage.tenant.billing.none")}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("platformPage.tenant.billing.attempts")}</dt>
+                  <dd>{invoice.chargeAttempts}</dd>
+                </div>
+                <div>
+                  <dt>{t("platformPage.tenant.billing.provider")}</dt>
+                  <dd>{invoice.provider}</dd>
+                </div>
+              </dl>
+
+              {/*
+                COBRANCA EM VOO. Pix e boleto nascem "emitidos e esperando", e
+                sem esta linha uma fatura em aberto com QR valido parece uma
+                fatura que ninguem cobrou — o super-admin emitiria outra.
+              */}
+              {invoice.pendingChargeId && (
+                <p className="pt-invoice-pending" role="status">
+                  <ListChecks size={13} aria-hidden="true" />
+                  {t("platformPage.tenant.billing.pendingCharge", {
+                    expires: invoice.pendingChargeExpiresAt
+                      ? formatPlatformDateTime(
+                          invoice.pendingChargeExpiresAt,
+                          locale,
+                        )
+                      : t("platformPage.tenant.billing.none"),
+                  })}
+                </p>
+              )}
+
+              {invoice.payments.length === 0 ? (
+                <p className="pt-invoice-empty">
+                  {t("platformPage.tenant.billing.noPayments")}
+                </p>
+              ) : (
+                <ul className="pt-payment-list">
+                  {invoice.payments.map((payment) => (
+                    <li key={payment.id}>
+                      <StatusBadge
+                        info={paymentStatusInfo(t, payment.status)}
+                        dot
+                      />
+                      <strong>
+                        {formatPlatformMoney(
+                          payment.amountCents,
+                          invoice.currency,
+                          locale,
+                        )}
+                      </strong>
+                      <time dateTime={payment.occurredAt}>
+                        {formatPlatformDateTime(payment.occurredAt, locale)}
+                      </time>
+                      {/* O motivo da falha e o que o super-admin repete ao
+                          cliente. Esconde-lo transforma "nao pagou" num
+                          misterio que so o provedor sabe explicar. */}
+                      {payment.failureCode && (
+                        <span className="pt-payment-failure">
+                          {payment.failureCode}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <footer className="pt-foot">
+        <ReceiptText size={13} aria-hidden="true" />{" "}
+        {t("platformPage.tenant.billing.footer")}
       </footer>
     </section>
   );
@@ -1572,6 +1897,72 @@ function inputDateIso(value: string) {
 function operationKey(scope: string) {
   return `platform-ui:${scope}:${globalThis.crypto.randomUUID()}`;
 }
+/**
+ * O MES DA JANELA, e nao um intervalo de datas.
+ *
+ * `tenant-scale.ts` mede o ultimo mes de calendario FECHADO em UTC, e escreve
+ * o intervalo com fim exclusivo. Imprimir "01/07 a 01/08" faria o leitor
+ * acreditar que o dia 1o de agosto entrou; imprimir o nome do mes diz
+ * exatamente o que a janela e. `timeZone: "UTC"` porque a janela e UTC — sem
+ * ele, um super-admin em fuso negativo leria o mes anterior.
+ */
+function formatPlatformMonth(value: string, locale: string) {
+  const instant = parseExplicitInstant(value);
+  return instant === null
+    ? value
+    : new Intl.DateTimeFormat(locale, {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(instant);
+}
+
+/** Direcao contra o proprio historico da conta. Nunca contra outros clientes. */
+function scaleTrendInfo(t: Translator, trend: TenantScaleTrend): StatusInfo {
+  const tone: Tone =
+    trend === "RISING"
+      ? "success"
+      : trend === "FALLING"
+        ? "danger"
+        : trend === "STEADY"
+          ? "info"
+          : "neutral";
+  return { label: t(`platformPage.tenant.scale.trends.${trend}`), tone };
+}
+
+function invoiceStatusInfo(
+  t: Translator,
+  status: PlatformBillingInvoice["status"],
+): StatusInfo {
+  const tone: Tone =
+    status === "PAID"
+      ? "success"
+      : status === "OPEN"
+        ? "warning"
+        : status === "UNCOLLECTIBLE"
+          ? "danger"
+          : "neutral";
+  return { label: t(`platformPage.tenant.billing.status.${status}`), tone };
+}
+
+function paymentStatusInfo(
+  t: Translator,
+  status: PlatformBillingPayment["status"],
+): StatusInfo {
+  const tone: Tone =
+    status === "SUCCEEDED"
+      ? "success"
+      : status === "FAILED"
+        ? "danger"
+        : status === "REFUNDED"
+          ? "info"
+          : "warning";
+  return {
+    label: t(`platformPage.tenant.billing.paymentStatus.${status}`),
+    tone,
+  };
+}
+
 function formatPlatformMoney(cents: number, currency: string, locale: string) {
   return formatCanonicalMoney(cents, { locale, currency });
 }

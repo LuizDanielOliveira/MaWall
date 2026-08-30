@@ -243,13 +243,19 @@ describe('TenantContextService database scopes', () => {
   it('eleva SuperAdmin somente para SystemScope de rota allowlisted e auditado', () => {
     const context = new TenantContextService();
 
-    expect(() => context.elevateToPlatform('AdminController.list')).toThrow(
-      'SYSTEM_SCOPE_CONTEXT_REQUIRED',
-    );
+    expect(() =>
+      context.elevateToPlatform({
+        subject: 'AdminController.list',
+        route: 'GET /platform/tenants',
+      }),
+    ).toThrow('SYSTEM_SCOPE_CONTEXT_REQUIRED');
 
     context.open(() => {
       context.bindTenant('tenant-a');
-      context.elevateToPlatform('AdminController.list');
+      context.elevateToPlatform({
+        subject: 'AdminController.list',
+        route: 'GET /platform/tenants',
+      });
       expect(context.current()).toMatchObject({
         tenantId: null,
         scope: {

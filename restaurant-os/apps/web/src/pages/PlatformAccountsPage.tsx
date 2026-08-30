@@ -46,6 +46,7 @@ import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
+  PlatformTenantBillingPanel,
   PlatformTenantImpactPanel,
   PlatformTenantIntegrationPanel,
   PlatformTenantOnboardingPanel,
@@ -117,6 +118,7 @@ const PlatformUniverse = retryableLazyComponent(
 const tenantTabKeys: Record<PlatformTenantTab, string> = {
   summary: "platformPage.accounts.tabs.summary",
   plan: "platformPage.accounts.tabs.plan",
+  billing: "platformPage.accounts.tabs.billing",
   onboarding: "platformPage.accounts.tabs.onboarding",
   integrations: "platformPage.accounts.tabs.integrations",
   "data-health": "platformPage.accounts.tabs.dataHealth",
@@ -2977,6 +2979,16 @@ export function PlatformAccountsPage() {
                         token={token ?? ""}
                         tenantId={openTenantId}
                         tenantLabel={detailQuery.data?.name ?? openTenantId}
+                      />
+                    )}
+                    {/* O EXTRATO DA MENSALIDADE — a outra metade da pergunta
+                        comercial. "Plano" diz o que o cliente contratou; esta
+                        aba diz se ele pagou, e ate 30/08/2026 o unico jeito de
+                        saber era abrir o provedor de cobranca. */}
+                    {tenantTab === "billing" && (
+                      <PlatformTenantBillingPanel
+                        token={token ?? ""}
+                        tenantId={openTenantId}
                       />
                     )}
                     {tenantTab === "onboarding" && (

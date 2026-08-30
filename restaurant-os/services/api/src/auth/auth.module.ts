@@ -15,6 +15,7 @@ import { MfaService } from './mfa.service';
 import { TotpProviderService } from './totp-provider.service';
 import { IdentityActionService } from './identity-action.service';
 import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
+import { PlatformAuthorityRosterService } from './platform-authority-roster.service';
 
 @Global()
 @Module({
@@ -64,6 +65,12 @@ import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
     SuperAdminGuard,
     StepUpGuard,
     FinancialStepUpPolicy,
+    /*
+     * Registrado como provider para que o `onModuleInit` REALMENTE rode. Um
+     * censo que ninguem instancia e uma folha morta: o arquivo existe, o teste
+     * passa, e o aviso que ele promete nunca chega ao log de producao.
+     */
+    PlatformAuthorityRosterService,
   ],
   exports: [
     AuthService,
@@ -75,6 +82,7 @@ import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
     JwtModule,
     UsersModule,
     IdentityActionService,
+    PlatformAuthorityRosterService,
   ],
 })
 export class AuthModule {}

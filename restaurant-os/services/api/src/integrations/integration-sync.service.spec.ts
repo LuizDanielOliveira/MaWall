@@ -1,6 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
   BillStatus,
+  IntegrationAuthorityMode,
+  IntegrationConnectionStatus,
   KitchenTicketStatus,
   OrderStatus,
   PaymentMethod,
@@ -3720,6 +3722,18 @@ describe('piso do polling medido no GET (P1-5)', () => {
         'enqueueDueConnections'
       > & { prisma: unknown; registry: unknown };
       service.prisma = {
+        // 30/08/2026: conta saudavel e nenhuma pausa nossa — o mundo que este
+        // teste sempre mediu, agora dito em voz alta.
+        tenant: {
+          findMany: jest.fn(() =>
+            Promise.resolve([
+              { id: 'tenant-1', lifecycleStatus: TenantLifecycleStatus.ACTIVE },
+            ]),
+          ),
+        },
+        integrationReconciliationIssue: {
+          findMany: jest.fn(() => Promise.resolve([])),
+        },
         integrationConnection: {
           findMany: jest.fn(() =>
             Promise.resolve([
@@ -3756,11 +3770,11 @@ describe('piso do polling medido no GET (P1-5)', () => {
     }
     await expect(
       harness(new Date(now.getTime() - 10_000)).enqueueDueConnections(now),
-    ).resolves.toEqual({ enqueued: 0, connections: 1 });
+    ).resolves.toEqual({ enqueued: 0, connections: 1, quiesced: 0 });
     expect(creates).toHaveLength(0);
     await expect(
       harness(new Date(now.getTime() - 31_000)).enqueueDueConnections(now),
-    ).resolves.toEqual({ enqueued: 1, connections: 1 });
+    ).resolves.toEqual({ enqueued: 1, connections: 1, quiesced: 0 });
     expect(creates[0].data).toMatchObject({
       connectionId: 'conn-1',
       trigger: 'schedule:channel-poll',
@@ -4510,22 +4524,117 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     ).toBe(WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT);
   });
 
+  /**
+   * As tres formas que o passo de fechar/reabrir a loja produz, declaradas em
+   * vez de `any`: sem elas cada `expect(...create.issueType)` do bloco (A)
+   * seria um acesso inseguro, e a catraca de lint da API conta por REGRA.
+   */
+  type IssueUpsertArgs = {
+    create: {
+      issueType: string;
+      severity: string;
+      tenantId: string;
+      externalId?: string;
+      actual: Record<string, unknown>;
+    };
+  };
+  type IssueResolveArgs = { where: { issueKey: string } };
+  type InterruptionInput = {
+    description: string;
+    start: string;
+    end: string;
+  };
+
   function enqueueHarness(input: {
     lastPollAt: Date;
     config: unknown;
     webhookSecretRef: string | null;
     recentReceipt: boolean;
+    /*
+     * 30/08/2026 — o estado da CONTA entrou na varredura. Os defaults abaixo
+     * descrevem uma conta saudavel de provedor sem instrumento de pausa: e
+     * exatamente o mundo que os testes de recuo do webhook ja mediam, entao
+     * eles continuam medindo a mesma coisa.
+     */
+    lifecycleStatus?: TenantLifecycleStatus;
+    inFlightOrders?: number;
+    closure?: { interruptionId: string; expiresAtMs: number } | null;
+    adapterPausesStore?: boolean;
+    connectionStatus?: IntegrationConnectionStatus;
+    /**
+     * `undefined` = a matriz de autoridade concede escrita no provedor;
+     * `null` = linha ausente, que e o default FAIL-CLOSED de `resolveAuthority`
+     * ("sem decisao explicita, espelha").
+     */
+    authorityMode?: IntegrationAuthorityMode | null;
   }) {
     const creates: CreateArgs[] = [];
     const receiptFindFirst = jest.fn(() =>
       Promise.resolve(input.recentReceipt ? { id: 'receipt-1' } : null),
     );
+    const issueUpserts: IssueUpsertArgs[] = [];
+    const issueResolves: IssueResolveArgs[] = [];
+    const interruptionsCreated: InterruptionInput[] = [];
+    const interruptionsDeleted: string[] = [];
+    const linkCount = jest.fn(() => Promise.resolve(input.inFlightOrders ?? 0));
+    const tenantFindMany = jest.fn(() =>
+      Promise.resolve([
+        {
+          id: 'tenant-1',
+          lifecycleStatus:
+            input.lifecycleStatus ?? TenantLifecycleStatus.ACTIVE,
+        },
+      ]),
+    );
     const service = Object.create(IntegrationSyncService.prototype) as Pick<
       IntegrationSyncService,
       'enqueueDueConnections'
-    > & { prisma: unknown; registry: unknown };
+    > & { prisma: unknown; registry: unknown; connections: unknown };
     service.prisma = {
+      tenant: { findMany: tenantFindMany },
+      channelOrderLink: { count: linkCount },
+      integrationReconciliationIssue: {
+        findMany: jest.fn(() =>
+          Promise.resolve(
+            input.closure
+              ? [{ connectionId: 'conn-1', actual: input.closure }]
+              : [],
+          ),
+        ),
+        upsert: jest.fn((args: IssueUpsertArgs) => {
+          issueUpserts.push(args);
+          return Promise.resolve(args);
+        }),
+        updateMany: jest.fn((args: IssueResolveArgs) => {
+          issueResolves.push(args);
+          return Promise.resolve({ count: 1 });
+        }),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() =>
+          Promise.resolve(
+            input.authorityMode === null
+              ? null
+              : {
+                  authorityMode:
+                    input.authorityMode ??
+                    IntegrationAuthorityMode.ASSISTED_WRITE,
+                  ownsOrderLifecycle: false,
+                  ownsStockEffects: false,
+                  ownsKitchenTickets: false,
+                  ownsBilling: false,
+                  ownsFiscal: false,
+                },
+          ),
+        ),
+      },
       integrationConnection: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({
+            status:
+              input.connectionStatus ?? IntegrationConnectionStatus.ACTIVE,
+          }),
+        ),
         findMany: jest.fn(() =>
           Promise.resolve([
             {
@@ -4537,6 +4646,8 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
               executionRevision: 1,
               webhookSecretRef: input.webhookSecretRef,
               config: input.config,
+              mode: 'LIVE',
+              secretRef: 'secret://ifood/conn-1',
             },
           ]),
         ),
@@ -4557,8 +4668,33 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
         }),
       },
     };
-    service.registry = { get: () => ({ streams: ['orders'] }) };
-    return { service, creates, receiptFindFirst };
+    const adapter: Record<string, unknown> = { streams: ['orders'] };
+    if (input.adapterPausesStore) {
+      adapter.createInterruption = (
+        _context: unknown,
+        payload: InterruptionInput,
+      ) => {
+        interruptionsCreated.push(payload);
+        return Promise.resolve({ id: 'pausa-1' });
+      };
+      adapter.deleteInterruption = (_context: unknown, id: string) => {
+        interruptionsDeleted.push(id);
+        return Promise.resolve({ removed: true });
+      };
+    }
+    service.registry = { get: () => adapter };
+    service.connections = { context: () => ({ connectionId: 'conn-1' }) };
+    return {
+      service,
+      creates,
+      receiptFindFirst,
+      issueUpserts,
+      issueResolves,
+      interruptionsCreated,
+      interruptionsDeleted,
+      linkCount,
+      tenantFindMany,
+    };
   }
 
   const NOW = new Date('2026-08-29T12:00:00.000Z');
@@ -4575,6 +4711,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
       enqueued: 0,
       connections: 1,
+      quiesced: 0,
     });
     expect(h.creates).toHaveLength(0);
     // A saude do webhook e medida por RECIBO recente, nao por configuracao.
@@ -4591,6 +4728,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
       enqueued: 1,
       connections: 1,
+      quiesced: 0,
     });
     // E EXATAMENTE o teste manual que o portal descreve ("desligue o endpoint
     // e valide que o Polling assume"), so que automatico e sem ninguem olhando.
@@ -4609,6 +4747,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
       enqueued: 1,
       connections: 1,
+      quiesced: 0,
     });
     expect(h.receiptFindFirst).not.toHaveBeenCalled();
   });
@@ -4623,6 +4762,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
       enqueued: 1,
       connections: 1,
+      quiesced: 0,
     });
     expect(h.receiptFindFirst).not.toHaveBeenCalled();
   });
@@ -4637,6 +4777,337 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
       enqueued: 1,
       connections: 1,
+      quiesced: 0,
+    });
+  });
+
+  /*
+   * ===========================================================================
+   * 30/08/2026 — (B) A CONTA CORTADA PAROU DE CUSTAR
+   * ===========================================================================
+   *
+   * O orcamento de requisicoes do iFood e do APLICATIVO (Client ID) e e
+   * compartilhado por TODOS os clientes da plataforma. Ate aqui esta varredura
+   * era cega ao `lifecycleStatus`: um cliente suspenso a mao queimava 2.880
+   * chamadas/dia do orcamento de quem nao devia nada.
+   *
+   * A recusa nao podia lancar — `executeClaimed` marca FAILED e rebaixa a
+   * conexao para DEGRADED — entao a decisao mora AQUI, antes de existir
+   * execucao: sem run, sem conexao rebaixada e sem uma chamada ao parceiro.
+   */
+  const POLLED_31S_AGO = new Date(NOW.getTime() - 31_000);
+
+  it('CONTROLE: conta ACTIVE enfileira normalmente (o fixture nao e um beco sem saida)', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+      quiesced: 0,
+    });
+    // Conta saudavel nao paga a consulta de pedidos em voo.
+    expect(h.linkCount).not.toHaveBeenCalled();
+  });
+
+  it('conta SUSPENDED sem pedido em voo: o polling PARA e nenhuma chamada e gasta', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+      lifecycleStatus: TenantLifecycleStatus.SUSPENDED,
+      inFlightOrders: 0,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 0,
+      connections: 1,
+      quiesced: 1,
+    });
+    // Nenhuma execucao: nem PENDING para rodar, nem FAILED para investigar.
+    expect(h.creates).toHaveLength(0);
+  });
+
+  it.each([
+    [TenantLifecycleStatus.INACTIVE],
+    [TenantLifecycleStatus.ANONYMIZED],
+  ])('degrau %s tambem silencia a corrida', async (lifecycleStatus) => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+      lifecycleStatus,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 0,
+      connections: 1,
+      quiesced: 1,
+    });
+  });
+
+  /*
+   * "Recusa o NOVO, nunca abandona o que ja existe." O polling e o canal por
+   * onde chegam CAN, CON e CFM dos pedidos JA materializados. Parar com pedido
+   * em voo deixaria a conta aberta, o insumo fora do estoque e o estorno sem
+   * abrir — e nada disso apareceria como erro em lugar nenhum.
+   */
+  it('conta SUSPENDED COM pedido em voo: o polling CONTINUA ate o ultimo terminar', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+      lifecycleStatus: TenantLifecycleStatus.SUSPENDED,
+      inFlightOrders: 2,
+    });
+    await expect(h.service.enqueueDueConnections(NOW)).resolves.toEqual({
+      enqueued: 1,
+      connections: 1,
+      quiesced: 0,
+    });
+    expect(h.creates).toHaveLength(1);
+  });
+
+  it('a contagem de pedidos em voo e escopada por tenant e ignora o que ja terminou', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+      lifecycleStatus: TenantLifecycleStatus.SUSPENDED,
+    });
+    await h.service.enqueueDueConnections(NOW);
+    expect(h.linkCount).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-1',
+        connectionId: 'conn-1',
+        // `orderId != null` distingue "virou venda" de espelho puro;
+        // `materializedAt` seria o campo intuitivo e o errado — ele fica
+        // preenchido para sempre, inclusive depois de o pedido terminar.
+        orderId: { not: null },
+        // `REMOVED_BY_SOURCE` sai junto dos terminais sem ser um: vinculo que a
+        // fonte apagou nunca recebera evento, e conta-lo prenderia a conexao em
+        // DRAIN — polando para sempre uma conta cortada.
+        externalStatus: {
+          notIn: ['CON', 'CONCLUDED', 'CAN', 'CANCELLED', 'REMOVED_BY_SOURCE'],
+        },
+      },
+    });
+  });
+
+  it('o estado da conta e lido em UM lote, e nao uma consulta por conexao', async () => {
+    const h = enqueueHarness({
+      lastPollAt: POLLED_31S_AGO,
+      config: {},
+      webhookSecretRef: null,
+      recentReceipt: false,
+    });
+    await h.service.enqueueDueConnections(NOW);
+    expect(h.tenantFindMany).toHaveBeenCalledTimes(1);
+    expect(h.tenantFindMany).toHaveBeenCalledWith({
+      where: { id: { in: ['tenant-1'] } },
+      select: { id: true, lifecycleStatus: true },
+    });
+  });
+
+  /*
+   * ===========================================================================
+   * 30/08/2026 — (A) A LOJA CONTINUA ABERTA NO PARCEIRO
+   * ===========================================================================
+   *
+   * Parar de polar NAO e o instrumento: numa conexao que declarou
+   * `ifoodEventDelivery = 'WEBHOOK'` o estado online nao depende do nosso
+   * polling, e o pedido continua chegando depois do silencio. Fechar a loja
+   * precisa da INTERRUPCAO — que e uma acao para fora, sobre a receita de
+   * outra pessoa.
+   */
+  describe('(A) fechar a loja no parceiro', () => {
+    const CHAVE = 'CHANNEL_ACCOUNT_AUTO_CLOSE_STORE';
+    const original = process.env[CHAVE];
+    afterEach(() => {
+      if (original === undefined) delete process.env[CHAVE];
+      else process.env[CHAVE] = original;
+    });
+
+    function contaCortada(extra: Record<string, unknown> = {}) {
+      return enqueueHarness({
+        lastPollAt: POLLED_31S_AGO,
+        config: {},
+        webhookSecretRef: null,
+        recentReceipt: false,
+        lifecycleStatus: TenantLifecycleStatus.SUSPENDED,
+        adapterPausesStore: true,
+        ...extra,
+      });
+    }
+
+    it('por PADRAO a acao e OFERECIDA: pendencia gravada, parceiro intocado', async () => {
+      delete process.env[CHAVE];
+      const h = contaCortada();
+      await h.service.enqueueDueConnections(NOW);
+
+      // NADA saiu para o parceiro.
+      expect(h.interruptionsCreated).toHaveLength(0);
+      expect(h.interruptionsDeleted).toHaveLength(0);
+      // E o registro de que a acao existe e NAO foi usada.
+      expect(h.issueUpserts).toHaveLength(1);
+      const pendencia = h.issueUpserts[0].create;
+      expect(pendencia.issueType).toBe('CHANNEL_STORE_STILL_OPEN');
+      expect(pendencia.severity).toBe('CRITICAL');
+      expect(pendencia.tenantId).toBe('tenant-1');
+      // Pendencia de CONEXAO: nao ha pedido nenhum para nomear.
+      expect(pendencia.externalId).toBeUndefined();
+      expect(pendencia.actual.notClosedBecause).toBe('NOT_ARMED');
+      expect(pendencia.actual.accountState).toBe('SUSPENDED');
+    });
+
+    it('CONTROLE: conta saudavel nao oferece nem fecha nada', async () => {
+      delete process.env[CHAVE];
+      const h = enqueueHarness({
+        lastPollAt: POLLED_31S_AGO,
+        config: {},
+        webhookSecretRef: null,
+        recentReceipt: false,
+        adapterPausesStore: true,
+      });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.issueUpserts).toHaveLength(0);
+      expect(h.interruptionsCreated).toHaveLength(0);
+    });
+
+    it('a string "false" NAO arma o automatico', async () => {
+      process.env[CHAVE] = 'false';
+      const h = contaCortada();
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsCreated).toHaveLength(0);
+      expect(h.issueUpserts[0].create.issueType).toBe(
+        'CHANNEL_STORE_STILL_OPEN',
+      );
+    });
+
+    it('com a chave ARMADA a loja e fechada, e o id da pausa fica gravado', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada();
+      await h.service.enqueueDueConnections(NOW);
+
+      expect(h.interruptionsCreated).toHaveLength(1);
+      const pausa = h.interruptionsCreated[0];
+      expect(pausa.start).toBe(NOW.toISOString());
+      // 7 dias: o TETO do parceiro, escolhido por aritmetica de politica — e a
+      // janela que produz MENOS escritas no endpoint medido `interruptions`.
+      expect(Date.parse(pausa.end) - NOW.getTime()).toBe(10_080 * 60_000);
+      // O motivo fica visivel no Portal do Parceiro e nao conta a vida
+      // comercial do cliente: e a proibicao (3) do portao de conta.
+      expect(pausa.description).not.toMatch(/suspens|assinatur/i);
+
+      const registro = h.issueUpserts.find(
+        (u) => u.create.issueType === 'CHANNEL_STORE_CLOSED_BY_PLATFORM',
+      );
+      expect(registro?.create.actual.interruptionId).toBe('pausa-1');
+      expect(registro?.create.actual.expiresAtMs).toBe(
+        NOW.getTime() + 10_080 * 60_000,
+      );
+      // A oferta deixa de estar de pe: a acao foi usada.
+      expect(
+        h.issueResolves.some(
+          (r) => r.where.issueKey === 'CHANNEL_STORE_STILL_OPEN',
+        ),
+      ).toBe(true);
+    });
+
+    /*
+     * A LOJA E DO OPERADOR. Se ele (ou o suporte do parceiro) remover a nossa
+     * pausa, NAO re-fechamos dentro da janela: um laco de POST contra um
+     * DELETE humano seria escrita recorrente num endpoint que a politica mede
+     * em 2% — contra o APLICATIVO inteiro, de todos os clientes.
+     */
+    it('ja fechamos e a janela vale: nao re-fecha, nem armado', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada({
+        closure: {
+          interruptionId: 'pausa-1',
+          expiresAtMs: NOW.getTime() + 60_000,
+        },
+      });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsCreated).toHaveLength(0);
+      expect(h.issueUpserts).toHaveLength(0);
+    });
+
+    it('janela vencida: renova a pausa (o parceiro so aceita 7 dias)', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada({
+        closure: { interruptionId: 'pausa-1', expiresAtMs: NOW.getTime() - 1 },
+      });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsCreated).toHaveLength(1);
+    });
+
+    it('conexao PAUSADA pelo operador: volta a oferecer, sem tocar o parceiro', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada({
+        connectionStatus: IntegrationConnectionStatus.PAUSED,
+      });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsCreated).toHaveLength(0);
+      expect(h.issueUpserts[0].create.actual.notClosedBecause).toBe(
+        'PROVIDER_COMMANDS_BLOCKED',
+      );
+    });
+
+    /*
+     * O fechamento passa pelo MESMO kill switch de toda escrita no provedor
+     * (`ChannelMerchantService.createInterruption` assere `COMMAND_PROVIDER`
+     * antes de pausar a loja). Matriz sem linha e o default fail-closed de
+     * `resolveAuthority`: "sem decisao explicita, espelha".
+     */
+    it('matriz de autoridade em modo espelho tambem barra o fechamento', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada({ authorityMode: null });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsCreated).toHaveLength(0);
+      expect(h.issueUpserts[0].create.actual.notClosedBecause).toBe(
+        'PROVIDER_COMMANDS_BLOCKED',
+      );
+    });
+
+    it('provedor sem instrumento de pausa nao gera nem oferta', async () => {
+      process.env[CHAVE] = 'true';
+      const h = contaCortada({ adapterPausesStore: false });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.issueUpserts).toHaveLength(0);
+    });
+
+    /*
+     * A VOLTA E OBRIGATORIA E NAO DEPENDE DA CHAVE. `SUSPENDED` reverte com um
+     * clique; um caminho de ida sem volta seria pior que o buraco atual.
+     */
+    it('conta reativada: a pausa que criamos e removida, mesmo com a chave desligada', async () => {
+      delete process.env[CHAVE];
+      const h = enqueueHarness({
+        lastPollAt: POLLED_31S_AGO,
+        config: {},
+        webhookSecretRef: null,
+        recentReceipt: false,
+        adapterPausesStore: true,
+        closure: {
+          interruptionId: 'pausa-1',
+          expiresAtMs: NOW.getTime() + 60_000,
+        },
+      });
+      await h.service.enqueueDueConnections(NOW);
+      expect(h.interruptionsDeleted).toEqual(['pausa-1']);
+      expect(
+        h.issueResolves.some(
+          (r) => r.where.issueKey === 'CHANNEL_STORE_CLOSED_BY_PLATFORM',
+        ),
+      ).toBe(true);
+      // E a loja volta a sincronizar no mesmo ciclo.
+      expect(h.creates).toHaveLength(1);
     });
   });
 });

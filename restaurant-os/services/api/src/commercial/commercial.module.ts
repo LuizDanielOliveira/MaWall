@@ -29,6 +29,7 @@ import { MercadoPagoBillingWebhookController } from './mercadopago-billing-webho
 import { BillingInvoiceReconcilerMonitor } from './billing-invoice-reconciler.monitor';
 import { SubscriptionLifecycleMonitor } from './subscription-lifecycle.monitor';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service';
+import { TenantScaleService } from './tenant-scale.service';
 import { UsageReservationsService } from './usage-reservations.service';
 import { ResourceCapacityService } from './resource-capacity.service';
 
@@ -123,6 +124,21 @@ import { ResourceCapacityService } from './resource-capacity.service';
     SubscriptionLifecycleService,
     SubscriptionLifecycleMonitor,
     BillingInvoiceReconcilerMonitor,
+    /*
+     * PROVIDER, NUNCA EXPORT — e a omissao e a amarra, nao um esquecimento.
+     *
+     * `TenantScaleService` le o dinheiro do RESTAURANTE atravessando a fronteira
+     * da conta. Ele funciona por depender do escopo de sistema que o
+     * `SuperAdminGuard` abre por requisicao; fora de `/platform` o guard do
+     * Prisma recusa a consulta, porque `Bill` e `branchRequired`.
+     *
+     * Nao exportar e o que impede um modulo qualquer de injeta-lo e chamar de
+     * uma rota de tenant "so para um relatorio": la a chamada morreria com um
+     * erro de escopo que PARECE defeito de banco, e a cura obvia de quem nao
+     * conhece esta frente seria abrir um escopo de sistema — que e exatamente o
+     * caminho por onde a leitura sairia do lugar onde ela e auditada.
+     */
+    TenantScaleService,
   ],
   exports: [
     CommercialAdminService,
