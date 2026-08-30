@@ -227,6 +227,41 @@ export const FINANCIAL_TABLES = Object.freeze(
       ],
       group: null,
     },
+    /*
+     * O LIVRO do repasse, logo abaixo do VINCULO cujo dinheiro ele historia.
+     * A vizinhanca aqui e proposital: `ChannelOrderLink` guarda o numero de
+     * AGORA e este guarda o antes-e-depois de cada vez que o parceiro mudou de
+     * opiniao. Restaurar um sem o outro devolve um total que bate e uma
+     * historia que sumiu — e a historia e justamente o que se pergunta quando
+     * o repasse nao fecha.
+     *
+     * `group: "source"` e a coluna que quebra o total por estado, como manda o
+     * cabecalho deste arquivo: "o total bate mas todo PAID virou OPEN" e um
+     * restore quebrado com soma intacta. Aqui o equivalente e o total bater com
+     * toda linha do parceiro reetiquetada como estimativa nossa — mesma soma,
+     * procedencia destruida.
+     *
+     * As nove colunas entram inteiras, `previous*` inclusive: sao dinheiro
+     * declarado, nao rascunho. Sem elas o drill mediria so metade de cada
+     * linha, que e o mesmo que nao medir.
+     */
+    {
+      table: "ChannelFinanceLedgerEntry",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: [
+        "previousCommissionCents",
+        "previousPaymentFeeCents",
+        "previousDeliveryFeeCents",
+        "previousNetCents",
+        "commissionCents",
+        "paymentFeeCents",
+        "deliveryFeeCents",
+        "netCents",
+        "netDeltaCents",
+      ],
+      group: "source",
+    },
     {
       table: "ChannelDriverRequest",
       scope: ["tenantId", "branchId"],
