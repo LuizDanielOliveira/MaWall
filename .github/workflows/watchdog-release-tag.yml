@@ -1,0 +1,226 @@
+name: watchdog-release-tag
+
+# O QUE ESTE WORKFLOW EXISTE PARA CONSERTAR — medido em 29/08/2026.
+#
+# O vigia externo (Cloudflare Worker) comparava TODA superficie publicada
+# contra um numero so: o `--tag` do proprio deploy dele. Duas coisas quebravam
+# nisso, e as duas custaram caro no mesmo dia:
+#
+#  1. A ETIQUETA ENVELHECIA A MAO. O vigia so era re-etiquetado quando alguem
+#     lembrava. Ele ficou mudo 2 dias e 13 horas com sete sondas presas em
+#     `alerting`, e quarenta minutos depois do conserto ja acusava divergencia
+#     de novo. O runbook manda o re-tag ser passo de pipeline desde sempre.
+#
+#  2. A FROTA NAO PUBLICA UM NUMERO SO — e este e o defeito de fundo, o que
+#     nenhuma re-etiquetagem conserta. A Railway constroi por servico:
+#     `deploy/railway/<servico>/railway.json` declara `watchPatterns` e um push
+#     que nao toca esses padroes NAO reconstroi aquele servico, de proposito.
+#     Medido no ar em 29/08, com o vigia ja re-etiquetado para o HEAD do `main`:
+#
+#       API   /health/fleet   -> f00201a1
+#       admin /version.json   -> 2bdd402c   e `git diff 2bdd402c..f00201a1 --
+#                                            restaurant-os/apps/web/` e VAZIO
+#       menu  /version.json   -> 61156dc8   e `git diff 61156dc8..f00201a1 --
+#                                            restaurant-os/apps/menu/` e VAZIO
+#
+#     Nenhuma das tres estava errada, e mesmo assim o dono recebeu QUATRO SEV2
+#     em trinta minutos (`menu-health`, `menu-version`, `admin-health`,
+#     `admin-version`). Uma sirene que toca sem motivo e uma sirene que ele
+#     volta a ignorar — e essa corrente de aviso acabou de sair de dois dias
+#     muda.
+#
+# O CONSERTO. A expectativa vira POR SERVICO: cada superficie e comparada com o
+# ULTIMO COMMIT QUE TOCOU AS ENTRADAS DELA. Essa pergunta e sobre o
+# REPOSITORIO, nao sobre a nuvem — nem o vigia nem o servico publicado sabem
+# responde-la. O servico sabe QUAL commit ele serve (`RAILWAY_GIT_COMMIT_SHA`);
+# ele nao tem como saber se DEVERIA ter republicado, porque isso e um diff
+# entre dois commits sobre os `watchPatterns` dele. Quem tem git e o CI. Entao e
+# aqui que a conta e feita, e ela viaja no proprio deploy do vigia como
+# `--var WATCHDOG_RELEASE_ROSTER`.
+#
+# ISSO NAO AFROUXA A DETECCAO — endurece. Servico cujas entradas MUDARAM e que
+# nao subiu passa a ser cobrado contra o commit que ele deveria servir, nao
+# contra um marcador global que uma selagem coordenada podia mascarar. E o caso
+# de 08/08/2026, quando API e workers ficaram OITO commits atras porque os
+# commits que os tocavam tiveram CI vermelho, e nada acusou.
+#
+# ------------------------------------------------------------------------
+# POR QUE `deployment_status` E NAO `push`
+# ------------------------------------------------------------------------
+# Porque um passo que ESPERA a frota convergir, disparado por `push`, trava a
+# propria frota. A Railway so promove com a check suite do commit verde — o
+# registro esta em `deploy/railway/RELEASE_TRIGGER.md` (08/08/2026: "os commits
+# seguintes que os tocavam tiveram CI vermelho" e por isso nao subiram), e a
+# medicao confirma: para `2bdd402c` o `restaurant-os-ci` fechou 19:56:18Z e o
+# admin foi construido 19:57:36Z, 78 segundos depois. Um job em `push` que
+# esperasse o deploy ficaria pendente na mesma suite que o deploy espera:
+# deadlock, e depois um vermelho que impede QUALQUER deploy.
+#
+# `deployment_status` nao tem esse problema e ainda por cima dispara na hora
+# exata certa. A Railway cria UMA deployment por commit e publica os estados
+# nela; medido na deployment 6161103007 (`f00201a1`): cinco `in_progress`
+# (23:08:30 a 23:29:34) e UM `success` as 23:29:50 — depois de o ultimo servico
+# terminar as 23:27:20. Ou seja: a propria Railway diz "a frota convergiu", e e
+# esse o unico evento que este workflow escuta.
+#
+# ONDE A FALHA DOI. Aqui, e so aqui. Este workflow roda DEPOIS de a Railway ter
+# promovido o commit, entao um vermelho nele — Cloudflare fora do ar, token
+# vencido, roster que o repositorio nao consegue provar — nao bloqueia deploy
+# nenhum, nem o desta onda nem o da proxima. E ele nao pode errar calado: nao
+# ha `continue-on-error` em passo algum, e o ultimo passo CONFERE no ar que a
+# etiqueta pegou. Se ainda assim ele falhar, o vigia continua com o roster
+# anterior e volta a cobrar contra ele — quer dizer, a falha deste job se
+# anuncia sozinha pelo canal do dono, com o alerta certo.
+#
+# CUSTO. Um job de ~1 min por release. Os outros cinco eventos da mesma
+# deployment param no `if:` do JOB, sem alocar runner e sem consumir cota.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: >-
+          Commit publicado a etiquetar. Vazio usa o HEAD do ref escolhido.
+          Serve para re-sincronizar o vigia a mao sem esperar o proximo release.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Uma etiqueta por vez, e a mais NOVA vence: um release que chega enquanto o
+# anterior ainda esta sendo etiquetado cancela o anterior. O contrario —
+# enfileirar — terminaria escrevendo o roster velho por cima do novo.
+concurrency:
+  group: watchdog-release-tag
+  cancel-in-progress: true
+
+jobs:
+  retag:
+    name: Teach the external watchdog what this release actually published
+    # Condicao de JOB, nao de passo: um `if:` de passo ainda aloca runner e
+    # queima cota nos cinco `in_progress` de cada deployment.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+      contains(github.event.deployment.environment, 'production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout the published commit with history deep enough to prove the roster
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.deployment.sha || inputs.sha || github.sha }}
+          # `fetch-depth: 0` NAO E EXAGERO. A pergunta e "qual foi o ultimo push
+          # que tocou as entradas deste servico", e a resposta pode estar
+          # semanas atras: a vitrine ficou de 10:28 de um dia ate o dia
+          # seguinte sem precisar subir. Num clone raso o commit-limite e
+          # indistinguivel, para o `git log`, de "a ultima vez que este caminho
+          # mudou" — e `scripts/release-roster.mjs` recusa responder nesse caso,
+          # de proposito. Roster chutado ABSOLVE um servico atrasado.
+          fetch-depth: 0
+
+      - name: Set up the exact Node.js this repository is proven on
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+
+      # A CONTA QUE SO O CI PODE FAZER. Sem rede, sem segredo: le os
+      # `watchPatterns` de cada `deploy/railway/<servico>/railway.json` e
+      # pergunta ao git qual foi o ultimo push em `main` que os tocou.
+      # `--first-parent` la dentro nao e detalhe: sem ele a resposta e o commit
+      # DE DENTRO do branch (`119c078e`), que a Railway nunca ve, em vez do
+      # merge que ela constroi (`2bdd402c`).
+      - name: Compute what each published surface should be serving
+        id: roster
+        working-directory: restaurant-os/services/external-watchdog
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          RELEASE_SHA="$(git rev-parse HEAD)"
+          export RELEASE_SHA
+          echo "Release publicado: $RELEASE_SHA"
+          node ./scripts/emit-release-roster.mjs
+
+      # SEGREDO AUSENTE NAO PODE PARECER SUCESSO. Sem esta catraca o `wrangler
+      # deploy` falharia mais adiante com uma mensagem de autenticacao que
+      # nao explica NADA sobre o que deveria ter sido configurado — e um job
+      # que morre por motivo ilegivel e a porta de entrada do "deixa pra
+      # depois" que produziu os dois dias de silencio.
+      - name: Require the Cloudflare credentials this job cannot work without
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          missing=""
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error title=Segredo do Cloudflare ausente::Faltam:$missing. Sem eles o vigia nao pode ser re-etiquetado e volta a comparar a frota inteira contra a etiqueta antiga. Crie o token em Cloudflare > Manage Account API Tokens com o template 'Edit Cloudflare Workers' restrito a esta conta, e grave os dois em Settings > Secrets and variables > Actions do repositorio."
+            exit 1
+          fi
+
+      - name: Install the pinned pnpm this workspace resolves with
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.9.0
+          run_install: false
+
+      # So o pacote do vigia: ele nao depende de nenhum outro do workspace, e
+      # instalar a arvore inteira aqui custaria minutos para usar um binario.
+      - name: Install the pinned Wrangler from the watchdog workspace
+        working-directory: restaurant-os
+        run: pnpm install --frozen-lockfile --filter @restaurant-os/external-watchdog
+
+      # `--tag <sha completo>` e a ativacao: tag ausente ou fora do formato
+      # derruba o Worker com `EXPECTED_RELEASE_SHA_INVALID`. `--var` entrega o
+      # roster; `keep_vars: true` no `wrangler.jsonc` preserva as vars do
+      # painel, e segredos vivem em outro lugar e nao sao tocados aqui.
+      #
+      # O ROSTER CARREGA `release=<tag>` DENTRO DELE de proposito. Como
+      # `keep_vars` faz a var SOBREVIVER a um deploy que nao a mande de novo,
+      # um roster de ontem poderia continuar valendo hoje e absolver exatamente
+      # o servico que ficou para tras. O Worker so aceita o roster cujo
+      # `release` bate com a etiqueta DESTE deploy; qualquer outro vira `null`,
+      # e `null` e a comparacao global estrita de antes.
+      - name: Deploy the watchdog tagged with this release and its per-service roster
+        working-directory: restaurant-os/services/external-watchdog
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          RELEASE_TAG: ${{ steps.roster.outputs.tag }}
+          RELEASE_ROSTER: ${{ steps.roster.outputs.roster }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          pnpm exec wrangler deploy \
+            --tag "$RELEASE_TAG" \
+            --var "WATCHDOG_RELEASE_ROSTER:$RELEASE_ROSTER"
+
+      # A PROVA DE QUE A ETIQUETA PEGOU, no ar, e nao "o comando saiu zero".
+      # A raiz do Worker nao serve nada: ela responde 404 quando a configuracao
+      # foi aceita e 503 quando a etiqueta e invalida — e um vigia em 503 nao
+      # sonda, nao alerta e nao escreve estado. Sem este passo, um deploy que
+      # entregasse uma etiqueta ruim sairia daqui verde e o vigia ficaria mudo
+      # de novo, que e precisamente o modo de falha que custou 2 dias e 13 horas.
+      - name: Prove the deployed watchdog accepted its own release identity
+        env:
+          WATCHDOG_ORIGIN: https://mawall-external-watchdog.tisoudrop.workers.dev
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          status="$(curl --proto '=https' --tlsv1.2 --silent --show-error \
+            --max-time 15 --retry 3 --retry-connrefused \
+            --output /dev/null --write-out '%{http_code}' "$WATCHDOG_ORIGIN/")"
+          echo "GET $WATCHDOG_ORIGIN/ -> $status"
+          if [ "$status" = "404" ]; then
+            echo "Vigia ativo sob a etiqueta nova."
+            exit 0
+          fi
+          echo "::error title=O vigia nao aceitou a etiqueta::A raiz respondeu $status; 404 e o unico veredito bom (503 significa etiqueta invalida, e um vigia em 503 nao sonda, nao alerta e nao escreve estado). Confira o ultimo deploy em Cloudflare > Workers > mawall-external-watchdog > Versions e reetiquete com o SHA completo."
+          exit 1

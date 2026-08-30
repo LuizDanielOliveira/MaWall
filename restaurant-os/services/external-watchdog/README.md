@@ -21,9 +21,11 @@ Quatro regras que o codigo aqui defende, cada uma paga com um defeito real:
    erro de configuracao vira log, `cron:<ambiente>:last-error` em KV e alerta.
 3. **Fonte que nunca existiu nao grita.** O dead-man so cobra quem ja bateu
    ponto ou quem foi declarado em `WATCHDOG_DEADMAN_SOURCES`.
-4. **Um verde pertence a um release.** O tag SHA-40 da version metadata e o
-   candidato esperado; API, admin, menu, synthetic e backup que publiquem outro
-   SHA falham como `RELEASE_IDENTITY_DIVERGED` na primeira observacao.
+4. **Um verde pertence a um release — e o release chega por servico.** O tag
+   SHA-40 da version metadata continua sendo a identidade do deploy, mas a
+   expectativa de cada superficie vem de `WATCHDOG_RELEASE_ROSTER` (ver abaixo).
+   Superficie servindo algo que nao e a entrada dela falha como
+   `RELEASE_IDENTITY_DIVERGED` na primeira observacao.
 5. **Ler backup nao concede apagar backup.** Nao existe binding R2 nativo. O
    adapter S3 aceita apenas token `Object Read Only`, prefixo diario canônico e
    as operacoes `list/get/head`; corpo, XML, redirect e chave sao limitados e
@@ -47,3 +49,69 @@ após eviction, binding e migração SQLite.
 
 O texto que chega ao dono vive so em `src/message.mjs`, em portugues e na ordem
 "o que quebrou, desde quando, o que fazer" — o detalhe tecnico fica por ultimo.
+
+## `WATCHDOG_RELEASE_ROSTER`: a frota publica em pedacos
+
+A Railway constroi por servico. Cada `deploy/railway/<servico>/railway.json`
+declara `watchPatterns`, e um push que nao toca esses padroes **nao** reconstroi
+aquele servico — de proposito. Logo a frota fica legitimamente em varias versoes
+ao mesmo tempo. Medido no ar em 29/08/2026, com o vigia ja etiquetado para o
+HEAD do `main`:
+
+| superficie | commit no ar | mudou algo dela? |
+| --- | --- | --- |
+| API `/health/fleet` | `f00201a1` | sim |
+| admin `/version.json` | `2bdd402c` | nao (`git diff 2bdd402c..f00201a1 -- apps/web/` vazio) |
+| menu `/version.json` | `61156dc8` | nao (`git diff 61156dc8..f00201a1 -- apps/menu/` vazio) |
+
+Comparando as tres contra um numero so, o vigia mandou **quatro SEV2 em trinta
+minutos** sem nada de errado em producao. Esse e o mesmo argumento que ja tinha
+tirado o `synthetic-monitor` da cobranca em 24/08 ("a versao dele fica para tras
+POR DESENHO e nenhuma janela alcanca isso"); a medicao mostrou que a linha nao e
+pertencer ao roster, e sim ter mudado **neste** release.
+
+A var carrega a expectativa por servico, sem dois-pontos porque
+`wrangler deploy --var CHAVE:VALOR` corta no primeiro:
+
+```
+release=<sha>,restaurant-os-api=<sha>,restaurant-os-web=<sha>,restaurant-os-menu=<sha>
+```
+
+- **Quem calcula:** `scripts/release-roster.mjs`, no CI, com `git log -1
+  --first-parent -- <watchPatterns>`. `--first-parent` e obrigatorio: sem ele a
+  resposta e o commit de dentro do branch, que a Railway nunca constroi.
+- **Quem entrega:** `.github/workflows/watchdog-release-tag.yml`, disparado pelo
+  `deployment_status` **success** da Railway — o unico evento que significa "a
+  frota convergiu". Disparar por `push` travaria a propria frota: a Railway so
+  promove com a check suite verde.
+- **Quem le:** `readReleaseRoster` em `src/config.mjs`.
+- **Amarra obrigatoria:** `release=` tem de bater com o `--tag` deste deploy.
+  `keep_vars: true` faz vars sobreviverem, e um roster de ontem absolveria
+  justamente o servico que ficou para tras.
+- **Qualquer defeito devolve `null`**, e `null` e a comparacao global estrita de
+  antes — a mais rigorosa das duas. Roster ilegivel nunca derruba o Worker e
+  nunca absolve ninguem.
+
+Isto **nao** afrouxa a deteccao: servico cujas entradas mudaram e que nao subiu
+passa a ser cobrado contra o commit que ele deveria servir. E o caso de
+08/08/2026, quando API e workers ficaram oito commits atras porque os commits que
+os tocavam tiveram CI vermelho, e nada acusou.
+
+O que ele **nao** pega, dito por extenso: mudanca que altera o artefato sem
+tocar nenhum `watchPattern` daquele servico (variavel do painel da Railway,
+imagem base, dependencia resolvida fora do lockfile). Nesses casos o servico
+serve bytes diferentes com o mesmo commit esperado, e o vigia continua cego —
+como ja era. `configFingerprint` cobre a parte de configuracao publica dos dois
+frontends; o resto continua sem sensor.
+
+Re-sincronizacao manual, quando for preciso antes do proximo release:
+
+```
+cd restaurant-os/services/external-watchdog
+RELEASE_SHA=<sha do commit publicado> node ./scripts/emit-release-roster.mjs
+pnpm exec wrangler deploy --tag <sha> --var "WATCHDOG_RELEASE_ROSTER:<linha impressa acima>"
+curl -o /dev/null -w '%{http_code}\n' https://mawall-external-watchdog.tisoudrop.workers.dev/
+```
+
+O `404` do ultimo comando e o unico veredito bom: `503` significa etiqueta
+invalida, e um vigia em 503 nao sonda, nao alerta e nao escreve estado.

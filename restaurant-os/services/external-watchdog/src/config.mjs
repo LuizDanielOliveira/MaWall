@@ -34,6 +34,19 @@ const R2_S3_ENDPOINT =
 const PUBLIC_STATUS_PATH =
   /^(?:\/api)?\/public\/v1\/s\/[a-z0-9]+(?:-[a-z0-9]+)*\/status$/u;
 
+/**
+ * As superficies cuja identidade de release e cobrada POR SERVICO, nomeadas
+ * exatamente como elas se apresentam em `service` (ver `contracts.mjs`). Chave
+ * fora desta lista invalida o roster inteiro: um roster parcialmente entendido
+ * absolveria em silencio a superficie que o Worker nao soube ler.
+ */
+export const RELEASE_ROSTER_SERVICES = Object.freeze([
+  "restaurant-os-api",
+  "restaurant-os-web",
+  "restaurant-os-menu",
+]);
+const MAX_RELEASE_ROSTER_BYTES = 512;
+
 export class WatchdogConfigError extends Error {
   constructor(code) {
     super(code);
@@ -160,6 +173,12 @@ export function readWatchdogConfig(
     enabled: true,
     environment: deploymentEnvironment,
     expectedReleaseSha: workerVersion.tag,
+    // Amarrado ao tag DESTE deploy dentro de `readReleaseRoster`: roster de um
+    // release anterior vira `null`, e `null` e a comparacao estrita de antes.
+    releaseRoster: readReleaseRoster(
+      environment.WATCHDOG_RELEASE_ROSTER,
+      workerVersion.tag,
+    ),
     workerVersion,
     apiOrigin,
     apiPathPrefix,
@@ -365,6 +384,70 @@ function assertHeartbeatAuthority(binding) {
       "SYNTHETIC_HEARTBEAT_AUTHORITY_BINDING_REQUIRED",
     );
   }
+}
+
+/**
+ * O RELEASE VISTO POR SERVICO — a var que o pipeline escreve no deploy.
+ *
+ * POR QUE ELA EXISTE. A Railway publica por servico: cada
+ * `deploy/railway/<servico>/railway.json` tem `watchPatterns`, e um commit que
+ * nao toca os padroes de um servico nao o reconstroi. Logo a frota fica
+ * legitimamente em varias versoes ao mesmo tempo. Medido em 29/08/2026, com o
+ * vigia ja re-etiquetado a mao para o HEAD do `main`: admin em `2bdd402c`,
+ * vitrine em `61156dc8`, API em `f00201a1` — e `git diff 61156dc8..f00201a1 --
+ * apps/menu/ packages/` VAZIO, isto e, a vitrine servia os bytes certos. O
+ * vigia cobrava um numero so e emitia dois SEV2 por release que nao a tocasse.
+ *
+ * O CI TEM GIT; O WORKER NAO TEM E NUNCA VAI TER. "Qual commit este servico
+ * deveria estar servindo" e uma pergunta sobre o REPOSITORIO — a mesma que
+ * `scripts/check-published-sha.mjs` responde com `ultimoCommitDasEntradas`. Um
+ * Worker que fosse descobrir isso sozinho viraria cliente da API do GitHub,
+ * com token, cota e uma segunda zona de falha compartilhada com o que ele
+ * observa. Entao a resposta vem PRONTA, pelo unico canal que ja existia: o
+ * deploy do proprio vigia.
+ *
+ * FORMATO sem dois-pontos, de proposito: `wrangler deploy --var CHAVE:VALOR`
+ * corta no primeiro `:`, e JSON aqui viraria valor truncado.
+ *
+ *   release=<sha40>,restaurant-os-api=<sha40>,restaurant-os-web=<sha40>,...
+ *
+ * `release` E OBRIGATORIO E TEM DE BATER COM O `--tag` DESTE DEPLOY. Sem essa
+ * amarra o roster seria perigoso: `keep_vars: true` mantem vars vivas entre
+ * deploys, entao um roster de ontem sobreviveria a um release novo e
+ * absolveria exatamente o servico que ficou para tras. Com a amarra, um roster
+ * velho simplesmente nao vale e a comparacao estrita contra a tag volta.
+ *
+ * QUALQUER DEFEITO DEVOLVE `null`, e null significa "compare tudo contra a
+ * tag" — o comportamento anterior, que e o MAIS ESTRITO dos dois. Um roster
+ * ilegivel nunca derruba o Worker (um vigia morto e pior que um vigia
+ * barulhento) e nunca absolve ninguem.
+ */
+export function readReleaseRoster(raw, expectedTag) {
+  const text = optionalString(raw);
+  if (!text || text.length > MAX_RELEASE_ROSTER_BYTES) return null;
+  if (!SHA_40.test(expectedTag ?? "")) return null;
+
+  const services = {};
+  let release = null;
+  for (const part of text.split(",")) {
+    const separator = part.indexOf("=");
+    if (separator <= 0) return null;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (!SHA_40.test(value)) return null;
+    if (key === "release") {
+      if (release !== null) return null;
+      release = value;
+      continue;
+    }
+    if (!RELEASE_ROSTER_SERVICES.includes(key)) return null;
+    if (Object.hasOwn(services, key)) return null;
+    services[key] = value;
+  }
+
+  if (release !== expectedTag) return null;
+  if (Object.keys(services).length === 0) return null;
+  return Object.freeze({ release, services: Object.freeze(services) });
 }
 
 function readWorkerVersion(binding) {

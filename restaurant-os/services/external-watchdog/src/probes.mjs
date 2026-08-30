@@ -19,6 +19,51 @@ const MAX_BACKUP_LIST_PAGES = 5;
 // e nunca "o servico caiu". O 404 esta aqui porque a API esconde a rota em vez
 // de responder 401 — ver o comentario em `fetchJson`.
 const UNAUTHORIZED_STATUS = new Set([401, 403, 404]);
+// Como as quatro rotas de saude da API se apresentam em `service`. As duas que
+// carregam identidade pertencem, no roster de release, a este nome.
+const API_SERVICE = "restaurant-os-api";
+const SHA_40 = /^[a-f0-9]{40}$/u;
+
+/**
+ * O QUE ESTA SUPERFICIE DEVE ESTAR SERVINDO.
+ *
+ * Sem roster, a resposta e o `--tag` do proprio Worker — a comparacao unica e
+ * estrita que existia ate 29/08/2026. Com roster, a resposta e a entrada DO
+ * SERVICO: o ultimo commit que tocou as `watchPatterns` dele. As duas coisas
+ * respondem a mesma pergunta; a segunda so para de fingir que dez servicos
+ * publicados por padroes diferentes trocam de versao juntos.
+ *
+ * Servico sem entrada (o backup, por exemplo, cujo dump vem de um servico que
+ * o roster de release EXCLUI) cai na tag: nunca em "qualquer coisa serve".
+ */
+export function expectedReleaseShaFor(config, service) {
+  const mapped = service
+    ? config.releaseRoster?.services?.[service]
+    : undefined;
+  return mapped ?? config.expectedReleaseSha;
+}
+
+/**
+ * O que esta superficie servia no release ANTERIOR — o unico outro valor que a
+ * janela de publicacao aceita enquanto ela esta aberta.
+ */
+function previousExpectedShaFor(release, service) {
+  if (!release) return null;
+  const mapped = service ? release.previousServices?.[service] : undefined;
+  return mapped ?? release.previousReleaseSha ?? null;
+}
+
+/** Copia validada de um mapa servico -> SHA vindo do KV. */
+function sanitizeServiceMap(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const clean = {};
+  for (const [service, sha] of Object.entries(value)) {
+    if (typeof sha === "string" && SHA_40.test(sha)) clean[service] = sha;
+  }
+  return Object.keys(clean).length > 0 ? clean : null;
+}
 
 export const PROBES = Object.freeze([
   httpProbe("api-live", 5 * MINUTE, "/health/live", validateApiLive),
@@ -170,34 +215,74 @@ export const RELEASE_TRANSITION_MS = 20 * MINUTE;
 export async function loadReleaseWindow(config, now) {
   const releaseKey = `release:${config.environment}:first-seen`;
   const stored = await config.state.get(releaseKey, "json");
+  const currentServices = config.releaseRoster?.services ?? null;
   if (
     stored &&
     stored.releaseSha === config.expectedReleaseSha &&
     Number.isFinite(Date.parse(stored.at ?? ""))
   ) {
-    return {
+    const window = {
       expectedReleaseSha: config.expectedReleaseSha,
       firstSeenMs: Date.parse(stored.at),
       previousReleaseSha:
         typeof stored.previousReleaseSha === "string" &&
-        /^[a-f0-9]{40}$/u.test(stored.previousReleaseSha)
+        SHA_40.test(stored.previousReleaseSha)
           ? stored.previousReleaseSha
           : null,
+      previousServices: sanitizeServiceMap(stored.previousServices),
     };
+    // O ROSTER CORRENTE PRECISA CABER NO REGISTRO — se nao, a janela do
+    // PROXIMO release nasce cega. O registro so e reescrito quando a TAG muda,
+    // e o primeiro deploy com roster reusa a tag que ja estava la (foi
+    // exatamente o caso em 29/08/2026, com o dono tendo re-etiquetado a mao
+    // horas antes). Sem esta gravacao o `services` ficaria ausente, o
+    // `previousServices` do release seguinte seria `null`, e o painel em pleno
+    // rollout voltaria a ser comparado com o numero global: o alarme falso de
+    // volta pelos sete minutos da publicacao.
+    //
+    // UMA escrita, nao uma por tick: ela so acontece enquanto o gravado
+    // discorda do roster em vigor, e o proprio put faz os dois convergirem. O
+    // `firstSeenMs` nao se move — quem carimba o inicio da janela e a troca de
+    // tag, e reiniciar a contagem aqui reabriria uma janela ja fechada.
+    if (
+      JSON.stringify(sanitizeServiceMap(stored.services)) !==
+      JSON.stringify(currentServices)
+    ) {
+      await config.state.put(
+        releaseKey,
+        JSON.stringify({
+          version: 3,
+          releaseSha: config.expectedReleaseSha,
+          services: currentServices,
+          previousReleaseSha: window.previousReleaseSha,
+          previousServices: window.previousServices,
+          at: new Date(window.firstSeenMs).toISOString(),
+        }),
+      );
+    }
+    return window;
   }
   const previousReleaseSha =
     stored &&
     typeof stored.releaseSha === "string" &&
-    /^[a-f0-9]{40}$/u.test(stored.releaseSha) &&
+    SHA_40.test(stored.releaseSha) &&
     stored.releaseSha !== config.expectedReleaseSha
       ? stored.releaseSha
       : null;
+  // O que o release ANTERIOR esperava de cada servico. Registro v2 (anterior
+  // ao roster) nao tem `services`, e ai o previous continua sendo um numero
+  // so — exatamente a janela que existia antes.
+  const previousServices = previousReleaseSha
+    ? sanitizeServiceMap(stored?.services)
+    : null;
   await config.state.put(
     releaseKey,
     JSON.stringify({
-      version: 2,
+      version: 3,
       releaseSha: config.expectedReleaseSha,
+      services: currentServices,
       previousReleaseSha,
+      previousServices,
       at: now.toISOString(),
     }),
   );
@@ -205,6 +290,7 @@ export async function loadReleaseWindow(config, now) {
     expectedReleaseSha: config.expectedReleaseSha,
     firstSeenMs: now.getTime(),
     previousReleaseSha,
+    previousServices,
   };
 }
 
@@ -235,16 +321,18 @@ export async function readReleaseWindow(config, now) {
       firstSeenMs: at,
       previousReleaseSha:
         typeof stored.previousReleaseSha === "string" &&
-        /^[a-f0-9]{40}$/u.test(stored.previousReleaseSha)
+        SHA_40.test(stored.previousReleaseSha)
           ? stored.previousReleaseSha
           : null,
+      previousServices: sanitizeServiceMap(stored.previousServices),
     };
   }
-  if (!/^[a-f0-9]{40}$/u.test(stored.releaseSha)) return null;
+  if (!SHA_40.test(stored.releaseSha)) return null;
   return {
     expectedReleaseSha: config.expectedReleaseSha,
     firstSeenMs: now.getTime(),
     previousReleaseSha: stored.releaseSha,
+    previousServices: sanitizeServiceMap(stored.services),
   };
 }
 
@@ -288,7 +376,7 @@ export async function runDueProbes(
         config,
         detail,
         probe.identityBearing === true,
-        { release, now },
+        { release, now, service: probe.releaseService ?? null },
       );
       observation = {
         check: probe.check,
@@ -457,12 +545,15 @@ function httpProbe(
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
     identityBearing,
+    releaseService: identityBearing ? API_SERVICE : null,
     definition: (config) =>
       fingerprint(
         `${config.apiOrigin}${config.apiPathPrefix}${path}`,
         `auth=${authorized}`,
         validator.name,
-        ...(identityBearing ? [`expected=${config.expectedReleaseSha}`] : []),
+        ...(identityBearing
+          ? [`expected=${expectedReleaseShaFor(config, API_SERVICE)}`]
+          : []),
         `${intervalMs}`,
       ),
     async run(config, context) {
@@ -486,11 +577,15 @@ function frontendProbe(check, intervalMs, originKey, path, expectedService) {
     intervalMs,
     code: `${check.replaceAll("-", "_").toUpperCase()}_UNAVAILABLE`,
     identityBearing: true,
+    // `expectedService` ja E o nome do servico no roster de release: e o mesmo
+    // literal que o artefato publica em `service` e que o manifesto da Railway
+    // nomeia. Nao ha segunda tabela para desalinhar.
+    releaseService: expectedService,
     definition: (config) =>
       fingerprint(
         `${config[originKey]}${path}`,
         expectedService,
-        `expected=${config.expectedReleaseSha}`,
+        `expected=${expectedReleaseShaFor(config, expectedService)}`,
         `${intervalMs}`,
       ),
     async run(config, context) {
@@ -733,16 +828,19 @@ export function assertExpectedReleaseIdentity(
   config,
   detail,
   identityRequired = false,
-  { release = null, now = new Date() } = {},
+  { release = null, now = new Date(), service = null } = {},
 ) {
   const releaseSha = detail?.releaseSha;
+  const expectedReleaseSha = expectedReleaseShaFor(config, service);
   if (releaseSha === undefined && !identityRequired) return;
   // Publicacao em andamento: a versao ANTERIOR ainda e legitima por
-  // RELEASE_TRANSITION_MS a partir do primeiro tick sob a tag nova.
+  // RELEASE_TRANSITION_MS a partir do primeiro tick sob a tag nova. Com roster,
+  // "a versao anterior" tambem e por servico — a vitrine que ficou parada tres
+  // releases tem uma anterior diferente da que a API tem.
   if (
     typeof releaseSha === "string" &&
     withinReleaseTransition(release, now) &&
-    releaseSha === release.previousReleaseSha
+    releaseSha === previousExpectedShaFor(release, service)
   ) {
     return;
   }
@@ -750,10 +848,10 @@ export function assertExpectedReleaseIdentity(
   // que isso e esperado (ver runBackupProbe). So ela pode dizer isso, e so
   // com o carimbo de tempo a favor.
   if (detail?.identityDeferred === true) return;
-  if (typeof releaseSha !== "string" || !/^[a-f0-9]{40}$/u.test(releaseSha)) {
+  if (typeof releaseSha !== "string" || !SHA_40.test(releaseSha)) {
     throw new CheckError("RELEASE_IDENTITY_INVALID", { immediate: true });
   }
-  if (releaseSha !== config.expectedReleaseSha) {
+  if (releaseSha !== expectedReleaseSha) {
     // O ESPERADO SAI JUNTO PORQUE O VIGIA NAO SABE QUEM ESTA VELHO.
     //
     // `config.expectedReleaseSha` e o `--tag` do deploy do PROPRIO Worker: ele
@@ -764,10 +862,15 @@ export function assertExpectedReleaseIdentity(
     // quem le a abrir o painel da Cloudflare para descobrir contra o que a
     // comparacao foi feita, e quem nao abre chuta — o chute errado aqui e uma
     // reversao de producao.
+    //
+    // COM ROSTER, O "ESPERADO" E O DESTA SUPERFICIE, e a diferenca importa
+    // justamente aqui: mandar a tag global quando a comparacao foi feita
+    // contra a entrada da vitrine faria o dono comparar dois numeros que
+    // ninguem comparou, e a acao errada nesta leitura e uma reversao.
     throw new CheckError("RELEASE_IDENTITY_DIVERGED", {
       immediate: true,
       releaseSha,
-      expectedReleaseSha: config.expectedReleaseSha,
+      expectedReleaseSha,
       deploymentId: detail.deploymentId,
     });
   }
