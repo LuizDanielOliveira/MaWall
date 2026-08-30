@@ -513,6 +513,22 @@ export const envSchema = z
     BACKGROUND_JOB_SCHEDULERS_ENABLED: z
       .enum(['true', 'false'])
       .default('true'),
+    /*
+     * FAXINA da fila de mortos. `auto` liga, como os vizinhos que existem para
+     * evitar acumulo — mas ela continua subordinada a
+     * BACKGROUND_JOBS_DISCARD_ENABLED: "descarte desligado" precisa significar
+     * que NADA descarta, nem a maquina. Esta chave existe para o caso oposto:
+     * manter a porta do operador aberta e parar so a limpeza automatica.
+     */
+    DEAD_LETTER_SWEEP_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    DEAD_LETTER_SWEEP_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(10_000)
+      .max(3_600_000)
+      .default(60_000),
     PROJECTIONS_SCHEDULER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),

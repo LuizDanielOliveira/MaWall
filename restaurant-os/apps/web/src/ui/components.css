@@ -942,8 +942,25 @@ button.ds-metric-clickable {
   font-weight: 900;
 }
 
+/*
+ * `flex-wrap: wrap` NAO E COSMETICO — ele impede o dialogo de VAZAR.
+ *
+ * Sem ele a linha de botoes e indivisivel, e a largura minima dela vira a
+ * largura minima do dialogo inteiro. Com rotulos curtos ("Desativar") isso
+ * nunca aparece; com rotulos que dizem a consequencia — que e o que uma acao
+ * grave exige — aparece na hora. Medido em `ds-modal-sm` (420px fixos) com
+ * "Nao, manter minha assinatura" + "Sim, cancelar no fim do periodo": o rodape
+ * pedia 485px, o corpo do dialogo era esticado junto, e texto e botao saiam
+ * PARA FORA do cartao. Quebrando a linha, a largura minima passa a ser a do
+ * maior botao sozinho e o dialogo volta a caber.
+ *
+ * `justify-content: flex-end` continua valendo: com espaco sobrando nada muda,
+ * e a ordem de leitura (saida primeiro) tambem nao — na segunda linha o botao
+ * destrutivo continua sendo o ultimo.
+ */
 .ds-confirm .ds-confirm-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
 }
@@ -953,9 +970,28 @@ button.ds-metric-clickable {
 @media (max-width: 560px) {
   .ds-confirm .ds-confirm-foot {
     flex-direction: column-reverse;
+    /*
+     * `nowrap` DE VOLTA aqui, e nao por simetria: com o eixo principal na
+     * vertical, `wrap` quebra em COLUNAS e passa a distribuir os botoes na
+     * altura livre do rodape. Medido em 375px depois de a linha ganhar `wrap`:
+     * os dois botoes viraram blocos de ~290px de altura com um vao no meio.
+     * A quebra existe para o eixo horizontal — la ela impede o dialogo de
+     * vazar; aqui a coluna ja resolve o mesmo problema sozinha.
+     */
+    flex-wrap: nowrap;
   }
 
   .ds-confirm .ds-confirm-foot > button {
     inline-size: 100%;
+    /*
+     * `.ds-btn` nasce com `flex: 1 1 140px` — pensado para a LINHA, onde o
+     * `grow` reparte a largura que sobra. Virado o eixo para a coluna, o mesmo
+     * `grow` reparte a ALTURA: medido em 375px, os dois botoes deste rodape
+     * saiam com 140px de altura cada, separados por um vao, num dialogo
+     * esticado ate o limite da tela. `0 0 auto` devolve a eles a altura do
+     * proprio conteudo; a largura total continua vindo do `inline-size` acima,
+     * e o alvo de toque continua garantido pelo `min-height: 44px` do botao.
+     */
+    flex: 0 0 auto;
   }
 }

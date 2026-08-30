@@ -3896,6 +3896,22 @@ const ptBR = {
       failed: "Não foi possível entrar.",
       securityNote: "Sessão protegida, acesso por perfil e ações registradas.",
     },
+    // Credencial entregue pela plataforma e ainda pendente de troca.
+    mustChange: {
+      title: "Escolha a sua senha",
+      body:
+        "A senha que você usou para entrar foi definida por quem administra a plataforma. Enquanto ela valer, duas pessoas conhecem a mesma credencial de {{email}}.",
+      deadline:
+        "Esta senha vence em 72 horas. Depois disso ela deixa de funcionar e a entrada volta a ser só pelo link de uso único.",
+      requestLink: "Receber o link para definir minha senha",
+      sending: "Enviando…",
+      // A rota responde igual exista ou não o e-mail: o texto não promete
+      // entrega, só declara que o pedido foi aceito.
+      sent:
+        "Pedido enviado. Se {{email}} estiver ativo, o link de uso único chega em instantes — confira também o spam.",
+      requestFailed: "Não foi possível pedir o link agora. Tente de novo em um minuto.",
+      signOut: "Sair desta conta",
+    },
     accountAction: {
       inviteTitle: "Ative seu acesso",
       inviteBody:
@@ -6098,6 +6114,87 @@ const ptBR = {
   },
   commercial: {
     /**
+     * AS TRES ACOES DA PROPRIA ASSINATURA.
+     *
+     * Escritas para quem tem restaurante, nao para quem tem servidor. Duas
+     * regras guiaram cada frase:
+     *
+     *  1. Cancelar e GRAVE na cabeca de quem paga, mesmo sendo reversivel no
+     *     codigo. Por isso o dialogo diz o que acontece, QUANDO acontece e o
+     *     que ele perde — e diz tambem, com todas as letras, que da para
+     *     voltar atras. Esconder a reversibilidade assustaria de graca.
+     *  2. Parede e parede, e tem nome. Sem tabela de precos publicada a troca
+     *     de plano responde 503 citando o bloqueio comercial; aqui isso vira
+     *     "ainda nao ha planos disponiveis para troca", que e a mesma verdade
+     *     dita a quem nao vai abrir o codigo para entender.
+     */
+    selfService: {
+      title: "Contrato da assinatura",
+      subtitle:
+        "Cancelar, voltar atrás de um cancelamento ou trocar de plano — sem passar por ninguém.",
+      blocked: {
+        notOwner:
+          "Só o dono da conta mexe na assinatura. Você pode ver o plano e o consumo, mas cancelar e trocar de plano ficam com quem responde pelo contrato.",
+        noSubscription:
+          "Esta conta ainda não tem assinatura registrada, então não há contrato para cancelar ou trocar. Fale com o suporte para começar uma.",
+      },
+      cancel: {
+        action: "Cancelar assinatura",
+        confirmTitle: "Cancelar a assinatura no fim do período?",
+        confirmBody:
+          "Nada é cortado agora. O sistema continua funcionando normalmente até {{date}}, e só então a conta é encerrada.",
+        consequenceKeepsAccess:
+          "Você usa o sistema normalmente até {{date}} — o período já pago não é perdido.",
+        consequenceNoNewCharge:
+          "Nenhuma cobrança nova é feita depois dessa data.",
+        consequenceReversible:
+          "Dá para voltar atrás a qualquer momento antes de {{date}}, com um clique nesta mesma tela.",
+        footnote:
+          "Depois que o período terminar, reabrir exige uma assinatura nova — a atual fica só como histórico.",
+        confirmAction: "Sim, cancelar no fim do período",
+        keep: "Não, manter minha assinatura",
+        done: "Cancelamento agendado. Você continua usando o sistema até o fim do período pago.",
+      },
+      revoke: {
+        action: "Manter assinatura",
+        scheduled:
+          "Há um cancelamento agendado: a conta se encerra em {{date}}. Enquanto essa data não chegar, dá para voltar atrás.",
+        confirmTitle: "Desistir do cancelamento?",
+        confirmBody:
+          "A assinatura volta a renovar normalmente e a data de encerramento em {{date}} deixa de valer.",
+        confirmAction: "Sim, continuar assinante",
+        done: "Cancelamento desfeito. Sua assinatura continua ativa.",
+      },
+      planChange: {
+        action: "Trocar de plano",
+        explainer:
+          "A troca vale na hora. Subir de plano cobra hoje, no cartão cadastrado, apenas a diferença proporcional aos dias que faltam no período. Descer gera crédito para a próxima fatura.",
+        planLabel: "Novo plano",
+        planPlaceholder: "Escolha o novo plano",
+        catalogNote:
+          "Quem sabe quais planos estão publicados é o sistema, não esta tela — por isso a lista pode aparecer vazia e a resposta vem quando você pede a troca.",
+        submit: "Trocar de plano",
+        submitting: "Trocando…",
+        done: "Plano trocado.",
+      },
+      errors: {
+        catalogEmpty:
+          "Ainda não há planos disponíveis para troca: a tabela de preços não foi publicada. Nada foi cobrado. Fale com o suporte para saber quando ela sai.",
+        billingOff:
+          "A troca de plano está desligada no sistema neste momento. Nada foi cobrado e sua assinatura continua como está. Fale com o suporte para trocar de plano.",
+        mfaEnrollment:
+          "Mexer na assinatura exige o segundo fator de segurança, e sua conta ainda não tem um. Cadastre em Configurações → Segurança pessoal e tente de novo.",
+        stepUpCancelled:
+          "A confirmação de segurança foi interrompida. Nada foi alterado.",
+        cancelPending:
+          "Existe um cancelamento agendado. Escolha “Manter assinatura” antes de trocar de plano.",
+        forbidden:
+          "Esta ação é do dono da conta. Se você deveria ser o dono, peça a permissão “Gerenciar empresa”.",
+        unexpected:
+          "Não foi possível concluir. Nada foi alterado — tente de novo em instantes.",
+      },
+    },
+    /**
      * Portao de assinatura: o MOTIVO de a conta estar sem acesso, em linguagem
      * de operador. Sem estes textos a tela dizia apenas "nenhum plano efetivo"
      * e o dono nao sabia se estava suspenso, vencido ou cancelado, nem com quem
@@ -6328,6 +6425,28 @@ const ptBR = {
       // no extrato do gateway já filtrada.
       openStuckCharge: "Abrir a cobrança presa no extrato",
     },
+    // ESTORNO QUE MORREU: escrito para o dono do restaurante, não para quem
+    // escreveu o endpoint. Cada texto responde uma das três perguntas dele —
+    // o que aconteceu, o que eu posso fazer, e o que acontece se eu fizer.
+    refundDeadLetter: {
+      title: "O que você pode fazer",
+      what: "A devolução automática tentou várias vezes e parou. O dinheiro não voltou para o cliente por este caminho.",
+      amount: "Valor da devolução: {{amount}}",
+      stoppedAt: "Parada desde {{date}}",
+      attempts: "{{count}} tentativas",
+      redrive: "Tentar devolver de novo",
+      redriveHelp:
+        "Coloca a devolução de volta na fila e o sistema tenta sozinho outra vez. Use depois de corrigir a causa — por exemplo, refazer a ligação com a conta do Mercado Pago.",
+      redriveConfirm: "Colocar na fila",
+      close: "Encerrar sem devolver",
+      closeHelp:
+        "Use quando não há o que devolver: esta cobrança nunca foi paga, então nenhum dinheiro do cliente entrou. Nada sai da sua conta — o que acaba é só o pedido de devolução.",
+      closeWarning: "Não dá para desfazer depois de confirmar.",
+      closeConfirm: "Encerrar sem devolver",
+      reasonLabel: "Por que você está fazendo isso?",
+      reasonPlaceholder: "Escreva em poucas palavras (mínimo de 8 letras)",
+      cancel: "Voltar",
+    },
     snooze: {
       "5m": "5 minutos",
       "15m": "15 minutos",
@@ -6365,6 +6484,16 @@ const ptBR = {
       snoozed: "Ocorrência adiada.",
       noted: "Observação salva.",
       error: "Não foi possível concluir a ação.",
+      // O toast que MENTIA. `resolveAlert` responde 200 mesmo quando não
+      // resolve — a causa continua ativa —, e a tela comemorava assim mesmo.
+      // O operador clicava, era avisado de que deu certo, e o cartão
+      // continuava lá. Esta é a frase que faltava.
+      resolveRefused:
+        "Ainda não dá para encerrar: a causa continua ativa. Resolva o problema apontado acima primeiro.",
+      refundRedriven:
+        "Devolução recolocada na fila. O sistema vai tentar de novo em instantes.",
+      refundClosed:
+        "Devolução encerrada. Nenhum valor saiu da sua conta, porque nada tinha sido cobrado.",
     },
     bell: {
       aria: "Alertas operacionais",

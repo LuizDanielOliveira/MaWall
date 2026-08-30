@@ -445,6 +445,74 @@ export type OneTimeActionLink = {
   email: string;
   expiresAt: string;
   actionUrl: string;
+  /** Presente desde 29/08/2026: o aviso ao titular tambem sai por aqui. */
+  notice?: PlatformNotice;
+};
+
+/**
+ * DESFECHO DECLARADO DO AVISO AO TITULAR.
+ *
+ * Sete estados, e sete e o numero certo: so `SENT` autoriza a tela a dizer
+ * "avisamos". Achatar os outros seis num booleano faria a plataforma afirmar um
+ * e-mail que nao saiu — a mesma familia de mentira do "Marcar resolvida" que
+ * comemorava sobre `{resolved:false}`.
+ */
+export type PlatformNoticeStatus =
+  | "SENT"
+  | "FAILED"
+  | "SKIPPED_DISABLED"
+  | "SUPPRESSED"
+  | "DEDUPLICATED"
+  | "IN_FLIGHT"
+  | "SUPERSEDED";
+
+export type PlatformNotice = {
+  status: PlatformNoticeStatus;
+  recipient: string;
+};
+
+/**
+ * Resposta de `POST /platform/users/:id/password`. A senha NAO volta.
+ *
+ * `hadOwnCredential` e o campo que muda o que a tela precisa dizer: `false` e
+ * entregar a primeira credencial a quem nunca entrou; `true` e TOMAR a conta de
+ * alguem que ja estava dentro — a pessoa foi desconectada e avisada. As duas
+ * acoes tem a mesma chamada e consequencias completamente diferentes.
+ */
+export type PlatformPasswordChange = {
+  success: boolean;
+  userId: string;
+  email: string;
+  tenantId: string;
+  hadOwnCredential: boolean;
+  requireChange: boolean;
+  changedAt: string;
+  notice: PlatformNotice;
+};
+
+/**
+ * Retrato da fila de falhas para a tela — `GET
+ * /platform/background-jobs/dead-letter/summary`.
+ *
+ * Ele existe porque a lista administrativa devolve no maximo 100 envelopes e
+ * nunca disse quantos sao: em 29/08/2026 mediu-se uma fila de 71.024 que o
+ * painel exibia como "100". `total` e a fila real; `scanExhausted` diz se os
+ * numeros derivados sao exatos ou um PISO.
+ */
+export type PlatformDeadLetterSummary = {
+  measuredAt: string;
+  total: number;
+  scannedEnvelopes: number;
+  scanExhausted: boolean;
+  groups: number;
+  automaticGroups: number;
+  awaitingHumanGroups: number;
+  awaitingHumanReasons: Record<string, number>;
+  oldestAwaitingHumanAt: string | null;
+  newestAwaitingHumanAt: string | null;
+  byJob: Record<string, { envelopes: number; groups: number }>;
+  automatic: { enabled: boolean; reason: string | null };
+  classifierHorizon: { maxSlotAgeMs: number; maxReplayAgeMs: number };
 };
 
 export type MfaFactorType = "totp" | "recovery";
@@ -483,6 +551,20 @@ export type AuthUser = {
    * secao que o RBAC ja nao liberava.
    */
   operationalView?: OperationalView;
+  /**
+   * A SENHA EM USO FOI ENTREGUE PELA PLATAFORMA E AINDA E DELA.
+   *
+   * `true` enquanto o titular nao escolheu a propria credencial. Vem do login E
+   * do `GET /auth/me` — os dois, e isso nao e redundancia: uma tela que so
+   * lesse a resposta do login perderia o aviso no primeiro F5, justamente na
+   * sessao em que a senha ainda e a que o operador digitou.
+   *
+   * Opcional porque um backend anterior a este campo simplesmente nao o manda,
+   * e `undefined` precisa cair no comportamento de sempre — travar a operacao
+   * inteira por causa de um campo ausente seria falhar FECHADO num sinal que
+   * nao e de autoridade.
+   */
+  mustChangePassword?: boolean;
   isSuperAdmin?: boolean;
   supportSession?: {
     id: string;
@@ -505,6 +587,34 @@ export type PlatformTenant = {
   slug: string;
   createdAt: string;
   _count: { users: number; branches: number };
+};
+
+/**
+ * DESFECHO DECLARADO DO ROLLBACK DE PROVISIONAMENTO.
+ *
+ * Os tres campos existem porque os tres desfechos sao DIFERENTES e a tela nao
+ * pode dizer a mesma frase para todos:
+ *
+ *  - `alreadyRolledBack: true` — outra pessoa (ou outra aba) ja desfez. Nada
+ *    foi apagado agora, e `deleted` vem `null`. Comemorar "removido" aqui
+ *    seria atribuir a quem clicou um estrago que ele nao fez.
+ *  - `deleted: null` com `alreadyRolledBack: false` — RECONCILIACAO: o tenant
+ *    ja nao existia por outro caminho e o registro do run foi apenas fechado.
+ *  - `deleted` com numeros — a remocao real, e os numeros sao o que o operador
+ *    confere: quantos usuarios, filiais, runs e assinaturas sairam.
+ */
+export type PlatformProvisionRollback = {
+  onboardingRunId: string;
+  tenantId: string;
+  status: string;
+  rolledBackAt: string | null;
+  alreadyRolledBack: boolean;
+  deleted: {
+    users: number;
+    onboardingRuns: number;
+    subscriptions: number;
+    branches: number;
+  } | null;
 };
 
 export type BackgroundDeadLetterDiscardCategory =
@@ -6268,6 +6378,24 @@ export type ChargeRefundResult = {
 };
 
 /**
+ * O QUE VOLTA DAS DUAS SAIDAS DE UM ESTORNO MORTO.
+ *
+ * `alertsResolved` e o campo que fecha o laco com a central: o servidor encerra
+ * o aviso na MESMA transacao da acao, e devolve quantos fechou. A tela le esse
+ * numero em vez de assumir — foi assumir que produziu o defeito que este
+ * caminho conserta.
+ */
+export type RefundDeadLetterResult = {
+  refundIntentId: string;
+  status: RefundIntentStatus;
+  outcome: RefundIntentOutcome | null;
+  deadLetteredAt: null;
+  nextAttemptAt?: string;
+  closeReason?: "SEM_CAPTURA";
+  alertsResolved: number;
+};
+
+/**
  * AS QUATRO FORMAS DE DINHEIRO PRESO. Espelha `ATTENTION_KINDS` do servidor
  * (`payments/payment-attention.query.ts`) e a chave que o alerta
  * `PAYMENT_CHARGE_STUCK` carrega em `metadata.attention` — e o que liga o
@@ -6882,6 +7010,14 @@ export const api = {
     );
   },
 
+  /** Retrato da fila inteira; ver `PlatformDeadLetterSummary`. */
+  platformBackgroundDeadLetterSummary(token: string) {
+    return apiFetch<PlatformDeadLetterSummary>(
+      "/platform/background-jobs/dead-letter/summary",
+      { token },
+    );
+  },
+
   platformBackgroundDeadLetterPreview(token: string, deadLetterId: string) {
     return apiFetch<BackgroundDeadLetterResolutionPreview>(
       `/platform/background-jobs/dead-letter/${encodeURIComponent(deadLetterId)}/preview`,
@@ -7075,6 +7211,36 @@ export const api = {
     );
   },
 
+  /**
+   * DEFINIR A SENHA DE UM USUARIO DE QUALQUER CLIENTE, sem link.
+   *
+   * `confirmation` REPETE O E-MAIL DO ALVO e o servidor recusa se divergir.
+   * Nao e cerimonia: o erro imperdoavel desta rota e trocar a senha da conta
+   * errada, e digitar o e-mail e a unica confirmacao que exige olhar para QUEM
+   * vai ser afetado — diferente de um "sim" generico, que so exige olhar para o
+   * botao.
+   *
+   * A senha NAO volta na resposta. O que volta e o que a tela precisa dizer
+   * depois: se a pessoa ja tinha credencial propria (ou seja, se isto foi
+   * tomar a conta de alguem que ja estava dentro) e se o aviso ao titular saiu
+   * de fato.
+   */
+  platformSetUserPassword(
+    token: string,
+    userId: string,
+    body: {
+      password: string;
+      reason: string;
+      confirmation: string;
+      requireChange?: boolean;
+    },
+  ) {
+    return apiFetch<PlatformPasswordChange>(
+      `/platform/users/${encodeURIComponent(userId)}/password`,
+      { method: "POST", token, body },
+    );
+  },
+
   platformUpdateEmail(token: string, userId: string, email: string) {
     return apiFetch<{ id: string; email: string }>(
       `/platform/users/${userId}/email`,
@@ -7123,6 +7289,15 @@ export const api = {
       ownerEmail: string;
       branchName?: string;
       onboardingRunId: string;
+      /**
+       * Senha do dono definida no ato. Ausente/vazia = o convite de sempre.
+       * Ela NAO entra no fingerprint de idempotencia: um replay devolve o
+       * tenant original e ignora a senha, para que reenviar o formulario nunca
+       * troque a credencial de uma conta que ja existe.
+       */
+      ownerPassword?: string;
+      /** Ausente = true no servidor. */
+      ownerPasswordRequireChange?: boolean;
     },
   ) {
     return apiFetch<{
@@ -7130,6 +7305,8 @@ export const api = {
       name: string;
       slug: string;
       ownerEmail: string;
+      /** Permite encadear criar-conta -> definir-senha sem um segundo GET. */
+      ownerUserId?: string;
       onboardingRunId: string;
       replayed: boolean;
       activation: {
@@ -7152,6 +7329,27 @@ export const api = {
     }>(`/platform/provision-runs/${encodeURIComponent(onboardingRunId)}`, {
       token,
     });
+  },
+
+  /**
+   * DESFAZ um provisionamento que ninguem ativou (fail-closed, auditado,
+   * step-up). Existia na API desde sempre e nunca teve botao: a conta orfa que
+   * `platformProvisionRun` acabou de revelar so podia ser removida por alguem
+   * com acesso ao banco.
+   *
+   * `reason` vai no corpo e o servidor recusa acima de 500 caracteres. Ele e
+   * o que separa "limpei um teste" de "apaguei a conta de um cliente": o
+   * journal do run guarda a frase junto com `rollback.requested`.
+   */
+  platformRollbackProvisionRun(
+    token: string,
+    onboardingRunId: string,
+    reason: string,
+  ) {
+    return apiFetch<PlatformProvisionRollback>(
+      `/platform/provision-runs/${encodeURIComponent(onboardingRunId)}/rollback`,
+      { method: "POST", token, body: { reason } },
+    );
   },
 
   tenantsCurrent(token: string) {
@@ -10135,6 +10333,70 @@ export const api = {
     return apiFetch<CommercialUsage>("/commercial/usage", { token });
   },
 
+  /**
+   * AS TRES ACOES DA PROPRIA ASSINATURA (`tenant.manage` + step-up).
+   *
+   * Elas existiam no servidor com lock, auditoria e idempotencia — e sem uma
+   * unica linha de cliente. Nenhuma delas recebe `idempotencyKey` explicito:
+   * `apiFetch` ja carimba um `Idempotency-Key` novo em todo metodo inseguro, e
+   * a COPIA das opcoes (e nao mutacao) garante que o replay pos-step-up leve a
+   * MESMA chave — que e exatamente o que a troca de plano exige para nao
+   * cobrar pro-rata duas vezes quando o segundo fator interrompe o comando.
+   */
+  requestSubscriptionCancellation(token: string) {
+    return apiFetch<CommercialSubscriptionLine>(
+      "/commercial/subscription/cancellation",
+      { method: "POST", token },
+    );
+  },
+  revokeSubscriptionCancellation(token: string) {
+    return apiFetch<CommercialSubscriptionLine>(
+      "/commercial/subscription/cancellation/revoke",
+      { method: "POST", token },
+    );
+  },
+  changeSubscriptionPlan(
+    token: string,
+    body: { planCode: string; planVersion?: number },
+  ) {
+    return apiFetch<{
+      replay: boolean;
+      subscription: CommercialSubscriptionLine | null;
+      deltaCents: number;
+      amountDueCents: number;
+    }>("/commercial/subscription/plan-change", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /**
+   * Funil publico de conta nova. Sem token de proposito: quem chama ainda nao
+   * tem conta. DEFAULT-OFF no servidor — o `SelfSignupGuard` responde 404
+   * enquanto `SELF_SIGNUP_ENABLED` nao for true, e esse 404 e um DESFECHO
+   * previsto ("o cadastro ainda nao abriu"), nao um erro de rota.
+   */
+  selfSignup(body: {
+    clientRequestId: string;
+    restaurantName: string;
+    ownerName: string;
+    email: string;
+    /**
+     * A ISCA do formulario, e por isso ela viaja. Preenchida, o servico
+     * responde o recibo 202 identico ao de sucesso e nao grava NADA — recusar
+     * com erro ensinaria o autor do robo a omitir o campo. Vazia (o caso de
+     * toda pessoa real) e apenas um campo a mais no corpo.
+     */
+    website?: string;
+  }) {
+    return apiFetch<{
+      status: "RECEIVED";
+      clientRequestId: string;
+      message: string;
+    }>("/public/v1/signup", { method: "POST", body });
+  },
+
   onboardingCurrent(token: string) {
     return apiFetch<OnboardingRun | null>("/onboarding/current", { token });
   },
@@ -10750,6 +11012,65 @@ export const api = {
       return apiFetch<ChargeRefundResult>(
         `/payments/charges/${chargeId}/refund`,
         { method: "POST", token, body: { reason: input.reason } },
+      );
+    },
+
+    /**
+     * AS DUAS SAIDAS DE UM ESTORNO MORTO — o que nao existia em porta nenhuma.
+     *
+     * `redriveRefundDeadLetter` recoloca a devolucao na fila do worker;
+     * `closeRefundDeadLetter` declara que nao ha o que devolver porque a
+     * cobranca nunca foi capturada. As duas exigem `bill.payment.reverse`, a
+     * mesma chave do estorno que originou a linha.
+     *
+     * A CONFIRMACAO E DERIVADA AQUI, e nao pedida ao operador. O servidor
+     * recusa qualquer corpo que nao carregue o id da linha — nao como senha (a
+     * permissao ja foi cobrada), mas como prova de que quem chamou sabia QUAL
+     * estorno estava mexendo. Fazer o dono de restaurante digitar
+     * `CLOSE:REFUND:<uuid>` seria transformar uma protecao de API em obstaculo
+     * de tela; quem confirma na tela e um botao destrutivo com o efeito escrito
+     * em portugues do lado.
+     *
+     * O `refundIntentId` sai de `alert.entityId`, que o servidor grava em claro
+     * (`refund-intent.service.ts`, `recordFailure`). O `refundRef` do metadata
+     * NAO serve: e digest irreversivel, existe para log e nao para navegar.
+     */
+    redriveRefundDeadLetter(
+      token: string,
+      refundIntentId: string,
+      input: { reason: string },
+    ) {
+      return apiFetch<RefundDeadLetterResult>(
+        `/payments/refund-intents/${refundIntentId}/redrive`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: `REDRIVE:REFUND:${refundIntentId}`,
+            reason: input.reason,
+          },
+        },
+      );
+    },
+
+    closeRefundDeadLetter(
+      token: string,
+      refundIntentId: string,
+      input: { reason: string },
+    ) {
+      return apiFetch<RefundDeadLetterResult>(
+        `/payments/refund-intents/${refundIntentId}/close`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: `CLOSE:REFUND:${refundIntentId}`,
+            reason: input.reason,
+            // Vocabulario fechado do servidor. Hoje ha um valor so, e ele e o
+            // significado do botao: "nao ha o que devolver".
+            closeReason: "SEM_CAPTURA",
+          },
+        },
       );
     },
 

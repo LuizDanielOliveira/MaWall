@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   AlertSeverity,
+  AlertStatus,
   PaymentReversalKind,
   Prisma,
   RefundIntentOutcome,
@@ -27,6 +29,7 @@ import {
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { opaqueOperationalRef } from '../observability/safe-log';
+import { PAYMENT_REFUND_DEAD_LETTER } from '../operational-alerts/alert.constants';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
 import {
@@ -67,6 +70,24 @@ const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
  * catalogo, exatamente como faz `DomainEventsService.appendWithin`.
  */
 const REFUND_AGGREGATE = 'RefundIntent';
+
+/**
+ * OS MOTIVOS QUE ENCERRAM UM ESTORNO MORTO SEM DEVOLVER — vocabulario FECHADO.
+ *
+ * Um so, e a lista curta e a parte honesta. `SEM_CAPTURA` diz "nao ha o que
+ * devolver porque o dinheiro nunca entrou", e ele mapeia para um desfecho que o
+ * dominio ja conhecia (`RefundIntentOutcome.NOT_CAPTURED`) e que, por
+ * construcao, nao toca o razao.
+ *
+ * O motivo que NAO esta aqui e o que explica a lista existir: "ja devolvi por
+ * fora". Ele exigiria gravar `REFUNDED` sem reverter o pagamento no livro, e o
+ * resultado seria um estorno que o relatorio conta e o caixa nao — divergencia
+ * de dinheiro criada por um clique. Esse caso tem caminho proprio, no caixa.
+ */
+export const REFUND_DEAD_LETTER_CLOSE_REASONS = ['SEM_CAPTURA'] as const;
+export type RefundDeadLetterCloseReason =
+  (typeof REFUND_DEAD_LETTER_CLOSE_REASONS)[number];
+
 const MAX_ATTEMPTS = 8;
 const CLAIM_STALE_MS = 5 * 60_000;
 const MAX_BATCH = 50;
@@ -420,6 +441,379 @@ export class RefundIntentService {
       reason: input.reason,
       createdBy: input.createdBy,
     });
+  }
+
+  /**
+   * TENTAR DE NOVO — devolve o estorno morto a janela de `processDue`.
+   *
+   * O QUE ESTAVA FECHADO. `processDue` reivindica PENDING, RETRYING e
+   * PROCESSING velho; `DEAD_LETTER` esta fora do claim de proposito (uma
+   * devolucao que falhou oito vezes nao pode voltar a tentar sozinha e gastar
+   * a nona no mesmo defeito). O que faltava era a porta do HUMANO: ele
+   * revincula a conta do Mercado Pago, ou o PSP volta do incidente, e ai o
+   * intent PODE tentar de novo — so que ninguem no sistema inteiro conseguia
+   * limpar `deadLetteredAt`, e sem isso a linha ficava presa para sempre.
+   *
+   * AS TRES ESCRITAS QUE IMPORTAM, e nenhuma delas e cosmetica:
+   *
+   *   - `deadLetteredAt: null` porque a constraint `RefundIntent_terminal_shape`
+   *     recusa status nao-terminal com campo terminal preenchido, e porque
+   *     `attentionOf` (`payment-attention.query.ts`) le exatamente esta coluna
+   *     para decidir que o dinheiro esta preso;
+   *   - `attempts: 0` porque o teto e `attempts >= MAX_ATTEMPTS`. Sem zerar, a
+   *     primeira falha re-mata o intent no mesmo segundo e o operador conclui,
+   *     com razao, que o botao nao faz nada;
+   *   - `nextAttemptAt: now` porque a janela do claim e `nextAttemptAt <= now`.
+   *
+   * `lastErrorCode` NAO e apagado: ele e o registro de como o estorno morreu, e
+   * o proximo humano precisa dele para saber se a causa foi mesmo removida.
+   */
+  async redriveDeadLetter(
+    user: JwtPayload,
+    id: string,
+    input: { confirmation: string; reason: string },
+  ) {
+    const reason = this.assertDeadLetterCommand(
+      id,
+      `REDRIVE:REFUND:${id}`,
+      input,
+    );
+    const branchId = this.requireBranch(user);
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const intent = await this.findDeadLetterWithin(tx, user, branchId, id);
+      await this.auditDeadLetterWithin(tx, user, branchId, intent, {
+        action: 'payment.refund.dead_letter_redriven',
+        reason,
+        after: {
+          status: RefundIntentStatus.PENDING,
+          attempts: 0,
+          nextAttemptAt: now.toISOString(),
+        },
+      });
+
+      const updated = await tx.refundIntent.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          status: RefundIntentStatus.DEAD_LETTER,
+        },
+        data: {
+          status: RefundIntentStatus.PENDING,
+          attempts: 0,
+          nextAttemptAt: now,
+          deadLetteredAt: null,
+          outcome: null,
+          completedAt: null,
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (updated.count !== 1) throw this.deadLetterRace();
+
+      await this.appendOutboxWithin(
+        tx,
+        intent,
+        'payment.refund.dead_letter_redriven',
+        {
+          refundIntentId: intent.id,
+          paymentChargeId: intent.paymentChargeId,
+          amountCents: intent.amountCents,
+          status: RefundIntentStatus.PENDING,
+          previousAttempts: intent.attempts,
+        },
+      );
+      const alertsResolved = await this.closeDeadLetterAlertWithin(
+        tx,
+        user,
+        branchId,
+        id,
+        'Estorno recolocado na fila pelo operador.',
+      );
+
+      return {
+        refundIntentId: intent.id,
+        status: RefundIntentStatus.PENDING,
+        outcome: null,
+        deadLetteredAt: null,
+        nextAttemptAt: now.toISOString(),
+        alertsResolved,
+      };
+    });
+  }
+
+  /**
+   * ENCERRAR SEM DEVOLVER — o caso real dos estornos presos hoje.
+   *
+   * Todos os oito criticos de producao nasceram sobre cobranca que NUNCA foi
+   * capturada: QR vencido, 3DS abandonado, cartao recusado. Nao ha centavo do
+   * cliente para voltar, e por isso nenhuma quantidade de retentativa jamais
+   * resolveria — o worker ficava pedindo ao PSP que devolvesse dinheiro que
+   * nunca entrou.
+   *
+   * O DESFECHO NAO E INVENTADO AQUI. `NOT_CAPTURED` ja e o que o worker escreve
+   * quando o PROVEDOR confirma que nao capturou (`resolveMercadoPagoRefund`), e
+   * ja e o unico desfecho que nao toca o razao — repare em `executeClaimed`:
+   * `bills.reversePayment` so e chamado com `outcome === REFUNDED`. Este metodo
+   * apenas permite que um humano declare o mesmo fato quando o PSP nao
+   * respondeu de forma conclusiva em oito tentativas.
+   *
+   * O QUE ESTE CAMINHO SE RECUSA A ESCREVER: `providerReceiptDigest` e
+   * `providerRefundId`. Os dois sao PROVA vinda do provedor, e aqui nao houve
+   * chamada de rede nenhuma. Fabrica-los seria falsificar exatamente o recibo
+   * que `RefundIntent_receipt_digest_shape` existe para guardar. O rastro deste
+   * encerramento e outro, e esta em `AuditLog` com o nome de quem clicou.
+   *
+   * NAO EXISTE opcao "ja devolvi por fora": ela pareceria simetrica e nao e.
+   * Marcar `REFUNDED` sem reverter o razao criaria um estorno que os relatorios
+   * contam e o livro caixa nao — a divergencia que este modulo inteiro existe
+   * para impedir. Quem devolveu por fora registra o estorno no caixa, pelo
+   * caminho que mexe no razao.
+   */
+  async closeDeadLetter(
+    user: JwtPayload,
+    id: string,
+    input: {
+      confirmation: string;
+      reason: string;
+      closeReason: RefundDeadLetterCloseReason;
+    },
+  ) {
+    if (!REFUND_DEAD_LETTER_CLOSE_REASONS.includes(input.closeReason)) {
+      throw new ForbiddenException(
+        'Motivo de encerramento fora do vocabulario declarado.',
+      );
+    }
+    const reason = this.assertDeadLetterCommand(
+      id,
+      `CLOSE:REFUND:${id}`,
+      input,
+    );
+    const branchId = this.requireBranch(user);
+    const now = new Date();
+
+    return this.prisma.$transaction(async (tx) => {
+      const intent = await this.findDeadLetterWithin(tx, user, branchId, id);
+      await this.auditDeadLetterWithin(tx, user, branchId, intent, {
+        action: 'payment.refund.dead_letter_closed',
+        reason,
+        closeReason: input.closeReason,
+        after: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          completedAt: now.toISOString(),
+        },
+      });
+
+      const updated = await tx.refundIntent.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          status: RefundIntentStatus.DEAD_LETTER,
+        },
+        data: {
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          completedAt: now,
+          deadLetteredAt: null,
+          // Zero DECLARADO e diferente de nulo: afirma "nenhum centavo voltou",
+          // enquanto nulo diria "ainda nao sei".
+          providerRefundedCents: 0,
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (updated.count !== 1) throw this.deadLetterRace();
+
+      await this.appendOutboxWithin(
+        tx,
+        intent,
+        'payment.refund.dead_letter_closed',
+        {
+          refundIntentId: intent.id,
+          paymentChargeId: intent.paymentChargeId,
+          amountCents: intent.amountCents,
+          status: RefundIntentStatus.SUCCEEDED,
+          outcome: RefundIntentOutcome.NOT_CAPTURED,
+          closeReason: input.closeReason,
+        },
+      );
+      const alertsResolved = await this.closeDeadLetterAlertWithin(
+        tx,
+        user,
+        branchId,
+        id,
+        'Estorno encerrado pelo operador sem devolucao: nada foi capturado.',
+      );
+
+      return {
+        refundIntentId: intent.id,
+        status: RefundIntentStatus.SUCCEEDED,
+        outcome: RefundIntentOutcome.NOT_CAPTURED,
+        deadLetteredAt: null,
+        closeReason: input.closeReason,
+        alertsResolved,
+      };
+    });
+  }
+
+  /**
+   * Confirmacao DERIVADA e motivo com piso — a disciplina copiada de
+   * `OutboxService.redriveDeadLetter`.
+   *
+   * A confirmacao nao e senha: e a prova de que quem chamou leu QUAL linha vai
+   * mexer. Um corpo generico ("{confirm:true}") serviria para qualquer estorno
+   * do sistema, e o dia em que a tela mandar o id errado ninguem descobre.
+   */
+  private assertDeadLetterCommand(
+    id: string,
+    expected: string,
+    input: { confirmation: string; reason: string },
+  ): string {
+    if (!id || input.confirmation !== expected) {
+      throw new ForbiddenException('Confirmacao invalida para este estorno.');
+    }
+    const reason = input.reason?.trim() ?? '';
+    if (reason.length < 8 || reason.length > 200) {
+      throw new ForbiddenException(
+        'Descreva o motivo em pelo menos 8 caracteres.',
+      );
+    }
+    return reason;
+  }
+
+  private requireBranch(user: JwtPayload): string {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuario sem filial ativa.');
+    }
+    return user.branchId;
+  }
+
+  private deadLetterRace(): ConflictException {
+    return new ConflictException({
+      code: 'REFUND_DEAD_LETTER_CHANGED',
+      message:
+        'Este estorno mudou de estado enquanto voce decidia. Recarregue a ocorrencia.',
+    });
+  }
+
+  private async findDeadLetterWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    id: string,
+  ) {
+    const intent = await tx.refundIntent.findFirst({
+      where: {
+        id,
+        tenantId: user.tenantId,
+        branchId,
+        status: RefundIntentStatus.DEAD_LETTER,
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        paymentChargeId: true,
+        amountCents: true,
+        provider: true,
+        attempts: true,
+        lastErrorCode: true,
+        deadLetteredAt: true,
+      },
+    });
+    if (!intent) {
+      throw new NotFoundException('Estorno em dead-letter nao encontrado.');
+    }
+    return intent;
+  }
+
+  /** Rastro ANTES da mutacao: acao de dinheiro sem nome nao pode existir. */
+  private auditDeadLetterWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    intent: {
+      id: string;
+      attempts: number;
+      lastErrorCode: string | null;
+      deadLetteredAt: Date | null;
+      amountCents: number;
+      provider: string;
+    },
+    entry: {
+      action: string;
+      reason: string;
+      closeReason?: RefundDeadLetterCloseReason;
+      after: Prisma.InputJsonObject;
+    },
+  ) {
+    return tx.auditLog.create({
+      data: {
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: entry.action,
+        entity: REFUND_AGGREGATE,
+        entityId: intent.id,
+        before: {
+          status: RefundIntentStatus.DEAD_LETTER,
+          attempts: intent.attempts,
+          lastErrorCode: intent.lastErrorCode,
+          deadLetteredAt: intent.deadLetteredAt?.toISOString() ?? null,
+        },
+        after: entry.after,
+        metadata: {
+          reason: entry.reason,
+          ...(entry.closeReason ? { closeReason: entry.closeReason } : {}),
+          amountCents: intent.amountCents,
+          provider: intent.provider,
+        },
+      },
+    });
+  }
+
+  /**
+   * O AVISO FECHA JUNTO COM A CAUSA, na mesma transacao.
+   *
+   * Sem isto o operador faria a acao de verdade e o cartao critico continuaria
+   * aberto, obrigando um segundo clique em "Marcar resolvida" que ele nao tem
+   * como adivinhar que precisa dar. `updateMany` (e nao `update`) porque o alvo
+   * e "todo alerta ainda ativo sobre este estorno": se dois nasceram, os dois
+   * fecham, e se nenhum existe a conta e zero em vez de excecao.
+   *
+   * `autoResolved: false` de proposito — quem resolveu foi uma pessoa, com nome
+   * gravado. A tela mostra "Resolvida automaticamente" so quando o motor fecha
+   * sozinho, e essa distincao e a diferenca entre uma trilha util e um carimbo.
+   */
+  private async closeDeadLetterAlertWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    refundIntentId: string,
+    resolvedReason: string,
+  ): Promise<number> {
+    const now = new Date();
+    const closed = await tx.operationalAlert.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        type: PAYMENT_REFUND_DEAD_LETTER,
+        entityId: refundIntentId,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+      },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedBy: user.sub,
+        resolvedAt: now,
+        autoResolved: false,
+        resolvedReason,
+      },
+    });
+    return closed.count;
   }
 
   /** Claim global com SKIP LOCKED; o I/O do PSP acontece fora da transacao. */
@@ -922,7 +1316,7 @@ export class RefundIntentService {
                 tenantId: intent.tenantId,
                 branchId: intent.branchId,
                 severity: AlertSeverity.CRITICAL,
-                type: 'PAYMENT_REFUND_DEAD_LETTER',
+                type: PAYMENT_REFUND_DEAD_LETTER,
                 title: 'Estorno Pix exige conciliacao',
                 message:
                   'A devolucao automatica esgotou as tentativas. Consulte o comprovante no PSP antes de qualquer redrive.',

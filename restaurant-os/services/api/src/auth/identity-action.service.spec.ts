@@ -21,6 +21,7 @@ describe('IdentityActionService', () => {
       data: {
         passwordHash: string;
         passwordConfiguredAt: Date;
+        provisionalPasswordAt: Date | null;
         authVersion: { increment: number };
         failedLoginAttempts: number;
         loginLockedUntil: null;
@@ -303,6 +304,9 @@ describe('IdentityActionService', () => {
       data: {
         passwordHash: userUpdate?.data.passwordHash,
         passwordConfiguredAt: userUpdate?.data.passwordConfiguredAt,
+        // O TITULAR ASSUMIU: a marca da credencial entregue pela plataforma
+        // cai aqui, e nao em lugar nenhum — ver `provisional-credential.ts`.
+        provisionalPasswordAt: null,
         authVersion: { increment: 1 },
         // Redefinir a senha libera o bloqueio por tentativas. Sem isto o
         // usuario acertaria a senha nova e continuaria trancado — e o

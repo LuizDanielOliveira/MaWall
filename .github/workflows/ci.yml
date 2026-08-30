@@ -434,12 +434,35 @@ jobs:
       # a causa legivel aqui em vez de dentro de um gate de qualidade de
       # frontend.
       #
-      # `continue-on-error` porque enquanto o smoke for `soft` no agregador,
-      # ausencia de navegador nao pode reprovar o CI — o alarme e a anotacao,
-      # nao a barreira. Ao promover o gate (apagando `soft` em GATES), remova
-      # tambem esta linha: ai a ausencia PRECISA reprovar.
+      # E ELE PROVISIONA, NAO SO PROCURA — 29/08/2026. `continue-on-error: true`
+      # saiu daqui, e a ausencia de Gecko passou a reprovar. A linha removida
+      # trazia escrita nela mesma a propria condicao de caducidade: "ao promover
+      # o gate (apagando `soft` em GATES), remova tambem esta linha". O gate foi
+      # promovido em 09/08/2026 e a linha sobreviveu vinte dias — uma instrucao
+      # que documenta o proprio vencimento e nunca e executada e exatamente o
+      # defeito contra o qual ela existia.
+      #
+      # E ELA NAO ADIAVA UM VERMELHO SEQUER: ela o mudava de lugar. Com
+      # `CI: "true"` no `env` deste job, `check-web-firefox-smoke.mjs` JA reprova
+      # quando nao acha Gecko — de proposito, para que "verde por nao ter
+      # executado" nunca aconteca. Entao runner sem Firefox derrubava este job
+      # de qualquer jeito, ~40 s depois, com a causa enterrada dentro do
+      # agregador de qualidade de frontend. Tirar a linha nao acrescenta
+      # vermelho novo; devolve o vermelho que ja existia ao passo que sabe
+      # explica-lo.
+      #
+      # MEDIDO, NAO SUPOSTO. Execucao 33275998181 (29/08/2026, pull_request):
+      # imagem `ubuntu24/20260823.283`, `Mozilla Firefox 154.0` em
+      # `/usr/bin/firefox`; este passo levou 1,4 s e o gate `firefox` fechou
+      # verde em 29,3 s. A imagem do runner NAO e pinada e ja perdeu navegadores
+      # antes — e por isso que existe o ramo de instalacao abaixo, e por isso que
+      # a falha dele precisa gritar em vez de virar anotacao.
+      #
+      # O RAMO DE INSTALACAO NUNCA EXECUTOU, e o cabecalho diz isso em vez de
+      # fingir o contrario: enquanto a imagem publicar Gecko ele custa zero e
+      # nao roda. Ele nao consegue produzir verde falso — um Firefox quebrado
+      # extraido aqui reprova no smoke logo adiante, que e quem mede de verdade.
       - name: Provision Firefox for the second-engine smoke
-        continue-on-error: true
         shell: bash
         run: |
           set -uo pipefail
@@ -450,9 +473,19 @@ jobs:
             done
           fi
           if [ -z "$binary" ]; then
-            echo "::warning title=Firefox ausente no runner::O smoke de segundo motor nao tem como executar. Instale-o no job (ou aponte FIREFOX_BIN) antes de promover o gate a bloqueante."
-            echo "FIREFOX_MISSING=1" >> "$GITHUB_ENV"
-            exit 0
+            echo "::warning title=Firefox ausente na imagem do runner::A imagem deixou de publicar Gecko; caindo para o tarball oficial da Mozilla."
+            install_dir="$RUNNER_TEMP/firefox"
+            mkdir -p "$install_dir"
+            if curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
+                 "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" \
+                 --output "$RUNNER_TEMP/firefox.tar.xz" \
+               && tar -xJf "$RUNNER_TEMP/firefox.tar.xz" -C "$install_dir" --strip-components=1; then
+              binary="$install_dir/firefox"
+            fi
+          fi
+          if [ ! -x "$binary" ]; then
+            echo "::error title=Firefox indisponivel::O smoke de segundo motor nao tem como executar, e um gate que fica verde por nao ter executado nao e um gate. Instale Gecko neste passo ou aponte FIREFOX_BIN para um binario existente."
+            exit 1
           fi
           echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
           "$binary" --version

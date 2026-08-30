@@ -73,6 +73,20 @@ export const GATES = [
   { id: "design", script: "check-web-design-contract.mjs" },
   { id: "tokens", script: "check-token-adoption.mjs" },
   { id: "i18n", script: "check-i18n-adoption.mjs" },
+  /*
+   * CONSOLE DA PLATAFORMA. Entra BLOQUEANTE, e a doutrina do `soft` no
+   * cabecalho deste arquivo e o motivo — nao a excecao a ele. O medo que o
+   * `soft` protege e "o gate nunca rodou e a primeira execucao e o merge":
+   * este le cinco arquivos com `node:fs` e conta expressoes regulares, sem
+   * navegador, sem rede e sem dependencia de runner; a leitura normaliza CRLF,
+   * entao o checkout do CI produz exatamente os numeros produzidos aqui. Alem
+   * de rodar verde, ele foi provado por MUTACAO: cinco defeitos injetados no
+   * arquivo real, cinco vermelhos, arquivo restaurado byte a byte.
+   */
+  {
+    id: "platform-console",
+    script: "check-platform-console-quality.mjs",
+  },
   {
     id: "integration-budget",
     script: "check-integration-request-budget.mjs",

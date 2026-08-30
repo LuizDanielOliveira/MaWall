@@ -469,3 +469,60 @@ describe('MetricsService', () => {
     );
   });
 });
+
+/**
+ * A serie que faz o SHA viajar ate o alerta.
+ *
+ * Sem ela, as 43 regras do Prometheus renderizam `release: unknown` e a primeira
+ * pergunta das 3 da manha ("isso comecou com o release de ontem?") continua sem
+ * resposta dentro da notificacao.
+ */
+describe('MetricsService build info', () => {
+  const previous = {
+    APP_GIT_SHA: process.env.APP_GIT_SHA,
+    RAILWAY_GIT_COMMIT_SHA: process.env.RAILWAY_GIT_COMMIT_SHA,
+    APP_BUILD_AT: process.env.APP_BUILD_AT,
+  };
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it('publica commit, origem e instante do build em rótulos', () => {
+    process.env.APP_GIT_SHA = 'a'.repeat(40);
+    process.env.APP_BUILD_AT = '2026-08-29T03:00:00.000Z';
+    delete process.env.RAILWAY_GIT_COMMIT_SHA;
+
+    const output = new MetricsService().renderPrometheus();
+
+    expect(output).toContain('# TYPE restaurant_os_build_info gauge');
+    expect(output).toContain(
+      `restaurant_os_build_info{commit="${'a'.repeat(40)}",commit_source="APP_GIT_SHA",built_at="2026-08-29T03:00:00.000Z"} 1`,
+    );
+  });
+
+  it('build sem procedência não publica a série, em vez de inventar "unknown"', () => {
+    delete process.env.APP_GIT_SHA;
+    delete process.env.RAILWAY_GIT_COMMIT_SHA;
+    delete process.env.APP_BUILD_AT;
+
+    const output = new MetricsService().renderPrometheus();
+
+    expect(output).not.toContain('restaurant_os_build_info');
+    // O resto do scrape continua inteiro: a ausencia de procedencia nao pode
+    // levar junto nenhuma outra serie.
+    expect(output).toContain('restaurant_os_process_uptime_seconds');
+  });
+
+  it('resolve o build uma vez, e não a cada scrape', () => {
+    process.env.APP_GIT_SHA = 'b'.repeat(40);
+    const metrics = new MetricsService();
+
+    process.env.APP_GIT_SHA = 'c'.repeat(40);
+
+    expect(metrics.renderPrometheus()).toContain(`commit="${'b'.repeat(40)}"`);
+  });
+});

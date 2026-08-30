@@ -512,6 +512,35 @@ const provisionarConta = {
     surfaceIds: ["platform.accounts", "platform.tenant.summary"],
     contentStatus: "STRUCTURAL_ONLY",
 };
+/*
+ * O VERBETE QUE FALTAVA. Em 29/08/2026 o dono olhou o painel da plataforma,
+ * viu uma pilha de cartões dizendo "Slot fora do horizonte útil; slots
+ * posteriores já cobriram o instante" e escreveu: "nem sei pra falar a verdade
+ * o que isso faz". A tela nunca contou — e o que não se explica, não se opera.
+ */
+const entenderAFilaDeFalhas = {
+    procedureId: "platform.dead-letter-queue",
+    title: text("Entender a fila de tarefas que falharam", "Understand the queue of failed tasks"),
+    whenToUse: text("Quando o painel da plataforma mostrar alguma coisa nessa fila. Na maior parte do tempo ela deve estar vazia — e vazia é o estado saudável.", "When the platform panel shows anything in that queue. Most of the time it should be empty — and empty is the healthy state."),
+    preconditions: [
+        text("Só quem opera a plataforma alcança esta tela.", "Only whoever operates the platform reaches this screen."),
+    ],
+    steps: [
+        step("Entenda primeiro o que é a fila: o sistema repete sozinho, o tempo todo, tarefas de manutenção — atualizar relatórios, tirar a foto do movimento, avisar um parceiro, conferir pagamentos. Quando uma dessas tentativas falha cinco vezes seguidas, fica guardado aqui um comprovante da falha.", "First understand what the queue is: the system repeats maintenance tasks on its own, all the time — refreshing reports, snapshotting activity, notifying a partner, checking payments. When one of those attempts fails five times in a row, a receipt of the failure is kept here.", "O comprovante NÃO é o trabalho. Para quase todas essas tarefas, a execução seguinte — minutos depois — já refez tudo a partir dos dados de agora.", "The receipt is NOT the work. For almost all of those tasks, the next run — minutes later — already redid everything from the current data."),
+        step("Não faça nada com o que estiver marcado como resolvido sozinho: o próprio sistema apaga esses comprovantes de tempos em tempos, e guarda registro permanente de cada um que apagou.", "Do nothing about anything marked as self-resolving: the system deletes those receipts on its own from time to time, and keeps a permanent record of each one it deleted.", "A fila fica em silêncio. Se ela voltou a ficar vazia, não sobrou decisão nenhuma para você.", "The queue goes quiet. If it went back to empty, no decision was left for you."),
+        step("Olhe o que sobrou. O que aparece depois da limpeza automática é, por desenho, o que precisa de gente: tarefa ligada a dinheiro (cobrança, estorno, pedido pago), envio a um parceiro de fora, ou comprovante que o sistema não consegue nem ler direito.", "Look at what is left. Whatever shows up after the automatic cleanup is, by design, what needs a person: money-related tasks (charges, refunds, paid orders), deliveries to an outside partner, or receipts the system cannot even read properly.", "Cada item diz de qual tarefa veio, há quanto tempo e por que ficou.", "Each item says which task it came from, how long ago, and why it stayed."),
+        step("Para esses, decida com alguém que conheça a tarefa: refazer (o sistema tenta de novo) ou descartar (o comprovante sai da fila).", "For those, decide together with someone who knows the task: retry (the system tries again) or discard (the receipt leaves the queue).", "Descartar nunca desfaz nem repete efeito nenhum; refazer, sim — por isso tarefa de dinheiro nunca é refeita sem conferência.", "Discarding never undoes nor repeats any effect; retrying does — which is why a money task is never retried without a check."),
+    ],
+    outcome: text("A fila volta a ser um sinal: cheia significa que alguma coisa merece atenção, e vazia significa que está tudo em ordem.", "The queue becomes a signal again: full means something deserves attention, empty means all is well."),
+    troubleshooting: [
+        problema("A lista mostra sempre o mesmo número e nunca diminui.", "The list always shows the same number and never goes down.", "A limpeza automática pode estar desligada no ambiente. Ela depende de duas chaves de configuração; peça a quem cuida do servidor para conferir se o descarte está habilitado.", "The automatic cleanup may be switched off in the environment. It depends on two configuration keys; ask whoever runs the server to check whether discarding is enabled."),
+        problema("Apareceu um item de cobrança, estorno ou pedido pago.", "An item about a charge, refund or paid order showed up.", "Esse é o caso que merece atenção de verdade: significa que uma rotina de dinheiro falhou cinco vezes. Não descarte antes de conferir os pagamentos do período.", "That is the case that truly deserves attention: it means a money routine failed five times. Do not discard before checking the payments for the period."),
+    ],
+    requiredPermissions: [],
+    permissionMode: "all",
+    surfaceIds: ["platform.accounts"],
+    contentStatus: "STRUCTURAL_ONLY",
+};
 const conectarCanal = {
     procedureId: "integrations.connect-channel",
     title: text("Conectar um canal de vendas", "Connect a sales channel"),
@@ -609,7 +638,7 @@ export const HELP_PROCEDURES = Object.freeze({
     "waiter.priorities": [atenderNoCelular],
     "waiter.checkout": [cobrarEFechar],
     "kds.board": [prepararNaCozinha],
-    "platform.accounts": [provisionarConta],
+    "platform.accounts": [provisionarConta, entenderAFilaDeFalhas],
     "dashboard.integrations": [conectarCanal],
     "dashboard.onboarding": [implantar],
     "dashboard.help": [usarAAjuda],

@@ -80,6 +80,10 @@ import {
   QuoteQuotaService,
 } from './quote-quota.service';
 import { ITEM_NOTE_MAX, sanitizeText } from './sanitize';
+import {
+  OPEN_STORE_ACCOUNT_GATE,
+  StoreAccountGate,
+} from './store-account-gate';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
@@ -194,6 +198,20 @@ export class PublicStoreController {
      * NAO cometer.
      */
     @Optional() private readonly telemetry?: StorefrontTelemetryService,
+    /*
+     * O PORTAO DA CONTA DO RESTAURANTE — ver `store-account-gate.ts` para o
+     * defeito que ele fecha e para o que ele deliberadamente NAO fecha.
+     *
+     * POR ULTIMO pela regra que os cinco parametros acima ja documentam. E o
+     * UNICO deles que nao e `@Optional()`, de proposito e pelo mesmo contrato
+     * do `OPEN_POS_CORE_GATE` em `orders.controller.ts`: o tipo continua
+     * declarado, entao o Nest resolve o provider de verdade e o boot morre se
+     * ele faltar. O default so alcanca quem constroi este controller a mao com
+     * menos argumentos — um spec, nunca producao. "Loja de cliente cortado nao
+     * recebe pedido" nao pode depender de alguem lembrar de registrar um
+     * opcional.
+     */
+    private readonly account: StoreAccountGate = OPEN_STORE_ACCOUNT_GATE,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -684,6 +702,19 @@ export class PublicStoreController {
       );
     }
 
+    /*
+     * A CONTA DO RESTAURANTE — mesma recusa e MESMA frase do envio do pedido.
+     *
+     * Aqui pelo argumento que a linha logo abaixo ja escreveu para a
+     * modalidade desligada, e ele vale em dobro para uma conta cortada: o
+     * geocoder e o roteador sao cobrados POR CHAMADA, e sem esta linha bastava
+     * um laco contra o slug de uma loja encerrada para a plataforma seguir
+     * pagando a Mapbox por cotacoes que o `POST /orders` recusa de qualquer
+     * jeito. E tambem e o que faz o cliente descobrir na etapa do endereco, e
+     * nao depois de preencher a sacola inteira.
+     */
+    await this.account.assertAcceptsNewOrders(store.tenantId, 'QUOTE');
+
     // ANTES do geocoder, porque o geocoder é cobrado por chamada. Uma loja que
     // só faz retirada não pode pagar a conta da Mapbox por cotações que o
     // `POST /orders` vai recusar de qualquer jeito — e sem esta linha bastava
@@ -859,6 +890,21 @@ export class PublicStoreController {
           'Idempotency-Key deve ser igual ao clientRequestId deste pedido.',
       });
     }
+    /*
+     * A CONTA DO RESTAURANTE, ANTES DE TUDO QUE CUSTA — ver `store-account-gate.ts`.
+     *
+     * ANTES do captcha porque a verificacao e uma ida a rede PAGA, e a loja de
+     * um cliente cortado nao pode continuar gastando o orcamento da plataforma.
+     * ANTES do `runCriticalPublicCommand` pelo mesmo motivo escrito em
+     * `orders.controller.ts`: recusar antes de reservar a chave de idempotencia
+     * deixa a chave livre para o MESMO pedido ser refeito assim que a conta
+     * voltar, em vez de prender o cliente a um recibo de recusa.
+     *
+     * DEPOIS da conferencia de `Idempotency-Key` acima, que e de graca: aquela
+     * acusa um defeito de quem CHAMA a API e continua sendo respondida como
+     * tal em qualquer estado da conta.
+     */
+    await this.account.assertAcceptsNewOrders(store.tenantId, 'ORDER');
     /*
      * PAGAR ONLINE É OUTRO RISCO, E POR ISSO É OUTRA PORTA.
      *

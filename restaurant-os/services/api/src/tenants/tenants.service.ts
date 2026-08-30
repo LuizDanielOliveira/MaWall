@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import {
@@ -15,6 +17,7 @@ import {
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { IdentityActionService } from '../auth/identity-action.service';
+import { privilegedPasswordVerdict } from '../auth/password-policy';
 import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
@@ -23,6 +26,7 @@ import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
+import { MailService } from '../mail/mail.service';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import {
   cloneTemplateRoles,
@@ -41,6 +45,10 @@ type ProvisionTenantInput = {
    * gerada e devolvida na resposta (rollback e journal continuam possiveis).
    */
   onboardingRunId?: string;
+  /** Senha inicial do dono. Ausente = convite de uso unico, como sempre. */
+  ownerPassword?: string;
+  /** "Exigir troca no primeiro acesso". Ausente = LIGADO. */
+  ownerPasswordRequireChange?: boolean;
 };
 
 /** Entrada do journal do run: cada etapa carrega timestamp e ator. */
@@ -154,7 +162,77 @@ export class TenantsService {
     private readonly capacity: ResourceCapacityService,
     private readonly identityActions: IdentityActionService,
     private readonly tenantContext: TenantContextService = new TenantContextService(),
+    /*
+     * `@Optional()` para que os harnesses e specs de integracao continuem
+     * construindo com seis argumentos. A costura real e cobrada em
+     * `auth/credential-mail-wiring.spec.ts`.
+     */
+    @Optional() private readonly mail: MailService | null = null,
   ) {}
+
+  private readonly logger = new Logger(TenantsService.name);
+
+  /**
+   * O CONVITE SAI PELO CORREIO, e nao mais na mao do operador.
+   *
+   * Ate 29/08/2026 o provisionamento assistido devolvia o `actionUrl` na
+   * resposta HTTP e ali a automacao acabava: o dono da plataforma copiava o
+   * link e o repassava por fora. O funil PUBLICO de signup ja fazia o certo
+   * desde MAIL-001 — mesmo template, mesmo journal — e esta desligado, entao o
+   * unico caminho em uso era justamente o manual.
+   *
+   * Best-effort de proposito: a conta ja existe e o link ja esta na resposta.
+   * Falha de correio nao pode desfazer um provisionamento — ela vira desfecho
+   * na resposta, e o operador repassa o link como fazia antes.
+   */
+  private async deliverOwnerInvite(input: {
+    tenantId: string;
+    tenantName: string;
+    branch: { locale: string; timezone: string };
+    recipient: string;
+    recipientName: string;
+    actionUrl: string;
+    expiresAt: Date;
+  }): Promise<{ status: string; recipient: string }> {
+    if (!this.mail?.isEnabled()) {
+      return { status: 'SKIPPED_DISABLED', recipient: input.recipient };
+    }
+    try {
+      const outcome = await this.tenantContext.runWithTenant(
+        input.tenantId,
+        () =>
+          this.mail!.send({
+            tenantId: input.tenantId,
+            recipient: input.recipient,
+            // O vencimento entra na chave: cada REEMISSAO de convite gera um
+            // envio novo, enquanto o retry do mesmo convite continua
+            // deduplicado pelo journal de e-mail.
+            referenceId: `assisted-provision:${input.tenantId}:${input.expiresAt.getTime()}`,
+            template: 'owner-invite',
+            data: {
+              tenantName: input.tenantName,
+              recipientName: input.recipientName,
+              actionUrl: input.actionUrl,
+              expiresAt: input.expiresAt,
+            },
+            regionalization: {
+              locale: input.branch.locale,
+              timeZone: input.branch.timezone,
+            },
+          }),
+      );
+      return { status: outcome.status, recipient: input.recipient };
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'tenant.owner_invite_mail_failed',
+          tenantId: input.tenantId,
+          error: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
+      return { status: 'FAILED', recipient: input.recipient };
+    }
+  }
 
   async findCurrent(tenantId: string) {
     const tenant = await this.prisma.tenant.findUnique({
@@ -362,6 +440,19 @@ export class TenantsService {
     return this.identityActions.issuePlatformResetLink(actorEmail, userId);
   }
 
+  /**
+   * Super-admin DEFINE a senha de qualquer usuário, na hora. Ver
+   * `IdentityActionService.setPlatformPassword` para as quatro amarras que
+   * separam isto de um sequestro de conta.
+   */
+  platformSetPassword(
+    actorEmail: string,
+    userId: string,
+    input: { password: string; reason: string; confirmation: string },
+  ) {
+    return this.identityActions.setPlatformPassword(actorEmail, userId, input);
+  }
+
   /** Super-admin troca o e-mail (login) de qualquer usuário. Auditado. */
   async platformUpdateEmail(actorEmail: string, userId: string, email: string) {
     const normalized = (email ?? '').trim().toLowerCase();
@@ -440,6 +531,38 @@ export class TenantsService {
     if (name.length < 2) {
       throw new BadRequestException('Nome da conta muito curto.');
     }
+
+    /*
+     * A POLITICA DE SENHA VEM ANTES DE QUALQUER TRABALHO.
+     *
+     * Ela fica aqui, e nao junto do hash la embaixo, por duas razoes: recusar
+     * cedo evita resolver cargos de fabrica e disputar slug para um pedido que
+     * ja esta morto; e, mais importante, a mensagem que o operador recebe passa
+     * a ser sobre a SENHA, e nao sobre o que quer que tenha falhado primeiro no
+     * caminho.
+     *
+     * O dono de restaurante e conta PRIVILEGIADA: a senha entregue por terceiro
+     * nao pode passar por uma regra mais frouxa do que a que o convite ja cobra
+     * do proprio titular (`identity-action.complete`). Mesma funcao, mesma
+     * mensagem, mesma lista de requisitos.
+     */
+    const initialPassword = input.ownerPassword?.trim();
+    if (initialPassword) {
+      const verdict = privilegedPasswordVerdict(initialPassword, [
+        email,
+        input.ownerName,
+        name,
+      ]);
+      if (verdict) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: verdict.code,
+          message: verdict.message,
+          requirements: verdict.requirements,
+        });
+      }
+    }
+
     const branchName = (input.branchName ?? 'Matriz').trim() || 'Matriz';
     const onboardingRunId = input.onboardingRunId?.trim() || randomUUID();
     const fingerprint = commercialOperationFingerprint({
@@ -478,9 +601,35 @@ export class TenantsService {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
 
-    // A senha sentinela e aleatoria e desconhecida por todos. O titular define
-    // a propria credencial ao consumir o convite de uso unico.
-    const passwordHash = await argon2.hash(randomBytes(48).toString('hex'));
+    /*
+     * DUAS FORMAS DE NASCER, e a segunda entrou por decisao do dono em
+     * 29/08/2026.
+     *
+     * SEM `ownerPassword` (o caminho de sempre): a senha e uma SENTINELA
+     * aleatoria e desconhecida por todos. `passwordConfiguredAt` nulo e
+     * `provisionalPasswordAt` nulo mantem a porta fechada, e o titular define a
+     * propria credencial ao consumir o convite de uso unico — que agora tambem
+     * sai por e-mail.
+     *
+     * COM `ownerPassword`: o operador entrega a credencial de viva-voz na mesma
+     * conversa em que abriu a conta. A senha ainda precisa passar pela politica
+     * de conta privilegiada (o dono E privilegiado), e por padrao ela nasce
+     * PROVISORIA — `provisionalPasswordAt` preenchida, com prazo. O convite
+     * continua sendo emitido: sao caminhos que coexistem, nao substitutos.
+     *
+     * A politica de senha ja foi cobrada no topo desta funcao.
+     */
+    const requireChange = input.ownerPasswordRequireChange !== false;
+    const passwordHash = await argon2.hash(
+      initialPassword || randomBytes(48).toString('hex'),
+    );
+    const now = new Date();
+    const credentialTimestamps = initialPassword
+      ? {
+          passwordConfiguredAt: requireChange ? null : now,
+          provisionalPasswordAt: requireChange ? now : null,
+        }
+      : { passwordConfiguredAt: null, provisionalPasswordAt: null };
 
     const journal: ProvisionJournalEntry[] = [
       journalEntry(actorEmail, 'run.accepted', {
@@ -499,6 +648,7 @@ export class TenantsService {
             email,
             ownerName: input.ownerName,
             passwordHash,
+            credentialTimestamps,
             template,
             ownerRoleTemplate,
             actorEmail,
@@ -508,19 +658,35 @@ export class TenantsService {
           }),
         { maxWait: 10_000, timeout: 20_000 },
       );
+      const actionUrl = this.identityActions.actionUrl(
+        result.invite,
+        AccountActionTokenType.OWNER_INVITE,
+      );
+      const notice = await this.deliverOwnerInvite({
+        tenantId: result.tenant.id,
+        tenantName: result.tenant.name,
+        branch: result.branch,
+        recipient: email,
+        recipientName: result.owner.name,
+        actionUrl,
+        expiresAt: result.invite.expiresAt,
+      });
       return {
         id: result.tenant.id,
         name: result.tenant.name,
         slug: result.tenant.slug,
         ownerEmail: email,
+        // O id do dono passa a viajar na resposta para que a tela possa
+        // encadear "criar conta" e "definir senha" sem um segundo GET. Sem
+        // ele, o unico jeito de descobrir o usuario recem-criado era reabrir o
+        // detalhe do tenant e procurar pelo e-mail.
+        ownerUserId: result.owner.id,
         onboardingRunId,
         replayed: false as const,
         activation: {
           expiresAt: result.invite.expiresAt,
-          actionUrl: this.identityActions.actionUrl(
-            result.invite,
-            AccountActionTokenType.OWNER_INVITE,
-          ),
+          actionUrl,
+          notice,
         },
       };
     } catch (error) {
@@ -554,6 +720,14 @@ export class TenantsService {
       email: string;
       ownerName: string;
       passwordHash: string;
+      /**
+       * O par que decide o estado da credencial recem-nascida. Ver o bloco
+       * "DUAS FORMAS DE NASCER" em `provisionWithinSystemScope`.
+       */
+      credentialTimestamps: {
+        passwordConfiguredAt: Date | null;
+        provisionalPasswordAt: Date | null;
+      };
       template: { roles: readonly TemplateRoleToClone[] };
       ownerRoleTemplate: { id: string };
       actorEmail: string;
@@ -636,10 +810,22 @@ export class TenantsService {
         name: input.ownerName.trim() || input.name,
         email,
         passwordHash: input.passwordHash,
+        ...input.credentialTimestamps,
         status: 'ACTIVE',
       },
     });
-    record('owner.created', { userId: owner.id, email });
+    record('owner.created', {
+      userId: owner.id,
+      email,
+      // Fica no journal do run: quem auditar a conta amanha le se ela nasceu
+      // esperando o convite ou ja com credencial entregue pelo operador — e se
+      // essa credencial era provisoria.
+      credentialDelivery: input.credentialTimestamps.provisionalPasswordAt
+        ? 'PLATFORM_PROVISIONAL'
+        : input.credentialTimestamps.passwordConfiguredAt
+          ? 'PLATFORM_PERMANENT'
+          : 'INVITE_ONLY',
+    });
     // Fail-closed: `if (ownerRoleId)` deixava nascer conta com dono SEM cargo,
     // em silencio — a conta abria e nenhum botao respondia. A transacao inteira
     // reverte em vez de entregar uma conta mutilada.
@@ -788,19 +974,51 @@ export class TenantsService {
     }
     const owner = await this.prisma.user.findFirst({
       where: { tenantId: attempt.tenantId, email: attempt.ownerEmail },
-      select: { id: true, branchId: true, passwordConfiguredAt: true },
+      select: {
+        id: true,
+        name: true,
+        branchId: true,
+        passwordConfiguredAt: true,
+      },
     });
 
-    let activation: { expiresAt: Date; actionUrl: string } | null = null;
+    let activation: {
+      expiresAt: Date;
+      actionUrl: string;
+      notice: { status: string; recipient: string };
+    } | null = null;
     if (owner && !owner.passwordConfiguredAt) {
       const invite = await this.reissueInvite(attempt, owner, actorEmail);
       if (invite) {
+        const actionUrl = this.identityActions.actionUrl(
+          invite,
+          AccountActionTokenType.OWNER_INVITE,
+        );
+        // O replay e o caminho do operador que PERDEU a resposta original —
+        // exatamente quem mais precisa do convite chegando sozinho.
+        const branch = await this.prisma.branch.findFirst({
+          where: {
+            tenantId: attempt.tenantId,
+            ...(owner.branchId ? { id: owner.branchId } : {}),
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { locale: true, timezone: true },
+        });
         activation = {
           expiresAt: invite.expiresAt,
-          actionUrl: this.identityActions.actionUrl(
-            invite,
-            AccountActionTokenType.OWNER_INVITE,
-          ),
+          actionUrl,
+          notice: await this.deliverOwnerInvite({
+            tenantId: tenant.id,
+            tenantName: tenant.name,
+            branch: branch ?? {
+              locale: 'pt-BR',
+              timezone: 'America/Sao_Paulo',
+            },
+            recipient: attempt.ownerEmail,
+            recipientName: owner.name,
+            actionUrl,
+            expiresAt: invite.expiresAt,
+          }),
         };
       }
     }
@@ -810,6 +1028,7 @@ export class TenantsService {
       name: tenant.name,
       slug: tenant.slug,
       ownerEmail: attempt.ownerEmail,
+      ownerUserId: owner?.id ?? null,
       onboardingRunId: attempt.onboardingRunId,
       replayed: true as const,
       activation,

@@ -18,6 +18,46 @@ enum UserStatus {
   BLOCKED
 }
 
+/// A ESCADA DO ENCERRAMENTO — a vida da CONTA, que nao e a vida do CONTRATO.
+///
+/// O QUE FALTAVA ATE 29/08/2026. `Tenant` nao tinha estado nenhum. O unico
+/// ciclo de vida codificado era o comercial (`SubscriptionStatus`), e ele
+/// responde a uma pergunta diferente: "esta pagando?". "Cortei este cliente
+/// porque ele fraudou" e "este cliente atrasou trinta dias" nao podem ser a
+/// mesma linha no banco — a primeira e uma decisao do dono da plataforma, a
+/// segunda e o relogio da inadimplencia. Escrever as duas em
+/// `SubscriptionStatus.SUSPENDED` faria o job de cobranca reativar, sozinho e
+/// em silencio, uma conta que foi cortada a mao.
+///
+/// Alem disso: suspender pela assinatura NAO trancava ninguem. O portao
+/// comercial (`PosCoreGate`) so barra ABRIR pedido e ABRIR caixa; o login
+/// continuava aceito, a sessao viva continuava valida e o link publico
+/// continuava recebendo pedido. Um "suspenso" que entra no sistema nao esta
+/// suspenso.
+///
+/// A ORDEM DOS VALORES E A ESCADA, e cada degrau perde reversibilidade.
+enum TenantLifecycleStatus {
+  /// Operacao normal.
+  ACTIVE
+
+  /// Porta trancada, nada apagado. Todos os usuarios ficam INACTIVE (com
+  /// `platformSuspendedAt` carimbado para saber quais foram trancados AQUI, e
+  /// nao pelo proprio administrador do restaurante), toda sessao viva cai e
+  /// nenhum byte e destruido. Volta com um clique.
+  SUSPENDED
+
+  /// Contrato encerrado. Igual a SUSPENDED do ponto de vista do acesso, mais o
+  /// fim da cobranca: a assinatura corrente vai para CANCELLED. Historico
+  /// permanece INTEIRO e legivel. Reabrir exige assinatura nova — ou seja,
+  /// e reversivel, mas nao com um clique.
+  INACTIVE
+
+  /// O dado PESSOAL foi eliminado; o registro fiscal e financeiro ficou.
+  /// TERMINAL: nao existe caminho de volta, porque o que voltaria nao existe
+  /// mais. Exige INACTIVE antes.
+  ANONYMIZED
+}
+
 /// Qual RECORTE do sistema o usuario enxerga — nao o que ele PODE fazer.
 ///
 /// Isto e deliberadamente separado de papel e de permissao. O papel diz o cargo
@@ -670,6 +710,25 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// Ver `TenantLifecycleStatus`. Default ACTIVE de proposito: a coluna nasce
+  /// em todas as 14 contas existentes sem mudar nada para ninguem.
+  lifecycleStatus    TenantLifecycleStatus @default(ACTIVE)
+  /// Motivo escrito pelo super-admin no degrau atual. Nao e opcional na rota
+  /// (10 a 500 caracteres); e nulo aqui apenas para a conta que nunca desceu
+  /// nenhum degrau.
+  lifecycleReason    String?
+  lifecycleChangedAt DateTime?
+  /// E-mail do super-admin que moveu o degrau. Guardado tambem no AuditLog —
+  /// aqui e o estado, la e a historia.
+  lifecycleChangedBy String?
+  /// Carimbo da anonimizacao. Separado de `lifecycleChangedAt` porque este e o
+  /// unico degrau irreversivel: ele precisa de uma data que nada mais sobrescreve.
+  anonymizedAt       DateTime?
+  /// Versao da politica de retencao vigente quando o dado pessoal foi
+  /// eliminado. Sem ela ninguem sabe QUAL fronteira de preservacao foi
+  /// aplicada — e a fronteira muda de versao para versao.
+  anonymizedPolicyVersion String?
+
   branches                Branch[]
   users                   User[]
   roles                   Role[]
@@ -705,6 +764,8 @@ model Tenant {
   billingPayments         BillingPayment[]
   billingEventReceipts    BillingEventReceipt[]
   featureFlagEvents       TenantFeatureFlagEvent[]
+
+  @@index([lifecycleStatus])
 }
 
 model Branch {
@@ -1810,9 +1871,35 @@ model User {
   operationalView      OperationalView @default(FULL)
   authVersion          Int             @default(1)
   // Convites criam a identidade sem compartilhar uma senha inicial. Enquanto
-  // nulo, nenhuma autenticacao por senha e aceita para essa identidade.
+  // nulo, nenhuma autenticacao por senha e aceita para essa identidade — a
+  // menos que `provisionalPasswordAt` esteja preenchida (ver abaixo).
+  //
+  // O campo continua significando exatamente uma coisa: O TITULAR ESCOLHEU
+  // ESTA SENHA. O replay do provisionamento e o verificador `team_access` do
+  // onboarding dependem desse significado exato.
   passwordConfiguredAt DateTime?
+  /// Quando a PLATAFORMA entregou a senha atual, e o titular ainda nao trocou.
+  ///
+  /// Preenchida, ela autoriza o login (a credencial existe e e conhecida) e
+  /// marca a sessao com `mustChangePassword`. Ela tambem tem prazo: passada a
+  /// janela de `provisional-credential.ts`, o login volta a recusar, para que
+  /// uma senha que o operador da plataforma conhece nao fique compartilhada
+  /// para sempre so porque ninguem se lembrou de troca-la.
+  ///
+  /// Volta a NULL no instante em que o titular assume a credencial.
+  provisionalPasswordAt DateTime?
   lastLoginAt          DateTime?
+
+  /// QUEM TRANCOU ESTA IDENTIDADE — a coluna que torna a suspensao de conta
+  /// exatamente reversivel.
+  ///
+  /// Suspender um cliente inteiro significa levar todos os usuarios dele para
+  /// `INACTIVE`, porque e `User.status` que o login le (auth.service.ts). Sem
+  /// este carimbo, reativar a conta reativaria TAMBEM o gerente que o proprio
+  /// restaurante havia desativado por justa causa — um efeito colateral que
+  /// ninguem relacionaria com "religar o cliente". Com ele, a volta so toca
+  /// quem esta linha marcou.
+  platformSuspendedAt DateTime?
 
   // Lockout por conta (S2 do plano-apex-total): contador de senhas erradas e
   // janela de bloqueio. O rate-limit por IP continua existindo em paralelo.
@@ -5702,6 +5789,86 @@ model ChannelOrderLink {
   @@unique([connectionId, merchantRef, externalId])
   @@index([tenantId, branchId, externalStatus], map: "ChannelOrderLink_tenant_branch_status_idx")
   @@index([connectionId, lastSeenAt])
+}
+
+/// LIVRO DO REPASSE — a memoria que a conciliacao nao tinha.
+///
+/// O QUE ESTAVA ERRADO. `ChannelFinanceReconciliationService` SOBRESCREVIA
+/// `commissionCents`/`paymentFeeCents`/`deliveryFeeCents`/`netCents` do
+/// vinculo com os numeros do Financial v3 do parceiro. O valor anterior — a
+/// nossa estimativa, ou o que o proprio parceiro tinha dito na rodada passada
+/// — desaparecia sem deixar rastro: nem auditoria, nem log. Quando o repasse
+/// nao bate, a pergunta e exatamente "o que ele nos disse ontem?", e a unica
+/// resposta possivel era acreditar no numero de agora.
+///
+/// UMA LINHA POR ESCRITA, com o ANTES e o DEPOIS lado a lado. Rodada que nao
+/// muda nada nao escreve nada (a conciliacao ja era idempotente), entao a
+/// altura do livro e o numero de vezes que o dinheiro daquele pedido mudou de
+/// opiniao — nao o numero de rodadas.
+///
+/// APPEND-ONLY DE VERDADE: UPDATE/DELETE/TRUNCATE sao recusados por trigger no
+/// banco, como em `TenantFeatureFlagEvent`. Um livro que o proprio servico
+/// pode reescrever nao prova nada.
+///
+/// SEM CHAVE ESTRANGEIRA PARA `ChannelOrderLink` NEM PARA
+/// `IntegrationConnection`, de proposito e pelo mesmo motivo de
+/// `IfoodApiUsageDaily`: as duas apagam em CASCADE, e e justamente depois de
+/// desligar uma integracao (ou de o vinculo sumir) que alguem precisa saber
+/// quanto o parceiro disse que ia repassar. O escopo continua sendo conferido
+/// em toda consulta pelo par (tenantId, branchId).
+model ChannelFinanceLedgerEntry {
+  id                String @id @default(uuid())
+  tenantId          String
+  branchId          String
+  connectionId      String
+  /// Revisao de execucao da conexao no momento da escrita: trocar a fonte
+  /// (merchant, credencial) comeca uma vida nova, e misturar as duas no mesmo
+  /// extrato leria como se o parceiro tivesse mudado de ideia.
+  executionRevision Int    @default(1)
+
+  channelOrderLinkId String
+  /// Id do pedido NO PARCEIRO. Sobrevive ao vinculo — e por ele que se
+  /// reencontra a linha quando o `ChannelOrderLink` ja nao existe.
+  externalId         String
+
+  /// Numero de sequencia DENTRO do vinculo, comecando em 1. Buraco na
+  /// sequencia e visivel, e duas rodadas simultaneas colidem na chave unica em
+  /// vez de gravarem duas versoes da mesma verdade.
+  revision Int
+
+  /// Quem falou: 'PARTNER' (Financial v3). Nomeado, e nao presumido, porque a
+  /// proxima fonte (arquivo de conciliacao mensal, on-demand) escreve aqui
+  /// tambem e a auditoria precisa distinguir.
+  source      String
+  /// Janela da conciliacao que produziu a linha (`YYYY-MM-DD`, UTC). Sem ela
+  /// ninguem sabe QUAL extrato do parceiro esta sendo citado.
+  windowBegin String
+  windowEnd   String
+
+  previousCommissionCents  Int?
+  previousPaymentFeeCents  Int?
+  previousDeliveryFeeCents Int?
+  previousNetCents         Int?
+  /// 'ESTIMATE' | 'PARTNER' | null (vinculo anterior a feature) ANTES desta
+  /// escrita. 'PARTNER' aqui significa que o parceiro reescreveu um numero que
+  /// ele mesmo ja tinha publicado — o caso que o livro existe para provar.
+  previousFinanceSource    String?
+
+  commissionCents  Int?
+  paymentFeeCents  Int?
+  deliveryFeeCents Int?
+  netCents         Int?
+
+  /// Diferenca no LIQUIDO da casa (depois - antes), quando os dois lados
+  /// existem. Negativo = sobrou menos do que se acreditava. Null nunca e zero.
+  netDeltaCents Int?
+
+  observedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@unique([channelOrderLinkId, revision], map: "ChannelFinanceLedgerEntry_link_revision_key")
+  @@index([tenantId, branchId, connectionId, observedAt], map: "ChannelFinanceLedgerEntry_scope_observed_idx")
+  @@index([tenantId, branchId, externalId], map: "ChannelFinanceLedgerEntry_scope_external_idx")
 }
 
 /**

@@ -1,21 +1,38 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   Building2,
   CreditCard,
   GitBranch,
   KeyRound,
+  Lock,
   LogIn,
   Mail,
   Orbit as OrbitIcon,
   Plus,
+  ShieldAlert,
   ShieldCheck,
+  Undo2,
   Users,
+  Wallet,
   X,
   Zap,
 } from "lucide-react";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -34,7 +51,11 @@ import {
   PlatformTenantOnboardingPanel,
   PlatformTenantPlanPanel,
 } from "../components/platform/PlatformTenantPanels";
-import { api, ApiError } from "../lib/api";
+import {
+  api,
+  ApiError,
+  type PlatformPasswordChange,
+} from "../lib/api";
 import { config } from "../lib/config";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
 import { isPlatformConsoleAllowed } from "../lib/section-access";
@@ -42,6 +63,11 @@ import {
   clearProvisionRunKey,
   resolveProvisionRunKey,
 } from "../lib/provision-run-key";
+import {
+  canRequestProvisionRollback,
+  provisionRollbackOutcome,
+  ROLLBACK_REASON_MAX,
+} from "../lib/provision-rollback";
 import { isQualityAuditMode } from "../realtime/quality-audit-mode";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
@@ -52,12 +78,34 @@ import {
   type PlatformTenantTab,
 } from "../lib/platform-tenant-route";
 import {
+  Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   Field,
   Input,
+  MetricCard,
+  Modal,
   RealtimeStatus,
+  Skeleton,
+  Textarea,
+  Toggle,
+  useToast,
 } from "../ui/components";
+import { evaluatePassword } from "../lib/privileged-password-policy.js";
+import {
+  demandsAttention,
+  summarizeTenantCommercial,
+  type TenantCommercialSummary,
+} from "../features/platform/tenant-commercial-status";
+import {
+  nodeBodyColor,
+  observeThemeChanges,
+  readCanvasPalette,
+  solid,
+  withAlpha,
+  type CanvasPalette,
+} from "../features/platform/canvas-palette";
 import { useDialogLifecycle } from "../ui/dialog-lifecycle";
 import "./platform-accounts.css";
 import "../features/platform/platform-v2.css";
@@ -80,6 +128,19 @@ const empty = {
   ownerName: "",
   ownerEmail: "",
   branchName: "Matriz",
+  /*
+   * SENHA DO DONO, DEFINIDA NO ATO — vazia e o caminho de sempre.
+   *
+   * Ela mora no MESMO objeto do formulario e isso e seguro por um motivo
+   * exato: `provisionFormFingerprint` le apenas os quatro campos declarados em
+   * `ProvisionRunForm` (nome, dono, e-mail, filial). Digitar ou apagar a senha
+   * NAO troca a chave do run — que e precisamente a regra que o servidor
+   * escreveu do outro lado ao manter `ownerPassword` fora do fingerprint de
+   * idempotencia. Se as duas normalizacoes divergissem, corrigir a senha viraria
+   * uma conta duplicada.
+   */
+  ownerPassword: "",
+  ownerPasswordRequireChange: true,
 };
 
 /**
@@ -113,12 +174,18 @@ type Packet = {
   color: string;
 };
 
-// Cor do "fio" da sinapse pelo status HTTP — vocabulario do design system.
-function statusTone(status: number): string {
-  if (status >= 500) return "hsl(2 78% 62%)"; // 5xx — vermelho
-  if (status >= 400) return "hsl(38 92% 60%)"; // 4xx — ambar
-  if (status >= 300) return "hsl(202 70% 52%)"; // 3xx — info
-  return "hsl(151 58% 48%)"; // 2xx — brand success
+/**
+ * Cor do "fio" da sinapse pelo status HTTP, vinda da FOLHA.
+ *
+ * A paleta chega por parametro em vez de ser lida aqui dentro: quem desenha ja
+ * tem o objeto pronto em maos, e uma leitura por chamada seria uma leitura por
+ * particula por quadro.
+ */
+function statusTone(palette: CanvasPalette, status: number): string {
+  if (status >= 500) return solid(palette.status5xx);
+  if (status >= 400) return solid(palette.status4xx);
+  if (status >= 300) return solid(palette.status3xx);
+  return solid(palette.status2xx);
 }
 
 // Tom do pill do metodo HTTP no log — reusa os tons do ds-badge (tokens).
@@ -136,12 +203,81 @@ function methodToneClass(method: string): string {
   }
 }
 
-// Cor do texto do status no log.
-function statusTextColor(status: number): string {
-  if (status >= 500) return "var(--ros-danger)";
-  if (status >= 400) return "var(--ros-warning)";
-  if (status >= 300) return "var(--ros-info)";
-  return "var(--ros-success)";
+/**
+ * FAIXA DO STATUS HTTP como CLASSE, nao como `style` inline.
+ *
+ * A cor estava sendo escrita a mao em cada linha do log (`style={{ color: ...,
+ * fontWeight: 700 }}`), o que tirava a decisao da folha de estilo e a
+ * impedia de responder ao tema. Com a classe, o mesmo vocabulario serve para o
+ * numero do log e para os pontos da legenda do canvas, e o tema escuro herda
+ * os tons certos sem nenhuma linha nova aqui.
+ */
+function statusBandClass(status: number): string {
+  if (status >= 500) return "is-5xx";
+  if (status >= 400) return "is-4xx";
+  if (status >= 300) return "is-3xx";
+  return "is-2xx";
+}
+
+/**
+ * ESTADO DO USUARIO COM PALAVRA, NAO SO COR.
+ *
+ * `UserStatus` do servidor tem tres valores e a tela estampava o enum cru. O
+ * `default` cobre um valor novo do servidor sem inventar tom: neutro e o unico
+ * tom honesto para "nao sei o que isto significa", e o texto cru continua a
+ * vista em vez de virar uma frase inventada.
+ */
+function userStatusTone(status: string): "success" | "neutral" | "danger" {
+  if (status === "ACTIVE") return "success";
+  if (status === "BLOCKED") return "danger";
+  if (status === "INACTIVE") return "neutral";
+  return "neutral";
+}
+
+function userStatusLabel(
+  translate: (key: string) => string,
+  status: string,
+): string {
+  const key = (
+    {
+      ACTIVE: "platformPage.accounts.drawer.userStatus.active",
+      INACTIVE: "platformPage.accounts.drawer.userStatus.inactive",
+      BLOCKED: "platformPage.accounts.drawer.userStatus.blocked",
+    } as Record<string, string>
+  )[status];
+  return key ? translate(key) : status;
+}
+
+/**
+ * O CODIGO NOMEADO DO SERVIDOR — e ele mora no CORPO, nao em `ApiError.code`.
+ *
+ * `ApiError.code` traz `http_400` para tudo que o servidor recusa com 400:
+ * motivo curto, e-mail de confirmacao errado e senha fraca chegam com o MESMO
+ * `code`. O identificador que separa os tres (`PLATFORM_PASSWORD_*`,
+ * `PRIVILEGED_PASSWORD_WEAK`) vem no payload, e e por ele que a tela decide o
+ * que dizer. Ligar pelo texto seria pior: a frase muda de redacao ou de idioma
+ * e a tela passa a mostrar o erro generico exatamente quando existe uma lista
+ * de requisitos acionavel para mostrar.
+ */
+function serverErrorCode(error: unknown): string | null {
+  const payload =
+    error instanceof ApiError && error.payload && typeof error.payload === "object"
+      ? (error.payload as { code?: unknown })
+      : null;
+  return typeof payload?.code === "string" ? payload.code : null;
+}
+
+/** Requisitos que o servidor devolve junto com `PRIVILEGED_PASSWORD_WEAK`. */
+function serverErrorRequirements(error: unknown): string[] {
+  const payload =
+    error instanceof ApiError && error.payload && typeof error.payload === "object"
+      ? (error.payload as { requirements?: unknown })
+      : null;
+  return Array.isArray(payload?.requirements)
+    ? payload.requirements.filter(
+        (item): item is string => typeof item === "string",
+      )
+    : [];
 }
 
 function initials(name: string): string {
@@ -218,8 +354,28 @@ function CopyLinkButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+/**
+ * O VALOR DE UM KPI, COM O TERCEIRO ESTADO A VISTA.
+ *
+ * Sao TRES estados e nao dois: `0` e um fato lido, `—` e "li e nao veio", e o
+ * esqueleto e "ainda estou lendo". Antes o terceiro nao existia — durante a
+ * carga a tela ja estampava o travessao, ou seja, afirmava uma falha de leitura
+ * que ainda nao tinha acontecido. Com `refetchInterval` de 15s isso aparecia em
+ * todo ciclo de reconexao.
+ */
+function KpiValue({
+  loading,
+  children,
+}: {
+  loading: boolean;
+  children: ReactNode;
+}) {
+  return loading ? <Skeleton width={64} height={28} /> : <>{children}</>;
+}
+
 export function PlatformAccountsPage() {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const { token, user } = useAuth();
   const effectiveFlags = useEffectiveFeatureFlags();
   const { releaseCapabilities } = effectiveFlags;
@@ -257,8 +413,19 @@ export function PlatformAccountsPage() {
     actionUrl: string | null;
     expiresAt: string | null;
     replayed: boolean;
+    /**
+     * Verdadeiro so quando ESTA chamada gravou a senha. Num replay o servidor
+     * devolve o tenant original e IGNORA a senha enviada — dizer "senha
+     * definida" ali seria a tela afirmando uma escrita que nao aconteceu, e o
+     * operador entregaria de viva-voz uma credencial que nao existe.
+     */
+    passwordSet: boolean;
+    /** A senha gravada nasceu provisoria (vence em 72h) ou permanente. */
+    passwordProvisional: boolean;
   } | null>(null);
   const [provisionPending, setProvisionPending] = useState(false);
+  /** Bloco opcional da senha do dono: nasce fechado, e fechar limpa o campo. */
+  const [ownerPasswordOpen, setOwnerPasswordOpen] = useState(false);
   const [live, setLive] = useState(false);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
   const [pulse, setPulse] = useState(0);
@@ -285,7 +452,86 @@ export function PlatformAccountsPage() {
     refetchInterval: 15_000,
   });
 
+  /**
+   * A FILA DE FALHAS VISTA PELO RESUMO, NAO PELA PAGINA.
+   *
+   * A lista administrativa devolve no MAXIMO 100 envelopes e nunca disse
+   * quantos existem. Em 29/08/2026 mediu-se a fila de producao: **71.024**
+   * envelopes que o painel exibia como "100 grupos". Nao era arredondamento —
+   * era a pagina se apresentando como o total, e o dono decidindo em cima
+   * disso.
+   *
+   * `/dead-letter/summary` conta a fila inteira (`total`) e classifica o que
+   * ela contem. E ele que responde a pergunta que importa, que nao e "quantos
+   * ha" e sim **"quantos exigem uma pessoa"** — `awaitingHumanGroups`. Na
+   * medicao de producao esse numero e ZERO: 100% dos 71 mil sao vencidos, sem
+   * nenhum caso de dinheiro. Depois que a faxina automatica rodar, o estado
+   * permanente desta tela e silencio, e a tela agora e desenhada para isso.
+   */
+  const deadLetterQuery = useQuery({
+    queryKey: ["platform-background-dead-letter-summary"],
+    queryFn: () => api.platformBackgroundDeadLetterSummary(token ?? ""),
+    enabled: Boolean(token && isSuper),
+    refetchInterval: 30_000,
+  });
+
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
+
+  /**
+   * SITUACAO COMERCIAL POR CLIENTE, NA LISTA.
+   *
+   * `/platform/tenants` devolve nome, slug e contagens — nada sobre dinheiro.
+   * A situacao (`TRIAL`, `PAST_DUE`, `SUSPENSION_SCHEDULED`...) so existia
+   * dentro da gaveta, na aba Plano, um cliente por vez. Uma consulta por conta,
+   * com `staleTime` de um minuto, traz a escada comercial para a lista sem
+   * inventar rota nenhuma.
+   *
+   * O custo e proporcional a carteira. Enquanto ela cabe numa tela isto e
+   * honesto; um campo agregado em `/platform/tenants` e a costura que faltaria
+   * do lado do servidor, e ela nao e desta frente.
+   */
+  const commercialQueries = useQueries({
+    queries: tenants.map((tenant) => ({
+      queryKey: ["platform-tenant-commercial", tenant.id],
+      queryFn: () => api.platformTenantSubscription(token ?? "", tenant.id),
+      enabled: Boolean(token && isSuper),
+      staleTime: 60_000,
+      retry: 1,
+    })),
+  });
+
+  /**
+   * `commercial` mapeia id -> resumo, e `null` significa "ainda nao sei" (ou
+   * "falhei ao ler"). A lista precisa dessa diferenca: desenhar "sem plano"
+   * para uma leitura que nao voltou seria a plataforma negando a assinatura de
+   * um cliente que paga — o mesmo defeito que a contagem de contas ja teve.
+   */
+  const commercial = ((): Map<string, TenantCommercialSummary | null> => {
+    /*
+     * Sem `useMemo` de proposito. `useQueries` devolve um array NOVO a cada
+     * render, entao ele nunca seria estavel como dependencia — memoizar exigiria
+     * fabricar uma chave derivada e silenciar o `exhaustive-deps`, trocando um
+     * loop de N iteracoes por uma regra desligada. A carteira cabe numa tela; o
+     * laco custa menos que a mentira.
+     */
+    const now = Date.now();
+    const map = new Map<string, TenantCommercialSummary | null>();
+    tenants.forEach((tenant, index) => {
+      const query = commercialQueries[index];
+      map.set(
+        tenant.id,
+        query && query.isSuccess
+          ? summarizeTenantCommercial(query.data, now)
+          : null,
+      );
+    });
+    return map;
+  })();
+
+  /** Quantos clientes exigem uma decisao comercial agora. */
+  const attentionCount = Array.from(commercial.values()).filter((summary) =>
+    demandsAttention(summary?.status ?? null),
+  ).length;
   /**
    * `?? []` apaga a diferenca entre "vazio" e "nao sei". Este booleano guarda a
    * diferenca para os consumidores que precisam AFIRMAR alguma coisa sobre a
@@ -295,6 +541,15 @@ export function PlatformAccountsPage() {
   const tenantsUnknown = tenantsQuery.isError || tenantsQuery.isLoading;
 
   // --- estado mutavel da animacao (refs p/ nao re-renderizar a cada batida) ---
+  /**
+   * O elemento onde os `--pu-*` estao declarados. A paleta e lida DELE, e nao
+   * de `document.documentElement`: as variaveis da cena moram no escopo do
+   * console, e ler da raiz devolveria vazio e cairia nos valores de emergencia
+   * para sempre — um defeito silencioso, do tipo que so aparece quando alguem
+   * troca um tom na folha e nada muda na tela.
+   */
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const paletteRef = useRef<CanvasPalette>(readCanvasPalette(null));
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sparkRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<Map<string, number>>(new Map());
@@ -333,18 +588,35 @@ export function PlatformAccountsPage() {
     // em vez de uma segunda conta (ou um 409 sem saida). Ver provision-run-key.
     const run = resolveProvisionRunKey(runStorage(), form);
     try {
+      const initialPassword = form.ownerPassword.trim();
       const result = await api.provisionTenant(token ?? "", {
         name: form.name.trim(),
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
         branchName: form.branchName.trim() || undefined,
         onboardingRunId: run.onboardingRunId,
+        /*
+         * `undefined` e nao `""`: o DTO valida `@MinLength(8)` quando o campo
+         * existe, entao uma string vazia seria RECUSADA em vez de cair no
+         * caminho do convite. Ausente e a unica forma de dizer "nao defini
+         * senha".
+         */
+        ...(initialPassword
+          ? {
+              ownerPassword: initialPassword,
+              ownerPasswordRequireChange: form.ownerPasswordRequireChange,
+            }
+          : {}),
       });
       setError(null);
       setPendingRunId(null);
       clearProvisionRunKey(runStorage());
       setCreated({
         label: `${result.name} (${result.ownerEmail})`,
+        // O recibo precisa dizer QUAL dos dois caminhos aconteceu: com senha
+        // definida, o convite deixa de ser o unico jeito de entrar.
+        passwordSet: Boolean(initialPassword) && !result.replayed,
+        passwordProvisional: form.ownerPasswordRequireChange,
         actionUrl: result.activation?.actionUrl ?? null,
         expiresAt: result.activation?.expiresAt ?? null,
         replayed: result.replayed,
@@ -377,11 +649,32 @@ export function PlatformAccountsPage() {
    */
   const [runLookupPending, setRunLookupPending] = useState(false);
   const [runVerdict, setRunVerdict] = useState<string | null>(null);
+  /**
+   * A CONTA ORFA, DEPOIS DE ENCONTRADA.
+   *
+   * O verdito era so uma FRASE, e a tela parava nela: o operador descobria que
+   * existe uma conta que ele acreditava nao existir e nao tinha o que fazer
+   * com a descoberta — `POST .../rollback` existia na API sem botao. Guardar a
+   * linha (e nao so o texto) e o que permite oferecer o desfazer, e so quando
+   * ha de fato um run a desfazer. `status` importa: um run ja `ROLLED_BACK`
+   * nao precisa de botao nenhum.
+   */
+  const [foundRun, setFoundRun] = useState<{
+    onboardingRunId: string;
+    tenantName: string;
+    ownerEmail: string;
+    status: string;
+  } | null>(null);
+  const [rollbackReason, setRollbackReason] = useState("");
+  const [rollbackConfirming, setRollbackConfirming] = useState(false);
+  const [rollbackNotice, setRollbackNotice] = useState<string | null>(null);
 
   async function inspectPendingRun() {
     if (!pendingRunId) return;
     setRunLookupPending(true);
     setRunVerdict(null);
+    setFoundRun(null);
+    setRollbackNotice(null);
     try {
       const run = await api.platformProvisionRun(token ?? "", pendingRunId);
       setRunVerdict(
@@ -390,6 +683,12 @@ export function PlatformAccountsPage() {
           email: run.ownerEmail,
         }),
       );
+      setFoundRun({
+        onboardingRunId: run.onboardingRunId,
+        tenantName: run.tenantName,
+        ownerEmail: run.ownerEmail,
+        status: run.status,
+      });
       void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
     } catch (err) {
       // 404 aqui e uma boa noticia e precisa ser dita como tal: nada foi
@@ -406,6 +705,53 @@ export function PlatformAccountsPage() {
     }
   }
 
+  /**
+   * O BOTAO QUE FALTAVA: desfazer um provisionamento que ninguem ativou.
+   *
+   * O servidor e quem julga se pode — dono ja ativado, onboarding concluido ou
+   * qualquer dado operacional derrubam a operacao com 409 e uma frase que
+   * explica QUAL sinal de vida barrou. A tela repete essa frase em vez de
+   * traduzi-la para um generico: o motivo e a informacao mais util do erro.
+   */
+  const rollbackRun = useMutation({
+    mutationFn: () => {
+      if (!foundRun) throw new Error("no-run");
+      return api.platformRollbackProvisionRun(
+        token ?? "",
+        foundRun.onboardingRunId,
+        rollbackReason.trim(),
+      );
+    },
+    onSuccess: (result) => {
+      const outcome = provisionRollbackOutcome(result);
+      setRollbackNotice(
+        t(outcome.messageKey, {
+          name: foundRun?.tenantName ?? "",
+          users: outcome.deleted?.users ?? 0,
+          branches: outcome.deleted?.branches ?? 0,
+        }),
+      );
+      setRollbackConfirming(false);
+      setFoundRun(null);
+      setRollbackReason("");
+      // A conta saiu (ou ja tinha saido): a chave daquele run cumpriu o papel
+      // e a lista precisa ser reconsultada, senao a tela segue mostrando o que
+      // acabou de deixar de existir.
+      setPendingRunId(null);
+      clearProvisionRunKey(runStorage());
+      void queryClient.invalidateQueries({ queryKey: ["platform-tenants"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform-overview"] });
+    },
+    onError: (err) => {
+      setRollbackConfirming(false);
+      setRollbackNotice(
+        err instanceof ApiError
+          ? err.message
+          : t("platformPage.accounts.errors.provision"),
+      );
+    },
+  });
+
   // --- drill-down + poderes de admin por cliente ---
   const initialTenantRoute = parsePlatformTenantRoute(window.location.pathname);
   const [openTenantId, setOpenTenantId] = useState<string | null>(
@@ -419,6 +765,187 @@ export function PlatformAccountsPage() {
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionLink, setActionLink] = useState<string | null>(null);
   const tenantDrawerRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * ENTRAR COMO: UM FORMULARIO, NAO QUATRO CAIXAS DO NAVEGADOR.
+   *
+   * O fluxo antigo era `window.confirm` seguido de tres `window.prompt` e mais
+   * um `window.confirm` — as unicas ocorrencias de `prompt` no app inteiro. Elas
+   * tem tres defeitos que nenhum CSS conserta: nao mostram os quatro campos ao
+   * mesmo tempo (quem estava preenchendo o terceiro nao via o que respondeu no
+   * primeiro), nao deixam corrigir o que ja passou, e a caixa do navegador
+   * anuncia o dominio em vez do que a acao faz. Numa acao que ENTRA na conta de
+   * um cliente pago, "corrigir o que ja passou" nao e conforto: e a diferenca
+   * entre um numero de chamado certo e um errado no registro de auditoria.
+   *
+   * O alvo mora no estado junto com o rascunho porque as duas coisas so fazem
+   * sentido juntas — fechar a folha descarta as duas.
+   */
+  const [supportTarget, setSupportTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+  } | null>(null);
+  const [supportDraft, setSupportDraft] = useState({
+    ticketId: "",
+    reason: "",
+    consentReference: "",
+    consentGranted: false,
+  });
+  /** Alvo do link de recuperacao, enquanto a confirmacao esta aberta. */
+  const [resetTarget, setResetTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+  } | null>(null);
+
+  /**
+   * TROCA DIRETA DE SENHA, SEM LINK — os tres caminhos convivendo.
+   *
+   * O dono passou a poder definir a senha de qualquer usuario de qualquer
+   * cliente aqui na gaveta. Os outros dois caminhos continuam: o convite de
+   * provisionamento e o link de recuperacao. Nenhum substitui os outros — o
+   * link e a saida quando o e-mail nao chega, e o convite e o unico caminho
+   * para quem nunca entrou.
+   *
+   * A regra que faz esta acao ser honesta esta no RECIBO, nao no formulario:
+   * `hadOwnCredential` separa "entregar a primeira credencial" de "TOMAR a
+   * conta de alguem que ja estava dentro", e `notice.status` decide se a tela
+   * pode ou nao dizer que o titular foi avisado. Sao os dois campos que mudam
+   * o que o operador faz DEPOIS de clicar.
+   */
+  const [passwordTarget, setPasswordTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+  } | null>(null);
+  const [passwordDraft, setPasswordDraft] = useState({
+    value: "",
+    reason: "",
+    confirmation: "",
+    mustChangeOnFirstLogin: true,
+  });
+  const passwordEvaluation = evaluatePassword(passwordDraft.value, {
+    privileged: true,
+  });
+  /**
+   * Requisitos que o SERVIDOR recusou, quando ele recusa. A tela nao duplica a
+   * politica: o medidor local orienta enquanto se digita, e a lista abaixo so
+   * existe depois de um `PRIVILEGED_PASSWORD_WEAK` — com as frases que o proprio
+   * servidor mandou. Duas reguas escritas em lugares diferentes divergem na
+   * primeira mudanca; uma regua e um eco nao.
+   */
+  const [passwordRequirements, setPasswordRequirements] = useState<string[]>(
+    [],
+  );
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  /**
+   * Recibo da troca. Ele NAO e "deu certo": e o que o servidor declarou ter
+   * acontecido — se havia credencial antes (ou seja, se uma sessao viva foi
+   * derrubada) e se o aviso ao titular saiu mesmo.
+   */
+  const [passwordReceipt, setPasswordReceipt] =
+    useState<PlatformPasswordChange | null>(null);
+
+  const setPassword = useMutation({
+    mutationFn: (vars: { userId: string }) =>
+      api.platformSetUserPassword(token ?? "", vars.userId, {
+        password: passwordDraft.value,
+        reason: passwordDraft.reason.trim(),
+        confirmation: passwordDraft.confirmation.trim(),
+        requireChange: passwordDraft.mustChangeOnFirstLogin,
+      }),
+    onSuccess: (result) => {
+      /*
+       * CONFIRMA PELO CORPO, NUNCA POR TER CHAMADO. `success: false` chega com
+       * HTTP 200 e comemorar aqui repetiria o defeito do "Marcar resolvida" dos
+       * alertas, que dava toast verde sobre `{resolved:false}`.
+       */
+      if (!result.success) {
+        setPasswordError(t("platformPage.accounts.password.errors.refused"));
+        return;
+      }
+      setPasswordRequirements([]);
+      setPasswordError(null);
+      setPasswordReceipt(result);
+      setPasswordDraft({
+        value: "",
+        reason: "",
+        confirmation: "",
+        mustChangeOnFirstLogin: true,
+      });
+      void detailQuery.refetch();
+    },
+    onError: (err) => {
+      setPasswordReceipt(null);
+      /*
+       * Ligado pelo `code`, nunca pelo texto: a frase do servidor pode mudar de
+       * idioma ou de redacao sem aviso, e um `includes("senha fraca")` quebraria
+       * calado — mostrando o erro generico justamente quando existe uma lista
+       * de requisitos acionavel para mostrar.
+       */
+      const code = serverErrorCode(err);
+      const requirements = serverErrorRequirements(err);
+      setPasswordRequirements(code === "PRIVILEGED_PASSWORD_WEAK" ? requirements : []);
+      const key = code
+        ? ({
+            PLATFORM_PASSWORD_REASON_REQUIRED:
+              "platformPage.accounts.password.errors.reasonRequired",
+            PLATFORM_PASSWORD_CONFIRMATION_MISMATCH:
+              "platformPage.accounts.password.errors.confirmationMismatch",
+            PRIVILEGED_PASSWORD_WEAK:
+              "platformPage.accounts.password.errors.weak",
+            PLATFORM_PASSWORD_TARGET_IS_PLATFORM_ACCOUNT:
+              "platformPage.accounts.password.errors.platformAccount",
+            PLATFORM_PASSWORD_STATE_CHANGED:
+              "platformPage.accounts.password.errors.stateChanged",
+          } as Record<string, string>)[code]
+        : undefined;
+      setPasswordError(
+        key
+          ? t(key)
+          : err instanceof ApiError
+            ? err.message
+            : t("platformPage.accounts.password.errors.refused"),
+      );
+      if (code === "PLATFORM_PASSWORD_STATE_CHANGED") {
+        void detailQuery.refetch();
+      }
+    },
+  });
+
+  /**
+   * O botao de gravar so libera com os quatro: senha dentro da regra dura,
+   * motivo com o minimo do servidor (12) e o e-mail do alvo repetido a mao.
+   */
+  const passwordReady =
+    passwordEvaluation.canSubmit &&
+    passwordDraft.reason.trim().length >= 12 &&
+    Boolean(passwordTarget) &&
+    passwordDraft.confirmation.trim().toLowerCase() ===
+      passwordTarget?.email.toLowerCase();
+
+  function openSupportSheet(user: { id: string; name: string; email: string }) {
+    setActionMsg(null);
+    setActionLink(null);
+    setSupportDraft({
+      ticketId: "",
+      reason: "",
+      consentReference: "",
+      consentGranted: false,
+    });
+    setSupportTarget(user);
+  }
+
+  /**
+   * O servidor exige os quatro; o botao so libera com os quatro. `trim` porque
+   * espaco em branco nao e numero de chamado nem justificativa.
+   */
+  const supportReady =
+    supportDraft.ticketId.trim().length > 0 &&
+    supportDraft.reason.trim().length > 0 &&
+    supportDraft.consentReference.trim().length > 0 &&
+    supportDraft.consentGranted;
 
   const detailQuery = useQuery({
     queryKey: ["platform-tenant", openTenantId],
@@ -476,17 +1003,29 @@ export function PlatformAccountsPage() {
     }
   }
 
+  /**
+   * CONFIRMACAO EFEMERA VAI PARA O TOAST; SEGREDO NAO.
+   *
+   * "E-mail atualizado" e uma confirmacao que se le uma vez e some — era um
+   * paragrafo verde que ficava na gaveta ate a proxima acao apaga-lo, e que em
+   * lista longa aparecia fora da vista de quem clicou. O toast do sistema (8
+   * telas ja usam) resolve os dois.
+   *
+   * O que NAO vai para o toast e o link de uso unico: ele e o unico exemplar do
+   * segredo e precisa de um lugar estavel, selecionavel e com botao de copiar.
+   * Um aviso que se apaga sozinho perderia o segredo junto.
+   */
   const updateEmail = useMutation({
     mutationFn: (vars: { userId: string; email: string }) =>
       api.platformUpdateEmail(token ?? "", vars.userId, vars.email),
     onSuccess: () => {
-      setActionMsg(t("platformPage.accounts.emailUpdated"));
+      toast.success(t("platformPage.accounts.emailUpdated"));
       setEmailFor(null);
       setEmailValue("");
       void detailQuery.refetch();
     },
     onError: (err) =>
-      setActionMsg(
+      toast.danger(
         err instanceof ApiError
           ? err.message
           : t("platformPage.accounts.errors.updateEmail"),
@@ -507,12 +1046,32 @@ export function PlatformAccountsPage() {
       window.location.href = "/";
     },
     onError: (err) =>
-      setActionMsg(
+      toast.danger(
         err instanceof ApiError
           ? err.message
           : t("platformPage.accounts.errors.impersonate"),
       ),
   });
+
+  /**
+   * A LEITURA DA PALETA ACONTECE AQUI — uma vez, e depois so quando o tema muda.
+   *
+   * `getComputedStyle` obriga o navegador a resolver estilo pendente; chamado
+   * dentro do laco de animacao, isso vira custo por quadro numa tela que ja
+   * desenha centenas de particulas. Aqui ele roda no efeito e nas trocas de
+   * tema, que sao eventos raros.
+   *
+   * `observeThemeChanges` cobre os tres caminhos (atributo `dark`, atributo
+   * `light` e a media query sem carimbo); a razao de cada um esta no modulo.
+   */
+  useEffect(() => {
+    if (!isSuper) return;
+    const refresh = () => {
+      paletteRef.current = readCanvasPalette(shellRef.current);
+    };
+    refresh();
+    return observeThemeChanges(refresh);
+  }, [isSuper]);
 
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
   useEffect(() => {
@@ -548,7 +1107,7 @@ export function PlatformAccountsPage() {
         tenantId: a.tenantId,
         t: 0,
         speed: 0.9 + Math.random() * 0.5,
-        color: statusTone(a.status),
+        color: statusTone(paletteRef.current, a.status),
       });
       if (particlesRef.current.length > 220) {
         particlesRef.current.splice(0, particlesRef.current.length - 220);
@@ -626,6 +1185,7 @@ export function PlatformAccountsPage() {
   function drawSpark() {
     const cv = sparkRef.current;
     if (!cv) return;
+    const palette = paletteRef.current;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = cv.clientWidth || 160;
     const h = cv.clientHeight || 22;
@@ -648,7 +1208,7 @@ export function PlatformAccountsPage() {
     ctx.beginPath();
     ctx.moveTo(X(0), Y(data[0]));
     for (let i = 1; i < n; i++) ctx.lineTo(X(i), Y(data[i]));
-    ctx.strokeStyle = "hsl(151 64% 38%)";
+    ctx.strokeStyle = solid(palette.grid);
     ctx.lineWidth = 1.6;
     ctx.lineJoin = "round";
     ctx.stroke();
@@ -725,6 +1285,14 @@ export function PlatformAccountsPage() {
 
     const draw = (ts: number) => {
       if (!running) return;
+      /*
+       * A paleta e lida do ref UMA vez por quadro — uma leitura de propriedade,
+       * nao `getComputedStyle`. Ler o ref dentro dos lacos internos custaria o
+       * mesmo, mas amarrar aqui deixa explicito que o quadro inteiro pinta com
+       * a MESMA paleta: se o tema trocar no meio do desenho, a troca aparece no
+       * quadro seguinte, e nao com metade da cena de cada cor.
+       */
+      const palette = paletteRef.current;
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -755,7 +1323,7 @@ export function PlatformAccountsPage() {
         ctx.beginPath();
         ctx.moveTo(core.x, core.y);
         ctx.quadraticCurveTo(n.cxp, n.cyp, n.x, n.y);
-        ctx.strokeStyle = "rgba(129,195,158,0.15)";
+        ctx.strokeStyle = withAlpha(palette.link, 0.15);
         ctx.lineWidth = 1;
         ctx.stroke();
         for (let b = 0; b < 3; b++) {
@@ -770,7 +1338,7 @@ export function PlatformAccountsPage() {
             n.x + Math.cos(ba) * len,
             n.y + Math.sin(ba) * len,
           );
-          ctx.strokeStyle = "rgba(129,195,158,0.11)";
+          ctx.strokeStyle = withAlpha(palette.link, 0.11);
           ctx.lineWidth = 0.8;
           ctx.stroke();
         }
@@ -832,26 +1400,26 @@ export function PlatformAccountsPage() {
         if (n.flash > 0.01) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, base + (1 - n.flash) * 18, 0, Math.PI * 2);
-          ctx.strokeStyle = `hsla(151,70%,64%,${(n.flash * 0.5).toFixed(2)})`;
+          ctx.strokeStyle = withAlpha(palette.nodeFlash, n.flash * 0.5);
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
         const breath = 0.5 + 0.5 * Math.sin(tsec * 1.4 + n.seed);
         ctx.beginPath();
         ctx.arc(n.x, n.y, base + 5 + n.act * 4, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(151,48%,65%,${(0.05 + n.act * 0.1).toFixed(3)})`;
+        ctx.fillStyle = withAlpha(palette.nodeAura, 0.05 + n.act * 0.1);
         ctx.fill();
         const lum = 60 + n.act * 16 + breath * 4;
         ctx.beginPath();
         ctx.arc(n.x, n.y, base, 0, Math.PI * 2);
-        ctx.fillStyle = `hsl(151 38% ${lum.toFixed(0)}%)`;
+        ctx.fillStyle = nodeBodyColor(palette.nodeBody, lum);
         ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.25)";
+        ctx.strokeStyle = withAlpha(palette.nodeRing, 0.25);
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.font = "600 10px ui-sans-serif, system-ui";
         ctx.textAlign = "center";
-        ctx.fillStyle = `rgba(226,232,245,${(0.45 + n.act * 0.45).toFixed(2)})`;
+        ctx.fillStyle = withAlpha(palette.nodeLabel, 0.45 + n.act * 0.45);
         ctx.fillText(
           n.name.length > 16 ? n.name.slice(0, 15) + "…" : n.name,
           n.x,
@@ -870,15 +1438,15 @@ export function PlatformAccountsPage() {
         core.y,
         cr + 34,
       );
-      g.addColorStop(0, "hsla(151,70%,58%,0.30)");
-      g.addColorStop(1, "hsla(151,70%,58%,0)");
+      g.addColorStop(0, withAlpha(palette.coreGlow, 0.3));
+      g.addColorStop(1, withAlpha(palette.coreGlow, 0));
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr + 34, 0, Math.PI * 2);
       ctx.fillStyle = g;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr, 0, Math.PI * 2);
-      ctx.strokeStyle = "hsla(151,72%,72%,0.55)";
+      ctx.strokeStyle = withAlpha(palette.coreRing, 0.55);
       ctx.lineWidth = 1.5;
       ctx.stroke();
       const cg = ctx.createRadialGradient(
@@ -889,13 +1457,13 @@ export function PlatformAccountsPage() {
         core.y,
         cr,
       );
-      cg.addColorStop(0, "hsl(151 74% 72%)");
-      cg.addColorStop(1, "hsl(151 62% 46%)");
+      cg.addColorStop(0, solid(palette.coreIn));
+      cg.addColorStop(1, solid(palette.coreOut));
       ctx.beginPath();
       ctx.arc(core.x, core.y, cr - 6, 0, Math.PI * 2);
       ctx.fillStyle = cg;
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillStyle = withAlpha(palette.coreMark, 0.92);
       ctx.font = "700 11px ui-sans-serif, system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -928,10 +1496,24 @@ export function PlatformAccountsPage() {
     );
   }
 
+  /**
+   * A senha do dono e OPCIONAL, e a validacao respeita isso: vazia nao bloqueia
+   * nada e cai no convite de sempre. Preenchida, ela precisa passar na mesma
+   * regra dura da tela de ativacao (o dono E uma conta privilegiada) — deixar
+   * o operador enviar uma senha que o servidor vai recusar so gastaria uma
+   * viagem e uma tentativa do run.
+   */
+  const ownerPasswordEvaluation = evaluatePassword(form.ownerPassword, {
+    privileged: true,
+  });
+  const ownerPasswordUsable =
+    form.ownerPassword.trim().length === 0 || ownerPasswordEvaluation.canSubmit;
+
   const valid =
     form.name.trim().length >= 2 &&
     form.ownerName.trim().length >= 2 &&
-    /.+@.+\..+/.test(form.ownerEmail);
+    /.+@.+\..+/.test(form.ownerEmail) &&
+    ownerPasswordUsable;
 
   const ov = overviewQuery.data;
   // Zero e um fato lido; travessao e "nao li". Ver `platform-kpi.ts` para o
@@ -943,8 +1525,55 @@ export function PlatformAccountsPage() {
   // travessao continua sendo "nao li", e o motivo aparece na faixa.
   const dash = platformKpiValue;
 
+  /**
+   * "ESTA TUDO BEM?" — A PRIMEIRA PERGUNTA, RESPONDIDA PRIMEIRO.
+   *
+   * A pagina abria com seis numeros de peso igual e, logo abaixo, uma pilha de
+   * erros tecnicos. Nenhum dos dois responde a pergunta que o dono faz ao abrir
+   * a tela; ele tinha que montar a resposta na cabeca, somando o que enxergava.
+   *
+   * A ordem de precedencia aqui e a ordem de gravidade REAL, e o primeiro degrau
+   * e o mais importante: quando a leitura falha, a faixa NAO pode dizer "tudo
+   * estavel". Silencio por ausencia de dado e a mentira mais facil de cometer
+   * numa tela de monitoramento — e a mais cara, porque ela e consumida de
+   * relance, sem conferencia.
+   *
+   * `pending` existe para separar "ainda chegando" de "nao ha nada": os dois
+   * desenham a faixa quieta, mas so um deles pode afirmar que esta tudo bem.
+   */
+  /*
+   * O NUMERO QUE VAI PARA A FAIXA E `awaitingHumanGroups`, NAO `total`.
+   *
+   * `total` e o tamanho da fila; ele pode ser 71 mil e nao pedir nada de
+   * ninguem, porque a faxina automatica resolve o que e vencido. Colocar
+   * `total` no veredito treinaria o dono a ver um numero enorme todo dia e a
+   * ignorar a faixa — e ai o caso de DINHEIRO, quando chegasse, passaria batido
+   * junto. O veredito conta o que exige UMA PESSOA.
+   */
+  const dlq = deadLetterQuery.data;
+  const deadLetterCount = dlq?.awaitingHumanGroups ?? 0;
+  const readFailed = overviewQuery.isError || tenantsQuery.isError;
+  const readPending =
+    overviewQuery.isLoading ||
+    tenantsQuery.isLoading ||
+    deadLetterQuery.isLoading;
+  const verdictTone: "danger" | "warning" | "success" | "neutral" = readFailed
+    ? "danger"
+    : attentionCount > 0
+      ? "warning"
+      : deadLetterCount > 0
+        ? "warning"
+        : readPending
+          ? "neutral"
+          : "success";
+
   return (
-    <div className="pc-shell" data-ui-version="2" data-density="comfortable">
+    <div
+      ref={shellRef}
+      className="pc-shell"
+      data-ui-version="2"
+      data-density="comfortable"
+    >
       {/* COMMAND BAR (contexto privilegiado) */}
       <header className="pc-cmdbar">
         <div className="pc-cmdbar-left">
@@ -990,82 +1619,141 @@ export function PlatformAccountsPage() {
       </header>
 
       <main className="pc-main">
+        {/*
+          FAIXA DE VEREDITO. `role="status"` e nao `role="alert"`: ela e um
+          resumo permanente que muda sozinho a cada 15s, e `alert` interromperia
+          o leitor de tela a cada ciclo. O estado nunca viaja so na cor — a
+          palavra e o icone dizem o mesmo, e e por isso que existe um `<strong>`
+          em todos os degraus.
+        */}
+        <section
+          className={`pc-verdict is-${verdictTone}`}
+          role="status"
+          aria-live="polite"
+          aria-label={t("platformPage.accounts.verdict.aria")}
+        >
+          <span className="pc-verdict-mark" aria-hidden="true">
+            {verdictTone === "danger" ? (
+              <ShieldAlert size={20} />
+            ) : verdictTone === "warning" ? (
+              <AlertTriangle size={20} />
+            ) : verdictTone === "success" ? (
+              <ShieldCheck size={20} />
+            ) : (
+              <Activity size={20} />
+            )}
+          </span>
+          <div className="pc-verdict-text">
+            <strong>
+              {readFailed
+                ? t("platformPage.accounts.verdict.unreadable")
+                : attentionCount > 0 || deadLetterCount > 0
+                  ? t("platformPage.accounts.verdict.needsYou")
+                  : readPending
+                    ? t("platformPage.accounts.verdict.reading")
+                    : t("platformPage.accounts.verdict.calm")}
+            </strong>
+            <span>
+              {readFailed
+                ? t("platformPage.accounts.verdict.unreadableSub")
+                : attentionCount > 0 || deadLetterCount > 0
+                  ? t("platformPage.accounts.verdict.needsYouSub")
+                  : readPending
+                    ? t("platformPage.accounts.verdict.readingSub")
+                    : t("platformPage.accounts.verdict.calmSub")}
+            </span>
+          </div>
+          {/*
+            Os fatos ficam FORA da frase para poderem ser lidos sozinhos, e cada
+            um carrega o proprio numero. Sem numero eles seriam decoracao.
+          */}
+          <div className="pc-verdict-facts">
+            {attentionCount > 0 && (
+              <a className="pc-verdict-fact is-warning" href="#pc-wallet">
+                <Wallet size={14} aria-hidden="true" />
+                {t("platformPage.accounts.verdict.factCommercial", {
+                  count: attentionCount,
+                })}
+              </a>
+            )}
+            {deadLetterCount > 0 && (
+              <a className="pc-verdict-fact is-warning" href="#pc-action-zone">
+                <ShieldAlert size={14} aria-hidden="true" />
+                {t("platformPage.accounts.verdict.factQueue", {
+                  count: deadLetterCount,
+                })}
+              </a>
+            )}
+            {!readFailed && !readPending && attentionCount === 0 && deadLetterCount === 0 && (
+              <span className="pc-verdict-fact is-success">
+                <ShieldCheck size={14} aria-hidden="true" />
+                {t("platformPage.accounts.verdict.factNothing")}
+              </span>
+            )}
+          </div>
+        </section>
+
         {/* KPI STRIP */}
         <section className="pc-kpis" aria-busy={overviewQuery.isLoading}>
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">
-                {t("platformPage.accounts.kpis.clients")}
-              </span>
-              <span className="ds-metric-icon">
-                <Building2 size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.tenants)}</span>
-            <span className="ds-metric-sub">
-              {t("platformPage.accounts.kpis.clientsSub")}
-            </span>
-          </div>
+          {/*
+            `MetricCard` do Design System no lugar da copia manual do markup
+            `ds-metric`: era a mesma estrutura reescrita seis vezes, e qualquer
+            melhoria do cartao canonico passava longe desta tela.
 
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">
-                {t("platformPage.accounts.kpis.users")}
-              </span>
-              <span className="ds-metric-icon">
-                <Users size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.users)}</span>
-            <span className="ds-metric-sub">
-              {t("platformPage.accounts.kpis.usersSub")}
-            </span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">
-                {t("platformPage.accounts.kpis.branches")}
-              </span>
-              <span className="ds-metric-icon">
-                <GitBranch size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.branches)}</span>
-            <span className="ds-metric-sub">
-              {t("platformPage.accounts.kpis.branchesSub")}
-            </span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">
-                {t("platformPage.accounts.kpis.openSessions")}
-              </span>
-              <span className="ds-metric-icon">
-                <Activity size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.openSessions)}</span>
-            <span className="ds-metric-sub is-up">
-              {t("platformPage.accounts.kpis.openSessionsSub")}
-            </span>
-          </div>
-
-          <div className="ds-metric">
-            <div className="ds-metric-head">
-              <span className="ds-metric-label">
-                {t("platformPage.accounts.kpis.openRegisters")}
-              </span>
-              <span className="ds-metric-icon">
-                <CreditCard size={15} />
-              </span>
-            </div>
-            <span className="ds-metric-value">{dash(ov?.openRegisters)}</span>
-            <span className="ds-metric-sub">
-              {t("platformPage.accounts.kpis.openRegistersSub")}
-            </span>
-          </div>
+            `Skeleton` enquanto a leitura nao chegou. O travessao continua
+            significando "nao li" DEPOIS que a carga terminou; durante a carga
+            ele nao dizia nada e ocupava o lugar da resposta.
+          */}
+          <MetricCard
+            label={t("platformPage.accounts.kpis.clients")}
+            icon={<Building2 size={15} />}
+            value={
+              <KpiValue loading={overviewQuery.isLoading}>
+                {dash(ov?.tenants)}
+              </KpiValue>
+            }
+            sub={t("platformPage.accounts.kpis.clientsSub")}
+          />
+          <MetricCard
+            label={t("platformPage.accounts.kpis.users")}
+            icon={<Users size={15} />}
+            value={
+              <KpiValue loading={overviewQuery.isLoading}>
+                {dash(ov?.users)}
+              </KpiValue>
+            }
+            sub={t("platformPage.accounts.kpis.usersSub")}
+          />
+          <MetricCard
+            label={t("platformPage.accounts.kpis.branches")}
+            icon={<GitBranch size={15} />}
+            value={
+              <KpiValue loading={overviewQuery.isLoading}>
+                {dash(ov?.branches)}
+              </KpiValue>
+            }
+            sub={t("platformPage.accounts.kpis.branchesSub")}
+          />
+          <MetricCard
+            label={t("platformPage.accounts.kpis.openSessions")}
+            icon={<Activity size={15} />}
+            value={
+              <KpiValue loading={overviewQuery.isLoading}>
+                {dash(ov?.openSessions)}
+              </KpiValue>
+            }
+            sub={t("platformPage.accounts.kpis.openSessionsSub")}
+          />
+          <MetricCard
+            label={t("platformPage.accounts.kpis.openRegisters")}
+            icon={<CreditCard size={15} />}
+            value={
+              <KpiValue loading={overviewQuery.isLoading}>
+                {dash(ov?.openRegisters)}
+              </KpiValue>
+            }
+            sub={t("platformPage.accounts.kpis.openRegistersSub")}
+          />
 
           <div className="ds-metric pc-metric-accent">
             <div className="ds-metric-head">
@@ -1106,11 +1794,359 @@ export function PlatformAccountsPage() {
           </div>
         )}
 
-        <BackgroundJobsDeadLetterPanel token={token ?? ""} />
+        {/*
+          A CARTEIRA VEM ANTES DA REDE NEURAL.
 
-        {/* GRID PRINCIPAL */}
+          Ate aqui o lugar mais nobre da pagina — logo abaixo dos numeros — era
+          da fila de mortos, com erro tecnico cru repetido dezenas de vezes; e a
+          lista de clientes vivia espremida na coluna estreita ao lado do
+          canvas, ordenada por requisicoes por segundo. Ou seja: a tela abria
+          respondendo "quais jobs falharam" quando a pergunta do dono e "quem
+          sao meus clientes e como eles estao".
+
+          A carteira sobe para ca, em largura inteira, e traz a escada comercial
+          junto. A rede neural continua na pagina, inteira, uma secao abaixo:
+          ela e boa e o dono gosta dela — so nao e a primeira pergunta.
+        */}
+        <section
+          id="pc-wallet"
+          className="pc-wallet"
+          aria-labelledby="pc-wallet-title"
+        >
+          <div className="ds-card pc-clients">
+            <div className="pc-clients-head">
+              <div className="pc-clients-title">
+                <span id="pc-wallet-title">
+                  {t("platformPage.accounts.clients.title")}
+                </span>
+                <span className="pc-clients-count">
+                  {/* Sem leitura confirmada nao existe contagem: "0 contas"
+                      seria a plataforma negando a propria carteira de
+                      clientes enquanto eles pagam. */}
+                  {tenantsUnknown
+                    ? PLATFORM_KPI_UNKNOWN
+                    : t("platformPage.accounts.clients.accounts", {
+                        count: tenants.length,
+                      })}
+                </span>
+              </div>
+              <span className="pc-clients-by">
+                {t("platformPage.accounts.clients.byActivity")}
+              </span>
+            </div>
+            <div className="pc-clients-list">
+              {tenantsQuery.isLoading ? (
+                /*
+                  Tres linhas de esqueleto no lugar da palavra "Carregando".
+                  A palavra nao dizia quantos clientes viriam nem onde eles
+                  cairiam; o esqueleto reserva o espaco e a lista nao pula
+                  quando a leitura chega.
+                */
+                <div className="pc-clients-skeleton" aria-hidden="true">
+                  <Skeleton height={64} radius={14} />
+                  <Skeleton height={64} radius={14} />
+                  <Skeleton height={64} radius={14} />
+                </div>
+              ) : tenantsQuery.isError ? (
+                // Antes esta falha caia direto no EmptyState: a plataforma
+                // afirmava "nenhuma conta ainda" com clientes reais em
+                // producao. Falha de leitura nunca e ausencia de dado.
+                <div className="pc-clients-error" role="alert">
+                  <strong>
+                    {t("platformPage.accounts.errors.tenantsLoad")}
+                  </strong>
+                  {tenantsQuery.error instanceof Error && (
+                    <span>{tenantsQuery.error.message}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void tenantsQuery.refetch()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </div>
+              ) : tenants.length === 0 ? (
+                <EmptyState
+                  icon={<Building2 size={26} />}
+                  title={t("platformPage.accounts.clients.emptyTitle")}
+                  description={t("platformPage.accounts.clients.emptyBody")}
+                />
+              ) : (
+                ranking.map((c) => {
+                  const money = commercial.get(c.id) ?? null;
+                  return (
+                    <button
+                      type="button"
+                      className="pc-client"
+                      key={c.id}
+                      onClick={() => openTenant(c.id)}
+                    >
+                      <span className="pc-avatar" aria-hidden="true">
+                        {initials(c.name)}
+                      </span>
+                      <div className="pc-client-main">
+                        <div className="pc-client-name">
+                          <span>{c.name}</span>
+                          {/*
+                            O ponto verde sozinho era estado SO por cor — e nem
+                            cor era, para quem nao distingue vermelho de verde:
+                            era um caractere `●` sem nome. O selo tem palavra.
+                          */}
+                          {c.live && (
+                            <Badge tone="success" dot className="pc-client-live">
+                              {t("platformPage.accounts.clients.liveNow")}
+                            </Badge>
+                          )}
+                          {/*
+                            A ESCADA COMERCIAL NA LISTA. `money === null` e
+                            "ainda nao sei" e desenha um esqueleto: afirmar
+                            "sem plano" para uma leitura que nao voltou seria a
+                            plataforma negando a assinatura de quem paga.
+                          */}
+                          {money ? (
+                            <Badge tone={money.tone} className="pc-client-plan">
+                              {t(money.labelKey)}
+                            </Badge>
+                          ) : (
+                            <Skeleton width={72} height={18} radius={999} />
+                          )}
+                        </div>
+                        <div className="pc-client-meta">
+                          {t("platformPage.accounts.clients.meta", {
+                            slug: c.slug,
+                            users: c.users,
+                            branches: c.branches,
+                          })}
+                          {/*
+                            Dias ate o corte: um numero que muda a ordem do dia
+                            do dono. Negativo = a data ja passou, e isso e dito
+                            com outra frase em vez de um sinal de menos.
+                          */}
+                          {money?.daysToCut !== null &&
+                            money?.daysToCut !== undefined && (
+                              <span
+                                className={
+                                  money.daysToCut <= 0
+                                    ? "pc-client-cut is-overdue"
+                                    : money.daysToCut <= 7
+                                      ? "pc-client-cut is-soon"
+                                      : "pc-client-cut"
+                                }
+                              >
+                                {money.daysToCut <= 0
+                                  ? t(
+                                      "platformPage.accounts.clients.cutOverdue",
+                                      { count: Math.abs(money.daysToCut) },
+                                    )
+                                  : t("platformPage.accounts.clients.cutIn", {
+                                      count: money.daysToCut,
+                                    })}
+                              </span>
+                            )}
+                        </div>
+                        <div
+                          className="pc-client-bar"
+                          role="img"
+                          aria-label={t(
+                            "platformPage.accounts.clients.barAria",
+                            { count: c.count },
+                          )}
+                        >
+                          <div
+                            className="pc-client-bar-fill"
+                            style={{ width: `${c.barPct}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="pc-client-count">
+                        <div className="pc-client-count-value">{c.count}</div>
+                        <div className="pc-client-count-label">
+                          {t("platformPage.accounts.clients.reqs")}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/*
+          ZONA DE ACAO. O SILENCIO E O NORMAL.
+
+          A fila de mortos passa a viver aqui, depois da carteira. O painel ja
+          desenha bem o estado vazio; o que estava errado era a POSICAO — um
+          bloco que na maior parte do tempo nao tem nada a dizer ocupava o
+          segundo lugar da pagina e, quando tinha, empilhava cem grupos iguais
+          entre o dono e o que ele veio ver.
+        */}
+        {/*
+          ZONA DE ACAO. O SILENCIO E O NORMAL — E ELE E BONITO.
+
+          Regra de exibicao, na ordem: se nada exige uma pessoa E a varredura
+          terminou, o bloco NAO aparece; sobra uma linha discreta dizendo que a
+          fila esta em dia. Esse e o estado permanente depois da faxina, e um
+          painel cinza vazio ocupando o quarto lugar da pagina para dizer "nada
+          aqui" e pior do que nao dizer nada.
+
+          Quando sobra algo, aparece SO o que sobrou, com o motivo em portugues.
+          E o painel de resolucao manual — que hoje responde 403 porque
+          `BACKGROUND_JOBS_DISCARD_ENABLED=false` nos quatro servicos — so entra
+          quando `automatic.enabled` disser que o descarte esta habilitado.
+          Botao que existe e recusa e pior que botao ausente: ele gasta a
+          confianca de quem clicou e nao entrega nada.
+        */}
+        <section
+          id="pc-action-zone"
+          className="pc-action-zone"
+          aria-labelledby="pc-action-zone-title"
+        >
+          <h2 className="ros-sr-only" id="pc-action-zone-title">
+            {t("platformPage.accounts.queue.sectionTitle")}
+          </h2>
+          {deadLetterQuery.isError ? (
+            <div className="pc-clients-error" role="alert">
+              <strong>{t("platformPage.accounts.queue.readFailed")}</strong>
+              {deadLetterQuery.error instanceof Error && (
+                <span>{deadLetterQuery.error.message}</span>
+              )}
+              <button
+                type="button"
+                onClick={() => void deadLetterQuery.refetch()}
+              >
+                {t("common.retry")}
+              </button>
+            </div>
+          ) : deadLetterQuery.isLoading ? (
+            <Skeleton height={44} radius={14} />
+          ) : dlq && dlq.awaitingHumanGroups === 0 && dlq.scanExhausted ? (
+            /*
+              O ESTADO NORMAL. Uma linha, com o numero da fila real ao lado —
+              porque "em dia" com 71 mil envelopes ainda na fila e uma frase que
+              precisa do numero para nao soar como desconhecimento.
+            */
+            <p className="pc-queue-calm" role="status">
+              <ShieldCheck size={15} aria-hidden="true" />
+              {t("platformPage.accounts.queue.calm", { count: dlq.total })}
+              <StandaloneHelpEntry
+                audience="platform"
+                pageId="platform.accounts"
+                compact
+              />
+            </p>
+          ) : (
+            <div className="ds-card pc-queue-card">
+              <div className="pc-queue-head">
+                <div>
+                  <span className="pc-kicker">
+                    {t("platformPage.accounts.queue.kicker")}
+                  </span>
+                  <strong>
+                    {t("platformPage.accounts.queue.awaiting", {
+                      count: dlq?.awaitingHumanGroups ?? 0,
+                    })}
+                  </strong>
+                </div>
+                <StandaloneHelpEntry
+                  audience="platform"
+                  pageId="platform.accounts"
+                  compact
+                />
+              </div>
+
+              {/*
+                O PISO, DITO COMO PISO. `scanExhausted: false` significa que a
+                varredura parou no orcamento: o numero acima e "pelo menos
+                isso", nunca o total. Fingir precisao aqui faria o dono
+                encerrar o assunto com trabalho ainda escondido atras do
+                limite da varredura.
+              */}
+              {dlq && !dlq.scanExhausted && (
+                <p className="pc-queue-floor" role="status">
+                  {t("platformPage.accounts.queue.floorOnly", {
+                    scanned: dlq.scannedEnvelopes,
+                    total: dlq.total,
+                  })}
+                </p>
+              )}
+
+              {dlq && !dlq.automatic.enabled && (
+                <p className="pc-queue-manual" role="status">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  {t("platformPage.accounts.queue.automaticOff")}
+                </p>
+              )}
+
+              <ul className="pc-queue-reasons">
+                {Object.entries(dlq?.awaitingHumanReasons ?? {})
+                  .filter(([, count]) => count > 0)
+                  .map(([reason, count]) => (
+                    <li
+                      key={reason}
+                      className={
+                        reason === "MONEY"
+                          ? "pc-queue-reason is-money"
+                          : "pc-queue-reason"
+                      }
+                    >
+                      {/*
+                        DINHEIRO E O UNICO QUE PEDE ACAO IMEDIATA, e por isso e
+                        o unico com destaque proprio. Dar o mesmo peso a todos
+                        os motivos e o que faz o operador parar de olhar.
+                      */}
+                      <Badge
+                        tone={reason === "MONEY" ? "danger" : "warning"}
+                        dot
+                      >
+                        {t(`platformPage.accounts.queue.reasons.${reason}`, {
+                          defaultValue: reason,
+                        })}
+                      </Badge>
+                      <span>
+                        {t("platformPage.accounts.queue.reasonCount", { count })}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+
+              {dlq && Object.keys(dlq.byJob).length > 0 && (
+                <ul className="pc-queue-jobs">
+                  {Object.entries(dlq.byJob)
+                    .slice(0, 6)
+                    .map(([job, totals]) => (
+                      <li key={job}>
+                        <code>{job}</code>
+                        <span>
+                          {t("platformPage.accounts.queue.jobTotals", {
+                            envelopes: totals.envelopes,
+                            groups: totals.groups,
+                          })}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+
+              {/*
+                O painel de resolucao manual so existe quando o servidor diz que
+                o descarte esta habilitado. Ate 29/08/2026 ele aparecia sempre e
+                o botao "Resolver grupo" respondia 403 — nunca funcionou para o
+                dono uma unica vez.
+              */}
+              {dlq?.automatic.enabled ? (
+                <BackgroundJobsDeadLetterPanel token={token ?? ""} />
+              ) : (
+                <p className="pc-queue-locked" role="status">
+                  {t("platformPage.accounts.queue.resolveLocked")}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* ATIVIDADE AO VIVO — rebaixada, inteira */}
         <section className="pc-grid">
-          {/* ESQUERDA: monitor ao vivo + log de requisicoes */}
           <div className="ds-card pc-monitor">
             <div className="pc-monitor-head">
               <div>
@@ -1123,15 +2159,20 @@ export function PlatformAccountsPage() {
                 </div>
               </div>
               <div className="pc-monitor-head-right">
-                <button
-                  type="button"
-                  className="pc-universe-btn"
+                {/*
+                  Era um `<button className="pc-universe-btn">` com geometria
+                  propria: outro raio, outra altura, outro foco. O botao
+                  canonico traz o alvo de toque e o anel de foco do sistema de
+                  graca — e some da folha uma copia a mais para manter.
+                */}
+                <Button
+                  size="sm"
+                  icon={<OrbitIcon size={15} />}
                   onClick={() => setUniverse(true)}
                   title={t("platformPage.accounts.monitor.exploreTitle")}
                 >
-                  <OrbitIcon size={15} />{" "}
                   {t("platformPage.accounts.monitor.explore")}
-                </button>
+                </Button>
                 <div className="pc-monitor-rate">
                   <div className="pc-rate-value">
                     {pulse}
@@ -1149,26 +2190,23 @@ export function PlatformAccountsPage() {
 
             <div className="pc-canvas-wrap">
               <canvas ref={canvasRef} className="pc-canvas" />
+              {/*
+                As tres cores da legenda estavam escritas a mao no `style` de
+                cada ponto — `hsl(...)` cravado no TSX, fora do sistema e igual
+                nos dois temas. Agora sao classes, e a folha resolve pelos
+                tokens semanticos.
+              */}
               <div className="pc-legend">
                 <span>
-                  <span
-                    className="pc-legend-dot"
-                    style={{ background: "hsl(151 58% 48%)" }}
-                  />
+                  <span className="pc-legend-dot is-2xx" aria-hidden="true" />
                   2xx
                 </span>
                 <span>
-                  <span
-                    className="pc-legend-dot"
-                    style={{ background: "hsl(38 92% 60%)" }}
-                  />
+                  <span className="pc-legend-dot is-4xx" aria-hidden="true" />
                   4xx
                 </span>
                 <span>
-                  <span
-                    className="pc-legend-dot"
-                    style={{ background: "hsl(2 78% 62%)" }}
-                  />
+                  <span className="pc-legend-dot is-5xx" aria-hidden="true" />
                   5xx
                 </span>
               </div>
@@ -1209,10 +2247,7 @@ export function PlatformAccountsPage() {
                       </span>
                       <span className="pc-log-end">
                         <span
-                          style={{
-                            color: statusTextColor(e.status),
-                            fontWeight: 700,
-                          }}
+                          className={`pc-log-status ${statusBandClass(e.status)}`}
                         >
                           {e.status}
                         </span>
@@ -1225,91 +2260,6 @@ export function PlatformAccountsPage() {
             </div>
           </div>
 
-          {/* DIREITA: ranking de clientes ao vivo */}
-          <div className="ds-card pc-clients">
-            <div className="pc-clients-head">
-              <div className="pc-clients-title">
-                <span>{t("platformPage.accounts.clients.title")}</span>
-                <span className="pc-clients-count">
-                  {/* Sem leitura confirmada nao existe contagem: "0 contas"
-                      seria a plataforma negando a propria carteira de
-                      clientes enquanto eles pagam. */}
-                  {tenantsUnknown
-                    ? PLATFORM_KPI_UNKNOWN
-                    : t("platformPage.accounts.clients.accounts", {
-                        count: tenants.length,
-                      })}
-                </span>
-              </div>
-              <span className="pc-clients-by">
-                {t("platformPage.accounts.clients.byActivity")}
-              </span>
-            </div>
-            <div className="pc-clients-list">
-              {tenantsQuery.isLoading ? (
-                <div className="pc-log-empty">{t("common.loading")}</div>
-              ) : tenantsQuery.isError ? (
-                // Antes esta falha caia direto no EmptyState: a plataforma
-                // afirmava "nenhuma conta ainda" com clientes reais em
-                // producao. Falha de leitura nunca e ausencia de dado.
-                <div className="pc-clients-error" role="alert">
-                  <strong>
-                    {t("platformPage.accounts.errors.tenantsLoad")}
-                  </strong>
-                  {tenantsQuery.error instanceof Error && (
-                    <span>{tenantsQuery.error.message}</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void tenantsQuery.refetch()}
-                  >
-                    {t("common.retry")}
-                  </button>
-                </div>
-              ) : tenants.length === 0 ? (
-                <EmptyState
-                  title={t("platformPage.accounts.clients.emptyTitle")}
-                  description={t("platformPage.accounts.clients.emptyBody")}
-                />
-              ) : (
-                ranking.map((c) => (
-                  <button
-                    type="button"
-                    className="pc-client"
-                    key={c.id}
-                    onClick={() => openTenant(c.id)}
-                  >
-                    <span className="pc-avatar">{initials(c.name)}</span>
-                    <div className="pc-client-main">
-                      <div className="pc-client-name">
-                        <span>{c.name}</span>
-                        {c.live && <span className="pc-client-live">●</span>}
-                      </div>
-                      <div className="pc-client-meta">
-                        {t("platformPage.accounts.clients.meta", {
-                          slug: c.slug,
-                          users: c.users,
-                          branches: c.branches,
-                        })}
-                      </div>
-                      <div className="pc-client-bar">
-                        <div
-                          className="pc-client-bar-fill"
-                          style={{ width: `${c.barPct}%` }}
-                        />
-                      </div>
-                    </div>
-                    <div className="pc-client-count">
-                      <div className="pc-client-count-value">{c.count}</div>
-                      <div className="pc-client-count-label">
-                        {t("platformPage.accounts.clients.reqs")}
-                      </div>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
         </section>
 
         {/* PROVISIONAMENTO */}
@@ -1401,6 +2351,88 @@ export function PlatformAccountsPage() {
                 </Field>
               </div>
 
+              {/*
+                A SEGUNDA METADE DA DOR: "eu crio uma conta, nao crio com
+                senha".
+
+                Este bloco e opcional e nasce FECHADO, e as duas coisas
+                importam. Fechado porque o caminho de sempre — convite de uso
+                unico por e-mail — continua sendo o certo na maioria das vezes;
+                opcional porque a alternativa (campo de senha sempre a vista)
+                convidaria a definir credencial de cliente por habito, e isso
+                faria dois humanos conhecerem o mesmo segredo sem necessidade.
+
+                Aberto, ele resolve o caso real: o operador esta ao telefone com
+                o dono do restaurante e entrega a senha de viva-voz na mesma
+                conversa em que abriu a conta.
+              */}
+              <div className="pc-owner-password">
+                <Toggle
+                  checked={ownerPasswordOpen}
+                  onChange={(open) => {
+                    setOwnerPasswordOpen(open);
+                    // Fechar LIMPA o campo. Um segredo digitado e escondido
+                    // continuaria sendo enviado, e o operador acharia que
+                    // desistiu dele.
+                    if (!open) setForm({ ...form, ownerPassword: "" });
+                  }}
+                  label={t("platformPage.accounts.provision.setPasswordNow")}
+                  description={t(
+                    "platformPage.accounts.provision.setPasswordNowHint",
+                  )}
+                />
+
+                {ownerPasswordOpen && (
+                  <div className="pc-owner-password-body">
+                    <Field
+                      label={t("platformPage.accounts.provision.passwordLabel")}
+                      htmlFor="platform-owner-password"
+                      hint={t(
+                        `platformPage.accounts.password.strength.${ownerPasswordEvaluation.level}`,
+                      )}
+                    >
+                      <Input
+                        id="platform-owner-password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={form.ownerPassword}
+                        onChange={(e) =>
+                          setForm({ ...form, ownerPassword: e.target.value })
+                        }
+                      />
+                    </Field>
+                    {/* Mesmo medidor da troca de senha e da tela de ativacao:
+                        uma regua so para a mesma politica. */}
+                    <progress
+                      className="pc-password-meter"
+                      max={ownerPasswordEvaluation.totalSteps}
+                      value={ownerPasswordEvaluation.filledSteps}
+                      aria-label={t(
+                        "platformPage.accounts.password.meterAria",
+                      )}
+                    />
+                    <Toggle
+                      checked={form.ownerPasswordRequireChange}
+                      onChange={(checked) =>
+                        setForm({
+                          ...form,
+                          ownerPasswordRequireChange: checked,
+                        })
+                      }
+                      label={t(
+                        "platformPage.accounts.password.mustChangeLabel",
+                      )}
+                      description={t(
+                        "platformPage.accounts.provision.requireChangeHint",
+                      )}
+                    />
+                    <p className="pc-owner-password-note">
+                      {t("platformPage.accounts.provision.passwordCoexists")}
+                    </p>
+                  </div>
+                )}
+              </div>
+
               {error && (
                 <div className="pc-error" role="alert">
                   <span>{error}</span>
@@ -1428,9 +2460,87 @@ export function PlatformAccountsPage() {
                           {runVerdict}
                         </span>
                       )}
+                      {/*
+                        A DESCOBERTA GANHOU SAIDA. Ate aqui a tela dizia "esta
+                        conta existe" e terminava a frase; desfazer exigia
+                        acesso ao banco. O bloco so aparece com um run VIVO em
+                        maos — `ROLLED_BACK` nao precisa de botao — e o motivo
+                        e obrigatorio porque ele vai para o journal do run.
+                      */}
+                      {foundRun && foundRun.status !== "ROLLED_BACK" && (
+                        <span className="pc-run-rollback">
+                          <label htmlFor="pc-rollback-reason">
+                            {t(
+                              "platformPage.accounts.provision.rollbackReasonLabel",
+                            )}
+                          </label>
+                          <input
+                            id="pc-rollback-reason"
+                            type="text"
+                            value={rollbackReason}
+                            maxLength={ROLLBACK_REASON_MAX}
+                            disabled={rollbackRun.isPending}
+                            placeholder={t(
+                              "platformPage.accounts.provision.rollbackReasonPlaceholder",
+                            )}
+                            onChange={(event) =>
+                              setRollbackReason(event.target.value)
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            icon={<Undo2 size={14} />}
+                            disabled={
+                              rollbackRun.isPending ||
+                              !canRequestProvisionRollback(rollbackReason)
+                            }
+                            onClick={() => setRollbackConfirming(true)}
+                          >
+                            {t("platformPage.accounts.provision.rollbackCta")}
+                          </Button>
+                          <span className="pc-run-rollback-hint">
+                            {t("platformPage.accounts.provision.rollbackHint")}
+                          </span>
+                        </span>
+                      )}
+                      {rollbackNotice && (
+                        <span className="pc-run-verdict" role="status">
+                          {rollbackNotice}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
+              )}
+
+              {rollbackConfirming && foundRun && (
+                <ConfirmDialog
+                  tone="danger"
+                  icon={<Undo2 size={20} />}
+                  title={t(
+                    "platformPage.accounts.provision.rollbackConfirmTitle",
+                  )}
+                  description={t(
+                    "platformPage.accounts.provision.rollbackConfirmBody",
+                    { name: foundRun.tenantName, email: foundRun.ownerEmail },
+                  )}
+                  consequences={[
+                    t("platformPage.accounts.provision.rollbackWipesAccount"),
+                    t("platformPage.accounts.provision.rollbackInviteDies"),
+                    t("platformPage.accounts.provision.rollbackRefusesLife"),
+                  ]}
+                  footnote={t(
+                    "platformPage.accounts.provision.rollbackFootnote",
+                  )}
+                  confirmLabel={t(
+                    "platformPage.accounts.provision.rollbackConfirmAction",
+                  )}
+                  busy={rollbackRun.isPending}
+                  onClose={() => setRollbackConfirming(false)}
+                  onConfirm={() => rollbackRun.mutate()}
+                />
               )}
               {created && (
                 <div className="pc-success pc-action-link" role="status">
@@ -1442,6 +2552,21 @@ export function PlatformAccountsPage() {
                       { name: created.label },
                     )}
                   </strong>
+                  {/*
+                    A senha so e anunciada quando ESTA chamada a gravou. Num
+                    replay o servidor devolve a conta original e ignora a senha
+                    enviada — anunciar ali mandaria o operador ditar de
+                    viva-voz uma credencial que nao existe.
+                  */}
+                  {created.passwordSet && (
+                    <span className="pc-provision-password-set">
+                      {t(
+                        created.passwordProvisional
+                          ? "platformPage.accounts.provision.passwordSetProvisional"
+                          : "platformPage.accounts.provision.passwordSetPermanent",
+                      )}
+                    </span>
+                  )}
                   {created.actionUrl && created.expiresAt ? (
                     <>
                       <span>
@@ -1671,102 +2796,113 @@ export function PlatformAccountsPage() {
                                 <span>
                                   {u.email} ·{" "}
                                   {u.roles.join(", ") ||
-                                    t(
-                                      "platformPage.accounts.drawer.noRole",
-                                    )}{" "}
-                                  · {u.status}
+                                    t("platformPage.accounts.drawer.noRole")}
                                 </span>
+                                {/*
+                                  `{u.status}` cru estampava ACTIVE / INVITED /
+                                  DISABLED em caixa alta e em ingles, na tela de
+                                  quem fala portugues. O selo traduz e da FORMA
+                                  ao estado — nao so cor, que e o que o contrato
+                                  de acessibilidade cobra.
+                                */}
+                                <Badge
+                                  tone={userStatusTone(u.status)}
+                                  dot
+                                  className="pc-user-status"
+                                >
+                                  {userStatusLabel(t, u.status)}
+                                </Badge>
                               </div>
                               <div className="pc-user-actions">
-                                {releaseCapabilities.IMPERSONATION_ENABLED ? (
-                                  <button
-                                    onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          t(
-                                            "platformPage.accounts.drawer.impersonateConfirm",
-                                            { name: u.name, email: u.email },
-                                          ),
+                                {/*
+                                  O BOTAO NAO SOME MAIS QUANDO A CAPABILITY
+                                  ESTA OFF.
+
+                                  A aba Impacto manda usar "Entrar como" no
+                                  Resumo. Com `IMPERSONATION_ENABLED=false` —
+                                  que e o estado de producao — o botao
+                                  simplesmente nao existia, e a tela ficava
+                                  mandando apertar algo que ela mesma escondia.
+                                  Sumir tambem apaga a informacao: quem nao
+                                  conhece SUP-01 conclui que a plataforma nao
+                                  tem o poder, quando ela tem e ele esta
+                                  deliberadamente fechado neste release.
+
+                                  Desabilitado COM o motivo a vista diz as duas
+                                  coisas de uma vez: existe, e esta fechado por
+                                  decisao de release. `title` carrega o motivo
+                                  para o ponteiro e para o leitor de tela.
+                                */}
+                                <Button
+                                  size="sm"
+                                  icon={<LogIn size={14} />}
+                                  disabled={
+                                    !releaseCapabilities.IMPERSONATION_ENABLED ||
+                                    impersonate.isPending
+                                  }
+                                  title={
+                                    releaseCapabilities.IMPERSONATION_ENABLED
+                                      ? undefined
+                                      : t(
+                                          "platformPage.accounts.drawer.impersonateOff",
                                         )
-                                      ) {
-                                        const ticketId = window
-                                          .prompt(
-                                            t(
-                                              "platformPage.accounts.drawer.supportTicketPrompt",
-                                            ),
-                                          )
-                                          ?.trim();
-                                        const reason = window
-                                          .prompt(
-                                            t(
-                                              "platformPage.accounts.drawer.supportReasonPrompt",
-                                            ),
-                                          )
-                                          ?.trim();
-                                        const consentReference = window
-                                          .prompt(
-                                            t(
-                                              "platformPage.accounts.drawer.supportConsentReferencePrompt",
-                                            ),
-                                          )
-                                          ?.trim();
-                                        const consentGranted = window.confirm(
-                                          t(
-                                            "platformPage.accounts.drawer.supportConsentConfirm",
-                                          ),
-                                        );
-                                        if (
-                                          !ticketId ||
-                                          !reason ||
-                                          !consentReference ||
-                                          !consentGranted
-                                        ) {
-                                          setActionMsg(
-                                            t(
-                                              "platformPage.accounts.errors.supportAuthorization",
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        impersonate.mutate({
-                                          userId: u.id,
-                                          reason,
-                                          ticketId,
-                                          consentGranted: true,
-                                          consentReference,
-                                        });
-                                      }
-                                    }}
-                                    disabled={impersonate.isPending}
-                                  >
-                                    <LogIn size={13} />{" "}
-                                    {t(
-                                      "platformPage.accounts.drawer.impersonate",
-                                    )}
-                                  </button>
-                                ) : null}
-                                <button
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        t(
-                                          "platformPage.accounts.drawer.resetLinkConfirm",
-                                          { email: u.email },
-                                        ),
-                                      )
-                                    ) {
-                                      setActionMsg(null);
-                                      setActionLink(null);
-                                      void issuePasswordResetLink(u.id);
-                                    }
-                                    setEmailFor(null);
-                                  }}
-                                  disabled={resetPending}
+                                  }
+                                  onClick={() =>
+                                    openSupportSheet({
+                                      id: u.id,
+                                      name: u.name,
+                                      email: u.email,
+                                    })
+                                  }
                                 >
-                                  <KeyRound size={13} />{" "}
+                                  {t("platformPage.accounts.drawer.impersonate")}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  icon={<Lock size={14} />}
+                                  onClick={() => {
+                                    setEmailFor(null);
+                                    setActionMsg(null);
+                                    setActionLink(null);
+                                    setPasswordDraft({
+                                      value: "",
+                                      reason: "",
+                                      confirmation: "",
+                                      mustChangeOnFirstLogin: true,
+                                    });
+                                    setPasswordRequirements([]);
+                                    setPasswordError(null);
+                                    setPasswordReceipt(null);
+                                    setPasswordTarget({
+                                      id: u.id,
+                                      name: u.name,
+                                      email: u.email,
+                                    });
+                                  }}
+                                >
+                                  {t("platformPage.accounts.drawer.setPassword")}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  icon={<KeyRound size={14} />}
+                                  disabled={resetPending}
+                                  onClick={() => {
+                                    setEmailFor(null);
+                                    setActionMsg(null);
+                                    setActionLink(null);
+                                    setResetTarget({
+                                      id: u.id,
+                                      name: u.name,
+                                      email: u.email,
+                                    });
+                                  }}
+                                >
                                   {t("platformPage.accounts.drawer.password")}
-                                </button>
-                                <button
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  icon={<Mail size={14} />}
+                                  aria-expanded={emailFor === u.id}
                                   onClick={() => {
                                     setEmailFor(
                                       emailFor === u.id ? null : u.id,
@@ -1776,9 +2912,8 @@ export function PlatformAccountsPage() {
                                     setActionLink(null);
                                   }}
                                 >
-                                  <Mail size={13} />{" "}
                                   {t("platformPage.accounts.drawer.email")}
-                                </button>
+                                </Button>
                               </div>
                             </div>
 
@@ -1793,20 +2928,37 @@ export function PlatformAccountsPage() {
                                   });
                                 }}
                               >
-                                <input
-                                  type="email"
-                                  value={emailValue}
-                                  onChange={(e) =>
-                                    setEmailValue(e.target.value)
-                                  }
-                                  autoFocus
-                                />
-                                <button
+                                {/*
+                                  O campo era um `<input>` pelado, sem rotulo:
+                                  o leitor de tela anunciava "editar texto" e
+                                  mais nada. `Field` + `Input` do Design System
+                                  amarram rotulo, id e descricao de uma vez.
+                                */}
+                                <Field
+                                  label={t(
+                                    "platformPage.accounts.drawer.emailLabel",
+                                  )}
+                                  htmlFor={`pc-email-${u.id}`}
+                                  className="pc-inline-field"
+                                >
+                                  <Input
+                                    id={`pc-email-${u.id}`}
+                                    type="email"
+                                    value={emailValue}
+                                    onChange={(e) =>
+                                      setEmailValue(e.target.value)
+                                    }
+                                    autoFocus
+                                  />
+                                </Field>
+                                <Button
                                   type="submit"
+                                  variant="primary"
+                                  size="sm"
                                   disabled={updateEmail.isPending}
                                 >
                                   {t("platformPage.accounts.drawer.save")}
-                                </button>
+                                </Button>
                               </form>
                             )}
                           </li>
@@ -1846,7 +2998,13 @@ export function PlatformAccountsPage() {
                         detailed
                       />
                     )}
-                    {tenantTab === "impact" && <PlatformTenantImpactPanel />}
+                    {tenantTab === "impact" && (
+                      <PlatformTenantImpactPanel
+                        supportAccessEnabled={
+                          releaseCapabilities.IMPERSONATION_ENABLED
+                        }
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -1854,6 +3012,351 @@ export function PlatformAccountsPage() {
           </div>,
           document.body,
         )}
+
+      {/*
+        ACESSO DE SUPORTE — os quatro campos de uma vez, e a consequencia junto.
+
+        Substitui a corrente de `window.confirm` + tres `window.prompt`. O que a
+        troca ganha nao e estetica: os quatro valores ficam visiveis e
+        corrigiveis ate o ultimo instante, e o bloco de consequencias diz o que
+        vai acontecer com a SESSAO de quem clica — ela e trocada, e voltar exige
+        encerrar o acesso. A caixa do navegador nunca teve onde escrever isso.
+      */}
+      {supportTarget && (
+        <Modal
+          size="sm"
+          icon={<LogIn size={18} />}
+          title={t("platformPage.accounts.support.title")}
+          subtitle={t("platformPage.accounts.support.subtitle", {
+            name: supportTarget.name,
+            email: supportTarget.email,
+          })}
+          onClose={() => setSupportTarget(null)}
+          bodyClassName="pc-support-body"
+          footer={
+            <>
+              <Button onClick={() => setSupportTarget(null)}>
+                {t("platformPage.common.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                icon={<LogIn size={15} />}
+                disabled={!supportReady || impersonate.isPending}
+                onClick={() => {
+                  const target = supportTarget;
+                  if (!target || !supportReady) return;
+                  setSupportTarget(null);
+                  impersonate.mutate({
+                    userId: target.id,
+                    reason: supportDraft.reason.trim(),
+                    ticketId: supportDraft.ticketId.trim(),
+                    consentGranted: true,
+                    consentReference: supportDraft.consentReference.trim(),
+                  });
+                }}
+              >
+                {impersonate.isPending
+                  ? t("platformPage.accounts.support.starting")
+                  : t("platformPage.accounts.support.start")}
+              </Button>
+            </>
+          }
+        >
+          <ul className="pc-support-consequences">
+            <li>{t("platformPage.accounts.support.consequenceSession")}</li>
+            <li>{t("platformPage.accounts.support.consequenceReadOnly")}</li>
+            <li>{t("platformPage.accounts.support.consequenceAudited")}</li>
+          </ul>
+          <Field
+            label={t("platformPage.accounts.support.ticketLabel")}
+            htmlFor="pc-support-ticket"
+            hint={t("platformPage.accounts.support.ticketHint")}
+            required
+          >
+            <Input
+              id="pc-support-ticket"
+              value={supportDraft.ticketId}
+              autoFocus
+              onChange={(event) =>
+                setSupportDraft({
+                  ...supportDraft,
+                  ticketId: event.target.value,
+                })
+              }
+            />
+          </Field>
+          <Field
+            label={t("platformPage.accounts.support.reasonLabel")}
+            htmlFor="pc-support-reason"
+            required
+          >
+            <Textarea
+              id="pc-support-reason"
+              rows={3}
+              value={supportDraft.reason}
+              onChange={(event) =>
+                setSupportDraft({
+                  ...supportDraft,
+                  reason: event.target.value,
+                })
+              }
+            />
+          </Field>
+          <Field
+            label={t("platformPage.accounts.support.consentRefLabel")}
+            htmlFor="pc-support-consent-ref"
+            hint={t("platformPage.accounts.support.consentRefHint")}
+            required
+          >
+            <Input
+              id="pc-support-consent-ref"
+              value={supportDraft.consentReference}
+              onChange={(event) =>
+                setSupportDraft({
+                  ...supportDraft,
+                  consentReference: event.target.value,
+                })
+              }
+            />
+          </Field>
+          <Toggle
+            checked={supportDraft.consentGranted}
+            onChange={(checked) =>
+              setSupportDraft({ ...supportDraft, consentGranted: checked })
+            }
+            label={t("platformPage.accounts.support.consentLabel")}
+            description={t("platformPage.accounts.support.consentDescription")}
+          />
+        </Modal>
+      )}
+
+      {/* TROCA DIRETA DE SENHA — folha pronta, escrita esperando a rota. */}
+      {passwordTarget && (
+        <Modal
+          size="sm"
+          icon={<Lock size={18} />}
+          title={t("platformPage.accounts.password.title")}
+          subtitle={t("platformPage.accounts.password.subtitle", {
+            name: passwordTarget.name,
+            email: passwordTarget.email,
+          })}
+          onClose={() => setPasswordTarget(null)}
+          bodyClassName="pc-password-body"
+          footer={
+            <>
+              <Button onClick={() => setPasswordTarget(null)}>
+                {passwordReceipt
+                  ? t("platformPage.common.close")
+                  : t("platformPage.common.cancel")}
+              </Button>
+              {!passwordReceipt && (
+                <Button
+                  variant="danger"
+                  icon={<Lock size={15} />}
+                  disabled={!passwordReady || setPassword.isPending}
+                  onClick={() =>
+                    setPassword.mutate({ userId: passwordTarget.id })
+                  }
+                >
+                  {setPassword.isPending
+                    ? t("platformPage.accounts.password.saving")
+                    : t("platformPage.accounts.password.submit")}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {/*
+            O RECIBO SUBSTITUI O FORMULARIO. Deixar os campos a vista depois de
+            gravar convidaria a gravar de novo sem ler o que aconteceu — e o que
+            aconteceu e a parte que muda a conduta de quem clicou.
+          */}
+          {passwordReceipt ? (
+            <>
+              {passwordReceipt.hadOwnCredential ? (
+                <div className="pc-password-taken" role="alert">
+                  <ShieldAlert size={16} aria-hidden="true" />
+                  <span>
+                    {t("platformPage.accounts.password.hadOwnCredential")}
+                  </span>
+                </div>
+              ) : (
+                <div className="pc-password-pending" role="status">
+                  <strong>
+                    {t("platformPage.accounts.password.firstCredential")}
+                  </strong>
+                </div>
+              )}
+              <ul className="pc-support-consequences">
+                {/*
+                  "Avisado" so quando o servidor disse SENT. Os outros seis
+                  estados sao a mesma familia do `{resolved:false}` comemorado:
+                  a acao foi chamada, o e-mail nao saiu, e afirmar que saiu
+                  faria o operador NAO ligar para o cliente.
+                */}
+                <li>
+                  {passwordReceipt.notice.status === "SENT"
+                    ? t("platformPage.accounts.password.noticeSent", {
+                        recipient: passwordReceipt.notice.recipient,
+                      })
+                    : t("platformPage.accounts.password.noticeNotSent", {
+                        status: passwordReceipt.notice.status,
+                      })}
+                </li>
+                {passwordReceipt.requireChange && (
+                  <li>{t("platformPage.accounts.password.expiresIn72h")}</li>
+                )}
+              </ul>
+              {passwordReceipt.notice.status !== "SENT" && (
+                <Button
+                  icon={<KeyRound size={15} />}
+                  disabled={resetPending}
+                  onClick={() => {
+                    const target = passwordTarget;
+                    setPasswordTarget(null);
+                    setResetTarget(target);
+                  }}
+                >
+                  {t("platformPage.accounts.password.offerResetLink")}
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+          {passwordError && (
+            <div className="pc-error" role="alert">
+              <span>{passwordError}</span>
+              {passwordRequirements.length > 0 && (
+                <ul className="pc-password-requirements">
+                  {passwordRequirements.map((requirement) => (
+                    <li key={requirement}>{requirement}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <Field
+            label={t("platformPage.accounts.password.valueLabel")}
+            htmlFor="pc-password-value"
+            hint={t(
+              `platformPage.accounts.password.strength.${passwordEvaluation.level}`,
+            )}
+            required
+          >
+            <Input
+              id="pc-password-value"
+              type="password"
+              autoComplete="new-password"
+              value={passwordDraft.value}
+              onChange={(event) =>
+                setPasswordDraft({
+                  ...passwordDraft,
+                  value: event.target.value,
+                })
+              }
+            />
+          </Field>
+          {/*
+            O medidor e o MESMO `evaluatePassword` da tela de ativacao, com
+            `privileged: true`. Escrever um medidor novo aqui criaria duas
+            reguas para a mesma politica, e elas divergiriam na primeira
+            mudanca do servidor.
+          */}
+          <progress
+            className="pc-password-meter"
+            max={passwordEvaluation.totalSteps}
+            value={passwordEvaluation.filledSteps}
+            aria-label={t("platformPage.accounts.password.meterAria")}
+          />
+          <Field
+            label={t("platformPage.accounts.password.reasonLabel")}
+            htmlFor="pc-password-reason"
+            hint={t("platformPage.accounts.password.reasonHint")}
+            required
+          >
+            <Textarea
+              id="pc-password-reason"
+              rows={3}
+              value={passwordDraft.reason}
+              onChange={(event) =>
+                setPasswordDraft({
+                  ...passwordDraft,
+                  reason: event.target.value,
+                })
+              }
+            />
+          </Field>
+          {/*
+            CONFIRMACAO DERIVADA: repetir o e-mail do alvo. Um "sim" generico
+            so exige olhar para o botao; digitar o e-mail exige olhar para QUEM
+            vai perder a senha. O erro imperdoavel desta rota e a conta errada.
+          */}
+          <Field
+            label={t("platformPage.accounts.password.confirmationLabel")}
+            htmlFor="pc-password-confirmation"
+            hint={t("platformPage.accounts.password.confirmationHint", {
+              email: passwordTarget.email,
+            })}
+            required
+          >
+            <Input
+              id="pc-password-confirmation"
+              autoComplete="off"
+              value={passwordDraft.confirmation}
+              onChange={(event) =>
+                setPasswordDraft({
+                  ...passwordDraft,
+                  confirmation: event.target.value,
+                })
+              }
+            />
+          </Field>
+          <Toggle
+            checked={passwordDraft.mustChangeOnFirstLogin}
+            onChange={(checked) =>
+              setPasswordDraft({
+                ...passwordDraft,
+                mustChangeOnFirstLogin: checked,
+              })
+            }
+            label={t("platformPage.accounts.password.mustChangeLabel")}
+            description={t(
+              "platformPage.accounts.password.mustChangeDescription",
+            )}
+          />
+            </>
+          )}
+        </Modal>
+      )}
+
+      {/*
+        O LINK DE RECUPERACAO MATA O ANTERIOR — e isso precisa estar escrito
+        antes do clique, nao depois. `window.confirm` so cabia "Tem certeza?".
+      */}
+      {resetTarget && (
+        <ConfirmDialog
+          tone="danger"
+          icon={<KeyRound size={20} />}
+          title={t("platformPage.accounts.drawer.resetConfirmTitle")}
+          description={t("platformPage.accounts.drawer.resetConfirmBody", {
+            name: resetTarget.name,
+            email: resetTarget.email,
+          })}
+          consequences={[
+            t("platformPage.accounts.drawer.resetRevokesPrevious"),
+            t("platformPage.accounts.drawer.resetSingleUse"),
+            t("platformPage.accounts.drawer.resetOnlyCopy"),
+          ]}
+          confirmLabel={t("platformPage.accounts.drawer.resetConfirmAction")}
+          busy={resetPending}
+          onClose={() => setResetTarget(null)}
+          onConfirm={() => {
+            const target = resetTarget;
+            setResetTarget(null);
+            if (target) void issuePasswordResetLink(target.id);
+          }}
+        />
+      )}
     </div>
   );
 }

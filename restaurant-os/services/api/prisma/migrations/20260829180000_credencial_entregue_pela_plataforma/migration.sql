@@ -1,0 +1,31 @@
+-- CREDENCIAL ENTREGUE PELA PLATAFORMA — a coluna que separa dois nulos.
+--
+-- O QUE ESTAVA ERRADO. "passwordConfiguredAt" tem UM significado escrito no
+-- schema e honrado no login: "o TITULAR escolheu esta senha". Enquanto nulo,
+-- "AuthService.login" recusa qualquer autenticacao por senha — a identidade
+-- existe para RBAC e auditoria, e o unico caminho valido e o convite.
+--
+-- Isso era exato enquanto nulo so podia significar "convidado, sem credencial
+-- nenhuma". A partir do momento em que a plataforma pode ENTREGAR a primeira
+-- senha de um cliente, nulo passa a ter dois significados opostos:
+--
+--   (a) ninguem definiu senha alguma  -> a porta continua fechada;
+--   (b) a plataforma definiu uma, e o titular ainda nao trocou -> a porta abre,
+--       e a sessao nasce sabendo que a troca esta pendente.
+--
+-- Escrever "passwordConfiguredAt" no caso (b) teria sido o atalho, e teria
+-- corrompido o unico campo que responde "de quem e este segredo?" — o mesmo
+-- campo que o replay do provisionamento le para decidir se reemite convite
+-- ("tenants.service") e que o verificador "team_access" do onboarding le para
+-- contar usuarios ATIVADOS PELO TITULAR ("onboarding.service").
+--
+-- POR QUE UM TIMESTAMP, E NAO UM BOOLEANO. A pergunta operacional nao e "esta
+-- pendente?" e sim "ha quanto tempo a plataforma conhece esta senha?". Uma
+-- credencial que o operador conhece e que nunca vence e uma credencial
+-- compartilhada para sempre; com a data, o login pode recusa-la depois da
+-- janela e o compartilhamento passa a ter fim mesmo que ninguem se lembre.
+--
+-- ADITIVA E SEM BACKFILL: toda linha existente nasce NULL, que e exatamente o
+-- estado "a plataforma nao entregou credencial nenhuma para este usuario" — o
+-- comportamento de hoje, byte a byte.
+ALTER TABLE "User" ADD COLUMN "provisionalPasswordAt" TIMESTAMP(3);

@@ -30,12 +30,14 @@ export type MailRegionalization = Pick<Regionalization, 'locale' | 'timeZone'>;
 export type MailTemplateKey =
   | 'owner-invite'
   | 'password-recovery'
+  | 'platform-password-changed'
   | 'billing-invoice'
   | 'operational-alert';
 
 export const MAIL_TEMPLATE_VERSIONS: Record<MailTemplateKey, number> = {
   'owner-invite': 1,
   'password-recovery': 1,
+  'platform-password-changed': 1,
   'billing-invoice': 1,
   'operational-alert': 1,
 };
@@ -59,6 +61,34 @@ export interface PasswordRecoveryMailData {
   recipientName: string;
   actionUrl: string;
   expiresAt: Date;
+}
+
+/**
+ * AVISO DE SENHA TROCADA POR UM ADMINISTRADOR DA PLATAFORMA.
+ *
+ * Existe porque `password-recovery` conta a historia errada aqui: ela diz
+ * "recebemos um pedido SEU" e termina com "se voce nao pediu, nenhuma acao e
+ * necessaria: sua senha atual continua valendo" — as duas frases falsas
+ * exatamente no caso em que o titular mais precisa da verdade. Ele nao pediu
+ * nada, e a senha dele ja NAO vale mais.
+ *
+ * Esta e a unica peca do fluxo que a pessoa afetada enxerga. Sem ela, "o
+ * suporte me ajudou" e "alguem tomou minha conta" sao o mesmo evento do lado de
+ * quem perdeu o acesso.
+ *
+ * NAO carrega quem foi o operador: o e-mail atravessa provedor e caixa de
+ * entrada de terceiro, e a identidade do ator vive na trilha de auditoria, que
+ * so quem esta autenticado le. O que o titular precisa saber e QUANDO
+ * aconteceu e COMO retomar.
+ */
+export interface PlatformPasswordChangedMailData {
+  recipientName: string;
+  changedAt: Date;
+  /** Link de uso unico para o titular escolher a propria senha agora. */
+  actionUrl: string;
+  expiresAt: Date;
+  /** Verdadeiro quando a senha entregue e provisoria e vence sozinha. */
+  requiresChange: boolean;
 }
 
 export interface BillingInvoiceMailData {
@@ -85,6 +115,10 @@ export interface OperationalAlertMailData {
 export type MailRenderRequest =
   | { template: 'owner-invite'; data: OwnerInviteMailData }
   | { template: 'password-recovery'; data: PasswordRecoveryMailData }
+  | {
+      template: 'platform-password-changed';
+      data: PlatformPasswordChangedMailData;
+    }
   | { template: 'billing-invoice'; data: BillingInvoiceMailData }
   | { template: 'operational-alert'; data: OperationalAlertMailData };
 
@@ -224,6 +258,54 @@ function renderPasswordRecovery(
   };
 }
 
+function renderPlatformPasswordChanged(
+  data: PlatformPasswordChangedMailData,
+  regionalization: MailRegionalization,
+): RenderedMail {
+  const recipientName = headerSafe(data.recipientName);
+  const changedAt = formatMailDateTime(data.changedAt, regionalization);
+  const expiresAt = formatMailDateTime(data.expiresAt, regionalization);
+  // O assunto nunca carrega URL nem token — ele aparece em notificacao de
+  // celular, em thread de resposta e no log do provedor.
+  const subject =
+    'Sua senha do Restaurant OS foi alterada por um administrador';
+  const provisionalLine = data.requiresChange
+    ? 'A senha entregue e PROVISORIA: voce sera levado(a) a escolher a sua no primeiro acesso, e ela deixa de valer sozinha em poucos dias.'
+    : 'A senha entregue vale ate voce troca-la.';
+  const text = [
+    `Ola, ${recipientName}.`,
+    '',
+    `Em ${changedAt}, um administrador da plataforma definiu uma nova senha para a sua conta no Restaurant OS.`,
+    'Sua senha anterior deixou de valer e as sessoes abertas foram encerradas.',
+    '',
+    provisionalLine,
+    '',
+    'Se voce nao esperava isto, escolha agora mesmo uma senha que so voce conhece:',
+    '',
+    data.actionUrl,
+    '',
+    `O link expira em ${expiresAt} e so pode ser usado uma vez.`,
+  ].join('\n');
+  const html = htmlLayout(
+    'Sua senha foi alterada por um administrador',
+    [
+      `<p>Ola, ${escapeHtml(recipientName)}.</p>`,
+      `<p>Em <strong>${escapeHtml(changedAt)}</strong>, um administrador da plataforma definiu uma nova senha para a sua conta no Restaurant OS. A senha anterior deixou de valer e as sessoes abertas foram encerradas.</p>`,
+      `<p>${escapeHtml(provisionalLine)}</p>`,
+      '<p>Se voce nao esperava isto, escolha agora mesmo uma senha que so voce conhece:</p>',
+      `<p><a href="${escapeHtml(data.actionUrl)}" style="display:inline-block;padding:10px 18px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:6px;">Definir minha senha</a></p>`,
+      `<p>O link expira em <strong>${escapeHtml(expiresAt)}</strong> e so pode ser usado uma vez.</p>`,
+    ].join(''),
+  );
+  return {
+    template: 'platform-password-changed',
+    version: MAIL_TEMPLATE_VERSIONS['platform-password-changed'],
+    subject,
+    text,
+    html,
+  };
+}
+
 function renderBillingInvoice(
   data: BillingInvoiceMailData,
   regionalization: MailRegionalization,
@@ -333,6 +415,8 @@ export function renderMailTemplate(
       return renderOwnerInvite(request.data, regionalization);
     case 'password-recovery':
       return renderPasswordRecovery(request.data, regionalization);
+    case 'platform-password-changed':
+      return renderPlatformPasswordChanged(request.data, regionalization);
     case 'billing-invoice':
       return renderBillingInvoice(request.data, regionalization);
     case 'operational-alert':

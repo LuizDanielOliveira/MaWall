@@ -54,6 +54,86 @@ Uma pessoa pode acumular papéis em SEV2/SEV3. Em SEV0/SEV1, o IC não deve exec
 sozinho todas as mudanças: mantenha segunda revisão para segredo, banco,
 permissão, redrive, retenção e autonomia.
 
+## Dono e prazo dentro do alerta
+
+Às 3 da manhã a notificação precisa responder sozinha a três perguntas: **de
+quem é isto**, **em quanto tempo alguém precisa assumir** e **de qual versão do
+código estamos falando**. Enquanto qualquer uma delas mora só em comentário ou
+só em prosa, quem foi acordado tem de ir caçar a resposta em outro lugar — que
+é exatamente o momento em que ninguém tem paciência para caçar. As três são
+campo nas 43 regras de `deploy/observability/prometheus/alerts.yml`.
+
+### `owner` — de quem é (rótulo)
+
+O vocabulário não é novo e não descreve pessoas: são os papéis de autoridade já
+declarados em `roles:` do `authority.yml` do control plane, transliterados para
+minúsculas com hífen. Nome de pessoa apodrece na primeira mudança de escala; o
+papel sobrevive, e é a escala de plantão que diz quem o exerce hoje. O papel
+também é o que diz **o que quem atende pode decidir sozinho** — é a mesma
+autoridade que a seção Papéis distribui durante o incidente.
+
+| `owner`             | Papel em `authority.yml` | Autoridade declarada                              | Alertas                                                                     |
+| ------------------- | ------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------- |
+| `operations-owner`  | `OPERATIONS_OWNER`       | staging, canário, alerta, rollback e incidente    | disponibilidade, frota, workers, outbox/inbox, HTTP, telemetria, integrações |
+| `data-backup-owner` | `DATA_BACKUP_OWNER`      | backup/restore e mutação de dado persistido       | backup vencido, armazenamento do PostgreSQL, as duas DLQ                     |
+| `security-reviewer` | `SECURITY_REVIEWER`      | autenticação, tenant, segredo, cadeia e abuso     | isolamento entre clientes e a política fail-closed de rate limit             |
+| `business-owner`    | `BUSINESS_OWNER`         | oferta, preço, KPI, piloto e aceitação econômica  | verdade da loja pública e a política de uso do aplicativo iFood              |
+
+O corte entre `operations-owner` e `data-backup-owner` no PostgreSQL não é
+arbitrário: armazenamento se resolve **expandindo ou recuperando dado**, que é
+autoridade de dado persistido; conexões e pool se resolvem **reduzindo
+concorrência ou reiniciando**, que é autoridade de operação. Redrive de DLQ cai
+do lado do dado persistido pela mesma régua — e por isso nunca é automático.
+
+### `sla` — em quanto tempo (rótulo)
+
+O valor é a coluna **Confirmação** da tabela de Severidade e mobilização,
+escolhida pela SEV que o runbook do próprio alerta já declara em `Trate como
+SEVn`. É prazo de **confirmação** — alguém assumiu e está olhando —, nunca de
+resolução, e continua sendo objetivo interno de mobilização, não SLA comercial.
+
+| SEV    | `sla`               |
+| ------ | ------------------- |
+| `SEV0` | `5m`                |
+| `SEV1` | `10m`               |
+| `SEV2` | `30m`               |
+| `SEV3` | `next-business-day` |
+
+Rótulo e não anotação, de propósito: rótulo entra na série `ALERTS`, então
+"quantos alertas de `sla=10m` estão abertos agora?" vira consulta, painel e
+roteamento. Anotação não entra em nenhum dos três — um prazo que não é rótulo
+continua não sendo mensurável, só mais bem escrito.
+
+O `sla` é o **piso** da regra, não o teto do incidente: as promoções que cada
+runbook descreve (`SEV2 e eleve para SEV1`, `SEV1 se houver outro incidente
+aberto`) continuam valendo e encurtam o prazo quando se aplicam.
+
+### `release` — de qual versão (anotação)
+
+Anotação e **não** rótulo, de propósito: rótulo é identidade do alerta no
+Alertmanager. Um SHA no rótulo faria todo alerta aberto resolver e disparar de
+novo a cada deploy, e a versão — que existe para dar contexto — viraria a maior
+fonte de ruído do canal. Anotação viaja na notificação sem tocar a deduplicação.
+
+O valor sai de `restaurant_os_build_info`, publicado em `/api/metrics` pelo
+mesmo `resolveBuildIdentity` que responde `/api/health/version` e
+`/api/health/fleet` — o commit não é redigitado em lugar nenhum. A consulta usa
+`last_over_time(...[6h])` porque o alerta que mais precisa nomear a versão é
+justamente o que dispara **quando a API parou de ser coletada**: sem a janela, o
+SHA sumiria no instante em que ele é mais necessário.
+
+`release: unknown` significa build sem procedência (nenhum `APP_GIT_SHA`,
+`RAILWAY_GIT_COMMIT_SHA` nem `dist/build-info.json`), nunca um commit chamado
+`unknown` — a série simplesmente não é publicada quando o commit é desconhecido.
+Durante um rolling deploy convivem dois SHAs e `topk(1, ...)` escolhe um; quem
+denuncia a divergência entre réplicas é `MaWallFleetUnhealthy`, não este campo.
+
+A consulta é repetida idêntica nas 43 regras em vez de sair de uma regra de
+gravação compartilhada: grupos do Prometheus avaliam concorrentemente, e um
+alerta sem `for:` (`Watchdog`, `MaWallTenantIsolationViolation`) poderia disparar
+antes de a regra de gravação ter rodado e nomear `unknown` sem motivo. O
+contrato de operações exige que as 43 cópias sejam idênticas, então mudar a
+janela continua sendo uma edição só.
 ## Cadência de comunicação
 
 Cada atualização contém somente:
@@ -410,7 +490,7 @@ tráfego e não desfaça migration automaticamente.
 
 ### MaWallDatabaseNotReady
 
-Mesmo procedimento de `MaWallApiReadinessFailed`. Confirme que o probe externo
+Trate como SEV1, mesmo procedimento de `MaWallApiReadinessFailed`. Confirme que o probe externo
 está alcançando `/api/health/ready`; o gauge interno sozinho não comprova
 disponibilidade contínua.
 
@@ -598,6 +678,12 @@ Ordem de trabalho:
 
 Não silencie este alerta. Ele não tem `for:` de propósito: uma única ocorrência
 já é suficiente para acordar alguém.
+
+**Sobre o `sla=10m` do rótulo.** Ele é o piso desta regra e vem do `Trate como
+SEV1` acima. A tabela de severidade classifica cross-tenant como SEV0, e essa
+reclassificação se aplica assim que o passo 1 der `kind=result`: a partir daí o
+prazo de confirmação é de 5 minutos, não de 10. O rótulo não sabe ler o `kind`;
+quem atende sabe.
 
 ### MaWallTenantIsolationMetricMissing
 

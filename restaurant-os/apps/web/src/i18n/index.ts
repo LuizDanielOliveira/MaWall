@@ -48,6 +48,17 @@ export const LOCALE_PARTS = [
    * `settings.view` / `settings.manage`, que são nomes de PERMISSÃO.
    */
   "settings",
+  /*
+   * "signup" nasceu como parte, e não passou pelo núcleo nem por um dia.
+   *
+   * O funil público de cadastro é a única tela do produto que uma pessoa vê
+   * ANTES de ser cliente. Se o texto dela morasse no núcleo, cada boot de cada
+   * operador pagaria ~1,6 KiB gzip (os dois idiomas) por linhas que só fazem
+   * sentido para quem ainda não tem conta — no chunk que já é o mais perto do
+   * teto de 70 KiB e que decide se a PRÓXIMA tela do produto cabe. Atrás da
+   * fronteira lazy de `/signup` o custo fica com quem abre a porta.
+   */
+  "signup",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -62,6 +73,7 @@ const partLoaders: Record<
     reports: () => import("./locales/parts/pt-BR.reports"),
     waiter: () => import("./locales/parts/pt-BR.waiter"),
     settings: () => import("./locales/parts/pt-BR.settings"),
+    signup: () => import("./locales/parts/pt-BR.signup"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -70,6 +82,7 @@ const partLoaders: Record<
     reports: () => import("./locales/parts/en-US.reports"),
     waiter: () => import("./locales/parts/en-US.waiter"),
     settings: () => import("./locales/parts/en-US.settings"),
+    signup: () => import("./locales/parts/en-US.signup"),
   },
 };
 

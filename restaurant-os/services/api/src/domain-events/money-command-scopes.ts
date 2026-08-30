@@ -46,6 +46,26 @@ export const MONEY_COMMAND_SCOPES = {
    */
   refundCharge: 'payment.charge.refund',
   /**
+   * Rota HTTP real: POST payments/refund-intents/:id/redrive. Recoloca na fila
+   * do worker uma devolucao que esgotou as oito tentativas.
+   *
+   * ENTRA NESTA LISTA, e a pergunta e legitima porque a rota nao move centavo
+   * sozinha. Ela entra porque a lista responde "isto e um comando de dinheiro?"
+   * para a guarda de RETENCAO — e o journal de quem re-armou uma devolucao de
+   * cliente e exatamente o que alguem vai procurar num questionamento meses
+   * depois. Errar para o lado de guardar demais e o lado seguro.
+   */
+  redriveRefundDeadLetter: 'payment.refund.dead-letter.redrive',
+  /**
+   * Rota HTTP real: POST payments/refund-intents/:id/close. Declara que nao ha
+   * o que devolver (a cobranca nunca foi capturada) e encerra o intent.
+   *
+   * Escopo PROPRIO e nao reuso do redrive ao lado: o inventario de idempotencia
+   * exige um escopo por rota, e as duas acoes tem desfechos opostos. Um nome so
+   * faria quem investiga uma divergencia ler "resolvido" sem saber de que lado.
+   */
+  closeRefundDeadLetter: 'payment.refund.dead-letter.close',
+  /**
    * Caminho LEGADO (`IdempotencyService.run`, sem particao). Continua VIVO:
    * a liquidacao de cobranca Pix chama `bills.registerPayment` por dentro e
    * grava com este nome, e `RefundIntentService` releia o journal por ele.

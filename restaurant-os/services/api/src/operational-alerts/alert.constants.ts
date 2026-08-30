@@ -89,6 +89,20 @@ export const CHANNEL_TOKEN_REFRESH_FAILING = 'CHANNEL_TOKEN_REFRESH_FAILING';
  */
 export const PRINT_FEED_UNATTENDED = 'PRINT_FEED_UNATTENDED';
 
+/**
+ * A DEVOLUCAO QUE ESGOTOU AS OITO TENTATIVAS — dinheiro do cliente sem caminho
+ * de volta automatico.
+ *
+ * Quem escreve este alerta e `RefundIntentService.recordFailure`; quem o LE e
+ * `inspect`, para decidir se a causa continua ativa. Ate 29/08/2026 os dois
+ * lados nao compartilhavam nada: o escritor tinha a string a mao e o leitor nao
+ * tinha ramo nenhum, entao `conditionActive` ficava no default `true` e
+ * "Marcar resolvida" respondia 200 sem resolver. Uma constante em um lugar so
+ * nao impede escrever o ramo errado, mas impede o proximo tipo de alerta
+ * nascer com escritor e leitor falando de strings diferentes.
+ */
+export const PAYMENT_REFUND_DEAD_LETTER = 'PAYMENT_REFUND_DEAD_LETTER';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'

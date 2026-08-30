@@ -33,6 +33,7 @@ const paths = {
   watchdogConfig: "services/external-watchdog/src/config.mjs",
   watchdogIngest: "services/external-watchdog/src/ingest.mjs",
   watchdogMetrics: "services/external-watchdog/src/metrics.mjs",
+  metricsService: "services/api/src/observability/metrics.service.ts",
   structuredLogger: "services/api/src/observability/structured-logger.ts",
   httpObservability:
     "services/api/src/observability/http-observability.interceptor.ts",
@@ -100,6 +101,49 @@ const requiredAlerts = [
   "MaWallIntegrationConnectionDegraded",
   "MaWallIntegrationProbeNotReady",
 ];
+
+/**
+ * Papeis de autoridade que podem ser dono de um alerta.
+ *
+ * NAO E VOCABULARIO NOVO: sao os `roles:` do `authority.yml` do control plane,
+ * transliterados para minusculas com hifen. Pessoa nao entra — nome apodrece na
+ * primeira mudanca de escala, e o papel e o que diz o que quem atende pode
+ * decidir sozinho. Acrescentar um valor aqui sem acrescentar a linha
+ * correspondente na tabela do runbook reprova de proposito: dono que so existe
+ * no YAML nao responde a pergunta "quem cuida disto?" para quem foi acordado.
+ */
+const ALERT_OWNERS = Object.freeze([
+  "business-owner",
+  "data-backup-owner",
+  "operations-owner",
+  "security-reviewer",
+]);
+
+/**
+ * Coluna "Confirmacao" da tabela de severidade do runbook, por SEV.
+ *
+ * Prazo de confirmacao (alguem assumiu), nunca de resolucao.
+ */
+const SLA_BY_SEVERITY_LEVEL = Object.freeze({
+  SEV0: "5m",
+  SEV1: "10m",
+  SEV2: "30m",
+  SEV3: "next-business-day",
+});
+
+/**
+ * A consulta que faz o SHA do release viajar dentro da notificacao.
+ *
+ * `last_over_time(...[6h])` e o ponto inteiro: o alerta que mais precisa nomear
+ * a versao e justamente o que dispara QUANDO A API PAROU DE SER COLETADA, e sem
+ * a janela a serie sumiria junto com o scrape. Exigida byte a byte igual nas 43
+ * regras porque grupos do Prometheus avaliam concorrentemente — uma regra de
+ * gravacao compartilhada poderia nao ter rodado quando um alerta sem `for:`
+ * dispara. Com a igualdade exigida, mudar a janela continua sendo uma edicao so.
+ */
+const RELEASE_ANNOTATION =
+  `release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}` +
+  `{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'`;
 
 // Contrato de redacao de PII do Collector. Esta lista NAO e documentacao: e a
 // afirmacao executavel de quais chaves saem do span antes de qualquer byte
@@ -170,6 +214,7 @@ checkCollector(files.get("collector"));
 checkPrometheus(files.get("prometheus"));
 checkProductionPrometheusTemplate(files.get("productionPrometheusTemplate"));
 checkAlertRules(files.get("alertRules"));
+checkAlertOwnership(files);
 checkAlertTests(files.get("alertTests"));
 checkBlackbox(files.get("blackbox"));
 checkAlertmanager(files.get("alertmanager"));
@@ -857,6 +902,98 @@ function checkWatchdogRule(blocks) {
     /^\s+(?:runbook|runbook_url):\s*.*resposta-a-incidentes/m,
     "WATCHDOG_RUNBOOK_MISSING",
     paths.alertRules,
+  );
+}
+
+/**
+ * DE QUEM E, EM QUANTO TEMPO E DE QUAL VERSAO — nos tres como campo.
+ *
+ * As tres perguntas que se faz as 3 da manha viviam fora do alerta: o dono nao
+ * existia em lugar nenhum, o prazo so em prosa e a versao so atras de
+ * `METRICS_TOKEN` em `/api/health/version`. Alerta sem dono e alerta que ninguem
+ * atende, e prazo que nao e rotulo nao entra na serie `ALERTS` — logo nao vira
+ * consulta, painel nem roteamento.
+ *
+ * O `sla` NAO e verificado contra uma lista mantida aqui: ele e derivado do
+ * `Trate como SEVn` que o runbook de cada alerta ja declara. As duas fontes
+ * (regra e runbook) sao independentes de proposito — se alguem reclassificar a
+ * SEV na prosa e esquecer o rotulo, ou o contrario, isto reprova.
+ */
+function checkAlertOwnership(content) {
+  const rules = content.get("alertRules");
+  const runbook = content.get("incidentRunbook");
+  const metrics = content.get("metricsService");
+  if (!rules) return;
+
+  const blocks = alertBlocks(rules);
+  invariant(
+    blocks.size === 43,
+    `ALERT_RULE_COUNT_CHANGED:${blocks.size}`,
+    paths.alertRules,
+  );
+
+  // A SEV declarada em prosa, secao por secao do runbook.
+  const declaredSeverity = new Map();
+  for (const section of (runbook ?? "").split(/^### /m).slice(1)) {
+    const name = section.split(/\r?\n/)[0].trim();
+    const level = section.match(
+      /Trate\s+(?:inicialmente\s+)?como\s+\*{0,2}(SEV[0-3])/,
+    );
+    if (level) declaredSeverity.set(name, level[1]);
+  }
+
+  for (const [name, block] of blocks) {
+    const owner = block.match(/^\s+owner:\s*["']?([^\s"']+)["']?\s*$/m)?.[1];
+    invariant(
+      owner !== undefined && ALERT_OWNERS.includes(owner),
+      `ALERT_OWNER_MISSING_OR_UNKNOWN:${name}:${owner ?? "none"}`,
+      paths.alertRules,
+    );
+
+    const level = declaredSeverity.get(name);
+    invariant(
+      level !== undefined,
+      `ALERT_RUNBOOK_SEVERITY_NOT_DECLARED:${name}`,
+      paths.incidentRunbook,
+    );
+
+    const sla = block.match(/^\s+sla:\s*["']?([^\s"']+)["']?\s*$/m)?.[1];
+    const expected = level ? SLA_BY_SEVERITY_LEVEL[level] : undefined;
+    invariant(
+      expected !== undefined && sla === expected,
+      `ALERT_SLA_DOES_NOT_MATCH_RUNBOOK:${name}:${sla ?? "none"}!=${expected ?? "none"}`,
+      paths.alertRules,
+    );
+
+    invariant(
+      block.includes(RELEASE_ANNOTATION),
+      `ALERT_RELEASE_ANNOTATION_MISSING:${name}`,
+      paths.alertRules,
+    );
+  }
+
+  // O rotulo so serve se alguem souber ler: a tabela do runbook e onde quem foi
+  // acordado descobre o que cada dono pode decidir.
+  for (const owner of ALERT_OWNERS) {
+    invariant(
+      (runbook ?? "").includes(`\`${owner}\``),
+      `ALERT_OWNER_NOT_DOCUMENTED:${owner}`,
+      paths.incidentRunbook,
+    );
+  }
+
+  // A anotacao `release` e uma promessa sobre uma serie que alguem precisa
+  // publicar. Sem ela, as 43 regras renderizam `unknown` para sempre e o campo
+  // vira decoracao — o defeito que este contrato existe para nao repetir.
+  invariant(
+    (metrics ?? "").includes("restaurant_os_build_info"),
+    "BUILD_INFO_SERIES_NOT_PUBLISHED",
+    paths.metricsService,
+  );
+  invariant(
+    (metrics ?? "").includes("resolveBuildIdentity"),
+    "BUILD_INFO_NOT_FROM_SHARED_RESOLVER",
+    paths.metricsService,
   );
 }
 

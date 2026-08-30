@@ -24,6 +24,7 @@ import {
   formatMoney as formatCanonicalMoney,
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
+import { Button, ConfirmDialog } from "../../ui/components";
 import { UsageMeter } from "../commercial/SubscriptionPanel";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -58,6 +59,30 @@ export function PlatformTenantPlanPanel({
     "assign" | "status" | "override" | "reactivate" | null
   >(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  /**
+   * UMA confirmacao pendente para as cinco decisoes comerciais desta aba.
+   *
+   * Ate 29/08/2026 as cinco usavam `window.confirm`. A caixa do navegador nao
+   * tem onde escrever CONSEQUENCIA — ela cabe uma frase e duas saidas com
+   * rotulos fixos — e essas cinco decisoes valem dinheiro na conta de um
+   * cliente que paga: atribuir plano CANCELA a assinatura efetiva anterior,
+   * trocar status para suspenso FECHA o PDV de um restaurante que esta
+   * trabalhando agora, revogar isencao TIRA uma capacidade que o cliente usa
+   * hoje. "Tem certeza?" nao da ao operador nada para conferir.
+   *
+   * Um estado so, e nao cinco dialogos: o que muda entre elas e o CONTEUDO,
+   * nao o comportamento. `run` carrega a mutacao a executar, entao o dialogo
+   * nao precisa saber qual das cinco ele esta confirmando.
+   */
+  const [pending, setPending] = useState<{
+    title: string;
+    description: string;
+    consequences: string[];
+    footnote?: string;
+    tone: "primary" | "danger";
+    confirmLabel: string;
+    run: () => void;
+  } | null>(null);
   const [reactivateUntil, setReactivateUntil] = useState(daysFromNowInput(30));
   const [reactivateReason, setReactivateReason] = useState("");
   // Desfecho DECLARADO da ultima reativacao. Sem ele, "reativou" e "ja estava
@@ -348,18 +373,39 @@ export function PlatformTenantPlanPanel({
               (assignStatus === "TRIAL" && trialEnd <= periodStart)
             )
               return;
-            if (
-              window.confirm(
-                t("platformPage.tenant.plan.confirmAssign", {
+            /*
+             * A CONSEQUENCIA E O NUMERO, NAO A PERGUNTA.
+             *
+             * `window.confirm` so cabia a frase inteira num paragrafo unico e
+             * nao tinha onde colocar a lista do que muda. Aqui o operador
+             * confere item a item contra a tela antes de decidir — e o item
+             * que mais importa e o ultimo: atribuir CANCELA a assinatura
+             * efetiva anterior, e isso e o que ele nao ve acontecer.
+             */
+            setPending({
+              title: t("platformPage.tenant.plan.assign"),
+              description: t("platformPage.tenant.plan.confirmAssign", {
+                plan: chosen.name,
+                code: planCode,
+                version: planVersion,
+                status: assignStatus,
+                tenant: tenantLabel,
+              }),
+              consequences: [
+                t("platformPage.tenant.plan.consequenceEntitlements", {
                   plan: chosen.name,
-                  code: planCode,
-                  version: planVersion,
-                  status: assignStatus,
-                  tenant: tenantLabel,
                 }),
-              )
-            )
-              assign.mutate();
+                t("platformPage.tenant.plan.consequencePeriod", {
+                  start: periodStart,
+                  end: periodEnd,
+                }),
+                t("platformPage.tenant.plan.consequenceCancelsPrevious"),
+              ],
+              footnote: t("platformPage.tenant.plan.footnoteAudited"),
+              tone: "primary",
+              confirmLabel: t("platformPage.tenant.plan.confirmAssignCta"),
+              run: () => assign.mutate(),
+            });
           }}
         >
           <AdminFormHead
@@ -499,7 +545,40 @@ export function PlatformTenantPlanPanel({
                     i18n.resolvedLanguage ?? i18n.language,
                   ),
                 });
-            if (window.confirm(message)) reactivate.mutate();
+            setPending({
+              title: t("platformPage.tenant.plan.reactivate"),
+              description: message,
+              /*
+               * Reabrir uma CANCELADA nao mexe na antiga: o servidor abre uma
+               * assinatura nova. As duas consequencias sao diferentes o
+               * bastante para nao caberem na mesma frase, entao a lista muda
+               * junto com `repairable`.
+               */
+              consequences: gate.repairable
+                ? [
+                    t("platformPage.tenant.plan.consequenceAccessBack", {
+                      until: formatPlatformDate(
+                        inputDateIso(reactivateUntil),
+                        i18n.resolvedLanguage ?? i18n.language,
+                      ),
+                    }),
+                    t("platformPage.tenant.plan.consequenceSameSubscription"),
+                  ]
+                : [
+                    t("platformPage.tenant.plan.consequenceAccessBack", {
+                      until: formatPlatformDate(
+                        inputDateIso(reactivateUntil),
+                        i18n.resolvedLanguage ?? i18n.language,
+                      ),
+                    }),
+                    t("platformPage.tenant.plan.consequenceNewSubscription"),
+                    t("platformPage.tenant.plan.consequenceOldIsHistory"),
+                  ],
+              footnote: t("platformPage.tenant.plan.footnoteAudited"),
+              tone: "primary",
+              confirmLabel: t("platformPage.tenant.plan.confirmReactivateCta"),
+              run: () => reactivate.mutate(),
+            });
           }}
         >
           <AdminFormHead
@@ -544,17 +623,45 @@ export function PlatformTenantPlanPanel({
           className="pt-admin-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (
-              window.confirm(
-                t("platformPage.tenant.plan.confirmStatusChange", {
-                  plan: current.planCode,
-                  tenant: tenantLabel,
-                  from: current.status,
-                  to: nextStatus,
-                }),
-              )
-            )
-              updateStatus.mutate();
+            /*
+             * O MESMO CONTROLE TEM DUAS CARAS, e o tom precisa segui-las.
+             *
+             * Mover para ACTIVE devolve acesso; mover para SUSPENDED ou
+             * CANCELLED FECHA O PDV de um restaurante que esta trabalhando
+             * agora. Pintar as duas com o mesmo botao azul e o que faz alguem
+             * clicar em "suspender" sem sentir o peso.
+             */
+            const closesTheDoor =
+              nextStatus === "SUSPENDED" || nextStatus === "CANCELLED";
+            setPending({
+              title: t("platformPage.tenant.plan.changeStatus"),
+              description: t("platformPage.tenant.plan.confirmStatusChange", {
+                plan: current.planCode,
+                tenant: tenantLabel,
+                from: subscriptionStatus(t, current.status),
+                to: subscriptionStatus(t, nextStatus),
+              }),
+              consequences: closesTheDoor
+                ? [
+                    t("platformPage.tenant.plan.consequenceClosesPos", {
+                      tenant: tenantLabel,
+                    }),
+                    t("platformPage.tenant.plan.consequenceOpenShiftsStay"),
+                    nextStatus === "CANCELLED"
+                      ? t("platformPage.tenant.plan.consequenceCancelTerminal")
+                      : t("platformPage.tenant.plan.consequenceSuspendReversible"),
+                  ]
+                : [
+                    t("platformPage.tenant.plan.consequenceStatusOnly", {
+                      to: subscriptionStatus(t, nextStatus),
+                    }),
+                    t("platformPage.tenant.plan.consequenceGateFollows"),
+                  ],
+              footnote: t("platformPage.tenant.plan.footnoteAudited"),
+              tone: closesTheDoor ? "danger" : "primary",
+              confirmLabel: t("platformPage.tenant.plan.confirmChangeCta"),
+              run: () => updateStatus.mutate(),
+            });
           }}
         >
           <AdminFormHead
@@ -618,17 +725,29 @@ export function PlatformTenantPlanPanel({
             ]
               .filter(Boolean)
               .join(", ");
-            if (
-              window.confirm(
-                t("platformPage.tenant.plan.confirmGrantOverride", {
+            setPending({
+              title: t("platformPage.tenant.plan.newOverride"),
+              description: t("platformPage.tenant.plan.confirmGrantOverride", {
+                capability,
+                change,
+                tenant: tenantLabel,
+                reason: overrideReason.trim(),
+              }),
+              consequences: [
+                t("platformPage.tenant.plan.consequenceOverrideBeatsPlan", {
                   capability,
-                  change,
-                  tenant: tenantLabel,
-                  reason: overrideReason.trim(),
                 }),
-              )
-            )
-              grantOverride.mutate();
+                overrideExpiry
+                  ? t("platformPage.tenant.plan.consequenceOverrideExpires", {
+                      date: overrideExpiry,
+                    })
+                  : t("platformPage.tenant.plan.consequenceOverrideForever"),
+              ],
+              footnote: t("platformPage.tenant.plan.footnoteAudited"),
+              tone: "primary",
+              confirmLabel: t("platformPage.tenant.plan.confirmOverrideCta"),
+              run: () => grantOverride.mutate(),
+            });
           }}
         >
           <AdminFormHead
@@ -805,24 +924,72 @@ export function PlatformTenantPlanPanel({
                     ? ""
                     : ` · ${t("platformPage.tenant.plan.limit", { value: override.limit })}`}
                 </span>
-                <button
-                  type="button"
+                {/*
+                  TIRAR ALGO QUE O CLIENTE TEM AGORA e destrutivo, e o botao
+                  passa a parecer: `danger`, com o que ele perde escrito.
+                */}
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={<Trash2 size={13} />}
+                  disabled={revokeOverride.isPending}
                   onClick={() =>
-                    window.confirm(
-                      t("platformPage.tenant.plan.confirmRevoke", {
+                    setPending({
+                      title: t("platformPage.tenant.plan.revoke"),
+                      description: t("platformPage.tenant.plan.confirmRevoke", {
                         capability: override.capability,
                         tenant: tenantLabel,
                       }),
-                    ) && revokeOverride.mutate(override.id)
+                      consequences: [
+                        t("platformPage.tenant.plan.consequenceBackToPlan", {
+                          capability: override.capability,
+                        }),
+                        t("platformPage.tenant.plan.consequenceRevokeNow"),
+                      ],
+                      footnote: t("platformPage.tenant.plan.footnoteRegrant"),
+                      tone: "danger",
+                      confirmLabel: t("platformPage.tenant.plan.revoke"),
+                      run: () => revokeOverride.mutate(override.id),
+                    })
                   }
-                  disabled={revokeOverride.isPending}
                 >
-                  <Trash2 size={12} /> {t("platformPage.tenant.plan.revoke")}
-                </button>
+                  {t("platformPage.tenant.plan.revoke")}
+                </Button>
               </li>
             ))}
           </ul>
         </section>
+      )}
+
+      {pending && (
+        <ConfirmDialog
+          tone={pending.tone}
+          icon={
+            pending.tone === "danger" ? (
+              <ShieldAlert size={20} />
+            ) : (
+              <Gauge size={20} />
+            )
+          }
+          title={pending.title}
+          description={pending.description}
+          consequences={pending.consequences}
+          footnote={pending.footnote}
+          confirmLabel={pending.confirmLabel}
+          busy={
+            assign.isPending ||
+            updateStatus.isPending ||
+            grantOverride.isPending ||
+            revokeOverride.isPending ||
+            reactivate.isPending
+          }
+          onClose={() => setPending(null)}
+          onConfirm={() => {
+            const action = pending;
+            setPending(null);
+            action.run();
+          }}
+        />
       )}
 
       <footer className="pt-foot">
@@ -1008,7 +1175,26 @@ export function PlatformTenantIntegrationPanel({
   );
 }
 
-export function PlatformTenantImpactPanel() {
+/**
+ * O BECO QUE ESTA ABA CRIAVA.
+ *
+ * O texto mandava: "Use 'Entrar como' no Resumo". O botao "Entrar como" so
+ * existe com `IMPERSONATION_ENABLED` ligada — e ela esta DESLIGADA em producao,
+ * atras de SUP-01. A tela mandava apertar um botao que ela mesma escondia, e
+ * quem seguisse a instrucao voltava para o Resumo e nao achava nada.
+ *
+ * Duas curas, uma de cada lado: o Resumo passou a mostrar o botao SEMPRE
+ * (desabilitado, com o motivo), e este texto parou de citar um controle. Ele
+ * agora diz onde a leitura mora e, quando o acesso esta fechado, diz que esta
+ * fechado. `supportAccessEnabled` chega de cima porque quem monta esta aba ja
+ * leu a capability — pedir de novo aqui abriria uma segunda leitura que poderia
+ * discordar da primeira.
+ */
+export function PlatformTenantImpactPanel({
+  supportAccessEnabled = false,
+}: {
+  supportAccessEnabled?: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <section className="pt-panel" aria-labelledby="pt-impact-title">
@@ -1019,6 +1205,11 @@ export function PlatformTenantImpactPanel() {
         </span>
         <h3 id="pt-impact-title">{t("platformPage.tenant.impact.title")}</h3>
         <p>{t("platformPage.tenant.impact.body")}</p>
+        <p className="pt-impact-route">
+          {supportAccessEnabled
+            ? t("platformPage.tenant.impact.routeOpen")
+            : t("platformPage.tenant.impact.routeClosed")}
+        </p>
         <div>
           <ShieldAlert size={15} /> {t("platformPage.tenant.impact.note")}
         </div>

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
+import { CommercialModule } from '../commercial/commercial.module';
+import { DeliveryAccountGate } from './delivery-account-gate';
 import { DeliveryController } from './delivery.controller';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
@@ -33,11 +35,27 @@ import { PaymentsModule } from '../payments/payments.module';
     BillsModule,
     RealtimeModule,
     PaymentsModule,
+    /*
+     * `CommercialModule` entra pelo `PosCoreGate`, o eixo comercial do
+     * `DeliveryAccountGate`. `OrdersModule` ja o importa, mas nao o RE-EXPORTA,
+     * entao sem esta linha o container nao resolve o portao e o boot morre —
+     * que e o comportamento desejado e o que `grafo-de-injecao.spec.ts` mede. A
+     * mesma declaracao explicita esta em `OrdersModule` e em
+     * `PublicStoreModule`, pelo mesmo motivo: modulo que depende de um token
+     * tem de DIZER que depende.
+     *
+     * Nao fecha ciclo: `CommercialModule` importa HttpTransport, Secrets e
+     * Mail, e nenhum deles conhece delivery.
+     */
+    CommercialModule,
   ],
   controllers: [DeliveryController],
   providers: [
     ReleaseCapabilityGuard,
     DeliveryService,
+    // O portao que recusa ABRIR entrega quando a plataforma cortou a conta ou a
+    // assinatura esta bloqueada. Terminar entrega nao passa por ele.
+    DeliveryAccountGate,
     RoutingProvider,
     GeocodingProvider,
     AddressSearchService,

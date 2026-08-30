@@ -10,6 +10,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { SetPlatformPasswordDto } from '../auth/dto/platform-password.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -19,6 +20,8 @@ import {
   ProvisionTenantDto,
   RollbackProvisionDto,
 } from './dto/provision-tenant.dto';
+import { TenantLifecycleDto } from './dto/tenant-lifecycle.dto';
+import { TenantLifecycleService } from './tenant-lifecycle.service';
 import { TenantsService } from './tenants.service';
 
 /** Área da plataforma: só super-admins (SUPER_ADMIN_EMAILS) criam/listam contas. */
@@ -26,7 +29,10 @@ import { TenantsService } from './tenants.service';
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
 @Controller('platform')
 export class PlatformController {
-  constructor(private readonly tenantsService: TenantsService) {}
+  constructor(
+    private readonly tenantsService: TenantsService,
+    private readonly lifecycle: TenantLifecycleService,
+  ) {}
 
   @Get('tenants')
   list() {
@@ -90,6 +96,148 @@ export class PlatformController {
   @Post('users/:id/password-reset-link')
   resetPasswordLink(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.platformResetPasswordLink(user.email, id);
+  }
+
+  /**
+   * Define a senha de um usuário de qualquer cliente, NA HORA.
+   *
+   * A irmã por tenant existe desde sempre (`PATCH /users/:id/password`, com
+   * `user.manage` + step-up); ela é presa ao tenant do ator, e o super-admin
+   * não pertence ao tenant do cliente. Sem esta rota, entregar a primeira
+   * credencial de uma conta recém-provisionada exigia emitir um link e
+   * carregá-lo até um navegador, conta por conta.
+   *
+   * O teto é 5/min — e não 20 como o link ao lado — porque emitir um link é
+   * oferecer um caminho ao titular, e isto aqui é TROCAR a credencial dele. O
+   * titular é sempre avisado por e-mail, com um link de volta.
+   *
+   * `SkipHttpIdempotency` pelo mesmo motivo de toda mutação de credencial no
+   * projeto (`POST /auth/account-action/complete`, `POST /auth/login`): o
+   * recibo HTTP congelaria a resposta de uma operação cujo efeito o operador
+   * pode legitimamente querer repetir (ele errou a senha que digitou), e o
+   * handler paga um KDF de centenas de milissegundos que não pode acontecer
+   * dentro da transação que o interceptor abriria.
+   */
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @SkipHttpIdempotency({
+    reason: 'AUTH_PROTOCOL',
+    justification:
+      'Mutacao de credencial: o KDF nao pode rodar dentro da transacao do interceptor e repetir a operacao com outra senha e um caminho legitimo de correcao, nao um replay a ser congelado.',
+  })
+  @Post('users/:id/password')
+  setPassword(
+    @Param('id') id: string,
+    @Body() dto: SetPlatformPasswordDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.tenantsService.platformSetPassword(user.email, id, dto);
+  }
+
+  /*
+   * ================================================================
+   * A ESCADA DO ENCERRAMENTO
+   * ================================================================
+   *
+   * Quatro degraus, gravidade crescente e reversibilidade decrescente. A
+   * doutrina inteira — o que cada um faz, por que o quarto nao existe, e por
+   * que caixa aberto recusa — mora em `TenantLifecycleService`.
+   *
+   * Todo degrau: `SuperAdminGuard` (da classe) + `StepUpGuard` (segundo fator)
+   * + confirmacao derivada do proprio cliente + motivo escrito + limite de
+   * tentativas. O recibo de idempotencia vem do
+   * `@RequireTransactionalMutations('platform')` da classe — dois cliques
+   * devolvem a MESMA resposta em vez de aplicarem dois degraus.
+   */
+
+  /**
+   * O que aconteceria, antes de acontecer: caixas abertos, atendimentos em
+   * curso, bloqueios legais, a confirmacao exata de cada degrau, o aviso que a
+   * tela deve mostrar, o que a anonimizacao NAO apaga e por que o botao
+   * "excluir" nao existe.
+   */
+  @Get('tenants/:id/lifecycle')
+  lifecyclePreview(@Param('id') id: string) {
+    return this.lifecycle.preview(id);
+  }
+
+  /** Degrau 1: tranca a porta. Nada e apagado; volta com um clique. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('tenants/:id/lifecycle/suspend')
+  suspendTenant(
+    @Param('id') id: string,
+    @Body() dto: TenantLifecycleDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.lifecycle.suspend({
+      tenantId: id,
+      actorEmail: user.email,
+      actorUserId: user.sub,
+      confirmation: dto.confirmation,
+      reason: dto.reason,
+      force: dto.force,
+    });
+  }
+
+  /** A volta do degrau 1 (e do 2, sem ressuscitar a cobranca). */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('tenants/:id/lifecycle/resume')
+  resumeTenant(
+    @Param('id') id: string,
+    @Body() dto: TenantLifecycleDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.lifecycle.resume({
+      tenantId: id,
+      actorEmail: user.email,
+      actorUserId: user.sub,
+      confirmation: dto.confirmation,
+      reason: dto.reason,
+    });
+  }
+
+  /** Degrau 2: encerra o contrato e para a cobranca. Historico intacto. */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('tenants/:id/lifecycle/deactivate')
+  deactivateTenant(
+    @Param('id') id: string,
+    @Body() dto: TenantLifecycleDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.lifecycle.deactivate({
+      tenantId: id,
+      actorEmail: user.email,
+      actorUserId: user.sub,
+      confirmation: dto.confirmation,
+      reason: dto.reason,
+    });
+  }
+
+  /**
+   * Degrau 3: elimina o dado PESSOAL e preserva o fiscal. IRREVERSIVEL.
+   *
+   * Limite mais apertado que os outros de proposito: nao existe caso de uso
+   * legitimo que anonimize cinco contas por minuto, e existe um caso ilegitimo
+   * que sim.
+   */
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('tenants/:id/lifecycle/anonymize')
+  anonymizeTenant(
+    @Param('id') id: string,
+    @Body() dto: TenantLifecycleDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.lifecycle.anonymize({
+      tenantId: id,
+      actorEmail: user.email,
+      actorUserId: user.sub,
+      confirmation: dto.confirmation,
+      reason: dto.reason,
+    });
   }
 
   /** Troca o e-mail (login) de um usuário de qualquer cliente. Auditado. */

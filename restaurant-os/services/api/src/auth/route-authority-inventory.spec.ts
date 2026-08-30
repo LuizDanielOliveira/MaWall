@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { AppModule } from '../app.module';
 import { collectModuleRoutes } from '../testing/module-route-graph';
 import { PERMISSION_KEYS } from './rbac-catalog';
@@ -356,12 +357,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /permissions | role.view',
   'GET /platform/background-jobs/dead-letter | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/background-jobs/dead-letter/:id/preview | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/background-jobs/dead-letter/summary | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/commercial/plans | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/outbox/dead-letter | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/overview | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/provision-runs/:onboardingRunId | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:id | AUTHENTICATED | SuperAdminGuard',
+  'GET /platform/tenants/:id/lifecycle | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/commercial/billing | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard',
   'GET /platform/tenants/:tenantId/commercial/usage | AUTHENTICATED | SuperAdminGuard',
@@ -630,6 +633,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /payments/charges/:id/terminal/cancel | bill.payment.register',
   'POST /payments/charges/:id/terminal/refresh | bill.payment.register',
   'POST /payments/charges/reconcile | bill.payment.register',
+  'POST /payments/refund-intents/:id/close | bill.payment.reverse',
+  'POST /payments/refund-intents/:id/redrive | bill.payment.reverse',
   'POST /payments/terminals/:publicId/activate | settings.manage',
   'POST /payments/terminals/discover | settings.manage',
   'POST /payments/terminals/pair | settings.manage',
@@ -643,12 +648,33 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /platform/outbox/dead-letter/:id/redrive | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/provision-runs/:onboardingRunId/rollback | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:id/lifecycle/anonymize | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:id/lifecycle/deactivate | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:id/lifecycle/resume | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:id/lifecycle/suspend | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/commercial/billing/reconcile | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/commercial/overrides | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/commercial/overrides/:overrideId/revoke | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/commercial/subscription | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/commercial/subscription/reactivate | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/integrations/branches/:branchId/secrets/:provider/environment | AUTHENTICATED | SuperAdminGuard,ReleaseCapabilityGuard,StepUpGuard',
+  /*
+   * 29/08/2026 — A ROTA MAIS FORTE DE `/platform`, e por isso ela esta escrita
+   * aqui e nao so na lista.
+   *
+   * As vizinhas criam conta, OFERECEM um caminho ao titular (o link) ou trocam
+   * o e-mail de login. Esta DEFINE a credencial de um usuario de outro tenant:
+   * e o poder de tomar a conta de um cliente. `AUTHENTICATED | SuperAdminGuard`
+   * como todas as de `/platform` — o portao e mais estreito que qualquer
+   * permissao de RBAC —, e `StepUpGuard` porque um access token roubado de
+   * super-admin, sozinho, nao pode virar a conta de nenhum cliente.
+   *
+   * O que NAO cabe num inventario de autoridade, e por isso vive no servico
+   * (`identity-action.service.ts`): finalidade escrita, auditoria antes da
+   * mutacao, escrita condicional que reafirma o estado lido, recusa de mirar
+   * outra conta de plataforma e aviso por e-mail ao titular.
+   */
+  'POST /platform/users/:id/password | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/users/:id/password-reset-link | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /products | product.manage',
   // Telemetria anonima da loja: erro nao tratado no navegador do cliente e
@@ -735,11 +761,28 @@ describe('inventario de autoridade das rotas', () => {
     const current = routes.map(describeAuthority).sort();
 
     if (process.env.ROUTE_AUTHORITY_INVENTORY_PRINT === '1') {
-      // Modo AJUDANTE, nunca modo automatico: imprime a lista nova para quem
-      // vai revisar colar aqui. O teste continua afirmando o mesmo.
-      console.log(
-        `\n${current.map((line) => `  '${line.replace(/'/gu, "\\'")}',`).join('\n')}\n`,
-      );
+      // Modo AJUDANTE, nunca modo automatico: emite a lista nova para quem vai
+      // revisar colar aqui. O teste continua afirmando o mesmo.
+      //
+      // ATENCAO AO COLAR — a armadilha medida em 29/08/2026. A lista gerada
+      // contem SO as linhas de rota. Os comentarios que explicam cada achado
+      // revisado (a permissao de LGPD, a das tres operacoes do dono da
+      // assinatura, a do vigia da impressao) vivem INTERCALADOS neste array e
+      // nao existem no que sai daqui. Colar a lista inteira por cima do array
+      // apaga essa prosa em silencio, e o `git diff` e o unico lugar onde ela
+      // ainda aparece. Reponha os blocos antes de dar a regeneracao por feita.
+      //
+      // `ROUTE_AUTHORITY_INVENTORY_FILE` escreve num arquivo em vez do console:
+      // e o canal exato, sem prefixo de jest para limpar linha a linha.
+      const rendered = `\n${current
+        .map((line) => `  '${line.replace(/'/gu, "\\'")}',`)
+        .join('\n')}\n`;
+      const target = process.env.ROUTE_AUTHORITY_INVENTORY_FILE;
+      if (target) {
+        writeFileSync(target, rendered, 'utf8');
+      } else {
+        console.log(rendered);
+      }
     }
 
     // Igualdade de conjunto inteiro: pega a rota nova sem revisao E a linha

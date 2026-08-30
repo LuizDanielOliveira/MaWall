@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AntifraudModule } from '../antifraud/antifraud.module';
 import { AuditModule } from '../audit/audit.module';
+import { CommercialModule } from '../commercial/commercial.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { DatabaseModule } from '../database/database.module';
 import { RoutingProvider } from '../delivery/routing-provider';
@@ -29,6 +30,7 @@ import { QUOTE_QUOTA_STORE, QuoteQuotaService } from './quote-quota.service';
 import { createQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminController } from './storefront-admin.controller';
 import { StorefrontAdminService } from './storefront-admin.service';
+import { StoreAccountGate } from './store-account-gate';
 
 /**
  * Storefront público: a superfície anônima e o seu contrapeso autenticado.
@@ -54,6 +56,15 @@ import { StorefrontAdminService } from './storefront-admin.service';
     // storefront (limite por origem, detecção de recusa em série) fica aqui
     // dentro, em `CheckoutAttemptGuardService`.
     AntifraudModule,
+    /*
+     * O portao comercial (`PosCoreGate`) entra INTEIRO, e nao copiado. A loja
+     * publica precisava responder "esta conta pode receber pedido?" e a unica
+     * resposta que nao diverge da do balcao e a que sai do mesmo portao — com
+     * as duas falhas-abertas deliberadas dele. Sem este import o container nao
+     * resolve `StoreAccountGate` e o boot morre, que e o comportamento desejado
+     * e o que `grafo-de-injecao.spec.ts` mede.
+     */
+    CommercialModule,
   ],
   controllers: [
     PublicStoreController,
@@ -138,6 +149,14 @@ import { StorefrontAdminService } from './storefront-admin.service';
     },
     PublicOrderExpiryService,
     StorefrontAdminService,
+    /*
+     * O PORTAO DA CONTA DO RESTAURANTE. Registrado e nao so injetado: o
+     * controller o declara com default permissivo para nao quebrar os specs que
+     * o constroem por posicao, e sem esta linha a loja rodaria em producao com
+     * a checagem desligada em silencio — que e exatamente a forma do defeito
+     * que esta frente veio fechar.
+     */
+    StoreAccountGate,
   ],
   // A varredura de expiração roda no worker, e o worker vive em
   // `BackgroundJobsModule`. É o único provider exportado: o resto do módulo

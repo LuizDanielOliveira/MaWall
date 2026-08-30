@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 import { AuditModule } from '../audit/audit.module';
+import { MailModule } from '../mail/mail.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -20,6 +21,19 @@ import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
   imports: [
     AuditModule,
     UsersModule,
+    /*
+     * MAIL-001 — o correio transacional entra AQUI porque e daqui que saem os
+     * segredos de uso unico (convite de titular, link de recuperacao, aviso de
+     * senha definida pela plataforma). Enquanto este import nao existiu, o
+     * template `password-recovery` estava escrito, versionado e testado, e
+     * nenhum codigo de producao o chamava: o link so existia como URL numa
+     * resposta HTTP, para alguem repassar a mao.
+     *
+     * `MailModule` nao e `@Global()`, entao a omissao nao dava erro de
+     * compilacao — dava falha de injecao em tempo de execucao. O pino esta em
+     * `credential-mail-wiring.spec.ts`.
+     */
+    MailModule,
     // Algoritmo, emissor e audiencia PINADOS no registro do modulo, para que
     // nenhum ponto de verificacao possa esquece-los. Sem `algorithms`, o mesmo
     // segredo aceita HS256/384/512 indistintamente; sem `issuer`/`audience`,

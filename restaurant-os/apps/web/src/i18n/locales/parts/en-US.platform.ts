@@ -201,6 +201,44 @@ const enUSPlatform: PlatformResource = {
         limit: "limit {{value}}",
         revoke: "Revoke",
         confirmRevoke: "Revoke override {{capability}} from tenant {{tenant}}?",
+        // The CONSEQUENCES of each commercial decision — what the operator
+        // checks against the screen before deciding. The browser box never had
+        // anywhere to write any of them.
+        consequenceEntitlements:
+          "The account capabilities become those of the {{plan}} plan.",
+        consequencePeriod: "The paid period becomes {{start}} to {{end}}.",
+        consequenceCancelsPrevious:
+          "The previous effective subscription is CANCELLED in this same operation.",
+        consequenceAccessBack: "Access is valid again until {{until}}.",
+        consequenceSameSubscription:
+          "The same subscription is reopened — nothing is recreated.",
+        consequenceNewSubscription:
+          "A NEW subscription is opened on the same plan.",
+        consequenceOldIsHistory:
+          "The cancelled subscription stays as history and does not come back.",
+        consequenceClosesPos:
+          "The {{tenant}} POS closes: whoever is working right now loses access.",
+        consequenceOpenShiftsStay:
+          "Open registers and services stay recorded — nothing is erased.",
+        consequenceCancelTerminal:
+          "Cancelling is terminal: reopening later creates a new subscription.",
+        consequenceSuspendReversible:
+          "Suspending is reversible: reactivating restores access on the same subscription.",
+        consequenceStatusOnly: "The recorded status becomes {{to}}.",
+        consequenceGateFollows:
+          "The access gate follows the new status on the customer's next load.",
+        consequenceOverrideBeatsPlan:
+          "The {{capability}} override takes effect ABOVE what the plan allows.",
+        consequenceOverrideExpires: "It expires on its own on {{date}}.",
+        consequenceOverrideForever:
+          "With no expiry date, it stands until someone revokes it.",
+        consequenceBackToPlan:
+          "{{capability}} goes back to whatever the customer's plan allows.",
+        consequenceRevokeNow:
+          "The effect is immediate: if the customer uses it today, they lose it now.",
+        footnoteAudited: "The operation is recorded in the audit trail under your name.",
+        footnoteRegrant:
+          "It can be granted again later, but the window without it does not come back.",
         footer:
           "Usage is aggregated per tenant, not per branch. Active reservations are shown separately.",
       },
@@ -250,7 +288,14 @@ const enUSPlatform: PlatformResource = {
       impact: {
         kicker: "Impact",
         title: "Metrics are not aggregated in the superadmin",
-        body: "The cockpit requires tenant and branch context to preserve isolation and the window definition. Use “Sign in as” on the Summary to open the correct operational view.",
+        body: "The cockpit requires tenant and branch context to preserve isolation and the window definition. This account's operational view lives inside the account, not here.",
+        // Two sentences because these are two different states of the world:
+        // the old copy told you to press a button the screen itself hid when
+        // support access was off.
+        routeOpen:
+          "The way in is support access, on the Summary tab of this drawer.",
+        routeClosed:
+          "Support access is off in this release, so there is no way to reach these numbers from the platform yet.",
         note: "No number was inferred or mixed across branches.",
       },
     },
@@ -318,14 +363,24 @@ const enUSPlatform: PlatformResource = {
         logEmpty: "Waiting for customer activity…",
       },
       clients: {
-        title: "Customers",
+        title: "Customer portfolio",
         accounts_one: "{{count}} account",
         accounts_other: "{{count}} accounts",
-        byActivity: "by activity",
+        byActivity: "sorted by activity",
         emptyTitle: "No account yet",
         emptyBody: "Provision the first customer below.",
         meta: "{{slug}} · {{users}}u · {{branches}}b",
         reqs: "reqs",
+        // The green dot alone said nothing to anyone who cannot see colour.
+        liveNow: "live",
+        noPlan: "No subscription",
+        // Days to the cut-off, in both directions of the clock.
+        cutIn_one: "cut-off in {{count}} day",
+        cutIn_other: "cut-off in {{count}} days",
+        cutOverdue_one: "cut-off was due {{count}} day ago",
+        cutOverdue_other: "cut-off was due {{count}} days ago",
+        barAria_one: "{{count}} request in the observed window",
+        barAria_other: "{{count}} requests in the observed window",
       },
       provision: {
         title: "Provision new customer",
@@ -357,9 +412,52 @@ const enUSPlatform: PlatformResource = {
           "Account {{name}} ({{email}}) EXISTS: the attempt completed on the server. Provision again with the same data to reissue the invitation, or roll the run back.",
         runMissing:
           "Nothing was created by this attempt. It is safe to provision again.",
+        /*
+         * The rollback `runFound` had been promising all along. That sentence
+         * has ended in "or roll the run back" forever, with no button anywhere:
+         * `POST /platform/provision-runs/:id/rollback` existed in the API,
+         * audited and idempotent, reachable only with database access.
+         */
+        rollbackReasonLabel: "Why roll it back? (this is recorded)",
+        rollbackReasonPlaceholder:
+          "E.g. owner email typed wrong; account recreated right after",
+        rollbackCta: "Roll back provisioning",
+        rollbackHint:
+          "Only works while nobody has activated the account. If the owner already set a password, if onboarding completed, or if any order exists, the system refuses and says which sign of life blocked it.",
+        rollbackConfirmTitle: "Roll this provisioning back?",
+        rollbackConfirmBody:
+          "Account {{name}} ({{email}}) will be removed along with its branches, the users who never activated, and the subscription this run created.",
+        rollbackWipesAccount:
+          "The account, its branches and the users who never activated are deleted.",
+        rollbackInviteDies:
+          "The activation invitation already sent stops working.",
+        rollbackRefusesLife:
+          "If anyone activated the account or an order already exists, the system refuses and nothing is deleted.",
+        rollbackFootnote:
+          "There is no undo for this undo: to get the account back, provision it again from scratch.",
+        rollbackConfirmAction: "Yes, roll back and delete",
+        rollbackDone:
+          "Provisioning rolled back: {{name}} was removed ({{users}} user(s), {{branches}} branch(es)). The run record stays in history.",
+        rollbackAlready:
+          "This run had already been rolled back — nothing was deleted now.",
+        rollbackReconciled:
+          "The run record was closed: the account no longer existed by another path and nothing needed deleting.",
         provisioning: "Provisioning…",
         cta: "Provision customer",
-        note: "The owner sets their own password through a single-use invitation. Audited action.",
+        // The note described ONE path; there are two now and it must say both.
+        note: "With no password set here, the owner picks their own through a single-use invitation. Audited either way.",
+        setPasswordNow: "Set the owner password now",
+        setPasswordNowHint:
+          "To hand the credential over by voice in the same call. Leave it off and the e-mail invitation is the only way in.",
+        passwordLabel: "Owner password",
+        requireChangeHint:
+          "Recommended: the password is born provisional, expires in 72 hours and the holder picks their own on first sign-in.",
+        passwordCoexists:
+          "The single-use invitation is still issued — the two paths coexist.",
+        passwordSetProvisional:
+          "Password set as provisional: it lasts 72 hours and will be replaced on the holder first sign-in.",
+        passwordSetPermanent:
+          "Password set as permanent: the holder will not be required to change it.",
       },
       isolation: {
         title: "Isolation",
@@ -387,12 +485,149 @@ const enUSPlatform: PlatformResource = {
         supportConsentConfirm:
           "I confirm that the account holder consented to this read-only access.",
         impersonate: "Sign in as",
-        password: "Generate recovery link",
+        // The button now always exists. Disabled, it has to say why —
+        // hiding it also erased the fact that the power exists at all.
+        impersonateOff: "Support access is off in this release (SUP-01).",
+        password: "Generate link",
+        setPassword: "Change password",
         email: "E-mail",
+        emailLabel: "New e-mail",
         resetLinkConfirm:
           "Issue a new recovery link for {{email}}? Previous links will be revoked.",
+        resetConfirmTitle: "Issue recovery link",
+        resetConfirmBody:
+          "A new single-use link will be issued for {{name}} ({{email}}).",
+        resetRevokesPrevious:
+          "Any previous recovery link for this user stops working.",
+        resetSingleUse: "The new link works once and expires on its own.",
+        resetOnlyCopy:
+          "The link is shown once: if the window closes uncopied, you must issue another.",
+        resetConfirmAction: "Issue link",
+        userStatus: {
+          active: "Active",
+          inactive: "Inactive",
+          blocked: "Blocked",
+        },
         copyResetLink: "Copy link",
         save: "Save",
+      },
+      // The strip that answers "is everything fine?" before any number.
+      verdict: {
+        aria: "Overall platform situation",
+        calm: "Everything steady",
+        calmSub:
+          "No customer in a critical commercial state and no work stuck.",
+        needsYou: "Some things are waiting for you",
+        needsYouSub: "Each fact opens the block that deals with it.",
+        reading: "Reading the platform state…",
+        readingSub: "The numbers appear as soon as the read comes back.",
+        unreadable: "The platform state could not be read",
+        unreadableSub:
+          "Until the read comes back, nothing on this screen can be taken as “all fine”.",
+        factCommercial_one: "{{count}} customer in a critical commercial state",
+        factCommercial_other:
+          "{{count}} customers in a critical commercial state",
+        factQueue_one: "{{count}} job stuck in the dead-letter queue",
+        factQueue_other: "{{count}} jobs stuck in the dead-letter queue",
+        factNothing: "Nothing needs action right now",
+      },
+      support: {
+        title: "Open support access",
+        subtitle: "You will browse as {{name}} ({{email}}).",
+        consequenceSession:
+          "Your super-admin session is replaced by the support session until you end it.",
+        consequenceReadOnly:
+          "Access is read-only: nothing is written to the customer account by you.",
+        consequenceAudited:
+          "Ticket, reason and consent are recorded in the audit trail under your name.",
+        ticketLabel: "Support ticket",
+        ticketHint: "The ticket number that authorizes this access.",
+        reasonLabel: "Operational reason",
+        consentRefLabel: "Consent reference",
+        consentRefHint:
+          "Where the holder's consent was recorded (e-mail, protocol, recording).",
+        consentLabel: "The account holder consented to this access",
+        consentDescription:
+          "Without a recorded consent the server refuses to open the session.",
+        start: "Open access",
+        starting: "Opening…",
+      },
+      // Direct password change: the sheet exists, the server route does not yet.
+      password: {
+        title: "Change this user's password",
+        subtitle: "The password for {{name}} ({{email}}) will be replaced now.",
+        firstCredential:
+          "This user had no password of their own — you have just handed over the first one.",
+        hadOwnCredential:
+          "This user already had their own password. They were signed out of every session and notified by e-mail.",
+        noticeSent: "Holder notified at {{recipient}}.",
+        // Six of the seven states do NOT authorize saying it was sent.
+        noticeNotSent:
+          "The notice to the holder did not go out ({{status}}). Reach them another way or issue the recovery link.",
+        expiresIn72h:
+          "They will be required to change it on first sign-in, and this password expires in 72 hours.",
+        offerResetLink: "Issue recovery link",
+        confirmationLabel: "Confirm the user's e-mail",
+        confirmationHint:
+          "Type {{email}} exactly. It is what guarantees this is the affected account.",
+        saving: "Saving…",
+        errors: {
+          refused: "The server refused the password change.",
+          reasonRequired:
+            "The reason is required and must be at least 12 characters.",
+          confirmationMismatch:
+            "The e-mail you typed does not match the user's. Nothing was changed.",
+          weak: "The password did not pass the privileged-account policy.",
+          platformAccount:
+            "Platform-owned accounts do not get their password changed here.",
+          stateChanged:
+            "The user changed while this window was open. The data was reloaded — check it and try again.",
+        },
+        valueLabel: "New password",
+        meterAria: "Password strength",
+        strength: {
+          empty: "Type the new password.",
+          short: "Too short for the server policy.",
+          long: "Too long for the server policy.",
+          risky: "Easy-to-guess pattern — use a passphrase instead.",
+          uncertain: "Acceptable, but a multi-word phrase is better.",
+          likelyStrong: "Likely strong. The server is who approves.",
+          ok: "Within the length rule.",
+        },
+        reasonLabel: "Reason",
+        reasonHint:
+          "Recorded in the audit trail under your name. At least 8 characters.",
+        mustChangeLabel: "Require a change on first sign-in",
+        mustChangeDescription:
+          "The holder sets their own password on entry, and this one stops working.",
+        submit: "Save new password",
+      },
+      // The failed-task queue, read from the summary. Silence is the normal.
+      queue: {
+        sectionTitle: "Queue of failed tasks",
+        kicker: "Needs a person",
+        calm_one:
+          "Failure queue: up to date. {{count}} envelope stored, none awaiting a decision.",
+        calm_other:
+          "Failure queue: up to date. {{count}} envelopes stored, none awaiting a decision.",
+        awaiting_one: "{{count}} group is waiting on your decision",
+        awaiting_other: "{{count}} groups are waiting on your decision",
+        reasonCount_one: "{{count}} group",
+        reasonCount_other: "{{count}} groups",
+        reasons: {
+          MONEY: "Involves money",
+          POISON: "Cannot be replayed",
+          REPLAY_SAFE: "Can be replayed",
+          HUMAN_ONLY: "Only a person can decide",
+        },
+        jobTotals: "{{envelopes}} envelopes · {{groups}} groups",
+        floorOnly:
+          "The scan stopped at {{scanned}} of {{total}} envelopes: the numbers above are a floor, not a total.",
+        automaticOff:
+          "Automatic cleanup is off in this environment — nothing leaves the queue on its own.",
+        resolveLocked:
+          "Manual resolution is off in this environment, so no resolve button appears here: it would only refuse.",
+        readFailed: "The queue of failed tasks could not be read.",
       },
     },
     universe: {

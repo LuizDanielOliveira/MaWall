@@ -39,8 +39,13 @@ import {
 } from '../common/pagination/cursor-page';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
+import { OPEN_POS_CORE_GATE, PosCoreGate } from '../commercial/pos-core.gate';
 import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { AdapterRegistryService } from './adapter-registry.service';
+import {
+  channelAccountBlock,
+  CHANNEL_ACCOUNT_BLOCKED_ISSUE,
+} from './channel-account-gate';
 import type {
   CanonicalEntityType,
   CanonicalRecord,
@@ -316,6 +321,20 @@ export class IntegrationSyncService {
     // simplesmente nao recebe divergencia de catalogo.
     @Optional()
     private readonly catalogReconciliation?: CatalogReconciliationService,
+    /**
+     * O EIXO COMERCIAL DO PORTAO DE CONTA DO CANAL (`channel-account-gate.ts`).
+     *
+     * Nao e `@Optional()` e nao e opcional por tipo: o `design:paramtypes`
+     * continua declarando `PosCoreGate`, o Nest resolve o token de verdade
+     * (`CommercialModule` ja o exporta, e este servico ja injeta o
+     * `EntitlementsService` do mesmo modulo) e o boot explode se o provider
+     * sumir — `grafo-de-injecao.spec.ts` monta o AppModule inteiro e e quem
+     * prova isso. O valor padrao existe pelo mesmo motivo, palavra por
+     * palavra, do `OPEN_POS_CORE_GATE`: os specs constroem este servico com
+     * CINCO argumentos posicionais, e um parametro novo obrigatorio quebraria
+     * suites que nada tem a ver com encerramento de conta.
+     */
+    private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
   ) {
     // O "86" da tela precisa refletir no parceiro em ate 2 s, e a varredura
     // roda a cada 5 s. Este servico e quem sabe escoar uma conexao; o de
@@ -1291,6 +1310,8 @@ export class IntegrationSyncService {
           materializedOrderIds,
           updatedOrderIds,
           partnerConfirmedOrderIds,
+          // Porta 1 de 2 do portao de conta: a corrida de polling.
+          this.posCoreGate,
         );
         await archiveMappingsForWinningDeletes(tx, {
           connection,
@@ -2319,6 +2340,8 @@ export class IntegrationSyncService {
           materializedOrderIds,
           updatedOrderIds,
           partnerConfirmedOrderIds,
+          // Porta 2 de 2 do portao de conta: o recibo de webhook do parceiro.
+          this.posCoreGate,
         );
         await archiveMappingsForWinningDeletes(tx, {
           connection: input.connection,
@@ -3101,6 +3124,16 @@ function prismaProviderCommandStore(
 
 /** Pedido anunciado pelo parceiro cujo detalhe nao pode ser lido (404). */
 const unavailableOrderLogger = new Logger('ChannelOrderDetailUnavailable');
+
+/**
+ * Contexto PROPRIO para a recusa por conta bloqueada.
+ *
+ * Separado dos outros de proposito: esta linha nao e defeito de integracao
+ * nenhum — e a plataforma recusando trabalho novo para uma conta que ela
+ * mesma cortou. Misturada com `ChannelOrderDetailUnavailable`, ela viraria
+ * ruido de parceiro no painel de quem investiga a saude do iFood.
+ */
+const accountBlockLogger = new Logger('ChannelOrderAccountBlocked');
 /** Processador assincrono dos recibos de webhook (P1-4). */
 const webhookReceiptLogger = new Logger('IntegrationWebhookReceipts');
 
@@ -4322,6 +4355,18 @@ export async function linkChannelOrders(
   // evento) — o chamador roda `acceptFromPartner` DEPOIS do commit, pelo
   // mesmo pipeline do aceite humano.
   partnerConfirmedSink?: string[],
+  /**
+   * O eixo COMERCIAL do portao de conta (`channel-account-gate.ts`).
+   *
+   * O eixo ADMINISTRATIVO — o unico que estava aberto quando isto foi escrito,
+   * e o que a confissao do `orders.controller.ts` nomeia — nao vem por
+   * parametro nenhum: ele e lido do `tx` logo abaixo e nao ha como um chamador
+   * esquece-lo. O padrao permissivo aqui alcanca so o eixo comercial, que ja
+   * tem um portao mais largo na porta de entrada (`assertEntitled`, nas duas
+   * portas) e cujo default segue a mesma doutrina do `OPEN_POS_CORE_GATE`:
+   * trinta e oito chamadas de spec constroem esta funcao por posicao.
+   */
+  posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
 ) {
   const orders = records.filter(({ record }) => record.entityType === 'ORDER');
   // SEM retorno antecipado quando a pagina vem vazia.
@@ -4368,14 +4413,49 @@ export async function linkChannelOrders(
   // reescreve o que ja foi vendido.
   const rates = readChannelFinanceRates(config);
 
+  const now = new Date();
+
+  /*
+   * O PORTAO DE CONTA DO CANAL — a metade do buraco confessado que faltava.
+   *
+   * Ele mora AQUI, e nao na porta do webhook nem no inicio da corrida de
+   * polling, por dois motivos que se somam:
+   *
+   *   (a) este e o UNICO ponto por onde um pedido do parceiro vira venda
+   *       nossa, e os DOIS caminhos passam por ele — a corrida de polling e o
+   *       recibo de webhook chamam esta mesma funcao. Um portao aqui fecha as
+   *       duas portas com uma decisao so;
+   *   (b) ele fica DENTRO da transacao que grava. Ler o contrato com o mesmo
+   *       `tx` da escrita e o que impede que uma suspensao gravada entre a
+   *       checagem e o INSERT deixe passar o pedido que a propria transacao ja
+   *       deveria recusar — a mesma razao que existe em
+   *       `PosCoreGate.assertCanStartWithin`.
+   *
+   * O veredito e um VALOR, nunca uma excecao: ver as tres proibicoes no
+   * cabecalho de `channel-account-gate.ts`. Erro que nao e bloqueio de
+   * contrato continua atravessando e derrubando o ciclo, como sempre.
+   */
+  const accountBlock = await channelAccountBlock(
+    tx,
+    connection.tenantId,
+    posCoreGate,
+    now,
+  );
+  /**
+   * COMECAR trabalho novo. Nao confundir com `decision.mayMaterializeOrder`,
+   * que continua governando TERMINAR o que ja existe (status terminal do
+   * parceiro, CAN, conta, estoque, disputa) — e que este portao nao toca.
+   */
+  const mayOpenNewOrders =
+    decision.mayMaterializeOrder && accountBlock === null;
+
   // Mapeamentos de produto vigentes desta conexao. Carregados de uma vez: um
   // SELECT por item transformaria um pedido de 20 linhas em 20 idas ao banco
   // dentro da transacao de sincronizacao.
-  const productMappings = decision.mayMaterializeOrder
+  const productMappings = mayOpenNewOrders
     ? await loadProductMappings(tx, connection)
     : new Map<string, string>();
 
-  const now = new Date();
   let materialized = 0;
   for (const { record, checksum } of orders) {
     const payload = record.payload ?? {};
@@ -4443,6 +4523,64 @@ export async function linkChannelOrders(
       if (existing?.orderId) {
         orderId = existing.orderId;
         materializedAt = existing.materializedAt;
+      } else if (accountBlock) {
+        /*
+         * A CONTA ESTA CORTADA E ESTE PEDIDO E NOVO: ele nao vira venda.
+         *
+         * A recusa e por PEDIDO, e nao por ciclo, porque a pendencia precisa
+         * carregar QUAL pedido ficou de fora — "a conta esta suspensa" sem a
+         * lista nao deixa ninguem reconstruir o estrago depois.
+         *
+         * O QUE CONTINUA ACONTECENDO LOGO ABAIXO, e e o ponto todo: o
+         * `channelOrderLink.upsert` grava o espelho INTEIRO deste pedido
+         * (status externo, financeiro, logistica, agendamento). Nada e
+         * destruido e nada e escondido do parceiro. No dia em que a conta for
+         * regularizada, a SEGUNDA PASSADA encontra este vinculo sem
+         * `orderId` e o materializa — o mesmo resgate que ja existe para o
+         * pedido preso por falta de mapeamento de produto.
+         *
+         * O QUE NAO ACONTECE: nenhum id entra no `materializedSink`, entao o
+         * `autoAcceptMaterializedOrders` nao tem o que confirmar no parceiro.
+         * Uma loja que nao pode produzir para de prometer comida ao
+         * consumidor final sem uma linha nova no caminho de aceite.
+         */
+        accountBlockLogger.warn(
+          `Pedido de canal recusado por conta bloqueada: tenant=${connection.tenantId} ` +
+            `conexao=${connection.id} pedido_externo=${record.externalId} ` +
+            `eixo=${accountBlock.axis} ` +
+            // `accountState` nulo quer dizer coisas DIFERENTES nos dois eixos:
+            // no administrativo e "nao existe linha de Tenant"; no comercial e
+            // "quem decidiu foi o PosCoreGate, e o motivo dele fica com ele".
+            // Um rotulo so para os dois mandaria quem investiga procurar banco
+            // corrompido onde havia apenas assinatura bloqueada.
+            `estado=${
+              accountBlock.accountState ??
+              (accountBlock.axis === 'PLATFORM'
+                ? 'SEM_LINHA_DE_TENANT'
+                : 'DECIDIDO_PELO_PORTAO_COMERCIAL')
+            }.`,
+        );
+        await raiseChannelOrderIssue(tx, connection, {
+          issueType: CHANNEL_ACCOUNT_BLOCKED_ISSUE,
+          // CRITICAL porque ha um consumidor final esperando comida do outro
+          // lado, e porque o conserto nao esta dentro do restaurante: ou a
+          // plataforma reabre a conta, ou alguem precisa fechar a loja no
+          // parceiro para que o pedido pare de chegar.
+          severity: 'CRITICAL',
+          externalId: record.externalId,
+          orderId: null,
+          localEntityId: null,
+          executionRevision,
+          expected: { materialized: true },
+          // Diagnostico INTERNO. Ele nunca sai numa resposta HTTP para o
+          // parceiro — ver a proibicao (3) do portao.
+          actual: {
+            reason: CHANNEL_ACCOUNT_BLOCKED_ISSUE,
+            axis: accountBlock.axis,
+            accountState: accountBlock.accountState,
+            refusedAt: now.toISOString(),
+          },
+        });
       } else {
         const outcome = planChannelOrderMaterialization(
           payload,
@@ -4687,7 +4825,12 @@ export async function linkChannelOrders(
   //
   // O gatilho e a proxima sincronizacao, que e exatamente quando o operador
   // acabou de mapear o produto que faltava.
-  if (decision.mayMaterializeOrder) {
+  //
+  // `mayOpenNewOrders`, e nao `decision.mayMaterializeOrder`: esta passada
+  // tambem CRIA pedido canonico, entao ela e "comecar" pelos mesmos criterios.
+  // E ela e o caminho de volta do portao — o vinculo recusado hoje fica aqui
+  // esperando, e materializa sozinho no ciclo seguinte a regularizacao.
+  if (mayOpenNewOrders) {
     materialized += await materializePendingLinks(
       tx,
       connection,

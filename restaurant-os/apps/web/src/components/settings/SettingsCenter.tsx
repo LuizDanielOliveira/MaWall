@@ -339,7 +339,17 @@ export function SettingsCenter({
               <PointTerminalPanel token={token} canManage={canManage} />
             </div>
           ) : active === "subscription" && canManage ? (
-            <SubscriptionPanel token={token as string} />
+            /*
+              DUAS AUTORIDADES NA MESMA TELA, e de proposito. `canManage`
+              (`settings.manage`) abre o painel — o gerente precisa VER o plano,
+              o prazo e o consumo. `canManageTenant` (`tenant.manage`) libera as
+              tres acoes de contrato, que por regra escrita em RBAC sao do dono.
+              Passar so o primeiro faria o gerente ver botoes que respondem 403.
+            */
+            <SubscriptionPanel
+              token={token as string}
+              canManageTenant={canManageTenant}
+            />
           ) : active === "personalization" && canView ? (
             <PersonalizationPanel
               token={token as string}

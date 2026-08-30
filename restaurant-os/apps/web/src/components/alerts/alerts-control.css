@@ -729,6 +729,136 @@
   z-index: 20;
 }
 
+/* ---------- Estorno morto: as duas saidas ---------- */
+/*
+ * Bloco EXPANDIDO, e nao popover como o "Ignorar" logo acima. A diferenca e
+ * deliberada: ignorar e uma saida lateral que a pessoa procura, enquanto aqui
+ * a decisao E o assunto do cartao — esconde-la atras de um gatilho repetiria,
+ * em forma de layout, o defeito que este trabalho conserta.
+ */
+.atw-refund {
+  display: grid;
+  gap: 10px;
+}
+.atw-refund-what {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ros-text);
+}
+.atw-refund-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.atw-refund-facts li {
+  padding: 3px 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.atw-refund-choices {
+  display: grid;
+  gap: 10px;
+}
+.atw-refund-choice {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+}
+/*
+ * ESTADO NUNCA SO POR COR: o aberto ganha borda mais forte E o `aria-expanded`
+ * do proprio gatilho. Quem nao distingue as duas cores continua sabendo qual
+ * formulario esta valendo.
+ */
+.atw-refund-choice.is-open {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+}
+.atw-refund-trigger {
+  justify-content: flex-start;
+  /*
+   * 44px, e nao os 32px do `ds-btn-sm`. Estes dois botoes decidem o destino do
+   * dinheiro de um cliente e sao tocados no celular, no balcao, com pressa — o
+   * alvo tem que caber no polegar.
+   */
+  min-height: 44px;
+  width: 100%;
+}
+.atw-refund-help {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ros-text-muted);
+}
+.atw-refund-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ros-border);
+}
+.atw-refund-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--ros-danger);
+  border-radius: 9px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.atw-refund-label {
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ros-text-soft);
+}
+.atw-refund-label textarea {
+  resize: vertical;
+  padding: 8px 9px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.atw-refund-label textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.atw-refund-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.atw-refund-form-actions .ds-btn {
+  min-height: 44px;
+}
+.atw-refund-locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ros-text-muted);
+}
+
 /* Skeleton / empty */
 .atw-skeleton {
   display: grid;

@@ -738,6 +738,102 @@ const selfTestPlanner = () => {
       );
     }
   }
+
+  // ==========================================================================
+  // O INVENTARIO DOS PASSOS PRESOS AO DISPATCH — 29/08/2026.
+  // ==========================================================================
+  //
+  // A assercao acima proibe condicao de JOB, e so. Mas condicao de PASSO some
+  // com UMA prova sem sumir com nada visivel: o job continua verde, com o mesmo
+  // nome, tendo medido menos. Foi assim que a suite de dinheiro inteira passou
+  // vinte e tres dias sem rodar, e e assim que o proximo passo sairia do
+  // caminho automatico sem nada acusar.
+  //
+  // Entao o autoteste passa a nomear os UNICOS passos de `full-quality` que
+  // podem exigir dispatch manual. Cada um tem o motivo escrito no proprio
+  // ci.yml, e os dois motivos sao diferentes:
+  //
+  //  - `check:program-truth` nao mede o COMMIT: mede o quanto `docs/program/`
+  //    envelheceu em relacao a ele. Solto aqui, o primeiro dia de documentacao
+  //    atrasada pintaria de vermelho TODO PR aberto, por um motivo que nenhum
+  //    deles causou. O gate nao se perde — o job `quality`, que e o
+  //    obrigatorio, ja o roteia pelo planner quando as fontes dele mudam.
+  //
+  //  - a sonda de SHA publicado fala com PRODUCAO pela rede. Com o job rodando
+  //    em todo PR e push, solta-la multiplicaria por dezenas ao dia as batidas
+  //    nas origens publicas para responder uma pergunta que nenhum PR faz ("o
+  //    que esta no ar agora?"), e um CI que reprova por deriva de deploy vira
+  //    trava de deploy: a Railway so promove com check suite verde, entao a
+  //    sonda bloqueante transformaria toda deriva em impossibilidade de
+  //    conserta-la. A DETECCAO dela nao depende desta decisao — ver a catraca
+  //    de `check:recovery-contract` logo abaixo.
+  //
+  // Acrescentar um terceiro nome aqui e um ato deliberado, com motivo escrito.
+  // Esse e o ponto.
+  const dispatchOnlySteps = new Set([
+    "Enforce program truth anchoring and self-consistency",
+    "Probe published SHA against production origins (informative)",
+  ]);
+  const fullQualitySteps = workflowSteps(fullQualityBlock);
+  const seenDispatchOnly = new Set();
+  for (const step of fullQualitySteps) {
+    // Ancorado em `^ {8}if:` e nao em substring: o cabecalho deste job cita a
+    // expressao `github.event_name == 'workflow_dispatch'` em PROSA, duas
+    // vezes, e um comentario nao condiciona passo nenhum.
+    if (!/^ {8}if: [^\n]*workflow_dispatch/m.test(step.body)) continue;
+    seenDispatchOnly.add(step.name);
+    if (!dispatchOnlySteps.has(step.name)) {
+      throw new Error(
+        `ci.yml: o passo "${step.name}" de full-quality foi condicionado ao dispatch manual sem entrar na lista do autoteste; ele deixaria de medir em pull_request com o job continuando verde`,
+      );
+    }
+  }
+  for (const declared of dispatchOnlySteps) {
+    if (!fullQualitySteps.some((step) => step.name === declared)) {
+      throw new Error(
+        `ci.yml: a lista de passos presos ao dispatch cita "${declared}", que nao existe mais em full-quality; lista que nao casa com o arquivo para de proteger`,
+      );
+    }
+  }
+
+  // A METADE DETERMINISTA DE REL-SHA-001 REPROVA, E PRECISA CONTINUAR
+  // REPROVANDO. A sonda contra producao esta presa ao dispatch acima, e isso
+  // convida a conclusao errada de que "deriva de release nao e verificada no
+  // CI". E verificada: `check:recovery-contract` roda `scripts/tests/*.test.mjs`,
+  // onde vivem "REL-SHA-001 sonda do SHA publicado contra origem HTTP falsa"
+  // (a sonda INTEIRA contra uma origem HTTP local que mente o carimbo) e
+  // "REL-SHA-001 gate do carimbo no artefato construido". Medido na execucao
+  // 33275998181: os dois verdes em pull_request, fora de qualquer dispatch.
+  //
+  // A separacao que esta catraca guarda e a que importa: o que precisa de rede
+  // fica no dispatch, o que decide fica bloqueando. Sem ela, alguem que
+  // condicionasse este passo apagaria a deteccao inteira e o job continuaria
+  // com o mesmo nome e a mesma cor.
+  if (!fullQualityBlock.includes("run: pnpm check:recovery-contract")) {
+    throw new Error(
+      "ci.yml: full-quality nao executa mais check:recovery-contract; a deteccao de deriva de release (REL-SHA-001) deixaria de ser provada em pull_request",
+    );
+  }
+
+  // AUSENCIA DE NAVEGADOR PRECISA REPROVAR, E NO PASSO QUE SABE EXPLICA-LA.
+  // O smoke de Firefox deixou de ser `soft` em 09/08/2026, mas o passo que o
+  // provisiona ficou `continue-on-error: true` por mais vinte dias — com a
+  // condicao da propria remocao escrita no comentario acima dele. O passo
+  // ficava verde sem ter provisionado nada e o vermelho reaparecia ~40s depois,
+  // dentro do agregador de qualidade de frontend, longe da causa.
+  const firefoxProvisionStep = fullQualitySteps.find(
+    (step) => step.name === "Provision Firefox for the second-engine smoke",
+  );
+  if (!firefoxProvisionStep) {
+    throw new Error(
+      "ci.yml: o passo que provisiona o Firefox sumiu de full-quality; sem ele 'runner sem Gecko' volta a falhar dentro do agregador",
+    );
+  }
+  if (/^ {8}continue-on-error:/m.test(firefoxProvisionStep.body)) {
+    throw new Error(
+      "ci.yml: o provisionamento do Firefox voltou a ser continue-on-error; falhar em provisionar passaria por sucesso e o segundo motor deixaria de ser medido",
+    );
+  }
   if (
     !workflowJobBlock(ciWorkflow, "browser-quality-build").includes(
       "needs: full-quality",
@@ -784,6 +880,41 @@ const selfTestPlanner = () => {
   console.log(
     `[gate:local] planner/workflows OK - ${cases.length + 4} cenarios e 3 contratos.`,
   );
+};
+
+/**
+ * Os passos de um bloco de job, cada um com o proprio corpo.
+ *
+ * Existe porque `workflowJobBlock` responde por JOB e a metade cara dos
+ * defeitos deste arquivo mora um nivel abaixo: um `if:` ou um
+ * `continue-on-error:` colado num passo apaga uma prova sem apagar nada que
+ * apareca na lista de checks. Buscar por substring no bloco inteiro nao serve —
+ * os cabecalhos em prosa deste ci.yml citam as duas expressoes varias vezes, e
+ * foi exatamente assim que uma assercao antiga passou a valer sem ser
+ * verdadeira.
+ *
+ * O corpo de um passo vai do `- name:` dele ate o `- name:` seguinte, entao
+ * pode arrastar os comentarios do passo posterior. Isso e inofensivo para quem
+ * consulta com padrao ancorado (`^ {8}if:`, `^ {8}continue-on-error:`): chave
+ * de passo mora em oito espacos e comentario comeca em seis.
+ *
+ * @param {string} jobBlock
+ * @returns {Array<{ name: string, body: string }>}
+ */
+const workflowSteps = (jobBlock) => {
+  const steps = [];
+  let current = null;
+  for (const line of jobBlock.split("\n")) {
+    const started = /^ {6}- name: (.+?)\s*$/.exec(line);
+    if (started) {
+      if (current) steps.push(current);
+      current = { name: started[1], body: "" };
+      continue;
+    }
+    if (current) current.body += `${line}\n`;
+  }
+  if (current) steps.push(current);
+  return steps;
 };
 
 const workflowJobBlock = (source, jobName) => {

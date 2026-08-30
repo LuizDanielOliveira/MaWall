@@ -435,6 +435,8 @@ export function createFakeDeadLetterWorld(
   const queryState = (state: string) => (state === 'waiting' ? 'wait' : state);
   const deadLetterQueue = {
     client: Promise.resolve(redis),
+    /** Profundidade real da fila — o que o resumo mostra no lugar da pagina. */
+    count: () => Promise.resolve(deadLetters.size),
     getJob: (id: string) => Promise.resolve(deadLetters.get(id) ?? null),
     getJobs: async (
       states: string[],

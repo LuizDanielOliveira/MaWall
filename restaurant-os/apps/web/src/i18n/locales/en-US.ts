@@ -3813,6 +3813,22 @@ const enUS: TranslationResource = {
       securityNote:
         "Protected session, role-based access and recorded actions.",
     },
+    // Credential handed over by the platform and still pending a change.
+    mustChange: {
+      title: "Choose your own password",
+      body:
+        "The password you signed in with was set by whoever administers the platform. While it stands, two people know the same credential for {{email}}.",
+      deadline:
+        "This password expires in 72 hours. After that it stops working and the only way back in is the single-use link.",
+      requestLink: "Send me the link to set my password",
+      sending: "Sending…",
+      // The route answers the same whether or not the e-mail exists: this text
+      // does not promise delivery, only that the request was accepted.
+      sent:
+        "Request sent. If {{email}} is active, the single-use link arrives shortly — check spam too.",
+      requestFailed: "The link could not be requested right now. Try again in a minute.",
+      signOut: "Sign out of this account",
+    },
     accountAction: {
       inviteTitle: "Activate your access",
       inviteBody:
@@ -5975,6 +5991,78 @@ const enUS: TranslationResource = {
   },
   commercial: {
     /**
+     * The three actions on the account's own subscription. Written for someone
+     * who owns a restaurant, not a server: cancelling is grave in the payer's
+     * head even though the code makes it reversible, and a wall keeps its
+     * name — the empty price catalogue becomes "no plans available to switch
+     * to yet", which is the same truth without the error code.
+     */
+    selfService: {
+      title: "Subscription contract",
+      subtitle:
+        "Cancel, undo a cancellation or switch plans — without asking anyone.",
+      blocked: {
+        notOwner:
+          "Only the account owner can act on the subscription. You can see the plan and usage, but cancelling and switching plans belong to whoever answers for the contract.",
+        noSubscription:
+          "This account has no subscription on record, so there is no contract to cancel or switch. Talk to support to start one.",
+      },
+      cancel: {
+        action: "Cancel subscription",
+        confirmTitle: "Cancel the subscription at the end of the period?",
+        confirmBody:
+          "Nothing is cut off now. The system keeps working normally until {{date}}, and only then is the account closed.",
+        consequenceKeepsAccess:
+          "You keep using the system until {{date}} — the period you already paid for is not lost.",
+        consequenceNoNewCharge: "No new charge is made after that date.",
+        consequenceReversible:
+          "You can undo this any time before {{date}}, with one click on this same screen.",
+        footnote:
+          "Once the period ends, reopening requires a brand-new subscription — the current one stays only as history.",
+        confirmAction: "Yes, cancel at the end of the period",
+        keep: "No, keep my subscription",
+        done: "Cancellation scheduled. You keep using the system until the end of the paid period.",
+      },
+      revoke: {
+        action: "Keep subscription",
+        scheduled:
+          "A cancellation is scheduled: the account closes on {{date}}. Until that date arrives, you can still undo it.",
+        confirmTitle: "Drop the scheduled cancellation?",
+        confirmBody:
+          "The subscription goes back to renewing normally and the closing date of {{date}} no longer applies.",
+        confirmAction: "Yes, stay subscribed",
+        done: "Cancellation undone. Your subscription stays active.",
+      },
+      planChange: {
+        action: "Switch plan",
+        explainer:
+          "The switch takes effect immediately. Moving up charges the card on file today for only the share of the days left in the period. Moving down becomes credit on the next invoice.",
+        planLabel: "New plan",
+        planPlaceholder: "Choose the new plan",
+        catalogNote:
+          "The system, not this screen, knows which plans are published — so the list may look empty and the answer arrives when you request the switch.",
+        submit: "Switch plan",
+        submitting: "Switching…",
+        done: "Plan switched.",
+      },
+      errors: {
+        catalogEmpty:
+          "There are no plans available to switch to yet: the price table has not been published. Nothing was charged. Ask support when it is coming.",
+        billingOff:
+          "Switching plans is turned off in the system right now. Nothing was charged and your subscription stays as it is. Talk to support to switch plans.",
+        mfaEnrollment:
+          "Acting on the subscription requires a second security factor, and your account does not have one yet. Set it up under Settings → Personal security and try again.",
+        stepUpCancelled:
+          "The security confirmation was interrupted. Nothing was changed.",
+        cancelPending:
+          "There is a scheduled cancellation. Choose “Keep subscription” before switching plans.",
+        forbidden:
+          "This action belongs to the account owner. If you should be the owner, ask for the “Manage company” permission.",
+        unexpected:
+          "Could not complete. Nothing was changed — try again in a moment.",
+      },
+    },
+    /**
      * Subscription gate: WHY the account has no access, in operator language.
      * Without these the screen only said "no effective plan" and the owner
      * could not tell suspended from expired from cancelled.
@@ -6196,6 +6284,25 @@ const enUS: TranslationResource = {
       confirmIgnore: "Confirm",
       openStuckCharge: "Open the stuck charge in the statement",
     },
+    refundDeadLetter: {
+      title: "What you can do",
+      what: "The automatic refund tried several times and stopped. The money has not gone back to the customer through this path.",
+      amount: "Refund amount: {{amount}}",
+      stoppedAt: "Stopped since {{date}}",
+      attempts: "{{count}} attempts",
+      redrive: "Try the refund again",
+      redriveHelp:
+        "Puts the refund back in the queue so the system tries again on its own. Use it after fixing the cause — for example, reconnecting the Mercado Pago account.",
+      redriveConfirm: "Put back in the queue",
+      close: "Close without refunding",
+      closeHelp:
+        "Use this when there is nothing to refund: this charge was never paid, so no customer money ever came in. Nothing leaves your account — only the refund request ends.",
+      closeWarning: "This cannot be undone once you confirm.",
+      closeConfirm: "Close without refunding",
+      reasonLabel: "Why are you doing this?",
+      reasonPlaceholder: "Write it in a few words (at least 8 letters)",
+      cancel: "Back",
+    },
     snooze: {
       "5m": "5 minutes",
       "15m": "15 minutes",
@@ -6233,6 +6340,12 @@ const enUS: TranslationResource = {
       snoozed: "Occurrence snoozed.",
       noted: "Note saved.",
       error: "Could not complete the action.",
+      resolveRefused:
+        "Not closable yet: the cause is still active. Fix the problem shown above first.",
+      refundRedriven:
+        "Refund put back in the queue. The system will try again shortly.",
+      refundClosed:
+        "Refund closed. Nothing left your account, because nothing had been charged.",
     },
     bell: {
       aria: "Operational alerts",

@@ -1,0 +1,527 @@
+import { ForbiddenException } from '@nestjs/common';
+import { TenantLifecycleStatus } from '@prisma/client';
+import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
+import type { JwtPayload } from '../auth/auth.types';
+import { POS_CORE_BLOCKED_CODE } from '../commercial/pos-core.gate';
+import type { PosCoreGate } from '../commercial/pos-core.gate';
+import type { PrismaService } from '../database/prisma.service';
+import { requiredPermissions } from '../testing/controller-metadata';
+import {
+  DELIVERY_ACCOUNT_BLOCKED_CODE,
+  DELIVERY_ACCOUNT_BLOCKED_MESSAGE,
+  DeliveryAccountBlockedException,
+  DeliveryAccountGate,
+} from './delivery-account-gate';
+import { DeliveryController } from './delivery.controller';
+import type { DeliveryService } from './delivery.service';
+
+/**
+ * A ENTREGA PROPRIA DE UM CLIENTE CORTADO NAO NASCE — E TODA ENTREGA QUE JA
+ * EXISTE CONTINUA PODENDO TERMINAR.
+ *
+ * O DEFEITO QUE ESTES TESTES REPROVAM estava confessado por escrito em
+ * `orders.controller.ts`: "FICA UM BURACO CONHECIDO (...) link publico, delivery
+ * e canais (iFood) continuam abrindo pedido com a assinatura bloqueada". Os
+ * caminhos do link publico e dos canais ja tinham fechado
+ * (`public-store/store-account-gate.ts`, `integrations/channel-account-gate.ts`);
+ * este e o terceiro. Antes dele, uma conta que nao conseguia abrir uma venda de
+ * balcao abria a MESMA venda pela Central de entregas, depois de gastar
+ * geocoder e roteador pagos por chamada.
+ *
+ * COMO ESTES TESTES FORAM PROVADOS — tres defeitos REINTRODUZIDOS, um de cada
+ * vez, e a contagem de vermelhos de cada um (o verde inteiro e 16/16):
+ *
+ *   1. Sem as tres chamadas de `assertCanStartDelivery` no controller .. 5 falham
+ *      (as tres rotas, a que confere a operacao nomeada e a da fronteira)
+ *   2. Sem o eixo administrativo no portao (`storeAccountBlock`
+ *      neutralizado para sempre devolver `null`) ...................... 5 falham
+ *   3. Sem a chamada ao `PosCoreGate` (o eixo comercial) .............. 3 falham
+ *
+ * O QUE NAO FICA VERMELHO EM NENHUM DOS TRES E O PONTO DA SUITE. As VINTE rotas
+ * que TERMINAM entrega — atribuir, reatribuir, tirar entregador, despachar, dar
+ * baixa, cancelar, confirmar retorno, otimizar rota e toda leitura e
+ * configuracao — seguem verdes sob as tres mutacoes, e e isso que prova que a
+ * recusa nao alcanca quem ela nao deve alcancar. Se caissem junto, seriam eco
+ * da mesma linha em vez de prova.
+ *
+ * O risco nao e teorico e esta escrito no repositorio:
+ * `TenantLifecycleService.liveWorkWarnings` avisa a quem vai cortar uma conta
+ * que "existe entrega ja PAGA que ainda nao chegou na porta (...) aqui NAO ha
+ * rede automatica: nenhum processo conclui, cancela ou estorna entrega
+ * sozinho". Fechar aquelas vinte rotas congelaria dinheiro de consumidor para
+ * sempre — e a conta em `BILLING_BLOCKED`, ao contrario da suspensa, mantem
+ * toda sessao viva justamente para que alguem ainda possa termina-las.
+ */
+
+const USER: JwtPayload = {
+  sub: 'user-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  email: 'operador@loja.com.br',
+};
+
+/** O corpo de uma recusa, sem `any` e sem confiar no formato. */
+function corpoDe(error: unknown): Record<string, unknown> {
+  if (!(error instanceof ForbiddenException)) {
+    throw new TypeError('Esperava uma recusa 403.');
+  }
+  const body: string | object = error.getResponse();
+  if (typeof body !== 'object') {
+    throw new TypeError('Esperava corpo estruturado na recusa.');
+  }
+  return body as Record<string, unknown>;
+}
+
+/**
+ * O duble do portao comercial devolve o MOCK AO LADO do portao.
+ *
+ * Asseverar sobre `gate.assertCanStart` leria o metodo desgarrado do `this`, e
+ * `unbound-method` e teto DELIBERADO em ZERO na catraca de lint desta casa.
+ */
+type PortaoComercialFalso = { gate: PosCoreGate; assertCanStart: jest.Mock };
+
+function portaoComercialFalso(assertCanStart: jest.Mock): PortaoComercialFalso {
+  return { gate: { assertCanStart } as unknown as PosCoreGate, assertCanStart };
+}
+
+/** A excecao REAL do `PosCoreGate`, com a prosa que ele escreve ao operador. */
+const RECUSA_COMERCIAL = new ForbiddenException({
+  code: POS_CORE_BLOCKED_CODE,
+  message:
+    'Nao da para abrir um pedido novo: a assinatura desta conta esta ' +
+    'bloqueada. O atendimento em andamento continua normal — da para lancar ' +
+    'itens, enviar para a cozinha, cobrar, fechar a conta, fechar o caixa e ' +
+    'consultar relatorios. Regularize a assinatura para voltar a abrir.',
+  capability: 'pos.core',
+  operation: 'ORDER_OPEN',
+});
+
+function portaoComercialQueBloqueia(): PortaoComercialFalso {
+  return portaoComercialFalso(jest.fn().mockRejectedValue(RECUSA_COMERCIAL));
+}
+
+function portaoComercialAberto(): PortaoComercialFalso {
+  return portaoComercialFalso(jest.fn().mockResolvedValue(undefined));
+}
+
+function gateDe(
+  lifecycleStatus: TenantLifecycleStatus | null,
+  comercial: PortaoComercialFalso = portaoComercialAberto(),
+) {
+  const findUnique = jest
+    .fn()
+    .mockResolvedValue(lifecycleStatus === null ? null : { lifecycleStatus });
+  const prisma = { tenant: { findUnique } };
+  return {
+    findUnique,
+    comercial,
+    gate: new DeliveryAccountGate(
+      prisma as unknown as PrismaService,
+      comercial.gate,
+    ),
+  };
+}
+
+// ===========================================================================
+// O PORTAO EM SI
+// ===========================================================================
+
+describe('DeliveryAccountGate — os dois eixos, derivados e nunca copiados', () => {
+  it('conta ACTIVE com assinatura em dia deixa abrir entrega', async () => {
+    const { gate, comercial } = gateDe(TenantLifecycleStatus.ACTIVE);
+    await expect(
+      gate.assertCanStartDelivery(USER.tenantId, 'ORDER'),
+    ).resolves.toBeUndefined();
+    expect(comercial.assertCanStart).toHaveBeenCalledWith(
+      USER.tenantId,
+      'ORDER_OPEN',
+      expect.any(Date),
+    );
+  });
+
+  it.each([
+    [TenantLifecycleStatus.SUSPENDED, 'SUSPENDED'],
+    [TenantLifecycleStatus.INACTIVE, 'INACTIVE'],
+    [TenantLifecycleStatus.ANONYMIZED, 'ANONYMIZED'],
+  ])(
+    'degrau %s recusa a entrega e nomeia o estado %s',
+    async (status, esperado) => {
+      const { gate } = gateDe(status);
+      const erro: unknown = await gate
+        .assertCanStartDelivery(USER.tenantId, 'ORDER')
+        .catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(DeliveryAccountBlockedException);
+      expect((erro as DeliveryAccountBlockedException).accountState).toBe(
+        esperado,
+      );
+      expect(corpoDe(erro)).toEqual({
+        code: DELIVERY_ACCOUNT_BLOCKED_CODE,
+        message: DELIVERY_ACCOUNT_BLOCKED_MESSAGE,
+      });
+    },
+  );
+
+  /**
+   * A PRECEDENCIA, e ela nao e detalhe: `tenant-account-state.ts` declara que o
+   * degrau administrativo VENCE. Se o eixo comercial fosse consultado antes, a
+   * conta suspensa de um cliente EM DIA passaria.
+   */
+  it('o degrau administrativo decide sozinho, sem consultar o eixo comercial', async () => {
+    const comercial = portaoComercialAberto();
+    const { gate } = gateDe(TenantLifecycleStatus.SUSPENDED, comercial);
+    await expect(
+      gate.assertCanStartDelivery(USER.tenantId, 'ORDER'),
+    ).rejects.toBeInstanceOf(DeliveryAccountBlockedException);
+    expect(comercial.assertCanStart).not.toHaveBeenCalled();
+  });
+
+  it('sem linha de Tenant a entrega falha FECHADA, e nao aberta', async () => {
+    const { gate } = gateDe(null);
+    const erro: unknown = await gate
+      .assertCanStartDelivery(USER.tenantId, 'ORDER')
+      .catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(DeliveryAccountBlockedException);
+    expect((erro as DeliveryAccountBlockedException).accountState).toBeNull();
+  });
+
+  /**
+   * A LEITURA E UMA COLUNA POR CHAVE PRIMARIA, e isso importa: esta rota roda a
+   * cada tecla digitada na busca de endereco.
+   */
+  it('le UMA coluna escalar do Tenant, por chave primaria', async () => {
+    const { gate, findUnique } = gateDe(TenantLifecycleStatus.ACTIVE);
+    await gate.assertCanStartDelivery(USER.tenantId, 'ADDRESS_SEARCH');
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: USER.tenantId },
+      select: { lifecycleStatus: true },
+    });
+  });
+
+  /**
+   * A DIFERENCA DESTE PORTAO PARA OS DOIS IRMAOS, em um teste.
+   *
+   * O storefront TRADUZ a recusa do `PosCoreGate` (o consumidor final nao pode
+   * ler sobre a assinatura do restaurante) e o canal a converte em VALOR (o
+   * marketplace nao pode receber excecao). Aqui quem le e o operador logado,
+   * para quem aquela frase foi escrita — entao ela sobe INTACTA. Um dia em que
+   * alguem embrulhar esta chamada, este teste fica vermelho.
+   */
+  it('a recusa comercial atravessa INTACTA — mesmo codigo, mesma prosa do balcao', async () => {
+    const comercial = portaoComercialQueBloqueia();
+    const { gate } = gateDe(TenantLifecycleStatus.ACTIVE, comercial);
+    const erro: unknown = await gate
+      .assertCanStartDelivery(USER.tenantId, 'ORDER')
+      .catch((e: unknown) => e);
+
+    expect(erro).toBe(RECUSA_COMERCIAL);
+    expect(erro).not.toBeInstanceOf(DeliveryAccountBlockedException);
+    expect(corpoDe(erro).code).toBe(POS_CORE_BLOCKED_CODE);
+    expect(String(corpoDe(erro).message)).toContain(
+      'Regularize a assinatura para voltar a abrir.',
+    );
+  });
+
+  /**
+   * Engolir uma falha de banco como "conta bloqueada" pararia de vender numa
+   * conta saudavel, e o sintoma chegaria como "sumiram as entregas" — longe da
+   * causa.
+   */
+  it('falha que nao e bloqueio de contrato sobe intacta', async () => {
+    const explosao = new Error('banco indisponivel');
+    const comercial = portaoComercialFalso(
+      jest.fn().mockRejectedValue(explosao),
+    );
+    const { gate } = gateDe(TenantLifecycleStatus.ACTIVE, comercial);
+    await expect(
+      gate.assertCanStartDelivery(USER.tenantId, 'ORDER'),
+    ).rejects.toBe(explosao);
+  });
+});
+
+// ===========================================================================
+// A FIACAO NO CONTROLLER — quem e alcancado, e sobretudo quem NAO e
+// ===========================================================================
+
+/** Toda superficie do controller, com um argumento valido para cada uma. */
+type Invocacao = {
+  metodo: keyof DeliveryController;
+  chamar: (controller: DeliveryController) => Promise<unknown>;
+};
+
+const ID = 'delivery-1';
+
+const INVOCACOES: Invocacao[] = [
+  { metodo: 'overview', chamar: (c) => Promise.resolve(c.overview(USER)) },
+  { metodo: 'location', chamar: (c) => Promise.resolve(c.location(USER)) },
+  { metodo: 'isochrone', chamar: (c) => Promise.resolve(c.isochrone(USER)) },
+  { metodo: 'getConfig', chamar: (c) => Promise.resolve(c.getConfig(USER)) },
+  { metodo: 'couriers', chamar: (c) => Promise.resolve(c.couriers(USER)) },
+  {
+    metodo: 'courierSummary',
+    chamar: (c) => Promise.resolve(c.courierSummary(USER, {})),
+  },
+  {
+    metodo: 'setLocation',
+    chamar: (c) =>
+      Promise.resolve(c.setLocation(USER, { address: 'Rua A, 1' })),
+  },
+  {
+    metodo: 'setConfig',
+    chamar: (c) => Promise.resolve(c.setConfig(USER, {})),
+  },
+  {
+    metodo: 'createCourier',
+    chamar: (c) => Promise.resolve(c.createCourier(USER, { name: 'Ana' })),
+  },
+  {
+    metodo: 'updateCourier',
+    chamar: (c) => Promise.resolve(c.updateCourier(USER, ID, {})),
+  },
+  {
+    metodo: 'updateCourierStatus',
+    chamar: (c) =>
+      Promise.resolve(
+        c.updateCourierStatus(USER, ID, {
+          status: 'AVAILABLE',
+        }),
+      ),
+  },
+  {
+    metodo: 'searchAddress',
+    chamar: (c) => Promise.resolve(c.searchAddress(USER, { query: 'Rua A' })),
+  },
+  {
+    metodo: 'quote',
+    chamar: (c) =>
+      Promise.resolve(
+        c.quote(USER, {
+          address: 'Rua A, 1',
+          lat: -23.5,
+          lng: -46.6,
+        }),
+      ),
+  },
+  {
+    metodo: 'create',
+    chamar: (c) =>
+      Promise.resolve(
+        c.create(USER, {
+          customerName: 'Cliente',
+          address: 'Rua A, 1',
+          items: [{ productId: 'p1', qty: 1 }],
+        }),
+      ),
+  },
+  {
+    metodo: 'routeOptions',
+    chamar: (c) => Promise.resolve(c.routeOptions(USER, ID)),
+  },
+  {
+    metodo: 'assign',
+    chamar: (c) =>
+      Promise.resolve(c.assign(USER, ID, { courierId: 'c1' }, '"3"')),
+  },
+  {
+    metodo: 'reassign',
+    chamar: (c) =>
+      Promise.resolve(
+        c.reassign(
+          USER,
+          ID,
+          { courierId: 'c2', reason: 'moto quebrou' },
+          '"3"',
+        ),
+      ),
+  },
+  { metodo: 'unassign', chamar: (c) => Promise.resolve(c.unassign(USER, ID)) },
+  {
+    metodo: 'cancel',
+    chamar: (c) =>
+      Promise.resolve(
+        c.cancel(USER, ID, {
+          reason: 'CUSTOMER',
+        }),
+      ),
+  },
+  {
+    metodo: 'dispatch',
+    chamar: (c) => Promise.resolve(c.dispatch(USER, ID, {})),
+  },
+  {
+    metodo: 'deliver',
+    chamar: (c) => Promise.resolve(c.deliver(USER, ID, {}, 'k-1')),
+  },
+  {
+    metodo: 'confirmReturn',
+    chamar: (c) => Promise.resolve(c.confirmReturn(USER, ID, {})),
+  },
+  {
+    metodo: 'optimize',
+    chamar: (c) => Promise.resolve(c.optimize(USER, 'c1')),
+  },
+];
+
+/**
+ * Um `DeliveryService` inteiro de mentira: toda chamada e contada e devolve um
+ * sentinela. O que interessa nao e o valor — e SE o servico foi alcancado.
+ */
+function servicoFalso() {
+  const chamadas: string[] = [];
+  const metodo = (nome: string) =>
+    jest.fn().mockImplementation(() => {
+      chamadas.push(nome);
+      return Promise.resolve({ ok: nome });
+    });
+  const service = {
+    overview: metodo('overview'),
+    location: metodo('location'),
+    setLocation: metodo('setLocation'),
+    isochrone: metodo('isochrone'),
+    getConfig: metodo('getConfig'),
+    setConfig: metodo('setConfig'),
+    listCouriers: metodo('listCouriers'),
+    courierSummary: metodo('courierSummary'),
+    createCourier: metodo('createCourier'),
+    updateCourier: metodo('updateCourier'),
+    updateCourierStatus: metodo('updateCourierStatus'),
+    searchAddress: metodo('searchAddress'),
+    quote: metodo('quote'),
+    create: metodo('create'),
+    routeOptions: metodo('routeOptions'),
+    assign: metodo('assign'),
+    reassign: metodo('reassign'),
+    unassign: metodo('unassign'),
+    cancelDelivery: metodo('cancelDelivery'),
+    dispatch: metodo('dispatch'),
+    completeDelivery: metodo('completeDelivery'),
+    confirmReturn: metodo('confirmReturn'),
+    optimizeCourierRoute: metodo('optimizeCourierRoute'),
+  };
+  return { service: service as unknown as DeliveryService, chamadas };
+}
+
+/** Um portao que recusa TUDO — a lente que revela quem ele alcanca. */
+function portaoQueRecusaTudo(): DeliveryAccountGate {
+  return {
+    assertCanStartDelivery: () =>
+      Promise.reject(new DeliveryAccountBlockedException('SUSPENDED', 'ORDER')),
+  } as unknown as DeliveryAccountGate;
+}
+
+function portaoQueAceitaTudo(): {
+  gate: DeliveryAccountGate;
+  assertCanStartDelivery: jest.Mock;
+} {
+  const assertCanStartDelivery = jest.fn().mockResolvedValue(undefined);
+  return {
+    gate: { assertCanStartDelivery } as unknown as DeliveryAccountGate,
+    assertCanStartDelivery,
+  };
+}
+
+describe('DeliveryController — o portao alcanca so quem COMECA trabalho', () => {
+  it.each(['create', 'quote', 'searchAddress'] as const)(
+    '%s recusa ANTES de tocar o DeliveryService',
+    async (metodo) => {
+      const { service, chamadas } = servicoFalso();
+      const controller = new DeliveryController(service, portaoQueRecusaTudo());
+      const invocacao = INVOCACOES.find((i) => i.metodo === metodo);
+
+      await expect(invocacao?.chamar(controller)).rejects.toBeInstanceOf(
+        DeliveryAccountBlockedException,
+      );
+      expect(chamadas).toEqual([]);
+    },
+  );
+
+  it('as tres rotas nomeiam a operacao que estavam comecando', async () => {
+    const { service } = servicoFalso();
+    const { gate, assertCanStartDelivery } = portaoQueAceitaTudo();
+    const controller = new DeliveryController(service, gate);
+
+    for (const metodo of ['create', 'quote', 'searchAddress'] as const) {
+      await INVOCACOES.find((i) => i.metodo === metodo)?.chamar(controller);
+    }
+
+    expect(assertCanStartDelivery.mock.calls).toEqual([
+      [USER.tenantId, 'ORDER'],
+      [USER.tenantId, 'QUOTE'],
+      [USER.tenantId, 'ADDRESS_SEARCH'],
+    ]);
+  });
+
+  /**
+   * O CONTROLE NEGATIVO, e ele e o coracao desta suite.
+   *
+   * Com um portao que recusa TUDO, as vinte rotas que TERMINAM entrega
+   * continuam chegando ao servico. Elas nao dependem da assinatura porque
+   * terminar nunca dependeu — e porque, sem elas, uma entrega ja paga ficaria
+   * congelada sem ninguem para conclui-la, cancela-la ou estorna-la.
+   */
+  it('nenhuma outra rota e alcancada pela recusa, nem mesmo com o portao fechado', async () => {
+    const comPortao = new Set(['create', 'quote', 'searchAddress']);
+    const { service, chamadas } = servicoFalso();
+    const controller = new DeliveryController(service, portaoQueRecusaTudo());
+
+    for (const invocacao of INVOCACOES) {
+      if (comPortao.has(invocacao.metodo)) continue;
+      await expect(invocacao.chamar(controller)).resolves.toBeDefined();
+    }
+
+    expect(chamadas).toHaveLength(INVOCACOES.length - comPortao.size);
+  });
+
+  /**
+   * A FRONTEIRA, MEDIDA E NAO DECLARADA A MAO.
+   *
+   * O portao cobre EXATAMENTE as rotas que carregam `delivery.create` — as tres
+   * que compoem o fluxo de abrir uma entrega, e que o inventario de autoridade
+   * ja lista juntas. Uma quarta rota de `delivery.create` que nascer sem portao
+   * fica vermelha aqui; uma rota de TERMINAR que ganhar portao por engano,
+   * tambem.
+   */
+  it('o portao cobre exatamente as rotas de `delivery.create`, nem mais nem menos', async () => {
+    const { service } = servicoFalso();
+    const controller = new DeliveryController(service, portaoQueRecusaTudo());
+
+    const recusadas: string[] = [];
+    for (const invocacao of INVOCACOES) {
+      const erro: unknown = await invocacao
+        .chamar(controller)
+        .catch((e: unknown) => e);
+      if (erro instanceof DeliveryAccountBlockedException) {
+        recusadas.push(String(invocacao.metodo));
+      }
+    }
+
+    const declaradas = INVOCACOES.filter(
+      (invocacao) =>
+        requiredPermissions(
+          REQUIRED_PERMISSIONS_KEY,
+          DeliveryController.prototype,
+          invocacao.metodo,
+        )?.includes('delivery.create') ?? false,
+    ).map((invocacao) => String(invocacao.metodo));
+
+    expect(declaradas).toEqual(['searchAddress', 'quote', 'create']);
+    expect(recusadas.slice().sort()).toEqual(declaradas.slice().sort());
+  });
+
+  /**
+   * A tabela acima e a base de TODOS os controles negativos: se ela deixar de
+   * cobrir uma rota, os testes ficariam verdes sem medir aquela rota.
+   */
+  it('a tabela de invocacoes cobre toda rota do controller', () => {
+    const cobertas = new Set(INVOCACOES.map((i) => String(i.metodo)));
+    const rotas = Object.getOwnPropertyNames(
+      DeliveryController.prototype,
+    ).filter(
+      (nome) =>
+        nome !== 'constructor' &&
+        nome !== 'branch' &&
+        nome !== 'deliveryVersion',
+    );
+    expect(rotas.filter((nome) => !cobertas.has(nome))).toEqual([]);
+  });
+});

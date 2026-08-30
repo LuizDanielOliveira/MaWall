@@ -22,6 +22,7 @@ import { BackgroundJobsAdminController } from './background-jobs-admin.controlle
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import { BackgroundJobsController } from './background-jobs.controller';
 import { BackgroundJobsService } from './background-jobs.service';
+import { DeadLetterSweepScheduler } from './dead-letter-sweep.scheduler';
 
 @Module({
   imports: [
@@ -54,6 +55,9 @@ import { BackgroundJobsService } from './background-jobs.service';
     BackgroundJobProcessor,
     BackgroundJobsObservabilityService,
     BackgroundJobsService,
+    // O relogio da faxina da fila de mortos. Depende do servico, e o servico
+    // nao depende dele: nao ha ciclo a resolver com forwardRef.
+    DeadLetterSweepScheduler,
     SuperAdminGuard,
   ],
   exports: [BackgroundJobsService],
