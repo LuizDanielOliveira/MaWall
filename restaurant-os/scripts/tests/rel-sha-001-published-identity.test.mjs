@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -369,6 +369,112 @@ describe("REL-SHA-001 gate do carimbo no artefato construido", () => {
   });
 });
 
+/*
+ * REGRESSAO 29/08/2026 — a sonda imprimia um commit que producao nunca serviu.
+ *
+ * `git log -1 -- <paths>`, sem `--first-parent`, devolve o commit DE DENTRO do
+ * branch que tocou o caminho. A Railway nunca constroi esse commit: ela reage a
+ * um PUSH em `main` e constroi o commit PUSHADO — o merge. Medido contra
+ * producao no release `f00201a1`:
+ *
+ *            sem a flag   com a flag   servido de verdade
+ *   web       119c078e     2bdd402c     2bdd402c  (/version.json)
+ *   menu      9df9fe97     61156dc8     61156dc8  (/version.json)
+ *   api       4cfc8f0c     f00201a1     f00201a1  (/health/fleet)
+ *
+ * As TRES superficies erravam. `expectedFromInputs` alimenta a sonda
+ * informativa E o portao `--strict` de promocao, entao os dois relatavam — e o
+ * alarme nomeava — um SHA que ninguem encontra em `git log main`.
+ *
+ * Os testes acima nao pegariam isso: eles servem um SHA de fixture e nunca
+ * perguntam ao git QUAL commit deveria estar no ar. Aqui o julgamento e contra
+ * uma RAIZ DE REPOSITORIO temporaria com a geometria real
+ * (`<raiz-git>/restaurant-os/scripts/`, que e de onde a sonda resolve a raiz do
+ * git E os manifestos da Railway) e com a topologia real: toda mudanca chega em
+ * `main` por `merge --no-ff`. O script roda de la com os proprios bytes de
+ * producao; so a raiz e falsa.
+ */
+describe("REL-SHA-001 o commit esperado por entradas num historico com merges", () => {
+  let origin;
+  let root;
+  let historia;
+
+  before(async () => {
+    origin = await startFakeOrigin();
+    root = await mkdtemp(join(tmpdir(), "rel-sha-first-parent-"));
+    historia = await seedRepoComMerges(root);
+  });
+  after(async () => {
+    await origin.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("REGRESSION: o esperado por entradas e o merge PUSHADO em main, nao o commit de dentro do branch", async () => {
+    // Producao servindo EXATAMENTE o que a Railway construiu: cada servico no
+    // ultimo merge que tocou as entradas dele.
+    origin.serve(rotasDaHistoria(historia.web.emMain, historia.menu.emMain));
+    const run = await runProbeNaRaiz(root, origin, ["--strict"]);
+    const report = parseReport(run.stdout);
+
+    for (const [id, commits] of [
+      ["admin", historia.web],
+      ["storefront", historia.menu],
+    ]) {
+      const target = report.targets.find((candidato) => candidato.id === id);
+      assert.equal(
+        target.expectedFromInputs,
+        commits.emMain,
+        `${id}: a sonda esperava ${target.expectedFromInputs || "(nada)"}, e a ` +
+          `Railway constroi o commit PUSHADO em main (${commits.emMain}); ` +
+          `${commits.noBranch} so existe dentro do branch e nenhuma origem ` +
+          "jamais poderia servi-lo",
+      );
+      // O que a sonda diz que este servico DEVERIA servir e, byte a byte, o que
+      // ele serve. Era essa igualdade que producao desmentia nas tres origens.
+      assert.equal(target.expectedFromInputs, target.publishedCommit);
+      assert.equal(target.inputsIncluded, true);
+    }
+
+    // Dois servicos em commits DIFERENTES, cada um no ultimo push que tocou as
+    // entradas dele: sob watchPatterns esse e o estado correto, e a promocao
+    // passa sem afrouxar nada.
+    assert.notEqual(historia.web.emMain, historia.menu.emMain);
+    assert.equal(report.crossOriginConsistency.status, "consistent-by-inputs");
+    assert.equal(run.exitCode, 0, run.stderr || run.stdout);
+  });
+
+  it("REGRESSION: com a vitrine parada no passado o alarme nomeia um commit que existe na main", async () => {
+    // Deriva de verdade: a Railway nao reconstruiu o menu e ele continua no
+    // commit-base. O gate precisa reprovar E dizer a QUAL commit ele deveria
+    // chegar — um SHA que o dono encontra em `git log main`, nao um que so
+    // existe dentro de um branch ja fundido. Um alarme com o numero errado nao
+    // mitiga nada: ele so troca o texto do engano.
+    origin.serve(rotasDaHistoria(historia.web.emMain, historia.base));
+    const run = await runProbeNaRaiz(root, origin, ["--strict"]);
+    const report = parseReport(run.stdout);
+
+    assert.equal(run.exitCode, 1, run.stdout);
+    assert.match(run.stderr, /FAIL published SHA \(strict\)/u);
+    assert.equal(report.crossOriginConsistency.status, "inconsistent");
+    assert.equal(
+      report.targets.find((target) => target.id === "storefront")
+        .inputsIncluded,
+      false,
+    );
+    assert.ok(
+      report.crossOriginConsistency.detail.includes(historia.menu.emMain),
+      `o alarme diz "${report.crossOriginConsistency.detail}" — precisa apontar ` +
+        `o merge ${historia.menu.emMain}, que e o que a Railway construiria`,
+    );
+    assert.equal(
+      report.crossOriginConsistency.detail.includes(historia.menu.noBranch),
+      false,
+      "o alarme apontou o commit de dentro do branch: um SHA que a Railway " +
+        "nunca constroi e que nao aparece na linha da main",
+    );
+  });
+});
+
 // ── adaptadores falsos ──────────────────────────────────────────────────────
 
 /** Origem HTTP local que registra cada requisicao recebida. */
@@ -460,6 +566,164 @@ async function runProbe(origin, args, extraEnv = {}) {
 
 async function runArtifactGate(root) {
   return execNode(join(root, "scripts", "check-release-identity.mjs"), [], {});
+}
+
+/** As duas origens e a frota, cada uma no commit que o teste mandar. */
+function rotasDaHistoria(commitDoAdmin, commitDaVitrine) {
+  return {
+    "/admin/version.json": () => ({
+      status: 200,
+      body: frontendManifest("restaurant-os-web", commitDoAdmin),
+    }),
+    "/storefront/version.json": () => ({
+      status: 200,
+      body: frontendManifest("restaurant-os-menu", commitDaVitrine),
+    }),
+    "/api/health/fleet": () => ({
+      status: 200,
+      body: fleetPayload(commitDoAdmin),
+    }),
+  };
+}
+
+async function runProbeNaRaiz(root, origin, args = []) {
+  origin.take();
+  const run = await execNode(
+    join(root, "restaurant-os", "scripts", "check-published-sha.mjs"),
+    [...args, "--timeout=4000"],
+    {
+      PUBLISHED_WEB_ORIGIN: `${origin.base}/admin`,
+      PUBLISHED_STOREFRONT_ORIGIN: `${origin.base}/storefront`,
+      // Origem NUA, a forma que o CI passa: a sonda tem de achar o prefixo
+      // global `api` sozinha.
+      PUBLISHED_API_ORIGIN: origin.base,
+      METRICS_TOKEN: METRICS_TOKEN_PLACEHOLDER,
+    },
+  );
+  return { ...run, requests: origin.take() };
+}
+
+/**
+ * Raiz de repositorio temporaria com a geometria e a topologia reais.
+ *
+ * GEOMETRIA: a sonda resolve tudo a partir de si mesma — `../..` e a raiz do
+ * git, `../deploy/railway/<dir>/railway.json` sao os manifestos. Com o script
+ * em `<raiz>/restaurant-os/scripts/` os dois caem no lugar certo, exatamente
+ * como no repositorio de verdade.
+ *
+ * TOPOLOGIA: cada mudanca entra em `main` por `merge --no-ff`, que e o unico
+ * commit que a Railway ve. O commit de dentro do branch volta junto para que o
+ * teste possa afirmar que a sonda NAO o escolheu.
+ */
+async function seedRepoComMerges(root) {
+  const projeto = join(root, "restaurant-os");
+  for (const diretorio of [
+    join(projeto, "scripts", "lib"),
+    join(projeto, "apps", "web"),
+    join(projeto, "apps", "menu"),
+    join(projeto, "packages"),
+    join(projeto, "deploy", "railway", "web"),
+    join(projeto, "deploy", "railway", "menu"),
+  ]) {
+    await mkdir(diretorio, { recursive: true });
+  }
+
+  // A sonda roda com os proprios bytes de producao; so a raiz e falsa.
+  await writeFile(
+    join(projeto, "scripts", "check-published-sha.mjs"),
+    await readFile(PUBLISHED_SHA_PROBE, "utf8"),
+    "utf8",
+  );
+  // A lib nao e copiada: e reexportada da real, entao o contrato julgado e
+  // exatamente o que o repositorio publica.
+  await writeFile(
+    join(projeto, "scripts", "lib", "release-identity.mjs"),
+    `export * from ${JSON.stringify(pathToFileURL(IDENTITY_LIB).href)};\n`,
+    "utf8",
+  );
+
+  // Manifestos com a forma dos reais: o diretorio do proprio app mais entradas
+  // COMPARTILHADAS que nenhum commit desta fixture toca depois da base — e por
+  // isso que os dois servicos podem, legitimamente, parar em commits distintos.
+  for (const app of ["web", "menu"]) {
+    await writeFile(
+      join(projeto, "deploy", "railway", app, "railway.json"),
+      JSON.stringify({
+        build: {
+          watchPatterns: [
+            `/restaurant-os/apps/${app}/**`,
+            "/restaurant-os/packages/**",
+            "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+            `/restaurant-os/deploy/railway/${app}/railway.json`,
+          ],
+        },
+      }),
+      "utf8",
+    );
+  }
+  for (const arquivo of [
+    join(projeto, "apps", "web", "app.txt"),
+    join(projeto, "apps", "menu", "app.txt"),
+    join(projeto, "packages", "compartilhado.txt"),
+  ]) {
+    await writeFile(arquivo, "base\n", "utf8");
+  }
+
+  const git = (...args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+
+  git("init", "--initial-branch=main", "--quiet");
+  git("config", "user.email", "rel-sha@example.invalid");
+  git("config", "user.name", "rel-sha");
+  git("config", "commit.gpgsign", "false");
+  // Sem conversao de fim de linha: a fixture nao pode depender de como o
+  // checkout do Windows opina sobre CRLF.
+  git("config", "core.autocrlf", "false");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+
+  const entregaPorMerge = async (branch, arquivo, assunto) => {
+    git("checkout", "--quiet", "-b", branch);
+    await writeFile(arquivo, `${branch}\n`, "utf8");
+    git("add", "-A");
+    git("commit", "--quiet", "-m", assunto);
+    const noBranch = git("rev-parse", "HEAD");
+    git("checkout", "--quiet", "main");
+    git(
+      "merge",
+      "--quiet",
+      "--no-ff",
+      "-m",
+      `Merge pull request: ${assunto}`,
+      branch,
+    );
+    const emMain = git("rev-parse", "HEAD");
+    assert.notEqual(
+      emMain,
+      noBranch,
+      "a fixture precisa de um merge de verdade, senao nao ha o que provar",
+    );
+    return { noBranch, emMain };
+  };
+
+  // A ordem importa: o menu entra primeiro, o admin depois, entao cada servico
+  // fica parado num merge diferente — que e o estado normal sob watchPatterns.
+  const menu = await entregaPorMerge(
+    "vitrine",
+    join(projeto, "apps", "menu", "app.txt"),
+    "toca a vitrine",
+  );
+  const web = await entregaPorMerge(
+    "admin",
+    join(projeto, "apps", "web", "app.txt"),
+    "toca o admin",
+  );
+  return { base, menu, web };
 }
 
 function execNode(script, args, env) {

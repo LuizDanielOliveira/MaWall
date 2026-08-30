@@ -410,9 +410,33 @@ function ultimoCommitDasEntradas(diretorioDoManifesto) {
     if (pathspecs.length === 0) return "";
 
     const raizDoRepo = fileURLToPath(new URL("../..", import.meta.url));
+    // `--first-parent` NAO E DETALHE: sem ele esta funcao erra as TRES
+    // superficies. Medido em 29/08/2026 contra producao, para o release
+    // `f00201a1`:
+    //
+    //            sem a flag    com a flag    servido de verdade
+    //   web       119c078e      2bdd402c      2bdd402c  (/version.json)
+    //   menu      9df9fe97      61156dc8      61156dc8  (/version.json)
+    //   api       4cfc8f0c      f00201a1      f00201a1  (/health/fleet)
+    //
+    // A causa: a Railway reage a um PUSH em `main` e constroi o commit
+    // PUSHADO — o merge —, nunca o commit de dentro do branch. A simplificacao
+    // de historico padrao do `git log` entra nos pais do merge e devolve o
+    // commit interno, que a Railway nao ve e producao jamais poderia servir.
+    // Com `--first-parent` a caminhada segue so a linha da `main`, e um merge
+    // aparece exatamente quando muda as entradas do servico em relacao ao
+    // primeiro pai — que e a pergunta real: "este push mexeu neste servico?".
+    //
+    // Isto alimenta `expectedFromInputs` e `contemAsEntradas`, ou seja, tanto a
+    // sonda informativa quanto o portao `--strict` de promocao. Sem a flag, os
+    // dois reportavam um commit que producao nunca esteve servindo.
+    //
+    // A mesma conta, ja revisada, mora em
+    // `services/external-watchdog/scripts/release-roster.mjs`
+    // (`lastCommitTouchingInputs`) — as duas precisam concordar.
     const encontrado = execFileSync(
       "git",
-      ["log", "-1", "--format=%H", "--", ...pathspecs],
+      ["log", "-1", "--first-parent", "--format=%H", "--", ...pathspecs],
       {
         cwd: raizDoRepo,
         encoding: "utf8",
