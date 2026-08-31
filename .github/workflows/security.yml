@@ -183,10 +183,30 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "37ee993f62d5f3ff2dbf0dd43ab7225d4b6adc9e00503f7f36647986674c1035"
+          expected_sha256 = "ff1d5a023de7221a4df355d4c4e2c3406214264da1d7c6aaeb6af5e55c01f767"
           expected_message = (
-              f"Syntax error at line {expected_path}:65:\n `,` was unexpected"
+              f"Syntax error at line {expected_path}:66:\n `,` was unexpected"
           )
+          # Re-fixado em 30/08/2026 (sha + TODAS as 16 posicoes, +1 linha cada).
+          # Duas frentes editaram este arquivo: o aquecimento por temporizador
+          # virou primeiro-gesto (70.145 bytes que toda rota /app pagava), e o
+          # carregador do caixa ganhou `withLocalePart("reports", ...)` porque a
+          # tela imprimia 17 chaves de traducao cruas. A primeira mudanca
+          # acrescentou UM import perto da linha 53 e empurrou as 16 posicoes em
+          # exatamente uma linha; as demais ficam depois da ultima (226).
+          #
+          # Continuam sendo as MESMAS 16 ocorrencias do mesmo defeito de parser
+          # — derivadas do proprio arquivo, nao calculadas de cabeca: cada uma e
+          # a virgula da linha seguinte a um `loadSectionModule<...>(` que quebra
+          # a linha. As duas chamadas com argumento EMBUTIDO (`>("kitchen").then(`
+          # nas linhas 87 e 92) NAO entram: ali a virgula e do `.then`, e conta-las
+          # daria 18 — foi o falso positivo que a derivacao pegou e o portao teria
+          # reprovado com razao.
+          #
+          # ARMADILHA DO HASH, paga hoje: o sha e do arquivo COMO O CI O VE, que e
+          # LF. Calcular do disco no Windows (CRLF) da outro hash
+          # (`5ccb468c...`) e reprova. Use `git show HEAD:<caminho>`.
+          #
           # Re-fixado em 28/08/2026 (SO o sha). A tela passou a ler o slug da
           # loja publica para o aviso ao cliente sair com o link de
           # acompanhamento: o arquivo mudou, o hash mudou junto, e as 16
@@ -203,14 +223,14 @@ jobs:
           # ocorrencias do mesmo defeito de parser — nenhuma nova, nenhuma a
           # menos, e o total segue conferido logo abaixo.
           expected_spans = [
-              (65, 15, 65, 16), (70, 11, 70, 12),
-              (75, 12, 75, 13), (80, 13, 80, 14),
-              (98, 14, 98, 15), (103, 11, 103, 12),
-              (108, 16, 108, 17), (121, 17, 121, 18),
-              (129, 16, 129, 17), (151, 13, 151, 14),
-              (156, 16, 156, 17), (161, 11, 161, 12),
-              (169, 13, 169, 14), (175, 11, 175, 12),
-              (181, 15, 181, 16), (207, 11, 207, 12),
+              (66, 15, 66, 16), (71, 11, 71, 12),
+              (76, 12, 76, 13), (81, 13, 81, 14),
+              (99, 14, 99, 15), (121, 13, 121, 14),
+              (127, 16, 127, 17), (140, 17, 140, 18),
+              (148, 16, 148, 17), (170, 13, 170, 14),
+              (175, 16, 175, 17), (180, 11, 180, 12),
+              (188, 13, 188, 14), (194, 11, 194, 12),
+              (200, 15, 200, 16), (226, 11, 226, 12),
           ]
           actual_sha256 = hashlib.sha256(open(expected_path, "rb").read()).hexdigest()
 
@@ -243,11 +263,46 @@ jobs:
               )
               raise SystemExit(0)
 
+          # 30/08/2026: a recusa passou a MOSTRAR O QUE VIU. Antes ela dizia so
+          # "status=3, findings=0, errors=1" — verdadeiro e inutil: nao dizia se
+          # o que mudou foi o sha do arquivo, a linha do erro, uma posicao, ou se
+          # havia um defeito de parser NOVO. Diagnosticar custou um ciclo inteiro
+          # de CI lendo log. Um portao que recusa sem apresentar a prova cobra o
+          # preco duas vezes: a reprovacao e a investigacao.
           print(
               f"Unexpected Semgrep result: status={status}, "
               f"findings={len(results)}, errors={len(errors)}",
               file=sys.stderr,
           )
+          if actual_sha256 != expected_sha256:
+              print(
+                  f"  arquivo fixado mudou: esperado {expected_sha256}, "
+                  f"encontrado {actual_sha256}\n"
+                  f"  ({expected_path} — recalcule com "
+                  f"`git show HEAD:<caminho> | sha256sum`, NUNCA do disco no "
+                  f"Windows: CRLF da outro hash)",
+                  file=sys.stderr,
+              )
+          for erro in errors:
+              vistos = [
+                  (
+                      span.get("start", {}).get("line"),
+                      span.get("start", {}).get("col"),
+                      span.get("end", {}).get("line"),
+                      span.get("end", {}).get("col"),
+                  )
+                  for span in erro.get("spans", [])
+              ]
+              print(
+                  f"  erro: type={erro.get('type')} level={erro.get('level')} "
+                  f"code={erro.get('code')} path={erro.get('path')}\n"
+                  f"  mensagem: {erro.get('message')!r}\n"
+                  f"  posicoes vistas ({len(vistos)}): {vistos}\n"
+                  f"  posicoes esperadas ({len(expected_spans)}): {expected_spans}",
+                  file=sys.stderr,
+              )
+          for achado in results[:5]:
+              print(f"  achado: {achado.get('check_id')} em {achado.get('path')}", file=sys.stderr)
           raise SystemExit(1)
           '
           }
