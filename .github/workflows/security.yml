@@ -283,6 +283,11 @@ jobs:
                   f"Windows: CRLF da outro hash)",
                   file=sys.stderr,
               )
+          # NOTA PARA QUEM EDITAR: este bloco Python vive dentro de uma string de
+          # shell delimitada por ASPAS SIMPLES. Use SEMPRE aspas duplas aqui —
+          # uma aspa simples fecha a string do shell e o `actionlint` reprova com
+          # `SC2026`. E dentro de f-string nao da para repetir a mesma aspa, entao
+          # extraia a variavel ANTES em vez de indexar dentro das chaves.
           for erro in errors:
               vistos = [
                   (
@@ -293,16 +298,23 @@ jobs:
                   )
                   for span in erro.get("spans", [])
               ]
+              erro_tipo = erro.get("type")
+              erro_nivel = erro.get("level")
+              erro_codigo = erro.get("code")
+              erro_caminho = erro.get("path")
+              erro_msg = erro.get("message")
               print(
-                  f"  erro: type={erro.get('type')} level={erro.get('level')} "
-                  f"code={erro.get('code')} path={erro.get('path')}\n"
-                  f"  mensagem: {erro.get('message')!r}\n"
+                  f"  erro: type={erro_tipo} level={erro_nivel} "
+                  f"code={erro_codigo} path={erro_caminho}\n"
+                  f"  mensagem: {erro_msg!r}\n"
                   f"  posicoes vistas ({len(vistos)}): {vistos}\n"
                   f"  posicoes esperadas ({len(expected_spans)}): {expected_spans}",
                   file=sys.stderr,
               )
           for achado in results[:5]:
-              print(f"  achado: {achado.get('check_id')} em {achado.get('path')}", file=sys.stderr)
+              achado_regra = achado.get("check_id")
+              achado_caminho = achado.get("path")
+              print(f"  achado: {achado_regra} em {achado_caminho}", file=sys.stderr)
           raise SystemExit(1)
           '
           }
