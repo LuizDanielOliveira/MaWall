@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { TenantContextService } from '../../database/tenant-context.service';
 import type { AuthenticatedRequest } from '../auth.types';
+import { httpRouteTemplate } from '../route-template';
 import { isSuperAdminEmail } from '../super-admin';
 
 /**
@@ -44,9 +45,19 @@ export class SuperAdminGuard implements CanActivate {
 
     const controller = context.getClass?.()?.name ?? 'UnknownController';
     const handler = context.getHandler?.()?.name ?? 'unknownHandler';
-    // Rotas de plataforma operam cross-tenant por definição. A elevação vira
-    // um SystemScope allowlisted e auditado; não existe passe booleano oculto.
-    this.tenantContext.elevateToPlatform(`${controller}.${handler}`);
+    /*
+     * Rotas de plataforma operam cross-tenant por definição. A elevação vira um
+     * SystemScope allowlisted e auditado; não existe passe booleano oculto.
+     *
+     * A rota viaja junto com o dono desde 30/08/2026: `subject` diz QUEM elevou
+     * (`Controller.handler`) e a rota diz O QUE foi feito, no vocabulário que
+     * uma pessoa lê. `httpRouteTemplate` sai do metadado do Nest e nunca da URL
+     * — ver o porquê lá e em `TenantContextService.elevateToPlatform`.
+     */
+    this.tenantContext.elevateToPlatform({
+      subject: `${controller}.${handler}`,
+      route: httpRouteTemplate(context),
+    });
 
     return true;
   }

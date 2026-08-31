@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -19,6 +19,7 @@ import {
   type CourierPayModel,
   type DeliveryCourier,
 } from "../../lib/api";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import {
   formatCurrency,
@@ -27,6 +28,20 @@ import {
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
+
+/**
+ * Direito do titular ENTREGADOR, atras de uma fronteira lazy.
+ *
+ * `RoutesDeliveries` e o maior chunk do painel e opera a menos de 3 KiB do teto
+ * de 70 KiB do gate de pacote: qualquer tela nova importada estaticamente aqui
+ * reprovaria o portao. Sob demanda, ela custa bytes so para quem abre a ficha
+ * de um entregador.
+ */
+const CourierPrivacyActions = retryableLazyComponent(() =>
+  import("../privacy/PersonalDataActions").then((module) => ({
+    default: module.CourierPrivacyActions,
+  })),
+);
 
 type Tab = "team" | "summary";
 type FormState = {
@@ -638,6 +653,42 @@ export function CourierOperationsModal({
                     </div>
                   )}
                 </fieldset>
+
+                {/*
+                  DIREITO DO TITULAR ENTREGADOR (LGPD art. 18) — na ficha, que e
+                  onde o dado pessoal dele esta na tela.
+
+                  So aparece com uma ficha ABERTA: exportar e anonimizar exigem
+                  um titular, e o formulario vazio e um cadastro novo. O
+                  componente e carregado sob demanda porque o chunk desta rota e
+                  o maior do painel e ja opera perto do teto de bytes.
+                */}
+                {editing && (
+                  <div className="pv-block">
+                    <h3>{t("delivery.couriers.privacy.title")}</h3>
+                    <p className="pv-note">
+                      {t("delivery.couriers.privacy.body")}
+                    </p>
+                    <Suspense
+                      fallback={
+                        <p className="pv-note">{t("common.loading")}</p>
+                      }
+                    >
+                      <div className="pv-actions">
+                        <CourierPrivacyActions
+                          token={token}
+                          courierId={editing.id}
+                          courierName={editing.name}
+                          onAnonymized={() => {
+                            setEditing(null);
+                            setForm(emptyForm);
+                            void couriersQuery.refetch();
+                          }}
+                        />
+                      </div>
+                    </Suspense>
+                  </div>
+                )}
 
                 <div className="rd-form-actions">
                   {editing && (

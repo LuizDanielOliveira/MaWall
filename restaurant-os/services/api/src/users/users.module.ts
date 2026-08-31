@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CommercialModule } from '../commercial/commercial.module';
 import { RealtimeCoreModule } from '../realtime/realtime-core.module';
 import { UserAuthorizationService } from './user-authorization.service';
+import { UserDataSubjectService } from './user-data-subject.service';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
@@ -13,7 +14,14 @@ import { UsersService } from './users.service';
 @Module({
   imports: [CommercialModule, RealtimeCoreModule],
   controllers: [UsersController],
-  providers: [UsersService, UserAuthorizationService],
-  exports: [UsersService, UserAuthorizationService],
+  /*
+   * `UserDataSubjectService` mora aqui e nao num modulo de privacidade, pela
+   * mesma razao escrita em `customers.module.ts`: ele depende de
+   * `PrismaService`, `AuditLogService`, `RealtimeService` e
+   * `UserAuthorizationService` — todos ja neste grafo. Um modulo novo custaria
+   * um import a mais no `AppModule` sem mudar uma linha do que roda.
+   */
+  providers: [UsersService, UserAuthorizationService, UserDataSubjectService],
+  exports: [UsersService, UserAuthorizationService, UserDataSubjectService],
 })
 export class UsersModule {}

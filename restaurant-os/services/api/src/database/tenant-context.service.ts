@@ -274,6 +274,51 @@ function auditSystemScope(request: SystemScopeRequest) {
   );
 }
 
+/**
+ * O MOLDE DA ROTA, e por que ele é verificado e não confiado.
+ *
+ * `VERB /caminho/:parametro`. Todo segmento dinâmico tem que estar declarado
+ * com `:` — um id concreto no lugar dele multiplicaria as séries de auditoria
+ * por cliente até estourar o teto, e o estouro DERRUBA a rota. A verificação
+ * mora aqui, e não no chamador, porque o custo do esquecimento não é uma linha
+ * feia na trilha: é o console do dono parando de abrir.
+ *
+ * O reconhecimento é por FORMA e não por lista: um segmento que carregue UUID,
+ * que seja só dígitos ou que passe de 40 caracteres não é nome de rota — é
+ * valor. Nomes de rota deste sistema (`provision-runs`, `dead-letter`,
+ * `password-reset-link`) passam todos folgados.
+ */
+function assertRouteTemplate(value: string): string {
+  const route = value.trim();
+  // Exatamente dois pedacos: um espaco a mais esconderia o resto da frase da
+  // varredura de segmentos logo abaixo, e e justamente ali que um id se
+  // esconderia.
+  const partes = route.split(' ');
+  const [verb, path] = partes;
+  if (
+    partes.length !== 2 ||
+    !verb ||
+    !path ||
+    !/^[A-Z]+$/.test(verb) ||
+    !path.startsWith('/')
+  ) {
+    throw new Error(`SYSTEM_SCOPE_ROUTE_TEMPLATE_INVALID route=${route}`);
+  }
+  for (const segment of path.split('/')) {
+    if (segment.length === 0 || segment.startsWith(':')) continue;
+    const concrete =
+      segment.length > 40 ||
+      /^\d+$/.test(segment) ||
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(
+        segment,
+      );
+    if (concrete) {
+      throw new Error(`SYSTEM_SCOPE_ROUTE_TEMPLATE_CONCRETE route=${route}`);
+    }
+  }
+  return route;
+}
+
 export function readSystemScopeAudits(): SystemScopeAudit[] {
   return [...systemScopeAudits.values()].sort((a, b) =>
     `${a.name}:${a.owner}:${a.subject ?? ''}:${a.reason}`.localeCompare(
@@ -482,15 +527,36 @@ export class TenantContextService {
   /**
    * Converte a requisição autenticada em SystemScope de plataforma. Não existe
    * passe booleano: a elevação passa pelo mesmo allowlist e auditoria globais.
+   *
+   * O `reason` CARREGA A ROTA, e essa é a única diferença que importa aqui.
+   * Até 30/08/2026 ele era a constante `'Executar rota administrativa
+   * cross-tenant autenticada'` — a mesma frase, byte a byte, em toda elevação
+   * que já aconteceu neste sistema. Um campo cujo valor não varia não é
+   * declaração de finalidade; é decoração ocupando o lugar de uma. Quem lesse a
+   * auditoria de escopo às três da manhã via a frase e continuava sem saber o
+   * que tinha sido feito.
+   *
+   * CARDINALIDADE: ZERO A MAIS. `subject` já é `Controller.handler`, ou seja já
+   * varia por rota — a série de auditoria (`name+owner+subject+reason`) tem
+   * hoje uma entrada por handler de `/platform`, 38 no total. Trocar a
+   * constante por `VERB /caminho` é uma bijeção com o `subject`: o texto passa
+   * a dizer o que a rota faz sem criar uma única série nova, bem longe do teto
+   * de {@link MAX_SYSTEM_SCOPE_AUDIT_SERIES} que estoura com exceção.
+   *
+   * É por isso que `route` tem que ser o MOLDE e nunca a URL: um id concreto
+   * criaria uma série por cliente, e a plataforma inteira passaria a responder
+   * `SYSTEM_SCOPE_AUDIT_CARDINALITY_EXCEEDED` depois de 128 acessos. A trava
+   * está em {@link assertRouteTemplate}, não na boa vontade do chamador.
    */
-  elevateToPlatform(subject: string) {
+  elevateToPlatform(elevation: { subject: string; route: string }) {
     const store = storage.getStore();
     if (!store) throw new Error('SYSTEM_SCOPE_CONTEXT_REQUIRED');
+    const route = assertRouteTemplate(elevation.route);
     const request: SystemScopeRequest = {
       name: 'platform-administration',
       owner: 'SuperAdminGuard.canActivate',
-      reason: 'Executar rota administrativa cross-tenant autenticada',
-      subject,
+      reason: `Rota administrativa cross-tenant: ${route}`,
+      subject: elevation.subject,
     };
     assertSystemScopeRequest(request);
     auditSystemScope(request);

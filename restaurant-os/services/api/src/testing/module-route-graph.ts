@@ -6,6 +6,10 @@ import {
   MODULE_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
+import {
+  PLATFORM_PERSONAL_DATA_READ_KEY,
+  type PlatformPersonalDataReadDeclaration,
+} from '../audit/platform-personal-data-read.decorator';
 import { PUBLIC_ROUTE_KEY } from '../auth/decorators/public-route.decorator';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 
@@ -52,6 +56,12 @@ export type ControllerRouteMetadata = {
   permissions: readonly string[] | null;
   /** Nomes dos guards declarados: primeiro os da classe, depois os do metodo. */
   guards: readonly string[];
+  /**
+   * `@PlatformPersonalDataRead` efetivo, ou `null` quando a rota nao declara
+   * que devolve dado pessoal de um cliente. A mesma precedencia
+   * metodo-sobre-classe que o interceptor usa em runtime.
+   */
+  personalDataRead: PlatformPersonalDataReadDeclaration | null;
 };
 
 /**
@@ -116,6 +126,7 @@ export function collectModuleRoutes(root: unknown): ControllerRouteMetadata[] {
     const classReason = readPublicReason(controller);
     const classPermissions = readPermissions(controller);
     const classGuards = readGuardNames(controller);
+    const classPersonalDataRead = readPersonalDataRead(controller);
     const prototype = controller.prototype as Record<string, unknown>;
 
     for (const name of Object.getOwnPropertyNames(prototype)) {
@@ -151,6 +162,8 @@ export function collectModuleRoutes(root: unknown): ControllerRouteMetadata[] {
         // nao declara nada e o que o `PermissionGuard` faz em runtime.
         permissions: handlerPermissions ?? classPermissions,
         guards: [...classGuards, ...readGuardNames(handler)],
+        personalDataRead:
+          readPersonalDataRead(handler) ?? classPersonalDataRead,
       });
     }
   }
@@ -164,6 +177,18 @@ function readPermissions(target: unknown): readonly string[] | null {
     target as object,
   );
   return Array.isArray(value) && value.length > 0 ? (value as string[]) : null;
+}
+
+function readPersonalDataRead(
+  target: unknown,
+): PlatformPersonalDataReadDeclaration | null {
+  const value: unknown = Reflect.getMetadata(
+    PLATFORM_PERSONAL_DATA_READ_KEY,
+    target as object,
+  );
+  return value && typeof value === 'object'
+    ? (value as PlatformPersonalDataReadDeclaration)
+    : null;
 }
 
 function readPublicReason(target: unknown): string | null {

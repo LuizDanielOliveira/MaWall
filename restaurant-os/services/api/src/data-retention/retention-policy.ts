@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-08-29.v8';
+export const RETENTION_POLICY_VERSION = '2026-08-30.v9';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -43,6 +43,30 @@ const NO_MONEY_ATTACHED_TICKET =
 const NO_MONEY_ATTACHED_DELIVERY =
   'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."id")';
 
+/**
+ * O mesmo, visto do PEDIDO DE ENTREGADOR — 30/08/2026.
+ *
+ * `ChannelDriverRequest` nao aponta para cobranca nenhuma; ela aponta para a
+ * `DeliveryOrder` (`onDelete: Cascade`). Por isso a guarda aqui olha a coluna
+ * do VINCULO, e nao o proprio id: a linha guarda `feeCents` — o que o parceiro
+ * de logistica cobrou por AQUELA entrega —, e essa e a unica evidencia local do
+ * custo quando a entrega vira disputa. Apagar o pedido de entregador de uma
+ * entrega estornada deixaria o estorno sem o numero que o explica.
+ *
+ * O alinhamento com `NO_MONEY_ATTACHED_DELIVERY` nao e estetico: e a MESMA
+ * linha do tempo. A `DeliveryOrder` com estorno fica de fora da purga dela e,
+ * como a cascata nunca chega, o pedido de entregador dela precisa ficar de fora
+ * da purga daqui — senao a filha morre antes da mae, por relogio, e ninguem
+ * relacionaria a perda com a retencao.
+ *
+ * `deliveryOrderId` e NULO na cotacao que nunca virou entrega. `NOT EXISTS`
+ * sobre uma comparacao com NULL nao encontra linha, entao a cotacao orfa E
+ * elegivel — que e exatamente a intencao: e ela quem carrega endereco completo
+ * sem nunca ter tido cascata para morrer junto.
+ */
+const NO_MONEY_ATTACHED_DRIVER_REQUEST =
+  'NOT EXISTS (SELECT 1 FROM "RefundIntent" ri WHERE ri."tenantId" = t."tenantId" AND ri."deliveryOrderId" = t."deliveryOrderId")';
+
 export const RETENTION_DATA_CLASSES = [
   'AI_RAW',
   'AI_DERIVED',
@@ -55,6 +79,7 @@ export const RETENTION_DATA_CLASSES = [
   'COMMERCIAL_LEDGER',
   'PERSONAL_INTAKE',
   'PERSONAL_REGISTRY',
+  'PERSONAL_PROSPECT',
 ] as const;
 
 export type RetentionDataClass = (typeof RETENTION_DATA_CLASSES)[number];
@@ -62,6 +87,22 @@ export type RetentionDisposition =
   'DELETE' | 'ARCHIVE_ONLY' | 'KEEP_REBUILDABLE';
 
 export type PartitionStrategy = 'MONTHLY_CANDIDATE' | 'NOT_APPLICABLE';
+
+/**
+ * DE QUEM E O DADO — 30/08/2026.
+ *
+ * `TENANT` e todo o resto: a linha pertence a uma conta, a consulta do motor
+ * escreve `t."tenantId" = $1` e o relogio varre conta por conta.
+ *
+ * `GLOBAL` e a excecao que ate hoje nao cabia no motor: a tabela nao tem
+ * `tenantId` porque o dado nasce ANTES de existir conta — `SignupAttempt` e o
+ * caso. Nao e um nome inventado aqui: `scopeClasses.global` do
+ * `prisma/tenant-isolation.contract.json` ja classifica exatamente essas
+ * tabelas assim, e o gate de isolamento PROIBE que uma delas declare
+ * `tenantId`. Reusar a palavra do contrato e o que impede duas verdades sobre
+ * a mesma tabela.
+ */
+export type RetentionScopeKind = 'TENANT' | 'GLOBAL';
 
 export type RetentionResourcePolicy = {
   key: string;
@@ -73,6 +114,16 @@ export type RetentionResourcePolicy = {
   disposition: RetentionDisposition;
   partitionStrategy: PartitionStrategy;
   containsPotentialPersonalData: boolean;
+  /**
+   * Ausente = `TENANT`. Ver `RetentionScopeKind`.
+   *
+   * Uma classe de dado NAO pode misturar os dois, e a regra nao e estetica: o
+   * relogio varre `purge(tenantId, classe)` uma vez por conta, entao um recurso
+   * global dentro de uma classe de tenant seria apagado na PRIMEIRA conta da
+   * ordem alfabetica, e as outras contariam zero — uma purga que diz ter agido
+   * no escopo de um cliente enquanto apagava dado que nao e dele.
+   */
+  scope?: RetentionScopeKind;
   /** False para recursos do tenant sem coluna branchId. */
   branchScoped?: boolean;
   /** SQL estatico, revisado em codigo. Nunca recebe entrada externa. */
@@ -372,6 +423,59 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Somente offsets com DLQ confirmado podem expirar. RETRYING nunca e elegivel e preserva o bloqueio contra perda silenciosa.',
   },
   {
+    /*
+     * 30/08/2026 — O DESTINATARIO DE CADA E-MAIL GANHA PRAZO.
+     *
+     * `EmailDeliveryAttempt.recipient` e o endereco de e-mail de uma pessoa,
+     * gravado uma vez por envio e guardado para sempre. O inventario o
+     * declarava como lacuna desde 29/08 ("prazo curto e viavel e ainda nao foi
+     * decidido"); esta linha e a decisao.
+     *
+     * ===== POR QUE `TECHNICAL_TRANSIENT` =====
+     * A tabela nao e um relatorio de marketing: e um JOURNAL COM CERCA. O
+     * `idempotencyKey` unico e o `claimEpoch` fazem dela a irma do
+     * `IdempotencyKey` e do `OutboxEvent`, que ja moram nesta classe. E a
+     * classe continua inteira em DELETE, entao o prazo ANDA — ver a armadilha
+     * de `classesPurgaveis()`.
+     *
+     * ===== O QUE MUDA DE VERDADE, dito antes de alguem descobrir =====
+     * Esta linha E a trava de duplicata: `claimAttempt` devolve DEDUPLICATED
+     * quando encontra a chave em `SENT` (mail.service.ts). Apagar a linha
+     * devolve ao sistema a permissao de reenviar aquele mesmo par
+     * (template, destinatario, referencia). Hoje essa trava e ETERNA, o que
+     * tambem significa que um reenvio legitimo de uma fatura antiga e recusado
+     * para sempre. Um ano e o horizonte escolhido: nenhum convite, alerta ou
+     * fatura deste sistema e reemitido depois de doze meses, e a evidencia de
+     * entregabilidade que alguem contesta e sempre a recente.
+     *
+     * ===== POR QUE O PREDICADO EXCLUI `PENDING` =====
+     * `PENDING` significa envio EM VOO (ou orfao aguardando reivindicacao).
+     * Apagar uma dessas linhas no meio da corrida faria o `finalize` gravar
+     * zero linhas e a proxima tentativa criar uma chave nova — duplicando o
+     * e-mail exatamente no caso que a cerca existe para impedir. Mesma regra
+     * dos vizinhos: so desfecho terminal expira.
+     *
+     * ===== `branchScoped: false` NAO E DETALHE =====
+     * A tabela nao tem coluna `branchId`. O predicado de escopo padrao nomeia
+     * `t."branchId"`, e o Postgres RECUSA a consulta no parse mesmo com $2
+     * nulo — a varredura falharia todo dia, para todo tenant, com uma
+     * mensagem que fala de coluna e nao de politica.
+     */
+    key: 'email-delivery-attempt',
+    dataClass: 'TECHNICAL_TRANSIENT',
+    model: 'EmailDeliveryAttempt',
+    table: 'EmailDeliveryAttempt',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    branchScoped: false,
+    extraPredicate: `"status" <> 'PENDING'`,
+    rationale:
+      'Journal de envio com cerca de idempotencia, guardando o endereco de e-mail do destinatario. 365 dias porque nenhum convite, alerta ou fatura e reemitido depois de doze meses e a contestacao de entregabilidade e sempre recente. Envio EM VOO (PENDING) nunca e elegivel: apagar a linha no meio da corrida duplicaria o e-mail que a cerca existe para impedir.',
+  },
+  {
     key: 'integration-external-record',
     dataClass: 'INTEGRATION_HISTORY',
     model: 'IntegrationExternalRecord',
@@ -581,11 +685,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
    *
    * DUAS CLASSES, e a divisao decide quem o relogio pode apagar.
    *
-   *   PERSONAL_INTAKE  — dado coletado para EXECUTAR um pedido. A finalidade
-   *                      acaba quando o pedido acaba (LGPD art. 15, I e art.
-   *                      16). Tudo aqui e DELETE, entao `classesPurgaveis()`
-   *                      inclui a classe e o relogio diario passa a limpar
-   *                      sozinho.
+   *   PERSONAL_INTAKE  — dado que ENTRA junto com um atendimento e cuja
+   *                      finalidade acaba quando aquele atendimento acaba
+   *                      (LGPD art. 15, I e art. 16). Tudo aqui e DELETE,
+   *                      entao `classesPurgaveis()` inclui a classe e o
+   *                      relogio diario passa a limpar sozinho.
+   *
+   *                      Em 30/08/2026 a classe recebeu quatro recursos e a
+   *                      definicao precisou ficar honesta: `ChannelReview` nao
+   *                      e coleta de execucao, e feedback que CHEGA preso a um
+   *                      pedido do marketplace. O que a classe reune nao e o
+   *                      momento da coleta e sim a propriedade que autoriza o
+   *                      relogio — dado pessoal cuja finalidade tem fim
+   *                      datavel, ao contrario do cadastro, que nao tem.
    *   PERSONAL_REGISTRY — CADASTRO que o restaurante mantem por escolha dele.
    *                      ARCHIVE_ONLY de proposito: ver a justificativa em
    *                      `customer`, abaixo. A eliminacao aqui e por PEDIDO DO
@@ -650,6 +762,226 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Ultima posicao conhecida do entregador (lastLatitude/lastLongitude) — dado pessoal de FUNCIONARIO, nao de cliente. O proprio link vive 16 horas (COURIER_RUN_TTL_MS); 30 dias cobrem a investigacao de um turno contestado e nada alem disso.',
+  },
+  {
+    /*
+     * 30/08/2026 — A RESERVA GANHA A COLUNA QUE O CADASTRO NAO TEM.
+     *
+     * `Reservation` guarda COPIA PROPRIA de nome, telefone e uma nota livre
+     * ("aniversario", "cadeirante"), independente do `Customer`: elas
+     * sobrevivem ao `onDelete: SetNull` do cadastro. Ate 29/08 a lacuna estava
+     * escrita como "precisa de horizonte de negocio"; o horizonte foi medido.
+     *
+     * ===== POR QUE `startsAt`, E NAO `createdAt` =====
+     * Esta e a diferenca exata que impediu o `Customer` de ter prazo. O
+     * cadastro so oferece a data em que NASCEU, e cortar por ela apagaria o
+     * cliente mais fiel primeiro. A reserva oferece `startsAt` — o dia em que
+     * a mesa foi (ou nao foi) ocupada. O carimbo MEDE A ATIVIDADE, entao o
+     * relogio pode cortar por ele sem inverter o significado. E ele tambem
+     * protege a reserva marcada com meses de antecedencia: enquanto a data nao
+     * chegou, `startsAt` esta no futuro e a linha nao e elegivel por
+     * construcao. Cortar por `createdAt` poderia apagar uma reserva ANTES de
+     * ela acontecer.
+     *
+     * ===== POR QUE 730 DIAS, E POR QUE NAO 365 =====
+     * O que o produto REALMENTE le, medido: a ficha do cliente mostra as DEZ
+     * ultimas reservas (`customers.service.ts`, `take: 10`) e o relatorio
+     * agrupa por status dentro da janela que o dono escolhe na tela
+     * (`reports.service.ts`). Nenhum caminho le uma reserva por idade.
+     *
+     * O unico uso que exige historico longo e a comparacao de temporada — o
+     * Dia das Maes deste ano contra o do ano passado. Ela precisa do ciclo
+     * ANTERIOR ainda existindo: com 365 dias, o mes de agosto do ano passado
+     * some no dia exato em que alguem o compara. Por isso 730, o mesmo numero
+     * e o mesmo argumento do `delivery-order`, que e a irma desta linha do
+     * lado da entrega.
+     *
+     * ===== O QUE ESTE RELOGIO NAO CONSEGUE FAZER =====
+     * A anonimizacao de conta REDIGE a reserva e preserva partySize, horario e
+     * no-show (tenant-offboarding-plan.ts). O motor de retencao nao tem
+     * disposicao de redacao: `DELETE` leva a linha inteira, e com ela o
+     * no-show daquela noite. Escolher 730 e escolher o horizonte OPERACIONAL
+     * em vez do horizonte otimo de privacidade, de olho aberto.
+     */
+    key: 'reservation',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'Reservation',
+    table: 'Reservation',
+    timestampColumn: 'startsAt',
+    retentionDays: 730,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Copia propria de nome, telefone e nota livre de quem reservou, que sobrevive ao cadastro. Corta por startsAt — o unico carimbo destas tabelas que mede ATIVIDADE e nao nascimento, e que impede apagar reserva futura. 730 dias porque a comparacao de temporada exige o ciclo anterior ainda existindo; a ficha do cliente le apenas as dez ultimas e o relatorio le a janela escolhida na tela.',
+  },
+  {
+    /*
+     * 30/08/2026 — A FILA DE ESPERA, QUE E O DADO MAIS EFEMERO DA CASA.
+     *
+     * Mesma copia propria da reserva (nome, telefone, nota) e o mesmo furo:
+     * sobrevive ao cadastro. O prazo, porem, e OUTRO de proposito, e a
+     * assimetria e a parte pensada desta decisao.
+     *
+     * A reserva tem uma data futura para comparar; a fila nao tem nenhuma. Ela
+     * nasce e morre no turno: `createdAt` JA E o evento. O que o produto le,
+     * medido: a tela filtra pelo DIA (`waitlist.service.ts`, com `take: 200`),
+     * o motor de alertas olha quem esta esperando AGORA e a consistencia
+     * operacional conta entradas paradas. Nenhum caminho le a fila de tres
+     * meses atras.
+     *
+     * 90 dias sao um trimestre inteiro de leitura de tempo medio de espera —
+     * generosos para a finalidade e curtos para o risco, na mesma medida que
+     * `delivery-proof-photo`.
+     */
+    key: 'waitlist-entry',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'WaitlistEntry',
+    table: 'WaitlistEntry',
+    timestampColumn: 'createdAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Mesma copia propria de nome, telefone e nota da reserva, sem a data futura que justificaria historico longo: a fila nasce e morre no turno e createdAt ja e o evento. 90 dias cobrem um trimestre de leitura de tempo medio de espera; a tela filtra pelo dia e o alerta olha quem espera agora.',
+  },
+  {
+    /*
+     * 30/08/2026 — O ENDERECO QUE SAIU DAQUI PARA O PARCEIRO DE LOGISTICA.
+     *
+     * `ChannelDriverRequest` guarda o endereco ESTRUTURADO (rua, numero,
+     * complemento, bairro, cidade, UF, CEP) e o telefone que foram ENVIADOS ao
+     * iFood para pedir um entregador. O inventario dizia "some por cascata com
+     * a DeliveryOrder quando ha vinculo" — e a frase carregava, sem dizer, o
+     * buraco: `deliveryOrderId` e OPCIONAL. A cotacao que nunca virou entrega,
+     * e o pedido de canal sem entrega propria, nao tem mae para morrer junto.
+     * Esses ficavam para sempre, com o endereco completo de uma pessoa.
+     *
+     * 730 dias e o mesmo numero da `DeliveryOrder` de proposito: as linhas COM
+     * vinculo ja morriam por cascata naquele prazo, e dar um numero diferente
+     * aqui criaria duas idades para o mesmo endereco — a orfa sumindo antes ou
+     * depois da vinculada, sem que nada explicasse a diferenca.
+     *
+     * A guarda de dinheiro e a razao de a filha nao morrer antes da mae: ver
+     * `NO_MONEY_ATTACHED_DRIVER_REQUEST`.
+     */
+    key: 'channel-driver-request',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'ChannelDriverRequest',
+    table: 'ChannelDriverRequest',
+    timestampColumn: 'createdAt',
+    retentionDays: 730,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    extraPredicate: NO_MONEY_ATTACHED_DRIVER_REQUEST,
+    rationale:
+      'Endereco estruturado completo e telefone ENVIADOS ao parceiro de logistica. A cascata da DeliveryOrder so alcanca a linha com vinculo, e deliveryOrderId e opcional: a cotacao orfa guardava endereco para sempre. 730 dias igualam a idade da entrega para nao criar duas idades do mesmo endereco; entrega com estorno vinculado fica de fora pelo predicado.',
+  },
+  {
+    /*
+     * 30/08/2026 — A AVALIACAO ESPELHADA DO MARKETPLACE.
+     *
+     * O inventario dizia "prazo depende do contrato com o parceiro". Isso
+     * adiava a decisao para um evento sem dono e sem data. O que se pode medir
+     * hoje decide sozinho:
+     *
+     *   1. A avaliacao E PUBLICA no parceiro, que continua sendo a fonte da
+     *      verdade. Apagar o ESPELHO nao apaga a avaliacao de lugar nenhum —
+     *      nao ha destruicao de conteudo do parceiro, so descarte de copia.
+     *   2. A prova de que a casa RESPONDEU nao mora aqui: mora no
+     *      `ProviderCommandJournal` (ANSWER_REVIEW), declarado com 365 dias.
+     *      Alinhar este prazo aquele numero faz o espelho e a prova da
+     *      resposta expirarem JUNTOS. Prazos diferentes deixariam uma resposta
+     *      sem a pergunta, ou o contrario.
+     *   3. `customerName` e o nome de exibicao que o parceiro publica. Ele
+     *      tambem aparece dentro de `payload`, o retrato cru do item — e
+     *      NENHUMA redacao de coluna alcancaria esse eco. Por isso a
+     *      disposicao correta e `DELETE` da linha, e nao redacao: e a unica
+     *      que leva o nome inteiro, inclusive a copia dentro do JSON.
+     *
+     * Corta por `createdAt` (quando NOS vimos) e nao por `publishedAt` (quando
+     * o parceiro publicou), porque `publishedAt` e nulo quando o payload nao
+     * informa — e `NULL < corte` nunca e verdadeiro. Um prazo que nao alcanca
+     * a linha sem data seria um prazo que nao anda, exatamente para as
+     * avaliacoes mais mal formadas.
+     */
+    key: 'channel-review',
+    dataClass: 'PERSONAL_INTAKE',
+    model: 'ChannelReview',
+    table: 'ChannelReview',
+    timestampColumn: 'createdAt',
+    retentionDays: 365,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Espelho local da avaliacao publica do marketplace, com o nome de exibicao de quem avaliou tambem ecoado dentro do payload cru. DELETE da linha e a unica disposicao que alcanca o eco no JSON. 365 dias empatam com o ProviderCommandJournal que prova a resposta da casa, para que pergunta e resposta expirem juntas; corta por createdAt porque publishedAt e nulo quando o parceiro nao informa.',
+  },
+  {
+    /*
+     * 30/08/2026 — QUEM TENTOU SE CADASTRAR E NUNCA VIROU CLIENTE.
+     *
+     * Este e o dado pessoal com a justificativa de guarda mais fraca do
+     * sistema inteiro, e o inventario dizia isso desde 29/08. O que faltava
+     * nao era decisao: era MECANISMO. A tabela nao tem `tenantId`, e as tres
+     * consultas do motor escreviam `t."tenantId" = $1` sem alternativa —
+     * declarar o recurso aqui derrubaria a varredura de todos os tenants,
+     * todos os dias. Hoje o motor ganhou escopo `GLOBAL` e a parede caiu.
+     *
+     * ===== A CLASSE E SO DELE, E ISSO E OBRIGATORIO =====
+     * `PERSONAL_PROSPECT` nasce com um unico recurso porque uma classe nao
+     * pode misturar escopos: `purge()` roda uma vez por conta, e um recurso
+     * global numa classe de tenant seria apagado na primeira conta da ordem
+     * alfabetica enquanto as demais contariam zero. `validateRetentionPolicy`
+     * recusa a mistura.
+     *
+     * ===== "NUNCA VIROU CLIENTE" PRECISA SER EXATO =====
+     * Uma tentativa apagada por engano leva embora a ORIGEM de um cliente
+     * real. A condicao nao pode se apoiar em `status`/`provisionedAt`, e quem
+     * diz isso e o proprio servico de cadastro (self-signup.service.ts, no
+     * comentario acima da escrita do desfecho): "o que garante UM tenant e o
+     * ProvisionAttempt, nao esta linha". Aquelas duas colunas sao gravadas
+     * DEPOIS do provisionamento, num update separado que pode falhar ou
+     * perder corrida — uma conta pode existir com a tentativa ainda em
+     * `RECEIVED`.
+     *
+     * Entao a guarda e uma CONJUNCAO de tres sinais, e basta um dizer "virou
+     * conta" para a linha ficar:
+     *   1. nao existe `ProvisionAttempt` com o mesmo `onboardingRunId` — a
+     *      autoridade, ligada por colunas unicas dos dois lados;
+     *   2. `status` nao e `PROVISIONED`;
+     *   3. `provisionedAt` e nulo.
+     *
+     * `ProvisionAttempt` com `rolledBackAt` preenchido TAMBEM segura a linha:
+     * a conta existiu e foi desfeita, e a tentativa e a origem daquela
+     * historia. Preservar e o lado seguro do erro.
+     *
+     * ===== POR QUE 90 DIAS =====
+     * Proposta do dono. A finalidade de uma tentativa que nao virou conta se
+     * esgota quando ninguem mais vai investigar por que ela falhou; um
+     * trimestre cobre com folga a analise de funil e a reclamacao de quem
+     * tentou e nao conseguiu. Nao ha obrigacao fiscal: nao houve contrato,
+     * nao houve venda, nao houve nada.
+     *
+     * A poda usa `SignupAttempt_created_idx`, criado para ela.
+     */
+    key: 'signup-attempt',
+    dataClass: 'PERSONAL_PROSPECT',
+    model: 'SignupAttempt',
+    table: 'SignupAttempt',
+    timestampColumn: 'createdAt',
+    retentionDays: 90,
+    disposition: 'DELETE',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    scope: 'GLOBAL',
+    extraPredicate:
+      'NOT EXISTS (SELECT 1 FROM "ProvisionAttempt" pa WHERE pa."onboardingRunId" = t."onboardingRunId")' +
+      ` AND t."status" <> 'PROVISIONED' AND t."provisionedAt" IS NULL`,
+    rationale:
+      'E-mail, nome do dono e nome do restaurante de quem tentou se cadastrar e nunca virou cliente — o dado com a menor justificativa de guarda do sistema. 90 dias cobrem a analise de funil e a reclamacao de quem tentou e nao conseguiu; nao ha obrigacao fiscal porque nao houve contrato nem venda. A tentativa que VIROU conta fica: a guarda ancora no ProvisionAttempt, que e a autoridade sobre "existe um tenant" segundo o proprio servico de cadastro, e nao nas colunas de desfecho, que sao gravadas depois e podem perder a corrida.',
   },
   {
     key: 'customer',
@@ -717,6 +1049,45 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
  * de coluna acha `Product.name` e `Category.name` e afoga o sinal em ruido —
  * "nome" de um prato nao e dado pessoal. A classificacao e humana de proposito;
  * o que e automatico e a COBRANCA de que ela exista.
+ *
+ * ===================================================================
+ * 30/08/2026 — AS QUATORZE LINHAS EM BRANCO SAO PREENCHIDAS
+ * ===================================================================
+ *
+ * A versao de 29/08 deixou QUINZE modelos com `retentionKey: null`. Um deles
+ * era decisao de verdade (`EmailSuppression`, permanente por desenho); os
+ * outros QUATORZE diziam, os quatorze, "LACUNA CONHECIDA" — a forma educada de
+ * dizer "ninguem decidiu". Cada um carregava nota, entao nenhum era invisivel;
+ * o problema e que uma lacuna que ninguem fecha vira, em seis meses, um
+ * inventario que informa a propria omissao com confianca.
+ *
+ * O QUE MUDOU. SEIS modelos ganharam prazo executavel: `Reservation` (730 d),
+ * `WaitlistEntry` (90 d), `ChannelDriverRequest` (730 d), `ChannelReview`
+ * (365 d), `EmailDeliveryAttempt` (365 d) e `SignupAttempt` (90 d). Um ganhou
+ * cobertura DECLARADA por cascata (`CouponRedemption`). Os outros sete
+ * passaram de "lacuna" a DECISAO ESCRITA de nao ter relogio — que e resposta
+ * legitima quando tem motivo, e o motivo de cada um esta na nota.
+ *
+ * O SEXTO custou uma mudanca no MOTOR, e vale registrar por que ele nao ficou
+ * de fora. `SignupAttempt` nao tem `tenantId`, e as consultas escreviam
+ * `t."tenantId" = $1` sem alternativa — declarar o recurso derrubaria a
+ * varredura de todas as contas, todo dia. Em vez de aceitar a lacuna, o motor
+ * ganhou escopo `GLOBAL` (`RetentionScopeKind`), a purga ganhou um segundo
+ * laco que roda uma vez para a plataforma, e a evidencia ganhou uma tabela
+ * propria — `PlatformRetentionRun` — porque o contrato de isolamento exige
+ * `tenantId` NAO OPCIONAL na tabela de execucao de tenant.
+ *
+ * A REGRA QUE APARECEU AO DECIDIR, e que vale para a proxima onda: um modelo
+ * so aceita relogio quando existe uma coluna que mede ATIVIDADE, e nao
+ * nascimento. Foi ela que manteve o `Customer` fora em 29/08, e e ela que
+ * mantem `Courier` e `Supplier` fora agora — os tres sao CADASTRO. Foi ela,
+ * tambem, que autorizou a `Reservation`, que tem `startsAt`.
+ *
+ * O QUE NAO CABE NESTE MOTOR, dito para nao ser redescoberto: ele apaga LINHA
+ * INTEIRA e nao sabe redigir coluna. Onde o dado pessoal divide a linha com
+ * dinheiro ou com autoria de auditoria — `Order`, `ChannelOrderLink`, `User`,
+ * `SaasBillingCustomer` — a operacao certa e a anonimizacao, que ja existe em
+ * `tenant-offboarding-plan.ts`, e nao um prazo.
  */
 export type PersonalDataSubject =
   /** Cliente final do restaurante. */
@@ -735,9 +1106,23 @@ export type PersonalDataModelDeclaration = {
   subject: PersonalDataSubject;
   /** Colunas que identificam a pessoa. Nao e a tabela inteira. */
   fields: readonly string[];
-  /** Chave em RETENTION_RESOURCES, ou null quando ainda nao ha prazo. */
+  /** Chave em RETENTION_RESOURCES, ou null quando nao ha prazo PROPRIO. */
   retentionKey: string | null;
-  /** Base legal (LGPD) e, quando `retentionKey` e null, o motivo da lacuna. */
+  /**
+   * Recurso de OUTRO modelo cuja purga leva esta linha junto, por
+   * `onDelete: Cascade` no banco — 30/08/2026.
+   *
+   * Existe porque "sem prazo proprio" e "sem prazo nenhum" sao coisas
+   * diferentes e, escritas so em prosa, se parecem. `CouponRedemption` nao tem
+   * relogio proprio e nem por isso vive para sempre: a chave estrangeira dela
+   * para `PublicOrderTicket` e `Cascade`, entao ela morre no prazo do ticket.
+   *
+   * Declarar aqui transforma essa afirmacao em algo que o validador CONFERE: a
+   * chave citada precisa existir. Se alguem renomear o recurso que cobre, a
+   * cobertura nao vira silenciosamente uma lacuna — o boot reprova.
+   */
+  coveredByResourceKey?: string;
+  /** Base legal (LGPD) e, quando nao ha prazo proprio, o motivo escrito. */
   note: string;
 };
 
@@ -814,29 +1199,30 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     model: 'Reservation',
     subject: 'CUSTOMER',
     fields: ['name', 'phone', 'notes'],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): guarda COPIA PROPRIA do nome e telefone, independente do Customer. A eliminacao por pedido do titular ja redige estas colunas (data-subject.service.ts); falta prazo automatico para a reserva de quem nunca teve cadastro. Requer decisao do dono sobre o horizonte.',
+    retentionKey: 'reservation',
+    note: 'Art. 7 V. 730 dias, cortados por startsAt — o carimbo que mede a ATIVIDADE, e nao o nascimento. Copia propria do nome e telefone: a eliminacao por pedido do titular ja as redige (data-subject.service.ts) e agora existe tambem prazo para a reserva de quem nunca teve cadastro.',
   },
   {
     model: 'WaitlistEntry',
     subject: 'CUSTOMER',
     fields: ['name', 'phone', 'notes'],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): mesma copia propria da Reservation, mesmo tratamento na eliminacao por pedido, mesma falta de prazo automatico.',
+    retentionKey: 'waitlist-entry',
+    note: 'Art. 7 V. 90 dias por createdAt. Mesma copia propria da Reservation, prazo mais curto de proposito: a fila nao tem data futura para comparar e nenhuma tela le a fila de tres meses atras.',
   },
   {
     model: 'Order',
     subject: 'CUSTOMER',
     fields: ['customerName', 'customerPhone'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): o pedido e a base da NOTA FISCAL e do fechamento de caixa. Prazo e obrigacao fiscal (5 anos), mas a purga do Order arrastaria itens, conta e pagamento — decisao do dono, com prova de que relatorio e conciliacao sobrevivem.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — a obrigacao fiscal vence a minimizacao, que e regra deste repositorio e nao opiniao (ver NO_MONEY_ATTACHED_TICKET). Tres medicoes sustentam a decisao. (1) O Order e a base da nota e do fechamento: OrderItem, KitchenTicket e Bill apontam para ele com onDelete Cascade, entao apagar o pedido apagaria itens, comanda e conta — e nao ha predicado que separe "nunca virou venda" sem arrastar tudo isso junto. (2) ChannelOrderLink e DeliveryOrder apontam para o pedido com onDelete SetNull: apagar um Order antigo nao levantaria erro — ele deixaria em silencio um vinculo de canal e uma entrega orfaos, com o financeiro congelado do repasse sem o pedido que o explica. Falha silenciosa e pior que falha barulhenta. (Medido em 30/08: o payload de order.created carrega orderId, sessao, canal e status, e NAO o nome ou o telefone — o event store, ao contrario do que se poderia supor, nao e o obstaculo aqui.) (3) As duas colunas pessoais ja tem as DUAS saidas que existem — a eliminacao por pedido do titular e o REDACT da anonimizacao de conta (tenant-offboarding-plan.ts). Declarar o Order como ARCHIVE_ONLY apenas para aparecer no dryRun exigiria inventar uma classe de dado nova para uma tabela que ninguem quer arquivar; o ganho seria uma contagem de linhas.',
   },
   {
     model: 'CouponRedemption',
     subject: 'CUSTOMER',
     fields: ['customerPhone'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): telefone guardado para impor o teto por pessoa do cupom. Some por cascata com o ticket publico; o resgate de balcao ainda nao tem prazo.',
+    coveredByResourceKey: 'public-order-ticket',
+    note: 'SEM PRAZO PROPRIO, E COBERTA — 30/08/2026. A nota de 29/08 falava de um "resgate de balcao ainda sem prazo" que o schema desmente: ticketId e NOT NULL e a chave estrangeira para PublicOrderTicket e Cascade, entao TODO resgate morre com o ticket, aos 180 dias. Um prazo proprio e MAIS CURTO seria um defeito, e nao uma melhoria: o telefone existe para impor o teto de uso por pessoa do cupom, e apagar o resgate antes do ticket devolveria a mesma pessoa ao limite zerado.',
   },
   {
     model: 'ChannelOrderLink',
@@ -848,7 +1234,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'courierPhotoUrl',
     ],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): CPF/CNPJ do cliente do marketplace e nome/foto do entregador do parceiro. O prazo depende do contrato com o parceiro (iFood), que nao esta homologado.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026. A nota de 29/08 adiava para "o contrato com o parceiro", que e um evento sem dono e sem data; a razao real esta na propria linha e e medivel: ela carrega o financeiro CONGELADO do pedido de canal (grossCents, commissionCents, netCents, prepaid, paymentFeeCents) — a unica base local da conciliacao do repasse do marketplace. O motor de retencao so sabe apagar a LINHA INTEIRA; nao existe disposicao de redacao. Apagar levaria a conciliacao junto com o CPF. As quatro colunas pessoais saem pelo REDACT da anonimizacao de conta, que e a operacao capaz de separa-las do dinheiro. O customerPhoneLocalizer, alem disso, e um numero de 0800 intermediado que EXPIRA cerca de 3 horas depois da entrega: ele ja e inerte muito antes de qualquer prazo.',
   },
   {
     model: 'ChannelDriverRequest',
@@ -863,71 +1249,71 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'addressPostalCode',
       'customerPhone',
     ],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): endereco completo enviado ao parceiro de logistica. Some por cascata com a DeliveryOrder quando ha vinculo; o pedido sem entrega propria fica.',
+    retentionKey: 'channel-driver-request',
+    note: 'Art. 7 V. 730 dias, a mesma idade da DeliveryOrder. Ate 29/08 a cobertura era so a cascata da entrega, e deliveryOrderId e OPCIONAL: a cotacao que nunca virou entrega guardava endereco completo para sempre. Entrega com estorno vinculado fica de fora pelo predicado.',
   },
   {
     model: 'ChannelReview',
     subject: 'CUSTOMER',
     fields: ['customerName'],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): avaliacao publica do marketplace, espelhada. Prazo depende do contrato com o parceiro.',
+    retentionKey: 'channel-review',
+    note: 'Art. 7 IX. 365 dias, empatados com o ProviderCommandJournal que prova a resposta da casa. O espelho nao e a fonte: a avaliacao continua publica no parceiro. ATENCAO: o nome tambem ecoa dentro de payload (retrato cru), coluna que este inventario NAO declara — por isso a disposicao e DELETE da linha, e nao redacao. Declarar payload exigiria que a anonimizacao de conta o tratasse, e ela vive em outra frente (tenants/).',
   },
   {
     model: 'Courier',
     subject: 'COURIER',
     fields: ['name', 'phone', 'document', 'plate'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): cadastro de entregador com documento. Vinculo trabalhista tem prazo proprio (nao e de 5 anos por padrao) e a decisao e do dono.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — e a razao principal nao e trabalhista, e a MESMA do Customer: nenhuma coluna desta tabela mede ATIVIDADE. createdAt e a data em que o entregador foi cadastrado e updatedAt se move quando alguem edita a ficha; cortar por qualquer um deles apagaria primeiro o entregador que trabalha aqui ha mais tempo. isActive e status sao bandeiras, e nao relogio. Alem disso DeliveryOrder e CourierRunToken apontam para a linha, entao DELETE nem seria possivel sem orfanar entrega feita. A anonimizacao de conta ja aplica REDACT com a decisao juridica escrita ao lado (vinculo empregaticio tem prazo trabalhista proprio, que NAO e o de cinco anos). O que falta e uma anonimizacao POR ENTREGADOR desligado, que e funcionalidade nova e nao prazo.',
   },
   {
     model: 'User',
     subject: 'EMPLOYEE',
     fields: ['name', 'email'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): usuario do sistema. Desativacao existe; eliminacao nao, e apagar usuario apaga a autoria da trilha de auditoria — precisa de anonimizacao, nao de DELETE.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — para o usuario a resposta certa e ANONIMIZAR, e nunca apagar: AuditLog.userId aponta para esta linha, e apagar o usuario apagaria a AUTORIA de todo movimento de dinheiro registrado. A anonimizacao existe desde 30/08 no nivel da conta (tenant-offboarding-plan.ts + tenants/tenant-lifecycle.service.ts) e nao se duplica aqui. Esta tabela tem, sim, a coluna de atividade que falta ao Customer (lastLoginAt) — o que falta e a OPERACAO: o motor de retencao so conhece DELETE e ARCHIVE_ONLY, nenhum dos dois serve. E declarar o recurso so para aparecer no dryRun teria um custo medido: archiveResource usa row_to_json(t), entao a linha inteira, com passwordHash, entraria no arquivo cifrado. Credencial nao vira arquivo em troca de uma contagem de linhas. Pendencia nomeada: anonimizacao de usuario desligado ha muito tempo, que e funcionalidade nova.',
   },
   {
     model: 'Supplier',
     subject: 'SUPPLIER',
     fields: ['name', 'phone', 'email', 'document'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): contato de fornecedor. Ligado a compras e estoque, com obrigacao fiscal propria.',
+    note: 'SEM PRAZO POR RELOGIO — DECISAO JURIDICA JA REGISTRADA, mantida em 30/08/2026. O fornecedor nao e titular deste tratamento: e a CONTRAPARTE de compra, e o documento dele aparece na nota fiscal de entrada que sustenta credito e escrituracao; redigir ou apagar danificaria prova fiscal de TERCEIRO (ver tenant-offboarding-plan.ts, disposicao PRESERVE). Vale tambem a razao do Customer: PurchaseOrder aponta para a linha e nenhuma coluna mede atividade — isActive e bandeira. Se o contato for pessoa fisica, o caminho correto e um pedido de titular contra o fornecedor, e nao um relogio no restaurante.',
   },
   {
     model: 'SignupAttempt',
     subject: 'PROSPECT',
     fields: ['email', 'restaurantName', 'ownerName', 'requestIpRef'],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): quem TENTOU se cadastrar e nunca virou cliente. E o dado com menor justificativa de guarda do sistema inteiro e o candidato mais claro ao proximo prazo curto.',
+    retentionKey: 'signup-attempt',
+    note: 'Art. 7 IX. 90 dias por createdAt, em escopo GLOBAL — a parede de mecanismo caiu em 30/08/2026, quando o motor ganhou purga sem tenant. So a tentativa que NUNCA virou conta e elegivel, e a condicao ancora no ProvisionAttempt (a autoridade sobre "existe um tenant" segundo o proprio servico de cadastro), nao nas colunas de desfecho.',
   },
   {
     model: 'ProvisionAttempt',
     subject: 'PROSPECT',
     fields: ['ownerEmail', 'tenantName'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): mesma familia do SignupAttempt, do lado do provisionamento.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — e aqui a familia do SignupAttempt se separa. Esta linha TEM tenantId, e uma por conta, e e a certidao de nascimento dela: o journal de como a conta foi provisionada, com quem pediu. Enquanto a conta existe, a certidao e evidencia de autorizacao, e um relogio que a apagasse deixaria contas vivas sem explicacao de origem. O e-mail de quem pediu sai pelo REDACT da anonimizacao de conta, que e o momento certo — o fim da conta, e nao a passagem do tempo.',
   },
   {
     model: 'EmailSuppression',
     subject: 'PROSPECT',
     fields: ['email'],
     retentionKey: null,
-    note: 'PERMANENTE POR DESENHO (29/08/2026): a lista de quem pediu para NAO receber e-mail so cumpre a funcao enquanto existir. Apagar a supressao e voltar a enviar. Art. 7 II (obrigacao legal de respeitar a oposicao).',
+    note: 'PERMANENTE POR DESENHO (29/08/2026, reafirmado em 30/08): a lista de quem pediu para NAO receber e-mail so cumpre a funcao enquanto existir. Apagar a supressao e voltar a enviar. Art. 7 II (obrigacao legal de respeitar a oposicao). AVISO AO PROXIMO LEITOR: esta tabela e irma do SignupAttempt — as duas sao `global` no contrato de isolamento e nenhuma tem tenantId. Desde 30/08 o motor SABE purgar em escopo global, entao a ausencia de prazo aqui deixou de ser impossibilidade e passou a ser a decisao que sempre foi. Nao a "conserte": dar prazo a esta tabela e reenviar e-mail para quem se opos, e o dado guardado (um endereco de e-mail) e menor do que o dano de perde-lo.',
   },
   {
     model: 'EmailDeliveryAttempt',
     subject: 'PROSPECT',
     fields: ['recipient'],
-    retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): endereco de destino de cada envio. Evidencia de entregabilidade; prazo curto e viavel e ainda nao foi decidido.',
+    retentionKey: 'email-delivery-attempt',
+    note: 'Art. 7 IX. 365 dias por createdAt, e so em desfecho terminal (PENDING, que e envio em voo, nunca e elegivel). O prazo MOVE a trava de duplicata de eterna para um ano — mudanca de comportamento declarada de proposito na razao do recurso.',
   },
   {
     model: 'SaasBillingCustomer',
     subject: 'EMPLOYEE',
     fields: ['displayName'],
     retentionKey: null,
-    note: 'LACUNA CONHECIDA (29/08/2026): identificacao do LOJISTA junto ao provedor de cobranca, nao do cliente final. Ledger comercial com obrigacao fiscal propria.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026. displayName e bandeira e quatro ultimos digitos do cartao do LOJISTA — a contraparte do contrato entre a plataforma e o restaurante, e nao dado de cliente final. Ela pertence ao ledger comercial e some quando a fatura puder sumir, nao antes (tenant-offboarding-plan.ts, PRESERVE). Declara-la como recurso ARCHIVE_ONLY so para ganhar visibilidade no dryRun teria o mesmo custo medido do User: archiveResource usa row_to_json(t), e credentialRef — o ciphertext do cartao em arquivo, selado com AAD de tenant — entraria no arquivo. Uma referencia de credencial nao vira arquivo em troca de uma contagem de linhas.',
   },
 ] as const;
 
@@ -973,7 +1359,66 @@ export function validateRetentionPolicy(): void {
       throw new Error(`Invalid retention days in ${resource.key}`);
     }
   }
-  validatePersonalDataInventory(keys);
+  assertScopeHomogeneity(RETENTION_RESOURCES);
+  assertPersonalDataInventory(PERSONAL_DATA_MODELS, RETENTION_RESOURCES);
+}
+
+/** Escopo efetivo: ausente significa `TENANT`. */
+export function resourceScope(
+  resource: Pick<RetentionResourcePolicy, 'scope'>,
+): RetentionScopeKind {
+  return resource.scope ?? 'TENANT';
+}
+
+/**
+ * UMA CLASSE, UM ESCOPO — 30/08/2026.
+ *
+ * `purge()` recebe (tenant, classe) e o relogio a chama uma vez por conta. Um
+ * recurso `GLOBAL` dentro de uma classe de tenant seria apagado na PRIMEIRA
+ * conta da ordem alfabetica e devolveria zero em todas as outras: uma purga
+ * que declara agir no escopo de um cliente enquanto apaga dado que nao e dele,
+ * com o relatorio daquele cliente creditando linhas que nunca foram suas.
+ *
+ * Recusar a mistura aqui, no boot, e o que impede isso de ser descoberto
+ * depois — e "depois", numa purga, significa que o dado ja foi.
+ *
+ * Exportada com a lista por parametro pelo mesmo motivo de
+ * `assertPersonalDataInventory`: e como o teste prova a recusa sem reescrever
+ * a regra do lado dele.
+ */
+export function assertScopeHomogeneity(
+  resources: readonly RetentionResourcePolicy[],
+): void {
+  const scopeByClass = new Map<RetentionDataClass, RetentionScopeKind>();
+  for (const resource of resources) {
+    const scope = resourceScope(resource);
+    if (scope === 'GLOBAL' && resource.branchScoped !== undefined) {
+      throw new Error(
+        `Global retention resource ${resource.key} cannot declare branchScoped: it has no branch to scope`,
+      );
+    }
+    const known = scopeByClass.get(resource.dataClass);
+    if (known === undefined) {
+      scopeByClass.set(resource.dataClass, scope);
+      continue;
+    }
+    if (known !== scope) {
+      throw new Error(
+        `Retention data class ${resource.dataClass} mixes ${known} and ${scope} scopes; a class is swept either per tenant or once for the platform, never both`,
+      );
+    }
+  }
+}
+
+/** As classes cujo escopo e a plataforma inteira, e nao uma conta. */
+export function globalDataClasses(): RetentionDataClass[] {
+  return RETENTION_DATA_CLASSES.filter((dataClass) => {
+    const resources = resourcesForClass(dataClass);
+    return (
+      resources.length > 0 &&
+      resources.every((resource) => resourceScope(resource) === 'GLOBAL')
+    );
+  });
 }
 
 /**
@@ -982,13 +1427,23 @@ export function validateRetentionPolicy(): void {
  * Sem esta checagem, renomear a chave de um recurso deixaria a declaracao de
  * dado pessoal apontando para o vazio — e o inventario continuaria dizendo
  * "coberto" para uma tabela que voltou a nao ter prazo nenhum.
+ *
+ * Recebe as duas listas por parametro, e nao as constantes — 30/08/2026. E a
+ * unica forma de o teste provar que a regra REPROVA sem reescrever a regra do
+ * lado dele: uma segunda implementacao no teste divergiria em silencio, que e
+ * exatamente o defeito que esta checagem existe para impedir. Mesmo desenho de
+ * `assertOffboardingPlan`.
  */
-function validatePersonalDataInventory(resourceKeys: ReadonlySet<string>) {
+export function assertPersonalDataInventory(
+  models: readonly PersonalDataModelDeclaration[],
+  resources: readonly RetentionResourcePolicy[],
+): void {
+  const resourceKeys = new Set(resources.map((resource) => resource.key));
   const byKey = new Map(
-    RETENTION_RESOURCES.map((resource) => [resource.key, resource]),
+    resources.map((resource) => [resource.key, resource] as const),
   );
   const seen = new Set<string>();
-  for (const declaration of PERSONAL_DATA_MODELS) {
+  for (const declaration of models) {
     if (seen.has(declaration.model)) {
       throw new Error(`Duplicate personal data model: ${declaration.model}`);
     }
@@ -1000,6 +1455,41 @@ function validatePersonalDataInventory(resourceKeys: ReadonlySet<string>) {
     }
     if (declaration.note.trim().length < 24) {
       throw new Error(`Personal data model without note: ${declaration.model}`);
+    }
+    /*
+     * "Sem prazo proprio" precisa dizer QUAL — 30/08/2026.
+     *
+     * Uma cobertura por cascata escrita so na prosa envelhece calada: o
+     * recurso que cobre pode ser renomeado, ou trocar de disposicao, e a
+     * declaracao continuaria afirmando que a linha morre no prazo de alguem.
+     */
+    if (declaration.coveredByResourceKey !== undefined) {
+      if (declaration.retentionKey !== null) {
+        throw new Error(
+          `Personal data model ${declaration.model} declares both its own retention key and a covering resource`,
+        );
+      }
+      if (!resourceKeys.has(declaration.coveredByResourceKey)) {
+        throw new Error(
+          `Personal data model ${declaration.model} claims coverage by unknown retention key ${declaration.coveredByResourceKey}`,
+        );
+      }
+      const covering = byKey.get(declaration.coveredByResourceKey);
+      if (covering?.model === declaration.model) {
+        throw new Error(
+          `Personal data model ${declaration.model} cannot be covered by its own retention key`,
+        );
+      }
+      /*
+       * Cobertura por cascata so existe se a purga do coberto REALMENTE
+       * acontecer. Um recurso ARCHIVE_ONLY nunca apaga linha nenhuma, entao
+       * apontar para ele seria declarar uma morte que nao vem.
+       */
+      if (covering?.disposition !== 'DELETE') {
+        throw new Error(
+          `Personal data model ${declaration.model} claims cascade coverage from ${declaration.coveredByResourceKey}, which never deletes`,
+        );
+      }
     }
     if (declaration.retentionKey === null) continue;
     if (!resourceKeys.has(declaration.retentionKey)) {

@@ -27,7 +27,7 @@ import {
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
 import { parseDurationMs } from './duration.util';
 import { MfaService } from './mfa.service';
-import { isSuperAdminEmail } from './super-admin';
+import { isPlatformAccountEmail, isSuperAdminEmail } from './super-admin';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 
@@ -475,10 +475,20 @@ export class AuthService {
       throw new UnauthorizedException('Usuario alvo inativo ou bloqueado.');
     }
 
-    // Uma sessão impersonada jamais pode nascer com privilégio de plataforma.
-    // Isso também evita encadear impersonações entre super-admins.
+    /*
+     * Uma sessão impersonada jamais pode nascer com privilégio de plataforma.
+     * Isso também evita encadear impersonações entre super-admins.
+     *
+     * `isPlatformAccountEmail`, e NÃO `isSuperAdminEmail`, desde 30/08/2026:
+     * esta pergunta é "é conta de plataforma?" e precisa ser CEGA ao prazo da
+     * concessão. Com o predicado que vence, a conta de um super-admin recém
+     * expirado deixaria de ser recusada aqui e viraria alvo legítimo de
+     * impersonação — o prazo, que existe para reduzir poder, teria aberto um
+     * caminho de escalonamento que não existia antes dele. Ver o cabeçalho de
+     * `super-admin.ts`.
+     */
     if (
-      isSuperAdminEmail(
+      isPlatformAccountEmail(
         target.email,
         this.configService.get<string>('SUPER_ADMIN_EMAILS'),
       )

@@ -53,6 +53,7 @@ import {
   type SectionAccessContext,
 } from "../lib/section-access";
 import { shouldWarmModules } from "../lib/should-warm-modules";
+import { warmOnFirstGesture } from "../lib/first-gesture-warm";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
@@ -98,10 +99,28 @@ const BillingCenter = retryableLazyComponent(() =>
     "billing",
   ).then(({ BillingCenter }) => ({ default: BillingCenter })),
 );
-const CashCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/cash/CashCenter")>(
-    "cash",
-  ).then(({ CashCenter }) => ({ default: CashCenter })),
+/*
+ * O CAIXA CARREGA A PARTE `reports` PORQUE MONTA UM COMPONENTE DELA.
+ *
+ * `CashCenter` monta `StuckChargesSection` (components/reports/GatewayPanel)
+ * desde 29/08/2026 — o dinheiro preso no gateway aparece para quem tem a
+ * chave de receber, e nao so para quem tem a de ler relatorio. O componente
+ * atravessou a fronteira lazy; o catalogo dele nao. Resultado medido no
+ * navegador em 30/08/2026: com uma cobranca travada (ou com a leitura
+ * falhando), a tela do caixa escrevia `reports.stuck.title`,
+ * `reports.stuck.kind.SETTLE_BLOCKED` e mais nove CHAVES CRUAS na cara do
+ * operador. Nada acusava: typecheck nao le chave de traducao, e o gate de
+ * navegador so ve a secao quando ha dinheiro preso.
+ *
+ * O custo e o chunk do catalogo (pt-BR.reports, ~18 KB crus) na rota do
+ * caixa, que tem 106 KiB de folga sob o teto de script por rota.
+ */
+const CashCenter = retryableLazyComponent(
+  withLocalePart("reports", () =>
+    loadSectionModule<typeof import("../components/cash/CashCenter")>(
+      "cash",
+    ).then(({ CashCenter }) => ({ default: CashCenter })),
+  ),
 );
 const CustomersCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
@@ -520,6 +539,31 @@ export function OperationalDashboard() {
     [sectionAccessContext],
   );
 
+  /*
+   * COZINHA E PEDIDOS SAO AQUECIDOS NO PRIMEIRO GESTO, NAO NA OCIOSIDADE.
+   *
+   * Este aquecimento e o mesmo de sempre — os dois destinos mais frequentes do
+   * turno chegam a rede antes do clique — e o que muda e o GATILHO. Ele era
+   * `requestIdleCallback(..., { timeout: 1_800 })` com queda para
+   * `setTimeout(900)`, e os dois caem DENTRO da janela em que o navegador ainda
+   * esta contando o carregamento da rota que a pessoa de fato abriu.
+   *
+   * O CUSTO FOI MEDIDO, nao estimado (29/08/2026, dist de `main`): os chunks
+   * exclusivos de `kitchen` + `orders` sao 34 arquivos, 59.945 bytes de corpo
+   * comprimido mais 10.200 de cabecalho HTTP = 70.145 bytes cobrados de TODA
+   * rota do painel. Em `/app/delivery` isso levava o script transferido a
+   * 413.642 contra o teto de 409.600, e em `/app/integrations` a 420.271 — duas
+   * telas reprovadas por codigo de duas telas que elas nao mostram.
+   *
+   * O QUE NAO MUDA: quem opera o painel gera `pointerdown` ou `input` em
+   * segundos — antes, portanto, de qualquer troca de secao —, e o caminho por
+   * hover/foco do proprio menu (`handleSectionIntent`) continua aquecendo a
+   * secao apontada mesmo quando nenhum outro gesto aconteceu.
+   *
+   * A politica de gatilho (quais gestos, por que nao `keydown`, por que
+   * captura) e compartilhada com o aquecimento pre-login de App.tsx e mora em
+   * `lib/first-gesture-warm.js`, que e testado.
+   */
   useEffect(() => {
     const candidates = (["kitchen", "orders"] as AppSection[]).filter(
       (section) =>
@@ -527,28 +571,11 @@ export function OperationalDashboard() {
     );
     if (candidates.length === 0 || !shouldWarmModules()) return;
 
-    const idleWindow = window as Window & {
-      cancelIdleCallback?: (id: number) => void;
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
-    };
-    const warmFrequentDestinations = () => {
+    return warmOnFirstGesture(window, () => {
       for (const section of candidates) {
         warmSectionModule(section, sectionAccessContext);
       }
-    };
-
-    if (idleWindow.requestIdleCallback) {
-      const idleId = idleWindow.requestIdleCallback(warmFrequentDestinations, {
-        timeout: 1_800,
-      });
-      return () => idleWindow.cancelIdleCallback?.(idleId);
-    }
-
-    const timer = window.setTimeout(warmFrequentDestinations, 900);
-    return () => window.clearTimeout(timer);
+    });
   }, [activeSection, sectionAccessContext, visibleSections]);
 
   const overviewActive = activeSection === "overview";

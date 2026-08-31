@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { AuditLogService } from '../audit/audit.service';
-import { redactAuditPayload } from '../audit/audit-personal-data-redaction';
+import {
+  AUDIT_REDACTED,
+  redactAuditPayload,
+} from '../audit/audit-personal-data-redaction';
 import type { PrismaService } from '../database/prisma.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -49,6 +52,8 @@ function montar(
     reservations?: number;
     waitlist?: number;
     notes?: number;
+    /** Quantas anotacoes o EXPORT encontra (o `notes` acima e o da eliminacao). */
+    exportedNotes?: number;
     deliveries?: Array<Record<string, unknown>>;
     tickets?: Array<Record<string, unknown>>;
     customer?: Record<string, unknown> | null;
@@ -80,7 +85,14 @@ function montar(
     customerNote: {
       findMany: (args: unknown) => {
         registrar('customerNote', 'findMany', args);
-        return Promise.resolve([]);
+        return Promise.resolve(
+          Array.from({ length: overrides.exportedNotes ?? 0 }, (_, i) => ({
+            id: `nota-${i}`,
+            note: 'anotacao da equipe',
+            isImportant: false,
+            createdAt: new Date('2026-08-01T12:00:00.000Z'),
+          })),
+        );
       },
       deleteMany: (args: unknown) => {
         registrar('customerNote', 'deleteMany', args);
@@ -406,5 +418,29 @@ describe('direitos do titular sobre o cadastro de cliente', () => {
       entityId: 'cliente-1',
       userId: 'usuario-1',
     });
+  });
+
+  it('a CONTAGEM de anotacoes chega inteira ao recibo — `<redigido>` nao prova nada', async () => {
+    /*
+     * SUPER-REDACAO: o campo se chamava `notes`, que esta na lista EXATA de
+     * dado pessoal, e a rede o transformava em `<redigido>` antes de gravar.
+     * So que aqui `notes` nunca foi o texto das anotacoes: e `notes.length`,
+     * um NUMERO — e ele mora no recibo do direito de acesso, o unico registro
+     * que prova o tamanho do que saiu do sistema. Um recibo que diz
+     * `<redigido>` no lugar da quantidade nao prova nada.
+     *
+     * O conserto e o nome: `notesCount` cai na excecao `count`, ja escrita e
+     * ja medida, pela mesma razao pela qual `note` nao virou radical. Nenhuma
+     * regra nova, e nenhum texto de anotacao passa a circular — o campo
+     * continua sendo uma contagem.
+     */
+    const { service, auditoria } = montar({ exportedNotes: 2 });
+
+    await service.exportPersonalData(USUARIO, TITULAR.id);
+
+    const metadata = auditoria[0].metadata as Record<string, unknown>;
+    expect(metadata.notesCount).toBe(2);
+    // E o recibo inteiro continua sendo numero: nenhuma contagem redigida.
+    expect(Object.values(metadata)).not.toContain(AUDIT_REDACTED);
   });
 });

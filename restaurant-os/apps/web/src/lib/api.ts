@@ -2604,12 +2604,53 @@ export type CommercialSubscriptionLine = {
   cancelAtPeriodEnd?: boolean;
 };
 
+/**
+ * PORTE DO CLIENTE — espelho de `TenantScale`
+ * (services/api/src/commercial/tenant-scale.ts).
+ *
+ * O tipo nao tem campo capaz de carregar um valor, e isso e a decisao: a faixa
+ * e a direcao respondem as perguntas comerciais do dono da plataforma sem
+ * republicar o faturamento apurado de um cliente numa tela de terceiro. Se
+ * algum dia alguem quiser vazar o numero, tera de acrescentar um campo AQUI —
+ * uma mudanca visivel em revisao.
+ */
+export type TenantRevenueBand =
+  | "UP_TO_50K"
+  | "FROM_50K_TO_150K"
+  | "FROM_150K_TO_400K"
+  | "FROM_400K_TO_1M"
+  | "ABOVE_1M";
+
+export type TenantScaleTrend = "RISING" | "STEADY" | "FALLING" | "NO_BASELINE";
+
+export type TenantScale = {
+  /** Ultimo mes de calendario FECHADO, em UTC. `end` e exclusivo. */
+  window: { start: string; end: string };
+  /** Contas fechadas na janela. Volume, nunca valor. Zero e um FATO. */
+  closedBills: number;
+  /** A faixa, ou `null` quando o piso nao foi atingido. */
+  band: TenantRevenueBand | null;
+  /** Por que a faixa nao saiu. `BELOW_FLOOR` nao e erro: e sinal de churn. */
+  withheld: "BELOW_FLOOR" | null;
+  /** O piso, publicado junto — a tela nao pode explicar regra que nao recebeu. */
+  floorBills: number;
+  trend: TenantScaleTrend;
+  /** A definicao de faturamento usada, para a tela nunca precisar adivinhar. */
+  revenueSource: string;
+};
+
 export type CommercialSubscription = {
   /**
    * Assinatura EFETIVA — null quando o portao esta fechado. Continua sendo a
    * unica leitura de autoridade: `subscription !== null` e "tem acesso agora".
    */
   subscription: CommercialSubscriptionLine | null;
+  /**
+   * Porte do cliente. So a rota da PLATAFORMA devolve (a irma do tenant nao
+   * recebe), e opcional porque o web pode subir antes da API numa janela de
+   * deploy — sem o campo o cartao some, em vez de a aba inteira quebrar.
+   */
+  scale?: TenantScale | null;
   /**
    * Assinatura que EXISTE no banco, inclusive suspensa, vencida ou cancelada.
    * Exclusivamente para exibir e administrar. Opcional porque o web pode subir
@@ -2638,6 +2679,50 @@ export type CommercialSubscription = {
     expiresAt: string | null;
     createdAt: string;
   }>;
+};
+
+/**
+ * EXTRATO DE MENSALIDADE — espelho do `ledger` de `billing.service.ts`.
+ *
+ * A forma vem do Prisma sem `select`: sao as colunas de `BillingInvoice` mais
+ * `payments`, ja ordenados (fatura por `createdAt` desc, pagamento por
+ * `occurredAt` desc) e limitados a 100 pela rota. O que a tela NAO pode fazer e
+ * inventar totais: `amountCents` da fatura e `amountCents` do pagamento sao
+ * dinheiros diferentes (o segundo pode ser parcial, falho ou estornado), e
+ * soma-los aqui seria criar um terceiro numero que o servidor nunca afirmou.
+ */
+export type PlatformBillingPayment = {
+  id: string;
+  invoiceId: string;
+  provider: string;
+  externalPaymentId: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED";
+  amountCents: number;
+  occurredAt: string;
+  failureCode: string | null;
+  createdAt: string;
+};
+
+export type PlatformBillingInvoice = {
+  id: string;
+  tenantId: string;
+  subscriptionId: string;
+  provider: string;
+  externalInvoiceId: string;
+  status: "DRAFT" | "OPEN" | "PAID" | "VOID" | "UNCOLLECTIBLE";
+  currency: string;
+  amountCents: number;
+  chargeAttempts: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  dueAt: string | null;
+  paidAt: string | null;
+  /** Cobranca emitida e ainda nao paga (Pix e boleto). Cartao nunca chega aqui. */
+  pendingChargeId: string | null;
+  pendingChargeExpiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  payments: PlatformBillingPayment[];
 };
 
 /**
@@ -5700,6 +5785,106 @@ export type CustomerErasureReport = {
   }>;
 };
 
+/**
+ * DIREITOS DO TITULAR DE QUEM TRABALHA AQUI — funcionario e entregador.
+ *
+ * As formas espelham `users/user-data-subject.service.ts` e
+ * `couriers/courier-data-subject.service.ts`. Os documentos ficam ABERTOS pela
+ * mesma razao escrita no irmao de `Customer`: congelar a forma aqui faria a
+ * tela esconder um campo novo que o servidor passasse a exportar.
+ *
+ * O que NAO fica aberto e o cabecalho do titular, porque a tela le tres campos
+ * dele para desenhar o resumo — e um resumo que le campo inexistente imprime
+ * "undefined" com cara de dado.
+ */
+export type EmployeePersonalDataExport = {
+  geradoEm: string;
+  politicaDeRetencao: string;
+  /** true quando a rota foi `me/personal-data`: o titular pediu sobre si. */
+  pedidoPeloProprioTitular: boolean;
+  titular: {
+    id: string;
+    nome: string;
+    email: string;
+    situacao: string;
+    ultimoLoginEm: string | null;
+    cadastradoEm: string;
+  } & Record<string, unknown>;
+  cargos: Array<{ chave: string; nome: string }>;
+  permissoes: string[];
+  acesso: {
+    sessoesAtivas: number;
+    segundoFatorAtivo: boolean;
+    aparelhos: Array<Record<string, unknown>>;
+  };
+  trabalhoRegistrado: {
+    aviso: string;
+    pedidosCriados: number;
+    caixasAbertos: number;
+    caixasFechados: number;
+    avisosRecebidos: number;
+  };
+  trilhaDeAuditoria: {
+    aviso: string;
+    linhasComEstaAutoria: number;
+    primeiraEm: string | null;
+    ultimaEm: string | null;
+  };
+  [key: string]: unknown;
+};
+
+/** O que sobra depois da anonimizacao de um funcionario, e a razao de cada linha. */
+export type EmployeeAnonymizationReport = {
+  userId: string;
+  anonymizedAt: string;
+  policyVersion: string;
+  redactedRows: Record<string, number>;
+  deletedRows: Record<string, number>;
+  revokedRows: Record<string, number>;
+  remainders: Array<{
+    resource: string;
+    count: number;
+    basis: "AUDIT_AUTHORSHIP" | "FISCAL_OBLIGATION" | "OPERATIONAL_HISTORY";
+    explanation: string;
+  }>;
+};
+
+export type CourierPersonalDataExport = {
+  geradoEm: string;
+  politicaDeRetencao: string;
+  /** O aviso de procedencia: quem gerou foi um operador, nao o titular. */
+  pedidoOperadoPeloRestaurante: { aviso: string };
+  titular: {
+    id: string;
+    nome: string;
+    telefone: string | null;
+    documento: string | null;
+    placa: string | null;
+    ativo: boolean;
+    situacao: string;
+  } & Record<string, unknown>;
+  entregas: {
+    aviso: string;
+    porSituacao: Record<string, number>;
+    registros: Array<Record<string, unknown>>;
+  };
+  [key: string]: unknown;
+};
+
+export type CourierAnonymizationReport = {
+  courierId: string;
+  anonymizedAt: string;
+  policyVersion: string;
+  redactedRows: Record<string, number>;
+  deletedRows: Record<string, number>;
+  remainders: Array<{
+    resource: string;
+    count: number;
+    basis: "SERVICE_EVIDENCE" | "FISCAL_OBLIGATION";
+    explanation: string;
+  }>;
+};
+
 export type ReservationStatus =
   "PENDING" | "CONFIRMED" | "SEATED" | "CANCELLED" | "NO_SHOW";
 
@@ -6974,6 +7159,77 @@ export const api = {
     );
   },
 
+  /**
+   * DIREITOS DO TITULAR FUNCIONARIO (LGPD art. 18).
+   *
+   * As duas portas sao diferentes de proposito e por isso sao dois metodos:
+   * `myPersonalData` nao tem id — o alvo e sempre a propria sessao, sob
+   * `system.access`, o piso que todo cargo tem. `userPersonalData` responde ao
+   * encarregado sobre um terceiro, sob `user.manage`.
+   */
+  myPersonalData(token: string) {
+    return apiFetch<EmployeePersonalDataExport>("/users/me/personal-data", {
+      token,
+    });
+  },
+
+  /** Correcao do proprio nome (art. 18, III). So `name`: ver o DTO do servidor. */
+  correctMyPersonalData(token: string, body: { name: string }) {
+    return apiFetch<{ id: string; nome: string; corrigidoEm: string }>(
+      "/users/me/personal-data",
+      { method: "PATCH", token, body },
+    );
+  },
+
+  userPersonalData(token: string, userId: string) {
+    return apiFetch<EmployeePersonalDataExport>(
+      `/users/${encodeURIComponent(userId)}/personal-data`,
+      { token },
+    );
+  },
+
+  /**
+   * ELIMINACAO, que para um funcionario e ANONIMIZACAO — e o caminho diz isso.
+   * `DELETE /users/:id` prometeria que a linha some, e ela nao some: a autoria
+   * de todo movimento de dinheiro aponta para ela.
+   */
+  anonymizeUser(
+    token: string,
+    userId: string,
+    body: { confirmation: string; reason: string },
+  ) {
+    return apiFetch<EmployeeAnonymizationReport>(
+      `/users/${encodeURIComponent(userId)}/personal-data`,
+      { method: "DELETE", token, body },
+    );
+  },
+
+  /**
+   * DIREITOS DO TITULAR ENTREGADOR — exercidos PELO restaurante.
+   *
+   * Nao ha rota `me` aqui, e a ausencia e medida: o entregador nao tem
+   * credencial neste sistema. Por isso `reason` e obrigatorio tambem na
+   * exportacao do lado da tela — e o unico lugar onde fica registrado COMO o
+   * pedido chegou.
+   */
+  courierPersonalData(token: string, courierId: string) {
+    return apiFetch<CourierPersonalDataExport>(
+      `/couriers/${encodeURIComponent(courierId)}/personal-data`,
+      { token },
+    );
+  },
+
+  anonymizeCourier(
+    token: string,
+    courierId: string,
+    body: { confirmation: string; reason: string },
+  ) {
+    return apiFetch<CourierAnonymizationReport>(
+      `/couriers/${encodeURIComponent(courierId)}/personal-data`,
+      { method: "DELETE", token, body },
+    );
+  },
+
   logout() {
     return apiFetch<{ success: boolean }>("/auth/logout", {
       method: "POST",
@@ -7084,6 +7340,17 @@ export const api = {
   platformTenantSubscription(token: string, tenantId: string) {
     return apiFetch<CommercialSubscription>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+      { token },
+    );
+  },
+
+  /**
+   * Extrato de mensalidade do cliente. A rota existe desde sempre e nunca teve
+   * tela: e o unico lugar do produto que responde "este cliente pagou?".
+   */
+  platformTenantBilling(token: string, tenantId: string) {
+    return apiFetch<PlatformBillingInvoice[]>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/billing`,
       { token },
     );
   },

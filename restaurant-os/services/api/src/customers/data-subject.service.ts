@@ -142,7 +142,23 @@ export class DataSubjectService {
       entityId: customer.id,
       metadata: {
         policyVersion: RETENTION_POLICY_VERSION,
-        notes: notes.length,
+        /*
+         * `notesCount` E NAO `notes` — o nome estava dizendo a coisa errada.
+         *
+         * O valor sempre foi `notes.length`, um numero. Mas `notes` esta na
+         * lista EXATA de dado pessoal da rede de redacao (e esta certo que
+         * esteja: em `Customer` e o texto que a equipe anotou sobre a pessoa),
+         * entao a contagem chegava a `AuditLog` como `<redigido>`. Super-
+         * redacao dentro do RECIBO do direito de acesso: o unico registro que
+         * prova o tamanho do que saiu do sistema dizia "<redigido>".
+         *
+         * `count` ja e excecao declarada na rede, pela mesma medicao que
+         * manteve `note` fora dos radicais. Nenhuma regra nova precisou
+         * existir — so o campo precisou se chamar pelo que ele e. Os vizinhos
+         * (`reservations`, `waitlistEntries`, `tableSessions`) nunca casaram
+         * com nada e continuam como estao.
+         */
+        notesCount: notes.length,
         reservations: reservations.length,
         waitlistEntries: waitlist.length,
         tableSessions: sessions.length,

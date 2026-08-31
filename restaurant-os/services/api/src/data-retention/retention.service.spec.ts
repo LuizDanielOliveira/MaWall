@@ -18,9 +18,35 @@ type MockContext = ReturnType<typeof createContext>;
 describe('RetentionService', () => {
   it('excludes tenant-wide ledger resources from branch-scoped runs', () => {
     expect(retentionResourceScopePredicate({ branchScoped: false })).toBe(
-      '$2::text IS NULL',
+      't."tenantId" = $1 AND $2::text IS NULL',
     );
     expect(retentionResourceScopePredicate({})).toContain('t."branchId"');
+    expect(retentionResourceScopePredicate({})).toContain('t."tenantId" = $1');
+  });
+
+  /*
+   * A CLAUSA DE ESCOPO GLOBAL (30/08/2026).
+   *
+   * `SignupAttempt` nao tem `tenantId`. Nomear a coluna ali nao devolveria
+   * zero linha: derrubaria a consulta no PARSE, dentro de uma transacao
+   * Serializable, para todo tenant e todo dia — com uma mensagem que fala de
+   * SQL e nao de politica.
+   */
+  it('nao nomeia coluna de tenant no escopo global, e ainda assim usa os dois parametros', () => {
+    const predicado = retentionResourceScopePredicate({ scope: 'GLOBAL' });
+
+    expect(predicado).not.toContain('t."tenantId"');
+    expect(predicado).not.toContain('t."branchId"');
+    /*
+     * As POSICOES dos parametros nao mudam: as tres consultas mandam sempre
+     * $1, $2 e $3. Um `$1` que sumisse do texto faria o Postgres recusar o
+     * bind por excesso de argumentos — outra falha que fala de driver e nao de
+     * politica. Alem disso a clausa AFIRMA a nulidade: uma consulta global
+     * chamada com tenant nao casa linha nenhuma, em vez de apagar tudo com o
+     * filtro ignorado.
+     */
+    expect(predicado).toContain('$1::text IS NULL');
+    expect(predicado).toContain('$2::text IS NULL');
   });
 
   it('produces an audited dry-run without issuing a delete', async () => {

@@ -12,6 +12,7 @@ import {
 } from '../database/tenant-context.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import {
+  globalDataClasses,
   RETENTION_DATA_CLASSES,
   RETENTION_RESOURCES,
   type RetentionDataClass,
@@ -107,6 +108,33 @@ export function classesPurgaveis(): RetentionDataClass[] {
   });
 }
 
+/**
+ * A VARREDURA TEM DOIS LACOS, e nao um — 30/08/2026.
+ *
+ * `classesPurgaveis()` responde "o que pode ser apagado". Ela nao responde
+ * "quantas vezes", e essa e a pergunta nova. Uma classe de tenant e varrida
+ * UMA VEZ POR CONTA; uma classe global, UMA VEZ, ponto.
+ *
+ * Se a classe global entrasse no laco de tenants, ela seria apagada na
+ * primeira conta da ordem alfabetica e devolveria zero em todas as outras — e
+ * o `RetentionRun` daquela primeira conta creditaria linhas que nunca foram
+ * dela. Pior que o numero errado: a purga rodaria carimbada com o nome de um
+ * cliente que nao tem nada a ver com o dado.
+ *
+ * A separacao aqui e derivada da politica, e nao listada: `resourceScope` de
+ * cada recurso decide, e `assertScopeHomogeneity` ja garantiu no boot que uma
+ * classe nao mistura os dois.
+ */
+export function classesPurgaveisPorTenant(): RetentionDataClass[] {
+  const globais = new Set<RetentionDataClass>(globalDataClasses());
+  return classesPurgaveis().filter((dataClass) => !globais.has(dataClass));
+}
+
+export function classesPurgaveisGlobais(): RetentionDataClass[] {
+  const purgaveis = new Set<RetentionDataClass>(classesPurgaveis());
+  return globalDataClasses().filter((dataClass) => purgaveis.has(dataClass));
+}
+
 export type RetentionSweepReport = {
   tenants: number;
   purges: number;
@@ -151,7 +179,7 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
     this.active = true;
     this.scheduleNext();
     this.logger.log(
-      `Relogio de retencao ativo (intervalo=${this.intervalMs}ms, classes=${classesPurgaveis().join(',')})`,
+      `Relogio de retencao ativo (intervalo=${this.intervalMs}ms, classes por tenant=${classesPurgaveisPorTenant().join(',')}, classes globais=${classesPurgaveisGlobais().join(',') || 'nenhuma'})`,
     );
   }
 
@@ -214,7 +242,8 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
   }
 
   private async varrer(): Promise<RetentionSweepReport> {
-    const classes = classesPurgaveis();
+    const classes = classesPurgaveisPorTenant();
+    const globais = classesPurgaveisGlobais();
     const relatorio: RetentionSweepReport = {
       tenants: 0,
       purges: 0,
@@ -222,7 +251,7 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
       blockedByHold: 0,
       failures: 0,
     };
-    if (classes.length === 0) return relatorio;
+    if (classes.length === 0 && globais.length === 0) return relatorio;
 
     const tenantIds = await this.tenantContext.runWithSystemScope(
       { ...RETENTION_SCHEDULER_SYSTEM_SCOPE, subject: 'sweep.discovery' },
@@ -308,6 +337,58 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
             }),
           );
         }
+      }
+    }
+
+    /*
+     * O SEGUNDO LACO: a plataforma, uma vez.
+     *
+     * Ele roda DEPOIS das contas de proposito. A purga global e a menos
+     * urgente das duas (dado de quem nunca virou cliente) e a que mexe em
+     * tabelas que o cadastro novo escreve; deixa-la por ultimo mantem a faxina
+     * das contas — que e a que tem volume — longe de qualquer contencao com o
+     * caminho de signup no comeco da janela.
+     */
+    for (const dataClass of globais) {
+      try {
+        const resultado = await this.tenantContext.runWithSystemScope(
+          {
+            ...RETENTION_SCHEDULER_SYSTEM_SCOPE,
+            subject: 'sweep.purge.global',
+          },
+          () =>
+            this.retention.purge({
+              // Sem tenant, e sem filial: e o que a classe global significa.
+              tenantId: null,
+              branchId: null,
+              requestedBy: REQUESTED_BY,
+              dataClass,
+              batchSize,
+              purgeEnabled: true,
+              confirmation: retentionPurgeConfirmation(
+                { tenantId: null, branchId: null },
+                dataClass,
+              ),
+            }),
+        );
+        relatorio.purges += 1;
+        if (resultado.skippedByLegalHold) {
+          relatorio.blockedByHold += 1;
+          continue;
+        }
+        relatorio.deleted += Object.values(resultado.deletedByResource).reduce(
+          (soma, valor) => soma + valor,
+          0,
+        );
+      } catch (error) {
+        relatorio.failures += 1;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'retention_sweep_global_failed',
+            dataClass,
+            ...safeErrorDescriptor(error),
+          }),
+        );
       }
     }
     return relatorio;

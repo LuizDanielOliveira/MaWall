@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   DeliveryStatus,
   PaymentChargeStatus,
@@ -27,6 +28,7 @@ import {
 } from '../data-retention/tenant-offboarding-plan';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import { RealtimeService } from '../realtime/realtime.service';
 
 /**
@@ -504,7 +506,43 @@ export class TenantLifecycleService {
     private readonly tenantContext: TenantContextService,
     private readonly realtime: RealtimeService,
     private readonly clock: () => Date = () => new Date(),
+    /*
+     * So a chave do pseudonimo da trilha (`identityRef`, no fim da classe).
+     * Vem DEPOIS do relogio e com valor padrao para nao mexer na ordem que os
+     * specs ja usam; a fabrica de `tenants.module.ts` passa o ConfigService
+     * real, porque um `new ConfigService()` de ultimo recurso funcionaria por
+     * acidente (ele le `process.env`) e esconderia a dependencia justamente no
+     * caminho de producao.
+     */
+    private readonly config: ConfigService = new ConfigService(),
   ) {}
+
+  /**
+   * O E-MAIL DO OPERADOR, GUARDADO SEM SER GUARDADO.
+   *
+   * Os quatro degraus gravam `metadata.by` — e `by` nao diz o que carrega. A
+   * rede de redacao de `AuditLog` decide por nome de campo, e nesta mesma
+   * trilha `courier.status_changed` grava `{ from, to }` com um status dentro:
+   * a regra que pegasse um redigiria o outro. Quem sabe o que a variavel
+   * contem e quem escreve a linha.
+   *
+   * A forma e copiada de `auth/**` (`auth.service.ts`, `identity-action.service.ts`,
+   * `mfa.service.ts` tem este mesmo metodo), e nao inventada aqui: `actorEmailRef`
+   * ja e o nome que a rede de redacao reconhece como pseudonimo pronto, e um
+   * segundo mecanismo faria a trilha de autenticacao e a de ciclo de vida
+   * deixarem de casar sobre a mesma pessoa.
+   *
+   * O pseudonimo e DETERMINISTICO com a chave configurada, e em producao a
+   * chave e obrigatoria (`production-deploy-preflight.ts` recusa o deploy sem
+   * `LOG_PSEUDONYM_KEY`). E por isso que "quem trancou esta conta?" continua
+   * tendo resposta cinco anos depois.
+   */
+  private identityRef(value: string) {
+    return pseudonymousOperationalRef(
+      value,
+      this.config.get<string>('LOG_PSEUDONYM_KEY'),
+    );
+  }
 
   // =================================================================
   // DEGRAU 1 — SUSPENDER
@@ -602,7 +640,10 @@ export class TenantLifecycleService {
             entityId: tenant.id,
             before: { lifecycleStatus: tenant.lifecycleStatus },
             after: { lifecycleStatus: TenantLifecycleStatus.ACTIVE },
-            metadata: { by: input.actorEmail, reason },
+            metadata: {
+              actorEmailRef: this.identityRef(input.actorEmail),
+              reason,
+            },
           });
 
           const moved = await tx.tenant.updateMany({
@@ -713,7 +754,7 @@ export class TenantLifecycleService {
         entity: 'Tenant',
         entityId: tenant.id,
         metadata: {
-          by: input.actorEmail,
+          actorEmailRef: this.identityRef(input.actorEmail),
           reason,
           policyVersion: RETENTION_POLICY_VERSION,
           holdIds: holds.map((hold) => hold.id),
@@ -749,9 +790,14 @@ export class TenantLifecycleService {
                * Gravar dado pessoal na trilha de uma ANONIMIZACAO seria a
                * contradicao mais direta possivel — e `AuditLog` e ARCHIVE_ONLY
                * por 1.825 dias.
+               *
+               * A frase acima ja estava escrita, e mesmo assim `by` carregava
+               * o e-mail do operador: o campo nao se parecia com dado pessoal
+               * e a rede de redacao decide por nome. E por isso que o ator
+               * agora entra por `identityRef`, como em `auth/**`.
                */
               metadata: {
-                by: input.actorEmail,
+                actorEmailRef: this.identityRef(input.actorEmail),
                 reason,
                 policyVersion: RETENTION_POLICY_VERSION,
                 models: Object.keys(TENANT_ANONYMIZATION_COLUMNS).sort(),
@@ -1385,7 +1431,7 @@ export class TenantLifecycleService {
               before: { lifecycleStatus: params.from },
               after: { lifecycleStatus: params.to },
               metadata: {
-                by: actor.actorEmail,
+                actorEmailRef: this.identityRef(actor.actorEmail),
                 reason,
                 forced: params.forced,
                 openCashRegisters: params.live.openCashRegisters,

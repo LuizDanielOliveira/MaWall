@@ -26,6 +26,7 @@ import {
   Prisma,
   type IntegrationConnection,
   type IntegrationSyncRun,
+  type TenantLifecycleStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
@@ -46,6 +47,18 @@ import {
   channelAccountBlock,
   CHANNEL_ACCOUNT_BLOCKED_ISSUE,
 } from './channel-account-gate';
+import {
+  channelPollingBlock,
+  channelPollingVerdict,
+  channelStoreAutoCloseArmed,
+  channelStoreClosureWindow,
+  CHANNEL_STORE_CLOSED_ISSUE,
+  CHANNEL_STORE_STILL_OPEN_ISSUE,
+  planChannelStoreClosure,
+  readChannelStoreClosure,
+  type ChannelAccountBlocked,
+  type ChannelStoreClosureRecord,
+} from './channel-account-quiesce';
 import type {
   CanonicalEntityType,
   CanonicalRecord,
@@ -540,6 +553,13 @@ export class IntegrationSyncService {
    * O guard contra empilhamento e essencial: sem ele, um provedor lento
    * acumularia uma execucao por ciclo e a fila cresceria sem limite enquanto a
    * anterior ainda roda.
+   *
+   * 30/08/2026 — A CONTA CORTADA PAROU DE CUSTAR. Ate aqui esta varredura era
+   * cega ao `lifecycleStatus`: um cliente suspenso a mao pela plataforma
+   * continuava gastando 2.880 chamadas/dia do orcamento do APLICATIVO, que e
+   * compartilhado por todos os clientes. O veredito, as tres saidas
+   * (POLL/DRAIN/QUIESCE) e o porque de a recusa nao poder lancar estao em
+   * `channel-account-quiesce.ts`.
    */
   async enqueueDueConnections(nowValue = new Date()) {
     // 30s e o teto que o iFood aceita para manter a loja online E o piso que
@@ -571,16 +591,64 @@ export class IntegrationSyncService {
         // `pollingIntervalSecondsFor`.
         webhookSecretRef: true,
         config: true,
+        // 30/08/2026: os dois que faltavam para montar o `AdapterContext` de
+        // um comando de fechar/reabrir loja sem uma segunda ida ao banco.
+        mode: true,
+        secretRef: true,
       },
     });
 
+    // OS DOIS LOTES DO PORTAO DE QUIESCENCIA, fora do laco de proposito.
+    //
+    // Uma consulta por conexao a cada 30 s multiplicaria o custo de banco da
+    // varredura pelo tamanho da frota para responder a mesma pergunta. As duas
+    // sao escopadas aos tenants DESTE lote — nunca a tabela inteira.
+    const lifecycleByTenant = await this.tenantLifecycleFor(connections);
+    const closureByConnection = await this.storeClosuresFor(connections);
+
     let enqueued = 0;
+    let quiesced = 0;
     for (const connection of connections) {
       const adapter = this.registry.get(connection.provider);
       // Sem stream nao ha o que sincronizar. Um adapter so de escrita nao deve
       // gerar execucao vazia a cada ciclo.
       const stream = adapter.streams[0];
       if (!stream) continue;
+
+      const block = channelPollingBlock(
+        lifecycleByTenant.get(connection.tenantId),
+      );
+      const closedByUs = closureByConnection.get(connection.id) ?? null;
+      // O passo de FECHAR A LOJA roda para toda conexao cuja conta esta
+      // cortada, e o de REABRIR para toda conexao saudavel que nos fechamos —
+      // ou seja, ele nao depende do veredito de polling. Uma conexao em modo
+      // WEBHOOK continua recebendo pedido depois de silenciada, e e justamente
+      // ela que mais precisa da loja fechada. Nunca derruba a varredura: uma
+      // loja que nao fechou nao pode impedir as outras de sincronizar.
+      if (block || closedByUs) {
+        await this.applyStoreClosure(connection, block, closedByUs, nowValue);
+      }
+      if (block) {
+        const verdict = channelPollingVerdict(
+          block,
+          await this.channelWorkInFlight(connection),
+        );
+        if (verdict.action === 'QUIESCE') {
+          quiesced += 1;
+          continue;
+        }
+        // DRAIN: segue polando, com o custo assumido, ate o ultimo pedido em
+        // voo receber seu terminal. Nenhum pedido NOVO vira venda — disso ja
+        // cuida `channelAccountBlock`, dentro da transacao que grava.
+        if (verdict.action === 'DRAIN') {
+          accountQuiesceLogger.warn(
+            `Polling mantido para conta bloqueada: tenant=${connection.tenantId} ` +
+              `conexao=${connection.id} ` +
+              `estado=${verdict.accountState ?? 'SEM_LINHA_DE_TENANT'} ` +
+              `pedidos_em_voo=${verdict.inFlight}.`,
+          );
+        }
+      }
 
       const inFlight = await this.prisma.integrationSyncRun.count({
         where: {
@@ -635,7 +703,322 @@ export class IntegrationSyncService {
       });
       enqueued += 1;
     }
-    return { enqueued, connections: connections.length };
+    return { enqueued, connections: connections.length, quiesced };
+  }
+
+  /**
+   * `tenantId -> lifecycleStatus` das conexoes deste lote, em UMA consulta.
+   *
+   * `Tenant` e modelo GLOBAL no contrato de isolamento (nao tem `tenantId`
+   * proprio) e o `select` traz UMA coluna escalar alem do id — nenhuma relacao
+   * entra na varredura. Conexao cujo tenant nao voltar fica FORA do mapa, e o
+   * ausente vale POLL: ver a assimetria medida em `channelPollingBlock`.
+   */
+  private async tenantLifecycleFor(
+    connections: ReadonlyArray<{ tenantId: string }>,
+  ): Promise<Map<string, TenantLifecycleStatus>> {
+    const tenantIds = [...new Set(connections.map((c) => c.tenantId))];
+    if (tenantIds.length === 0) return new Map();
+    const rows = await this.prisma.tenant.findMany({
+      where: { id: { in: tenantIds } },
+      select: { id: true, lifecycleStatus: true },
+    });
+    return new Map(rows.map((row) => [row.id, row.lifecycleStatus]));
+  }
+
+  /**
+   * `connectionId -> pausa que NOS criamos`, em UMA consulta.
+   *
+   * A leitura vai pela chave unica `(connectionId, executionRevision,
+   * issueKey)` com `connectionId` na frente, entao o `in` usa o indice em vez
+   * de varrer a tabela de pendencias a cada 30 s. `tenantId` entra no filtro
+   * porque este e um job de plataforma: cross-tenant de proposito, mas nunca
+   * alem dos tenants do proprio lote.
+   */
+  private async storeClosuresFor(
+    connections: ReadonlyArray<{ id: string; tenantId: string }>,
+  ): Promise<Map<string, ChannelStoreClosureRecord>> {
+    if (connections.length === 0) return new Map();
+    const rows = await this.prisma.integrationReconciliationIssue.findMany({
+      where: {
+        tenantId: { in: [...new Set(connections.map((c) => c.tenantId))] },
+        connectionId: { in: connections.map((c) => c.id) },
+        issueKey: CHANNEL_STORE_CLOSED_ISSUE,
+        status: IntegrationReconciliationStatus.OPEN,
+      },
+      select: { connectionId: true, actual: true },
+    });
+    const map = new Map<string, ChannelStoreClosureRecord>();
+    for (const row of rows) {
+      const record = readChannelStoreClosure(row.actual);
+      if (record) map.set(row.connectionId, record);
+    }
+    return map;
+  }
+
+  /**
+   * Pedidos JA materializados desta conexao que ainda esperam terminal.
+   *
+   * E o numero que separa DRAIN de QUIESCE, e ele so e perguntado para conta
+   * ja bloqueada — conta saudavel nao paga esta consulta. `orderId != null` e
+   * o que distingue "virou venda" de espelho puro; `materializedAt` seria o
+   * campo intuitivo e o errado, porque ele fica preenchido para sempre,
+   * inclusive depois de o pedido terminar.
+   *
+   * `REMOVED_BY_SOURCE` entra na lista de fora ao lado dos terminais, e ele
+   * NAO e um terminal: e "a fonte apagou este registro". Um vinculo assim
+   * nunca vai receber evento nenhum, e conta-lo como trabalho vivo prenderia a
+   * conexao em DRAIN — polando para sempre uma conta cortada. O stream do
+   * iFood e DELTA e nao produz DELETE (por isso `baselineStreams` e vazio),
+   * entao hoje isto e defesa em profundidade para o proximo provedor.
+   */
+  private async channelWorkInFlight(connection: {
+    id: string;
+    tenantId: string;
+  }): Promise<number> {
+    return this.prisma.channelOrderLink.count({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        orderId: { not: null },
+        externalStatus: {
+          notIn: [...Object.keys(TERMINAL_ORDER_STATUS), 'REMOVED_BY_SOURCE'],
+        },
+      },
+    });
+  }
+
+  /**
+   * FECHAR (ou REABRIR) A LOJA NO PARCEIRO — item (A) de
+   * `channel-account-quiesce.ts`.
+   *
+   * O plano e puro e mora la; aqui ficam so as tres coisas que tocam o mundo:
+   * o kill switch, a chamada ao adapter e a pendencia. A ordem importa e e a
+   * mesma de toda escrita no provedor nesta casa (ver `ChannelMerchantService`):
+   * `COMMAND_PROVIDER` primeiro, efeito depois, registro por ultimo.
+   *
+   * NUNCA LANCA. Uma loja que nao fechou nao pode derrubar a varredura das
+   * outras — e, principalmente, nao pode impedir o passo seguinte, que e parar
+   * de gastar o orcamento compartilhado. A pendencia continua OPEN e a proxima
+   * varredura tenta de novo.
+   *
+   * O CUSTO, CONTADO. Este passo roda so para conexao de conta cortada (ou que
+   * nos fechamos), e gasta 2 leituras do kill switch mais 1 upsert por ciclo.
+   * A conexao quiescente deixa de pagar as 3 consultas que pagava (contagem de
+   * execucao em voo, ultimo polling, criacao do run), entao o custo LOCAL fica
+   * praticamente igual — e o custo no PARCEIRO, que e o compartilhado entre
+   * todos os clientes, vai a zero.
+   *
+   * A CHAMADA HTTP mora aqui dentro, no meio de uma varredura que precisa ser
+   * rapida, e isso e um risco assumido e limitado: ela so acontece com a chave
+   * ARMADA (desligada por padrao) e no maximo uma vez a cada 7 dias por conta
+   * cortada, com o timeout e o disjuntor por host do proprio transporte.
+   */
+  private async applyStoreClosure(
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      provider: string;
+      adapterVersion: number;
+      executionRevision: number;
+      mode: IntegrationConnection['mode'];
+      secretRef: string | null;
+      config: Prisma.JsonValue | null;
+    },
+    block: ChannelAccountBlocked | null,
+    closedByUs: ChannelStoreClosureRecord | null,
+    now: Date,
+  ): Promise<void> {
+    try {
+      const adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      ) as unknown as StoreInterruptionCapable;
+      const createInterruption = adapter.createInterruption?.bind(adapter);
+      const deleteInterruption = adapter.deleteInterruption?.bind(adapter);
+      const killSwitch = resolveKillSwitch(
+        await loadKillSwitchInput(this.prisma, {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+        }),
+        'COMMAND_PROVIDER',
+      );
+      const plan = planChannelStoreClosure({
+        blocked: block !== null,
+        armed: channelStoreAutoCloseArmed(process.env),
+        mayCommandProvider: killSwitch.allowed,
+        adapterSupportsInterruption: Boolean(
+          createInterruption && deleteInterruption,
+        ),
+        closedByUs,
+        nowMs: now.getTime(),
+      });
+
+      if (plan.action === 'NONE') return;
+
+      if (plan.action === 'OFFER') {
+        // A ACAO OFERECIDA, E O REGISTRO DE ELA NAO TER SIDO USADA. O upsert
+        // mantem `firstSeenAt` (desde quando a loja continua aberta) e move
+        // `lastSeenAt` (continua verdade agora) — os dois numeros que dizem ha
+        // quanto tempo o consumidor esta pedindo comida que nao vai sair.
+        await this.raiseStoreClosureIssue(connection, {
+          issueKey: CHANNEL_STORE_STILL_OPEN_ISSUE,
+          severity: 'CRITICAL',
+          expected: { storeClosedAtPartner: true },
+          actual: {
+            accountState: block?.accountState ?? null,
+            offeredAt: now.toISOString(),
+            notClosedBecause: plan.reason,
+            killSwitchReason: killSwitch.reason,
+          },
+        });
+        return;
+      }
+
+      // O plano so devolve CLOSE/REOPEN quando `adapterSupportsInterruption`
+      // era verdadeiro; a guarda existe para o compilador, nao para o fluxo.
+      if (!createInterruption || !deleteInterruption) return;
+      const context = this.connections.context(connection);
+      if (plan.action === 'CLOSE') {
+        const window = channelStoreClosureWindow(now.getTime(), plan.minutes);
+        const created = await createInterruption(context, {
+          description: plan.description,
+          start: window.start,
+          end: window.end,
+        });
+        const interruptionId =
+          typeof created?.id === 'string' ? created.id : '';
+        if (!interruptionId) {
+          // 2xx sem id: a pausa PODE existir e nao temos como remove-la. Nao
+          // gravamos registro nenhum — gravar um id vazio faria a reabertura
+          // chamar o parceiro com lixo. A oferta volta a ficar de pe.
+          throw new IntegrationAdapterError(
+            'CHANNEL_STORE_CLOSURE_ID_ABSENT',
+            'O parceiro aceitou a pausa sem devolver o id.',
+          );
+        }
+        await this.raiseStoreClosureIssue(connection, {
+          issueKey: CHANNEL_STORE_CLOSED_ISSUE,
+          severity: 'WARNING',
+          expected: { storeClosedAtPartner: true },
+          actual: {
+            interruptionId,
+            expiresAtMs: window.expiresAtMs,
+            accountState: block?.accountState ?? null,
+            closedAt: window.start,
+          },
+        });
+        await this.resolveStoreClosureIssue(
+          connection,
+          CHANNEL_STORE_STILL_OPEN_ISSUE,
+          'Loja fechada no parceiro pela plataforma.',
+          now,
+        );
+        accountQuiesceLogger.warn(
+          `Loja fechada no parceiro por conta bloqueada: tenant=${connection.tenantId} ` +
+            `conexao=${connection.id} pausa=${interruptionId} ate=${window.end}.`,
+        );
+        return;
+      }
+
+      // REOPEN. `removed:false` (404 do parceiro) tambem encerra o registro: a
+      // pausa nossa ja nao existe, e manter a linha OPEN faria a proxima
+      // varredura pedir de novo a remocao de algo que nao esta la — chamada
+      // gasta num endpoint medido para confirmar o que o 404 ja disse.
+      const outcome = await deleteInterruption(context, plan.interruptionId);
+      const removed =
+        outcome && typeof outcome === 'object' && 'removed' in outcome
+          ? outcome.removed === true
+          : true;
+      await this.resolveStoreClosureIssue(
+        connection,
+        CHANNEL_STORE_CLOSED_ISSUE,
+        removed
+          ? 'Conta reativada: a pausa criada pela plataforma foi removida.'
+          : 'Conta reativada: a pausa criada pela plataforma ja nao existia.',
+        now,
+      );
+      accountQuiesceLogger.log(
+        `Loja reaberta apos reativacao da conta: tenant=${connection.tenantId} ` +
+          `conexao=${connection.id} pausa=${plan.interruptionId} removida=${removed}.`,
+      );
+    } catch (error) {
+      accountQuiesceLogger.warn(
+        `Fechamento/reabertura de loja nao concluido: tenant=${connection.tenantId} ` +
+          `conexao=${connection.id} erro=${errorCode(error)}.`,
+      );
+    }
+  }
+
+  /** Pendencia de CONEXAO: sem `externalId`, sem `entityType`, sem pedido. */
+  private async raiseStoreClosureIssue(
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      executionRevision: number;
+    },
+    input: {
+      issueKey: string;
+      severity: 'CRITICAL' | 'WARNING';
+      expected: Prisma.InputJsonValue;
+      actual: Prisma.InputJsonValue;
+    },
+  ): Promise<void> {
+    await this.prisma.integrationReconciliationIssue.upsert({
+      where: {
+        connectionId_executionRevision_issueKey: {
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          issueKey: input.issueKey,
+        },
+      },
+      create: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        executionRevision: connection.executionRevision,
+        issueKey: input.issueKey,
+        issueType: input.issueKey,
+        severity: input.severity,
+        expected: input.expected,
+        actual: input.actual,
+      },
+      // `status` volta a OPEN de proposito: uma conta que foi reativada e
+      // cortada de novo precisa da oferta de pe outra vez, e a linha e a
+      // mesma (a chave unica e por conexao e revisao).
+      update: {
+        lastSeenAt: new Date(),
+        actual: input.actual,
+        status: IntegrationReconciliationStatus.OPEN,
+        resolvedAt: null,
+        resolutionNote: null,
+      },
+    });
+  }
+
+  private async resolveStoreClosureIssue(
+    connection: { id: string; tenantId: string; executionRevision: number },
+    issueKey: string,
+    note: string,
+    now: Date,
+  ): Promise<void> {
+    await this.prisma.integrationReconciliationIssue.updateMany({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        executionRevision: connection.executionRevision,
+        issueKey,
+        status: IntegrationReconciliationStatus.OPEN,
+      },
+      data: {
+        status: IntegrationReconciliationStatus.RESOLVED,
+        resolvedAt: now,
+        resolutionNote: note,
+        resolvedBy: 'system:channel-account-quiesce',
+      },
+    });
   }
 
   /**
@@ -3134,8 +3517,37 @@ const unavailableOrderLogger = new Logger('ChannelOrderDetailUnavailable');
  * ruido de parceiro no painel de quem investiga a saude do iFood.
  */
 const accountBlockLogger = new Logger('ChannelOrderAccountBlocked');
+/**
+ * O outro lado da mesma moeda: a CORRIDA parando (ou sendo mantida) por causa
+ * do estado da conta, e a loja sendo fechada ou reaberta no parceiro.
+ *
+ * Canal proprio, e nao o `accountBlockLogger`: aquele fala de UM pedido que
+ * nao virou venda e este fala da CONEXAO inteira. Quem investiga "por que a
+ * loja parou de receber" e quem investiga "por que este pedido sumiu" abrem
+ * paineis diferentes.
+ */
+const accountQuiesceLogger = new Logger('ChannelAccountQuiesce');
 /** Processador assincrono dos recibos de webhook (P1-4). */
 const webhookReceiptLogger = new Logger('IntegrationWebhookReceipts');
+
+/**
+ * As duas escritas de merchant que o fechamento usa, tipadas localmente.
+ *
+ * Duck-typing como em `ChannelMerchantService`, e pelo mesmo motivo: os metodos
+ * de merchant nao estao no tipo `IntegrationAdapter`, e um provedor que nao os
+ * tenha nao pode ser um erro de compilacao — ele so nao oferece o instrumento
+ * (`ADAPTER_UNSUPPORTED` no plano).
+ */
+type StoreInterruptionCapable = {
+  createInterruption?: (
+    context: AdapterContext,
+    input: { description: string; start: string; end: string },
+  ) => Promise<{ id: string }>;
+  deleteInterruption?: (
+    context: AdapterContext,
+    id: string,
+  ) => Promise<void | { removed?: boolean }>;
+};
 
 /**
  * Corpo do evento -> coluna JSON do recibo. `null`/`undefined` viram JSON

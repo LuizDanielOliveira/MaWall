@@ -48,6 +48,9 @@ describe('Onda 3 privileged boundaries', () => {
     const controller = new CommercialPlatformController(
       {} as never,
       admin as never,
+      // Porte do cliente (`tenant-scale.service.ts`): nao participa desta
+      // prova, que e sobre a validacao de `assignSubscription`.
+      {} as never,
     );
     const user = { sub: 'superadmin-1' } as never;
     const valid = {

@@ -3,6 +3,8 @@ import {
   RETENTION_SCHEDULER_SYSTEM_SCOPE,
   RetentionMonitor,
   classesPurgaveis,
+  classesPurgaveisGlobais,
+  classesPurgaveisPorTenant,
 } from './retention.monitor';
 import { RETENTION_RESOURCES } from './retention-policy';
 import { retentionPurgeConfirmation } from './retention.service';
@@ -147,9 +149,39 @@ describe('o relogio da retencao', () => {
     const { instancia, chamadas } = monitor({ tenantIds: ['t-1', 't-2'] });
     const relatorio = await instancia.tick();
 
-    const classes = classesPurgaveis();
+    const porTenant = classesPurgaveisPorTenant();
+    const globais = classesPurgaveisGlobais();
     expect(relatorio.tenants).toBe(2);
-    expect(chamadas).toHaveLength(2 * classes.length);
+
+    /*
+     * A classe global e NOMEADA aqui de proposito. Sem este pino, todas as
+     * contas abaixo sairiam da mesma derivacao que elas verificam: apagar o
+     * `scope: 'GLOBAL'` da politica esvaziaria `globais`, jogaria a classe no
+     * laco de tenants e o teste continuaria verde consigo mesmo.
+     */
+    expect(globais).toEqual(['PERSONAL_PROSPECT']);
+    expect(porTenant).not.toContain('PERSONAL_PROSPECT');
+
+    /*
+     * O CONTRATO DOS DOIS LACOS (30/08/2026): classe de tenant e varrida uma
+     * vez POR CONTA; classe global, UMA VEZ. Se a global entrasse no laco de
+     * tenants, ela seria apagada na primeira conta da ordem alfabetica e o
+     * `RetentionRun` daquela conta creditaria linhas que nunca foram dela.
+     */
+    expect(chamadas).toHaveLength(2 * porTenant.length + globais.length);
+
+    const globaisChamadas = chamadas.filter(
+      (chamada) => chamada.tenantId === null,
+    );
+    expect(globaisChamadas).toHaveLength(globais.length);
+    expect(globaisChamadas.map((chamada) => chamada.dataClass)).toEqual(
+      globais,
+    );
+    // Nenhuma classe global aparece com tenant, e nenhuma de tenant sem ele.
+    for (const chamada of chamadas) {
+      const ehGlobal = globais.includes(chamada.dataClass as never);
+      expect(chamada.tenantId === null).toBe(ehGlobal);
+    }
 
     for (const chamada of chamadas) {
       /*
@@ -160,7 +192,7 @@ describe('o relogio da retencao', () => {
        */
       expect(chamada.confirmation).toBe(
         retentionPurgeConfirmation(
-          { tenantId: chamada.tenantId as string, branchId: null },
+          { tenantId: chamada.tenantId as string | null, branchId: null },
           chamada.dataClass as never,
         ),
       );
@@ -195,7 +227,7 @@ describe('o relogio da retencao', () => {
      * seguintes na ordem alfabetica sem varredura — e a falha seria silenciosa
      * para eles, porque o log falaria de um tenant so.
      */
-    const purge = jest.fn(async (input: { tenantId: string }) => {
+    const purge = jest.fn(async (input: { tenantId: string | null }) => {
       if (input.tenantId === 't-1') throw new Error('lock ocupado');
       return {
         report: {},
@@ -206,9 +238,35 @@ describe('o relogio da retencao', () => {
     const { instancia } = monitor({ tenantIds: ['t-1', 't-2'], purge });
     const relatorio = await instancia.tick();
 
-    const classes = classesPurgaveis();
-    expect(relatorio.failures).toBe(classes.length);
-    expect(relatorio.deleted).toBe(2 * classes.length);
+    const porTenant = classesPurgaveisPorTenant();
+    const globais = classesPurgaveisGlobais();
+    expect(relatorio.failures).toBe(porTenant.length);
+    // O tenant que falhou nao leva a varredura GLOBAL junto: ela vem depois e
+    // nao depende de conta nenhuma.
+    expect(relatorio.deleted).toBe(2 * (porTenant.length + globais.length));
+  });
+
+  it('a queda da varredura GLOBAL nao derruba a das contas', async () => {
+    /*
+     * O espelho do caso acima, e ele importa por um motivo proprio: a purga
+     * global roda por ULTIMO, entao uma excecao dela cairia depois de todo o
+     * trabalho util. Sem o `try` do segundo laco, ela transformaria uma
+     * varredura inteira bem-sucedida numa passagem marcada como falha.
+     */
+    const purge = jest.fn((input: { tenantId: string | null }) =>
+      input.tenantId === null
+        ? Promise.reject(new Error('trava global ocupada'))
+        : Promise.resolve({
+            report: {},
+            deletedByResource: { 'ai-prompt-log': 3 },
+            skippedByLegalHold: false,
+          }),
+    );
+    const { instancia } = monitor({ tenantIds: ['t-1', 't-2'], purge });
+    const relatorio = await instancia.tick();
+
+    expect(relatorio.failures).toBe(classesPurgaveisGlobais().length);
+    expect(relatorio.deleted).toBe(3 * 2 * classesPurgaveisPorTenant().length);
   });
 
   it('nao roda duas varreduras sobrepostas', async () => {

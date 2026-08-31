@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { PlatformPersonalDataRead } from '../audit/platform-personal-data-read.decorator';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SetPlatformPasswordDto } from '../auth/dto/platform-password.dto';
@@ -45,7 +46,28 @@ export class PlatformController {
     return this.tenantsService.platformOverview();
   }
 
-  /** Drill-down: detalhes de um cliente (usuários, filiais, stats). */
+  /**
+   * Drill-down: detalhes de um cliente (usuários, filiais, stats).
+   *
+   * A leitura mais sensível de todo o `/platform`: devolve NOME, E-MAIL,
+   * situação, cargo e data de cadastro de cada funcionário do cliente. Até
+   * 30/08/2026 ela não deixava linha nenhuma — o que protege o dono não é
+   * limitar o acesso dele à própria plataforma, é poder provar depois o que
+   * foi acessado. Agora deixa, e a declaração abaixo é a finalidade que
+   * responde "por quê?" meses depois.
+   */
+  @PlatformPersonalDataRead({
+    purpose:
+      'Atendimento ao cliente e operacao da conta: conferir quem tem acesso, com que cargo e em que situacao, antes de redefinir credencial, trocar e-mail de login ou descer um degrau do encerramento.',
+    subjectTenantPath: 'id',
+    records: [
+      'user.name',
+      'user.email',
+      'user.status',
+      'user.roles',
+      'user.createdAt',
+    ],
+  })
   @Get('tenants/:id')
   tenant(@Param('id') id: string) {
     return this.tenantsService.tenantDetail(id);
@@ -63,7 +85,19 @@ export class PlatformController {
     return this.tenantsService.provision(dto, user.email);
   }
 
-  /** Journal do run de onboarding: etapas com timestamps e ator. */
+  /**
+   * Journal do run de onboarding: etapas com timestamps e ator.
+   *
+   * Carrega `ownerEmail` — o e-mail de login do dono do restaurante — e o
+   * journal inteiro do provisionamento. É dado pessoal de uma pessoa
+   * identificada, e por isso entra no mesmo registro da gaveta do cliente.
+   */
+  @PlatformPersonalDataRead({
+    purpose:
+      'Conferir o journal de um provisionamento antes de reemitir o convite ou reverter o run: em que etapa parou, quem executou e para qual e-mail o convite do dono foi emitido.',
+    subjectTenantPath: 'tenantId',
+    records: ['provisionAttempt.ownerEmail', 'provisionAttempt.journal'],
+  })
   @Get('provision-runs/:onboardingRunId')
   provisionRun(@Param('onboardingRunId') onboardingRunId: string) {
     return this.tenantsService.provisionRun(onboardingRunId);

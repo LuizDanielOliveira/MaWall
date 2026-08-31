@@ -11,6 +11,7 @@ import { RETENTION_POLICY_VERSION } from '../data-retention/retention-policy';
 import { tenantOffboardingWriteTargets } from '../data-retention/tenant-offboarding-plan';
 import type { PrismaService } from '../database/prisma.service';
 import type { TenantContextService } from '../database/tenant-context.service';
+import { pseudonymousOperationalRef } from '../observability/safe-log';
 import type { RealtimeService } from '../realtime/realtime.service';
 import {
   describeTenantDeletionRefusal,
@@ -926,6 +927,132 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     for (const sobra of relatorio.remainders) {
       expect(sobra.reason.length).toBeGreaterThan(40);
     }
+  });
+});
+
+describe('escada de encerramento — a trilha nao guarda o e-mail de quem mandou', () => {
+  /**
+   * `by` NAO SE ENTREGA PELO NOME, e por isso a rede de redacao nao o alcanca.
+   *
+   * `audit-personal-data-redaction.ts` decide pelo nome do campo. `by` nao diz
+   * nada sobre o que carrega — e nesta mesma trilha `courier.status_changed`
+   * grava `{ from, to }` com um status de entregador dentro. Um radical que
+   * pegasse `by` redigiria o outro junto; um que o poupasse deixaria passar o
+   * e-mail. A decisao so pode morar em quem chama.
+   *
+   * Os quatro degraus escrevem o mesmo campo, e `AuditLog` e ARCHIVE_ONLY por
+   * 1.825 dias: um e-mail que entrasse aqui sobreviveria a propria
+   * anonimizacao que ele registra.
+   *
+   * A forma da cura vem de `auth/**` — `pseudonymousOperationalRef` com
+   * `LOG_PSEUDONYM_KEY`, a mesma que produz `actorEmailRef` e `targetEmailRef`
+   * e que a rede de redacao ja reconhece pelo sufixo `Ref`.
+   */
+  const CHAVE = process.env.LOG_PSEUDONYM_KEY;
+  const REF_DO_ATOR = pseudonymousOperationalRef(ATOR.actorEmail, CHAVE);
+
+  function semEmailCru(metadata: unknown) {
+    const serializado = JSON.stringify(metadata);
+    expect(serializado).not.toContain(ATOR.actorEmail);
+    // A parte local sozinha ja identifica; o dominio nao pode salvar o campo.
+    expect(serializado).not.toContain(ATOR.actorEmail.split('@')[0]);
+  }
+
+  it('SUSPENDER registra quem foi, sem escrever quem foi', async () => {
+    const { service, auditoria } = montar();
+
+    await service.suspend(comando());
+
+    semEmailCru(auditoria[0].metadata);
+    expect(auditoria[0]).toMatchObject({
+      action: 'platform.tenant_suspended',
+      metadata: { actorEmailRef: REF_DO_ATOR },
+    });
+  });
+
+  it('REATIVAR idem — o degrau que devolve acesso e o que mais precisa de ator', async () => {
+    const { service, auditoria } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.SUSPENDED },
+      suspendedUsers: [{ id: 'user-1' }],
+    });
+
+    await service.resume(
+      comando({ confirmation: tenantLifecycleConfirmation('RESUME', TENANT) }),
+    );
+
+    semEmailCru(auditoria[0].metadata);
+    expect(auditoria[0]).toMatchObject({
+      action: 'platform.tenant_resumed',
+      metadata: { actorEmailRef: REF_DO_ATOR },
+    });
+  });
+
+  it('ANONIMIZAR nao pode ser o registro que guarda um e-mail para sempre', async () => {
+    const { service, auditoria } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+    });
+
+    await service.anonymize(
+      comando({
+        confirmation: tenantLifecycleConfirmation('ANONYMIZE', TENANT),
+      }),
+    );
+
+    semEmailCru(auditoria[0].metadata);
+    expect(auditoria[0]).toMatchObject({
+      action: 'platform.tenant_anonymized',
+      metadata: { actorEmailRef: REF_DO_ATOR },
+    });
+  });
+
+  it('a RECUSA por bloqueio legal tambem — a linha que prova que alguem tentou', async () => {
+    const { service, auditoria } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+      holds: [{ id: 'hold-1', reason: 'Acao judicial 123', expiresAt: null }],
+    });
+
+    await expect(
+      service.anonymize(
+        comando({
+          confirmation: tenantLifecycleConfirmation('ANONYMIZE', TENANT),
+        }),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'TENANT_ANONYMIZATION_BLOCKED_BY_LEGAL_HOLD' },
+    });
+
+    semEmailCru(auditoria[0].metadata);
+    expect(auditoria[0]).toMatchObject({
+      action: 'platform.tenant_anonymization_blocked_by_legal_hold',
+      metadata: { actorEmailRef: REF_DO_ATOR },
+    });
+  });
+
+  it('CONTROLE NEGATIVO: "quem fez" continua tendo resposta, e atores diferentes nao se confundem', async () => {
+    /*
+     * Trocar o e-mail por lixo passaria nas quatro provas acima e destruiria a
+     * trilha em silencio. O que sobrevive precisa ser DETERMINISTICO (quem tem
+     * a chave reconhece o operador) e DISCRIMINANTE (dois operadores nao viram
+     * o mesmo carimbo). Sem as duas, "quem trancou esta conta?" deixa de ter
+     * resposta sem nada ficar vermelho.
+     */
+    const primeiro = montar();
+    await primeiro.service.suspend(comando());
+
+    const segundo = montar();
+    await segundo.service.suspend(
+      comando({ actorEmail: 'outro.operador@exemplo.invalid' }),
+    );
+
+    const um = primeiro.auditoria[0].metadata as Record<string, unknown>;
+    const dois = segundo.auditoria[0].metadata as Record<string, unknown>;
+
+    expect(um.actorEmailRef).toBe(REF_DO_ATOR);
+    expect(um.actorEmailRef).toEqual(expect.stringMatching(/^[0-9a-f]{24}$/));
+    expect(dois.actorEmailRef).toBe(
+      pseudonymousOperationalRef('outro.operador@exemplo.invalid', CHAVE),
+    );
+    expect(um.actorEmailRef).not.toBe(dois.actorEmailRef);
   });
 });
 

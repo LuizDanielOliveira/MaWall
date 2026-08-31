@@ -17,6 +17,7 @@ import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CommercialAdminService } from './commercial-admin.service';
 import { EntitlementsService } from './entitlements.service';
+import { TenantScaleService } from './tenant-scale.service';
 
 @RequireTransactionalMutations('commercial-platform')
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
@@ -25,11 +26,44 @@ export class CommercialPlatformController {
   constructor(
     private readonly entitlements: EntitlementsService,
     private readonly admin: CommercialAdminService,
+    private readonly scale: TenantScaleService,
   ) {}
 
+  /**
+   * A SITUACAO COMERCIAL DA CONTA — os DOIS lados dela, e separados.
+   *
+   * `subscription`, `current`, `access`, `entitlements` e `overrides` sao O QUE
+   * O CLIENTE DEVE A MAWALL: plano, ciclo, carencia, o que ele contratou. Isso
+   * e a relacao comercial da casa e sempre foi legitimamente dela.
+   *
+   * `scale` e a outra coisa, e por isso e uma chave PROPRIA e nao um campo
+   * misturado ali dentro: o PORTE DO NEGOCIO DELE. Dado do cliente, que a
+   * MaWall processa como operadora, e que sai daqui como faixa e direcao —
+   * nunca como valor. A doutrina, o piso e o argumento estao em
+   * `tenant-scale.ts`.
+   *
+   * POR QUE NA MESMA ROTA, e nao numa rota nova. `/platform` tem um inventario
+   * de leitura que compara CONJUNTO INTEIRO
+   * (`audit/platform-personal-data-read.inventory.spec.ts`): toda rota nova
+   * precisa ser classificada la, num arquivo que pertence a outra frente. Esta
+   * rota ja existe, ja esta classificada como "situacao comercial da conta:
+   * dinheiro do cliente, nao dado de pessoa", e a classificacao continua
+   * verdadeira — o piso de `tenant-scale.ts` e exatamente o que impede a faixa
+   * de virar uma transacao de uma pessoa. Ver o relatorio da frente para a
+   * linha de motivo que o dono daquele arquivo deve completar.
+   *
+   * A rota IRMA do tenant (`GET /commercial/subscription`) NAO recebe `scale`:
+   * ela seria uma segunda consulta em toda abertura de tela para devolver, ao
+   * dono do restaurante, uma faixa grosseira do numero que o relatorio dele ja
+   * mostra em centavos.
+   */
   @Get('subscription')
-  subscription(@Param('tenantId') tenantId: string) {
-    return this.entitlements.subscriptionSummary(tenantId);
+  async subscription(@Param('tenantId') tenantId: string) {
+    const [summary, scale] = await Promise.all([
+      this.entitlements.subscriptionSummary(tenantId),
+      this.scale.forTenant(tenantId),
+    ]);
+    return { ...summary, scale };
   }
 
   @Get('usage')

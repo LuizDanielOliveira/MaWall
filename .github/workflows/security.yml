@@ -19,6 +19,25 @@ on:
     types: [checks_requested]
   push:
     branches: [main]
+  # A RONDA DIARIA, ligada em 30/08/2026.
+  #
+  # POR QUE ELA PRECISA EXISTIR. A auditoria de dependencia que ja roda no job
+  # `semgrep` so acontece quando `steps.plan.outputs.dependencies` e true — ou
+  # seja, quando UM ARQUIVO DE DEPENDENCIA MUDOU. Isso e correto e economico para
+  # o PR, e cego para o caso mais comum de todos: a vulnerabilidade e divulgada
+  # CONTRA UM LOCKFILE QUE NINGUEM TOCOU. Sem ronda, esse CVE nunca aparece — o
+  # repositorio fica verde por nao ter perguntado.
+  #
+  # E o `secret-scan` ja tinha um passo condicionado a `schedule` que NUNCA pode
+  # ter rodado, porque este gatilho nao existia: codigo morto esperando um evento
+  # que ninguem havia criado.
+  #
+  # CUSTO MEDIDO: os tres jobs da ronda somam ~5 min. Uma vez por dia sao ~150
+  # min/mes dos 2.000 do plano privado (7,5%). `dast-baseline` fica FORA da ronda
+  # de proposito — ele bate em PRODUCAO e o alvo vem de um input de dispatch que
+  # agendamento nao preenche.
+  schedule:
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       dast_target:
@@ -164,10 +183,30 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "37ee993f62d5f3ff2dbf0dd43ab7225d4b6adc9e00503f7f36647986674c1035"
+          expected_sha256 = "ff1d5a023de7221a4df355d4c4e2c3406214264da1d7c6aaeb6af5e55c01f767"
           expected_message = (
-              f"Syntax error at line {expected_path}:65:\n `,` was unexpected"
+              f"Syntax error at line {expected_path}:66:\n `,` was unexpected"
           )
+          # Re-fixado em 30/08/2026 (sha + TODAS as 16 posicoes, +1 linha cada).
+          # Duas frentes editaram este arquivo: o aquecimento por temporizador
+          # virou primeiro-gesto (70.145 bytes que toda rota /app pagava), e o
+          # carregador do caixa ganhou `withLocalePart("reports", ...)` porque a
+          # tela imprimia 17 chaves de traducao cruas. A primeira mudanca
+          # acrescentou UM import perto da linha 53 e empurrou as 16 posicoes em
+          # exatamente uma linha; as demais ficam depois da ultima (226).
+          #
+          # Continuam sendo as MESMAS 16 ocorrencias do mesmo defeito de parser
+          # — derivadas do proprio arquivo, nao calculadas de cabeca: cada uma e
+          # a virgula da linha seguinte a um `loadSectionModule<...>(` que quebra
+          # a linha. As duas chamadas com argumento EMBUTIDO (`>("kitchen").then(`
+          # nas linhas 87 e 92) NAO entram: ali a virgula e do `.then`, e conta-las
+          # daria 18 — foi o falso positivo que a derivacao pegou e o portao teria
+          # reprovado com razao.
+          #
+          # ARMADILHA DO HASH, paga hoje: o sha e do arquivo COMO O CI O VE, que e
+          # LF. Calcular do disco no Windows (CRLF) da outro hash
+          # (`5ccb468c...`) e reprova. Use `git show HEAD:<caminho>`.
+          #
           # Re-fixado em 28/08/2026 (SO o sha). A tela passou a ler o slug da
           # loja publica para o aviso ao cliente sair com o link de
           # acompanhamento: o arquivo mudou, o hash mudou junto, e as 16
@@ -184,14 +223,14 @@ jobs:
           # ocorrencias do mesmo defeito de parser — nenhuma nova, nenhuma a
           # menos, e o total segue conferido logo abaixo.
           expected_spans = [
-              (65, 15, 65, 16), (70, 11, 70, 12),
-              (75, 12, 75, 13), (80, 13, 80, 14),
-              (98, 14, 98, 15), (103, 11, 103, 12),
-              (108, 16, 108, 17), (121, 17, 121, 18),
-              (129, 16, 129, 17), (151, 13, 151, 14),
-              (156, 16, 156, 17), (161, 11, 161, 12),
-              (169, 13, 169, 14), (175, 11, 175, 12),
-              (181, 15, 181, 16), (207, 11, 207, 12),
+              (66, 15, 66, 16), (71, 11, 71, 12),
+              (76, 12, 76, 13), (81, 13, 81, 14),
+              (99, 14, 99, 15), (121, 13, 121, 14),
+              (127, 16, 127, 17), (140, 17, 140, 18),
+              (148, 16, 148, 17), (170, 13, 170, 14),
+              (175, 16, 175, 17), (180, 11, 180, 12),
+              (188, 13, 188, 14), (194, 11, 194, 12),
+              (200, 15, 200, 16), (226, 11, 226, 12),
           ]
           actual_sha256 = hashlib.sha256(open(expected_path, "rb").read()).hexdigest()
 
@@ -224,11 +263,58 @@ jobs:
               )
               raise SystemExit(0)
 
+          # 30/08/2026: a recusa passou a MOSTRAR O QUE VIU. Antes ela dizia so
+          # "status=3, findings=0, errors=1" — verdadeiro e inutil: nao dizia se
+          # o que mudou foi o sha do arquivo, a linha do erro, uma posicao, ou se
+          # havia um defeito de parser NOVO. Diagnosticar custou um ciclo inteiro
+          # de CI lendo log. Um portao que recusa sem apresentar a prova cobra o
+          # preco duas vezes: a reprovacao e a investigacao.
           print(
               f"Unexpected Semgrep result: status={status}, "
               f"findings={len(results)}, errors={len(errors)}",
               file=sys.stderr,
           )
+          if actual_sha256 != expected_sha256:
+              print(
+                  f"  arquivo fixado mudou: esperado {expected_sha256}, "
+                  f"encontrado {actual_sha256}\n"
+                  f"  ({expected_path} — recalcule com "
+                  f"`git show HEAD:<caminho> | sha256sum`, NUNCA do disco no "
+                  f"Windows: CRLF da outro hash)",
+                  file=sys.stderr,
+              )
+          # NOTA PARA QUEM EDITAR: este bloco Python vive dentro de uma string de
+          # shell delimitada por ASPAS SIMPLES. Use SEMPRE aspas duplas aqui —
+          # uma aspa simples fecha a string do shell e o `actionlint` reprova com
+          # `SC2026`. E dentro de f-string nao da para repetir a mesma aspa, entao
+          # extraia a variavel ANTES em vez de indexar dentro das chaves.
+          for erro in errors:
+              vistos = [
+                  (
+                      span.get("start", {}).get("line"),
+                      span.get("start", {}).get("col"),
+                      span.get("end", {}).get("line"),
+                      span.get("end", {}).get("col"),
+                  )
+                  for span in erro.get("spans", [])
+              ]
+              erro_tipo = erro.get("type")
+              erro_nivel = erro.get("level")
+              erro_codigo = erro.get("code")
+              erro_caminho = erro.get("path")
+              erro_msg = erro.get("message")
+              print(
+                  f"  erro: type={erro_tipo} level={erro_nivel} "
+                  f"code={erro_codigo} path={erro_caminho}\n"
+                  f"  mensagem: {erro_msg!r}\n"
+                  f"  posicoes vistas ({len(vistos)}): {vistos}\n"
+                  f"  posicoes esperadas ({len(expected_spans)}): {expected_spans}",
+                  file=sys.stderr,
+              )
+          for achado in results[:5]:
+              achado_regra = achado.get("check_id")
+              achado_caminho = achado.get("path")
+              print(f"  achado: {achado_regra} em {achado_caminho}", file=sys.stderr)
           raise SystemExit(1)
           '
           }
@@ -350,7 +436,14 @@ jobs:
 
   codeql:
     name: CodeQL JavaScript and TypeScript
-    if: ${{ github.event_name == 'workflow_dispatch' && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
+    # 30/08/2026: entra na ronda diaria junto com os outros tres, e a parede REAL
+    # continua de pe. Em repositorio privado sem GitHub Advanced Security este job
+    # nao roda de jeito nenhum — nem no dispatch de hoje, nem na ronda. Mas no dia
+    # em que `GH_CODE_SECURITY_ENABLED` virar true ele passa a rodar SOZINHO, sem
+    # depender de alguem lembrar de editar este arquivo. Portao que so acorda com
+    # edicao manual e portao que nao acorda: foi assim que o `full-quality` ficou
+    # vinte dias travado atras de um `workflow_dispatch` que ninguem apertava.
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -373,9 +466,15 @@ jobs:
         with:
           category: "/language:javascript-typescript"
 
+  # A ronda diaria pega o CVE divulgado contra um lockfile PARADO, que o passo
+  # equivalente do job `semgrep` nao ve por so rodar quando dependencia muda.
+  # Nao entra em PR de proposito: la ele ja roda, e duplicar seria pagar minuto
+  # por cobertura que ja existe. Excecao triada vive em
+  # `pnpm-workspace.yaml#auditConfig.ignoreGhsas`, e cada entrada la exige
+  # justificativa verificavel MAIS um teste que falhe se ela deixar de valer.
   dependency-audit:
     name: Locked dependency vulnerability audit
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -406,9 +505,14 @@ jobs:
       - name: Block moderate-or-higher vulnerabilities in the locked graph
         run: pnpm audit --audit-level=moderate
 
+  # O passo `Scan the selected commit` deste job ja pedia `schedule` desde que
+  # foi escrito, e nunca rodou uma vez: o gatilho nao existia. Agora existe.
+  # O diff de PR continua sendo varrido dentro do job `semgrep`, em TODO PR
+  # (`planForPaths` fixa `secret_scan: "true"` porque segredo entra em qualquer
+  # extensao) — isto aqui e a segunda passada, sobre o commit ja publicado.
   secret-scan:
     name: Verified and unknown secret scan
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -433,9 +537,12 @@ jobs:
           version: "3.95.2"
           extra_args: --results=verified,unknown --fail-on-scan-errors
 
+  # Inventario de software: ele nao reprova nada, produz artefato. Por isso vai
+  # na ronda e nao no PR — gerar o mesmo SBOM a cada push seria pagar minuto para
+  # reescrever o mesmo arquivo.
   sbom:
     name: Generate immutable SPDX SBOM
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

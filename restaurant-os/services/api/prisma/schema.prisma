@@ -4532,6 +4532,46 @@ model DataRetentionRun {
   @@index([tenantId, status, startedAt])
 }
 
+/// A EVIDENCIA DA PURGA QUE NAO TEM TENANT — 30/08/2026.
+///
+/// `DataRetentionRun` nao serve para isto, e a razao foi MEDIDA, nao suposta.
+/// O contrato de isolamento (prisma/tenant-isolation.contract.json, v12)
+/// classifica `DataRetentionRun` como `branchOptional`, e o gate
+/// (scripts/check-tenant-isolation.mjs) exige, para essa classe,
+/// `tenantId` NAO OPCIONAL. Alem disso
+/// `DataRetentionRun_tenantId_branchId_fkey` aparece nas DUAS listas mais
+/// duras do contrato: `criticalRelations` e `requiredValidatedConstraints`.
+/// Tornar aquele `tenantId` anulavel nao seria "mudar um schema": seria
+/// derrubar uma restricao que o contrato exige que exista E esteja validada,
+/// e o gate que cobra isso vive em `services/api/src/database/**`.
+///
+/// Entao a purga de escopo GLOBAL ganha a propria evidencia, numa tabela que
+/// nasce sem `tenantId` e sem `branchId` de proposito — a forma que o contrato
+/// ja reconhece como `global`, a mesma de `SignupAttempt` e `EmailSuppression`.
+/// Nada de tenant fantasma: uma purga que nao e de ninguem nao inventa dono
+/// para caber num campo.
+///
+/// Sem chave estrangeira nenhuma, tambem de proposito: esta linha e o registro
+/// de um ato da PLATAFORMA e nao pode ser apagada em cascata por nada.
+model PlatformRetentionRun {
+  id            String    @id @default(uuid())
+  policyVersion String
+  dataClass     String?
+  mode          String
+  status        String
+  requestedBy   String
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  report        Json?
+  errorCode     String?
+  errorMessage  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([startedAt])
+  @@index([status, startedAt])
+}
+
 /**
  * =========================
  * DOMAIN EVENTS / OUTBOX / IDEMPOTENCY
@@ -5977,6 +6017,23 @@ model ChannelReview {
   /// avaliações da filial e ordena em memória antes do OFFSET — custo que
   /// cresce com um histórico que nunca é podado.
   @@index([tenantId, branchId, publishedAt])
+  /// A PODA DA RETENCAO (30/08/2026), que corta por `createdAt` e nao por
+  /// `publishedAt`.
+  ///
+  /// O indice de cima NAO serve, e a diferenca nao e detalhe: `publishedAt` e
+  /// NULO quando o parceiro nao informa a data, e `NULL < corte` nunca e
+  /// verdadeiro — cortar por ele seria um prazo que nunca alcanca justamente
+  /// as avaliacoes mais mal formadas. Por isso a politica corta por
+  /// `createdAt`, e sem este indice a purga diaria le a tabela inteira, por
+  /// tenant, dentro de uma transacao Serializable.
+  ///
+  /// E o QUARTO indice desta tabela, e ele se paga: a escrita aqui e um upsert
+  /// por avaliacao que chega do parceiro — ritmo humano, poucas por dia por
+  /// loja —, enquanto a leitura evitada e uma varredura completa por dia, para
+  /// sempre. Nenhum dos tres existentes podia ser reaproveitado sem quebrar a
+  /// consulta que ele serve: `answered` e filtro de igualdade da tela de
+  /// pendentes e `publishedAt` e a ordenacao da lista.
+  @@index([tenantId, branchId, createdAt], map: "ChannelReview_scope_created_idx")
 }
 
 /**
@@ -6122,6 +6179,10 @@ model ChannelDriverRequest {
 
   @@index([tenantId, branchId, status])
   @@index([connectionId, externalOrderId])
+  /// A PODA DA RETENCAO (30/08/2026). O indice de `status` nao serve a faixa
+  /// de tempo: coluna de igualdade na frente do intervalo faz o planner
+  /// descartar o indice para esta consulta.
+  @@index([tenantId, branchId, createdAt], map: "ChannelDriverRequest_scope_created_idx")
 }
 
 /**
@@ -6235,6 +6296,13 @@ model SignupAttempt {
 
   @@index([status, createdAt])
   @@index([email, createdAt])
+  /// A PODA DA RETENCAO DE ESCOPO GLOBAL (30/08/2026).
+  ///
+  /// A purga corta por `createdAt` puro, sem tenant e sem filial — nenhum dos
+  /// dois indices acima serve: um tem `status` na frente e o outro `email`, e
+  /// coluna de igualdade antes da faixa e o que impede o planner de usar o
+  /// indice para a faixa.
+  @@index([createdAt], map: "SignupAttempt_created_idx")
 }
 
 model ImpactMetricRollup {
@@ -6552,6 +6620,12 @@ model EmailDeliveryAttempt {
 
   @@index([tenantId, template, createdAt])
   @@index([recipient, createdAt])
+  /// A PODA DA RETENCAO (30/08/2026). O indice acima parece cobrir e NAO
+  /// cobre: `template` esta no MEIO, entre o tenant e a faixa de tempo, entao
+  /// uma consulta por (tenantId, createdAt < corte) sem template nao consegue
+  /// caminhar por ele. Sem filial no indice porque a tabela nao tem filial —
+  /// e por isso o recurso e declarado `branchScoped: false`.
+  @@index([tenantId, createdAt], map: "EmailDeliveryAttempt_tenant_created_idx")
 }
 
 /// Os tres usos legitimos de imagem enviada. Deliberadamente FECHADO: cada

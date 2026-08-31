@@ -26,6 +26,7 @@ import {
 } from "../lib/section-access";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { shouldWarmModules } from "../lib/should-warm-modules";
+import { warmOnFirstGesture } from "../lib/first-gesture-warm";
 import {
   createRetryableLazyState,
   retryLazyState,
@@ -129,19 +130,21 @@ export function App() {
   // sendo decisao exclusiva do render autorizado, entao o ramo negado do deep
   // link segue sem montar nada — o warm nao passa de cache de rede quente.
   //
-  // O gatilho e a PRIMEIRA interacao real (pointerdown ou input), nao idle:
-  // o orcamento de transfer do gate de navegador amostra os bytes segundos
-  // depois do load, entao um requestIdleCallback de ~1s caia DENTRO da janela
-  // e cobrava ~68 kB do teto de /login (medido: 742804 > 716800). Keydown
-  // tambem nao serve de gatilho — a auditoria de foco do gate dispara Tab
-  // antes da amostra. Quem digita a senha gera pointerdown (toque/clique no
-  // campo) ou input (primeiro caractere), e o download acontece durante a
-  // digitacao, como antes.
+  // O gatilho e a PRIMEIRA interacao real, nao idle: o orcamento de transfer
+  // do gate de navegador amostra os bytes segundos depois do load, entao um
+  // requestIdleCallback de ~1s caia DENTRO da janela e cobrava ~68 kB do teto
+  // de /login (medido: 742804 > 716800). Quem digita a senha gera pointerdown
+  // (toque/clique no campo) ou input (primeiro caractere), e o download
+  // acontece durante a digitacao, como antes.
+  //
+  // A politica de gatilho — quais gestos, por que nao `keydown`, por que
+  // captura — mora em `lib/first-gesture-warm.js` desde 29/08/2026, porque o
+  // aquecimento do painel precisava exatamente da mesma e a tinha reinventado
+  // com relogio, custando 70.145 bytes em toda rota `/app`.
   useEffect(() => {
     if (initializing || token || !shouldWarmModules()) return;
 
-    const warmDestinationRoute = () => {
-      removeWarmTriggers();
+    return warmOnFirstGesture(window, () => {
       const loader = path.startsWith("/waiter")
         ? loadWaiterApp
         : path.startsWith("/kds")
@@ -153,15 +156,7 @@ export function App() {
         // Falha aqui e invisivel de proposito: o carregamento real da rota
         // (pos-login) tem o proprio retry via LazyScreen.
       });
-    };
-    const removeWarmTriggers = () => {
-      window.removeEventListener("pointerdown", warmDestinationRoute, true);
-      window.removeEventListener("input", warmDestinationRoute, true);
-    };
-
-    window.addEventListener("pointerdown", warmDestinationRoute, true);
-    window.addEventListener("input", warmDestinationRoute, true);
-    return removeWarmTriggers;
+    });
   }, [initializing, token, path]);
 
   if (recoveryCodes) {

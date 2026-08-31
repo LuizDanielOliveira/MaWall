@@ -295,6 +295,84 @@ const ptBRPlatform = {
         stale: "desatualizada",
         fresh: "recente",
       },
+      /**
+       * PORTE DO CLIENTE — faixa e direção, nunca valor.
+       *
+       * O estado "não operou o suficiente" NÃO é vazio nem erro: é o sinal de
+       * cancelamento que o dono da plataforma procura. O texto diz isso com
+       * essas palavras, porque um travessão ali afirmaria "não sei" sobre um
+       * fato que o sistema sabe.
+       */
+      scale: {
+        kicker: "Porte",
+        title: "Movimento do cliente",
+        window: "Mês fechado: {{month}} (UTC)",
+        bandLabel: "Faixa de faturamento",
+        bandSub: "Faixa larga, de propósito: o valor não sai daqui.",
+        withheldValue: "Não operou o suficiente para classificar",
+        withheldSub:
+          "Abaixo do piso de {{floor}} contas no mês a faixa não é publicada.",
+        trendLabel: "Direção",
+        trendSub: "Contra o próprio histórico da conta, nunca contra outros clientes.",
+        billsLabel: "Contas fechadas",
+        billsSub: "Piso para classificar: {{floor}}.",
+        churnSignal:
+          "Este é um sinal de cancelamento, e não um dado faltando: com {{bills}} conta(s) fechadas no mês (piso {{floor}}), a conta não está operando — está em implantação, em teste, ou morta.",
+        privacyNote:
+          "Faixa e direção derivam do faturamento do cliente; o valor apurado nunca sai do restaurante. Definição usada:",
+        bands: {
+          UP_TO_50K: "Até R$ 50 mil",
+          FROM_50K_TO_150K: "R$ 50 mil a R$ 150 mil",
+          FROM_150K_TO_400K: "R$ 150 mil a R$ 400 mil",
+          FROM_400K_TO_1M: "R$ 400 mil a R$ 1 milhão",
+          ABOVE_1M: "Acima de R$ 1 milhão",
+        },
+        trends: {
+          RISING: "Crescendo",
+          STEADY: "Estável",
+          FALLING: "Caindo",
+          NO_BASELINE: "Sem base de comparação",
+        },
+      },
+      /** Extrato de mensalidade: o que o CLIENTE deve à plataforma. */
+      billing: {
+        kicker: "Mensalidade",
+        title: "Extrato de faturas e pagamentos",
+        loadError: "O extrato de mensalidade não pôde ser lido.",
+        invoicesLabel: "Faturas no extrato",
+        invoicesSub: "As 100 mais recentes, da mais nova para a mais antiga.",
+        openLabel: "Em aberto",
+        openSub_one: "{{count}} vencida.",
+        openSub_other: "{{count}} vencidas.",
+        emptyTitle: "Nenhuma fatura emitida",
+        emptyBody:
+          "Esta conta ainda não tem cobrança de mensalidade registrada. Não é falha de leitura: o extrato voltou vazio.",
+        period: "Período {{start}} a {{end}}",
+        noPeriod: "Sem período declarado",
+        dueAt: "Vence em",
+        paidAt: "Pago em",
+        attempts: "Tentativas",
+        provider: "Provedor",
+        none: "—",
+        noPayments: "Nenhum pagamento registrado nesta fatura.",
+        pendingCharge:
+          "Cobrança emitida e aguardando pagamento (Pix ou boleto), válida até {{expires}}. Não emita outra: o cliente conseguiria pagar as duas.",
+        footer:
+          "Este é o dinheiro do SaaS. Nada aqui vem do caixa do restaurante — os dois dinheiros nunca se misturam.",
+        status: {
+          DRAFT: "Rascunho",
+          OPEN: "Em aberto",
+          PAID: "Paga",
+          VOID: "Anulada",
+          UNCOLLECTIBLE: "Incobrável",
+        },
+        paymentStatus: {
+          PENDING: "Pendente",
+          SUCCEEDED: "Confirmado",
+          FAILED: "Falhou",
+          REFUNDED: "Estornado",
+        },
+      },
       impact: {
         kicker: "Impacto",
         title: "Métricas não são agregadas no superadmin",
@@ -313,6 +391,7 @@ const ptBRPlatform = {
       tabs: {
         summary: "Resumo",
         plan: "Plano",
+        billing: "Mensalidade",
         onboarding: "Onboarding",
         integrations: "Integrações",
         dataHealth: "Qualidade",

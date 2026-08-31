@@ -1,7 +1,16 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
-> **Versão 1 — 29/08/2026.** Política de retenção executável correspondente:
-> `2026-08-29.v8` (`services/api/src/data-retention/retention-policy.ts`).
+> **Versão 2 — 30/08/2026.** Política de retenção executável correspondente:
+> `2026-08-30.v9` (`services/api/src/data-retention/retention-policy.ts`).
+>
+> A versão 1 (29/08) deixou **catorze** modelos sem prazo nenhum. A versão 2
+> fecha os catorze: **seis** com prazo executável, um com cobertura por cascata
+> declarada em código, e sete com a decisão escrita de **não** ter relógio. Ver
+> **D-6** e **D-7**.
+>
+> O sexto prazo é o `SignupAttempt`, e ele exigiu que o motor aprendesse a
+> purgar **sem tenant** — a parede de mecanismo diagnosticada em **D-8** e
+> derrubada em **D-9**, no mesmo dia.
 >
 > Este documento **não substitui** o [baseline operacional
 > LGPD](./lgpd-baseline-operacional.md), de 13/07/2026 — ele o completa. O
@@ -97,28 +106,50 @@ vinculado fica pela obrigação fiscal.
 
 | Campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `Reservation.name`, `.phone`, `.notes` | Art. 7, V | **sem prazo automático** — lacuna aberta | `reservation.manage` |
-| `WaitlistEntry.name`, `.phone`, `.notes` | Art. 7, V | **sem prazo automático** — lacuna aberta | `waitlist.manage` |
+| `Reservation.name`, `.phone`, `.notes` | Art. 7, V | **730 dias** (DELETE automático, por `startsAt`) | `reservation.manage` |
+| `WaitlistEntry.name`, `.phone`, `.notes` | Art. 7, V | **90 dias** (DELETE automático, por `createdAt`) | `waitlist.manage` |
 
 Estas duas colunas **não são projeções** do `Customer`: são preenchidas na
 criação da reserva e sobrevivem ao `onDelete: SetNull`. A eliminação por pedido
-do titular já as redige; o que falta é prazo para a reserva de quem nunca teve
-cadastro.
+do titular já as redige, e desde 30/08/2026 existe também prazo para a reserva
+de quem nunca teve cadastro — ver decisão **D-6**.
+
+`Reservation` corta por `startsAt`, e não por `createdAt`: é o único carimbo
+destas tabelas que mede **atividade** (a noite reservada) em vez de nascimento —
+a diferença exata que manteve o `Customer` sem prazo. Ele também protege a
+reserva marcada com meses de antecedência, que fica no futuro e nunca é elegível.
 
 ### `Order` e `CouponRedemption`
 
 | Campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `Order.customerName`, `.customerPhone` | Art. 7, II (obrigação fiscal) | **sem prazo automático** — lacuna aberta | `order.view` |
-| `CouponRedemption.customerPhone` | Art. 7, IX (teto por pessoa do cupom) | cascata com o ticket público; resgate de balcão sem prazo | `report.view` |
+| `Order.customerName`, `.customerPhone` | Art. 7, II (obrigação fiscal) | **sem prazo por relógio, decidido** — ver **D-7** | `order.view` |
+| `CouponRedemption.customerPhone` | Art. 7, IX (teto por pessoa do cupom) | **cascata com o ticket público** (180 dias), declarada em código | `report.view` |
+
+Não existe "resgate de balcão sem prazo": `CouponRedemption.ticketId` é **NOT
+NULL** e a chave estrangeira para `PublicOrderTicket` é `Cascade`, então todo
+resgate morre com o ticket. Um prazo próprio mais curto seria um defeito — o
+telefone existe para impor o teto por pessoa do cupom, e apagá-lo antes
+devolveria a mesma pessoa ao limite zerado.
 
 ### Canal de marketplace
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `ChannelOrderLink.customerDocument` (CPF/CNPJ), `.customerPhoneLocalizer`, `.courierName`, `.courierPhotoUrl` | Art. 7, V | **sem prazo** — depende do contrato com o parceiro | `settings.manage` |
-| `ChannelDriverRequest` — `.addressStreet/Number/Complement/District/City/State/PostalCode`, `.customerPhone` | Art. 7, V | cascata com `DeliveryOrder` quando há vínculo | `delivery.manage` |
-| `ChannelReview.customerName` | Art. 7, IX | **sem prazo** — depende do contrato | `report.view` |
+| `ChannelOrderLink.customerDocument` (CPF/CNPJ), `.customerPhoneLocalizer`, `.courierName`, `.courierPhotoUrl` | Art. 7, V | **sem prazo por relógio, decidido** — ver **D-7** | `settings.manage` |
+| `ChannelDriverRequest` — `.addressStreet/Number/Complement/District/City/State/PostalCode`, `.customerPhone` | Art. 7, V | **730 dias** (DELETE automático), a mesma idade da `DeliveryOrder` | `delivery.manage` |
+| `ChannelReview.customerName` | Art. 7, IX | **365 dias** (DELETE automático) | `report.view` |
+
+A cascata da `DeliveryOrder` cobria apenas o pedido de entregador **com**
+vínculo, e `deliveryOrderId` é opcional: a cotação que nunca virou entrega
+guardava endereço completo para sempre. O prazo próprio fecha essa órfã, com a
+mesma guarda de dinheiro da entrega.
+
+`ChannelReview` é espelho: a avaliação continua pública no parceiro, que é a
+fonte da verdade. Os 365 dias empatam com o `ProviderCommandJournal` que prova a
+resposta da casa, para que pergunta e resposta expirem juntas. O nome também
+ecoa dentro de `payload` (retrato cru), e é por isso que a disposição é `DELETE`
+da linha e não redação de coluna — só o `DELETE` alcança o eco no JSON.
 
 ---
 
@@ -126,7 +157,7 @@ cadastro.
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo** — vínculo trabalhista tem prazo próprio | `delivery.courier.manage` |
+| `Courier.name`, `.phone`, `.document`, `.plate` | Art. 7, V (contrato) | **sem prazo por relógio, decidido** — ver **D-7** | `delivery.courier.manage` |
 | `CourierRunToken.lastLatitude`, `.lastLongitude`, `.tokenHash` | Art. 7, V | **30 dias** (DELETE automático) | nenhum caminho hoje — ver decisão **D-3** |
 
 O link do entregador vive 16 horas (`COURIER_RUN_TTL_MS`). Trinta dias cobrem a
@@ -138,15 +169,19 @@ investigação de um turno contestado e nada além disso.
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `User.name`, `.email` | Art. 7, V | **sem prazo** — ver lacuna abaixo | `user.view` / `user.manage` |
+| `User.name`, `.email` | Art. 7, V | **sem prazo por relógio, decidido** — ver **D-7** | `user.view` / `user.manage` |
 | `AccountActionToken.requestedIpRef`, `MfaLoginChallenge.ipRef` | Art. 7, IX (segurança) | pseudonimizado na origem; nunca IP em claro | `audit.view` |
 | `MultiFactorCredential.secretCiphertext`, `MfaEnrollment.secretCiphertext` | Art. 7, IX | cifrado com `MFA_ENCRYPTION_KEY` | ninguém lê em claro |
 | `AuditLog.userId` + 70 outras colunas de ator | Art. 7, II e IX | 1.825 dias, `ARCHIVE_ONLY` | `audit.view` |
-| `SaasBillingCustomer` — `.displayName` (identifica o **lojista**, não o cliente final) | Art. 7, V | ledger comercial, obrigação fiscal | `settings.manage` |
+| `SaasBillingCustomer` — `.displayName` (identifica o **lojista**, não o cliente final) | Art. 7, V | ledger comercial, obrigação fiscal — ver **D-7** | `settings.manage` |
 
-**Lacuna do `User`:** desativação existe, eliminação não — e apagar o usuário
-apagaria a autoria da trilha de auditoria. O caminho correto é **anonimização**
-do ator, não `DELETE`. Decisão pendente do dono.
+**O `User` não é lacuna, é anonimização (30/08/2026).** Desativação existe,
+eliminação não — e apagar o usuário apagaria a autoria da trilha de auditoria
+(`AuditLog.userId` aponta para ele). O caminho correto é **anonimizar**, e ela
+existe desde 30/08 no nível da conta (`tenant-offboarding-plan.ts` +
+`tenants/tenant-lifecycle.service.ts`). Esta tabela tem, sim, a coluna de
+atividade que falta ao `Customer` (`lastLoginAt`); o que falta é a **operação**
+por usuário desligado, que é funcionalidade nova e não prazo.
 
 **A trilha não guarda o valor do dado.** Desde 26/08/2026
 (`audit-personal-data-redaction.ts`), `AuditLog.before`/`after` gravam
@@ -160,7 +195,7 @@ eliminação deste sistema seria real.
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `Supplier.name`, `.phone`, `.email`, `.document` | Art. 7, V e II | **sem prazo** — ligado a compras e obrigação fiscal | `supplier.manage` |
+| `Supplier.name`, `.phone`, `.email`, `.document` | Art. 7, V e II | **sem prazo — decisão jurídica registrada** (ver **D-7**) | `supplier.manage` |
 
 ---
 
@@ -168,14 +203,15 @@ eliminação deste sistema seria real.
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
-| `SignupAttempt.email`, `.restaurantName`, `.ownerName`, `.requestIpRef` | Art. 7, IX | **sem prazo** — lacuna aberta | plataforma (super-admin) |
-| `ProvisionAttempt.ownerEmail`, `.tenantName` | Art. 7, IX | **sem prazo** — lacuna aberta | plataforma (super-admin) |
+| `SignupAttempt.email`, `.restaurantName`, `.ownerName`, `.requestIpRef` | Art. 7, IX | **90 dias** (DELETE automático, escopo de plataforma) — ver **D-8** e **D-9** | plataforma (super-admin) |
+| `ProvisionAttempt.ownerEmail`, `.tenantName` | Art. 7, IX | **sem prazo por relógio, decidido** — ver **D-7** | plataforma (super-admin) |
 | `EmailSuppression.email` | Art. 7, II (respeitar a oposição) | **permanente por desenho** | plataforma |
-| `EmailDeliveryAttempt.recipient` | Art. 7, IX | **sem prazo** — lacuna aberta | plataforma |
+| `EmailDeliveryAttempt.recipient` | Art. 7, IX | **365 dias** (DELETE automático, só desfecho terminal) | plataforma |
 
-`SignupAttempt` é o dado com a menor justificativa de guarda do sistema inteiro
-— gente que tentou se cadastrar e nunca virou cliente — e o candidato mais claro
-ao próximo prazo curto.
+`SignupAttempt` continua sendo o dado com a menor justificativa de guarda do
+sistema inteiro — gente que tentou se cadastrar e nunca virou cliente. O que
+mudou em 30/08 é que a parede foi **medida**: ela não é de decisão, é de
+mecanismo. Ver **D-8**.
 
 `EmailSuppression` é a exceção legítima: a lista de quem pediu para **não**
 receber e-mail só cumpre sua função enquanto existir. Apagá-la é voltar a
@@ -283,16 +319,160 @@ ligar só o agendador produz a **mesma** linha de log de quem não ligou nada.
 **Ligar a purga em produção continua sendo ato do dono.** Um preflight que
 ligasse sozinho estaria fazendo tratamento sem decisão de quem responde por ele.
 
+### D-6 — Os cinco prazos que faltavam (30/08/2026)
+
+A versão de 29/08 deixou **quinze** modelos com `retentionKey: null`. Um era
+decisão de verdade (`EmailSuppression`, permanente por desenho); os outros
+**catorze** diziam, os catorze, "LACUNA CONHECIDA" — a forma educada de dizer
+que ninguém decidiu. Seis ganharam prazo que **roda** (o sexto,
+`SignupAttempt`, está em **D-9** porque exigiu mudar o motor):
+
+| Recurso | Prazo | Coluna de corte | Justificativa medida |
+| --- | --- | --- | --- |
+| `Reservation` | 730 dias | `startsAt` | O produto só lê as **dez** últimas reservas de um cliente (`customers.service.ts`, `take: 10`) e o relatório lê a janela escolhida na tela. O único uso que exige histórico longo é a comparação de temporada, e ela precisa do ciclo anterior ainda existindo: com 365 dias, agosto do ano passado some no dia exato em que alguém o compara. Mesmo número e mesmo argumento do `DeliveryOrder`. |
+| `WaitlistEntry` | 90 dias | `createdAt` | Não tem data futura para comparar: a fila nasce e morre no turno. A tela filtra pelo **dia**, o alerta olha quem espera **agora**. Um trimestre cobre a leitura de tempo médio de espera. |
+| `ChannelDriverRequest` | 730 dias | `createdAt` | Fecha a órfã que a cascata não alcançava. Igual à entrega para não criar duas idades do mesmo endereço. |
+| `ChannelReview` | 365 dias | `createdAt` | Empata com o `ProviderCommandJournal` que prova a resposta da casa. |
+| `EmailDeliveryAttempt` | 365 dias | `createdAt` | Só desfecho terminal; `PENDING` (envio em voo) nunca é elegível. |
+
+**A regra que apareceu ao decidir**, e que vale para a próxima onda: um modelo
+só aceita relógio quando existe coluna que mede **atividade**, e não nascimento.
+Foi ela que manteve o `Customer` fora em 29/08 e é ela que mantém `Courier` e
+`Supplier` fora agora — os três são **cadastro**. Foi ela, também, que autorizou
+a `Reservation`.
+
+**Mudança de comportamento declarada:** o prazo do `EmailDeliveryAttempt` move a
+trava de duplicata de **eterna** para um ano. A linha *é* a cerca de
+idempotência (`claimAttempt` devolve `DEDUPLICATED` ao achar a chave em `SENT`).
+Hoje isso também recusa para sempre um reenvio legítimo de fatura antiga.
+
+### D-7 — Oito modelos ficam **sem** relógio, e isso é uma decisão (30/08/2026)
+
+"Fica sem prazo, e eis por quê" é resposta legítima. O inaceitável é continuar em
+branco por omissão — e a diferença entre as duas agora reprova no CI.
+
+| Modelo | Por quê |
+| --- | --- |
+| `Order` | Obrigação fiscal vence minimização (regra do repositório, não opinião). `OrderItem`, `KitchenTicket` e `Bill` apontam com `Cascade`: apagar o pedido apagaria itens, comanda e conta. `ChannelOrderLink` e `DeliveryOrder` apontam com `SetNull`: apagar deixaria em silêncio um vínculo de canal e uma entrega órfãos, com o repasse congelado sem o pedido que o explica. As duas colunas já têm as duas saídas que existem: pedido do titular e `REDACT` da anonimização de conta. |
+| `ChannelOrderLink` | Carrega o financeiro **congelado** do pedido de canal (`grossCents`, `commissionCents`, `netCents`, `prepaid`) — a base local da conciliação do repasse. O motor só apaga linha inteira; apagar levaria a conciliação junto com o CPF. O `customerPhoneLocalizer` já expira sozinho (~3 h após a entrega). |
+| `CouponRedemption` | Não tem prazo **próprio** e nem por isso vive para sempre: morre por cascata com o ticket, aos 180 dias. A cobertura agora é declarada em código e conferida no boot. |
+| `Courier` | Mesma razão do `Customer`: nenhuma coluna mede atividade (`isActive` e `status` são bandeiras). `DeliveryOrder` e `CourierRunToken` apontam para a linha. O vínculo empregatício tem prazo trabalhista próprio — **decisão do jurídico**, já registrada no plano de anonimização. |
+| `User` | A resposta certa é **anonimizar**, não apagar. Declarar o recurso só para aparecer no `dryRun` teria custo medido: `archiveResource` usa `row_to_json(t)`, então `passwordHash` entraria no arquivo cifrado. Credencial não vira arquivo em troca de contagem de linhas. |
+| `Supplier` | **Decisão do jurídico**, já registrada: é a contraparte de compra, e o documento aparece na nota fiscal de entrada. Redigir danificaria prova fiscal de terceiro. |
+| `ProvisionAttempt` | É a certidão de nascimento da conta. Enquanto a conta existe, o journal é evidência de autorização; o e-mail sai no `REDACT` do encerramento, que é o momento certo. |
+| `SaasBillingCustomer` | Ledger comercial da contraparte do contrato. Some com a fatura, não antes. Mesmo custo de arquivo do `User`: `credentialRef` é o ciphertext do cartão em arquivo. |
+
+### D-8 — `SignupAttempt`: a parede era de mecanismo, e ela caiu (30/08/2026)
+
+**A parede, medida de manhã.** A tabela **não tem coluna `tenantId`**, e toda
+consulta do motor (`resourceStats`, `archiveResource`, `deleteResourceBatch`)
+escrevia `t."tenantId" = $1` literalmente. Declarar um recurso ali não criaria um
+prazo curto: faria a varredura diária falhar para **todos** os tenants, **todos**
+os dias, com um erro de coluna inexistente — dentro de uma transação
+`Serializable`, somando `failures` em silêncio.
+
+**A parede, derrubada à tarde.** O motor ganhou escopo de plataforma, e
+`SignupAttempt` tem prazo: **90 dias** sobre `createdAt`, `DELETE`, na classe
+`PERSONAL_PROSPECT` — ver **D-9**.
+
+### D-9 — O motor de retenção passa a ter escopo de plataforma (30/08/2026)
+
+**O que "sem tenant" virou no código:** `tenantId: null`. Não há tenant
+sentinela e não há string mágica no motor — a ausência de conta é representada
+pela ausência de conta. Na linha de comando digita-se `--tenant @platform`, que
+não é um uuid e por isso nunca é confundido com uma conta real; a palavra morre
+na fronteira e vira `null`.
+
+**O risco óbvio, fechado por regra e não por atenção.** "Esqueci o tenant e virou
+purga de plataforma" está bloqueado por `assertScopeMatchesClass`: o escopo do
+chamador e o da **classe** têm de concordar. Classe de tenant com `tenantId:
+null` é recusada; classe global com tenant, também. Como a classe é sempre
+explícita, o esquecimento vira erro em vez de virar apagamento.
+
+**Uma classe, um escopo.** `PERSONAL_PROSPECT` nasce com um único recurso, e a
+regra é obrigatória: `purge()` roda uma vez **por conta**. Um recurso global numa
+classe de tenant seria apagado na primeira conta da ordem alfabética e devolveria
+zero nas demais — com o `RetentionRun` daquela conta creditando linhas que nunca
+foram dela. `validateRetentionPolicy` recusa a mistura no boot.
+
+**A varredura passou a ter dois laços:** classes de tenant, uma vez por conta;
+classes globais, uma vez. A global roda por último e sua falha não derruba a das
+contas (nem o contrário).
+
+#### Por que **não** tornamos `DataRetentionRun.tenantId` anulável
+
+Este era o caminho aparente, e ele custa três regras do contrato de isolamento —
+não apenas o `schemaFingerprint`. Medido em `tenant-isolation.contract.json` (v12)
+e no gate `scripts/check-tenant-isolation.mjs`:
+
+1. `DataRetentionRun` é classificado **`branchOptional`**, e o gate exige, para
+   essa classe, `requireField(name, "tenantId", false)` — ou seja, `tenantId`
+   **não opcional**. Anulá-lo reprova.
+2. `DataRetentionRun_tenantId_branchId_fkey` está em **`criticalRelations`**.
+3. E também em **`requiredValidatedConstraints`**, cuja checagem varre o
+   histórico de migrações exigindo que a constraint tenha sido adicionada **e
+   validada**.
+
+O gate que cobra isso vive em `services/api/src/database/**`. Então a execução
+sem tenant ganhou a própria tabela, **`PlatformRetentionRun`**, que nasce sem
+`tenantId` e sem `branchId` — a forma que o contrato já reconhece como `global`,
+a mesma de `SignupAttempt` e `EmailSuppression`. Aditivo: nenhuma FK existente
+mudou. Contrato em **v13**, com o modelo novo classificado.
+
+#### "Nunca virou cliente" precisa ser exato
+
+Uma tentativa apagada por engano leva embora a **origem de um cliente real**. A
+condição **não** se apoia em `status`/`provisionedAt`, e quem diz isso é o
+próprio serviço de cadastro (`self-signup.service.ts`, comentário acima da
+escrita do desfecho): *"o que garante UM tenant é o `ProvisionAttempt`, não esta
+linha"*. Aquelas colunas são gravadas **depois** do provisionamento, num update
+separado que pode falhar ou perder corrida.
+
+A guarda é uma **conjunção** de três sinais, e basta um dizer "virou conta" para
+a linha ficar:
+
+1. não existe `ProvisionAttempt` com o mesmo `onboardingRunId` (a autoridade,
+   ligada por colunas `@unique` dos dois lados);
+2. `status` não é `PROVISIONED`;
+3. `provisionedAt` é nulo.
+
+`ProvisionAttempt` com `rolledBackAt` preenchido **também** segura a linha: a
+conta existiu e foi desfeita, e a tentativa é a origem daquela história.
+
+#### Duas limitações declaradas, e não escondidas
+
+- **Arquivo cifrado não existe em escopo de plataforma.** O arquivo é uma
+  entrega — chave, diretório, manifesto e um humano que responde por ele — e o
+  manifesto é carimbado com o tenant a quem pertence. Classe global não tem a
+  quem entregar. Hoje é teórico (`PERSONAL_PROSPECT` é inteira `DELETE`); o dia
+  em que alguém declarar um recurso global `ARCHIVE_ONLY`, encontra uma recusa
+  que diz o que falta construir.
+- **Bloqueio legal de plataforma não existe** (`DataRetentionHold.tenantId` é
+  obrigatório com FK). A escolha foi **falha fechada**: qualquer bloqueio ativo
+  que cubra a classe congela também a varredura global. As duas leituras eram
+  defensáveis, mas o custo dos erros não é o mesmo — atrasar uma faxina é
+  visível e reversível; apagar durante uma ordem de preservação não volta.
+
+#### E `EmailSuppression` continua sem prazo, de propósito
+
+Ela é irmã do `SignupAttempt` (também `global`, também sem `tenantId`). Desde
+30/08 o motor **sabe** purgar em escopo global, então a ausência de prazo aqui
+deixou de ser impossibilidade e passou a ser a decisão que sempre foi. **Não a
+"conserte":** dar prazo a esta tabela é voltar a enviar e-mail para quem se opôs,
+e o dado guardado (um endereço) é menor que o dano de perdê-lo.
+
 ---
 
 ## Lacunas abertas — pauta do dono
 
 | Modelo | O que falta | Por que não foi decidido aqui |
 | --- | --- | --- |
-| `Reservation`, `WaitlistEntry` | prazo automático | Precisa de horizonte de negócio (quanto tempo o restaurante quer lembrar de um no-show). |
-| `Order` | prazo | A purga arrastaria itens, conta e pagamento; exige prova de que relatório e conciliação sobrevivem. |
-| `User` | anonimização do ator | `DELETE` apagaria a autoria da auditoria; o caminho é anonimizar, e isso é uma funcionalidade nova. |
-| `Courier`, `Supplier` | prazo | Vínculo trabalhista e obrigação fiscal têm prazos próprios, e não são de 5 anos por padrão. |
-| `SignupAttempt`, `ProvisionAttempt`, `EmailDeliveryAttempt` | prazo curto | Decisão simples e ainda não tomada; candidato à próxima onda. |
-| `ChannelOrderLink`, `ChannelReview` | prazo | Depende do contrato com o iFood, que não está homologado. |
-| Ligar o relógio em produção | `RETENTION_SWEEP_ENABLED=true` + `RETENTION_PURGE_ENABLED=true` | Ato do dono. O preflight torna a omissão visível; ele não decide. |
+| ~~`SignupAttempt`~~ | **fechado em 30/08** | O motor ganhou escopo de plataforma e o prazo de 90 dias está declarado e roda. Ver **D-9**. |
+| Arquivo cifrado em escopo de plataforma | implementação | Recusado com mensagem explícita hoje: o manifesto é carimbado com o tenant a quem o arquivo é entregue, e classe global não tem a quem entregar. Só faz falta se alguém declarar um recurso global `ARCHIVE_ONLY`. |
+| Bloqueio legal de plataforma | modelo de dados | `DataRetentionHold.tenantId` é obrigatório com FK; não há hold sem dono. Enquanto não houver, a varredura global falha fechada: qualquer hold ativo da classe a congela. |
+| `User` | anonimização por usuário desligado | A de **conta inteira** existe desde 30/08. A por usuário é funcionalidade nova, não prazo. |
+| `Courier` | anonimização por entregador desligado | Idem, mais o prazo trabalhista, que é **decisão do jurídico**. |
+| `Supplier` | validação jurídica da guarda | Contraparte de compra com documento em nota fiscal de entrada. **Decisão do jurídico**, deliberadamente não tomada aqui. |
+| `ChannelReview.payload` | declarar (ou não) o eco do nome no JSON cru | Declará-lo obriga a anonimização de conta a tratá-lo, e ela vive em outra frente (`tenants/`). O `DELETE` de 365 dias já alcança o eco. |
+| Prazos fiscais de 5 anos | validação jurídica | **Nenhum prazo fiscal deste repositório foi validado juridicamente.** Onde aparecem cinco anos, o código os marca como hipótese. |
+| Ligar o relógio em produção | `RETENTION_SWEEP_ENABLED=true` + `RETENTION_PURGE_ENABLED=true` | Ato do dono. O preflight torna a omissão visível; ele não decide. Medido em 30/08 contra o banco de produção, **somente leitura**: os cinco prazos novos apagariam **zero** linha hoje. |

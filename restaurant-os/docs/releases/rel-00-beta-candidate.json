@@ -10,10 +10,10 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260829180000_credencial_entregue_pela_plataforma",
-    "schemaFingerprint": "sha256:40df1c307cbdd9d1",
-    "datamodelFingerprint": "sha256:65db5c1e7c3ef328172f83cdd378b5bbe970650ffc5cdf6a27c36fbffdbd939c",
-    "migrationCount": 237
+    "migrationHead": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+    "schemaFingerprint": "sha256:b56935ab3f563a79",
+    "datamodelFingerprint": "sha256:be67b52b4f547b501bc2b3644d76aaafa17c9dbf7787c85fe52f489ed4aeddb3",
+    "migrationCount": 238
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",

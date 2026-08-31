@@ -12,6 +12,11 @@ import { ResourceCapacityService } from '../commercial/resource-capacity.service
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
+import {
+  OWNER_ROLE_KEYS,
+  assertNotLastActiveOwnerWithin,
+  lockLastActiveOwnerInvariantWithin,
+} from './last-active-owner';
 
 /** Forma crua devolvida pela query de identidade (ver `findAuthUserById`). */
 type AuthUserRow = {
@@ -38,8 +43,6 @@ import {
   privilegedPasswordIssue,
 } from '../auth/password-policy';
 import { UserAuthorizationService } from './user-authorization.service';
-
-const OWNER_ROLE_KEYS = ['owner', 'admin'];
 
 /**
  * CARGO DEDICADO DA VISAO DE RUA.
@@ -88,7 +91,6 @@ export const STREET_VENDOR_PERMISSION_KEYS = [
   'report.view',
   'settings.view',
 ];
-const LAST_ACTIVE_OWNER_LOCK_PREFIX = 'users:last-active-owner';
 
 @Injectable()
 export class UsersService {
@@ -948,13 +950,18 @@ export class UsersService {
     }
   }
 
+  /*
+   * As duas invariantes do ULTIMO DONO ATIVO moram em `last-active-owner.ts`
+   * desde 30/08/2026: a anonimizacao de um funcionario a pedido do titular e o
+   * segundo caminho que precisa delas, e uma copia da consulta viraria duas
+   * invariantes diferentes no dia em que `OWNER_ROLE_KEYS` mudasse. O
+   * comportamento aqui e identico — mesmos argumentos, mesma mensagem.
+   */
   private async lockLastActiveOwnerInvariantWithin(
     tx: Prisma.TransactionClient,
     tenantId: string,
   ) {
-    await tx.$queryRaw(
-      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${LAST_ACTIVE_OWNER_LOCK_PREFIX}:${tenantId}`}, 0)) IS NULL AS "locked"`,
-    );
+    await lockLastActiveOwnerInvariantWithin(tx, tenantId);
   }
 
   private async getUserOwnerStateWithin(
@@ -994,19 +1001,7 @@ export class UsersService {
     tenantId: string,
     userId: string,
   ) {
-    const owners = await tx.user.count({
-      where: {
-        tenantId,
-        status: UserStatus.ACTIVE,
-        id: { not: userId },
-        roles: { some: { role: { key: { in: OWNER_ROLE_KEYS } } } },
-      },
-    });
-    if (owners === 0) {
-      throw new BadRequestException(
-        'Não é possível remover o último administrador ativo do sistema.',
-      );
-    }
+    await assertNotLastActiveOwnerWithin(tx, tenantId, userId);
   }
 
   private async audit(

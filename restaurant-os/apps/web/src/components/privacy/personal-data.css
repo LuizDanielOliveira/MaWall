@@ -1,0 +1,35 @@
+/*
+  TELAS DE DIREITO DO TITULAR — funcionario e entregador.
+
+  Zero cor literal: cada superficie, borda e texto sai de um token do sistema,
+  entao a folha acompanha as duas identidades sem um unico pino manual. A
+  medicao de contraste de cada par vive em `personal-data-contrast.test.mjs`.
+*/
+
+.pv-body { display: grid; gap: 16px; }
+.pv-block { display: grid; gap: 8px; }
+.pv-block h3 { margin: 0; color: var(--ros-text); font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.pv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+.pv-fact { display: grid; gap: 3px; padding: 9px 11px; border: 1px solid var(--ros-border); border-radius: 10px; background: var(--ros-surface-raised); }
+.pv-fact dt { color: var(--ros-text-soft); font-size: 9px; font-weight: 750; text-transform: uppercase; }
+.pv-fact dd { overflow-wrap: anywhere; margin: 0; color: var(--ros-text); font-size: 13px; font-weight: 700; }
+.pv-note { margin: 0; color: var(--ros-text-soft); font-size: 11px; line-height: 1.5; }
+.pv-inline-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; }
+.pv-error { display: grid; justify-items: center; gap: 9px; padding: 22px; border: 1px solid var(--ros-border); border-radius: 11px; color: var(--ros-danger); text-align: center; }
+
+/* ===== Acoes de privacidade sobre um TERCEIRO (gerente) ===== */
+.pv-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.pv-consequences { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--ros-text-soft); font-size: 11px; line-height: 1.5; }
+.pv-consequences strong { color: var(--ros-text); }
+.pv-form { display: grid; gap: 13px; }
+.pv-why { padding: 10px 12px; border: 1px solid var(--ros-border); border-left: 3px solid var(--ros-warning); border-radius: 9px; background: var(--ros-warning-soft); color: var(--ros-text); font-size: 11px; line-height: 1.5; }
+.pv-refusal { padding: 10px 12px; border: 1px solid var(--ros-danger); border-radius: 9px; background: var(--ros-danger-soft); color: var(--ros-danger-strong); font-size: 11px; line-height: 1.5; }
+.pv-report { display: grid; gap: 12px; }
+.pv-report ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 11px; }
+.pv-report h4 { margin: 0; color: var(--ros-text); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+.pv-remainder { display: grid; gap: 3px; }
+.pv-remainder small { color: var(--ros-text-soft); line-height: 1.5; }
+
+@media (max-width: 620px) {
+  .pv-inline-form { grid-template-columns: 1fr; }
+}

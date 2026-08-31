@@ -172,6 +172,18 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'DELETE /auth/mfa | AUTHENTICATED | StepUpGuard',
   'DELETE /channel-prices/connections/:publicId/products/:productId | menu.manage+product.view',
   'DELETE /channel-shipping/requests/:id | delivery.manage | ReleaseCapabilityGuard',
+  // 30/08/2026 — ELIMINACAO do dado pessoal do ENTREGADOR, que na pratica e
+  // ANONIMIZACAO: `DeliveryOrder.courierId` aponta para a ficha e apagar
+  // deixaria toda entrega orfa. Por isso o caminho e `:id/personal-data` e nao
+  // `:id` — a URL promete o que o servidor cumpre.
+  //
+  // SEM `ReleaseCapabilityGuard`, e essa e a diferenca deliberada para as
+  // irmas de `/delivery/**` logo acima: aquelas estao sob `DELIVERY_ENABLED`,
+  // e um direito de titular nao pode ser desligado junto com um produto. No
+  // dia em que a entrega for desativada numa conta, o dado do entregador
+  // continua guardado — a porta para pedir copia ou eliminacao nao pode ter
+  // fechado junto.
+  'DELETE /couriers/:id/personal-data | delivery.courier.manage',
   // 29/08/2026 — ELIMINACAO de dado pessoal (LGPD art. 18, VI). `customer.manage`
   // e a mesma permissao de editar a ficha, e a decisao e deliberada: quem pode
   // corrigir o cadastro de uma pessoa e quem responde por ele. O que separa uma
@@ -182,6 +194,15 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
   'DELETE /payments/terminals/:publicId | settings.manage',
   'DELETE /tables/:id | table.manage',
+  // 30/08/2026 — ELIMINACAO do dado pessoal do FUNCIONARIO, tambem por
+  // anonimizacao: `AuditLog.userId` aponta para a linha e apagar destruiria a
+  // AUTORIA de todo movimento de dinheiro registrado por essa pessoa.
+  //
+  // `StepUpGuard` aqui e a diferenca para a rota do cliente: esta e
+  // irreversivel E tira alguem do ar no meio de um expediente. As irmas de
+  // `/users/**` que reduzem acesso (`deactivate`, `block`) ja exigem step-up;
+  // seria incoerente que a unica sem volta nao exigisse.
+  'DELETE /users/:id/personal-data | user.manage | StepUpGuard',
   'DELETE /v1/storefront/config/opening-exceptions/:date | branch.manage',
   'GET /alerts/push/devices | alert.view',
   'GET /alerts/push/public-key | alert.view',
@@ -247,6 +268,16 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /commercial/entitlements | settings.manage',
   'GET /commercial/subscription | settings.manage',
   'GET /commercial/usage | settings.manage',
+  // 30/08/2026 — ACESSO e PORTABILIDADE do ENTREGADOR (art. 18, II e V).
+  // `delivery.courier.manage` e nao `delivery.view`, pelo mesmo argumento da
+  // rota do cliente: `view` opera a lista na tela, a exportacao produz um
+  // documento que sai do sistema.
+  //
+  // NAO EXISTE `me` AQUI, e a ausencia e medida: o entregador nao tem
+  // credencial neste sistema (a ficha nao tem senha e o link de corrida,
+  // `CourierRunToken`, ainda nao tem escritor em `src`). Este e o caminho
+  // OPERADO PELO RESTAURANTE, e a trilha registra quem executou.
+  'GET /couriers/:id/personal-data | delivery.courier.manage',
   'GET /customers | customer.view',
   'GET /customers/:id | customer.view',
   'GET /customers/:id/history | customer.view',
@@ -416,7 +447,19 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /tenants/current | system.access',
   'GET /users | user.view',
   'GET /users/:id | user.view',
+  // 30/08/2026 — ACESSO e PORTABILIDADE do FUNCIONARIO por um TERCEIRO.
+  // `user.manage` e nao `user.view` como a linha acima: `view` mostra a ficha
+  // na tela, esta gera o documento com tudo que o sistema sabe sobre a pessoa.
+  // Alem da permissao, o servico cobra o teto de privilegio — um gerente nao
+  // exporta o dono.
+  'GET /users/:id/personal-data | user.manage',
   'GET /users/me | system.access',
+  // 30/08/2026 — o MESMO direito, pedido pelo PROPRIO titular. `system.access`
+  // e o piso que todo cargo tem (`RolesService.withBaseAccess`), e exigir mais
+  // seria condicionar um direito a um privilegio: o garcom nao pode depender do
+  // gerente para ler o que o sistema guarda sobre ele. Nao ha id na URL — o
+  // alvo e sempre a propria sessao.
+  'GET /users/me/personal-data | system.access',
   'GET /v1/branches | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
   'GET /v1/orders | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
   'GET /v1/orders/:id | PUBLIC | PartnerApiKeyGuard,PartnerScopeGuard',
@@ -492,6 +535,15 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PATCH /users/:id/block | user.manage | StepUpGuard',
   'PATCH /users/:id/deactivate | user.manage | StepUpGuard',
   'PATCH /users/:id/password | user.manage | StepUpGuard',
+  // 30/08/2026 — CORRECAO pelo PROPRIO titular (art. 18, III), e a metade que
+  // faltava: a linha `PATCH /users/:id` acima serve ao encarregado, e ate hoje
+  // o garcom dependia do gerente para corrigir a grafia do proprio nome.
+  //
+  // `system.access` e SEM `StepUpGuard`, ao contrario da irma: o DTO desta rota
+  // so tem `name`. O e-mail continua exclusivo do caminho com `user.manage` +
+  // step-up porque ele e o identificador de LOGIN — auto-servico sobre ele nao
+  // seria correcao de dado, seria uma primitiva de tomada de conta.
+  'PATCH /users/me/personal-data | system.access',
   'PATCH /v1/storefront/coupons/:id | branch.manage',
   'PATCH /waitlist/:id | waitlist.manage',
   'PATCH /waitlist/:id/call | waitlist.manage',
