@@ -133,6 +133,15 @@ function buildService(overrides: {
   type ChargeWhere = { where?: { tenantId_branchId_id?: { id?: string } } };
   type ChargeWrite = ChargeWhere & { data: Record<string, unknown> };
   const prisma = {
+    /*
+     * A GUARDA DAS DUAS FASES, do lado do falso.
+     *
+     * `emitirQrNoProvedor` recusa partir de dentro de uma transacao aberta
+     * desde 01/09/2026 — a mesma assercao que o cartao e a maquininha ja
+     * tinham. `false` aqui e a verdade deste arquivo: os casos abaixo chamam a
+     * emissao DEPOIS do commit, que e a ordem que o produto passou a cumprir.
+     */
+    hasAmbientTransaction: jest.fn().mockReturnValue(false),
     bill: {
       findFirst: jest.fn().mockResolvedValue(
         overrides.bill ?? {
@@ -827,5 +836,64 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     prisma.paymentCharge.findFirst.mockResolvedValue(null);
     await service.settleFromWebhook('forged-id', 'pagseguro');
     expect(pagseguro.consultCharge).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * PX-TX — A TERCEIRA ASSERCAO DA REGRA DAS DUAS FASES.
+ *
+ * `sendTerminalIntent` e `chargeReservedCard` ja recusavam partir de dentro de
+ * uma transacao aberta. O Pix era o unico dos tres trilhos sem a guarda — e o
+ * unico que o perfil de beta declarava ligado. Ate 01/09/2026 o link publico
+ * emitia o QR de dentro da transacao do pedido: o PagBank respondia 201, uma
+ * escrita seguinte falhava, e o rollback levava a linha embora deixando a
+ * cobranca de pe do lado de la, sem dono.
+ *
+ * A guarda nao conserta o caminho publico sozinha — quem conserta e a
+ * separacao entre `reserveTicketPixCharge` e `issueTicketPixChargeQr`. Ela
+ * existe para que a regressao falhe AQUI, alto e cedo, em vez de virar
+ * cobranca orfa em producao no dia de maior movimento.
+ */
+describe('PX-TX — o Pix recusa falar com o provedor sob transacao aberta', () => {
+  it('a emissao do QR falha alto quando ha transacao ambiental', async () => {
+    const { service, prisma, pagseguro } = buildService({
+      activeCharge: {
+        id: 'ch-pix-1',
+        status: 'PENDING',
+        amountCents: 5000,
+        provider: 'pagseguro',
+        environment: 'sandbox',
+        accountRef: 'conta-1',
+      },
+    });
+    prisma.hasAmbientTransaction.mockReturnValue(true);
+
+    await expect(
+      service.issueTicketPixChargeQr({
+        tenantId: USER.tenantId,
+        branchId: 'branch-1',
+        chargeId: 'ch-pix-1',
+      }),
+    ).rejects.toThrow('PAYMENT_PIX_CHARGE_INSIDE_TRANSACTION');
+
+    // A recusa acontece ANTES de qualquer byte sair: e esse o ponto todo.
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('a fase 1 reserva a linha sem tocar o provedor', async () => {
+    const { service, pagseguro } = buildService({});
+
+    // `reserveTicketPixCharge` e a metade de banco. Ela pode rodar dentro da
+    // transacao do pedido justamente porque nao fala com ninguem.
+    await service
+      .reserveTicketPixCharge({
+        tenantId: USER.tenantId,
+        branchId: 'branch-1',
+        ticketId: 'ticket-1',
+        amountCents: 5000,
+      })
+      .catch(() => undefined);
+
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
   });
 });

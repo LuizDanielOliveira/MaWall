@@ -1031,8 +1031,27 @@ export class PublicStoreController {
      * Pedido sem cartao passa reto (a funcao devolve o recibo intacto quando
      * nao ha cobranca reservada), inclusive o replay idempotente e a resposta
      * sintetica da isca.
+     *
+     * O PIX ENTROU AQUI EM 01/09/2026, e a simetria e o conserto.
+     *
+     * Ate essa data o Pix era a excecao: ele emitia o QR DENTRO da fase 1, e
+     * portanto falava com o PagBank de dentro da transacao que este mesmo
+     * bloco descreve como proibida. Duas formas de pagamento online, duas
+     * regras — e a que violava a regra era justamente a que o perfil de beta
+     * declarava ligada.
+     *
+     * Agora as duas passam pela mesma porta e na mesma ordem. As chamadas sao
+     * encadeadas e nao paralelas porque um pedido tem UM meio de pagamento: a
+     * que nao for do trilho daquele pedido devolve o recibo intacto, sem tocar
+     * no banco nem na rede.
      */
-    return this.orders.cobrarCartaoSeNecessario(store, receipt, dto, ip);
+    const cobrado = await this.orders.cobrarCartaoSeNecessario(
+      store,
+      receipt,
+      dto,
+      ip,
+    );
+    return this.orders.emitirPixSeNecessario(store, cobrado);
   }
 
   /**

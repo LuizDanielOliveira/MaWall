@@ -91,6 +91,28 @@ type Opcoes = {
   };
 };
 
+/**
+ * O QUE O CONTROLLER FAZ, nas duas fases — e por que o teste precisa das duas.
+ *
+ * Desde 01/09/2026 `create` termina no COMMIT: ele reserva a cobranca e nao
+ * fala com o provedor. Quem emite o QR e `emitirPixSeNecessario`, chamado pelo
+ * controller depois do commit, exatamente como `cobrarCartaoSeNecessario` ja
+ * era chamado para o cartao.
+ *
+ * Este helper repete essa ordem para que os casos abaixo continuem provando a
+ * JORNADA e nao a metade dela. Um teste que chamasse so `create` e afirmasse
+ * "nao veio QR" passaria por construcao e nao proveria nada.
+ */
+async function criarPeloControlador(
+  service: PublicOrderService,
+  store: ResolvedStore,
+  dto: CreatePublicOrderDto,
+  ip: string,
+) {
+  const recibo = await service.create(store, dto, ip);
+  return service.emitirPixSeNecessario(store, recibo);
+}
+
 function servico(opcoes: Opcoes = {}) {
   const criados: Array<Record<string, unknown>> = [];
   const cobrancas: Array<Record<string, unknown>> = [];
@@ -154,15 +176,31 @@ function servico(opcoes: Opcoes = {}) {
 
   const aceitarAutomaticamente = jest.fn().mockResolvedValue(undefined);
   const emitToBranch = jest.fn();
-  const createTicketPixCharge = jest
+  /*
+   * AS DUAS FASES DO PIX, separadas por um COMMIT — como no cartao.
+   *
+   * `reserveTicketPixCharge` e a fase 1 e NAO fala com a rede: ela roda dentro
+   * da transacao do pedido e por isso nao pode falhar por causa do provedor.
+   * `provedorForaDoAr` derruba a fase 2, que e onde o PagBank e chamado de
+   * verdade — e e por isso que o falso e dividido em dois: um falso unico
+   * deixaria de distinguir "o banco recusou" de "o provedor caiu", que e
+   * exatamente a distincao que este arquivo existe para provar.
+   */
+  const reserveTicketPixCharge = jest
     .fn()
     .mockImplementation((entrada: Record<string, unknown>) => {
+      cobrancas.push(entrada);
+      return Promise.resolve({ id: `cobranca-${cobrancas.length}` });
+    });
+
+  const issueTicketPixChargeQr = jest
+    .fn()
+    .mockImplementation((scope: { chargeId: string }) => {
       if (opcoes.provedorForaDoAr) {
         return Promise.reject(new Error('PagBank fora do ar'));
       }
-      cobrancas.push(entrada);
       return Promise.resolve({
-        id: `cobranca-${cobrancas.length}`,
+        id: scope.chargeId,
         qrText: '00020126-copia-e-cola',
         qrImageUrl: null,
         expiresAt: new Date('2026-08-10T22:00:00.000Z'),
@@ -200,7 +238,7 @@ function servico(opcoes: Opcoes = {}) {
       orderRefusedByCap: jest.fn(),
       deliveryQuoteQuotaExhausted: jest.fn(),
     } as never,
-    { createTicketPixCharge } as never,
+    { reserveTicketPixCharge, issueTicketPixChargeQr } as never,
     // O CUPOM (D1). Nenhum caso deste arquivo manda token com cupom, entao o
     // servico nunca e tocado — mas a porta existe no falso pelo mesmo motivo
     // das duas acima: `isolatedModules` nao acusa argumento faltando, e o
@@ -214,7 +252,8 @@ function servico(opcoes: Opcoes = {}) {
     criados,
     cobrancas,
     aceitarAutomaticamente,
-    createTicketPixCharge,
+    reserveTicketPixCharge,
+    issueTicketPixChargeQr,
     emitToBranch,
     prisma,
   };
@@ -507,7 +546,8 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
       pixMode: PublicOrderOnlinePixMode.OFFERED,
     });
 
-    const resposta = await service.create(
+    const resposta = await criarPeloControlador(
+      service,
       STORE,
       pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
       '203.0.113.9',
@@ -540,7 +580,8 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
       provedorForaDoAr: true,
     });
 
-    const resposta = await service.create(
+    const resposta = await criarPeloControlador(
+      service,
       STORE,
       pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
       '203.0.113.9',
@@ -551,18 +592,18 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
   });
 
   it('sem intencao Pix online, o produtor de cobranca nem e chamado', async () => {
-    const { service, createTicketPixCharge } = servico({
+    const { service, reserveTicketPixCharge } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
     });
 
     await service.create(STORE, pedido(), '203.0.113.9');
 
-    expect(createTicketPixCharge).not.toHaveBeenCalled();
+    expect(reserveTicketPixCharge).not.toHaveBeenCalled();
   });
 
   it('release flag desligada recusa Pix mesmo se a filial ainda o oferece', async () => {
-    const { service, criados, createTicketPixCharge } = servico({
+    const { service, criados, reserveTicketPixCharge } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
       publicPixRelease: false,
@@ -576,7 +617,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
       ),
     ).rejects.toThrow(/Pagamento pelo link|Pix online/);
     expect(criados).toHaveLength(0);
-    expect(createTicketPixCharge).not.toHaveBeenCalled();
+    expect(reserveTicketPixCharge).not.toHaveBeenCalled();
   });
 
   it('EXIGIDO com release desligada: recusa fail-closed com a frase estavel, sem degradar para pagar na entrega', async () => {
@@ -584,7 +625,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     // no release. A loja declarou que pedido so nasce pago; se a plataforma
     // nao consegue cobrar, o pedido NAO pode nascer "pagando na entrega" em
     // silencio — nem mesmo quando o cliente pediu exatamente isso.
-    const { service, criados, createTicketPixCharge } = servico({
+    const { service, criados, reserveTicketPixCharge } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.REQUIRED,
       publicPixRelease: false,
@@ -597,7 +638,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     );
     // Barrou ANTES de gravar: nenhum ticket, nenhuma cobranca.
     expect(criados).toHaveLength(0);
-    expect(createTicketPixCharge).not.toHaveBeenCalled();
+    expect(reserveTicketPixCharge).not.toHaveBeenCalled();
   });
 
   it('EXIGIDO com release desligada recusa ate quem escolheu Pix online', async () => {
@@ -720,7 +761,8 @@ describe('retencao do pedido ate o pagamento entrar', () => {
       paymentFirst: true,
     });
 
-    const resposta = await service.create(
+    const resposta = await criarPeloControlador(
+      service,
       STORE,
       pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
       '203.0.113.9',
@@ -801,7 +843,8 @@ describe('retencao do pedido ate o pagamento entrar', () => {
     });
 
     await expect(
-      service.create(
+      criarPeloControlador(
+        service,
         STORE,
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
@@ -836,7 +879,8 @@ describe('retencao do pedido ate o pagamento entrar', () => {
       provedorForaDoAr: true,
     });
 
-    const resposta = await service.create(
+    const resposta = await criarPeloControlador(
+      service,
       STORE,
       pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
       '203.0.113.9',
@@ -915,5 +959,141 @@ describe('as formas da porta que a filial desligou', () => {
     );
 
     expect(criados).toHaveLength(1);
+  });
+});
+
+/**
+ * PX-TX — O PIX DEIXOU DE FALAR COM O PROVEDOR DE DENTRO DA TRANSACAO.
+ *
+ * O DEFEITO, medido em 01/09/2026. `create` abria a transacao do kernel de
+ * idempotencia e, la dentro, ia ate `emissor.createPixCharge` — uma chamada de
+ * REDE, antes do commit. O bloco vizinho, do cartao, enunciava a proibicao com
+ * todas as letras ("o que NAO pode estar aqui e a conversa com o provedor") e a
+ * linha seguinte a violava. Dos tres trilhos de pagamento, o Pix era o unico
+ * sem a assercao `hasAmbientTransaction` — e era o unico que o perfil de beta
+ * declarava ligado.
+ *
+ * O QUE ISSO CUSTAVA, e por que nenhum teste pegava:
+ *
+ *   COBRANCA ORFA. O PagBank responde 201 e cria a cobranca; a escrita
+ *   seguinte falha; a transacao inteira faz rollback. Ticket, cobranca e
+ *   journal somem, e a cobranca remota fica de pe sem dono deste lado. O
+ *   cliente reenvia, o `clientRequestId` novo produz outro `charge.id`, e a
+ *   chave de idempotencia do provedor — que deriva dele — deixa de convergir:
+ *   nasce uma SEGUNDA cobranca para o mesmo pedido.
+ *
+ *   CONEXAO PRESA. Rede sob transacao aberta segura a conexao do Postgres e a
+ *   trava da linha do ticket pelo tempo do timeout do provedor, em todo pedido
+ *   de Pix. O defeito so aparece sob carga — pool esgotado, na hora do rush —,
+ *   que e exatamente o cenario que teste unitario nao visita.
+ *
+ * Os tres casos abaixo fixam a ordem nova. O primeiro e o que falharia contra
+ * o codigo antigo.
+ */
+describe('PX-TX — a rede so e tocada depois do commit', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('a fase 1 reserva a cobranca e NAO fala com o provedor', async () => {
+    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
+
+    const recibo = await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+
+    // A cobranca nasceu — reter nao e deixar de cobrar.
+    expect(reserveTicketPixCharge).toHaveBeenCalledTimes(1);
+    // E o provedor NAO foi chamado. Este `expect` e o teste inteiro: contra o
+    // codigo de ate 31/08/2026 ele falha, porque `create` ia ate a rede.
+    expect(issueTicketPixChargeQr).not.toHaveBeenCalled();
+    // O recibo ainda nao tem QR: quem o produz e a fase 2, no controller.
+    expect(recibo.payment).toBeUndefined();
+  });
+
+  it('a fase 2 emite o QR e o recibo so entao carrega o copia-e-cola', async () => {
+    const { service, issueTicketPixChargeQr } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
+
+    const recibo = await criarPeloControlador(
+      service,
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+
+    expect(issueTicketPixChargeQr).toHaveBeenCalledTimes(1);
+    // A fase 2 recebe o ESCOPO EXPLICITO. Quem paga e anonimo: nao ha
+    // `JwtPayload` neste trilho, e inferir tenant do processo seria a porta de
+    // entrada de um vazamento cross-tenant no unico lugar onde ele custa
+    // dinheiro.
+    expect(issueTicketPixChargeQr).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      chargeId: 'cobranca-1',
+    });
+    expect(recibo.payment).toMatchObject({
+      chargeId: 'cobranca-1',
+      qrCodeText: '00020126-copia-e-cola',
+    });
+  });
+
+  it('a retentativa converge para a MESMA cobranca, e nao cria uma segunda', async () => {
+    /*
+     * A PROVA CONTRA A COBRANCA DUPLICADA — o desfecho que o desenho antigo
+     * nao podia prometer.
+     *
+     * O cenario e o do rollback: a fase 2 falhou (o provedor pode ate ter
+     * criado a cobranca antes de a resposta se perder). O cliente reenvia. Como
+     * a linha de cobranca SOBREVIVEU ao commit da fase 1, o reenvio a
+     * reaproveita — e `emitirQrNoProvedor` usa `charge.id` como chave de
+     * idempotencia no provedor. Mesma chave, mesma cobranca la.
+     *
+     * No desenho antigo o rollback levava a linha embora junto com o ticket, o
+     * reenvio nascia com `charge.id` NOVO, e a chave nova produzia uma segunda
+     * cobranca para o mesmo pedido.
+     */
+    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
+
+    const dto = pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE });
+    const recibo = await service.create(STORE, dto, '203.0.113.9');
+
+    // Primeira emissao: o provedor nao responde.
+    issueTicketPixChargeQr.mockRejectedValueOnce(new Error('timeout do PSP'));
+    await expect(service.emitirPixSeNecessario(STORE, recibo)).rejects.toThrow(
+      'Tente enviar o pedido de novo',
+    );
+
+    // O cliente reenvia. O kernel devolve o MESMO recibo congelado, e a fase 2
+    // roda de novo sobre a MESMA linha.
+    const reemitido = await service.emitirPixSeNecessario(STORE, recibo);
+
+    // UMA reserva, nao duas: a segunda tentativa nao criou cobranca nova.
+    expect(reserveTicketPixCharge).toHaveBeenCalledTimes(1);
+    // E as duas idas ao provedor carregam o MESMO `chargeId` — que e a chave de
+    // idempotencia dele. Duas chamadas, uma cobranca.
+    const idas = issueTicketPixChargeQr.mock.calls as Array<
+      [{ chargeId: string }]
+    >;
+    expect(idas).toHaveLength(2);
+    expect(idas[0][0].chargeId).toBe(idas[1][0].chargeId);
+    expect(reemitido.payment).toMatchObject({ chargeId: 'cobranca-1' });
   });
 });

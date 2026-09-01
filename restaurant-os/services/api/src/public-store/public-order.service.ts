@@ -236,11 +236,36 @@ const syntheticReceipt = Symbol('public-order-synthetic-receipt');
  * "qual e a cobranca deste pedido" para divergir da primeira.
  */
 const receiptChargeId = Symbol('public-order-receipt-charge-id');
+/**
+ * A COBRANCA PIX RESERVADA NA FASE 1, para a fase 2 saber o que emitir.
+ *
+ * Irma do simbolo acima e pelo mesmo motivo: o Pix passou a ter as duas
+ * metades separadas por um COMMIT, entao ele precisa do mesmo fio que o cartao
+ * ja tinha. Um simbolo SEPARADO, e nao o mesmo campo reutilizado, porque os
+ * dois desfechos sao diferentes — o cartao COBRA e pode voltar `paid`,
+ * `challenge` ou `unknown`; o Pix EMITE um QR e o dinheiro chega depois, por
+ * webhook. Colar os dois num campo so obrigaria a fase 2 a adivinhar qual
+ * trilho esta segurando, e a primeira intencao nova quebraria a adivinhacao.
+ */
+const receiptPixCharge = Symbol('public-order-receipt-pix-charge');
+
+/**
+ * O QUE A FASE 2 DO PIX PRECISA SABER, e nada alem disso.
+ *
+ * `retained` viaja junto com o id porque a decisao de "o que fazer quando o
+ * provedor cai" depende dele, e porque perguntar ao banco de novo criaria um
+ * SEGUNDO lugar onde "este pedido esta retido?" pode divergir do primeiro.
+ * A fase 1 acabou de calcular `retidoAtePagar`; o replay le
+ * `releasedToStoreAt` da linha, que e a coluna que aquele calculo escreveu.
+ * Os dois caminhos derivam do mesmo fato, e nenhum deles adivinha.
+ */
+type PublicOrderPixHandoff = { chargeId: string; retained: boolean };
 
 type PublicOrderAcceptedInternal = PublicOrderAccepted & {
   [receiptTicketId]: string;
   [syntheticReceipt]: boolean;
   [receiptChargeId]?: string;
+  [receiptPixCharge]?: PublicOrderPixHandoff;
 };
 
 /**
@@ -255,6 +280,19 @@ export function publicOrderCardChargeOf(
   result: PublicOrderAccepted,
 ): string | null {
   return (result as PublicOrderAcceptedInternal)[receiptChargeId] ?? null;
+}
+
+/**
+ * A cobranca Pix pendurada neste recibo — o handoff da fase 1 para a fase 2,
+ * tanto no primeiro envio quanto no replay idempotente.
+ *
+ * `null` para todo pedido que nao reservou Pix online (dinheiro na porta, Pix
+ * na porta, cartao, vale, ou a resposta sintetica da isca).
+ */
+export function publicOrderPixChargeOf(
+  result: PublicOrderAccepted,
+): PublicOrderPixHandoff | null {
+  return (result as PublicOrderAcceptedInternal)[receiptPixCharge] ?? null;
 }
 
 /**
@@ -444,10 +482,14 @@ export class PublicOrderService {
        * inventar uma segunda chave faria o replay ter dois lugares para
        * procurar o mesmo dinheiro.
        */
-      ...((internal[receiptChargeId] ?? result.payment?.chargeId)
+      ...((internal[receiptChargeId] ??
+        internal[receiptPixCharge]?.chargeId ??
+        result.payment?.chargeId)
         ? {
             paymentChargeId:
-              internal[receiptChargeId] ?? result.payment?.chargeId,
+              internal[receiptChargeId] ??
+              internal[receiptPixCharge]?.chargeId ??
+              result.payment?.chargeId,
           }
         : {}),
     };
@@ -488,6 +530,11 @@ export class PublicOrderService {
         requestFingerprint: true,
         totalCents: true,
         scheduledFor: true,
+        // A retencao, para o handoff do Pix saber o que fazer se a fase 2
+        // falhar de novo. Sem esta coluna o replay teria de adivinhar, e
+        // adivinhar aqui e escolher entre derrubar um pedido pago ou deixar um
+        // pedido retido sem forma de pagamento.
+        releasedToStoreAt: true,
       },
     });
     if (
@@ -534,9 +581,34 @@ export class PublicOrderService {
       return withReceiptIdentity(response, receipt.ticketId, false, charge.id);
     }
 
+    /*
+     * PIX RESERVADO E AINDA SEM QR — o replay ATRAVESSA, e nao falha.
+     *
+     * ISTO E O QUE FAZ O F5 FUNCIONAR. Desde 01/09/2026 a emissao do QR e a
+     * fase 2, depois do commit, entao existe uma janela real — curta, mas real
+     * — em que o recibo esta congelado e a cobranca ainda nao tem `qrText`: o
+     * primeiro POST morreu entre o commit e a resposta do PagBank. Antes desta
+     * mudanca o replay lancava `PAYMENT_UNAVAILABLE` nessa janela, e o cliente
+     * que apertava F5 ficava com um pedido gravado que ele NUNCA conseguiria
+     * pagar — o pior desfecho possivel, porque o dinheiro nao chega e a comida
+     * tambem nao sai.
+     *
+     * Agora o id da cobranca atravessa pelo mesmo fio do cartao, e a fase 2 do
+     * controller termina a emissao. Ela reusa `charge.id` como chave de
+     * idempotencia no provedor, entao a segunda tentativa CONVERGE para a
+     * cobranca que ja existe la em vez de criar outra — F5, outra aba e outro
+     * aparelho chegam todos no MESMO copia-e-cola.
+     */
     if (!charge.qrText || !charge.expiresAt) {
-      throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+      return withReceiptIdentity(response, receipt.ticketId, false, null, {
+        chargeId: charge.id,
+        // `releasedToStoreAt` e a coluna que a fase 1 escreveu a partir de
+        // `retidoAtePagar`: `null` significa que o pedido ainda nao foi para a
+        // loja. Os dois caminhos derivam do mesmo fato.
+        retained: ticket.releasedToStoreAt === null,
+      });
     }
+
     return {
       ...response,
       payment: {
@@ -1270,44 +1342,26 @@ export class PublicOrderService {
             ).chargeId
           : null;
 
-      const prePagamento = await this.emitirPrePagamento(
+      /*
+       * FASE 1 DO PIX — a cobranca fecha COM o ticket, e nada sai pela rede.
+       *
+       * Ate 01/09/2026 esta linha chamava `emitirPrePagamento`, que ia ate
+       * `emissor.createPixCharge` e falava com o PagBank AQUI DENTRO — dentro
+       * da transacao que o kernel de idempotencia abriu, violando a regra que o
+       * bloco do cartao, tres linhas acima, enuncia por extenso. O cartao
+       * obedecia; o Pix nao. Ver `reservarPrePagamento` para o que aquilo
+       * custava.
+       *
+       * Agora os dois trilhos tem a mesma forma: reservam aqui, cobram depois
+       * do commit. E `emitirQrNoProvedor` ganhou a guarda
+       * `hasAmbientTransaction()` que ja protegia os outros dois, entao esta
+       * ordem nao pode ser desfeita por acidente num refactor.
+       */
+      const pixChargeId = await this.reservarPrePagamento(
         store,
         ticket,
         payment.paymentIntent,
       );
-
-      /*
-       * TICKET RETIDO SEM QR E UM BECO SEM SAIDA — e o unico lugar onde este
-       * fluxo pode produzir um.
-       *
-       * `emitirPrePagamento` engole a falha do provedor de proposito: o pedido
-       * ja esta gravado, a loja ja foi avisada, e o cliente cai para pagamento
-       * na entrega. Esse raciocinio inteiro depende de existir pagamento na
-       * entrega. Retido, nao existe: sem QR o cliente NAO TEM COMO PAGAR, e
-       * sem pagar o pedido nunca chega a loja. Ele ficaria seis horas numa tela
-       * dizendo "aguardando pagamento" sem nada para pagar, e expiraria em
-       * silencio.
-       *
-       * Entao o pedido e desfeito e o cliente recebe um erro que manda tentar
-       * de novo — que e a acao certa, porque a proxima tentativa provavelmente
-       * funciona. Reenviar gera `clientRequestId` novo; o ticket recusado nao
-       * atrapalha.
-       *
-       * SO PIX. O cartao nao passa por aqui: `emitirPrePagamento` devolve vazio
-       * para ele por desenho, e quem cobra e a fase 2, no controller, com os
-       * quatro desfechos dela. Tratar o vazio do cartao como falha recusaria
-       * todo pedido de cartao antes de a cobranca ser tentada.
-       */
-      if (
-        retidoAtePagar &&
-        payment.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
-        !prePagamento.payment
-      ) {
-        await this.desfazerTicketSemCobranca(store, ticket.id);
-        throw new ServiceUnavailableException(
-          'Nao conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
-        );
-      }
 
       return withReceiptIdentity(
         {
@@ -1315,11 +1369,11 @@ export class PublicOrderService {
           status: ticket.status,
           totalCents: ticket.totalCents,
           ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
-          ...prePagamento,
         },
         ticket.id,
         false,
         cardChargeId,
+        pixChargeId ? { chargeId: pixChargeId, retained: retidoAtePagar } : null,
       );
     } catch (error) {
       if (
@@ -1776,48 +1830,134 @@ export class PublicOrderService {
    * `publicOrderOnlinePixMode = REQUIRED` continua valendo no envio seguinte —
    * ele barra ANTES de gravar, e nao aqui.
    */
-  private async emitirPrePagamento(
+  /**
+   * FASE 1 DO PIX — reserva a cobranca, e nada sai pela rede.
+   *
+   * Simetrico a `reserveTicketCardCharge`, e pelo mesmo motivo escrito no bloco
+   * que chama os dois: cobranca sem ticket e dinheiro sem dono, e ticket de
+   * pre-pagamento sem cobranca e comida sem dinheiro. Os dois fecham na mesma
+   * unidade de trabalho; a conversa com o provedor e a fase 2, no controller.
+   *
+   * NAO HA `try/catch` AQUI, e a ausencia e a mudanca. O metodo anterior
+   * engolia a falha do provedor de proposito — o pedido ficava gravado e o
+   * cliente caia para pagamento na entrega. Aquele raciocinio deixou de ter
+   * assunto: aqui nao ha provedor, e o que pode falhar e a propria escrita. Uma
+   * escrita que falha tem de derrubar o pedido junto, para o cliente reenviar e
+   * o kernel devolver o mesmo resultado — exatamente como o cartao ja fazia.
+   */
+  private async reservarPrePagamento(
     store: ResolvedStore,
     ticket: { id: string; totalCents: number },
     intencao: PublicOrderPaymentIntent,
-  ): Promise<{ payment?: PublicOrderPrepayment }> {
-    if (intencao !== PublicOrderPaymentIntent.PIX_ONLINE) return {};
+  ): Promise<string | null> {
+    if (intencao !== PublicOrderPaymentIntent.PIX_ONLINE) return null;
+
+    const cobranca = await this.charges.reserveTicketPixCharge({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      ticketId: ticket.id,
+      // O produtor DESMENTE em voz alta se discordar do total do ticket:
+      // pre-pagamento parcial nao tem onde guardar o resto (nao existe conta,
+      // nao existe saldo devedor que alguem possa cobrar depois).
+      amountCents: ticket.totalCents,
+    });
+
+    return cobranca.id;
+  }
+
+  /**
+   * FASE 2 DO PIX — o QR, DEPOIS DO COMMIT.
+   *
+   * Espelha `cobrarCartaoSeNecessario` linha a linha, e a simetria e o ponto:
+   * as duas formas de pagamento online do link publico passam a ter a mesma
+   * forma, e nenhuma delas fala com a rede de dentro de uma transacao.
+   *
+   * O QUE ACONTECE EM CADA DESFECHO:
+   *
+   *   QR EMITIDO — o recibo ganha o bloco `payment` e o cliente ve o
+   *   copia-e-cola. O campo e acrescentado ao objeto que ja saiu do kernel,
+   *   como o `cardChallenge`: o congelado no journal continua sem ele.
+   *
+   *   REPLAY — `issueTicketPixChargeQr` devolve a linha intacta quando ela ja
+   *   tem QR, entao o cliente que reenvia o comando congelado recebe o MESMO
+   *   copia-e-cola. Diferente do `creq` do 3DS, o QR nao e de uso unico: ele
+   *   PODE e DEVE ser recuperado, porque e a unica forma de aquele pedido ser
+   *   pago. Isto e o que faz F5, outra aba e outro aparelho convergirem.
+   *
+   *   FALHA — o ticket retido nao tem como ser pago, e um ticket retido sem
+   *   cobranca e um beco sem saida: o cliente ficaria horas numa tela dizendo
+   *   "aguardando pagamento" sem nada para pagar. Ele e desfeito e o cliente
+   *   recebe um erro que manda tentar de novo, que e a acao certa — a proxima
+   *   tentativa reusa a MESMA chave de idempotencia no provedor, entao ela
+   *   converge para a cobranca que ja existe la em vez de criar outra.
+   */
+  async emitirPixSeNecessario(
+    store: ResolvedStore,
+    receipt: PublicOrderAccepted,
+  ): Promise<PublicOrderAccepted> {
+    const pix = publicOrderPixChargeOf(receipt);
+    if (!pix) return receipt;
 
     try {
-      const cobranca = await this.charges.createTicketPixCharge({
+      const cobranca = await this.charges.issueTicketPixChargeQr({
         tenantId: store.tenantId,
         branchId: store.branchId,
-        ticketId: ticket.id,
-        // O produtor DESMENTE em voz alta se discordar do total do ticket:
-        // pre-pagamento parcial nao tem onde guardar o resto (nao existe conta,
-        // nao existe saldo devedor que alguem possa cobrar depois).
-        amountCents: ticket.totalCents,
+        chargeId: pix.chargeId,
       });
 
-      if (!cobranca.qrText) return {};
+      if (!cobranca.qrText) {
+        throw new Error('PIX_QR_MISSING');
+      }
 
-      return {
-        payment: {
-          chargeId: cobranca.id,
-          qrCodeText: cobranca.qrText,
-          qrCodeImageUrl: cobranca.qrImageUrl ?? null,
-          // O produtor ja limita a expiracao pela do ticket: um QR que
-          // sobrevive a decisao e um cliente pagando por um pedido que ja
-          // expirou, e ai o estorno deixa de ser opcional.
-          expiresAt: (cobranca.expiresAt ?? new Date()).toISOString(),
-        },
+      receipt.payment = {
+        chargeId: cobranca.id,
+        qrCodeText: cobranca.qrText,
+        qrCodeImageUrl: cobranca.qrImageUrl ?? null,
+        // O produtor ja limita a expiracao pela do ticket: um QR que
+        // sobrevive a decisao e um cliente pagando por um pedido que ja
+        // expirou, e ai o estorno deixa de ser opcional.
+        expiresAt: (cobranca.expiresAt ?? new Date()).toISOString(),
       };
+      return receipt;
     } catch (error) {
+      const ticketId = publicOrderReceiptTicketOf(receipt);
+
+      /*
+       * O QUE FAZER DEPENDE DE O PEDIDO TER SIDO RETIDO, e as duas respostas
+       * ja existiam antes desta refatoracao — o que mudou foi ONDE elas rodam.
+       *
+       * RETIDO — sem QR o cliente NAO TEM COMO PAGAR, e sem pagar o pedido
+       * nunca chega a loja. Ele ficaria horas numa tela dizendo "aguardando
+       * pagamento" sem nada para pagar, e expiraria em silencio. O ticket e
+       * desfeito e o cliente recebe um erro que manda tentar de novo — que e a
+       * acao certa, e agora e mais certa do que era: a nova tentativa reusa a
+       * MESMA chave de idempotencia no provedor (`charge.id`, durave), entao
+       * ela CONVERGE para a cobranca que por acaso tenha nascido la em vez de
+       * criar uma segunda. Era exatamente isso que o desenho antigo nao podia
+       * prometer, porque o rollback levava o `charge.id` embora.
+       *
+       * NAO RETIDO — a loja opera pagamento na entrega e o pedido ja esta la.
+       * Perder a venda porque o gateway caiu seria a decisao errada, e e a
+       * regra que esta filial escolheu ao deixar `publicOrderPaymentFirst`
+       * desligado. O pedido fica de pe sem QR, como sempre ficou.
+       */
       this.logger.warn(
         JSON.stringify({
           event: 'public_order_prepayment_failed',
-          ticketRef: ticket.id,
+          ticketRef: ticketId,
           motivo: error instanceof Error ? error.message : 'desconhecido',
-          consequencia:
-            'o pedido foi gravado e segue sem QR; o cliente paga na entrega',
+          consequencia: pix.retained
+            ? 'o ticket retido foi desfeito; o cliente reenvia e a chave de idempotencia converge'
+            : 'o pedido segue sem QR; o cliente paga na entrega',
         }),
       );
-      return {};
+
+      if (!pix.retained) return receipt;
+
+      if (ticketId) await this.desfazerTicketSemCobranca(store, ticketId);
+      throw new ServiceUnavailableException(
+        'Nao conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
+      );
     }
   }
 
@@ -2452,11 +2592,13 @@ function withReceiptIdentity(
   ticketId: string,
   synthetic = false,
   chargeId: string | null = null,
+  pix: PublicOrderPixHandoff | null = null,
 ): PublicOrderAccepted {
   Object.defineProperties(response, {
     [receiptTicketId]: { value: ticketId, enumerable: false },
     [syntheticReceipt]: { value: synthetic, enumerable: false },
     [receiptChargeId]: { value: chargeId ?? undefined, enumerable: false },
+    [receiptPixCharge]: { value: pix ?? undefined, enumerable: false },
   });
   return response;
 }

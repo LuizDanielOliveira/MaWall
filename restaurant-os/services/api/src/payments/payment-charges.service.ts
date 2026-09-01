@@ -1114,6 +1114,45 @@ export class PaymentChargesService {
     ticketId: string;
     amountCents: number;
   }) {
+    const charge = await this.reserveTicketPixCharge(input);
+    return this.emitirQrNoProvedor(charge);
+  }
+
+  /**
+   * FASE 1 DO PIX — a cobranca fecha COM o ticket, e nada sai pela rede.
+   *
+   * Este metodo e a metade de banco de `createTicketPixCharge`, extraida para
+   * que o link publico possa cumprir a mesma regra das duas fases que o cartao
+   * e a maquininha ja cumpriam. Ate 01/09/2026 o caminho publico chamava
+   * `createTicketPixCharge` de DENTRO da transacao do pedido, e a emissao do QR
+   * — que fala com o PagBank — saia pela rede antes do commit. O comentario da
+   * fase 1 em `PublicOrderService.create` enunciava a regra e a linha seguinte
+   * a violava, so para o Pix: o cartao ja passava pela fase 2 no controller.
+   *
+   * O QUE AQUELE DESENHO CUSTAVA, e por que nao era teorico:
+   *
+   *   1. COBRANCA ORFA. O PagBank responde 201 e cria a cobranca; a escrita
+   *      seguinte falha; a transacao inteira faz rollback. O ticket, a linha de
+   *      cobranca e o journal somem, e a cobranca remota fica de pe, sem dono
+   *      deste lado. O cliente reenvia, o `clientRequestId` novo produz outro
+   *      `charge.id`, e a chave de idempotencia do provedor — que deriva dele —
+   *      deixa de convergir: nasce uma SEGUNDA cobranca para o mesmo pedido.
+   *
+   *   2. CONEXAO PRESA. Uma chamada de rede sob transacao aberta segura a
+   *      conexao do Postgres e a trava da linha do ticket pelo tempo do timeout
+   *      do provedor, em todo pedido de Pix. Como diz a guarda do cartao, o
+   *      defeito so aparece sob carga — pool esgotado, na hora do rush.
+   *
+   * A DIVISAO E NATURAL e nao inventa estrutura: a metade de rede ja era a
+   * ultima linha do metodo antigo. Depois do commit, quem emite e
+   * `issueTicketPixChargeQr`, chamado pelo controller.
+   */
+  async reserveTicketPixCharge(input: {
+    tenantId: string;
+    branchId: string;
+    ticketId: string;
+    amountCents: number;
+  }) {
     const emissor = await this.requirePixIssuer({
       tenantId: input.tenantId,
       branchId: input.branchId,
@@ -1225,6 +1264,42 @@ export class PaymentChargesService {
       });
     });
 
+    return charge;
+  }
+
+  /**
+   * FASE 2 DO PIX — o QR, DEPOIS DO COMMIT.
+   *
+   * Espelha `chargeReservedCard`: recebe a cobranca que a fase 1 reservou,
+   * fala com o provedor fora de qualquer transacao, e persiste o resultado.
+   *
+   * REENTRANTE DE PROPOSITO. `emitirQrNoProvedor` devolve a linha intacta
+   * quando ela ja tem `providerChargeId` e `qrText`, entao o replay idempotente
+   * do kernel — o cliente que reenvia o comando congelado depois de um timeout
+   * — recupera o MESMO QR em vez de pedir outro ao provedor. E quando a emissao
+   * falhou antes, a linha continua `PENDING` com a mesma chave de idempotencia
+   * (`charge.id`, durave e imutavel), entao a nova tentativa CONVERGE para a
+   * cobranca que ja existe la em vez de criar uma segunda.
+   *
+   * O escopo viaja explicito porque quem paga e anonimo: nao ha `JwtPayload`
+   * neste trilho, e inferir tenant do processo seria a porta de entrada de um
+   * vazamento cross-tenant no unico lugar onde ele custaria dinheiro.
+   */
+  async issueTicketPixChargeQr(scope: {
+    tenantId: string;
+    branchId: string;
+    chargeId: string;
+  }): Promise<PaymentCharge> {
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: {
+        id: scope.chargeId,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+      },
+    });
+    if (!charge) {
+      throw new NotFoundException('Cobranca nao encontrada.');
+    }
     return this.emitirQrNoProvedor(charge);
   }
 
@@ -2496,6 +2571,25 @@ export class PaymentChargesService {
   private async emitirQrNoProvedor(
     charge: PaymentCharge,
   ): Promise<PaymentCharge> {
+    /*
+     * A TERCEIRA ASSERCAO DA REGRA DAS DUAS FASES — a que faltava.
+     *
+     * `sendTerminalIntent` e `chargeReservedCard` ja recusavam partir de dentro
+     * de uma transacao aberta, pelo motivo que os dois escrevem por extenso:
+     * falar com a rede la dentro segura a conexao do Postgres pelo tempo do
+     * timeout do provedor, e o defeito so aparece sob carga. O Pix era o unico
+     * dos tres trilhos sem a guarda — e era justamente o que o perfil de beta
+     * declarava ligado.
+     *
+     * A guarda nao conserta o caminho publico sozinha; quem conserta e a
+     * separacao entre `reserveTicketPixCharge` e `issueTicketPixChargeQr`. Ela
+     * existe para que a regressao falhe em TESTE, alto e cedo, em vez de virar
+     * cobranca orfa em producao no dia de maior movimento.
+     */
+    if (this.prisma.hasAmbientTransaction()) {
+      throw new Error('PAYMENT_PIX_CHARGE_INSIDE_TRANSACTION');
+    }
+
     if (
       charge.status === 'PAID' ||
       (charge.providerChargeId && charge.qrText)
