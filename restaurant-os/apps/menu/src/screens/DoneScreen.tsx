@@ -1098,13 +1098,48 @@ export function DoneScreen({
               className="shop-btn"
               onClick={() => {
                 /*
-                 * NO FRAGMENTO, e nao na query: fragmento nao viaja no pedido
-                 * HTTP, entao o envelope de autenticacao nao entra em log de
-                 * servidor nem em `Referer`.
+                 * O ENDERECO NAO VIAJA NO LINK — so uma chave opaca.
+                 *
+                 * Ate 01/09/2026 o `url` do emissor ia no proprio fragmento, e
+                 * `3ds.html` o abria depois de conferir apenas o esquema. Isso
+                 * tornava a pagina uma moldura para qualquer site: bastava
+                 * mandar a alguem `.../3ds.html#u=https://site-do-atacante` e a
+                 * vitima via um dominio da loja, com cadeado, sob o titulo
+                 * "Confirmacao do seu banco".
+                 *
+                 * Agora o destino e gravado num registro de uso unico no
+                 * armazenamento DESTE navegador e o link leva so a chave. Um
+                 * link montado por terceiro chega la sem registro e e recusado
+                 * — ninguem escreve no `localStorage` do dominio da loja no
+                 * aparelho de outra pessoa.
+                 *
+                 * A chave continua no FRAGMENTO, e nao na query, pelo motivo de
+                 * sempre: fragmento nao viaja no pedido HTTP, entao nao entra
+                 * em log de servidor nem em `Referer`.
                  */
-                const dados = new URLSearchParams({ u: cardChallenge.url });
-                if (cardChallenge.creq) dados.set('c', cardChallenge.creq);
-                window.open(`./3ds.html#${dados.toString()}`, '_blank');
+                const chave = Array.from(
+                  crypto.getRandomValues(new Uint8Array(16)),
+                  (byte) => byte.toString(16).padStart(2, '0'),
+                ).join('');
+                try {
+                  localStorage.setItem(
+                    `mawall.3ds.${chave}`,
+                    JSON.stringify({
+                      u: cardChallenge.url,
+                      c: cardChallenge.creq ?? null,
+                      // DEZ MINUTOS. O desafio do emissor e uma acao com prazo
+                      // e o `creq` e de uso unico: um registro que sobrevivesse
+                      // a sessao so serviria para reabrir, amanha, um desafio
+                      // que o banco ja consumiu.
+                      exp: Date.now() + 10 * 60_000,
+                    }),
+                  );
+                } catch {
+                  // Armazenamento bloqueado (aba anonima, ajuste do
+                  // navegador). A aba abre e recusa com a frase certa, que e
+                  // melhor que um botao que nao faz nada.
+                }
+                window.open(`./3ds.html#k=${chave}`, '_blank');
               }}
             >
               {t.track.challengeAction}

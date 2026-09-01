@@ -17,6 +17,22 @@
 
       `frame-ancestors 'none'` continua vindo por cabecalho HTTP (`serve.mjs`),
       entao esta pagina nao pode ser embutida por ninguem.
+
+      POR QUE `frame-src` E `form-action` CONTINUAM EM `https:` GENERICO, e o
+      que passou a segurar o buraco que isso deixava.
+
+      Quem hospeda o desafio 3-D Secure e o ACS do BANCO EMISSOR — centenas de
+      dominios, um por emissor, que mudam sem aviso. Uma allowlist aqui
+      recusaria cartoes legitimos de bancos que ninguem cadastrou, entao esta
+      linha nao pode ser fechada sem quebrar o produto.
+
+      Ate 01/09/2026 ela era a UNICA barreira, junto com um teste de esquema em
+      `3ds.js`, e o destino chegava pelo fragmento do link. Isso fazia desta
+      pagina uma moldura para qualquer site HTTPS sob o titulo abaixo, com o
+      dominio da loja na barra de endereco. A barreira mudou de lugar: o
+      destino agora precisa ter sido REGISTRADO POR ESTE NAVEGADOR na propria
+      tentativa de pagamento, e o link carrega so uma chave opaca. A CSP
+      continua sendo a segunda tranca, e nao a primeira.
     -->
     <meta
       http-equiv="Content-Security-Policy"
