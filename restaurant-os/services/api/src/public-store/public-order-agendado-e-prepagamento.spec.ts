@@ -586,19 +586,12 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     });
   });
 
-  it('provedor fora do ar: o pedido e desfeito, e nao vira "pague na porta"', async () => {
+  it('provedor fora do ar: o pedido segue retido e nunca vira "pague na porta"', async () => {
     /*
-     * ESTE CASO AFIRMAVA O CONTRARIO ATE 01/09/2026.
-     *
-     * Ele provava que o pedido continuava de pe sem QR, com o cliente "caindo"
-     * para pagamento na entrega. Aquele ramo morreu junto com a caixinha de
-     * `publicOrderPaymentFirst`: metodo online passou a ser retido por
-     * invariante, e um ticket retido sem cobranca e um beco sem saida — sem QR
-     * o cliente nao tem como pagar, e sem pagar o pedido nunca chega a loja.
-     *
-     * O ramo antigo tambem era pior do que parecia: ele convertia em silencio
-     * "o cliente escolheu Pix" em "o cliente vai pagar na porta", sem que o
-     * cliente tivesse concordado com a troca.
+     * A fase 1 ja confirmou ticket, cobranca e recibo no mesmo commit. Uma
+     * falha transitoria do PSP nao pode rejeitar apenas o ticket: a cobranca
+     * duravel ainda pode ser paga na retentativa. Tambem nao converte Pix em
+     * pagamento na porta — escolha que o cliente nunca fez.
      */
     const { service, criados, prisma } = servico({
       windows: JANELA_SEGUNDA,
@@ -615,14 +608,11 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
       ),
     ).rejects.toThrow('Tente enviar o pedido de novo');
 
-    // O ticket chegou a nascer — ele passou pelo commit — e foi RECUSADO
-    // depois, porque nao ha transacao para abortar nesta fase.
+    // O ticket sobrevive e continua retido para a mesma cobranca terminar.
     expect(criados).toHaveLength(1);
+    expect(criados[0].releasedToStoreAt).toBeNull();
     const tickets = prisma.publicOrderTicket as { updateMany: jest.Mock };
-    const [chamada] = tickets.updateMany.mock.calls as Array<
-      [{ where: { status: string }; data: { status: string } }]
-    >;
-    expect(chamada[0].data.status).toBe('REJECTED');
+    expect(tickets.updateMany).not.toHaveBeenCalled();
   });
 
   it('sem intencao Pix online, o produtor de cobranca nem e chamado', async () => {
@@ -882,12 +872,11 @@ describe('retencao do pedido ate o pagamento entrar', () => {
     expect(emitToBranch).toHaveBeenCalledTimes(1);
   });
 
-  it('retido sem QR e desfeito: o cliente nao fica numa tela morta', async () => {
+  it('retido sem QR permanece cobravel para a retentativa idempotente', async () => {
     /*
-     * `emitirPrePagamento` engole a falha do provedor porque o cliente cai para
-     * pagamento na entrega. Retido, esse raciocinio nao vale: sem QR ele NAO
-     * TEM COMO PAGAR, e sem pagar o pedido nunca chega a loja. Ficaria seis
-     * horas numa tela dizendo "falta o pagamento" sem nada para pagar.
+     * O cliente recebe 503 em vez de uma tela morta, mas o estado duravel nao
+     * e rasgado: ticket e cobranca seguem retidos para o mesmo `charge.id`
+     * terminar na retentativa ou na reconciliacao.
      */
     const { service, prisma } = servico({
       windows: JANELA_SEGUNDA,
@@ -907,20 +896,11 @@ describe('retencao do pedido ate o pagamento entrar', () => {
       // mensagem inteira e para o cliente, nao para o teste.
     ).rejects.toThrow('Tente enviar o pedido de novo');
 
-    // O ticket ja tinha passado pelo commit, entao ele e RECUSADO — nao ha
-    // transacao para abortar. O CAS exige `PENDING_REVIEW` para nao
-    // sobrescrever uma desistencia do proprio cliente.
+    // Nenhum CAS terminal: rejeitar aqui separaria ticket e cobranca.
     const tickets = prisma.publicOrderTicket as {
       updateMany: jest.Mock;
     };
-    // Desestruturado em vez de comparado com `expect.objectContaining`: aquele
-    // matcher devolve `any`, e um `any` dentro do argumento contamina a
-    // assercao inteira — o teste passaria a valer contra qualquer coisa.
-    const [chamada] = tickets.updateMany.mock.calls as Array<
-      [{ where: { status: string }; data: { status: string } }]
-    >;
-    expect(chamada[0].where.status).toBe('PENDING_REVIEW');
-    expect(chamada[0].data.status).toBe('REJECTED');
+    expect(tickets.updateMany).not.toHaveBeenCalled();
   });
 
   it('a caixinha desmarcada tambem nao muda o desfecho do provedor fora do ar', async () => {
@@ -1124,12 +1104,8 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
      * reenvio nascia com `charge.id` NOVO, e a chave nova produzia uma segunda
      * cobranca para o mesmo pedido.
      */
-    const {
-      service,
-      reserveTicketPixCharge,
-      issueTicketPixChargeQr,
-      prisma,
-    } = servico({
+    const { service, reserveTicketPixCharge, issueTicketPixChargeQr, prisma } =
+      servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
       paymentFirst: true,
