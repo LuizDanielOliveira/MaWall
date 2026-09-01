@@ -591,30 +591,24 @@ export function StorefrontPanel({ token, canManage }: Props) {
         ) : null}
 
         {/*
-          PAGAR PRIMEIRO — o interruptor que separa proteger o CAIXA de proteger
-          a COZINHA.
+          RETENCAO DE PAGAMENTO ONLINE — invariante, nao preferencia.
 
-          Ate ele existir, o pre-pagamento fazia so a primeira coisa: o QR
-          nascia e o ticket ia para a caixa de entrada no MESMO instante. Com
-          aceite automatico ligado, comanda, conta e baixa de estoque nasciam
-          antes de qualquer centavo entrar — um trote com Pix online custava
-          exatamente o mesmo que um trote sem.
-
-          Fica junto do Pix e do cartao porque so alcanca quem paga AGORA:
-          reter um pedido que vai ser pago na porta seria segurar para sempre um
-          pagamento que, por definicao, so acontece na entrega.
+          O campo antigo segue no contrato da API para compatibilidade com
+          clientes e bancos ja provisionados, mas nao decide mais se a cozinha
+          recebe um pedido sem liquidacao. Exibir um interruptor gravavel aqui
+          seria prometer uma escolha que o backend corretamente ignora.
         */}
-        <Toggle
-          label={t("settings.storefront.payment.paymentFirst.label")}
-          hint={
-            data.paymentFirst
-              ? t("settings.storefront.payment.paymentFirst.on")
-              : t("settings.storefront.payment.paymentFirst.off")
-          }
-          checked={data.paymentFirst}
-          disabled={!canManage}
-          onChange={(paymentFirst) => update.mutate({ paymentFirst })}
-        />
+        <div className="sfp__toggle" role="note">
+          <div className="sfp__toggle-text">
+            <span className="sfp__label">
+              {t("settings.storefront.payment.paymentFirst.label")}
+            </span>
+            <p className="sfp__hint">
+              {t("settings.storefront.payment.paymentFirst.enforced")}
+            </p>
+          </div>
+          <Check size={18} aria-hidden="true" />
+        </div>
 
         <p className="sfp__note">
           <TriangleAlert size={14} aria-hidden="true" />
