@@ -35,9 +35,10 @@ import { PublicOrderService } from './public-order.service';
  *
  *   A RETENCAO DEIXOU DE SER CONFIGURAVEL. Metodo online (Pix, cartao) e
  *   sempre retido ate a liquidacao. A caixinha `publicOrderPaymentFirst`
- *   continua existindo e nao alcanca mais esta decisao, entao o provedor fora
- *   do ar agora DESFAZ o pedido em vez de converter, em silencio, "o cliente
- *   escolheu Pix" em "o cliente vai pagar na porta".
+ *   continua existindo apenas por compatibilidade. Se o provedor falha, ticket,
+ *   cobranca e recibo seguem retidos para a mesma operacao idempotente terminar
+ *   depois — nunca se transforma Pix em pagamento na porta e nunca se rejeita
+ *   um ticket cuja cobranca ainda pode ser paga.
  */
 
 const STORE: ResolvedStore = {
@@ -1113,23 +1114,26 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
      * A PROVA CONTRA A COBRANCA DUPLICADA — o desfecho que o desenho antigo
      * nao podia prometer.
      *
-     * O cenario e o do rollback: a fase 2 falhou (o provedor pode ate ter
-     * criado a cobranca antes de a resposta se perder). O cliente reenvia. Como
-     * a linha de cobranca SOBREVIVEU ao commit da fase 1, o reenvio a
-     * reaproveita — e `emitirQrNoProvedor` usa `charge.id` como chave de
+     * A fase 2 falhou (o provedor pode ate ter criado a cobranca antes de a
+     * resposta se perder). Ticket, cobranca e recibo permanecem retidos. O
+     * cliente reenvia e a linha de cobranca que SOBREVIVEU ao commit e
+     * reaproveitada — `emitirQrNoProvedor` usa `charge.id` como chave de
      * idempotencia no provedor. Mesma chave, mesma cobranca la.
      *
      * No desenho antigo o rollback levava a linha embora junto com o ticket, o
      * reenvio nascia com `charge.id` NOVO, e a chave nova produzia uma segunda
      * cobranca para o mesmo pedido.
      */
-    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico(
-      {
-        windows: JANELA_SEGUNDA,
-        pixMode: PublicOrderOnlinePixMode.OFFERED,
-        paymentFirst: true,
-      },
-    );
+    const {
+      service,
+      reserveTicketPixCharge,
+      issueTicketPixChargeQr,
+      prisma,
+    } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      paymentFirst: true,
+    });
 
     const dto = pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE });
     const recibo = await service.create(STORE, dto, '203.0.113.9');
@@ -1139,6 +1143,16 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
     await expect(service.emitirPixSeNecessario(STORE, recibo)).rejects.toThrow(
       'Tente enviar o pedido de novo',
     );
+
+    /*
+     * A falha do PSP NAO pode rejeitar o ticket. O recibo e a cobranca ja
+     * sobreviveram ao commit; rejeitar so o ticket criaria um QR pagavel para
+     * um pedido terminal. O CAS antigo chamava exatamente este `updateMany`.
+     */
+    const publicOrderTicket = prisma.publicOrderTicket as {
+      updateMany: jest.Mock;
+    };
+    expect(publicOrderTicket.updateMany).not.toHaveBeenCalled();
 
     // O cliente reenvia. O kernel devolve o MESMO recibo congelado, e a fase 2
     // roda de novo sobre a MESMA linha.
