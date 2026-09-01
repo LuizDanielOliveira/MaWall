@@ -1,19 +1,22 @@
 # Paredes externas — 25 blockers: 18 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-generated_at: 2026-08-29
+generated_at: 2026-09-01
 blockers_total: 25
-source: blockers.yml (control plane, somente leitura)
+source: legacy imported-state + Control Plane v4 reconciliation
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 431
+source_snapshot_drift: 474
 ```
 
-> **Projeção, não fonte.** Esta página foi relida item a item de
-> `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
-> Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está 431 commits atrás do candidato Git
-> `fb55cc9a`, e contém os 25 blockers permanentes das frentes GPT/Sinapse,
-> Help e Integration Hub.
+> **Projeção, não fonte.** Os 25 registros vieram do snapshot v3 e foram
+> preservados no v4 como legado. O runtime antigo não estava disponível; por
+> isso, nenhuma resolução histórica é promovida automaticamente. O snapshot
+> está 474 commits atrás do candidato técnico `c716d86b`.
+
+As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
+histórica de 29/08/2026. No v4 elas são contexto, não prova same-SHA do
+candidato. O lançamento continua `NO_GO` até cada parede relevante ganhar
+evidência atual.
 
 **O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm
 `resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de
@@ -92,7 +95,7 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
   `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato —
-  a prova ativa está em `c1ccaabd`, 187 commits atrás.
+  a prova ativa está em `c1ccaabd`, 230 commits atrás.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -293,14 +296,11 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 
 ## Como regenerar esta projeção
 
-```powershell
-$programBlockers = '//wsl.localhost/Ubuntu/home/luiz/mawall-programa-mestre-v3/blockers.yml'
-Select-String -Path $programBlockers -Pattern 'snapshot_sha:|^  - id:|owner_role:|state:|resolution_state:|next_human_action:|completion_evidence:'
-node --version # deve imprimir v22.23.1
-node .\scripts\check-program-truth.mjs
+```bash
+python3 -B validators/validate.py .
+node scripts/check-program-truth.mjs
 ```
 
-Ao regenerar, confira todos os IDs, `state`, `resolution_state`, `owner_role`,
-capabilities e gates. `generated_at` é a data da releitura; `source_snapshot_sha`
-é a âncora declarada pela fonte; `source_snapshot_drift` é a distância dessa
-âncora ao candidato Git.
+Ao regenerar, confira todos os IDs, estados, donos, capabilities e gates.
+`source_snapshot_sha` continua identificando o legado; uma evidência nova deve
+ser acrescentada ao ledger v4, nunca sobrescrever o snapshot.
