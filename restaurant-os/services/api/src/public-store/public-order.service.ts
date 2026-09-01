@@ -249,23 +249,11 @@ const receiptChargeId = Symbol('public-order-receipt-charge-id');
  */
 const receiptPixCharge = Symbol('public-order-receipt-pix-charge');
 
-/**
- * O QUE A FASE 2 DO PIX PRECISA SABER, e nada alem disso.
- *
- * `retained` viaja junto com o id porque a decisao de "o que fazer quando o
- * provedor cai" depende dele, e porque perguntar ao banco de novo criaria um
- * SEGUNDO lugar onde "este pedido esta retido?" pode divergir do primeiro.
- * A fase 1 acabou de calcular `retidoAtePagar`; o replay le
- * `releasedToStoreAt` da linha, que e a coluna que aquele calculo escreveu.
- * Os dois caminhos derivam do mesmo fato, e nenhum deles adivinha.
- */
-type PublicOrderPixHandoff = { chargeId: string; retained: boolean };
-
 type PublicOrderAcceptedInternal = PublicOrderAccepted & {
   [receiptTicketId]: string;
   [syntheticReceipt]: boolean;
   [receiptChargeId]?: string;
-  [receiptPixCharge]?: PublicOrderPixHandoff;
+  [receiptPixCharge]?: string;
 };
 
 /**
@@ -291,7 +279,7 @@ export function publicOrderCardChargeOf(
  */
 export function publicOrderPixChargeOf(
   result: PublicOrderAccepted,
-): PublicOrderPixHandoff | null {
+): string | null {
   return (result as PublicOrderAcceptedInternal)[receiptPixCharge] ?? null;
 }
 
@@ -483,12 +471,12 @@ export class PublicOrderService {
        * procurar o mesmo dinheiro.
        */
       ...((internal[receiptChargeId] ??
-        internal[receiptPixCharge]?.chargeId ??
+        internal[receiptPixCharge] ??
         result.payment?.chargeId)
         ? {
             paymentChargeId:
               internal[receiptChargeId] ??
-              internal[receiptPixCharge]?.chargeId ??
+              internal[receiptPixCharge] ??
               result.payment?.chargeId,
           }
         : {}),
@@ -600,13 +588,13 @@ export class PublicOrderService {
      * aparelho chegam todos no MESMO copia-e-cola.
      */
     if (!charge.qrText || !charge.expiresAt) {
-      return withReceiptIdentity(response, receipt.ticketId, false, null, {
-        chargeId: charge.id,
-        // `releasedToStoreAt` e a coluna que a fase 1 escreveu a partir de
-        // `retidoAtePagar`: `null` significa que o pedido ainda nao foi para a
-        // loja. Os dois caminhos derivam do mesmo fato.
-        retained: ticket.releasedToStoreAt === null,
-      });
+      return withReceiptIdentity(
+        response,
+        receipt.ticketId,
+        false,
+        null,
+        charge.id,
+      );
     }
 
     return {
@@ -1117,7 +1105,42 @@ export class PublicOrderService {
      * entrega — `pagaAntes` ja e exatamente essa distincao, e reusa-lo aqui
      * impede que as duas regras discordem.
      */
-    const retidoAtePagar = settings.publicOrderPaymentFirst && pagaAntes;
+    /*
+     * A RETENCAO DO PAGAMENTO ONLINE DEIXOU DE SER CONFIGURAVEL — 01/09/2026.
+     *
+     * Esta linha era `settings.publicOrderPaymentFirst && pagaAntes`, e o `&&`
+     * era o defeito. Seguranca financeira dependia de uma caixinha na tela de
+     * configuracao da filial: com ela desmarcada, um pedido de Pix ou cartao
+     * online chegava a cozinha, virava comanda e baixava estoque ANTES de
+     * qualquer centavo entrar. Um trote com Pix online custava exatamente o
+     * mesmo que um trote sem — comida feita.
+     *
+     * A migracao de 27/08/2026 mudou o default para `true` e corrigiu as
+     * filiais existentes, o que reduziu o risco mas nao o eliminou: a rota de
+     * escrita continuava aceitando `false`, entao bastava alguem desmarcar a
+     * opcao — ou um seed, ou uma restauracao de backup antigo — para o buraco
+     * voltar sem que ninguem percebesse.
+     *
+     * `pagaAntes` ja e exatamente a distincao que importa: PIX_ONLINE e
+     * CARD_ONLINE, os dois metodos em que o dinheiro sai da mao do cliente
+     * ANTES de ele receber o pedido. Para eles a retencao passa a ser
+     * invariante do produto, e nao preferencia da filial. Quem entrega o
+     * pedido a loja continua sendo a LIQUIDACAO, o unico evento que prova
+     * pagamento — ver `PublicOrderInboxService.liberarAposPagamento`.
+     *
+     * O QUE NAO MUDOU: pagamento na porta (dinheiro, cartao na entrega, vale)
+     * continua chegando a loja na hora, porque reter um pedido que so vai ser
+     * pago na entrega deixaria o cliente esperando por um pagamento que, por
+     * desenho, ainda nao pode acontecer.
+     *
+     * A COLUNA CONTINUA EXISTINDO e continua gravavel: ela e lida pela tela de
+     * configuracao e pelo inventario, e apagar uma coluna de configuracao viva
+     * por causa desta regra custaria mais do que resolve. O que ela nao faz
+     * mais e ENFRAQUECER a invariante — ver o comentario em
+     * `StorefrontAdminService`, onde a escrita ficou registrada como sem efeito
+     * sobre a retencao.
+     */
+    const retidoAtePagar = pagaAntes;
 
     if (payment.cashChangeCents !== null && payment.cashChangeCents > 0) {
       await this.assertWithinChangeCap(
@@ -1373,7 +1396,7 @@ export class PublicOrderService {
         ticket.id,
         false,
         cardChargeId,
-        pixChargeId ? { chargeId: pixChargeId, retained: retidoAtePagar } : null,
+        pixChargeId,
       );
     } catch (error) {
       if (
@@ -1895,14 +1918,14 @@ export class PublicOrderService {
     store: ResolvedStore,
     receipt: PublicOrderAccepted,
   ): Promise<PublicOrderAccepted> {
-    const pix = publicOrderPixChargeOf(receipt);
-    if (!pix) return receipt;
+    const chargeId = publicOrderPixChargeOf(receipt);
+    if (!chargeId) return receipt;
 
     try {
       const cobranca = await this.charges.issueTicketPixChargeQr({
         tenantId: store.tenantId,
         branchId: store.branchId,
-        chargeId: pix.chargeId,
+        chargeId,
       });
 
       if (!cobranca.qrText) {
@@ -1923,36 +1946,38 @@ export class PublicOrderService {
       const ticketId = publicOrderReceiptTicketOf(receipt);
 
       /*
-       * O QUE FAZER DEPENDE DE O PEDIDO TER SIDO RETIDO, e as duas respostas
-       * ja existiam antes desta refatoracao — o que mudou foi ONDE elas rodam.
+       * O TICKET E DESFEITO, E ESSE E O UNICO DESFECHO POSSIVEL AGORA.
        *
-       * RETIDO — sem QR o cliente NAO TEM COMO PAGAR, e sem pagar o pedido
-       * nunca chega a loja. Ele ficaria horas numa tela dizendo "aguardando
-       * pagamento" sem nada para pagar, e expiraria em silencio. O ticket e
-       * desfeito e o cliente recebe um erro que manda tentar de novo — que e a
-       * acao certa, e agora e mais certa do que era: a nova tentativa reusa a
-       * MESMA chave de idempotencia no provedor (`charge.id`, durave), entao
-       * ela CONVERGE para a cobranca que por acaso tenha nascido la em vez de
-       * criar uma segunda. Era exatamente isso que o desenho antigo nao podia
-       * prometer, porque o rollback levava o `charge.id` embora.
+       * ATE 01/09/2026 HAVIA DOIS. Uma filial com `publicOrderPaymentFirst`
+       * desligado deixava o pedido de pe sem QR, e o cliente "caia" para
+       * pagamento na entrega. Aquele ramo morreu junto com a caixinha: metodo
+       * online passou a ser retido por invariante, entao todo pedido que chega
+       * aqui esta retido, e um ticket retido sem cobranca e um beco sem saida —
+       * sem QR o cliente NAO TEM COMO PAGAR, e sem pagar o pedido nunca chega a
+       * loja. Ele ficaria horas numa tela dizendo "aguardando pagamento" sem
+       * nada para pagar, e expiraria em silencio.
        *
-       * NAO RETIDO — a loja opera pagamento na entrega e o pedido ja esta la.
-       * Perder a venda porque o gateway caiu seria a decisao errada, e e a
-       * regra que esta filial escolheu ao deixar `publicOrderPaymentFirst`
-       * desligado. O pedido fica de pe sem QR, como sempre ficou.
+       * O ramo antigo tambem era pior do que parecia: ele convertia em silencio
+       * "o cliente escolheu Pix" em "o cliente vai pagar na porta", sem que o
+       * cliente tivesse concordado com a troca.
+       *
+       * Entao o pedido e desfeito e o cliente recebe um erro que manda tentar
+       * de novo — que e a acao certa, e agora e mais certa do que era: a nova
+       * tentativa reusa a MESMA chave de idempotencia no provedor (`charge.id`,
+       * duravel), entao ela CONVERGE para a cobranca que por acaso tenha
+       * nascido la em vez de criar uma segunda. Era exatamente isso que o
+       * desenho antigo nao podia prometer, porque o rollback levava o
+       * `charge.id` embora.
        */
       this.logger.warn(
         JSON.stringify({
           event: 'public_order_prepayment_failed',
           ticketRef: ticketId,
           motivo: error instanceof Error ? error.message : 'desconhecido',
-          consequencia: pix.retained
-            ? 'o ticket retido foi desfeito; o cliente reenvia e a chave de idempotencia converge'
-            : 'o pedido segue sem QR; o cliente paga na entrega',
+          consequencia:
+            'o ticket retido foi desfeito; o cliente reenvia e a chave de idempotencia converge',
         }),
       );
-
-      if (!pix.retained) return receipt;
 
       if (ticketId) await this.desfazerTicketSemCobranca(store, ticketId);
       throw new ServiceUnavailableException(
@@ -2592,13 +2617,13 @@ function withReceiptIdentity(
   ticketId: string,
   synthetic = false,
   chargeId: string | null = null,
-  pix: PublicOrderPixHandoff | null = null,
+  pixChargeId: string | null = null,
 ): PublicOrderAccepted {
   Object.defineProperties(response, {
     [receiptTicketId]: { value: ticketId, enumerable: false },
     [syntheticReceipt]: { value: synthetic, enumerable: false },
     [receiptChargeId]: { value: chargeId ?? undefined, enumerable: false },
-    [receiptPixCharge]: { value: pix ?? undefined, enumerable: false },
+    [receiptPixCharge]: { value: pixChargeId ?? undefined, enumerable: false },
   });
   return response;
 }

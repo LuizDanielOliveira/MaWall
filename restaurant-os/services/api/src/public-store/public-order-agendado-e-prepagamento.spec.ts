@@ -19,11 +19,25 @@ import { PublicOrderService } from './public-order.service';
  * fila de agora e tem prazo RELATIVO A JANELA.
  *
  * PRE-PAGAMENTO. `publicOrderOnlinePixMode` tinha tres estados,
- * `resolvePaymentIntent` ja aceitava `PIX_ONLINE` e
- * `PaymentChargesService.createTicketPixCharge` ja existia inteiro. Faltava o
- * chamador: o cliente escolhia "Pix online" e nao recebia QR nenhum. Estes
- * testes fixam que a cobranca nasce DEPOIS do ticket e que a falha do provedor
- * nao derruba a venda.
+ * `resolvePaymentIntent` ja aceitava `PIX_ONLINE` e a cobranca de ticket ja
+ * existia inteira. Faltava o chamador: o cliente escolhia "Pix online" e nao
+ * recebia QR nenhum. Estes testes fixam que a cobranca nasce DEPOIS do ticket.
+ *
+ * DUAS REGRAS MUDARAM EM 01/09/2026, e varios casos aqui afirmam hoje o
+ * CONTRARIO do que afirmavam antes. As duas inversoes estao documentadas no
+ * caso que as prova, e as duas vieram do mesmo lugar — dinheiro nao pode
+ * depender de configuracao nem de ordem de codigo:
+ *
+ *   A EMISSAO SAIU DA TRANSACAO. `create` reserva a cobranca e para no commit;
+ *   quem fala com o PagBank e a fase 2, no controller. Antes o QR era emitido
+ *   la dentro, e um rollback deixava cobranca viva do lado do provedor sem
+ *   dono deste lado. Ver o bloco `PX-TX` no fim deste arquivo.
+ *
+ *   A RETENCAO DEIXOU DE SER CONFIGURAVEL. Metodo online (Pix, cartao) e
+ *   sempre retido ate a liquidacao. A caixinha `publicOrderPaymentFirst`
+ *   continua existindo e nao alcanca mais esta decisao, entao o provedor fora
+ *   do ar agora DESFAZ o pedido em vez de converter, em silencio, "o cliente
+ *   escolheu Pix" em "o cliente vai pagar na porta".
  */
 
 const STORE: ResolvedStore = {
@@ -571,24 +585,43 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     });
   });
 
-  it('provedor fora do ar: o pedido continua de pe, sem QR e sem cobranca orfa', async () => {
-    // Perder a venda porque o gateway caiu e a decisao errada. O cliente cai
-    // para pagamento na entrega, que e o caminho que a loja ja opera.
-    const { service, criados } = servico({
+  it('provedor fora do ar: o pedido e desfeito, e nao vira "pague na porta"', async () => {
+    /*
+     * ESTE CASO AFIRMAVA O CONTRARIO ATE 01/09/2026.
+     *
+     * Ele provava que o pedido continuava de pe sem QR, com o cliente "caindo"
+     * para pagamento na entrega. Aquele ramo morreu junto com a caixinha de
+     * `publicOrderPaymentFirst`: metodo online passou a ser retido por
+     * invariante, e um ticket retido sem cobranca e um beco sem saida — sem QR
+     * o cliente nao tem como pagar, e sem pagar o pedido nunca chega a loja.
+     *
+     * O ramo antigo tambem era pior do que parecia: ele convertia em silencio
+     * "o cliente escolheu Pix" em "o cliente vai pagar na porta", sem que o
+     * cliente tivesse concordado com a troca.
+     */
+    const { service, criados, prisma } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
       provedorForaDoAr: true,
     });
 
-    const resposta = await criarPeloControlador(
-      service,
-      STORE,
-      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
-      '203.0.113.9',
-    );
+    await expect(
+      criarPeloControlador(
+        service,
+        STORE,
+        pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow('Tente enviar o pedido de novo');
 
+    // O ticket chegou a nascer — ele passou pelo commit — e foi RECUSADO
+    // depois, porque nao ha transacao para abortar nesta fase.
     expect(criados).toHaveLength(1);
-    expect(resposta.payment).toBeUndefined();
+    const tickets = prisma.publicOrderTicket as { updateMany: jest.Mock };
+    const [chamada] = tickets.updateMany.mock.calls as Array<
+      [{ where: { status: string }; data: { status: string } }]
+    >;
+    expect(chamada[0].data.status).toBe('REJECTED');
   });
 
   it('sem intencao Pix online, o produtor de cobranca nem e chamado', async () => {
@@ -784,12 +817,27 @@ describe('retencao do pedido ate o pagamento entrar', () => {
     expect(aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 
-  it('sem a retencao, o Pix online segue chegando na loja na hora', async () => {
-    // O comportamento de hoje, e ele precisa continuar intacto: quem usa Pix
-    // online como CONVENIENCIA nao pediu para segurar pedido nenhum.
+  it('a caixinha desmarcada NAO solta mais o Pix online para a cozinha', async () => {
+    /*
+     * ESTE CASO AFIRMAVA O CONTRARIO ATE 01/09/2026, e a inversao e o conserto.
+     *
+     * Ele provava que "sem a retencao, o Pix online segue chegando na loja na
+     * hora" — o comportamento que `publicOrderPaymentFirst: false` produzia. Na
+     * pratica isso queria dizer: pedido de Pix online virava comanda, acendia o
+     * aviso na tela do dono e baixava estoque ANTES de qualquer centavo entrar.
+     * Um trote com Pix online custava exatamente o mesmo que um trote sem.
+     *
+     * A migracao de 27/08/2026 mudou o default e corrigiu as filiais, mas a
+     * rota de escrita continuava aceitando `false` — bastava alguem desmarcar a
+     * opcao, ou uma restauracao de backup antigo, para o buraco voltar. Agora a
+     * retencao do metodo ONLINE e invariante do produto: a coluna continua
+     * existindo e continua gravavel, e simplesmente nao consegue mais
+     * enfraquecer a regra do dinheiro.
+     */
     const { service, criados, emitToBranch, aceitarAutomaticamente } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
+      // A filial pediu explicitamente para NAO reter. O produto recusa.
       paymentFirst: false,
     });
 
@@ -800,9 +848,14 @@ describe('retencao do pedido ate o pagamento entrar', () => {
     );
     await depoisDoCommit();
 
-    expect(criados[0].releasedToStoreAt).toBeInstanceOf(Date);
-    expect(emitToBranch).toHaveBeenCalledTimes(1);
-    expect(aceitarAutomaticamente).toHaveBeenCalledTimes(1);
+    // 1. O pedido nao esta na mesa de ninguem.
+    expect(criados[0].releasedToStoreAt).toBeNull();
+    // 2. O "PEDIDO NOVO PELO LINK" nao acende: um aviso de pedido que nao esta
+    //    na fila ensina o operador a ignorar o aviso.
+    expect(emitToBranch).not.toHaveBeenCalled();
+    // 3. E o caminho mais rapido do sistema para produzir comida fica fechado
+    //    ate a liquidacao, que e o unico evento que prova pagamento.
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
   });
 
   it('a retencao NAO alcanca quem paga na porta', async () => {
@@ -869,9 +922,9 @@ describe('retencao do pedido ate o pagamento entrar', () => {
     expect(chamada[0].data.status).toBe('REJECTED');
   });
 
-  it('provedor fora do ar SEM retencao continua nao derrubando a venda', async () => {
-    // O caminho de antes, intacto: o pedido fica de pe, sem QR, e o cliente
-    // paga na entrega — que e o caminho que a loja ja opera.
+  it('a caixinha desmarcada tambem nao muda o desfecho do provedor fora do ar', async () => {
+    // O mesmo desfecho do caso acima, agora com a filial pedindo explicitamente
+    // para nao reter. A configuracao nao alcanca mais esta decisao.
     const { service, criados } = servico({
       windows: JANELA_SEGUNDA,
       pixMode: PublicOrderOnlinePixMode.OFFERED,
@@ -879,15 +932,17 @@ describe('retencao do pedido ate o pagamento entrar', () => {
       provedorForaDoAr: true,
     });
 
-    const resposta = await criarPeloControlador(
-      service,
-      STORE,
-      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
-      '203.0.113.9',
-    );
+    await expect(
+      criarPeloControlador(
+        service,
+        STORE,
+        pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow('Tente enviar o pedido de novo');
 
     expect(criados).toHaveLength(1);
-    expect(resposta.payment).toBeUndefined();
+    expect(criados[0].releasedToStoreAt).toBeNull();
   });
 });
 
