@@ -267,7 +267,7 @@ export function DoneScreen({
   initialTotalCents,
   fulfillment,
   paymentLabel,
-  charge,
+  charge: chargeDaSessao,
   cardChallenge,
   scheduledFor = null,
   awaitingOnlinePayment,
@@ -394,6 +394,23 @@ export function DoneScreen({
    * justamente onde a frase errada aparece. O servidor corrige em seguida.
    */
   const [awaitingPayment, setAwaitingPayment] = useState(awaitingOnlinePayment);
+  /*
+   * O QR PASSOU A TER DUAS FONTES, e a segunda e a que salva o pedido.
+   *
+   * A prop e a memoria DESTA aba — ela existe so para quem acabou de enviar, e
+   * some no F5. O acompanhamento traz a mesma coisa do SERVIDOR enquanto ainda
+   * houver o que pagar, entao quem reabre o link noutro aparelho tambem
+   * consegue pagar.
+   *
+   * A REGRA DE NAO PERSISTIR PAGAMENTO NO APARELHO CONTINUA DE PE: isto e
+   * estado de componente, nao `localStorage`. O que mudou e que existe uma
+   * fonte melhor que a memoria da aba, e ela e o servidor.
+   */
+  const [charge, setCharge] = useState<{
+    qrCodeText: string;
+    qrCodeImageUrl: string | null;
+    expiresAt: string;
+  } | null>(chargeDaSessao);
   /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
@@ -493,6 +510,18 @@ export function DoneScreen({
           // anterior manteria a frase de "pague primeiro" para sempre contra
           // ela.
           setAwaitingPayment(result.awaitingPayment ?? false);
+          /*
+           * `!== undefined` e nao `?? null`, pela mesma razao de
+           * `scheduledFor`: `undefined` e uma API anterior a este campo, e ali
+           * apagar o QR que a sessao ja tem tiraria da mao do cliente a unica
+           * forma de pagar — quinze segundos depois de ele ter pedido. `null` e
+           * o servidor afirmando que nao ha mais o que pagar (pago, vencido,
+           * decidido), e ali apagar e a coisa certa: um QR que sobrevive ao
+           * desfecho convida a pagar duas vezes.
+           */
+          if (result.paymentAction !== undefined) {
+            setCharge(result.paymentAction);
+          }
           setPromised(
             result.promisedWindow
               ? {

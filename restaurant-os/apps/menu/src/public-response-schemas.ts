@@ -593,7 +593,23 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
           "rejectReason",
           "paymentStatus",
         ],
-        ["awaitingPayment", "displayCode", "scheduledFor"],
+        /*
+         * OPCIONAIS, E A ORDEM DE DEPLOY DEPENDE DISSO.
+         *
+         * `paymentAction` (01/09/2026) e o copia-e-cola do Pix na resposta de
+         * acompanhamento — o que faz o pedido sobreviver ao F5 e a troca de
+         * aparelho. Ele entra aqui ANTES de a API passar a envia-lo, e a ordem
+         * nao e detalhe: uma vitrine publicada sem a chave na lista rejeita a
+         * RESPOSTA INTEIRA e o acompanhamento morre para quem esta com fome.
+         * Foi exatamente o que `awaitingPayment` causou em producao, e e por
+         * isso que este bloco existe.
+         *
+         * Na pratica: `apps/menu` sobe primeiro, a API depois. Os dois servicos
+         * tem `watchPatterns` proprios na Railway, entao "subir junto" nao e
+         * uma garantia — e a janela entre os dois builds e justamente quando o
+         * cliente esta com o pedido na mao.
+         */
+        ["awaitingPayment", "displayCode", "scheduledFor", "paymentAction"],
         "trackedOrder",
       );
       moneyCents(tracked.totalCents, "trackedOrder.totalCents");
@@ -658,6 +674,36 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         tracked.displayCode !== null
       ) {
         string(tracked.displayCode, "trackedOrder.displayCode");
+      }
+      /*
+       * O COPIA-E-COLA DA RETOMADA (01/09), pelas mesmas tres formas da porta:
+       * API anterior nao manda (`undefined`), pedido sem nada a pagar manda
+       * `null`, e o pedido retido manda o bloco.
+       *
+       * VALIDADO CAMPO A CAMPO, e nao aceito como objeto qualquer: esta tela
+       * copia o texto para a area de transferencia e conta um relogio ate o
+       * vencimento. Um `expiresAt` que nao e data vira "Invalid Date" ao lado
+       * do dinheiro, e um `qrCodeText` que nao e string vira um botao de copiar
+       * que entrega `[object Object]` para o aplicativo do banco.
+       */
+      if (
+        tracked.paymentAction !== undefined &&
+        tracked.paymentAction !== null
+      ) {
+        const acao = record(tracked.paymentAction, "trackedOrder.paymentAction");
+        exactKeys(
+          acao,
+          ["qrCodeText", "qrCodeImageUrl", "expiresAt"],
+          "trackedOrder.paymentAction",
+        );
+        string(acao.qrCodeText, "trackedOrder.paymentAction.qrCodeText");
+        if (acao.qrCodeImageUrl !== null) {
+          string(
+            acao.qrCodeImageUrl,
+            "trackedOrder.paymentAction.qrCodeImageUrl",
+          );
+        }
+        timestamp(acao.expiresAt, "trackedOrder.paymentAction.expiresAt");
       }
       /*
        * A HORA AGENDADA (29/08), opcional pelas mesmas tres formas da porta:

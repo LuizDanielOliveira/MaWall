@@ -383,8 +383,10 @@ test('CONTRATO: o acompanhamento sobrescreve a hora, e distingue ausente de nulo
     ),
     'utf8',
   );
-  assert.match(
-    schemas,
-    /\["awaitingPayment", "displayCode", "scheduledFor"\]/,
-  );
+  // A lista CRESCE — o que esta amarrado aqui e a presenca de `scheduledFor`
+  // entre os opcionais, e nao o tamanho dela. Exigir o conjunto exato faria
+  // todo campo novo do servidor reprovar num teste sobre agendamento, que nao
+  // e o assunto dele.
+  assert.match(schemas, /"scheduledFor",?\s*"?paymentAction"?/);
+  assert.match(schemas, /"awaitingPayment", "displayCode", "scheduledFor"/);
 });

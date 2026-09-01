@@ -1460,7 +1460,7 @@ describe('storefront publico', () => {
           });
         }
 
-        ti('a resposta tem DEZ campos, e a lista é escrita à mão', async () => {
+        ti('a resposta tem DOZE campos, e a lista é escrita à mão', async () => {
           const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
           tenantIds.add(a.tenantId);
 
@@ -1480,6 +1480,9 @@ describe('storefront publico', () => {
             'rejectReason',
             'paymentStatus',
             'awaitingPayment',
+            // 01/09: o copia-e-cola do Pix, para o pedido sobreviver ao F5 e a
+            // troca de aparelho. A lista CRESCEU — nenhuma chave saiu.
+            'paymentAction',
             'displayCode',
             // 29/08: a hora agendada, para o link sobreviver a ser reaberto
             // noutro aparelho. A lista CRESCEU — nenhuma chave saiu.

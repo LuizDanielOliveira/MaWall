@@ -1212,7 +1212,20 @@ export class PublicStoreController {
             // Só o que a tradução pública consome. `providerChargeId`, valor e
             // `settleError` ficam do lado de dentro: o cliente precisa saber se
             // pagou, não com que provedor a loja trabalha.
-            select: { id: true, status: true, paidAt: true },
+            //
+            // O QR ENTROU EM 01/09/2026, e ele é o que faz o F5 funcionar: o
+            // copia-e-cola vivia só na resposta do POST, então quem fechava a
+            // aba ou trocava de aparelho via "aguardando pagamento" sem nada
+            // para pagar. A projeção só o publica sobre cobrança PENDING, no
+            // prazo, de pedido ainda retido — ver `paymentAction`.
+            select: {
+              id: true,
+              status: true,
+              paidAt: true,
+              qrText: true,
+              qrImageUrl: true,
+              expiresAt: true,
+            },
             orderBy: { createdAt: 'desc' },
           })
         : null;

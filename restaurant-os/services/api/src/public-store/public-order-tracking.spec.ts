@@ -61,7 +61,7 @@ function snapshot(overrides: Overrides = {}): TrackingSnapshot {
 
 describe('jornada publica do pedido', () => {
   describe('a allow-list da resposta', () => {
-    it('devolve ONZE campos, sempre os mesmos, em qualquer estado', () => {
+    it('devolve DOZE campos, sempre os mesmos, em qualquer estado', () => {
       // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
       // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
       // dois lugares no mesmo commit.
@@ -75,6 +75,11 @@ describe('jornada publica do pedido', () => {
         'rejectReason',
         'paymentStatus',
         'awaitingPayment',
+        // 01/09: o copia-e-cola do Pix, para o pedido poder ser pago de outro
+        // aparelho ou depois de um F5. Ele virou obrigatorio no mesmo dia em
+        // que a retencao do metodo online passou a ser invariante: sem ele, um
+        // pedido que perdeu a aba nao tem como ser pago e morre na expiracao.
+        'paymentAction',
         'displayCode',
         // 29/08: a hora agendada passou a atravessar para o link sobreviver a
         // ser reaberto noutro aparelho. A lista CRESCEU — nenhuma prova antiga
@@ -523,5 +528,150 @@ describe('jornada publica do pedido', () => {
       );
       expect(view.rejectReason).toBeNull();
     });
+  });
+});
+
+/**
+ * O QR SOBREVIVE AO F5, A OUTRA ABA E A OUTRO APARELHO.
+ *
+ * O DEFEITO. O copia-e-cola so existia na resposta do POST, ou seja, na memoria
+ * da aba que enviou o pedido. Quem fechasse a aba, trocasse de aparelho ou
+ * recarregasse via "aguardando pagamento" e NAO TINHA COMO PAGAR: o pedido
+ * ficava horas numa tela dizendo que faltava o pagamento, sem nada para pagar,
+ * e morria na expiracao.
+ *
+ * POR QUE ISSO VIROU CRITICO EM 01/09/2026. Enquanto a retencao era opcional,
+ * uma filial sem `paymentFirst` mandava o pedido para a cozinha de qualquer
+ * jeito e o QR era so conveniencia. Com a retencao virando invariante do
+ * metodo online, nenhum pedido de Pix chega a loja sem pagar — entao um QR
+ * irrecuperavel deixou de ser um incomodo e virou venda perdida por construcao.
+ *
+ * As quatro recusas abaixo importam tanto quanto a entrega: um QR mostrado na
+ * hora errada convida a pagar duas vezes, ou a pagar por comida que ninguem vai
+ * fazer.
+ */
+describe('a retomada do pagamento pelo link', () => {
+  const PENDENTE = {
+    status: 'PENDING' as const,
+    paidAt: null,
+    qrText: '00020126-copia-e-cola',
+    qrImageUrl: 'https://provedor.example/qr.png',
+    expiresAt: new Date('2026-08-11T19:00:00.000Z'),
+  };
+  /** Retido: `PENDING_REVIEW` e sem `releasedToStoreAt`. */
+  const RETIDO = {
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    releasedToStoreAt: null,
+  };
+
+  it('devolve o copia-e-cola de quem ainda precisa pagar', () => {
+    const view = projectPublicTracking(
+      snapshot({ ticket: RETIDO, order: null, charge: PENDENTE }),
+      SERVIDOR,
+    );
+
+    expect(view.awaitingPayment).toBe(true);
+    expect(view.paymentAction).toEqual({
+      qrCodeText: '00020126-copia-e-cola',
+      qrCodeImageUrl: 'https://provedor.example/qr.png',
+      expiresAt: '2026-08-11T19:00:00.000Z',
+    });
+  });
+
+  it('nao repete o QR de uma cobranca ja paga', () => {
+    // Repetir o QR sobre dinheiro que ja entrou convida ao pagamento em
+    // duplicidade — e o estorno de um Pix pago por engano e trabalho manual da
+    // loja, nao um clique.
+    const view = projectPublicTracking(
+      snapshot({
+        ticket: RETIDO,
+        order: null,
+        charge: { ...PENDENTE, status: 'PAID', paidAt: SERVIDOR },
+      }),
+      SERVIDOR,
+    );
+
+    expect(view.paymentAction).toBeNull();
+  });
+
+  it('nao devolve QR vencido', () => {
+    // O QR morre ANTES do ticket, de proposito: um pagamento que chega quando o
+    // pedido ja expirou transforma o estorno em obrigacao.
+    const view = projectPublicTracking(
+      snapshot({
+        ticket: RETIDO,
+        order: null,
+        charge: {
+          ...PENDENTE,
+          expiresAt: new Date(SERVIDOR.getTime() - 1_000),
+        },
+      }),
+      SERVIDOR,
+    );
+
+    expect(view.paymentAction).toBeNull();
+  });
+
+  it('nao devolve QR de pedido que a loja ja recebeu', () => {
+    // Liberado significa que a liquidacao entrou. Mostrar QR aqui mandaria
+    // alguem pagar de novo por um pedido que ja esta sendo feito.
+    const view = projectPublicTracking(
+      snapshot({
+        ticket: {
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+          releasedToStoreAt: ACEITE,
+        },
+        order: null,
+        charge: PENDENTE,
+      }),
+      SERVIDOR,
+    );
+
+    expect(view.awaitingPayment).toBe(false);
+    expect(view.paymentAction).toBeNull();
+  });
+
+  it('nao devolve QR de pedido recusado', () => {
+    // Recusado, expirado ou cancelado nao esta esperando pagamento nenhum,
+    // ainda que a cobranca tenha ficado para tras.
+    const view = projectPublicTracking(
+      snapshot({
+        ticket: {
+          status: PublicOrderTicketStatus.REJECTED,
+          releasedToStoreAt: null,
+          rejectReason: 'ITEM_UNAVAILABLE',
+        },
+        order: null,
+        charge: PENDENTE,
+      }),
+      SERVIDOR,
+    );
+
+    expect(view.paymentAction).toBeNull();
+  });
+
+  it('a fase 2 ainda nao emitiu: o campo e nulo, e nao um bloco vazio', () => {
+    // Chave que some conforme o caso e o que faz a tela do cliente virar
+    // `undefined`; um bloco com QR vazio sugeriria que algo carregou e falhou.
+    const view = projectPublicTracking(
+      snapshot({
+        ticket: RETIDO,
+        order: null,
+        charge: { ...PENDENTE, qrText: null, qrImageUrl: null },
+      }),
+      SERVIDOR,
+    );
+
+    expect(view.awaitingPayment).toBe(true);
+    expect(view.paymentAction).toBeNull();
+  });
+
+  it('pedido que paga na porta nao ganha bloco de pagamento', () => {
+    const view = projectPublicTracking(
+      snapshot({ ticket: RETIDO, order: null, charge: null }),
+      SERVIDOR,
+    );
+
+    expect(view.paymentAction).toBeNull();
   });
 });
