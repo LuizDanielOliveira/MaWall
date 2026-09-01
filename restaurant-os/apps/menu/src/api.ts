@@ -494,6 +494,30 @@ export type TrackedOrder = {
    * apagada com um `?? null` no meio do caminho.
    */
   scheduledFor?: string | null;
+  /**
+   * O COPIA-E-COLA PARA QUEM AINDA PRECISA PAGAR — e o que faz o pedido
+   * sobreviver ao F5, a outra aba e a outro aparelho.
+   *
+   * O QR chegava so na resposta do ENVIO, ou seja, vivia na memoria de UMA aba.
+   * Isso era coerente enquanto a loja mandava o pedido para a cozinha de
+   * qualquer jeito e o QR era conveniencia. Desde 01/09/2026 nenhum pedido
+   * online chega a loja sem pagar, entao perder a aba passou a significar um
+   * pedido que NAO PODE ser pago e morre na expiracao — venda perdida por
+   * construcao, sem ninguem errar nada.
+   *
+   * O servidor so o manda enquanto ha o que pagar: cobranca aberta, no prazo,
+   * de pedido ainda retido. `undefined` e API anterior a este campo — e ali a
+   * tela continua com o que a sessao sabia, que e o comportamento de sempre.
+   *
+   * NAO VAI PARA O `localStorage`. A regra de nunca persistir pagamento no
+   * aparelho continua de pe; o que mudou e que agora existe uma fonte melhor
+   * que a memoria da aba, que e o servidor.
+   */
+  paymentAction?: {
+    qrCodeText: string;
+    qrCodeImageUrl: string | null;
+    expiresAt: string;
+  } | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";

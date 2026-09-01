@@ -56,3 +56,10 @@ restaurant-os/.claude/settings.local.json
 
 .DS_Store
 Thumbs.db
+
+# Persistencia do Redis. Ele grava `dump.rdb` no diretorio de onde foi iniciado,
+# entao subir um Redis local para rodar a suite de integracao deixa o arquivo
+# dentro de `services/api` — e um `git add -A` o varre para dentro do commit.
+# E artefato de execucao local: nao descreve o produto e muda a cada corrida.
+dump.rdb
+*.rdb

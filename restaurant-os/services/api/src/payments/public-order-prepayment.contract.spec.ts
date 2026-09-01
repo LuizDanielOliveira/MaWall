@@ -127,6 +127,15 @@ function buildHarness(options: {
   let sequencia = 0;
 
   const prisma = {
+    /*
+     * A GUARDA DAS DUAS FASES, do lado do falso.
+     *
+     * `emitirQrNoProvedor` recusa partir de dentro de uma transacao aberta
+     * desde 01/09/2026 — a mesma assercao que o cartao e a maquininha ja
+     * tinham. `false` aqui e a verdade deste arquivo: os casos abaixo chamam a
+     * emissao DEPOIS do commit, que e a ordem que o produto passou a cumprir.
+     */
+    hasAmbientTransaction: jest.fn().mockReturnValue(false),
     $queryRaw: jest.fn().mockImplementation((sql: Prisma.Sql) => {
       // O primeiro valor interpolado do lock e o id do ticket. Ler dali (em
       // vez de devolver sempre uma linha) e o que faz o teste de "ticket

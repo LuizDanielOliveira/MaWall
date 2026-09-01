@@ -657,6 +657,15 @@ function buildServiceHarness(options: {
   let row = options.charge;
   let createdCount = 0;
   const prisma = {
+    /*
+     * A GUARDA DAS DUAS FASES, do lado do falso.
+     *
+     * `emitirQrNoProvedor` recusa partir de dentro de uma transacao aberta
+     * desde 01/09/2026 — a mesma assercao que o cartao e a maquininha ja
+     * tinham. `false` aqui e a verdade deste arquivo: os casos abaixo chamam a
+     * emissao DEPOIS do commit, que e a ordem que o produto passou a cumprir.
+     */
+    hasAmbientTransaction: jest.fn().mockReturnValue(false),
     bill: {
       findFirst: jest.fn().mockResolvedValue({
         id: 'bill-1',

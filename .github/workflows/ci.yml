@@ -3,7 +3,9 @@ name: restaurant-os-ci
 # MODELO HIBRIDO E CONSCIENTE DE COTA.
 #
 # `Static checks and test suites` volta a existir em todo PR, merge queue e
-# push de main,
+# push de main. Os 8 shards Chromium continuam sob demanda, mas um PR pode
+# pedi-los no proprio candidato com o marcador oculto `<!-- mawall-full-ci -->`.
+# Isso produz evidencia same-SHA sem depender de acesso manual ao Actions.
 # mas o filtro fica DENTRO do job. Filtro em `on.paths` pode deixar um required
 # check eternamente Pending quando o workflow inteiro nao nasce. O planner
 # versionado em `gate-local.mjs` usa o diff Git real, trata rename/delete e
@@ -139,7 +141,7 @@ jobs:
             echo "- workflow lint: \`${{ steps.plan.outputs.workflow_lint || 'planner-failed' }}\`"
             echo "- Program Truth: \`${{ steps.plan.outputs.program_truth || 'planner-failed' }}\`"
             echo "- full database and broker suites: automatic (job \`Full static, database and integration suite\`)"
-            echo "- 8 Chromium shards: manual workflow_dispatch"
+            echo "- 8 Chromium shards: workflow_dispatch ou PR com marcador mawall-full-ci"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ==========================================================================
@@ -674,7 +676,7 @@ jobs:
 
   browser-quality-build:
     name: Build exact web candidate for Chromium shards
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     needs: full-quality
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -714,7 +716,7 @@ jobs:
 
   browser-quality-shard:
     name: Chromium ${{ matrix.theme }} shard ${{ matrix.shard }}/4
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     needs: browser-quality-build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -763,7 +765,7 @@ jobs:
 
   browser-quality-aggregate:
     name: Aggregate exact 356-case Chromium evidence
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.browser-quality-build.result == 'success' }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->'))) && needs.browser-quality-build.result == 'success' }}
     needs: [browser-quality-build, browser-quality-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 10

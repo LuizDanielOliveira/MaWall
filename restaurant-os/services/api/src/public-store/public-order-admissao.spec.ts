@@ -173,7 +173,25 @@ function servico(opcoes: Opcoes = {}) {
     // O pre-pagamento Pix. Nenhum destes testes usa `PIX_ONLINE`, mas a porta
     // precisa existir no falso: o servico a chama de verdade e um falso
     // incompleto faria o teste passar por um caminho mais curto que producao.
-    { createTicketPixCharge: jest.fn() } as never,
+    {
+      /*
+       * AS DUAS FASES DO PIX, separadas por um COMMIT.
+       *
+       * A fase 1 devolve uma linha de cobranca porque ela E chamada aqui: a
+       * politica OFERECIDA deixa o cliente escolher Pix online, e o servico
+       * reserva a cobranca dentro da transacao. `jest.fn()` cru devolveria
+       * `undefined` e o erro apareceria como "cannot read id", com a pilha
+       * apontando para o servico em vez de para o falso.
+       *
+       * A fase 2 nao e chamada por este arquivo — quem a chama e o controller,
+       * depois do commit —, mas a porta existe no falso pelo mesmo motivo das
+       * irmas: `isolatedModules` nao acusa metodo faltando.
+       */
+      reserveTicketPixCharge: jest
+        .fn()
+        .mockResolvedValue({ id: 'cobranca-pix-1' }),
+      issueTicketPixChargeQr: jest.fn(),
+    } as never,
     // O CUPOM (D1). Nenhum caso deste arquivo manda token com cupom, entao o
     // servico nunca e tocado — mas a porta existe no falso pelo mesmo motivo
     // das duas acima: `isolatedModules` nao acusa argumento faltando, e o

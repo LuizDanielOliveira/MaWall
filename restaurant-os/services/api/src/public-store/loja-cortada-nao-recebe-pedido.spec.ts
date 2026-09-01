@@ -311,6 +311,16 @@ function buildController(
     cobrarCartaoSeNecessario: jest
       .fn()
       .mockImplementation((_store: unknown, receipt: unknown) => receipt),
+    /*
+     * A FASE 2 DO PIX, atravessando igual a do cartao — e pelo mesmo motivo.
+     *
+     * Desde 01/09/2026 o Pix tambem cobra depois do commit, entao o controller
+     * chama as duas. Um falso que inventasse QR mediria outra coisa: o
+     * comportamento do Pix tem contrato proprio, com o servico de verdade.
+     */
+    emitirPixSeNecessario: jest
+      .fn()
+      .mockImplementation((_store: unknown, receipt: unknown) => receipt),
   };
   const captcha = { verify: jest.fn().mockResolvedValue('skipped') };
   const quota = {

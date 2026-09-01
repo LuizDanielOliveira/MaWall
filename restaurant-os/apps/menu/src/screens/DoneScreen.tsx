@@ -267,7 +267,7 @@ export function DoneScreen({
   initialTotalCents,
   fulfillment,
   paymentLabel,
-  charge,
+  charge: chargeDaSessao,
   cardChallenge,
   scheduledFor = null,
   awaitingOnlinePayment,
@@ -394,6 +394,23 @@ export function DoneScreen({
    * justamente onde a frase errada aparece. O servidor corrige em seguida.
    */
   const [awaitingPayment, setAwaitingPayment] = useState(awaitingOnlinePayment);
+  /*
+   * O QR PASSOU A TER DUAS FONTES, e a segunda e a que salva o pedido.
+   *
+   * A prop e a memoria DESTA aba — ela existe so para quem acabou de enviar, e
+   * some no F5. O acompanhamento traz a mesma coisa do SERVIDOR enquanto ainda
+   * houver o que pagar, entao quem reabre o link noutro aparelho tambem
+   * consegue pagar.
+   *
+   * A REGRA DE NAO PERSISTIR PAGAMENTO NO APARELHO CONTINUA DE PE: isto e
+   * estado de componente, nao `localStorage`. O que mudou e que existe uma
+   * fonte melhor que a memoria da aba, e ela e o servidor.
+   */
+  const [charge, setCharge] = useState<{
+    qrCodeText: string;
+    qrCodeImageUrl: string | null;
+    expiresAt: string;
+  } | null>(chargeDaSessao);
   /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
@@ -493,6 +510,18 @@ export function DoneScreen({
           // anterior manteria a frase de "pague primeiro" para sempre contra
           // ela.
           setAwaitingPayment(result.awaitingPayment ?? false);
+          /*
+           * `!== undefined` e nao `?? null`, pela mesma razao de
+           * `scheduledFor`: `undefined` e uma API anterior a este campo, e ali
+           * apagar o QR que a sessao ja tem tiraria da mao do cliente a unica
+           * forma de pagar — quinze segundos depois de ele ter pedido. `null` e
+           * o servidor afirmando que nao ha mais o que pagar (pago, vencido,
+           * decidido), e ali apagar e a coisa certa: um QR que sobrevive ao
+           * desfecho convida a pagar duas vezes.
+           */
+          if (result.paymentAction !== undefined) {
+            setCharge(result.paymentAction);
+          }
           setPromised(
             result.promisedWindow
               ? {
@@ -1098,13 +1127,48 @@ export function DoneScreen({
               className="shop-btn"
               onClick={() => {
                 /*
-                 * NO FRAGMENTO, e nao na query: fragmento nao viaja no pedido
-                 * HTTP, entao o envelope de autenticacao nao entra em log de
-                 * servidor nem em `Referer`.
+                 * O ENDERECO NAO VIAJA NO LINK — so uma chave opaca.
+                 *
+                 * Ate 01/09/2026 o `url` do emissor ia no proprio fragmento, e
+                 * `3ds.html` o abria depois de conferir apenas o esquema. Isso
+                 * tornava a pagina uma moldura para qualquer site: bastava
+                 * mandar a alguem `.../3ds.html#u=https://site-do-atacante` e a
+                 * vitima via um dominio da loja, com cadeado, sob o titulo
+                 * "Confirmacao do seu banco".
+                 *
+                 * Agora o destino e gravado num registro de uso unico no
+                 * armazenamento DESTE navegador e o link leva so a chave. Um
+                 * link montado por terceiro chega la sem registro e e recusado
+                 * — ninguem escreve no `localStorage` do dominio da loja no
+                 * aparelho de outra pessoa.
+                 *
+                 * A chave continua no FRAGMENTO, e nao na query, pelo motivo de
+                 * sempre: fragmento nao viaja no pedido HTTP, entao nao entra
+                 * em log de servidor nem em `Referer`.
                  */
-                const dados = new URLSearchParams({ u: cardChallenge.url });
-                if (cardChallenge.creq) dados.set('c', cardChallenge.creq);
-                window.open(`./3ds.html#${dados.toString()}`, '_blank');
+                const chave = Array.from(
+                  crypto.getRandomValues(new Uint8Array(16)),
+                  (byte) => byte.toString(16).padStart(2, '0'),
+                ).join('');
+                try {
+                  localStorage.setItem(
+                    `mawall.3ds.${chave}`,
+                    JSON.stringify({
+                      u: cardChallenge.url,
+                      c: cardChallenge.creq ?? null,
+                      // DEZ MINUTOS. O desafio do emissor e uma acao com prazo
+                      // e o `creq` e de uso unico: um registro que sobrevivesse
+                      // a sessao so serviria para reabrir, amanha, um desafio
+                      // que o banco ja consumiu.
+                      exp: Date.now() + 10 * 60_000,
+                    }),
+                  );
+                } catch {
+                  // Armazenamento bloqueado (aba anonima, ajuste do
+                  // navegador). A aba abre e recusa com a frase certa, que e
+                  // melhor que um botao que nao faz nada.
+                }
+                window.open(`./3ds.html#k=${chave}`, '_blank');
               }}
             >
               {t.track.challengeAction}

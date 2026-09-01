@@ -1460,53 +1460,59 @@ describe('storefront publico', () => {
           });
         }
 
-        ti('a resposta tem DEZ campos, e a lista é escrita à mão', async () => {
-          const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
-          tenantIds.add(a.tenantId);
+        ti(
+          'a resposta tem DOZE campos, e a lista é escrita à mão',
+          async () => {
+            const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
+            tenantIds.add(a.tenantId);
 
-          const placed = await place(a);
-          const body = await trackRoute(a, placed.trackingToken);
+            const placed = await place(a);
+            const body = await trackRoute(a, placed.trackingToken);
 
-          // Conjunto EXATO. Uma chave a mais quebra este teste de propósito: é
-          // o que transforma "alarguei a projeção" em erro no commit em vez de
-          // vazamento em produção.
-          expect(Object.keys(body)).toEqual([
-            'journeyStep',
-            'fulfillment',
-            'promisedWindow',
-            'totalCents',
-            'placedAt',
-            'serverNow',
-            'rejectReason',
-            'paymentStatus',
-            'awaitingPayment',
-            'displayCode',
-            // 29/08: a hora agendada, para o link sobreviver a ser reaberto
-            // noutro aparelho. A lista CRESCEU — nenhuma chave saiu.
-            'scheduledFor',
-          ]);
-          // Recem-enviado nao tem pedido interno: o numero do balcao ainda
-          // nao existe — presente e nulo, nunca ausente.
-          expect(body.displayCode).toBeNull();
-          // Pedido para agora: presente e nulo, pelo mesmo motivo. Este caso
-          // nao agenda nada, entao `null` e a verdade.
-          expect(body.scheduledFor).toBeNull();
-          // Pedido que paga na entrega não tem cobrança: o campo existe e é
-          // nulo, em vez de aparecer só às vezes — chave que some conforme o
-          // caso é o que faz a tela do cliente virar `undefined`.
-          expect(body.paymentStatus).toBeNull();
-          /*
-           * E ele TAMBEM ja chegou na loja: a filial deste caso nao exige
-           * pagamento antes, e quem paga na entrega nunca e retido de
-           * qualquer forma.
-           *
-           * A assercao vale mais do que parece: `awaitingPayment` decide a
-           * frase que o cliente le depois de enviar. `true` aqui mandaria
-           * quem escolheu dinheiro na porta "pagar pelo codigo abaixo", e
-           * nao ha codigo nenhum abaixo.
-           */
-          expect(body.awaitingPayment).toBe(false);
-        });
+            // Conjunto EXATO. Uma chave a mais quebra este teste de propósito: é
+            // o que transforma "alarguei a projeção" em erro no commit em vez de
+            // vazamento em produção.
+            expect(Object.keys(body)).toEqual([
+              'journeyStep',
+              'fulfillment',
+              'promisedWindow',
+              'totalCents',
+              'placedAt',
+              'serverNow',
+              'rejectReason',
+              'paymentStatus',
+              'awaitingPayment',
+              // 01/09: o copia-e-cola do Pix, para o pedido sobreviver ao F5 e a
+              // troca de aparelho. A lista CRESCEU — nenhuma chave saiu.
+              'paymentAction',
+              'displayCode',
+              // 29/08: a hora agendada, para o link sobreviver a ser reaberto
+              // noutro aparelho. A lista CRESCEU — nenhuma chave saiu.
+              'scheduledFor',
+            ]);
+            // Recem-enviado nao tem pedido interno: o numero do balcao ainda
+            // nao existe — presente e nulo, nunca ausente.
+            expect(body.displayCode).toBeNull();
+            // Pedido para agora: presente e nulo, pelo mesmo motivo. Este caso
+            // nao agenda nada, entao `null` e a verdade.
+            expect(body.scheduledFor).toBeNull();
+            // Pedido que paga na entrega não tem cobrança: o campo existe e é
+            // nulo, em vez de aparecer só às vezes — chave que some conforme o
+            // caso é o que faz a tela do cliente virar `undefined`.
+            expect(body.paymentStatus).toBeNull();
+            /*
+             * E ele TAMBEM ja chegou na loja: a filial deste caso nao exige
+             * pagamento antes, e quem paga na entrega nunca e retido de
+             * qualquer forma.
+             *
+             * A assercao vale mais do que parece: `awaitingPayment` decide a
+             * frase que o cliente le depois de enviar. `true` aqui mandaria
+             * quem escolheu dinheiro na porta "pagar pelo codigo abaixo", e
+             * nao ha codigo nenhum abaixo.
+             */
+            expect(body.awaitingPayment).toBe(false);
+          },
+        );
 
         ti(
           'nao devolve endereco, telefone nem id interno em NENHUM estado',

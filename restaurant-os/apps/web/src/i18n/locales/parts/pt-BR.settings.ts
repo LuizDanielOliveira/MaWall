@@ -578,13 +578,10 @@ const ptBRSettings = {
           releaseNotice:
             "O cartão fica guardado como preferência e só aparece para o cliente quando o recurso for liberado para a sua conta.",
         },
-        // PROTEGER O CAIXA E PROTEGER A COZINHA SÃO DUAS COISAS, e este
-        // interruptor é a segunda. O lado ligado diz o que a loja ganha; o lado
-        // desligado diz o que ela está pagando hoje sem saber.
         paymentFirst: {
-          label: "Só preparar depois de receber",
-          on: "O pedido pago pelo site só aparece aqui depois que o dinheiro cai. Trote não vira comida.",
-          off: "O pedido aparece aqui assim que é enviado, mesmo sem o Pix ter sido pago — e, com o aceite automático ligado, a cozinha começa antes de receber.",
+          label: "Pagamento confirmado antes do preparo",
+          enforced:
+            "Regra de segurança ativa para Pix e cartão online: o pedido só chega à cozinha depois da confirmação do pagamento. Não pode ser desligada.",
         },
       },
       // O QUE SE PAGA NA PORTA — bloco próprio, e não mais uma linha no de

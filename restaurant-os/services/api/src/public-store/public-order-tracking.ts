@@ -173,6 +173,35 @@ export type PublicTrackingView = {
    */
   awaitingPayment: boolean;
   /**
+   * O QUE FALTA PARA PAGAR — presente so enquanto ainda ha o que pagar.
+   *
+   * ESTE CAMPO E O QUE FAZ O F5 FUNCIONAR. O copia-e-cola vivia so na resposta
+   * do POST, na memoria da aba que enviou o pedido; quem fechasse a aba,
+   * trocasse de aparelho ou recarregasse via "aguardando pagamento" sem nada
+   * para pagar, e o pedido morria na expiracao. Com a retencao do metodo online
+   * virando invariante em 01/09/2026, isso deixou de ser um incomodo e virou
+   * venda perdida por construcao: nenhum pedido online chega a loja sem pagar.
+   *
+   * `null` na esmagadora maioria dos pedidos — pagamento na porta, cartao (que
+   * nao tem QR), e todo pedido ja pago ou ja decidido. So aparece onde ha uma
+   * cobranca Pix viva sobre um pedido que ainda espera pagamento.
+   *
+   * NAO E SEGREDO NOVO. Quem tem o link ja ve o total, a modalidade e o estado
+   * do pedido; o copia-e-cola serve para PAGAR aquele pedido, e o pior que
+   * alguem com o link pode fazer com ele e pagar a conta de outra pessoa. O
+   * `providerChargeId`, o valor da cobranca e o `settleError` continuam do lado
+   * de dentro — o cliente precisa saber como pagar, nao com que provedor a loja
+   * trabalha.
+   */
+  paymentAction: {
+    /** Copia-e-cola do Pix. */
+    qrCodeText: string;
+    /** `null` quando o provedor nao devolve imagem. */
+    qrCodeImageUrl: string | null;
+    /** ISO. Depois disto o QR nao serve mais, e a tela precisa dizer isso. */
+    expiresAt: string;
+  } | null;
+  /**
    * O NUMERO DO PEDIDO na lingua do balcao ("Pedido #2534") — o mesmo `code`
    * curto que a cozinha grita e o entregador confere. `null` antes do aceite,
    * porque so o pedido interno o tem; a tela cai no titulo de estado.
@@ -269,7 +298,27 @@ export type TrackingSnapshot = {
   /** Faixa de preparo da filial, usada quando não há promessa congelada. */
   prepMinutes: { min: number; max: number } | null;
   /** A cobrança do pré-pagamento, quando o pedido teve uma. */
-  charge: { status: PaymentChargeStatus; paidAt: Date | null } | null;
+  charge: {
+    status: PaymentChargeStatus;
+    paidAt: Date | null;
+    /*
+     * O QR VIAJA ATE AQUI PARA QUE O PEDIDO POSSA SER PAGO DE OUTRO LUGAR.
+     *
+     * Ate 01/09/2026 o copia-e-cola so existia na resposta do POST, ou seja, na
+     * memoria da aba que enviou o pedido. Quem fechasse a aba, trocasse de
+     * aparelho ou desse F5 via "aguardando pagamento" e NAO TINHA COMO PAGAR —
+     * o pedido morria na expiracao. Isso passou a ser critico no mesmo dia em
+     * que a retencao do metodo online virou invariante: antes, uma filial sem
+     * `paymentFirst` ainda mandava o pedido para a cozinha e o QR era so
+     * conveniencia; agora nenhum pedido online chega a loja sem pagar, entao um
+     * QR irrecuperavel e uma venda perdida por construcao.
+     *
+     * `null` em cobranca de cartao (nao tem QR) e enquanto a fase 2 nao emitiu.
+     */
+    qrText: string | null;
+    qrImageUrl: string | null;
+    expiresAt: Date | null;
+  } | null;
   /** Journal sanitizado; nenhum recibo ou identificador do PSP atravessa. */
   refundIntent?: {
     status: RefundIntentStatus;
@@ -320,6 +369,37 @@ export function projectPublicTracking(
      */
     awaitingPayment:
       step === 'PENDING_REVIEW' && snapshot.ticket.releasedToStoreAt === null,
+    /*
+     * AS QUATRO CONDICOES, e cada uma remove um jeito de a tela mentir.
+     *
+     * ESPERANDO PAGAMENTO — a mesma expressao de `awaitingPayment`, e nao uma
+     * segunda leitura dela: mostrar um QR sobre um pedido ja liberado, recusado
+     * ou expirado mandaria alguem pagar por comida que ninguem vai fazer.
+     *
+     * COBRANCA AINDA ABERTA — `PENDING`. Uma cobranca paga, cancelada ou
+     * estornada nao tem o que cobrar, e repetir o QR ali convidaria ao pagamento
+     * em duplicidade.
+     *
+     * QR EMITIDO — a fase 2 pode nao ter rodado ainda. Sem esta condicao o
+     * campo apareceria como um bloco de pagamento vazio.
+     *
+     * DENTRO DO PRAZO — o QR morre antes do ticket, de proposito. Depois do
+     * vencimento ele nao e so inutil: um pagamento que chega quando o pedido ja
+     * expirou transforma o estorno em obrigacao.
+     */
+    paymentAction:
+      step === 'PENDING_REVIEW' &&
+      snapshot.ticket.releasedToStoreAt === null &&
+      snapshot.charge?.status === PaymentChargeStatus.PENDING &&
+      snapshot.charge.qrText &&
+      snapshot.charge.expiresAt &&
+      snapshot.charge.expiresAt.getTime() > serverNow.getTime()
+        ? {
+            qrCodeText: snapshot.charge.qrText,
+            qrCodeImageUrl: snapshot.charge.qrImageUrl ?? null,
+            expiresAt: snapshot.charge.expiresAt.toISOString(),
+          }
+        : null,
     // Gerado pela casa e curto por construcao; o teto so blinda contra um
     // dado historico fora do padrao virar parede de texto num link anonimo.
     displayCode: snapshot.order?.code?.slice(0, 12) ?? null,

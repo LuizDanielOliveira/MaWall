@@ -431,7 +431,7 @@ jobs:
             echo "- Semgrep: \`${{ steps.plan.outputs.semgrep || 'planner-failed' }}\`"
             echo "- dependency review/audit: \`${{ steps.plan.outputs.dependencies || 'planner-failed' }}\`"
             echo "- changed-history secret scan: \`${{ steps.plan.outputs.secret_scan || 'planner-failed' }}\`"
-            echo "- CodeQL, full audit, SBOM and ZAP: manual workflow_dispatch"
+            echo "- CodeQL/audit/SBOM: workflow_dispatch, schedule ou PR com marcador mawall-full-ci; ZAP permanece manual contra o deploy"
           } >> "$GITHUB_STEP_SUMMARY"
 
   codeql:
@@ -443,7 +443,7 @@ jobs:
     # depender de alguem lembrar de editar este arquivo. Portao que so acorda com
     # edicao manual e portao que nao acorda: foi assim que o `full-quality` ficou
     # vinte dias travado atras de um `workflow_dispatch` que ninguem apertava.
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->'))) && (github.event.repository.visibility == 'public' || vars.GH_CODE_SECURITY_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -474,7 +474,7 @@ jobs:
   # justificativa verificavel MAIS um teste que falhe se ela deixar de valer.
   dependency-audit:
     name: Locked dependency vulnerability audit
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -512,7 +512,7 @@ jobs:
   # extensao) — isto aqui e a segunda passada, sobre o commit ja publicado.
   secret-scan:
     name: Verified and unknown secret scan
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -542,7 +542,7 @@ jobs:
   # reescrever o mesmo arquivo.
   sbom:
     name: Generate immutable SPDX SBOM
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

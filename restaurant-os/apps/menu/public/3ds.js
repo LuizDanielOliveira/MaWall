@@ -1,90 +1,128 @@
-/*
- * A PAGINA DO DESAFIO 3-D SECURE — e por que ela e um documento SEPARADO.
+/**
+ * O DESAFIO DO EMISSOR, ABERTO NUMA PAGINA NOSSA — e por que ela nao aceita
+ * mais um endereco pelo link.
  *
- * O desafio do 3-D Secure e um POST de formulario para o BANCO EMISSOR, num
- * dominio que so se conhece na resposta da cobranca. A CSP da loja proibe as
- * duas coisas de que ele precisa, e proibe de proposito:
+ * ═══════════════════════════════════════════════════════════════════════════
+ * O QUE ESTAVA ERRADO, medido em 01/09/2026
+ * ═══════════════════════════════════════════════════════════════════════════
  *
- *     form-action 'none'     nenhum formulario sai desta origem
- *     frame-src <so o SDK>   nenhum iframe alem dos campos seguros
+ * Ate esta data a pagina lia o destino do FRAGMENTO (`#u=https://...`) e o
+ * unico teste era o esquema: `url.protocol !== 'https:'` recusava, e qualquer
+ * outra coisa passava. O comentario antigo ja tinha visto a metade certa do
+ * problema — "o endereco vem do provedor, mas chega por um fragmento que
+ * qualquer um pode montar, basta mandar o link" — e escolheu a defesa errada:
+ * conferiu o ESQUEMA quando o que precisava ser conferido era a PROCEDENCIA.
  *
- * Afrouxar aquelas duas diretivas na LOJA custaria caro: `form-action` e o que
- * impede um XSS de exfiltrar o carrinho, o endereco e o telefone por um POST
- * para um dominio de terceiro, e a loja e uma superficie anonima.
+ * O ataque que isso permitia nao era teorico, e nao dependia de nenhuma falha
+ * do navegador:
  *
- * A saida e que a CSP completa da loja chega por `<meta>` no `index.html`, e
- * `<meta>` vale por DOCUMENTO. O unico cabecalho que o servidor manda e
- * `frame-ancestors 'none'` (ver `serve.mjs`), que continua valendo aqui e
- * continua sendo o que importa. Entao esta pagina carrega a sua propria
- * politica, larga apenas no que o desafio exige e fechada em tudo o mais:
- * sem `connect-src`, sem `img-src`, sem nada que a loja tenha.
+ *   1. o atacante monta `https://<a-loja-de-verdade>/3ds.html#u=https://site-dele`
+ *   2. manda o link para a vitima, por WhatsApp, como se fosse da loja
+ *   3. a barra de endereco mostra o dominio REAL da loja, com o cadeado
+ *   4. o cabecalho desta pagina diz "Confirmacao do seu banco / Conclua a
+ *      verificacao abaixo"
+ *   5. o corpo e a pagina do atacante, em tela cheia, recebendo um POST
  *
- * O QUE ELA NAO TEM, e a ausencia e o desenho: nenhum codigo da loja, nenhuma
- * leitura de carrinho, nenhuma chamada de rede nossa. Ela le o proprio
- * endereco, monta um formulario e o submete. Mais nada.
+ * A Same-Origin Policy impede o atacante de LER a loja por dentro, e ela nunca
+ * foi o ponto: a vitima digita a senha do banco voluntariamente, porque tudo o
+ * que ela tem para julgar diz que esta no lugar certo. A pagina emprestava a
+ * reputacao do dominio da loja para um conteudo que nao era dela.
  *
- * OS DADOS CHEGAM NO FRAGMENTO (`#`), e nao na query. Fragmento nao viaja no
- * pedido HTTP: ele nao entra em log de servidor, nao entra em `Referer` e nao
- * aparece em proxy. O `creq` e de uso unico e opaco, mas e um envelope de
- * autenticacao — o lugar certo dele e o que menos o registra.
+ * ═══════════════════════════════════════════════════════════════════════════
+ * POR QUE A ALLOWLIST DE HOST NAO RESOLVE
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * A resposta obvia — "so aceite dominios do provedor" — nao funciona aqui, e a
+ * CSP `frame-src https:` desta pagina existe por causa disso. Quem hospeda o
+ * desafio 3-D Secure e o ACS do BANCO EMISSOR, nao o provedor de pagamento: sao
+ * centenas de dominios, um por emissor, que mudam sem aviso. Uma lista fecharia
+ * a porta para cartoes legitimos de bancos que ninguem cadastrou.
+ *
+ * ═══════════════════════════════════════════════════════════════════════════
+ * O QUE PASSOU A VALER: o destino tem de ter sido REGISTRADO POR ESTE
+ * NAVEGADOR, na tentativa de pagamento dele
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * A tela do pedido grava o endereco que a API devolveu num registro de uso
+ * unico no `localStorage` da loja, e abre esta pagina com apenas uma CHAVE
+ * OPACA no fragmento. Aqui o endereco e lido daquele registro — nunca do link.
+ *
+ * Isso fecha o ataque pela raiz: o atacante nao consegue escrever no
+ * `localStorage` do dominio da loja no aparelho da vitima. Um link montado a
+ * mao chega aqui sem registro correspondente e recebe uma recusa, em vez de
+ * emoldurar o site dele. O envelope continua fora do log de servidor e do
+ * `Referer`, porque a chave continua no fragmento.
+ *
+ * TRES PROTECOES QUE ANDAM JUNTAS COM ISSO:
+ *
+ *   USO UNICO. O registro e apagado assim que e lido. Um link reaberto depois
+ *   nao ressuscita um desafio que o emissor ja consumiu — o mesmo motivo pelo
+ *   qual o `creq` nunca viaja no recibo congelado do kernel.
+ *
+ *   PRAZO. O registro carrega validade e e recusado depois dela. Desafio de
+ *   ontem nao abre hoje.
+ *
+ *   O ESQUEMA CONTINUA CONFERIDO. Ele deixou de ser a unica tranca, mas segue
+ *   sendo a primeira: um `javascript:` no `action` de um formulario e execucao
+ *   de script, e um `http:` mandaria o envelope de autenticacao em texto claro.
  *
  * SEM `innerHTML` EM NENHUM PONTO. Tudo o que esta pagina desenha vem de
- * `createElement` e de atribuicao a `.value`/`.textContent`. O fragmento e
- * entrada nao confiavel — quem manda o link manda o conteudo dele —, e a
- * unica forma de ele virar script seria eu concatenar HTML.
+ * `createElement` e de atribuicao a `.value`/`.textContent`.
  */
 (function abrirDesafio() {
   var alvo = document.getElementById('alvo');
   var aviso = document.getElementById('aviso');
+
+  /** O mesmo prefixo que `DoneScreen` usa para gravar. */
+  var PREFIXO = 'mawall.3ds.';
 
   function falhar(texto) {
     aviso.textContent = texto;
     aviso.hidden = false;
   }
 
+  /*
+   * A RECUSA E SEMPRE A MESMA FRASE, e isso e deliberado.
+   *
+   * Chave ausente, registro inexistente, registro vencido e registro corrompido
+   * dizem a mesma coisa para quem le. Distinguir os casos ensinaria a quem
+   * monta link qual metade da defesa ele acabou de acertar, e nao ajudaria em
+   * nada quem esta so tentando pagar: para o cliente as quatro situacoes tem a
+   * mesma saida, que e voltar ao pedido e tentar de novo.
+   */
+  function recusar() {
+    falhar(
+      'Nao foi possivel abrir a confirmacao do seu banco. ' +
+        'Volte para a pagina do pedido e toque em confirmar de novo.',
+    );
+  }
+
   var bruto = window.location.hash.slice(1);
   if (!bruto) {
-    falhar('Não recebemos os dados da confirmação. Volte ao pedido e tente de novo.');
+    recusar();
     return;
   }
 
   var campos = new URLSearchParams(bruto);
-  var endereco = campos.get('u');
-  var creq = campos.get('c');
-
-  if (!endereco) {
-    falhar('Não recebemos o endereço do seu banco. Volte ao pedido e tente de novo.');
-    return;
-  }
+  var chave = campos.get('k');
 
   /*
-   * SO https, E A CONFERENCIA E AQUI PORQUE E AQUI QUE SE NAVEGA.
+   * A CHAVE E CONFERIDA ANTES DE VIRAR NOME DE REGISTRO.
    *
-   * O endereco vem do provedor, mas chega por um fragmento que qualquer um
-   * pode montar — basta mandar o link. Um `javascript:` no `action` de um
-   * formulario e execucao de script; um `http:` mandaria o envelope de
-   * autenticacao em texto claro. A CSP desta pagina ja limita `form-action` a
-   * `https:`, e esta linha e a segunda tranca: ela recusa ANTES de o navegador
-   * precisar recusar, e recusa dizendo o que aconteceu.
+   * Ela e usada para montar um `localStorage.getItem`, entao o formato precisa
+   * ser fechado: so hexadecimal, so o tamanho que a tela do pedido gera. Sem
+   * isso, um `k` de fantasia poderia sondar chaves de outros registros da loja
+   * — o carrinho, o pedido congelado — e transformar esta pagina num leitor do
+   * armazenamento dela.
    */
-  var url;
-  try {
-    url = new URL(endereco);
-  } catch (erro) {
-    falhar('O endereço da confirmação não é válido. Volte ao pedido e tente de novo.');
-    return;
-  }
-  if (url.protocol !== 'https:') {
-    falhar('A confirmação precisa acontecer numa página segura. Volte ao pedido e tente de novo.');
+  if (!chave || !/^[0-9a-f]{32}$/.test(chave)) {
+    recusar();
     return;
   }
 
   /*
-   * O FRAGMENTO E APAGADO ASSIM QUE E LIDO.
-   *
-   * Ele fica na barra de endereco, no historico do navegador e no que a pessoa
-   * compartilha por engano. `replaceState` tira o envelope de todos os tres
-   * sem recarregar a pagina — os dados ja estao nas variaveis acima.
+   * O FRAGMENTO E APAGADO ASSIM QUE E LIDO. Ele fica na barra de endereco, no
+   * historico e no que a pessoa compartilha por engano.
    */
   try {
     window.history.replaceState(null, '', window.location.pathname);
@@ -92,19 +130,64 @@
     // Navegador que recusa mexer no historico nao impede a confirmacao.
   }
 
+  var registro;
+  try {
+    var cru = window.localStorage.getItem(PREFIXO + chave);
+    // USO UNICO: sai do armazenamento antes de ser usado, e nao depois. Se algo
+    // abaixo falhar, o registro ja nao existe — recusar duas vezes e melhor que
+    // deixar um desafio reabrivel.
+    window.localStorage.removeItem(PREFIXO + chave);
+    if (!cru) {
+      recusar();
+      return;
+    }
+    registro = JSON.parse(cru);
+  } catch (erro) {
+    // Armazenamento bloqueado (aba anonima, configuracao do navegador) ou JSON
+    // corrompido. Nos dois casos nao ha destino confiavel para abrir.
+    recusar();
+    return;
+  }
+
+  if (!registro || typeof registro.u !== 'string') {
+    recusar();
+    return;
+  }
+
+  // O PRAZO. `exp` e milissegundos desde a epoca, gravado pela tela do pedido.
+  if (typeof registro.exp !== 'number' || !(Date.now() < registro.exp)) {
+    recusar();
+    return;
+  }
+
+  var url;
+  try {
+    url = new URL(registro.u);
+  } catch (erro) {
+    recusar();
+    return;
+  }
+  if (url.protocol !== 'https:') {
+    falhar(
+      'A confirmacao precisa acontecer numa pagina segura. ' +
+        'Volte ao pedido e tente de novo.',
+    );
+    return;
+  }
+
   var form = document.createElement('form');
   form.method = 'POST';
   form.action = url.href;
   form.target = 'desafio';
 
-  if (creq) {
+  if (typeof registro.c === 'string' && registro.c) {
     var campo = document.createElement('input');
     campo.type = 'hidden';
     // O nome do campo e do PROVEDOR: o Mercado Pago devolve `creq` e o emissor
     // o espera de volta com esse nome. Renomear aqui produz um desafio que
     // abre em branco.
     campo.name = 'creq';
-    campo.value = creq;
+    campo.value = registro.c;
     form.appendChild(campo);
   }
 

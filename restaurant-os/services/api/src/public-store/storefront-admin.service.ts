@@ -677,6 +677,20 @@ export class StorefrontAdminService {
       ...(input.acceptsPixOnDelivery !== undefined
         ? { publicOrderAcceptsPixOnDelivery: input.acceptsPixOnDelivery }
         : {}),
+      /*
+       * ESTA CHAVE NAO DECIDE MAIS A RETENCAO DO PAGAMENTO ONLINE.
+       *
+       * Ate 01/09/2026 ela decidia, e por isso um `false` gravado aqui — por
+       * quem desmarcasse a opcao, por um seed, ou por uma restauracao de backup
+       * antigo — fazia pedido de Pix e cartao online chegar a cozinha antes de
+       * o dinheiro entrar. Segurança financeira nao pode depender de uma
+       * caixinha de configuracao.
+       *
+       * `PublicOrderService.create` agora retem TODO metodo online por
+       * invariante. A coluna continua gravavel porque a tela de configuracao a
+       * le e o inventario a reporta; ela simplesmente nao consegue mais
+       * enfraquecer a regra do dinheiro.
+       */
       ...(input.paymentFirst !== undefined
         ? { publicOrderPaymentFirst: input.paymentFirst }
         : {}),

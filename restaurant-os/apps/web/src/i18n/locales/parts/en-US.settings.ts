@@ -544,9 +544,9 @@ const enUSSettings = {
             "Card stays saved as a preference and only shows up for customers once the feature is released for your account.",
         },
         paymentFirst: {
-          label: "Only cook after getting paid",
-          on: "An order paid on the site only shows up here once the money lands. A prank never becomes food.",
-          off: "The order shows up here the moment it is sent, even with the Pix unpaid — and with auto-accept on, the kitchen starts before the money arrives.",
+          label: "Payment confirmed before preparation",
+          enforced:
+            "Safety rule active for online Pix and card: the order reaches the kitchen only after payment is confirmed. It cannot be turned off.",
         },
       },
       onDelivery: {
