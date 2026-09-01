@@ -1106,10 +1106,10 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
      */
     const { service, reserveTicketPixCharge, issueTicketPixChargeQr, prisma } =
       servico({
-      windows: JANELA_SEGUNDA,
-      pixMode: PublicOrderOnlinePixMode.OFFERED,
-      paymentFirst: true,
-    });
+        windows: JANELA_SEGUNDA,
+        pixMode: PublicOrderOnlinePixMode.OFFERED,
+        paymentFirst: true,
+      });
 
     const dto = pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE });
     const recibo = await service.create(STORE, dto, '203.0.113.9');
