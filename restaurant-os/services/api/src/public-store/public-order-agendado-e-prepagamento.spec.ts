@@ -29,7 +29,7 @@ import { PublicOrderService } from './public-order.service';
  * depender de configuracao nem de ordem de codigo:
  *
  *   A EMISSAO SAIU DA TRANSACAO. `create` reserva a cobranca e para no commit;
- *   quem fala com o PagBank e a fase 2, no controller. Antes o QR era emitido
+ *   quem fala com o provedor e a fase 2, no controller. Antes o QR era emitido
  *   la dentro, e um rollback deixava cobranca viva do lado do provedor sem
  *   dono deste lado. Ver o bloco `PX-TX` no fim deste arquivo.
  *
@@ -195,7 +195,7 @@ function servico(opcoes: Opcoes = {}) {
    *
    * `reserveTicketPixCharge` e a fase 1 e NAO fala com a rede: ela roda dentro
    * da transacao do pedido e por isso nao pode falhar por causa do provedor.
-   * `provedorForaDoAr` derruba a fase 2, que e onde o PagBank e chamado de
+   * `provedorForaDoAr` derruba a fase 2, que e onde o provedor e chamado de
    * verdade — e e por isso que o falso e dividido em dois: um falso unico
    * deixaria de distinguir "o banco recusou" de "o provedor caiu", que e
    * exatamente a distincao que este arquivo existe para provar.
@@ -211,7 +211,7 @@ function servico(opcoes: Opcoes = {}) {
     .fn()
     .mockImplementation((scope: { chargeId: string }) => {
       if (opcoes.provedorForaDoAr) {
-        return Promise.reject(new Error('PagBank fora do ar'));
+        return Promise.reject(new Error('provedor fora do ar'));
       }
       return Promise.resolve({
         id: scope.chargeId,
@@ -1030,7 +1030,7 @@ describe('as formas da porta que a filial desligou', () => {
  *
  * O QUE ISSO CUSTAVA, e por que nenhum teste pegava:
  *
- *   COBRANCA ORFA. O PagBank responde 201 e cria a cobranca; a escrita
+ *   COBRANCA ORFA. O provedor responde 201 e cria a cobranca; a escrita
  *   seguinte falha; a transacao inteira faz rollback. Ticket, cobranca e
  *   journal somem, e a cobranca remota fica de pe sem dono deste lado. O
  *   cliente reenvia, o `clientRequestId` novo produz outro `charge.id`, e a
@@ -1055,11 +1055,13 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
   });
 
   it('a fase 1 reserva a cobranca e NAO fala com o provedor', async () => {
-    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico({
-      windows: JANELA_SEGUNDA,
-      pixMode: PublicOrderOnlinePixMode.OFFERED,
-      paymentFirst: true,
-    });
+    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico(
+      {
+        windows: JANELA_SEGUNDA,
+        pixMode: PublicOrderOnlinePixMode.OFFERED,
+        paymentFirst: true,
+      },
+    );
 
     const recibo = await service.create(
       STORE,
@@ -1121,11 +1123,13 @@ describe('PX-TX — a rede so e tocada depois do commit', () => {
      * reenvio nascia com `charge.id` NOVO, e a chave nova produzia uma segunda
      * cobranca para o mesmo pedido.
      */
-    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico({
-      windows: JANELA_SEGUNDA,
-      pixMode: PublicOrderOnlinePixMode.OFFERED,
-      paymentFirst: true,
-    });
+    const { service, reserveTicketPixCharge, issueTicketPixChargeQr } = servico(
+      {
+        windows: JANELA_SEGUNDA,
+        pixMode: PublicOrderOnlinePixMode.OFFERED,
+        paymentFirst: true,
+      },
+    );
 
     const dto = pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE });
     const recibo = await service.create(STORE, dto, '203.0.113.9');

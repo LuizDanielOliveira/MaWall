@@ -1035,7 +1035,7 @@ export class PublicStoreController {
      * O PIX ENTROU AQUI EM 01/09/2026, e a simetria e o conserto.
      *
      * Ate essa data o Pix era a excecao: ele emitia o QR DENTRO da fase 1, e
-     * portanto falava com o PagBank de dentro da transacao que este mesmo
+     * portanto falava com o provedor de dentro da transacao que este mesmo
      * bloco descreve como proibida. Duas formas de pagamento online, duas
      * regras — e a que violava a regra era justamente a que o perfil de beta
      * declarava ligada.

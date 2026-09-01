@@ -471,8 +471,8 @@ export class PublicOrderService {
        * procurar o mesmo dinheiro.
        */
       ...((internal[receiptChargeId] ??
-        internal[receiptPixCharge] ??
-        result.payment?.chargeId)
+      internal[receiptPixCharge] ??
+      result.payment?.chargeId)
         ? {
             paymentChargeId:
               internal[receiptChargeId] ??
@@ -575,7 +575,7 @@ export class PublicOrderService {
      * ISTO E O QUE FAZ O F5 FUNCIONAR. Desde 01/09/2026 a emissao do QR e a
      * fase 2, depois do commit, entao existe uma janela real — curta, mas real
      * — em que o recibo esta congelado e a cobranca ainda nao tem `qrText`: o
-     * primeiro POST morreu entre o commit e a resposta do PagBank. Antes desta
+     * primeiro POST morreu entre o commit e a resposta do provedor. Antes desta
      * mudanca o replay lancava `PAYMENT_UNAVAILABLE` nessa janela, e o cliente
      * que apertava F5 ficava com um pedido gravado que ele NUNCA conseguiria
      * pagar — o pior desfecho possivel, porque o dinheiro nao chega e a comida
@@ -1369,7 +1369,7 @@ export class PublicOrderService {
        * FASE 1 DO PIX — a cobranca fecha COM o ticket, e nada sai pela rede.
        *
        * Ate 01/09/2026 esta linha chamava `emitirPrePagamento`, que ia ate
-       * `emissor.createPixCharge` e falava com o PagBank AQUI DENTRO — dentro
+       * `emissor.createPixCharge` e falava com o provedor AQUI DENTRO — dentro
        * da transacao que o kernel de idempotencia abriu, violando a regra que o
        * bloco do cartao, tres linhas acima, enuncia por extenso. O cartao
        * obedecia; o Pix nao. Ver `reservarPrePagamento` para o que aquilo

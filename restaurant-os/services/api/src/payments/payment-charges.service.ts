@@ -1125,13 +1125,13 @@ export class PaymentChargesService {
    * que o link publico possa cumprir a mesma regra das duas fases que o cartao
    * e a maquininha ja cumpriam. Ate 01/09/2026 o caminho publico chamava
    * `createTicketPixCharge` de DENTRO da transacao do pedido, e a emissao do QR
-   * — que fala com o PagBank — saia pela rede antes do commit. O comentario da
+   * — que fala com o provedor — saia pela rede antes do commit. O comentario da
    * fase 1 em `PublicOrderService.create` enunciava a regra e a linha seguinte
    * a violava, so para o Pix: o cartao ja passava pela fase 2 no controller.
    *
    * O QUE AQUELE DESENHO CUSTAVA, e por que nao era teorico:
    *
-   *   1. COBRANCA ORFA. O PagBank responde 201 e cria a cobranca; a escrita
+   *   1. COBRANCA ORFA. O provedor responde 201 e cria a cobranca; a escrita
    *      seguinte falha; a transacao inteira faz rollback. O ticket, a linha de
    *      cobranca e o journal somem, e a cobranca remota fica de pe, sem dono
    *      deste lado. O cliente reenvia, o `clientRequestId` novo produz outro

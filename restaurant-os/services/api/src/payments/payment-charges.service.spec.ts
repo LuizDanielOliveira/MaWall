@@ -845,7 +845,7 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
  * `sendTerminalIntent` e `chargeReservedCard` ja recusavam partir de dentro de
  * uma transacao aberta. O Pix era o unico dos tres trilhos sem a guarda — e o
  * unico que o perfil de beta declarava ligado. Ate 01/09/2026 o link publico
- * emitia o QR de dentro da transacao do pedido: o PagBank respondia 201, uma
+ * emitia o QR de dentro da transacao do pedido: o provedor respondia 201, uma
  * escrita seguinte falhava, e o rollback levava a linha embora deixando a
  * cobranca de pe do lado de la, sem dono.
  *
@@ -870,8 +870,12 @@ describe('PX-TX — o Pix recusa falar com o provedor sob transacao aberta', () 
 
     await expect(
       service.issueTicketPixChargeQr({
-        tenantId: USER.tenantId,
-        branchId: 'branch-1',
+        // Literais, e nao `USER`: aquele objeto e `as never` para caber nas
+        // portas que pedem `JwtPayload`, e ler campo dele devolve tipo de erro.
+        // Estas duas fases recebem o escopo EXPLICITO — quem paga pelo link e
+        // anonimo, entao nao ha ator autenticado neste trilho.
+        tenantId: 't1',
+        branchId: 'b1',
         chargeId: 'ch-pix-1',
       }),
     ).rejects.toThrow('PAYMENT_PIX_CHARGE_INSIDE_TRANSACTION');
@@ -887,8 +891,8 @@ describe('PX-TX — o Pix recusa falar com o provedor sob transacao aberta', () 
     // transacao do pedido justamente porque nao fala com ninguem.
     await service
       .reserveTicketPixCharge({
-        tenantId: USER.tenantId,
-        branchId: 'branch-1',
+        tenantId: 't1',
+        branchId: 'b1',
         ticketId: 'ticket-1',
         amountCents: 5000,
       })
