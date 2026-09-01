@@ -57,7 +57,6 @@ import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
-import { MOTIVO_SEM_COBRANCA, SEM_COBRANCA } from './public-order-tracking';
 import {
   ITEM_NOTE_MAX,
   ORDER_NOTE_MAX,
@@ -523,6 +522,7 @@ export class PublicOrderService {
         // adivinhar aqui e escolher entre derrubar um pedido pago ou deixar um
         // pedido retido sem forma de pagamento.
         releasedToStoreAt: true,
+        status: true,
       },
     });
     if (
@@ -588,6 +588,18 @@ export class PublicOrderService {
      * aparelho chegam todos no MESMO copia-e-cola.
      */
     if (!charge.qrText || !charge.expiresAt) {
+      /*
+       * So um ticket AINDA RETIDO pode voltar para a fase 2. Esta guarda
+       * impede que um recibo antigo reanime uma cobranca de pedido recusado,
+       * expirado ou cancelado. Um ticket aceito pode reexibir um QR ja emitido,
+       * mas nunca criar um QR novo depois de sair da retencao.
+       */
+      if (
+        ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW ||
+        ticket.releasedToStoreAt !== null
+      ) {
+        throw new Error('PUBLIC_ORDER_RECEIPT_PAYMENT_UNAVAILABLE');
+      }
       return withReceiptIdentity(
         response,
         receipt.ticketId,
@@ -1907,12 +1919,11 @@ export class PublicOrderService {
    *   PODE e DEVE ser recuperado, porque e a unica forma de aquele pedido ser
    *   pago. Isto e o que faz F5, outra aba e outro aparelho convergirem.
    *
-   *   FALHA — o ticket retido nao tem como ser pago, e um ticket retido sem
-   *   cobranca e um beco sem saida: o cliente ficaria horas numa tela dizendo
-   *   "aguardando pagamento" sem nada para pagar. Ele e desfeito e o cliente
-   *   recebe um erro que manda tentar de novo, que e a acao certa — a proxima
-   *   tentativa reusa a MESMA chave de idempotencia no provedor, entao ela
-   *   converge para a cobranca que ja existe la em vez de criar outra.
+   *   FALHA TRANSITORIA — o ticket e a cobranca permanecem retidos. O cliente
+   *   recebe 503 e a retentativa reusa o MESMO `charge.id` como chave de
+   *   idempotencia no provedor. Recusar o ticket aqui seria perigoso: o recibo
+   *   duravel sobreviveria e poderia devolver um QR pagavel para um pedido que
+   *   a cozinha nunca receberia.
    */
   async emitirPixSeNecessario(
     store: ResolvedStore,
@@ -1943,98 +1954,24 @@ export class PublicOrderService {
       };
       return receipt;
     } catch (error) {
-      const ticketId = publicOrderReceiptTicketOf(receipt);
-
       /*
-       * O TICKET E DESFEITO, E ESSE E O UNICO DESFECHO POSSIVEL AGORA.
-       *
-       * ATE 01/09/2026 HAVIA DOIS. Uma filial com `publicOrderPaymentFirst`
-       * desligado deixava o pedido de pe sem QR, e o cliente "caia" para
-       * pagamento na entrega. Aquele ramo morreu junto com a caixinha: metodo
-       * online passou a ser retido por invariante, entao todo pedido que chega
-       * aqui esta retido, e um ticket retido sem cobranca e um beco sem saida —
-       * sem QR o cliente NAO TEM COMO PAGAR, e sem pagar o pedido nunca chega a
-       * loja. Ele ficaria horas numa tela dizendo "aguardando pagamento" sem
-       * nada para pagar, e expiraria em silencio.
-       *
-       * O ramo antigo tambem era pior do que parecia: ele convertia em silencio
-       * "o cliente escolheu Pix" em "o cliente vai pagar na porta", sem que o
-       * cliente tivesse concordado com a troca.
-       *
-       * Entao o pedido e desfeito e o cliente recebe um erro que manda tentar
-       * de novo — que e a acao certa, e agora e mais certa do que era: a nova
-       * tentativa reusa a MESMA chave de idempotencia no provedor (`charge.id`,
-       * duravel), entao ela CONVERGE para a cobranca que por acaso tenha
-       * nascido la em vez de criar uma segunda. Era exatamente isso que o
-       * desenho antigo nao podia prometer, porque o rollback levava o
-       * `charge.id` embora.
+       * O commit da fase 1 ja tornou ticket, cobranca e recibo uma unidade
+       * duravel. Falha do PSP nao desfaz essa unidade: deixa tudo retido para
+       * reconciliacao ou para a mesma operacao idempotente terminar depois.
        */
       this.logger.warn(
         JSON.stringify({
           event: 'public_order_prepayment_failed',
-          ticketRef: ticketId,
+          ticketRef: publicOrderReceiptTicketOf(receipt),
+          chargeRef: chargeId,
           motivo: error instanceof Error ? error.message : 'desconhecido',
           consequencia:
-            'o ticket retido foi desfeito; o cliente reenvia e a chave de idempotencia converge',
+            'ticket e cobranca seguem retidos; retentativa converge pelo chargeId',
         }),
       );
 
-      if (ticketId) await this.desfazerTicketSemCobranca(store, ticketId);
       throw new ServiceUnavailableException(
         'Nao conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
-      );
-    }
-  }
-
-  /**
-   * DESFAZ O TICKET RETIDO QUE NAO CONSEGUIU NASCER COBRAVEL.
-   *
-   * O ticket ja passou pelo commit quando isto roda — nao ha transacao para
-   * abortar. Entao ele e RECUSADO, e a recusa e a verdade: a loja nao recebeu
-   * este pedido, ninguem vai prepara-lo e o cliente foi avisado na mesma
-   * resposta.
-   *
-   * CAS E NAO `update` DIRETO, pelo motivo de sempre neste modulo: entre o
-   * commit do ticket e esta linha cabe um cancelamento do proprio cliente
-   * (C3a). Sobrescrever `CANCELLED_BY_CUSTOMER` por `REJECTED` faria a
-   * desistencia dele contar como recusa da loja no alerta de taxa de recusa —
-   * exatamente o defeito que aquele valor de enum existe para impedir.
-   *
-   * `reviewedBy` recebe um sentinela, e nao um usuario: o enum ja carrega
-   * outros dois (`auto-accept` e `customer-cancel`), e o campo vazio obrigaria
-   * o proximo turno a procurar o colega que recusou em silencio.
-   *
-   * FALHA AQUI NAO DERRUBA A RESPOSTA. O chamador ja decidiu devolver erro ao
-   * cliente; um segundo erro em cima trocaria uma mensagem util ("tente de
-   * novo") por um 500. O ticket sem recusa expira pelo prazo normal.
-   */
-  private async desfazerTicketSemCobranca(
-    store: ResolvedStore,
-    ticketId: string,
-  ): Promise<void> {
-    try {
-      await this.prisma.publicOrderTicket.updateMany({
-        where: {
-          tenantId: store.tenantId,
-          branchId: store.branchId,
-          id: ticketId,
-          status: PublicOrderTicketStatus.PENDING_REVIEW,
-        },
-        data: {
-          status: PublicOrderTicketStatus.REJECTED,
-          rejectReason: MOTIVO_SEM_COBRANCA,
-          reviewedBy: SEM_COBRANCA,
-          reviewedAt: new Date(),
-        },
-      });
-    } catch (error) {
-      this.logger.warn(
-        JSON.stringify({
-          event: 'public_order_undo_failed',
-          ticketRef: ticketId,
-          motivo: error instanceof Error ? error.message : 'desconhecido',
-          consequencia: 'o ticket retido segue ate expirar pelo prazo normal',
-        }),
       );
     }
   }
