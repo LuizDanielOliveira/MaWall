@@ -84,6 +84,31 @@ const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1_000;
  */
 const DEFAULT_BATCH = 200;
 
+/**
+ * A PRIMEIRA VARREDURA E NO BOOT — 02/09/2026.
+ *
+ * Ate aqui a primeira passagem so vinha DEPOIS de um intervalo inteiro (24 h).
+ * Um processo que reinicia antes disso — deploy diario, OOM, rollout — zera o
+ * contador, e a purga pode simplesmente nunca acontecer: o relogio existia,
+ * estava ligado, e nao batia. A auditoria (LGPD-01) apontou isso como a causa
+ * de uma retencao declarada em documento e nunca executada.
+ *
+ * Atraso base curto: o boot precisa terminar (pool, migracoes, readiness)
+ * antes de uma transacao `Serializable` entrar na fila. Jitter por cima: varias
+ * replicas sobem juntas num deploy e, sem espalhar, disputariam o mesmo tenant
+ * no mesmo segundo — `purge()` recusa a segunda e ela viraria uma linha de
+ * falha no log a cada deploy.
+ *
+ * POR QUE NAO HA TRAVA DE LIDER GLOBAL (a mesma razao da regua de cobranca):
+ * `LeaderLockService` embrulha o trabalho numa transacao, e cada `purge()`
+ * abre a PROPRIA, com `pg_try_advisory_xact_lock` POR TENANT dentro dela. A
+ * serializacao certa ja existe la, na granularidade certa: dois processos
+ * varrendo tenants diferentes e paralelismo util; o mesmo tenant, um deles
+ * recua. O jitter reduz o recuo a excecao.
+ */
+const DEFAULT_BOOT_DELAY_MS = 30_000;
+const DEFAULT_BOOT_JITTER_MS = 60_000;
+
 /** Quem assina a linha de auditoria de cada purga automatica. */
 const REQUESTED_BY = 'system:retention-monitor';
 
@@ -177,9 +202,10 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
       DEFAULT_INTERVAL_MS,
     );
     this.active = true;
-    this.scheduleNext();
+    const primeiraEmMs = this.atrasoDaPrimeiraVarredura();
+    this.scheduleNext(primeiraEmMs);
     this.logger.log(
-      `Relogio de retencao ativo (intervalo=${this.intervalMs}ms, classes por tenant=${classesPurgaveisPorTenant().join(',')}, classes globais=${classesPurgaveisGlobais().join(',') || 'nenhuma'})`,
+      `Relogio de retencao ativo (primeira varredura em ${primeiraEmMs}ms, intervalo=${this.intervalMs}ms, classes por tenant=${classesPurgaveisPorTenant().join(',')}, classes globais=${classesPurgaveisGlobais().join(',') || 'nenhuma'})`,
     );
   }
 
@@ -406,11 +432,33 @@ export class RetentionMonitor implements OnModuleInit, OnModuleDestroy {
     return Number.isFinite(bruto) && bruto > 0 ? Math.trunc(bruto) : padrao;
   }
 
-  private scheduleNext() {
+  /** Como `lerInteiro`, mas ZERO e valor valido: "sem atraso" e "sem jitter". */
+  private lerInteiroNaoNegativo(chave: string, padrao: number): number {
+    const bruto = Number(this.config.get<string | number>(chave, padrao));
+    return Number.isFinite(bruto) && bruto >= 0 ? Math.trunc(bruto) : padrao;
+  }
+
+  /**
+   * Atraso base + jitter uniforme em [0, teto]. O jitter nunca antecipa a base
+   * e nunca passa do teto — senao viraria um segundo intervalo escondido.
+   */
+  private atrasoDaPrimeiraVarredura(): number {
+    const base = this.lerInteiroNaoNegativo(
+      'RETENTION_SWEEP_BOOT_DELAY_MS',
+      DEFAULT_BOOT_DELAY_MS,
+    );
+    const teto = this.lerInteiroNaoNegativo(
+      'RETENTION_SWEEP_BOOT_JITTER_MS',
+      DEFAULT_BOOT_JITTER_MS,
+    );
+    return base + Math.floor(Math.random() * (teto + 1));
+  }
+
+  private scheduleNext(delayMs: number = this.intervalMs) {
     if (!this.active) return;
     this.timer = setTimeout(() => {
       void this.tick().finally(() => this.scheduleNext());
-    }, this.intervalMs);
+    }, delayMs);
     // `unref` para o timer nao segurar o processo no encerramento.
     this.timer.unref?.();
   }

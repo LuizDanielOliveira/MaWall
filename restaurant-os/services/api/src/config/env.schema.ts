@@ -1216,6 +1216,32 @@ export const envSchema = z
       .min(1)
       .max(1_000)
       .default(200),
+    /*
+     * A PRIMEIRA varredura e no BOOT (02/09/2026), e nao um intervalo depois.
+     *
+     * Antes, um processo que reiniciasse a cada menos de 24 h nunca purgava
+     * nada — o relogio existia, estava ligado, e nao batia (LGPD-01). Atraso
+     * base curto para o boot terminar (pool, migracoes, readiness) antes de
+     * uma transacao `Serializable` entrar na fila; teto de uma hora para o
+     * "atraso" nao virar um segundo intervalo escondido. Zero e valido.
+     */
+    RETENTION_SWEEP_BOOT_DELAY_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(60 * 60_000)
+      .default(30_000),
+    /*
+     * Jitter uniforme somado ao atraso base. Varias replicas sobem juntas num
+     * deploy; sem espalhar, disputariam o mesmo tenant no mesmo segundo e a
+     * segunda recuaria com falha no log a cada deploy. Zero desliga o jitter.
+     */
+    RETENTION_SWEEP_BOOT_JITTER_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(60 * 60_000)
+      .default(60_000),
 
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
