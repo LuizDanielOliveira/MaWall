@@ -54,7 +54,15 @@ type Cenario = {
   readonly status: PublicOrderTicketStatus;
   readonly expiraEm: Date;
   readonly cobranca: PaymentChargeStatus | null;
+  /**
+   * Ha quantos ms (antes de T0) a liberacao commitou sem entregar o efeito —
+   * o marcador `releaseEffectsPendingAt`. Ausente = nada pendente.
+   */
+  readonly efeitoPendenteHa?: number;
+  /** A varredura deve LIBERAR (ticket retido com cobranca paga). */
   readonly liberado: boolean;
+  /** A varredura deve REENTREGAR o efeito (liberado, aviso perdido). */
+  readonly reentregue?: boolean;
   readonly porque: string;
 };
 
@@ -114,6 +122,61 @@ const CENARIOS: readonly Cenario[] = [
     cobranca: PaymentChargeStatus.PAID,
     liberado: false,
     porque: 'a loja ja recusou; dinheiro atrasado nao reabre a decisao dela',
+  },
+  /*
+   * A SEGUNDA DESCOBERTA (02/09/2026): a liberacao que commitou e nao avisou.
+   * `releasedToStoreAt` ja esta preenchido — o recorte acima nunca a veria —
+   * e o marcador `releaseEffectsPendingAt` e o unico rastro do crash.
+   */
+  {
+    chave: 'liberado-sem-aviso',
+    retido: false,
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    expiraEm: horas(6),
+    cobranca: PaymentChargeStatus.PAID,
+    efeitoPendenteHa: 5 * 60_000,
+    liberado: false,
+    reentregue: true,
+    porque:
+      'a liberacao commitou e o processo morreu antes do aviso: o pedido ' +
+      'pago esta na fila e ninguem sabe',
+  },
+  {
+    chave: 'liberado-aviso-em-voo',
+    retido: false,
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    expiraEm: horas(6),
+    cobranca: PaymentChargeStatus.PAID,
+    efeitoPendenteHa: 10_000,
+    liberado: false,
+    reentregue: false,
+    porque:
+      'dentro da carencia: o vencedor do CAS ainda pode estar entregando ' +
+      'noutro processo, e reentregar agora e aviso dobrado',
+  },
+  {
+    chave: 'liberado-sem-aviso-vencido',
+    retido: false,
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    expiraEm: horas(-1),
+    cobranca: PaymentChargeStatus.PAID,
+    efeitoPendenteHa: 5 * 60_000,
+    liberado: false,
+    reentregue: false,
+    porque: 'venceu: e conciliacao e estorno, nao "PEDIDO NOVO" horas depois',
+  },
+  {
+    chave: 'liberado-sem-aviso-decidido',
+    retido: false,
+    status: PublicOrderTicketStatus.ACCEPTED,
+    expiraEm: horas(6),
+    cobranca: PaymentChargeStatus.PAID,
+    efeitoPendenteHa: 5 * 60_000,
+    liberado: false,
+    reentregue: false,
+    porque:
+      'o operador aceitou a mao na janela do crash; avisar de novo e pedido ' +
+      'dobrado, e o marcador que sobra e inerte',
   },
 ];
 
@@ -242,14 +305,27 @@ describe('stranded paid public order release sweep', () => {
     entregues.length = 0;
     const resultado = await varrer(servico);
 
-    const esperados = [...CENARIOS, { chave: 'vizinha', liberado: true }]
+    const cenarios = [
+      ...CENARIOS,
+      { chave: 'vizinha', liberado: true, reentregue: false },
+    ];
+    const liberados = cenarios
       .filter((c) => c.liberado)
-      .map((c) => idPorChave.get(c.chave))
-      .sort();
-    expect([...entregues].sort()).toEqual(esperados);
-    expect(resultado.released).toBe(esperados.length);
+      .map((c) => idPorChave.get(c.chave));
+    const reentregues = cenarios
+      .filter((c) => c.reentregue)
+      .map((c) => idPorChave.get(c.chave));
+    // As duas descobertas passam pela MESMA porta: quem esta preso e liberado,
+    // quem foi liberado sem aviso e reentregue — e a porta nao distingue,
+    // porque `releaseAfterPayment` e quem sabe o que falta em cada um.
+    expect([...entregues].sort()).toEqual(
+      [...liberados, ...reentregues].sort(),
+    );
+    expect(resultado.released).toBe(liberados.length);
+    expect(resultado.redelivered).toBe(reentregues.length);
     expect(resultado.failed).toBe(0);
-    // Duas filiais em dois tenants: a descoberta atravessa, o trabalho nao.
+    // Duas filiais em dois tenants: a descoberta atravessa, o trabalho nao. A
+    // filial principal aparece nas duas descobertas e conta uma vez.
     expect(resultado.branches).toBe(2);
   });
 
@@ -261,7 +337,9 @@ describe('stranded paid public order release sweep', () => {
      */
     entregues.length = 0;
     await varrer(servico);
-    for (const cenario of CENARIOS.filter((c) => !c.liberado)) {
+    for (const cenario of CENARIOS.filter(
+      (c) => !c.liberado && !c.reentregue,
+    )) {
       expect(entregues).not.toContain(idPorChave.get(cenario.chave));
     }
   });
@@ -280,6 +358,7 @@ describe('stranded paid public order release sweep', () => {
     await expect(varrer(semPorta)).resolves.toEqual({
       branches: 0,
       released: 0,
+      redelivered: 0,
       failed: 0,
     });
   });
@@ -302,7 +381,12 @@ describe('stranded paid public order release sweep', () => {
     );
     const resultado = await varrer(explodindo);
     expect(resultado.released).toBe(0);
-    expect(resultado.failed).toBe(2);
+    expect(resultado.redelivered).toBe(0);
+    // Tres, e nao dois: a filial principal falha nas DUAS descobertas (tem um
+    // ticket preso E um liberado sem aviso), a vizinha so na primeira. Cada
+    // falha conta, porque cada uma e uma passagem que a proxima varredura
+    // precisa repetir.
+    expect(resultado.failed).toBe(3);
     expect(resultado.branches).toBe(2);
   });
 
@@ -323,7 +407,12 @@ describe('stranded paid public order release sweep', () => {
     filial: string,
     cenario: Pick<
       Cenario,
-      'chave' | 'retido' | 'status' | 'expiraEm' | 'cobranca'
+      | 'chave'
+      | 'retido'
+      | 'status'
+      | 'expiraEm'
+      | 'cobranca'
+      | 'efeitoPendenteHa'
     >,
   ): Promise<string> {
     const alvo = filial === branchId ? tenantId : vizinhoTenantId;
@@ -347,6 +436,10 @@ describe('stranded paid public order release sweep', () => {
         paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
         status: cenario.status,
         releasedToStoreAt: cenario.retido ? null : T0,
+        releaseEffectsPendingAt:
+          cenario.efeitoPendenteHa === undefined
+            ? null
+            : new Date(T0.getTime() - cenario.efeitoPendenteHa),
       },
     });
     if (cenario.cobranca) {

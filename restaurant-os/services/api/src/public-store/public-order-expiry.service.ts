@@ -11,6 +11,7 @@ import {
 import { RefundIntentService } from '../payments/refund-intent.service';
 import {
   PUBLIC_ORDER_RELEASE,
+  PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
   type PublicOrderRelease,
 } from '../payments/public-order-release.port';
 import {
@@ -19,11 +20,16 @@ import {
 } from '../payments/public-order-charge-reconciler.port';
 
 export type PublicOrderStrandedReleaseResult = {
-  /** Pares (tenant, filial) com ticket retido nesta varredura. */
   branches: number;
-  /** Tickets pagos que ESTAVAM retidos e foram entregues a loja agora. */
+  /** Tickets retidos com cobranca paga que foram entregues a loja. */
   released: number;
-  /** Filiais em que a varredura falhou; a proxima tenta de novo. */
+  /**
+   * Tickets ja liberados cujo aviso/aceite automatico nao tinha sido entregue
+   * (marcador `releaseEffectsPendingAt` mais velho que a carencia) e foram
+   * passados de novo pela porta de liberacao. Um numero diferente de zero e o
+   * sinal de que houve crash entre o commit e o efeito — vale olhar o log.
+   */
+  redelivered: number;
   failed: number;
 };
 
@@ -406,7 +412,9 @@ export class PublicOrderExpiryService {
     execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<PublicOrderStrandedReleaseResult> {
     execution?.signal.throwIfAborted();
-    if (!this.release) return { branches: 0, released: 0, failed: 0 };
+    if (!this.release) {
+      return { branches: 0, released: 0, redelivered: 0, failed: 0 };
+    }
 
     /*
      * A DESCOBERTA GLOBAL, e ela e a mesma da expiracao em forma e em escopo:
@@ -427,8 +435,6 @@ export class PublicOrderExpiryService {
       },
       _count: { _all: true },
     });
-
-    if (scopes.length === 0) return { branches: 0, released: 0, failed: 0 };
 
     let released = 0;
     let failed = 0;
@@ -497,6 +503,112 @@ export class PublicOrderExpiryService {
       }
     }
 
-    return { branches: scopes.length, released, failed };
+    /*
+     * A SEGUNDA DESCOBERTA: liberacao que commitou e nao avisou. Roda DEPOIS
+     * da primeira e nao dentro dela porque o conjunto e outro
+     * (`releasedToStoreAt` ja preenchido), e porque uma filial que aparece
+     * nas duas nao pode ser contada como duas.
+     */
+    const reentrega = await this.redeliverPendingReleaseEffects(now, execution);
+    const filiais = new Set(
+      [...scopes, ...reentrega.scopes].map(
+        (scope) => `${scope.tenantId}::${scope.branchId}`,
+      ),
+    );
+
+    return {
+      branches: filiais.size,
+      released,
+      redelivered: reentrega.redelivered,
+      failed: failed + reentrega.failed,
+    };
+  }
+
+  /**
+   * O PEDIDO PAGO QUE CHEGOU A FILA E NINGUEM FOI AVISADO.
+   *
+   * A varredura acima resgata o ticket cuja LIBERACAO nao aconteceu. Esta
+   * resgata o ticket cuja liberacao aconteceu e cujo EFEITO nao: o CAS de
+   * `releaseAfterPayment` commitou `releasedToStoreAt` e o processo morreu
+   * antes de emitir `public_order.received` e tentar o aceite automatico
+   * (auditoria de 01/09/2026, CACE-DL-02). Ate 02/09/2026 esse ticket era
+   * invisivel para qualquer reparo: a descoberta acima exige
+   * `releasedToStoreAt IS NULL`, e o webhook reentregue batia no CAS e saia.
+   *
+   * O QUE A TORNA POSSIVEL e o marcador `releaseEffectsPendingAt`, gravado no
+   * MESMO statement do CAS e limpo so depois do efeito. A carencia existe para
+   * nao brigar com a entrega sincrona em voo: um marcador de dez segundos e um
+   * vencedor ainda emitindo, nao um vencedor morto.
+   *
+   * A ENTREGA CONTINUA SENDO A DE SEMPRE: o ticket volta pelo mesmo
+   * `releaseAfterPayment`, que le o marcador, respeita a carencia e reexecuta
+   * o aviso e o aceite. Emitir daqui criaria o segundo lugar que precisa saber
+   * o que "chegar a loja" significa.
+   *
+   * So ticket ainda `PENDING_REVIEW` e nao vencido: o que ja foi decidido ou
+   * expirou nao merece "PEDIDO NOVO", e o marcador que sobrar nesses e inerte
+   * — ninguem o le fora deste recorte.
+   */
+  private async redeliverPendingReleaseEffects(
+    now: Date,
+    execution?: BackgroundJobLeaseExecutionContext,
+  ): Promise<{
+    scopes: Array<{ tenantId: string; branchId: string }>;
+    redelivered: number;
+    failed: number;
+  }> {
+    const carencia = new Date(
+      now.getTime() - PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
+    );
+    const scopes = await this.prisma.publicOrderTicket.groupBy({
+      by: ['tenantId', 'branchId'],
+      where: {
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        releaseEffectsPendingAt: { lt: carencia },
+        expiresAt: { gt: now },
+      },
+      _count: { _all: true },
+    });
+
+    let redelivered = 0;
+    let failed = 0;
+
+    for (const scope of scopes) {
+      execution?.signal.throwIfAborted();
+      const { tenantId, branchId } = scope;
+      try {
+        const pendentes = await this.prisma.publicOrderTicket.findMany({
+          where: {
+            tenantId,
+            branchId,
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+            releaseEffectsPendingAt: { lt: carencia },
+            expiresAt: { gt: now },
+          },
+          select: { id: true },
+          orderBy: [{ releaseEffectsPendingAt: 'asc' }, { id: 'asc' }],
+        });
+        for (const ticket of pendentes) {
+          execution?.signal.throwIfAborted();
+          await this.release!.releaseAfterPayment({
+            tenantId,
+            branchId,
+            ticketId: ticket.id,
+          });
+          redelivered += 1;
+        }
+      } catch (error) {
+        // Mesma doutrina da descoberta acima: uma filial que falha nao pode
+        // impedir as outras, e o marcador continua la para a proxima passagem.
+        failed += 1;
+        this.logger.warn(
+          `Falha ao reentregar o aviso de pedido pago (tenant=${tenantId} branch=${branchId}): ${
+            error instanceof Error ? error.message : 'erro desconhecido'
+          }`,
+        );
+      }
+    }
+
+    return { scopes, redelivered, failed };
   }
 }

@@ -36,12 +36,36 @@ import { Injectable, Logger } from '@nestjs/common';
  * uma cobranca que ja foi paga de verdade — trocar dinheiro reconhecido por
  * uma excecao seria o pior desfecho possivel.
  */
+/**
+ * POR QUANTO TEMPO UM EFEITO PENDENTE DA LIBERACAO E CONSIDERADO "EM VOO".
+ *
+ * A liberacao commita um marcador (`PublicOrderTicket.releaseEffectsPendingAt`)
+ * junto com `releasedToStoreAt` e so o limpa depois de o aviso sair e o
+ * aceite automatico ser tentado. Quem encontra o marcador — o webhook
+ * reentregue que perdeu o CAS, ou a varredura `releaseStrandedPaid` — precisa
+ * decidir se o vencedor ainda esta entregando (e reentregar agora dobraria o
+ * aviso) ou se ele morreu no meio (e ninguem mais vai entregar). Nao ha como
+ * saber; ha como esperar. Um minuto e a mesma carencia de
+ * `reconcileStuckPublicOrderCharges`, pelo mesmo motivo: a entrega sincrona
+ * leva milissegundos, a varredura roda a cada cinco minutos, e um aviso
+ * atrasado em um minuto e infinitamente melhor que um aviso que nunca sai.
+ *
+ * Exportada daqui, e nao redeclarada nos dois lados: o inbox (quem entrega) e
+ * a varredura (quem descobre) precisam concordar sobre o numero, e duas
+ * constantes iguais em dois arquivos e a primeira correcao feita so numa
+ * delas.
+ */
+export const PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS = 60_000;
+
 export interface PublicOrderRelease {
   /**
    * A cobranca deste ticket foi paga. Entregue o pedido a loja.
    *
    * Idempotente por contrato: a mesma liquidacao chega por webhook e por
-   * varredura, e as duas passam por aqui. Quem implementa decide com CAS.
+   * varredura, e as duas passam por aqui. Quem implementa decide com CAS — e,
+   * desde 02/09/2026, tambem REENTREGA o efeito (aviso e aceite automatico) de
+   * uma liberacao que commitou e nao chegou a avisar, quando o marcador de
+   * pendencia ja passou de `PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS`.
    */
   releaseAfterPayment(input: {
     tenantId: string;

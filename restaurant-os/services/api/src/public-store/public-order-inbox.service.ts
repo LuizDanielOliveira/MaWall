@@ -51,6 +51,7 @@ import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import {
+  PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
   PublicOrderReleaseHub,
   type PublicOrderRelease,
 } from '../payments/public-order-release.port';
@@ -544,18 +545,20 @@ export class PublicOrderInboxService
    * O PEDIDO PAGO CHEGA A LOJA — e este e o unico caminho por onde ele chega.
    *
    * Chamado pelo hub quando `PaymentChargesService` prova, consultando o
-   * provedor, que a cobranca do ticket foi paga. Ate aqui o pedido nao existia
-   * para a loja: fora da fila, sem aviso, sem aceite automatico. Ver
+   * provedor, que a cobranca do ticket foi paga — e pela varredura de reparo
+   * (`PublicOrderExpiryService.releaseStrandedPaid`), que passa por aqui tanto
+   * o ticket retido cuja cobranca ja esta paga quanto o ticket liberado cujo
+   * efeito ficou pendente. Ate aqui o pedido nao existia para a loja: fora da
+   * fila, sem aviso, sem aceite automatico. Ver
    * `BranchSettings.publicOrderPaymentFirst`.
    *
-   * TRES GARANTIAS, e cada uma paga por um defeito concreto:
+   * QUATRO GARANTIAS, e cada uma paga por um defeito concreto:
    *
    * 1. CAS EM `releasedToStoreAt: null`. A mesma liquidacao chega por webhook e
    *    por varredura, e as duas passam por aqui — sem o CAS o operador
    *    receberia dois avisos do mesmo pedido, e o aceite automatico rodaria
    *    duas vezes. `updateMany` devolve a CONTAGEM, entao quem venceu sabe que
-   *    venceu; quem perdeu sai em silencio, sem log de erro para um caso que e
-   *    normal.
+   *    venceu; quem perdeu nao repete a liberacao.
    *
    * 2. `status: PENDING_REVIEW` NO MESMO `where`. Um ticket que expirou, que o
    *    cliente cancelou ou que ja foi decidido nao pode voltar para a fila
@@ -568,6 +571,20 @@ export class PublicOrderInboxService
    * 3. O AVISO E O AUTOMATICO SO DEPOIS DA ESCRITA. Na ordem inversa, uma falha
    *    na escrita deixaria o operador com um aviso de pedido que nao esta na
    *    fila — e duas vezes assim ele para de olhar o aviso.
+   *
+   * 4. O EFEITO NAO SE PERDE ENTRE O COMMIT E O AVISO. Ate 02/09/2026 o CAS
+   *    commitava sozinho e a auditoria, o aviso e o automatico vinham em
+   *    awaits separados; uma falha entre os dois (pool esgotado no rush, pod
+   *    reiniciado no deploy) era definitiva — a proxima chamada casava zero
+   *    linhas e saia em silencio, e a varredura de reparo so procurava
+   *    `releasedToStoreAt IS NULL` (auditoria de 01/09/2026, CACE-DL-02). Agora
+   *    o CAS grava JUNTO um marcador de efeito pendente
+   *    (`releaseEffectsPendingAt`) e a auditoria, na mesma transacao; o
+   *    marcador so e limpo depois de o aviso sair e o automatico ser tentado.
+   *    Quem perde o CAS nao sai mais mudo: se o marcador esta la ha mais que a
+   *    carencia, e ele quem entrega o efeito — seja o webhook reentregue, seja
+   *    a varredura. O aviso passa a ser AO MENOS UMA VEZ; o aceite continua NO
+   *    MAXIMO UMA VEZ, pelo CAS de `status` do proprio aceite.
    */
   async releaseAfterPayment(input: {
     tenantId: string;
@@ -575,36 +592,100 @@ export class PublicOrderInboxService
     ticketId: string;
   }): Promise<void> {
     const { tenantId, branchId, ticketId } = input;
-    const liberados = await this.prisma.publicOrderTicket.updateMany({
-      where: {
+    const agora = new Date();
+    const venceu = await this.prisma.$transaction(async (tx) => {
+      const liberados = await tx.publicOrderTicket.updateMany({
+        where: {
+          tenantId,
+          branchId,
+          id: ticketId,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+          releasedToStoreAt: null,
+        },
+        // Os dois instantes no MESMO statement: nao existe estado em que a
+        // liberacao commitou sem que o efeito dela conste como pendente.
+        data: { releasedToStoreAt: agora, releaseEffectsPendingAt: agora },
+      });
+      // Zero linhas e o caso COMUM, e nao um erro: pedido que nunca foi
+      // retido (a filial nao exige pagar antes), segunda notificacao da mesma
+      // cobranca, ticket ja decidido. Nenhum deles merece log — mas o segundo
+      // pode ter um efeito pendente a entregar, e isso e decidido abaixo.
+      if (liberados.count === 0) return false;
+
+      const ticket = await tx.publicOrderTicket.findFirst({
+        where: { tenantId, branchId, id: ticketId },
+        select: { totalCents: true },
+      });
+      // A auditoria commita COM a liberacao. Fora da transacao ela era o
+      // primeiro efeito a se perder, e o unico rastro de que o dinheiro
+      // entrou e a loja foi (ou nao) avisada.
+      await this.audit.createWithin(tx, {
         tenantId,
         branchId,
-        id: ticketId,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-        releasedToStoreAt: null,
-      },
-      data: { releasedToStoreAt: new Date() },
+        userId: null,
+        action: 'public_order.released_after_payment',
+        entity: 'PublicOrderTicket',
+        entityId: ticketId,
+        metadata: { totalCents: ticket?.totalCents ?? null },
+      });
+      return true;
     });
-    // Zero linhas e o caso COMUM, e nao um erro: pedido que nunca foi retido
-    // (a filial nao exige pagar antes), segunda notificacao da mesma cobranca,
-    // ticket ja decidido. Nenhum deles merece log.
-    if (liberados.count === 0) return;
 
-    const ticket = await this.prisma.publicOrderTicket.findFirst({
-      where: { tenantId, branchId, id: ticketId },
-      select: { id: true, totalCents: true, scheduledFor: true },
-    });
-    if (!ticket) return;
-
-    await this.audit.create({
+    await this.entregarEfeitosDaLiberacao(
       tenantId,
       branchId,
-      userId: null,
-      action: 'public_order.released_after_payment',
-      entity: 'PublicOrderTicket',
-      entityId: ticketId,
-      metadata: { totalCents: ticket.totalCents },
+      ticketId,
+      // Quem venceu o CAS entrega agora. Quem perdeu so entrega se o marcador
+      // ja passou da carencia: antes disso a entrega sincrona do vencedor
+      // ainda pode estar em voo noutro processo, e dois avisos do mesmo
+      // pedido e como o operador aprende a ignorar o aviso.
+      venceu ? 0 : PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
+    );
+  }
+
+  /**
+   * OS EFEITOS DA LIBERACAO — o aviso em tempo real e o aceite automatico —
+   * entregues de forma REENTRANTE.
+   *
+   * Le o marcador gravado pelo CAS e so faz alguma coisa enquanto ele existe.
+   * Nulo e o caso comum: ticket que nunca foi retido (o aviso saiu no proprio
+   * `create`) ou efeito ja entregue. Ticket que deixou de estar na fila (o
+   * operador aceitou a mao na janela do crash, expirou, foi cancelado) tem o
+   * marcador limpo SEM aviso: "PEDIDO NOVO" de um pedido que ja esta na
+   * cozinha e pedido dobrado.
+   *
+   * O marcador e limpo DEPOIS dos efeitos, nunca antes. Limpar antes e
+   * recriar o buraco que o marcador fecha; limpar depois custa, no pior caso,
+   * um aviso repetido — que e o lado certo para errar.
+   */
+  private async entregarEfeitosDaLiberacao(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    carenciaMs: number,
+  ): Promise<void> {
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: {
+        id: true,
+        status: true,
+        totalCents: true,
+        scheduledFor: true,
+        expiresAt: true,
+        releaseEffectsPendingAt: true,
+      },
     });
+    if (!ticket?.releaseEffectsPendingAt) return;
+    if (ticket.releaseEffectsPendingAt.getTime() > Date.now() - carenciaMs) {
+      return;
+    }
+    if (
+      ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW ||
+      ticket.expiresAt.getTime() <= Date.now()
+    ) {
+      await this.concluirEfeitosDaLiberacao(tenantId, branchId, ticketId);
+      return;
+    }
 
     /*
      * O MESMO EVENTO DE SEMPRE (`public_order.received`), e nao um novo.
@@ -635,6 +716,24 @@ export class PublicOrderInboxService
     if (!ticket.scheduledFor) {
       await this.aceitarAutomaticamente(tenantId, branchId, ticket.id);
     }
+
+    await this.concluirEfeitosDaLiberacao(tenantId, branchId, ticketId);
+  }
+
+  private async concluirEfeitosDaLiberacao(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<void> {
+    await this.prisma.publicOrderTicket.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        id: ticketId,
+        releaseEffectsPendingAt: { not: null },
+      },
+      data: { releaseEffectsPendingAt: null },
+    });
   }
 
   /**
