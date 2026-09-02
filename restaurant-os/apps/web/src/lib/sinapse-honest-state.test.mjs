@@ -48,7 +48,11 @@ registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith(".css")) {
-      return { format: "module", source: "export default {};", shortCircuit: true };
+      return {
+        format: "module",
+        source: "export default {};",
+        shortCircuit: true,
+      };
     }
     if (url.endsWith(".ts") || url.endsWith(".tsx")) {
       const file = fileURLToPath(url);
@@ -250,7 +254,10 @@ test("sem permissão para ler o salão: 'você não vê', não 'zero mesas'", ()
     intelligence: [ready(null), ready([]), ready([])],
   });
   assert.equal(readability.verdict, "forbidden");
-  assert.equal(statusWith(readability).sentence, "shift.state.forbiddenSentence");
+  assert.equal(
+    statusWith(readability).sentence,
+    "shift.state.forbiddenSentence",
+  );
 });
 
 test("fonte contextual sem permissão (bar, caixa) não bloqueia o veredito", () => {

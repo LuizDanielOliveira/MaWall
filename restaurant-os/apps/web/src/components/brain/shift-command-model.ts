@@ -546,6 +546,17 @@ export function buildLiveDomains(input: {
   const now = input.now ?? new Date();
   const domains: LiveDomain[] = [];
 
+  /*
+   * ZERO SO E MEDICAO QUANDO A FONTE FOI LIDA.
+   *
+   * Ate 02/09/2026 a faixa AO VIVO mostrava "0% · 0 pessoas em 0 lugares" e
+   * "0 pedidos" com a API fora do ar: `tables ?? []` virava salao vazio. Salao,
+   * pedidos e caixa vem da mesma consulta de mesas; a cozinha vem dos tickets.
+   * Sem leitura (`ready`/`stale`), o tile diz que nao leu — nunca um zero.
+   */
+  const salonRead = readable(data.sources.tables);
+  const kitchenRead = readable(data.sources.kitchen);
+
   /* --- salao --- */
   const occupancy = data.vitals.ocupacaoSalaoPct;
   const hourKey = String(hourOf(now));
@@ -562,15 +573,19 @@ export function buildLiveDomains(input: {
    * pessoa veria olhando o salao.
    */
   const salonDelta =
-    expectedActive == null ? null : round(activeTables - expectedActive);
+    !salonRead || expectedActive == null
+      ? null
+      : round(activeTables - expectedActive);
   domains.push({
     id: "salon",
     label: t("shift.domain.salon.label"),
-    value: `${occupancy}%`,
-    detail: t("shift.domain.salon.detail", {
-      guests: data.vitals.guests,
-      seats: data.vitals.totalSeats,
-    }),
+    value: salonRead ? `${occupancy}%` : t("shift.domain.noReading"),
+    detail: salonRead
+      ? t("shift.domain.salon.detail", {
+          guests: data.vitals.guests,
+          seats: data.vitals.totalSeats,
+        })
+      : t("shift.domain.noData"),
     comparison:
       salonDelta == null
         ? null
@@ -587,8 +602,8 @@ export function buildLiveDomains(input: {
               }),
     trend: salonDelta == null ? null : salonDelta > 0 ? "up" : "flat",
     comparisonTone: "neutral",
-    hasValue: true,
-    state: occupancy >= 90 ? "watch" : "ok",
+    hasValue: salonRead,
+    state: !salonRead ? "nodata" : occupancy >= 90 ? "watch" : "ok",
     needsAction: false,
   });
 
@@ -606,19 +621,20 @@ export function buildLiveDomains(input: {
     id: "kitchen",
     label: t("shift.domain.kitchen.label"),
     value:
-      avgPrepMin == null
+      !kitchenRead || avgPrepMin == null
         ? t("shift.domain.noReading")
         : t("shift.domain.minutes", {
             minutes: avgPrepMin,
           }),
-    detail:
-      activeCount === 0
+    detail: !kitchenRead
+      ? t("shift.domain.noData")
+      : activeCount === 0
         ? t("shift.domain.kitchen.idle")
         : t("shift.domain.kitchen.detail", {
             count: activeCount,
           }),
     comparison:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? null
         : avgPrepMin > targetMin
           ? t("shift.domain.kitchen.above", {
@@ -626,38 +642,40 @@ export function buildLiveDomains(input: {
             })
           : t("shift.domain.kitchen.within"),
     trend:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? null
         : avgPrepMin > targetMin
           ? "up"
           : "flat",
     comparisonTone:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? "neutral"
         : avgPrepMin > targetMin
           ? "warn"
           : "good",
-    hasValue: avgPrepMin != null,
-    state: kitchenState,
-    needsAction: overdueCount > 0,
+    hasValue: kitchenRead && avgPrepMin != null,
+    state: !kitchenRead ? "nodata" : kitchenState,
+    needsAction: kitchenRead && overdueCount > 0,
   });
 
   /* --- pedidos --- */
   domains.push({
     id: "orders",
     label: t("shift.domain.orders.label"),
-    value: String(data.metrics.pedidosAtivos),
-    detail: data.metrics.pedidosSubLabel,
+    value: salonRead
+      ? String(data.metrics.pedidosAtivos)
+      : t("shift.domain.noReading"),
+    detail: salonRead ? data.metrics.pedidosSubLabel : t("shift.domain.noData"),
     comparison:
-      data.vitals.ritmoPedidos > 0
+      salonRead && data.vitals.ritmoPedidos > 0
         ? t("shift.domain.orders.rate", {
             count: data.vitals.ritmoPedidos,
           })
         : null,
     trend: null,
     comparisonTone: "neutral",
-    hasValue: true,
-    state: "ok",
+    hasValue: salonRead,
+    state: salonRead ? "ok" : "nodata",
     needsAction: false,
   });
 
@@ -745,10 +763,14 @@ export function buildLiveDomains(input: {
   domains.push({
     id: "cash",
     label: t("shift.domain.cash.label"),
-    value: formatMoney(data.metrics.aguardPgtoCents),
-    detail: t("shift.domain.cash.detail", {
-      count: data.metrics.aguardPgto,
-    }),
+    value: salonRead
+      ? formatMoney(data.metrics.aguardPgtoCents)
+      : t("shift.domain.noReading"),
+    detail: salonRead
+      ? t("shift.domain.cash.detail", {
+          count: data.metrics.aguardPgto,
+        })
+      : t("shift.domain.noData"),
     comparison:
       data.metrics.faturamentoVsMediaPct == null
         ? null
@@ -772,8 +794,8 @@ export function buildLiveDomains(input: {
         : data.metrics.faturamentoVsMediaPct >= 0
           ? "good"
           : "warn",
-    hasValue: true,
-    state: "ok",
+    hasValue: salonRead,
+    state: salonRead ? "ok" : "nodata",
     needsAction: false,
   });
 
@@ -1179,7 +1201,7 @@ export function buildOutlook(input: {
  */
 export function buildRecentResults(input: {
   t: Translator;
-  episodes: Episode[];
+  episodes: readonly Episode[];
   limit?: number;
 }): RecentResult[] {
   const { t, episodes } = input;

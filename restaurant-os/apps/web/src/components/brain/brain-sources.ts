@@ -68,7 +68,12 @@ function httpStatusOf(error: unknown): number | null {
 export function sourceState(
   query: Pick<
     QueryLike<unknown>,
-    "isPending" | "isError" | "isPaused" | "isSuccess" | "error" | "failureCount"
+    | "isPending"
+    | "isError"
+    | "isPaused"
+    | "isSuccess"
+    | "error"
+    | "failureCount"
   >,
   options: SourceOptions,
 ): SourceState {
@@ -134,12 +139,7 @@ export function listOf<T>(source: Source<readonly T[] | T[]>): readonly T[] {
  */
 export type ShiftReadability = {
   verdict:
-    | "ready"
-    | "loading"
-    | "unreachable"
-    | "offline"
-    | "forbidden"
-    | "limited";
+    "ready" | "loading" | "unreachable" | "offline" | "forbidden" | "limited";
 };
 
 type SourceLike = Pick<Source<unknown>, "state">;
@@ -176,9 +176,7 @@ export function shiftReadability(input: {
     return { verdict: "loading" };
   }
   if (firstOf(intelligence, ["loading", "off"])) return { verdict: "loading" };
-  if (
-    firstOf(intelligence, ["error", "unavailable", "forbidden", "paused"])
-  ) {
+  if (firstOf(intelligence, ["error", "unavailable", "forbidden", "paused"])) {
     return { verdict: "limited" };
   }
   return { verdict: "ready" };
