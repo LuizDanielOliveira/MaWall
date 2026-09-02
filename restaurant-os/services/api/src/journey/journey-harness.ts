@@ -872,6 +872,12 @@ export function buildJourneyServices(
     routing,
     undefined,
     config,
+    undefined,
+    undefined,
+    // O MESMO servico de cupom da cotacao e do envio: o aceite debita o cupom
+    // dentro da transacao dele, e sem o servico o aceite de pedido com cupom
+    // falha fechado.
+    coupons,
   );
   // Aceite automatico do link usa o MESMO caminho do aceite humano, entao a
   // jornada monta o servico com o inbox REAL.

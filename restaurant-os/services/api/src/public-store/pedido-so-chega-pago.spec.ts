@@ -27,7 +27,9 @@ type Linha = {
   branchId: string;
   status: PublicOrderTicketStatus;
   releasedToStoreAt: Date | null;
+  releaseEffectsPendingAt: Date | null;
   scheduledFor: Date | null;
+  expiresAt: Date;
   totalCents: number;
 };
 
@@ -38,41 +40,75 @@ function harness(overrides: Partial<Linha> = {}) {
     branchId: BRANCH,
     status: PublicOrderTicketStatus.PENDING_REVIEW,
     releasedToStoreAt: null,
+    releaseEffectsPendingAt: null,
     scheduledFor: null,
+    expiresAt: new Date(Date.now() + 6 * 3_600_000),
     totalCents: 3_000,
     ...overrides,
   };
 
-  const publicOrderTicket = {
-    updateMany: jest.fn(
-      ({
-        where,
-        data,
-      }: {
-        where: Record<string, unknown>;
-        data: { releasedToStoreAt: Date };
-      }) => {
+  const updateMany = jest.fn(
+    ({
+      where,
+      data,
+    }: {
+      where: Record<string, unknown>;
+      data: {
+        releasedToStoreAt?: Date;
+        releaseEffectsPendingAt?: Date | null;
+      };
+    }) => {
+      const mesmaLinha =
+        where.tenantId === linha.tenantId &&
+        where.branchId === linha.branchId &&
+        where.id === linha.id;
+      if (!mesmaLinha) return Promise.resolve({ count: 0 });
+
+      // O CAS DA LIBERACAO: `{ releasedToStoreAt: null }` no `where` e o que
+      // impede a segunda notificacao da mesma cobranca de liberar de novo. Os
+      // dois instantes entram no MESMO statement.
+      if (where.releasedToStoreAt === null) {
         const casa =
-          where.tenantId === linha.tenantId &&
-          where.branchId === linha.branchId &&
-          where.id === linha.id &&
-          where.status === linha.status &&
-          // `{ releasedToStoreAt: null }` no `where` e o CAS que impede a
-          // segunda notificacao da mesma cobranca de acender a fila de novo.
-          linha.releasedToStoreAt === null;
+          where.status === linha.status && linha.releasedToStoreAt === null;
         if (!casa) return Promise.resolve({ count: 0 });
-        linha.releasedToStoreAt = data.releasedToStoreAt;
+        linha.releasedToStoreAt = data.releasedToStoreAt ?? null;
+        linha.releaseEffectsPendingAt = data.releaseEffectsPendingAt ?? null;
         return Promise.resolve({ count: 1 });
-      },
-    ),
-    findFirst: jest.fn(() => Promise.resolve(linha)),
+      }
+
+      // A CONCLUSAO DO EFEITO: limpa o marcador, e so se ele existia.
+      if (data.releaseEffectsPendingAt === null) {
+        if (linha.releaseEffectsPendingAt === null) {
+          return Promise.resolve({ count: 0 });
+        }
+        linha.releaseEffectsPendingAt = null;
+        return Promise.resolve({ count: 1 });
+      }
+      return Promise.resolve({ count: 0 });
+    },
+  );
+  const publicOrderTicket = {
+    updateMany,
+    findFirst: jest.fn(() => Promise.resolve({ ...linha })),
+  };
+  const prisma = {
+    publicOrderTicket,
+    // A "transacao" do duble e a propria linha: o que se mede aqui e a ORDEM
+    // (CAS e auditoria juntos; efeito depois), nao o isolamento — esse e
+    // provado contra Postgres em `liberacao-nao-se-perde.integration.spec.ts`.
+    $transaction: <T>(
+      operation: (tx: { publicOrderTicket: typeof publicOrderTicket }) => T,
+    ) => operation({ publicOrderTicket }),
   };
 
   const emitToBranch = jest.fn();
-  const audit = { create: jest.fn().mockResolvedValue(undefined) };
+  const audit = {
+    create: jest.fn().mockResolvedValue(undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
+  };
 
   const service = new PublicOrderInboxService(
-    { publicOrderTicket } as never,
+    prisma as never,
     {} as never,
     { emitToBranch } as never,
     audit as never,
@@ -93,13 +129,14 @@ function harness(overrides: Partial<Linha> = {}) {
     emitToBranch,
     audit,
     aceitarAutomaticamente,
-    updateMany: publicOrderTicket.updateMany,
+    updateMany,
   };
 }
 
 describe('a liquidacao entrega o pedido a loja', () => {
   it('libera, avisa a fila e aciona o aceite automatico', async () => {
-    const { service, linha, emitToBranch, aceitarAutomaticamente } = harness();
+    const { service, linha, emitToBranch, aceitarAutomaticamente, audit } =
+      harness();
 
     await service.releaseAfterPayment({
       tenantId: TENANT,
@@ -108,6 +145,11 @@ describe('a liquidacao entrega o pedido a loja', () => {
     });
 
     expect(linha.releasedToStoreAt).toBeInstanceOf(Date);
+    // A auditoria commita COM a liberacao (`createWithin`, dentro da
+    // transacao), e o marcador de efeito pendente e limpo so no fim.
+    expect(audit.createWithin).toHaveBeenCalledTimes(1);
+    expect(audit.create).not.toHaveBeenCalled();
+    expect(linha.releaseEffectsPendingAt).toBeNull();
     /*
      * O MESMO evento de sempre, e nao um novo. Para a loja este e o instante em
      * que o pedido chegou — nao interessa que ele estava gravado ha dois
@@ -190,6 +232,90 @@ describe('a liquidacao entrega o pedido a loja', () => {
     expect(linha.releasedToStoreAt).toBeInstanceOf(Date);
     expect(emitToBranch).toHaveBeenCalledTimes(1);
     expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+});
+
+describe('a falha entre o commit e o efeito nao e um fim de linha', () => {
+  /*
+   * O DEFEITO (auditoria de 01/09/2026, CACE-DL-02): o CAS commitava sozinho e
+   * o aviso vinha depois. Um crash entre os dois era definitivo — a proxima
+   * chamada perdia o CAS e saia em silencio, e nenhuma varredura olhava para
+   * um ticket ja liberado. A prova contra Postgres esta em
+   * `liberacao-nao-se-perde.integration.spec.ts`; aqui e a forma do contrato.
+   */
+  const entrada = { tenantId: TENANT, branchId: BRANCH, ticketId: TICKET };
+
+  it('a falha do aviso depois do commit deixa a liberacao gravada e o efeito pendente', async () => {
+    const { service, linha, emitToBranch, audit, aceitarAutomaticamente } =
+      harness();
+    emitToBranch.mockImplementationOnce(() => {
+      throw new Error('socket fora do ar');
+    });
+
+    await expect(service.releaseAfterPayment(entrada)).rejects.toThrow(
+      'socket fora do ar',
+    );
+
+    // A liberacao e a auditoria ficaram; o marcador diz que o efeito nao.
+    expect(linha.releasedToStoreAt).toBeInstanceOf(Date);
+    expect(linha.releaseEffectsPendingAt).toBeInstanceOf(Date);
+    expect(audit.createWithin).toHaveBeenCalledTimes(1);
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('dentro da carencia, a chamada seguinte nao duplica o aviso', async () => {
+    // O vencedor pode estar entregando neste exato instante noutro processo:
+    // reentregar agora seria o "dois avisos do mesmo pedido" que o CAS existe
+    // para evitar.
+    const { service, emitToBranch, aceitarAutomaticamente } = harness({
+      releasedToStoreAt: new Date(),
+      releaseEffectsPendingAt: new Date(),
+    });
+
+    await service.releaseAfterPayment(entrada);
+
+    expect(emitToBranch).not.toHaveBeenCalled();
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('passada a carencia, a chamada seguinte entrega o aviso e o aceite que faltaram', async () => {
+    const { service, linha, emitToBranch, aceitarAutomaticamente, audit } =
+      harness({
+        releasedToStoreAt: new Date(Date.now() - 120_000),
+        releaseEffectsPendingAt: new Date(Date.now() - 120_000),
+      });
+
+    // E o webhook reentregue pelo provedor, ou a varredura: a mesma chamada,
+    // que perde o CAS e, por isso mesmo, olha o marcador.
+    await service.releaseAfterPayment(entrada);
+
+    expect(emitToBranch).toHaveBeenCalledWith(
+      TENANT,
+      BRANCH,
+      'public_order.received',
+      { ticketId: TICKET, totalCents: 3_000 },
+    );
+    expect(aceitarAutomaticamente).toHaveBeenCalledWith(TENANT, BRANCH, TICKET);
+    expect(linha.releaseEffectsPendingAt).toBeNull();
+    // Reentregar efeito nao e liberar de novo: a auditoria da liberacao ja
+    // tinha commitado na primeira vez.
+    expect(audit.createWithin).not.toHaveBeenCalled();
+  });
+
+  it('marcador pendente num ticket ja decidido e limpo sem aviso', async () => {
+    // O operador aceitou a mao durante a janela do crash. "PEDIDO NOVO" de um
+    // pedido que ja esta na cozinha e pedido dobrado.
+    const { service, linha, emitToBranch, aceitarAutomaticamente } = harness({
+      status: PublicOrderTicketStatus.ACCEPTED,
+      releasedToStoreAt: new Date(Date.now() - 120_000),
+      releaseEffectsPendingAt: new Date(Date.now() - 120_000),
+    });
+
+    await service.releaseAfterPayment(entrada);
+
+    expect(emitToBranch).not.toHaveBeenCalled();
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+    expect(linha.releaseEffectsPendingAt).toBeNull();
   });
 });
 

@@ -1237,6 +1237,25 @@ model PublicOrderTicket {
   /// o pedido nasceria retido, invisivel na fila, e ninguem descobriria pelo
   /// sintoma. Reter e decisao EXPLICITA: quem a toma grava `null` de proposito.
   releasedToStoreAt    DateTime?                @default(now())
+  /// O AVISO E O ACEITE AUTOMATICO DA LIBERACAO AINDA NAO ACONTECERAM.
+  ///
+  /// Gravado NO MESMO statement que preenche `releasedToStoreAt` quando o
+  /// pedido pago sai da retencao (`releaseAfterPayment`), e limpado so DEPOIS
+  /// de o evento em tempo real ter saido e o aceite automatico ter sido
+  /// tentado. Enquanto nao e nulo, a liberacao commitou e o efeito dela nao:
+  /// foi exatamente o buraco medido em 01/09/2026 — um crash, um pool
+  /// esgotado ou um deploy entre o commit e o `emitToBranch` deixavam o pedido
+  /// PAGO na fila sem ninguem ser avisado, e nenhuma varredura o achava porque
+  /// `releasedToStoreAt` ja nao era nulo.
+  ///
+  /// `releaseStrandedPaid` procura por esta coluna (com carencia de um minuto,
+  /// para nao brigar com a entrega sincrona em voo) e reexecuta os efeitos
+  /// pelo mesmo `releaseAfterPayment`. O aviso e AO MENOS UMA VEZ; o aceite
+  /// continua NO MAXIMO UMA VEZ pelo CAS de `status`.
+  ///
+  /// Nulo em todo ticket que nunca foi retido: o aviso desses sai no proprio
+  /// `create`, na mesma unidade de trabalho que grava o ticket.
+  releaseEffectsPendingAt DateTime?
   /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
   /// guardar o endereco.
   sourceIpHash         String

@@ -46,10 +46,12 @@ import { RoutingProvider } from '../delivery/routing-provider';
  * feita so numa delas.
  */
 import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
+import { CouponsService } from '../coupons/coupons.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import {
+  PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
   PublicOrderReleaseHub,
   type PublicOrderRelease,
 } from '../payments/public-order-release.port';
@@ -207,6 +209,15 @@ export class PublicOrderInboxService
      * exerce pre-pagamento nao precisa saber que isto existe.
      */
     @Optional() private readonly releaseHub?: PublicOrderReleaseHub,
+    /*
+     * O DEBITO DO CUPOM — `redeemOnAccept`, chamado dentro da transacao do
+     * aceite (ver `debitarCupom`). Opcional pelo mesmo motivo do hub: dezenas
+     * de specs constroem este servico por posicao. O preco de "opcional" NAO
+     * e cupom de graca: um ticket com `couponId` num processo sem este
+     * servico e recusado, e `grafo-de-injecao.spec.ts` prova que o container
+     * de producao o injeta de verdade.
+     */
+    @Optional() private readonly coupons?: CouponsService,
   ) {}
 
   /**
@@ -534,18 +545,20 @@ export class PublicOrderInboxService
    * O PEDIDO PAGO CHEGA A LOJA — e este e o unico caminho por onde ele chega.
    *
    * Chamado pelo hub quando `PaymentChargesService` prova, consultando o
-   * provedor, que a cobranca do ticket foi paga. Ate aqui o pedido nao existia
-   * para a loja: fora da fila, sem aviso, sem aceite automatico. Ver
+   * provedor, que a cobranca do ticket foi paga — e pela varredura de reparo
+   * (`PublicOrderExpiryService.releaseStrandedPaid`), que passa por aqui tanto
+   * o ticket retido cuja cobranca ja esta paga quanto o ticket liberado cujo
+   * efeito ficou pendente. Ate aqui o pedido nao existia para a loja: fora da
+   * fila, sem aviso, sem aceite automatico. Ver
    * `BranchSettings.publicOrderPaymentFirst`.
    *
-   * TRES GARANTIAS, e cada uma paga por um defeito concreto:
+   * QUATRO GARANTIAS, e cada uma paga por um defeito concreto:
    *
    * 1. CAS EM `releasedToStoreAt: null`. A mesma liquidacao chega por webhook e
    *    por varredura, e as duas passam por aqui — sem o CAS o operador
    *    receberia dois avisos do mesmo pedido, e o aceite automatico rodaria
    *    duas vezes. `updateMany` devolve a CONTAGEM, entao quem venceu sabe que
-   *    venceu; quem perdeu sai em silencio, sem log de erro para um caso que e
-   *    normal.
+   *    venceu; quem perdeu nao repete a liberacao.
    *
    * 2. `status: PENDING_REVIEW` NO MESMO `where`. Um ticket que expirou, que o
    *    cliente cancelou ou que ja foi decidido nao pode voltar para a fila
@@ -558,6 +571,20 @@ export class PublicOrderInboxService
    * 3. O AVISO E O AUTOMATICO SO DEPOIS DA ESCRITA. Na ordem inversa, uma falha
    *    na escrita deixaria o operador com um aviso de pedido que nao esta na
    *    fila — e duas vezes assim ele para de olhar o aviso.
+   *
+   * 4. O EFEITO NAO SE PERDE ENTRE O COMMIT E O AVISO. Ate 02/09/2026 o CAS
+   *    commitava sozinho e a auditoria, o aviso e o automatico vinham em
+   *    awaits separados; uma falha entre os dois (pool esgotado no rush, pod
+   *    reiniciado no deploy) era definitiva — a proxima chamada casava zero
+   *    linhas e saia em silencio, e a varredura de reparo so procurava
+   *    `releasedToStoreAt IS NULL` (auditoria de 01/09/2026, CACE-DL-02). Agora
+   *    o CAS grava JUNTO um marcador de efeito pendente
+   *    (`releaseEffectsPendingAt`) e a auditoria, na mesma transacao; o
+   *    marcador so e limpo depois de o aviso sair e o automatico ser tentado.
+   *    Quem perde o CAS nao sai mais mudo: se o marcador esta la ha mais que a
+   *    carencia, e ele quem entrega o efeito — seja o webhook reentregue, seja
+   *    a varredura. O aviso passa a ser AO MENOS UMA VEZ; o aceite continua NO
+   *    MAXIMO UMA VEZ, pelo CAS de `status` do proprio aceite.
    */
   async releaseAfterPayment(input: {
     tenantId: string;
@@ -565,36 +592,100 @@ export class PublicOrderInboxService
     ticketId: string;
   }): Promise<void> {
     const { tenantId, branchId, ticketId } = input;
-    const liberados = await this.prisma.publicOrderTicket.updateMany({
-      where: {
+    const agora = new Date();
+    const venceu = await this.prisma.$transaction(async (tx) => {
+      const liberados = await tx.publicOrderTicket.updateMany({
+        where: {
+          tenantId,
+          branchId,
+          id: ticketId,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+          releasedToStoreAt: null,
+        },
+        // Os dois instantes no MESMO statement: nao existe estado em que a
+        // liberacao commitou sem que o efeito dela conste como pendente.
+        data: { releasedToStoreAt: agora, releaseEffectsPendingAt: agora },
+      });
+      // Zero linhas e o caso COMUM, e nao um erro: pedido que nunca foi
+      // retido (a filial nao exige pagar antes), segunda notificacao da mesma
+      // cobranca, ticket ja decidido. Nenhum deles merece log — mas o segundo
+      // pode ter um efeito pendente a entregar, e isso e decidido abaixo.
+      if (liberados.count === 0) return false;
+
+      const ticket = await tx.publicOrderTicket.findFirst({
+        where: { tenantId, branchId, id: ticketId },
+        select: { totalCents: true },
+      });
+      // A auditoria commita COM a liberacao. Fora da transacao ela era o
+      // primeiro efeito a se perder, e o unico rastro de que o dinheiro
+      // entrou e a loja foi (ou nao) avisada.
+      await this.audit.createWithin(tx, {
         tenantId,
         branchId,
-        id: ticketId,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-        releasedToStoreAt: null,
-      },
-      data: { releasedToStoreAt: new Date() },
+        userId: null,
+        action: 'public_order.released_after_payment',
+        entity: 'PublicOrderTicket',
+        entityId: ticketId,
+        metadata: { totalCents: ticket?.totalCents ?? null },
+      });
+      return true;
     });
-    // Zero linhas e o caso COMUM, e nao um erro: pedido que nunca foi retido
-    // (a filial nao exige pagar antes), segunda notificacao da mesma cobranca,
-    // ticket ja decidido. Nenhum deles merece log.
-    if (liberados.count === 0) return;
 
-    const ticket = await this.prisma.publicOrderTicket.findFirst({
-      where: { tenantId, branchId, id: ticketId },
-      select: { id: true, totalCents: true, scheduledFor: true },
-    });
-    if (!ticket) return;
-
-    await this.audit.create({
+    await this.entregarEfeitosDaLiberacao(
       tenantId,
       branchId,
-      userId: null,
-      action: 'public_order.released_after_payment',
-      entity: 'PublicOrderTicket',
-      entityId: ticketId,
-      metadata: { totalCents: ticket.totalCents },
+      ticketId,
+      // Quem venceu o CAS entrega agora. Quem perdeu so entrega se o marcador
+      // ja passou da carencia: antes disso a entrega sincrona do vencedor
+      // ainda pode estar em voo noutro processo, e dois avisos do mesmo
+      // pedido e como o operador aprende a ignorar o aviso.
+      venceu ? 0 : PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS,
+    );
+  }
+
+  /**
+   * OS EFEITOS DA LIBERACAO — o aviso em tempo real e o aceite automatico —
+   * entregues de forma REENTRANTE.
+   *
+   * Le o marcador gravado pelo CAS e so faz alguma coisa enquanto ele existe.
+   * Nulo e o caso comum: ticket que nunca foi retido (o aviso saiu no proprio
+   * `create`) ou efeito ja entregue. Ticket que deixou de estar na fila (o
+   * operador aceitou a mao na janela do crash, expirou, foi cancelado) tem o
+   * marcador limpo SEM aviso: "PEDIDO NOVO" de um pedido que ja esta na
+   * cozinha e pedido dobrado.
+   *
+   * O marcador e limpo DEPOIS dos efeitos, nunca antes. Limpar antes e
+   * recriar o buraco que o marcador fecha; limpar depois custa, no pior caso,
+   * um aviso repetido — que e o lado certo para errar.
+   */
+  private async entregarEfeitosDaLiberacao(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    carenciaMs: number,
+  ): Promise<void> {
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: {
+        id: true,
+        status: true,
+        totalCents: true,
+        scheduledFor: true,
+        expiresAt: true,
+        releaseEffectsPendingAt: true,
+      },
     });
+    if (!ticket?.releaseEffectsPendingAt) return;
+    if (ticket.releaseEffectsPendingAt.getTime() > Date.now() - carenciaMs) {
+      return;
+    }
+    if (
+      ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW ||
+      ticket.expiresAt.getTime() <= Date.now()
+    ) {
+      await this.concluirEfeitosDaLiberacao(tenantId, branchId, ticketId);
+      return;
+    }
 
     /*
      * O MESMO EVENTO DE SEMPRE (`public_order.received`), e nao um novo.
@@ -625,6 +716,24 @@ export class PublicOrderInboxService
     if (!ticket.scheduledFor) {
       await this.aceitarAutomaticamente(tenantId, branchId, ticket.id);
     }
+
+    await this.concluirEfeitosDaLiberacao(tenantId, branchId, ticketId);
+  }
+
+  private async concluirEfeitosDaLiberacao(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<void> {
+    await this.prisma.publicOrderTicket.updateMany({
+      where: {
+        tenantId,
+        branchId,
+        id: ticketId,
+        releaseEffectsPendingAt: { not: null },
+      },
+      data: { releaseEffectsPendingAt: null },
+    });
   }
 
   /**
@@ -899,6 +1008,16 @@ export class PublicOrderInboxService
         distanceMeters: true,
         deliveryFeeCents: true,
         /*
+         * O CUPOM ATRAVESSA O ACEITE (E1, 02/09/2026). Ate aqui o `select` nao
+         * lia `discountCents` nem `couponId`: o pedido interno nascia sem
+         * desconto (a conta cobrava R$ 20 a mais do que o cliente viu e pagou)
+         * e `redeemOnAccept` nunca era chamado (cupom com teto de 50 valia
+         * infinitas vezes, e a cota por telefone nunca disparava). Ver
+         * `debitarCupom` e a conferencia de total dentro da transacao.
+         */
+        discountCents: true,
+        couponId: true,
+        /*
          * A INTENCAO DE PAGAMENTO MORRIA AQUI.
          *
          * A fila do operador ja lia estes tres campos; o `select` do ACEITE
@@ -1162,6 +1281,11 @@ export class PublicOrderInboxService
         // nasceria com o valor da comida e o caixa fecharia com diferença
         // exatamente do tamanho das entregas do dia.
         extraFeeCents: routable ? ticket.deliveryFeeCents : 0,
+        // O DESCONTO CONGELADO NO TICKET, e nao um recalculo: o cliente fechou
+        // a tela com este numero. `DirectOrderService` o grava em
+        // `Bill.discountCents` e o subtrai do total; a validade do cupom e
+        // reconferida no debito, dentro da transacao (ver `debitarCupom`).
+        discountCents: ticket.discountCents,
         items: lines.map((line) => ({
           productId: line.productId,
           quantity: line.quantity,
@@ -1264,6 +1388,40 @@ export class PublicOrderInboxService
               : 'Este pedido ja foi revisado',
           );
         }
+
+        /*
+         * A CONTA FECHA NO TOTAL QUE O CLIENTE CONFIRMOU — ou nao nasce.
+         *
+         * `DirectOrderService` recalcula comida e complementos do banco e
+         * subtrai o desconto; o ticket carrega o total congelado que o cliente
+         * viu e, no pre-pago, ja PAGOU. Os dois sao iguais sempre que o
+         * cardapio nao mudou — e a conferencia de preco la em cima olha so o
+         * produto base, entao um complemento reprecificado entre o envio e o
+         * aceite passa por ela e chega aqui. Ate 02/09/2026 isso virava, em
+         * silencio, uma conta diferente da tela: PARTIALLY_PAID para sempre no
+         * pre-pago, cobranca a mais na porta no dinheiro. Derrubar a transacao
+         * e o unico desfecho honesto: o operador ve o motivo e decide; o caixa
+         * nao fecha o dia com uma diferenca sem dono.
+         *
+         * A UNICA DIFERENCA TOLERADA E A TAXA DE ENTREGA SEM CORRIDA. Um ticket
+         * de entrega sem coordenada (anterior a cotacao obrigatoria) nasce sem
+         * corrida e, por decisao ja provada em
+         * `public-order-inbox-delivery-run.spec.ts`, sem a linha de taxa: "sem
+         * corrida nao ha entrega a cobrar". Cobrar MENOS do que a tela e o lado
+         * seguro; a conferencia desconta exatamente essa taxa e nada alem.
+         */
+        const taxaNaoCobrada = routable ? 0 : ticket.deliveryFeeCents;
+        const totalConfirmado = ticket.totalCents - taxaNaoCobrada;
+        if (order.totalCents !== totalConfirmado) {
+          throw new ConflictException({
+            message:
+              'O total do pedido interno nao bate com o total que o cliente confirmou',
+            confirmadoCents: totalConfirmado,
+            calculadoCents: order.totalCents,
+          });
+        }
+
+        await this.debitarCupom(tx, user.tenantId, branchId, ticket);
 
         /*
          * O PRE-PAGAMENTO MIGRA PARA A CONTA RECEM-CRIADA.
@@ -2115,6 +2273,55 @@ export class PublicOrderInboxService
       promisedAt: agendado,
       promisedDeadlineAt: promessa.promisedDeadlineAt,
     };
+  }
+
+  /**
+   * O DEBITO DO CUPOM, dentro da transacao do aceite.
+   *
+   * `CouponsService.redeemOnAccept` e, pelo proprio cabecalho, "a unica
+   * escrita que move `redeemedCount`" e a unica que cria `CouponRedemption` —
+   * e ate 02/09/2026 ninguem a chamava em producao (auditoria de 01/09,
+   * CACE-MONEY-02): o contador ficava em zero para sempre, o teto global nunca
+   * disparava e a cota por telefone, que `resolveForOrder` le desta tabela,
+   * era sempre zero. Um cupom de R$ 30 com teto de 100 valia infinitas vezes
+   * para o mesmo telefone, e o relatorio do dono mostrava "0 resgates".
+   *
+   * DENTRO DE `tx`, e nao depois: o `throw CouponExhaustedException` do debito
+   * reverte pedido, comanda, conta e baixa de estoque no mesmo rollback — o
+   * aceite inteiro nao aconteceu, e o ticket segue na fila para o operador
+   * decidir. Fora da transacao, um cupom debitado com o pedido revertido some
+   * da promocao sem que ninguem tenha comido, e um pedido materializado com o
+   * debito revertido da o cupom de graca para sempre.
+   *
+   * SEM `couponId` NAO HA O QUE DEBITAR. COM `couponId` E SEM O SERVICO, O
+   * ACEITE FALHA FECHADO: a dependencia e opcional por causa das specs, e o
+   * lado seguro de "opcional" e recusar o aceite — nunca conceder o desconto
+   * sem registro. Em producao o container injeta o servico (provado em
+   * `grafo-de-injecao.spec.ts`), entao esta recusa so aparece num processo
+   * montado errado, que e exatamente onde ela precisa aparecer.
+   */
+  private async debitarCupom(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ticket: { id: string; couponId: string | null; customerPhone: string },
+  ): Promise<void> {
+    if (!ticket.couponId) return;
+    if (!this.coupons) {
+      throw new ServiceUnavailableException(
+        'O debito do cupom deste pedido nao esta disponivel neste processo; ' +
+          'o aceite foi cancelado para nao conceder o desconto sem registro',
+      );
+    }
+    await this.coupons.redeemOnAccept(
+      tx,
+      { tenantId, branchId },
+      {
+        id: ticket.id,
+        couponId: ticket.couponId,
+        customerPhone: ticket.customerPhone,
+      },
+    );
   }
 
   private async assertPricesUnchanged(

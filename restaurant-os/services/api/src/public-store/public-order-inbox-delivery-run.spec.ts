@@ -170,13 +170,19 @@ function harness(
     create: jest.fn(
       async (
         _user: JwtPayload,
-        _input: unknown,
+        input: { extraFeeCents?: number; discountCents?: number },
         extend?: (tx: unknown, created: unknown) => Promise<unknown>,
       ) => {
         await extend?.(prisma, {
           orderId: 'pedido-1',
           code: 'P-001',
-          totalCents: 3200,
+          // A MESMA ARITMETICA DO `DirectOrderService`: comida (R$ 25,00 do
+          // prato) + taxa que o aceite mandou cobrar - desconto que ele mandou
+          // aplicar. Um numero fixo aqui esconderia exatamente o que o aceite
+          // confere agora — que a conta fecha no total que o cliente viu, com
+          // a unica diferenca tolerada sendo a taxa da corrida que nao nasceu.
+          totalCents:
+            2500 + (input.extraFeeCents ?? 0) - (input.discountCents ?? 0),
           billId: null,
           lines: [{ name: 'Prato', quantity: 1 }],
         });
@@ -512,7 +518,14 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
 
   it('retirada tambem devolve false, e ali isso nao significa nada', async () => {
     const { service, entregas } = harness(
-      ticketDeEntrega({ channel: OrderChannel.TAKEAWAY, deliveryFeeCents: 0 }),
+      // Retirada de um prato de R$ 25 fecha em R$ 25: sem taxa nao ha o que
+      // somar, e a fixture da entrega (R$ 32 com a corrida) nao serve aqui —
+      // o aceite confere que a conta fecha no total que o cliente viu.
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        deliveryFeeCents: 0,
+        totalCents: 2500,
+      }),
     );
 
     const resultado = await service.accept(USER, 'ticket-1');
