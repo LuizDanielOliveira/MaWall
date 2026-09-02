@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   ACCENT_STYLE_ID,
@@ -82,18 +83,18 @@ for (const accent of ACCENTS) {
     const palette = deriveAccent(accent.hex);
     assert.ok(palette, 'hex valido tem de derivar paleta');
 
-    const claro = contrast(palette.light.onBrand, palette.light.brandAction);
+    const claro = contrast(palette.light.brandContrast, palette.light.brand);
     assert.ok(
       claro >= 4.5,
-      `tema claro: ${palette.light.onBrand} sobre ${palette.light.brandAction} mede ${claro.toFixed(2)}:1`,
+      `tema claro: ${palette.light.brandContrast} sobre ${palette.light.brand} mede ${claro.toFixed(2)}:1`,
     );
 
     // O tema escuro CLAREIA o accent antes de derivar, entao o texto sobre ele
     // e outra decisao — e foi essa que ninguem media.
-    const escuro = contrast(palette.dark.onBrand, palette.dark.brandAction);
+    const escuro = contrast(palette.dark.brandContrast, palette.dark.brand);
     assert.ok(
       escuro >= 4.5,
-      `tema escuro: ${palette.dark.onBrand} sobre ${palette.dark.brandAction} mede ${escuro.toFixed(2)}:1`,
+      `tema escuro: ${palette.dark.brandContrast} sobre ${palette.dark.brand} mede ${escuro.toFixed(2)}:1`,
     );
   });
 }
@@ -122,19 +123,23 @@ test('hex invalido ou ausente nao pinta meia paleta', () => {
   }
 });
 
-test('a folha declara os CINCO tokens, e o escuro dentro da media query', () => {
+/** Os tokens que a folha injetada escreve: o vocabulario DA LOJA, por tema. */
+const STORE_BRAND_TOKENS = [
+  '--store-brand',
+  '--store-brand-strong',
+  '--store-brand-soft',
+  '--store-brand-contrast',
+];
+
+test('a folha declara os QUATRO tokens da loja em cada tema, e nenhum --ros-*', () => {
   const sheet = accentStyleSheet('#0f766e');
   assert.ok(sheet);
 
   /*
-   * TRES estados, nao dois. O tema deixou de ser decidido pelo
-   * `prefers-color-scheme` do aparelho e passou a ser escolha da filial:
-   * `light`, `dark` ou `auto`. A contagem antiga ("cada token exatamente duas
-   * vezes") media o mundo de dois estados e passaria a reprovar sozinha.
-   *
-   * O que ela guardava continua guardado, e melhor: cada bloco de tema tem de
-   * declarar os CINCO tokens. Um token declarado so num deles e o defeito
-   * original — a filial que escolhe amarelo recebendo texto branco por cima.
+   * TRES estados, nao dois: `light`, `dark` e `auto` (escolha da filial, nao
+   * do aparelho). Cada bloco de tema tem de declarar os QUATRO tokens. Um
+   * token declarado so num deles e o defeito original — a filial que escolhe
+   * amarelo recebendo texto branco por cima.
    */
   const blocks = {
     claro: sheet.slice(0, sheet.indexOf(":root[data-theme='dark']")),
@@ -147,44 +152,154 @@ test('a folha declara os CINCO tokens, e o escuro dentro da media query', () => 
 
   for (const [nome, block] of Object.entries(blocks)) {
     assert.ok(block.length > 0, `bloco ${nome} nao existe na folha`);
-    for (const token of [
-      '--ros-brand',
-      '--ros-brand-action',
-      '--ros-brand-strong',
-      '--ros-brand-soft',
-      '--ros-on-brand',
-    ]) {
-      assert.ok(
-        block.includes(`${token}:`),
-        `${token} falta no tema ${nome}`,
-      );
+    for (const token of STORE_BRAND_TOKENS) {
+      assert.ok(block.includes(`${token}:`), `${token} falta no tema ${nome}`);
     }
   }
+
+  /*
+   * NENHUM `--ros-*` (auditoria de 02/09/2026). A folha escrevia
+   * `--ros-brand*` e `--ros-on-brand` com hex literal, por cima da ponte
+   * `--ros-* -> var(--store-*)` de shop-tokens.css — entao `--store-brand`
+   * nunca mudava, e 21 seletores que consomem `--store-brand*` direto
+   * (inclusive `--ros-focus`, o anel de foco da loja inteira, e
+   * `--store-brand-ring`, o brilho de todo CTA) ficavam terracota numa
+   * filial azul. A direcao certa e UMA: o accent escreve os tokens da loja e
+   * os `--ros-*` continuam derivando deles pela ponte.
+   */
+  assert.doesNotMatch(
+    sheet,
+    /--ros-/,
+    'a folha do accent escreve --store-*; os --ros-* derivam pela ponte dos tokens',
+  );
 
   assert.ok(
     sheet.includes('@media (prefers-color-scheme: dark)'),
     'sem media query o tema `auto` deixaria de seguir o aparelho',
   );
-
-  /*
-   * A ESPECIFICIDADE TEM DE EMPATAR COM `shop.css`.
-   *
-   * Os tokens base do tema escuro moram em `:root[data-theme='dark']`, que e
-   * (0,2,0). Um `:root` puro aqui e (0,1,0) e PERDE — a loja apareceria com o
-   * terracota padrao no lugar da cor da marca, e so para quem usa o celular no
-   * escuro. Empatando, quem decide e a ordem da fonte, e esta folha entra no
-   * fim do `<head>`.
-   */
-  assert.ok(
-    sheet.includes(":root[data-theme='dark'] {"),
-    'o escuro precisa do mesmo seletor do base, senao o accent perde por especificidade',
-  );
-  assert.ok(
-    sheet.includes(":root[data-theme='auto'] {"),
-    'o automatico precisa do mesmo seletor do base',
-  );
+  // Dentro da propria folha (fora de camada), quem decide entre claro e
+  // escuro e a especificidade: o escuro precisa do seletor de atributo.
+  assert.ok(sheet.includes(":root[data-theme='dark'] {"));
+  assert.ok(sheet.includes(":root[data-theme='auto'] {"));
 
   assert.equal(ACCENT_STYLE_ID, 'shop-accent');
+});
+
+/**
+ * A CADEIA DE TOKENS, RESOLVIDA COMO O NAVEGADOR RESOLVE.
+ *
+ * Le as declaracoes `--*: valor` do bloco claro de shop-tokens.css (todos os
+ * `:root` fora de tema), sobrepoe o bloco claro da folha do accent — que e
+ * fora de camada e por isso vence os tokens — e segue cada `var()` ate o
+ * valor final. E o que uma filial azul realmente pinta.
+ */
+function lightTokensWithAccent(hex: string): Map<string, string> {
+  const css = readFileSync(new URL('../shop-tokens.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const tokens = new Map<string, string>();
+  // Blocos `:root {` puros: o claro e a ponte. Os de tema (`:root[data-theme`)
+  // e o `@media` ficam de fora — sao o escuro.
+  for (const match of css.matchAll(/(^|[\s}])(:root)\s*\{([^}]*)\}/g)) {
+    for (const declaration of match[3].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+      tokens.set(declaration[1], declaration[2].trim());
+    }
+  }
+  const sheet = accentStyleSheet(hex);
+  assert.ok(sheet);
+  const light = sheet.slice(0, sheet.indexOf(":root[data-theme='dark']"));
+  for (const declaration of light.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;}]+)/g)) {
+    tokens.set(declaration[1], declaration[2].trim());
+  }
+  return tokens;
+}
+
+function resolve(tokens: Map<string, string>, name: string, depth = 0): string {
+  assert.ok(depth < 12, `${name}: cadeia longa demais (ciclo?)`);
+  const value = tokens.get(name);
+  assert.ok(value, `${name} nao esta declarado`);
+  return value.replace(/var\((--[a-z0-9-]+)\)/g, (_, inner: string) =>
+    resolve(tokens, inner, depth + 1),
+  );
+}
+
+/**
+ * Tudo que uma folha da loja pode consumir para pintar "a marca". Cada nome
+ * aqui tem de chegar na cor da FILIAL, e nunca no terracota padrao — o
+ * `--ros-focus` (anel de foco) e o `--store-brand-ring` (brilho dos CTAs)
+ * eram exatamente os que ficavam para tras.
+ */
+const BRAND_FAMILY = [
+  '--store-brand',
+  '--store-brand-strong',
+  '--store-brand-soft',
+  '--store-brand-contrast',
+  '--store-brand-ring',
+  '--ros-brand',
+  '--ros-brand-action',
+  '--ros-brand-strong',
+  '--ros-brand-soft',
+  '--ros-on-brand',
+  '--ros-focus',
+];
+
+test('o accent da filial chega em toda a familia da marca — anel de foco incluido', () => {
+  const azul = '#1d4ed8';
+  const tokens = lightTokensWithAccent(azul);
+  const palette = deriveAccent(azul);
+  assert.ok(palette);
+  const esperado: Record<string, string> = {
+    '--store-brand': palette.light.brand,
+    '--ros-brand': palette.light.brand,
+    '--ros-brand-action': palette.light.brand,
+    '--ros-focus': palette.light.brand,
+    '--store-brand-strong': palette.light.brandStrong,
+    '--ros-brand-strong': palette.light.brandStrong,
+    '--store-brand-soft': palette.light.brandSoft,
+    '--ros-brand-soft': palette.light.brandSoft,
+    '--store-brand-contrast': palette.light.brandContrast,
+    '--ros-on-brand': palette.light.brandContrast,
+  };
+  for (const name of BRAND_FAMILY) {
+    const resolved = resolve(tokens, name);
+    assert.doesNotMatch(
+      resolved,
+      /#c63817|#a93017|#fbe9e2/i,
+      `${name} resolve para o terracota padrao (${resolved}) numa filial azul`,
+    );
+    if (esperado[name]) {
+      assert.equal(resolved, esperado[name], `${name} nao chega na cor da filial`);
+    }
+  }
+  // O anel e uma mistura SOBRE a cor da filial — segue de graca.
+  assert.match(
+    resolve(tokens, '--store-brand-ring'),
+    new RegExp(`color-mix\\(in srgb, ${palette.light.brand} 35%, transparent\\)`),
+  );
+});
+
+test('nenhuma folha da loja redeclara um token da familia da marca fora dos tokens', () => {
+  const dir = new URL('../', import.meta.url);
+  const sheets = [
+    'shop.css',
+    'shop-v2.css',
+    'shop-checkout.css',
+    'shop-rodada2.css',
+    'shop-paridade.css',
+    'shop-accessibility.css',
+    'error-boundary.css',
+  ];
+  for (const sheet of sheets) {
+    const css = readFileSync(new URL(sheet, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+    for (const name of BRAND_FAMILY) {
+      assert.doesNotMatch(
+        css,
+        new RegExp(`${name}\\s*:`),
+        `${sheet} redeclara ${name}: a familia da marca so nasce em shop-tokens.css e na folha do accent`,
+      );
+    }
+    // E todo consumo de marca passa pela familia — nenhum hex do terracota solto.
+    assert.doesNotMatch(css, /#c63817|#a93017|#fbe9e2|#ff6b4a/i, `${sheet}: hex da marca fora dos tokens`);
+  }
 });
 
 test('o tema e escolha da filial, e o desconhecido cai no claro', () => {

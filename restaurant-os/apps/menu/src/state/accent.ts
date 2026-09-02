@@ -26,6 +26,19 @@ import {
  *                        ficava rosa ao lado de um accent verde.
  *   `--ros-brand-strong` e o texto sobre esse fundo.
  *
+ * A DIRECAO DA PONTE (E4, 02/09/2026). Escrever os cinco `--ros-*` resolvia
+ * esses tres e deixava 21 seletores para tras: shop-tokens.css faz a ponte
+ * `--ros-* -> var(--store-*)`, mas esta folha redeclarava os `--ros-*` com
+ * hex, entao `--store-brand` NUNCA mudava — e quem consome `--store-brand*`
+ * direto ficava terracota numa filial azul: o ANEL DE FOCO da loja inteira
+ * (`--ros-focus: var(--store-brand)`), o brilho de todo CTA
+ * (`--store-brand-ring`, color-mix sobre o brand), a faixa da identidade, o
+ * selo "Destaque", "Mais pedidos", o checkbox marcado, o icone do vazio.
+ * Agora esta folha escreve SO os tokens da loja (`--store-brand`, `-strong`,
+ * `-soft`, `-contrast`) e os `--ros-*` derivam deles pela ponte, como todo
+ * o resto. Uma direcao, nenhum token para tras — accent.test.ts resolve a
+ * cadeia inteira e prova.
+ *
  * A matematica NAO mora aqui. Ela e importada de
  * `apps/web/src/design-system/v2/accent-runtime.ts`, que ja calcula luminancia
  * WCAG e ja deriva strong/soft/on-brand para o sistema de gestao. Duas copias
@@ -43,10 +56,10 @@ import {
 
 export type AccentTokens = {
   brand: string;
-  brandAction: string;
   brandStrong: string;
   brandSoft: string;
-  onBrand: string;
+  /** A cor do TEXTO sobre o accent (`--store-brand-contrast`). */
+  brandContrast: string;
 };
 
 export type AccentPalette = { light: AccentTokens; dark: AccentTokens };
@@ -75,9 +88,9 @@ function darkenUntilReadable(color: Rgb, background: Rgb): Rgb {
 }
 
 /**
- * Deriva os cinco tokens nos dois temas. `null` para hex invalido: cor de
- * filial vem de um campo de texto, e um valor sujo tem de cair no padrao do
- * CSS em vez de pintar meia paleta.
+ * Deriva os quatro tokens da loja nos dois temas. `null` para hex invalido:
+ * cor de filial vem de um campo de texto, e um valor sujo tem de cair no
+ * padrao do CSS em vez de pintar meia paleta.
  */
 export function deriveAccent(
   hex: string | null | undefined,
@@ -93,48 +106,50 @@ export function deriveAccent(
   return {
     light: {
       brand: toHex(base),
-      brandAction: toHex(base),
       brandStrong: toHex(darkenUntilReadable(mix(base, BLACK, 0.16), soft)),
       brandSoft: toHex(soft),
-      onBrand: onBrandAccessible(base),
+      brandContrast: onBrandAccessible(base),
     },
     dark: {
       brand: toHex(dark),
-      brandAction: toHex(dark),
       brandStrong: toHex(mix(dark, WHITE, 0.22)),
       // Fundo suave no escuro e o proprio accent com alfa, e nao uma mistura
       // com branco: misturar com branco num fundo escuro clareia o bloco
       // inteiro e ele passa a brigar com a superficie.
       brandSoft: rgba(dark, 0.14),
-      onBrand: onBrandAccessible(dark),
+      brandContrast: onBrandAccessible(dark),
     },
   };
 }
 
+/**
+ * SO o vocabulario da loja. `--ros-brand`, `--ros-brand-action`,
+ * `--ros-brand-strong`, `--ros-brand-soft` e `--ros-on-brand` seguem pela
+ * ponte de shop-tokens.css (`--ros-* : var(--store-*)`) — escreve-los aqui
+ * de novo e o que deixava `--store-brand` congelado no terracota.
+ */
 function declarations(tokens: AccentTokens): string {
   return [
-    `--ros-brand: ${tokens.brand}`,
-    `--ros-brand-action: ${tokens.brandAction}`,
-    `--ros-brand-strong: ${tokens.brandStrong}`,
-    `--ros-brand-soft: ${tokens.brandSoft}`,
-    `--ros-on-brand: ${tokens.onBrand}`,
+    `--store-brand: ${tokens.brand}`,
+    `--store-brand-strong: ${tokens.brandStrong}`,
+    `--store-brand-soft: ${tokens.brandSoft}`,
+    `--store-brand-contrast: ${tokens.brandContrast}`,
   ].join('; ');
 }
 
 /**
  * A folha que a loja injeta.
  *
- * A ESPECIFICIDADE TEM DE ACOMPANHAR `shop.css`. Os tokens base deixaram de
- * morar em `:root` + `@media (prefers-color-scheme: dark)` e passaram a usar
- * tres estados — claro no `:root`, escuro em `:root[data-theme='dark']`, e o
- * automatico em `:root[data-theme='auto']` dentro da media query. Um seletor
- * `:root` puro aqui tem especificidade (0,1,0) contra (0,2,0) daqueles: o
- * accent da filial perderia para o terracota padrao no tema escuro, e a loja
- * apareceria com a cor de outra marca exatamente para quem usa o celular no
- * escuro.
+ * Ela e FORA DE CAMADA de proposito: shop-tokens.css mora em `@layer tokens`
+ * e regra fora de camada vence todas as camadas, entao esta folha vence os
+ * tokens sem depender de especificidade nem de ordem no `<head>`.
  *
- * Por isso cada tema e declarado com o MESMO seletor do base, e a folha entra
- * no fim do `<head>` para vencer por ordem de fonte.
+ * Os tres estados de tema continuam DENTRO dela — claro no `:root`, escuro em
+ * `:root[data-theme='dark']`, automatico em `:root[data-theme='auto']` dentro
+ * da media query — e ali, entre irmaos da mesma folha, quem decide e a
+ * especificidade: o escuro precisa do seletor de atributo (0,2,0) para vencer
+ * o `:root` claro (0,1,0). Sem isso a filial azul apareceria com a cor do
+ * claro exatamente para quem usa o celular no escuro.
  */
 export function accentStyleSheet(
   hex: string | null | undefined,

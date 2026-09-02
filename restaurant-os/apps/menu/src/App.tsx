@@ -939,8 +939,9 @@ export function App() {
       (existing as HTMLStyleElement | null) ?? document.createElement("style");
     element.id = ACCENT_STYLE_ID;
     element.textContent = sheet;
-    // Fim do `<head>`: depois de todo CSS do bundle, para empatar em
-    // especificidade com os tokens de `shop.css` e vencer por ordem de fonte.
+    // Fim do `<head>` por convencao; o que faz esta folha vencer os tokens e
+    // ela ficar FORA de camada (shop-tokens.css mora em `@layer tokens`, e
+    // regra fora de camada vence todas as camadas). Ver state/accent.ts.
     document.head.appendChild(element);
   }, [store?.accentColor]);
 
