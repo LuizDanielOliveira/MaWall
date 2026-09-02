@@ -19,7 +19,7 @@ import type { MailRenderRequest } from '../mail/templates/mail-templates';
 import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
 import {
-  isPrivilegedRoleKey,
+  isPrivilegedProfile,
   privilegedPasswordVerdict,
 } from './password-policy';
 import { isPlatformAccountEmail } from './super-admin';
@@ -49,6 +49,30 @@ export type PlatformPasswordInput = {
 
 const MIN_REASON_LENGTH = 12;
 const MAX_REASON_LENGTH = 500;
+
+/**
+ * O que a politica de senha precisa ler de cada cargo: a CHAVE e as
+ * PERMISSOES. Desde 02/09/2026 (AUTH-03) a decisao "conta privilegiada?" e por
+ * permissao efetiva, com a chave como piso — cargo criado pelo cliente carrega
+ * `user.manage` ou `role.manage` sem se chamar owner/admin/manager.
+ */
+const PRIVILEGE_ROLE_SHAPE = {
+  key: true,
+  permissions: { select: { permission: { select: { key: true } } } },
+} as const;
+
+function privilegedByRoles(
+  roles: Array<{
+    role: { key: string; permissions: Array<{ permission: { key: string } }> };
+  }>,
+): boolean {
+  return isPrivilegedProfile({
+    roleKeys: roles.map(({ role }) => role.key),
+    permissionKeys: roles.flatMap(({ role }) =>
+      role.permissions.map((rp) => rp.permission.key),
+    ),
+  });
+}
 
 /** Regionalizacao de ultimo recurso: filial apagada entre o read e o envio. */
 const FALLBACK_REGIONALIZATION = {
@@ -442,7 +466,7 @@ export class IdentityActionService {
           name: true,
           status: true,
           passwordConfiguredAt: true,
-          roles: { include: { role: { select: { key: true } } } },
+          roles: { include: { role: { select: PRIVILEGE_ROLE_SHAPE } } },
         },
       });
       if (!user) throw new NotFoundException('Usuario nao encontrado.');
@@ -490,10 +514,7 @@ export class IdentityActionService {
         });
       }
 
-      const privileged = user.roles.some(({ role }) =>
-        isPrivilegedRoleKey(role.key),
-      );
-      if (privileged) {
+      if (privilegedByRoles(user.roles)) {
         const verdict = privilegedPasswordVerdict(password, [
           user.email,
           user.name,
@@ -787,7 +808,7 @@ export class IdentityActionService {
         include: {
           user: {
             include: {
-              roles: { include: { role: { select: { key: true } } } },
+              roles: { include: { role: { select: PRIVILEGE_ROLE_SHAPE } } },
             },
           },
         },
@@ -808,10 +829,7 @@ export class IdentityActionService {
           'A senha deve ter entre 8 e 128 caracteres.',
         );
       }
-      const privileged = action.user.roles.some(({ role }) =>
-        isPrivilegedRoleKey(role.key),
-      );
-      if (privileged) {
+      if (privilegedByRoles(action.user.roles)) {
         const verdict = privilegedPasswordVerdict(password, [
           action.user.email,
           action.user.name,

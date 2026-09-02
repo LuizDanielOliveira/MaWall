@@ -279,7 +279,7 @@ describe('IdentityActionService', () => {
         email: 'waiter@example.com',
         name: 'Waiter',
         status: 'ACTIVE',
-        roles: [{ role: { key: 'waiter' } }],
+        roles: [{ role: { key: 'waiter', permissions: [] } }],
       },
     });
 
@@ -339,7 +339,7 @@ describe('IdentityActionService', () => {
         email: 'dono@demo.com',
         name: 'Dono Demo',
         status: 'ACTIVE',
-        roles: [{ role: { key: 'owner' } }],
+        roles: [{ role: { key: 'owner', permissions: [] } }],
       },
     });
 
@@ -361,6 +361,55 @@ describe('IdentityActionService', () => {
     expect(response.requirements?.length).toBeGreaterThan(0);
     // O convite continua valido: senha fraca nao pode consumir o token e
     // deixar o dono sem caminho de volta.
+    expect(tx.accountActionToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * AUTH-03 (02/09/2026): a chave do cargo era a unica porta para a politica
+   * forte. Um cargo criado pelo cliente com `role.manage` passava pelo piso
+   * comum de 8 caracteres — e `role.manage` e a permissao que devolve
+   * qualquer outra a qualquer um.
+   */
+  it('recusa senha fraca para cargo personalizado com permissao privilegiada', async () => {
+    const { service, tx } = setup();
+    tx.accountActionToken.findUnique.mockResolvedValue({
+      id: 'action-1',
+      userId: 'user-1',
+      type: AccountActionTokenType.PASSWORD_RESET,
+      expiresAt: new Date(Date.now() + 60_000),
+      consumedAt: null,
+      revokedAt: null,
+      user: {
+        id: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'lider@demo.com',
+        name: 'Lider de Loja',
+        status: 'ACTIVE',
+        roles: [
+          {
+            role: {
+              key: 'lider-de-loja',
+              permissions: [
+                { permission: { key: 'system.access' } },
+                { permission: { key: 'role.manage' } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const refusal = await service
+      .complete('D'.repeat(64), 'senha1234')
+      .catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(BadRequestException);
+    expect(
+      ((refusal as BadRequestException).getResponse() as { code?: string })
+        .code,
+    ).toBe('PRIVILEGED_PASSWORD_WEAK');
     expect(tx.accountActionToken.updateMany).not.toHaveBeenCalled();
     expect(tx.user.update).not.toHaveBeenCalled();
   });

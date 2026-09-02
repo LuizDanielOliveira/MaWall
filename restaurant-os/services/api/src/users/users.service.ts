@@ -39,7 +39,7 @@ import type {
   UpdateUserDto,
 } from './dto/user.dto';
 import {
-  isPrivilegedRoleKey,
+  isPrivilegedProfile,
   privilegedPasswordIssue,
 } from '../auth/password-policy';
 import { UserAuthorizationService } from './user-authorization.service';
@@ -770,7 +770,7 @@ export class UsersService {
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
     await this.authorization.assertCanAssignRoles(actor, dto.roleIds, id);
 
-    await this.prisma.$transaction(async (tx) => {
+    const passwordResetRequired = await this.prisma.$transaction(async (tx) => {
       await lockTenantAuthorityWithin(tx, actor.tenantId);
       await this.lockLastActiveOwnerInvariantWithin(tx, actor.tenantId);
       await this.getUserOwnerStateWithin(tx, actor.tenantId, id);
@@ -786,6 +786,39 @@ export class UsersService {
         await this.assertNotLastOwnerWithin(tx, actor.tenantId, id);
       }
 
+      /*
+       * A PROMOCAO REAVALIA A SENHA (AUTH-03, 02/09/2026).
+       *
+       * A senha de quem era garcom foi aceita sob o piso comum (8 caracteres).
+       * Quando os cargos novos cruzam o limiar privilegiado — por chave ou por
+       * permissao, ver `isPrivilegedProfile` — essa senha passa a proteger
+       * gente, dinheiro e configuracao sem nunca ter sido avaliada para isso.
+       * Nao existe como avalia-la agora: o servidor guarda o hash, nao a senha.
+       *
+       * A saida conservadora e INVALIDAR: `passwordConfiguredAt` volta a nulo
+       * (a conta fica como convidada, sem senha aceita), sessoes e links
+       * pendentes caem, e a proxima senha nasce por um caminho que JA avalia
+       * como privilegiado — o dono redefine em Configuracoes > Usuarios
+       * (`setPassword`, que le os cargos novos) ou o titular usa o link de
+       * recuperacao (`identity-action.complete`, idem). Deixar a senha antiga
+       * valendo "por 72h" seria liberar a mais exatamente na conta que acabou
+       * de ganhar poder.
+       *
+       * So a TRAVESSIA dispara isto: quem ja era privilegiado teve a senha
+       * avaliada no piso certo quando a definiu, e rebaixar nao amplia nada.
+       */
+      const wasPrivileged = await this.isPrivilegedTargetWithin(
+        tx,
+        actor.tenantId,
+        { userId: id },
+      );
+      const willBePrivileged = await this.isPrivilegedTargetWithin(
+        tx,
+        actor.tenantId,
+        { roleIds: dto.roleIds },
+      );
+      const passwordResetRequired = willBePrivileged && !wasPrivileged;
+
       await tx.userRole.deleteMany({
         where: { tenantId: actor.tenantId, userId: id },
       });
@@ -800,18 +833,40 @@ export class UsersService {
       }
       await tx.user.update({
         where: { id },
-        data: { authVersion: { increment: 1 } },
+        data: {
+          authVersion: { increment: 1 },
+          ...(passwordResetRequired
+            ? { passwordConfiguredAt: null, provisionalPasswordAt: null }
+            : {}),
+        },
       });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
+      if (passwordResetRequired) {
+        // Nenhum convite ou link antigo sobrevive como segunda chave da conta
+        // que acabou de ganhar poder: o proximo link nasce depois da promocao
+        // e e avaliado como privilegiado ao ser consumido.
+        await tx.accountActionToken.updateMany({
+          where: { userId: id, consumedAt: null, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      return passwordResetRequired;
     });
 
     await this.audit(actor, 'user.roles_updated', id, {
       before: this.safe(user),
-      metadata: { roleIds: dto.roleIds },
+      metadata: { roleIds: dto.roleIds, passwordResetRequired },
     });
     this.realtimeService.disconnectUser(id, 'roles_changed');
     this.emit(actor, 'user.updated', { userId: id });
-    return this.findOneDetail(actor.tenantId, id);
+    const detail = await this.findOneDetail(actor.tenantId, id);
+    /*
+     * A tela precisa saber que a pessoa promovida nao entra mais com a senha
+     * antiga — e o dono e quem redefine (Configuracoes > Usuarios) ou o
+     * titular pede o link de recuperacao. Sem este campo o desfecho so
+     * apareceria quando o promovido tentasse entrar.
+     */
+    return { ...detail, passwordResetRequired };
   }
 
   private async getUser(tenantId: string, id: string) {
@@ -822,8 +877,11 @@ export class UsersService {
 
   /**
    * Duas camadas:
-   * 1. Conta privilegiada (owner/admin/manager) SEMPRE exige senha forte de
-   *    verdade (zxcvbn ≥ 3, penalizando email/nome) — não depende de toggle.
+   * 1. Conta privilegiada SEMPRE exige senha forte de verdade (zxcvbn ≥ 3,
+   *    penalizando email/nome) — não depende de toggle. Privilegiada por chave
+   *    de cargo (owner/admin/manager) OU por PERMISSAO efetiva (`user.manage`,
+   *    `role.manage`, `cash_register.adjust`...; ver `password-policy.ts`):
+   *    cargo criado pelo cliente carrega poder sem carregar o nome.
    * 2. Quando a filial tem "Exigir senha forte" ligado (Configurações →
    *    Segurança), exige complexidade: mín. 8 com maiúscula, minúscula e número.
    */
@@ -837,8 +895,12 @@ export class UsersService {
       name?: string;
     },
   ) {
-    const roleKeys = await this.resolveTargetRoleKeys(actor.tenantId, target);
-    if (roleKeys.some(isPrivilegedRoleKey)) {
+    const privileged = await this.isPrivilegedTargetWithin(
+      this.prisma,
+      actor.tenantId,
+      target,
+    );
+    if (privileged) {
       const issue = privilegedPasswordIssue(password, [
         target.email,
         target.name,
@@ -864,25 +926,43 @@ export class UsersService {
     }
   }
 
-  private async resolveTargetRoleKeys(
+  /**
+   * "Este alvo e privilegiado?" — pelos cargos pedidos (`roleIds`) ou pelos
+   * cargos que o usuario ja tem (`userId`). Le CHAVE e PERMISSOES de cada
+   * cargo e decide pela uniao (`isPrivilegedProfile`). Aceita o client ou a
+   * transacao porque `setRoles` precisa perguntar duas vezes DENTRO do lock.
+   */
+  private async isPrivilegedTargetWithin(
+    client: Pick<Prisma.TransactionClient, 'role' | 'userRole'>,
     tenantId: string,
     target: { roleIds?: string[]; userId?: string },
-  ): Promise<string[]> {
+  ): Promise<boolean> {
+    const roleShape = {
+      key: true,
+      permissions: { select: { permission: { select: { key: true } } } },
+    } as const;
+    let roles: Array<{
+      key: string;
+      permissions: Array<{ permission: { key: string } }>;
+    }> = [];
     if (target.roleIds?.length) {
-      const roles = await this.prisma.role.findMany({
+      roles = await client.role.findMany({
         where: { tenantId, id: { in: target.roleIds } },
-        select: { key: true },
+        select: roleShape,
       });
-      return roles.map((role) => role.key);
-    }
-    if (target.userId) {
-      const links = await this.prisma.userRole.findMany({
+    } else if (target.userId) {
+      const links = await client.userRole.findMany({
         where: { tenantId, userId: target.userId },
-        select: { role: { select: { key: true } } },
+        select: { role: { select: roleShape } },
       });
-      return links.map((link) => link.role.key);
+      roles = links.map((link) => link.role);
     }
-    return [];
+    return isPrivilegedProfile({
+      roleKeys: roles.map((role) => role.key),
+      permissionKeys: roles.flatMap((role) =>
+        role.permissions.map((rp) => rp.permission.key),
+      ),
+    });
   }
 
   /**
