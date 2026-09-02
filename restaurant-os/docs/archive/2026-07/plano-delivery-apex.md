@@ -1,6 +1,6 @@
 # Plano Delivery Ápice — Central de Rotas & Entregas 2.0
 
-> **HISTÓRICO** — baseline declarado: inventário de 18/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+> **HISTÓRICO** — baseline declarado: inventário de 18/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../README.md).
 
 > **Missão:** a melhor experiência de despacho de entregas possível **sem GPS ao vivo do entregador** — prever, prometer e provar, em vez de rastrear. Quando (e se) o GPS vivo entrar um dia, ele encaixa numa fundação que já opera no ápice sem ele.
 >

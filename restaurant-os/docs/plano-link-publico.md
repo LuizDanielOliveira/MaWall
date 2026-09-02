@@ -7,8 +7,8 @@
 > as mesmas provas dos pedidos do balcão.
 >
 > Documentos irmãos: [`plano-operacional-delivery-360.md`](plano-operacional-delivery-360.md)
-> (o ciclo da entrega), [`plano-delivery-apex.md`](plano-delivery-apex.md) (a
-> Central de Rotas) e [`plano-ifood-integracao-completa.md`](plano-ifood-integracao-completa.md)
+> (o ciclo da entrega), [`plano-delivery-apex.md`](archive/2026-07/plano-delivery-apex.md) (a
+> Central de Rotas) e [`plano-ifood-integracao-completa.md`](archive/2026-08/plano-ifood-integracao-completa.md)
 > (o canal do parceiro). Este plano cobre o **canal próprio**, onde não há comissão.
 
 ---

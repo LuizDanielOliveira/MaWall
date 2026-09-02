@@ -1,14 +1,16 @@
 # Estado atual do programa — derivado
 
-> Projeção conservadora do Git para `main@7bbdf62f`. Não há fonte do Control
-> Plane v4 disponível ou versionada; nenhum estado antigo é promovido sem prova
-> atual no SHA exato.
+> Projeção conservadora do Git para `main@3add8851`, gerada por
+> `scripts/project-program-truth.mjs`. Não há fonte do Control Plane v4
+> disponível ou versionada; nenhum estado antigo é promovido sem prova atual no
+> SHA exato.
 
 ```yaml
-baseline_sha: 7bbdf62fc47e5c38bc43394156aa43cd3db73a98
-baseline_short: 7bbdf62f
-generated_at: 2026-09-01
-derived_digest: 6394105cd0f67f50
+baseline_sha: 3add8851619a7b7c5adb27d6edee67058c0e5c67
+baseline_short: 3add8851
+generated_at: 2026-09-02
+derived_digest: 5afd69d8450a9da3
+supersedes_sha: 7bbdf62fc47e5c38bc43394156aa43cd3db73a98
 control_plane_version: UNVERIFIED
 control_plane_generation: UNAVAILABLE_NOT_VERSIONED
 live_ledger_events: UNVERIFIED
@@ -22,15 +24,15 @@ legacy_claimed_blockers_open: 18
 
 ## 0. Ancoragem e supersessão
 
-- **PR de origem:** [#159](https://github.com/LuizDanielOliveira/MaWall/pull/159)
+- **Candidato reancorado:** `3add8851619a7b7c5adb27d6edee67058c0e5c67`
 - **Branch:** `main`
-- **Candidato reancorado:** `7bbdf62fc47e5c38bc43394156aa43cd3db73a98`
+- **Data do commit alvo:** 2026-09-02
+- **Projetor:** `node scripts/project-program-truth.mjs --sha=3add8851619a7b7c5adb27d6edee67058c0e5c67`
 - **Gate de merge:** `BLOCKED_CI_EXACT_SHA`
 - **Gate público:** `NO_GO`
 
-Esta projeção substitui a ancorada em `c716d86b`. Esse commit existe, mas não é
-ancestral de `7bbdf62f`: o squash do PR #159 criou outra linha de história. Por
-isso, `c716d86b` não pode continuar como baseline de `main`.
+Esta projeção substitui a ancorada em `7bbdf62f`, 3 commits atrás na mesma linha
+de história.
 
 Os commits que contêm esta projeção ficam à frente do candidato técnico: um
 arquivo dentro de um commit não pode conter o próprio SHA. O CI deve rodar de
@@ -38,59 +40,68 @@ novo no HEAD final da projeção antes do merge.
 
 ## 1. Evidência same-SHA
 
-| Prova                | Resultado                                    | SHA        | Evidência                                                                                |
-| -------------------- | -------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
-| CI exact-main        | `failure`                                    | `7bbdf62f` | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) |
-| Chromium exact-main  | `skipped`; nenhum shard ou artifact same-SHA | `7bbdf62f` | jobs de build, shards e agregação foram pulados no run `33523702806`                     |
-| Segurança exact-main | somente `Portable Semgrep SAST` comprovado   | `7bbdf62f` | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811) |
+| Prova                | Resultado                                    | SHA        |   Δ | Evidência                                                                                |
+| -------------------- | -------------------------------------------- | ---------- | --: | ---------------------------------------------------------------------------------------- |
+| CI exact-main        | `failure`                                    | `7bbdf62f` |   3 | [run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) |
+| Chromium exact-main  | `skipped`; nenhum shard ou artifact same-SHA | `7bbdf62f` |   3 | jobs de build, shards e agregação foram pulados no run `33523702806`                     |
+| Segurança exact-main | somente `Portable Semgrep SAST` comprovado   | `7bbdf62f` |   3 | [run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811) |
 
 No run de segurança, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram
-`skipped`; o `success` do workflow não as transforma em provas. Evidência de
-outro SHA, ainda que de árvore equivalente, não substitui esse resultado.
+`skipped`; o `success` do workflow não as transforma em provas.
+
+Δ é `git rev-list --count <sha>..3add8851`: zero significa prova same-SHA;
+qualquer outro valor é evidência de outro SHA, ainda que de árvore equivalente,
+e não substitui a prova do candidato.
 
 ## 2. Control plane indisponível e legado não promovido
 
-Não foi encontrada fonte v4 disponível ou versionada. Os números anteriores de
-4 eventos vivos e 3 provas não são repetidos como fatos desta reancoragem. O
-pacote v3 existe apenas fora do repositório, sem `.git`, e continua ancorado em
-`c1ccaabd`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram observados
-1.422 arquivos; logo ele não autentica o pacote inteiro nem permite projetar o
-estado atual de forma determinística.
+Não foi encontrada fonte v4 disponível ou versionada. O pacote v3 existe apenas
+fora do repositório, sem `.git`, e continua ancorado em `c1ccaabd`, 217 commits
+atrás de `3add8851`. Seu `MANIFEST.sha256` valida 105 entradas, mas foram
+observados 1.422 arquivos; logo ele não autentica o pacote inteiro nem permite
+projetar o estado atual de forma determinística. O validador do control plane
+(`validators/validate.py`) também não está versionado: sua saída é `UNVERIFIED`
+aqui.
 
-A projeção anterior preservava como alegações legadas 626 eventos, 51 itens,
-119 capabilities, 25 blockers e 18 blockers abertos. Esses números permanecem
-identificados como `legacy_claimed_*`, não como prova do candidato.
+Os números da projeção de 01/09/2026 anterior a esta série (4 eventos vivos e 3
+provas) não são repetidos como fatos: vinham de uma geração v4 que nunca foi
+versionada.
+
+As alegações legadas — 626 eventos, 51 itens, 119 capabilities, 25 blockers e 18
+blockers abertos — permanecem identificadas como `legacy_claimed_*`, não como
+prova do candidato. Este projetor as copia do source; não as verifica.
 
 ## 3. Provas antigas e distância real
 
-O snapshot operacional legado `c1ccaabd` está 214 commits atrás de
-`7bbdf62f`.
+O snapshot operacional legado `c1ccaabd` está 217 commits atrás de `3add8851`.
+Cada linha abaixo é uma prova de outro SHA; o estado conservador é sempre
+`UNPROVEN` até existir prova same-SHA registrada em `evidence`.
 
 <!-- stale-table:start -->
 
 | Capability                  | Prova legado | SHA        |   Δ | Estado conservador |
 | --------------------------- | ------------ | ---------- | --: | ------------------ |
-| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 214 | UNPROVEN           |
-| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
-| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 214 | UNPROVEN           |
+| `MNY-SEED-001`              | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `PAY-DLV-SETTLE-001`        | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `INV-DLV-CLOSE-HOOK-001`    | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `PAY-WALLET-001`            | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `ORD-PUBLIC-CAS-001`        | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `INV-NEGATIVE-001`          | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `RBAC-STREET-001`           | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `PAY-FINANCIAL-FLOOR-001`   | ACCEPTED     | `c1ccaabd` | 217 | UNPROVEN           |
+| `TEN-GUARD-001`             | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `OPS-ALERT-001`             | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `OPS-BACKUP-001`            | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `REL-SHA-001`               | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `REL-ROLLBACK-001`          | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `CI-COVERAGE-001`           | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `SEC-MAPBOX-001`            | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `INT-KERNEL-001`            | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `SEC-VAULT-001`             | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `QA-PROVIDER-001`           | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `OFF-SYNC-001`              | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `INT-CURSOR-001`            | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
+| `INT-PROVIDER-MANIFEST-001` | CI_PROVEN    | `c1ccaabd` | 217 | UNPROVEN           |
 
 <!-- stale-table:end -->
 
@@ -100,15 +111,31 @@ O snapshot operacional legado `c1ccaabd` está 214 commits atrás de
 Chromium foi pulado. Falta CI integral verde no HEAD final desta projeção e
 receipt JIT específico para esse SHA.
 
-**Lançamento público:** `NO_GO`, `promotionEligible: false`. Faltam prova
-Railway same-SHA/schema/fingerprint, migrations e restore atual, três backups,
-rollback/RTO, watchdog humano, `TENANT_GUARD_MODE=enforce`,
-reconcile/refund/DLQ real, Pix/KYC, cartão/3DS/PCI, Sinapse, iFood real e
-CodeQL/controle equivalente mais ZAP no deploy candidato.
+**Lançamento público:** `NO_GO`, `promotionEligible: false`. Permanecem
+obrigatórias provas atuais de:
+
+- frota Railway same-SHA, schema e fingerprint;
+- migrations, três backups, restore no schema atual, rollback e RTO;
+- watchdog com destino humano e `TENANT_GUARD_MODE=enforce`;
+- reconcile, refund e DLQ em ambiente real;
+- Pix/KYC, cartão/3DS/PCI, Sinapse e iFood real;
+- CodeQL ou controle equivalente e ZAP contra o deploy candidato.
+
+Pix e cartão permanecem obrigatórios e ativos no manifesto. O `NO_GO` exige
+fechar suas provas reais; não autoriza desligá-los para facilitar promoção.
+
+Esta projeção não decide GO. O projetor só recalcula âncora, data, distâncias e
+digest a partir do git; as decisões acima vêm de `program-truth.source.json` e
+só mudam por edição revisável desse arquivo, com a prova same-SHA
+correspondente.
 
 ## 5. Como conferir
 
 ```bash
 node scripts/check-program-truth.mjs
-python3 -B validators/validate.py .
+node scripts/project-program-truth.mjs --check
 ```
+
+A primeira linha é a catraca do CI (âncora, frescor, autoconsistência e
+rederivação). A segunda reprojeta os três documentos no `baseline_sha` declarado
+e reprova se algum deles foi editado à mão em vez de regenerado.

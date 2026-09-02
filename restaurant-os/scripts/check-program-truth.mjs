@@ -74,17 +74,20 @@
  * Ou seja, o teto antigo de 50 tolerava cinco dias de silencio; o de agora
  * tolera dois, e o teto de calendario abaixo cobre o caso do repo parado.
  *
- * NAO EXISTE "E SO RODAR UM COMANDO". Uma versao anterior deste cabecalho
- * oferecia, a quem achasse o teto apertado, "a saida barata e honesta —
- * reexecutar o passo de regeneracao, que e um comando". Nao e um comando, e a
- * saida nao existe em toda maquina. "Como regenerar" (§7 de `current-state.md`)
- * tem quatro passos, e os passos 2 e 3 leem
- * `//wsl.localhost/Ubuntu/home/luiz/mawall-programa-mestre-v3` — o control
- * plane, que nao existe no runner do CI nem em nenhuma maquina que nao a do
- * dono. De qualquer lugar da para reancorar (passo 1) e provar consistencia
- * (passo 4); reler o ledger, nao. E precisamente por isso que a afirmacao 4
- * existe: se a unica coisa que se pode fazer sem o control plane e trocar o
- * SHA, o gate tem que saber distinguir trocar o SHA de reler a fonte.
+ * O QUE "REGENERAR" SIGNIFICA DESDE 02/09/2026. Uma versao anterior deste
+ * cabecalho avisava que "reexecutar o passo de regeneracao" NAO era um comando
+ * e nao existia em toda maquina: "Como regenerar" lia o control plane num
+ * diretorio WSL do dono, inalcancavel do CI. Foi esse trabalho manual (trocar
+ * o SHA, redatar, recontar cada Δ, recalcular o digest) que fechou o PR #158 e
+ * derrubou o CI do #159. Hoje existe `scripts/project-program-truth.mjs`
+ * (GO-TOOL-02): ele reancora no HEAD (ou em `--sha=`), redata com a data do
+ * commit alvo, recalcula todo Δ com `git rev-list --count` e o digest a partir
+ * das tabelas, lendo SO o git e `docs/program/program-truth.source.json`. O
+ * que continua nao existindo em toda maquina e o control plane externo:
+ * eventos e evidencias vivas seguem `UNVERIFIED`, e uma prova nova entra no
+ * source por edicao revisavel, nunca por regeneracao. A afirmacao 4 continua
+ * necessaria pelo mesmo motivo de antes: trocar o SHA a mao segue sendo a
+ * edicao mais barata, e o gate tem que distinguir isso de uma reprojecao.
  *
  * FRESCOR: MAX_AGE_DAYS = 7. Deriva em commits e CEGA PARA O CALENDARIO, e ha
  * medicao para isso. Entre 15/06 e 08/08/2026, a janela de 7 dias mais magra
@@ -347,7 +350,7 @@ if (currentState) {
     );
     if (drift > MAX_DRIFT) {
       failures.push(
-        `${CURRENT_STATE}: baseline ${declaredBaseline.slice(0, 8)} esta ${drift} commits atras do HEAD (teto ${MAX_DRIFT}). O documento foi abandonado; regenere-o com \`git rev-parse HEAD\` e releia o ledger antes de reescrever a tabela — trocar so o SHA reprova na checagem de rederivacao.`,
+        `${CURRENT_STATE}: baseline ${declaredBaseline.slice(0, 8)} esta ${drift} commits atras do HEAD (teto ${MAX_DRIFT}). O documento foi abandonado; regenere-o com \`node scripts/project-program-truth.mjs\` (reancora no HEAD e recalcula todo Δ a partir do git) — trocar so o SHA a mao reprova na checagem de rederivacao.`,
       );
     } else {
       console.log(
@@ -559,7 +562,7 @@ if (currentState && readme) {
           previousDigest === declaredDigest
         ) {
           failures.push(
-            `${CURRENT_STATE}: o \`baseline_sha\` mudou (${previousBaseline.slice(0, 8)} -> ${(declaredBaseline ?? "").slice(0, 8)}) e as tabelas derivadas ficaram IDENTICAS (digest ${declaredDigest}). Reancorar significa que o HEAD andou, e HEAD que anda muda todo Δ de \`stale-table\` e de \`p0-table\` — logo o documento foi reapontado sem ter sido relido. Releia o ledger e refaca as tabelas (§7 de ${CURRENT_STATE}; os passos 2 e 3 exigem o control plane no WSL) ou devolva o \`baseline_sha\` anterior.`,
+            `${CURRENT_STATE}: o \`baseline_sha\` mudou (${previousBaseline.slice(0, 8)} -> ${(declaredBaseline ?? "").slice(0, 8)}) e as tabelas derivadas ficaram IDENTICAS (digest ${declaredDigest}). Reancorar significa que o HEAD andou, e HEAD que anda muda todo Δ de \`stale-table\` e de \`p0-table\` — logo o documento foi reapontado sem ter sido relido. Reprojete com \`node scripts/project-program-truth.mjs\` (ou \`--sha=<baseline>\`), que recalcula as tabelas a partir do git, ou devolva o \`baseline_sha\` anterior.`,
           );
         } else {
           console.log(
@@ -578,7 +581,7 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  - ${failure}`);
   console.error("");
   console.error(
-    'Regenere os documentos: veja "Como regenerar" em docs/program/current-state.md §7. Aviso honesto: os passos 2 e 3 leem o control plane no WSL e NAO rodam no CI — de la so da para reancorar e provar consistencia, e reancorar sem reler reprova na checagem de rederivacao.',
+    'Regenere os documentos com `node scripts/project-program-truth.mjs` (reancora no HEAD, redata com a data do commit e recalcula Δ e digest a partir do git e de docs/program/program-truth.source.json; ver "Como regenerar" em docs/program/README.md). O que ele nao faz: reler o control plane externo — eventos e evidencias vivas seguem UNVERIFIED, e uma prova nova entra no source por edicao revisavel, nunca por regeneracao.',
   );
   process.exit(1);
 }
