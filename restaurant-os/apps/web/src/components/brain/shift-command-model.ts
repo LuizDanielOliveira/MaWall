@@ -37,6 +37,7 @@ import type {
   StockForecast,
 } from "../../lib/api";
 import type { BrainDashboardData } from "./brain-dashboard-data";
+import { readable, type ShiftReadability } from "./brain-sources";
 
 /**
  * A mesma assinatura de traducao dos outros helpers desta pasta (`agents.ts`).
@@ -330,14 +331,74 @@ export function buildShiftStatus(input: {
   t: Translator;
   data: BrainDashboardData;
   brain: BrainState | null;
-  degraded: boolean;
+  /**
+   * O que as CONSULTAS dizem sobre a leitura — derivado de `isError`,
+   * `isPending`, `isPaused` das fontes obrigatorias (brain-sources.ts), nunca
+   * do conteudo de uma resposta.
+   */
+  readability: ShiftReadability;
+  /**
+   * Como o briefing foi produzido, segundo o campo TIPADO `source` da API —
+   * so quando a consulta do briefing esta legivel. `deterministic` significa
+   * que o provedor de linguagem nao participou: a inteligencia esta reduzida
+   * mesmo com todas as consultas respondendo.
+   */
+  providerMode: "llm" | "deterministic" | null;
   priorities: Priority[];
   phase: ShiftPhase;
   staleReadingMin: number | null;
 }): ShiftStatus {
-  const { t, data, brain, degraded, priorities, phase } = input;
+  const { t, data, brain, readability, providerMode, priorities, phase } =
+    input;
   const waiting = priorities.filter((item) => item.kind !== "nudge").length;
   const critical = priorities.filter((item) => item.tone === "critical").length;
+
+  /*
+   * A LEITURA VEM ANTES DO JULGAMENTO.
+   *
+   * Ate 02/09/2026 `degraded` era derivado do campo `source` do briefing e de
+   * um regex sobre o texto de interface do Zelador ("modo local"). Com a API
+   * fora do ar nao ha briefing nem agente, as duas condicoes viram falso, e a
+   * tela dizia "Sob controle · turno ainda sem movimento" sobre zero mesas,
+   * zero pedidos e zero pratos — um zero que ninguem mediu.
+   *
+   * Agora quem decide e o estado das consultas. Sem leitura nao ha veredito:
+   * a tela diz que nao sabe, e diz POR QUE (nao leu ainda, nao conseguiu ler,
+   * esta sem rede, nao tem permissao). Cada frase e operacional; o motivo
+   * tecnico continua na gaveta de Diagnostico.
+   */
+  if (readability.verdict === "forbidden") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.forbiddenSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "unreachable") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.unreachableSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "offline") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.offlineSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "loading") {
+    return {
+      health: "unknown",
+      label: t("shift.state.reading"),
+      sentence: t("shift.state.readingSentence"),
+      waiting,
+    };
+  }
 
   // Dados atrasados vencem todo o resto: um painel calmo alimentado por uma
   // leitura de 7 minutos atras e pior do que um painel que admite nao saber.
@@ -396,8 +457,13 @@ export function buildShiftStatus(input: {
    * A operacao recebe o que importa para ela: o que parou e o que continua
    * funcionando. O motivo vindo do servidor, o codigo e o link de conserto
    * continuam inteiros na gaveta de Diagnostico da IA, para quem administra.
+   *
+   * Duas portas levam aqui, as duas tipadas: uma consulta de inteligencia
+   * (briefing, recomendacoes, agentes, previsao) fora do ar, ou o briefing
+   * declarando `source: "deterministic"` — o provedor de linguagem nao
+   * participou. Nenhum texto de interface e lido para decidir isto.
    */
-  if (degraded) {
+  if (readability.verdict === "limited" || providerMode === "deterministic") {
     return {
       health: "limited",
       label: t("shift.state.limited"),
