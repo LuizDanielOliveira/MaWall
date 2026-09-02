@@ -31,3 +31,11 @@ se o container for reciclado. Apagar quando o plano terminar.
 2. Revisão adversarial dos 5 clusters implementados (prompt `reviewPrompt` do script), correções, depois integração por etapa: E1 primeiro (cupom, cartão, chargeback), E2 depois.
 3. Relançar o workflow só com os clusters restantes (o journal guarda os resultados; em container novo o resume por runId não existe, então usar o script com a lista reduzida).
 4. Ações do dono acumuladas: campo `ownerActions` de cada resultado no journal, mais as do plano (E1 prova ao vivo, envs, painel Mercado Pago).
+
+## Atualização 22:20 UTC (depois do limite de uso das ~18:30, reset 22:10)
+- Mergeados em main hoje: #163 (E0 arquivo), #164 (GO-TOOL-02), #165 (GO-TOOL-04/05), #166 (advisories fast-uri/mysql2), #167 (vigia etiqueta). Vigia etiquetado com f4446b94; main verde no CI e na ronda de segurança.
+- Revisados: cupom (approve, 68c4b621); cartão (fix 62505f50 após revisão; lentes: 1 bloqueante restante — conta direta); readiness (fix 8e98faf5); chargeback (4 bloqueantes, fix pendente); tenant harness (1 bloqueante, fix pendente).
+- Implementados sem revisão: e3-sinapse (caef7694), e3-verdade-remota-kds-erros (771d4734). Parciais empurrados: e4-loja-cascata-e-escala (3 commits), e4-loja-desempenho (wip ff0076f2).
+- Lacunas do plano (crítico de completude): journals/wf_2a96ca93-4b4.jsonl (27 gaps, 18 parciais, 18 só-dono).
+- Relançados 22:15 UTC: workflow/wf-fix-consolidado.js (chargeback, tenant, cartão-lentes → re-revisão) e workflow/wf-impl-restante.js por resume (7 clusters E4–E6 + revisões E3).
+- Próximo: integração E1 (cupom + cartão + chargeback) → PR → main; depois E2; depois E3–E6 conforme revisões aprovarem.

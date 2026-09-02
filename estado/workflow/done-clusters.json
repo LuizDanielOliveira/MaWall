@@ -1,0 +1,574 @@
+[
+ {
+  "cluster": "e1-cartao-valor-e-cancelamento",
+  "impl": {
+   "status": "done",
+   "branch": "claude/plano/e1-cartao-valor-e-cancelamento",
+   "headSha": "e9c5f42a851e1c62cb1968681ffd805ab9897ba2",
+   "commits": [
+    "db7c1a6cefa3a9391daa8a2e9de1ea6f327fa7ae fix(pagamentos): cartão confere o valor capturado antes de marcar PAID",
+    "9abace5037b65f2a7f44e9e5ba31fc9db3a331e6 fix(pedidos): cancelar pedido enviado devolve o estoque baixado no envio",
+    "e9c5f42a851e1c62cb1968681ffd805ab9897ba2 fix(pedidos): cobrança online ativa trava o cancelamento do pedido enviado"
+   ],
+   "changedFiles": [
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/payments/payment-charges.service.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/payments/card-charge-lifecycle.spec.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/orders/orders.service.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/orders/order-cancel-stock-release.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/orders/order-cancel-active-charge.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/src/payments/pix-online-webhook.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cartao-valor-e-cancelamento/restaurant-os/services/api/test/jest-integration.json"
+   ],
+   "validations": [
+    {
+     "command": "pnpm --filter api typecheck",
+     "ok": true,
+     "detail": "exit 0, sem erros TS"
+    },
+    {
+     "command": "pnpm --filter api lint (lint-budget.mjs, inclui prettier)",
+     "ok": true,
+     "detail": "status PASS; divida total 1039, nenhuma regra acima do orcamento (no-unsafe-argument 222/222, no-unsafe-member-access 254/254, require-await 300/300, ...)"
+    },
+    {
+     "command": "pnpm exec prettier --check <7 arquivos tocados>",
+     "ok": true,
+     "detail": "todos os .ts limpos; test/jest-integration.json ja nao era prettier-clean em origin/main (array moduleFileExtensions) e nao faz parte do gate — mantive so as 2 linhas inseridas, sem reformatar"
+    },
+    {
+     "command": "pnpm check:spec-emit",
+     "ok": true,
+     "detail": "612 specs compilam para JS valido"
+    },
+    {
+     "command": "node scripts/check-integration-specs-registered.mjs",
+     "ok": true,
+     "detail": "611 specs no disco, todos executados por alguma das 7 suites (as 2 novas registradas em jest-integration.json)"
+    },
+    {
+     "command": "pnpm check:tenant-query-scoping",
+     "ok": true,
+     "detail": "2007 queries analisadas, nenhuma query nova sem tenantId (a consulta nova a paymentCharge em orders.service leva tenantId/branchId literais no where)"
+    },
+    {
+     "command": "pnpm check:tenant-isolation",
+     "ok": true,
+     "detail": "160 models classificados, 58 relacoes criticas compostas, 112 constraints validadas"
+    },
+    {
+     "command": "jest --config test/jest-unit.json src/payments/card-charge-lifecycle.spec.ts (ANTES da correcao, servico revertido via stash)",
+     "ok": true,
+     "detail": "2 failed, 16 passed — falharam exatamente 'valor DIVERGENTE nao vira PAID...' e 'valor ILEGIVEL ... tambem nao libera'; o caso 'valor IGUAL libera' passa no codigo antigo (guarda de regressao)"
+    },
+    {
+     "command": "jest --config test/jest-unit.json src/payments/card-charge-lifecycle.spec.ts (DEPOIS)",
+     "ok": true,
+     "detail": "18 passed, 18 total"
+    },
+    {
+     "command": "pnpm test:db-suite ./test/jest-integration.json --testPathPatterns='order-cancel-(stock-release|active-charge)' (ANTES, orders.service revertido via stash)",
+     "ok": true,
+     "detail": "5 failed, 1 passed — estoque ficou em 8 (esperado 10); devolucao repetida sem devolver; item em preparo: cancelamento resolveu; cobranca PENDING/PAID: cancelamento resolveu em vez de recusar. O caso 'EXPIRED nao trava' passa no codigo antigo (guarda de regressao)"
+    },
+    {
+     "command": "pnpm test:db-suite ./test/jest-integration.json --testPathPatterns='(order-cancel-|pix-online-webhook|pix-charge-lifecycle|stranded-paid-release|inventory/)' (DEPOIS)",
+     "ok": true,
+     "detail": "11 suites: 10 passaram na primeira rodada (67 testes, 65 ok); as 2 falhas eram os casos de CORRIDA 'webhook PAID x cancelamento' em pix-online-webhook.integration.spec.ts, cuja expectativa antiga aceitava o ramo 'cancel venceu' (conta zerada com cobranca PAID presa) — o desfecho que a guarda (c) elimina. Teste atualizado; re-rodado: 13 passed, 13 total. Total pertinente verde: order-cancel-financial-floor, -concurrency, -payment-race, -stock-release, -active-charge, pix-online-webhook, pix-charge-lifecycle, stranded-paid-release, inventory/order-item-cost-snapshot, stock-concurrency, stock-negative-guard"
+    },
+    {
+     "command": "jest --config test/jest-unit.json src/payments src/inventory/release-order-items.spec.ts src/orders/orders.service.spec.ts",
+     "ok": true,
+     "detail": "30 suites, 444 testes passaram"
+    },
+    {
+     "command": "git push -u origin claude/plano/e1-cartao-valor-e-cancelamento",
+     "ok": true,
+     "detail": "novo branch publicado na 1a tentativa; 3 commits; arvore limpa"
+    }
+   ],
+   "testsFailingBefore": [
+    "card-charge-lifecycle.spec.ts › cobranca de cartao — o valor capturado tem de ser o valor cobrado › valor DIVERGENTE nao vira PAID, nao libera o pedido e avisa a conciliacao",
+    "card-charge-lifecycle.spec.ts › ... › valor ILEGIVEL (provedor autorizou sem dizer quanto) tambem nao libera",
+    "order-cancel-stock-release.integration.spec.ts › cancelar pedido enviado devolve ao ingrediente o que a baixa congelou (estoque ficou em 8, esperado 10)",
+    "order-cancel-stock-release.integration.spec.ts › a devolucao e idempotente: repetir nao dobra o saldo",
+    "order-cancel-stock-release.integration.spec.ts › item que ja entrou em preparo derruba o cancelamento inteiro: nada volta ao estoque (promise resolveu em vez de rejeitar)",
+    "order-cancel-active-charge.integration.spec.ts › cobranca PENDING na conta recusa o cancelamento com PIX_CHARGE_ACTIVE e nao escreve nada (resolveu em vez de rejeitar)",
+    "order-cancel-active-charge.integration.spec.ts › cobranca PAID na conta recusa o cancelamento com PIX_CHARGE_ACTIVE e nao escreve nada (resolveu em vez de rejeitar)"
+   ],
+   "ownerActions": [
+    "Decisão de produto: com a regra nova, um pedido enviado cuja conta tem QR Pix PENDING não pode ser cancelado até a cobrança expirar (prazo do QR) ou ser conciliada — não existe hoje porta nem rota para cancelar um QR no provedor (a porta Pix só cria, consulta e estorna; só a maquininha tem cancelIntent). Se o dono quiser 'cancelar pedido' derrubando o QR na hora, isso exige uma porta nova no provedor (Mercado Pago/PagBank) e é trabalho fora deste cluster.",
+    "Fase D ao vivo (plano §E1): a guarda de valor do cartão só ganha prova real com a matriz ao vivo na filial pronta (frictionless, challenge 3DS, recusa, refund) — depende de conta Mercado Pago vinculada (linked=true, cardReady=true) e cartão de teste real."
+   ],
+   "blockers": [],
+   "notes": "Leituras conservadoras adotadas (dinheiro e isolamento): (a) No cartão, valor divergente OU ilegível (paidCents null em AUTHORIZED — o adapter do MP preenche paidCents sempre que pago, então null é corpo ilegível, mesma leitura do Pix desde 24/08) NÃO vira PAID: a linha fica PENDING com providerChargeId, retrato e settleError no mesmo marcador do Pix (PAGSEGURO_AMOUNT_MISMATCH/UNREADABLE, já lido pelo reconciliador e por attentionOf como AMOUNT_UNVERIFIED), avisarDinheiroPreso dispara o alerta CRITICAL e o desfecho devolvido é 'unknown' (para a loja: processando; o aceite exige PAGA e recusa; a varredura reconsulta). Rejeitei 'paid' (liberaria comida) e 'declined' (faria o cliente pagar de novo com dinheiro já capturado). A construção da recusa foi extraída para `recusaDeValor(cobrado, pago, trilho)` e o caminho do Pix passou a usá-la (eventos do Pix inalterados: pix_charge_amount_*; cartão: card_charge_amount_*). (b) Devolução chamada como `releaseOrderItemsWithin` direto no tx (mesmo desenho de cancelDeliveryWithin no mesmo método; é a implementação única que StockService.releaseOrderItems delega) — evita quebrar os dublês de estoque das 3 specs de integração existentes e mantém a ordem de locks de `send` (ingredientes -> conta). PREPARATION_STARTED derruba a transação. Só roda em pedido não-rascunho (rascunho nunca baixou estoque). (c) Sem porta para cancelar QR no provedor, a regra é RECUSAR com ConflictException code PIX_CHARGE_ACTIVE (mesmo código de bills.service) quando há cobrança PENDING ou PAID na conta, com lockBillForUpdate tomado antes da leitura (a reserva de cobrança toma o mesmo lock, fechando a corrida). PAID também trava por ser dinheiro já capturado e ainda não lançado. Consequência medida: no teste de corrida 'webhook PAID x cancelamento' do pix-online-webhook.integration.spec.ts, o ramo 'cancel venceu' (conta zerada, cobrança PAID presa em conciliação — exatamente o dano do achado) deixa de existir; o teste foi reescrito para exigir recusa em qualquer serialização (mensagem da guarda ou do piso, conforme a janela PAID->SETTLED), webhook liquidando e requiresManual 0. Ajustes de ambiente: o jest instalado é o 30 e a flag é --testPathPatterns (o preâmbulo cita --testPathPattern, que falha). Não toquei em cancelItem (só aceita item DRAFT; não mexe em conta nem estoque). Commits divididos em 3 (pagamentos / estoque / cobrança ativa) com o orders.service.ts particionado por edição temporária para cada commit carregar só o seu teste; a árvore final foi conferida por hash contra a versão validada. Sem PR aberto, conforme o preâmbulo."
+  }
+ },
+ {
+  "cluster": "e1-cupom-e-aceite",
+  "impl": {
+   "status": "done",
+   "branch": "claude/plano/e1-cupom-e-aceite",
+   "headSha": "68c4b6218cd609a85db9dda8d37b016dce4900b4",
+   "commits": [
+    "f8673342 fix(loja): cupom debita no aceite e o desconto chega à conta interna",
+    "68c4b621 fix(loja): aviso e aceite automático do pedido pago não se perdem após o commit"
+   ],
+   "changedFiles": [
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/public-order-inbox.service.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/public-order-expiry.service.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/payments/public-order-release.port.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/background-jobs/background-job.processor.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/prisma/schema.prisma",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/prisma/migrations/20260902120000_o_aviso_do_pedido_pago_nao_se_perde/migration.sql",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/journey/journey-harness.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/scripts/check-public-store-isolation.mjs",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/test/jest-integration.json",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/cupom-fecha-no-aceite.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/liberacao-nao-se-perde.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/pedido-so-chega-pago.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/stranded-paid-release.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/public-store.integration.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/public-store/public-order-inbox-delivery-run.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/background-jobs/background-job.processor.spec.ts",
+    "/home/user/MaWall-wt/e1-cupom-e-aceite/restaurant-os/services/api/src/grafo-de-injecao.spec.ts"
+   ],
+   "validations": [
+    {
+     "command": "pnpm --filter api typecheck",
+     "ok": true,
+     "detail": "tsc --noEmit -p tsconfig.build.json sem erros (rodado no estado final e tambem no estado intermediario do commit 1)"
+    },
+    {
+     "command": "pnpm --filter api lint",
+     "ok": true,
+     "detail": "lint-budget PASS, divida total 1039, nenhum teto alterado (inclui prettier)"
+    },
+    {
+     "command": "pnpm exec prettier --write <14 arquivos tocados> (a partir de restaurant-os/)",
+     "ok": true,
+     "detail": "todos os arquivos tocados formatados; prettier --check verde nas versoes commitadas"
+    },
+    {
+     "command": "pnpm check:spec-emit",
+     "ok": true,
+     "detail": "612 specs compilam para JS valido"
+    },
+    {
+     "command": "node scripts/check-public-store-isolation.mjs",
+     "ok": true,
+     "detail": "35 arquivos, 99 queries, 0 violacoes, 2 varreduras globais autorizadas (baseline zero mantido)"
+    },
+    {
+     "command": "DATABASE_URL=... pnpm exec prisma validate (services/api)",
+     "ok": true,
+     "detail": "schema valido; cliente regenerado com a coluna releaseEffectsPendingAt"
+    },
+    {
+     "command": "cd services/api && TEST_DATABASE_URL=... TEST_REDIS_URL=... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns='cupom-fecha-no-aceite|liberacao-nao-se-perde' (ANTES da correcao)",
+     "ok": true,
+     "detail": "prova de falha previa: 10 falharam / 1 passou de 11 (o unico verde e a guarda de regressao 'ticket que nunca foi retido continua saindo em silencio')"
+    },
+    {
+     "command": "cd services/api && TEST_DATABASE_URL=... TEST_REDIS_URL=... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns='cupom-fecha-no-aceite|liberacao-nao-se-perde|coupon-redemption|stranded-paid-release|public-store.integration|public-order-claim|pix-charge-lifecycle'",
+     "ok": true,
+     "detail": "7 suites, 92 testes passaram (Postgres real, migration nova aplicada no banco descartavel)"
+    },
+    {
+     "command": "cd services/api && TEST_DATABASE_URL=... TEST_REDIS_URL=... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns='delivery-journey'",
+     "ok": true,
+     "detail": "12 testes passaram (journey-harness passa CouponsService ao inbox)"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand <13 specs de public-store, coupons e background-jobs>",
+     "ok": true,
+     "detail": "13 suites, 220 testes passaram (pedido-so-chega-pago com 4 casos novos, processor.spec com releaseRedelivered, delivery-run com duble que calcula o total como o servico real)"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/grafo-de-injecao.spec.ts",
+     "ok": true,
+     "detail": "3 testes; asserção nova prova que o container injeta CouponsService em PublicOrderInboxService"
+    },
+    {
+     "command": "git push -u origin claude/plano/e1-cupom-e-aceite",
+     "ok": true,
+     "detail": "branch publicado na 1a tentativa; HEAD 68c4b621; arvore limpa; arquivos commitados identicos aos testados (cmp)"
+    }
+   ],
+   "testsFailingBefore": [
+    "cupom-fecha-no-aceite.integration.spec.ts › o aceite debita o cupom: linha em CouponRedemption e contador movido (recebia [] em vez da redencao)",
+    "cupom-fecha-no-aceite.integration.spec.ts › o teto global vale: o segundo aceite do ultimo cupom e recusado e nao materializa (o segundo aceite resolvia)",
+    "cupom-fecha-no-aceite.integration.spec.ts › a cota por telefone vale: depois do aceite, o mesmo telefone nao aplica de novo (resolveForOrder resolvia porque CouponRedemption ficava vazia)",
+    "cupom-fecha-no-aceite.integration.spec.ts › a conta interna fecha no MESMO total que o cliente viu (retirada) (Bill.totalCents 10000 vs 9000)",
+    "cupom-fecha-no-aceite.integration.spec.ts › a conta interna fecha no MESMO total que o cliente viu (entrega com taxa) (Bill.totalCents 10800 vs 8800)",
+    "cupom-fecha-no-aceite.integration.spec.ts › total divergente derruba o aceite em vez de virar cobranca a maior (na rodada 'antes' a versao inicial falhou pela restricao money01 do banco; foi reescrita para o cenario real de complemento reprecificado — no codigo anterior o aceite materializa em silencio, sem guarda, logo o 'rejects 409' falha por construcao)",
+    "cupom-fecha-no-aceite.integration.spec.ts › sem o servico de cupom no processo, o aceite de pedido com cupom falha fechado (o aceite resolvia sem debitar)",
+    "liberacao-nao-se-perde.integration.spec.ts › crash entre o commit e o AVISO: o webhook reentregue recupera o aviso e o aceite (releaseEffectsPendingAt nulo; segunda chamada saia em silencio)",
+    "liberacao-nao-se-perde.integration.spec.ts › crash entre o AVISO e o ACEITE AUTOMATICO: a varredura reexecuta os dois (marcador nulo; varredura nao achava o ticket)",
+    "liberacao-nao-se-perde.integration.spec.ts › marcador pendente num ticket ja decidido e limpo sem aviso (marcador ficava para sempre)"
+   ],
+   "ownerActions": [
+    "Deploy: a migration 20260902120000_o_aviso_do_pedido_pago_nao_se_perde (coluna anulavel PublicOrderTicket.releaseEffectsPendingAt, sem backfill, sem indice) e aplicada pelo `prisma migrate deploy` do start:prod:migrate; nenhuma acao manual, mas vale saber que ela existe antes de promover.",
+    "Observar depois do deploy o campo `releaseRedelivered` no detalhe do job public-order.expire (e o log 'Falha ao reentregar o aviso de pedido pago'): diferente de zero significa que houve crash entre o commit da liberacao e o aviso — hoje isso e recuperado, mas indica pod/pool sob pressao.",
+    "Decisao de produto: quando o cupom se esgota entre o envio e o aceite, o aceite (humano e automatico) e recusado com 409 e o ticket fica na fila; num pedido PRE-PAGO isso exige que o operador recuse (estorno pelo caminho existente) ou combine outra coisa com o cliente. Se o dono preferir aceitar sem desconto ou estornar sozinho, e regra nova a decidir."
+   ],
+   "blockers": [],
+   "notes": "Escopo (a)+(b) no commit f8673342 e (c) no commit 68c4b621; a mesma versao final do inbox esta nos dois (o primeiro contem a versao intermediaria so com o cupom, que tambem passou no typecheck). Decisoes conservadoras: (1) CouponsService entra no inbox como @Optional() (dezenas de specs constroem por posicao) mas ticket com couponId sem o servico FALHA FECHADO (503) — nunca desconto sem registro; grafo-de-injecao.spec prova a injecao real em producao. (2) Conferencia dura de total dentro da transacao: order.totalCents deve ser exatamente ticket.totalCents; a UNICA diferenca tolerada e a taxa da corrida que nao nasce em ticket de entrega sem coordenada (regra pre-existente 'sem corrida nao ha entrega a cobrar', provada em public-order-inbox-delivery-run.spec) — cobrar MENOS e o lado seguro; mantive essa regra em vez de passar a cobrar a taxa. (3) A cota por telefone continua sendo conferida no ENVIO (resolveForOrder le CouponRedemption), como o dominio desenhou; o aceite so debita e aplica o teto global por CAS. Risco residual conhecido: dois tickets do mesmo telefone enviados ANTES de qualquer aceite passam os dois (a segunda conferencia seria check-then-act sem CAS e bloquearia um pedido pago) — nao alterei o contrato de redeemOnAccept. (4) Para (c) escolhi a opcao preferida (marcador idempotente + varredura): CAS e auditoria na mesma transacao, marcador gravado no MESMO statement do CAS e limpo DEPOIS do efeito; carencia de 60 s (PUBLIC_ORDER_RELEASE_REDELIVERY_GRACE_MS, exportada pela porta) para nao brigar com a entrega sincrona em voo. Contrato: aviso AO MENOS uma vez, aceite NO MAXIMO uma vez (CAS de status). Marcador que sobra em ticket ja decidido/vencido e inerte (nenhum leitor sai do recorte PENDING_REVIEW) e esta documentado no schema. (5) releaseStrandedPaid ganhou a segunda descoberta no mesmo metodo (o processor e seu spec so ganharam o campo releaseRedelivered); `failed` soma as duas fases. Observacao operacional: o Jest deste repositorio exige `--testPathPatterns` (plural); o preambulo cita `--testPathPattern`, que aborta a suite. Nao toquei em RELEASE_TRIGGER.md, docs/program nem workflows. Nenhum orcamento de lint alterado; nenhuma dependencia nova."
+  }
+ },
+ {
+  "cluster": "e2-readiness-e-shutdown",
+  "impl": {
+   "status": "done",
+   "branch": "claude/plano/e2-readiness-e-shutdown",
+   "headSha": "606bbd91165e92f0999d2dd0afa69d48bb7f489e",
+   "commits": [
+    "4b35e048 feat(saude): estado draining e orcamento de shutdown derivado do lock dos jobs",
+    "2df8a8c7 fix(saude): readiness da API responde so pelo proprio processo",
+    "606bbd91 fix(deploy): draining dos workers cobre o lock dos jobs e o contrato fixa a relacao"
+   ],
+   "changedFiles": [
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/telemetry/shutdown-state.ts (novo)",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/telemetry/graceful-shutdown.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/telemetry/graceful-shutdown.spec.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/telemetry/graceful-shutdown.draining.spec.ts (novo)",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/health/health.controller.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/health/health.module.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/health/health.controller.spec.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/health/health.controller.draining.spec.ts (novo)",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/worker-health.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/worker-health.draining.spec.ts (novo)",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/api-entrypoint.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/worker-entrypoint.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/worker-entrypoint.spec.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/src/config/env.schema.ts",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/services/api/.env.example",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/deploy/railway/worker/railway.json",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/deploy/railway/worker-outbound/railway.json",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/deploy/railway/worker-analytics/railway.json",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/scripts/check-deploy-contract.mjs",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/deploy/observability/prometheus/alerts.yml",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/docs/background-jobs-operacao.md",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/docs/deploy-railway.md",
+    "/home/user/MaWall-wt/e2-readiness-e-shutdown/restaurant-os/docs/resposta-a-incidentes.md"
+   ],
+   "validations": [
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/health/health.controller.spec.ts (ANTES da correcao)",
+     "ok": false,
+     "detail": "Esperado: 3 failed, 32 passed — os 3 testes novos (worker morto nao derruba a loja; Redis da frota mudo nem le o registro; corpo do 503 sem topologia) reprovam no codigo anterior"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/health/health.controller.draining.spec.ts src/telemetry/graceful-shutdown.draining.spec.ts src/worker-health.draining.spec.ts (ANTES)",
+     "ok": false,
+     "detail": "Esperado: 3 suites falham (Cannot find module shutdown-state; opcoes drainDelayMs/environment/shutdownState inexistentes)"
+    },
+    {
+     "command": "node ./scripts/check-deploy-contract.mjs (ANTES)",
+     "ok": true,
+     "detail": "Passa com os numeros antigos (60/60/90) — o gate nao afirmava a relacao orcamento x lock x draining"
+    },
+    {
+     "command": "pnpm --filter api typecheck",
+     "ok": true,
+     "detail": "tsc --noEmit -p tsconfig.build.json sem erros (rodado duas vezes: apos codigo e apos env.schema)"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/health/health.controller.spec.ts src/health/health.controller.draining.spec.ts src/telemetry/graceful-shutdown.spec.ts src/telemetry/graceful-shutdown.draining.spec.ts src/worker-health.spec.ts src/worker-health.draining.spec.ts src/worker-entrypoint.spec.ts src/api-entrypoint.spec.ts (DEPOIS)",
+     "ok": true,
+     "detail": "8 suites, 69 testes verdes"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/grafo-de-injecao.spec.ts src/auth/route-authentication-contract.spec.ts src/observability/observability-env.spec.ts src/worker-bootstrap.spec.ts",
+     "ok": true,
+     "detail": "4 suites, 18 testes verdes (grafo de DI com o provider SHUTDOWN_STATE, contrato de rotas, env)"
+    },
+    {
+     "command": "pnpm --filter api lint",
+     "ok": true,
+     "detail": "Orcamento de lint verde: divida total 1039 (todas as regras dentro do teto; unbound-method 0/0 apos trocar expect(obj.metodo) por variaveis no spec de draining — primeira rodada estourou 4>0)"
+    },
+    {
+     "command": "pnpm check:spec-emit",
+     "ok": true,
+     "detail": "612 specs compilam para JS valido"
+    },
+    {
+     "command": "pnpm exec prettier --write <arquivos tocados>",
+     "ok": true,
+     "detail": "Todos os .ts/.mjs/.json/.yml/.md tocados formatados (gate de prettier da API incluso no lint)"
+    },
+    {
+     "command": "node ./scripts/check-deploy-contract.mjs (DEPOIS)",
+     "ok": true,
+     "detail": "Passa com drainingSeconds=150 nos 3 workers; prova negativa: manifesto em 90 -> WORKER_ANALYTICS_TEARDOWN_TIMINGS_INVALID; 140 -> WORKER_DRAINING_BELOW_SHUTDOWN_BUDGET; espelho do lock em 90_000 -> SHUTDOWN_LOCK_DEFAULT_DRIFT (estado restaurado e verde)"
+    },
+    {
+     "command": "node ./scripts/check-operations-contract.mjs",
+     "ok": true,
+     "detail": "Passa apos ajustar a descricao do alerta MaWallFleetUnhealthy (fonte agora e /health/fleet)"
+    },
+    {
+     "command": "git push -u origin claude/plano/e2-readiness-e-shutdown",
+     "ok": true,
+     "detail": "Branch nova publicada na primeira tentativa; 3 commits sobre origin/main (37b2e821)"
+    }
+   ],
+   "testsFailingBefore": [
+    "health.controller.spec.ts › worker morto nao derruba a loja: readiness aprova com worker-analytics ausente e snapshot dos jobs reprovado",
+    "health.controller.spec.ts › Redis da frota mudo nao reprova readiness, e a readiness nem le o registro",
+    "health.controller.spec.ts › corpo publico do 503 nao expoe topologia interna nem nomes de servico Railway",
+    "health.controller.draining.spec.ts (3 testes: 503 draining sem tocar banco/jobs/frota; liveness 200 em draining; volta a aprovar fora do draining) — suite inteira falhava por modulo inexistente",
+    "graceful-shutdown.draining.spec.ts (7 testes: draining antecede o close; job de 119,9 s termina sem saida forcada; etapa de close >= lock; acompanha BACKGROUND_JOBS_LOCK_DURATION_MS; API/consumer no orcamento curto; GRACEFUL_SHUTDOWN_TIMEOUT_MS explicito e teto; drenagem cabe no watchdog) — suite falhava por modulo/opcoes inexistentes",
+    "worker-health.draining.spec.ts › responde 503 {status: draining} sem sondar o banco e mantem live 200 — suite falhava por modulo inexistente",
+    "check-deploy-contract.mjs (gate, nao jest): nao existia invariante; agora reprova WORKER_*_TEARDOWN_TIMINGS_INVALID / WORKER_DRAINING_BELOW_SHUTDOWN_BUDGET / SHUTDOWN_LOCK_DEFAULT_DRIFT com os numeros antigos"
+   ],
+   "ownerActions": [
+    "Railway: confirmar no painel que os tres servicos de worker (worker, worker-outbound, worker-analytics) aceitam drainingSeconds=150 (a doc oficial nao publica teto; o redpanda ja usa 120) e que o Custom Config File aponta para cada railway.json — o merge dispara rebuild dos tres workers pelos watchPatterns.",
+    "No primeiro rollout apos o merge, observar nos logs dos workers os eventos worker.shutdown.draining -> worker.shutdown.completed e a AUSENCIA de worker.shutdown.forced com job em voo; na API, api.shutdown.draining seguido de api.shutdown.completed.",
+    "Vigia externo: como /api/health/ready deixou de acusar frota, o UNICO caminho de alerta para worker morto passa a ser a sonda api-fleet (FLEET_* codes) — ela exige METRICS_TOKEN e WATCHDOG_ACTIVATION publicados (achado CACE-05). Garantir que a sonda api-fleet esta ativa em producao.",
+    "Se algum dia BACKGROUND_JOBS_LOCK_DURATION_MS for elevado acima de 120000 no painel, elevar drainingSeconds dos workers junto (orcamento derivado = 3 s + lock + 10 s, mais 10 s de margem) ou fixar GRACEFUL_SHUTDOWN_TIMEOUT_MS abaixo do draining."
+   ],
+   "blockers": [],
+   "notes": "Leituras conservadoras e decisoes: (1) Redis NAO entra na readiness de producao — justificativa medida: enqueueCritical nao tem chamador fora de testes, BackgroundJobsService so e injetado nas duas sondas de health, rate-limit e quota degradam para memoria com metrica, realtime falha suave; producer.state oscila com o Redis (client.on('close') -> down), entao exigi-lo reproduziria o 'Redis oscila -> loja fora do ar'. O que a readiness exige dos jobs e a TOPOLOGIA deste processo (mode=queue, role=api, producer ligado — config de boot), que continua reprovando mode=off/inline em producao (teste existente mantido). (2) Descobri que jobs.ready da API tambem agregava heartbeat de TODAS as lanes de worker + lag + DLQ recente (background-jobs-observability.service.ts), ou seja, worker morto derrubava a readiness por DOIS caminhos (frota e jobs.ready); os dois foram separados. (3) Fora de producao a readiness segue usando jobs.ready (comportamento anterior, fora do escopo). (4) Corpo publico do /ready mantem backgroundJobs.mode/role/producerState/reason (estados genericos, mesmo patamar dos nomes de env VAPID ja publicados) — so a frota/topologia saiu; checks.fleet foi removido do corpo (nao ha consumidor: o vigia le apenas checks.*.status). (5) Metricas: dependency_ready{fleet} passou a ser emitida por /health/fleet com o MESMO significado (missing/stale/role-mismatch/registro ilegivel; deriva de commit continua fora) para MaWallFleetUnhealthy nao ficar orfa; dependency_ready{background_jobs} continua medindo o pipeline inteiro (producer up + snapshot). (6) O codigo READY_FLEET_DOWN do vigia (probes.mjs/message.mjs) ficou inalcancavel — deixado intacto por ser inofensivo e fora do escopo; a mesma situacao chega pelo api-fleet (FLEET_*). (7) Orcamento: worker BullMQ = 3 s drenagem + lockDuration (120 s) + 10 s flush = 133 s, etapa de close() = exatamente o lock; API e consumer Kafka (jobs off) = 30 s (close() agora com 17 s em vez de 20 s, pela drenagem de 3 s). drainingSeconds uniformizado em 150 nos tres workers (compartilham o mesmo lock); API 45 e consumer 60 mantidos (>= 30 s + 10 s de margem). Teto do orcamento subiu de 120_000 para 913_000 (lock maximo do schema + 13 s). (8) GRACEFUL_SHUTDOWN_TIMEOUT_MS foi adicionado ao env.schema (opcional, so documentacao/validacao de forma) e ao .env.example; o entrypoint le o env cru antes do Nest. (9) O contrato de deploy agora le os tres espelhos do lock (graceful-shutdown.ts, env.schema.ts, fallback do Worker em background-jobs.service.ts) e reprova divergencia; provas negativas registradas em validations. (10) Nao toquei em RELEASE_TRIGGER.md, docs/program nem workflows."
+  }
+ },
+ {
+  "cluster": "e1-chargeback",
+  "impl": {
+   "status": "done",
+   "branch": "claude/plano/e1-chargeback",
+   "headSha": "8c4b7f3df7692760d2891dda19e1d465a4808714",
+   "commits": [
+    "7d40ccdc feat(pagamentos): disputa e chargeback ganham estado na cobranca",
+    "6ba5d0fd feat(pagamentos): a reconsulta ao Mercado Pago diz se ha disputa",
+    "7b6ff0c6 feat(pagamentos): chargeback e disputa convergem pelo webhook, com estorno forcado no razao e alerta",
+    "7abc5a0e feat(painel): dinheiro preso lista contestacao e chargeback",
+    "8c4b7f3d docs(runbooks): chargeback e disputa de cartao no Mercado Pago"
+   ],
+   "changedFiles": [
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/prisma/schema.prisma",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/prisma/migrations/20260902120000_a_disputa_do_cartao_tem_estado/migration.sql",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/pix-online-provider.port.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/card-online-provider.port.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/mercadopago.client.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/mercadopago-card.client.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/mercadopago-disputa.client.spec.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/payment-charges.service.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/mercadopago-webhook.controller.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/mercadopago-webhook.controller.spec.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/chargeback-e-disputa.spec.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/payment-attention.query.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/payments/payment-attention.spec.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/database/tenant-context.service.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/operational-alerts/alert.constants.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/operational-alerts/operational-alerts.service.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/services/api/src/operational-alerts/disputa-fecha-o-alerta.spec.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/lib/api.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/lib/stuck-charge-link.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/components/reports/GatewayPanel.tsx",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/components/alerts/AlertsCenter.tsx",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/i18n/locales/parts/pt-BR.reports.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/i18n/locales/parts/en-US.reports.ts",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/apps/web/src/lib/gateway-statement-reachability-contract.test.mjs",
+    "/home/user/MaWall-wt/e1-chargeback/restaurant-os/docs/runbooks/chargeback.md"
+   ],
+   "validations": [
+    {
+     "command": "pnpm --filter api typecheck",
+     "ok": true,
+     "detail": "tsc --noEmit -p tsconfig.build.json sem erros (apos registrar o owner 'PaymentChargesService.settleFromChargebackNotice' em payment-webhook-lookup)"
+    },
+    {
+     "command": "pnpm --filter api lint",
+     "ok": true,
+     "detail": "status PASS, divida total 1039 (abaixo da baseline; nenhum teto subiu). Uma rodada intermediaria estourou no-unsafe-member-access/no-unsafe-assignment/no-base-to-string por causa dos specs novos; corrigido tipando os dubles, sem tocar o orcamento"
+    },
+    {
+     "command": "pnpm check:spec-emit",
+     "ok": true,
+     "detail": "612 specs compilam para JS valido"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/payments src/operational-alerts/disputa-fecha-o-alerta.spec.ts src/operational-alerts/estorno-morto-fecha-o-alerta.spec.ts src/operational-alerts/operational-alerts.service.spec.ts",
+     "ok": true,
+     "detail": "33 suites, 470 testes verdes (inclui os 5 specs novos/alterados: 63 casos)"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/grafo-de-injecao.spec.ts src/database",
+     "ok": true,
+     "detail": "14 suites, 224 testes verdes (grafo de injecao e contexto de tenant)"
+    },
+    {
+     "command": "cd services/api && TEST_DATABASE_URL=... TEST_REDIS_URL=... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns=pix-online-webhook",
+     "ok": true,
+     "detail": "migration 20260902120000 aplicada no banco descartavel; 13/13 verdes. Uma rodada intermediaria falhou 3 casos (SETTLED do PagBank sendo reconsultada pelo webhook) e originou a flag reportsDisputes no adapter"
+    },
+    {
+     "command": "cd services/api && ... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns=pix-charge-lifecycle",
+     "ok": true,
+     "detail": "17/17 verdes contra Postgres real"
+    },
+    {
+     "command": "cd services/api && ... pnpm test:db-suite ./test/jest-integration.json --testPathPatterns=terminal-charge-lifecycle",
+     "ok": true,
+     "detail": "17/17 verdes contra Postgres real"
+    },
+    {
+     "command": "pnpm --filter @restaurant-os/web typecheck && pnpm --filter @restaurant-os/web lint && pnpm --filter @restaurant-os/web test",
+     "ok": true,
+     "detail": "typecheck sem erros; lint PASS (exhaustive-deps 36/39, only-export-components 7/7); node --test 1388 testes, 0 falhas (1 skip pre-existente)"
+    },
+    {
+     "command": "node scripts/check-tenant-query-scoping.mjs",
+     "ok": true,
+     "detail": "2017 queries analisadas, nenhuma nova sem tenantId (a busca de conta por externalAccountRef segue o mesmo padrao de lookupWebhookCharge, em system scope auditado)"
+    },
+    {
+     "command": "node scripts/check-i18n-adoption.mjs",
+     "ok": true,
+     "detail": "nenhuma regressao de acentos hardcoded em TSX (textos novos do painel vivem em pt-BR/en-US.reports.ts)"
+    },
+    {
+     "command": "pnpm exec prettier --write <arquivos tocados>",
+     "ok": true,
+     "detail": "API, painel e runbook formatados; lint da API (que inclui prettier) verde"
+    }
+   ],
+   "testsFailingBefore": [
+    "services/api/src/payments/chargeback-e-disputa.spec.ts (19 casos: charged_back -> CHARGED_BACK + estorno forcado + alerta; reentrega idempotente; valor do estorno; razao recusa -> marcador + RETRY + retentativa; pre-pagamento sem liberar pedido; in_mediation -> DISPUTED; disputa ganha -> SETTLED e alerta resolvido; webhook forjado com approved -> nada muda; refunded com/sem RefundIntent; topico de chargebacks) — todos falhavam no codigo anterior (metodos/campos inexistentes)",
+    "services/api/src/payments/mercadopago-disputa.client.spec.ts (mapeamento dispute nos clientes Pix e cartao, findChargeback 200/404/5xx/malformado) — falhava antes",
+    "services/api/src/payments/mercadopago-webhook.controller.spec.ts (5 casos novos do topico topic_chargebacks_wh/chargebacks, user_id como dica de conta, 401 antes de consultar, RETRY -> 503) — falhavam antes",
+    "services/api/src/payments/payment-attention.spec.ts (classe DISPUTE por status e filtro por DISPUTED/CHARGED_BACK) — falhava antes",
+    "services/api/src/operational-alerts/disputa-fecha-o-alerta.spec.ts (inspect le a cobranca real escopada; causa desliga ao voltar a SETTLED; encerrar como revisado; cobranca inexistente nao mantem cartao imortal) — falhava antes",
+    "Resultado medido antes da correcao: 5 suites, 39 testes falhando / 24 passando (os 24 sao casos pre-existentes das duas suites alteradas)"
+   ],
+   "ownerActions": [
+    "Marcar o topico 'Chargebacks' (topic_chargebacks_wh) no webhook da aplicacao no painel do Mercado Pago (Suas integracoes > aplicacao > Webhooks), com a MESMA URL (MERCADOPAGO_WEBHOOK_URL) e o MESMO segredo (MERCADOPAGO_WEBHOOK_SECRET). Opcional: o topico 'payment' (ja configurado por pagamento via notification_url) entrega a mesma mudanca de status; o de chargebacks e complementar.",
+    "Fase D ao vivo: incluir um chargeback real na matriz do cartao e anexar ao evidence pack (payments-live.json) o webhook assinado, a reconsulta com charged_back, a cobranca em CHARGED_BACK, o PaymentReversal com chave payment-charge-chargeback:{id} e o alerta PAYMENT_CHARGE_DISPUTED entregue — o formato de GET /v1/chargebacks/{id} e o nome do topico so ficam provados ali (ver notes).",
+    "Esta entrega inclui migration Prisma: o schemaFingerprint muda e um novo candidato de release precisa ser cortado (regra 3 do plano: PR que muda fingerprint cria novo candidato). Nao ha nada a fazer no RELEASE_TRIGGER por mim.",
+    "Ler docs/runbooks/chargeback.md antes do piloto com cartao: o alerta de disputa e CRITICAL (entrega imediata, sem silencio noturno) e o prazo de resposta corre no painel do Mercado Pago, nao no sistema."
+   ],
+   "blockers": [],
+   "notes": "DESENHO (leituras conservadoras escolhidas):\n1) Estado no enum existente (DISPUTED, CHARGED_BACK) + 3 colunas anulaveis em PaymentCharge (disputedAt, chargedBackAt, disputeDetail). Migration canonica 20260902120000_a_disputa_do_cartao_tem_estado. Isso MUDA o schemaFingerprint (scripts/lib/schema-identity.mjs hasheia migrations + schema.prisma) -> novo candidato.\n2) Ingestao: a cobranca so muda pela reconsulta autenticada (settleIfPaid). O webhook e a UNICA porta que reconsulta cobranca ja liquidada (SETTLED/DISPUTED/PAID de ticket), e so quando o adapter declara reportsDisputes (Mercado Pago sim; PagBank nao — o contrato do trilho legado, medido em pix-online-webhook.integration.spec.ts, promete zero consultas sobre cobranca liquidada e continua valendo). Poll da UI e varredura continuam parando em SETTLED.\n3) in_mediation -> DISPUTED sem tocar no razao (o dinheiro pode voltar); approved de novo -> volta a SETTLED (ou PAID se era pre-pagamento) e alerts.resolveByReference fecha o alerta; disputedAt fica como historico.\n4) charged_back -> CHARGED_BACK (terminal) + bills.reversePayment(kind REFUND, providerReference = providerChargeId, chave payment-charge-chargeback:{id}). Valor revertido = transaction_amount_refunded quando inteiro positivo <= amountCents; senao o valor INTEIRO (leitura conservadora para a casa). refunded SEM RefundIntent = mesmo tratamento (motivo 'Devolucao feita no painel do provedor'); refunded COM RefundIntent = intocado (o saga e dono do razao); chargeback COM RefundIntent = status e alerta mudam, razao fica com o saga (dois lancamentos seriam recusados pelo saldo reversivel e a ordem seria sorte).\n5) O status muda ANTES do razao. Recusa do lancamento (caixa fechado, journal ausente) carimba settleError = CHARGEBACK_UNSETTLED:<centavos>:<CHARGEBACK|REFUNDED>:<erro>, o webhook responde RETRY (503) e a reentrega ou o POST charges/:id/refresh retentam pela MESMA chave (valor e forma viajam no marcador). A linha aparece em Dinheiro preso (classe DISPUTE).\n6) Nada libera pedido novo: DISPUTED/CHARGED_BACK nao contam como PAID/SETTLED no aceite do link (public-order-inbox conta so PAID/SETTLED), nao acendem releaseAfterPayment, nao migram para a Bill, e a expiracao nao cria RefundIntent para eles. A tela da conta nao oferece 'Estornar' (ESTADOS_QUE_ESTORTAM = PAID/SETTLED). findTicketCharge (PENDING/PAID) nao foi alterado: um pre-pagamento DISPUTED deixa de ser 'cobranca viva' do ticket — para cartao o aceite recusa; para Pix o aceite segue SEM dinheiro pelo desenho existente (o QR pendente e pagavel). Registrado como leitura conservadora; nao ha caso real de disputa na janela do aceite.\n7) Topico de chargebacks: o controller reconhece 'topic_chargebacks_wh' e 'chargebacks'; data.id e o id do CHARGEBACK; user_id do corpo (tratado como OPCIONAL) so escolhe QUAL credencial consulta (PaymentProviderAccount.externalAccountRef, status ACTIVE) e a cobranca e procurada DENTRO do tenant/filial dessa conta; findChargeback (GET /v1/chargebacks/{id}) le SO 'payments'; 404 -> no-op com 200 (sem reentrega perpetua se o endpoint/nome do topico divergirem); 5xx -> RETRY. Nome do topico e endpoint vieram da documentacao do Mercado Pago como a recordo — nao ha medicao ao vivo; o topico 'payment' e o caminho primario e independe disso.\n8) Campos do provedor tratados como opcionais/ignorados: coverage_applied, coverage_elegible, documentation_required, date_documentation_deadline, amount do chargeback, e os valores de status_detail para in_mediation/charged_back (so o status decide). O runbook manda ler prazo e motivo no painel do provedor.\n9) Alerta: tipo PAYMENT_CHARGE_DISPUTED (alert.constants.ts), CRITICAL, texto em portugues COM acentos (regra 6 do preambulo; as constantes antigas TITULO_DE_PRESO seguem sem acento e nao foram tocadas), metadata.attention = 'DISPUTE' + dispute + ledgerReversed; inspect le a cobranca real escopada; entra no atalho canCloseAsReviewed ao lado de CASH_REGISTER_DIFFERENCE (chargeback e causa permanente). O alerta PAYMENT_CHARGE_STUCK continua sem ramo de inspect (pre-existente, fora do escopo).\n10) Painel: quinta classe DISPUTE em GET /payments/charges e em CHARGE_ATTENTION_KINDS; badge 'Contestacao ou chargeback' com sub-rotulo 'disputa aberta' / 'dinheiro ja saiu' e o status cru no title; i18n pt-BR/en-US; AlertsCenter abre o extrato pelo mesmo fio (apontaParaCobranca). Tipo web PaymentChargeStatus ganha os dois estados. O relatorio gatewayStatement continua somando so SETTLED (cobranca CHARGED_BACK sai do bruto; o liquido bate via PaymentReversal) — possivel refinamento futuro se o dono preferir bruto + estorno.\n11) Rastreio publico (public-order-tracking): DISPUTED/CHARGED_BACK caem no default 'EXPIRED' para o cliente; nenhum campo novo em resposta publica (allow-lists intactas).\n12) Escopo de sistema: o owner 'PaymentChargesService.settleFromChargebackNotice' foi registrado sob 'payment-webhook-lookup' (mesma pergunta do lookup do webhook de pagamento). O gate de escopo de tenant ficou em 354 (sem novas queries sem tenantId).\n13) Observacao operacional: o comando de integracao do preambulo usa --testPathPattern; o jest 30 do repositorio exige --testPathPatterns (plural) — usei o plural."
+  }
+ },
+ {
+  "cluster": "e2-tenant-harness-e-retencao",
+  "impl": {
+   "status": "done",
+   "branch": "claude/plano/e2-tenant-harness-e-retencao",
+   "headSha": "f833f0bd939c438b2c62e1bcf5dbed68ef4e8266",
+   "commits": [
+    "56e2a63f fix(retencao): primeira varredura no boot com jitter — um restart nao adia mais a purga",
+    "c3967332 feat(observabilidade): /health/fleet expoe o modo do tenant guard por processo",
+    "f833f0bd feat(tenant): GO-TOOL-06 — harness seguro de isolamento contra API viva + runbook"
+   ],
+   "changedFiles": [
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/src/data-retention/retention.monitor.ts",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/src/data-retention/retention.monitor.spec.ts",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/src/config/env.schema.ts",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/.env.example",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/docs/lgpd-inventario-dados-pessoais.md",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/src/health/health.controller.ts",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/services/api/src/health/health.controller.spec.ts",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/scripts/tenant-enforce-harness.mjs",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/scripts/tests/tenant-enforce-harness.test.mjs",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/docs/runbooks/tenant-enforce.md",
+    "/home/user/MaWall-wt/e2-tenant-harness-e-retencao/restaurant-os/package.json"
+   ],
+   "validations": [
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/data-retention/retention.monitor.spec.ts (ANTES da correcao)",
+     "ok": false,
+     "detail": "4 failed / 14 passed / 18 total — os 4 casos novos de varredura no boot falham no codigo anterior (purge nunca chamado antes do intervalo)"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/data-retention/retention.monitor.spec.ts (DEPOIS)",
+     "ok": true,
+     "detail": "18 passed / 18 total"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/health/health.controller.spec.ts -t 'expoe o modo do tenant guard' (ANTES, controller antigo)",
+     "ok": false,
+     "detail": "1 failed — resposta de /health/fleet sem tenantGuardMode/tenantGuardScopeHash"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/health/health.controller.spec.ts (DEPOIS)",
+     "ok": true,
+     "detail": "33 passed / 33 total"
+    },
+    {
+     "command": "node --test scripts/tests/tenant-enforce-harness.test.mjs",
+     "ok": true,
+     "detail": "18 passed / 18 total (API dublada: isolada, 3 formas de vazamento, kill-switch, recusas, MFA, controle quebrado, rede, frota canary/enforce, dry-run, token, origem)"
+    },
+    {
+     "command": "pnpm --filter api typecheck",
+     "ok": true,
+     "detail": "tsc --noEmit sem erros (tsconfig.build.json)"
+    },
+    {
+     "command": "pnpm --filter api lint",
+     "ok": true,
+     "detail": "status PASS; divida total 1039 (orcamento inalterado); prettier incluso"
+    },
+    {
+     "command": "pnpm exec prettier --write <arquivos tocados>",
+     "ok": true,
+     "detail": "8 arquivos formatados/inalterados (API, scripts, runbook)"
+    },
+    {
+     "command": "pnpm check:spec-emit",
+     "ok": true,
+     "detail": "612 specs compilam para JS valido"
+    },
+    {
+     "command": "cd services/api && pnpm exec jest --config ./test/jest-unit.json --runInBand src/data-retention src/health src/observability src/config",
+     "ok": true,
+     "detail": "34 suites, 500 passed / 500 total"
+    },
+    {
+     "command": "pnpm check:recovery-contract (node --test scripts/tests/*.test.mjs)",
+     "ok": true,
+     "detail": "530 passed / 530 total (inclui os 18 novos do harness)"
+    },
+    {
+     "command": "node ./scripts/check-deploy-contract.mjs",
+     "ok": true,
+     "detail": "Railway deploy contract passed"
+    },
+    {
+     "command": "pnpm check:program-truth",
+     "ok": true,
+     "detail": "docs/program ancorado; rederivacao OK"
+    },
+    {
+     "command": "pnpm check:fixture-credentials",
+     "ok": true,
+     "detail": "nenhuma URL de banco versionada carrega senha (fixtures do harness usam placeholders MAIUSCULOS e dominios .invalid)"
+    },
+    {
+     "command": "git push -u origin claude/plano/e2-tenant-harness-e-retencao",
+     "ok": true,
+     "detail": "3 commits enviados; HEAD f833f0bd939c438b2c62e1bcf5dbed68ef4e8266; arvore limpa"
+    }
+   ],
+   "testsFailingBefore": [
+    "retention.monitor.spec.ts › a primeira varredura acontece no boot › um restart antes do intervalo NAO adia a purga para sempre",
+    "retention.monitor.spec.ts › a primeira varredura acontece no boot › respeita o atraso base: nada antes dele, tudo logo depois",
+    "retention.monitor.spec.ts › a primeira varredura acontece no boot › o jitter fica dentro do teto declarado",
+    "retention.monitor.spec.ts › a primeira varredura acontece no boot › depois da varredura de boot, a proxima espera o intervalo cheio",
+    "health.controller.spec.ts › expoe o modo do tenant guard e o hash do escopo de CADA membro, e nada mais do escopo"
+   ],
+   "ownerActions": [
+    "Retenção (decisão jurídica): ligar RETENTION_SWEEP_ENABLED=true e RETENTION_PURGE_ENABLED=true no serviço api do Railway somente após aprovação jurídica registrada; os defaults continuam false. Opcionalmente ajustar RETENTION_SWEEP_BOOT_DELAY_MS (padrão 30000) e RETENTION_SWEEP_BOOT_JITTER_MS (padrão 60000). A primeira varredura passa a ocorrer no boot; conferir a linha 'Relogio de retencao ativo (primeira varredura em Xms...)' e o evento retention_sweep no log.",
+    "Tenants sintéticos (uma vez): provisionar dois tenants via POST /api/platform/tenants (super-admin com step-up), cada um com usuário dono cujo e-mail contenha o token 'harness' (ex.: harness-a@<dominio>, harness-b@<dominio>), sem MFA, com filial ativa. Guardar as credenciais como segredo (Railway/rotina), nunca no repositório.",
+    "Configuração do harness: definir TENANT_HARNESS_API_ORIGIN, TENANT_HARNESS_BROWSER_ORIGIN (uma origem listada em CORS_ORIGIN/FRONTEND_URL da API — o login público exige Origin confiável), credenciais A/B e METRICS_TOKEN; rodar `pnpm probe:tenant-enforce --dry-run` e esperar código 0.",
+    "Executar a sequência de docs/runbooks/tenant-enforce.md: canário (TENANT_GUARD_CANARY_SCOPES com tenant A action=enforce e tenant B action=observe; `--expect-mode=canary` em T+0/30/60 min e a cada 6 h por 24 h) → promoção `TENANT_GUARD_MODE=enforce` na frota (`--expect-mode=enforce`, mais 24 h). Arquivar as evidências tenant-enforce-<fase>-<UTC>.json junto do receipt do release; código 1 em qualquer fase é abort/rollback.",
+    "Fechar a janela de env do inventário Railway (item E0): TENANT_GUARD_MODE=enforce em API, critical, outbound, analytics e Kafka consumer após as 24 h limpas em enforce."
+   ],
+   "blockers": [],
+   "notes": "Leituras conservadoras adotadas: (1) O harness NAO cria tenants — provisionar exige super-admin com step-up e devolve link one-time; dar esse poder a uma sonda seria expor a mais. Ele USA um par sintético provisionado pelo dono e recusa (código 3, zero escrita) e-mail sem o token 'harness', super-admin e credenciais que caem no mesmo tenant. (2) Recurso das sondas é RestaurantTable (tem DELETE real, então a execução não deixa resíduo; categorias não têm DELETE). (3) Códigos fail-closed: 0 só com controle verde, todas as sondas conclusivas e limpeza OK; 1 = dado/efeito cruzou tenant; 2 = inconclusivo (inclui frota fora do modo esperado, checada ANTES de qualquer escrita); 3 = recusado; exceção imprevista = 2. (4) `--expect-mode=canary` codifica o contrato do runbook do canário (API em canary, workers/consumer em log); `enforce` exige a frota inteira. (5) Limite honesto: as sondas HTTP provam o escopo de tenant das rotas reais (findFirst com tenantId) e a ausência de efeito — não disparam queries contraditórias sintéticas dentro do processo; essa prova continua nos specs de integração do guard no mesmo SHA, e o runbook diz isso. (6) Retenção: sem trava de líder global de propósito — `purge()` já toma pg_try_advisory_xact_lock por tenant na própria transação e LeaderLockService aninharia transações (mesma razão documentada em SubscriptionLifecycleMonitor); o jitter espalha réplicas. Flags mantidas em false. (7) Mudança pequena fora do escopo literal, necessária ao harness: /health/fleet passa a expor tenantGuardMode e tenantGuardScopeHash por membro (já gravados no registro; a policy declara só esses dois como publicáveis). (8) O teste novo scripts/tests/tenant-enforce-harness.test.mjs entra automaticamente no gate `check:recovery-contract` do CI (glob). Aviso pré-existente de engine (Node 22.22.2 vs 22.23.1 desejado) não afetou nenhum gate."
+  }
+ }
+]
