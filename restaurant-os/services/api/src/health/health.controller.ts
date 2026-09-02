@@ -24,6 +24,7 @@ import { OutboxObservabilityService } from '../domain-events/outbox-observabilit
 import {
   FLEET_ROSTER,
   type FleetProblem,
+  fleetOperationalReady,
   fleetVerdict,
 } from '../observability/fleet-registry';
 import { FleetRegistryService } from '../observability/fleet-registry.service';
@@ -85,7 +86,9 @@ export class HealthController {
    *  - "esta replica pode receber trafego?" — respondida AQUI, com o banco
    *    (sem ele nenhum pedido e gravado) e a topologia de jobs deste processo;
    *  - "a frota esta inteira, fresca e no mesmo commit?" — respondida em
-   *    `/health/fleet` (autenticada), sondada pelo vigia externo a cada 5 min.
+   *    `/health/fleet` (autenticada), sondada pelo vigia externo (cron de
+   *    5 min) — e, para a metrica, pelo `FleetHealthObserver` em processo a
+   *    cada 60 s, para que a serie exista sem que ninguem a peca.
    *
    * Ate entao esta rota — o `healthcheckPath` da Railway — exigia os cinco
    * processos do FLEET_ROSTER vivos E o snapshot operacional dos jobs
@@ -327,6 +330,7 @@ export class HealthController {
   ) {
     this.assertObservabilityAuthorized(authorization);
     const now = new Date();
+    const startedAt = performance.now();
     const snapshot = await this.fleetRegistry.readFleet();
     const verdict = fleetVerdict({
       members: snapshot.members,
@@ -346,21 +350,23 @@ export class HealthController {
     const problems = [...verdict.problems, ...operationalProblems];
     const ok =
       snapshot.configured && snapshot.error === null && verdict.ok && jobsReady;
-    // `restaurant_os_dependency_ready{dependency="fleet"}` mudou de casa em
-    // 02/09/2026: era emitida pela readiness, que deixou de ler a frota. O
-    // significado e o MESMO que `MaWallFleetUnhealthy` documenta — processo
-    // ausente/velho, papel trocado ou registro ilegivel —, e deriva de commit
-    // continua fora dele de proposito (ela e `ok: false` aqui, nunca 0 na
-    // metrica, senao todo rollout alertaria). Mesma cadencia de antes: o vigia
-    // sonda as duas rotas a cada 5 min.
+    // `restaurant_os_dependency_ready{dependency="fleet"}` saiu da readiness
+    // em 02/09/2026 (ela deixou de ler a frota). Quem GARANTE a serie e o
+    // `FleetHealthObserver` (timer em processo, a cada 60 s): esta rota so a
+    // renova quando e chamada — o vigia externo passa aqui num cron de 5 min,
+    // e uma serie que dependesse disso ficaria ausente apos cada deploy, que
+    // `or vector(0)` no alerta le como frota doente. A regra e UMA para as
+    // duas casas (`fleetOperationalReady`): processo ausente/velho, papel
+    // trocado ou registro ilegivel; deriva de commit fica fora (e `ok: false`
+    // aqui, nunca 0 na metrica, senao todo rollout alertaria).
     this.metrics.observeDependency(
       'fleet',
-      snapshot.configured &&
-        snapshot.error === null &&
-        !verdict.problems.some((problem) =>
-          this.isOperationalFleetProblem(problem),
-        ),
-      0,
+      fleetOperationalReady({
+        configured: snapshot.configured,
+        error: snapshot.error,
+        problems: verdict.problems,
+      }),
+      (performance.now() - startedAt) / 1000,
     );
     response?.status(ok ? 200 : 503);
     return {
@@ -514,14 +520,6 @@ export class HealthController {
   ): boolean {
     return (
       jobs.mode === 'queue' && jobs.role === 'api' && jobs.producer.enabled
-    );
-  }
-
-  private isOperationalFleetProblem(problem: FleetProblem): boolean {
-    return (
-      problem.kind === 'missing' ||
-      problem.kind === 'stale' ||
-      problem.kind === 'role-mismatch'
     );
   }
 

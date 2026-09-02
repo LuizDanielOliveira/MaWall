@@ -373,9 +373,11 @@ papel `api`, producer ligado — configuração de boot, que não oscila). Ela n
 lê o registro de frota nem o snapshot operacional dos jobs (heartbeat das lanes,
 lag, DLQ) e não exige o producer conectado: um worker morto ou um Redis
 piscando não tiram a loja do ar. A frota e o pipeline inteiro são julgados em
-`GET /api/health/fleet` (autenticada), sondada pelo vigia externo; a métrica
-`restaurant_os_dependency_ready{dependency="background_jobs"}` continua medindo o
-pipeline inteiro. Durante o encerramento a rota responde
+`GET /api/health/fleet` (autenticada), sondada pelo vigia externo a cada 5 min;
+a métrica `restaurant_os_dependency_ready{dependency="fleet"}` é garantida pelo
+observador em processo da API (leitura do registro a cada 60 s, sem depender de
+sonda), e `restaurant_os_dependency_ready{dependency="background_jobs"}`
+continua medindo o pipeline inteiro. Durante o encerramento a rota responde
 `503 {status: "draining"}` antes de o socket fechar. A saúde operacional do
 relay pertence a `GET /api/health/operations/outbox`, que força um refresh, tem
 timeout próprio e responde 503 quando o snapshot está ausente/antigo, há

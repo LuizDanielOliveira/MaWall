@@ -499,11 +499,16 @@ disponibilidade contínua.
 
 Trate como SEV1. Consulte `/api/health/fleet` com `METRICS_TOKEN` e preserve o
 diagnóstico antes de reiniciar serviços. Desde 02/09/2026 a frota **não** reprova
-`/api/health/ready` (a readiness julga só o próprio processo) — a métrica
-`restaurant_os_dependency_ready{dependency="fleet"}` é publicada por
-`/api/health/fleet`, e este alerta é o caminho para um worker ausente. `missing`, `stale` e `role-mismatch`
-indicam indisponibilidade operacional; restaure o processo e confirme dois
-heartbeats. Deriva de SHA, schema ou configuração bloqueia promoção, mas não
+`/api/health/ready` (a readiness julga só o próprio processo); este alerta é o
+caminho para um worker ausente. A métrica
+`restaurant_os_dependency_ready{dependency="fleet"}` é publicada pelo observador
+em processo da API (`FleetHealthObserver`: primeira leitura ~10 s após o boot e
+depois a cada 60 s, só em produção e só na API) e renovada por
+`/api/health/fleet` quando a rota é chamada — ela existe sem depender de sonda
+externa, então a ausência da série (`or vector(0)` na regra) significa API fora
+do ar ou sem `/api/metrics` coletado, não frota incompleta. `missing`, `stale` e
+`role-mismatch` indicam indisponibilidade operacional; restaure o processo e
+confirme dois heartbeats. Deriva de SHA, schema ou configuração bloqueia promoção, mas não
 autoriza editar o registro Redis nem enfraquecer readiness. Durante rolling
 deploy, aguarde a retirada graciosa ou o TTL de 90 segundos e confirme que todas
 as réplicas convergiram ao SHA completo aprovado.

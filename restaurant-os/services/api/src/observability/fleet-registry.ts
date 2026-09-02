@@ -451,6 +451,47 @@ export function fleetVerdict(input: {
   };
 }
 
+/**
+ * Quais problemas do veredito significam INDISPONIBILIDADE OPERACIONAL — um
+ * processo que nao esta batendo, uma declaracao velha demais para ser crida,
+ * um processo no papel errado. E o subconjunto que a metrica
+ * `restaurant_os_dependency_ready{dependency="fleet"}` (alerta
+ * `MaWallFleetUnhealthy`) mede.
+ *
+ * Deriva de commit, schema ou configuracao fica FORA de proposito: durante
+ * um rollout a frota serve dois commits por ate TTL+drain, e uma metrica que
+ * fosse a 0 nesse intervalo faria todo deploy tocar um SEV1. Deriva reprova
+ * a promocao (`/health/fleet` responde `ok: false`), nao a operacao.
+ */
+export function isOperationalFleetProblem(problem: FleetProblem): boolean {
+  return (
+    problem.kind === 'missing' ||
+    problem.kind === 'stale' ||
+    problem.kind === 'role-mismatch'
+  );
+}
+
+/**
+ * O valor da metrica `dependency_ready{fleet}`, numa funcao so.
+ *
+ * Duas casas emitem a serie — o observador em processo da API
+ * (`FleetHealthObserver`, a cada 60 s) e a rota `/health/fleet` — e as duas
+ * precisam responder a MESMA pergunta com a MESMA regra; senao a serie
+ * oscilaria conforme quem a escreveu por ultimo. Registro nao configurado ou
+ * ilegivel conta como indisponivel: sem leitura nao ha prova de frota.
+ */
+export function fleetOperationalReady(input: {
+  configured: boolean;
+  error: unknown;
+  problems: readonly FleetProblem[];
+}): boolean {
+  return (
+    input.configured &&
+    input.error === null &&
+    !input.problems.some((problem) => isOperationalFleetProblem(problem))
+  );
+}
+
 function distinct(values: string[]) {
   return [...new Set(values)].sort();
 }
