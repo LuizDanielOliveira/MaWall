@@ -74,6 +74,7 @@
     "<rootDir>/orders/order-cancel-financial-floor.integration.spec.ts",
     "<rootDir>/orders/order-cancel-payment-race.integration.spec.ts",
     "<rootDir>/orders/order-state.projection.spec.ts",
+    "<rootDir>/payments/mercadopago-chargeback-notice.integration.spec.ts",
     "<rootDir>/payments/mercadopago-oauth-link.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
     "<rootDir>/payments/pix-online-webhook.integration.spec.ts",

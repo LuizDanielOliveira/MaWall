@@ -1,6 +1,8 @@
+import { TenantContextService } from '../database/tenant-context.service';
 import { PAYMENT_CHARGE_DISPUTED } from '../operational-alerts/alert.constants';
 import {
   CHARGEBACK_UNSETTLED_PREFIX,
+  PAYMENT_CHARGE_STUCK,
   PaymentChargesService,
 } from './payment-charges.service';
 
@@ -101,15 +103,57 @@ const DEVOLVIDO_LA: Consulta = {
   dispute: 'REFUNDED',
 };
 
+/** O escopo visto por uma consulta, na hora em que ela rodou. */
+type EscopoVisto = {
+  kind: string | null;
+  tenantId: string | null;
+  branchId: string | null;
+};
+
 function monta(
   over: {
     charge?: Linha;
     consultas?: Consulta[];
     refundIntents?: number;
+    /**
+     * O RefundIntent contado acima MORREU na fila (`deadLetteredAt`
+     * preenchido). O duble honra o filtro `deadLetteredAt: null`: com ele na
+     * consulta, a contagem e zero.
+     */
+    refundIntentMorta?: boolean;
     reversePaymentRejectsOnce?: Error;
     findChargeback?: unknown;
+    /** O journal da liquidacao nao existe: a cobranca nunca entrou no razao. */
+    semJournal?: boolean;
+    /**
+     * A releitura da linha logo depois do CAS estoura UMA vez (soluco de
+     * banco, ou o processo caindo ali): e o segundo `findUnique` da chamada.
+     */
+    relerRejeitaUmaVez?: Error;
+    /** O ticket do link para o qual a cobranca aponta, se houver. */
+    ticket?: { status: string } | null;
   } = {},
 ) {
+  /*
+   * O MESMO `TenantContextService` do servico, para as consultas dubladas
+   * poderem registrar EM QUE ESCOPO rodaram. O prisma dublado nao tem guard —
+   * e por isso o defeito de escopo do topico de chargebacks passou por aqui
+   * (02/09/2026) —, entao o que este arquivo consegue afirmar e o escopo em
+   * vigor na hora da consulta, que e o que o guard real le.
+   */
+  const tenantContext = new TenantContextService();
+  const escoposVistos: Record<'registry' | 'findMany', EscopoVisto[]> = {
+    registry: [],
+    findMany: [],
+  };
+  const escopoAtual = (): EscopoVisto => {
+    const atual = tenantContext.current();
+    return {
+      kind: atual?.scope?.kind ?? null,
+      tenantId: atual?.tenantId ?? null,
+      branchId: atual?.branchId ?? null,
+    };
+  };
   const chargeRow: Linha = {
     id: 'ch-1',
     tenantId: 't1',
@@ -138,19 +182,28 @@ function monta(
     where: { status?: { in?: string[]; not?: string } | string };
     data: Linha;
   };
+  let leiturasDaLinha = 0;
   const prisma = {
     paymentCharge: {
-      findUnique: jest.fn(() => Promise.resolve({ ...chargeRow })),
+      findUnique: jest.fn(() => {
+        leiturasDaLinha += 1;
+        if (over.relerRejeitaUmaVez && leiturasDaLinha === 2) {
+          return Promise.reject(over.relerRejeitaUmaVez);
+        }
+        return Promise.resolve({ ...chargeRow });
+      }),
       findFirst: jest.fn(() => Promise.resolve({ ...chargeRow })),
       findMany: jest.fn(
-        (args: { where: { providerChargeId?: { in?: string[] } } }) =>
-          Promise.resolve(
+        (args: { where: { providerChargeId?: { in?: string[] } } }) => {
+          escoposVistos.findMany.push(escopoAtual());
+          return Promise.resolve(
             args.where.providerChargeId?.in?.includes(
               String(chargeRow.providerChargeId),
             )
               ? [{ ...chargeRow }]
               : [],
-          ),
+          );
+        },
       ),
       // O CAS de verdade: so escreve se o status atual esta no filtro.
       updateMany: jest.fn((args: Cas) => {
@@ -173,10 +226,18 @@ function monta(
       }),
     },
     refundIntent: {
-      count: jest.fn(() => Promise.resolve(over.refundIntents ?? 0)),
+      count: jest.fn((args: { where: { deadLetteredAt?: null } }) =>
+        Promise.resolve(
+          over.refundIntentMorta && args.where.deadLetteredAt === null
+            ? 0
+            : (over.refundIntents ?? 0),
+        ),
+      ),
     },
     idempotencyKey: {
-      findFirst: jest.fn(() => Promise.resolve({ id: 'idem-1' })),
+      findFirst: jest.fn(() =>
+        Promise.resolve(over.semJournal ? null : { id: 'idem-1' }),
+      ),
     },
     externalPaymentRecord: {
       findFirst: jest.fn(() => Promise.resolve({ id: 'pay-1' })),
@@ -189,6 +250,9 @@ function monta(
             : null,
         ),
       ),
+    },
+    publicOrderTicket: {
+      findFirst: jest.fn(() => Promise.resolve(over.ticket ?? null)),
     },
     $transaction: jest.fn(),
   };
@@ -214,7 +278,10 @@ function monta(
         : over.findChargeback,
   };
   const pixRegistry = {
-    for: jest.fn().mockResolvedValue(provedor),
+    for: jest.fn(() => {
+      escoposVistos.registry.push(escopoAtual());
+      return Promise.resolve(provedor);
+    }),
     availableFor: jest.fn().mockResolvedValue(true),
   };
   const cardRegistry = {
@@ -244,13 +311,28 @@ function monta(
     resolveByReference: jest.fn().mockResolvedValue(1),
   };
   const release = { releaseAfterPayment: jest.fn().mockResolvedValue(true) };
+  const refunds = {
+    createForPublicOrderWithin: jest.fn<
+      Promise<unknown[]>,
+      [
+        unknown,
+        {
+          tenantId: string;
+          branchId: string;
+          publicOrderTicketId: string;
+          reason: string;
+          createdBy: string;
+        },
+      ]
+    >(() => Promise.resolve([{ id: 'ri-1' }])),
+  };
 
   const service = new PaymentChargesService(
     prisma as never,
     pagseguro as never,
     bills as never,
-    undefined,
-    undefined,
+    tenantContext,
+    refunds as never,
     pixRegistry,
     cardRegistry,
     undefined,
@@ -263,9 +345,11 @@ function monta(
     bills,
     alerts,
     release,
+    refunds,
     provedor,
     chargeRow,
     consultCharge,
+    escoposVistos,
   };
 }
 
@@ -409,7 +493,9 @@ describe('chargeback consumado no provedor', () => {
     await service.settleFromWebhook('MP_1', 'mercadopago');
 
     expect(chargeRow.status).toBe('CHARGED_BACK');
-    // Nao ha conta: nao ha o que estornar no razao. E NADA acende a fila.
+    // Nao ha conta: nao ha o que estornar no razao — e por isso o marcador
+    // de "razao pendente" NAO e escrito. E NADA acende a fila.
+    expect(chargeRow.settleError).toBeNull();
     expect(bills.reversePayment).not.toHaveBeenCalled();
     expect(bills.registerPayment).not.toHaveBeenCalled();
     expect(release.releaseAfterPayment).not.toHaveBeenCalled();
@@ -550,9 +636,112 @@ describe('estorno feito no provedor, fora do sistema', () => {
 
     expect(chargeRow.status).toBe('CHARGED_BACK');
     expect(bills.reversePayment).not.toHaveBeenCalled();
+    // O razao e do saga: nenhum marcador de "razao pendente" e escrito aqui.
+    expect(chargeRow.settleError).toBeNull();
     expect(alertaEmitido(alerts).metadata).toMatchObject({
       ledgerReversed: false,
     });
+  });
+
+  /*
+   * SAGA MORTO NAO E SAGA. Ate 02/09/2026 a contagem era de QUALQUER
+   * RefundIntent, e uma devolucao que morreu na fila (DEAD_LETTER) contava
+   * como "quem atualiza o razao e ela": a cobranca virava CHARGED_BACK sem
+   * reversao e o alerta prometia um lancamento que nunca viria. Morta, a
+   * saga nunca escreveu o razao e nao vai escrever; o estorno forcado daqui
+   * e o unico caminho pelo qual ele volta a bater.
+   */
+  it('chargeback com RefundIntent MORTA na fila: o razao recebe o estorno forcado, como se nao houvesse saga', async () => {
+    const { service, bills, alerts, chargeRow } = monta({
+      consultas: [CHARGEBACK],
+      refundIntents: 1,
+      refundIntentMorta: true,
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(bills.reversePayment).toHaveBeenCalledTimes(1);
+    expect(bills.reversePayment.mock.calls[0][4]).toBe(
+      'payment-charge-chargeback:ch-1',
+    );
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      ledgerReversed: true,
+    });
+  });
+
+  it('refunded com RefundIntent MORTA: e a devolucao que o operador fez no painel, e o razao a recebe', async () => {
+    const { service, bills, chargeRow } = monta({
+      consultas: [DEVOLVIDO_LA],
+      refundIntents: 1,
+      refundIntentMorta: true,
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(bills.reversePayment).toHaveBeenCalledTimes(1);
+    expect(bills.reversePayment.mock.calls[0][3].reason).toMatch(/devolu/i);
+  });
+});
+
+describe('marcador com erro permanente nao pede reentrega', () => {
+  /*
+   * A cobranca que NUNCA entrou no razao (PAID + SETTLE_BLOCKED, por exemplo)
+   * nao tem pagamento a reverter, e nenhuma reentrega do provedor cria um: o
+   * status ja e CHARGED_BACK e a liquidacao que registraria o pagamento nao
+   * roda mais. Ate 02/09/2026 o webhook respondia RETRY para esse marcador,
+   * e o Mercado Pago retentava `reversePayment` a cada reentrega, por horas,
+   * contra um journal que nao existe. O fato fica gravado e visivel (o
+   * marcador em "Dinheiro preso"); a resposta ao provedor e OK.
+   */
+  it('journal da liquidacao ausente: CHARGED_BACK com o marcador, alerta sem razao, e o webhook responde OK', async () => {
+    const { service, bills, alerts, chargeRow } = monta({
+      consultas: [CHARGEBACK],
+      semJournal: true,
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(String(chargeRow.settleError)).toMatch(
+      /^CHARGEBACK_UNSETTLED:5000:CHARGEBACK:CHARGEBACK_JOURNAL_MISSING$/,
+    );
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      ledgerReversed: false,
+    });
+    // A nota NAO manda "registrar o estorno manualmente na conta": nao ha
+    // pagamento no razao, e quem seguisse essa instrucao o corromperia.
+    expect(alertaEmitido(alerts).message).toMatch(
+      /não foi localizado no razão/,
+    );
+    expect(alertaEmitido(alerts).message).not.toMatch(/registre o estorno/);
+
+    // O topico de chargebacks tambem: a mesma linha, a mesma resposta.
+    await expect(
+      service.settleFromChargebackNotice(
+        'cb-1',
+        'mercadopago',
+        CONTA_DA_FILIAL,
+      ),
+    ).resolves.toBe('OK');
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+  });
+
+  it('erro transitorio (caixa fechado) continua pedindo reentrega', async () => {
+    const { service } = monta({
+      consultas: [CHARGEBACK],
+      reversePaymentRejectsOnce: new Error('CASH_REGISTER_REQUIRED'),
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('RETRY');
   });
 });
 
@@ -651,5 +840,261 @@ describe('o topico de chargebacks do provedor', () => {
         CONTA_DA_FILIAL,
       ),
     ).resolves.toBe('RETRY');
+  });
+
+  /*
+   * O ESCOPO EM QUE O TOPICO CONSULTA — o que o prisma dublado nao pega.
+   *
+   * O escopo de sistema do topico termina no lookup da conta; dali em diante
+   * registry (`paymentProviderAccount`) e `paymentCharge.findMany` sao
+   * consultas a modelos tenant-scoped, e o guard real recusa qualquer uma
+   * delas fora de um TenantScope (`TenantScopeRequiredError`, em todo modo
+   * que nao seja `off`). Ate 02/09/2026 as duas rodavam SEM escopo: contra
+   * Postgres o topico respondia RETRY para sempre, e este arquivo ficava
+   * verde porque o duble nao recusa nada. A prova contra o banco esta em
+   * `mercadopago-chargeback-notice.integration.spec.ts`; aqui fica a
+   * afirmacao barata sobre o escopo em vigor em cada consulta.
+   */
+  it('registry e busca da cobranca rodam no TenantScope da filial dona da conta, com origem de webhook', async () => {
+    const { service, escoposVistos } = monta({ consultas: [CHARGEBACK] });
+
+    await expect(
+      service.settleFromChargebackNotice(
+        'cb-1',
+        'mercadopago',
+        CONTA_DA_FILIAL,
+      ),
+    ).resolves.toBe('OK');
+
+    const daFilial: EscopoVisto = {
+      kind: 'tenant',
+      tenantId: 't1',
+      branchId: 'b1',
+    };
+    expect(escoposVistos.registry).toEqual([daFilial]);
+    expect(escoposVistos.findMany).toEqual([daFilial]);
+  });
+});
+
+describe('a janela entre o CAS e o razao (02/09/2026)', () => {
+  /*
+   * ATE AQUI o marcador `CHARGEBACK_UNSETTLED:` so era escrito no catch do
+   * lancamento. Se o processo caisse (deploy, OOM) ou a releitura estourasse
+   * entre o CAS para CHARGED_BACK e a chamada ao razao, a linha ficava
+   * CHARGED_BACK com `settleError` nulo: sem PaymentReversal, sem alerta, e
+   * a reentrega do webhook, o "Reconsultar" e a varredura respondiam OK sem
+   * fazer nada — "CHARGED_BACK sem marcador" e a forma de "razao ja bate".
+   * O provedor tinha tirado o dinheiro e o razao seguia contando-o.
+   */
+  it('processo cai logo depois do CAS: a linha ja carrega o marcador, e a reentrega lanca o estorno e avisa', async () => {
+    const { service, bills, alerts, chargeRow } = monta({
+      consultas: [CHARGEBACK],
+      relerRejeitaUmaVez: new Error('connection reset'),
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('RETRY');
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+    // O ESTADO E AUTO-DESCRITIVO: CHARGED_BACK + marcador == razao pendente,
+    // com valor e forma dentro dele, ANTES de qualquer tentativa.
+    expect(chargeRow.settleError).toBe(
+      `${CHARGEBACK_UNSETTLED_PREFIX}5000:CHARGEBACK:PENDING`,
+    );
+
+    // A reentrega conclui o que faltava: lancamento pela mesma chave,
+    // marcador limpo, e a campainha perdida na queda toca agora.
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+    expect(bills.reversePayment).toHaveBeenCalledTimes(1);
+    expect(bills.reversePayment.mock.calls[0][3]).toMatchObject({
+      kind: 'REFUND',
+      amountCents: 5000,
+    });
+    expect(bills.reversePayment.mock.calls[0][4]).toBe(
+      'payment-charge-chargeback:ch-1',
+    );
+    expect(chargeRow.settleError).toBeNull();
+    expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      dispute: 'CHARGEBACK',
+      ledgerReversed: true,
+    });
+  });
+
+  it('o valor no marcador e o que o provedor afirma ter tirado: a retomada lanca esse valor, nao o inteiro', async () => {
+    const { service, bills, chargeRow } = monta({
+      consultas: [{ ...CHARGEBACK, refundedCents: 3000 }],
+      relerRejeitaUmaVez: new Error('connection reset'),
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+    expect(chargeRow.settleError).toBe(
+      `${CHARGEBACK_UNSETTLED_PREFIX}3000:CHARGEBACK:PENDING`,
+    );
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+    expect(bills.reversePayment.mock.calls[0][3]).toMatchObject({
+      amountCents: 3000,
+    });
+  });
+});
+
+describe('a varredura retenta o estorno forcado', () => {
+  /*
+   * Ate 02/09/2026 a varredura nao olhava CHARGED_BACK: a retentativa do
+   * estorno forcado dependia de o provedor reentregar (janela finita) ou de
+   * um humano clicar em "Reconsultar". Agora CHARGED_BACK com marcador entra
+   * na mesma varredura das cobrancas presas, pela mesma chave.
+   */
+  const PRESA_COM_MARCADOR: Linha = {
+    status: 'CHARGED_BACK',
+    disputedAt: new Date('2026-09-01T13:00:00.000Z'),
+    chargedBackAt: new Date('2026-09-01T13:00:00.000Z'),
+    disputeDetail: 'charged_back/reimbursed',
+    settleError: `${CHARGEBACK_UNSETTLED_PREFIX}5000:CHARGEBACK:CASH_REGISTER_REQUIRED`,
+  };
+  const DA_FILIAL = { scope: { tenantId: 't1', branchId: 'b1' }, graceMs: 0 };
+  const LOCALIZADOR = { id: 'ch-1', tenantId: 't1', branchId: 'b1' };
+
+  it('CHARGED_BACK com marcador entra na varredura, que lanca pela mesma chave e limpa o marcador', async () => {
+    const { service, prisma, bills, alerts, chargeRow } = monta({
+      charge: PRESA_COM_MARCADOR,
+    });
+    prisma.paymentCharge.findMany.mockResolvedValueOnce([LOCALIZADOR]);
+
+    const resumo = await service.reconcileStuckCharges(DA_FILIAL);
+
+    const consulta = prisma.paymentCharge.findMany.mock
+      .calls[0][0] as unknown as { where: { OR: unknown[] } };
+    expect(consulta.where.OR).toContainEqual({
+      providerChargeId: { not: null },
+      status: 'CHARGED_BACK',
+      settleError: { startsWith: CHARGEBACK_UNSETTLED_PREFIX },
+    });
+    expect(bills.reversePayment).toHaveBeenCalledTimes(1);
+    expect(bills.reversePayment.mock.calls[0][4]).toBe(
+      'payment-charge-chargeback:ch-1',
+    );
+    expect(chargeRow.settleError).toBeNull();
+    expect(resumo).toMatchObject({
+      scanned: 1,
+      settled: 1,
+      requiresManual: 0,
+      failed: 0,
+    });
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      ledgerReversed: true,
+    });
+  });
+
+  it('razao recusa de novo: o marcador fica e a linha conta como exigindo humano', async () => {
+    const { service, prisma, bills, chargeRow } = monta({
+      charge: PRESA_COM_MARCADOR,
+      reversePaymentRejectsOnce: new Error('CASH_REGISTER_REQUIRED'),
+    });
+    prisma.paymentCharge.findMany.mockResolvedValueOnce([LOCALIZADOR]);
+
+    const resumo = await service.reconcileStuckCharges(DA_FILIAL);
+
+    expect(bills.reversePayment).toHaveBeenCalledTimes(1);
+    expect(String(chargeRow.settleError)).toMatch(
+      new RegExp(`^${CHARGEBACK_UNSETTLED_PREFIX}5000:CHARGEBACK:`),
+    );
+    expect(resumo).toMatchObject({ scanned: 1, settled: 0, requiresManual: 1 });
+  });
+});
+
+describe('a casa ganha a disputa depois de o ticket ter sido decidido (02/09/2026)', () => {
+  /*
+   * Um pre-pagamento DISPUTED e invisivel para a recusa, a expiracao e o
+   * cancelamento pelo cliente (eles so trancam PENDING/PAID/SETTLED — certo,
+   * porque devolver e depois perder a disputa seria devolver duas vezes).
+   * Ate aqui, quando a casa ganhava, a cobranca voltava a PAID sobre um
+   * ticket ja decidido: dinheiro retido do cliente, sem devolucao, sem
+   * alerta, e o rastreio publico dizendo "pago" ao lado de "recusado".
+   */
+  const PRE_PAGAMENTO_DISPUTADO: Linha = {
+    billId: null,
+    publicOrderTicketId: 'ticket-1',
+    status: 'DISPUTED',
+    settledAt: null,
+    disputedAt: new Date('2026-09-01T13:00:00.000Z'),
+    disputeDetail: 'in_mediation/pending_review_manual',
+  };
+
+  it.each(['REJECTED', 'EXPIRED', 'CANCELLED_BY_CUSTOMER'])(
+    'ticket %s: a cobranca volta a PAID e a devolucao ao cliente nasce na mesma transacao',
+    async (status) => {
+      const { service, refunds, alerts, prisma, chargeRow } = monta({
+        charge: PRE_PAGAMENTO_DISPUTADO,
+        ticket: { status },
+        consultas: [APROVADO],
+      });
+
+      await expect(
+        service.settleFromWebhook('MP_1', 'mercadopago'),
+      ).resolves.toBe('OK');
+
+      expect(chargeRow.status).toBe('PAID');
+      expect(chargeRow.settleError).toBeNull();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(refunds.createForPublicOrderWithin).toHaveBeenCalledTimes(1);
+      expect(refunds.createForPublicOrderWithin.mock.calls[0][1]).toMatchObject(
+        {
+          tenantId: 't1',
+          branchId: 'b1',
+          publicOrderTicketId: 'ticket-1',
+        },
+      );
+      expect(alerts.resolveByReference).toHaveBeenCalledWith(
+        't1',
+        'b1',
+        [PAYMENT_CHARGE_DISPUTED],
+        'PaymentCharge',
+        'ch-1',
+      );
+      // Nao e dinheiro preso: a devolucao tem dono (o executor de intents).
+      expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('ticket ACCEPTED (aceite anterior a trava do inbox): PAID com marcador descritivo e campainha de dinheiro preso', async () => {
+    const { service, refunds, alerts, chargeRow } = monta({
+      charge: PRE_PAGAMENTO_DISPUTADO,
+      ticket: { status: 'ACCEPTED' },
+      consultas: [APROVADO],
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('PAID');
+    expect(chargeRow.settleError).toBe('DISPUTE_WON_TICKET_ACCEPTED');
+    expect(refunds.createForPublicOrderWithin).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+    expect(alertaEmitido(alerts)).toMatchObject({
+      type: PAYMENT_CHARGE_STUCK,
+      entity: 'PaymentCharge',
+      entityId: 'ch-1',
+      metadata: { failureType: 'DISPUTE_WON_TICKET_ACCEPTED' },
+    });
+  });
+
+  it('ticket ainda PENDING_REVIEW: volta a PAID e espera o aceite, sem devolucao e sem alarme', async () => {
+    const { service, refunds, alerts, chargeRow } = monta({
+      charge: PRE_PAGAMENTO_DISPUTADO,
+      ticket: { status: 'PENDING_REVIEW' },
+      consultas: [APROVADO],
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('PAID');
+    expect(chargeRow.settleError).toBeNull();
+    expect(refunds.createForPublicOrderWithin).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
   });
 });

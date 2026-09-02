@@ -481,6 +481,70 @@ function estornoForcadoPendente(
 }
 
 /**
+ * O RAZAO NAO TEM O PAGAMENTO DESTA COBRANCA — e nunca vai ter.
+ *
+ * `pagamentoDaCobrancaNoRazao` le o journal da liquidacao
+ * (`payment-charge:{id}` -> `ExternalPaymentRecord`). Uma cobranca que nunca
+ * entrou no razao (PAID com `SETTLE_BLOCKED`, por exemplo) nao tem o que
+ * reverter, e nenhuma reentrega do provedor muda isso: o status ja e
+ * CHARGED_BACK, entao a liquidacao que criaria o registro nao roda mais.
+ *
+ * Erro TIPADO com `code` porque o marcador guarda `errorCode ?? errorType`
+ * (ver `marcadorDeEstornoForcado`), e e pelo marcador que quem responde ao
+ * webhook decide entre RETRY (a reentrega pode ajudar: caixa fechado, banco
+ * fora) e OK (permanente: o marcador fica visivel em "Dinheiro preso" e a
+ * reentrega so geraria 503 em loop ate o provedor desistir). Os codigos tem
+ * ate 32 caracteres de proposito: `safeErrorDescriptor` descarta `code` mais
+ * longo, e o marcador cairia no nome da classe.
+ */
+class EstornoForcadoSemPagamentoNoRazaoError extends Error {
+  readonly name = 'EstornoForcadoSemPagamentoNoRazaoError';
+  constructor(
+    readonly code: 'CHARGEBACK_JOURNAL_MISSING' | 'CHARGEBACK_PAYMENT_MISSING',
+  ) {
+    super(code);
+  }
+}
+
+const ERROS_PERMANENTES_DO_ESTORNO_FORCADO: ReadonlySet<string> = new Set([
+  'CHARGEBACK_JOURNAL_MISSING',
+  'CHARGEBACK_PAYMENT_MISSING',
+]);
+
+/**
+ * O webhook so pede reentrega quando ela pode concluir o lancamento. Com
+ * marcador de erro permanente a resposta e OK: o fato (CHARGED_BACK) ja esta
+ * gravado e visivel, e o provedor reentregando por horas nao cria um
+ * pagamento no razao que nunca existiu.
+ */
+function reentregaAjudaOEstornoForcado(
+  charge: { status: string; settleError: string | null } | null | undefined,
+): boolean {
+  if (!estornoForcadoPendente(charge)) return false;
+  const erro = (charge?.settleError ?? '')
+    .slice(CHARGEBACK_UNSETTLED_PREFIX.length)
+    .split(':')[2];
+  return !ERROS_PERMANENTES_DO_ESTORNO_FORCADO.has(erro ?? '');
+}
+
+/**
+ * O "ERRO" DO MARCADOR ANTES DE QUALQUER TENTATIVA. O CAS de `convergirDisputa`
+ * grava o marcador JUNTO com CHARGED_BACK, antes de chamar o razao; se o
+ * processo cair ali, e este token que a retentativa encontra. Nao e permanente
+ * de proposito: a reentrega do webhook (ou a varredura) conclui o lancamento.
+ */
+const ESTORNO_FORCADO_AINDA_NAO_LANCADO = 'PENDING';
+
+/**
+ * O que dizer ao dono sobre o razao, lido da PROPRIA LINHA depois do
+ * lancamento — e nao de uma variavel local que uma queda no meio apagaria.
+ */
+function desfechoDoEstornoForcado(charge: PaymentCharge): DesfechoNoRazao {
+  if (!estornoForcadoPendente(charge)) return 'LANCADO';
+  return reentregaAjudaOEstornoForcado(charge) ? 'RECUSADO' : 'SEM_LANCAMENTO';
+}
+
+/**
  * QUANTO O RAZAO REVERTE quando a disputa se consuma.
  *
  * O que o provedor afirma ter tirado (`transaction_amount_refunded`), quando
@@ -535,13 +599,16 @@ const MENSAGEM_DA_DISPUTA: Record<ProviderDisputeSignal, string> = {
 };
 
 /** O que aconteceu com o razao, dito por extenso ao lado da mensagem. */
-type DesfechoNoRazao = 'LANCADO' | 'RECUSADO' | 'SEM_CONTA' | 'COM_SAGA';
+type DesfechoNoRazao =
+  'LANCADO' | 'RECUSADO' | 'SEM_LANCAMENTO' | 'SEM_CONTA' | 'COM_SAGA';
 
 const NOTA_DO_RAZAO: Record<DesfechoNoRazao, string> = {
   LANCADO:
     'O razão recebeu o lançamento de estorno forçado e a conta voltou a ficar em aberto pelo valor debitado.',
   RECUSADO:
     'O lançamento de estorno no razão foi RECUSADO (o motivo está na cobrança): use “Reconsultar” na cobrança ou registre o estorno manualmente na conta.',
+  SEM_LANCAMENTO:
+    'O pagamento desta cobrança não foi localizado no razão (o registro no caixa havia sido recusado na liquidação): não há lançamento automático a reverter e nenhuma reentrega muda isso. Confira a conta manualmente antes de registrar qualquer estorno.',
   SEM_CONTA:
     'O pedido ainda não tinha conta: não há o que estornar no razão, e o pedido não deve ser aceito.',
   COM_SAGA:
@@ -556,6 +623,32 @@ const MOTIVO_DO_ESTORNO_FORCADO: Record<'CHARGEBACK' | 'REFUNDED', string> = {
   CHARGEBACK: 'Chargeback confirmado pelo provedor (estorno forçado)',
   REFUNDED: 'Devolução feita no painel do provedor, fora do sistema',
 };
+
+/**
+ * O TICKET QUE FOI DECIDIDO SEM COMIDA enquanto o pre-pagamento estava em
+ * disputa. Quando a casa ganha, o dinheiro volta a ser da loja no provedor —
+ * mas nao ha pedido para ele: a devolucao ao cliente nasce na mesma transacao
+ * que restaura PAID (`encerrarDisputaAFavorDaCasa`).
+ */
+const TICKET_DECIDIDO_SEM_COMIDA: ReadonlySet<PublicOrderTicketStatus> =
+  new Set([
+    PublicOrderTicketStatus.REJECTED,
+    PublicOrderTicketStatus.EXPIRED,
+    PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+  ]);
+const DISPUTA_ENCERRADA_PELO_SISTEMA = 'payment-charge-dispute';
+const MOTIVO_DA_DEVOLUCAO_APOS_DISPUTA =
+  'Disputa encerrada a favor da casa sobre pedido do link ja recusado, expirado ou cancelado: devolucao ao cliente';
+/**
+ * Os dois `settleError` de "dinheiro sem lugar" depois de uma disputa ganha:
+ * o ticket ja tinha virado comida sem este pagamento (aceite anterior a trava
+ * do inbox), ou o ticket foi decidido e nao ha journal de estorno neste
+ * processo para abrir a devolucao. Sem prefixo proprio de proposito: caem na
+ * classe SETTLE_BLOCKED, que e a leitura certa (pago no provedor, ausente no
+ * razao), e `failureType` no alerta diz qual dos dois.
+ */
+const PRESO_TICKET_ACEITO = 'DISPUTE_WON_TICKET_ACCEPTED';
+const PRESO_SEM_DEVOLUCAO = 'DISPUTE_WON_REFUND_JOURNAL_UNAVAILABLE';
 
 export interface StuckChargeReconciliationSummary {
   scanned: number;
@@ -3080,7 +3173,7 @@ export class PaymentChargesService {
        * volta mais, e a reentrega retenta pela mesma chave.
        */
       const resultado = await this.settleIfPaid(charge, { viaWebhook: true });
-      return estornoForcadoPendente(resultado) ? 'RETRY' : 'OK';
+      return reentregaAjudaOEstornoForcado(resultado) ? 'RETRY' : 'OK';
     } catch (error) {
       /*
        * A FALHA DE LIQUIDACAO PRECISA CHEGAR AO PROVEDOR.
@@ -3166,6 +3259,8 @@ export class PaymentChargesService {
     accountRef: string | null,
   ): Promise<WebhookSettlementOutcome> {
     if (!accountRef || !this.pixProviders) return 'OK';
+    // Capturado aqui para o estreitamento sobreviver ao closure abaixo.
+    const registry = this.pixProviders;
     const conta = await this.tenantContext.runWithSystemScope(
       {
         name: 'payment-webhook-lookup',
@@ -3190,32 +3285,62 @@ export class PaymentChargesService {
     }
 
     try {
-      const provedor = await this.pixProviders.for({
-        tenantId: conta.tenantId,
-        branchId: conta.branchId,
-      });
-      // Metodo OPCIONAL na porta (o trilho legado nao o tem). Ausente, o
-      // topico `payment` continua cobrindo a mesma mudanca de status.
-      const aviso = (await provedor.findChargeback?.(chargebackId)) ?? null;
-      if (!aviso || aviso.paymentIds.length === 0) return 'OK';
-
-      const cobrancas = await this.prisma.paymentCharge.findMany({
-        where: {
+      /*
+       * TUDO DEPOIS DA CONTA RODA NO ESCOPO DA FILIAL DONA DELA.
+       *
+       * O escopo de sistema acima termina no lookup da conta, e o webhook nao
+       * carrega sessao: sem este `runWithTenantScope` a consulta ao registry
+       * (`paymentProviderAccount`) e o `paymentCharge.findMany` abaixo rodavam
+       * SEM TenantScope. Os dois modelos sao tenant-scoped, e o guard
+       * (`tenant-guard.extension.ts`) recusa a consulta com
+       * `TenantScopeRequiredError` em qualquer modo que nao seja `off` — o
+       * padrao fora de producao e `enforce`, e producao exige `canary|enforce`.
+       * O erro caia no catch generico, virava RETRY, o controller respondia
+       * 503 e o Mercado Pago reentregava o topico ate desistir: nenhuma
+       * cobranca convergia por este caminho. Provado em 02/09/2026 contra
+       * Postgres real (`mercadopago-chargeback-notice.integration.spec.ts`);
+       * os specs unitarios nao pegavam porque o prisma deles nao tem guard.
+       *
+       * Mesmo desenho de `settleIfPaid`: escopo do tenant/filial da conta,
+       * origem `provider-webhook`, e a liquidacao chamada na variante
+       * "dentro do tenant" — abrir um segundo escopo aninhado do mesmo tenant
+       * seria permitido, mas redundante.
+       */
+      return await this.tenantContext.runWithTenantScope(
+        {
           tenantId: conta.tenantId,
           branchId: conta.branchId,
-          provider,
-          providerChargeId: { in: aviso.paymentIds },
+          source: 'provider-webhook',
         },
-        select: { id: true, tenantId: true, branchId: true },
-      });
-      let desfecho: WebhookSettlementOutcome = 'OK';
-      for (const cobranca of cobrancas) {
-        const resultado = await this.settleIfPaid(cobranca, {
-          viaWebhook: true,
-        });
-        if (estornoForcadoPendente(resultado)) desfecho = 'RETRY';
-      }
-      return desfecho;
+        async () => {
+          const provedor = await registry.for({
+            tenantId: conta.tenantId,
+            branchId: conta.branchId,
+          });
+          // Metodo OPCIONAL na porta (o trilho legado nao o tem). Ausente, o
+          // topico `payment` continua cobrindo a mesma mudanca de status.
+          const aviso = (await provedor.findChargeback?.(chargebackId)) ?? null;
+          if (!aviso || aviso.paymentIds.length === 0) return 'OK';
+
+          const cobrancas = await this.prisma.paymentCharge.findMany({
+            where: {
+              tenantId: conta.tenantId,
+              branchId: conta.branchId,
+              provider,
+              providerChargeId: { in: aviso.paymentIds },
+            },
+            select: { id: true, tenantId: true, branchId: true },
+          });
+          let desfecho: WebhookSettlementOutcome = 'OK';
+          for (const cobranca of cobrancas) {
+            const resultado = await this.settleIfPaidWithinTenant(cobranca, {
+              viaWebhook: true,
+            });
+            if (reentregaAjudaOEstornoForcado(resultado)) desfecho = 'RETRY';
+          }
+          return desfecho;
+        },
+      );
     } catch (error) {
       if (error instanceof PixOnlineProviderUnavailableError) {
         // Vinculo revogado depois do aviso: nao ha credencial para perguntar,
@@ -4264,8 +4389,10 @@ export class PaymentChargesService {
    * O STATUS MUDA ANTES DO RAZAO, e nao depois. Se o lancamento for recusado
    * (caixa fechado, journal ausente), esconder o chargeback ate o razao
    * aceitar seria a mentira mais cara: o dinheiro JA saiu. A linha fica
-   * CHARGED_BACK com o marcador `CHARGEBACK_UNSETTLED:` — visivel na lista de
-   * dinheiro preso, retentavel pelo webhook e pelo "Reconsultar".
+   * CHARGED_BACK com o marcador `CHARGEBACK_UNSETTLED:` — gravado no MESMO
+   * CAS que muda o status, para nenhuma queda entre os dois passos deixar um
+   * chargeback sem rastro — visivel na lista de dinheiro preso, retentavel
+   * pelo webhook, pelo "Reconsultar" e pela varredura.
    */
   private async convergirDisputa(
     charge: PaymentCharge,
@@ -4296,15 +4423,52 @@ export class PaymentChargesService {
       return atual;
     }
 
+    /*
+     * SAGA VIVO, e nao "qualquer RefundIntent". Uma devolucao que morreu na
+     * fila (`deadLetteredAt` preenchido, status DEAD_LETTER) nunca escreveu o
+     * razao e nao vai escrever sozinha — o runbook dela manda o operador
+     * devolver no painel do provedor. Conta-la como saga fazia o chargeback
+     * (ou o `refunded` que esse operador acabou de provocar) virar
+     * CHARGED_BACK SEM reversao no razao, com o alerta dizendo "quem atualiza
+     * o razao e ela" — falso. Viva (PENDING/PROCESSING/RETRYING) ou concluida
+     * (SUCCEEDED), a saga e dona do lancamento; morta, o estorno forcado
+     * daqui e o unico caminho pelo qual o razao volta a bater.
+     */
     const estornoNosso = await this.prisma.refundIntent.count({
       where: {
         tenantId: charge.tenantId,
         branchId: charge.branchId,
         paymentChargeId: charge.id,
+        deadLetteredAt: null,
       },
     });
     if (disputa === 'REFUNDED' && estornoNosso > 0) return charge;
 
+    /*
+     * O MARCADOR NASCE NO PROPRIO CAS (02/09/2026), e nao so no catch do
+     * lancamento. Ate aqui ele era escrito APENAS quando `reversePayment`
+     * recusava; se o processo caisse entre este UPDATE e o lancamento
+     * (deploy, OOM), ou a releitura logo abaixo estourasse por um soluco do
+     * banco, a linha ficava CHARGED_BACK com `settleError` nulo, sem
+     * PaymentReversal e sem alerta — e a reentrega do webhook, o
+     * "Reconsultar" e a varredura respondiam OK sem fazer nada, porque
+     * "CHARGED_BACK sem marcador" e exatamente a forma de "razao ja bate".
+     * O provedor tinha tirado o dinheiro e o razao seguia contando-o.
+     *
+     * Agora CHARGED_BACK + marcador significa "razao pendente" em QUALQUER
+     * ponto de falha: quem retoma (`completarEstornoForcado`) le valor e
+     * forma do marcador e lanca; so o sucesso de `reversePayment` o limpa.
+     * Mesmo desenho do REFUND_ATTEMPT, gravado antes da chamada ao provedor.
+     *
+     * Sem conta (pre-pagamento do ticket) ou com saga vivo nao ha o que
+     * lancar daqui, e o marcador NAO e escrito — `settleError` fica como esta,
+     * porque o saga pode ter o marcador dele la.
+     */
+    const valor = valorDoEstornoForcado(
+      charge.amountCents,
+      consulted.refundedCents,
+    );
+    const razaoPendente = Boolean(charge.billId) && estornoNosso === 0;
     const consumado = await this.prisma.paymentCharge.updateMany({
       where: {
         tenantId: charge.tenantId,
@@ -4317,6 +4481,15 @@ export class PaymentChargesService {
         disputedAt: charge.disputedAt ?? agora,
         chargedBackAt: agora,
         disputeDetail: detalhe,
+        ...(razaoPendente
+          ? {
+              settleError: marcadorDeEstornoForcado(
+                valor,
+                disputa,
+                ESTORNO_FORCADO_AINDA_NAO_LANCADO,
+              ),
+            }
+          : {}),
       },
     });
     if (consumado.count !== 1) return charge;
@@ -4326,12 +4499,8 @@ export class PaymentChargesService {
     if (atual.billId && estornoNosso > 0) {
       razao = 'COM_SAGA';
     } else if (atual.billId) {
-      atual = await this.lancarEstornoForcado(
-        atual,
-        valorDoEstornoForcado(charge.amountCents, consulted.refundedCents),
-        disputa,
-      );
-      razao = estornoForcadoPendente(atual) ? 'RECUSADO' : 'LANCADO';
+      atual = await this.lancarEstornoForcado(atual, valor, disputa);
+      razao = desfechoDoEstornoForcado(atual);
     }
     await this.avisarDisputa(atual, disputa, razao);
     return atual;
@@ -4345,25 +4514,74 @@ export class PaymentChargesService {
    * esperando aceite. `disputedAt` FICA: e historico, e o painel usa para
    * dizer que esta cobranca ja foi contestada uma vez. O alerta se resolve
    * sozinho, porque a causa deixou de existir.
+   *
+   * O TICKET PODE TER SIDO DECIDIDO DURANTE A DISPUTA (02/09/2026). Um
+   * pre-pagamento em DISPUTED e invisivel para a recusa, a expiracao e o
+   * cancelamento pelo cliente (`createForPublicOrderWithin` so tranca
+   * PENDING/PAID/SETTLED — certo enquanto o dinheiro esta contestado: devolver
+   * e depois perder a disputa seria devolver duas vezes). Ate aqui, quando a
+   * casa ganhava, a cobranca voltava a PAID sobre um ticket
+   * REJECTED/EXPIRED/CANCELLED — dinheiro retido do cliente, sem devolucao,
+   * sem alerta, e o rastreio publico mostrando "pago" ao lado de "recusado".
+   * Por isso a devolucao nasce AQUI, na MESMA transacao que restaura PAID:
+   * pela mesma porta que a recusa usa, e o executor de intents devolve depois.
+   *
+   * Ticket ACCEPTED com a cobranca ainda apontando para ele so existe para
+   * aceites anteriores a trava do inbox (que hoje recusa DISPUTED e
+   * CHARGED_BACK): a conta nasceu SEM este dinheiro. Nao ha porta automatica
+   * honesta — migrar agora seria registrar pagamento numa conta que talvez ja
+   * tenha sido paga de outro jeito na porta —, entao a linha ganha um
+   * `settleError` descritivo (classe SETTLE_BLOCKED em "Dinheiro preso", e
+   * `requiresManual` na varredura) e a campainha de dinheiro preso toca.
    */
   private async encerrarDisputaAFavorDaCasa(
     charge: PaymentCharge,
     consulted: ConsultaAutoritativa,
   ): Promise<PaymentCharge> {
     const destino = charge.settledAt ? 'SETTLED' : 'PAID';
-    const fechada = await this.prisma.paymentCharge.updateMany({
-      where: {
-        tenantId: charge.tenantId,
-        branchId: charge.branchId,
-        id: charge.id,
-        status: 'DISPUTED',
-      },
-      data: {
-        status: destino,
-        disputeDetail: descreverStatusDoProvedor(consulted),
-      },
+    const detalhe = descreverStatusDoProvedor(consulted);
+    const desfecho = await this.prisma.$transaction(async (tx) => {
+      const fechada = await tx.paymentCharge.updateMany({
+        where: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.id,
+          status: 'DISPUTED',
+        },
+        data: { status: destino, disputeDetail: detalhe },
+      });
+      if (fechada.count !== 1) return 'PERDEU_A_CORRIDA';
+      if (!charge.publicOrderTicketId || destino !== 'PAID') return 'FECHADA';
+
+      const ticket = await tx.publicOrderTicket.findFirst({
+        where: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          id: charge.publicOrderTicketId,
+        },
+        select: { status: true },
+      });
+      if (ticket && TICKET_DECIDIDO_SEM_COMIDA.has(ticket.status)) {
+        if (this.refunds) {
+          await this.refunds.createForPublicOrderWithin(tx, {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            publicOrderTicketId: charge.publicOrderTicketId,
+            reason: MOTIVO_DA_DEVOLUCAO_APOS_DISPUTA,
+            createdBy: DISPUTA_ENCERRADA_PELO_SISTEMA,
+          });
+          return 'DEVOLUCAO_ABERTA';
+        }
+        await this.marcarDinheiroPresoWithin(tx, charge, PRESO_SEM_DEVOLUCAO);
+        return PRESO_SEM_DEVOLUCAO;
+      }
+      if (ticket?.status === PublicOrderTicketStatus.ACCEPTED) {
+        await this.marcarDinheiroPresoWithin(tx, charge, PRESO_TICKET_ACEITO);
+        return PRESO_TICKET_ACEITO;
+      }
+      return 'FECHADA';
     });
-    if (fechada.count !== 1) return charge;
+    if (desfecho === 'PERDEU_A_CORRIDA') return charge;
     if (this.alerts) {
       try {
         await this.alerts.resolveByReference(
@@ -4383,7 +4601,39 @@ export class PaymentChargesService {
         );
       }
     }
-    return this.relerCobranca(charge);
+    const atual = await this.relerCobranca(charge);
+    if (desfecho === PRESO_TICKET_ACEITO || desfecho === PRESO_SEM_DEVOLUCAO) {
+      await this.avisarDinheiroPreso(atual, desfecho);
+    } else if (desfecho === 'DEVOLUCAO_ABERTA') {
+      this.logger.log(
+        JSON.stringify({
+          event: 'payment_charge_dispute_won_refund_opened',
+          chargeRef: opaqueOperationalRef(charge.id),
+        }),
+      );
+    }
+    return atual;
+  }
+
+  /**
+   * O carimbo descritivo de "dinheiro sem lugar" DENTRO da transacao que
+   * restaurou PAID: a linha fica auto-descritiva (classe SETTLE_BLOCKED em
+   * "Dinheiro preso") mesmo que a campainha depois falhe.
+   */
+  private async marcarDinheiroPresoWithin(
+    tx: Prisma.TransactionClient,
+    charge: PaymentChargeLocator,
+    motivo: string,
+  ): Promise<void> {
+    await tx.paymentCharge.updateMany({
+      where: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        id: charge.id,
+        status: 'PAID',
+      },
+      data: { settleError: motivo },
+    });
   }
 
   /**
@@ -4453,10 +4703,14 @@ export class PaymentChargesService {
   }
 
   /**
-   * A RETENTATIVA do estorno forcado — reentrega do webhook ou "Reconsultar".
-   * Le valor e forma do marcador para lancar o MESMO comando; sem marcador
-   * nao ha nada a fazer. Ao concluir, o alerta e atualizado para dizer que o
-   * razao agora bate.
+   * A RETENTATIVA do estorno forcado — reentrega do webhook, "Reconsultar" ou
+   * a varredura. Le valor e forma do marcador para lancar o MESMO comando;
+   * sem marcador nao ha nada a fazer.
+   *
+   * O ALERTA SAI SEMPRE, e nao so no sucesso: se o processo caiu entre o CAS
+   * e o `avisarDisputa` de `convergirDisputa`, este e o unico lugar onde a
+   * campainha ainda pode tocar. `createOrUpdate` reconhece o alerta aberto
+   * pela cobranca, entao repetir e barato e nunca abre dois cartoes.
    */
   private async completarEstornoForcado(
     charge: PaymentCharge,
@@ -4468,9 +4722,11 @@ export class PaymentChargesService {
       pendente.amountCents,
       pendente.disputa,
     );
-    if (!estornoForcadoPendente(atual)) {
-      await this.avisarDisputa(atual, pendente.disputa, 'LANCADO');
-    }
+    await this.avisarDisputa(
+      atual,
+      pendente.disputa,
+      desfechoDoEstornoForcado(atual),
+    );
     return atual;
   }
 
@@ -4492,7 +4748,11 @@ export class PaymentChargesService {
       },
       select: { id: true },
     });
-    if (!command) throw new Error('CHARGEBACK_PAYMENT_JOURNAL_MISSING');
+    if (!command) {
+      throw new EstornoForcadoSemPagamentoNoRazaoError(
+        'CHARGEBACK_JOURNAL_MISSING',
+      );
+    }
     const payment = await this.prisma.externalPaymentRecord.findFirst({
       where: {
         tenantId: charge.tenantId,
@@ -4501,7 +4761,11 @@ export class PaymentChargesService {
       },
       select: { id: true },
     });
-    if (!payment) throw new Error('CHARGEBACK_PAYMENT_RECORD_MISSING');
+    if (!payment) {
+      throw new EstornoForcadoSemPagamentoNoRazaoError(
+        'CHARGEBACK_PAYMENT_MISSING',
+      );
+    }
     return payment.id;
   }
 
@@ -4739,6 +5003,20 @@ export class PaymentChargesService {
             status: 'SETTLED',
             settleError: { startsWith: REFUND_UNSETTLED_PREFIX },
           },
+          /*
+           * CHARGEBACK COM O RAZAO PENDENTE (02/09/2026). O estorno forcado
+           * recusado (caixa fechado) ou interrompido (processo caiu entre o
+           * CAS e o lancamento) deixa a linha CHARGED_BACK com o marcador
+           * `CHARGEBACK_UNSETTLED:`. Sem este ramo a retentativa dependia de
+           * o provedor reentregar (janela finita) ou de um humano clicar em
+           * "Reconsultar"; a varredura passa a retenta-la sozinha, pela mesma
+           * chave, e a conta como `requiresManual` enquanto nao concluir.
+           */
+          {
+            providerChargeId: { not: null },
+            status: 'CHARGED_BACK',
+            settleError: { startsWith: CHARGEBACK_UNSETTLED_PREFIX },
+          },
         ],
         ...(options.scope === 'SYSTEM_SWEEP'
           ? {}
@@ -4810,6 +5088,12 @@ export class PaymentChargesService {
           } else {
             summary.requiresManual += 1;
           }
+        } else if (outcome.status === 'CHARGED_BACK') {
+          // Com marcador, o razao ainda nao recebeu o estorno forcado (a
+          // retentativa acima nao concluiu): dinheiro exigindo humano. Sem
+          // marcador, a varredura acabou de concluir o lancamento.
+          if (estornoForcadoPendente(outcome)) summary.requiresManual += 1;
+          else summary.settled += 1;
         } else summary.stillPending += 1;
       } catch (error) {
         // Uma cobranca com o provedor fora do ar nao pode travar a varredura
