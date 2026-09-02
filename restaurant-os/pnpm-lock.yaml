@@ -203,7 +203,10 @@ importers:
     dependencies:
       '@restaurant-os/contracts':
         specifier: workspace:*
-        version: link:../contracts
+        version: file:packages/contracts
+    dependenciesMeta:
+      '@restaurant-os/contracts':
+        injected: true
 
   packages/contracts: {}
 
