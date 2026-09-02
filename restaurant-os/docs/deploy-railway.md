@@ -138,8 +138,14 @@ fixado com hash pelo campo `packageManager`; nao use `latest` em producao.
 - Nos servicos de aplicacao, `ON_FAILURE` tem tres tentativas, evitando um crash
   loop ilimitado. Crons de execucao unica usam `NEVER` e zero retries.
 - Overlap preserva disponibilidade durante a troca. Draining concede 45 s para
-  API, 60 s para critical/outbound/consumer e 90 s para analytics encerrarem
-  conexoes, telemetria e leases apos SIGTERM.
+  a API, 60 s para o consumer e 150 s para critical/outbound/analytics
+  encerrarem apos SIGTERM. Os 150 s cobrem o orcamento derivado do worker
+  (3 s de drenagem + `lockDuration` de 120 s + 10 s de flush) mais margem para
+  o SIGKILL; `check-deploy-contract` reprova se os numeros divergirem.
+- Ao receber SIGTERM, API e workers respondem `503 {status: "draining"}` em
+  `/health/ready` por 3 s antes de fechar o socket; a readiness da API julga
+  so o proprio processo (banco + topologia de jobs), e a frota e julgada em
+  `/api/health/fleet`.
 
 O healthcheck do Railway e um gate do rollout, nao monitoramento continuo.
 Mantenha um monitor externo sobre readiness e sinais do worker.
@@ -215,11 +221,11 @@ O sinal que existia para avisar disso e
 (`docs/releases/rel-00-railway-inventory-*.json`). Ele e calculado como
 `requiredNames` menos `names`, e a semantica dos dois NAO e a mesma:
 
-| campo | significado | quem edita |
-|---|---|---|
-| `requiredNames` | o que o catalogo do candidato exige | derivado; acompanha o codigo |
-| `names` | o que o painel REALMENTE tem | so quem olhou o painel |
-| `missingRequiredNames` | a diferenca — a lista de coisas a criar | derivado dos dois |
+| campo                  | significado                             | quem edita                   |
+| ---------------------- | --------------------------------------- | ---------------------------- |
+| `requiredNames`        | o que o catalogo do candidato exige     | derivado; acompanha o codigo |
+| `names`                | o que o painel REALMENTE tem            | so quem olhou o painel       |
+| `missingRequiredNames` | a diferenca — a lista de coisas a criar | derivado dos dois            |
 
 Acrescentar o nome novo em `names` junto de `requiredNames` faz
 `missingRequiredNames` continuar vazio e o gate passar — e foi exatamente assim
