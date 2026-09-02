@@ -725,6 +725,8 @@ const ptBRBrain = {
       critical: "Crítico",
       unknown: "Dados desatualizados",
       limited: "Sinapse em modo limitado",
+      unreadable: "Sem leitura",
+      reading: "Lendo o restaurante",
       closed: "Turno fechado",
       controlledSentence:
         "Movimento dentro do esperado. Nenhuma decisão aguardando você neste momento.",
@@ -746,6 +748,14 @@ const ptBRBrain = {
         "Nenhum turno aberto agora. A Sinapse acompanha o sistema, mas não tem operação para comparar.",
       prepSentence:
         "Antes da abertura. A Sinapse está conferindo estoque, reservas e escala para o turno que vem.",
+      readingSentence:
+        "A Sinapse ainda está lendo salão, cozinha e caixa. O estado do turno aparece assim que a primeira leitura terminar.",
+      unreachableSentence:
+        "Não foi possível ler o restaurante agora. Nenhum número desta tela é medição até a leitura voltar — confira o salão e a cozinha diretamente.",
+      offlineSentence:
+        "Este aparelho está sem conexão. A leitura volta sozinha assim que a rede retornar.",
+      forbiddenSentence:
+        "Este acesso não tem permissão para ler o salão ou a cozinha, então o estado do turno não pode ser afirmado.",
       openSummary: "Ver resumo do turno",
       openShift: "Abrir turno",
     },
@@ -873,7 +883,8 @@ const ptBRBrain = {
       empty:
         "Nenhuma ação foi aplicada ainda neste período. Quando uma for, o resultado dela aparece aqui.",
       genericAction: "Ação registrada",
-      resolved: "Aprovada por {{actor}} · a situação normalizou em {{minutes}} min.",
+      resolved:
+        "Aprovada por {{actor}} · a situação normalizou em {{minutes}} min.",
       pending:
         "Aprovada por {{actor}} · a Sinapse ainda está observando o desfecho.",
       openImpact: "Ver o impacto medido",
@@ -978,7 +989,8 @@ const ptBRBrain = {
         "A Sinapse mostra evidência, regra e contexto — não o raciocínio interno bruto do modelo.",
       observed:
         "A Sinapse leu {{tables}} mesas abertas e {{orders}} pedidos ativos nesta leitura.",
-      predicted: "A previsão aponta pressão de ocupação em {{minutes}} minutos.",
+      predicted:
+        "A previsão aponta pressão de ocupação em {{minutes}} minutos.",
       validatedAllowed:
         "A ação está dentro das regras da unidade e do seu nível de permissão.",
       validatedBlocked:
@@ -1001,7 +1013,8 @@ const ptBRBrain = {
     },
 
     autonomy: {
-      subtitle: "Quatro níveis por área, com a regra de cada um e quem segura o quê.",
+      subtitle:
+        "Quatro níveis por área, com a regra de cada um e quem segura o quê.",
       scaleAria: "Escala de autonomia",
       running: "Automação ativa",
       runningBody:

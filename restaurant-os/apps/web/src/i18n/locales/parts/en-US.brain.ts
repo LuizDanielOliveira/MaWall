@@ -722,6 +722,8 @@ const enUSBrain: BrainResource = {
       critical: "Critical",
       unknown: "Data is stale",
       limited: "Sinapse in limited mode",
+      unreadable: "No reading",
+      reading: "Reading the restaurant",
       closed: "Shift closed",
       controlledSentence:
         "Business is running as expected. Nothing is waiting on your decision right now.",
@@ -743,6 +745,14 @@ const enUSBrain: BrainResource = {
         "No shift is open. Sinapse is watching the system, but has no service to compare against.",
       prepSentence:
         "Before opening. Sinapse is checking stock, reservations and staffing for the coming shift.",
+      readingSentence:
+        "Sinapse is still reading the dining room, kitchen and till. The shift status appears as soon as the first reading completes.",
+      unreachableSentence:
+        "The restaurant could not be read right now. No number on this screen is a measurement until the reading is back — check the dining room and kitchen directly.",
+      offlineSentence:
+        "This device is offline. The reading resumes on its own once the network is back.",
+      forbiddenSentence:
+        "This account is not allowed to read the dining room or the kitchen, so the shift status cannot be stated.",
       openSummary: "See shift summary",
       openShift: "Open shift",
     },
@@ -929,7 +939,8 @@ const enUSBrain: BrainResource = {
         "There isn't enough history for this action yet to calibrate confidence.",
       briefing:
         "From the shift reading; Sinapse does not calculate confidence for free text.",
-      nudge: "A deterministic rule of this location, with no confidence estimate.",
+      nudge:
+        "A deterministic rule of this location, with no confidence estimate.",
     },
 
     /*
@@ -974,12 +985,14 @@ const enUSBrain: BrainResource = {
         "Sinapse shows evidence, rule and context — not the model's raw internal reasoning.",
       observed:
         "Sinapse read {{tables}} open tables and {{orders}} active orders in this reading.",
-      predicted: "The forecast points to occupancy pressure in {{minutes}} minutes.",
+      predicted:
+        "The forecast points to occupancy pressure in {{minutes}} minutes.",
       validatedAllowed:
         "The action is within this location's rules and your permission level.",
       validatedBlocked:
         "The action is within this location's rules, but your role cannot run it.",
-      briefingObserved: "Shift reading with {{count}} pieces of evidence gathered.",
+      briefingObserved:
+        "Shift reading with {{count}} pieces of evidence gathered.",
       briefingValidation: "No automatic action was cleared for this reading.",
       role: {
         observation: "Observation",
@@ -1040,7 +1053,8 @@ const enUSBrain: BrainResource = {
     },
 
     learn: {
-      subtitle: "What Sinapse has observed at this location, and on what basis.",
+      subtitle:
+        "What Sinapse has observed at this location, and on what basis.",
       patterns: "What repeats at this location",
       basis:
         "Based on {{sample}} similar occasions · seen {{seen}} times between {{first}} and {{last}}.",

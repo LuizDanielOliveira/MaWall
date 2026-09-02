@@ -37,6 +37,7 @@ import type {
   StockForecast,
 } from "../../lib/api";
 import type { BrainDashboardData } from "./brain-dashboard-data";
+import { readable, type ShiftReadability } from "./brain-sources";
 
 /**
  * A mesma assinatura de traducao dos outros helpers desta pasta (`agents.ts`).
@@ -330,14 +331,74 @@ export function buildShiftStatus(input: {
   t: Translator;
   data: BrainDashboardData;
   brain: BrainState | null;
-  degraded: boolean;
+  /**
+   * O que as CONSULTAS dizem sobre a leitura — derivado de `isError`,
+   * `isPending`, `isPaused` das fontes obrigatorias (brain-sources.ts), nunca
+   * do conteudo de uma resposta.
+   */
+  readability: ShiftReadability;
+  /**
+   * Como o briefing foi produzido, segundo o campo TIPADO `source` da API —
+   * so quando a consulta do briefing esta legivel. `deterministic` significa
+   * que o provedor de linguagem nao participou: a inteligencia esta reduzida
+   * mesmo com todas as consultas respondendo.
+   */
+  providerMode: "llm" | "deterministic" | null;
   priorities: Priority[];
   phase: ShiftPhase;
   staleReadingMin: number | null;
 }): ShiftStatus {
-  const { t, data, brain, degraded, priorities, phase } = input;
+  const { t, data, brain, readability, providerMode, priorities, phase } =
+    input;
   const waiting = priorities.filter((item) => item.kind !== "nudge").length;
   const critical = priorities.filter((item) => item.tone === "critical").length;
+
+  /*
+   * A LEITURA VEM ANTES DO JULGAMENTO.
+   *
+   * Ate 02/09/2026 `degraded` era derivado do campo `source` do briefing e de
+   * um regex sobre o texto de interface do Zelador ("modo local"). Com a API
+   * fora do ar nao ha briefing nem agente, as duas condicoes viram falso, e a
+   * tela dizia "Sob controle · turno ainda sem movimento" sobre zero mesas,
+   * zero pedidos e zero pratos — um zero que ninguem mediu.
+   *
+   * Agora quem decide e o estado das consultas. Sem leitura nao ha veredito:
+   * a tela diz que nao sabe, e diz POR QUE (nao leu ainda, nao conseguiu ler,
+   * esta sem rede, nao tem permissao). Cada frase e operacional; o motivo
+   * tecnico continua na gaveta de Diagnostico.
+   */
+  if (readability.verdict === "forbidden") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.forbiddenSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "unreachable") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.unreachableSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "offline") {
+    return {
+      health: "unknown",
+      label: t("shift.state.unreadable"),
+      sentence: t("shift.state.offlineSentence"),
+      waiting,
+    };
+  }
+  if (readability.verdict === "loading") {
+    return {
+      health: "unknown",
+      label: t("shift.state.reading"),
+      sentence: t("shift.state.readingSentence"),
+      waiting,
+    };
+  }
 
   // Dados atrasados vencem todo o resto: um painel calmo alimentado por uma
   // leitura de 7 minutos atras e pior do que um painel que admite nao saber.
@@ -396,8 +457,13 @@ export function buildShiftStatus(input: {
    * A operacao recebe o que importa para ela: o que parou e o que continua
    * funcionando. O motivo vindo do servidor, o codigo e o link de conserto
    * continuam inteiros na gaveta de Diagnostico da IA, para quem administra.
+   *
+   * Duas portas levam aqui, as duas tipadas: uma consulta de inteligencia
+   * (briefing, recomendacoes, agentes, previsao) fora do ar, ou o briefing
+   * declarando `source: "deterministic"` — o provedor de linguagem nao
+   * participou. Nenhum texto de interface e lido para decidir isto.
    */
-  if (degraded) {
+  if (readability.verdict === "limited" || providerMode === "deterministic") {
     return {
       health: "limited",
       label: t("shift.state.limited"),
@@ -480,6 +546,17 @@ export function buildLiveDomains(input: {
   const now = input.now ?? new Date();
   const domains: LiveDomain[] = [];
 
+  /*
+   * ZERO SO E MEDICAO QUANDO A FONTE FOI LIDA.
+   *
+   * Ate 02/09/2026 a faixa AO VIVO mostrava "0% · 0 pessoas em 0 lugares" e
+   * "0 pedidos" com a API fora do ar: `tables ?? []` virava salao vazio. Salao,
+   * pedidos e caixa vem da mesma consulta de mesas; a cozinha vem dos tickets.
+   * Sem leitura (`ready`/`stale`), o tile diz que nao leu — nunca um zero.
+   */
+  const salonRead = readable(data.sources.tables);
+  const kitchenRead = readable(data.sources.kitchen);
+
   /* --- salao --- */
   const occupancy = data.vitals.ocupacaoSalaoPct;
   const hourKey = String(hourOf(now));
@@ -496,15 +573,19 @@ export function buildLiveDomains(input: {
    * pessoa veria olhando o salao.
    */
   const salonDelta =
-    expectedActive == null ? null : round(activeTables - expectedActive);
+    !salonRead || expectedActive == null
+      ? null
+      : round(activeTables - expectedActive);
   domains.push({
     id: "salon",
     label: t("shift.domain.salon.label"),
-    value: `${occupancy}%`,
-    detail: t("shift.domain.salon.detail", {
-      guests: data.vitals.guests,
-      seats: data.vitals.totalSeats,
-    }),
+    value: salonRead ? `${occupancy}%` : t("shift.domain.noReading"),
+    detail: salonRead
+      ? t("shift.domain.salon.detail", {
+          guests: data.vitals.guests,
+          seats: data.vitals.totalSeats,
+        })
+      : t("shift.domain.noData"),
     comparison:
       salonDelta == null
         ? null
@@ -521,8 +602,8 @@ export function buildLiveDomains(input: {
               }),
     trend: salonDelta == null ? null : salonDelta > 0 ? "up" : "flat",
     comparisonTone: "neutral",
-    hasValue: true,
-    state: occupancy >= 90 ? "watch" : "ok",
+    hasValue: salonRead,
+    state: !salonRead ? "nodata" : occupancy >= 90 ? "watch" : "ok",
     needsAction: false,
   });
 
@@ -540,19 +621,20 @@ export function buildLiveDomains(input: {
     id: "kitchen",
     label: t("shift.domain.kitchen.label"),
     value:
-      avgPrepMin == null
+      !kitchenRead || avgPrepMin == null
         ? t("shift.domain.noReading")
         : t("shift.domain.minutes", {
             minutes: avgPrepMin,
           }),
-    detail:
-      activeCount === 0
+    detail: !kitchenRead
+      ? t("shift.domain.noData")
+      : activeCount === 0
         ? t("shift.domain.kitchen.idle")
         : t("shift.domain.kitchen.detail", {
             count: activeCount,
           }),
     comparison:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? null
         : avgPrepMin > targetMin
           ? t("shift.domain.kitchen.above", {
@@ -560,38 +642,40 @@ export function buildLiveDomains(input: {
             })
           : t("shift.domain.kitchen.within"),
     trend:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? null
         : avgPrepMin > targetMin
           ? "up"
           : "flat",
     comparisonTone:
-      avgPrepMin == null || targetMin == null
+      !kitchenRead || avgPrepMin == null || targetMin == null
         ? "neutral"
         : avgPrepMin > targetMin
           ? "warn"
           : "good",
-    hasValue: avgPrepMin != null,
-    state: kitchenState,
-    needsAction: overdueCount > 0,
+    hasValue: kitchenRead && avgPrepMin != null,
+    state: !kitchenRead ? "nodata" : kitchenState,
+    needsAction: kitchenRead && overdueCount > 0,
   });
 
   /* --- pedidos --- */
   domains.push({
     id: "orders",
     label: t("shift.domain.orders.label"),
-    value: String(data.metrics.pedidosAtivos),
-    detail: data.metrics.pedidosSubLabel,
+    value: salonRead
+      ? String(data.metrics.pedidosAtivos)
+      : t("shift.domain.noReading"),
+    detail: salonRead ? data.metrics.pedidosSubLabel : t("shift.domain.noData"),
     comparison:
-      data.vitals.ritmoPedidos > 0
+      salonRead && data.vitals.ritmoPedidos > 0
         ? t("shift.domain.orders.rate", {
             count: data.vitals.ritmoPedidos,
           })
         : null,
     trend: null,
     comparisonTone: "neutral",
-    hasValue: true,
-    state: "ok",
+    hasValue: salonRead,
+    state: salonRead ? "ok" : "nodata",
     needsAction: false,
   });
 
@@ -679,10 +763,14 @@ export function buildLiveDomains(input: {
   domains.push({
     id: "cash",
     label: t("shift.domain.cash.label"),
-    value: formatMoney(data.metrics.aguardPgtoCents),
-    detail: t("shift.domain.cash.detail", {
-      count: data.metrics.aguardPgto,
-    }),
+    value: salonRead
+      ? formatMoney(data.metrics.aguardPgtoCents)
+      : t("shift.domain.noReading"),
+    detail: salonRead
+      ? t("shift.domain.cash.detail", {
+          count: data.metrics.aguardPgto,
+        })
+      : t("shift.domain.noData"),
     comparison:
       data.metrics.faturamentoVsMediaPct == null
         ? null
@@ -706,8 +794,8 @@ export function buildLiveDomains(input: {
         : data.metrics.faturamentoVsMediaPct >= 0
           ? "good"
           : "warn",
-    hasValue: true,
-    state: "ok",
+    hasValue: salonRead,
+    state: salonRead ? "ok" : "nodata",
     needsAction: false,
   });
 
@@ -1113,7 +1201,7 @@ export function buildOutlook(input: {
  */
 export function buildRecentResults(input: {
   t: Translator;
-  episodes: Episode[];
+  episodes: readonly Episode[];
   limit?: number;
 }): RecentResult[] {
   const { t, episodes } = input;

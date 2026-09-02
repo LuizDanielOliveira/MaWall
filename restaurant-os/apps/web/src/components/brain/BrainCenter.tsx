@@ -1,9 +1,10 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
 import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
+import { listOf, useSource } from "./brain-sources";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 const BrainChat = retryableLazyComponent(() =>
@@ -318,8 +319,47 @@ export function BrainCenter({
     },
   });
 
-  const brain = brainQuery.data ?? null;
-  const briefing = briefingQuery.data ?? null;
+  /*
+   * O ESTADO VIAJA COM O DADO.
+   *
+   * Ate 02/09/2026 este conteiner passava `query.data ?? null` (ou `?? []`)
+   * para a tela e descartava `isError`, `isPending` e `isPaused`. A tela nao
+   * tinha como distinguir "carregando", "sem dado", "sem permissao" e "API
+   * caida" — e escolhia mostrar zero e chamar o zero de "sob controle". O
+   * envelope (brain-sources.ts) leva o estado junto: quem julga o turno le o
+   * estado, quem desenha continua lendo o dado.
+   */
+  const enabled = Boolean(token);
+  const brainSource = useSource(brainQuery, { enabled });
+  const briefingSource = useSource(briefingQuery, { enabled });
+  const profileSource = useSource(profileQuery, { enabled });
+  const stockSource = useSource(stockQuery, { enabled });
+  const economicsSource = useSource(economicsQuery, { enabled });
+  const autonomySource = useSource(autonomyQuery, { enabled });
+  const forecastSource = useSource(forecastQuery, { enabled });
+  const actionRecsSource = useSource(actionRecsQuery, { enabled });
+  const agentsSource = useSource(agentsQuery, { enabled });
+  const episodesSource = useSource(episodesQuery, { enabled });
+  const initiativeSource = useSource(initiativeQuery, { enabled });
+  const shiftSources = useMemo(
+    () => ({
+      brain: brainSource,
+      briefing: briefingSource,
+      actionRecommendations: actionRecsSource,
+      agents: agentsSource,
+      forecast: forecastSource,
+    }),
+    [
+      brainSource,
+      briefingSource,
+      actionRecsSource,
+      agentsSource,
+      forecastSource,
+    ],
+  );
+
+  const brain = brainSource.data;
+  const briefing = briefingSource.data;
   const decisionId = briefing?.decisionId ?? null;
   const givenVerdict = decisionId ? feedbackGiven[decisionId] : undefined;
 
@@ -348,25 +388,26 @@ export function BrainCenter({
         canViewBranch={canViewBranch}
         brain={brain}
         briefing={briefing}
+        sources={shiftSources}
         learning={learningQuery.data ?? null}
         resolution={evalQuery.data?.resolution ?? null}
-        profile={profileQuery.data ?? null}
-        forecast={forecastQuery.data ?? null}
-        actionRecommendations={actionRecsQuery.data ?? []}
-        agents={agentsQuery.data ?? []}
+        profile={profileSource.data}
+        forecast={forecastSource.data}
+        actionRecommendations={listOf(actionRecsSource)}
+        agents={listOf(agentsSource)}
         council={councilQuery.data ?? null}
         councilLoading={councilQuery.isFetching || councilMutation.isPending}
         onDeliberate={() => councilMutation.mutate()}
         menu={menuQuery.data ?? null}
-        stock={stockQuery.data ?? null}
+        stock={stockSource.data}
         daily={dailyQuery.data ?? null}
         dailyLoading={dailyQuery.isFetching || dailyMutation.isPending}
         onRefreshDaily={() => dailyMutation.mutate()}
         benchmark={benchmarkQuery.data ?? null}
-        episodes={episodesQuery.data ?? []}
+        episodes={listOf(episodesSource)}
         metacognition={metacognitionQuery.data ?? null}
         hypotheses={hypothesesQuery.data ?? null}
-        initiative={initiativeQuery.data ?? null}
+        initiative={initiativeSource.data}
         initiativeBusy={initiativeMutation.isPending}
         canManageInitiative={canManageInitiative}
         onInitiativeConfig={
@@ -376,8 +417,8 @@ export function BrainCenter({
         }
         learningArms={learningArmsQuery.data ?? []}
         observedAssociationArms={observedAssociationQuery.data ?? []}
-        economics={economicsQuery.data ?? null}
-        autonomy={autonomyQuery.data ?? null}
+        economics={economicsSource.data}
+        autonomy={autonomySource.data}
         autopilot={autopilotQuery.data ?? null}
         canManageAutopilot={canManageAutopilot}
         autopilotBusy={

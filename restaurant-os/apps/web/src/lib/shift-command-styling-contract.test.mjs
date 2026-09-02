@@ -42,6 +42,7 @@ const [
   shiftLearnings,
   brainChat,
   shiftCss,
+  chatCss,
   brainCss,
   globalCss,
   dsCss,
@@ -54,13 +55,15 @@ const [
     "components/brain/ShiftLearnings.tsx",
     "components/brain/BrainChat.tsx",
     "components/brain/shift-command.css",
+    // A folha do chat (02/09/2026): importada pelo proprio BrainChat.
+    "components/brain/brain-chat.css",
     "components/brain/brain-legacy.css",
     "styles.css",
     "ui/components.css",
   ].map((file) => readFile(new URL(file, BASE), "utf8")),
 );
 
-const FOLHAS = [shiftCss, brainCss, globalCss, dsCss].join("\n");
+const FOLHAS = [shiftCss, chatCss, brainCss, globalCss, dsCss].join("\n");
 
 /** Classes literais escritas no JSX (estáticas e dentro de template). */
 function classesDe(source) {
@@ -109,11 +112,13 @@ for (const [arquivo, fonte] of [
  */
 test("os botões abaixo de cada resposta continuam com estilo próprio", () => {
   assert.match(brainChat, /className="bchat-answer-actions"/);
-  assert.match(shiftCss, /\.bchat-answer-actions \{/);
-  assert.match(shiftCss, /\.bchat-answer-actions button \{/);
+  // A regra mora na folha DO CHAT desde 02/09/2026 — nao na do painel: o chat
+  // e chunk lazy e nao pode depender de uma folha que outro componente traz.
+  assert.match(chatCss, /\.bchat-answer-actions \{/);
+  assert.match(chatCss, /\.bchat-answer-actions button \{/);
   // Ícone e rótulo na MESMA linha: o empilhamento era o sintoma visível.
   assert.match(
-    shiftCss,
+    chatCss,
     /\.bchat-answer-actions button \{[^}]*display: inline-flex/s,
   );
   // O estado escolhido não pode depender só da cor.
