@@ -28,20 +28,34 @@ provoca uma consulta inócua.
 
 Garantias:
 
-- **Nada libera pedido novo.** Uma cobrança `DISPUTED`/`CHARGED_BACK` não conta
-  como paga no aceite do link público, não acende a fila e não migra para a
-  conta. Um pré-pagamento contestado antes do aceite fica retido.
+- **Nada libera pedido novo.** O aceite do link público recusa (409, "Este
+  pedido tem pagamento em disputa ou com chargeback") qualquer ticket com
+  cobrança `DISPUTED`/`CHARGED_BACK`, no Pix e no cartão; ela não acende a
+  fila e não migra para a conta. Um pré-pagamento contestado antes do aceite
+  fica retido no ticket até a disputa ter desfecho: se a casa ganhar com o
+  ticket ainda na fila, a cobrança volta a `PAID` e o aceite segue normal; se
+  a casa ganhar e o ticket já tiver sido recusado, expirado ou cancelado pelo
+  cliente, a devolução ao cliente nasce sozinha (`RefundIntent`) na mesma
+  transação que restaura `PAID`.
 - **Nada estorna por cima.** A tela da conta não oferece "Estornar" para
   cobrança em disputa ou com chargeback; a expiração do pedido também não cria
   devolução automática para ela. Devolver de novo seria pagar duas vezes.
 - **O estorno forçado é idempotente.** A chave é
   `payment-charge-chargeback:{id da cobrança}`; reentrega do webhook ou
   "Reconsultar" na cobrança nunca lança duas vezes.
-- **Se o razão recusar o lançamento** (caixa fechado, journal ausente), a
-  cobrança fica `CHARGED_BACK` com o marcador `CHARGEBACK_UNSETTLED:` visível
-  em "Dinheiro preso", o webhook pede reentrega e o alerta diz que o razão
-  ainda não bate. Abra o caixa (ou corrija a causa) e use **Reconsultar** na
-  cobrança.
+- **O marcador `CHARGEBACK_UNSETTLED:` nasce junto com o `CHARGED_BACK`**, no
+  mesmo comando que muda o status, e só some quando o lançamento no razão
+  conclui. Uma queda do processo entre a mudança de estado e o lançamento não
+  deixa chargeback sem rastro: a cobrança aparece em "Dinheiro preso", e a
+  reentrega do webhook, o **Reconsultar** e a varredura de conciliação (a
+  cada 5 min) retentam pela mesma chave; o alerta é reemitido na retomada.
+- **Se o razão recusar o lançamento** (caixa fechado), a cobrança fica
+  `CHARGED_BACK` com o marcador, o webhook pede reentrega e o alerta diz que o
+  razão ainda não bate. Abra o caixa (ou corrija a causa) e use **Reconsultar**
+  na cobrança — ou espere a varredura. Se o pagamento **nunca entrou no razão**
+  (registro no caixa recusado na liquidação), não há o que reverter: o marcador
+  fica visível, o webhook responde OK (reentregar não criaria o lançamento) e o
+  alerta manda conferir a conta manualmente antes de qualquer estorno.
 - **O valor revertido** é o que o provedor afirma ter tirado
   (`transaction_amount_refunded`); se ele não informar um valor legível, o
   razão reverte o valor inteiro da cobrança (a leitura conservadora) e o
@@ -84,11 +98,13 @@ fosse de poucos dias: uma contestação sem resposta é perdida por revelia.
    resolve. Se for perdida, o pagamento vira `charged_back` e o item abaixo
    se aplica.
 
-Se o webhook não chegar, use **Reconsultar** na cobrança? Não: o poll da
-tela não reconsulta cobrança já liquidada, de propósito (seria uma chamada
-de rede por tela aberta). Para forçar a convergência, reenvie a notificação
-pelo painel do Mercado Pago (**Suas integrações → Webhooks → Histórico**) ou
-espere o próximo aviso do provedor.
+**Reconsultar** não converge uma disputa: o poll da tela não reconsulta
+cobrança já liquidada ou em disputa, de propósito (seria uma chamada de rede
+por tela aberta). Se o webhook não chegar, reenvie a notificação pelo painel
+do Mercado Pago (**Suas integrações → Webhooks → Histórico**) ou espere o
+próximo aviso do provedor. O que **Reconsultar** faz é retentar o lançamento
+no razão de uma cobrança `CHARGED_BACK` com o marcador `CHARGEBACK_UNSETTLED:`
+(seção seguinte).
 
 ## O que o dono faz — chargeback consumado (`charged_back`)
 
@@ -99,7 +115,11 @@ O dinheiro **já saiu** da conta Mercado Pago da filial. O que resta:
 2. Confira na conta do sistema o lançamento de estorno forçado. Se a cobrança
    estiver com `CHARGEBACK_UNSETTLED:` em "Dinheiro preso", corrija a causa
    (normalmente caixa fechado) e use **Reconsultar** na cobrança até o
-   marcador sumir. Enquanto isso o razão está errado pelo valor do chargeback.
+   marcador sumir — a varredura de conciliação também retenta sozinha.
+   Enquanto isso o razão está errado pelo valor do chargeback. Se o alerta
+   disser que o pagamento **não foi localizado no razão**, não registre
+   estorno manual: aquele pagamento nunca entrou na conta, e provedor e razão
+   já batem.
 3. Decida a cobrança do cliente por outro meio, se couber (a conta volta a
    ficar em aberto pelo valor debitado).
 4. Encerre a ocorrência na central como **revisada** — este tipo de alerta
@@ -146,3 +166,17 @@ Só `status`/`status_detail` e `transaction_amount_refunded` do pagamento e
 `payments` do chargeback são lidos. Motivo da contestação, cobertura
 (`coverage_applied`), prazo (`date_documentation_deadline`) e afins não são
 lidos nem mostrados: leia-os no painel do Mercado Pago.
+
+Limites conhecidos (decisão conservadora, registrada):
+
+- **Devolução parcial feita no painel do provedor** não é detectada: o
+  pagamento continua `approved` com `transaction_amount_refunded > 0`, e só o
+  `status` decide. O extrato do provedor é a fonte para conciliar esse caso.
+- **Extrato do gateway**: o bruto do gateway soma só cobranças `SETTLED`;
+  depois de um chargeback a cobrança sai desse bruto, enquanto a seção por
+  método mantém o pagamento menos o `PaymentReversal`. Os dois brutos diferem
+  pelo valor do chargeback até o refinamento (bruto + estorno) entrar.
+- **Chargeback com devolução nossa já morta na fila** (`RefundIntent` em
+  dead-letter): a devolução morta não conta como "em andamento"; o estorno
+  forçado é lançado aqui, e o runbook de dead-letter continua valendo para o
+  lado do provedor.
