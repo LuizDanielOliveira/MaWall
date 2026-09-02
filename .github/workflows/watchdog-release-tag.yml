@@ -74,6 +74,12 @@ name: watchdog-release-tag
 #
 # CUSTO. Um job de ~1 min por release. Os outros cinco eventos da mesma
 # deployment param no `if:` do JOB, sem alocar runner e sem consumir cota.
+#
+# DOIS DEFEITOS DE ORDEM, medidos em 02/09/2026 e consertados no proprio job
+# (leia o comentario de `concurrency:` e o passo `Refuse to re-tag the
+# watchdog backwards`): um evento que o `if:` ia descartar cancelava o run
+# legitimo, e o `success` atrasado do commit ANTERIOR reetiquetava o vigia
+# para tras.
 
 on:
   deployment_status:
@@ -83,18 +89,13 @@ on:
         description: >-
           Commit publicado a etiquetar. Vazio usa o HEAD do ref escolhido.
           Serve para re-sincronizar o vigia a mao sem esperar o proximo release.
+          O disparo manual nunca e barrado pela guarda contra etiqueta para
+          tras: e o caminho para um rollback deliberado a um commit antigo.
         required: false
         type: string
 
 permissions:
   contents: read
-
-# Uma etiqueta por vez, e a mais NOVA vence: um release que chega enquanto o
-# anterior ainda esta sendo etiquetado cancela o anterior. O contrario —
-# enfileirar — terminaria escrevendo o roster velho por cima do novo.
-concurrency:
-  group: watchdog-release-tag
-  cancel-in-progress: true
 
 jobs:
   retag:
@@ -107,6 +108,54 @@ jobs:
       contains(github.event.deployment.environment, 'production'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    # ------------------------------------------------------------------
+    # CONCORRENCIA: POR RELEASE, E NO JOB — nao no workflow. Medido em
+    # 02/09/2026, no merge de `d81023d1` (mexeu no lockfile e reconstruiu
+    # api, web e menu).
+    # ------------------------------------------------------------------
+    # Ate esse dia o grupo era um so (`watchdog-release-tag`) e ficava no
+    # nivel do WORKFLOW. A Railway emite um `deployment_status` POR SERVICO E
+    # POR ESTADO, entao cada release dispara meia duzia de runs que o `if:`
+    # descarta — e, com um grupo unico, cada um deles era uma bala contra o
+    # run legitimo:
+    #
+    #  1. UM RUN QUE IA SER PULADO CANCELAVA O RUN REAL. A concorrencia de
+    #     workflow e resolvida ANTES do `if:` do job. O run 95 (evento de
+    #     `f0528789`, cujo job saiu `skipped`) cancelou o run 94 (`d81023d1`,
+    #     `success`), o unico que devia etiquetar; o run 85 (`d81023d1`) ja
+    #     tinha caido do mesmo jeito.
+    #
+    #  2. O `success` ATRASADO DO COMMIT ANTERIOR REETIQUETAVA PARA TRAS. O
+    #     run 93 (`f0528789`, `success` as 17:19:56) etiquetou o vigia com o
+    #     commit ANTERIOR depois de web (17:13) e menu (17:15) ja servirem
+    #     `d81023d1`. Resultado: `RELEASE_IDENTITY_DIVERGED` com a frota
+    #     certa e o vigia errado, ate um `workflow_dispatch` com `sha=` a mao.
+    #
+    # O CONSERTO, em duas partes:
+    #
+    #  - O GRUPO INCLUI O SHA PUBLICADO. Os N `success` do MESMO release (um
+    #    por servico) se deduplicam entre si: o mais novo vence e escreve
+    #    exatamente o que o cancelado escreveria. Um evento de OUTRO release
+    #    nao encosta neste run. A ordem ENTRE releases nao e problema de
+    #    concorrencia — e da guarda `Refuse to re-tag the watchdog backwards`,
+    #    logo depois do checkout.
+    #
+    #  - A CONCORRENCIA DESCE PARA O JOB. No workflow, o grupo e disputado
+    #    antes de o `if:` rodar; no job, so um job que vai de fato executar
+    #    entra na fila do grupo — um job cujo `if:` deu falso fica `skipped`
+    #    sem runner e sem disputar nada. Um `in_progress` do mesmo SHA, um
+    #    estado de outro ambiente ou qualquer evento que o `if:` descarte nao
+    #    cancela mais ninguem. Mesmo que essa regra da plataforma mude, o
+    #    grupo por SHA ja impede o cancelamento cruzado entre releases, que e
+    #    o que custou a etiqueta errada.
+    #
+    # `cancel-in-progress: true` continua: dois runs do mesmo SHA escrevem a
+    # mesma etiqueta e o mesmo roster, entao cancelar o mais velho so poupa
+    # um minuto de runner; enfileirar faria o mesmo trabalho duas vezes.
+    concurrency:
+      group: watchdog-release-tag-${{ github.event.deployment.sha || inputs.sha || github.sha }}
+      cancel-in-progress: true
 
     steps:
       - name: Checkout the published commit with history deep enough to prove the roster
@@ -122,7 +171,65 @@ jobs:
           # de proposito. Roster chutado ABSOLVE um servico atrasado.
           fetch-depth: 0
 
+      # ------------------------------------------------------------------
+      # A GUARDA CONTRA ETIQUETA PARA TRAS. Medido em 02/09/2026 (run 93).
+      # ------------------------------------------------------------------
+      # A Railway nao promete ordem entre commits: o `success` de um servico
+      # do release ANTERIOR pode chegar depois de a frota inteira ja servir o
+      # release novo — o run 93 etiquetou `f0528789` as 17:19:56 com web e
+      # menu em `d81023d1` desde 17:13 e 17:15. Etiquetar o vigia com esse
+      # commit e mentir para tras: a frota certa passa a ser cobrada contra
+      # uma expectativa velha e o dono recebe SEV2 com nada errado no ar.
+      #
+      # A PERGUNTA E DE GIT, nao de nuvem: "o commit publicado e ancestral
+      # ESTRITO do HEAD atual de `main`?". Se for, existe um release mais novo
+      # que a Railway ja construiu ou esta construindo, e e ELE que etiqueta
+      # no proprio `success` — este run para aqui, verde e sem tocar em nada.
+      # O `fetch-depth: 0` do checkout ja traz `origin/main`; o fetch abaixo
+      # garante que a comparacao e contra o `main` DESTE instante, nao contra
+      # o do inicio do checkout.
+      #
+      # O que a guarda NAO barra, de proposito:
+      #  - o proprio HEAD de `main`: e o caso normal;
+      #  - um commit que NAO e ancestral de `main` (ramo publicado de
+      #    proposito, hotfix fora de `main`): a Railway serve isso e o vigia
+      #    precisa saber;
+      #  - `workflow_dispatch`: e o caminho manual de re-sincronizacao, e quem
+      #    dispara a mao escolhe o `sha` sabendo o que faz — inclusive num
+      #    rollback deliberado a um commit antigo de `main`, que por este
+      #    evento seria barrado.
+      #
+      # Parar com `exit 0`, e nao com falha, e deliberado: um evento atrasado
+      # nao e erro do pipeline, e um vermelho aqui ensinaria o dono a ignorar
+      # o proximo vermelho — exatamente o habito que fez este workflow existir.
+      # Os passos seguintes leem `steps.guard.outputs.stale`.
+      - name: Refuse to re-tag the watchdog backwards
+        id: guard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          published="$(git rev-parse HEAD)"
+          if [ "$EVENT_NAME" != "deployment_status" ]; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+            echo "Disparo manual ($EVENT_NAME): a guarda nao se aplica; etiquetando $published."
+            exit 0
+          fi
+          git fetch --no-tags --quiet origin "+refs/heads/main:refs/remotes/origin/main"
+          main_head="$(git rev-parse refs/remotes/origin/main)"
+          echo "Commit publicado:    $published"
+          echo "HEAD de origin/main: $main_head"
+          if [ "$published" != "$main_head" ] && git merge-base --is-ancestor "$published" "$main_head"; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Etiqueta nao volta para tras::O commit publicado $published e ancestral do HEAD atual de main ($main_head): este e um deployment_status atrasado de um release anterior, e o release mais novo etiqueta o vigia no proprio evento de sucesso. Para forcar mesmo assim, dispare este workflow a mao com sha=$published."
+            exit 0
+          fi
+          echo "stale=false" >> "$GITHUB_OUTPUT"
+          echo "Segue: o commit publicado e o HEAD de main ou nao e ancestral dele."
+
       - name: Set up the exact Node.js this repository is proven on
+        if: steps.guard.outputs.stale != 'true'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.23.1
@@ -134,6 +241,7 @@ jobs:
       # DE DENTRO do branch (`119c078e`), que a Railway nunca ve, em vez do
       # merge que ela constroi (`2bdd402c`).
       - name: Compute what each published surface should be serving
+        if: steps.guard.outputs.stale != 'true'
         id: roster
         working-directory: restaurant-os/services/external-watchdog
         shell: bash
@@ -150,6 +258,7 @@ jobs:
       # que morre por motivo ilegivel e a porta de entrada do "deixa pra
       # depois" que produziu os dois dias de silencio.
       - name: Require the Cloudflare credentials this job cannot work without
+        if: steps.guard.outputs.stale != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -165,6 +274,7 @@ jobs:
           fi
 
       - name: Install the pinned pnpm this workspace resolves with
+        if: steps.guard.outputs.stale != 'true'
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.9.0
@@ -173,6 +283,7 @@ jobs:
       # So o pacote do vigia: ele nao depende de nenhum outro do workspace, e
       # instalar a arvore inteira aqui custaria minutos para usar um binario.
       - name: Install the pinned Wrangler from the watchdog workspace
+        if: steps.guard.outputs.stale != 'true'
         working-directory: restaurant-os
         run: pnpm install --frozen-lockfile --filter @restaurant-os/external-watchdog
 
@@ -188,6 +299,7 @@ jobs:
       # `release` bate com a etiqueta DESTE deploy; qualquer outro vira `null`,
       # e `null` e a comparacao global estrita de antes.
       - name: Deploy the watchdog tagged with this release and its per-service roster
+        if: steps.guard.outputs.stale != 'true'
         working-directory: restaurant-os/services/external-watchdog
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -209,6 +321,7 @@ jobs:
       # entregasse uma etiqueta ruim sairia daqui verde e o vigia ficaria mudo
       # de novo, que e precisamente o modo de falha que custou 2 dias e 13 horas.
       - name: Prove the deployed watchdog accepted its own release identity
+        if: steps.guard.outputs.stale != 'true'
         env:
           WATCHDOG_ORIGIN: https://mawall-external-watchdog.tisoudrop.workers.dev
         shell: bash
