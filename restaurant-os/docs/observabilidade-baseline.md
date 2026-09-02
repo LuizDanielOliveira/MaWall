@@ -48,15 +48,15 @@ privada e conta de scrape dedicada.
 
 ## Métricas HTTP, processo e banco
 
-| Métrica                                           | Tipo      | Uso                         |
-| ------------------------------------------------- | --------- | --------------------------- |
-| `restaurant_os_http_requests_total`               | counter   | tráfego e taxa de erro      |
-| `restaurant_os_http_request_duration_seconds`     | histogram | p50/p95/p99                 |
-| `restaurant_os_http_requests_in_flight`           | gauge     | saturação HTTP              |
-| `restaurant_os_dependency_ready`                  | gauge     | último estado do PostgreSQL |
-| `restaurant_os_dependency_probe_duration_seconds` | gauge     | latência do probe           |
-| `restaurant_os_process_uptime_seconds`            | gauge     | reinícios e estabilidade    |
-| `restaurant_os_process_resident_memory_bytes`     | gauge     | pressão de memória          |
+| Métrica                                           | Tipo      | Uso                                                                              |
+| ------------------------------------------------- | --------- | -------------------------------------------------------------------------------- |
+| `restaurant_os_http_requests_total`               | counter   | tráfego e taxa de erro                                                           |
+| `restaurant_os_http_request_duration_seconds`     | histogram | p50/p95/p99                                                                      |
+| `restaurant_os_http_requests_in_flight`           | gauge     | saturação HTTP                                                                   |
+| `restaurant_os_dependency_ready`                  | gauge     | último estado por dependência (`database`, `background_jobs`, `fleet`, `outbox`) |
+| `restaurant_os_dependency_probe_duration_seconds` | gauge     | latência do probe                                                                |
+| `restaurant_os_process_uptime_seconds`            | gauge     | reinícios e estabilidade                                                         |
+| `restaurant_os_process_resident_memory_bytes`     | gauge     | pressão de memória                                                               |
 
 As únicas labels HTTP são `method`, `route` e `status_code`. `route` usa o
 template cadastrado, como `/orders/:id`, ou `Controller.handler`. URL concreta,
@@ -109,12 +109,12 @@ silenciosos em vez de transformar uma integração opcional em incidente.
 
 ## Dependências auditadas
 
-| Dependência                  | Criticidade atual                           | Sinal desta fatia                                              |
-| ---------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
-| PostgreSQL                   | estado transacional crítico                 | readiness com timeout e métricas                               |
-| Redis/BullMQ                 | crítico quando `BACKGROUND_JOBS_MODE=queue` | health próprio, heartbeat, depth, idade, lag, falhas e DLQ     |
-| Redis de rate limit/realtime | degradável em partes do sistema             | ainda sem probe global único                                   |
-| Kafka/outbox                 | opcional por configuração                   | métricas de estado/idade/lease/DLQ, readiness, spans e alertas |
+| Dependência                  | Criticidade atual                           | Sinal desta fatia                                                                                      |
+| ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| PostgreSQL                   | estado transacional crítico                 | readiness com timeout e métricas                                                                       |
+| Redis/BullMQ                 | crítico quando `BACKGROUND_JOBS_MODE=queue` | health próprio, heartbeat, depth, idade, lag, falhas e DLQ                                             |
+| Redis de rate limit/realtime | degradável em partes do sistema             | ainda sem probe global único                                                                           |
+| Kafka/outbox                 | opcional por configuração                   | métricas de estado/idade/lease/DLQ, readiness, spans e alertas                                         |
 | Anthropic                    | opcional; fallback determinístico           | custo/latência persistidos em `AiPromptLog`; métricas online de erro, custo e latência ainda pendentes |
 
 PostgreSQL continua sendo a única dependência do readiness global da API. O

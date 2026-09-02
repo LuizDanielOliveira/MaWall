@@ -337,3 +337,137 @@ describe('o relogio da retencao', () => {
     }
   });
 });
+
+/**
+ * A PRIMEIRA VARREDURA ACONTECE NO BOOT — 02/09/2026.
+ *
+ * Ate aqui `onModuleInit` so agendava a primeira passagem para DEPOIS de um
+ * intervalo inteiro (24 h por padrao). Um processo que reinicia antes disso —
+ * deploy diario, OOM, rollout de Railway — zera o contador, e a purga pode
+ * nunca acontecer: o relogio existia, estava ligado, e nao batia. A auditoria
+ * (LGPD-01) registrou exatamente isso como causa da retencao "que nao roda".
+ *
+ * O contrato novo: com as duas flags ligadas, a primeira varredura acontece
+ * pouco depois do boot (atraso base + jitter curto), e so entao o intervalo
+ * cheio passa a valer. As flags continuam nascendo `false`; ligar e ato do
+ * dono.
+ */
+describe('a primeira varredura acontece no boot', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('um restart antes do intervalo NAO adia a purga para sempre', async () => {
+    /*
+     * O teste que reproduz LGPD-01: intervalo de 5 s, e o processo "vive"
+     * 4,999 s. No codigo antigo nenhuma purga teria acontecido nesse tempo —
+     * e um processo que reinicia a cada 4,999 s nunca purgaria nada.
+     */
+    const { instancia, purge } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_INTERVAL_MS: '5000',
+        RETENTION_SWEEP_BOOT_DELAY_MS: '1000',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '0',
+      }),
+    });
+    instancia.onModuleInit();
+    await jest.advanceTimersByTimeAsync(4_999);
+    expect(purge).toHaveBeenCalled();
+    instancia.onModuleDestroy();
+  });
+
+  it('respeita o atraso base: nada antes dele, tudo logo depois', async () => {
+    const { instancia, purge } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_BOOT_DELAY_MS: '1000',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '0',
+      }),
+    });
+    instancia.onModuleInit();
+    await jest.advanceTimersByTimeAsync(999);
+    expect(purge).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(purge).toHaveBeenCalledTimes(classesPurgaveis().length);
+    instancia.onModuleDestroy();
+  });
+
+  it('o jitter fica dentro do teto declarado', async () => {
+    /*
+     * Varias replicas sobem juntas num deploy; o jitter espalha as varreduras
+     * para nao disputarem o mesmo tenant ao mesmo tempo. Ele NUNCA antecipa o
+     * atraso base e NUNCA passa do teto — senao viraria um segundo intervalo.
+     */
+    const { instancia, purge } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_BOOT_DELAY_MS: '1000',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '500',
+      }),
+    });
+    instancia.onModuleInit();
+    await jest.advanceTimersByTimeAsync(999);
+    expect(purge).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(501);
+    expect(purge).toHaveBeenCalledTimes(classesPurgaveis().length);
+    instancia.onModuleDestroy();
+  });
+
+  it('depois da varredura de boot, a proxima espera o intervalo cheio', async () => {
+    const { instancia, purge } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_INTERVAL_MS: '5000',
+        RETENTION_SWEEP_BOOT_DELAY_MS: '1000',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '0',
+      }),
+    });
+    instancia.onModuleInit();
+    await jest.advanceTimersByTimeAsync(1_000);
+    const porVarredura = classesPurgaveis().length;
+    expect(purge).toHaveBeenCalledTimes(porVarredura);
+    // 1.000 + 4.999: o intervalo ainda nao fechou.
+    await jest.advanceTimersByTimeAsync(4_999);
+    expect(purge).toHaveBeenCalledTimes(porVarredura);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(purge).toHaveBeenCalledTimes(2 * porVarredura);
+    instancia.onModuleDestroy();
+  });
+
+  it('com o relogio desligado, o boot nao agenda nada', async () => {
+    /*
+     * A varredura de boot NAO e uma terceira chave: ela obedece as mesmas duas
+     * flags em serie. Sem elas, nem uma passagem — ligar e decisao do dono.
+     */
+    const { instancia, purge, prisma } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_ENABLED: 'false',
+        RETENTION_SWEEP_BOOT_DELAY_MS: '0',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '0',
+      }),
+    });
+    instancia.onModuleInit();
+    await jest.advanceTimersByTimeAsync(60 * 60_000);
+    expect(purge).not.toHaveBeenCalled();
+    expect(prisma.tenant.findMany).not.toHaveBeenCalled();
+    instancia.onModuleDestroy();
+  });
+
+  it('o encerramento do modulo cancela a varredura de boot pendente', async () => {
+    /*
+     * Um processo que recebe SIGTERM 5 s depois de subir nao pode deixar uma
+     * purga disparar no meio do desligamento — o graceful shutdown fecha o
+     * pool e a varredura morreria pela metade, com `RetentionRun` aberto.
+     */
+    const { instancia, purge } = monitor({
+      cfg: config({
+        RETENTION_SWEEP_BOOT_DELAY_MS: '1000',
+        RETENTION_SWEEP_BOOT_JITTER_MS: '0',
+      }),
+    });
+    instancia.onModuleInit();
+    instancia.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(purge).not.toHaveBeenCalled();
+  });
+});
