@@ -231,7 +231,7 @@ do candidato, mas seu digest era apenas informado, não comparado com uma raiz
 confiável. Um candidato poderia substituir os jobs por no-ops com os mesmos
 nomes e fabricar artifacts formalmente válidos. A remediação fixa também o blob
 Git integral de `.github/workflows/ci.yml` em
-`sha256:af40f9adcd44e4b0fd9f9aac3bde9af9bc028898c28e2dfb3d8536fc2b0eb590`.
+`sha256:a56c34d604d76e5800ce02e3fb2741b5edae1bc84db87582394258bc1f2b6aac`.
 O único `continue-on-error:true` canônico é uma sonda informativa de produção e
 só é aceito quando o arquivo inteiro coincide com esse digest; qualquer mutação
 do job, action pinada, producer ou mesmo comentário falha com
@@ -250,13 +250,26 @@ foram classificados como inelegíveis. O security manual `33593492559` estava
 corretamente preso a `976d0c06...`, mas não substitui CI same-SHA. Nenhum merge
 foi feito com essa evidência divergente.
 
-A correção final define uma única identidade
+A primeira correção define uma única identidade
 `pull_request.head.sha || merge_group.head_sha || github.sha`, obriga todos os
 11 checkouts dos workflows CI/security a usar esse `ref`, materializa o base SHA
 exato do diff sem trocar o HEAD e passa a mesma identidade a build, shards,
 agregado, SBOM e ZAP. Remover o `ref`, voltar a `github.sha` direto ou perder a
 materialização do base reprova o contrato local; qualquer outra mudança também
 invalida os pins integrais acima.
+
+Uma revisão independente do primeiro run dessa correção encontrou outra fonte
+de identidade antes do merge: `check-web-browser-quality.mjs` prioriza
+`BROWSER_QUALITY_SOURCE_SHA`, mas, sem ela, usa `GITHUB_SHA`. Em evento de PR,
+isso ainda gravaria o merge sintético em `fingerprints.sourceSha`, enquanto o
+manifesto externo exigiria o head candidato. O CI `33596278053` em
+`2038f365...` foi cancelado como obsoleto e não conta como PASS. Os security
+runs `33596278027` e `33596316692` produziram SBOM e ZAP internamente coerentes
+nesse SHA, mas passaram a ser históricos assim que esta nova correção criou
+outro commit. A remediação exporta explicitamente
+`BROWSER_QUALITY_SOURCE_SHA=${{ env.CANDIDATE_SHA }}` no shard e o contrato do
+workflow impede sua remoção. CI e security integrais precisam ser repetidos no
+novo SHA; nenhum verde anterior é reutilizado.
 
 A mesma auditoria confirmou dois limites fora deste bloco: CodeQL continua
 pulado e a associação do upload CodeQL ao SHA pertence ao `GO-TOOL-07`; a ronda
@@ -296,6 +309,12 @@ identidade de PR, a suíte GO/ZIP passou `165/165` e o contrato amplo passou
 ao ZIP real, os vínculos ZAP e os pins integrais de CI/security também ficaram
 cobertos pela bateria recovery/release completa, não apenas pela suíte GO
 focada.
+
+Depois do binding explícito de `BROWSER_QUALITY_SOURCE_SHA`, a matriz foi
+repetida: GO/ZIP `165/165`, recovery/release `512/512`, sintaxe `32/32`,
+Program Truth, Prettier, `git diff --check` e actionlint `1.7.12` nos quatro
+workflows passaram. Esses resultados são locais e não substituem a nova CI ou
+security no SHA que contém a correção.
 
 Este adendo não transforma o release em GO: CodeQL permaneceu pulado, signer,
 trust roots, readers externos, approvals e receipt real continuam ausentes. A

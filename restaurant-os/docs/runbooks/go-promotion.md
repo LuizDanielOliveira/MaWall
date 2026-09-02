@@ -278,7 +278,7 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `af40f9adcd44e4b0fd9f9aac3bde9af9bc028898c28e2dfb3d8536fc2b0eb590` e
+  `a56c34d604d76e5800ce02e3fb2741b5edae1bc84db87582394258bc1f2b6aac` e
   `b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2`;
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens

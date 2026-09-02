@@ -18,7 +18,7 @@ const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:af40f9adcd44e4b0fd9f9aac3bde9af9bc028898c28e2dfb3d8536fc2b0eb590";
+  "sha256:a56c34d604d76e5800ce02e3fb2741b5edae1bc84db87582394258bc1f2b6aac";
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
   "sha256:b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2";
 

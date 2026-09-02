@@ -801,6 +801,7 @@ jobs:
 
       - name: Run deterministic browser-quality shard
         env:
+          BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
           CHROME_BIN: /usr/bin/google-chrome
         run: >-
           node ./scripts/check-web-browser-quality.mjs

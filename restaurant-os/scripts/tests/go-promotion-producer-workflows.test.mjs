@@ -58,6 +58,10 @@ test("CI and security execute and attest the canonical event candidate SHA", () 
     ].length,
     2,
   );
+  assert.match(
+    ci,
+    /name: Run deterministic browser-quality shard\n {8}env:\n {10}BROWSER_QUALITY_SOURCE_SHA: \$\{\{ env\.CANDIDATE_SHA \}\}/u,
+  );
 });
 
 test("Chromium shard artifacts are bound to the exact run attempt", () => {
