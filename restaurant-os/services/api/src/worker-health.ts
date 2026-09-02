@@ -13,6 +13,10 @@ import {
   resolveFleetRole,
 } from './observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from './config/release-capabilities';
+import {
+  processShutdownState,
+  type ShutdownState,
+} from './telemetry/shutdown-state';
 
 type WorkerContext = {
   get<T>(token: unknown, options?: { strict?: boolean }): T;
@@ -23,7 +27,9 @@ export type WorkerHealthHandle = { close(): Promise<void>; port: number };
 export async function startWorkerHealthServer(
   application: WorkerContext,
   environment: NodeJS.ProcessEnv = process.env,
+  options: { shutdownState?: ShutdownState } = {},
 ): Promise<WorkerHealthHandle> {
+  const shutdownState = options.shutdownState ?? processShutdownState;
   const background = application.get<BackgroundJobsService>(
     BackgroundJobsService,
     { strict: false },
@@ -96,6 +102,19 @@ export async function startWorkerHealthServer(
       }
       if (request.url !== '/health/ready') {
         response.writeHead(404).end();
+        return;
+      }
+
+      // DRAINING antes de qualquer sonda: o processo recebeu SIGTERM e este
+      // servidor ainda esta aberto de proposito, para que a readiness recuse
+      // trafego novo de forma explicita enquanto o job em voo termina. A
+      // liveness acima continua 200 — o processo esta vivo, so esta saindo.
+      if (shutdownState.isDraining()) {
+        json(response, 503, {
+          status: 'draining',
+          component: processRole,
+          role,
+        });
         return;
       }
 
