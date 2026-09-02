@@ -17,6 +17,10 @@ const PROGRAM_TRUTH_PATHS = Object.freeze([
 const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
+const TRUSTED_CI_WORKFLOW_SHA256 =
+  "sha256:282d1d5556655e9abadde45f48ec31b0bdcddda46356b023444094a3792af794";
+const TRUSTED_SECURITY_WORKFLOW_SHA256 =
+  "sha256:7cfe1d5df3976da95dba27156cf48b3d14543c668f19a5aca896ba9ad60b5b6a";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {
@@ -175,15 +179,11 @@ async function verifyCandidate(
     "SECURITY_WORKFLOW_UTF8_INVALID",
   );
   const unsafeSecurityContracts = [];
+  if (sha256(securityWorkflowBytes) !== TRUSTED_SECURITY_WORKFLOW_SHA256) {
+    unsafeSecurityContracts.push("SECURITY_WORKFLOW_DIGEST_MISMATCH");
+  }
   if (yamlContainsKey(securityWorkflow, "continue-on-error")) {
     unsafeSecurityContracts.push("SECURITY_CONTINUE_ON_ERROR_PRESENT");
-  }
-  if (
-    /(?:^|[\s{,])["']?fail_action["']?\s*:\s*(?:false|["']false["'])\b/imu.test(
-      securityWorkflow,
-    )
-  ) {
-    unsafeSecurityContracts.push("ZAP_FAIL_ACTION_FALSE");
   }
   if (
     /(?:^|[\s{,])["']?cmd_options["']?\s*:\s*["']?-I(?:\s|["']|$)/imu.test(
@@ -201,10 +201,20 @@ async function verifyCandidate(
       unsafeSecurityContracts,
     );
   }
-  if (yamlContainsKey(ciWorkflow, "continue-on-error")) {
-    throw new GoPromotionGitError("CI_WORKFLOW_NOT_BLOCKING", [
-      "CI_CONTINUE_ON_ERROR_PRESENT",
-    ]);
+  const unsafeCiContracts = [];
+  const trustedCiWorkflow =
+    sha256(ciWorkflowBytes) === TRUSTED_CI_WORKFLOW_SHA256;
+  if (!trustedCiWorkflow) {
+    unsafeCiContracts.push("CI_WORKFLOW_DIGEST_MISMATCH");
+  }
+  if (!trustedCiWorkflow && yamlContainsKey(ciWorkflow, "continue-on-error")) {
+    unsafeCiContracts.push("CI_CONTINUE_ON_ERROR_PRESENT");
+  }
+  if (unsafeCiContracts.length > 0) {
+    throw new GoPromotionGitError(
+      "CI_WORKFLOW_NOT_BLOCKING",
+      unsafeCiContracts,
+    );
   }
 
   return Object.freeze({

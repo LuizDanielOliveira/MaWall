@@ -5,14 +5,24 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 
-import { createGoWorkflowArtifactManifest } from "../create-go-workflow-artifact-manifest.mjs";
+import {
+  GoWorkflowArtifactManifestError,
+  createGoWorkflowArtifactManifest,
+} from "../create-go-workflow-artifact-manifest.mjs";
 import { canonicalJson } from "../lib/go-promotion-receipt.mjs";
 
 const SHA = "a".repeat(40);
 
 async function fixtureRoot(t, name) {
   const root = await mkdtemp(join(tmpdir(), `mawall-${name}-`));
-  t.after(async () => rm(root, { force: true, recursive: true }));
+  t.after(async () =>
+    rm(root, {
+      force: true,
+      maxRetries: 5,
+      recursive: true,
+      retryDelay: 50,
+    }),
+  );
   return root;
 }
 
@@ -208,7 +218,10 @@ test("producer derives SPDX and ZAP claims from the exact staged bytes", async (
     site: [
       {
         "@name": "https://restaurant-os.up.railway.app/",
-        alerts: [{ riskcode: "1", riskdesc: "Low (Medium)" }],
+        alerts: [
+          { riskcode: "2", riskdesc: "Medium (High)" },
+          { riskcode: "0", riskdesc: "Informational (High)" },
+        ],
       },
     ],
   });
@@ -220,6 +233,43 @@ test("producer derives SPDX and ZAP claims from the exact staged bytes", async (
       workflowPath: ".github/workflows/security.yml",
     }),
   );
-  assert.equal(zap.document.claims.alertCount, 1);
+  assert.equal(zap.document.claims.alertCount, 2);
   assert.equal(zap.document.claims.highAlerts, 0);
+});
+
+test("ZAP producer blocks real High and invalid risk metadata", async (t) => {
+  for (const [name, alert, code] of [
+    [
+      "high",
+      { riskcode: "3", riskdesc: "High (Medium)" },
+      "GO_ARTIFACT_ZAP_BLOCKING_ALERT",
+    ],
+    [
+      "mismatch",
+      { riskcode: "2", riskdesc: "High (High)" },
+      "GO_ARTIFACT_ZAP_RISK_INVALID",
+    ],
+  ]) {
+    const root = await fixtureRoot(t, `go-zap-${name}`);
+    await jsonFile(root, "report_json.json", {
+      site: [
+        {
+          "@name": "https://restaurant-os.up.railway.app/",
+          alerts: [alert],
+        },
+      ],
+    });
+    await assert.rejects(
+      createGoWorkflowArtifactManifest(
+        input(root, {
+          artifactName: "restaurant-os-zap-baseline-42-3",
+          artifactType: "zap-baseline",
+          kind: "security",
+          workflowPath: ".github/workflows/security.yml",
+        }),
+      ),
+      (error) =>
+        error instanceof GoWorkflowArtifactManifestError && error.code === code,
+    );
+  }
 });

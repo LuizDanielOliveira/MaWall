@@ -138,12 +138,12 @@ function githubClient() {
       id,
       workflowArtifact,
     }) => {
-      const payload = {
-        path: `artifact-${id}.json`,
-        sha256: digest(`artifact-file-${id}`),
-        sizeInBytes: 1,
-      };
       if (workflowArtifact === undefined) {
+        const payload = {
+          path: `artifact-${id}.json`,
+          sha256: digest(`artifact-file-${id}`),
+          sizeInBytes: 1,
+        };
         return {
           archiveSha256,
           archiveSizeInBytes: 123,
@@ -152,7 +152,49 @@ function githubClient() {
           result: "REOPENED",
         };
       }
-      const claims = { fixture: "validated-by-client" };
+      const type = artifactType(workflowArtifact.name);
+      const rawZap = type === "zap-baseline-raw";
+      const semanticZap = type === "zap-baseline";
+      const reportSha256 = digest("canonical-zap-report");
+      const claims =
+        rawZap || semanticZap
+          ? {
+              alertCount: 12,
+              artifactType: type,
+              criticalAlerts: 0,
+              highAlerts: 0,
+              reportPath: "report_json.json",
+              sourceSha: workflowArtifact.candidateSha,
+              target: "https://restaurant-os.up.railway.app",
+            }
+          : { fixture: "validated-by-client" };
+      const payloads = rawZap
+        ? [
+            {
+              path: "report_html.html",
+              sha256: digest("canonical-zap-report-html"),
+              sizeInBytes: 3,
+            },
+            {
+              path: "report_json.json",
+              sha256: reportSha256,
+              sizeInBytes: 2,
+            },
+            {
+              path: "report_md.md",
+              sha256: digest("canonical-zap-report-markdown"),
+              sizeInBytes: 4,
+            },
+          ]
+        : [
+            {
+              path: semanticZap ? "report_json.json" : `artifact-${id}.json`,
+              sha256: semanticZap
+                ? reportSha256
+                : digest(`artifact-file-${id}`),
+              sizeInBytes: 1,
+            },
+          ];
       const manifestEntry = {
         path: "go-artifact-manifest.json",
         sha256: digest(`go-artifact-manifest-${id}`),
@@ -162,21 +204,22 @@ function githubClient() {
         archiveSha256,
         archiveSizeInBytes: 123,
         artifactId: id,
-        manifest: [payload, manifestEntry].sort((left, right) =>
-          left.path.localeCompare(right.path),
+        manifest: (rawZap ? payloads : [...payloads, manifestEntry]).sort(
+          (left, right) => left.path.localeCompare(right.path),
         ),
         result: "REOPENED",
         workflowArtifact: {
           artifactName: workflowArtifact.name,
-          artifactType: artifactType(workflowArtifact.name),
+          artifactType: type,
           candidateSha: workflowArtifact.candidateSha,
           claims,
           claimsSha256: canonicalSha256(claims),
-          fileCount: 1,
-          filesSha256: canonicalSha256([payload]),
+          fileCount: payloads.length,
+          filesSha256: canonicalSha256(payloads),
           kind: workflowArtifact.kind,
-          manifestPath: "go-artifact-manifest.json",
-          manifestSha256: manifestEntry.sha256,
+          manifestPath: rawZap ? null : "go-artifact-manifest.json",
+          manifestSha256: rawZap ? null : manifestEntry.sha256,
+          ...(rawZap || semanticZap ? { reportSha256 } : {}),
           result: "VERIFIED",
           runAttempt: workflowArtifact.runAttempt,
           runId: workflowArtifact.runId,
@@ -633,7 +676,7 @@ test("canonical workflow specs include the complete current gate surface", () =>
     GO_PROMOTION_SECURITY_JOB_NAMES.length,
   );
   assert.equal(security.requiredJobNames.length, 6);
-  assert.equal(security.requiredArtifactNames.length, 2);
+  assert.equal(security.requiredArtifactNames.length, 3);
 });
 
 test("collection reopens every CI, security and producer artifact and binds internal manifests into evidence", async () => {
@@ -662,19 +705,27 @@ test("collection reopens every CI, security and producer artifact and binds inte
   const ci = result.verification.authenticatedSources.github.ci;
   const security = result.verification.authenticatedSources.github.security;
   assert.equal(ci.artifactArchives.length, 10);
-  assert.equal(security.artifactArchives.length, 2);
-  assert.equal(calls.length, 12 + GO_PROMOTION_R2_EVIDENCE_CATEGORIES.length);
+  assert.equal(security.artifactArchives.length, 3);
+  assert.equal(calls.length, 13 + GO_PROMOTION_R2_EVIDENCE_CATEGORIES.length);
   for (const archive of [
     ...ci.artifactArchives,
     ...security.artifactArchives,
   ]) {
     assert.equal(archive.result, "REOPENED");
-    assert.equal(archive.manifest.length, 2);
+    assert.ok([2, 3].includes(archive.manifest.length));
     assert.equal(archive.workflowArtifact.result, "VERIFIED");
-    assert.match(
-      archive.workflowArtifact.manifestSha256,
-      /^sha256:[0-9a-f]{64}$/u,
-    );
+    if (archive.workflowArtifact.artifactType === "zap-baseline-raw") {
+      assert.equal(archive.workflowArtifact.manifestSha256, null);
+      assert.match(
+        archive.workflowArtifact.reportSha256,
+        /^sha256:[0-9a-f]{64}$/u,
+      );
+    } else {
+      assert.match(
+        archive.workflowArtifact.manifestSha256,
+        /^sha256:[0-9a-f]{64}$/u,
+      );
+    }
   }
 
   const githubCiEvidence = result.evidence.find(
@@ -731,6 +782,46 @@ test("collection rejects a reopened CI/security archive without the semantic pro
     (error) => error.code === "GITHUB_WORKFLOW_ARTIFACT_ARCHIVE_INVALID",
   );
   assert.equal(stripped, true);
+});
+
+test("collection requires raw and bound ZAP artifacts to contain the same report", async () => {
+  const client = githubClient();
+  const reopen = client.reopenArtifactArchive;
+  client.reopenArtifactArchive = async (options) => {
+    const archive = await reopen(options);
+    if (options.workflowArtifact?.name.startsWith("restaurant-os-zap-raw-")) {
+      const claims = {
+        ...archive.workflowArtifact.claims,
+        alertCount: archive.workflowArtifact.claims.alertCount - 1,
+      };
+      return {
+        ...archive,
+        workflowArtifact: {
+          ...archive.workflowArtifact,
+          claims,
+          claimsSha256: canonicalSha256(claims),
+        },
+      };
+    }
+    return archive;
+  };
+  await assert.rejects(
+    collectPromotionEvidence(
+      {
+        evidenceTrustedKeyring: {},
+        githubClient: client,
+        projectRoot: "C:/workspace/restaurant-os",
+        railwayIdentityPolicy: RAILWAY_IDENTITY_POLICY,
+        railwayTokens: railwayTokens(),
+        r2Bucket: "mawall-evidence",
+        r2Client: {},
+        ...requestBinding(),
+        verificationNow: NOW,
+      },
+      dependencies({}),
+    ),
+    (error) => error.code === "GITHUB_ZAP_ARTIFACT_PAIR_MISMATCH",
+  );
 });
 
 test("collection rejects a producer archive whose sole file does not match the R2 object", async () => {
@@ -924,6 +1015,9 @@ function artifactType(name) {
     return "browser-quality-aggregate";
   }
   if (name.startsWith("restaurant-os-sbom-")) return "spdx-sbom";
+  if (name.startsWith("restaurant-os-zap-raw-")) {
+    return "zap-baseline-raw";
+  }
   if (name.startsWith("restaurant-os-zap-baseline-")) return "zap-baseline";
   throw new Error(`unexpected artifact name: ${name}`);
 }

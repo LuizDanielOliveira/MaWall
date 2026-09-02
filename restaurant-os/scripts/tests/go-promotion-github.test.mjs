@@ -940,7 +940,7 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
   const zapZip = makeCanonicalWorkflowZip(
     zapExpected,
     {
-      alertCount: 1,
+      alertCount: 2,
       artifactType: "zap-baseline",
       criticalAlerts: 0,
       highAlerts: 0,
@@ -955,7 +955,10 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
           site: [
             {
               "@name": "https://restaurant-os.up.railway.app/",
-              alerts: [{ riskcode: "1", riskdesc: "Low (Low)" }],
+              alerts: [
+                { riskcode: "2", riskdesc: "Medium (High)" },
+                { riskcode: "0", riskdesc: "Informational (High)" },
+              ],
             },
           ],
         }),
@@ -981,6 +984,77 @@ test("canonical semantic contracts validate dist, browser shard, browser aggrega
     });
     assert.equal(proof.workflowArtifact.artifactType, type);
     assert.equal(proof.workflowArtifact.result, "VERIFIED");
+  }
+});
+
+test("trusted raw ZAP archive preserves provenance and fails closed", async () => {
+  const expected = {
+    candidateSha: SHA,
+    kind: "security",
+    name: "restaurant-os-zap-raw-10-1",
+    runAttempt: 1,
+    runId: 10,
+    workflowPath: ".github/workflows/security.yml",
+  };
+  const makeRawZip = (alerts, { includeMarkdown = true } = {}) =>
+    makeStoredZip([
+      ["report_html.html", Buffer.from("<html>report</html>")],
+      [
+        "report_json.json",
+        Buffer.from(
+          JSON.stringify({
+            site: [
+              {
+                "@name": "https://restaurant-os.up.railway.app/",
+                alerts,
+              },
+            ],
+          }),
+        ),
+      ],
+      ...(includeMarkdown
+        ? [["report_md.md", Buffer.from("# ZAP report")]]
+        : []),
+    ]);
+
+  const valid = makeRawZip([
+    { riskcode: "2", riskdesc: "Medium (High)" },
+    { riskcode: "0", riskdesc: "Informational (High)" },
+  ]);
+  const proof = await archiveClient(valid).reopenArtifactArchive({
+    digest: sha256(valid),
+    id: 21,
+    sizeInBytes: valid.length,
+    workflowArtifact: expected,
+  });
+  assert.equal(proof.workflowArtifact.artifactType, "zap-baseline-raw");
+  assert.equal(proof.workflowArtifact.claims.alertCount, 2);
+  assert.equal(proof.workflowArtifact.claims.highAlerts, 0);
+  assert.match(proof.workflowArtifact.reportSha256, /^sha256:[0-9a-f]{64}$/u);
+
+  for (const { code, zip } of [
+    {
+      code: "GITHUB_ZAP_REPORT_BLOCKING_ALERT",
+      zip: makeRawZip([{ riskcode: "3", riskdesc: "High (High)" }]),
+    },
+    {
+      code: "GITHUB_ZAP_REPORT_RISK_INVALID",
+      zip: makeRawZip([{ riskcode: "2", riskdesc: "High (High)" }]),
+    },
+    {
+      code: "GITHUB_ZAP_RAW_FILES_MISMATCH",
+      zip: makeRawZip([], { includeMarkdown: false }),
+    },
+  ]) {
+    await assert.rejects(
+      archiveClient(zip).reopenArtifactArchive({
+        digest: sha256(zip),
+        id: 21,
+        sizeInBytes: zip.length,
+        workflowArtifact: expected,
+      }),
+      (error) => error.code === code,
+    );
   }
 });
 

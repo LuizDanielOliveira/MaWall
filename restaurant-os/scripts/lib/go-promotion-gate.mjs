@@ -869,6 +869,9 @@ async function verifiedGitHubWorkflow(client, spec, identity, verify) {
       }),
     ),
   );
+  if (identity.kind === "security") {
+    assertMatchingZapArtifacts(artifactArchives);
+  }
   return Object.freeze({
     ...snapshot,
     artifactArchives: Object.freeze(artifactArchives),
@@ -923,11 +926,41 @@ function canonicalWorkflowSpec(kind, run) {
       requiredJobNames: [...SECURITY_JOB_NAMES],
       requiredArtifactNames: [
         `restaurant-os-sbom-${run.id}-${run.run_attempt}.spdx.json`,
+        `restaurant-os-zap-raw-${run.id}-${run.run_attempt}`,
         `restaurant-os-zap-baseline-${run.id}-${run.run_attempt}`,
       ],
     };
   }
   throw new GoPromotionGateError("GITHUB_WORKFLOW_KIND_INVALID");
+}
+
+function assertMatchingZapArtifacts(archives) {
+  const raw = archives.filter(
+    (archive) => archive?.workflowArtifact?.artifactType === "zap-baseline-raw",
+  );
+  const bound = archives.filter(
+    (archive) => archive?.workflowArtifact?.artifactType === "zap-baseline",
+  );
+  if (raw.length !== 1 || bound.length !== 1) {
+    throw new GoPromotionGateError("GITHUB_ZAP_ARTIFACT_PAIR_MISSING");
+  }
+  const rawProof = raw[0].workflowArtifact;
+  const boundProof = bound[0].workflowArtifact;
+  const comparable = (proof) => ({
+    alertCount: proof?.claims?.alertCount,
+    criticalAlerts: proof?.claims?.criticalAlerts,
+    highAlerts: proof?.claims?.highAlerts,
+    reportPath: proof?.claims?.reportPath,
+    reportSha256: proof?.reportSha256,
+    sourceSha: proof?.claims?.sourceSha,
+    target: proof?.claims?.target,
+  });
+  if (
+    canonicalJson(comparable(rawProof)) !==
+    canonicalJson(comparable(boundProof))
+  ) {
+    throw new GoPromotionGateError("GITHUB_ZAP_ARTIFACT_PAIR_MISMATCH");
+  }
 }
 
 function assertSameRunSpec(actual, expected) {

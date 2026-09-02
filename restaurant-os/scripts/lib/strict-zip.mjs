@@ -5,6 +5,7 @@ import { inflateRawSync } from "node:zlib";
 const SIGNATURE = Object.freeze({
   LOCAL_FILE: 0x04034b50,
   CENTRAL_FILE: 0x02014b50,
+  DATA_DESCRIPTOR: 0x08074b50,
   END_OF_CENTRAL_DIRECTORY: 0x06054b50,
   ZIP64_END: 0x06064b50,
   ZIP64_LOCATOR: 0x07064b50,
@@ -169,6 +170,7 @@ export function parseStrictZip(input, options = {}) {
 
     if (isDirectory) {
       if (
+        (flags & FLAG_DATA_DESCRIPTOR) !== 0 ||
         method !== METHOD_STORE ||
         compressedSize !== 0 ||
         uncompressedSize !== 0 ||
@@ -261,15 +263,20 @@ export function parseStrictZip(input, options = {}) {
     ) {
       fail("STRICT_ZIP_ZIP64_UNSUPPORTED");
     }
+    const usesDataDescriptor = (entry.flags & FLAG_DATA_DESCRIPTOR) !== 0;
     if (
       localVersionNeeded !== entry.versionNeeded ||
       localFlags !== entry.flags ||
       localMethod !== entry.method ||
       localModifiedTime !== entry.modifiedTime ||
       localModifiedDate !== entry.modifiedDate ||
-      localCrc32 !== entry.expectedCrc32 ||
-      localCompressedSize !== entry.compressedSize ||
-      localUncompressedSize !== entry.uncompressedSize ||
+      (usesDataDescriptor
+        ? localCrc32 !== 0 ||
+          localCompressedSize !== 0 ||
+          localUncompressedSize !== 0
+        : localCrc32 !== entry.expectedCrc32 ||
+          localCompressedSize !== entry.compressedSize ||
+          localUncompressedSize !== entry.uncompressedSize) ||
       localNameLength !== entry.nameBytes.length
     ) {
       fail("STRICT_ZIP_LOCAL_HEADER_MISMATCH");
@@ -300,7 +307,25 @@ export function parseStrictZip(input, options = {}) {
       centralDirectoryOffset,
       "STRICT_ZIP_ENTRY_TRUNCATED",
     );
-    localRanges.push({ start: localOffset, end: dataEnd });
+    let localEnd = dataEnd;
+    if (usesDataDescriptor) {
+      const descriptorEnd = checkedEnd(
+        dataEnd,
+        16,
+        centralDirectoryOffset,
+        "STRICT_ZIP_DATA_DESCRIPTOR_INVALID",
+      );
+      if (
+        archive.readUInt32LE(dataEnd) !== SIGNATURE.DATA_DESCRIPTOR ||
+        archive.readUInt32LE(dataEnd + 4) !== entry.expectedCrc32 ||
+        archive.readUInt32LE(dataEnd + 8) !== entry.compressedSize ||
+        archive.readUInt32LE(dataEnd + 12) !== entry.uncompressedSize
+      ) {
+        fail("STRICT_ZIP_DATA_DESCRIPTOR_INVALID");
+      }
+      localEnd = descriptorEnd;
+    }
+    localRanges.push({ start: localOffset, end: localEnd });
     const compressed = archive.subarray(localVariableEnd, dataEnd);
     const body = decompressEntry(compressed, entry, limits);
 
@@ -405,12 +430,8 @@ function validateVersionAndFlags(versionNeeded, flags, method) {
   ) {
     fail("STRICT_ZIP_ENCRYPTED_UNSUPPORTED");
   }
-  if ((flags & FLAG_DATA_DESCRIPTOR) !== 0) {
-    fail("STRICT_ZIP_DATA_DESCRIPTOR_UNSUPPORTED");
-  }
-
   const methodFlags = method === METHOD_DEFLATE ? 0x0006 : 0;
-  const allowedFlags = FLAG_UTF8 | methodFlags;
+  const allowedFlags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR | methodFlags;
   if ((flags & ~allowedFlags) !== 0) {
     fail("STRICT_ZIP_FLAGS_UNSUPPORTED");
   }

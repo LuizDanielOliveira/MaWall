@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
 import { canonicalJson, canonicalSha256 } from "./go-promotion-receipt.mjs";
+import { summarizeZapAlertRisks } from "./go-promotion-zap-risk.mjs";
 import { parseStrictZip } from "./strict-zip.mjs";
 import { parseStrictJson } from "./strict-json.mjs";
 
@@ -750,6 +751,10 @@ function verifyWorkflowArtifactContents(parsed, expected) {
   if (!(parsed?.files instanceof Map) || !(parsed?.fileSha256 instanceof Map)) {
     fail("GITHUB_WORKFLOW_ARTIFACT_ZIP_PROOF_INVALID");
   }
+  const contract = workflowArtifactContract(identity);
+  if (contract.artifactType === "zap-baseline-raw") {
+    return verifyRawZapArtifactContents(parsed, identity);
+  }
   const manifestBytes = parsed.files.get(GO_ARTIFACT_MANIFEST_PATH);
   if (!Buffer.isBuffer(manifestBytes) || manifestBytes.length < 2) {
     fail("GITHUB_WORKFLOW_ARTIFACT_MANIFEST_MISSING");
@@ -812,7 +817,6 @@ function verifyWorkflowArtifactContents(parsed, expected) {
   }
   validateDeclaredArtifactFiles(document.files, actualFiles);
 
-  const contract = workflowArtifactContract(identity);
   validateWorkflowArtifactClaims(
     document.claims,
     contract,
@@ -820,6 +824,10 @@ function verifyWorkflowArtifactContents(parsed, expected) {
     actualFiles,
     parsed.files,
   );
+  const reportSha256 =
+    contract.artifactType === "zap-baseline"
+      ? `sha256:${parsed.fileSha256.get("report_json.json")}`
+      : undefined;
   return deepFreeze({
     artifactName: identity.name,
     artifactType: contract.artifactType,
@@ -833,6 +841,7 @@ function verifyWorkflowArtifactContents(parsed, expected) {
     manifestSha256: `sha256:${parsed.fileSha256.get(
       GO_ARTIFACT_MANIFEST_PATH,
     )}`,
+    ...(reportSha256 === undefined ? {} : { reportSha256 }),
     result: "VERIFIED",
     runAttempt: identity.runAttempt,
     runId: identity.runId,
@@ -844,6 +853,8 @@ function verifyWorkflowArtifactContents(parsed, expected) {
 export function verifyWorkflowArtifactArchive(archive, expected) {
   const identity = requireWorkflowArtifactIdentity(expected);
   const contract = workflowArtifactContract(identity);
+  const rawZap = contract.artifactType === "zap-baseline-raw";
+  const zapArtifact = rawZap || contract.artifactType === "zap-baseline";
   if (
     !plainObject(archive) ||
     archive.result !== "REOPENED" ||
@@ -857,7 +868,7 @@ export function verifyWorkflowArtifactArchive(archive, expected) {
   if (
     proof.result !== "VERIFIED" ||
     proof.schemaVersion !== GO_ARTIFACT_SCHEMA_VERSION ||
-    proof.manifestPath !== GO_ARTIFACT_MANIFEST_PATH ||
+    proof.manifestPath !== (rawZap ? null : GO_ARTIFACT_MANIFEST_PATH) ||
     proof.artifactType !== contract.artifactType ||
     proof.artifactName !== identity.name ||
     proof.candidateSha !== identity.candidateSha ||
@@ -869,7 +880,10 @@ export function verifyWorkflowArtifactArchive(archive, expected) {
     proof.fileCount < 1 ||
     !SHA256_DIGEST.test(proof.filesSha256 ?? "") ||
     !SHA256_DIGEST.test(proof.claimsSha256 ?? "") ||
-    !SHA256_DIGEST.test(proof.manifestSha256 ?? "")
+    (rawZap
+      ? proof.manifestSha256 !== null
+      : !SHA256_DIGEST.test(proof.manifestSha256 ?? "")) ||
+    (zapArtifact && !SHA256_DIGEST.test(proof.reportSha256 ?? ""))
   ) {
     fail("GITHUB_WORKFLOW_ARTIFACT_PROOF_MISMATCH");
   }
@@ -877,14 +891,20 @@ export function verifyWorkflowArtifactArchive(archive, expected) {
     (entry) => entry?.path === GO_ARTIFACT_MANIFEST_PATH,
   );
   const payloadEntries = archive.manifest
-    .filter((entry) => entry?.path !== GO_ARTIFACT_MANIFEST_PATH)
+    .filter((entry) => rawZap || entry?.path !== GO_ARTIFACT_MANIFEST_PATH)
     .sort((left, right) => left.path.localeCompare(right.path));
+  const reportEntry = payloadEntries.find(
+    (entry) => entry?.path === "report_json.json",
+  );
   if (
-    !plainObject(manifestEntry) ||
-    manifestEntry.sha256 !== proof.manifestSha256 ||
+    (rawZap
+      ? manifestEntry !== undefined
+      : !plainObject(manifestEntry) ||
+        manifestEntry.sha256 !== proof.manifestSha256) ||
     payloadEntries.length !== proof.fileCount ||
     canonicalSha256(payloadEntries) !== proof.filesSha256 ||
-    canonicalSha256(proof.claims) !== proof.claimsSha256
+    canonicalSha256(proof.claims) !== proof.claimsSha256 ||
+    (zapArtifact && reportEntry?.sha256 !== proof.reportSha256)
   ) {
     fail("GITHUB_WORKFLOW_ARTIFACT_PROOF_MANIFEST_MISMATCH");
   }
@@ -1006,6 +1026,9 @@ function workflowArtifactContract(identity) {
     }
     if (identity.name === `restaurant-os-zap-baseline-${suffix}`) {
       return { artifactType: "zap-baseline" };
+    }
+    if (identity.name === `restaurant-os-zap-raw-${suffix}`) {
+      return { artifactType: "zap-baseline-raw" };
     }
   }
   fail("GITHUB_WORKFLOW_ARTIFACT_NAME_NOT_CANONICAL");
@@ -1411,6 +1434,70 @@ function validateSpdxArtifact(claims, identity, files, fileBytes) {
   }
 }
 
+function verifyRawZapArtifactContents(parsed, identity) {
+  const expectedPaths = [
+    "report_html.html",
+    "report_json.json",
+    "report_md.md",
+  ];
+  const actualPaths = [...parsed.files.keys()].sort((left, right) =>
+    left.localeCompare(right),
+  );
+  if (canonicalJson(actualPaths) !== canonicalJson(expectedPaths)) {
+    fail("GITHUB_ZAP_RAW_FILES_MISMATCH");
+  }
+  const files = actualPaths.map((path) => {
+    const bytes = parsed.files.get(path);
+    const digest = parsed.fileSha256.get(path);
+    if (
+      !Buffer.isBuffer(bytes) ||
+      bytes.length < 1 ||
+      !RAW_SHA256.test(digest ?? "")
+    ) {
+      fail("GITHUB_ZAP_RAW_FILE_INVALID");
+    }
+    return {
+      path,
+      sha256: `sha256:${digest}`,
+      sizeInBytes: bytes.length,
+    };
+  });
+  const { alerts, risks } = summarizeZapReport(
+    parsed.files.get("report_json.json"),
+  );
+  if (risks.high !== 0 || risks.critical !== 0) {
+    fail("GITHUB_ZAP_REPORT_BLOCKING_ALERT");
+  }
+  const reportSha256 = `sha256:${parsed.fileSha256.get("report_json.json")}`;
+  const claims = {
+    alertCount: alerts.length,
+    artifactType: "zap-baseline-raw",
+    criticalAlerts: risks.critical,
+    highAlerts: risks.high,
+    reportPath: "report_json.json",
+    sourceSha: identity.candidateSha,
+    target: ZAP_PRODUCTION_TARGET,
+  };
+  return deepFreeze({
+    artifactName: identity.name,
+    artifactType: "zap-baseline-raw",
+    candidateSha: identity.candidateSha,
+    claims,
+    claimsSha256: canonicalSha256(claims),
+    fileCount: files.length,
+    filesSha256: canonicalSha256(files),
+    kind: identity.kind,
+    manifestPath: null,
+    manifestSha256: null,
+    reportSha256,
+    result: "VERIFIED",
+    runAttempt: identity.runAttempt,
+    runId: identity.runId,
+    schemaVersion: GO_ARTIFACT_SCHEMA_VERSION,
+    workflowPath: identity.workflowPath,
+  });
+}
+
 function validateZapArtifact(claims, identity, files, fileBytes) {
   assertExactObjectKeys(
     claims,
@@ -1444,10 +1531,20 @@ function validateZapArtifact(claims, identity, files, fileBytes) {
   ) {
     fail("GITHUB_ZAP_CLAIMS_MISMATCH");
   }
-  const report = parseArtifactJson(
+  const { alerts, risks } = summarizeZapReport(
     fileBytes.get(claims.reportPath),
-    "GITHUB_ZAP_REPORT_INVALID",
   );
+  if (
+    alerts.length !== claims.alertCount ||
+    risks.high !== claims.highAlerts ||
+    risks.critical !== claims.criticalAlerts
+  ) {
+    fail("GITHUB_ZAP_REPORT_COUNTS_MISMATCH");
+  }
+}
+
+function summarizeZapReport(reportBytes) {
+  const report = parseArtifactJson(reportBytes, "GITHUB_ZAP_REPORT_INVALID");
   if (
     !plainObject(report) ||
     !Array.isArray(report.site) ||
@@ -1468,21 +1565,13 @@ function validateZapArtifact(claims, identity, files, fileBytes) {
     fail("GITHUB_ZAP_REPORT_TARGET_MISMATCH");
   }
   const alerts = sites.flatMap((site) => site.alerts);
-  const high = alerts.filter(
-    (alert) =>
-      String(alert?.riskcode ?? "") === "3" ||
-      /\bhigh\b/iu.test(String(alert?.riskdesc ?? "")),
-  ).length;
-  const critical = alerts.filter((alert) =>
-    /\bcritical\b/iu.test(String(alert?.riskdesc ?? "")),
-  ).length;
-  if (
-    alerts.length !== claims.alertCount ||
-    high !== claims.highAlerts ||
-    critical !== claims.criticalAlerts
-  ) {
-    fail("GITHUB_ZAP_REPORT_COUNTS_MISMATCH");
+  let risks;
+  try {
+    risks = summarizeZapAlertRisks(alerts);
+  } catch {
+    fail("GITHUB_ZAP_REPORT_RISK_INVALID");
   }
+  return { alerts, risks };
 }
 
 function parseArtifactJson(bytes, code) {

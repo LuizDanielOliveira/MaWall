@@ -28,23 +28,23 @@ O prefixo de runtime aplicado a todos os comandos Node/pnpm foi:
 $env:PATH='C:\Users\Luiz\.mawall-toolchain\node-v22.23.1-win-x64;' + $env:PATH
 ```
 
-| Ação executada                                                                        | Exit/result observado                                                                                       | Critério esperado                                                         | Observado                                                                                                |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `node --test scripts/tests/go-promotion-*.test.mjs scripts/tests/strict-zip.test.mjs` | `0`; `157/157 PASS`; zero fail/cancel/skip/todo                                                             | Todo contrato GO-TOOL-01/ZIP local passa, inclusive negativos fail-closed | Atendido localmente no contrato final                                                                    |
-| testes focados de producer/manifests/workflows                                        | `0`; `17/17 PASS`; zero fail/cancel/skip/todo                                                               | Dist, shards, agregado, SPDX e ZAP derivam claims dos bytes reais         | Atendido localmente                                                                                      |
-| loop `node --check` sobre os 11 módulos/testes deste bloco                            | `0`; `11/11 PASS`                                                                                           | Todos os módulos novos têm sintaxe válida no Node 22                      | Atendido                                                                                                 |
-| `ConvertFrom-Json` nos três templates e no preflight                                  | `0`; `4/4 PASS`                                                                                             | JSON válido                                                               | Atendido                                                                                                 |
-| `pnpm exec prettier --check` no escopo alterado                                       | `0`; `PASS`                                                                                                 | Nenhuma divergência de formato                                            | Atendido                                                                                                 |
-| build web candidato + ZIP real reaberto pelo parser/verificador                       | `0`; build `PASS`; manifesto `VERIFIED`; 255 payloads/256 entradas                                          | Producer real não aceita placeholder, drift ou ZIP opaco                  | Atendido localmente; archive SHA-256 `982a66e5596f4ec55a0a909f74381adcbb3ea28a32955f5607c139c0df061e41`  |
-| `node --test scripts/tests/go-promotion-git.test.mjs` após endurecimento              | `0`; `8/8 PASS`                                                                                             | Fixture é portátil; checkout sujo/instável falha fechado                  | Atendido localmente                                                                                      |
-| `node --test "scripts/tests/go-promotion-*.test.mjs"` após endurecimento              | `0`; `99/99 PASS`; zero fail/cancel/skip/todo                                                               | Regressão GO-TOOL-01 ausente                                              | Atendido localmente                                                                                      |
-| `pnpm check:recovery-contract` após endurecimento                                     | `0`; `442/442 PASS`; zero fail/cancel/skip/todo                                                             | Contrato amplo de recovery/release permanece verde                        | Atendido localmente                                                                                      |
-| `pnpm gate:local -- --required --fail-fast` após remediação                           | `1` por interrupção manual; 26 etapas concluídas; unit API reportou `6592/6592 PASS`, mas Jest não encerrou | Gate obrigatório deve terminar sozinho e executar 39 etapas               | Inconclusivo; interrompido após aviso de handles abertos e mais de 90 s sem progresso, sem declarar PASS |
-| `node scripts/go-promotion.mjs verify --test`                                         | `1`; `ARGUMENT_UNKNOWN_OR_DUPLICATE`                                                                        | CLI operacional recusa opção desconhecida; não é comando de teste         | Fail-closed esperado; sem efeito no gate                                                                 |
-| `node scripts/check-program-truth.mjs`                                                | `0`; `PASS` no Node `22.23.1`                                                                               | Baseline documentada precisa ser ancestral do candidato                   | Atendido localmente após reancoragem conservadora em `7bbdf62f`; ainda exige CI same-SHA final           |
-| `pnpm --filter @restaurant-os/external-watchdog check`                                | `1`; unit `155/155 PASS`; runtime `3/4`, um hook excedeu 10 s                                               | Check integral do pacote verde                                            | Não atendido; timeout em `heartbeat-authority.runtime.test.mjs:17`, fora do adapter novo                 |
-| `pnpm --filter @restaurant-os/external-watchdog test:runtime`                         | `1`; repetição runtime `2/4`, dois hooks excederam 10 s                                                     | Eliminar hipótese de ocorrência isolada                                   | Não atendido; boundary reproduzido, sem mascarar como PASS                                               |
-| `actionlint` oficial `1.7.12` nos quatro workflows atuais                             | `0`; `PASS`; asset Windows com checksum validado                                                            | Validação semântica dos workflows                                         | Atendido localmente                                                                                      |
+| Ação executada                                                                                                | Exit/result observado                                                                                       | Critério esperado                                                         | Observado                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `node --test scripts/tests/go-promotion-*.test.mjs scripts/tests/strict-zip.test.mjs` antes da revisão P1 ZAP | `0`; `157/157 PASS`; zero fail/cancel/skip/todo                                                             | Todo contrato GO-TOOL-01/ZIP local passa, inclusive negativos fail-closed | Atendido localmente naquele snapshot; substituído pela rodada final `164/164` registrada no adendo       |
+| testes focados de producer/manifests/workflows                                                                | `0`; `17/17 PASS`; zero fail/cancel/skip/todo                                                               | Dist, shards, agregado, SPDX e ZAP derivam claims dos bytes reais         | Atendido localmente                                                                                      |
+| loop `node --check` sobre os 11 módulos/testes deste bloco                                                    | `0`; `11/11 PASS`                                                                                           | Todos os módulos novos têm sintaxe válida no Node 22                      | Atendido                                                                                                 |
+| `ConvertFrom-Json` nos três templates e no preflight                                                          | `0`; `4/4 PASS`                                                                                             | JSON válido                                                               | Atendido                                                                                                 |
+| `pnpm exec prettier --check` no escopo alterado                                                               | `0`; `PASS`                                                                                                 | Nenhuma divergência de formato                                            | Atendido                                                                                                 |
+| build web candidato + ZIP real reaberto pelo parser/verificador                                               | `0`; build `PASS`; manifesto `VERIFIED`; 255 payloads/256 entradas                                          | Producer real não aceita placeholder, drift ou ZIP opaco                  | Atendido localmente; archive SHA-256 `982a66e5596f4ec55a0a909f74381adcbb3ea28a32955f5607c139c0df061e41`  |
+| `node --test scripts/tests/go-promotion-git.test.mjs` após endurecimento                                      | `0`; `8/8 PASS`                                                                                             | Fixture é portátil; checkout sujo/instável falha fechado                  | Atendido localmente                                                                                      |
+| `node --test "scripts/tests/go-promotion-*.test.mjs"` após endurecimento                                      | `0`; `99/99 PASS`; zero fail/cancel/skip/todo                                                               | Regressão GO-TOOL-01 ausente                                              | Atendido localmente                                                                                      |
+| `pnpm check:recovery-contract` após endurecimento                                                             | `0`; `442/442 PASS`; zero fail/cancel/skip/todo                                                             | Contrato amplo de recovery/release permanece verde                        | Atendido localmente                                                                                      |
+| `pnpm gate:local -- --required --fail-fast` após remediação                                                   | `1` por interrupção manual; 26 etapas concluídas; unit API reportou `6592/6592 PASS`, mas Jest não encerrou | Gate obrigatório deve terminar sozinho e executar 39 etapas               | Inconclusivo; interrompido após aviso de handles abertos e mais de 90 s sem progresso, sem declarar PASS |
+| `node scripts/go-promotion.mjs verify --test`                                                                 | `1`; `ARGUMENT_UNKNOWN_OR_DUPLICATE`                                                                        | CLI operacional recusa opção desconhecida; não é comando de teste         | Fail-closed esperado; sem efeito no gate                                                                 |
+| `node scripts/check-program-truth.mjs`                                                                        | `0`; `PASS` no Node `22.23.1`                                                                               | Baseline documentada precisa ser ancestral do candidato                   | Atendido localmente após reancoragem conservadora em `7bbdf62f`; ainda exige CI same-SHA final           |
+| `pnpm --filter @restaurant-os/external-watchdog check`                                                        | `1`; unit `155/155 PASS`; runtime `3/4`, um hook excedeu 10 s                                               | Check integral do pacote verde                                            | Não atendido; timeout em `heartbeat-authority.runtime.test.mjs:17`, fora do adapter novo                 |
+| `pnpm --filter @restaurant-os/external-watchdog test:runtime`                                                 | `1`; repetição runtime `2/4`, dois hooks excederam 10 s                                                     | Eliminar hipótese de ocorrência isolada                                   | Não atendido; boundary reproduzido, sem mascarar como PASS                                               |
+| `actionlint` oficial `1.7.12` nos quatro workflows atuais                                                     | `0`; `PASS`; asset Windows com checksum validado                                                            | Validação semântica dos workflows                                         | Atendido localmente                                                                                      |
 
 ## Rodadas remotas same-SHA e remediação
 
@@ -195,6 +195,80 @@ correção não usa `-I`, ignore ou `continue-on-error`: preserva todos os repor
 e deixa o producer semântico bloquear Critical/High. Medium continua exigindo
 owner, aceite e expiração no receipt; API/menu, staging autenticado e a triagem
 real pertencem ao `GO-TOOL-07` e permanecem `NO_GO`.
+
+A revisão adversarial seguinte tornou também inelegível a cabeça
+`b6f8742b3f92...`: encontrou dois defeitos P1 antes do merge. Primeiro, o
+verificador Git ainda recusava incondicionalmente `fail_action:false`, apesar
+do producer semântico canônico; assim, o próprio gate reprovaria o workflow
+corrigido. Segundo, o parser procurava a palavra `High` em todo `riskdesc` e
+confundia severidade com confiança — por exemplo, `Medium (High)` virava High.
+As execuções CI `33591573103`, security automática `33591573171` e security
+manual `33591613599` foram canceladas como obsoletas; nenhuma é contada como
+PASS.
+
+A primeira correção adicionou um parser único e estrito que exige concordância
+entre `riskcode` e a severidade inicial de `riskdesc`, tratando o texto entre
+parênteses apenas como confidence. Metadado ausente, desconhecido, numérico ou
+divergente falha fechado. A inspeção do código pinado de
+`zaproxy/action-baseline` confirmou que falha operacional/scan error (exit 3,
+pull ou exceção) continua chamando `setFailed`; `false` somente permite que
+exits de findings 1/2 preservem o report para a catraca semântica, que bloqueia
+Critical/High reais.
+
+Uma segunda revisão adversarial rejeitou também o primeiro matcher canônico:
+ele conferia presença textual e ainda permitiria um step intermediário fabricar
+`report_json.json`. A remediação não tenta interpretar fragmentos YAML. O
+verificador confiável fixa o SHA-256 dos bytes integrais do blob Git do workflow
+de segurança
+(`sha256:7cfe1d5df3976da95dba27156cf48b3d14543c668f19a5aca896ba9ad60b5b6a`),
+exige o artifact bruto attempt-scoped criado pela action ZAP pinada e reabre
+esse ZIP diretamente. O report bruto e o artifact semântico precisam ter o
+mesmo SHA-256, target, candidate SHA e contagens; código do candidato não pode
+substituir a proveniência do scan.
+
+A revisão final encontrou outro P1 antes do commit: o workflow de CI era lido
+do candidato, mas seu digest era apenas informado, não comparado com uma raiz
+confiável. Um candidato poderia substituir os jobs por no-ops com os mesmos
+nomes e fabricar artifacts formalmente válidos. A remediação fixa também o blob
+Git integral de `.github/workflows/ci.yml` em
+`sha256:282d1d5556655e9abadde45f48ec31b0bdcddda46356b023444094a3792af794`.
+O único `continue-on-error:true` canônico é uma sonda informativa de produção e
+só é aceito quando o arquivo inteiro coincide com esse digest; qualquer mutação
+do job, action pinada, producer ou mesmo comentário falha com
+`CI_WORKFLOW_DIGEST_MISMATCH`. A primeira rodada focal após o pin (`9/11`)
+revelou essa exceção canônica; depois de restringi-la aos bytes confiáveis, a
+repetição passou `11/11`.
+
+A primeira reabertura autenticada do artifact bruto real `9831815489` falhou
+fechado com `GITHUB_ARTIFACT_ZIP_INVALID`: o ZIP real do GitHub usa data
+descriptor, enquanto os ZIPs sintéticos anteriores não usavam. O parser foi
+então ampliado somente para descriptor de 16 bytes com assinatura
+`0x08074b50`, CRC32 e tamanhos exatos iguais ao diretório central; descriptor
+sem assinatura/divergente, header local populado, ZIP64, criptografia, traversal
+e bytes fora do layout continuam recusados. A repetição autenticada pelo client
+real passou no archive `sha256:32dced73...`: três arquivos, report
+`sha256:23d530ce...`, 12 alertas, Critical 0, High 0, Medium 4, Low 2 e
+Informational 6. Essa evidência histórica prova compatibilidade/proveniência,
+mas não substitui o security artifact do SHA final.
+
+Um segundo `ENOTEMPTY` de cleanup ocorreu na primeira matriz focada desta
+revisão, novamente depois de todas as asserções funcionais passarem. Como a
+intermitência já havia se repetido, o hook Windows passou a usar os retries
+nativos de `fs.rm` (`maxRetries=5`, `retryDelay=50 ms`). Depois disso, o teste
+focado do producer passou `5/5` e a suíte intermediária passou `161/161`. Após
+os pins integrais dos workflows de CI e segurança, a prova raw/semântica e o
+suporte estrito ao ZIP real, a suíte integral final passou `164/164`, com zero
+fail/cancel/skip/todo, em `2026-09-02`. Sintaxe `13/13`, Program Truth,
+`git diff --check`, Prettier e actionlint dos quatro workflows também passaram;
+o primeiro actionlint desta rodada apontou apenas um caminho de workflow
+inexistente informado no comando local, e a repetição sobre os quatro arquivos
+reais terminou exit `0`.
+
+O contrato amplo `pnpm check:recovery-contract` foi repetido depois dessas
+mudanças e passou `511/511`, com zero fail/cancel/skip/todo. Assim, o suporte
+ao ZIP real, os vínculos ZAP e os pins integrais de CI/security também ficaram
+cobertos pela bateria recovery/release completa, não apenas pela suíte GO
+focada.
 
 Este adendo não transforma o release em GO: CodeQL permaneceu pulado, signer,
 trust roots, readers externos, approvals e receipt real continuam ausentes. A

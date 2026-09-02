@@ -47,8 +47,9 @@ automático não satisfaz a exigência literal `true`. Isso permanece blocker de
 - `.github/workflows/ci.yml`: publica dist, oito shards Chromium (quatro por
   tema) e agregado de 356 casos com sidecars run/attempt/SHA, sem servir o
   sidecar no runtime web;
-- `.github/workflows/security.yml`: reempacota SPDX e ZAP em staging explícito,
-  com reports e sidecars canônicos, ZAP bloqueante e target production fixo;
+- `.github/workflows/security.yml`: publica o ZAP bruto da action pinada e o
+  reempacota em staging explícito, com reports e sidecars canônicos, ZAP
+  bloqueante e target production fixo;
 - `services/external-watchdog/src/promotion-r2-s3.mjs`: cliente R2 limitado a
   GET content-addressed;
 - `docs/releases/go-promotion-*.template.json`: exemplos deliberadamente não
@@ -275,6 +276,13 @@ com skew máximo de cinco minutos.
 - o verificador do checkout exige working tree limpa antes/depois, HEAD e tree
   OID estáveis e lê Program Truth, manifesto e workflows diretamente dos blobs
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
+- o verificador confiável prende os bytes integrais dos blobs Git dos workflows
+  de CI e segurança aos SHA-256 revisados
+  `282d1d5556655e9abadde45f48ec31b0bdcddda46356b023444094a3792af794` e
+  `7cfe1d5df3976da95dba27156cf48b3d14543c668f19a5aca896ba9ad60b5b6a`;
+  reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
+  exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
+  antes de aceitar a fonte;
 - `main`, workflow, CI, security, producer runs, R2, Railway e receipt usam o
   mesmo SHA40;
 - proteção de `main` exige ao menos uma aprovação, exatamente os contextos

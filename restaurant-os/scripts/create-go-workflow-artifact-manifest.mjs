@@ -17,6 +17,7 @@ import {
   createWorkflowArtifactManifest,
 } from "./lib/go-promotion-github.mjs";
 import { canonicalJson } from "./lib/go-promotion-receipt.mjs";
+import { summarizeZapAlertRisks } from "./lib/go-promotion-zap-risk.mjs";
 import { parseStrictJson } from "./lib/strict-json.mjs";
 
 const MANIFEST_PATH = GO_PROMOTION_WORKFLOW_ARTIFACT_MANIFEST_PATH;
@@ -343,20 +344,20 @@ async function buildClaims(identity, { fileBytes, files }) {
         }
         return site.alerts;
       });
-      const high = alerts.filter(
-        (alert) =>
-          String(alert?.riskcode ?? "") === "3" ||
-          /\bhigh\b/iu.test(String(alert?.riskdesc ?? "")),
-      ).length;
-      const critical = alerts.filter((alert) =>
-        /\bcritical\b/iu.test(String(alert?.riskdesc ?? "")),
-      ).length;
-      if (high !== 0 || critical !== 0) fail("GO_ARTIFACT_ZAP_BLOCKING_ALERT");
+      let risks;
+      try {
+        risks = summarizeZapAlertRisks(alerts);
+      } catch {
+        fail("GO_ARTIFACT_ZAP_RISK_INVALID");
+      }
+      if (risks.high !== 0 || risks.critical !== 0) {
+        fail("GO_ARTIFACT_ZAP_BLOCKING_ALERT");
+      }
       return {
         alertCount: alerts.length,
         artifactType: "zap-baseline",
-        criticalAlerts: critical,
-        highAlerts: high,
+        criticalAlerts: risks.critical,
+        highAlerts: risks.high,
         reportPath: "report_json.json",
         sourceSha: identity.candidateSha,
         target: ZAP_TARGET,

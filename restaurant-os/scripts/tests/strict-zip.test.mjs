@@ -6,6 +6,7 @@ import { parseStrictZip, StrictZipError } from "../lib/strict-zip.mjs";
 
 const LOCAL_SIGNATURE = 0x04034b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
+const DATA_DESCRIPTOR_SIGNATURE = 0x08074b50;
 const EOCD_SIGNATURE = 0x06054b50;
 const UTF8 = 0x0800;
 
@@ -73,7 +74,7 @@ test("recusa nomes duplicados e colisao arquivo/diretorio", () => {
   );
 });
 
-test("recusa entradas criptografadas e data descriptors", () => {
+test("recusa criptografia e aceita somente data descriptor assinado e exato", () => {
   const encrypted = makeZip([
     { name: "encrypted.txt", data: Buffer.from("x"), flags: UTF8 | 0x0001 },
   ]).bytes;
@@ -82,12 +83,46 @@ test("recusa entradas criptografadas e data descriptors", () => {
     "STRICT_ZIP_ENCRYPTED_UNSUPPORTED",
   );
 
+  const descriptorBody = Buffer.from("descriptor-body".repeat(8));
   const descriptor = makeZip([
-    { name: "descriptor.txt", data: Buffer.from("x"), flags: UTF8 | 0x0008 },
+    {
+      name: "descriptor.txt",
+      data: descriptorBody,
+      flags: UTF8 | 0x0008,
+    },
+  ]).bytes;
+  assert.deepEqual(
+    parseStrictZip(descriptor).files.get("descriptor.txt"),
+    descriptorBody,
+  );
+
+  for (const entry of [
+    { descriptorSignature: 0, flags: UTF8 | 0x0008 },
+    { descriptorCrc: 0, flags: UTF8 | 0x0008 },
+    { descriptorCompressedSize: 0, flags: UTF8 | 0x0008 },
+    { descriptorUncompressedSize: 0, flags: UTF8 | 0x0008 },
+    { emitDescriptor: false, flags: UTF8 | 0x0008 },
+  ]) {
+    const invalid = makeZip([
+      { name: "descriptor.txt", data: descriptorBody, ...entry },
+    ]).bytes;
+    expectCode(
+      () => parseStrictZip(invalid),
+      "STRICT_ZIP_DATA_DESCRIPTOR_INVALID",
+    );
+  }
+
+  const descriptorWithPopulatedLocalHeader = makeZip([
+    {
+      name: "descriptor.txt",
+      data: descriptorBody,
+      flags: UTF8 | 0x0008,
+      localCrc: crc32(descriptorBody),
+    },
   ]).bytes;
   expectCode(
-    () => parseStrictZip(descriptor),
-    "STRICT_ZIP_DATA_DESCRIPTOR_UNSUPPORTED",
+    () => parseStrictZip(descriptorWithPopulatedLocalHeader),
+    "STRICT_ZIP_LOCAL_HEADER_MISMATCH",
   );
 });
 
@@ -348,6 +383,7 @@ function makeZip(entries, archiveOptions = {}) {
     const compressedSize = entry.compressedSize ?? compressed.length;
     const uncompressedSize = entry.uncompressedSize ?? data.length;
     const checksum = entry.crc ?? crc32(data);
+    const usesDataDescriptor = (flags & 0x0008) !== 0;
     const localExtra = Buffer.from(entry.localExtra ?? Buffer.alloc(0));
     const centralExtra = Buffer.from(entry.centralExtra ?? Buffer.alloc(0));
     const comment = Buffer.from(entry.comment ?? Buffer.alloc(0));
@@ -362,12 +398,39 @@ function makeZip(entries, archiveOptions = {}) {
     local.writeUInt16LE(localMethod, 8);
     local.writeUInt16LE(0, 10);
     local.writeUInt16LE(0, 12);
-    local.writeUInt32LE(entry.localCrc ?? checksum, 14);
-    local.writeUInt32LE(entry.localCompressedSize ?? compressedSize, 18);
-    local.writeUInt32LE(entry.localUncompressedSize ?? uncompressedSize, 22);
+    local.writeUInt32LE(
+      entry.localCrc ?? (usesDataDescriptor ? 0 : checksum),
+      14,
+    );
+    local.writeUInt32LE(
+      entry.localCompressedSize ?? (usesDataDescriptor ? 0 : compressedSize),
+      18,
+    );
+    local.writeUInt32LE(
+      entry.localUncompressedSize ??
+        (usesDataDescriptor ? 0 : uncompressedSize),
+      22,
+    );
     local.writeUInt16LE(localName.length, 26);
     local.writeUInt16LE(localExtra.length, 28);
-    locals.push(local, localName, localExtra, compressed);
+    let descriptor = Buffer.alloc(0);
+    if (usesDataDescriptor && entry.emitDescriptor !== false) {
+      descriptor = Buffer.alloc(16);
+      descriptor.writeUInt32LE(
+        entry.descriptorSignature ?? DATA_DESCRIPTOR_SIGNATURE,
+        0,
+      );
+      descriptor.writeUInt32LE(entry.descriptorCrc ?? checksum, 4);
+      descriptor.writeUInt32LE(
+        entry.descriptorCompressedSize ?? compressedSize,
+        8,
+      );
+      descriptor.writeUInt32LE(
+        entry.descriptorUncompressedSize ?? uncompressedSize,
+        12,
+      );
+    }
+    locals.push(local, localName, localExtra, compressed, descriptor);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(CENTRAL_SIGNATURE, 0);
@@ -392,6 +455,7 @@ function makeZip(entries, archiveOptions = {}) {
     metadata.push({ localOffset });
     localOffset +=
       local.length + localName.length + localExtra.length + compressed.length;
+    localOffset += descriptor.length;
   }
 
   const localBytes = Buffer.concat(locals);

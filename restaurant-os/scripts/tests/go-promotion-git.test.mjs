@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   GO_PROMOTION_CANDIDATE_MANIFEST_PATH,
@@ -20,6 +22,18 @@ const ROOT = resolve("go-promotion-fixture-root", "restaurant-os");
 const ROOT_KEY = normalizePath(ROOT);
 const REPOSITORY_ROOT_KEY = normalizePath(resolve(ROOT, ".."));
 const RELEASE = "rel-00-beta-foundation";
+const WORKFLOW_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../.github/workflows",
+);
+const CANONICAL_CI_WORKFLOW = readFileSync(
+  resolve(WORKFLOW_ROOT, "ci.yml"),
+  "utf8",
+).replaceAll("\r\n", "\n");
+const CANONICAL_SECURITY_WORKFLOW = readFileSync(
+  resolve(WORKFLOW_ROOT, "security.yml"),
+  "utf8",
+).replaceAll("\r\n", "\n");
 
 function normalizePath(path) {
   return String(path).replaceAll("\\", "/");
@@ -66,11 +80,11 @@ function fixtures(blockers = []) {
   );
   files.set(
     `${REPOSITORY_ROOT_KEY}/${GO_PROMOTION_CI_WORKFLOW_PATH}`,
-    Buffer.from("name: CI\njobs:\n  tests:\n    runs-on: ubuntu-latest\n"),
+    Buffer.from(CANONICAL_CI_WORKFLOW),
   );
   files.set(
     `${REPOSITORY_ROOT_KEY}/${GO_PROMOTION_SECURITY_WORKFLOW_PATH}`,
-    Buffer.from("name: Security\njobs:\n  zap:\n    runs-on: ubuntu-latest\n"),
+    Buffer.from(CANONICAL_SECURITY_WORKFLOW),
   );
   return files;
 }
@@ -412,6 +426,107 @@ test("rejects a security workflow that can ignore ZAP or scan an arbitrary targe
         dependencies(files),
       ),
       (error) => error.code === "SECURITY_WORKFLOW_NOT_BLOCKING",
+    );
+  }
+});
+
+test("security evidence requires the exact trusted workflow bytes", async () => {
+  for (const mutate of [
+    (value) =>
+      value.replace(
+        "https://restaurant-os.up.railway.app",
+        "https://example.invalid",
+      ),
+    (value) =>
+      value.replace("de8ad967d3548d44ef623df22cf95c3b0baf8b25", "0".repeat(40)),
+    (value) =>
+      value.replace(
+        "--artifact-type=zap-baseline",
+        "--artifact-type=spdx-sbom",
+      ),
+    (value) => value.replace("--run-id=${{ github.run_id }} \\\n", ""),
+    (value) =>
+      value.replace(
+        "Stage, bind and enforce the ZAP severity policy",
+        "Upload unverified ZAP output",
+      ),
+    (value) =>
+      value.replace(
+        "          fail_action: false",
+        "          if: false\n          fail_action: false",
+      ),
+    (value) =>
+      value.replace(
+        "      - name: Stage, bind and enforce the ZAP severity policy",
+        "      - name: Replace the report\n        run: echo '{}' > report_json.json\n\n      - name: Stage, bind and enforce the ZAP severity policy",
+      ),
+    (value) =>
+      value.replace(
+        "c558ee87358911ab17278c70991e856f57793e115d9cd0f88ca475cf82907a1a",
+        "0".repeat(64),
+      ),
+    (value) =>
+      value.replace(
+        "      - name: Retain the bound ZAP artifact",
+        "      - name: No-op canonical-looking command\n        run: |\n          echo 'node restaurant-os/scripts/create-go-workflow-artifact-manifest.mjs --artifact-type=zap-baseline'\n\n      - name: Retain the bound ZAP artifact",
+      ),
+  ]) {
+    const files = fixtures();
+    files.set(
+      `${REPOSITORY_ROOT_KEY}/${GO_PROMOTION_SECURITY_WORKFLOW_PATH}`,
+      Buffer.from(mutate(CANONICAL_SECURITY_WORKFLOW)),
+    );
+    await assert.rejects(
+      verifyCheckedOutCandidate(
+        {
+          candidateSha: SHA,
+          releaseId: RELEASE,
+          projectRoot: ROOT,
+          ...claims(files),
+        },
+        dependencies(files),
+      ),
+      (error) =>
+        error.code === "SECURITY_WORKFLOW_NOT_BLOCKING" &&
+        error.problems.includes("SECURITY_WORKFLOW_DIGEST_MISMATCH"),
+    );
+  }
+});
+
+test("CI evidence requires the exact trusted workflow bytes", async () => {
+  for (const mutate of [
+    (value) =>
+      value.replace(
+        "run: pnpm gate:local -- --required --fail-fast",
+        "run: echo forged-green-gate",
+      ),
+    (value) =>
+      value.replace("9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0", "0".repeat(40)),
+    (value) =>
+      value.replace(
+        "      - name: Run deterministic browser-quality shard",
+        "      - name: Fabricate browser result\n        run: echo '{}' > forged.json\n\n      - name: Run deterministic browser-quality shard",
+      ),
+    (value) => `${value}# unreviewed workflow mutation\n`,
+  ]) {
+    const files = fixtures();
+    files.set(
+      `${REPOSITORY_ROOT_KEY}/${GO_PROMOTION_CI_WORKFLOW_PATH}`,
+      Buffer.from(mutate(CANONICAL_CI_WORKFLOW)),
+    );
+    await assert.rejects(
+      verifyCheckedOutCandidate(
+        {
+          candidateSha: SHA,
+          releaseId: RELEASE,
+          projectRoot: ROOT,
+          ...claims(files),
+        },
+        dependencies(files),
+      ),
+      (error) =>
+        error.code === "CI_WORKFLOW_NOT_BLOCKING" &&
+        error.problems.includes("CI_WORKFLOW_DIGEST_MISMATCH"),
     );
   }
 });

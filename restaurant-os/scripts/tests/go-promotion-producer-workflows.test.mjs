@@ -82,6 +82,10 @@ test("security producer retains every ZAP finding and blocks Critical/High seman
     /^ {10}target: https:\/\/restaurant-os\.up\.railway\.app$/mu,
   );
   assert.match(security, /^ {10}fail_action: false$/mu);
+  assert.match(
+    security,
+    /^ {10}docker_name: ghcr\.io\/zaproxy\/zaproxy:stable@sha256:c558ee87358911ab17278c70991e856f57793e115d9cd0f88ca475cf82907a1a$/mu,
+  );
   assert.doesNotMatch(security, /cmd_options:\s*-I/u);
   assert.match(
     security,
@@ -89,6 +93,7 @@ test("security producer retains every ZAP finding and blocks Critical/High seman
   );
   assert.match(
     artifactManifestProducer,
-    /if \(high !== 0 \|\| critical !== 0\) fail\("GO_ARTIFACT_ZAP_BLOCKING_ALERT"\)/u,
+    /if \(risks\.high !== 0 \|\| risks\.critical !== 0\) \{/u,
   );
+  assert.match(artifactManifestProducer, /GO_ARTIFACT_ZAP_BLOCKING_ALERT/u);
 });
