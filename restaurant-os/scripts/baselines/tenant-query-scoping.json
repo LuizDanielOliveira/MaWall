@@ -2,7 +2,7 @@
   "generatedBy": "scripts/check-tenant-query-scoping.mjs",
   "files": {
     "services/api/src/audit/audit.service.ts": 1,
-    "services/api/src/auth/auth.service.ts": 4,
+    "services/api/src/auth/auth.service.ts": 2,
     "services/api/src/auth/mfa.service.ts": 3,
     "services/api/src/bills/bill-state.projection.ts": 7,
     "services/api/src/bills/bills.service.ts": 13,

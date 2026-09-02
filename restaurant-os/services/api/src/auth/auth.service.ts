@@ -26,6 +26,10 @@ import {
 } from './provisional-credential';
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
 import { parseDurationMs } from './duration.util';
+import {
+  accountLockoutPolicy,
+  registerFailedAuthAttempt,
+} from './account-lockout';
 import { MfaService } from './mfa.service';
 import { isPlatformAccountEmail, isSuperAdminEmail } from './super-admin';
 import { pseudonymousOperationalRef } from '../observability/safe-log';
@@ -136,41 +140,21 @@ export class AuthService {
    * Incrementa o contador de senha errada e, no limite, arma o lockout da
    * conta. O contador é best-effort: falha de banco aqui nunca transforma o
    * 401 em 500. O rate-limit por IP (5/min) segue como primeira barreira.
+   *
+   * A implementacao mora em `account-lockout.ts` desde 02/09/2026, porque o
+   * segundo fator (`MfaService`) passou a usar o MESMO contador e o mesmo
+   * teto: uma copia aqui e outra la divergiriam no dia em que o teto mudasse.
    */
   private async registerFailedPasswordAttempt(
     user: { id: string; tenantId: string; branchId: string | null },
     email: string,
     ip?: string,
   ) {
-    const maxAttempts = this.configService.get<number>(
-      'LOGIN_LOCKOUT_MAX_ATTEMPTS',
-      10,
+    const { lockedNow } = await registerFailedAuthAttempt(
+      this.prisma,
+      accountLockoutPolicy(this.configService),
+      user,
     );
-    const lockMinutes = this.configService.get<number>(
-      'LOGIN_LOCKOUT_DURATION_MINUTES',
-      15,
-    );
-
-    let lockedNow = false;
-    try {
-      const updated = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginAttempts: { increment: 1 } },
-        select: { failedLoginAttempts: true },
-      });
-      if (updated.failedLoginAttempts >= maxAttempts) {
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            failedLoginAttempts: 0,
-            loginLockedUntil: new Date(Date.now() + lockMinutes * 60_000),
-          },
-        });
-        lockedNow = true;
-      }
-    } catch {
-      /* best-effort */
-    }
 
     await this.logFailedLogin(
       email,
