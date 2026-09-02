@@ -1,0 +1,1094 @@
+{
+  "schema": "program-truth-source/1",
+  "candidate": {
+    "branch": "main"
+  },
+  "decisions": {
+    "mergeGate": "BLOCKED_CI_EXACT_SHA",
+    "mergeSummary": "até CI integral verde no HEAD desta projeção",
+    "mergeReason": "O run exact-main `33523702806` falhou e Chromium foi pulado. Falta CI integral verde no HEAD final desta projeção e receipt JIT específico para esse SHA.",
+    "publicGate": "NO_GO",
+    "promotionEligible": false,
+    "publicMissing": [
+      "frota Railway same-SHA, schema e fingerprint",
+      "migrations, três backups, restore no schema atual, rollback e RTO",
+      "watchdog com destino humano e `TENANT_GUARD_MODE=enforce`",
+      "reconcile, refund e DLQ em ambiente real",
+      "Pix/KYC, cartão/3DS/PCI, Sinapse e iFood real",
+      "CodeQL ou controle equivalente e ZAP contra o deploy candidato"
+    ],
+    "publicNotes": [
+      "Pix e cartão permanecem obrigatórios e ativos no manifesto. O `NO_GO` exige fechar suas provas reais; não autoriza desligá-los para facilitar promoção."
+    ]
+  },
+  "gates": {
+    "current": {
+      "id": "G-1",
+      "name": "Program Truth"
+    },
+    "next": {
+      "id": "G0",
+      "name": "Money, Data and Authority"
+    }
+  },
+  "controlPlane": {
+    "version": "UNVERIFIED",
+    "generation": "UNAVAILABLE_NOT_VERSIONED",
+    "liveLedgerEvents": "UNVERIFIED",
+    "liveEvidenceRecords": "UNVERIFIED",
+    "legacyClaimed": {
+      "ledgerEvents": 626,
+      "ledgerItems": 51,
+      "registryCapabilities": 119,
+      "blockersTotal": 25,
+      "blockersOpen": 18
+    },
+    "v3Snapshot": {
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+      "manifestEntries": 105,
+      "filesObserved": 1422
+    },
+    "notes": [
+      "Os números da projeção de 01/09/2026 anterior a esta série (4 eventos vivos e 3 provas) não são repetidos como fatos: vinham de uma geração v4 que nunca foi versionada."
+    ]
+  },
+  "evidence": [
+    {
+      "label": "CI exact-main",
+      "result": "`failure`",
+      "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
+      "evidence": "[run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806)",
+      "summary": "[run 33523702806](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702806) falhou; Chromium foi `skipped`"
+    },
+    {
+      "label": "Chromium exact-main",
+      "result": "`skipped`; nenhum shard ou artifact same-SHA",
+      "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
+      "evidence": "jobs de build, shards e agregação foram pulados no run `33523702806`",
+      "summary": null
+    },
+    {
+      "label": "Segurança exact-main",
+      "result": "somente `Portable Semgrep SAST` comprovado",
+      "sha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
+      "evidence": "[run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811)",
+      "summary": "[run 33523702811](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33523702811): somente Portable Semgrep comprovado; demais partes não comprovadas"
+    }
+  ],
+  "evidenceNotes": [
+    "No run de segurança, CodeQL, SBOM, ZAP e as demais lanes separadas ficaram `skipped`; o `success` do workflow não as transforma em provas."
+  ],
+  "legacyCapabilities": [
+    {
+      "id": "MNY-SEED-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "PAY-DLV-SETTLE-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "INV-DLV-CLOSE-HOOK-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "PAY-WALLET-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "ORD-PUBLIC-CAS-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "INV-NEGATIVE-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "RBAC-STREET-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "PAY-FINANCIAL-FLOOR-001",
+      "legacyProof": "ACCEPTED",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "TEN-GUARD-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "OPS-ALERT-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "OPS-BACKUP-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "REL-SHA-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "REL-ROLLBACK-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "CI-COVERAGE-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "SEC-MAPBOX-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "INT-KERNEL-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "SEC-VAULT-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "QA-PROVIDER-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "OFF-SYNC-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "INT-CURSOR-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    },
+    {
+      "id": "INT-PROVIDER-MANIFEST-001",
+      "legacyProof": "CI_PROVEN",
+      "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+    }
+  ],
+  "governance": {
+    "ruleset": {
+      "name": "main-required-gates",
+      "url": "https://github.com/LuizDanielOliveira/MaWall/rules/21083236"
+    },
+    "requiredChecks": [
+      "Static checks and test suites",
+      "Portable Semgrep SAST"
+    ],
+    "notes": [
+      "O marcador privado no corpo do PR executa também o CI completo, incluindo Chromium, auditoria, secret scan e SBOM."
+    ]
+  },
+  "p0": [
+    {
+      "id": "PGM-BOOT-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G-1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": null,
+      "nextStep": "Executar validator e reconciliar o HEAD"
+    },
+    {
+      "id": "PGM-LEDGER-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G-1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "EVIDENCE_ADDED",
+        "sha": "e12e55cd223da301ed6a852fcf5fc33373bbc71d"
+      },
+      "nextStep": "Popular ledger no SHA observado e validar referências"
+    },
+    {
+      "id": "PGM-DOC-HIERARCHY-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G-1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "EVIDENCE_ADDED",
+        "sha": "e12e55cd223da301ed6a852fcf5fc33373bbc71d"
+      },
+      "nextStep": "Produzir crosswalk e registro de supersessão"
+    },
+    {
+      "id": "PGM-EVIDENCE-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G-1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "EVIDENCE_ADDED",
+        "sha": "e12e55cd223da301ed6a852fcf5fc33373bbc71d"
+      },
+      "nextStep": "Validar exemplo e criar índice de evidências"
+    },
+    {
+      "id": "PGM-GIT-GOV-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G-1",
+      "historicalExecution": "BLOCKED_AUTHORITY",
+      "lastLedgerEvent": {
+        "event": "EVIDENCE_ADDED",
+        "sha": "e12e55cd223da301ed6a852fcf5fc33373bbc71d"
+      },
+      "nextStep": "`BLK-GITHUB-GOV-001` caiu; falta gate-result same-SHA neste candidato"
+    },
+    {
+      "id": "PILOT-JOURNEY-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G2",
+      "historicalExecution": "BLOCKED_DEPENDENCY",
+      "lastLedgerEvent": null,
+      "nextStep": "`BLK-DESIGN-PARTNERS-001` (a parede `BLK-BACKUP-001` caiu)"
+    },
+    {
+      "id": "PAY-FINANCIAL-FLOOR-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Reexecutar a regressão no candidato e anexar evidence same-tree"
+    },
+    {
+      "id": "MNY-SEED-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar guards/cascatas no candidato"
+    },
+    {
+      "id": "PAY-DLV-SETTLE-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar concorrência e claim atômico"
+    },
+    {
+      "id": "INV-DLV-CLOSE-HOOK-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar fechamento canônico e hook"
+    },
+    {
+      "id": "PAY-WALLET-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar settle/link/reversão concorrentes"
+    },
+    {
+      "id": "ORD-PUBLIC-CAS-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar CAS antes da materialização"
+    },
+    {
+      "id": "INV-NEGATIVE-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar writers e saldo sob corrida"
+    },
+    {
+      "id": "RBAC-STREET-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G0",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "ACCEPTED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "Revalidar ceiling e matriz negativa"
+    },
+    {
+      "id": "TEN-GUARD-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-TENANT-ENFORCE-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "OPS-ALERT-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-ALERT-OWNER-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "OPS-DLQ-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "BLOCKED_AUTHORITY",
+      "lastLedgerEvent": {
+        "event": "EVIDENCE_ADDED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-DLQ-AUTH-001` (aberto)"
+    },
+    {
+      "id": "OPS-BACKUP-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-BACKUP-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "REL-SHA-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-GITHUB-GOV-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "REL-ROLLBACK-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-BACKUP-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "CI-COVERAGE-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-GITHUB-GOV-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "SEC-MAPBOX-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G1",
+      "historicalExecution": "READY",
+      "lastLedgerEvent": {
+        "event": "GATE_EVALUATED",
+        "sha": "c1ccaabdf34f2f075c13184504be3d8167e9e71f"
+      },
+      "nextStep": "`BLK-MAPBOX-001` caiu; falta prova same-SHA"
+    },
+    {
+      "id": "CERT-RELIABILITY-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G6",
+      "historicalExecution": "BLOCKED_BACKUP_OWNER",
+      "lastLedgerEvent": null,
+      "nextStep": "Montar matriz W9 e executar o primeiro drill autorizado"
+    },
+    {
+      "id": "CERT-SECURITY-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G6",
+      "historicalExecution": "BLOCKED_EXTERNAL_CONTRACT",
+      "lastLedgerEvent": null,
+      "nextStep": "`BLK-PENTEST-001`, `BLK-PRIVACY-001`"
+    },
+    {
+      "id": "CERT-QA-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G6",
+      "historicalExecution": "BLOCKED_DEPENDENCY",
+      "lastLedgerEvent": null,
+      "nextStep": "Fechar gates anteriores e montar evidence pack"
+    },
+    {
+      "id": "CERT-CUSTOMER-OPS-001",
+      "candidateState": "UNPROVEN",
+      "gate": "G6",
+      "historicalExecution": "BLOCKED_DEPENDENCY",
+      "lastLedgerEvent": null,
+      "nextStep": "`BLK-DESIGN-PARTNERS-001`, `BLK-PRICING-001`"
+    }
+  ],
+  "blockers": {
+    "source": "legacy imported-state + conservative Git reanchor",
+    "snapshotSha": "2864e6a8d1e93f0aad27672c94d3366317cbda55",
+    "rereadDate": "29/08/2026",
+    "evaluatorSha": "fb55cc9ab4adc74f527affcf575df8205302a2ba",
+    "preamble": [
+      "As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA do candidato. O lançamento continua `NO_GO` até cada parede relevante ganhar evidência atual.",
+      "**O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm `resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de 29/08/2026 a fonte declara **18 `OPEN` e 7 `RESOLVED_PROVEN`**, e o evaluator executado contra `fb55cc9a` confirma os mesmos 18 em `program_complete.active_blocker_ids` e devolve `trusted_cleared: true` para os 7 restantes. Sete paredes caíram de verdade entre 21 e 25/08; copiar o número velho teria escondido isso.",
+      "Nenhum blocker fecha apenas com código. O scheduler bloqueia somente dependentes e preserva `independent_work`; portanto, uma parede externa não autoriza promover a capability, mas também não proíbe trabalho local default-off que não produza efeito externo. Simetricamente, uma parede derrubada **não** promove a capability que ela travava: as capabilities com prova legada continuam `UNPROVEN` neste candidato porque a prova é de outro SHA (ver `current-state.md` §3)."
+    ],
+    "groups": [
+      {
+        "letter": "A",
+        "title": "Governança e release scope",
+        "blockers": [
+          {
+            "id": "BLK-GITHUB-GOV-001",
+            "title": "Proteção de branch e checks obrigatórios",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Repository Administrator"],
+              [
+                "Destrava",
+                "`CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1."
+              ],
+              ["Evidência de resolução", "`EV-20260821-PGM-GIT-GOV-001-001`."],
+              [
+                "Evidência que fecha",
+                "export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado."
+              ],
+              [
+                "Trabalho independente",
+                "manter CODEOWNERS, release policy e workflows alinhados."
+              ],
+              [
+                "Estado observado no repositório",
+                "PR #61 e o merge `e9597e2e` passaram os contextos `Static checks and test suites` e `Portable Semgrep SAST`; o ruleset ativo `main-required-gates` (`21083236`) exige ambos com `strict=true`, `integration_id=15368` e sem bypass. PR obrigatório, resolução de threads, `deletion` e `non_fast_forward` também estão ativos. Em 21/08 o dono decidiu formalmente que não haverá segunda identidade revisora — risco aceito declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`."
+              ],
+              [
+                "O que isto NÃO fecha",
+                "`PGM-GIT-GOV-001` continua `UNPROVEN` no candidato. A parede caiu; a prova same-SHA da capability, não."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-RELEASE-SCOPE-001",
+            "title": "Escopo W1 ainda é TEMPLATE",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
+              ["Destrava", "nove capabilities W1; gate G2."],
+              ["Evidência de resolução", "`EV-20260825-PGM-GIT-GOV-001-002`."],
+              [
+                "Evidência que fecha",
+                "evaluator carrega o scope LIVE sem erro de `record_kind`."
+              ],
+              [
+                "Trabalho independente",
+                "corrigir tipos de prova, capturar artefatos vermelhos e reexecutar no candidato."
+              ],
+              [
+                "CONTRADIÇÃO MEDIDA, ainda aberta.",
+                "A fonte declara este blocker resolvido, mas o evaluator executado contra `fb55cc9a` devolve `release_scope_id: null` e reprova seis capabilities com `scoped capability requires a loaded LIVE release scope` (`INT-KERNEL-001`, `SEC-VAULT-001`, `QA-PROVIDER-001`, `OFF-SYNC-001`, `INT-CURSOR-001`, `INT-PROVIDER-MANIFEST-001`). Ou seja: o scope LIVE não é observável na avaliação deste candidato. Enquanto isso não for reconciliado no control plane, trate a resolução como **declarada, não observada** — a evidência que este documento tem contradiz a que a fonte declara."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          }
+        ]
+      },
+      {
+        "letter": "B",
+        "title": "Operação e infraestrutura",
+        "blockers": [
+          {
+            "id": "BLK-ALERT-OWNER-001",
+            "title": "Destino humano e escala on-call",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Owner/SRE"],
+              [
+                "Destrava",
+                "`OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates G1/G2/G3."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260823-OPS-ALERT-001-001`, `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`."
+              ],
+              [
+                "Evidência que fecha",
+                "alerta sintético recebido, reconhecido e encerrado no SLA; dead-man switch validado."
+              ],
+              [
+                "O que isto NÃO fecha",
+                "`OPS-ALERT-001` continua `UNPROVEN` no candidato — a prova ativa está em `c1ccaabd`, 214 commits atrás."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-TENANT-ENFORCE-001",
+            "title": "Sair de `TENANT_GUARD_MODE=log`",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Security/SRE/Owner"],
+              ["Destrava", "`TEN-GUARD-001`; gate G1."],
+              [
+                "Evidência de resolução",
+                "`EV-20260823-TEN-GUARD-001-003`, `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`."
+              ],
+              [
+                "Evidência que fecha",
+                "zero leaks, falso positivo sob limite, enforce em coorte e rollback exercitado."
+              ],
+              [
+                "O que isto NÃO fecha",
+                "`TEN-GUARD-001` continua `UNPROVEN` no candidato."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-DLQ-AUTH-001",
+            "title": "Drenagem autorizada da DLQ produtiva",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_AUTHORITY` · Incident Commander/Owner"],
+              ["Destrava", "`OPS-DLQ-001`; gate G1."],
+              [
+                "Ação humana",
+                "aprovar change record por classe/lote após diagnóstico read-only."
+              ],
+              [
+                "Evidência que fecha",
+                "disposition por classe, canary reconciliado, `critical aged=0` e 24 h sob SLO."
+              ],
+              [
+                "Trabalho independente",
+                "inventário read-only, fake de replay e reconciliação."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-BACKUP-001",
+            "title": "Backup externo/PITR e janela de restore",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_BACKUP_OWNER` · Owner/Infrastructure Provider"
+              ],
+              [
+                "Destrava",
+                "`OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`, `CERT-RELIABILITY-001`; gates G1/G2/G6."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260823-OPS-BACKUP-001-001`, `EV-20260824-OPS-BACKUP-001-003`, `EV-20260824-OPS-BACKUP-001-004`, `EV-20260825-OPS-BACKUP-001-006`."
+              ],
+              [
+                "Evidência que fecha",
+                "backup identificado, restore íntegro, RPO/RTO medidos e reconciliação assinada."
+              ],
+              [
+                "O que isto NÃO fecha",
+                "`OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          }
+        ]
+      },
+      {
+        "letter": "C",
+        "title": "Plataforma e integrações",
+        "blockers": [
+          {
+            "id": "BLK-IFOOD-001",
+            "title": "Homologação e merchant real do iFood",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_HOMOLOGATION` · Integrations/Business Owner · readiness `D3_PARTIAL`"
+              ],
+              [
+                "Destrava",
+                "dez capabilities, incluindo Integration Hub/QA de escala; gates G2/G5."
+              ],
+              [
+                "Ação humana",
+                "concluir Order/Logistics/Financial, fornecer IDs/escopos no cofre e habilitar merchant piloto."
+              ],
+              [
+                "Evidência que fecha",
+                "capability matrix aprovada, pedido real controlado, write-back e settlement reconciliados."
+              ],
+              [
+                "Trabalho independente",
+                "fault matrix, journal, UI de reconciliação e flags default-off."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-MAPBOX-001",
+            "title": "Tokens restritos e política de geocoding",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_EXTERNAL_TOKEN` · Owner/Platform"],
+              [
+                "Destrava",
+                "`SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2."
+              ],
+              [
+                "Evidência de resolução",
+                "`EV-20260823-SEC-MAPBOX-001-001`, `EV-20260824-SEC-MAPBOX-001-003`, `EV-20260825-SEC-MAPBOX-001-005`."
+              ],
+              [
+                "Evidência que fecha",
+                "nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e billing aprovado."
+              ],
+              [
+                "O que isto NÃO fecha",
+                "`SEC-MAPBOX-001` continua `UNPROVEN` no candidato."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-EMAIL-001",
+            "title": "Provider de e-mail e DNS",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform"],
+              ["Destrava", "`MAIL-001`; gates G2/G3."],
+              ["Evidência de resolução", "`EV-20260825-MAIL-001-005`."],
+              [
+                "Evidência que fecha",
+                "SPF/DKIM/DMARC, bounce, complaint e suppression testados."
+              ],
+              [
+                "Nota",
+                "`MAIL-001` é a única capability do registry com maturidade declarada `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não o resultado do evaluator, que a devolve `UNPROVEN` neste candidato."
+              ]
+            ],
+            "resolution": "RESOLVED_PROVEN",
+            "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-META-001",
+            "title": "WhatsApp oficial",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_HOMOLOGATION` · Owner/Marketing/Privacy · readiness `D0_UNKNOWN`"
+              ],
+              [
+                "Destrava",
+                "`WA-OFFICIAL-001`, `WA-AI-001`, `GROW-META-001`; gates G3/G5."
+              ],
+              [
+                "Ação humana",
+                "escolher Cloud API/BSP, iniciar verificação e aprovar finalidade/consentimento."
+              ],
+              [
+                "Evidência que fecha",
+                "webhook/template homologados, opt-out funcional e DPA."
+              ],
+              [
+                "Trabalho independente",
+                "domain, fake, handoff e testes de consentimento."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-MARKETPLACE-002",
+            "title": "Segundo marketplace",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Business/Integrations"
+              ],
+              [
+                "Destrava",
+                "`MKT-SELECT-001`, `MKT-SECOND-001`, `MKT-PORTFOLIO-001`; gate G5."
+              ],
+              [
+                "Ação humana",
+                "somente após iFood estável, escolher provider e obter readiness D3."
+              ],
+              [
+                "Evidência que fecha",
+                "capability matrix, homologação e piloto individual."
+              ],
+              ["Trabalho independente", "SDK neutro e harness de contrato."]
+            ]
+          }
+        ]
+      },
+      {
+        "letter": "D",
+        "title": "Pagamentos e regulação",
+        "blockers": [
+          {
+            "id": "BLK-PIX-001",
+            "title": "Provider Pix, merchant e KYC",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_TOKEN` · Owner/Finance/Payments"
+              ],
+              [
+                "Destrava",
+                "`PAY-PIX-PILOT-001`, `CHK-PIX-001`, `PAY-PIX-PROD-001`; gates G2/G5."
+              ],
+              [
+                "Ação humana",
+                "confirmar provider/rail, concluir KYC e colocar a credencial no cofre."
+              ],
+              [
+                "Evidência que fecha",
+                "charge limitada, callback perdido, refund e reconciliação D+1."
+              ],
+              [
+                "Trabalho independente",
+                "fake/contract/fault e PaymentIntent server-authoritative."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-BILLING-001",
+            "title": "Packaging e cobrança SaaS",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Business/Finance"],
+              ["Destrava", "`BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3."],
+              [
+                "Ação humana",
+                "aprovar provider, planos, limites, dunning, nota e suspensão com Finance/Legal."
+              ],
+              [
+                "Evidência que fecha",
+                "subscription, invoice, webhook e reconciliação em sandbox/piloto."
+              ],
+              [
+                "Trabalho independente",
+                "adapter/fake e separação do ledger do restaurante."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-FISCAL-001",
+            "title": "Provider fiscal, UF e regime",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal Specialist"
+              ],
+              ["Destrava", "cinco capabilities fiscais; gate G6."],
+              [
+                "Ação humana",
+                "selecionar provider/especialista, UF/regime e ambiente de homologação."
+              ],
+              [
+                "Evidência que fecha",
+                "matriz assinada, rejeições/contingência/numeração homologadas e XML reconciliado."
+              ],
+              [
+                "Trabalho independente",
+                "modelo, fake, schemas e state machine."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-TEF-001",
+            "title": "Rail e kit físico de TEF",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner"
+              ],
+              ["Destrava", "`PAY-TEF-001`, `KIOSK-001`; gate G6."],
+              [
+                "Ação humana",
+                "selecionar rail/provider e disponibilizar device/lab."
+              ],
+              [
+                "Evidência que fecha",
+                "venda, cancelamento, queda, retomada e settlement em hardware real."
+              ],
+              ["Trabalho independente", "protocolo tipado e terminal fake."]
+            ]
+          },
+          {
+            "id": "BLK-CARD-001",
+            "title": "Provider de cartão e escopo PCI",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal"
+              ],
+              ["Destrava", "`PAY-CARD-001`, `CHK-CARD-001`; gate G6."],
+              [
+                "Ação humana",
+                "aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI."
+              ],
+              [
+                "Evidência que fecha",
+                "auth/capture/3DS/refund/chargeback/settlement homologados."
+              ],
+              ["Trabalho independente", "adapter token-only e fake."]
+            ]
+          }
+        ]
+      },
+      {
+        "letter": "E",
+        "title": "IA, Help e privacidade",
+        "blockers": [
+          {
+            "id": "BLK-PRIVACY-001",
+            "title": "Matriz de tratamento e responsável",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Owner/Legal/Privacy"],
+              [
+                "Destrava",
+                "21 capabilities, agora incluindo conversas, provider/tools de IA e Help; gates G3/G5/G6."
+              ],
+              [
+                "Ação humana",
+                "aprovar finalidade/base legal, retenção, DPA/suboperadores, direitos e responsável."
+              ],
+              [
+                "Evidência que fecha",
+                "delete/export/retention testados e documentos aprovados."
+              ],
+              [
+                "Trabalho independente",
+                "inventário, consent ledger e enforcement tests."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-OPENAI-001",
+            "title": "Contrato, segredo, custo e canary OpenAI",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`"
+              ],
+              [
+                "Destrava",
+                "`AI-PROVIDER-001`, `AI-COST-001`, `AI-EVAL-001`; gates G5/G6."
+              ],
+              [
+                "Ação humana",
+                "aprovar DPA, budget e model allowlist; colocar `OPENAI_API_KEY` no secret store da API."
+              ],
+              [
+                "Evidência que fecha",
+                "preflight sanitizado, sandbox autorizado, custo/latência e canary tenant-scoped sob scope LIVE."
+              ],
+              [
+                "Trabalho independente",
+                "porta/adapter/fake, quota concorrente e eval offline default-off."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-AI-RETIRE-001",
+            "title": "Retirada controlada do Anthropic",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/AI Platform/Security/Release"
+              ],
+              ["Destrava", "`AI-ANTHROPIC-RETIRE-001`; gate G6."],
+              [
+                "Ação humana",
+                "após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato."
+              ],
+              [
+                "Evidência que fecha",
+                "janela sem incidente, rollback por digest ensaiado e aprovação independente."
+              ],
+              [
+                "Trabalho independente",
+                "scan de imports e runbook de rollback."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-HELP-CONTENT-001",
+            "title": "Conteúdo da ajuda sem revisão de domínio",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Product/Customer Operations/Domain Owners"
+              ],
+              [
+                "Destrava",
+                "`HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate G5."
+              ],
+              [
+                "Ação humana",
+                "nomear owners e revisar conteúdo/risco por domínio."
+              ],
+              [
+                "Evidência que fecha",
+                "artifact same-SHA com 100% de cobertura e aprovações independentes."
+              ],
+              [
+                "Estado medido",
+                "catálogo estrutural existe, mas conteúdo revisado permanece 0/30."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-HELP-SCOPE-001",
+            "title": "Scope LIVE próprio para Help/AI",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Product/Business/Security"
+              ],
+              [
+                "Destrava",
+                "`HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate G5."
+              ],
+              [
+                "Ação humana",
+                "criar/aprovar scope LIVE específico; não reutilizar o TEMPLATE W1."
+              ],
+              [
+                "Evidência que fecha",
+                "evaluator carrega scope same-SHA contendo exatamente Help/AI e público aprovado."
+              ],
+              [
+                "Trabalho independente",
+                "implementação/testes locais sob flags desligadas e conteúdo sanitizado."
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "letter": "F",
+        "title": "Negócio, hardware e segurança externa",
+        "blockers": [
+          {
+            "id": "BLK-DESIGN-PARTNERS-001",
+            "title": "Restaurantes e unidade piloto",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Product/Sales"],
+              ["Destrava", "15 capabilities e gates G2/G3/G4."],
+              [
+                "Ação humana",
+                "recrutar 3–5 restaurantes, uma unidade e sponsor; assinar desenho de piloto/medição."
+              ],
+              [
+                "Evidência que fecha",
+                "baseline, piloto pago/assistido, métricas antes/depois e revisão."
+              ],
+              ["Trabalho independente", "scripts de piloto e demo tenant."]
+            ]
+          },
+          {
+            "id": "BLK-PRICING-001",
+            "title": "Oferta, limites e suporte",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_DECISION` · Founder/Business"],
+              ["Destrava", "11 capabilities; gates G3/G4."],
+              [
+                "Ação humana",
+                "aprovar packaging versionado, preço, limites, pass-through e suporte."
+              ],
+              [
+                "Evidência que fecha",
+                "propostas/pilotos, CAC/payback, margem e suporte medidos."
+              ],
+              ["Trabalho independente", "entitlement model e metering fake."]
+            ]
+          },
+          {
+            "id": "BLK-HARDWARE-LAB-001",
+            "title": "Matriz mínima de dispositivos",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_HARDWARE` · Owner/Customer Operations"],
+              [
+                "Destrava",
+                "sete capabilities de print/offline/waiter/kiosk/TEF; gates G5/G6."
+              ],
+              [
+                "Ação humana",
+                "definir matriz com design partners e montar lab inventariado."
+              ],
+              [
+                "Evidência que fecha",
+                "certificação física por modelo, OS e conexão."
+              ],
+              [
+                "Trabalho independente",
+                "profiles, parsers, fakes e diagnostics."
+              ]
+            ]
+          },
+          {
+            "id": "BLK-PENTEST-001",
+            "title": "Pentest autenticado independente",
+            "bullets": [
+              ["Estado/dono", "`BLOCKED_EXTERNAL_CONTRACT` · Owner/Security"],
+              ["Destrava", "`CERT-SECURITY-001`; gate G6."],
+              [
+                "Ação humana",
+                "contratar auditor e aprovar ambiente, escopo, janela e budget."
+              ],
+              [
+                "Evidência que fecha",
+                "relatório, reteste e zero crítico/alto não aceito."
+              ],
+              ["Trabalho independente", "threat models e scans automatizados."]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
