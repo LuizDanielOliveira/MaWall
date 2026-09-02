@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "gate": "release-smoke",
+  "environment": "production",
+  "expectedSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+  "baseUrl": "https://pedir.mawall.com.br",
+  "apiUrl": "https://intelligent-charm-production-277c.up.railway.app",
+  "adminUrl": "https://restaurant-os.up.railway.app",
+  "startedAt": "2026-09-02T03:40:41.126Z",
+  "finishedAt": "2026-09-02T03:40:43.278Z",
+  "result": "PASS_MEASURED_SURFACES_ONLY",
+  "resultScope": ["api", "admin", "menu"],
+  "smoke": {
+    "api": {
+      "result": "PASS",
+      "observedAt": "2026-09-02T03:40:42.761Z",
+      "evidenceRef": "smoke-production-api-20260902T034041126Z"
+    },
+    "fleet": {
+      "result": "NOT_PROBED",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    "admin": {
+      "result": "PASS",
+      "observedAt": "2026-09-02T03:40:43.278Z",
+      "evidenceRef": "smoke-production-admin-20260902T034041126Z"
+    },
+    "menu": {
+      "result": "PASS",
+      "observedAt": "2026-09-02T03:40:42.321Z",
+      "evidenceRef": "smoke-production-menu-20260902T034041126Z"
+    },
+    "synthetic": {
+      "result": "NOT_PROBED",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    "browser": {
+      "result": "NOT_PROBED",
+      "observedAt": null,
+      "evidenceRef": null
+    }
+  },
+  "probes": {
+    "menu": {
+      "status": "PASS",
+      "observedAt": "2026-09-02T03:40:42.321Z",
+      "checks": {
+        "healthz": {
+          "servedCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+          "problem": null
+        },
+        "identityMarker": {
+          "servedCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+          "problem": null
+        }
+      },
+      "failure": null
+    },
+    "api": {
+      "status": "PASS",
+      "observedAt": "2026-09-02T03:40:42.761Z",
+      "checks": {
+        "version": {
+          "servedCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+          "migrationHead": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+          "problem": null
+        }
+      },
+      "failure": null
+    },
+    "admin": {
+      "status": "PASS",
+      "observedAt": "2026-09-02T03:40:43.278Z",
+      "checks": {
+        "healthz": {
+          "servedCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+          "problem": null
+        }
+      },
+      "failure": null
+    },
+    "fleet": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "superficie do /health/fleet no ensaio REL-01; fora do escopo deste runner"
+    },
+    "synthetic": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "coberta pelo servico synthetic-monitor; este runner nao inventa pedido sintetico"
+    },
+    "browser": {
+      "status": "NOT_PROBED",
+      "observedAt": null,
+      "reason": "coberta pelos gates de navegador (check:web:quality / check:menu:browser)"
+    }
+  },
+  "failures": [],
+  "unverifiedSurfaces": [
+    {
+      "surface": "fleet",
+      "reason": "superficie do /health/fleet no ensaio REL-01; fora do escopo deste runner"
+    },
+    {
+      "surface": "synthetic",
+      "reason": "coberta pelo servico synthetic-monitor; este runner nao inventa pedido sintetico"
+    },
+    {
+      "surface": "browser",
+      "reason": "coberta pelos gates de navegador (check:web:quality / check:menu:browser)"
+    }
+  ],
+  "expectedShaSource": "flag --expected-sha"
+}

@@ -7,6 +7,8 @@ restaurant-os/services/api/prisma/migrations/**/migration.sql text eol=lf
 restaurant-os/docs/releases/rel-00-beta-candidate.json text eol=lf
 restaurant-os/docs/releases/full-capability-sandbox.json text eol=lf
 restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json text eol=lf
+restaurant-os/docs/releases/go-promotion-*.template.json text eol=lf
+restaurant-os/docs/releases/evidence/go-tool-01-*.md text eol=lf
 # Contratos de TEXTO: card-tokenization.test.ts compara literais com \n contra
 # estes dois arquivos (a CSP do cartao precisa bater byte a byte entre eles).
 # Sem o pino, autocrlf=true entrega CRLF no checkout do Windows e o teste

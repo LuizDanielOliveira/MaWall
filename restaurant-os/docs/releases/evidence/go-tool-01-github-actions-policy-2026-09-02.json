@@ -1,0 +1,16 @@
+{
+  "allowedActions": "selected",
+  "capturedAt": "2026-09-02T00:56:52.140Z",
+  "enabled": true,
+  "githubOwnedAllowed": true,
+  "patternsAllowed": [
+    "pnpm/action-setup@*",
+    "trufflesecurity/trufflehog@*",
+    "anchore/sbom-action@*",
+    "zaproxy/action-baseline@*"
+  ],
+  "repository": "LuizDanielOliveira/MaWall",
+  "schemaVersion": 1,
+  "shaPinningRequired": true,
+  "verifiedAllowed": false
+}

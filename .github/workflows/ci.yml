@@ -710,13 +710,31 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the web candidate once
+        env:
+          APP_GIT_SHA: ${{ github.sha }}
+          RELEASE_CANDIDATE: "true"
         run: pnpm --filter @restaurant-os/web build
+
+      - name: Stage and bind the exact dist artifact
+        run: |
+          set -Eeuo pipefail
+          install -d -m 0755 go-artifacts/web-dist
+          cp -a apps/web/dist/. go-artifacts/web-dist/
+          node ./scripts/create-go-workflow-artifact-manifest.mjs \
+            --artifact-name=web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }} \
+            --artifact-root=go-artifacts/web-dist \
+            --artifact-type=web-dist \
+            --candidate-sha=${{ github.sha }} \
+            --kind=ci \
+            --run-attempt=${{ github.run_attempt }} \
+            --run-id=${{ github.run_id }} \
+            --workflow-path=.github/workflows/ci.yml
 
       - name: Publish the exact dist consumed by every shard
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
-          path: restaurant-os/apps/web/dist
+          path: restaurant-os/go-artifacts/web-dist
           if-no-files-found: error
           retention-days: 7
 
@@ -749,6 +767,12 @@ jobs:
           name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/apps/web/dist
 
+      - name: Remove promotion sidecar from the runtime dist
+        run: |
+          set -Eeuo pipefail
+          test -f apps/web/dist/go-artifact-manifest.json
+          rm -- apps/web/dist/go-artifact-manifest.json
+
       - name: Run deterministic browser-quality shard
         env:
           CHROME_BIN: /usr/bin/google-chrome
@@ -760,13 +784,26 @@ jobs:
           --run-id=${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           --progress
 
+      - name: Bind atomic shard evidence to this attempt
+        run: >-
+          node ./scripts/create-go-workflow-artifact-manifest.mjs
+          --artifact-name=web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          --artifact-root=browser-quality-evidence
+          --artifact-type=browser-quality-shard
+          --candidate-sha=${{ github.sha }}
+          --kind=ci
+          --run-attempt=${{ github.run_attempt }}
+          --run-id=${{ github.run_id }}
+          --shard-index=${{ matrix.shard }}
+          --theme=${{ matrix.theme }}
+          --workflow-path=.github/workflows/ci.yml
+
       - name: Publish atomic case and shard evidence
-        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}
+          name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/browser-quality-evidence
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   browser-quality-aggregate:
@@ -793,6 +830,12 @@ jobs:
           name: web-browser-dist-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/apps/web/dist
 
+      - name: Remove promotion sidecar from the aggregate runtime dist
+        run: |
+          set -Eeuo pipefail
+          test -f apps/web/dist/go-artifact-manifest.json
+          rm -- apps/web/dist/go-artifact-manifest.json
+
       - name: Download all shard evidence without overwriting identities
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -808,8 +851,19 @@ jobs:
           --expected-source-sha=${{ github.sha }}
           --progress
 
+      - name: Bind aggregate evidence to this attempt
+        run: >-
+          node ./scripts/create-go-workflow-artifact-manifest.mjs
+          --artifact-name=web-browser-quality-final-${{ github.run_id }}-${{ github.run_attempt }}
+          --artifact-root=browser-quality-evidence
+          --artifact-type=browser-quality-aggregate
+          --candidate-sha=${{ github.sha }}
+          --kind=ci
+          --run-attempt=${{ github.run_attempt }}
+          --run-id=${{ github.run_id }}
+          --workflow-path=.github/workflows/ci.yml
+
       - name: Retain aggregate and rejection diagnostics
-        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-browser-quality-final-${{ github.run_id }}-${{ github.run_attempt }}

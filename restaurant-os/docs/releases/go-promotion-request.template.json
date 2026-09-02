@@ -1,0 +1,188 @@
+{
+  "approvals": [],
+  "candidateSha": "0000000000000000000000000000000000000000",
+  "evidence": [
+    {
+      "category": "program-truth",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000001.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    {
+      "category": "candidate-manifest",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000002.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+    },
+    {
+      "category": "fleet",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000003.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000003"
+    },
+    {
+      "category": "schema",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000004.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000004"
+    },
+    {
+      "category": "config",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000005.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000005"
+    },
+    {
+      "category": "backups",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000006.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000006"
+    },
+    {
+      "category": "restore",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000007.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000007"
+    },
+    {
+      "category": "smoke",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000008.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000008"
+    },
+    {
+      "category": "rollback",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000009.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000009"
+    },
+    {
+      "category": "tenant-enforce",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000a.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000a"
+    },
+    {
+      "category": "payments-live",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000b.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000b"
+    },
+    {
+      "category": "jobs",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000c.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000c"
+    },
+    {
+      "category": "dlq",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000d.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000d"
+    },
+    {
+      "category": "zap",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000e.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000e"
+    },
+    {
+      "category": "pentest",
+      "key": "go-promotion/0000000000000000000000000000000000000000/000000000000000000000000000000000000000000000000000000000000000f.manifest.json",
+      "sha256": "sha256:000000000000000000000000000000000000000000000000000000000000000f"
+    },
+    {
+      "category": "lgpd",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000010.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000010"
+    },
+    {
+      "category": "browser",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000011.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000011"
+    },
+    {
+      "category": "devices",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000012.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000012"
+    },
+    {
+      "category": "field",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000013.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000013"
+    },
+    {
+      "category": "alerts",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000014.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000014"
+    },
+    {
+      "category": "training",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000015.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000015"
+    },
+    {
+      "category": "support",
+      "key": "go-promotion/0000000000000000000000000000000000000000/0000000000000000000000000000000000000000000000000000000000000016.manifest.json",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000016"
+    }
+  ],
+  "expiresAt": "REPLACE_WITH_UTC_EXPIRES_AT",
+  "github": {
+    "ci": {
+      "requiredArtifactNames": [
+        "web-browser-dist-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-light-1-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-light-2-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-light-3-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-light-4-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-dark-1-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-dark-2-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-dark-3-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-evidence-dark-4-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT",
+        "web-browser-quality-final-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT"
+      ],
+      "requiredJobNames": [
+        "Static checks and test suites (manual dispatch)",
+        "Full static, database and integration suite",
+        "Build exact web candidate for Chromium shards",
+        "Chromium light shard 1/4",
+        "Chromium light shard 2/4",
+        "Chromium light shard 3/4",
+        "Chromium light shard 4/4",
+        "Chromium dark shard 1/4",
+        "Chromium dark shard 2/4",
+        "Chromium dark shard 3/4",
+        "Chromium dark shard 4/4",
+        "Aggregate exact 356-case Chromium evidence"
+      ],
+      "runAttempt": 1,
+      "runId": 1,
+      "workflowPath": ".github/workflows/ci.yml"
+    },
+    "security": {
+      "requiredArtifactNames": [
+        "restaurant-os-sbom-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT.spdx.json",
+        "restaurant-os-zap-baseline-REPLACE_WITH_RUN_ID-REPLACE_WITH_ATTEMPT"
+      ],
+      "requiredJobNames": [
+        "Portable Semgrep SAST (manual dispatch)",
+        "CodeQL JavaScript and TypeScript",
+        "Locked dependency vulnerability audit",
+        "Verified and unknown secret scan",
+        "Generate immutable SPDX SBOM",
+        "Passive OWASP ZAP production baseline"
+      ],
+      "runAttempt": 1,
+      "runId": 2,
+      "workflowPath": ".github/workflows/security.yml"
+    }
+  },
+  "githubEnvironment": "go-promotion",
+  "issuedAt": "REPLACE_WITH_UTC_ISSUED_AT",
+  "nonce": "replace-with-unique-request-nonce",
+  "railway": {
+    "production": {
+      "branch": "main",
+      "environment": "production",
+      "project": "zoological-energy",
+      "rootDirectory": "/restaurant-os"
+    },
+    "staging": {
+      "branch": "main",
+      "environment": "staging",
+      "project": "zoological-energy",
+      "rootDirectory": "/restaurant-os"
+    }
+  },
+  "releaseId": "replace-with-release-id",
+  "repository": "LuizDanielOliveira/MaWall",
+  "schemaVersion": 1,
+  "testOnly": true
+}

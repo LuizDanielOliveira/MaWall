@@ -48,6 +48,10 @@ restaurant-os/artifacts/rollback/
 # e um resultado derivado por SHA e nao deve sujar a worktree seguinte.
 restaurant-os/artifacts/release/
 
+# Receipt e diagnosticos derivados do gate GO por SHA. Se um executor externo
+# confiavel vier a emiti-los, a copia local nunca deve entrar no Git.
+restaurant-os/artifacts/go-promotion/
+
 # Token local do watchdog: valor real pertence ao secret store, nunca ao Git.
 restaurant-os/deploy/observability/secrets/watchdog-ingest-token.dev
 

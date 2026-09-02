@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const repositoryRoot = new URL("../../../", import.meta.url);
+const ci = await readFile(
+  new URL(".github/workflows/ci.yml", repositoryRoot),
+  "utf8",
+);
+const security = await readFile(
+  new URL(".github/workflows/security.yml", repositoryRoot),
+  "utf8",
+);
+
+test("Chromium shard artifacts are bound to the exact run attempt", () => {
+  assert.match(
+    ci,
+    /name: web-browser-quality-evidence-\$\{\{ matrix\.theme \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/u,
+  );
+  assert.doesNotMatch(
+    ci,
+    /name: web-browser-quality-evidence-\$\{\{ matrix\.theme \}\}-\$\{\{ matrix\.shard \}\}\s*$/mu,
+  );
+  assert.match(
+    ci,
+    /--artifact-type=browser-quality-shard[\s\S]*--candidate-sha=\$\{\{ github\.sha \}\}[\s\S]*--run-attempt=\$\{\{ github\.run_attempt \}\}/u,
+  );
+  assert.match(ci, /--artifact-type=browser-quality-aggregate/u);
+  assert.match(ci, /if-no-files-found: error/u);
+});
+
+test("web dist is staged with exact release identity and its sidecar is never served", () => {
+  assert.match(ci, /^ {10}APP_GIT_SHA: \$\{\{ github\.sha \}\}$/mu);
+  assert.match(ci, /^ {10}RELEASE_CANDIDATE: "true"$/mu);
+  assert.match(ci, /--artifact-type=web-dist/u);
+  assert.match(ci, /^ {10}path: restaurant-os\/go-artifacts\/web-dist$/mu);
+  assert.equal(
+    [...ci.matchAll(/rm -- apps\/web\/dist\/go-artifact-manifest\.json/gu)]
+      .length,
+    2,
+  );
+});
+
+test("security artifacts are bound to the exact run attempt", () => {
+  assert.match(
+    security,
+    /artifact-name: restaurant-os-sbom-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}\.spdx\.json/u,
+  );
+  assert.match(
+    security,
+    /name: restaurant-os-zap-baseline-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/u,
+  );
+  assert.doesNotMatch(
+    security,
+    /artifact-name: restaurant-os-sbom\.spdx\.json/u,
+  );
+  assert.doesNotMatch(security, /name: restaurant-os-zap-baseline\s*$/mu);
+  assert.match(
+    security,
+    /artifact_name: restaurant-os-zap-raw-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/u,
+  );
+  assert.match(security, /--artifact-type=spdx-sbom/u);
+  assert.match(security, /--artifact-type=zap-baseline/u);
+  assert.match(security, /^ {10}upload-artifact: false$/mu);
+  assert.match(
+    security,
+    /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/u,
+  );
+});
+
+test("security producers are blocking and cannot redirect ZAP away from production", () => {
+  assert.doesNotMatch(security, /dast_target/u);
+  assert.match(
+    security,
+    /^ {10}target: https:\/\/restaurant-os\.up\.railway\.app$/mu,
+  );
+  assert.match(security, /^ {10}fail_action: true$/mu);
+  assert.doesNotMatch(security, /cmd_options:\s*-I/u);
+  assert.doesNotMatch(security, /fail_action:\s*false/u);
+});

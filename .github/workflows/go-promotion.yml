@@ -1,0 +1,195 @@
+name: MaWall protected GO promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: "Immutable 40-character current main candidate SHA"
+        required: true
+        type: string
+      release_id:
+        description: "Release identifier bound by the content-addressed request"
+        required: true
+        type: string
+      request_key:
+        description: "Content-addressed R2 request object key"
+        required: true
+        type: string
+      request_sha256:
+        description: "Lowercase raw SHA-256 of the exact request bytes"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  deployments: read
+  id-token: write
+  issues: read
+
+concurrency:
+  group: mawall-go-promotion
+  cancel-in-progress: false
+
+jobs:
+  protected-promotion:
+    name: Execute protected GO promotion
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: go-promotion
+
+    steps:
+      - name: Seed fail-closed attempt decision
+        shell: bash
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/mawall-go-promotion
+        run: |
+          set -Eeuo pipefail
+          install -d -m 0700 "$OUTPUT_DIR"
+          printf '%s\n' '{"blockerCodes":["GO_PROMOTION_EXECUTOR_INCOMPLETE"],"decision":"NO_GO","promotionEligible":false,"schemaVersion":1}' > "$OUTPUT_DIR/promotion-decision.json"
+          chmod 0600 "$OUTPUT_DIR/promotion-decision.json"
+
+      - name: Validate immutable dispatch and verifier coordinates
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          DISPATCH_REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          REQUEST_KEY: ${{ inputs.request_key }}
+          REQUEST_SHA256: ${{ inputs.request_sha256 }}
+          REPOSITORY: ${{ github.repository }}
+          VERIFIER_REF: ${{ vars.GO_PROMOTION_VERIFIER_REF }}
+          VERIFIER_SHA: ${{ vars.GO_PROMOTION_VERIFIER_SHA }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERIFIER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERIFIER_REF" =~ ^refs/tags/go-promotion-verifier-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]]
+          [[ "$RELEASE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$ ]]
+          [[ "$REQUEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$REQUEST_KEY" = "go-promotion/$CANDIDATE_SHA/$REQUEST_SHA256.manifest.json"
+          test "$CANDIDATE_SHA" != "$VERIFIER_SHA"
+          test "$DISPATCH_REF" = "$VERIFIER_REF"
+          test "$DISPATCH_SHA" = "$VERIFIER_SHA"
+          test "$WORKFLOW_SHA" = "$VERIFIER_SHA"
+          test "$WORKFLOW_REF" = "$REPOSITORY/.github/workflows/go-promotion.yml@$VERIFIER_REF"
+
+      - name: Checkout candidate without persisted credentials
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 1
+          path: candidate
+          persist-credentials: false
+          ref: ${{ inputs.candidate_sha }}
+          submodules: false
+
+      - name: Checkout pinned verifier without persisted credentials
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # The trusted verifier stays checked out at its pinned SHA, while its
+          # object database must also contain the separately supplied candidate
+          # commit for read-only git show/cat-file evidence collection.
+          fetch-depth: 0
+          path: verifier
+          persist-credentials: false
+          ref: ${{ vars.GO_PROMOTION_VERIFIER_SHA }}
+          submodules: false
+
+      - name: Verify isolated checkout identities
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          VERIFIER_SHA: ${{ vars.GO_PROMOTION_VERIFIER_SHA }}
+        run: |
+          set -Eeuo pipefail
+          test "$(git -C "$GITHUB_WORKSPACE/candidate" rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git -C "$GITHUB_WORKSPACE/verifier" rev-parse HEAD)" = "$VERIFIER_SHA"
+          test -z "$(git -C "$GITHUB_WORKSPACE/candidate" status --porcelain=v1 --untracked-files=all)"
+          test -z "$(git -C "$GITHUB_WORKSPACE/verifier" status --porcelain=v1 --untracked-files=all)"
+          test "$(realpath "$GITHUB_WORKSPACE/candidate")" != "$(realpath "$GITHUB_WORKSPACE/verifier")"
+          GIT_NO_REPLACE_OBJECTS=1 git -C "$GITHUB_WORKSPACE/verifier" cat-file -e "$CANDIDATE_SHA^{commit}"
+
+      - name: Install pinned pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.9.0
+
+      - name: Install pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+
+      - name: Install verifier dependencies without lifecycle scripts
+        shell: bash
+        working-directory: verifier/restaurant-os
+        run: pnpm install --filter @restaurant-os/external-watchdog --frozen-lockfile --ignore-scripts
+
+      - name: Install checksum-pinned Railway reader
+        shell: bash
+        env:
+          RAILWAY_CLI_SHA256: ${{ vars.GO_PROMOTION_RAILWAY_CLI_SHA256 }}
+          RAILWAY_CLI_VERSION: ${{ vars.GO_PROMOTION_RAILWAY_CLI_VERSION }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$RAILWAY_CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RAILWAY_CLI_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          railway_dir="$RUNNER_TEMP/mawall-railway-cli"
+          archive="$railway_dir/railway.tar.gz"
+          install -d -m 0700 "$railway_dir"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            --output "$archive" \
+            "https://github.com/railwayapp/cli/releases/download/v$RAILWAY_CLI_VERSION/railway-v$RAILWAY_CLI_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          printf '%s  %s\n' "$RAILWAY_CLI_SHA256" "$archive" | sha256sum --check --strict
+          mapfile -t entries < <(tar -tzf "$archive")
+          test "${#entries[@]}" -eq 1
+          test "${entries[0]}" = railway
+          tar -xzf "$archive" -C "$railway_dir" -- railway
+          chmod 0500 "$railway_dir/railway"
+          "$railway_dir/railway" --version >/dev/null
+          printf '%s\n' "$railway_dir" >> "$GITHUB_PATH"
+
+      - name: Execute only the pinned verifier with protected credentials
+        shell: bash
+        env:
+          GITHUB_READ_TOKEN: ${{ secrets.GO_PROMOTION_GITHUB_READ_TOKEN }}
+          GO_PROMOTION_EVIDENCE_KEYRING_JCS_BASE64: ${{ vars.GO_PROMOTION_EVIDENCE_KEYRING_JCS_BASE64 }}
+          GO_PROMOTION_EVIDENCE_KEYRING_REF: ${{ vars.GO_PROMOTION_EVIDENCE_KEYRING_REF }}
+          GO_PROMOTION_R2_ACCESS_KEY_ID: ${{ secrets.GO_PROMOTION_R2_ACCESS_KEY_ID }}
+          GO_PROMOTION_R2_BUCKET: ${{ vars.GO_PROMOTION_R2_BUCKET }}
+          GO_PROMOTION_R2_ENDPOINT: ${{ vars.GO_PROMOTION_R2_ENDPOINT }}
+          GO_PROMOTION_R2_SECRET_ACCESS_KEY: ${{ secrets.GO_PROMOTION_R2_SECRET_ACCESS_KEY }}
+          GO_PROMOTION_RAILWAY_IDENTITY_POLICY_JCS_BASE64: ${{ vars.GO_PROMOTION_RAILWAY_IDENTITY_POLICY_JCS_BASE64 }}
+          GO_PROMOTION_RAILWAY_IDENTITY_POLICY_REF: ${{ vars.GO_PROMOTION_RAILWAY_IDENTITY_POLICY_REF }}
+          GO_PROMOTION_RAILWAY_PRODUCTION_TOKEN: ${{ secrets.GO_PROMOTION_RAILWAY_PRODUCTION_TOKEN }}
+          GO_PROMOTION_RAILWAY_STAGING_TOKEN: ${{ secrets.GO_PROMOTION_RAILWAY_STAGING_TOKEN }}
+          GO_PROMOTION_RECEIPT_KEYRING_JCS_BASE64: ${{ vars.GO_PROMOTION_RECEIPT_KEYRING_JCS_BASE64 }}
+          GO_PROMOTION_RECEIPT_KEYRING_REF: ${{ vars.GO_PROMOTION_RECEIPT_KEYRING_REF }}
+          GO_PROMOTION_SIGNER_AUDIENCE: ${{ vars.GO_PROMOTION_SIGNER_AUDIENCE }}
+          GO_PROMOTION_SIGNER_URL: ${{ vars.GO_PROMOTION_SIGNER_URL }}
+          GO_PROMOTION_TRUST_POLICY_JCS_BASE64: ${{ vars.GO_PROMOTION_TRUST_POLICY_JCS_BASE64 }}
+          GO_PROMOTION_TRUST_POLICY_REF: ${{ vars.GO_PROMOTION_TRUST_POLICY_REF }}
+          GO_PROMOTION_VERIFIER_REF: ${{ vars.GO_PROMOTION_VERIFIER_REF }}
+          GO_PROMOTION_VERIFIER_SHA: ${{ vars.GO_PROMOTION_VERIFIER_SHA }}
+        run: |
+          set -Eeuo pipefail
+          node "$GITHUB_WORKSPACE/verifier/restaurant-os/scripts/run-go-promotion.mjs" \
+            --candidate-root "$GITHUB_WORKSPACE/candidate" \
+            --candidate-sha "${{ inputs.candidate_sha }}" \
+            --output-dir "$RUNNER_TEMP/mawall-go-promotion" \
+            --release-id "${{ inputs.release_id }}" \
+            --request-key "${{ inputs.request_key }}" \
+            --request-sha256 "${{ inputs.request_sha256 }}" \
+            --verifier-root "$GITHUB_WORKSPACE/verifier"
+
+      - name: Upload attempt-scoped decision and receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: go-promotion-decision-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mawall-go-promotion
+          if-no-files-found: error
+          retention-days: 7
