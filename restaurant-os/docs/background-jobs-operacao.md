@@ -152,55 +152,56 @@ provada para replay histórico.
 
 ## Configuração
 
-| Variável                                    |         Default | Uso                                                |
-| ------------------------------------------- | --------------: | -------------------------------------------------- |
-| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`                 |
-| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                           |
-| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant                |
-| `BACKGROUND_JOBS_CONCURRENCY`               |             `3` | worker: mínimo 3, máximo 16 e duas conexões livres |
-| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                            |
-| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                        |
-| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                       |
-| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | TTL renovável da lease PostgreSQL durável          |
-| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído                |
-| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat                  |
-| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                         |
-| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido                |
-| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness    |
-| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                      |
-| `BACKGROUND_JOBS_DISCARD_ENABLED`           |         `false` | kill switch da resolução sem replay                |
-| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                              |
-| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                            |
-| `LOAD_MONITOR_ENABLED`                      |          `auto` | kill switch da captura de carga                    |
-| `LOAD_MONITOR_INTERVAL_MS`                  |         `15000` | intervalo da captura de carga                      |
-| `ALERTS_ENGINE_ENABLED`                     |          `auto` | kill switch da varredura de alertas                |
-| `ALERTS_ENGINE_INTERVAL_MS`                 |         `60000` | intervalo da varredura de alertas                  |
-| `PATTERN_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`  |
-| `PATTERN_MONITOR_INTERVAL_MS`               |       `1800000` | intervalo do ciclo de padrões                      |
-| `OUTCOME_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`  |
-| `OUTCOME_MONITOR_INTERVAL_MS`               |        `300000` | intervalo de outcomes e recuperação                |
-| `CONSOLIDATION_MONITOR_ENABLED`             |          `auto` | fila: agenda somente quando explicitamente `true`  |
-| `CONSOLIDATION_INTERVAL_MS`                 |      `21600000` | intervalo da consolidação                          |
-| `INITIATIVE_MONITOR_ENABLED`                |          `auto` | gate de catálogo; não habilitar neste corte        |
-| `INITIATIVE_ROLLOUT_ENABLED`                |         `false` | segundo gate, bloqueado em produção                |
-| `INITIATIVE_INTERVAL_MS`                    |        `600000` | intervalo reservado, sem execução neste corte      |
-| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo         |
-| `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat           |
-| `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo          |
-| `OUTBOX_PUBLISH_MAX_WAIT_MS`                |        `300000` | teto absoluto de espera; nunca renova para sempre  |
-| `OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS`      |          `5000` | teto SQL crítico; faixa permitida 1000–30000 ms    |
-| `OUTBOX_QUARANTINE_HEARTBEAT_MS`            |         `20000` | frequência singleflight da quarentena distribuída  |
-| `OUTBOX_QUARANTINE_TTL_MS`                  |        `120000` | expiração após o processo afetado parar            |
-| `OUTBOX_MAX_ATTEMPTS`                       |            `10` | tentativas antes de `DEAD_LETTER`                  |
-| `OUTBOX_RETRY_BASE_MS`                      |          `1000` | base do backoff do relay                           |
-| `OUTBOX_RETRY_MAX_MS`                       |         `60000` | teto do backoff do relay                           |
-| `OUTBOX_OBSERVABILITY_INTERVAL_MS`          |         `10000` | intervalo do snapshot operacional do outbox        |
-| `OUTBOX_SNAPSHOT_MAX_AGE_MS`                |         `30000` | frescor máximo aceito pelo health operacional      |
-| `OUTBOX_REDRIVE_ENABLED`                    |         `false` | kill switch do redrive manual do outbox            |
-| `KAFKA_REQUEST_TIMEOUT_MS`                  |         `15000` | timeout de cada request Kafka                      |
-| `KAFKA_RETRY_INITIAL_MS`                    |           `300` | espera inicial do retry Kafka                      |
-| `KAFKA_RETRY_MAX_MS`                        |          `3000` | teto de espera entre retries Kafka                 |
-| `KAFKA_RETRY_COUNT`                         |             `5` | retries internos por publish                       |
+| Variável                                    |         Default | Uso                                                                 |
+| ------------------------------------------- | --------------: | ------------------------------------------------------------------- |
+| `BACKGROUND_JOBS_MODE`                      |          `auto` | `auto`, `queue`, `inline` ou `off`                                  |
+| `BACKGROUND_JOBS_ROLE`                      |          `auto` | `api`, `worker` ou `all`                                            |
+| `BACKGROUND_JOBS_QUEUE_PREFIX`              | `restaurant-os` | namespace Redis sem dados de tenant                                 |
+| `BACKGROUND_JOBS_CONCURRENCY`               |             `3` | worker: mínimo 3, máximo 16 e duas conexões livres                  |
+| `BACKGROUND_JOBS_ATTEMPTS`                  |             `5` | tentativas antes da DLQ                                             |
+| `BACKGROUND_JOBS_BACKOFF_MS`                |          `1000` | base do backoff exponencial                                         |
+| `BACKGROUND_JOBS_LOCK_DURATION_MS`          |        `120000` | lease BullMQ                                                        |
+| `GRACEFUL_SHUTDOWN_TIMEOUT_MS`              |      _derivado_ | total do shutdown; vazio = 3 s + lock + 10 s no worker, 30 s na API |
+| `BACKGROUND_JOBS_LEASE_TIMEOUT_MS`          |        `300000` | TTL renovável da lease PostgreSQL durável                           |
+| `BACKGROUND_JOBS_HEARTBEAT_INTERVAL_MS`     |          `5000` | frequência do heartbeat distribuído                                 |
+| `BACKGROUND_JOBS_HEARTBEAT_TTL_MS`          |         `15000` | expiração de worker sem heartbeat                                   |
+| `BACKGROUND_JOBS_OBSERVABILITY_INTERVAL_MS` |          `5000` | frequência do probe BullMQ                                          |
+| `BACKGROUND_JOBS_SNAPSHOT_MAX_AGE_MS`       |         `15000` | idade máxima do último probe válido                                 |
+| `BACKGROUND_JOBS_MAX_LAG_MULTIPLIER`        |             `3` | janelas sem conclusão antes de falhar readiness                     |
+| `BACKGROUND_JOBS_REDRIVE_ENABLED`           |         `false` | kill switch do redrive manual                                       |
+| `BACKGROUND_JOBS_DISCARD_ENABLED`           |         `false` | kill switch da resolução sem replay                                 |
+| `PROJECTIONS_SCHEDULER_INTERVAL_MS`         |          `2000` | intervalo da projeção                                               |
+| `DEADLINE_MONITOR_INTERVAL_MS`              |          `5000` | intervalo dos deadlines                                             |
+| `LOAD_MONITOR_ENABLED`                      |          `auto` | kill switch da captura de carga                                     |
+| `LOAD_MONITOR_INTERVAL_MS`                  |         `15000` | intervalo da captura de carga                                       |
+| `ALERTS_ENGINE_ENABLED`                     |          `auto` | kill switch da varredura de alertas                                 |
+| `ALERTS_ENGINE_INTERVAL_MS`                 |         `60000` | intervalo da varredura de alertas                                   |
+| `PATTERN_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`                   |
+| `PATTERN_MONITOR_INTERVAL_MS`               |       `1800000` | intervalo do ciclo de padrões                                       |
+| `OUTCOME_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`                   |
+| `OUTCOME_MONITOR_INTERVAL_MS`               |        `300000` | intervalo de outcomes e recuperação                                 |
+| `CONSOLIDATION_MONITOR_ENABLED`             |          `auto` | fila: agenda somente quando explicitamente `true`                   |
+| `CONSOLIDATION_INTERVAL_MS`                 |      `21600000` | intervalo da consolidação                                           |
+| `INITIATIVE_MONITOR_ENABLED`                |          `auto` | gate de catálogo; não habilitar neste corte                         |
+| `INITIATIVE_ROLLOUT_ENABLED`                |         `false` | segundo gate, bloqueado em produção                                 |
+| `INITIATIVE_INTERVAL_MS`                    |        `600000` | intervalo reservado, sem execução neste corte                       |
+| `OUTBOX_RELAY_INTERVAL_MS`                  |          `1000` | intervalo do relay quando Kafka está ativo                          |
+| `OUTBOX_LOCK_TIMEOUT_MS`                    |        `120000` | prazo para recuperar lease sem heartbeat                            |
+| `OUTBOX_LOCK_HEARTBEAT_MS`                  |         `20000` | renovação CAS durante publish Kafka longo                           |
+| `OUTBOX_PUBLISH_MAX_WAIT_MS`                |        `300000` | teto absoluto de espera; nunca renova para sempre                   |
+| `OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS`      |          `5000` | teto SQL crítico; faixa permitida 1000–30000 ms                     |
+| `OUTBOX_QUARANTINE_HEARTBEAT_MS`            |         `20000` | frequência singleflight da quarentena distribuída                   |
+| `OUTBOX_QUARANTINE_TTL_MS`                  |        `120000` | expiração após o processo afetado parar                             |
+| `OUTBOX_MAX_ATTEMPTS`                       |            `10` | tentativas antes de `DEAD_LETTER`                                   |
+| `OUTBOX_RETRY_BASE_MS`                      |          `1000` | base do backoff do relay                                            |
+| `OUTBOX_RETRY_MAX_MS`                       |         `60000` | teto do backoff do relay                                            |
+| `OUTBOX_OBSERVABILITY_INTERVAL_MS`          |         `10000` | intervalo do snapshot operacional do outbox                         |
+| `OUTBOX_SNAPSHOT_MAX_AGE_MS`                |         `30000` | frescor máximo aceito pelo health operacional                       |
+| `OUTBOX_REDRIVE_ENABLED`                    |         `false` | kill switch do redrive manual do outbox                             |
+| `KAFKA_REQUEST_TIMEOUT_MS`                  |         `15000` | timeout de cada request Kafka                                       |
+| `KAFKA_RETRY_INITIAL_MS`                    |           `300` | espera inicial do retry Kafka                                       |
+| `KAFKA_RETRY_MAX_MS`                        |          `3000` | teto de espera entre retries Kafka                                  |
+| `KAFKA_RETRY_COUNT`                         |             `5` | retries internos por publish                                        |
 
 Em `auto`, uma `REDIS_URL` configurada ativa a fila. Sem `REDIS_URL`, somente
 development/test usa o timer legado. Produção sem Redis fica em `off` e emite
@@ -266,22 +267,47 @@ nesta fatia e nunca devem ser apagados por SQL ad hoc durante incidente.
 ## Shutdown limitado da API e do worker
 
 API e worker tratam `SIGTERM`/`SIGINT` com a mesma Promise idempotente e um
-watchdog global padrão de 30 segundos. `application.close()` recebe dois terços
-desse orçamento; o flush de telemetria recebe o terço restante. Se uma etapa
-expirar, seu timer local é encerrado, mas o watchdog global permanece
-referenciado: no limite ele define código de saída 1 e chama `exit(1)`, impedindo
-que socket, query ou exporter travado mantenha o container vivo indefinidamente.
+watchdog global. O orçamento é dividido em três etapas sequenciais, e a soma é
+sempre o total:
 
-O race não cancela a Promise subjacente. Por isso toda rejeição posterior ao
-deadline continua observada e não se converte em `unhandledRejection`. Durante
-`application.close()`, `PrismaService` tenta `$disconnect()` e, em `finally`,
-sempre tenta `pgPool.end()`; se o driver permanecer travado, o watchdog ainda é
-a barreira final. O teste focado comprovou ordem, idempotência, timeout, saída
-forçada e rejeição tardia sem evento não tratado.
+1. **Drenagem (3 s)** — o processo marca `draining` e `/health/ready` (API e
+   health server do worker) passa a responder `503 {status: "draining"}` com o
+   socket ainda aberto. É a janela em que o balanceador observa a recusa e para
+   de rotear tráfego novo; as requisições em voo terminam. `/health/live`
+   continua 200: o processo está vivo, só está saindo.
+2. **`application.close()`** — recebe o que sobra do total depois da drenagem
+   e da reserva de flush.
+3. **Flush de telemetria** — reserva de até 10 s (um terço do total quando o
+   total é menor).
 
-O grace period do orquestrador deve exceder o watchdog de 30 segundos; essa
-coordenação ainda precisa ser observada no Railway/homologação. Saída forçada
-pode descartar requests ou spans ainda em voo, portanto investigue o evento
+O total é derivado do papel do processo (`telemetry/graceful-shutdown.ts`):
+
+| Processo                           | Orçamento total                                                 | `drainingSeconds` |
+| ---------------------------------- | --------------------------------------------------------------- | ----------------: |
+| API                                | 30 s                                                            |              45 s |
+| worker critical/outbound/analytics | 3 s + `BACKGROUND_JOBS_LOCK_DURATION_MS` (120 s) + 10 s = 133 s |             150 s |
+| kafka-consumer (jobs `off`)        | 30 s                                                            |              60 s |
+
+Por que o worker é diferente: `worker.close()` do BullMQ espera o job ativo
+terminar, e um job tem legitimamente até `lockDuration` (120 s). Até
+02/09/2026 o worker recebia o mesmo orçamento da API (30 s, 20 s para
+`close()`): um deploy durante uma consolidação matava o processo com `exit(1)`
+e o lock ainda válido — o BullMQ só recuperava o job quando o lock expirava e,
+com `maxStalledCount: 1`, uma segunda interrupção o mandava para a DLQ. Agora a
+etapa de `close()` do worker recebe exatamente o lock, e
+`scripts/check-deploy-contract.mjs` reprova se o default do lock, o espelho no
+código de shutdown e o `drainingSeconds` dos manifestos divergirem.
+`GRACEFUL_SHUTDOWN_TIMEOUT_MS` sobrepõe o total quando definido — e então é
+responsabilidade de quem define mantê-lo abaixo do `drainingSeconds`.
+
+Se uma etapa expirar, seu timer local é encerrado, mas o watchdog global
+permanece referenciado: no limite ele define código de saída 1 e chama
+`exit(1)`, impedindo que socket, query ou exporter travado mantenha o container
+vivo indefinidamente. O race não cancela a Promise subjacente; toda rejeição
+posterior ao deadline continua observada e não se converte em
+`unhandledRejection`. Durante `application.close()`, `PrismaService` tenta
+`$disconnect()` e, em `finally`, sempre tenta `pgPool.end()`. Saída forçada pode
+descartar requests, jobs ou spans em voo, portanto investigue o evento
 sanitizado `api.shutdown.forced` ou `worker.shutdown.forced` antes do próximo
 rollout.
 
@@ -341,10 +367,20 @@ respondem 200 como `not-applicable`. Produção sem Redis ou com tentativa de
 `inline` bloqueada responde 503, pois não é um desligamento operacional
 intencional.
 
-`GET /api/health/ready` continua verificando somente PostgreSQL. Essa separação
-impede que uma falha do broker retire a API HTTP de serviço. A saúde operacional
-do relay pertence a `GET /api/health/operations/outbox`, que força um refresh,
-tem timeout próprio e responde 503 quando o snapshot está ausente/antigo, há
+`GET /api/health/ready` responde só pelo que **este** processo precisa para
+servir HTTP: PostgreSQL e a topologia de jobs do próprio processo (`queue`,
+papel `api`, producer ligado — configuração de boot, que não oscila). Ela não
+lê o registro de frota nem o snapshot operacional dos jobs (heartbeat das lanes,
+lag, DLQ) e não exige o producer conectado: um worker morto ou um Redis
+piscando não tiram a loja do ar. A frota e o pipeline inteiro são julgados em
+`GET /api/health/fleet` (autenticada), sondada pelo vigia externo a cada 5 min;
+a métrica `restaurant_os_dependency_ready{dependency="fleet"}` é garantida pelo
+observador em processo da API (leitura do registro a cada 60 s, sem depender de
+sonda), e `restaurant_os_dependency_ready{dependency="background_jobs"}`
+continua medindo o pipeline inteiro. Durante o encerramento a rota responde
+`503 {status: "draining"}` antes de o socket fechar. A saúde operacional do
+relay pertence a `GET /api/health/operations/outbox`, que força um refresh, tem
+timeout próprio e responde 503 quando o snapshot está ausente/antigo, há
 dead-letter, lease expirada ou publisher em quarentena.
 
 Essa rota **exige autenticação** (`Authorization: Bearer $METRICS_TOKEN`), o
@@ -688,10 +724,10 @@ Diagnóstico rodado contra a produção (leitura pura, um `LRANGE`), com o resul
 cruzado contra o banco. **Todos os 71.347 estão com as 5 tentativas esgotadas** e
 se dividem em três tarefas:
 
-| Tarefa de origem           | Envelopes |     % | Fila                     |
-| -------------------------- | --------: | ----: | ------------------------ |
-| `outbox-relay`             |    45.506 | 63,8% | `background-outbound-v1` |
-| `projection-catch-up`      |    22.754 | 31,9% | `background-critical-v1` |
+| Tarefa de origem           | Envelopes |     % | Fila                      |
+| -------------------------- | --------: | ----: | ------------------------- |
+| `outbox-relay`             |    45.506 | 63,8% | `background-outbound-v1`  |
+| `projection-catch-up`      |    22.754 | 31,9% | `background-critical-v1`  |
 | `operational-load-capture` |     3.087 |  4,3% | `background-analytics-v1` |
 
 **Nenhuma toca em venda, estoque, webhook de parceiro ou fiscal.** O medo que
@@ -840,7 +876,9 @@ deve ser anexado bloco a bloco:
   },
   "byCategory": { "OPERATOR_CONFIRMED_NO_REPLAY": 199 },
   "byJob": { "outbox.relay": { "groups": 200, "resolved": 198, "...": 0 } },
-  "failures": { "O escopo da DLQ mudou; atualize o preview antes de confirmar": 1 },
+  "failures": {
+    "O escopo da DLQ mudou; atualize o preview antes de confirmar": 1
+  },
   "items": ["<uma linha por grupo, com resolutionId e motivo da falha>"]
 }
 ```

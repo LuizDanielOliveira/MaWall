@@ -72,12 +72,12 @@ papel sobrevive, e é a escala de plantão que diz quem o exerce hoje. O papel
 também é o que diz **o que quem atende pode decidir sozinho** — é a mesma
 autoridade que a seção Papéis distribui durante o incidente.
 
-| `owner`             | Papel em `authority.yml` | Autoridade declarada                              | Alertas                                                                     |
-| ------------------- | ------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------- |
-| `operations-owner`  | `OPERATIONS_OWNER`       | staging, canário, alerta, rollback e incidente    | disponibilidade, frota, workers, outbox/inbox, HTTP, telemetria, integrações |
-| `data-backup-owner` | `DATA_BACKUP_OWNER`      | backup/restore e mutação de dado persistido       | backup vencido, armazenamento do PostgreSQL, as duas DLQ                     |
-| `security-reviewer` | `SECURITY_REVIEWER`      | autenticação, tenant, segredo, cadeia e abuso     | isolamento entre clientes e a política fail-closed de rate limit             |
-| `business-owner`    | `BUSINESS_OWNER`         | oferta, preço, KPI, piloto e aceitação econômica  | verdade da loja pública e a política de uso do aplicativo iFood              |
+| `owner`             | Papel em `authority.yml` | Autoridade declarada                             | Alertas                                                                      |
+| ------------------- | ------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `operations-owner`  | `OPERATIONS_OWNER`       | staging, canário, alerta, rollback e incidente   | disponibilidade, frota, workers, outbox/inbox, HTTP, telemetria, integrações |
+| `data-backup-owner` | `DATA_BACKUP_OWNER`      | backup/restore e mutação de dado persistido      | backup vencido, armazenamento do PostgreSQL, as duas DLQ                     |
+| `security-reviewer` | `SECURITY_REVIEWER`      | autenticação, tenant, segredo, cadeia e abuso    | isolamento entre clientes e a política fail-closed de rate limit             |
+| `business-owner`    | `BUSINESS_OWNER`         | oferta, preço, KPI, piloto e aceitação econômica | verdade da loja pública e a política de uso do aplicativo iFood              |
 
 O corte entre `operations-owner` e `data-backup-owner` no PostgreSQL não é
 arbitrário: armazenamento se resolve **expandindo ou recuperando dado**, que é
@@ -134,6 +134,7 @@ alerta sem `for:` (`Watchdog`, `MaWallTenantIsolationViolation`) poderia dispara
 antes de a regra de gravação ter rodado e nomear `unknown` sem motivo. O
 contrato de operações exige que as 43 cópias sejam idênticas, então mudar a
 janela continua sendo uma edição só.
+
 ## Cadência de comunicação
 
 Cada atualização contém somente:
@@ -497,9 +498,17 @@ disponibilidade contínua.
 ### MaWallFleetUnhealthy
 
 Trate como SEV1. Consulte `/api/health/fleet` com `METRICS_TOKEN` e preserve o
-diagnóstico antes de reiniciar serviços. `missing`, `stale` e `role-mismatch`
-indicam indisponibilidade operacional; restaure o processo e confirme dois
-heartbeats. Deriva de SHA, schema ou configuração bloqueia promoção, mas não
+diagnóstico antes de reiniciar serviços. Desde 02/09/2026 a frota **não** reprova
+`/api/health/ready` (a readiness julga só o próprio processo); este alerta é o
+caminho para um worker ausente. A métrica
+`restaurant_os_dependency_ready{dependency="fleet"}` é publicada pelo observador
+em processo da API (`FleetHealthObserver`: primeira leitura ~10 s após o boot e
+depois a cada 60 s, só em produção e só na API) e renovada por
+`/api/health/fleet` quando a rota é chamada — ela existe sem depender de sonda
+externa, então a ausência da série (`or vector(0)` na regra) significa API fora
+do ar ou sem `/api/metrics` coletado, não frota incompleta. `missing`, `stale` e
+`role-mismatch` indicam indisponibilidade operacional; restaure o processo e
+confirme dois heartbeats. Deriva de SHA, schema ou configuração bloqueia promoção, mas não
 autoriza editar o registro Redis nem enfraquecer readiness. Durante rolling
 deploy, aguarde a retirada graciosa ou o TTL de 90 segundos e confirme que todas
 as réplicas convergiram ao SHA completo aprovado.

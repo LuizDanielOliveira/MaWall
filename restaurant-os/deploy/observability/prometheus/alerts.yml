@@ -147,7 +147,7 @@ groups:
           sla: 10m
         annotations:
           summary: MaWall required process fleet is incomplete or inconsistent
-          description: The API readiness fleet gate reports a missing or stale process, a role mismatch, or an unavailable registry.
+          description: The in-process fleet observer of the API (every 60s, refreshed by /health/fleet too) reports a missing or stale process, a role mismatch, or an unavailable registry.
           runbook: docs/resposta-a-incidentes.md#mawallfleetunhealthy
           release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
