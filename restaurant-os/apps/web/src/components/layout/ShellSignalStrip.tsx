@@ -77,6 +77,7 @@ export function ShellSignalStrip({
     "offline-stale": t("shell.signals.dataOfflineCache"),
     failed: t("shell.signals.dataFailed"),
     unavailable: t("shell.signals.dataUnavailable"),
+    forbidden: t("shell.signals.dataForbidden"),
   };
 
   let updatedLabel: string | undefined;

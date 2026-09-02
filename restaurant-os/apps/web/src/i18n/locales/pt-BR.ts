@@ -198,6 +198,11 @@ const ptBR = {
     lastUpdatedUnknown: "O horário da última confirmação não está disponível.",
     authorityBlocked:
       "Comandos ficam bloqueados até a autoridade ser confirmada.",
+    // 403 como estado: nomeia a falta de permissão e diz quem destrava. Nunca
+    // vem com "tentar de novo" — repetir não devolve acesso.
+    forbidden: "Você não tem permissão para ver esta área",
+    forbiddenBody:
+      "Não é falha do sistema: o seu cargo não inclui este acesso. Peça a quem administra a conta para revisar as permissões.",
   },
   help: {
     open: "Ajuda",
@@ -985,6 +990,14 @@ const ptBR = {
       apply: "Aplicar",
       dismissTitle: "Descartar (a IA aprende)",
       applyError: "Não foi possível aplicar — o salão mudou.",
+      // Descartar que falha não pode ser silencioso: o card continuava na tela
+      // e o operador tocava de novo achando que o sistema era lento.
+      dismissError:
+        "Não foi possível descartar a sugestão. Ela continua na lista — tente de novo em instantes.",
+      // A tela ainda não confirmou a autoridade da IA (leitura pendente ou
+      // falha): a frase substitui a string interna que o operador lia.
+      authorityUnconfirmed:
+        "A Sinapse ainda não confirmou os dados desta sugestão. Atualize a tela antes de aplicar ou descartar.",
     },
     cards: {
       priorityNow: "Prioridade agora",
@@ -4099,6 +4112,7 @@ const ptBR = {
       dataOfflineCache: "Cache offline",
       dataFailed: "Falharam",
       dataUnavailable: "Indisponíveis",
+      dataForbidden: "Sem permissão",
       dataUnknown: "Não observados",
       dataUpdatedAt: "Dados confirmados em {{timestamp}}",
     },

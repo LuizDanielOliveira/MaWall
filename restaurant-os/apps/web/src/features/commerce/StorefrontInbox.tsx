@@ -400,7 +400,10 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   // Hora da ultima lista BOA: e o que separa "nao sei desde 14:32" de um
   // "nao sei" sem chao nenhum.
   const lastSyncAt = inbox.dataUpdatedAt;
-  const failedHard = remoteState === "failed" || remoteState === "unavailable";
+  const failedHard =
+    remoteState === "failed" ||
+    remoteState === "unavailable" ||
+    remoteState === "forbidden";
   // Cache vivo + falha de disponibilidade (ou aba offline): a lista anterior
   // continua util, mas a tela diz que ela e passado — nunca a finge fresca.
   const degraded =
@@ -427,7 +430,9 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     staleAfterMs: 180_000,
   });
   const scheduledFailedHard =
-    scheduledState === "failed" || scheduledState === "unavailable";
+    scheduledState === "failed" ||
+    scheduledState === "unavailable" ||
+    scheduledState === "forbidden";
 
   useEffect(() => {
     if (canReview) return;

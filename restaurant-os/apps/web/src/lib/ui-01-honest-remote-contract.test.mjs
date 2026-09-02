@@ -228,7 +228,8 @@ test("each surface inherits the mandatory failure matrix from the kernel", () =>
         isEmpty: false,
         online: true,
       },
-      "failed",
+      // Estado proprio desde 02/09/2026: nunca "failed" com "tentar de novo".
+      "forbidden",
     ],
     [
       "404 with cached payload",

@@ -193,6 +193,9 @@ const enUS: TranslationResource = {
     lastUpdated: "Last confirmed: {{timestamp}}.",
     lastUpdatedUnknown: "The last confirmation time is unavailable.",
     authorityBlocked: "Commands remain blocked until authority is confirmed.",
+    forbidden: "You do not have permission to view this area",
+    forbiddenBody:
+      "This is not a system failure: your role does not include this access. Ask whoever manages the account to review permissions.",
   },
   help: {
     open: "Help",
@@ -949,6 +952,10 @@ const enUS: TranslationResource = {
       apply: "Apply",
       dismissTitle: "Dismiss (the AI learns)",
       applyError: "Could not apply — the floor changed.",
+      dismissError:
+        "Could not dismiss the suggestion. It stays in the list — try again shortly.",
+      authorityUnconfirmed:
+        "The assistant has not confirmed the data behind this suggestion yet. Refresh the screen before applying or dismissing.",
     },
     cards: {
       priorityNow: "Priority now",
@@ -4015,6 +4022,7 @@ const enUS: TranslationResource = {
       dataOfflineCache: "Offline cache",
       dataFailed: "Failed",
       dataUnavailable: "Unavailable",
+      dataForbidden: "No permission",
       dataUnknown: "Not observed",
       dataUpdatedAt: "Data confirmed at {{timestamp}}",
     },

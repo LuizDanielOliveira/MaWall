@@ -920,7 +920,11 @@ export function KdsBoard({
     if (remoteState === "offline-stale" || remoteState === "unavailable") {
       return { tone: "bad" as const, label: t("kds.conn.offline") };
     }
-    if (remoteState === "stale-refetch" || remoteState === "failed") {
+    if (
+      remoteState === "stale-refetch" ||
+      remoteState === "failed" ||
+      remoteState === "forbidden"
+    ) {
       const staleMinutes = Math.floor((coarseNow - dataUpdatedAt) / 60_000);
       return {
         tone: "bad" as const,

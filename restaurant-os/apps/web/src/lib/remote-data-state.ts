@@ -5,7 +5,14 @@ export type RemoteDataState =
   | "stale-refetch"
   | "offline-stale"
   | "failed"
-  | "unavailable";
+  | "unavailable"
+  /**
+   * Permissao negada (403) e um VEREDITO, nao uma falha de servidor. Ate
+   * 02/09/2026 caia em "failed" e a tela oferecia "tentar de novo" para um
+   * laco que jamais teria sucesso; o operador concluia que o sistema estava
+   * quebrado quando o que faltava era permissao. Sem botao de repetir.
+   */
+  | "forbidden";
 
 export type RemoteQuerySignal = {
   isLoading?: boolean;
@@ -69,6 +76,17 @@ export function isRemoteAvailabilityError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * 403 e o unico status que vira "forbidden". 401 continua "failed": sessao
+ * expirada tem tratamento proprio na camada de auth, e um refetch depois da
+ * renovacao do token PODE ter sucesso — o oposto de uma permissao que falta.
+ */
+export function isRemoteForbiddenError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as ErrorShape;
+  return candidate.status === 403;
+}
+
 export function oldestRemoteUpdate(signals: RemoteQuerySignal[]): number {
   const updates = signals
     .map((signal) => signal.dataUpdatedAt ?? 0)
@@ -102,6 +120,9 @@ export function deriveRemoteDataState({
   const authoritativeFailure = relevant.some(
     (signal) => signal.isError && !isRemoteAvailabilityError(signal.error),
   );
+  const forbiddenFailure = relevant.some(
+    (signal) => signal.isError && isRemoteForbiddenError(signal.error),
+  );
   const updatedAt = oldestRemoteUpdate(relevant);
   const expired = Boolean(
     hasData && staleAfterMs && updatedAt > 0 && now - updatedAt > staleAfterMs,
@@ -116,6 +137,9 @@ export function deriveRemoteDataState({
   // Any authoritative response wins over cache. This includes revoked access,
   // removed resources, validation and conflicts. A mixed multi-query surface
   // also fails closed when even one source returned such a verdict.
+  // Permissao negada ganha do cache pela mesma razao: e resposta autoritativa.
+  // E ganha de "failed" porque, com um 403 na mesa, repetir nao muda nada.
+  if (forbiddenFailure) return "forbidden";
   if (authoritativeFailure) return "failed";
 
   if (hasData) {
@@ -146,6 +170,10 @@ const REMOTE_STATE_SEVERITY: Record<RemoteDataState, number> = {
   "offline-stale": 3,
   unavailable: 4,
   failed: 5,
+  // Acima de "failed": entre fontes agregadas, o veredito de permissao e o que
+  // o operador precisa ler primeiro — repetir a falha ao lado nao devolve o
+  // acesso que falta.
+  forbidden: 6,
 };
 
 /**
