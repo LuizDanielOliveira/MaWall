@@ -1312,11 +1312,43 @@ export class PublicOrderInboxService
                 AND "status" IN (
                   'PENDING'::"PaymentChargeStatus",
                   'PAID'::"PaymentChargeStatus",
-                  'SETTLED'::"PaymentChargeStatus"
+                  'SETTLED'::"PaymentChargeStatus",
+                  'DISPUTED'::"PaymentChargeStatus",
+                  'CHARGED_BACK'::"PaymentChargeStatus"
                 )
               FOR UPDATE
             `)
           : [];
+        /*
+         * DINHEIRO CONTESTADO NAO VIRA COMIDA (02/09/2026) — nos DOIS trilhos.
+         *
+         * Ate aqui a trava e a migracao so olhavam PENDING/PAID/SETTLED, e no
+         * Pix com liberacao ligada `requiresPaidOnlineClaim` e falso: um
+         * pre-pagamento que virou DISPUTED (`in_mediation`) ou CHARGED_BACK
+         * (`refunded`/`charged_back` no painel do provedor) antes do aceite
+         * era simplesmente ignorado, e o pedido nascia com comanda e conta SEM
+         * pagamento — a cobranca contestada ficava apontando para um ticket
+         * ACCEPTED. Se a casa ganhasse a disputa, a cobranca voltava a PAID
+         * sobre um ticket ja decidido, sem caminho para a conta: o garcom
+         * cobrava o cliente de novo na porta. Se era chargeback, a loja
+         * produzia comida para quem ja tinha sido reembolsado. So o cartao
+         * (trava de "pago" logo acima) estava protegido.
+         *
+         * O runbook (docs/runbooks/chargeback.md) promete "um pre-pagamento
+         * contestado antes do aceite fica retido"; isto e o que cumpre a
+         * promessa. Mesmo espirito da trava de RefundIntent logo abaixo, e
+         * ANTES da contagem de "mais de uma cobranca ativa": uma CHARGED_BACK
+         * ao lado de um QR novo nao e "duas ativas", e disputa.
+         */
+        if (
+          lockedOnlineCharges.some(
+            ({ status }) => status === 'DISPUTED' || status === 'CHARGED_BACK',
+          )
+        ) {
+          throw new ConflictException(
+            'Este pedido tem pagamento em disputa ou com chargeback; nao pode ser aceito',
+          );
+        }
         if (lockedOnlineCharges.length > 1) {
           throw new ConflictException(
             'Mais de uma cobranca online ativa foi encontrada para este pedido',
