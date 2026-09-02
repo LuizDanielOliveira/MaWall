@@ -74,7 +74,11 @@ describe('UsersService — senha forte por permissao efetiva', () => {
         }),
         count: jest.fn().mockResolvedValue(1),
         create: jest.fn().mockResolvedValue({ id: 'user-1' }),
-        update: jest.fn().mockResolvedValue({ id: 'user-1' }),
+        // Tipado porque o teste LE `mock.calls`: sem os genericos a leitura
+        // seria `any` e cairia no orcamento de lint da API.
+        update: jest
+          .fn<Promise<{ id: string }>, [{ data: Record<string, unknown> }]>()
+          .mockResolvedValue({ id: 'user-1' }),
       },
       role: { findMany: jest.fn(resolveRoles) },
       userRole: {
@@ -123,7 +127,15 @@ describe('UsersService — senha forte por permissao efetiva', () => {
       assertCanManageUser: jest.fn().mockResolvedValue(undefined),
       assertCanAssignRoles: jest.fn().mockResolvedValue(undefined),
     };
-    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const audit = {
+      // Mesma razao do `user.update`: o teste le `mock.calls`.
+      create: jest
+        .fn<
+          Promise<void>,
+          [{ action: string; metadata?: Record<string, unknown> }]
+        >()
+        .mockResolvedValue(undefined),
+    };
     const realtime = { disconnectUser: jest.fn(), emitToBranch: jest.fn() };
     const capacity = {
       assertUserActivationAllowedWithin: jest.fn().mockResolvedValue(undefined),
@@ -159,7 +171,7 @@ describe('UsersService — senha forte por permissao efetiva', () => {
         email: 'lider@tenant-a.example',
         password: 'senha1234',
         roleIds: [LIDER_DE_LOJA.id],
-      } as never)
+      })
       .catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(BadRequestException);
@@ -181,7 +193,7 @@ describe('UsersService — senha forte por permissao efetiva', () => {
       email: 'garcom@tenant-a.example',
       password: 'senha1234',
       roleIds: [GARCOM.id],
-    } as never);
+    });
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
@@ -210,11 +222,7 @@ describe('UsersService — senha forte por permissao efetiva', () => {
     // Nenhum link antigo sobrevive como segunda chave da conta promovida.
     expect(tx.accountActionToken.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          userId: 'user-1',
-          consumedAt: null,
-          revokedAt: null,
-        }),
+        where: { userId: 'user-1', consumedAt: null, revokedAt: null },
       }),
     );
     const auditCall = audit.create.mock.calls.at(0)?.at(0) as {

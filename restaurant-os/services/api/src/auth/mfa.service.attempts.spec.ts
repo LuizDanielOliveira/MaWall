@@ -130,7 +130,7 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
     // O desafio ganhou uma tentativa — e nao foi invalidado, porque 1 < teto.
     expect(prisma.mfaLoginChallenge.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ id: 'challenge-1' }),
+        where: { id: 'challenge-1' },
         data: { attempts: { increment: 1 } },
       }),
     );
@@ -246,7 +246,7 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
 
     expect(tx.user.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ id: 'user-1', tenantId: 'tenant-1' }),
+        where: { id: 'user-1', tenantId: 'tenant-1' },
         data: { failedLoginAttempts: 0, loginLockedUntil: null },
       }),
     );
