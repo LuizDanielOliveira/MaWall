@@ -1,0 +1,20 @@
+[WARN] Unsupported engine: wanted: {"node":"22.23.1"} (current: {"node":"v22.22.2","pnpm":"11.9.0"})
+Scope: all 10 workspace projects
+✓ Lockfile passes supply-chain policies (verified 1h ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +1352
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 1352, reused 18, downloaded 0, added 0
+Progress: resolved 1352, reused 95, downloaded 0, added 0
+Progress: resolved 1352, reused 559, downloaded 0, added 0
+Progress: resolved 1352, reused 1351, downloaded 0, added 109
+Progress: resolved 1352, reused 1351, downloaded 0, added 968
+Progress: resolved 1352, reused 1351, downloaded 0, added 1352, done
+
+devDependencies:
++ prettier 3.9.6
++ turbo 2.10.0
++ typescript 5.9.3
+
+Done in 9.5s using pnpm v11.9.0

@@ -1,0 +1,346 @@
+TOTAL 345
+apps/web/src/components/cash/NoCashRegisterDialog.tsx:78 <input value={reason} onChange={(event) =>
+apps/web/src/components/cash/CashCenter.tsx:1788 <input value={name} onChange={(event) =>
+apps/web/src/components/cash/CashCenter.tsx:1796 <input value={note} onChange={(event) =>
+apps/web/src/components/cash/CashWalletPanel.tsx:111 <input type="checkbox" checked={selected.has(entry.id)} onChange={() =>
+apps/web/src/components/cash/CashWalletPanel.tsx:188 <input value={note} onChange={(event) =>
+apps/web/src/components/cash/UnlinkedPaymentsDialog.tsx:93 <input type="checkbox" checked={selected.size === records.length && records.length >
+apps/web/src/components/cash/UnlinkedPaymentsDialog.tsx:102 <input type="checkbox" checked={selected.has(record.id)} onChange={() =>
+apps/web/src/components/cash/UnlinkedPaymentsDialog.tsx:129 <select value={target} onChange={(event) =>
+apps/web/src/components/cash/UnlinkedPaymentsDialog.tsx:174 <input value={walletReason} placeholder={t("cash.unlinked.walletPlaceholder")} onChange={(event) =>
+apps/web/src/components/cash/UnlinkedPaymentsDialog.tsx:192 <input value={note} placeholder={t("cash.unlinked.ignorePlaceholder")} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:73 <input value={amount} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:83 <textarea rows={3} value={note} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:187 <select value={type} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:200 <select value={direction} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:217 <input value={amount} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:227 <input value={reason} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:239 <textarea rows={3} value={note} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:367 <input value={counted} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:404 <input value={methodAmounts[method] ?? ""} onChange={(event) =>
+apps/web/src/components/cash/CashDialogs.tsx:468 <textarea rows={3} value={note} onChange={(event) =>
+apps/web/src/components/admin/AdminCenter.tsx:666 <input type="password" value={pw} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:724 <input type="checkbox" disabled={!canEditRoles} checked={roleIds.includes(role.id)} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:862 <input autoFocus value={name} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:866 <input type="email" value={email} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:875 <input type="password" value={password} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:888 <input type="checkbox" checked={roleIds.includes(role.id)} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:1241 <input type="checkbox" disabled={!editable} checked={selected.has(perm.id)} onChange={() =>
+apps/web/src/components/admin/AdminCenter.tsx:1321 <input autoFocus value={name} onChange={(e) =>
+apps/web/src/components/admin/AdminCenter.tsx:1325 <input value={description} onChange={(e) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:493 <input value={search} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:509 <input type="date" value={date} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1733 <input autoFocus value={name} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1744 <input value={phone} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1752 <input type="number" min={1} value={partySize} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1765 <input type="date" value={date} aria-invalid={!startsAtResult.ok} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1774 <input type="time" value={time} aria-invalid={!startsAtResult.ok} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1785 <input type="number" min={15} step={15} value={duration} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1804 <select value={tableId} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1820 <textarea value={notes} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1920 <input autoFocus value={name} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1930 <input value={phone} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1937 <input type="number" min={1} value={partySize} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1949 <input type="number" min={0} step={5} value={quoted} onChange={(event) =>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1961 <textarea value={notes} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:430 <select value={planCode} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:456 <select value={planVersion} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:478 <select value={assignStatus} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:494 <input type="date" value={periodStart} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:503 <input type="date" value={periodEnd} min={periodStart} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:514 <input type="date" value={trialEnd} min={periodStart} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:606 <input type="date" value={reactivateUntil} min={daysFromNowInput(1)} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:616 <textarea value={reactivateReason} maxLength={500} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:686 <select value={nextStatus} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:702 <input type="date" value={graceEnd} min={todayInput()} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:772 <input list="pt-capabilities" value={capability} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:787 <select value={overrideEnabled} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:806 <input type="number" min="0" step="1" value={overrideLimit} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:816 <input type="date" min={daysFromNowInput(1)} value={overrideExpiry} onChange={(event) =>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:825 <textarea value={overrideReason} minLength={3} maxLength={500} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3139 <input value={tableSearch} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3148 <select value={statusFilter} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3270 <input autoFocus data-autofocus value={newTableDraft.code} aria-invalid={Boolean(newTableCodeError)} aria-describedby={ newTableCodeError ? "floor-cre
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3309 <input value={newTableDraft.name} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3322 <input type="number" min={1} value={newTableDraft.capacity} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3337 <input type="number" min={1} value={newTableDraft.minCapacity} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3352 <select value={newTableDraft.shape} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4228 <input value={selectedObject.label} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4239 <select value={selectedObject.type} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4274 <input type="number" value={Math.round(selectedObject.x)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4292 <input type="number" value={Math.round(selectedObject.y)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4310 <input type="number" min={28} value={Math.round(selectedObject.width)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4330 <input type="number" min={18} value={Math.round(selectedObject.height)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4350 <input type="number" value={Math.round(selectedObject.rotation)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4366 <input type="number" value={selectedObject.zIndex} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4484 <input value={tableDraft.code} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4497 <input value={tableDraft.name} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4510 <input type="number" min={1} value={tableDraft.capacity} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4525 <input type="number" min={1} value={tableDraft.minCapacity} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4556 <input type="number" value={Math.round(selectedVisualTable.x)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4574 <input type="number" value={Math.round(selectedVisualTable.y)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4592 <input type="number" min={64} value={Math.round(selectedVisualTable.width)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4612 <input type="number" min={56} value={Math.round(selectedVisualTable.height)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4632 <input type="number" value={Math.round(selectedVisualTable.rotation)} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4648 <input type="number" value={selectedVisualTable.zIndex} onChange={(event) =>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4661 <select value={selectedVisualTable.shape} onChange={(event) =>
+apps/web/src/components/floor-map/SalonView.tsx:2931 <input data-autofocus type="search" role="combobox" value={locatorQuery} placeholder={t( "floor.locator.placeholder", "Código, nome, cliente, pedido o
+apps/web/src/components/floor-map/SalonView.tsx:3376 <input type="text" value={openCustomer} maxLength={80} placeholder={t("floor.quickOpen.customer")} onChange={(event) =>
+apps/web/src/components/floor-map/SalonView.tsx:3728 <select value={listSort} onChange={(event) =>
+apps/web/src/components/delivery/AddressPicker.tsx:24 <input>
+apps/web/src/components/delivery/AddressPicker.tsx:184 <input value={query} onChange={(event) =>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:1594 <input type="search" value={query} onChange={(event) =>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:1606 <select value={courierFilter} onChange={(event) =>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2231 <input autoFocus data-autofocus inputMode="decimal" value={tendered} aria-invalid={!tenderedResult.ok} onChange={(event) =>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2257 <textarea rows={2} maxLength={300} placeholder={t("delivery.settlement.proofPlaceholder")} value={proofNote} onChange={(event) =>
+apps/web/src/components/delivery/NewDeliveryModal.tsx:161 <input data-autofocus value={customerName} onChange={(e) =>
+apps/web/src/components/delivery/NewDeliveryModal.tsx:170 <input value={phone} onChange={(e) =>
+apps/web/src/components/delivery/NewDeliveryModal.tsx:198 <input value={overrideReason} onChange={(e) =>
+apps/web/src/components/delivery/NewDeliveryModal.tsx:213 <input value={search} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:428 <input required minLength={2} value={form.name} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:438 <input inputMode="tel" value={form.phone} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:448 <select value={form.vehicle} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:472 <input maxLength={12} value={form.plate} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:485 <input maxLength={30} value={form.document} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:496 <textarea maxLength={300} rows={3} value={form.notes} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:519 <select value={form.payModel} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:549 <input inputMode="decimal" placeholder={formatCurrency(0)} value={form.payFixed} aria-invalid={!fixedResult.ok} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:575 <input inputMode="decimal" placeholder={formatCurrency(0)} value={form.payPerKm} aria-invalid={!perKmResult.ok} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:598 <input inputMode="decimal" placeholder="0" value={form.payPercent} aria-invalid={!percentResult.ok} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:628 <input inputMode="decimal" placeholder={formatCurrency(0)} value={valor} aria-invalid={Boolean( zoneResult && !zoneResult.ok, )} onChange={(e) =>
+apps/web/src/components/delivery/CourierOperationsModal.tsx:836 <select value={cashRegisterId} onChange={(e) =>
+apps/web/src/components/delivery/IfoodDriverModal.tsx:724 <input type="text" value={form[field.key]} maxLength={field.maxLength} inputMode={field.inputMode} aria-invalid={invalid || undefined} disabled={!canS
+apps/web/src/components/delivery/DeliveryLocationCard.tsx:119 <input value={address} onChange={(e) =>
+apps/web/src/components/delivery/DeliveryLocationCard.tsx:153 <input type="number" min={1} step={0.5} value={maxKm} disabled={!canManage} onChange={(e) =>
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:242 <input value={customerName} onChange={(event) =>
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:252 <input value={phone} onChange={(event) =>
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:262 <input value={note} onChange={(event) =>
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:280 <input value={search} onChange={(event) =>
+apps/web/src/components/orders/OrderDetailPanel.tsx:895 <input type="radio" name="channel-reject-reason-code" value={reasonOption.code} checked={rejectCode === reasonOption.code} onChange={() =>
+apps/web/src/components/orders/OrderDetailPanel.tsx:2419 <textarea value={reason} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:40 <input value={filters.search} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:47 <select value={filters.status} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:63 <select value={filters.origin} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:76 <select value={filters.tableId} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:89 <select value={filters.period} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:102 <input type="checkbox" checked={filters.lateOnly} onChange={(event) =>
+apps/web/src/components/orders/OrdersToolbar.tsx:110 <select value={filters.sort} onChange={(event) =>
+apps/web/src/components/orders/OrdersCenter.tsx:890 <input type="checkbox" checked={autoPrint} aria-describedby="orders-autoprint-hint" onChange={(event) =>
+apps/web/src/components/customers/CustomersCenter.tsx:308 <input value={search} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:623 <input value={noteDraft} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:777 <input autoFocus value={form.name} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:789 <input value={form.phone} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:797 <input type="email" value={form.email} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:808 <input type="date" value={form.birthDate} onChange={(e) =>
+apps/web/src/components/customers/CustomersCenter.tsx:818 <input value={form.note} onChange={(e) =>
+apps/web/src/components/layout/CommandPalette.tsx:494 <input className="cmdp-input" type="text" role="combobox" aria-expanded={items.length >
+apps/web/src/components/layout/AppShell.tsx:1522 <input value={modulesSearch} onChange={(event) =>
+apps/web/src/components/layout/AppShell.tsx:1779 <input ref={paletteBufferRef} className="ros-command-palette-buffer" type="search" defaultValue={pendingPaletteQueryRef.current} onInput={(event) =>
+apps/web/src/components/settings/PaymentAccountPanel.tsx:381 <input type="text" maxLength={100} value={motivo} placeholder={t( "settings.paymentAccount.unlink.reasonPlaceholder", )} onChange={(event) =>
+apps/web/src/components/settings/PointTerminalPanel.tsx:483 <input type="text" maxLength={60} value={apelido} placeholder={t( "settings.pointTerminal.discover.labelPlaceholder", )} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:254 <input value={draft.code} maxLength={64} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:276 <select value={draft.type} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:295 <input type="number" min={1} max={100} value={draft.percentOff} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:309 <input inputMode="decimal" value={draft.amountOff} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:321 <input inputMode="decimal" value={draft.minSubtotal} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:333 <input type="number" min={0} value={draft.maxRedemptions} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:346 <input type="number" min={0} value={draft.maxRedemptionsPerPhone} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:371 <input type="checkbox" checked={draft.appliesToPickup} onChange={(event) =>
+apps/web/src/components/settings/CouponsBlock.tsx:381 <input type="checkbox" checked={draft.appliesToDelivery} onChange={(event) =>
+apps/web/src/components/settings/StorefrontIdentityBlock.tsx:520 <select>
+apps/web/src/components/settings/StorefrontIdentityBlock.tsx:547 <input type="radio" name="storefront-theme" value={option} checked={value === option} onChange={() =>
+apps/web/src/components/settings/StorefrontPanel.tsx:286 <input type="text" value={slugDraft} onChange={(event) =>
+apps/web/src/components/settings/StorefrontPanel.tsx:440 <input type="radio" name="storefront-pix" value={mode} checked={data.onlinePixMode === mode} onChange={() =>
+apps/web/src/components/settings/StorefrontPanel.tsx:885 <input type="text" value={data.notice ?? ""} maxLength={200} disabled={!canManage} onChange={(event) =>
+apps/web/src/components/settings/StorefrontPanel.tsx:947 <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) =>
+apps/web/src/components/settings/StorefrontPanel.tsx:1007 <input type="number" inputMode="decimal" value={draft} step={step} min={min} max={max} disabled={disabled} aria-invalid={error !== null || undefined} 
+apps/web/src/components/settings/StorefrontPanel.tsx:1078 <input type="text" inputMode="decimal" value={draft} disabled={disabled} aria-invalid={touched && !parsed.ok} onChange={(event) =>
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:341 <input type="time" className="sfp__control" value={window.opensAt} disabled={!canManage} aria-invalid={ opensInvalid || issue?.duplicate || undefined 
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:363 <input type="time" className="sfp__control" value={window.closesAt} disabled={!canManage} aria-invalid={closesInvalid || undefined} onChange={(event) 
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:597 <input type="radio" name="sfp-exception-kind" checked={closed} onChange={() =>
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:606 <input type="radio" name="sfp-exception-kind" checked={!closed} onChange={() =>
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:623 <input type="time" className="sfp__control" value={opensAt} disabled={!canManage} aria-invalid={ (attempted && !HHMM.test(opensAt)) || undefined } onC
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:641 <input type="time" className="sfp__control" value={closesAt} disabled={!canManage} aria-invalid={ (attempted && !HHMM.test(closesAt)) || undefined } o
+apps/web/src/components/settings/PersonalizationPanel.tsx:207 <input type="color" className="pz-color-input" value={normalizeHex(customText) ?? DEFAULT_ACCENT} disabled={!canManage} onChange={(event) =>
+apps/web/src/components/settings/PersonalizationPanel.tsx:219 <input value={customText} disabled={!canManage} spellCheck={false} onChange={(event) =>
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:150 <input inputMode="decimal" value={discount} disabled={!canDiscount || busy} placeholder={t("billing.adjustments.amount")} aria-invalid={Boolean(discou
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:161 <input value={discountReason} disabled={!canDiscount || busy} placeholder={t("billing.adjustments.reason")} onChange={(event) =>
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:188 <select value={selectedPaymentId ?? ""} disabled={!canReverse || busy} onChange={(event) =>
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:209 <input inputMode="decimal" value={reversalAmount} disabled={!selectedPayment || !canReverse || busy} placeholder={t("billing.adjustments.amount")} ari
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:220 <input value={reversalReason} disabled={!selectedPayment || !canReverse || busy} placeholder={t("billing.adjustments.reason")} onChange={(event) =>
+apps/web/src/components/billing/BillAdjustmentsPanel.tsx:227 <input value={providerReference} disabled={!canReverse || busy} placeholder={t("billing.adjustments.providerReference")} onChange={(event) =>
+apps/web/src/components/billing/BillingToolbar.tsx:25 <input value={filters.search} placeholder={t('billing.toolbar.searchPlaceholder')} onChange={(event) =>
+apps/web/src/components/billing/BillSplitPanel.tsx:180 <input type="radio" name="bill-payment-target" checked={selectedId === split.id} disabled={split.isPaid} onChange={() =>
+apps/web/src/components/billing/BillSplitPanel.tsx:199 <select value={mode} disabled={disabled || busy} onChange={(event) =>
+apps/web/src/components/billing/BillSplitPanel.tsx:222 <input value={namesText} disabled={disabled || busy} placeholder={t("billing.split.names")} onChange={(event) =>
+apps/web/src/components/billing/BillDetailPanel.tsx:295 <input value={motivo} disabled={!canReverse || enviando} placeholder={t("billing.adjustments.reason")} onChange={(event) =>
+apps/web/src/components/billing/RegisterPaymentForm.tsx:118 <select value={method} disabled={disabled || busy} onChange={(event) =>
+apps/web/src/components/billing/RegisterPaymentForm.tsx:136 <input inputMode="decimal" value={amount} disabled={disabled || busy} aria-invalid={Boolean(error)} onChange={(event) =>
+apps/web/src/components/billing/RegisterPaymentForm.tsx:151 <textarea rows={2} value={note} disabled={disabled || busy} placeholder={t('billing.paymentForm.optional')} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1921 <input value={draft.displayName} maxLength={120} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1931 <input value={draft.externalAccountRef} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1944 <input value={draft.sourceRef} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1958 <input value={draft.merchantId} maxLength={191} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1972 <input value={draft.clientId} maxLength={191} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1982 <input type="password" autoComplete="new-password" value={draft.secret} maxLength={65_536} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1995 <input inputMode="decimal" value={draft.commissionPercent} maxLength={6} placeholder="12,5" onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:2025 <input type="password" autoComplete="new-password" value={draft.secret} maxLength={65_536} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:2038 <input value={draft.clientId} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:2047 <textarea value={draft.documentIds} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:2524 <input type="radio" name={`integration-authority-mode-${connection.publicId}`} value={option.value} checked={draft.authorityMode === option.value} dis
+apps/web/src/components/integrations/IntegrationCenter.tsx:2554 <input type="checkbox" role="switch" checked={draft[capability.field]} disabled={save.isPending} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:4222 <input type="time" value={shift.start} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:4234 <input inputMode="numeric" value={shift.duration} maxLength={4} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:4298 <input type="checkbox" checked={autoAccept} disabled={toggleAutoAccept.isPending} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5364 <input value={bulkConfirm} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5372 <textarea value={bulkReason} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5518 <input value={mapping.search} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5530 <select value={mapping.targetId} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5551 <input value={mapping.confirm} onChange={(event) =>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5561 <textarea value={mapping.reason} onChange={(event) =>
+apps/web/src/components/integrations/ChannelFinancePanel.tsx:256 <input type="date" value={range.beginDate} max={range.endDate} onChange={(event) =>
+apps/web/src/components/integrations/ChannelFinancePanel.tsx:267 <input type="date" value={range.endDate} min={range.beginDate} max={today} onChange={(event) =>
+apps/web/src/components/integrations/ChannelFinancePanel.tsx:627 <input type="month" value={competence} max={currentCompetence()} onChange={(event) =>
+apps/web/src/components/integrations/ChannelPricePanel.tsx:244 <input type="search" value={search} onChange={(event) =>
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:486 <input type="checkbox" checked={houseAck} onChange={(event) =>
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:516 <input type="checkbox" checked={swingAck} onChange={(event) =>
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:858 <input value={confirm} onChange={(event) =>
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:876 <textarea value={reason} minLength={CATALOG_REASON_MIN} maxLength={CATALOG_REASON_MAX} rows={3} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:329 <input required minLength={2} maxLength={120} autoComplete="off" autoFocus value={applicationDraft.name} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:346 <input minLength={2} maxLength={120} autoComplete="off" value={applicationDraft.credentialName} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:361 <textarea maxLength={500} rows={2} value={applicationDraft.description} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:375 <select value={applicationDraft.branchId} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:458 <select required autoFocus value={selectedApplicationId} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:476 <input required minLength={2} maxLength={120} autoComplete="off" value={credentialDraft.name} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:685 <input type="checkbox" checked={scopes.includes(scope)} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:722 <select value={environment} onChange={(event) =>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:743 <input type="datetime-local" min={minimumLocalExpiry()} value={expiresAt} onChange={(event) =>
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:554 <select value={draft.applicationId} onChange={(event) =>
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:580 <input type="url" inputMode="url" pattern="https://.*" maxLength={2_048} placeholder={t( "integrations.webhooks.createForm.urlPlaceholder", )} value={
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:600 <input maxLength={300} value={draft.description} onChange={(event) =>
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:617 <input type="checkbox" checked={draft.eventTypes.includes(eventType)} onChange={(event) =>
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:820 <select value={deliveryStatus ?? ""} onChange={(event) =>
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:1088 <input type="checkbox" checked={acknowledged} onChange={(event) =>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:443 <input type="checkbox" checked={houseAck} onChange={(event) =>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:470 <input type="checkbox" checked={matchAck} onChange={(event) =>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:779 <select value={stationId} onChange={(event) =>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:847 <input value={confirm} onChange={(event) =>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:861 <textarea value={reason} minLength={IMPORT_REASON_MIN} maxLength={IMPORT_REASON_MAX} rows={3} onChange={(event) =>
+apps/web/src/components/integrations/ChannelReviewsPanel.tsx:587 <select value={minRating} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:176 <input value={name} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:186 <textarea value={description} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:196 <select value={categoryId} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:212 <select value={stationId} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:228 <select value={type} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:240 <input value={sku} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:249 <input value={price} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:260 <input value={cost} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:271 <input value={prepTime} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:285 <input value={imageUrl} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:320 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/menu/ProductForm.tsx:334 <input type="checkbox" checked={isAvailable} disabled={!isActive} onChange={(event) =>
+apps/web/src/components/menu/CategoryForm.tsx:83 <input value={name} onChange={(event) =>
+apps/web/src/components/menu/CategoryForm.tsx:93 <input value={sortOrder} onChange={(event) =>
+apps/web/src/components/menu/CategoryForm.tsx:103 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:75 <select value={filters.categoryId} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:91 <select value={filters.stationId} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:107 <select value={filters.availability} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:124 <select value={filters.status} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:140 <select value={filters.type} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:155 <select value={filters.pending} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:174 <select value={filters.image} onChange={(event) =>
+apps/web/src/components/menu/MenuFiltersPopover.tsx:190 <select value={filters.route} onChange={(event) =>
+apps/web/src/components/menu/ProductRecipePanel.tsx:199 <select value={row.ingredientId} onChange={(event) =>
+apps/web/src/components/menu/ProductRecipePanel.tsx:218 <input type="number" min="0.001" step="0.001" value={row.quantity} onChange={(event) =>
+apps/web/src/components/menu/ProductRecipePanel.tsx:262 <textarea rows={3} value={instructions} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:100 <input value={name} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:109 <select value={unit} disabled={Boolean( ingredient && ingredient._count && (ingredient._count.recipeItems >
+apps/web/src/components/inventory/InventoryDialogs.tsx:129 <input type="number" min="0" step="0.001" value={currentStock} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:140 <input type="number" min="0" step="0.001" value={minimumStock} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:150 <input value={averageCost} inputMode="decimal" onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:157 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:270 <select value={ingredientId} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:289 <input type="number" min={mode === "adjust" ? "0" : "0.001"} step="0.001" value={quantity} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:307 <input value={unitCost} inputMode="decimal" onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:317 <select value={wasteReason} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:335 <textarea rows={3} value={reason} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:428 <input value={name} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:436 <input value={phone} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:443 <input type="email" value={email} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:451 <input value={document} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:458 <textarea rows={3} value={notes} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:465 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:599 <select value={supplierId} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:617 <input value={notes} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:640 <select value={line.ingredientId} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:657 <input type="number" min="0.001" step="0.001" value={line.quantity} onChange={(event) =>
+apps/web/src/components/inventory/InventoryDialogs.tsx:667 <input value={line.unitCost} onChange={(event) =>
+apps/web/src/components/inventory/InventoryCenter.tsx:685 <input value={search} onChange={(event) =>
+apps/web/src/components/inventory/InventoryCenter.tsx:713 <select value={unitFilter} onChange={(event) =>
+apps/web/src/components/inventory/GuidedRecipeDialog.tsx:146 <select value={line.ingredientId} onChange={(event) =>
+apps/web/src/components/inventory/GuidedRecipeDialog.tsx:166 <input type="number" min="0" step="0.001" inputMode="decimal" value={line.quantity} placeholder="0" onChange={(event) =>
+apps/web/src/components/production/ProductionToolbar.tsx:146 <select value={selectedStationId} onChange={(event) =>
+apps/web/src/components/production/ProductionToolbar.tsx:161 <select value={sortMode} onChange={(event) =>
+apps/web/src/components/brain/Initiative.tsx:123 <select className="init-select" value={config.minPriority} disabled={busy || !canManage} onChange={(e) =>
+apps/web/src/components/brain/Initiative.tsx:148 <select className="init-select" value={config.maxPerHour} disabled={busy || !canManage} onChange={(e) =>
+apps/web/src/components/brain/ShiftCommand.tsx:472 <input type="text" value={draft} onChange={(event) =>
+apps/web/src/components/sell/SellCenter.tsx:188 <input value={search} onChange={(event) =>
+apps/web/src/components/sell/SellCenter.tsx:268 <input value={customerName} onChange={(event) =>
+apps/web/src/components/help/HelpDrawer.tsx:111 <input data-autofocus type="search" value={query} onChange={(event) =>
+apps/web/src/components/help/HelpCenter.tsx:139 <input type="search" value={query} onChange={(event) =>
+apps/web/src/components/onboarding/OnboardingChecklist.tsx:194 <input type="date" value={targetAt} onChange={(event) =>
+apps/web/src/components/alerts/AlertsCenter.tsx:1333 <textarea value={props.refundReason} rows={2} maxLength={200} placeholder={t( "alerts.refundDeadLetter.reasonPlaceholder", )} onChange={(e) =>
+apps/web/src/components/alerts/AlertsCenter.tsx:1454 <textarea value={props.noteDraft} rows={2} maxLength={500} onChange={(e) =>
+apps/web/src/components/alerts/AlertsCenter.tsx:1530 <select value={alert.assignedTo ?? ""} disabled={busy} onChange={(e) =>
+apps/web/src/components/alerts/AlertsCenter.tsx:1607 <textarea value={props.ignoreReason} rows={2} maxLength={300} placeholder={t( "alerts.actions.ignoreReason", "Motivo (obrigatório para críticos)…", )}
+apps/web/src/components/table-action/OrderPad.tsx:292 <input type="search" value={props.search} onChange={(evento) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:842 <input type="number" min={1} max={30} value={partySize} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:898 <input value={reserveDraft.name} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:911 <input value={reserveDraft.phone} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:923 <input type="number" min={1} value={reserveDraft.partySize} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:937 <input type="date" value={reserveDraft.date} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:950 <input type="time" value={reserveDraft.time} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1350 <select value={paymentMethod} onChange={(event) =>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1367 <input value={paymentAmount} onChange={(event) =>
+apps/web/src/components/table-action/PaymentPanel.tsx:1521 <input type="text" autoComplete="off" value={courtesyReason} disabled={locked} title={disabledHint} placeholder={t("tableOps.paypanel.courtesyReasonPl
+apps/web/src/components/table-action/PaymentPanel.tsx:1539 <input inputMode="decimal" autoComplete="off" value={customText} placeholder={formatCurrency(0)} disabled={locked} title={disabledHint} aria-invalid={
+apps/web/src/components/table-action/PaymentPanel.tsx:1580 <input inputMode="decimal" autoComplete="off" value={receivedText} placeholder={formatCurrency(0)} disabled={locked} title={disabledHint} aria-invalid
+apps/web/src/components/table-action/SessionCustomerPicker.tsx:80 <input value={query} placeholder={t("tableOp.customerPicker.placeholder")} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:1841 <input value={reserveDraft.name} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:1858 <input value={reserveDraft.phone} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:1874 <input type="number" min={1} value={reserveDraft.partySize} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:1892 <input type="date" value={reserveDraft.date} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:1909 <input type="time" value={reserveDraft.time} onChange={(event) =>
+apps/web/src/components/table-action/TableOperationModal.tsx:2215 <textarea className="ds-textarea" rows={2} value={customNotes} onChange={(event) =>
+apps/web/src/components/table-action/OrderComposer.tsx:221 <input value={search} onChange={(event) =>
+apps/web/src/components/table-action/OrderComposer.tsx:368 <textarea rows={2} value={notes} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:91 <input value={name} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:96 <textarea rows={3} value={description} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:106 <input type="number" min={0} value={minSelected} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:115 <input type="number" min={1} value={maxSelected} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:124 <input type="number" min={0} value={sortOrder} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:135 <input type="checkbox" checked={isRequired} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:149 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/modifiers/ProductModifierGroupsPanel.tsx:152 <input type="checkbox" checked={selected} onChange={() =>
+apps/web/src/components/modifiers/ModifierSelector.tsx:79 <input type={group.maxSelected === 1 ? "radio" : "checkbox"} name={`modifier-${group.id}`} checked={checked} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierForm.tsx:90 <input value={name} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierForm.tsx:97 <input inputMode="decimal" value={price} aria-invalid={!parseMenuMoney(price).ok} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierForm.tsx:106 <input type="number" min={0} value={sortOrder} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierForm.tsx:117 <input value={description} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierForm.tsx:124 <input type="checkbox" checked={isActive} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupsCenter.tsx:142 <input value={search} onChange={(event) =>
+apps/web/src/components/modifiers/ModifierGroupsCenter.tsx:149 <select value={activeFilter} onChange={(event) =>
+apps/web/src/auth/LoginPage.tsx:457 <input type="checkbox" name="remember" checked={remember} onChange={(event) =>
+apps/web/src/auth/RecoveryCodesPage.tsx:91 <input type="checkbox" checked={acknowledged} onChange={(event) =>
+apps/web/src/waiter/components/ModifierSheet.tsx:181 <textarea value={notes} onChange={(event) =>
+apps/web/src/waiter/routes/WaiterTableDetail.tsx:776 <input type="search" value={customerSearch} onChange={(event) =>
+apps/web/src/waiter/routes/WaiterCheckout.tsx:2240 <select value={terminalInstallments} onChange={(event) =>
+apps/web/src/waiter/routes/WaiterCheckout.tsx:2387 <textarea value={note} onChange={(event) =>
+apps/web/src/waiter/routes/WaiterCheckout.tsx:2407 <textarea value={walletReason} onChange={(event) =>
+apps/web/src/features/commerce/StorefrontInbox.tsx:612 <input type="text" value={reason} onChange={(event) =>
+apps/web/src/features/operations/TablesSection.tsx:85 <input value={search} onChange={(event) =>
+apps/web/src/kds/KdsBoard.tsx:1764 <input type="checkbox" checked={extra.origins.includes(origin.id)} onChange={(event) =>
+apps/web/src/kds/KdsBoard.tsx:1784 <input type="checkbox" checked={extra.flags.includes(flag.id)} onChange={(event) =>
+apps/web/src/kds/KdsBoard.tsx:1913 <input type="checkbox" checked={!settings.muted} onChange={(event) =>
+apps/web/src/kds/KdsBoard.tsx:1922 <input type="range" min={0} max={100} value={Math.round(settings.volume * 100)} onChange={(event) =>
+apps/web/src/pages/PlatformAccountsPage.tsx:2934 <input>

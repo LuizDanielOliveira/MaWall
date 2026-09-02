@@ -1,0 +1,8 @@
+FAIL public-store/loja-cortada-nao-recebe-pedido.spec.ts
+FAIL public-store/public-order-admissao.spec.ts
+FAIL public-store/public-order-claim.integration.spec.ts
+FAIL public-store/public-order-idempotent-retry.spec.ts
+FAIL public-store/public-store.controller.contract.spec.ts
+FAIL public-store/public-store.integration.spec.ts
+FAIL public-store/quote-quota.redis.integration.spec.ts
+FAIL public-store/stranded-paid-release.integration.spec.ts

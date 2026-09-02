@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-7NzL1UcQlLQSWf3EZruE+w==' 'self' https://sdk.mercadopago.com https://www.mercadopago.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://sdk.mercadopago.com https://api.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com https://intelligent-charm-production-277c.up.railway.app; frame-src https://sdk.mercadopago.com https://secure-fields.mercadopago.com https://api-static.mercadopago.com https://www.mercadolibre.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <!-- A pagina e um cardapio publico: deve ser indexavel e compartilhavel. -->
+    <meta name="robots" content="index, follow" />
+    <!--
+      MARCA DE INJECAO. O `serve.mjs` troca este comentario pela identidade da
+      loja do endereco pedido: og:title, og:image, favicon e theme-color. Este
+      HTML era o mesmo byte a byte para toda loja — o link circula no WhatsApp e
+      no Instagram, e circulava sem foto, sem nome de restaurante e sem icone.
+
+      A marca vem ANTES dos theme-color padrao de proposito: o navegador usa o
+      PRIMEIRO `theme-color` cujo `media` casa, entao o injetado vence sem
+      precisar remover estes dois. Sem injecao (dev, preview, API fora do ar) a
+      pagina continua exatamente como era.
+    -->
+    <!--STOREFRONT-META-->
+    <meta name="theme-color" content="#f3efe7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171719" media="(prefers-color-scheme: dark)" />
+    <title>Peça online</title>
+    <meta name="app-commit" content="ea370077af4c2c082c9949ee7c213ee47a466737" />
+    <meta name="app-built-at" content="2026-09-02T03:38:32.306Z" />
+    <meta name="app-config-fingerprint" content="sha256:f323292ecc93bf89" />
+    <script type="module" crossorigin src="/assets/index-rErLMVUv.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/style-DdZnrfj5.css">
+  <script src="https://www.mercadopago.com/v2/security.js" view="checkout" output="deviceId" nonce="7NzL1UcQlLQSWf3EZruE+w==" async></script></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

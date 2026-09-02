@@ -1,0 +1,491 @@
+<title>MaWall — Plano Único</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+
+<style>
+  :root {
+    --ground: #f4f6f9;
+    --surface: #ffffff;
+    --surface-2: #eaeef4;
+    --ink: #0f1720;
+    --ink-soft: #3b4756;
+    --ink-mute: #6b7787;
+    --rule: #d9dfe7;
+    --rule-firm: #b9c3d0;
+    --accent: #1e4fd8;
+    --accent-soft: #e4ebfb;
+    --go: #1a7f4b;   --go-bg: #e3f3ea;
+    --hold: #9a5b00; --hold-bg: #fbf0dc;
+    --stop: #b42323; --stop-bg: #fbe7e7;
+    --none: #5b6472; --none-bg: #e9edf2;
+    --shadow: 0 1px 2px rgba(15, 23, 32, .05), 0 10px 28px -18px rgba(15, 23, 32, .35);
+    --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+    --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0d1117; --surface: #151b23; --surface-2: #1c242e;
+      --ink: #e6ebf2; --ink-soft: #b4bfcc; --ink-mute: #8b97a6;
+      --rule: #29323d; --rule-firm: #3b4752;
+      --accent: #7ea2ff; --accent-soft: #182543;
+      --go: #6fd39a; --go-bg: #12291c;
+      --hold: #e6b35a; --hold-bg: #2c2110;
+      --stop: #f09090; --stop-bg: #2e1616;
+      --none: #9aa5b3; --none-bg: #1f2731;
+      --shadow: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px -18px rgba(0,0,0,.9);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0d1117; --surface: #151b23; --surface-2: #1c242e;
+    --ink: #e6ebf2; --ink-soft: #b4bfcc; --ink-mute: #8b97a6;
+    --rule: #29323d; --rule-firm: #3b4752;
+    --accent: #7ea2ff; --accent-soft: #182543;
+    --go: #6fd39a; --go-bg: #12291c;
+    --hold: #e6b35a; --hold-bg: #2c2110;
+    --stop: #f09090; --stop-bg: #2e1616;
+    --none: #9aa5b3; --none-bg: #1f2731;
+    --shadow: 0 1px 2px rgba(0,0,0,.35), 0 10px 28px -18px rgba(0,0,0,.9);
+  }
+
+  body { background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 66rem; margin: 0 auto; padding: 3rem 1.5rem 6rem; }
+  h1, h2, h3, h4 { font-family: var(--display); text-wrap: balance; letter-spacing: -0.015em; margin: 0; }
+  h1 { font-size: clamp(2.2rem, 5.5vw, 3.4rem); font-weight: 700; line-height: 1.02; }
+  h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 600; line-height: 1.15; }
+  h3 { font-size: 1.12rem; font-weight: 600; line-height: 1.3; }
+  p { margin: 0; }
+  strong { font-weight: 600; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--surface-2); padding: 0.08em 0.32em; border-radius: 3px; word-break: break-word; }
+  .prose { max-width: 42rem; }
+  .eyebrow { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-mute); font-weight: 500; }
+
+  header.mast { display: flex; flex-direction: column; gap: 1rem; padding-bottom: 1.75rem; border-bottom: 2px solid var(--ink); }
+  .lede { font-size: 1.18rem; line-height: 1.5; color: var(--ink-soft); max-width: 40rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; font-family: var(--mono); font-size: 0.76rem; color: var(--ink-mute); }
+  .meta b { color: var(--ink-soft); font-weight: 500; }
+
+  /* the route: one path, eight stops */
+  .route { margin-top: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.4rem; }
+  .stop { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--rule-firm); border-radius: 3px; padding: 0.6rem 0.7rem; display: flex; flex-direction: column; gap: 0.2rem; }
+  .stop .k { font-family: var(--mono); font-size: 0.72rem; color: var(--accent); font-weight: 500; }
+  .stop .t { font-family: var(--display); font-weight: 600; font-size: 0.92rem; line-height: 1.2; }
+  .stop .d { font-size: 0.78rem; color: var(--ink-mute); line-height: 1.35; }
+  .stop[data-s="done"] { border-top-color: var(--go); }
+  .stop[data-s="now"] { border-top-color: var(--accent); }
+
+  section { margin-top: 3.25rem; }
+  .sec-head { display: flex; align-items: baseline; gap: 0.8rem; margin-bottom: 1.25rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--rule); }
+  .sec-head .num { font-family: var(--mono); font-size: 0.8rem; color: var(--accent); font-weight: 500; flex: 0 0 auto; }
+  .stack { display: flex; flex-direction: column; gap: 1rem; }
+  .stack-wide { display: flex; flex-direction: column; gap: 1.6rem; }
+  h3.sub { margin-top: 0.5rem; }
+
+  /* status pills */
+  .pill { display: inline-block; font-family: var(--mono); font-size: 0.68rem; font-weight: 500; letter-spacing: 0.06em; padding: 0.18rem 0.5rem; border-radius: 3px; white-space: nowrap; }
+  .p-go { background: var(--go-bg); color: var(--go); }
+  .p-hold { background: var(--hold-bg); color: var(--hold); }
+  .p-stop { background: var(--stop-bg); color: var(--stop); }
+  .p-none { background: var(--none-bg); color: var(--none); }
+  .p-acc { background: var(--accent-soft); color: var(--accent); }
+
+  /* tables */
+  .tw { overflow-x: auto; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; min-width: 38rem; }
+  th, td { text-align: left; padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--rule); vertical-align: top; line-height: 1.45; }
+  th { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); font-weight: 500; background: var(--surface-2); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.st { white-space: nowrap; width: 1%; }
+  td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+  /* legend */
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem; }
+  .legend div { background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: 0.7rem 0.85rem; font-size: 0.9rem; color: var(--ink-soft); display: flex; flex-direction: column; gap: 0.35rem; }
+
+  /* facts row */
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem; }
+  .fact { display: flex; flex-direction: column; gap: 0.15rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: 0.8rem 0.9rem; }
+  .fact .n { font-family: var(--display); font-size: 1.7rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .fact .l { font-size: 0.82rem; color: var(--ink-mute); line-height: 1.35; }
+
+  .callout { background: var(--surface); border: 1px solid var(--rule-firm); border-left: 4px solid var(--accent); border-radius: 3px; padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.5rem; box-shadow: var(--shadow); }
+  .callout.stop { border-left-color: var(--stop); }
+  .callout.go { border-left-color: var(--go); }
+
+  /* targets */
+  .targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.9rem; }
+  .target { background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: 0.95rem 1.05rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .target h3 { font-size: 1rem; }
+  .target ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--ink-soft); }
+  .target li::marker { color: var(--accent); }
+
+  /* the path */
+  .step { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0 1rem; position: relative; }
+  .step .idx { font-family: var(--display); font-weight: 700; font-size: 1.5rem; color: var(--accent); letter-spacing: -0.03em; line-height: 1; padding-top: 0.15rem; }
+  .step .body { display: flex; flex-direction: column; gap: 0.7rem; padding-bottom: 1.6rem; border-left: 1px solid var(--rule-firm); margin-left: -1rem; padding-left: 1rem; }
+  .step:last-child .body { border-left-color: transparent; }
+  .step .body h3 { font-size: 1.15rem; }
+  .step .dur { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-mute); }
+  .who { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.06em; padding: 0.12rem 0.42rem; border-radius: 3px; white-space: nowrap; }
+  .who-me { background: var(--accent-soft); color: var(--accent); }
+  .who-own { background: var(--hold-bg); color: var(--hold); }
+  .who-both { background: var(--surface-2); color: var(--ink-soft); }
+  .step .out { font-size: 0.92rem; color: var(--ink-soft); }
+  .step .out b { color: var(--ink); }
+
+  ol.next { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.55rem; }
+  ol.next li { line-height: 1.5; }
+  ol.next li::marker { font-family: var(--mono); color: var(--accent); font-weight: 500; }
+  ul.rules { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.45rem; }
+
+  footer { margin-top: 4rem; padding-top: 1.4rem; border-top: 1px solid var(--rule); font-size: 0.85rem; color: var(--ink-mute); display: flex; flex-direction: column; gap: 0.45rem; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="wrap">
+
+<header class="mast">
+  <span class="eyebrow">Um documento de partida · substitui as nove waves, as fases A–F e os pareceres</span>
+  <h1>MaWall — Plano Único</h1>
+  <p class="lede">Onde o sistema está, área por área, com etiqueta de prova; onde ele tem de chegar para ser o melhor, em números; e o único caminho para ir de um ao outro, em oito etapas.</p>
+  <div class="meta">
+    <span><b>Corte</b> 02/09/2026 · 13h</span>
+    <span><b>main</b> 3add8851 (#162 mergeado)</span>
+    <span><b>Frota</b> ea370077 · vigia re-etiquetado 13h06</span>
+    <span><b>Banco</b> PostgreSQL 18.6 · 238 migrations</span>
+    <span><b>Fontes</b> código, Actions, sondas públicas, 27 agentes da auditoria de 01/09</span>
+  </div>
+
+  <div class="route" aria-label="As oito etapas">
+    <div class="stop" data-s="done"><span class="k">E0</span><span class="t">Limpar a mesa</span><span class="d">merge, vigia, um plano só</span></div>
+    <div class="stop" data-s="now"><span class="k">E1</span><span class="t">Dinheiro fecha o círculo</span><span class="d">cupom, cartão, Pix ao vivo</span></div>
+    <div class="stop"><span class="k">E2</span><span class="t">Verdade e continuidade</span><span class="d">projetor, readiness, enforce, backups</span></div>
+    <div class="stop"><span class="k">E3</span><span class="t">Telas honestas</span><span class="d">Sinapse, 403, erro ≠ vazio</span></div>
+    <div class="stop"><span class="k">E4</span><span class="t">Link que impressiona</span><span class="d">cascata, escala, fotos, gate no CI</span></div>
+    <div class="stop"><span class="k">E5</span><span class="t">Salão que aguenta</span><span class="d">impressão, fila offline, turno</span></div>
+    <div class="stop"><span class="k">E6</span><span class="t">Segurança e LGPD</span><span class="d">ZAP, CodeQL, retenção, RUM</span></div>
+    <div class="stop"><span class="k">E7</span><span class="t">Campo e GO</span><span class="d">piloto, 8–12 pessoas, receipt</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="num">00</span><h2>Regra de leitura</h2></div>
+  <div class="stack">
+    <p class="prose">Cada afirmação de estado tem uma de quatro etiquetas. Nada muda de etiqueta por plano — só por SHA, medição ou evidência. "O melhor" não é adjetivo aqui: é a lista de números da seção 03.</p>
+    <div class="legend">
+      <div><span class="pill p-go">FUNCIONA</span>código em <code>main</code>, no ar, com prova no SHA atual</div>
+      <div><span class="pill p-hold">FUNCIONA · SEM PROVA AO VIVO</span>completo e testado em CI, nunca exercitado contra provedor, aparelho ou pessoa real</div>
+      <div><span class="pill p-stop">NÃO FUNCIONA</span>defeito verificado no código ou em produção</div>
+      <div><span class="pill p-none">NÃO EXISTE</span>a capacidade não está implementada</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">01</span><h2>Onde estamos — o sistema inteiro</h2></div>
+  <div class="stack-wide">
+
+    <div class="facts">
+      <div class="fact"><span class="n">235k</span><span class="l">linhas de API (NestJS + Prisma) · 609 arquivos de teste · 89 controllers · ~522 rotas</span></div>
+      <div class="fact"><span class="n">176k</span><span class="l">linhas do painel · 68 folhas CSS (2,0 MB) · 158 arquivos de teste</span></div>
+      <div class="fact"><span class="n">30k</span><span class="l">linhas da loja pública · 8 folhas CSS · 443 contratos verdes</span></div>
+      <div class="fact"><span class="n">11</span><span class="l">serviços na Railway · vigia externo com 7 sondas · CI required de 39 etapas em 7,1 min</span></div>
+    </div>
+    <p class="prose">Isto não é um protótipo. É um sistema grande, com engenharia genuinamente boa em lugares onde a maioria não chega. O padrão dos defeitos é sempre o mesmo: <strong>a solução certa já existe no repositório e não foi aplicada no último lugar.</strong></p>
+
+    <h3 class="sub">1.1 Plataforma, release e verdade</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Uma release só na frota</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>API, painel e vitrine em <code>ea370077</code> desde 03h35; <code>/api/health/ready</code> com <code>fleet: up</code> e canal de alerta <code>PRONTO</code></td></tr>
+        <tr><td>Vigia re-etiquetado pelo pipeline</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>runs #50 (03h34) e #56 (13h06, com a sonda nova do backup); roster por serviço</td></tr>
+        <tr><td>CI e segurança no SHA exato</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>#160/#161/#162 verdes no push; Semgrep obrigatório em todo PR</td></tr>
+        <tr><td>Ronda diária de segurança</td><td class="st"><span class="pill p-go">CORRIGIDA</span></td><td>run 547 morria sem base para varrer; planner corrigido no #162</td></tr>
+        <tr><td>Alerta falso do backup</td><td class="st"><span class="pill p-go">CORRIGIDO</span></td><td>contrato de deploy exclui o job do rollout; a sonda deixou de exigir a versão da frota (#162)</td></tr>
+        <tr><td>Gate de promoção (GO-TOOL-01)</td><td class="st"><span class="pill p-hold">SEM PROVA AO VIVO</span></td><td>instalado em #160, fail-closed, <strong>zero execuções</strong></td></tr>
+        <tr><td>Program Truth</td><td class="st"><span class="pill p-go">CATRACA</span></td><td>gate no CI; baseline <code>7bbdf62f</code>; <code>NO_GO</code>, <code>promotionEligible: false</code>; projeção manual (GO-TOOL-02 não existe)</td></tr>
+        <tr><td>Manifesto do candidato</td><td class="st"><span class="pill p-hold">PARCIAL</span></td><td>schema/migrations corretos; <code>shaBinding: operator-supplied</code>; inventário Railway de 20/08</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">1.2 Banco, backup, restauração e rollback</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Schema</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>238 migrations, fingerprint <code>b56935ab3f563a79</code></td></tr>
+        <tr><td>Backup diário cifrado no R2</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>manifest <code>COMMITTED</code>, sentinelas, fingerprint financeiro; dump de 02/09 no prazo</td></tr>
+        <tr><td>Restauração ensaiada</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>drill 02/09 00h47: PG 18.6, 238 migrations, RTO 92 s, RPO 18,48 h</td></tr>
+        <tr><td>Três backups consecutivos + restore mensal</td><td class="st"><span class="pill p-hold">SEM PROVA</span></td><td>um drill até agora</td></tr>
+        <tr><td>Rollback N/N-1 cronometrado</td><td class="st"><span class="pill p-hold">SEM PROVA</span></td><td>script existe, nunca executado no candidato</td></tr>
+        <tr><td>Purga de retenção (LGPD)</td><td class="st"><span class="pill p-stop">NÃO FUNCIONA</span></td><td>flags nascem <code>false</code>; primeira varredura só 24 h após o boot (achado de auditoria)</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">1.3 Dinheiro — Pix, cartão, maquininha, conciliação</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Pix online no link (Mercado Pago, OAuth por filial)</td><td class="st"><span class="pill p-hold">SEM PROVA AO VIVO</span></td><td>duas fases, guarda de transação, retenção até pagar, QR sobrevive a F5, webhook com reconsulta, reconcile em <code>auto</code>; 973/973 contra Postgres real; <strong>nenhum evidence pack real no SHA atual</strong></td></tr>
+        <tr><td>Cartão online + 3DS</td><td class="st"><span class="pill p-hold">SEM PROVA AO VIVO</span></td><td>Secure Fields, 3DS por chave opaca; matriz ao vivo nunca executada</td></tr>
+        <tr><td>Chargeback / disputa</td><td class="st"><span class="pill p-none">NÃO EXISTE</span></td><td>sem estado, webhook, tela ou runbook</td></tr>
+        <tr><td>Cartão libera pedido sem conferir valor capturado</td><td class="st"><span class="pill p-stop">P1</span></td><td>guarda que o Pix tem e o cartão não</td></tr>
+        <tr><td>Cupom: teto e cota por telefone</td><td class="st"><span class="pill p-stop">P0 · verificado</span></td><td><code>redeemOnAccept</code> nunca é chamado em produção</td></tr>
+        <tr><td>Cupom: desconto atravessa o aceite</td><td class="st"><span class="pill p-stop">P0 · verificado</span></td><td>o aceite não lê <code>discountCents</code>/<code>couponId</code></td></tr>
+        <tr><td>Maquininha (Point)</td><td class="st"><span class="pill p-hold">SEM PROVA AO VIVO</span></td><td><code>TERMINAL_PAYMENTS: false</code> no perfil beta</td></tr>
+        <tr><td>TEF, fiscal, billing SaaS</td><td class="st"><span class="pill p-none">NÃO EXISTE</span></td><td>adapters MANUAL/DISABLED/FAKE; paredes externas</td></tr>
+        <tr><td>Capacidade real por filial</td><td class="st"><span class="pill p-hold">1 de 14</span></td><td>14 adapters em FAKE/SHADOW/DISABLED, todos com <code>evidenceId: null</code></td></tr>
+      </tbody>
+    </table></div>
+    <div class="callout go"><span class="eyebrow">A regra que você deu</span><p><strong>Pix e cartão não se desligam; se provam.</strong> O código para provar existe. A prova, não — e ela é a etapa E1.</p></div>
+
+    <h3 class="sub">1.4 Link público</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Jornadas (retirada, modificador, entrega, Pix, cartão)</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>16 percursos na baseline; 12 re-medidos hoje em Chromium 141, com e sem pagamento online: PASS — inclusive Pix e cartão com o SDK do Mercado Pago dublado. Retirada 7 toques, modificador 9, Pix 7, entrega 11, cartão 13. Zero erro de runtime, zero texto abaixo de 4,5:1</td></tr>
+        <tr><td>Desempenho no gate local (fixture, sem rede)</td><td class="st"><span class="pill p-go">MEDIDO</span></td><td>LCP 216–376 ms, INP 48–176 ms, CLS 0 em 12 cenários (320/360/390/desktop, escuro, forced-colors, texto 200%, 100 itens); Android lento simulado LCP 1.460 ms. <strong>Não substitui aparelho real em 4G</strong></td></tr>
+        <tr><td>Peso</td><td class="st"><span class="pill p-go">MEDIDO</span></td><td>JS 352 KB (111 KB gzip) + CSS 131 KB (24 KB gzip) + 6 fontes (111 KB); checkout, cartão, endereço e conclusão em chunks</td></tr>
+        <tr><td>Gate de navegador no CI</td><td class="st"><span class="pill p-stop">NÃO RODA</span></td><td>4.886 linhas que só rodam dentro de <code>release:verify</code>; nunca em PR ou <code>main</code></td></tr>
+        <tr><td>Sistema de design</td><td class="st"><span class="pill p-stop">4 P0 de UX</span></td><td>piso de 14 px com <code>!important</code>; folha de paridade desfaz a escala; accent da filial não pinta 21 seletores (inclusive o foco); nenhum <code>srcset</code></td></tr>
+        <tr><td>Cascata CSS</td><td class="st"><span class="pill p-stop">P0</span></td><td>214 conflitos reais entre 7 folhas por ordem de import; 50 seletores órfãos; uma geração de layout morta ainda enviada</td></tr>
+        <tr><td>Desempenho real</td><td class="st"><span class="pill p-hold">NÃO MEDIDO</span></td><td><code>serve.mjs</code> comprime cada resposta sem cache; <code>cssCodeSplit: false</code>; LCP na 5ª etapa; cards com <code>opacity: 0</code>; sem memo, debounce ou virtualização</td></tr>
+        <tr><td>Textos de erro</td><td class="st"><span class="pill p-stop">P0</span></td><td>"unavailable", "malformed" e nomes de header viram título; todo 409 vira "loja fechada", todo 400 "revise a sacola"; 14 mensagens sem acento na API</td></tr>
+        <tr><td>Controles mortos / CTA abaixo da dobra</td><td class="st"><span class="pill p-hold">2–3 / 1</span></td><td>o card do produto não responde ao toque (só o <code>+</code>); sacola desktop com 8 itens a 1.382 px numa janela de 800</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">1.5 Painel: dono, caixa, salão, mapa, garçom e cozinha</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Peso de entrada</td><td class="st"><span class="pill p-hold">PESADO</span></td><td>JS 500 KB (156 KB gzip) + CSS 437 KB (75 KB gzip) + dicionário 216 KB (68 KB gzip) em toda rota, inclusive garçom e KDS; 245 assets em chunks</td></tr>
+        <tr><td>Escala tipográfica</td><td class="st"><span class="pill p-stop">NÃO FUNCIONA</span></td><td>2.143 <code>font-size</code> em px; 176 <code>!important</code>; 838 seletores com <code>[data-ui-version="2"]</code> só para vencer especificidade</td></tr>
+        <tr><td>Verdade remota (erro ≠ vazio)</td><td class="st"><span class="pill p-stop">P1</span></td><td>403 não existe como estado; erro com classe de vazio; descartar sugestão falha em silêncio</td></tr>
+        <tr><td>Salão e mapa</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td><code>FloorMapCanvas</code> 5.618 e <code>SalonView</code> 4.694 linhas: risco de manutenção, não funcional; 156 alvos abaixo de 44 px, nenhum abaixo de 24</td></tr>
+        <tr><td>Garçom</td><td class="st"><span class="pill p-stop">2 P1</span></td><td>fila offline descarta item recusado e ainda manda a comanda; ação mais produtiva atrás de um <code>&lt;details&gt;</code> fechado</td></tr>
+        <tr><td>KDS</td><td class="st"><span class="pill p-stop">2 furos</span></td><td>"desfazer" de 5 s sem estado visual e não sobrevive a F5; reimprime a fila inteira a cada carregamento</td></tr>
+        <tr><td>Impressão de comanda</td><td class="st"><span class="pill p-stop">P0 de campo</span></td><td>spool <code>edge-print</code> in-memory, sem transporte; único caminho real é <code>window.print</code>; sem roteamento cozinha/bar/caixa</td></tr>
+        <tr><td>Fechar turno / cancelar pedido</td><td class="st"><span class="pill p-stop">2 P1</span></td><td>turno fecha com mesa aberta (bloqueio furável por <code>force</code>); cancelar não devolve estoque</td></tr>
+        <tr><td>Testes de componente</td><td class="st"><span class="pill p-none">NÃO EXISTE</span></td><td>nenhum componente montado; 157 "contratos" sobre o texto do código</td></tr>
+        <tr><td>Acessibilidade</td><td class="st"><span class="pill p-hold">PARCIAL</span></td><td>18 campos só com placeholder; 13 buscas e 10 interruptores sem nome acessível; erros sem live region</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">1.6 Sinapse, integrações, segurança e LGPD</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Item</th><th>Estado</th><th>Evidência</th></tr></thead>
+      <tbody>
+        <tr><td>Sinapse: falsa normalidade</td><td class="st"><span class="pill p-stop">P0</span></td><td><code>degraded</code> vem de regex sobre texto; <code>?? []</code> em 24 lugares. Nada mudou desde 01/09</td></tr>
+        <tr><td>Sinapse: CSS do chat</td><td class="st"><span class="pill p-stop">4 P0</span></td><td>cortado ≤ 980 px; três fórmulas de altura; zoom do iOS; banner empurra o compositor</td></tr>
+        <tr><td>iFood</td><td class="st"><span class="pill p-none">OFF por desenho</span></td><td>parede <code>INT_01_NOT_CERTIFIED</code>; HMAC nunca validado com tráfego real; kill-switch com furos (P1). CNPJ em andamento, fora do caminho crítico</td></tr>
+        <tr><td>Isolamento de tenant</td><td class="st"><span class="pill p-hold">ENFORCE SEM PROVA</span></td><td>guard fail-closed, ratchet, log → canary → enforce; prova same-SHA em produção não existe (GO-TOOL-06)</td></tr>
+        <tr><td>Auth / RBAC / MFA</td><td class="st"><span class="pill p-hold">4 P2</span></td><td>MFA sem contador; senha forte por chave de cargo; anônimo revoga link de recuperação (P3)</td></tr>
+        <tr><td>SAST, secret scan, SBOM, audit</td><td class="st"><span class="pill p-go">FUNCIONA</span></td><td>Semgrep required; ronda diária verde após #162</td></tr>
+        <tr><td>ZAP / CodeQL / pentest</td><td class="st"><span class="pill p-stop">PARCIAL / NÃO RODA / NÃO EXISTE</span></td><td>ZAP manual com M4 sem nome; CodeQL <code>skipped</code>; <code>BLK-PENTEST-001</code></td></tr>
+        <tr><td>LGPD</td><td class="st"><span class="pill p-stop">NÃO FUNCIONA</span></td><td>sem consentimento nem controlador na loja; eliminação não toca <code>customerName/Phone</code>; endereço em <code>fulfillmentNote</code>; PII sem prazo</td></tr>
+        <tr><td>Readiness da API</td><td class="st"><span class="pill p-stop">P0 de operação</span></td><td>reprova se qualquer dos 4 workers sumir: worker de relatório em OOM tira a loja do ar; Redis instável idem; shutdown 20 s &lt; lock de 120 s</td></tr>
+        <tr><td>Observabilidade</td><td class="st"><span class="pill p-hold">PARCIAL</span></td><td>vigia externo forte; 43 regras Prometheus nunca avaliadas; sem RUM; drills de alerta com prova antiga</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">1.7 Latência observada de produção (deste ambiente, via proxy)</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Origem</th><th class="num">TTFB</th><th>Nota</th></tr></thead>
+      <tbody>
+        <tr><td>storefront-production-aa20.up.railway.app</td><td class="num">0,27 s</td><td><code>ea370077</code></td></tr>
+        <tr><td>restaurant-os.up.railway.app (painel)</td><td class="num">0,34 s</td><td><code>ea370077</code></td></tr>
+        <tr><td>API <code>/api/health/ready</code></td><td class="num">0,55 s</td><td>banco em 2,23 ms</td></tr>
+        <tr><td>pedir.mawall.com.br</td><td class="num">0,85 s</td><td>domínio próprio, mesmo build</td></tr>
+      </tbody>
+    </table></div>
+    <p class="prose">"Rápido e sem travamento" ainda <strong>não é uma afirmação medida</strong> para o cliente real: não há RUM, não há teste de carga, e a vitrine tem um gargalo conhecido sob concorrência. A seção 03 diz o que "rápido" vai significar.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">02</span><h2>Correções ao documento de 01/09</h2></div>
+  <div class="stack">
+    <div class="tw"><table>
+      <thead><tr><th>O que ele afirma</th><th>O que vale hoje</th></tr></thead>
+      <tbody>
+        <tr><td><code>P0-REL-IDENTITY</code>, <code>P0-SAME-SHA-CI</code>, <code>P0-RESTORE</code>, <code>P0-PROMOTION-ROOT</code> abertos</td><td>fechados entre 01/09 15h e 02/09 07h (#159, #161, drill, #160)</td></tr>
+        <tr><td>"Sinapse substancialmente corrigido"</td><td>falso — nenhum arquivo de <code>components/brain</code> mudou</td></tr>
+        <tr><td>Exige <code>PAYMENT_RECONCILE_ENABLED=true</code> literal</td><td>o default <code>auto</code> já liga o reconciliador; forma, não fundo</td></tr>
+        <tr><td>GO-TOOL-03: pôr os três crons no gatilho coordenado</td><td>contradiz o contrato de deploy, que os exclui de propósito. O remédio certo era o vigia honrar o contrato — feito no #162</td></tr>
+        <tr><td>ZAP como evidência de segurança</td><td>alertas M4 sem nome; ZAP não bloqueia nada</td></tr>
+        <tr><td>"Pix e cartão prontos para o piloto"</td><td>código sim; capacidade real em 1 de 14 filiais; nenhuma evidência ao vivo</td></tr>
+        <tr><td>Ordem mestra com os 7 instrumentos antes de qualquer prova</td><td>a prova de Pix real não depende do projetor de Program Truth; a seção 04 intercala instrumento e valor</td></tr>
+      </tbody>
+    </table></div>
+    <p class="prose">O que ele acertou e este plano preserva: a regra de evidência (SHA + digest + receipt), o gate fail-closed, a regra de reinício, a proibição de desligar Pix e cartão para facilitar promoção, e o tracker mínimo de execução.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">03</span><h2>Onde queremos chegar — "o melhor", em números</h2></div>
+  <div class="stack">
+    <p class="prose">Cada alvo tem instrumento no repositório ou um a criar (★). Enquanto um número não for medido no SHA da release, ele está aberto.</p>
+    <div class="targets">
+      <div class="target"><h3>Dinheiro</h3><ul>
+        <li>0 P0 financeiro aberto (hoje 3).</li>
+        <li>Pix e cartão com evidence pack ao vivo: charge, webhook, replay, reconcile, refund, chargeback ★.</li>
+        <li>0 pedido duplicado, 0 total divergente, 0 cozinha com pedido online não pago.</li>
+      </ul></div>
+      <div class="target"><h3>Link público</h3><ul>
+        <li>LCP ≤ 2,5 s e INP ≤ 200 ms em Android básico 4G; CLS ≤ 0,1 ★ RUM.</li>
+        <li>Retirada ≤ 7 toques, Pix ≤ 7, entrega ≤ 10, cartão ≤ 10 (hoje 13); 0 controle morto; 0 CTA abaixo da dobra.</li>
+        <li>100% dos textos ≥ 4,5:1; alvos ≥ 44 px; texto a 200%; teclado e leitor de tela sem tarefa impossível.</li>
+        <li>≥ 90% de conclusão com 8–12 pessoas, incluindo 60+ e baixa visão; gate em todo PR.</li>
+      </ul></div>
+      <div class="target"><h3>Salão, garçom, cozinha</h3><ul>
+        <li>Comanda impressa com prova de papel e roteamento cozinha/bar/caixa.</li>
+        <li>Fila offline: 0 item perdido, 0 comanda duplicada ou com item recusado.</li>
+        <li>Turno não fecha com mesa aberta; 21 telas honestas; 403 com estado próprio.</li>
+        <li>Painel abre em ≤ 2 s no tablet ★; CSS de entrada ≤ 40 KB gzip (hoje 75).</li>
+      </ul></div>
+      <div class="target"><h3>Plataforma</h3><ul>
+        <li>Uma release = um SHA na frota, com receipt assinado.</li>
+        <li>RPO ≤ 24 h e RTO ≤ 60 min provados todo mês; rollback ensaiado.</li>
+        <li><code>TENANT_GUARD_MODE=enforce</code> na frota com harness seguro ★.</li>
+        <li>0 alarme sem ação; readiness independente dos workers; p95 público &lt; 300 ms ★.</li>
+      </ul></div>
+      <div class="target"><h3>Segurança e LGPD</h3><ul>
+        <li>ZAP bloqueante com 0 High; CodeQL ou lane equivalente rodando.</li>
+        <li>Retenção rodando; consentimento e controlador; PII com prazo; eliminação completa.</li>
+        <li>Pentest independente antes do GO geral.</li>
+      </ul></div>
+      <div class="target"><h3>Governança</h3><ul>
+        <li>1 estado, 1 plano, 1 manifesto por candidato.</li>
+        <li>Nada é "feito" sem SHA + evidência.</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">04</span><h2>O caminho único — oito etapas, uma ordem</h2></div>
+  <div class="stack-wide">
+    <p class="prose">Substitui as Waves W1–W9 e as Fases A–F. Cada etapa diz o que fazer, quem faz — <span class="who who-me">eu</span> código e provas locais, <span class="who who-own">dono</span> credencial ou decisão — e o que prova que fechou. Etapas de código andam em paralelo com ações do dono; a ordem é a ordem de <strong>prova</strong>.</p>
+
+    <div class="step">
+      <div class="idx">E0</div>
+      <div class="body">
+        <h3>Limpar a mesa <span class="dur">· hoje</span></h3>
+        <p class="out"><span class="who who-me">eu</span> Mergear #162 e re-etiquetar o vigia — <b>feito às 13h06</b> (merge <code>3add8851</code>, run #56 verde). Arquivar os 123 markdowns fora de <code>docs/program</code> e <code>docs/releases</code> em <code>docs/archive</code>, com índice — PR próprio.</p>
+        <p class="out"><span class="who who-own">dono</span> Janela de env: <code>PAYMENT_RECONCILE_ENABLED=true</code> (forma) agora; <code>TENANT_GUARD_MODE=enforce</code> depois de E2.</p>
+        <p class="out"><b>Prova:</b> ronda das 07h17 UTC verde; alerta de backup não volta às 04h; um único ponto de entrada em <code>docs/program</code>.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E1</div>
+      <div class="body">
+        <h3>Dinheiro fecha o círculo <span class="dur">· código 3–4 dias · prova ao vivo 1 dia</span></h3>
+        <p class="out"><span class="who who-me">eu</span> Cupom: chamar <code>redeemOnAccept</code> no aceite e levar <code>discountCents</code>/<code>couponId</code> ao pedido interno. Cartão: conferir valor capturado antes de <code>PAID</code>. <code>releaseAfterPayment</code> dentro do CAS. Cancelar pedido devolve estoque. Chargeback mínimo (estado, webhook, alerta, tela, runbook). GO-TOOL-04: gate do menu com pagamento online no <code>full-quality</code>. GO-TOOL-05: runbook Mercado Pago + validador de evidência.</p>
+        <p class="out"><span class="who who-both">dono + eu</span> Fase D ao vivo na filial pronta: Pix mínimo → webhook → replay → reconcile → refund; cartão frictionless, challenge 3DS, recusa, refund; reconcile preso e DLQ controlada.</p>
+        <p class="out"><b>Prova:</b> cada correção com teste que falha no código atual; <code>payments-live.json</code> no R2 preso ao SHA. Pix e cartão passam a <span class="pill p-go">FUNCIONA</span>.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E2</div>
+      <div class="body">
+        <h3>Verdade e continuidade <span class="dur">· 3–4 dias</span></h3>
+        <p class="out"><span class="who who-me">eu</span> GO-TOOL-02 (projetor do Program Truth). Readiness só com o que este processo precisa; frota vai para <code>/health/fleet</code> e vigia. Shutdown ≥ lock dos jobs, estado <code>draining</code>. GO-TOOL-06 (harness tenant seguro). Retenção: flags e primeira varredura no boot.</p>
+        <p class="out"><span class="who who-own">dono</span> Canário <code>canary</code> 60 min + 24 h → <code>enforce</code> global → 24 h. Três backups automáticos + restore PG18 + rollback N-1 cronometrado. Repetir os 5 drills de alerta. Aprovação jurídica antes de qualquer purga.</p>
+        <p class="out"><b>Prova:</b> worker morto não derruba a loja (teste); reports <code>VERIFIED</code>, RTO ≤ 60 min; fleet e métricas em enforce.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E3</div>
+      <div class="body">
+        <h3>Telas honestas e Sinapse <span class="dur">· 3 dias</span></h3>
+        <p class="out"><span class="who who-me">eu</span> <code>degraded</code> derivado do estado das consultas; envelope <code>{state, data}</code>. Um <code>brain-chat.css</code>: uma fórmula de altura, <code>rem</code>, input 16 px, alvos 44 px, reduced-motion. 403 como estado; erro nunca com classe de vazio. KDS: desfazer visível e resistente a F5. <code>api.ts</code>: transporte nunca vira título; erro por <code>code</code>; acentos na API.</p>
+        <p class="out"><b>Prova:</b> API caída → "sem dado", nunca "sob controle"; Chromium em 320×568 e 980×600 sem corte; primeiros testes de componente montado do repositório. Até fechar, Sinapse fica fora do menu de quem decide.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E4</div>
+      <div class="body">
+        <h3>O link público que impressiona <span class="dur">· 5–6 dias</span></h3>
+        <p class="out"><span class="who who-me">eu</span> <code>@layer</code> declarado uma vez, cada folha envolvida na sua camada (zero mudança de regra). Um componente por PR na ordem do dinheiro: PaymentSelector → CheckoutScreen → DoneScreen → ProductConfigurator → MenuScreen, apagando as regras antigas no mesmo PR. Escala de 5 degraus sem piso de 14 px; accent pinta os 21 seletores. Fotografia com <code>srcset</code> e pipeline. Desempenho: cache de brotli, <code>cssCodeSplit</code>, preconnect/preload, cards visíveis no primeiro frame, memo/debounce/virtualização, cache HTTP. Gate de navegador no <code>full-quality</code> em todo PR.</p>
+        <p class="out"><span class="who who-both">dono + eu</span> Bucket de mídia real; aparelhos reais: Android básico 4G, Safari/iOS, leitor de tela.</p>
+        <p class="out"><b>Prova:</b> 214 conflitos → 0; gate reprova literal de <code>font-size</code>; LCP com imagem ≤ 2,5 s; build vermelha quando piorar.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E5</div>
+      <div class="body">
+        <h3>Operação de salão que aguenta um turno <span class="dur">· 4–5 dias</span></h3>
+        <p class="out"><span class="who who-me">eu</span> Transporte real do <code>edge-print</code> (agente local ou impressora de rede), roteamento cozinha/bar/caixa, carimbo "impressa" só após o SO confirmar. Fila offline do garçom: item recusado não vai para a cozinha; trava entre abas; FIFO. Fechar turno com CAS e motivo. Rodada na mesa nunca no-op. Tipografia do painel em <code>rem</code>; CSS de entrada por rota.</p>
+        <p class="out"><span class="who who-own">dono</span> Impressora térmica do piloto.</p>
+        <p class="out"><b>Prova:</b> comanda no papel; testes de fila e turno; ≤ 40 KB gzip de CSS no boot.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E6</div>
+      <div class="body">
+        <h3>Segurança, LGPD e observabilidade <span class="dur">· 3 dias + contratos</span></h3>
+        <p class="out"><span class="who who-me">eu</span> ZAP passivo bloqueante com triagem; nomear e fechar os M4. CodeQL ou lane equivalente (GO-TOOL-07). Consentimento e controlador na loja; PII com prazo; eliminação completa. MFA com contador; senha forte por permissão efetiva. Prometheus real ou remover as 43 regras mortas; <code>traceId</code> em workers. RUM leve na loja e no painel.</p>
+        <p class="out"><span class="who who-own">dono</span> Pentest independente (contrato).</p>
+        <p class="out"><b>Prova:</b> 0 High; análise no SHA; painel de SLO; relatório de pentest com retest.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="idx">E7</div>
+      <div class="body">
+        <h3>Campo e GO condicionado <span class="dur">· 2 semanas de calendário</span></h3>
+        <p class="out"><span class="who who-own">dono</span> Restaurante piloto, responsável, catálogo, fotos, horários e contato reais. Ensaio interno sem provedor → sandbox → dinheiro presencial, você presente nos primeiros turnos. FIELD-01: 12 fluxos, 8–12 pessoas, coortes de acessibilidade, ≥ 90%.</p>
+        <p class="out"><span class="who who-me">eu</span> Request de promoção real pelo GO-TOOL-01.</p>
+        <p class="out"><b>Prova:</b> <code>field-rehearsal.mjs verify</code>; <code>promotion-receipt.json</code> com <code>promotionEligible: true</code>.</p>
+      </div>
+    </div>
+
+    <div class="callout"><span class="eyebrow">Trilhas externas · em paralelo, não bloqueiam E0–E7</span><p>CNPJ → iFood (developer, merchant, sandbox, homologação Order+Events), fiscal (contador, UF, certificado), TEF/hardware, billing SaaS, e-mail/DNS, provider de IA (DPA, custo, canário), WhatsApp. O <strong>GO geral</strong> só existe quando estas deixam de ser <code>SCOPED_OFF</code>.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">05</span><h2>O próximo passo</h2></div>
+  <div class="stack">
+    <ol class="next">
+      <li><strong>Hoje (eu):</strong> merge do #162 e re-etiquetagem do vigia — <strong>feitos às 13h06</strong>. Falta arquivar os markdowns soltos (E0, PR próprio).</li>
+      <li><strong>Amanhã 04h–08h (conferir):</strong> nenhum alerta de backup; ronda de segurança verde.</li>
+      <li><strong>Esta semana (eu):</strong> E1 código — cupom, valor do cartão, <code>releaseAfterPayment</code>, chargeback mínimo, GO-TOOL-04/05. Um PR pequeno por item, com o teste que falha antes.</li>
+      <li><strong>Quando E1 estiver em <code>main</code> (dono + eu, 1 dia):</strong> Fase D ao vivo na filial pronta. Precisa de conta Mercado Pago vinculada (<code>linked=true</code>, <code>cardReady=true</code>), um cartão real e um Pix de valor mínimo.</li>
+      <li><strong>Em seguida:</strong> E2 e E3 em paralelo — E2 tem mais ação do dono; E3 é só código.</li>
+    </ol>
+    <p class="prose">Ordem de valor: primeiro o que faz o dinheiro entrar certo (E1), depois o que garante que ele não se perde (E2), depois o que o cliente e o garçom veem (E3–E5), depois a camada externa (E6), depois o campo (E7).</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">06</span><h2>Regras daqui para frente</h2></div>
+  <div class="stack">
+    <ul class="rules">
+      <li><strong>Estado só por SHA, medição ou evidência.</strong> Plano não muda etiqueta.</li>
+      <li><strong>Um documento de estado, um plano.</strong> Nenhum plano novo nasce ao lado; a decisão muda este ou não existe.</li>
+      <li><strong>PR pequeno, com o teste que falha antes.</strong> Mudou fingerprint (migration, workflow, manifesto) → novo candidato.</li>
+      <li><strong>Pix e cartão não se desligam; se provam.</strong></li>
+      <li><strong>Alarme sem ação é defeito.</strong> Toda sirene diz o que fazer; falso alarme se corrige no dia.</li>
+      <li><strong>Nada de rebuild "para alinhar versão".</strong> A frota converge pelo marcador de release.</li>
+      <li><strong>Nada de decompor componente grande antes do campo.</strong> O campo diz quais telas merecem investimento.</li>
+    </ul>
+    <div class="callout stop"><span class="eyebrow">O que não medi</span><p>Latência e travamento no aparelho do cliente e do garçom (sem RUM, sem teste de carga), pagamentos contra o provedor real, e a maior parte dos 103 achados da auditoria de 01/09 — três foram reverificados por mim no código (dois do cupom e a readiness); os demais têm arquivo e linha, mas ainda não têm reverificação independente.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p>Fontes: runs 33631817959 (#162), 33628039425 (ronda 547), 33633684922 (re-tag #56); <code>/api/health/ready</code> e <code>version.json</code> de produção em 02/09; <code>docs/program/*.md</code>, <code>rel-00-beta-candidate.json</code>, <code>full-capability-sandbox.json</code>, <code>scripts/baselines/menu-browser-quality.json</code>; gate de navegador da loja executado localmente em 02/09 (Chromium 141); builds locais de <code>apps/menu</code> e <code>apps/web</code>; <code>audit-achados.json</code>, <code>audit-ux.json</code>, <code>audit-verif.json</code> da auditoria de 01/09.</p>
+  <p>O arquivo <code>MaWall_Plano_Unico_20260902.md</code> é a versão canônica deste plano. Prontidão técnica não substitui aconselhamento jurídico, fiscal ou contábil.</p>
+</footer>
+
+</div>

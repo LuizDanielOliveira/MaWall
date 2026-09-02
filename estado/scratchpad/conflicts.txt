@@ -1,0 +1,912 @@
+TOTAL cross-file conflicting (selector,cond,prop): 214
+
+TOP selectors by number of conflicting props:
+    7  .shop-cats__item
+    6  .shop-card
+    5  .shop-card__thumb
+    5  .shop-co__stepnum
+    5  .shop-eta__legend
+    5  .shop-track > li:not(:last-child)::after
+    5  .shop-track > li:not(:last-child)::before
+    4  .shop-card__inorder
+    4  .shop-cats__item.is-active
+    4  .shop-field textarea
+    4  .shop-orderbar__count
+    4  .shop-pay__card
+    4  .shop-section__title
+    4  .shop-track > li.is-done .shop-track__dot::after
+    4  .shop-track__dot
+    3  .shop .shop-check input[type='checkbox']
+    3  .shop .shop-co__forget input[type='checkbox']
+    3  .shop-co__blocktitle
+    3  .shop-co__blocktitle::before
+    3  .shop-co__totals
+    3  .shop-eta__hero
+    3  .shop-field input
+    3  .shop-identity__inner
+    3  .shop-pay__glyph
+    3  .shop-segment
+    3  .shop-sheet__head h2
+    3  .shop-stepper
+    2  .shop .shop-identity h1
+    2  .shop .shop-segment .shop-choice
+    2  .shop-aside__badge
+    2  .shop-aside__title
+    2  .shop-card__action
+    2  .shop-card__add
+    2  .shop-card__hit
+    2  .shop-card__price
+    2  .shop-cats__list
+    2  .shop-cats__underline
+    2  .shop-co__block
+    2  .shop-co__steps li
+    2  .shop-conf__hero.is-fallback
+
+===== DETALHE (todos os 214) =====
+
+.shop .shop-check input[type='checkbox']   [sem media]   prop=border-radius
+    shop-v2.css:3427  ->  var(--store-radius-sm)
+    shop-paridade.css:1114  ->  0.5rem
+
+.shop .shop-check input[type='checkbox']   [sem media]   prop=height
+    shop-v2.css:3427  ->  1.375rem
+    shop-paridade.css:1114  ->  1.5rem
+
+.shop .shop-check input[type='checkbox']   [sem media]   prop=width
+    shop-v2.css:3427  ->  1.375rem
+    shop-paridade.css:1114  ->  1.5rem
+
+.shop .shop-co__forget input[type='checkbox']   [sem media]   prop=border-radius
+    shop-v2.css:3427  ->  var(--store-radius-sm)
+    shop-paridade.css:1114  ->  0.5rem
+
+.shop .shop-co__forget input[type='checkbox']   [sem media]   prop=height
+    shop-v2.css:3427  ->  1.375rem
+    shop-paridade.css:1114  ->  1.5rem
+
+.shop .shop-co__forget input[type='checkbox']   [sem media]   prop=width
+    shop-v2.css:3427  ->  1.375rem
+    shop-paridade.css:1114  ->  1.5rem
+
+.shop .shop-identity h1   [sem media]   prop=font-size
+    shop-v2.css:307  ->  var(--store-text-hero)
+    shop-paridade.css:181  ->  clamp(1.6875rem, 1.55rem + 0.6vw, 1.9375rem)
+
+.shop .shop-identity h1   [sem media]   prop=line-height
+    shop-v2.css:307  ->  1.1
+    shop-paridade.css:181  ->  1.08
+
+.shop .shop-segment .shop-choice   [sem media]   prop=border-radius
+    shop-v2.css:3085  ->  var(--store-radius-pill)
+    shop-paridade.css:354  ->  0.6875rem
+
+.shop .shop-segment .shop-choice   [sem media]   prop=min-block-size
+    shop-v2.css:3085  ->  var(--store-control)
+    shop-paridade.css:354  ->  var(--store-tap-min)
+
+.shop-aside__badge   [sem media]   prop=background
+    shop-v2.css:2922  ->  var(--ros-brand)
+    shop-paridade.css:1360  ->  var(--ros-brand-soft)
+
+.shop-aside__badge   [sem media]   prop=color
+    shop-v2.css:2922  ->  var(--ros-on-brand)
+    shop-paridade.css:1360  ->  var(--ros-brand-strong)
+
+.shop-aside__title   [sem media]   prop=display
+    shop-v2.css:2916  ->  flex
+    shop-paridade.css:1341  ->  block
+
+.shop-aside__title   [sem media]   prop=font-size
+    shop-v2.css:1107  ->  1.125rem
+    shop-paridade.css:1341  ->  1.25rem
+
+.shop-card   [sem media]   prop=background
+    shop.css:229  ->  var(--ros-surface)
+    shop-v2.css:847  ->  var(--shop-elev-1)
+
+.shop-card   [sem media]   prop=border
+    shop.css:229  ->  1px solid var(--ros-border)
+    shop-v2.css:847  ->  1px solid transparent
+
+.shop-card   [sem media]   prop=border-radius
+    shop.css:229  ->  var(--ros-radius-md)
+    shop-v2.css:847  ->  var(--ros-radius-md)
+    shop-paridade.css:385  ->  1.25rem
+
+.shop-card   [sem media]   prop=margin-bottom
+    shop.css:229  ->  0.625rem
+    shop-paridade.css:385  ->  0
+
+.shop-card   [sem media]   prop=padding
+    shop.css:229  ->  0.875rem
+    shop-paridade.css:385  ->  0
+
+.shop-card   [sem media]   prop=transition
+    shop.css:229  ->  border-color 140ms var(--shop-ease), transform 140ms var(--shop-ease)
+    shop-v2.css:847  ->  transform var(--store-dur-standard) var(--store-ease), box-shadow var(--store-dur-standard) var(--store-ease)
+
+.shop-card__action   [sem media]   prop=bottom
+    shop-v2.css:1026  ->  0.75rem
+    shop-paridade.css:518  ->  0.4375rem
+
+.shop-card__action   [sem media]   prop=right
+    shop-v2.css:1026  ->  0.75rem
+    shop-paridade.css:518  ->  0.4375rem
+
+.shop-card__add   [sem media]   prop=border
+    shop-v2.css:1064  ->  0
+    shop-paridade.css:523  ->  3px solid var(--store-surface)
+
+.shop-card__add   [sem media]   prop=box-shadow
+    shop-v2.css:1064  ->  var(--store-shadow-sm)
+    shop-paridade.css:523  ->  0 6px 16px var(--store-brand-ring)
+
+.shop-card__add:active   [sem media]   prop=transform
+    shop-v2.css:1090  ->  scale(0.94)
+    shop-paridade.css:534  ->  scale(0.9)
+
+.shop-card__desc   [sem media]   prop=font-size
+    shop.css:269  ->  0.875rem
+    shop-v2.css:939  ->  0.8125rem
+
+.shop-card__hit   [sem media]   prop=gap
+    shop-v2.css:901  ->  0.75rem
+    shop-paridade.css:398  ->  min(0.875rem, 3.6vw)
+
+.shop-card__hit   [sem media]   prop=padding
+    shop-v2.css:901  ->  0.75rem
+    shop-paridade.css:398  ->  min(0.875rem, 3.6vw)
+
+.shop-card__inorder   [sem media]   prop=box-shadow
+    shop-v2.css:1041  ->  0 0 0 2px var(--store-surface), var(--store-shadow-sm)
+    shop-paridade.css:540  ->  0 4px 12px var(--store-brand-ring)
+
+.shop-card__inorder   [sem media]   prop=font-weight
+    shop-v2.css:1041  ->  700
+    shop-paridade.css:540  ->  800
+
+.shop-card__inorder   [sem media]   prop=right
+    shop-v2.css:1041  ->  0.45rem
+    shop-paridade.css:540  ->  auto
+
+.shop-card__inorder   [sem media]   prop=top
+    shop-v2.css:1041  ->  0.45rem
+    shop-paridade.css:540  ->  -0.5rem
+
+.shop-card__name   [sem media]   prop=font-weight
+    shop.css:264  ->  600
+    shop-v2.css:930  ->  650
+
+.shop-card__prep   [sem media]   prop=background
+    shop-v2.css:2834  ->  color-mix(in srgb, var(--store-text) 8%, transparent)
+    shop-paridade.css:502  ->  var(--store-chip)
+
+.shop-card__price   [sem media]   prop=font-weight
+    shop.css:279  ->  650
+    shop-v2.css:950  ->  650
+    shop-v2.css:2773  ->  700
+
+.shop-card__price   [sem media]   prop=margin-top
+    shop.css:279  ->  0.5rem
+    shop-v2.css:950  ->  auto
+
+.shop-card__thumb   [sem media]   prop=background
+    shop.css:285  ->  var(--ros-surface-soft)
+    shop-v2.css:972  ->  var(--shop-elev-2)
+
+.shop-card__thumb   [sem media]   prop=border-radius
+    shop.css:285  ->  var(--ros-radius-sm)
+    shop-v2.css:972  ->  var(--ros-radius-md)
+    shop-paridade.css:447  ->  1rem
+
+.shop-card__thumb   [sem media]   prop=flex
+    shop.css:285  ->  none
+    shop-v2.css:972  ->  0 0 auto
+
+.shop-card__thumb   [sem media]   prop=height
+    shop.css:285  ->  5rem
+    shop-v2.css:972  ->  6.5rem
+    shop-paridade.css:447  ->  min(6.5rem, 35vw)
+
+.shop-card__thumb   [sem media]   prop=width
+    shop.css:285  ->  5rem
+    shop-v2.css:972  ->  6.5rem
+    shop-paridade.css:447  ->  min(6.5rem, 35vw)
+
+.shop-card__thumb img   [sem media]   prop=transition
+    shop-v2.css:981  ->  opacity 200ms linear
+    shop-paridade.css:2246  ->  transform var(--store-dur-enter) var(--store-ease)
+
+.shop-card__thumb.is-fallback   [sem media]   prop=background
+    shop-v2.css:1003  ->  hsl(var(--h, 20) 62% 86%)
+    shop-paridade.css:470  ->  hsl(calc(8 + var(--h, 20) * 0.089) 62% 88%)
+
+.shop-cats__item   [sem media]   prop=background
+    shop-v2.css:598  ->  var(--shop-elev-1)
+    shop-paridade.css:557  ->  transparent
+
+.shop-cats__item   [@media (min-width: 75rem)]   prop=border-radius
+    shop-v2.css:651  ->  var(--ros-radius-sm)
+    shop-paridade.css:651  ->  var(--ros-radius-pill)
+
+.shop-cats__item   [sem media]   prop=color
+    shop-v2.css:598  ->  var(--ros-ink-muted)
+    shop-paridade.css:557  ->  var(--store-text-muted)
+
+.shop-cats__item   [sem media]   prop=font-size
+    shop-v2.css:598  ->  0.8125rem
+    shop-paridade.css:557  ->  0.875rem
+
+.shop-cats__item   [@media (min-width: 75rem)]   prop=justify-content
+    shop-v2.css:651  ->  space-between
+    shop-paridade.css:651  ->  flex-start
+
+.shop-cats__item   [sem media]   prop=padding
+    shop-v2.css:598  ->  0 0.875rem
+    shop-paridade.css:557  ->  0 0.75rem
+
+.shop-cats__item   [@media (min-width: 75rem)]   prop=width
+    shop-v2.css:651  ->  100%
+    shop-paridade.css:651  ->  auto
+
+.shop-cats__item.is-active   [sem media]   prop=background
+    shop-v2.css:629  ->  var(--ros-brand-action)
+    shop-paridade.css:567  ->  transparent
+
+.shop-cats__item.is-active   [@media (min-width: 75rem)]   prop=background
+    shop-v2.css:661  ->  var(--ros-brand-soft)
+    shop-paridade.css:662  ->  transparent
+
+.shop-cats__item.is-active   [sem media]   prop=color
+    shop-v2.css:629  ->  var(--ros-on-brand)
+    shop-paridade.css:567  ->  var(--store-text)
+
+.shop-cats__item.is-active   [@media (min-width: 75rem)]   prop=color
+    shop-v2.css:661  ->  var(--ros-brand-strong)
+    shop-paridade.css:662  ->  var(--store-text)
+
+.shop-cats__item:hover   [@media (min-width: 75rem)]   prop=background
+    shop-v2.css:658  ->  var(--shop-elev-2)
+    shop-paridade.css:657  ->  transparent
+
+.shop-cats__list   [@media (min-width: 75rem)]   prop=flex-direction
+    shop-v2.css:641  ->  column
+    shop-paridade.css:641  ->  row
+
+.shop-cats__list   [@media (min-width: 75rem)]   prop=gap
+    shop-v2.css:641  ->  0.125rem
+    shop-paridade.css:641  ->  0.375rem
+
+.shop-cats__underline   [sem media]   prop=border-radius
+    shop-v2.css:585  ->  var(--store-radius-pill)
+    shop-paridade.css:2055  ->  3px 3px 0 0
+
+.shop-cats__underline   [@media (min-width: 75rem)]   prop=display
+    shop-v2.css:648  ->  none
+    shop-paridade.css:647  ->  block
+
+.shop-co__back   [sem media]   prop=background
+    shop-checkout.css:52  ->  var(--shop-elev-1)
+    shop-paridade.css:912  ->  var(--store-surface)
+
+.shop-co__block   [sem media]   prop=border-radius
+    shop-checkout.css:126  ->  var(--ros-radius-lg)
+    shop-paridade.css:945  ->  1.25rem
+
+.shop-co__block   [@media (min-width: 62rem)]   prop=padding
+    shop-checkout.css:140  ->  var(--store-space-5)
+    shop-paridade.css:951  ->  1.5rem 1.625rem
+
+.shop-co__blocktitle   [sem media]   prop=display
+    shop-checkout.css:150  ->  flex
+    shop-paridade.css:927  ->  block
+
+.shop-co__blocktitle   [sem media]   prop=font-size
+    shop-checkout.css:150  ->  var(--store-text-section)
+    shop-paridade.css:927  ->  1rem
+
+.shop-co__blocktitle   [sem media]   prop=letter-spacing
+    shop-checkout.css:150  ->  var(--store-track-tight)
+    shop-paridade.css:927  ->  -0.015em
+
+.shop-co__blocktitle::before   [sem media]   prop=border-radius
+    shop-checkout.css:164  ->  var(--store-radius-pill)
+    shop-paridade.css:933  ->  0.25rem
+
+.shop-co__blocktitle::before   [sem media]   prop=height
+    shop-checkout.css:164  ->  1.05em
+    shop-paridade.css:933  ->  0.25rem
+
+.shop-co__blocktitle::before   [sem media]   prop=width
+    shop-checkout.css:164  ->  0.25rem
+    shop-paridade.css:933  ->  1.625rem
+
+.shop-co__grid   [@media (min-width: 62rem)]   prop=grid-template-columns
+    shop-checkout.css:96  ->  minmax(0, 1fr) 22rem
+    shop-paridade.css:1259  ->  minmax(0, 1fr) 23.75rem
+
+.shop-co__stepnum   [@media (min-width: 62rem)]   prop=background
+    shop-rodada2.css:230  ->  var(--ros-brand-action)
+    shop-paridade.css:1314  ->  transparent
+
+.shop-co__stepnum   [@media (min-width: 62rem)]   prop=color
+    shop-rodada2.css:230  ->  var(--ros-on-brand)
+    shop-paridade.css:1314  ->  inherit
+
+.shop-co__stepnum   [@media (min-width: 62rem)]   prop=font-weight
+    shop-rodada2.css:230  ->  700
+    shop-paridade.css:1314  ->  800
+
+.shop-co__stepnum   [@media (min-width: 62rem)]   prop=height
+    shop-rodada2.css:230  ->  1.5rem
+    shop-paridade.css:1314  ->  auto
+
+.shop-co__stepnum   [@media (min-width: 62rem)]   prop=width
+    shop-rodada2.css:230  ->  1.5rem
+    shop-paridade.css:1314  ->  auto
+
+.shop-co__steps li   [@media (min-width: 62rem)]   prop=color
+    shop-rodada2.css:199  ->  var(--ros-ink-muted)
+    shop-paridade.css:1287  ->  var(--store-text-muted)
+
+.shop-co__steps li   [@media (min-width: 62rem)]   prop=font-weight
+    shop-rodada2.css:199  ->  650
+    shop-paridade.css:1287  ->  800
+
+.shop-co__steps li + li::before   [@media (min-width: 62rem)]   prop=content
+    shop-rodada2.css:208  ->  ''
+    shop-paridade.css:1299  ->  none
+
+.shop-co__steps li[aria-current='step']   [@media (min-width: 62rem)]   prop=color
+    shop-rodada2.css:226  ->  var(--ros-ink)
+    shop-paridade.css:1308  ->  var(--ros-brand-strong)
+
+.shop-co__toggle > span   [sem media]   prop=font-weight
+    shop-checkout.css:294  ->  600
+    shop-paridade.css:1605  ->  700
+
+.shop-co__totals   [sem media]   prop=background
+    shop-checkout.css:431  ->  var(--shop-elev-2)
+    shop-paridade.css:1000  ->  transparent
+
+.shop-co__totals   [sem media]   prop=border-radius
+    shop-checkout.css:431  ->  var(--ros-radius-md)
+    shop-paridade.css:1000  ->  0
+
+.shop-co__totals   [sem media]   prop=padding
+    shop-checkout.css:431  ->  1rem
+    shop-paridade.css:1000  ->  0.875rem 0 0
+
+.shop-conf__hero.is-fallback   [sem media]   prop=background
+    shop-v2.css:1649  ->  hsl(var(--h, 20) 62% 86%)
+    shop-paridade.css:492  ->  hsl(calc(8 + var(--h, 20) * 0.089) 62% 86%)
+
+.shop-conf__hero.is-fallback   [sem media]   prop=color
+    shop-v2.css:1649  ->  hsl(var(--h, 20) 55% 25%)
+    shop-paridade.css:492  ->  hsl(calc(8 + var(--h, 20) * 0.089) 55% 25%)
+
+.shop-conf__progress   [sem media]   prop=background
+    shop-checkout.css:1025  ->  var(--shop-elev-2)
+    shop-paridade.css:1975  ->  var(--store-field)
+
+.shop-conf__progress   [sem media]   prop=border-radius
+    shop-checkout.css:1025  ->  var(--ros-radius-sm)
+    shop-paridade.css:1975  ->  0.8125rem
+
+.shop-coupon-chip   [sem media]   prop=background
+    shop-checkout.css:225  ->  var(--ros-brand-soft)
+    shop-rodada2.css:510  ->  var(--store-success-soft)
+
+.shop-coupon-chip   [sem media]   prop=color
+    shop-checkout.css:225  ->  var(--ros-brand-strong)
+    shop-rodada2.css:510  ->  var(--store-success)
+
+.shop-cover + .shop-identity   [sem media]   prop=margin-top
+    shop-v2.css:175  ->  -2.5rem
+    shop-paridade.css:140  ->  -2.875rem
+
+.shop-cover .shop-cover__fallback   [@media (min-width: 62rem)]   prop=border-radius
+    shop-v2.css:128  ->  var(--store-radius-lg)
+    shop-paridade.css:316  ->  1.5rem
+
+.shop-cover img   [@media (min-width: 62rem)]   prop=border-radius
+    shop-v2.css:128  ->  var(--store-radius-lg)
+    shop-paridade.css:316  ->  1.5rem
+
+.shop-cover__scrim   [@media (min-width: 62rem)]   prop=border-radius
+    shop-v2.css:132  ->  var(--store-radius-lg)
+    shop-paridade.css:322  ->  1.5rem
+
+.shop-eta   [sem media]   prop=margin
+    shop-checkout.css:698  ->  1.25rem 0 0
+    shop-paridade.css:695  ->  1.5rem 0 0.25rem
+
+.shop-eta__hero   [sem media]   prop=font-family
+    shop-checkout.css:702  ->  var(--ros-font-display)
+    shop-paridade.css:709  ->  var(--store-font-display)
+
+.shop-eta__hero   [sem media]   prop=letter-spacing
+    shop-checkout.css:702  ->  -0.02em
+    shop-paridade.css:709  ->  -0.03em
+
+.shop-eta__hero   [sem media]   prop=line-height
+    shop-checkout.css:702  ->  1.1
+    shop-paridade.css:709  ->  1
+
+.shop-eta__legend   [sem media]   prop=color
+    shop-checkout.css:713  ->  var(--ros-ink-muted)
+    shop-paridade.css:738  ->  var(--store-text-muted)
+
+.shop-eta__legend   [sem media]   prop=font-weight
+    shop-checkout.css:713  ->  700
+    shop-paridade.css:738  ->  600
+
+.shop-eta__legend   [sem media]   prop=letter-spacing
+    shop-checkout.css:713  ->  var(--store-track-label)
+    shop-paridade.css:738  ->  normal
+
+.shop-eta__legend   [sem media]   prop=margin-top
+    shop-checkout.css:713  ->  0.375rem
+    shop-paridade.css:738  ->  0.5rem
+
+.shop-eta__legend   [sem media]   prop=text-transform
+    shop-checkout.css:713  ->  uppercase
+    shop-paridade.css:738  ->  none
+
+.shop-field   [sem media]   prop=display
+    shop.css:455  ->  block
+    shop-v2.css:1733  ->  flex
+
+.shop-field input   [sem media]   prop=background
+    shop.css:474  ->  var(--ros-canvas-soft)
+    shop-v2.css:1761  ->  var(--shop-elev-2)
+
+.shop-field input   [sem media]   prop=border
+    shop.css:474  ->  1px solid var(--ros-border)
+    shop-v2.css:1761  ->  1px solid var(--store-border-ui)
+
+.shop-field input   [sem media]   prop=padding
+    shop.css:474  ->  0.625rem 0.875rem
+    shop-v2.css:1761  ->  0.7rem 0.875rem
+
+.shop-field textarea   [sem media]   prop=background
+    shop.css:474  ->  var(--ros-canvas-soft)
+    shop-v2.css:1761  ->  var(--shop-elev-2)
+
+.shop-field textarea   [sem media]   prop=border
+    shop.css:474  ->  1px solid var(--ros-border)
+    shop-v2.css:1761  ->  1px solid var(--store-border-ui)
+
+.shop-field textarea   [sem media]   prop=min-height
+    shop.css:474  ->  2.75rem
+    shop-v2.css:1777  ->  5.5rem
+
+.shop-field textarea   [sem media]   prop=padding
+    shop.css:474  ->  0.625rem 0.875rem
+    shop-v2.css:1761  ->  0.7rem 0.875rem
+
+.shop-field__label   [sem media]   prop=font-weight
+    shop.css:460  ->  600
+    shop-v2.css:1743  ->  650
+
+.shop-identity .shop-mark   [sem media]   prop=border-radius
+    shop-v2.css:274  ->  var(--store-radius-md)
+    shop-paridade.css:146  ->  50%
+
+.shop-identity__inner   [sem media]   prop=border-radius
+    shop-v2.css:212  ->  var(--store-radius-lg)
+    shop-paridade.css:127  ->  1.5rem
+
+.shop-identity__inner   [sem media]   prop=display
+    shop-v2.css:212  ->  flex
+    shop-paridade.css:127  ->  block
+
+.shop-identity__inner   [sem media]   prop=padding
+    shop-v2.css:212  ->  min(var(--store-space-5), 6vw)
+    shop-paridade.css:127  ->  0 min(1.25rem, 5.2vw) 1.125rem
+
+.shop-identity__ops .shop-state-dot.is-open   [sem media]   prop=background
+    shop-v2.css:346  ->  var(--store-success-soft)
+    shop-paridade.css:88  ->  var(--store-success-fill)
+
+.shop-identity__ops .shop-state-dot.is-open   [sem media]   prop=color
+    shop-v2.css:346  ->  var(--store-success)
+    shop-paridade.css:88  ->  var(--store-success-onfill)
+
+.shop-identity__text   [sem media]   prop=flex
+    shop-v2.css:287  ->  1 1 10rem
+    shop-paridade.css:188  ->  none
+
+.shop-layout   [@media (min-width: 75rem)]   prop=grid-template-columns
+    shop-v2.css:546  ->  var(--shop-rail) minmax(0, 1fr) var(--shop-aside)
+    shop-paridade.css:628  ->  minmax(0, 1fr) var(--shop-aside)
+
+.shop-layout__rail   [@media (min-width: 75rem)]   prop=grid-column
+    shop-v2.css:549  ->  auto
+    shop-paridade.css:632  ->  1 / -1
+
+.shop-layout__rail   [@media (min-width: 75rem)]   prop=top
+    shop-v2.css:549  ->  4.25rem
+    shop-paridade.css:632  ->  3.25rem
+
+.shop-min__track   [sem media]   prop=background
+    shop-v2.css:1262  ->  var(--shop-elev-2)
+    shop-paridade.css:1946  ->  var(--store-field)
+
+.shop-mod__option   [sem media]   prop=background
+    shop-checkout.css:1134  ->  var(--shop-elev-1)
+    shop-paridade.css:1959  ->  var(--store-bg)
+
+.shop-mod__option   [sem media]   prop=border-radius
+    shop-checkout.css:1134  ->  var(--ros-radius-sm)
+    shop-paridade.css:1959  ->  1rem
+
+.shop-mod__option.is-on   [sem media]   prop=border-color
+    shop-checkout.css:1158  ->  var(--ros-brand-action)
+    shop-paridade.css:1966  ->  transparent
+
+.shop-notice   [sem media]   prop=font-size
+    shop.css:150  ->  0.875rem
+    shop-v2.css:2030  ->  0.8125rem
+
+.shop-notice   [sem media]   prop=padding
+    shop.css:150  ->  0.625rem 0.875rem
+    shop-v2.css:2030  ->  0.75rem 0.875rem
+
+.shop-ops-pill   [sem media]   prop=background
+    shop-v2.css:362  ->  color-mix(in srgb, var(--store-text) 8%, transparent)
+    shop-paridade.css:106  ->  var(--store-chip)
+
+.shop-ops-pill   [sem media]   prop=padding
+    shop-v2.css:362  ->  0.3rem 0.75rem
+    shop-paridade.css:106  ->  0 0.8125rem
+
+.shop-order__line   [sem media]   prop=padding
+    shop-v2.css:1151  ->  0.75rem 0
+    shop-paridade.css:1432  ->  0.875rem 0
+
+.shop-order__totals   [sem media]   prop=border-top
+    shop-v2.css:1230  ->  1px solid var(--ros-border)
+    shop-paridade.css:1368  ->  2px dashed var(--store-field)
+
+.shop-orderbar__btn strong   [sem media]   prop=font-size
+    shop-v2.css:1428  ->  var(--store-text-price)
+    shop-paridade.css:77  ->  1.0625rem
+
+.shop-orderbar__count   [sem media]   prop=background
+    shop-v2.css:1401  ->  color-mix(in srgb, var(--ros-on-brand) 22%, transparent)
+    shop-paridade.css:61  ->  var(--store-surface)
+
+.shop-orderbar__count   [sem media]   prop=font-size
+    shop-v2.css:1401  ->  0.9375rem
+    shop-paridade.css:61  ->  1.0625rem
+
+.shop-orderbar__count   [sem media]   prop=height
+    shop-v2.css:1401  ->  2.5rem
+    shop-paridade.css:61  ->  2.625rem
+
+.shop-orderbar__count   [sem media]   prop=min-width
+    shop-v2.css:1401  ->  2.5rem
+    shop-paridade.css:61  ->  2.625rem
+
+.shop-orderbar__label   [sem media]   prop=font-weight
+    shop-v2.css:1414  ->  650
+    shop-paridade.css:71  ->  800
+
+.shop-pay__card   [sem media]   prop=background
+    shop-v2.css:1819  ->  var(--shop-elev-1)
+    shop-paridade.css:1064  ->  var(--store-bg)
+
+.shop-pay__card   [sem media]   prop=border-radius
+    shop-v2.css:1819  ->  var(--ros-radius-md)
+    shop-paridade.css:1064  ->  1rem
+
+.shop-pay__card   [sem media]   prop=padding
+    shop-v2.css:1819  ->  0.625rem 0.875rem
+    shop-paridade.css:1064  ->  0.9375rem 0.875rem
+
+.shop-pay__card   [sem media]   prop=transition
+    shop-v2.css:1819  ->  border-color 140ms var(--shop-ease), background-color 140ms var(--shop-ease)
+    shop-paridade.css:1656  ->  transform 140ms var(--shop-ease), box-shadow 140ms var(--shop-ease), background-color 140ms var(--shop-ease)
+
+.shop-pay__card.is-error   [sem media]   prop=border-color
+    shop-v2.css:1852  ->  var(--ros-danger-strong)
+    shop-paridade.css:1080  ->  transparent
+
+.shop-pay__card.is-error   [sem media]   prop=box-shadow
+    shop-v2.css:1852  ->  inset 0 0 0 1px var(--ros-danger-strong)
+    shop-paridade.css:1080  ->  inset 0 0 0 2px var(--ros-danger-strong), var(--store-shadow-sm)
+
+.shop-pay__card.is-on   [sem media]   prop=border-color
+    shop-v2.css:1844  ->  var(--ros-brand-action)
+    shop-paridade.css:1072  ->  transparent
+
+.shop-pay__card.is-on   [sem media]   prop=box-shadow
+    shop-v2.css:1844  ->  inset 0 0 0 1px var(--ros-brand-action)
+    shop-paridade.css:1072  ->  inset 0 0 0 2px var(--ros-brand-action), var(--store-shadow-sm)
+
+.shop-pay__card.is-on .shop-pay__glyph   [sem media]   prop=stroke
+    shop-v2.css:1923  ->  var(--ros-brand-strong)
+    shop-paridade.css:1093  ->  var(--ros-on-brand)
+
+.shop-pay__glyph   [sem media]   prop=height
+    shop-v2.css:1911  ->  2.5rem
+    shop-paridade.css:1087  ->  2.875rem
+
+.shop-pay__glyph   [sem media]   prop=padding
+    shop-v2.css:1911  ->  0.5rem
+    shop-paridade.css:1087  ->  0.71875rem
+
+.shop-pay__glyph   [sem media]   prop=width
+    shop-v2.css:1911  ->  2.5rem
+    shop-paridade.css:1087  ->  2.875rem
+
+.shop-pay__grid   [sem media]   prop=gap
+    shop-v2.css:1800  ->  0.5rem
+    shop-paridade.css:1708  ->  0.625rem
+
+.shop-pay__text strong   [sem media]   prop=font-size
+    shop-v2.css:1933  ->  0.9375rem
+    shop-paridade.css:1099  ->  0.90625rem
+
+.shop-pay__text strong   [sem media]   prop=font-weight
+    shop-v2.css:1933  ->  650
+    shop-paridade.css:1099  ->  800
+
+.shop-pay__tick   [sem media]   prop=height
+    shop-v2.css:1944  ->  1.25rem
+    shop-paridade.css:1105  ->  1.375rem
+
+.shop-pay__tick   [sem media]   prop=width
+    shop-v2.css:1944  ->  1.25rem
+    shop-paridade.css:1105  ->  1.375rem
+
+.shop-pix   [sem media]   prop=background
+    shop-rodada2.css:394  ->  var(--shop-elev-2)
+    shop-paridade.css:1982  ->  var(--store-surface)
+
+.shop-recent   [sem media]   prop=border-radius
+    shop-v2.css:2484  ->  var(--ros-radius-md)
+    shop-paridade.css:1389  ->  1.25rem
+
+.shop-search__field   [sem media]   prop=background
+    shop-v2.css:680  ->  var(--shop-elev-1)
+    shop-paridade.css:1378  ->  var(--store-field)
+
+.shop-section   [sem media]   prop=scroll-margin-top
+    shop.css:216  ->  4rem
+    shop-v2.css:760  ->  6rem
+
+.shop-section__title   [sem media]   prop=font-size
+    shop.css:221  ->  1.0625rem
+    shop-v2.css:765  ->  var(--store-text-section)
+
+.shop-section__title   [sem media]   prop=font-weight
+    shop.css:221  ->  600
+    shop-v2.css:765  ->  700
+
+.shop-section__title   [sem media]   prop=letter-spacing
+    shop.css:221  ->  -0.01em
+    shop-v2.css:765  ->  var(--store-track-tight)
+
+.shop-section__title   [sem media]   prop=margin
+    shop.css:221  ->  0 0 0.75rem
+    shop-v2.css:765  ->  0 0 0.875rem
+
+.shop-segment   [sem media]   prop=background
+    shop-v2.css:3037  ->  var(--shop-elev-2)
+    shop-paridade.css:335  ->  var(--store-field)
+
+.shop-segment   [sem media]   prop=border-radius
+    shop-v2.css:3037  ->  var(--store-radius-pill)
+    shop-paridade.css:335  ->  0.875rem
+
+.shop-segment   [sem media]   prop=padding
+    shop-v2.css:3037  ->  0 0.25rem
+    shop-paridade.css:335  ->  0.25rem
+
+.shop-segment__thumb   [sem media]   prop=background
+    shop-v2.css:3049  ->  var(--shop-elev-1)
+    shop-paridade.css:342  ->  var(--store-surface)
+
+.shop-segment__thumb   [sem media]   prop=border-radius
+    shop-v2.css:3049  ->  var(--store-radius-pill)
+    shop-paridade.css:342  ->  0.6875rem
+
+.shop-sheet__body   [sem media]   prop=padding
+    shop-v2.css:1614  ->  0 1.125rem 1rem
+    shop-paridade.css:1423  ->  0 1.25rem 1rem
+
+.shop-sheet__head   [sem media]   prop=padding
+    shop-v2.css:1565  ->  0.875rem 1.125rem 0.625rem
+    shop-paridade.css:1419  ->  0.875rem 1.25rem 0.625rem
+
+.shop-sheet__head h2   [sem media]   prop=font-size
+    shop-v2.css:1573  ->  1.125rem
+    shop-paridade.css:1997  ->  1.25rem
+
+.shop-sheet__head h2   [sem media]   prop=font-weight
+    shop-v2.css:1573  ->  650
+    shop-paridade.css:1997  ->  700
+
+.shop-sheet__head h2   [sem media]   prop=letter-spacing
+    shop-v2.css:1573  ->  -0.015em
+    shop-paridade.css:1997  ->  -0.02em
+
+.shop-skeleton   [sem media]   prop=background
+    shop.css:643  ->  linear-gradient( 90deg, var(--ros-surface-soft) 25%, var(--ros-surface) 50%, var(--ros-surface-soft) 75% )
+    shop-v2.css:2278  ->  linear-gradient( 90deg, var(--shop-elev-2) 25%, var(--shop-elev-1) 50%, var(--shop-elev-2) 75% )
+
+.shop-skeleton   [sem media]   prop=border-radius
+    shop.css:643  ->  var(--ros-radius-md)
+    shop-v2.css:2278  ->  var(--ros-radius-sm)
+
+.shop-skeleton--logo   [sem media]   prop=border-radius
+    shop-v2.css:2292  ->  var(--ros-radius-md)
+    shop-paridade.css:155  ->  50%
+
+.shop-stepper   [sem media]   prop=background
+    shop.css:511  ->  var(--ros-canvas-soft)
+    shop-v2.css:1296  ->  var(--shop-elev-1)
+    shop-paridade.css:1427  ->  var(--store-field)
+
+.shop-stepper   [sem media]   prop=border
+    shop.css:511  ->  1px solid var(--ros-border)
+    shop-v2.css:1296  ->  1px solid var(--store-border-ui)
+
+.shop-stepper   [sem media]   prop=gap
+    shop.css:511  ->  0.25rem
+    shop-v2.css:1296  ->  0.125rem
+
+.shop-stepper button   [sem media]   prop=background
+    shop.css:521  ->  var(--ros-surface)
+    shop-v2.css:1306  ->  none
+
+.shop-stepper button   [sem media]   prop=border
+    shop.css:521  ->  none
+    shop-v2.css:1306  ->  0
+
+.shop-stepper button:disabled   [sem media]   prop=cursor
+    shop.css:534  ->  not-allowed
+    shop-v2.css:1318  ->  default
+
+.shop-track > li   [sem media]   prop=align-items
+    shop-checkout.css:732  ->  center
+    shop-paridade.css:1798  ->  flex-start
+
+.shop-track > li   [sem media]   prop=gap
+    shop-checkout.css:732  ->  0.75rem
+    shop-paridade.css:1798  ->  1rem
+
+.shop-track > li.is-done .shop-track__dot   [sem media]   prop=background
+    shop-checkout.css:780  ->  var(--store-success-soft)
+    shop-paridade.css:786  ->  var(--ros-brand)
+
+.shop-track > li.is-done .shop-track__dot   [sem media]   prop=box-shadow
+    shop-checkout.css:780  ->  inset 0 0 0 2px var(--store-success)
+    shop-paridade.css:786  ->  none
+
+.shop-track > li.is-done .shop-track__dot::after   [sem media]   prop=border
+    shop-checkout.css:785  ->  solid var(--store-success)
+    shop-paridade.css:791  ->  solid var(--ros-on-brand)
+
+.shop-track > li.is-done .shop-track__dot::after   [sem media]   prop=border-width
+    shop-checkout.css:785  ->  0 2px 2px 0
+    shop-paridade.css:791  ->  0 2.5px 2.5px 0
+
+.shop-track > li.is-done .shop-track__dot::after   [sem media]   prop=height
+    shop-checkout.css:785  ->  0.4375rem
+    shop-paridade.css:791  ->  0.6875rem
+
+.shop-track > li.is-done .shop-track__dot::after   [sem media]   prop=width
+    shop-checkout.css:785  ->  0.1875rem
+    shop-paridade.css:791  ->  0.375rem
+
+.shop-track > li.is-done .shop-track__label   [sem media]   prop=color
+    shop-checkout.css:797  ->  var(--ros-ink-muted)
+    shop-paridade.css:1810  ->  var(--ros-ink)
+
+.shop-track > li.is-now .shop-track__label   [sem media]   prop=font-weight
+    shop-checkout.css:806  ->  700
+    shop-paridade.css:1810  ->  800
+
+.shop-track > li:not(:last-child)::after   [sem media]   prop=background
+    shop-checkout.css:832  ->  var(--ros-success-strong)
+    shop-paridade.css:757  ->  var(--store-field)
+    shop-paridade.css:808  ->  var(--ros-brand)
+
+.shop-track > li:not(:last-child)::after   [sem media]   prop=bottom
+    shop-checkout.css:832  ->  -1.25rem
+    shop-paridade.css:757  ->  -1rem
+    shop-paridade.css:1845  ->  -0.875rem
+
+.shop-track > li:not(:last-child)::after   [sem media]   prop=left
+    shop-checkout.css:832  ->  calc(1rem - 1px)
+    shop-paridade.css:757  ->  calc(1.0625rem - 1.5px)
+
+.shop-track > li:not(:last-child)::after   [sem media]   prop=top
+    shop-checkout.css:832  ->  2rem
+    shop-paridade.css:757  ->  2.5rem
+    shop-paridade.css:1845  ->  2.625rem
+
+.shop-track > li:not(:last-child)::after   [sem media]   prop=width
+    shop-checkout.css:832  ->  2px
+    shop-paridade.css:757  ->  3px
+
+.shop-track > li:not(:last-child)::before   [sem media]   prop=background
+    shop-checkout.css:746  ->  var(--ros-border)
+    shop-paridade.css:757  ->  var(--store-field)
+
+.shop-track > li:not(:last-child)::before   [sem media]   prop=bottom
+    shop-checkout.css:746  ->  -1.25rem
+    shop-paridade.css:757  ->  -1rem
+    shop-paridade.css:1845  ->  -0.875rem
+
+.shop-track > li:not(:last-child)::before   [sem media]   prop=left
+    shop-checkout.css:746  ->  calc(1rem - 1px)
+    shop-paridade.css:757  ->  calc(1.0625rem - 1.5px)
+
+.shop-track > li:not(:last-child)::before   [sem media]   prop=top
+    shop-checkout.css:746  ->  2rem
+    shop-paridade.css:757  ->  2.5rem
+    shop-paridade.css:1845  ->  2.625rem
+
+.shop-track > li:not(:last-child)::before   [sem media]   prop=width
+    shop-checkout.css:746  ->  2px
+    shop-paridade.css:757  ->  3px
+
+.shop-track__dot   [sem media]   prop=background
+    shop-checkout.css:757  ->  var(--ros-border-strong)
+    shop-paridade.css:750  ->  var(--store-field)
+
+.shop-track__dot   [sem media]   prop=height
+    shop-checkout.css:757  ->  1rem
+    shop-paridade.css:750  ->  1.625rem
+
+.shop-track__dot   [sem media]   prop=margin-left
+    shop-checkout.css:757  ->  0.25rem
+    shop-paridade.css:750  ->  0
+
+.shop-track__dot   [sem media]   prop=width
+    shop-checkout.css:757  ->  1rem
+    shop-paridade.css:750  ->  1.625rem
+
+.shop-track__label   [sem media]   prop=color
+    shop-checkout.css:768  ->  var(--ros-ink-faint)
+    shop-paridade.css:1803  ->  var(--store-text-muted)
+
+.shop-track__label   [sem media]   prop=display
+    shop-checkout.css:768  ->  flex
+    shop-paridade.css:1803  ->  block
+
+.shop-undo button   [sem media]   prop=background
+    shop-v2.css:2258  ->  none
+    shop-paridade.css:2468  ->  rgb(255 255 255 / 0.16)
+
+.shop-undo button   [sem media]   prop=text-decoration
+    shop-v2.css:2258  ->  underline
+    shop-paridade.css:2468  ->  none
+
+:root[data-theme='auto'] .shop-card__thumb.is-fallback   [@media (prefers-color-scheme: dark)]   prop=background
+    shop-v2.css:1014  ->  hsl(var(--h, 20) 34% 24%)
+    shop-paridade.css:1517  ->  hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%)
+
+:root[data-theme='auto'] .shop-conf__hero.is-fallback   [@media (prefers-color-scheme: dark)]   prop=background
+    shop-v2.css:1660  ->  hsl(var(--h, 20) 34% 24%)
+    shop-paridade.css:1521  ->  hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%)
+
+:root[data-theme='auto'] .shop-conf__hero.is-fallback   [@media (prefers-color-scheme: dark)]   prop=color
+    shop-v2.css:1660  ->  hsl(var(--h, 20) 62% 82%)
+    shop-paridade.css:1521  ->  hsl(calc(8 + var(--h, 20) * 0.089) 62% 82%)
+
+:root[data-theme='dark'] .shop-card__thumb.is-fallback   [sem media]   prop=background
+    shop-v2.css:1020  ->  hsl(var(--h, 20) 34% 24%)
+    shop-paridade.css:1472  ->  hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%)
+
+:root[data-theme='dark'] .shop-conf__hero.is-fallback   [sem media]   prop=background
+    shop-v2.css:1666  ->  hsl(var(--h, 20) 34% 24%)
+    shop-paridade.css:1476  ->  hsl(calc(8 + var(--h, 20) * 0.089) 34% 24%)
+
+:root[data-theme='dark'] .shop-conf__hero.is-fallback   [sem media]   prop=color
+    shop-v2.css:1666  ->  hsl(var(--h, 20) 62% 82%)
+    shop-paridade.css:1476  ->  hsl(calc(8 + var(--h, 20) * 0.089) 62% 82%)

@@ -1,0 +1,249 @@
+
+<div class="wrap">
+
+<header class="masthead">
+  <span class="eyebrow">Parecer independente · segunda leitura</span>
+  <h1>MaWall: dois dias depois</h1>
+  <p class="lede">O que aconteceu em 48 horas, se o documento novo de auditoria (01/09) está certo, e os dois avisos da manhã de 02/09 — a ronda de segurança vermelha e o SEV2 do backup — diagnosticados até a causa e corrigidos no PR #162.</p>
+  <div class="meta">
+    <span><b>Corte</b> 02/09/2026 · 13h</span>
+    <span><b>main</b> ccfe0f7a (#160)</span>
+    <span><b>Frota</b> ea370077 desde 03h35</span>
+    <span><b>Vigia</b> etiquetado ea370077 · roster por serviço</span>
+    <span><b>Backup</b> job em c1ccaabd — correto</span>
+    <span><b>Método</b> código, Actions, evidências do repositório; sem credenciais Railway/Cloudflare</span>
+  </div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="num">01</span><h2>Veredito</h2></div>
+  <div class="stack">
+    <p class="prose">Os quatro bloqueios de campo que apontei em 01/09 estão <strong>mergeados e no ar</strong>: o PR #159 entrou às 15h06 de 01/09, o #161 consertou o que a Program Truth quebrou no push, e a frota convergiu em <code>ea370077</code> às 03h35 de 02/09. O que chegou depois — o gate GO-TOOL-01 (#160) e os dois avisos de hoje — não é regressão de produto. Um era um defeito de pipeline e o outro, um alarme falso. Nenhum dos dois toca dinheiro.</p>
+
+    <div class="ladder">
+      <div class="rung" data-v="go">
+        <h3>Ensaio interno com dados descartáveis</h3>
+        <span class="verdict v-go">GO</span>
+        <p class="why">Inalterado. Equipe, tenant de teste, dinheiro presencial. A jornada de salão continua com a mesma cobertura de integração.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Pix e cartão online no link público</h3>
+        <span class="verdict v-go">No ar desde 01/09</span>
+        <p class="why">Fase 1 no banco, fase 2 na rede, 3DS amarrado ao destino, retenção obrigatória, QR que sobrevive a F5. Tudo em <code>main</code> e servido pela API, painel e vitrine em <code>ea370077</code>. O que ainda não existe é a <strong>prova ao vivo</strong>: o sandbox de capacidades continua com 14 adapters em FAKE/SHADOW e só 1 das 14 filiais está com Pix/cartão pronto.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Os dois avisos de 02/09</h3>
+        <span class="verdict v-go">Corrigidos · PR #162</span>
+        <p class="why">Ronda de segurança morrendo sem base para varrer, e o vigia cobrando do backup uma versão que o contrato de deploy diz que ele não deve ter. Detalhe na seção 02.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>Piloto assistido com clientes reais</h3>
+        <span class="verdict v-hold">GO em ~1 semana</span>
+        <p class="why">Falta o que faltava: o hotfix do Sinapse, o gate do link público dentro do CI, e um ensaio operacional com o restaurante-piloto. Não falta código de pagamento.</p>
+      </div>
+      <div class="rung" data-v="stop">
+        <h3>Sinapse como painel operacional</h3>
+        <span class="verdict v-stop">Esconder</span>
+        <p class="why">Nada mudou em <code>components/brain</code> desde 01/09. O documento novo diz "substancialmente corrigido"; o repositório diz que não.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>Lançamento público</h3>
+        <span class="verdict v-hold">NO_GO formal mantido</span>
+        <p class="why"><code>rel-00-beta-candidate.json</code> segue <code>promotionEligible: false</code>. O gate que pode virar isso (GO-TOOL-01) está instalado, verde e com zero execuções. É governança, não defeito.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">02</span><h2>Os dois avisos de hoje</h2></div>
+  <div class="stack-wide">
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · PIPELINE</span>
+        <h3>A primeira ronda diária de segurança morreu sem intervalo para varrer</h3>
+      </div>
+      <div class="find-body">
+        <p><strong>O que o e-mail dizia:</strong> "restaurant-os-security: some jobs were not successful" — SBOM, secret scan e audit verdes; <em>Portable Semgrep SAST</em> vermelho em 1m05. Run 547, evento <code>schedule</code>, sobre <code>main</code> em <code>ccfe0f7a</code>, 09h05 de 02/09. O mesmo commit tinha passado no push (run 545) e no dispatch manual (run 546).</p>
+        <p><strong>O que era de verdade:</strong> o Semgrep passou — 6 regras, 2.301 arquivos, zero achados. Quem caiu foi o passo seguinte do mesmo job, a varredura de segredos por intervalo. <code>schedule</code> não traz <code>github.event.before</code>, então <code>BASE_SHA</code> chegou vazio e o <code>git cat-file</code> morreu com uma mensagem que não explica nada.</p>
+        <div class="ev">
+          <span class="path">Actions · run 33628039425 · job "Portable Semgrep SAST"</span>
+          <pre>Ran 6 rules on 2301 files: 0 findings.
+env:
+  BASE_SHA:
+  HEAD_SHA: ccfe0f7ad5a100ef69c08d7d1b572f0442fa2e18
+fatal: Not a valid object name ^{commit}
+##[error]Process completed with exit code 128.</pre>
+        </div>
+        <p><strong>A causa</strong> está no planner: <code>gate-local.mjs</code> só conhecia <code>workflow_dispatch</code> como evento sem diff. <code>schedule</code> caía no fail-closed genérico, que liga a varredura por intervalo de propósito quando o diff é <em>ilegível</em> — certo para PR e push, errado para um evento que nunca teve diff. A ronda foi ligada em 30/08 e esta foi a primeira vez que o cron disparou; sem correção ficaria vermelha todo dia às 07h17 UTC. Não bloqueia merge (não está preso a PR), mas suja o histórico e manda e-mail.</p>
+        <div class="fix"><b>Correção (#162):</b> <code>schedule</code> passa a ser roteado como o dispatch — Semgrep inteiro, <code>secret_scan=false</code>, porque o job <code>secret-scan</code> já varre <code>HEAD^..HEAD</code> na ronda. O autoteste prende os dois eventos e recusa que push, PR e merge queue caiam nesse caminho. O passo por intervalo passa a recusar base vazia com o motivo dito. E como o GO-TOOL-01 prende os bytes do <code>security.yml</code> por SHA-256, o pin e o runbook acompanham (<code>8e6e9222…</code>) — foram os 4 testes que ficaram vermelhos até eu atualizá-lo.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · ALARME FALSO</span>
+        <h3>O vigia cobrou do backup uma versão que o contrato de deploy diz que ele não deve ter</h3>
+      </div>
+      <div class="find-body">
+        <p><strong>O que o Discord dizia (04h01):</strong> <code>verificação=backup-r2 | erro=RELEASE_IDENTITY_DIVERGED | gravidade=SEV2 | versão=c1ccaabd | versão esperada=ea370077</code>.</p>
+        <p><strong>O que era de verdade:</strong> o job <code>db-backup</code> roda o build de <code>c1ccaabd</code> (24/08). O último commit de <code>main</code> que tocou as entradas dele — <code>services/db-backup/src</code> e a imagem — é de 20/08. Entre <code>c1ccaabd</code> e o HEAD, o diff sobre essas entradas é <strong>vazio</strong>: o motor de backup no ar é byte a byte o do HEAD. E o ensaio de restauração de 00h47 de 02/09 restaurou um dump feito exatamente por esse job (PostgreSQL 18.6, 238 migrations, RTO 92 s).</p>
+        <div class="ev">
+          <span class="path">deploy/railway/RELEASE_TRIGGER.md · "Excluded", desde 12/08</span>
+          <pre>- `db-backup` — cron de continuidade independente do rollout da aplicacao.
+  [...] um release comum nao deve iniciar um dump extraordinario nem
+  reiniciar o job. Ele ships somente quando `services/db-backup/src/**`
+  ou `deploy/railway/db-backup/**` muda.</pre>
+        </div>
+        <p><strong>A causa</strong> é uma assimetria antiga: o contrato exclui o backup do rollout, e <code>check-deploy-contract.mjs</code> proíbe que ele observe o marcador de release. Mas a sonda <code>backup-r2</code> do vigia continuava exigindo do manifest a etiqueta da frota, com uma régua temporal que só fechava se o job fosse reconstruído a cada release. Ele não é — por desenho. O mesmo defeito já tinha sido tirado do <code>synthetic-monitor</code> em 24/08 e do painel/vitrine em 29/08 (roster por serviço). O backup ficou para trás, e o resultado é um SEV2 que voltaria todo dia depois do dump das 06h15 UTC, sem nenhuma ação possível — o tipo de sirene que ensina a ignorar a próxima.</p>
+        <div class="fix"><b>Correção (#162):</b> a sonda deixa de portar identidade de release. A diferença de versão vira uma linha de log (<code>WATCHDOG_BACKUP_RELEASE_DRIFT</code>, com versão encontrada, esperada e horário do dump), e nada mais. Continua tudo o que importa: <code>gitSha</code> tem de ser SHA-40 válido (<code>BACKUP_CORRUPT</code>), o dump tem de ser recente (<code>BACKUP_STALE</code>), íntegro e no prefixo canônico. 156 testes unitários e 4 de runtime do vigia, verdes.</div>
+      </div>
+    </div>
+
+    <div class="callout stop">
+      <span class="eyebrow">O que não fazer</span>
+      <p>Não redeployar nem reconstruir o <code>db-backup</code> "para alinhar a versão", e não reverter nada. O job está certo. Depois do merge do #162 o Worker recebe o código novo no próximo <code>watchdog-release-tag</code> (que dispara no <em>deployment success</em> da Railway) — ou pode ser disparado à mão pelo <code>workflow_dispatch</code> desse workflow, sem esperar release. Até lá o alerta pode repetir de hora em hora: é o Worker antigo falando.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">03</span><h2>As 48 horas</h2></div>
+  <div class="stack">
+    <div class="day">
+      <span class="when">01/09 · 11h14</span>
+      <p>Você assumiu o branch: catorze commits seus por cima dos meus seis (retenção obrigatória na UI e no i18n, baselines Chromium, Program Truth v4). O PR #158 foi fechado e o #159 aberto no mesmo SHA.</p>
+    </div>
+    <div class="day">
+      <span class="when">01/09 · 15h06</span>
+      <p>#159 mergeado (<code>7bbdf62</code>). O CI do push ficou vermelho por dois motivos alheios ao pagamento: a Program Truth não se materializa em checkout raso, e um teste de paginação por cursor. A Railway reconstruiu só a vitrine; API e painel ficaram em <code>ab500042</code> — SEV2 de identidade, na direção segura.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 00h47</span>
+      <p>Ensaio de restauração VERIFIED: PostgreSQL 18.6, 238 migrations, RTO 92 s, RPO 18,48 h. O dump restaurado foi produzido pelo job em <code>c1ccaabd</code>.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 02h43 → 03h35</span>
+      <p>#161 mergeado (<code>ea370077</code>): baseline exato reparado, teste de cursor fixado, zero advisories no lockfile. CI verde. Rollout em série produziu o segundo SEV2 de identidade; convergência às 03h35, com o vigia re-etiquetado pelo pipeline às 03h34.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 04h01</span>
+      <p><code>backup-r2 RELEASE_IDENTITY_DIVERGED</code>. Falso — seção 02.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 06h53</span>
+      <p>#160 mergeado (<code>ccfe0f7a</code>): GO-TOOL-01, o gate de promoção fail-closed. CI 12/12 no SHA exato; segurança verde no push e no dispatch; Railway pulou os 11 serviços (nenhuma entrada tocada); <code>go-promotion.yml</code> com zero execuções.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 09h05</span>
+      <p>Primeira ronda agendada de segurança: run 547, vermelha — seção 02.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · ~12h50</span>
+      <p>PR #162 aberto em rascunho com as duas correções, provas locais no corpo, acompanhamento de CI ligado.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">04</span><h2>Estado agora</h2></div>
+  <div class="stack">
+    <div class="tw">
+      <table>
+        <thead><tr><th>Peça</th><th>Onde está</th><th>Leitura</th></tr></thead>
+        <tbody>
+          <tr><td>Código (<code>main</code>)</td><td><code>ccfe0f7a</code> · #160</td><td>CI verde no SHA exato; segurança verde em push/dispatch, vermelha na ronda até o #162</td></tr>
+          <tr><td>API, workers, painel, vitrine</td><td><code>ea370077</code></td><td>Convergida às 03h35; #160 não tocou entradas de nenhum serviço, então a Railway pulou — correto</td></tr>
+          <tr><td>Vigia externo</td><td>tag <code>ea370077</code> + roster por serviço</td><td>Re-etiquetado pelo pipeline (run #50, 03h34). Ainda com a sonda antiga do backup</td></tr>
+          <tr><td>Banco</td><td>PostgreSQL 18.6 · 238 migrations</td><td>Restauração ensaiada e verificada em 02/09</td></tr>
+          <tr><td>Backup diário</td><td>job em <code>c1ccaabd</code></td><td>Motor idêntico ao HEAD; dump das 06h15 UTC dentro do prazo</td></tr>
+          <tr><td>Program Truth / rel-00</td><td>v4 · <code>NO_GO</code></td><td><code>promotionEligible: false</code>; perfil beta com PIX/CARD ligados</td></tr>
+          <tr><td>Gate de promoção</td><td>GO-TOOL-01 instalado</td><td>Zero execuções; próximo passo é um request real com evidência</td></tr>
+          <tr><td>Capacidades externas</td><td>14 adapters FAKE/SHADOW/DISABLED</td><td>1 de 14 filiais pronta para Pix/cartão; nenhuma prova contra provedor real ainda</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">05</span><h2>O documento novo está correto?</h2></div>
+  <div class="stack">
+    <p class="prose">A auditoria de 01/09 (<code>MaWall_Auditoria_GO_20260901.md</code>) é séria e, na essência, certa: o caminho é evidência verificável por SHA, não mais um plano. Mas foi escrita <strong>antes</strong> de metade das coisas que ela pede acontecerem, e em dois pontos leu o repositório errado.</p>
+    <div class="tw">
+      <table>
+        <thead><tr><th>O que ela afirma</th><th>O que o repositório mostra hoje</th><th>Efeito</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>REL-IDENTITY, SAME-SHA-CI, RESTORE, PROMOTION-ROOT como P0 abertos</td>
+            <td>Frota convergida (03h35), CI 12/12 no SHA exato (#160), restauração VERIFIED (00h47), gate instalado (#160)</td>
+            <td><strong style="color:var(--go)">Já superado</strong></td>
+          </tr>
+          <tr>
+            <td>Sinapse "substancialmente corrigido"</td>
+            <td>Nenhum arquivo de <code>components/brain</code> mudou. As alturas mágicas do <code>.brain-chat</code> e o regex de <code>degraded</code> seguem lá; a matriz Chromium não tem viewport com menos de 500px de altura</td>
+            <td><strong style="color:var(--stop)">Errado</strong></td>
+          </tr>
+          <tr>
+            <td>Exige <code>PAYMENT_RECONCILE_ENABLED=true</code> literal</td>
+            <td>O padrão <code>auto</code> já liga o processador (<code>!== 'false'</code>); atraso de job zero</td>
+            <td><strong style="color:var(--hold)">Forma, não fundo</strong></td>
+          </tr>
+          <tr>
+            <td>GO-TOOL-03: pôr os crons (<code>db-backup</code>, watchdog do backup, synthetic) no gatilho coordenado</td>
+            <td>O contrato de deploy os <em>exclui</em> de propósito, e o gate proíbe que observem o marcador. O remédio certo era o vigia honrar o contrato — feito no #162. Do GO-TOOL-03 sobra só a janela de env</td>
+            <td><strong style="color:var(--stop)">Remédio errado</strong></td>
+          </tr>
+          <tr>
+            <td>ZAP baseline como evidência de segurança</td>
+            <td>Os alertas M4 continuam sem nome nem triagem; ZAP e CodeQL seguem manuais</td>
+            <td><strong style="color:var(--hold)">Não viu</strong></td>
+          </tr>
+          <tr>
+            <td>Pix/cartão "prontos para o piloto"</td>
+            <td>Código sim; capacidade não — 1 de 14 filiais</td>
+            <td><strong style="color:var(--hold)">Incompleto</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <span class="eyebrow">O padrão</span>
+      <p>O documento acerta quando fala de processo e erra quando afirma estado sem executar. É o mesmo padrão do parecer de 31/08. A regra que vale para os dois: <strong>estado atual só por SHA, medição ou evidência no repositório</strong> — nunca por leitura de plano.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">06</span><h2>Os cinco próximos movimentos</h2></div>
+  <div class="stack">
+    <div class="day">
+      <span class="when">1 · Hoje</span>
+      <p>Revisar e mergear o #162. Disparar <code>watchdog-release-tag</code> à mão (ou esperar o próximo deploy) para o Worker receber a sonda nova. Conferir amanhã às 04h: o alerta do backup não deve voltar, e a ronda das 07h17 UTC deve ficar verde.</p>
+    </div>
+    <div class="day">
+      <span class="when">2 · Sinapse</span>
+      <p>O hotfix de ~40 linhas: <code>degraded</code> derivado do estado real das consultas, cadeia de altura do chat sem piso mágico, input em 16px. Até lá, esconder a página do menu operacional.</p>
+    </div>
+    <div class="day">
+      <span class="when">3 · Defender o link público</span>
+      <p><code>check:menu:browser</code> (4.886 linhas de gate que nunca rodaram no CI) entra no <code>full-quality</code> ou no PR marcado. Sem isso a próxima onda de CSS desfaz a anterior em silêncio.</p>
+    </div>
+    <div class="day">
+      <span class="when">4 · Janela de env</span>
+      <p><code>TENANT_GUARD_MODE=enforce</code> e <code>PAYMENT_RECONCILE_ENABLED=true</code> (forma), com o projetor GO-TOOL-02 registrando o estado do painel Railway como evidência, não como memória.</p>
+    </div>
+    <div class="day">
+      <span class="when">5 · Fase D</span>
+      <p>Um Pix real na única filial pronta, com a evidência guardada no R2 e um request de promoção de verdade passando pelo GO-TOOL-01. É a primeira vez que o gate vai ter algo para julgar.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Segunda leitura em 02/09/2026, sobre <code>main</code> em <code>ccfe0f7a</code>, com os logs dos runs 547 e #50 do GitHub Actions, o histórico do repositório e as evidências em <code>docs/releases/evidence</code>. As correções estão no PR #162 (rascunho) e não foram mergeadas por mim.</p>
+  <p>Nenhum deploy, credencial ou configuração de produção foi tocado. Prontidão técnica não substitui aconselhamento jurídico, fiscal ou contábil.</p>
+</footer>
+
+</div>

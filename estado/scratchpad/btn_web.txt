@@ -1,0 +1,194 @@
+TOTAL 193
+apps/web/src/components/cash/NoCashRegisterDialog.tsx:62  <button type="button" className="cash-noreg-primary" onClick={onOpenRegister} disabled={busy} > {t("cash.noRegister.openRegister")} <small>{t("cash.noRegister.openRegisterHint")}</
+apps/web/src/components/cash/CashCenter.tsx:1235  <button type="button" onClick={onOpen}> <Play size={16} /> {t("cash.noOpen.openCash")} </button>
+apps/web/src/components/cash/CashCenter.tsx:1718  <button type="button" disabled={saving || cashOpen} onClick={onClose} > <LockKeyhole size={15} /> {t("cash.shift.closeShift")} </button>
+apps/web/src/components/cash/CashCenter.tsx:1802  <button type="submit" disabled={saving}> <Play size={15} /> {saving ? t("cash.shift.opening") : t("cash.shift.openShift")} </button>
+apps/web/src/components/cash/CashCenter.tsx:1886  <button type="button" className={active ? "is-active" : ""} onClick={onClick} > {icon} {label} </button>
+apps/web/src/components/cash/CashDialogs.tsx:92  <button type="button" onClick={onClose}> {t("cash.dialogs.cancel")} </button>
+apps/web/src/components/cash/CashDialogs.tsx:95  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("cash.dialogs.open.opening") : t("cash.dialogs.open.confirm")} </button>
+apps/web/src/components/cash/CashDialogs.tsx:248  <button type="button" onClick={onClose}> {t("cash.dialogs.cancel")} </button>
+apps/web/src/components/cash/CashDialogs.tsx:251  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("cash.dialogs.movement.registering") : t("cash.dialogs.movement.confirm")} </button>
+apps/web/src/components/cash/CashDialogs.tsx:484  <button type="button" onClick={onClose}> {t("cash.dialogs.cancel")} </button>
+apps/web/src/components/admin/AdminCenter.tsx:187  <button type="button" className="cust-ghost adm-sm" onClick={onRetry} disabled={retrying} > {retrying ? t("common.loading") : t("common.retry")} </button>
+apps/web/src/components/admin/AdminCenter.tsx:220  <button type="button" className="cust-ghost adm-sm" onClick={onRetry} disabled={retrying} > {retrying ? t("common.loading") : t("common.retry")} </button>
+apps/web/src/components/admin/AdminCenter.tsx:416  <button className={active ? "cust-row is-active" : "cust-row"} onClick={onClick}> <span className="cust-avatar">{user.name.slice(0, 1).toUpperCase()}</span> <span className="cust-r
+apps/web/src/components/admin/AdminCenter.tsx:825  <button type="button" className="cust-ghost" onClick={onClose}> {t("admin.common.cancel")} </button>
+apps/web/src/components/admin/AdminCenter.tsx:828  <button type="submit" form={formId} className="cust-primary" disabled={save.isPending || blocked} > {save.isPending ? t("admin.userForm.creating") : t("admin.userForm.create")} </b
+apps/web/src/components/admin/AdminCenter.tsx:1297  <button type="button" className="cust-ghost" onClick={onClose}> {t("admin.common.cancel")} </button>
+apps/web/src/components/admin/AdminCenter.tsx:1300  <button type="submit" form={formId} className="cust-primary" disabled={save.isPending} > {save.isPending ? t("admin.roleForm.creating") : t("admin.roleForm.create")} </button>
+apps/web/src/components/reservations/ReservationsCenter.tsx:1708  <button type="submit" form={formId} className="cust-primary" disabled={save.isPending || !startsAt || !suggestionsAuthorityKnown} > {save.isPending ? "Salvando..." : reservation ? 
+apps/web/src/components/reservations/ReservationsCenter.tsx:1895  <button type="submit" form={formId} className="cust-primary" disabled={save.isPending} > {save.isPending ? "Salvando..." : entry ? "Salvar fila" : "Adicionar a fila"} </button>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:328  <button type="button" onClick={openAssign} disabled={plans.isLoading || plans.isError} > <Plus size={13} /> {t("platformPage.tenant.plan.assign")} </button>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:336  <button type="button" className="pt-reactivate" onClick={openReactivate}> <RotateCcw size={13} /> {t("platformPage.tenant.plan.reactivate")} </button>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:353  <button type="button" onClick={openOverride}> <ShieldAlert size={13} /> {t("platformPage.tenant.plan.newOverride")} </button>
+apps/web/src/components/platform/PlatformTenantPanels.tsx:523  <button className="pt-sensitive" type="submit" disabled={assign.isPending || !planCode || !planVersion} > {assign.isPending ? t("platformPage.tenant.plan.assigning") : t("platformP
+apps/web/src/components/platform/PlatformTenantPanels.tsx:622  <button className="pt-sensitive" type="submit" disabled={reactivate.isPending || reactivateUntil <= todayInput()} > {reactivate.isPending ? t("platformPage.tenant.plan.reactivating
+apps/web/src/components/platform/PlatformTenantPanels.tsx:711  <button className="pt-sensitive" type="submit" disabled={updateStatus.isPending || nextStatus === current.status} > {updateStatus.isPending ? t("platformPage.tenant.plan.updating")
+apps/web/src/components/platform/PlatformTenantPanels.tsx:833  <button className="pt-sensitive" type="submit" disabled={ grantOverride.isPending || !capability.trim() || overrideReason.trim().length < 3 || (!overrideLimit.trim() && overrideEna
+apps/web/src/components/platform/PlatformTenantPanels.tsx:1566  <button type="button" onClick={onRefresh} disabled={fetching}> <RefreshCcw size={13} />{" "} {fetching ? t("platformPage.common.refreshing") : t("platformPage.common.refresh")} </b
+apps/web/src/components/platform/PlatformTenantPanels.tsx:1589  <button type="button" onClick={onRetry}> {t("platformPage.common.retry")} </button>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3377  <button type="button" onClick={closeCreateTableDialog}> {t("floor.editorShell.cancel", "Cancelar")} </button>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:3380  <button type="submit" className="is-primary" disabled={saving}> <Plus size={16} /> {t("floor.canvas.create.submit")} </button>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4403  <button type="button" onClick={handleDuplicateSelectedObject} > <Copy size={15} /> {t("floor.canvas.inspector.duplicate")} </button>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:4416  <button type="button" onClick={handleDeleteSelectedObject}> <Trash2 size={15} /> {t("floor.canvas.inspector.removeObject")} </button>
+apps/web/src/components/floor-map/FloorMapCanvas.tsx:5590  <button type="button" onClick={onClose}> <X size={15} aria-hidden="true" /> {t("floor.editorShell.close", "Fechar")} </button>
+apps/web/src/components/floor-map/SalonLiveScene.tsx:1333  <button type="button" className="salon-live-dock-more" onClick={onOpenMovementQueue} > {t("floor.scene.seeQueue")} <ArrowRight size={14} /> </button>
+apps/web/src/components/floor-map/FloorModal.tsx:82  <button key={action.id} type="button" className={`tone-${action.tone ?? "neutral"}`} onClick={action.onSelect} > {action.label} </button>
+apps/web/src/components/floor-map/SalonView.tsx:2477  <button type="button" className="map-action-button is-primary" onClick={onEditMap} > {t("floor.canvas.warning.cta")} </button>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:1877  <button onClick={onClose}>{t("delivery.planner.cancel")}</button>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:1878  <button className="is-primary" disabled={!selected || busy} onClick={onConfirm} > <Truck size={15} />{" "} {busy ? t("delivery.planner.dispatching") : t("delivery.planner.confirm")
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2041  <button className="rd-btn rd-btn-ifood" type="button" onClick={onCallIfoodDriver} > <Bike size={13} aria-hidden="true" />{" "} {t("delivery.ifoodDriver.rowCta")} </button>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2280  <button type="button" onClick={onClose}> {t("delivery.settlement.cancel")} </button>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2283  <button className="is-primary" disabled={ busy || (method === "CASH" && (tenderedCents === null || tenderedCents < delivery.totalCents)) } type="submit" > <PackageCheck size={16} /
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2471  <button className="rd-btn rd-btn-primary" disabled={busy} onClick={onDispatch} > <RouteIcon size={13} /> {t("delivery.routes.chooseRoute")} </button>
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2480  <button className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`} disabled={busy} onClick={onDeliver} > <PackageCheck size={13} />{" "} {arrived ? t("delivery.routes.confirm
+apps/web/src/components/delivery/RoutesDeliveries.tsx:2492  <button className="rd-btn rd-btn-return" disabled={busy} onClick={onReturn} > <RotateCcw size={13} />{" "} {arrived ? t("delivery.routes.confirmReturn") : t("delivery.routes.return
+apps/web/src/components/delivery/CourierOperationsModal.tsx:705  <button className="is-primary" disabled={saveMut.isPending} type="submit" > <Plus size={15} />{" "} {saveMut.isPending ? t("common.saving") : editing ? t("delivery.couriers.form.sa
+apps/web/src/components/delivery/DeliveryLocationCard.tsx:205  <button className="dloc-zone-add" onClick={addZone} disabled={!zonesLoaded}><Plus size={13} /> {t("delivery.location.addZone")}</button>
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:197  <button type="button" data-autofocus onClick={onOpenFloor}> <i> <UtensilsCrossed size={20} /> </i> <strong>{t("orders.intake.channelDineIn")}</strong> <span>{t("orders.intake.chann
+apps/web/src/components/orders/NewOrderIntakeModal.tsx:219  <button type="button" onClick={onOpenDelivery}> <i> <Bike size={20} /> </i> <strong>{t("orders.intake.channelDelivery")}</strong> <span>{t("orders.intake.channelDeliveryDesc")}</sp
+apps/web/src/components/orders/OrderDetailPanel.tsx:2331  <button onClick={onGoToKitchen}> <ChefHat size={17} /> {t("orders.detail.viewKitchen")} </button>
+apps/web/src/components/orders/OrderDetailPanel.tsx:2337  <button onClick={onGoToBar}> <Wine size={17} /> {t("orders.detail.viewBar")} </button>
+apps/web/src/components/orders/OrderDetailPanel.tsx:2343  <button onClick={onGoToBilling}> <CreditCard size={17} /> {t("orders.detail.viewBill")} </button>
+apps/web/src/components/customers/CustomersCenter.tsx:288  <button className="cust-primary" onClick={openCreate}> <UserPlus size={16} /> {t("customers.newCustomer")} </button>
+apps/web/src/components/customers/CustomersCenter.tsx:567  <button className="cust-ghost" onClick={onEdit}> <Pencil size={14} /> {t("customers.detail.edit")} </button>
+apps/web/src/components/customers/CustomersCenter.tsx:636  <button type="submit" disabled={savingNote || !noteDraft.trim()}> <Plus size={15} /> </button>
+apps/web/src/components/customers/CustomersCenter.tsx:747  <button type="button" className="cust-ghost" onClick={onClose}> {t("customers.dialog.cancel")} </button>
+apps/web/src/components/customers/CustomersCenter.tsx:750  <button type="submit" form={formId} className="cust-primary" disabled={saving} > {saving ? t("common.saving") : duplicateAck ? t("customers.dialog.createAnyway") : form.id ? t("cus
+apps/web/src/components/customers/CustomerPrivacyActions.tsx:160  <button className="cust-primary" onClick={onErased}> {t("customers.privacy.doneClose")} </button>
+apps/web/src/components/customers/CustomerPrivacyActions.tsx:226  <button className="cust-ghost" onClick={onClose}> {t("customers.dialog.cancel")} </button>
+apps/web/src/components/customers/CustomerPrivacyActions.tsx:229  <button className="cust-primary" form={formId} type="submit" style={{ background: "var(--ros-danger)" }} disabled={!confirmado || !motivoValido || mutation.isPending} > {mutation.i
+apps/web/src/components/commercial/SubscriptionSelfService.tsx:238  <button type="submit" className="cust-primary" disabled={busy}> {changePlan.isPending ? t("commercial.selfService.planChange.submitting") : t("commercial.selfService.planChange.sub
+apps/web/src/components/commercial/SubscriptionPanel.tsx:84  <button className="cust-ghost" onClick={refresh}>{t("commercial.subscription.retry")}</button>
+apps/web/src/components/commercial/SubscriptionPanel.tsx:104  <button className="cust-ghost" onClick={refresh} disabled={refreshing}> <RefreshCcw size={14} className={refreshing ? "is-spinning" : ""} /> {refreshing ? t("commercial.subscriptio
+apps/web/src/components/layout/AppShell.tsx:1632  <button type="button" className="ros-modules-logout" onClick={onLogout} > <LogOut size={14} /> {t("nav.logout")} </button>
+apps/web/src/components/layout/AppShell.tsx:1753  <button type="button" className="ros-usermenu-logout" onClick={onLogout} > <LogOut size={15} /> {t("nav.logout")} </button>
+apps/web/src/components/settings/CouponsBlock.tsx:393  <button type="button" className="cust-primary" disabled={create.isPending || !couponReachesSomeone(draft)} onClick={submit} > {t("settings.coupons.save")} </button>
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:422  <button type="button" className="sfp__btn sfp__btn--primary" disabled={!canManage || save.isPending} onClick={submit} > {save.isPending ? t("settings.storefront.hours.saving") : t(
+apps/web/src/components/settings/StorefrontHoursBlock.tsx:660  <button type="button" className="sfp__btn sfp__btn--ghost" disabled={!canManage || upsert.isPending} onClick={submit} > {upsert.isPending ? t("settings.storefront.hours.exceptions.
+apps/web/src/components/settings/StorefrontDefenseBlock.tsx:311  <button type="button" className="sfp__btn sfp__btn--shield" disabled={disabled || pending || applied} onClick={ligarDefesa} > <ShieldAlert size={16} aria-hidden="true" /> {pending 
+apps/web/src/components/settings/PersonalizationPanel.tsx:135  <button type="button" className="pz-preview-btn" tabIndex={-1}> {t("settings.personalization.previewAction", "Ação")} </button>
+apps/web/src/components/settings/PersonalizationPanel.tsx:157  <button type="button" className="pz-preview-btn" tabIndex={-1}> {t("settings.personalization.previewAction", "Ação")} </button>
+apps/web/src/components/billing/PixChargeButton.tsx:78  <button type="button" className="ds-btn ds-btn-secondary" onClick={createCharge} disabled={disabled || creating || remainingCents <= 0} aria-busy={creating} > <QrCode size={16} /> 
+apps/web/src/components/billing/PixChargeButton.tsx:190  <button type="button" className="ds-btn ds-btn-secondary pix-dialog-copy" onClick={copyCode} > <Copy size={15} /> {t("billing.pix.copy")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:856  <button className="cust-ghost" onClick={invalidate}> {t("integrations.center.retry")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:922  <button className="cust-ghost" onClick={invalidate} disabled={connections.isFetching || health.isFetching} > <RefreshCcw size={14} /> {t("integrations.center.refresh")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:929  <button className="cust-primary" onClick={openWizard}> <Plus size={15} /> {t("integrations.center.newConnection")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:999  <button className="cust-primary" onClick={openWizard}> <Plus size={15} /> {t("integrations.center.empty.cta")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:1071  <button type="button" className="integration-back-link" onClick={openHub} > <ArrowLeft size={14} aria-hidden="true" /> {t("integrations.center.hub.backToHub")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:2161  <button className="cust-primary" onClick={onCreate} disabled={pending} > {pending ? t("integrations.center.wizard.creating") : t("integrations.center.wizard.create")}{" "} <Check s
+apps/web/src/components/integrations/IntegrationCenter.tsx:2679  <button type="button" className="cust-ghost" onClick={reloadFromServer} > {t("integrations.center.authority.reload")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:3664  <button type="button" className="cust-ghost" onClick={refreshProfile} disabled={profile.isFetching} > <RefreshCcw size={13} aria-hidden="true" /> {profile.isFetching ? t("integrati
+apps/web/src/components/integrations/IntegrationCenter.tsx:3693  <button className="cust-ghost" onClick={refreshProfile}> {t("integrations.center.retry")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:3907  <button className="cust-ghost" onClick={retryStatus}> {t("integrations.center.retry")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:4173  <button className="cust-ghost" onClick={reloadHoursFromPartner}> {t("integrations.center.merchant.hours.reload")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:4278  <button className="cust-primary" onClick={submitHours} disabled={saveHours.isPending || !weekTouched || hoursStale} > {saveHours.isPending ? t("integrations.center.merchant.hours.s
+apps/web/src/components/integrations/IntegrationCenter.tsx:4920  <button type="button" className="cust-ghost" onClick={onRetry}> {t("integrations.center.orders.reload")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5049  <button type="button" className="cust-ghost" onClick={props.onRetry}> {t("integrations.center.activity.reload")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5116  <button className="cust-ghost" onClick={onRetry}> {t("integrations.center.timeline.reload")} </button>
+apps/web/src/components/integrations/IntegrationCenter.tsx:5401  <button className="cust-ghost" onClick={onRetry}> {t("integrations.center.issues.reload")} </button>
+apps/web/src/components/integrations/CursorPager.tsx:32  <button type="button" className="cust-ghost" disabled={!hasPrevious || loading} onClick={onPrevious} > <ArrowLeft size={13} aria-hidden="true" /> {t("integrations.center.reviews.pr
+apps/web/src/components/integrations/CursorPager.tsx:41  <button type="button" className="cust-ghost" disabled={!hasMore || loading} onClick={onNext} > {t("integrations.center.reviews.next")} <ArrowRight size={13} aria-hidden="true" /> <
+apps/web/src/components/integrations/ChannelFinancePanel.tsx:243  <button className="cust-ghost" type="button" onClick={refreshAll} disabled={!rangeValid || sales.isFetching} > <RefreshCw size={13} /> {t("integrations.center.finance.refresh")} </
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:255  <button className="cust-primary" type="button" onClick={readPlan}> <ClipboardList size={14} />{" "} {publish.data ? t("integrations.center.publication.reviewAgain") : t("integratio
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:364  <button className="cust-ghost" type="button" onClick={readPlan}> {t("integrations.center.publication.reviewAgain")} </button>
+apps/web/src/components/integrations/CatalogPublicationPanel.tsx:379  <button className="cust-ghost" type="button" onClick={readPlan}> {t("integrations.center.publication.reviewAgain")} </button>
+apps/web/src/components/integrations/IntegrationReadinessPanel.tsx:305  <button type="button" className="cust-ghost" onClick={readiness.refetch} > {t("integrations.center.retry")} </button>
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:425  <button type="submit" className="cust-primary" disabled={ busy !== null || applicationDraft.name.trim().length < 2 || applicationDraft.scopes.length === 0 } > <KeyRound size={14} /
+apps/web/src/components/integrations/PartnerApplicationManager.tsx:517  <button type="submit" className="cust-primary" disabled={ busy !== null || !selectedApplicationId || credentialDraft.name.trim().length < 2 || credentialDraft.scopes.length === 0 }
+apps/web/src/components/integrations/ChannelWidgetSlot.tsx:168  <button className="cust-primary" type="submit" disabled={!valid || !dirty || save.isPending} > {save.isPending ? t("integrations.center.widget.saving") : t("integrations.center.wid
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:652  <button type="submit" className="cust-primary" disabled={ busy === "create" || !draft.applicationId || !draft.url || draft.eventTypes.length === 0 } > <KeyRound size={14} />{" "} {
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:1044  <button type="button" className="cust-primary" onClick={onCopy} autoFocus > <Copy size={14} />{" "} {copied ? t("integrations.webhooks.secret.copiedButton") : t("integrations.webho
+apps/web/src/components/integrations/WebhookDeliveryPortal.tsx:1095  <button type="button" className="cust-ghost" onClick={onDone} disabled={!acknowledged} > {t("integrations.webhooks.secret.finish")} </button>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:259  <button className="cust-primary" type="button" onClick={readPlan}> <RefreshCw size={14} />{" "} {runImport.data ? t("integrations.center.import.reviewAgain") : t("integrations.cent
+apps/web/src/components/integrations/CatalogImportPanel.tsx:363  <button className="cust-ghost" type="button" onClick={readPlan}> {t("integrations.center.import.reviewAgain")} </button>
+apps/web/src/components/integrations/CatalogImportPanel.tsx:376  <button className="cust-ghost" type="button" onClick={readPlan}> {t("integrations.center.import.reviewAgain")} </button>
+apps/web/src/components/integrations/ChannelReviewsPanel.tsx:379  <button type="submit" className="cust-primary" disabled={!valid || pending} > <Send size={13} aria-hidden="true" />{" "} {pending ? t("integrations.center.reviews.sending") : t("in
+apps/web/src/components/menu/ProductForm.tsx:350  <button type="button" onClick={onCancel}> {t('menu.common.cancel')} </button>
+apps/web/src/components/menu/ProductForm.tsx:353  <button type="submit" className="is-primary" disabled={saving}> <Save size={16} /> {saving ? t('menu.common.saving') : t('menu.productForm.save')} </button>
+apps/web/src/components/menu/CategoryForm.tsx:123  <button type="button" onClick={onCancel}> {t('menu.common.cancel')} </button>
+apps/web/src/components/menu/CategoryForm.tsx:126  <button type="submit" className="is-primary" disabled={saving}> <Save size={16} /> {saving ? t('menu.common.saving') : t('menu.categoryForm.save')} </button>
+apps/web/src/components/menu/CategoryRail.tsx:125  <button type="button" className="mw-rail__new" onClick={onCreate}> <Plus size={15} /> {!collapsed && t("menu.workspace.create.category")} </button>
+apps/web/src/components/menu/ProductInspector.tsx:240  <button type="button" className="mw-btn is-primary" onClick={onEdit}> <Pencil size={14} /> {t("menu.workspace.inspector.actions.edit")} </button>
+apps/web/src/components/menu/ProductInspector.tsx:244  <button type="button" className="mw-btn" disabled={busy} onClick={onToggleAvailability} > {product.isAvailable ? <Pause size={14} /> : <Play size={14} />} {product.isAvailable ? t(
+apps/web/src/components/menu/ProductInspector.tsx:255  <button type="button" className="mw-btn" onClick={onDuplicate}> <Copy size={14} /> {t("menu.workspace.inspector.actions.duplicate")} </button>
+apps/web/src/components/menu/ProductInspector.tsx:259  <button type="button" className="mw-btn is-danger" disabled={busy} onClick={onToggleActive} > <Power size={14} /> {product.isActive ? t("menu.workspace.inspector.actions.deactivate
+apps/web/src/components/menu/MenuCenter.tsx:512  <button type="button" className="mw-btn is-primary" onClick={primaryAction.run} > <Plus size={15} /> {primaryAction.label} </button>
+apps/web/src/components/menu/BulkBar.tsx:158  <button type="button" className="mw-icon-btn" onClick={onDismissFailures}> <X size={14} /> </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:169  <button type="button" onClick={onClose}> {t("inventory.dialogs.common.cancel")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:172  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("inventory.dialogs.common.saving") : t("inventory.dialogs.common.save")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:356  <button type="button" onClick={onClose}> {t("inventory.dialogs.common.cancel")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:359  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("inventory.dialogs.stock.registering") : t("inventory.dialogs.stock.confirm")} </butt
+apps/web/src/components/inventory/InventoryDialogs.tsx:477  <button type="button" onClick={onClose}> {t("inventory.dialogs.common.cancel")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:480  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("inventory.dialogs.common.saving") : t("inventory.dialogs.common.save")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:696  <button type="button" onClick={onClose}> {t("inventory.dialogs.common.cancel")} </button>
+apps/web/src/components/inventory/InventoryDialogs.tsx:699  <button type="submit" className="is-primary" disabled={saving}> <Save size={15} /> {saving ? t("inventory.dialogs.purchase.creating") : t("inventory.dialogs.purchase.create")} </bu
+apps/web/src/components/inventory/InventoryCenter.tsx:1014  <button type="button" onClick={onShowOut}> {t("inventory.center.ops.viewZero")} </button>
+apps/web/src/components/inventory/InventoryCenter.tsx:1019  <button type="button" onClick={onShowLow}> {t("inventory.center.ops.viewLow")} </button>
+apps/web/src/components/inventory/InventoryCenter.tsx:1036  <button type="button" onClick={onShowPurchases}> {t("inventory.center.ops.openPurchasesButton")} </button>
+apps/web/src/components/inventory/InventoryCenter.tsx:1185  <button type="button" className="is-wide" onClick={onPurchase}> <ShoppingCart size={15} /> {t("inventory.center.detail.createPurchase")} </button>
+apps/web/src/components/inventory/InventoryCenter.tsx:1366  <button type="button" className="is-primary" onClick={onCreate}> <PackagePlus size={15} /> {t("inventory.center.suppliers.newSupplier")} </button>
+apps/web/src/components/inventory/InventoryCenter.tsx:1459  <button type="button" className="is-primary" onClick={onCreate}> <PackagePlus size={15} /> {t("inventory.center.purchases.newOrder")} </button>
+apps/web/src/components/brain/ShiftCommand.tsx:996  <button type="button" onClick={onClick}> {icon} <span>{label}</span> </button>
+apps/web/src/components/brain/BrainChat.tsx:342  <button type="button" className="bchat-back" onClick={onBack}> <ArrowLeft size={16} /> {t("brain.chat.backToPanel")} </button>
+apps/web/src/components/brain/ShiftAutonomy.tsx:365  <button type="button" className="cmd-link" onClick={onOpenAudit}> {t("shift.autonomy.whoChanged")} </button>
+apps/web/src/components/onboarding/OnboardingChecklist.tsx:393  <button type="submit" className="cust-danger" disabled={ !blockedReason.trim() || busy || !onboardingAuthorityKnown } > {t("onboarding.registerBlock")} </button>
+apps/web/src/components/alerts/AlertsCenter.tsx:1464  <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={busy || !canManage} onClick={props.onSaveNote} > <Check size={14} /> {t("common.save", "Salvar")} </butt
+apps/web/src/components/alerts/AlertsCenter.tsx:1483  <button type="button" className="atw-note-add" onClick={props.onStartNote} > <MessageSquarePlus size={14} /> {t("alerts.ctx.addNote", "Adicionar observação")} </button>
+apps/web/src/components/alerts/AlertsCenter.tsx:1517  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={busy} onClick={props.onAck} > <Check size={14} /> {t("alerts.actions.acknowledge", "Reconhecer")} </bu
+apps/web/src/components/alerts/AlertsCenter.tsx:1548  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={busy} onClick={props.onUnsnooze} > <AlarmClockOff size={14} /> {t("alerts.actions.unsnooze", "Retomar 
+apps/web/src/components/alerts/AlertsCenter.tsx:1559  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={busy} onClick={props.onOpenSnooze} > <Clock size={14} /> {t("alerts.actions.snooze", "Adiar")} </butto
+apps/web/src/components/alerts/AlertsCenter.tsx:1585  <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={busy} onClick={props.onResolve} > <CheckCircle2 size={14} /> {t("alerts.actions.resolve", "Marcar resolv
+apps/web/src/components/alerts/AlertsCenter.tsx:1596  <button type="button" className="atw-ignore-trigger" disabled={busy} onClick={props.onOpenIgnore} > <CircleSlash size={13} /> {t("alerts.actions.ignore", "Ignorar")} </button>
+apps/web/src/components/alerts/AlertsCenter.tsx:1617  <button type="button" className="ds-btn ds-btn-danger ds-btn-sm" disabled={ busy || (alert.severity === "CRITICAL" && !props.ignoreReason.trim()) } onClick={props.onConfirmIgnore} 
+apps/web/src/components/table-action/OrderPad.tsx:573  <button type="button" className="pad-sent-link" onClick={props.onOpenSent} > {props.sentSummary} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1197  <button type="button" disabled={busy} onClick={onAction}> {actionIcon} {actionLabel} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1338  <button type="button" disabled={busy} onClick={onUseRemaining}> {t("tableOp.drawer.useRemaining")} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1342  <button type="button" disabled={busy} onClick={onClearAmount}> {t("tableOp.drawer.clearAmount")} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1382  <button type="button" disabled={busy} onClick={onRegister}> <CreditCard size={17} /> {t("tableOp.actions.registerPayment")} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1391  <button type="button" className="table-payment-secondary" disabled={busy} onClick={onResume} > <RefreshCcw size={17} /> {t("tableOp.actions.resumeBill")} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1403  <button type="button" className="table-payment-primary" disabled={busy} onClick={onCloseBill} > <CheckCircle2 size={17} /> {t("tableOp.actions.closeBill")} </button>
+apps/web/src/components/table-action/TableActionDrawer.tsx:1415  <button type="button" className="table-payment-primary" disabled={busy} onClick={onCloseSession} > <RefreshCcw size={17} /> {t("tableOp.actions.closeSession")} </button>
+apps/web/src/components/table-action/PaymentPanel.tsx:1374  <button type="button" className="paypanel-ghost" disabled={busy} onClick={cancelSplit} > {t("tableOps.paypanel.splitCancel")} </button>
+apps/web/src/components/table-action/PaymentPanel.tsx:1557  <button type="button" className="paypanel-ghost" disabled={locked} onClick={chargeWholeRemaining} > {t("tableOps.paypanel.chargeRemaining")} </button>
+apps/web/src/components/modifiers/ProductChoiceDialog.tsx:123  <button type="button" onClick={onClose}> {t("modifiers.common.cancel")} </button>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:164  <button type="button" onClick={onCancel}> {t("modifiers.common.cancel")} </button>
+apps/web/src/components/modifiers/ModifierGroupForm.tsx:167  <button type="submit" className="is-primary" disabled={saving}> <Check size={16} /> {saving ? t("modifiers.common.saving") : t("modifiers.groupForm.save")} </button>
+apps/web/src/components/modifiers/ModifierForm.tsx:136  <button type="button" onClick={onCancel}> {t("modifiers.common.cancel")} </button>
+apps/web/src/components/modifiers/ModifierForm.tsx:139  <button type="submit" className="is-primary" disabled={saving}> <Check size={15} /> {saving ? t("modifiers.common.saving") : t("modifiers.optionForm.save")} </button>
+apps/web/src/components/modifiers/ModifierGroupsCenter.tsx:359  <button type="submit" form={modifierFormId} className="is-primary" disabled={saving} > <Check size={15} /> {saving ? t("modifiers.common.saving") : t("modifiers.optionForm.save")} 
+apps/web/src/components/documents/DocumentPreviewModal.tsx:83  <button type="button" className="doc-btn doc-btn-primary" onClick={onPrint} data-autofocus > {reprint ? <RotateCcw size={16} /> : <Printer size={16} />} {reprint ? t("documents.pre
+apps/web/src/components/documents/DocumentPreviewModal.tsx:96  <button type="button" className="doc-btn doc-btn-ghost" onClick={onPrintThermal} aria-busy={thermalState === "printing"} aria-disabled={thermalState === "printing"} > <ReceiptText 
+apps/web/src/components/documents/DocumentPreviewModal.tsx:113  <button type="button" className="doc-btn doc-btn-ghost" onClick={onClose}> {t("documents.preview.close")} </button>
+apps/web/src/ui/components/RealtimeStatus.tsx:44  <button type="button" className="ds-realtime-retry" onClick={onReconnect}> {t("ui.realtime.reconnect")} </button>
+apps/web/src/ui/components/Button.tsx:47  <button type={type} className={classes} {...rest}> {iconLeft ?? icon} {children} {iconRight} </button>
+apps/web/src/auth/LoginPage.tsx:572  <button type="button" className="login-link login-back-link" onClick={resetChallenge} > <RotateCcw size={14} /> {t("auth.mfa.backToLogin")} </button>
+apps/web/src/auth/SetPasswordPage.tsx:284  <button className="login-submit" type="submit" disabled={pending}> {pending ? t("auth.accountAction.saving") : t("auth.accountAction.save")} </button>
+apps/web/src/auth/RecoveryCodesPage.tsx:99  <button type="button" className="mfa-recovery-finish" disabled={!acknowledged} onClick={acknowledgeRecoveryCodes} > {recoveryCodes.reauthenticationRequired ? t("auth.recovery.finis
+apps/web/src/auth/SignupPage.tsx:267  <button className="login-submit" type="submit" disabled={pending}> {pending ? t("signup.submitting") : t("signup.submit")} </button>
+apps/web/src/waiter/WaiterShell.tsx:302  <button type="button" onClick={enterDemo}> <CheckCircle2 size={17} /> {t("waiter.demo.enter")} </button>
+apps/web/src/waiter/WaiterShell.tsx:308  <button type="button" onClick={exitDemo}> <X size={17} /> {t("waiter.demo.exit")} </button>
+apps/web/src/waiter/WaiterShell.tsx:343  <button type="button" onClick={exitDemo}> {t("waiter.demo.exit")} </button>
+apps/web/src/waiter/WaiterShell.tsx:532  <button type="button" onClick={onRetry}> {t("waiter.shell.retry")} </button>
+apps/web/src/waiter/routes/WaiterOrders.tsx:281  <button type="button" className="wt-priority-action" disabled={!priority.action.allowed} onClick={onOpen} > {priority.action.label} </button>
+apps/web/src/waiter/routes/WaiterTables.tsx:563  <button type="button" className="wt-btn wt-btn-primary wt-now-action" disabled={!priority.action.allowed} onClick={onOpen} > {priority.action.label} </button>
+apps/web/src/waiter/routes/WaiterTableDetail.tsx:918  <button type="button" className="wt-btn wt-btn-primary wt-primary-cta" disabled={ updateStatus.isPending || deliverReady.isPending || finishTable.isPending || !resolved.primaryActi
+apps/web/src/waiter/routes/WaiterTableDetail.tsx:1771  <button type="button" onClick={onClose}> {t("waiter.detail.cancel")} </button>
+apps/web/src/waiter/routes/WaiterTableDetail.tsx:1774  <button type="button" className="is-primary" disabled={!targetId || busy} onClick={onConfirm} > {busy ? t("waiter.detail.transferring") : t("waiter.detail.transferConfirm")} </butt
+apps/web/src/waiter/routes/WaiterCheckout.tsx:1877  <button type="button" className="wt-btn wt-btn-secondary" disabled={ splitBill.isPending || (itemGroups.length === 0 && currentItemUnits === 0) } onClick={resetItemSplit} > {t("wai
+apps/web/src/waiter/routes/WaiterCheckout.tsx:1888  <button type="button" className="wt-btn wt-btn-primary" disabled={ splitBill.isPending || finalItemGroupCount < SPLIT_MIN } onClick={submitItemSplit} > {splitBill.isPending ? t("wa
+apps/web/src/waiter/routes/WaiterCheckout.tsx:2553  <button type="button" className="wt-btn" onClick={onRetry}> {retryLabel} </button>
+apps/web/src/features/overview/OverviewSection.tsx:312  <button type="button" className="ros-overview-button is-primary" onClick={decisions[0]?.onAction ?? onGoToFloor}> {decisions[0]?.actionLabel ?? t("overview.header.openFloorMap")} <
+apps/web/src/features/overview/OverviewSection.tsx:316  <button type="button" className="ros-overview-button is-secondary" onClick={onGoToKitchen}> {t("overview.header.seeProduction")} </button>
+apps/web/src/features/overview/OverviewSection.tsx:366  <button type="button" className="ros-overview-button is-secondary" onClick={onGoToFloor}> {t("overview.empty.action")} </button>
+apps/web/src/features/overview/OverviewSection.tsx:792  <button type="button" className="ros-overview-button is-secondary" onClick={onRetry}> {t("overview.common.retry")} </button>
+apps/web/src/features/overview/OverviewSection.tsx:892  <button type="button" onClick={decision.onAction}> {decision.actionLabel} <ArrowUpRight size={15} aria-hidden="true" /> </button>
+apps/web/src/features/overview/OverviewSection.tsx:939  <button type="button" className="ros-overview-button is-primary" onClick={recommendation.onAction}> {recommendation.actionLabel} <ArrowUpRight size={16} aria-hidden="true" /> </but
+apps/web/src/features/overview/OverviewSection.tsx:1010  <button type="button" className="ros-overview-inline-action" onClick={onGoToFloor}> {t("overview.now.openFloorMap")} <ArrowUpRight size={14} aria-hidden="true" /> </button>
+apps/web/src/features/overview/OverviewSection.tsx:1096  <button type="button" className="ros-overview-inline-action" onClick={onGoToBilling}> {t("overview.shiftPanel.seeBills")} <ArrowUpRight size={14} aria-hidden="true" /> </button>
+apps/web/src/features/overview/OverviewSection.tsx:1159  <button type="button" onClick={onRetry}>{t("overview.common.retry")}</button>
+apps/web/src/features/commerce/StorefrontAlert.tsx:634  <button type="button" className="sfr-degraded__retry" onClick={retryDegradedSources} > {t("orders.storefrontAlert.retry")} </button>
+apps/web/src/kds/KdsBoard.tsx:1313  <button type="button" onClick={releasePinnedStation}> {t("kds.board.pinnedStationRelease")} </button>
+apps/web/src/kds/KdsBoard.tsx:1719  <button type="button" className="kds-kiosk-tool" onClick={onExit}> <Minimize2 size={18} aria-hidden="true" /> {t("kds.kiosk.exit")} </button>
+apps/web/src/kds/KdsBoard.tsx:1804  <button type="button" className="is-primary" onClick={onClose}> {t("kds.filterbar.done")} </button>
+apps/web/src/kds/KdsEmpty.tsx:82  <button type="button" onClick={onOpenHistory}> <History size={14} aria-hidden="true" /> {t("kds.calm.viewHistory")} </button>

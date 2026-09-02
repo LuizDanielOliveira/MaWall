@@ -1,0 +1,26 @@
+.                                        | [WARN] Unsupported engine: wanted: {"node":"22.23.1"} (current: {"node":"v22.22.2","pnpm":"11.9.0"})
+$ pnpm --filter @restaurant-os/money-core build
+../..                                    | [WARN] Unsupported engine: wanted: {"node":"22.23.1"} (current: {"node":"v22.22.2","pnpm":"11.9.0"})
+$ tsc -p tsconfig.json
+$ tsc -b && vite build
+vite v7.3.5 building client environment for production...
+transforming...
+✓ 103 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/version.json                                                   0.15 kB │ gzip:   0.14 kB
+dist/index.html                                                     2.14 kB │ gzip:   1.03 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.59 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.29 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/style-DdZnrfj5.css                                    131.26 kB │ gzip:  23.79 kB
+dist/assets/AddressStep-BSdarJxb.js                                13.66 kB │ gzip:   4.53 kB
+dist/assets/CardPaymentForm-Du-SAd1t.js                            15.06 kB │ gzip:   5.11 kB
+dist/assets/DoneScreen-BNOkIylc.js                                 18.44 kB │ gzip:   5.90 kB
+dist/assets/CheckoutScreen-ChAo3oCh.js                             24.50 kB │ gzip:   6.70 kB
+dist/assets/index-CPgSr4nD.js                                     352.11 kB │ gzip: 111.29 kB
+✓ built in 2.25s
+exit=0

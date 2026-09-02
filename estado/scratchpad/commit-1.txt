@@ -1,0 +1,38 @@
+feat(ci): gate de navegador da loja publica em todo PR (GO-TOOL-04)
+
+`check-menu-browser-quality.mjs` (4.886 linhas, a unica regua da tela que o
+cliente ve) nunca rodava no CI. Agora `full-quality` o executa em todo PR,
+merge queue e push de main, depois do build da vitrine, nos dois perfis —
+beta e `--include-conditional-online-payment` — com o mesmo Chromium dos
+shards do painel (`CHROME_BIN=/usr/bin/google-chrome`), preso ao
+`CANDIDATE_SHA` e publicando o relatorio JSON como artifact com o SHA no nome.
+
+O gate ganhou `--report=<caminho>` (escreve o mesmo documento do stdout, e na
+reprovacao a lista de falhas e a evidencia; num erro de infraestrutura, a
+mensagem) e `sourceSha`/`profile` no documento, pela mesma regra do gate irmao
+(`BROWSER_QUALITY_SOURCE_SHA` antes de `GITHUB_SHA`, que em pull_request e o
+commit de merge).
+
+Defeito encontrado ao medir: o INP do PUB-03 reprovava POR SORTEIO — duas
+rodadas completas, mesmo artefato e mesmo Chromium, mediram 304 ms em cenarios
+DIFERENTES (`mobile-390-light` numa, `mobile-320-extreme-100-items-cart-8` na
+outra), com os demais entre 56 e 200. Retrato da maquina, nao do produto. Um
+cenario que reprova SOMENTE por INP passa a ser medido ate 3 vezes e o veredito
+sai da mediana, contra o mesmo orcamento de 200 ms; toda outra falha de
+qualquer rodada entra na lista; o pior toque de cada rodada vai ao relatorio.
+Prova: `scripts/tests/menu-browser-quality-inp.test.mjs` (5 casos, inclusive
+regressao real 304/232/208 continuando reprovada). Medido depois da correcao:
+perfil beta verde em 355 s (uma rodada extra em `mobile-320-light`: 240, 72,
+72 -> 72).
+
+Politica de catraca intacta: regressao reprova, melhora so avisa; a baseline
+nao foi regravada.
+
+Como `ci.yml` mudou, `TRUSTED_CI_WORKFLOW_SHA256` e o trecho dos dois digests
+em `docs/runbooks/go-promotion.md` foram atualizados (sha256sum do arquivo).
+Validado com actionlint 1.7.12 (mesmo SHA do CI), `gate-local.mjs
+--self-test-plan`, os testes `go-promotion-git`, `go-promotion-producer-workflows`,
+`ci-release-coverage`, `web-browser-quality-evidence` e `check-deploy-contract`.
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TS3rXexBFTLt9T3xRkh6wQ

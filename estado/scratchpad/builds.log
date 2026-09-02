@@ -1,0 +1,68 @@
+== menu build 12:58:01
+.                                        | [WARN] Unsupported engine: wanted: {"node":"22.23.1"} (current: {"node":"v22.22.2","pnpm":"11.9.0"})
+$ pnpm --filter @restaurant-os/money-core build
+../..                                    | [WARN] Unsupported engine: wanted: {"node":"22.23.1"} (current: {"node":"v22.22.2","pnpm":"11.9.0"})
+$ tsc -p tsconfig.json
+$ tsc -b && vite build
+vite v7.3.5 building client environment for production...
+transforming...
+✓ 103 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/version.json                                                   0.15 kB │ gzip:   0.14 kB
+dist/index.html                                                     2.14 kB │ gzip:   1.03 kB
+dist/assets/space-grotesk-vietnamese-wght-normal-D0rl6rjA.woff2     6.71 kB
+dist/assets/hanken-grotesk-vietnamese-wght-normal-CHiFlh_0.woff2    9.32 kB
+dist/assets/space-grotesk-latin-ext-wght-normal-D9tNdqV9.woff2     18.94 kB
+dist/assets/hanken-grotesk-latin-ext-wght-normal-Dg-wlmqe.woff2    19.59 kB
+dist/assets/space-grotesk-latin-wght-normal-BhU9QXUp.woff2         22.29 kB
+dist/assets/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2        34.70 kB
+dist/assets/style-DdZnrfj5.css                                    131.26 kB │ gzip:  23.79 kB
+dist/assets/AddressStep-BSdarJxb.js                                13.66 kB │ gzip:   4.53 kB
+dist/assets/CardPaymentForm-Du-SAd1t.js                            15.06 kB │ gzip:   5.11 kB
+dist/assets/DoneScreen-BNOkIylc.js                                 18.44 kB │ gzip:   5.90 kB
+dist/assets/CheckoutScreen-ChAo3oCh.js                             24.50 kB │ gzip:   6.70 kB
+dist/assets/index-CPgSr4nD.js                                     352.11 kB │ gzip: 111.29 kB
+✓ built in 2.19s
+== web build 12:58:12
+dist/assets/en-US.settings-C8ctbakY.js                             39.67 kB │ gzip:  14.08 kB
+dist/assets/BillingCenter-5YYLx7DZ.js                              40.24 kB │ gzip:  11.36 kB
+dist/assets/pt-BR.settings-CdM1r26o.js                             40.56 kB │ gzip:  14.73 kB
+dist/assets/realtime-transport-LAl6_m_c.js                         42.50 kB │ gzip:  13.31 kB
+dist/assets/CashCenter-DmQA3H5C.js                                 48.90 kB │ gzip:  11.85 kB
+dist/assets/ReportsCenter-0gfwVk5v.js                              49.23 kB │ gzip:  12.90 kB
+dist/assets/InventoryCenter-BeKUyGsl.js                            49.62 kB │ gzip:  12.03 kB
+dist/assets/en-US.integrations-CrStsQTo.js                         61.99 kB │ gzip:  20.44 kB
+dist/assets/BrainCenter-B-wkFPvS.js                                63.50 kB │ gzip:  17.11 kB
+dist/assets/pt-BR.integrations-wd6mBLhu.js                         64.54 kB │ gzip:  21.62 kB
+dist/assets/KdsBoard-BgKbcvd4.js                                   66.00 kB │ gzip:  19.73 kB
+dist/assets/TableOperationModal-Cf85dRrg.js                        67.11 kB │ gzip:  18.31 kB
+dist/assets/MenuCenter-Qtd0NqX7.js                                 72.84 kB │ gzip:  18.06 kB
+dist/assets/FloorMapCanvas-BX-lCcAP.js                             78.31 kB │ gzip:  22.78 kB
+dist/assets/OrdersCenter-CjezMaFz.js                               88.82 kB │ gzip:  23.31 kB
+dist/assets/HelpArticle-C6cqzIk9.js                                89.18 kB │ gzip:  30.14 kB
+dist/assets/OperationalDashboard-Bog1wWjx.js                      100.29 kB │ gzip:  28.80 kB
+dist/assets/PlatformAccountsPage-CyBTwEnu.js                      103.49 kB │ gzip:  26.91 kB
+dist/assets/FloorSection-DknhMhd9.js                              107.95 kB │ gzip:  32.10 kB
+dist/assets/SettingsCenter-BfNGZH1y.js                            128.85 kB │ gzip:  30.82 kB
+dist/assets/WaiterApp-DRpea0Uf.js                                 160.31 kB │ gzip:  46.03 kB
+dist/assets/en-US-D-tnlN23.js                                     205.56 kB │ gzip:  64.37 kB
+dist/assets/IntegrationCenter-Bopn0Y87.js                         210.88 kB │ gzip:  44.98 kB
+dist/assets/pt-BR-jRiyK9xT.js                                     216.23 kB │ gzip:  68.24 kB
+dist/assets/RoutesDeliveries-DFqoD5p3.js                          241.13 kB │ gzip:  69.29 kB
+dist/assets/index-DRi0Siia.js                                     500.60 kB │ gzip: 156.18 kB
+dist/assets/PlatformUniverse-BnLG3QuB.js                          937.24 kB │ gzip: 254.70 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 20.41s
+
+PWA v1.3.0
+mode      generateSW
+precache  49 entries (1431.48 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-398fc23b.js
+== done 12:59:37

@@ -1,0 +1,1316 @@
+<title>MaWall — Veredito de Campo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<style>
+  :root {
+    --ground: #f5f7f3;
+    --surface: #ffffff;
+    --surface-2: #eef1ea;
+    --ink: #161a14;
+    --ink-soft: #4d5648;
+    --ink-mute: #6f7869;
+    --rule: #dde1d7;
+    --rule-firm: #c4cbb9;
+    --accent: #2f5d3a;
+    --accent-soft: #e6efe6;
+    --stop: #a52a2a;
+    --stop-bg: #fbebe9;
+    --hold: #8a5a0c;
+    --hold-bg: #fbf1e0;
+    --go: #2c6b46;
+    --go-bg: #e4f0e7;
+    --shadow: 0 1px 2px rgba(22, 26, 20, .05), 0 8px 24px -16px rgba(22, 26, 20, .3);
+    --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --body: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f120e;
+      --surface: #171b16;
+      --surface-2: #1e231d;
+      --ink: #e9ece5;
+      --ink-soft: #b3bcac;
+      --ink-mute: #8d9686;
+      --rule: #2a3028;
+      --rule-firm: #3d453a;
+      --accent: #83c294;
+      --accent-soft: #1c2a1f;
+      --stop: #ef9490;
+      --stop-bg: #2c1917;
+      --hold: #e0b45c;
+      --hold-bg: #2b2113;
+      --go: #85d1a0;
+      --go-bg: #16281c;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -16px rgba(0, 0, 0, .8);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground: #0f120e;
+    --surface: #171b16;
+    --surface-2: #1e231d;
+    --ink: #e9ece5;
+    --ink-soft: #b3bcac;
+    --ink-mute: #8d9686;
+    --rule: #2a3028;
+    --rule-firm: #3d453a;
+    --accent: #83c294;
+    --accent-soft: #1c2a1f;
+    --stop: #ef9490;
+    --stop-bg: #2c1917;
+    --hold: #e0b45c;
+    --hold-bg: #2b2113;
+    --go: #85d1a0;
+    --go-bg: #16281c;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -16px rgba(0, 0, 0, .8);
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 16.5px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 3.5rem 1.5rem 6rem;
+  }
+
+  .prose { max-width: 40rem; }
+
+  h1, h2, h3, h4 {
+    font-family: var(--display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+
+  h1 { font-size: clamp(2.1rem, 5.5vw, 3rem); font-weight: 700; line-height: 1.08; }
+  h2 { font-size: clamp(1.35rem, 3.2vw, 1.7rem); font-weight: 600; line-height: 1.2; }
+  h3 { font-size: 1.075rem; font-weight: 600; line-height: 1.3; }
+  h4 { font-size: 0.95rem; font-weight: 600; }
+
+  p { margin: 0; }
+  strong { font-weight: 600; color: var(--ink); }
+  em { font-style: italic; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    font-weight: 500;
+  }
+
+  header.masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding-bottom: 2rem;
+    border-bottom: 2px solid var(--rule-firm);
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.775rem;
+    color: var(--ink-mute);
+  }
+  .meta b { color: var(--ink-soft); font-weight: 500; }
+
+  .lede {
+    font-size: 1.14rem;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    max-width: 38rem;
+  }
+
+  section { margin-top: 3.5rem; }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .sec-head .num {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--accent);
+    font-weight: 500;
+    flex: 0 0 auto;
+  }
+
+  .stack { display: flex; flex-direction: column; gap: 1.05rem; }
+  .stack-tight { display: flex; flex-direction: column; gap: 0.6rem; }
+  .stack-wide { display: flex; flex-direction: column; gap: 1.75rem; }
+
+  /* ---- decision ladder ---- */
+  .ladder { display: flex; flex-direction: column; gap: 0.5rem; }
+  .rung {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem 1rem;
+    align-items: start;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--rule-firm);
+    border-radius: 3px;
+    padding: 0.85rem 1.1rem;
+  }
+  .rung[data-v="go"] { border-left-color: var(--go); }
+  .rung[data-v="hold"] { border-left-color: var(--hold); }
+  .rung[data-v="stop"] { border-left-color: var(--stop); }
+  .rung h3 { font-size: 1rem; }
+  .rung .why {
+    grid-column: 1 / -1;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+
+  .verdict {
+    font-family: var(--mono);
+    font-size: 0.715rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    padding: 0.25rem 0.55rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .v-go { background: var(--go-bg); color: var(--go); }
+  .v-hold { background: var(--hold-bg); color: var(--hold); }
+  .v-stop { background: var(--stop-bg); color: var(--stop); }
+
+  /* ---- finding ---- */
+  .find {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .find-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 0.8rem;
+    padding: 0.9rem 1.15rem 0.7rem;
+  }
+  .find-top h3 { flex: 1 1 16rem; }
+  .find-body {
+    padding: 0 1.15rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    font-size: 0.945rem;
+    color: var(--ink-soft);
+  }
+  .find[data-sev="p0"] { border-top: 3px solid var(--stop); }
+  .find[data-sev="p1"] { border-top: 3px solid var(--hold); }
+  .find[data-sev="ok"] { border-top: 3px solid var(--go); }
+
+  .sev {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    padding: 0.2rem 0.45rem;
+    border-radius: 2px;
+  }
+  .sev-p0 { background: var(--stop-bg); color: var(--stop); }
+  .sev-p1 { background: var(--hold-bg); color: var(--hold); }
+  .sev-ok { background: var(--go-bg); color: var(--go); }
+
+  /* ---- evidence ---- */
+  .ev {
+    background: var(--surface-2);
+    border-left: 2px solid var(--rule-firm);
+    padding: 0.7rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border-radius: 0 3px 3px 0;
+  }
+  .ev .path {
+    font-family: var(--mono);
+    font-size: 0.77rem;
+    color: var(--accent);
+    word-break: break-all;
+    font-weight: 500;
+  }
+  .ev pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.775rem;
+    line-height: 1.5;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .ev .note { font-size: 0.86rem; color: var(--ink-mute); line-height: 1.45; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.87em;
+    background: var(--surface-2);
+    padding: 0.1em 0.34em;
+    border-radius: 2px;
+    word-break: break-word;
+  }
+
+  .fix {
+    background: var(--accent-soft);
+    border-radius: 3px;
+    padding: 0.7rem 0.95rem;
+    font-size: 0.92rem;
+    color: var(--ink);
+    line-height: 1.52;
+  }
+  .fix b { color: var(--accent); }
+
+  /* ---- table ---- */
+  .tw { overflow-x: auto; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; min-width: 34rem; }
+  th, td { text-align: left; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    font-weight: 500;
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 0.83rem; white-space: nowrap; }
+
+  ul, ol { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem; }
+  li { line-height: 1.55; }
+  li::marker { color: var(--ink-mute); }
+
+  .callout {
+    background: var(--surface);
+    border: 1px solid var(--rule-firm);
+    border-radius: 3px;
+    padding: 1.1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    box-shadow: var(--shadow);
+  }
+  .callout.stop { border-color: var(--stop); background: var(--stop-bg); }
+  .callout.stop .eyebrow { color: var(--stop); }
+
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .card .eyebrow { color: var(--accent); }
+  .card p { font-size: 0.91rem; color: var(--ink-soft); line-height: 1.5; }
+
+  .stat { display: flex; flex-direction: column; gap: 0.15rem; }
+  .stat .n {
+    font-family: var(--display);
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .l { font-size: 0.845rem; color: var(--ink-mute); line-height: 1.35; }
+  .stat[data-t="stop"] .n { color: var(--stop); }
+  .stat[data-t="go"] .n { color: var(--go); }
+  .stat[data-t="hold"] .n { color: var(--hold); }
+
+  .day { display: flex; flex-direction: column; gap: 0.55rem; padding-left: 1.4rem; position: relative; }
+  .day::before {
+    content: "";
+    position: absolute;
+    left: 0.32rem;
+    top: 0.5rem;
+    bottom: -1.75rem;
+    width: 1px;
+    background: var(--rule-firm);
+  }
+  .day:last-child::before { display: none; }
+  .day::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.42rem;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .day .when {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+
+  footer {
+    margin-top: 4.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+    font-size: 0.86rem;
+    color: var(--ink-mute);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* ---- arquivo da primeira leitura ---- */
+  details.archive { border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }
+  details.archive > summary {
+    cursor: pointer;
+    padding: 0.95rem 1.15rem;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--ink);
+    list-style: none;
+    display: flex;
+    align-items: baseline;
+    gap: 0.7rem;
+  }
+  details.archive > summary::-webkit-details-marker { display: none; }
+  details.archive > summary::before {
+    content: "+";
+    font-family: var(--mono);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  details.archive[open] > summary::before { content: "−"; }
+  details.archive > summary .hint { font-family: var(--mono); font-size: 0.72rem; font-weight: 500; color: var(--ink-mute); letter-spacing: 0.06em; }
+  details.archive > .archive-body { padding: 0 1.15rem 1.5rem; border-top: 1px solid var(--rule); }
+  details.archive header.masthead { padding-top: 1.5rem; border-bottom: 1px solid var(--rule); }
+  details.archive h1 { font-size: clamp(1.5rem, 3.6vw, 2rem); }
+  details.archive section { margin-top: 2.5rem; }
+  details.archive footer { margin-top: 3rem; }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <span class="eyebrow">Parecer independente · segunda leitura</span>
+  <h1>MaWall: dois dias depois</h1>
+  <p class="lede">O que aconteceu em 48 horas, se o documento novo de auditoria (01/09) está certo, e os dois avisos da manhã de 02/09 — a ronda de segurança vermelha e o SEV2 do backup — diagnosticados até a causa e corrigidos no PR #162.</p>
+  <div class="meta">
+    <span><b>Corte</b> 02/09/2026 · 13h</span>
+    <span><b>main</b> ccfe0f7a (#160)</span>
+    <span><b>Frota</b> ea370077 desde 03h35</span>
+    <span><b>Vigia</b> etiquetado ea370077 · roster por serviço</span>
+    <span><b>Backup</b> job em c1ccaabd — correto</span>
+    <span><b>Método</b> código, Actions, evidências do repositório; sem credenciais Railway/Cloudflare</span>
+  </div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="num">01</span><h2>Veredito</h2></div>
+  <div class="stack">
+    <p class="prose">Os quatro bloqueios de campo que apontei em 01/09 estão <strong>mergeados e no ar</strong>: o PR #159 entrou às 15h06 de 01/09, o #161 consertou o que a Program Truth quebrou no push, e a frota convergiu em <code>ea370077</code> às 03h35 de 02/09. O que chegou depois — o gate GO-TOOL-01 (#160) e os dois avisos de hoje — não é regressão de produto. Um era um defeito de pipeline e o outro, um alarme falso. Nenhum dos dois toca dinheiro.</p>
+
+    <div class="ladder">
+      <div class="rung" data-v="go">
+        <h3>Ensaio interno com dados descartáveis</h3>
+        <span class="verdict v-go">GO</span>
+        <p class="why">Inalterado. Equipe, tenant de teste, dinheiro presencial. A jornada de salão continua com a mesma cobertura de integração.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Pix e cartão online no link público</h3>
+        <span class="verdict v-go">No ar desde 01/09</span>
+        <p class="why">Fase 1 no banco, fase 2 na rede, 3DS amarrado ao destino, retenção obrigatória, QR que sobrevive a F5. Tudo em <code>main</code> e servido pela API, painel e vitrine em <code>ea370077</code>. O que ainda não existe é a <strong>prova ao vivo</strong>: o sandbox de capacidades continua com 14 adapters em FAKE/SHADOW e só 1 das 14 filiais está com Pix/cartão pronto.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Os dois avisos de 02/09</h3>
+        <span class="verdict v-go">Corrigidos · PR #162</span>
+        <p class="why">Ronda de segurança morrendo sem base para varrer, e o vigia cobrando do backup uma versão que o contrato de deploy diz que ele não deve ter. Detalhe na seção 02.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>Piloto assistido com clientes reais</h3>
+        <span class="verdict v-hold">GO em ~1 semana</span>
+        <p class="why">Falta o que faltava: o hotfix do Sinapse, o gate do link público dentro do CI, e um ensaio operacional com o restaurante-piloto. Não falta código de pagamento.</p>
+      </div>
+      <div class="rung" data-v="stop">
+        <h3>Sinapse como painel operacional</h3>
+        <span class="verdict v-stop">Esconder</span>
+        <p class="why">Nada mudou em <code>components/brain</code> desde 01/09. O documento novo diz "substancialmente corrigido"; o repositório diz que não.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>Lançamento público</h3>
+        <span class="verdict v-hold">NO_GO formal mantido</span>
+        <p class="why"><code>rel-00-beta-candidate.json</code> segue <code>promotionEligible: false</code>. O gate que pode virar isso (GO-TOOL-01) está instalado, verde e com zero execuções. É governança, não defeito.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">02</span><h2>Os dois avisos de hoje</h2></div>
+  <div class="stack-wide">
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · PIPELINE</span>
+        <h3>A primeira ronda diária de segurança morreu sem intervalo para varrer</h3>
+      </div>
+      <div class="find-body">
+        <p><strong>O que o e-mail dizia:</strong> "restaurant-os-security: some jobs were not successful" — SBOM, secret scan e audit verdes; <em>Portable Semgrep SAST</em> vermelho em 1m05. Run 547, evento <code>schedule</code>, sobre <code>main</code> em <code>ccfe0f7a</code>, 09h05 de 02/09. O mesmo commit tinha passado no push (run 545) e no dispatch manual (run 546).</p>
+        <p><strong>O que era de verdade:</strong> o Semgrep passou — 6 regras, 2.301 arquivos, zero achados. Quem caiu foi o passo seguinte do mesmo job, a varredura de segredos por intervalo. <code>schedule</code> não traz <code>github.event.before</code>, então <code>BASE_SHA</code> chegou vazio e o <code>git cat-file</code> morreu com uma mensagem que não explica nada.</p>
+        <div class="ev">
+          <span class="path">Actions · run 33628039425 · job "Portable Semgrep SAST"</span>
+          <pre>Ran 6 rules on 2301 files: 0 findings.
+env:
+  BASE_SHA:
+  HEAD_SHA: ccfe0f7ad5a100ef69c08d7d1b572f0442fa2e18
+fatal: Not a valid object name ^{commit}
+##[error]Process completed with exit code 128.</pre>
+        </div>
+        <p><strong>A causa</strong> está no planner: <code>gate-local.mjs</code> só conhecia <code>workflow_dispatch</code> como evento sem diff. <code>schedule</code> caía no fail-closed genérico, que liga a varredura por intervalo de propósito quando o diff é <em>ilegível</em> — certo para PR e push, errado para um evento que nunca teve diff. A ronda foi ligada em 30/08 e esta foi a primeira vez que o cron disparou; sem correção ficaria vermelha todo dia às 07h17 UTC. Não bloqueia merge (não está preso a PR), mas suja o histórico e manda e-mail.</p>
+        <div class="fix"><b>Correção (#162):</b> <code>schedule</code> passa a ser roteado como o dispatch — Semgrep inteiro, <code>secret_scan=false</code>, porque o job <code>secret-scan</code> já varre <code>HEAD^..HEAD</code> na ronda. O autoteste prende os dois eventos e recusa que push, PR e merge queue caiam nesse caminho. O passo por intervalo passa a recusar base vazia com o motivo dito. E como o GO-TOOL-01 prende os bytes do <code>security.yml</code> por SHA-256, o pin e o runbook acompanham (<code>8e6e9222…</code>) — foram os 4 testes que ficaram vermelhos até eu atualizá-lo.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · ALARME FALSO</span>
+        <h3>O vigia cobrou do backup uma versão que o contrato de deploy diz que ele não deve ter</h3>
+      </div>
+      <div class="find-body">
+        <p><strong>O que o Discord dizia (04h01):</strong> <code>verificação=backup-r2 | erro=RELEASE_IDENTITY_DIVERGED | gravidade=SEV2 | versão=c1ccaabd | versão esperada=ea370077</code>.</p>
+        <p><strong>O que era de verdade:</strong> o job <code>db-backup</code> roda o build de <code>c1ccaabd</code> (24/08). O último commit de <code>main</code> que tocou as entradas dele — <code>services/db-backup/src</code> e a imagem — é de 20/08. Entre <code>c1ccaabd</code> e o HEAD, o diff sobre essas entradas é <strong>vazio</strong>: o motor de backup no ar é byte a byte o do HEAD. E o ensaio de restauração de 00h47 de 02/09 restaurou um dump feito exatamente por esse job (PostgreSQL 18.6, 238 migrations, RTO 92 s).</p>
+        <div class="ev">
+          <span class="path">deploy/railway/RELEASE_TRIGGER.md · "Excluded", desde 12/08</span>
+          <pre>- `db-backup` — cron de continuidade independente do rollout da aplicacao.
+  [...] um release comum nao deve iniciar um dump extraordinario nem
+  reiniciar o job. Ele ships somente quando `services/db-backup/src/**`
+  ou `deploy/railway/db-backup/**` muda.</pre>
+        </div>
+        <p><strong>A causa</strong> é uma assimetria antiga: o contrato exclui o backup do rollout, e <code>check-deploy-contract.mjs</code> proíbe que ele observe o marcador de release. Mas a sonda <code>backup-r2</code> do vigia continuava exigindo do manifest a etiqueta da frota, com uma régua temporal que só fechava se o job fosse reconstruído a cada release. Ele não é — por desenho. O mesmo defeito já tinha sido tirado do <code>synthetic-monitor</code> em 24/08 e do painel/vitrine em 29/08 (roster por serviço). O backup ficou para trás, e o resultado é um SEV2 que voltaria todo dia depois do dump das 06h15 UTC, sem nenhuma ação possível — o tipo de sirene que ensina a ignorar a próxima.</p>
+        <div class="fix"><b>Correção (#162):</b> a sonda deixa de portar identidade de release. A diferença de versão vira uma linha de log (<code>WATCHDOG_BACKUP_RELEASE_DRIFT</code>, com versão encontrada, esperada e horário do dump), e nada mais. Continua tudo o que importa: <code>gitSha</code> tem de ser SHA-40 válido (<code>BACKUP_CORRUPT</code>), o dump tem de ser recente (<code>BACKUP_STALE</code>), íntegro e no prefixo canônico. 156 testes unitários e 4 de runtime do vigia, verdes.</div>
+      </div>
+    </div>
+
+    <div class="callout stop">
+      <span class="eyebrow">O que não fazer</span>
+      <p>Não redeployar nem reconstruir o <code>db-backup</code> "para alinhar a versão", e não reverter nada. O job está certo. Depois do merge do #162 o Worker recebe o código novo no próximo <code>watchdog-release-tag</code> (que dispara no <em>deployment success</em> da Railway) — ou pode ser disparado à mão pelo <code>workflow_dispatch</code> desse workflow, sem esperar release. Até lá o alerta pode repetir de hora em hora: é o Worker antigo falando.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">03</span><h2>As 48 horas</h2></div>
+  <div class="stack">
+    <div class="day">
+      <span class="when">01/09 · 11h14</span>
+      <p>Você assumiu o branch: catorze commits seus por cima dos meus seis (retenção obrigatória na UI e no i18n, baselines Chromium, Program Truth v4). O PR #158 foi fechado e o #159 aberto no mesmo SHA.</p>
+    </div>
+    <div class="day">
+      <span class="when">01/09 · 15h06</span>
+      <p>#159 mergeado (<code>7bbdf62</code>). O CI do push ficou vermelho por dois motivos alheios ao pagamento: a Program Truth não se materializa em checkout raso, e um teste de paginação por cursor. A Railway reconstruiu só a vitrine; API e painel ficaram em <code>ab500042</code> — SEV2 de identidade, na direção segura.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 00h47</span>
+      <p>Ensaio de restauração VERIFIED: PostgreSQL 18.6, 238 migrations, RTO 92 s, RPO 18,48 h. O dump restaurado foi produzido pelo job em <code>c1ccaabd</code>.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 02h43 → 03h35</span>
+      <p>#161 mergeado (<code>ea370077</code>): baseline exato reparado, teste de cursor fixado, zero advisories no lockfile. CI verde. Rollout em série produziu o segundo SEV2 de identidade; convergência às 03h35, com o vigia re-etiquetado pelo pipeline às 03h34.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 04h01</span>
+      <p><code>backup-r2 RELEASE_IDENTITY_DIVERGED</code>. Falso — seção 02.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 06h53</span>
+      <p>#160 mergeado (<code>ccfe0f7a</code>): GO-TOOL-01, o gate de promoção fail-closed. CI 12/12 no SHA exato; segurança verde no push e no dispatch; Railway pulou os 11 serviços (nenhuma entrada tocada); <code>go-promotion.yml</code> com zero execuções.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · 09h05</span>
+      <p>Primeira ronda agendada de segurança: run 547, vermelha — seção 02.</p>
+    </div>
+    <div class="day">
+      <span class="when">02/09 · ~12h50</span>
+      <p>PR #162 aberto em rascunho com as duas correções, provas locais no corpo, acompanhamento de CI ligado.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">04</span><h2>Estado agora</h2></div>
+  <div class="stack">
+    <div class="tw">
+      <table>
+        <thead><tr><th>Peça</th><th>Onde está</th><th>Leitura</th></tr></thead>
+        <tbody>
+          <tr><td>Código (<code>main</code>)</td><td><code>ccfe0f7a</code> · #160</td><td>CI verde no SHA exato; segurança verde em push/dispatch, vermelha na ronda até o #162</td></tr>
+          <tr><td>API, workers, painel, vitrine</td><td><code>ea370077</code></td><td>Convergida às 03h35; #160 não tocou entradas de nenhum serviço, então a Railway pulou — correto</td></tr>
+          <tr><td>Vigia externo</td><td>tag <code>ea370077</code> + roster por serviço</td><td>Re-etiquetado pelo pipeline (run #50, 03h34). Ainda com a sonda antiga do backup</td></tr>
+          <tr><td>Banco</td><td>PostgreSQL 18.6 · 238 migrations</td><td>Restauração ensaiada e verificada em 02/09</td></tr>
+          <tr><td>Backup diário</td><td>job em <code>c1ccaabd</code></td><td>Motor idêntico ao HEAD; dump das 06h15 UTC dentro do prazo</td></tr>
+          <tr><td>Program Truth / rel-00</td><td>v4 · <code>NO_GO</code></td><td><code>promotionEligible: false</code>; perfil beta com PIX/CARD ligados</td></tr>
+          <tr><td>Gate de promoção</td><td>GO-TOOL-01 instalado</td><td>Zero execuções; próximo passo é um request real com evidência</td></tr>
+          <tr><td>Capacidades externas</td><td>14 adapters FAKE/SHADOW/DISABLED</td><td>1 de 14 filiais pronta para Pix/cartão; nenhuma prova contra provedor real ainda</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">05</span><h2>O documento novo está correto?</h2></div>
+  <div class="stack">
+    <p class="prose">A auditoria de 01/09 (<code>MaWall_Auditoria_GO_20260901.md</code>) é séria e, na essência, certa: o caminho é evidência verificável por SHA, não mais um plano. Mas foi escrita <strong>antes</strong> de metade das coisas que ela pede acontecerem, e em dois pontos leu o repositório errado.</p>
+    <div class="tw">
+      <table>
+        <thead><tr><th>O que ela afirma</th><th>O que o repositório mostra hoje</th><th>Efeito</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>REL-IDENTITY, SAME-SHA-CI, RESTORE, PROMOTION-ROOT como P0 abertos</td>
+            <td>Frota convergida (03h35), CI 12/12 no SHA exato (#160), restauração VERIFIED (00h47), gate instalado (#160)</td>
+            <td><strong style="color:var(--go)">Já superado</strong></td>
+          </tr>
+          <tr>
+            <td>Sinapse "substancialmente corrigido"</td>
+            <td>Nenhum arquivo de <code>components/brain</code> mudou. As alturas mágicas do <code>.brain-chat</code> e o regex de <code>degraded</code> seguem lá; a matriz Chromium não tem viewport com menos de 500px de altura</td>
+            <td><strong style="color:var(--stop)">Errado</strong></td>
+          </tr>
+          <tr>
+            <td>Exige <code>PAYMENT_RECONCILE_ENABLED=true</code> literal</td>
+            <td>O padrão <code>auto</code> já liga o processador (<code>!== 'false'</code>); atraso de job zero</td>
+            <td><strong style="color:var(--hold)">Forma, não fundo</strong></td>
+          </tr>
+          <tr>
+            <td>GO-TOOL-03: pôr os crons (<code>db-backup</code>, watchdog do backup, synthetic) no gatilho coordenado</td>
+            <td>O contrato de deploy os <em>exclui</em> de propósito, e o gate proíbe que observem o marcador. O remédio certo era o vigia honrar o contrato — feito no #162. Do GO-TOOL-03 sobra só a janela de env</td>
+            <td><strong style="color:var(--stop)">Remédio errado</strong></td>
+          </tr>
+          <tr>
+            <td>ZAP baseline como evidência de segurança</td>
+            <td>Os alertas M4 continuam sem nome nem triagem; ZAP e CodeQL seguem manuais</td>
+            <td><strong style="color:var(--hold)">Não viu</strong></td>
+          </tr>
+          <tr>
+            <td>Pix/cartão "prontos para o piloto"</td>
+            <td>Código sim; capacidade não — 1 de 14 filiais</td>
+            <td><strong style="color:var(--hold)">Incompleto</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <span class="eyebrow">O padrão</span>
+      <p>O documento acerta quando fala de processo e erra quando afirma estado sem executar. É o mesmo padrão do parecer de 31/08. A regra que vale para os dois: <strong>estado atual só por SHA, medição ou evidência no repositório</strong> — nunca por leitura de plano.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">06</span><h2>Os cinco próximos movimentos</h2></div>
+  <div class="stack">
+    <div class="day">
+      <span class="when">1 · Hoje</span>
+      <p>Revisar e mergear o #162. Disparar <code>watchdog-release-tag</code> à mão (ou esperar o próximo deploy) para o Worker receber a sonda nova. Conferir amanhã às 04h: o alerta do backup não deve voltar, e a ronda das 07h17 UTC deve ficar verde.</p>
+    </div>
+    <div class="day">
+      <span class="when">2 · Sinapse</span>
+      <p>O hotfix de ~40 linhas: <code>degraded</code> derivado do estado real das consultas, cadeia de altura do chat sem piso mágico, input em 16px. Até lá, esconder a página do menu operacional.</p>
+    </div>
+    <div class="day">
+      <span class="when">3 · Defender o link público</span>
+      <p><code>check:menu:browser</code> (4.886 linhas de gate que nunca rodaram no CI) entra no <code>full-quality</code> ou no PR marcado. Sem isso a próxima onda de CSS desfaz a anterior em silêncio.</p>
+    </div>
+    <div class="day">
+      <span class="when">4 · Janela de env</span>
+      <p><code>TENANT_GUARD_MODE=enforce</code> e <code>PAYMENT_RECONCILE_ENABLED=true</code> (forma), com o projetor GO-TOOL-02 registrando o estado do painel Railway como evidência, não como memória.</p>
+    </div>
+    <div class="day">
+      <span class="when">5 · Fase D</span>
+      <p>Um Pix real na única filial pronta, com a evidência guardada no R2 e um request de promoção de verdade passando pelo GO-TOOL-01. É a primeira vez que o gate vai ter algo para julgar.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Segunda leitura em 02/09/2026, sobre <code>main</code> em <code>ccfe0f7a</code>, com os logs dos runs 547 e #50 do GitHub Actions, o histórico do repositório e as evidências em <code>docs/releases/evidence</code>. As correções estão no PR #162 (rascunho) e não foram mergeadas por mim.</p>
+  <p>Nenhum deploy, credencial ou configuração de produção foi tocado. Prontidão técnica não substitui aconselhamento jurídico, fiscal ou contábil.</p>
+</footer>
+
+
+<section>
+  <div class="sec-head"><span class="num">07</span><h2>Arquivo · a primeira leitura, de 01/09</h2></div>
+  <div class="stack">
+    <p class="prose">A edição anterior desta página, preservada na íntegra: os quatro bloqueios com a prova no código, as cinco coisas que nenhum documento viu, o estudo do link público, os achados dos 27 agentes e o fechamento de 24 horas. Tudo o que ela chama de "corrigido em branch" está hoje em <code>main</code> e no ar.</p>
+    <details class="archive">
+      <summary>Abrir a primeira leitura <span class="hint">01/09/2026 · 11 seções · HEAD ab500042</span></summary>
+      <div class="archive-body">
+<header class="masthead">
+  <span class="eyebrow">Parecer independente · auditoria de código</span>
+  <h1>MaWall: o que falta para o campo</h1>
+  <p class="lede">Releitura do sistema no HEAD atual, confrontada com a auditoria de 20/08 e com o parecer de 31/08. Quatro bloqueios reais, cinco achados que nenhum dos dois documentos registrou, e um caminho de lançamento que cabe em duas semanas.</p>
+  <div class="meta">
+    <span><b>Corte</b> 01/09/2026 · atualizado 14h45</span>
+    <span><b>Status</b> 4 bloqueios corrigidos e verdes · PR #158 fechado sem merge pelo gate de Program Truth</span>
+    <span><b>HEAD</b> ab500042</span>
+    <span><b>Migrations</b> 238</span>
+    <span><b>Testes</b> 873 arquivos, 0 skip</span>
+    <span><b>Método</b> leitura de código + sondagem do Railway ao vivo</span>
+  </div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="num">01</span><h2>Veredito</h2></div>
+  <div class="stack">
+    <p class="prose">Concordo com a direção do parecer de 31/08 e discordo de parte da sua leitura. O MaWall está <strong>mais perto do campo do que aquele documento sugere</strong>, porque vários gaps que ele lista como abertos já estão fechados no código. E está <strong>mais exposto do que ele calcula em um ponto específico</strong>: a parede que impedia Pix online em produção foi removida em 25/08, seis dias antes daquele parecer, e ele não registrou isso.</p>
+
+    <div class="ladder">
+      <div class="rung" data-v="go">
+        <h3>Ensaio interno com dados descartáveis</h3>
+        <span class="verdict v-go">GO agora</span>
+        <p class="why">Equipe, tenant de teste, dinheiro presencial, operação oficial em paralelo. A jornada de salão tem cobertura de integração real e não depende de nenhum dos bloqueios abaixo.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>Piloto assistido com clientes reais</h3>
+        <span class="verdict v-hold">GO em ~10 dias</span>
+        <p class="why">Depende de quatro correções concretas, não de um programa de certificação. Todas cabem em uma semana de trabalho focado.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Pix e cartão online no link público</h3>
+        <span class="verdict v-go">RESOLVIDO · verde</span>
+        <p class="why">Era: I/O com o provedor dentro da transação do banco — cobrança órfã e conexão presa sob carga. Corrigido em quatro commits (fase 2 pós-commit, guarda de transação, retenção invariante, retomada pelo link), 973/973 contra Postgres real, CI integral e 356/356 Chromium verdes. Ver §11.</p>
+      </div>
+      <div class="rung" data-v="go">
+        <h3>Página <code>/3ds.html</code> exposta</h3>
+        <span class="verdict v-go">RESOLVIDO · verde</span>
+        <p class="why">Era: emoldurava qualquer domínio HTTPS sob o título "Confirmação do seu banco", ao vivo. Agora o destino tem de ter sido registrado pelo próprio navegador na tentativa de pagamento; o link leva só uma chave opaca de uso único. 10 casos novos, o do phishing exato falha contra o código antigo.</p>
+      </div>
+      <div class="rung" data-v="stop">
+        <h3>Sinapse como painel operacional</h3>
+        <span class="verdict v-stop">Esconder</span>
+        <p class="why">Pode dizer "sob controle" com a API caída. A correção é cirúrgica (~40 linhas), mas até ela existir a página não deve ser mostrada a ninguém que vá decidir com base nela.</p>
+      </div>
+      <div class="rung" data-v="hold">
+        <h3>iFood e CNPJ</h3>
+        <span class="verdict v-hold">Fora do caminho crítico</span>
+        <p class="why">O iFood tem parede de compilação ativa. Abrir CNPJ é correto e não destrava nada sem mudança de código — não é gargalo para o campo.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">02</span><h2>Onde eu discordo do parecer de 31/08</h2></div>
+  <div class="stack">
+    <p class="prose">O parecer de 31/08 é sério e a maior parte dele se sustenta. Mas ele foi escrito sem executar o código, e isso produziu erros nos dois sentidos: superestimou riscos de UX que já estão resolvidos e subestimou um risco de release que é real.</p>
+
+    <div class="tw">
+      <table>
+        <thead><tr><th>Afirmação de 31/08</th><th>O que o código mostra</th><th>Efeito</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>"<code>PUBLIC_PIX_ONLINE=false</code> é obrigatório no campo"</td>
+            <td>A parede que <em>forçava</em> isso em produção foi removida em 25/08. Hoje uma env liga Pix online sem revisão de código.</td>
+            <td><strong style="color:var(--stop)">Subestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"Os 356 casos Chromium foram pulados"</td>
+            <td>Não são pulados — têm <code>if: github.event_name == 'workflow_dispatch'</code>. São manuais por projeto e <em>nunca</em> rodam em PR ou push.</td>
+            <td><strong style="color:var(--stop)">Subestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"PII no navegador não tem <code>savedAt</code>/TTL"</td>
+            <td>Existe <code>CART_TTL_MS</code> de 24h com testes, carrinho isolado por loja, e dados de pagamento explicitamente fora do <code>localStorage</code>.</td>
+            <td><strong style="color:var(--go)">Superestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"Mídia sem pipeline confiável, risco de CLS"</td>
+            <td><code>ProductCard.tsx:231</code> já tem <code>loading="lazy"</code> e <code>width</code>/<code>height</code> explícitos. Falta só <code>srcset</code>/AVIF.</td>
+            <td><strong style="color:var(--go)">Superestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"O link público precisa de um sistema de design próprio"</td>
+            <td>Já tem. <code>shop-tokens.css</code> tem vocabulário <code>--store-*</code> próprio, contraste WCAG <em>medido</em> e dois tons rejeitados por medição.</td>
+            <td><strong style="color:var(--go)">Superestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"Webhook do provedor pode dar ACK antes de convergir"</td>
+            <td>Corrigido: <code>settleFromWebhook</code> devolvendo <code>RETRY</code> lança <code>ServiceUnavailable</code> em vez de 200.</td>
+            <td><strong style="color:var(--go)">Superestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"Payment-first é configuração, risco P0"</td>
+            <td>Confirmado, mas residual: a migration de 27/08 mudou o default <em>e</em> corrigiu as filiais existentes. É P2, não P0.</td>
+            <td><strong style="color:var(--go)">Superestimou</strong></td>
+          </tr>
+          <tr>
+            <td>"CSS do storefront com <code>!important</code> em múltiplas camadas"</td>
+            <td>36 <code>!important</code> em ~1.200 regras. O problema real é a ordem de cascata entre 7 arquivos, não a densidade.</td>
+            <td><strong style="color:var(--hold)">Parcial</strong></td>
+          </tr>
+          <tr>
+            <td>"Program Truth 26 commits atrás do teto de 25"</td>
+            <td>Exato — reprova por 1 commit de margem. Mas o próprio documento admite fontes 187, 431 e 486 commits atrás.</td>
+            <td><strong style="color:var(--stop)">Subestimou</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <span class="eyebrow">O padrão por trás dos erros</span>
+      <p>O parecer de 31/08 leu o repositório pelo GitHub sem rodar nada. Onde o código tinha comentários explicando um risco, ele leu o comentário como estado atual. Onde a correção estava feita mas não documentada, ele não viu. É por isso que ele produz uma lista de 17 P0 quando o número real de bloqueios de campo é <strong>quatro</strong>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">03</span><h2>Os quatro bloqueios reais</h2></div>
+  <div class="stack-wide">
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · DINHEIRO</span>
+        <h3>O Pix chama o PSP de dentro da transação — e o próprio código diz que isso é proibido</h3>
+      </div>
+      <div class="find-body">
+        <p>Este é o achado mais importante, e a prova é o próprio comentário do arquivo. O bloco que cria o pedido enuncia a regra com todas as letras e a viola três linhas depois.</p>
+        <div class="ev">
+          <span class="path">services/api/src/public-store/public-order.service.ts:1244-1273</span>
+          <pre>/* FASE 1 DO CARTAO — a cobranca fecha COM o ticket, e nada sai pela rede.
+ * O que NAO pode estar aqui e a conversa com o provedor — ela e a fase 2,
+ * depois do commit, no controller. Ver `chargeReservedCard`, que recusa
+ * partir de dentro de uma transacao aberta. */
+const cardChargeId = querCartao ? await this.charges.reserveTicketCardCharge(...) : null;
+
+const prePagamento = await this.emitirPrePagamento(store, ticket, payment.paymentIntent);
+//                         ^^^ para PIX isto vai ate emissor.createPixCharge() — rede aberta</pre>
+          <span class="note">O cartão obedece a regra. O Pix a viola no mesmo bloco.</span>
+        </div>
+        <p>A assimetria é exata e verificável: a guarda existe e está aplicada em dois dos três trilhos de pagamento.</p>
+        <div class="ev">
+          <span class="path">services/api/src/payments/payment-charges.service.ts</span>
+          <pre>1531:  if (this.prisma.hasAmbientTransaction())
+         throw new Error('PAYMENT_TERMINAL_INTENT_INSIDE_TRANSACTION');   ← maquininha ✓
+2129:  if (this.prisma.hasAmbientTransaction())
+         throw new Error('PAYMENT_CARD_CHARGE_INSIDE_TRANSACTION');       ← cartão ✓
+2496:  private async emitirQrNoProvedor(...)   ← Pix: sem guarda ✗
+2549:    const created = await emissor.createPixCharge({ ... });</pre>
+          <span class="note">O comentário da guarda do cartão já diagnostica o dano: "segura a conexão do Postgres pelo tempo do timeout do PSP — e o defeito só aparece sob carga, pool esgotado, na hora do rush."</span>
+        </div>
+        <p><strong>O que acontece na prática:</strong> o provedor — Mercado Pago, por OAuth de filial — cria a cobrança e responde 201. A escrita local seguinte falha. O banco faz rollback do ticket, da charge e do journal. A cobrança remota continua existindo, sem dono no seu lado. O cliente reenvia, gera <code>clientRequestId</code> novo, e nasce uma segunda cobrança para o mesmo pedido.</p>
+        <div class="fix"><b>Correção:</b> mover <code>emitirPrePagamento</code> para depois do commit, no controller, exatamente como o cartão já faz. O <code>scheduleAfterCommit</code> usado pelo autoaccept, três linhas acima, já é o mecanismo. Adicione a mesma guarda <code>hasAmbientTransaction()</code> em <code>emitirQrNoProvedor</code> para que a regressão falhe em teste, não em produção.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · SEGURANÇA</span>
+        <h3><code>/3ds.html</code> emoldura qualquer site sob o título "Confirmação do seu banco"</h3>
+      </div>
+      <div class="find-body">
+        <p>Sondei ao vivo: <code>https://storefront-production-aa20.up.railway.app/3ds.html</code> responde <strong>200 público</strong> agora. A única validação do destino é o protocolo.</p>
+        <div class="ev">
+          <span class="path">apps/menu/public/3ds.js:74-112</span>
+          <pre>var endereco = campos.get('u');        // vem do fragmento #u=...
+url = new URL(endereco);
+if (url.protocol !== 'https:') { falhar(...); return; }
+                                       // ← nenhuma allowlist de host
+form.action = url.href;
+form.target = 'desafio';
+form.submit();                         // POST ativo para o destino</pre>
+          <span class="note">A CSP da página é <code>frame-src https:</code> e <code>form-action https:</code> — permissiva por desenho para "o domínio do emissor só se conhece na resposta".</span>
+        </div>
+        <p>O comentário do próprio arquivo reconhece a ameaça — <em>"o endereço vem do provedor, mas chega por um fragmento que qualquer um pode montar — basta mandar o link"</em> — e aplica a mitigação errada: valida o esquema em vez da identidade do destino.</p>
+        <p><strong>O ataque:</strong> a vítima recebe um link do domínio real da sua loja. A barra de endereço mostra o seu domínio. O cabeçalho diz "Confirmação do seu banco / Conclua a verificação abaixo". O corpo é a página do atacante, em tela cheia, recebendo um POST. Não há leitura cross-origin — e não precisa haver: a vítima digita as credenciais voluntariamente.</p>
+        <div class="fix"><b>Correção (hoje, ~15 linhas):</b> o navegador recebe um <em>handle</em> opaco de uso único, não uma URL. A página resolve o destino em endpoint server-side preso à tentativa de pagamento. O servidor valida o host contra a allowlist do provider e a CSP passa a nomear <code>frame-src</code> exato. Mitigação imediata enquanto isso: <code>3ds.html</code> só é servida quando <code>PUBLIC_CARD_ONLINE</code> está ligado — hoje ela é servida incondicionalmente.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · VERDADE</span>
+        <h3>A Sinapse diz "sob controle" quando a API está fora — e achei a linha exata</h3>
+      </div>
+      <div class="find-body">
+        <p>O parecer de 31/08 diagnosticou o sintoma e propôs reescrever o modelo de status. O modelo <em>não é o problema</em> — ele já tem os estados certos. O problema é uma única expressão, e a correção é muito mais barata do que aquele documento estimou.</p>
+        <div class="ev">
+          <span class="path">apps/web/src/components/brain/ShiftCommand.tsx:236-241</span>
+          <pre>const degraded =
+  props.briefing?.source === "deterministic" ||
+  props.agents.some((agent) =>
+    agent.key === "zelador" && /modo local|local mode/i.test(agent.metric));</pre>
+          <span class="note">É isto que decide se a tela admite que não sabe. Ele não olha para o estado de nenhuma das consultas.</span>
+        </div>
+        <p>A cadeia completa da falsa normalidade:</p>
+        <ol>
+          <li>Uma consulta falha com 500, 403 ou timeout.</li>
+          <li><code>BrainCenter.tsx</code> a lava com <code>?? []</code> — <strong>24 ocorrências</strong> desse padrão contra apenas 9 menções a <code>isError</code>.</li>
+          <li><code>degraded</code> continua <code>false</code>: ele só observa a origem do briefing e um regex sobre uma string de exibição.</li>
+          <li><code>buildShiftStatus</code> vê zeros e cai no ramo abaixo.</li>
+        </ol>
+        <div class="ev">
+          <span class="path">apps/web/src/components/brain/shift-command-model.ts:429-441</span>
+          <pre>if (data.metrics.mesasAbertas === 0 &&
+    data.metrics.pedidosAtivos === 0 &&
+    data.kitchenLoad.activeCount === 0) {
+  return { health: "controlled", sentence: t("shift.state.quietSentence"), ... };
+}</pre>
+          <span class="note">O comentário logo acima assume o que o passo 2 quebrou: "Zero mesas às 18h05 não é 'sem dado' — a leitura existe e é confiável."</span>
+        </div>
+        <p>Há um agravante: o único sinal real de degradação é um <code>/modo local/i</code> sobre um texto de interface. Uma tradução ou um ajuste de copy desliga silenciosamente a última defesa.</p>
+        <div class="fix"><b>Correção (~40 linhas, não uma reescrita):</b> derivar <code>degraded</code> do estado das consultas obrigatórias (<code>isError || isPending || isPaused</code>), não do briefing nem de regex. Trocar <code>?? []</code> por um envelope <code>{ state, data }</code> nas fontes obrigatórias. O modelo já tem <code>"limited"</code> e <code>"unknown"</code> e já os prefere — basta alimentá-los com a verdade.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · RELEASE</span>
+        <h3>O Program Truth reprova por um commit, e as fontes por trás dele estão muito mais atrás</h3>
+      </div>
+      <div class="find-body">
+        <p>Confirmei a medição do parecer e ela está certa: a âncora <code>fb55cc9a</code> está exatamente <strong>26 commits</strong> atrás do HEAD, contra um teto de 25 em <code>check-program-truth.mjs:172</code>. Reprova por margem de um.</p>
+        <p>Mas o documento que ele certifica declara distâncias muito maiores, e isso o parecer de 31/08 não registrou:</p>
+        <div class="ev">
+          <span class="path">docs/program/README.md</span>
+          <pre>Control plane observado ....... 187 commits atrás do candidato
+Snapshot de registry/blockers ... 431 commits atrás
+Snapshot de riscos .............. 486 commits atrás
+p0_total: 26   p0_open: 26        evaluator_validation_errors: 56
+capabilities: 119 UNPROVEN        G-1…G6: INCONCLUSIVE</pre>
+        </div>
+        <p>Ou seja: o gate mede 26 e reprova, enquanto a verdade que ele mede repousa sobre snapshots de centenas de commits atrás. Regenerar o documento faz o gate passar sem tornar o conteúdo verdadeiro.</p>
+        <div class="fix"><b>Correção:</b> o Program Truth deixa de vigiar o <code>main</code> móvel e passa a certificar <em>apenas</em> o SHA congelado do candidato. Um manifesto imutável por release em <code>docs/releases/&lt;id&gt;/</code>, e todo o resto vira histórico em <code>docs/archive/</code>. Enquanto ele vigia um alvo móvel, cada commit envelhece a verdade e o gate vira ruído que se aprende a ignorar.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">04</span><h2>Cinco coisas que nenhum dos dois documentos viu</h2></div>
+  <div class="stack-wide">
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0</span>
+        <h3>A parede que protegia o Pix em produção foi derrubada em 25/08</h3>
+      </div>
+      <div class="find-body">
+        <p>Até 25/08, <code>PUBLIC_PIX_ONLINE</code> estava em <code>BETA_BLOCKED_CONDITIONAL_CAPABILITIES</code>: um processo de produção resolvia a capacidade como desligada <em>mesmo que alguém configurasse <code>true</code></em>. Essa entrada foi removida. A de <code>PUBLIC_CARD_ONLINE</code> caiu em 26/08 e a de <code>PUBLIC_DELIVERY</code> em 27/08.</p>
+        <p>A justificativa registrada é honesta e o raciocínio é bom — o ciclo era fechado, a conciliação D+1 exigia uma cobrança real que a própria parede proibia. Mas o efeito líquido é que <strong>a garantia deixou de ser estrutural e passou a ser operacional</strong>. E o manifesto do candidato já reflete isso:</p>
+        <div class="ev">
+          <span class="path">docs/releases/rel-00-beta-candidate.json → betaProfile</span>
+          <pre>PUBLIC_PIX_ONLINE:  true      ← o parecer de 31/08 manda isto ser false
+PUBLIC_CARD_ONLINE: true      ← idem
+AI_MODE:            read-only ← o parecer manda desligar
+IFOOD_ENABLED:      false     ✓
+INTEGRATION_WRITES: false     ✓</pre>
+        </div>
+        <p>Combinado com o P0 da transação: o perfil de beta declara ligado exatamente o trilho de pagamento que não tem a guarda.</p>
+        <div class="fix"><b>Ação hoje:</b> <code>PUBLIC_PIX_ONLINE=false</code> e <code>PUBLIC_CARD_ONLINE=false</code> nas envs do Railway, e corrigir o <code>betaProfile</code> do manifesto para que os dois documentos não se contradigam. Repor a parede de código só depois que o outbox pós-commit existir.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · O ACHADO DE UX</span>
+        <h3>O melhor ativo de qualidade do link público nunca rodou</h3>
+      </div>
+      <div class="find-body">
+        <p>Existe <code>scripts/check-menu-browser-quality.mjs</code>: <strong>4.886 linhas</strong> que abrem o storefront num navegador real e medem exatamente o que você pediu — "UI/UX aplicado a todo tipo de pessoa".</p>
+        <div class="ev">
+          <span class="path">scripts/check-menu-browser-quality.mjs:23-24, 381, 1511, 189-202</span>
+          <pre>"texto abaixo de 4,5:1 (formula WCAG calculada aqui, nunca julgada a olho)"
+DESTRUCTIVE_TARGET_PX = 44;
+if (rect.width + 0.1 &lt; 44 || rect.height + 0.1 &lt; 44) → reprova
+viewports: 320×568, 360×800, 390×844, 1280×800
+verifica ainda: CTA fora da dobra, pílula inerte, geometria do alvo focado</pre>
+        </div>
+        <p>Procurei esse script em todo o <code>.github/</code>. <strong>Ele não aparece em nenhum workflow.</strong> Existe só como <code>check:menu:browser</code> no <code>package.json</code>. O gate equivalente do admin roda — e mesmo esse só em <code>workflow_dispatch</code>.</p>
+        <p>É a ironia central deste sistema: você tem um sistema de design com contraste medido, dois tons rejeitados por medição registrados no arquivo, tipografia inteiramente em <code>rem</code> — <strong>zero</strong> <code>font-size</code> em px em todo o storefront, contra 863 no admin — e um gate de 4.886 linhas para defender tudo isso. E o gate está desconectado.</p>
+        <div class="fix"><b>Correção (uma tarde):</b> ligar <code>check:menu:browser</code> no job <code>full-quality</code>, que já sobe Postgres e Redis e já roda em todo PR. É a mudança de maior retorno por esforço de toda esta análise: transforma "espero que a loja esteja bonita e acessível" em uma build vermelha quando não estiver.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1</span>
+        <h3>Os 14 adapters externos nunca tocaram um provedor real</h3>
+      </div>
+      <div class="find-body">
+        <div class="ev">
+          <span class="path">docs/releases/full-capability-sandbox.json</span>
+          <pre>pix: SHADOW        card: DISABLED     ifood: DISABLED    mail: NOOP
+billing: FAKE      edge-print: FAKE   fiscal: DISABLED   tef: MANUAL
+delivery: SHADOW   geocoding: DISABLED  media-storage: DISABLED
+captcha: DISABLED  ai: DETERMINISTIC  integration-event-publisher: NOOP
+
+Todos com evidenceId: null.  blockingAdapters: os 14.</pre>
+        </div>
+        <p>Isto contextualiza os 7.256 testes verdes: eles provam a lógica interna com rigor real, e não provam nenhuma fronteira externa. Vale registrar que a evidência "LIVE contra o sandbox real do PagBank" (assim nomeada no comentário do repositório; o trilho vivo de Pix, cartão e maquininha é o <strong>Mercado Pago</strong> — <code>payments.module.ts</code> liga <code>PIX_ONLINE_PROVIDER_REGISTRY</code> a <code>MercadoPagoProviderRegistry</code>, e o PagSeguro segue registrado só para cobranças antigas), citada como justificativa para derrubar a parede do Pix, é um teste que <strong>não roda por padrão</strong> — exige <code>PAGSEGURO_LIVE_SANDBOX=1</code> e um token (<code>pix-online-webhook.integration.spec.ts:960,978</code>). Ele quase certamente não estava entre os 7.256.</p>
+        <div class="fix"><b>Correção:</b> não tente destravar os 14. Escolha <strong>dois</strong> para o piloto — <code>mail</code> (senha, recibo) e <code>media-storage</code> (foto de produto, sem a qual a loja não impressiona ninguém) — e deixe os outros doze declaradamente falsos com o campo sabendo disso.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1</span>
+        <h3>O chat da Sinapse tem três fórmulas de altura para o mesmo shell</h3>
+      </div>
+      <div class="find-body">
+        <p>Você descreveu a página como "confusa, com erros de CSS no chat". Achei a causa, e ela é mecânica.</p>
+        <div class="ev">
+          <span class="path">três arquivos, três respostas para a mesma pergunta</span>
+          <pre>styles.css:15256        height: calc(100dvh - 142px); min-height: 500px; overflow: hidden;
+shift-command.css:1738  block-size: calc(100dvh - var(--cmd-shell-topbar) - var(--cmd-shell-pad)*2);
+shift-command.css:1934  block-size: calc(100dvh - 6rem);</pre>
+          <span class="note">O painel irmão (1738) faz certo, com variáveis. O comentário dele diz "SEM PISO DE ALTURA, de propósito" — a lição já foi aprendida e o chat não a recebeu.</span>
+        </div>
+        <p>Os sintomas que isso produz, na ordem em que você os vê:</p>
+        <ul>
+          <li><strong>O compositor some.</strong> <code>min-height: 500px</code> + <code>overflow: hidden</code>: em celular deitado (dvh ≈ 380px) o container é forçado a 500px e o campo de digitar fica recortado fora da vista.</li>
+          <li><strong>Rolagem dupla.</strong> Abaixo de 1240px a regra vira <code>height: auto</code>. O transcript perde altura limitada, cresce sem fim, e a página rola em vez da conversa.</li>
+          <li><strong>Conteúdo sob a barra do navegador.</strong> Essa mesma regra móvel usa <code>72vh</code>, não <code>dvh</code> — invertido: o desktop usa a unidade que só importa no celular.</li>
+          <li><strong>Zoom ao tocar o campo, no iPhone.</strong> <code>.bchat-composer input { font-size: 13.5px }</code> — o Safari dá zoom automático em qualquer input abaixo de 16px.</li>
+          <li><strong>O texto não cresce.</strong> Balões em 13.5px e botões em 12.5px, tudo fixo em px. Quem aumenta a fonte do sistema não vê diferença.</li>
+          <li><strong>Animação para quem pediu menos movimento.</strong> Nove <code>@keyframes</code> do chat; nenhum bloco <code>prefers-reduced-motion</code> os alcança.</li>
+          <li><strong>Voltar é alvo pequeno.</strong> <code>.bchat-back</code> tem <code>padding: 7px 12px</code> e fonte 12.5px — cerca de 30px de altura, contra o mínimo de 44.</li>
+        </ul>
+        <div class="fix"><b>Correção:</b> um único <code>brain-chat.css</code> importado pelo componente, com as 113 regras hoje espalhadas por três arquivos. Cadeia <code>height:100%</code> + <code>min-height:0</code> no filho flex, scroll pertencendo ao transcript, <code>container queries</code> em vez de viewport, sem piso de altura, tipografia em <code>rem</code>, input em 16px, e alvos de 44px. Nada disso é redesenho — é higiene, e cabe em um dia.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1</span>
+        <h3>O manifesto do candidato não se prende a SHA nenhum</h3>
+      </div>
+      <div class="find-body">
+        <div class="ev">
+          <span class="path">docs/releases/rel-00-beta-candidate.json</span>
+          <pre>candidate.shaBinding: "operator-supplied-full-sha"   ← o SHA vem do operador em runtime
+migrationPolicy.baseSha: "1dcb53ba..."               ← base da era de 11/08
+railwayInventoryBinding.path: "...2026-08-20.json"   ← inventário de 11 dias atrás
+railwayInventoryBinding.state: "AUTHENTICATED_PARTIAL"</pre>
+        </div>
+        <p>Um manifesto de release que não declara qual commit descreve não é evidência — é formulário. O <code>schemaActual</code> está correto (238 migrations, head certo), mas ele descreve "a árvore atual", não "o candidato congelado".</p>
+        <div class="fix"><b>Correção:</b> o SHA entra no arquivo no momento do corte, junto com o inventário Railway daquele dia. É pré-requisito de qualquer afirmação de "mesmo SHA ponta a ponta".</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">05</span><h2>O link público</h2></div>
+  <div class="stack">
+    <p class="prose">Você pediu que ele impressione, que seja "diferente mas totalmente parecido", com UI/UX pensada para todo tipo de pessoa. A notícia boa é que a parte difícil já foi feita — e o parecer de 31/08 propôs como trabalho futuro coisas que já existem no arquivo.</p>
+
+    <div class="grid2">
+      <div class="card">
+        <span class="eyebrow">Já resolvido</span>
+        <p><strong>"Diferente".</strong> O <code>shop-tokens.css</code> criou vocabulário <code>--store-*</code> próprio precisamente para resolver o que você mesmo descreveu: "todas as filiais tenderiam a parecer um MaWall escuro com a logo do restaurante". Três níveis de superfície, deliberadamente não quatro. Escala tipográfica com <code>clamp</code>, sem media query.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Já resolvido</span>
+        <p><strong>"Para todo tipo de pessoa".</strong> Contraste calculado e anotado par a par, com dois tons descartados por medição e registrados para ninguém tentar de novo. Zero <code>font-size</code> em px — tudo escala com a preferência do usuário. Imagens com <code>lazy</code> e dimensões, sem salto de layout.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">O que falta</span>
+        <p><strong>Defender o que existe.</strong> O gate que mede tudo isso não roda. Sem ele, a próxima "onda" de CSS desfaz a anterior sem ninguém perceber — que é exatamente como se chega a sete folhas.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">O que falta</span>
+        <p><strong>Consolidar a cascata.</strong> 292KB em sete arquivos onde as ondas posteriores vencem por ordem de import. Não é emergência, mas é o motivo de consertar uma tela e quebrar outra.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1.5rem">A migração de CSS, sem big-bang</h3>
+    <p class="prose">Declare <code>@layer reset, tokens, base, primitives, components, screens, a11y</code> no topo do <code>main.tsx</code> e envolva <em>cada folha existente</em> na sua layer — <code>shop-paridade</code> e <code>shop-rodada2</code> em <code>screens</code>, as demais em <code>components</code>. Isso sozinho já troca "vence quem importa por último" por uma ordem declarada, sem tocar em uma regra.</p>
+    <p class="prose">Depois, um componente por PR: mova as regras dele para a layer certa, remova as antigas <em>no mesmo PR</em>, e deixe o gate de navegador provar que a tela não mudou. A ordem é a do fluxo do dinheiro: <code>PaymentSelector</code> → <code>CheckoutScreen</code> → <code>DoneScreen</code> → <code>ProductConfigurator</code> → <code>MenuScreen</code>.</p>
+
+    <h3 style="margin-top:1rem">Os quatro breakpoints que brigam</h3>
+    <p class="prose">Hoje convivem <code>62rem</code>, <code>61.9375rem</code>, <code>75rem</code>, <code>74.99rem</code>, <code>64rem</code>, <code>48rem</code>, <code>90rem</code> e <code>22rem</code>. O par <code>62/61.9375</code> está correto; <code>75/74.99</code> deixa uma faixa morta; <code>48rem</code>, <code>64rem</code> e <code>90rem</code> são órfãos sem contraparte. Fixe três — <code>48rem</code>, <code>62rem</code>, <code>90rem</code> — como tokens e proíba literais no stylelint.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">06</span><h2>O resto do sistema</h2></div>
+  <div class="stack">
+    <p class="prose">O núcleo operacional tem cobertura suficiente para o campo. O risco não é funcional, é de manutenção: quatro componentes concentram lógica demais para serem alterados com segurança sob pressão de turno.</p>
+    <div class="tw">
+      <table>
+        <thead><tr><th>Componente</th><th class="num">Linhas</th><th>Risco</th></tr></thead>
+        <tbody>
+          <tr><td><code>IntegrationCenter.tsx</code></td><td class="num">5.787</td><td>Fora do beta (writes desligados) — pode esperar</td></tr>
+          <tr><td><code>FloorMapCanvas.tsx</code></td><td class="num">5.618</td><td>Caminho quente do salão; qualquer ajuste visual é arriscado</td></tr>
+          <tr><td><code>SalonView.tsx</code></td><td class="num">4.694</td><td>Idem — é a tela que o garçom mais usa</td></tr>
+          <tr><td><code>TableOperationModal.tsx</code></td><td class="num">2.587</td><td>Toca dinheiro. Decompor <em>depois</em> do campo, informado por ele</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose">Não recomendo decompor nada antes do primeiro turno real. O campo vai dizer quais telas merecem investimento — reescrever antes disso é gastar risco sem informação. O que <em>vale</em> antes: 863 <code>font-size</code> em px no admin significam que quem aumenta a fonte do sistema não é atendido em lugar nenhum do backoffice. Converter os tokens de tipografia para <code>rem</code> é uma mudança mecânica de alto alcance.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">07</span><h2>CNPJ e iFood</h2></div>
+  <div class="stack">
+    <div class="callout">
+      <span class="eyebrow">Resposta direta</span>
+      <p>Continue abrindo o CNPJ — é irreversivelmente necessário e o prazo burocrático é longo. Mas ele <strong>não está no caminho crítico do seu campo</strong>, e não destrava nada sozinho.</p>
+    </div>
+    <p class="prose">O iFood é o único dos três bloqueios que <em>continua</em> com parede de compilação. <code>IFOOD_ENABLED</code> e <code>INTEGRATION_WRITES_ENABLED</code> seguem em <code>BETA_BLOCKED_CONDITIONAL_CAPABILITIES</code> com o código <code>INT_01_NOT_CERTIFIED</code> — diferente do Pix e do delivery, que saíram. Nenhuma variável de ambiente liga o iFood hoje: é preciso mudar código e passar por revisão.</p>
+    <p class="prose">A implementação existente é modesta e coerente com homologar <strong>Order + Events</strong> primeiro: adapter, controller e serviço de webhook parceiro, allowlist de IP, livro de leitura de pedidos, métricas de mau uso, identidade de aplicação. Não há módulos separados de Catalog, Merchant, Financial ou Shipping — o que confirma que qualquer promessa além de Order+Events seria vazia.</p>
+    <p class="prose">Um detalhe a corrigir enquanto o CNPJ sai: há um CNPJ literal como valor padrão em <code>pix-online-webhook.integration.spec.ts:990</code>. Mova para variável de ambiente antes que o repositório saia do seu controle.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">08</span><h2>A solução definitiva</h2></div>
+  <div class="stack-wide">
+
+    <div class="stack">
+      <h3>Hoje — três ações, nenhuma precisa de deploy</h3>
+      <ol>
+        <li><code>PUBLIC_PIX_ONLINE=false</code> e <code>PUBLIC_CARD_ONLINE=false</code> nas envs do Railway. Isso e só isso já remove o risco financeiro enquanto o resto é feito.</li>
+        <li>Esconder a Sinapse da navegação. Uma orientação possivelmente falsa é pior que orientação nenhuma.</li>
+        <li>Fazer <code>3ds.html</code> só ser servida com <code>PUBLIC_CARD_ONLINE</code> ligado — que, pelo item 1, passa a ser nunca.</li>
+      </ol>
+    </div>
+
+    <div class="stack">
+      <h3>Semana 1 — as quatro correções</h3>
+      <div class="day">
+        <span class="when">Dias 1–2 · dinheiro</span>
+        <p>Mover a emissão do QR para depois do commit, espelhando a fase 2 do cartão. Adicionar <code>hasAmbientTransaction()</code> em <code>emitirQrNoProvedor</code>. Teste de injeção de falha: PSP responde 201, a escrita seguinte falha, e o resultado precisa ser uma cobrança e um pedido recuperável — nunca duas cobranças.</p>
+      </div>
+      <div class="day">
+        <span class="when">Dia 3 · segurança e verdade</span>
+        <p>Handle opaco no 3DS com resolução server-side e allowlist de host. Em paralelo: <code>degraded</code> derivado do estado das consultas, e envelope <code>{state, data}</code> nas fontes obrigatórias da Sinapse.</p>
+      </div>
+      <div class="day">
+        <span class="when">Dia 4 · o CSS do chat</span>
+        <p>Consolidar as 113 regras em <code>brain-chat.css</code>. Cadeia de altura correta, sem piso, <code>rem</code>, input em 16px, alvos de 44px, reduced-motion cobrindo os nove keyframes.</p>
+      </div>
+      <div class="day">
+        <span class="when">Dia 5 · ligar os gates</span>
+        <p><code>check:menu:browser</code> entra no <code>full-quality</code>. Os shards Chromium do admin passam a rodar ao menos no merge para <code>main</code>. Corrigir os dois workflows que falham antes do primeiro step.</p>
+      </div>
+    </div>
+
+    <div class="stack">
+      <h3>Semana 2 — congelar e provar</h3>
+      <div class="day">
+        <span class="when">Corte</span>
+        <p>Congelar SHA e tag. Gravar o SHA <em>dentro</em> do manifesto. Regenerar o Program Truth contra esse SHA congelado e mover os outros 120 markdowns para <code>docs/archive/</code>.</p>
+      </div>
+      <div class="day">
+        <span class="when">Provas</span>
+        <p>Restore completo no schema 238 — a evidência atual cobre 210. Inventário Railway autenticado do dia. Os cinco processos backend no mesmo SHA. Smoke cross-tenant A/B com <code>TENANT_GUARD_MODE=enforce</code> (a policy aceita <code>canary</code> em produção; para o campo exija <code>enforce</code>).</p>
+      </div>
+      <div class="day">
+        <span class="when">Dois adapters</span>
+        <p>Tirar <code>mail</code> de NOOP e <code>media-storage</code> de DISABLED. Sem foto de produto o link não impressiona ninguém, e sem e-mail não há recuperação de senha nem recibo.</p>
+      </div>
+    </div>
+
+    <div class="stack">
+      <h3>Semana 3 — campo</h3>
+      <p class="prose">Uma filial, retirada, pagamento presencial, link por QR controlado. Delivery público, Pix, cartão, iFood e IA desligados. Impressão assistida com reimpressão manual. Você presente nos primeiros turnos.</p>
+      <p class="prose">Beta por convite depois de três a cinco turnos sem nenhuma condição de parada: leitura ou escrita cross-tenant, pedido duplicado, valor divergente, pedido tratado como pago sem razão conciliada, cozinha recebendo pedido online não pago, falha remota apresentada como sucesso.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">09</span><h2>O que este sistema é, de fato</h2></div>
+  <div class="stack">
+    <div class="grid2">
+      <div class="stat" data-t="go"><span class="n">873</span><span class="l">arquivos de teste, zero <code>skip</code> ou <code>only</code> — disciplina real</span></div>
+      <div class="stat" data-t="go"><span class="n">238</span><span class="l">migrations, coincidindo com o manifesto</span></div>
+      <div class="stat" data-t="stop"><span class="n">4</span><span class="l">bloqueios reais de campo, não dezessete</span></div>
+      <div class="stat" data-t="stop"><span class="n">0</span><span class="l">dos 14 adapters externos testados contra provedor real</span></div>
+      <div class="stat" data-t="hold"><span class="n">4.886</span><span class="l">linhas de gate de qualidade do link público que nunca rodaram</span></div>
+      <div class="stat" data-t="hold"><span class="n">123</span><span class="l">arquivos markdown disputando a definição de estado atual</span></div>
+    </div>
+
+    <p class="prose" style="margin-top:1.5rem">O MaWall não é um protótipo frágil disfarçado de produto. É um sistema com engenharia genuinamente boa em lugares onde a maioria dos projetos não chega: guardas de transação com o diagnóstico escrito no comentário, contraste WCAG medido e tons rejeitados registrados, um gate de navegador de quase cinco mil linhas, política de tenant fail-closed no boot.</p>
+
+    <p class="prose">O padrão dos seus defeitos é revelador: em quase todos os quatro bloqueios, <strong>a solução certa já existe no repositório e não foi aplicada no último lugar</strong>. A guarda de transação existe e cobre dois trilhos de três. O painel irmão calcula a altura com variáveis; o chat usa um número mágico. O gate de qualidade existe e não está ligado ao CI. Isso não é dívida técnica — é trabalho terminado a 90%, repetidamente.</p>
+
+    <p class="prose">Por isso discordo do tom do parecer de 31/08. Ele conclui que o sistema está longe. Está perto — e a distância se mede em dias de acabamento, não em programas de certificação. O maior risco hoje não é o código: é a organização de 123 markdowns que torna impossível saber o que está pronto, o que faz cada auditoria começar do zero e cada plano nascer ao lado do anterior em vez de substituí-lo.</p>
+
+    <div class="callout stop">
+      <span class="eyebrow">A regra que resolve isso</span>
+      <p>Uma única página declara estado corrente. Um manifesto imutável por candidato, preso a um SHA. Todo o resto é histórico e não pode afirmar presente. Nenhum plano novo nasce ao lado de outro — a decisão muda a fonte canônica ou não existe.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">10</span><h2>O que 27 agentes acrescentaram</h2></div>
+  <div class="stack-wide">
+    <div class="callout">
+      <span class="eyebrow">Limite honesto desta rodada</span>
+      <p>A auditoria multiagente planejava 71 agentes em quatro fases. <strong>27 concluíram; 44 bateram o limite semanal de uso</strong> (volta em 03/09). Os 6 estudos de UX e as 10 verificações do parecer de 31/08 terminaram. A fase que derrubaria achados falsos <em>não rodou</em>: dos 103 achados de descoberta, só os três abaixo foram verificados — por mim, à mão, no código. Os outros 100 ficam fora deste documento até serem confirmados.</p>
+    </div>
+
+    <h3>Três achados novos, verificados por mim</h3>
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · DINHEIRO</span>
+        <h3>O teto do cupom nunca é debitado: <code>redeemOnAccept</code> não tem nenhum chamador em produção</h3>
+      </div>
+      <div class="find-body">
+        <div class="ev">
+          <span class="path">grep -rn "redeemOnAccept" services/api/src --include=*.ts | grep -v spec</span>
+          <pre>coupons.service.ts:351   async redeemOnAccept(        ← a definição
+coupons.service.ts:97    * comentário
+coupons-admin.service.ts:83, coupon-admin-rules.ts:238, update-coupon.dto.ts:78   ← comentários
+(nenhuma chamada)</pre>
+          <span class="note">O próprio cabeçalho do método diz que ele é "a única escrita que move <code>redeemedCount</code>" e que "é chamado pelo ACEITE, dentro da transação dele". Ninguém o chama. Só os specs.</span>
+        </div>
+        <p><strong>Consequência:</strong> <code>maxRedemptions</code> e <code>maxRedemptionsPerPhone</code> são inexequíveis. Um cliente com o mesmo telefone usa um cupom de "primeira compra" cem vezes; o contador global nunca sai de zero.</p>
+        <div class="fix"><b>Correção:</b> chamar <code>this.coupons.redeemOnAccept(tx, …)</code> dentro da transação de materialização do aceite em <code>public-order-inbox.service.ts</code>. O método já existe, já é transacional e já tem teste de integração — falta o fio.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p0">
+      <div class="find-top">
+        <span class="sev sev-p0">P0 · DINHEIRO</span>
+        <h3>O desconto do cupom não atravessa o aceite</h3>
+      </div>
+      <div class="find-body">
+        <div class="ev">
+          <span class="path">services/api/src/public-store/public-order-inbox.service.ts:885-916 (select) · 1147-1177 (create)</span>
+          <pre>select: { totalCents: true, deliveryFeeCents: true, … }     ← sem discountCents, sem couponId
+directOrders.create({ …, extraFeeCents: routable ? ticket.deliveryFeeCents : 0 })   ← sem discountCents</pre>
+        </div>
+        <p>O ticket público guarda o desconto congelado em <code>discountCents</code> e o total já líquido em <code>totalCents</code>. No aceite, o <code>select</code> não lê o desconto e o pedido interno nasce sem ele. Confirmei os dois pontos no código; o efeito final sobre o total da conta interna (se é recalculado dos itens ou herdado de <code>totalCents</code>) não tracei até o fim — é o que precisa ser provado antes de corrigir.</p>
+        <div class="fix"><b>Correção:</b> incluir <code>discountCents</code> e <code>couponId</code> no <code>select</code> do aceite e passá-los ao <code>directOrders.create</code>, ao lado de <code>extraFeeCents</code>. Junto com o achado anterior, fecha o cupom de ponta a ponta.</div>
+      </div>
+    </div>
+
+    <div class="find" data-sev="p1">
+      <div class="find-top">
+        <span class="sev sev-p1">P1 · OPERAÇÃO</span>
+        <h3>Um worker morto derruba o link público inteiro</h3>
+      </div>
+      <div class="find-body">
+        <div class="ev">
+          <span class="path">services/api/src/health/health.controller.ts:116-136, 469-475</span>
+          <pre>const fleetReady = snapshot.configured && snapshot.error === null && operationalProblems.length === 0;
+isOperationalFleetProblem: kind === 'missing' || 'stale' || 'role-mismatch'
+FLEET_ROSTER: api, worker-critical, worker-outbound, worker-analytics, kafka-consumer</pre>
+        </div>
+        <p>Em produção, <code>/api/health/ready</code> — a sonda que o Railway usa para decidir se a API recebe tráfego — reprova se <em>qualquer</em> dos cinco componentes do roster estiver ausente. O <code>worker-analytics</code> sofre OOM num sábado às 20h, leva três minutos para voltar, e nesse intervalo a API inteira sai do balanceador: a loja fecha porque o relatório caiu.</p>
+        <div class="fix"><b>Correção:</b> separar as duas perguntas. <code>/ready</code> responde só o que <em>este</em> processo precisa para servir HTTP (banco + produtor de fila). A saúde da frota já tem rota própria, <code>/health/fleet</code>, e é o watchdog quem deve alarmar sobre ela — não o balanceador.</div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1rem">O estudo de UX que você pediu — em seis relatórios</h3>
+    <p class="prose">Os seis terminaram. Os números abaixo são medidos por eles no código, não estimados. Cada um traz a correção concreta; aqui vai o que muda a decisão.</p>
+
+    <div class="grid2">
+      <div class="card">
+        <span class="eyebrow">Link público · design</span>
+        <p><strong>"Um app forte com o sistema de design desligado."</strong> Microcopy, estados, foco e motion estão genuinamente bons. Quatro P0 desligam a escala: um piso de 14px com <code>!important</code> mata o <code>rem</code> em <code>p/li/label</code>; a folha de paridade desfaz a escala fluida para copiar pixels do mockup; <strong>o accent da filial não pinta 21 seletores — inclusive o anel de foco</strong>, que fica terracota em toda loja; e não há um único <code>srcset</code> no app.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Link público · CSS</span>
+        <p><strong>214 conflitos reais</strong> (mesmo seletor + condição + propriedade, valores diferentes) entre as sete folhas — quatro gerações de design empilhadas por ordem de import. <code>shop-paridade.css</code> redeclara 35% dos pares que já existiam. 50 seletores cujas classes não existem em lugar nenhum. Uma geração inteira de layout desktop é código morto ainda enviado.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Sinapse · a página confusa</span>
+        <p>Nove blocos empilhados numa coluna, um menu de oito painéis dentro de <code>&lt;details&gt;</code>, sete tiles "ao vivo". No chat, quatro P0 mecânicos: <strong>cortado no rodapé em qualquer viewport ≤980px</strong> (a fórmula <code>100dvh − 6rem</code>); o ícone da Sinapse pintado de cinza por um seletor de tipo (<code>.bchat-title span</code>); zoom do iOS no campo (13,5px); o banner de suporte quebra a conta de <code>100dvh</code> e empurra o compositor para fora.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Microcopy · onde o dinheiro passa</span>
+        <p>O dicionário é excelente; <strong>o buraco é o caminho de exceção</strong>. <code>api.ts:903-914</code> monta a mensagem de erro a partir do corpo do servidor: <em>"unavailable"</em>, <em>"malformed"</em> e nomes de header HTTP chegam à tela como título. Todo 409 no checkout ganha a dica de "loja fechada"; todo 400, "revise a sacola". E o limite de tentativas de pagamento não diz se alguma cobrança passou.</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Admin · antes do campo</span>
+        <p>Dois P0 baratos: o desfazer de 5s do KDS <strong>não tem estado visual</strong> (<code>.kds-ticket.is-pending</code> é aplicada e não tem regra) e não sobrevive a F5; e <strong>nenhum componente é montado em teste</strong> — 157 "contratos" afirmam sobre o texto do código, não sobre o comportamento. 403 não existe como estado: permissão negada aparece igual a falha de servidor, com botão "tentar de novo".</p>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Experience Kernel</span>
+        <p>Não são dois vocabulários de token, são <strong>três</strong>. E o pior defeito possível para um kernel: <strong>mesmo nome, valor diferente</strong> — <code>--ros-radius-sm</code> é 0,75rem no admin e 0,625rem na loja. Invisível hoje porque nada atravessa a fronteira; explode no primeiro componente compartilhado. Três regras de foco diferentes, duas no mesmo app. A loja não tem escala de z-index.</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <span class="eyebrow">A ordem certa, segundo os seis</span>
+      <p>1) <code>@layer</code> declarado uma vez no topo de <code>shop-tokens.css</code> e cada folha existente envolvida na sua camada — zero mudança de regra, a ordem de import deixa de ser o mecanismo. 2) Fechar o vazamento do transporte em <code>api.ts</code> e ramificar erro por <code>code</code>, não por status. 3) Uma fórmula de altura para o chat, vinda de variáveis que o shell publica. 4) O kernel entra em <code>@layer kernel.tokens</code>, que perde para tudo que é sem camada — o dia 1 é visualmente inerte, e as ondas migram uma a uma. Os relatórios completos estão nos arquivos <code>audit-ux.json</code> desta sessão.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">11</span><h2>Vinte e quatro horas depois</h2></div>
+  <div class="stack">
+    <p class="prose">Você pediu para resolver o pagamento, não desligar. Foi feito, e depois você foi mais longe do que eu.</p>
+
+    <div class="day">
+      <span class="when">Meus quatro commits</span>
+      <p>Pix passou a ter as duas fases do cartão, com a guarda <code>PAYMENT_PIX_CHARGE_INSIDE_TRANSACTION</code>. <code>3ds.html</code> só abre destino registrado pelo próprio navegador. Retenção do método online virou invariante. O copia-e-cola sobrevive ao F5 pelo link de acompanhamento. 973/973 contra Postgres real; 25 casos novos que falham contra o código anterior.</p>
+    </div>
+    <div class="day">
+      <span class="when">Sua correção ao meu texto</span>
+      <p>Eu escrevi "PagBank" em nove comentários. O trilho vivo é Mercado Pago — <code>payments.module.ts:85</code>. Corrigi para "o provedor": o defeito nunca foi sobre quem está do outro lado, e texto neutro não apodrece na próxima troca.</p>
+    </div>
+    <div class="day">
+      <span class="when">Seus catorze commits</span>
+      <p><strong>Você melhorou um desenho meu.</strong> Eu fazia "provedor fora do ar → desfaz o ticket, cliente reenvia". Você trocou por <em>"ticket e cobrança seguem retidos; a retentativa converge pelo <code>chargeId</code>"</em> e apagou <code>desfazerTicketSemCobranca</code>. É melhor: nunca perde a venda, nunca converte Pix em "pague na porta", e a retomada pelo link — que eu tinha acabado de construir — é o que torna isso seguro. Também ligou a UI e o i18n à retenção obrigatória, e <strong>fez os 8 shards Chromium rodarem em PRs marcados</strong> — o gate que meu parecer apontou como nunca executado. 356/356 casos verdes depois de reancorar as baselines.</p>
+    </div>
+    <div class="day">
+      <span class="when">O fechamento</span>
+      <p>CI integral verde, Chromium verde, segurança verde — e o PR #158 <strong>fechado sem merge</strong>. Motivo, nas suas palavras: o Program Truth está ancorado em <code>fb55cc9a</code>, o candidato <code>c716d86b</code> está 43 commits à frente do teto de 25, e <em>"atualizar somente <code>baseline_sha</code>/digest seria fabricar evidência"</em>. É exatamente o P1 da §03 deste documento, agindo como projetado: um gate que vigia um alvo móvel reprova qualquer trabalho grande o bastante para valer a pena. O próximo passo é o que está na §03 — o control plane (<code>mawall-programa-mestre-v3</code>) regenera a verdade contra o SHA congelado, e só então o merge. Não reabri nem abri outro PR; isso é seu.</p>
+    </div>
+
+    <div class="callout stop">
+      <span class="eyebrow">O que sobrou para decidir</span>
+      <p>Os dois P0 de cupom da §10 são dinheiro e cabem numa manhã. O trilho morto do PagSeguro (cliente, webhook, fixtures dos specs) pode sair se não houver cobrança antiga viva no banco. E a ordem de deploy continua valendo quando isso subir: <code>apps/menu</code> antes da API.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Análise por leitura de código no HEAD <code>ab500042</code>, atualizada após o head <code>5928bef</code> do PR #158, sondagem dos endpoints públicos do Railway em 01/09/2026, e confronto com <code>MaWall_Auditoria_Definitiva_20260820.md</code> e <code>MaWall_Parecer_Definitivo_Lancamento_20260831.md</code>.</p>
+  <p>Nenhum código, configuração, dado ou deploy foi alterado. Prontidão técnica não substitui aconselhamento jurídico, fiscal ou contábil — valide CNAE, contratos, tributos e LGPD com profissional habilitado.</p>
+</footer>
+
+
+      </div>
+    </details>
+  </div>
+</section>
+
+</div>

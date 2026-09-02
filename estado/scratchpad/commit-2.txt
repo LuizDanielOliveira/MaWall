@@ -1,0 +1,34 @@
+feat(pagamentos): roteiro da prova ao vivo e validador do evidence pack (GO-TOOL-05)
+
+Pix online, cartao no link e maquininha Point tem 973/973 testes contra
+Postgres real e zero cobrancas reais no SHA da release. O que separa "o
+codigo existe" de FUNCIONA e uma rodada com dinheiro de verdade na filial
+pronta, e uma rodada que so vive na memoria de quem a fez nao e prova.
+
+`docs/runbooks/mercadopago-go.md` e o roteiro passo a passo para o dono, com
+o que fazer, o que observar e onde, citando somente rotas, telas, estados e
+textos que existem no codigo de hoje: pre-requisitos (`GET
+/payments/accounts/mercadopago` com `linked` e `cardReady`, envs
+`MERCADOPAGO_*`, `PUBLIC_PIX_ONLINE`, `PUBLIC_CARD_ONLINE`,
+`TERMINAL_PAYMENTS`, varredura `payment.reconcile`), a matriz de doze casos
+(Pix minimo -> webhook -> replay sem segunda cobranca -> reconcile -> refund;
+cartao sem atrito, desafio 3DS, recusa, refund; Point com intencao, pagamento
+e cancelamento; dinheiro preso `SETTLE_BLOCKED` resolvido; DLQ controlada com
+`PAYMENT_REFUND_DEAD_LETTER` e redrive), como coletar ids sem expor segredo, o
+que fica fora (chargeback/disputa nao tem estado nem tela hoje) e o formato
+do `payments-live.json`.
+
+`scripts/check-payment-live-evidence.mjs` (+ `scripts/lib/payment-live-evidence.mjs`)
+valida o pack fail-closed: schema fechado, `candidateSha` de 40 hex (amarravel
+por `--expect-sha`), `branchId` UUID, `environment: production`, timestamps
+ISO em ordem, os doze casos obrigatorios com trilho/desfecho/campos exigidos,
+ids no formato real (UUID do sistema, numerico do Mercado Pago, UUID da
+intencao da Point), a cadeia do Pix numa cobranca so, comprovantes so como
+SHA-256, e nenhum segredo/PAN/CPF/e-mail em chave ou valor. Script
+`pnpm check:payment-live-evidence`. Testes em
+`scripts/tests/payment-live-evidence.test.mjs` (fixture valida, mutacoes
+invalidas e a CLI de ponta a ponta) — falham no codigo anterior por ausencia
+do modulo.
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TS3rXexBFTLt9T3xRkh6wQ
