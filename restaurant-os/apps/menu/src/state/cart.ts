@@ -3,7 +3,7 @@ import {
   checkedAddCents,
   checkedMultiplyCents,
 } from '@restaurant-os/money-core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MenuItem } from '../api';
 import { reachedFunnelRung } from '../telemetry.ts';
 import {
@@ -498,17 +498,45 @@ export function useCart(slug: string) {
   const count = lines.reduce((total, line) => total + line.quantity, 0);
   const subtotalCents = cartSubtotalCents(lines);
 
-  return {
-    lines,
-    add,
-    setQuantity,
-    stepQuantity,
-    replace,
-    removeAt,
-    restore,
-    clear,
-    reconcile,
-    count,
-    subtotalCents,
-  };
+  /*
+   * OBJETO ESTAVEL ENQUANTO A SACOLA NAO MUDA (PERF-007, 02/09/2026).
+   *
+   * Ate aqui o `return` montava um objeto NOVO a cada render do `App` — e o
+   * `App` re-renderiza por mais de vinte motivos que nada tem a ver com a
+   * sacola. Quem recebe `cart` como prop via uma referencia diferente toda vez,
+   * o que anula qualquer `memo` rio abaixo e transforma "abriu a gaveta de
+   * informacoes" em "recalcule a vitrine inteira".
+   *
+   * As nove funcoes ja sao estaveis (`useCallback` sem dependencia); o que
+   * faltava era o envelope. As dependencias sao as tres coisas que de fato
+   * mudam: as linhas e os dois derivados delas.
+   */
+  return useMemo(
+    () => ({
+      lines,
+      add,
+      setQuantity,
+      stepQuantity,
+      replace,
+      removeAt,
+      restore,
+      clear,
+      reconcile,
+      count,
+      subtotalCents,
+    }),
+    [
+      lines,
+      add,
+      setQuantity,
+      stepQuantity,
+      replace,
+      removeAt,
+      restore,
+      clear,
+      reconcile,
+      count,
+      subtotalCents,
+    ],
+  );
 }

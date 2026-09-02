@@ -692,6 +692,19 @@ export function App() {
     [store, cart],
   );
 
+  /**
+   * ABRIR O PRODUTO — estavel entre renders (PERF-007, 02/09/2026).
+   *
+   * Era uma seta escrita direto no JSX do `onPick` do MenuScreen, ou seja,
+   * uma funcao NOVA a cada render do `App`. Com o `ProductCard` memoizado isso
+   * seria o pior dos mundos: a comparacao rasa falharia sempre por causa desta
+   * prop, os quarenta cards re-renderizariam do mesmo jeito e o `memo` so
+   * acrescentaria o custo da comparacao.
+   */
+  const openItem = useCallback((item: MenuItem) => {
+    setSheet({ item, editingIndex: null });
+  }, []);
+
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
 
@@ -2069,7 +2082,7 @@ export function App() {
             onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
-            onPick={(item) => setSheet({ item, editingIndex: null })}
+            onPick={openItem}
             onQuickAdd={quickAdd}
             onOpenOrder={() => setOrderOpen(true)}
             onEditLine={editLine}

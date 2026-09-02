@@ -2861,9 +2861,19 @@
  * no ultimo degrau — o olho ja entendeu o movimento, e mais fila so atrasa o
  * cardapio.
  */
+/*
+ * A celula ENTRA DESLIZANDO, e nunca apagada (PERF-005, 02/09/2026).
+ *
+ * Ate esta data o `from` tambem zerava a opacidade. Com `fill-mode:
+ * backwards`, isso deixava a celula INVISIVEL durante o proprio
+ * `animation-delay` (ate 200ms) e so terminava de revela-la no fim da
+ * animacao — e o Chrome so considera candidato a LCP o elemento VISIVEL. O
+ * maior conteudo da primeira tela entrava na conta 300-500ms depois de ja
+ * estar pronto na arvore. Deslizar 12px continua sendo o movimento inteiro;
+ * apagar era adiar a medida.
+ */
 @keyframes shop-cell-in {
   from {
-    opacity: 0;
     transform: translateY(12px);
   }
 }

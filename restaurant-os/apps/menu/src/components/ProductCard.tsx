@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { MenuItem } from '../api';
 import { Icon } from './Icon';
 import { flyToCart } from '../state/fly-to-cart';
@@ -25,8 +25,21 @@ import { t } from '../strings';
  *
  * Não mostra SKU, custo, margem, estação, estoque nem motivo interno de bloqueio
  * — o cliente vê apenas o que decide a compra.
+ *
+ * MEMOIZADO (PERF-007, 02/09/2026). O `App` carrega mais de vinte estados, e
+ * QUALQUER um deles — abrir a gaveta de informacoes, um toque no seletor de
+ * modalidade, o relogio da disponibilidade batendo — re-renderizava os quarenta
+ * cards do cardapio inteiro. Cada card formata preco, calcula piso e monta o
+ * avatar; multiplicado por quarenta, e trabalho suficiente para o toque
+ * seguinte esperar um quadro.
+ *
+ * As sete props sao valores primitivos, o proprio item do cardapio (estavel
+ * enquanto o cardapio nao muda) e DUAS FUNCOES — e sao elas que decidem se o
+ * memo vale alguma coisa: `onOpen` e `onQuickAdd` precisam ser estaveis entre
+ * renders, senao a comparacao rasa falha sempre e o memo vira custo puro. Ver
+ * `openItem`/`quickAdd` no `App.tsx`.
  */
-export function ProductCard({
+export const ProductCard = memo(function ProductCard({
   item,
   currency,
   locale,
@@ -191,7 +204,7 @@ export function ProductCard({
       ) : null}
     </article>
   );
-}
+});
 
 /**
  * A imagem — ou o que a substitui com dignidade.
