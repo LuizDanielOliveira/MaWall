@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 
@@ -33,6 +35,17 @@ const EMAIL_B = "harness-b@sintetico.invalid";
 const TOKEN_A = "FAKE_JWT_TOKEN_A_PLACEHOLDER";
 const TOKEN_B = "FAKE_JWT_TOKEN_B_PLACEHOLDER";
 const COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+/** Elenco real do registro (fleet-registry.ts): componente -> role. */
+const FLEET_ROSTER = [
+  ["api", "api"],
+  ["worker-critical", "critical"],
+  ["worker-outbound", "outbound"],
+  ["worker-analytics", "analytics"],
+  ["kafka-consumer", "kafka"],
+];
+const FLEET_STARTED_AT = "2026-09-02T12:00:00.000Z";
+const OLDER_STARTED_AT = "2026-09-02T11:58:00.000Z";
+const NEWER_STARTED_AT = "2026-09-02T12:01:00.000Z";
 
 describe("GO-TOOL-06 harness de tenant contra API dublada", () => {
   let api;
@@ -385,6 +398,72 @@ describe("GO-TOOL-06 harness de tenant contra API dublada", () => {
     );
   });
 
+  it("FROTA: o processo anterior do componente, mais velho e no modo antigo, e predecessor superado — nao divergencia", async () => {
+    /*
+     * Logo apos o redeploy so da API (fase 1), o membro API anterior em `log`
+     * fica no registro por ate MEMBER_TTL_SECONDS + drenagem. Ele nao pode
+     * transformar o T+0 do canario em GUARD_MODE_MISMATCH — mas um membro
+     * MAIS NOVO no modo errado (worker que subiu no SHA candidato) continua
+     * sendo divergencia, e um predecessor sem `startedAt` tambem.
+     */
+    api.fleetModes = ["canary", "log", "log", "log", "log"];
+    api.fleetExtra = [
+      {
+        component: "api",
+        role: "api",
+        tenantGuardMode: "log",
+        startedAt: OLDER_STARTED_AT,
+      },
+    ];
+    const superado = await runHarness(api, ["--expect-mode=canary"], {
+      ...baseEnv(api),
+      METRICS_TOKEN: METRICS_TOKEN_PLACEHOLDER,
+    });
+    assert.equal(superado.exitCode, 0, superado.stderr);
+    const evidence = parseEvidence(superado.stdout);
+    assert.deepEqual(evidence.guard.superseded, [
+      { component: "api", tenantGuardMode: "log", expected: "canary" },
+    ]);
+
+    // O membro NOVO e que esta no modo errado: o antigo nao o supera.
+    api.fleetExtra = [
+      {
+        component: "api",
+        role: "api",
+        tenantGuardMode: "log",
+        startedAt: NEWER_STARTED_AT,
+      },
+    ];
+    const novoErrado = await runHarness(api, ["--expect-mode=canary"], {
+      ...baseEnv(api),
+      METRICS_TOKEN: METRICS_TOKEN_PLACEHOLDER,
+    });
+    assert.equal(novoErrado.exitCode, 2, novoErrado.stderr);
+    assert.deepEqual(parseEvidence(novoErrado.stdout).error.detail.divergent, [
+      { component: "api", tenantGuardMode: "log", expected: "canary" },
+    ]);
+    assert.equal(api.tables.size, 0);
+
+    // Sem `startedAt` comparavel nao ha como saber quem e o mais novo: fail-closed.
+    api.fleetExtra = [
+      {
+        component: "api",
+        role: "api",
+        tenantGuardMode: "log",
+        startedAt: null,
+      },
+    ];
+    const semData = await runHarness(api, ["--expect-mode=canary"], {
+      ...baseEnv(api),
+      METRICS_TOKEN: METRICS_TOKEN_PLACEHOLDER,
+    });
+    assert.equal(semData.exitCode, 2, semData.stderr);
+    assert.equal(
+      parseEvidence(semData.stdout).error.code,
+      "GUARD_MODE_MISMATCH",
+    );
+  });
+
   it("FROTA: --expect-mode sem METRICS_TOKEN e erro de configuracao (codigo 3, zero requisicao)", async () => {
     const run = await runHarness(api, ["--expect-mode=enforce"], baseEnv(api));
 
@@ -431,6 +510,96 @@ describe("GO-TOOL-06 harness de tenant contra API dublada", () => {
     );
   });
 
+  it("SAIDA: --out em diretorio inexistente -> codigo 2 (nunca 1), JSON no stdout, OUT_WRITE_FAILED e mesas limpas", async () => {
+    /*
+     * O runbook recomenda `--out=tenant-enforce-<fase>-<UTC>.json` em toda
+     * fase. Um caminho errado derrubava o processo com ENOENT cru: sem JSON e
+     * com o exit 1 padrao do Node — que o runbook le como VIOLACAO e traduz
+     * em abort + rollback do canario.
+     */
+    const out = join(tmpdir(), `harness-inexistente-${randomUUID()}`, "x.json");
+    const run = await runHarness(api, [`--out=${out}`], baseEnv(api));
+
+    assert.equal(run.exitCode, 2, run.stderr);
+    assert.equal(run.stderr.includes("ENOENT: no such file"), false);
+    const evidence = parseEvidence(run.stdout);
+    assert.equal(evidence.verdict, "inconclusive");
+    assert.equal(evidence.status, "completed");
+    assert.equal(evidence.error.code, "OUT_WRITE_FAILED");
+    assert.equal(evidence.error.name, "Inconclusive");
+    assert.equal(evidence.error.detail.cause, "ENOENT");
+    assert.deepEqual(evidence.out, { written: false, cause: "ENOENT" });
+    // As sondas em si passaram — so a prova arquivavel nao existe.
+    assert.equal(
+      evidence.probes.every((probe) => probe.outcome === "pass"),
+      true,
+    );
+    assert.equal(evidence.cleanup.ok, true);
+    assert.equal(api.tables.size, 0);
+    assert.match(
+      run.stderr,
+      /^FAIL tenant-enforce-harness verdict=inconclusive exit=2 .*reason=OUT_WRITE_FAILED out=failed/u,
+    );
+  });
+
+  it("SAIDA: violacao com --out invalido continua 1 — a violacao e o fato mais grave", async () => {
+    api.leak.read = true;
+    const out = join(tmpdir(), `harness-inexistente-${randomUUID()}`, "x.json");
+    const run = await runHarness(api, [`--out=${out}`], baseEnv(api));
+
+    assert.equal(run.exitCode, 1, run.stderr);
+    const evidence = parseEvidence(run.stdout);
+    assert.equal(evidence.verdict, "violation");
+    assert.equal(evidence.error.code, "OUT_WRITE_FAILED");
+    assert.deepEqual(evidence.out, { written: false, cause: "ENOENT" });
+  });
+
+  it("SAIDA: --out gravado e identico ao stdout", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "harness-out-"));
+    const out = join(dir, "tenant-enforce-teste.json");
+    const run = await runHarness(api, [`--out=${out}`], baseEnv(api));
+
+    assert.equal(run.exitCode, 0, run.stderr);
+    const evidence = parseEvidence(run.stdout);
+    assert.deepEqual(evidence.out, { written: true, cause: null });
+    assert.deepEqual(JSON.parse(await readFile(out, "utf8")), evidence);
+    assert.match(run.stderr, /out=written\n$/u);
+  });
+
+  it("RESIDUO: rede cai no meio das sondas -> codigo 2 e as mesas ja criadas sao apagadas", async () => {
+    /*
+     * As duas mesas ja existem quando a primeira leitura de controle cai. O
+     * runbook afirma que a execucao nao deixa residuo: a limpeza precisa ver
+     * as mesas criadas ate ali, e a evidencia precisa guardar as sondas ja
+     * colhidas.
+     */
+    api.dropOn = { method: "GET", path: /^\/api\/tables\/[^/]+$/u };
+    const run = await runHarness(api, [], baseEnv(api));
+
+    assert.equal(run.exitCode, 2, run.stderr);
+    const evidence = parseEvidence(run.stdout);
+    assert.equal(evidence.error.code, "NETWORK");
+    assert.equal(evidence.status, "aborted");
+    assert.deepEqual(
+      evidence.probes.map((probe) => probe.id),
+      ["control-create-A", "control-create-B"],
+    );
+    assert.equal(evidence.cleanup.ok, true);
+    assert.deepEqual(evidence.cleanup.deleted, { A: 200, B: 200 });
+    assert.equal(api.tables.size, 0);
+  });
+
+  it("INCONCLUSIVO: login limitado por taxa (429) -> RATE_LIMITED, codigo 2, e nao AUTH_FAILED", async () => {
+    api.throttleLogin = true;
+    const run = await runHarness(api, [], baseEnv(api));
+
+    assert.equal(run.exitCode, 2, run.stderr);
+    const evidence = parseEvidence(run.stdout);
+    assert.equal(evidence.error.code, "RATE_LIMITED");
+    assert.deepEqual(evidence.error.detail, { tenant: "A" });
+    assert.equal(api.tables.size, 0);
+  });
+
   it("ORIGEM: aceita a origem nua e a origem ja com /api", async () => {
     const nua = await runHarness(api, [], {
       ...baseEnv(api),
@@ -459,6 +628,9 @@ async function startFakeApi() {
     breakOwnRead: false,
     mfaFor: new Set(),
     fleetModes: ["enforce", "enforce", "enforce", "enforce", "enforce"],
+    fleetExtra: [],
+    dropOn: null,
+    throttleLogin: false,
   };
 
   function reset() {
@@ -498,6 +670,9 @@ async function startFakeApi() {
     state.breakOwnRead = false;
     state.mfaFor = new Set();
     state.fleetModes = ["enforce", "enforce", "enforce", "enforce", "enforce"];
+    state.fleetExtra = [];
+    state.dropOn = null;
+    state.throttleLogin = false;
   }
   reset();
 
@@ -512,6 +687,16 @@ async function startFakeApi() {
       authorization: request.headers.authorization ? "present" : null,
       idempotencyKey: request.headers["idempotency-key"] ?? null,
     });
+    if (
+      state.dropOn &&
+      request.method === state.dropOn.method &&
+      state.dropOn.path.test(path)
+    ) {
+      // Rede que cai UMA vez: a limpeza que vem depois precisa funcionar.
+      state.dropOn = null;
+      request.socket.destroy();
+      return undefined;
+    }
     const reply = (status, payload, headers = {}) => {
       response.writeHead(status, {
         "content-type": "application/json",
@@ -542,6 +727,10 @@ async function startFakeApi() {
         return reply(403, {
           message: "Origin obrigatoria para mutacao sem transporte assinado.",
         });
+      }
+      if (state.throttleLogin) {
+        // O ThrottlerGuard real: 5 logins/min por IP, depois 429.
+        return reply(429, { message: "ThrottlerException: Too Many Requests" });
       }
       const user = state.users.get(body?.email);
       if (!user || user.password !== body?.password) {
@@ -584,28 +773,33 @@ async function startFakeApi() {
       if (header !== `Bearer ${METRICS_TOKEN_PLACEHOLDER}`) {
         return reply(401, { message: "Unauthorized" });
       }
-      const components = [
-        "api",
-        "worker-critical",
-        "worker-outbound",
-        "worker-analytics",
-        "kafka-consumer",
-      ];
+      const members = FLEET_ROSTER.map(([component, role], index) => ({
+        component,
+        role,
+        instance: `i-${component}`,
+        commit: COMMIT,
+        tenantGuardMode: state.fleetModes[index],
+        tenantGuardScopeHash: `sha256:${"ab".repeat(32)}`,
+        startedAt: FLEET_STARTED_AT,
+        heartbeatAgeSeconds: 1,
+      }));
+      for (const extra of state.fleetExtra) {
+        // Predecessor em drenagem: mesmo componente, outra instancia.
+        members.push({
+          ...extra,
+          instance: `i-${extra.component}-anterior`,
+          commit: COMMIT,
+          tenantGuardScopeHash: `sha256:${"ab".repeat(32)}`,
+          heartbeatAgeSeconds: 1,
+        });
+      }
       return reply(200, {
         service: "restaurant-os-api",
         registryConfigured: true,
         registryError: null,
         ok: true,
         commit: COMMIT,
-        members: components.map((component, index) => ({
-          component,
-          role: component === "api" ? "api" : component,
-          instance: `i-${component}`,
-          commit: COMMIT,
-          tenantGuardMode: state.fleetModes[index],
-          tenantGuardScopeHash: `sha256:${"ab".repeat(32)}`,
-          heartbeatAgeSeconds: 1,
-        })),
+        members,
         problems: [],
       });
     }
@@ -692,6 +886,15 @@ async function startFakeApi() {
     },
     set fleetModes(value) {
       state.fleetModes = value;
+    },
+    set fleetExtra(value) {
+      state.fleetExtra = value;
+    },
+    set dropOn(value) {
+      state.dropOn = value;
+    },
+    set throttleLogin(value) {
+      state.throttleLogin = value;
     },
     take() {
       const taken = state.requests;

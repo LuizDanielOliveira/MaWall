@@ -62,9 +62,23 @@
  * SAIDA. Um unico JSON no stdout (evidencia sanitizada); resumo humano no
  * stderr. Codigos de saida, FAIL-CLOSED: 0 = passou, tudo conclusivo;
  * 1 = VIOLACAO de isolamento (dado ou efeito cruzou tenant); 2 = INCONCLUSIVO
- * (controle falhou, auth falhou, rede, frota fora do modo esperado, limpeza
- * incompleta); 3 = RECUSADO (kill-switch, configuracao, credencial nao
- * sintetica). Qualquer excecao nao prevista e 2 — nunca 0.
+ * (controle falhou, auth falhou, rede, login limitado por taxa, frota fora do
+ * modo esperado, limpeza incompleta, `--out` nao gravado); 3 = RECUSADO
+ * (kill-switch, configuracao, credencial nao sintetica). Qualquer excecao nao
+ * prevista e 2 — nunca 0, e nunca 1: o 1 e reservado a VIOLACAO porque o
+ * runbook o traduz em abort + rollback. Por isso a gravacao de `--out` e o
+ * proprio ponto de entrada tambem sao protegidos (revisao de 02/09/2026: um
+ * `--out` em diretorio inexistente derrubava o processo com ENOENT cru, sem
+ * JSON e com o exit 1 padrao do Node — um erro de digitacao viraria rollback
+ * de canario).
+ *
+ * FROTA EM TRANSICAO. Logo apos um redeploy, o processo anterior de um
+ * componente continua no registro por ate MEMBER_TTL_SECONDS (90 s) mais a
+ * drenagem. Um membro divergente e tratado como PREDECESSOR SUPERADO — e nao
+ * como divergencia — somente quando OUTRO membro do mesmo componente, com
+ * `startedAt` estritamente mais novo, ja esta no modo esperado (mesma regra
+ * de `fleetVerdict` para o predecessor em drenagem). Ele fica registrado em
+ * `guard.superseded`. Sem `startedAt` comparavel, e divergencia (fail-closed).
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -289,6 +303,12 @@ async function openSession(client, config, label) {
     const login = await client.call("POST", "/auth/login", {
       body: { email: credential.email, password: credential.password },
     });
+    if (login.status === 429) {
+      // O login real tem teto de 5/min por IP: ensaio a seco + execucao real
+      // no mesmo minuto ja consomem 4. Um 429 nao e credencial errada — e
+      // espera de um minuto (ou TENANT_HARNESS_*_TOKEN), e o codigo diz isso.
+      throw new Inconclusive("RATE_LIMITED", { tenant: label });
+    }
     if (login.status !== 200 && login.status !== 201) {
       throw new Inconclusive("AUTH_FAILED", {
         tenant: label,
@@ -371,6 +391,7 @@ async function readFleetGuard(client, config) {
       role: member.role ?? null,
       tenantGuardMode: member.tenantGuardMode ?? null,
       tenantGuardScopeHash: member.tenantGuardScopeHash ?? null,
+      startedAt: typeof member.startedAt === "string" ? member.startedAt : null,
     })),
   };
 }
@@ -391,25 +412,55 @@ export function expectedGuardMode(expectMode, member) {
   return member.role === "api" ? "canary" : "log";
 }
 
+function startedAtMs(member) {
+  const parsed = member.startedAt ? Date.parse(member.startedAt) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Predecessor superado: outro membro do MESMO componente, mais novo (por
+ * `startedAt`) e ja no modo esperado. So entao a divergencia e ruido de
+ * drenagem. Um membro mais novo no modo errado nunca e superado por um mais
+ * velho — e exatamente o caso "worker subiu no SHA candidato".
+ */
+function isSuperseded(member, index, guard, expected) {
+  const own = startedAtMs(member);
+  if (own === null) return false;
+  return guard.members.some((other, otherIndex) => {
+    if (otherIndex === index || other.component !== member.component)
+      return false;
+    if (other.tenantGuardMode !== expected) return false;
+    const theirs = startedAtMs(other);
+    return theirs !== null && theirs > own;
+  });
+}
+
+/** Devolve os predecessores superados (para a evidencia); lanca na divergencia. */
 export function assertFleetMode(guard, expectMode) {
-  if (!expectMode) return;
+  if (!expectMode) return [];
   if (guard.status !== "read" || guard.members.length === 0) {
     throw new Inconclusive("GUARD_MODE_UNKNOWN", { expectMode });
   }
-  const divergentes = guard.members.filter(
-    (member) =>
-      member.tenantGuardMode !== expectedGuardMode(expectMode, member),
-  );
+  const divergentes = [];
+  const superseded = [];
+  guard.members.forEach((member, index) => {
+    const expected = expectedGuardMode(expectMode, member);
+    if (member.tenantGuardMode === expected) return;
+    const entry = {
+      component: member.component,
+      tenantGuardMode: member.tenantGuardMode,
+      expected,
+    };
+    if (isSuperseded(member, index, guard, expected)) superseded.push(entry);
+    else divergentes.push(entry);
+  });
   if (divergentes.length > 0) {
     throw new Inconclusive("GUARD_MODE_MISMATCH", {
       expectMode,
-      divergent: divergentes.map((member) => ({
-        component: member.component,
-        tenantGuardMode: member.tenantGuardMode,
-        expected: expectedGuardMode(expectMode, member),
-      })),
+      divergent: divergentes,
     });
   }
+  return superseded;
 }
 
 function isDenied(status) {
@@ -420,9 +471,16 @@ function isSuccess(status) {
   return status >= 200 && status < 300;
 }
 
-async function runProbes(client, sessions, runId) {
-  const probes = [];
-  const tables = {};
+/**
+ * `state.probes` e `state.tables` pertencem ao chamador e sao preenchidos
+ * CONFORME acontecem: se uma requisicao no meio das sondas lanca (rede que
+ * cai), o `finally` de runHarness ainda enxerga as mesas ja criadas e as
+ * apaga, e a evidencia guarda as sondas ja colhidas. Antes (02/09/2026) o
+ * resultado so era copiado ao final, e a excecao deixava residuo nos dois
+ * tenants sinteticos.
+ */
+async function runProbes(client, sessions, runId, state) {
+  const { probes, tables } = state;
   const key = (step) => `${HARNESS}:${runId}:${step}`;
   const record = (probe) => {
     probes.push(probe);
@@ -456,7 +514,7 @@ async function runProbes(client, sessions, runId) {
       outcome: isSuccess(created.status) && id ? "pass" : "inconclusive",
     });
     if (!id) {
-      return { probes, tables, aborted: "SETUP_FAILED" };
+      return { aborted: "SETUP_FAILED" };
     }
     tables[label] = { id, name: `harness ${runId.slice(0, 8)} ${label}` };
   }
@@ -614,7 +672,7 @@ async function runProbes(client, sessions, runId) {
     });
   }
 
-  return { probes, tables, aborted: null };
+  return { aborted: null };
 }
 
 async function cleanup(client, sessions, tables, runId) {
@@ -691,6 +749,7 @@ export async function runHarness(argv, env, transport = globalThis.fetch) {
     guard: { status: "unconfigured", members: [] },
     probes: [],
     cleanup: null,
+    out: null,
     error: null,
   };
   let config = null;
@@ -715,17 +774,18 @@ export async function runHarness(argv, env, transport = globalThis.fetch) {
     ];
 
     evidence.guard = await readFleetGuard(client, config);
-    assertFleetMode(evidence.guard, config.expectMode);
+    evidence.guard.superseded = assertFleetMode(
+      evidence.guard,
+      config.expectMode,
+    );
 
     if (config.dryRun) {
       evidence.status = "dry-run";
     } else {
-      const run = await runProbes(client, sessions, runId);
-      evidence.probes = run.probes;
-      tables = run.tables;
-      evidence.status = run.aborted ? "aborted" : "completed";
-      if (run.aborted)
-        evidence.error = { name: "Inconclusive", code: run.aborted };
+      const run = { probes: evidence.probes, tables };
+      const { aborted } = await runProbes(client, sessions, runId, run);
+      evidence.status = aborted ? "aborted" : "completed";
+      if (aborted) evidence.error = { name: "Inconclusive", code: aborted };
     }
   } catch (error) {
     evidence.error = sanitizeError(error);
@@ -740,11 +800,32 @@ export async function runHarness(argv, env, transport = globalThis.fetch) {
   evidence.exitCode = exitCode;
   evidence.finishedAt = new Date().toISOString();
   if (config?.out) {
-    await writeFile(
-      config.out,
-      `${JSON.stringify(evidence, null, 2)}\n`,
-      "utf8",
-    );
+    // Se o arquivo existe e e legivel, foi gravado — o valor abaixo so
+    // sobrevive no arquivo quando e verdadeiro.
+    evidence.out = { written: true, cause: null };
+    try {
+      await writeFile(
+        config.out,
+        `${JSON.stringify(evidence, null, 2)}\n`,
+        "utf8",
+      );
+    } catch (error) {
+      // O arquivo e a evidencia arquivavel do runbook; sem ele um 0 nao pode
+      // ser arquivado como prova. Um 1 continua 1 (a violacao e o fato mais
+      // grave) e um 2/3 mantem a razao original — a falha fica em `out`.
+      const cause = typeof error?.code === "string" ? error.code : null;
+      evidence.out = { written: false, cause };
+      evidence.error ??= {
+        ...sanitizeError(error),
+        name: "Inconclusive",
+        code: "OUT_WRITE_FAILED",
+        detail: { cause },
+      };
+      if (evidence.exitCode === EXIT.PASS) {
+        evidence.verdict = "inconclusive";
+        evidence.exitCode = EXIT.INCONCLUSIVE;
+      }
+    }
   }
   return evidence;
 }
@@ -757,10 +838,13 @@ function summaryLine(evidence) {
       ? "PASS"
       : "FAIL";
   const reason = evidence.error?.code ? ` reason=${evidence.error.code}` : "";
+  const out = evidence.out
+    ? ` out=${evidence.out.written ? "written" : "failed"}`
+    : "";
   return (
     `${tag} ${HARNESS} verdict=${evidence.verdict} exit=${evidence.exitCode} ` +
     `probes=${evidence.probes.length} pass=${counts.pass} leak=${counts.leak} ` +
-    `inconclusive=${counts.inconclusive} guard=${evidence.guard?.status ?? "unconfigured"}${reason}`
+    `inconclusive=${counts.inconclusive} guard=${evidence.guard?.status ?? "unconfigured"}${reason}${out}`
   );
 }
 
@@ -769,8 +853,26 @@ const invokedDirectly =
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (invokedDirectly) {
-  const evidence = await runHarness(process.argv.slice(2), process.env);
-  process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-  process.stderr.write(`${summaryLine(evidence)}\n`);
-  process.exitCode = evidence.exitCode;
+  try {
+    const evidence = await runHarness(process.argv.slice(2), process.env);
+    process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
+    process.stderr.write(`${summaryLine(evidence)}\n`);
+    process.exitCode = evidence.exitCode;
+  } catch (error) {
+    // Nunca deixar o Node cair com o exit 1 padrao de excecao nao capturada:
+    // 1 e VIOLACAO para o runbook. Sem evidencia completa, o veredito e 2.
+    const aborted = {
+      tool: HARNESS,
+      version: HARNESS_VERSION,
+      status: "aborted",
+      verdict: "inconclusive",
+      exitCode: EXIT.INCONCLUSIVE,
+      error: sanitizeError(error),
+    };
+    process.stdout.write(`${JSON.stringify(aborted, null, 2)}\n`);
+    process.stderr.write(
+      `FAIL ${HARNESS} verdict=inconclusive exit=${EXIT.INCONCLUSIVE} reason=${aborted.error.code ?? aborted.error.name}\n`,
+    );
+    process.exitCode = EXIT.INCONCLUSIVE;
+  }
 }
