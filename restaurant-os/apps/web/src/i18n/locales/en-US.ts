@@ -312,6 +312,14 @@ const enUS: TranslationResource = {
     },
     board: {
       sessionExpired: "Your session expired. Sign in again.",
+      pendingRestored_one:
+        "{{count}} completion confirmed before the reload was sent now.",
+      pendingRestored_other:
+        "{{count}} completions confirmed before the reload were sent now.",
+      pendingExpired_one:
+        "{{count}} completion confirmed before the reload was not sent: too much time passed. Tap the card again.",
+      pendingExpired_other:
+        "{{count}} completions confirmed before the reload were not sent: too much time passed. Tap the cards again.",
       authorityQueue: "Refresh the queue before changing a production ticket.",
       authorityChannel:
         "Refresh the queue before telling the channel about this order.",
@@ -558,6 +566,8 @@ const enUS: TranslationResource = {
       deliver: "Delivered to floor",
       undoReady: "Undo ({{seconds}}s)",
       undoDeliver: "Undo delivery ({{seconds}}s)",
+      pendingReady: "Ready confirmed — sending in {{seconds}}s",
+      pendingDeliver: "Delivery confirmed — sending in {{seconds}}s",
       priority: "Priority order",
       priorityShort: "Priority",
       changed: "Item changed after send",

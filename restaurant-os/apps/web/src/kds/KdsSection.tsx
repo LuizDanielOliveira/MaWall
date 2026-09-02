@@ -83,6 +83,21 @@ export function KdsSection({
     enteredFullscreen.current = false;
   }, [t]);
 
+  // Saida protegida no modo INTEGRADO tambem: espelha KdsKioskPage. Um F5 ou
+  // fechar de aba dentro da janela de desfazer perdia a conclusao em silencio
+  // (o pendente agora e persistido pelo board, mas o aviso ainda evita o
+  // recarregamento por acidente com um toque aceito na tela).
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (pendingCount.current > 0) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
   // Esc do navegador sai da tela cheia → fecha o takeover junto.
   useEffect(() => {
     if (!kioskOpen) return;

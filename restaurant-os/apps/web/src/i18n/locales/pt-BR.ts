@@ -327,6 +327,16 @@ const ptBR = {
     },
     board: {
       sessionExpired: "Sua sessão expirou. Entre novamente.",
+      // Pendentes restaurados depois de recarregar (kds-pending.ts): o que
+      // venceu na carência foi enviado; o que passou dela precisa de novo toque.
+      pendingRestored_one:
+        "{{count}} conclusão confirmada antes de recarregar foi enviada agora.",
+      pendingRestored_other:
+        "{{count}} conclusões confirmadas antes de recarregar foram enviadas agora.",
+      pendingExpired_one:
+        "{{count}} conclusão confirmada antes de recarregar não foi enviada: passou muito tempo. Refaça o toque no cartão.",
+      pendingExpired_other:
+        "{{count}} conclusões confirmadas antes de recarregar não foram enviadas: passou muito tempo. Refaça os toques nos cartões.",
       // Comando bloqueado porque a fila na tela não é autoritativa (dado
       // parado, falha de carga). Antes isto era `remoteData.authorityRequired`,
       // chave que não existe em catálogo nenhum: o operador lia o defaultValue
@@ -586,6 +596,9 @@ const ptBR = {
       deliver: "Entregue ao salão",
       undoReady: "Desfazer ({{seconds}}s)",
       undoDeliver: "Desfazer entrega ({{seconds}}s)",
+      // Faixa do pendente: diz O QUE foi aceito e quando vai ao servidor.
+      pendingReady: "Pronto confirmado — envia em {{seconds}}s",
+      pendingDeliver: "Entrega confirmada — envia em {{seconds}}s",
       priority: "Pedido prioritário",
       priorityShort: "Prioridade",
       changed: "Item alterado após envio",

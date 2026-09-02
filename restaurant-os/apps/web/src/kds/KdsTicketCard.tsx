@@ -13,12 +13,13 @@ import {
   Undo2,
   Utensils,
 } from "lucide-react";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
 import { useKdsNow } from "./kds-clock";
+import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
   formatDeadline,
   formatElapsed,
@@ -35,11 +36,9 @@ import {
  * cor: cada faixa tem ícone + texto.
  */
 
-export type KdsPendingAction = {
-  action: "ready" | "deliver";
-  /** Epoch ms em que a ação será confirmada (janela de desfazer). */
-  commitAt: number;
-};
+// O tipo mora em `kds-pending.ts` (a parte pura da janela de desfazer);
+// segue exportado daqui para o board e o passe nao mudarem de import.
+export type { KdsPendingAction } from "./kds-pending";
 
 export type KdsTicketPermissions = {
   canStart: boolean;
@@ -403,7 +402,7 @@ function KdsTicketCardView({
       </footer>
 
       {pending ? (
-        <PendingActionButton vm={vm} pending={pending} onUndo={onUndo} />
+        <PendingActionStrip vm={vm} pending={pending} onUndo={onUndo} />
       ) : (
         action && (
           <button
@@ -431,7 +430,17 @@ function KdsTicketCardView({
   );
 }
 
-function PendingActionButton({
+/**
+ * ACAO CONFIRMADA, JANELA DE DESFAZER ABERTA.
+ *
+ * Ate 02/09/2026 o pendente era so um botao "Desfazer" com a MESMA classe,
+ * posicao e tamanho do botao de avanco — e o card nao mudava de aparencia
+ * (`is-pending` nao tinha regra CSS). O cozinheiro tocava "Pronto", nada
+ * mudava, tocava de novo... e o segundo toque DESFAZIA. Agora o pendente e uma
+ * faixa propria: confirmacao escrita, contador, barra que esvazia e um botao
+ * de desfazer com cara e classe diferentes do de avanco.
+ */
+function PendingActionStrip({
   vm,
   pending,
   onUndo,
@@ -442,25 +451,40 @@ function PendingActionButton({
 }) {
   const { t } = useTranslation();
   const now = useKdsNow();
-  const secondsLeft = Math.max(0, Math.ceil((pending.commitAt - now) / 1000));
+  const { secondsLeft, fraction } = undoProgress(pending, now);
+  const barStyle = {
+    "--kds-undo-left": `${Math.round(fraction * 100)}%`,
+  } as CSSProperties;
 
   return (
-    <button
-      type="button"
-      className="kds-ticket-action action-undo"
-      onClick={(event) => {
-        event.stopPropagation();
-        onUndo(vm);
-      }}
-    >
-      <Undo2 size={18} aria-hidden="true" />
-      {t(
-        pending.action === "ready"
-          ? "kds.card.undoReady"
-          : "kds.card.undoDeliver",
-        { seconds: secondsLeft },
-      )}
-    </button>
+    <div className="kds-ticket-undo" role="status" aria-live="polite">
+      <span className="kds-ticket-undo-text">
+        <CheckCircle2 size={16} aria-hidden="true" />
+        {t(
+          pending.action === "ready"
+            ? "kds.card.pendingReady"
+            : "kds.card.pendingDeliver",
+          { seconds: secondsLeft },
+        )}
+      </span>
+      <i className="kds-ticket-undo-bar" style={barStyle} aria-hidden="true" />
+      <button
+        type="button"
+        className="kds-ticket-undo-button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onUndo(vm);
+        }}
+      >
+        <Undo2 size={16} aria-hidden="true" />
+        {t(
+          pending.action === "ready"
+            ? "kds.card.undoReady"
+            : "kds.card.undoDeliver",
+          { seconds: secondsLeft },
+        )}
+      </button>
+    </div>
   );
 }
 

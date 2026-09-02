@@ -81,12 +81,21 @@ import { KdsHistory } from "./KdsHistory";
 import { KdsPassView } from "./KdsPassView";
 import { resolveKdsMutationPolicy } from "./kds-remote-policy";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
-import type { RemoteDataState } from "../lib/remote-data-state";
 import {
-  KdsTicketCard,
+  isRemoteDataRenderable,
+  type RemoteDataState,
+} from "../lib/remote-data-state";
+import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
+import {
+  UNDO_WINDOW_MS,
+  loadPendingActions,
+  planPendingRestore,
+  resolveArrivals,
+  savePendingActions,
+  type ArrivalBaseline,
   type KdsPendingAction,
-  type KdsTicketPermissions,
-} from "./KdsTicketCard";
+  type KdsPendingCommand,
+} from "./kds-pending";
 import "./kds.css";
 
 /**
@@ -133,7 +142,6 @@ type KdsBoardProps = {
   onPendingCountChange?: (count: number) => void;
 };
 
-const UNDO_WINDOW_MS = 5_000;
 const STALE_AFTER_MS = 2 * 60_000;
 
 /** Recalcula agregados no máximo a cada 10s (os cronômetros são à parte). */
@@ -260,7 +268,20 @@ export function KdsBoard({
   );
 
   const pendingTimers = useRef(new Map<string, number>());
-  const knownIds = useRef<Set<string> | null>(null);
+  // Baseline de chegada: `null` ate a primeira fila AUTORITATIVA (ver
+  // `resolveArrivals`). Ancorar na primeira renderizacao, com a consulta ainda
+  // em voo, fazia a fila inteira "chegar" de uma vez a cada carregamento —
+  // som, realce e auto-impressao de todos os tickets, com todas as previas
+  // abertas ao mesmo tempo.
+  const knownIds = useRef<ArrivalBaseline>(null);
+  // Escopo da persistencia do pendente: por filial (o monitor e da cozinha,
+  // nao de um cozinheiro) e por fila (`kind` entra na chave).
+  const pendingScopeId = user
+    ? `${user.tenantId}:${user.branchId ?? "none"}`
+    : null;
+  // So grava depois de restaurar: o primeiro render tem `pending` vazio, e
+  // gravar esse vazio antes da leitura apagaria o que sobreviveu ao F5.
+  const pendingRestored = useRef(false);
   const nearLateAlerted = useRef(new Set<string>());
   const completeAlerted = useRef(new Set<string>());
   const recentTimer = useRef<number | null>(null);
@@ -431,20 +452,19 @@ export function KdsBoard({
   }, [demo]);
 
   useEffect(() => {
-    const ids = new Set(snapshot.tickets.map((vm) => vm.id));
-
-    if (knownIds.current === null) {
-      knownIds.current = ids;
-      return;
-    }
-
-    const fresh = snapshot.tickets.filter(
-      (vm) => !knownIds.current?.has(vm.id),
+    // A demonstracao e autoritativa por definicao (fila sintetica local); a
+    // fila real so ancora o baseline quando o servidor a confirmou.
+    const authoritative = demo || isRemoteDataRenderable(remoteState);
+    const step = resolveArrivals(
+      knownIds.current,
+      snapshot.tickets.map((vm) => vm.id),
+      authoritative,
     );
-    knownIds.current = ids;
-    if (fresh.length === 0) return;
+    knownIds.current = step.baseline;
+    if (step.fresh.length === 0) return;
 
-    setRecentIds(new Set(fresh.map((vm) => vm.id)));
+    const freshIds = new Set(step.fresh);
+    setRecentIds(freshIds);
     if (recentTimer.current) window.clearTimeout(recentTimer.current);
     recentTimer.current = window.setTimeout(
       () => setRecentIds(new Set()),
@@ -452,11 +472,13 @@ export function KdsBoard({
     );
 
     if (!silenced) {
-      const relevant = fresh.filter(cueMatchesStation);
+      const relevant = snapshot.tickets.filter(
+        (vm) => freshIds.has(vm.id) && cueMatchesStation(vm),
+      );
       if (relevant.some((vm) => vm.priority)) playKdsCue("priority");
       else if (relevant.length > 0) playKdsCue("newTicket");
     }
-  }, [snapshot.tickets, silenced, cueMatchesStation]);
+  }, [snapshot.tickets, remoteState, demo, silenced, cueMatchesStation]);
 
   useEffect(() => {
     if (silenced) return;
@@ -598,6 +620,39 @@ export function KdsBoard({
   const commitRef = useRef(commitAction);
   commitRef.current = commitAction;
 
+  /**
+   * Abre (ou reabre, depois de um F5) a janela de desfazer de um ticket. O
+   * `commitAt` e absoluto: um pendente restaurado volta a contar o tempo que
+   * FALTAVA, nao cinco segundos novos.
+   */
+  const schedulePending = useCallback(
+    (vm: KdsTicketVM, action: KdsPendingCommand, commitAt: number) => {
+      const previous = pendingTimers.current.get(vm.id);
+      if (previous) window.clearTimeout(previous);
+      setPending((current) => {
+        const next = new Map(current);
+        next.set(vm.id, { action, commitAt });
+        return next;
+      });
+      pendingCommits.current.set(vm.id, { vm, action });
+      const timer = window.setTimeout(
+        () => {
+          pendingTimers.current.delete(vm.id);
+          pendingCommits.current.delete(vm.id);
+          setPending((current) => {
+            const next = new Map(current);
+            next.delete(vm.id);
+            return next;
+          });
+          void commitRef.current(vm, action);
+        },
+        Math.max(0, commitAt - Date.now()),
+      );
+      pendingTimers.current.set(vm.id, timer);
+    },
+    [],
+  );
+
   const runAction = useCallback(
     (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
       if (demo) return;
@@ -610,27 +665,59 @@ export function KdsBoard({
         return;
       }
       // Conclusões têm janela de desfazer: o servidor só é chamado depois.
-      const commitAt = Date.now() + UNDO_WINDOW_MS;
-      setPending((current) => {
-        const next = new Map(current);
-        next.set(vm.id, { action, commitAt });
-        return next;
-      });
-      pendingCommits.current.set(vm.id, { vm, action });
-      const timer = window.setTimeout(() => {
-        pendingTimers.current.delete(vm.id);
-        pendingCommits.current.delete(vm.id);
-        setPending((current) => {
-          const next = new Map(current);
-          next.delete(vm.id);
-          return next;
-        });
-        void commitRef.current(vm, action);
-      }, UNDO_WINDOW_MS);
-      pendingTimers.current.set(vm.id, timer);
+      schedulePending(vm, action, Date.now() + UNDO_WINDOW_MS);
     },
-    [commitAction, demo, ticketCommandsAllowed, t],
+    [commitAction, demo, ticketCommandsAllowed, schedulePending, t],
   );
+
+  // PENDENTE SOBREVIVE AO F5. Restaura UMA vez, na primeira fila autoritativa
+  // (antes disso nao ha como saber em que status cada ticket esta), e decide
+  // por `planPendingRestore`: janela ainda aberta volta a contar; janela que
+  // venceu durante o recarregamento (dentro da carencia) e enviada agora — a
+  // conclusao foi confirmada na tela e nao pode se perder em silencio; passou
+  // da carencia, descarta e AVISA, porque a bancada ja nao e a mesma.
+  useEffect(() => {
+    if (pendingRestored.current || demo || !pendingScopeId) return;
+    if (!isRemoteDataRenderable(remoteState)) return;
+    pendingRestored.current = true;
+    const entries = loadPendingActions(kind, pendingScopeId);
+    if (entries.length === 0) return;
+    const plan = planPendingRestore(entries, snapshot.tickets, Date.now());
+    const byId = new Map(snapshot.tickets.map((vm) => [vm.id, vm]));
+    for (const entry of plan.rearm) {
+      const vm = byId.get(entry.ticketId);
+      if (vm) schedulePending(vm, entry.action, entry.commitAt);
+    }
+    for (const entry of plan.commitNow) {
+      const vm = byId.get(entry.ticketId);
+      if (vm) void commitRef.current(vm, entry.action);
+    }
+    if (plan.expired.length > 0) {
+      setMessage(t("kds.board.pendingExpired", { count: plan.expired.length }));
+    } else if (plan.commitNow.length > 0) {
+      setMessage(
+        t("kds.board.pendingRestored", { count: plan.commitNow.length }),
+      );
+    }
+    if (plan.rearm.length === 0) {
+      savePendingActions(kind, pendingScopeId, new Map());
+    }
+  }, [
+    remoteState,
+    snapshot.tickets,
+    demo,
+    pendingScopeId,
+    kind,
+    schedulePending,
+    t,
+  ]);
+
+  // Espelho persistente do pendente: cada mudanca (abrir, desfazer, vencer)
+  // vai ao storage, entao o que esta na tela e o que um F5 vai reencontrar.
+  useEffect(() => {
+    if (!pendingRestored.current || demo || !pendingScopeId) return;
+    savePendingActions(kind, pendingScopeId, pending);
+  }, [pending, kind, demo, pendingScopeId]);
 
   const undoAction = useCallback((vm: KdsTicketVM) => {
     const timer = pendingTimers.current.get(vm.id);
