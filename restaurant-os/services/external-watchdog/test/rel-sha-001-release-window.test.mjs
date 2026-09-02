@@ -33,7 +33,11 @@ const PREVIOUS_SHA = "89abcdef0123456789abcdef0123456789abcdef";
 /** Uma terceira versao: nem a esperada, nem a anterior conhecida. */
 const STRANGER_SHA = "1234567890abcdef1234567890abcdef12345678";
 
-/** As superficies cuja resposta CARREGA identidade de release. */
+/**
+ * As superficies cuja resposta CARREGA identidade de release. O backup saiu
+ * daqui em 02/09/2026: o contrato de deploy exclui `db-backup` do rollout, e a
+ * versao do manifest virou log (ver `runBackupProbe` e probes.test.mjs).
+ */
 const IDENTITY_BEARING = [
   "api-version",
   "api-fleet",
@@ -41,7 +45,6 @@ const IDENTITY_BEARING = [
   "admin-version",
   "menu-health",
   "menu-version",
-  "backup-r2",
 ];
 
 describe("REL-SHA-001 janela de publicacao no vigia externo", () => {
@@ -60,6 +63,11 @@ describe("REL-SHA-001 janela de publicacao no vigia externo", () => {
       assert.equal(result.ok, true, `${check}: ${result.code}`);
       assert.equal(result.code, "OK");
     }
+    // O backup continua verde e, por nao portar identidade, nao expoe versao
+    // ao alerta: nenhum "versão=" para um sinal que o contrato nao cobra.
+    const backup = results.find((entry) => entry.check === "backup-r2");
+    assert.equal(backup.ok, true);
+    assert.equal(backup.releaseSha, undefined);
   });
 
   it("CONTRACT: superficie servindo outra versao fora da janela vira RELEASE_IDENTITY_DIVERGED imediato, nunca OK", async () => {

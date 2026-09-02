@@ -20,7 +20,7 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
   "sha256:a56c34d604d76e5800ce02e3fb2741b5edae1bc84db87582394258bc1f2b6aac";
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2";
+  "sha256:8e6e9222e737b266eaf12f3c76dc6835f751aa8e290099799dc4429021c6f9fd";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {
