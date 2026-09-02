@@ -99,6 +99,10 @@ jobs:
         if: ${{ steps.plan.outputs.contract_check == 'true' }}
         run: node ./scripts/check-deploy-contract.mjs
 
+      - name: Materialize exact Program Truth baseline for a deterministic verdict
+        if: ${{ steps.plan.outputs.program_truth == 'true' }}
+        run: node ./scripts/materialize-program-truth-baseline.mjs
+
       - name: Enforce Program Truth only when its source documents change
         if: ${{ steps.plan.outputs.program_truth == 'true' }}
         run: node ./scripts/check-program-truth.mjs
@@ -323,7 +327,9 @@ jobs:
       # pergunta pertence ao autor da mudanca.
       - name: Enforce program truth anchoring and self-consistency
         if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: pnpm check:program-truth
+        run: |
+          node ./scripts/materialize-program-truth-baseline.mjs
+          pnpm check:program-truth
 
       - name: Enforce tenant isolation contract
         run: pnpm check:tenant-isolation

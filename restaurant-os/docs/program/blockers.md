@@ -3,20 +3,21 @@
 ```yaml
 generated_at: 2026-09-01
 blockers_total: 25
-source: legacy imported-state + Control Plane v4 reconciliation
+source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 474
+source_snapshot_drift: 458
 ```
 
 > **Projeção, não fonte.** Os 25 registros vieram do snapshot v3 e foram
-> preservados no v4 como legado. O runtime antigo não estava disponível; por
-> isso, nenhuma resolução histórica é promovida automaticamente. O snapshot
-> está 474 commits atrás do candidato técnico `c716d86b`.
+> preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
+> externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
+> observados; por isso, nenhuma resolução histórica é promovida
+> automaticamente. O snapshot está 458 commits atrás de `7bbdf62f`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
-histórica de 29/08/2026. No v4 elas são contexto, não prova same-SHA do
-candidato. O lançamento continua `NO_GO` até cada parede relevante ganhar
-evidência atual.
+histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova
+same-SHA do candidato. O lançamento continua `NO_GO` até cada parede relevante
+ganhar evidência atual.
 
 **O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm
 `resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de
@@ -34,14 +35,14 @@ derrubada **não** promove a capability que ela travava: as 21 capabilities com
 prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 (ver `current-state.md` §1.1).
 
-| Grupo editorial                       | Total | Abertos | `RESOLVED_PROVEN` |
-| ------------------------------------- | ----: | ------: | ----------------: |
-| Governança e release scope            |     2 |       0 |                 2 |
-| Operação e infraestrutura             |     4 |       1 |                 3 |
-| Plataforma e integrações              |     5 |       3 |                 2 |
-| Pagamentos e regulação                |     5 |       5 |                 0 |
-| IA, Help e privacidade                |     5 |       5 |                 0 |
-| Negócio, hardware e segurança externa |     4 |       4 |                 0 |
+| Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
+| ------------------------------------- | -----: | ------: | ----------------: |
+| Governança e release scope            |      2 |       0 |                 2 |
+| Operação e infraestrutura             |      4 |       1 |                 3 |
+| Plataforma e integrações              |      5 |       3 |                 2 |
+| Pagamentos e regulação                |      5 |       5 |                 0 |
+| IA, Help e privacidade                |      5 |       5 |                 0 |
+| Negócio, hardware e segurança externa |      4 |       4 |                 0 |
 | **Total**                             | **25** |  **18** |             **7** |
 
 ---
@@ -95,7 +96,7 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
   `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
 - **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no SLA; dead-man switch validado.
 - **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato —
-  a prova ativa está em `c1ccaabd`, 230 commits atrás.
+  a prova ativa está em `c1ccaabd`, 214 commits atrás.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
@@ -303,4 +304,5 @@ node scripts/check-program-truth.mjs
 
 Ao regenerar, confira todos os IDs, estados, donos, capabilities e gates.
 `source_snapshot_sha` continua identificando o legado; uma evidência nova deve
-ser acrescentada ao ledger v4, nunca sobrescrever o snapshot.
+ser acrescentada a uma fonte append-only disponível e versionada, nunca
+sobrescrever o snapshot.

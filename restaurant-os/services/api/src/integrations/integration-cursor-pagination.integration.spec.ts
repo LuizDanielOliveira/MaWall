@@ -380,8 +380,16 @@ describe('INT-CURSOR-001: paginacao por cursor das listas de integracao', () => 
           title: 'Cursor invalido',
         });
 
+        const tamperedSignature = tamperBase64UrlBytes(signature);
+        // Controle do teste: a adulteracao precisa mudar os bytes que o codec
+        // compara, nao apenas a grafia base64url. Trocar o ultimo caractere e
+        // loteria porque os bits excedentes sem padding podem ser descartados.
+        expect(Buffer.from(tamperedSignature, 'base64url')).not.toEqual(
+          Buffer.from(signature, 'base64url'),
+        );
+
         const tampered: Record<string, string> = {
-          assinatura: `${payload}.${flipLastChar(signature)}`,
+          assinatura: `${payload}.${tamperedSignature}`,
           // Posicao movida para outro id, assinatura original mantida.
           posicao: `${encode({ ...decoded, i: rows[0].id })}.${signature}`,
           // Versao 2 ASSINADA com o segredo certo: a versao e checada mesmo
@@ -618,9 +626,11 @@ function encode(payload: Record<string, unknown>): string {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
 }
 
-function flipLastChar(value: string): string {
-  const last = value.at(-1);
-  return `${value.slice(0, -1)}${last === 'A' ? 'B' : 'A'}`;
+function tamperBase64UrlBytes(value: string): string {
+  const bytes = Buffer.from(value, 'base64url');
+  if (bytes.length === 0) throw new Error('Assinatura vazia');
+  bytes[0] ^= 0x01;
+  return bytes.toString('base64url');
 }
 
 /** Replica do hash de escopo do codec (sha256 do JSON canonico). */
