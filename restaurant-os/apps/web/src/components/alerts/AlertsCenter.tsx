@@ -35,7 +35,7 @@ import {
 } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import {
-  PAYMENT_CHARGE_STUCK_TYPE,
+  apontaParaCobranca,
   stuckChargeHref,
   stuckKindOfAlert,
 } from "../../lib/stuck-charge-link";
@@ -166,8 +166,8 @@ const REFUND_DEAD_LETTER_ACTIONS = [
 function serverResolved(data: unknown): boolean {
   return Boolean(
     data &&
-      typeof data === "object" &&
-      (data as { resolved?: boolean }).resolved === true,
+    typeof data === "object" &&
+    (data as { resolved?: boolean }).resolved === true,
   );
 }
 
@@ -948,7 +948,8 @@ export function AlertsCenter({
                   onConfirmRefundAction={(kind) =>
                     mutate.mutate({
                       id: selected.id,
-                      kind: kind === "redrive" ? "refundRedrive" : "refundClose",
+                      kind:
+                        kind === "redrive" ? "refundRedrive" : "refundClose",
                       refundIntentId: selected.entityId ?? undefined,
                       reason: refundReason.trim(),
                     })
@@ -1161,14 +1162,14 @@ function ContextPanel(props: {
    * (`GET /payments/charges`), e `entityId` e o id da cobranca: os dois juntos
    * abrem o extrato do gateway ja filtrado e rolado ate a linha.
    */
-  const stuckKind =
-    alert.type === PAYMENT_CHARGE_STUCK_TYPE
-      ? stuckKindOfAlert(alert.metadata)
-      : null;
-  const stuckHref =
-    alert.type === PAYMENT_CHARGE_STUCK_TYPE
-      ? stuckChargeHref(stuckKind, alert.entityId)
-      : null;
+  // O alerta de disputa/chargeback (02/09/2026) usa o MESMO fio: ele carrega
+  // `metadata.attention = 'DISPUTE'` e o id da cobranca.
+  const stuckKind = apontaParaCobranca(alert.type)
+    ? stuckKindOfAlert(alert.metadata)
+    : null;
+  const stuckHref = apontaParaCobranca(alert.type)
+    ? stuckChargeHref(stuckKind, alert.entityId)
+    : null;
   const evidence = context?.details ?? {};
   /*
    * ESTORNO MORTO: os fatos vem de `context.details`, que o servidor monta
@@ -1184,7 +1185,9 @@ function ContextPanel(props: {
   const refundAttempts =
     typeof evidence.attempts === "number" ? evidence.attempts : null;
   const refundStoppedAt =
-    typeof evidence.deadLetteredAt === "string" ? evidence.deadLetteredAt : null;
+    typeof evidence.deadLetteredAt === "string"
+      ? evidence.deadLetteredAt
+      : null;
   const snoozed = isSnoozed(alert);
   const resolved = alert.status === "RESOLVED" || alert.status === "DISMISSED";
 
@@ -1265,7 +1268,9 @@ function ContextPanel(props: {
       {isRefundDeadLetter && !resolved && canManage && (
         <Section title={t("alerts.refundDeadLetter.title")}>
           <div className="atw-refund">
-            <p className="atw-refund-what">{t("alerts.refundDeadLetter.what")}</p>
+            <p className="atw-refund-what">
+              {t("alerts.refundDeadLetter.what")}
+            </p>
             <ul className="atw-refund-facts">
               {typeof refundAmountCents === "number" && (
                 <li>
@@ -1306,7 +1311,9 @@ function ContextPanel(props: {
                       <button
                         type="button"
                         className={`ds-btn ds-btn-sm atw-refund-trigger ${
-                          destrutivo ? "ds-btn-danger-outline" : "ds-btn-secondary"
+                          destrutivo
+                            ? "ds-btn-danger-outline"
+                            : "ds-btn-secondary"
                         }`}
                         aria-expanded={open}
                         disabled={busy}

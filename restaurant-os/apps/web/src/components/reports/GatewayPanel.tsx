@@ -59,6 +59,9 @@ const KIND_TONE: Record<ChargeAttentionKind, "danger" | "attention"> = {
   // A devolucao esgotou as tentativas. O cliente pediu o dinheiro de volta e
   // ele nao voltou — a classe mais cara da lista.
   REFUND_DEAD_LETTER: "danger",
+  // O cliente contestou no provedor ou o chargeback ja foi consumado: ha um
+  // prazo correndo do lado de la e, no segundo caso, dinheiro que ja saiu.
+  DISPUTE: "danger",
   AMOUNT_UNVERIFIED: "attention",
   REFUND_IN_FLIGHT: "attention",
 };
@@ -89,7 +92,8 @@ export function GatewayStatementSection({
   // O bloco e novo no payload: uma aba aberta contra uma API mais velha nao o
   // recebe, e ler `.grossCents` de undefined derrubaria a tela inteira — com o
   // dinheiro preso, que vem de outra rota, junto.
-  if (!gateway) return <div className="cust-muted">{t("reports.gateway.empty")}</div>;
+  if (!gateway)
+    return <div className="cust-muted">{t("reports.gateway.empty")}</div>;
 
   const naoInformado = t("reports.gateway.notInformed");
   const dicaNulo = t("reports.gateway.notInformedHint");
@@ -481,6 +485,24 @@ function stuckRow(
       title={t(`reports.stuck.why.${cobranca.attention}`)}
     >
       {t(`reports.stuck.kind.${cobranca.attention}`)}
+      {/*
+        A DISPUTA TEM DOIS MOMENTOS e o rotulo precisa dizer qual: aberta
+        (ainda da para responder no provedor) ou consumada (o dinheiro ja
+        saiu). O status cru do provedor vai no `title`, para quem for citar
+        ao suporte dele.
+      */}
+      {cobranca.attention === "DISPUTE" && (
+        <small
+          className="rep-stuck-ref"
+          title={cobranca.disputeDetail ?? undefined}
+        >
+          {t(
+            cobranca.status === "CHARGED_BACK"
+              ? "reports.stuck.dispute.consumed"
+              : "reports.stuck.dispute.open",
+          )}
+        </small>
+      )}
     </span>,
     money(cobranca.amountCents),
     cobranca.feeCents === null ? nulo("fee") : money(cobranca.feeCents),
@@ -493,7 +515,9 @@ function stuckRow(
       {cobranca.providerChargeId ? (
         <small className="rep-stuck-ref">{cobranca.providerChargeId}</small>
       ) : (
-        <small className="rep-stuck-ref">{t("reports.stuck.noProviderId")}</small>
+        <small className="rep-stuck-ref">
+          {t("reports.stuck.noProviderId")}
+        </small>
       )}
     </span>,
     cardLabel(cobranca),
@@ -624,7 +648,8 @@ function Table({
   ) => React.RefObject<HTMLTableRowElement | null> | undefined;
 }) {
   const { t } = useTranslation();
-  if (rows.length === 0) return <div className="cust-muted">{empty || t("reports.empty")}</div>;
+  if (rows.length === 0)
+    return <div className="cust-muted">{empty || t("reports.empty")}</div>;
   return (
     <div className="rep-table-wrap">
       <table className="rep-table">

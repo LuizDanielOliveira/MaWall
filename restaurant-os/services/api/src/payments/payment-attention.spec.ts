@@ -94,6 +94,27 @@ describe('classificação da linha', () => {
     ).toBe('REFUND_IN_FLIGHT');
   });
 
+  it('cobrança em disputa ou com chargeback é DISPUTE, antes de qualquer marcador', () => {
+    /*
+     * O STATUS decide, e decide primeiro: DISPUTED/CHARGED_BACK é um fato do
+     * provedor sobre o dinheiro, não um marcador nosso. Uma cobrança com
+     * chargeback consumado e um marcador velho de estorno ainda é, antes de
+     * tudo, uma cobrança cujo dinheiro saiu por força.
+     */
+    expect(attentionOf(linha({ status: PaymentChargeStatus.DISPUTED }))).toBe(
+      'DISPUTE',
+    );
+    expect(
+      attentionOf(
+        linha({
+          status: PaymentChargeStatus.CHARGED_BACK,
+          settleError: `${REFUND_ATTEMPT_PREFIX}1000`,
+        }),
+      ),
+    ).toBe('DISPUTE');
+    expect(ATTENTION_KINDS).toContain('DISPUTE');
+  });
+
   it('dead-letter vence o marcador de estorno na mesma linha', () => {
     /*
      * As duas condições convivem: a cobrança fica SETTLED com o marcador de
@@ -161,6 +182,24 @@ describe('listagem de cobranças que exigem atenção', () => {
         { settleError: { startsWith: AMOUNT_UNREADABLE_PREFIX } },
       ],
     });
+  });
+
+  it('a classe DISPUTE é filtrada pelo status, nos dois estados', async () => {
+    const { prisma, consultas } = prismaFake();
+
+    await listChargesNeedingAttention(prisma, USER, {
+      kind: 'DISPUTE',
+      page: 1,
+      limit: 50,
+    });
+
+    expect(consultas[0].where.OR).toEqual([
+      {
+        status: {
+          in: [PaymentChargeStatus.DISPUTED, PaymentChargeStatus.CHARGED_BACK],
+        },
+      },
+    ]);
   });
 
   it('com filtro, pergunta só pela classe pedida', async () => {
