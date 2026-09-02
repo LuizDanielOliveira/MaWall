@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   HttpCode,
   Headers,
@@ -23,6 +24,48 @@ import {
 } from './mercadopago-webhook-authenticity';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PaymentChargesService } from './payment-charges.service';
+
+/**
+ * OS NOMES DO TOPICO DE CHARGEBACKS (02/09/2026).
+ *
+ * `topic_chargebacks_wh` e o valor que o provedor envia em `type`; `chargebacks`
+ * e o nome que o painel dele mostra ao marcar o topico, e entra por seguranca —
+ * ler os dois custa nada e errar o nome custaria o aviso inteiro, em silencio.
+ * O aviso traz o id do CHARGEBACK em `data.id`, nao o do pagamento.
+ */
+const ASSUNTOS_DE_CHARGEBACK: ReadonlySet<string> = new Set([
+  'topic_chargebacks_wh',
+  'chargebacks',
+]);
+
+/**
+ * A CONTA QUE O CORPO APONTA — e so isso que o corpo pode fazer.
+ *
+ * O aviso de chargeback nao carrega o id do pagamento, e a cobranca so e
+ * encontravel por ele. A consulta que traduz chargeback em pagamento e
+ * autenticada com a credencial DA FILIAL, entao e preciso saber QUAL filial:
+ * `user_id` e o `collector_id` do lojista, o mesmo numero gravado em
+ * `PaymentProviderAccount.externalAccountRef` no vinculo.
+ *
+ * Isso NAO da autoridade ao corpo. Ele escolhe a quem perguntar; quem responde
+ * e o provedor, com a credencial daquela conta, e a cobranca so muda pela
+ * reconsulta do PAGAMENTO. Um `user_id` forjado no maximo provoca uma consulta
+ * inocua na conta apontada (404, ou um chargeback que existe de verdade).
+ *
+ * Tratado como OPCIONAL: sem ele nao ha a quem perguntar, e o aviso e aceito
+ * com 200 como no-op — o topico `payment` cobre a mesma mudanca de status.
+ */
+function contaApontadaPeloCorpo(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const valor = (body as Record<string, unknown>).user_id;
+  if (typeof valor === 'number' && Number.isSafeInteger(valor) && valor > 0) {
+    return String(valor);
+  }
+  if (typeof valor === 'string' && /^[0-9]{1,32}$/.test(valor.trim())) {
+    return valor.trim();
+  }
+  return null;
+}
 
 /**
  * WEBHOOK DO MERCADO PAGO.
@@ -78,6 +121,9 @@ export class MercadoPagoWebhookController {
     @Query('topic') topic?: string,
     @Headers(MERCADOPAGO_SIGNATURE_HEADER) signature?: string | string[],
     @Headers(MERCADOPAGO_REQUEST_ID_HEADER) requestId?: string | string[],
+    // Lido SO para o topico de chargebacks, e so o `user_id`. Ver
+    // `contaApontadaPeloCorpo`: o corpo escolhe a quem perguntar, nunca decide.
+    @Body() body?: unknown,
   ): Promise<{ ok: true }> {
     /*
      * Default-off na SUPERFICIE: sem segredo configurado a rota nem existe.
@@ -138,9 +184,10 @@ export class MercadoPagoWebhookController {
 
     /*
      * O Mercado Pago manda varios assuntos pela mesma URL — `payment`,
-     * `merchant_order`, `mp-connect` (vinculo autorizado/revogado) e outros que
-     * o painel permitir marcar. Só `payment` carrega id de cobranca; os demais
-     * sao ACEITOS com 200 e ignorados.
+     * `merchant_order`, `mp-connect` (vinculo autorizado/revogado),
+     * `topic_chargebacks_wh` e outros que o painel permitir marcar. `payment`
+     * carrega id de cobranca e o de chargebacks carrega id de chargeback (ver
+     * abaixo); os demais sao ACEITOS com 200 e ignorados.
      *
      * 200 e nao 400 porque o provedor trata resposta de erro como falha de
      * entrega e reentrega por horas: recusar o que nao interessa criaria uma
@@ -149,6 +196,39 @@ export class MercadoPagoWebhookController {
      * lemos os dois porque a conta pode ter as duas marcadas no painel.
      */
     const assunto = (type ?? topic ?? '').trim();
+
+    /*
+     * O TOPICO DE CHARGEBACKS (02/09/2026) entra pela mesma porta, com a mesma
+     * doutrina: o id que chega e do chargeback, a credencial e da conta que o
+     * corpo aponta, e o estado so muda pela reconsulta autenticada do
+     * PAGAMENTO — `settleFromChargebackNotice` traduz um no outro e entrega ao
+     * mesmo caminho do topico `payment`. `RETRY` vira 5xx pelo mesmo motivo de
+     * sempre: um aviso de dinheiro saindo que morre em 200 nao volta mais.
+     */
+    if (ASSUNTOS_DE_CHARGEBACK.has(assunto)) {
+      const conta = contaApontadaPeloCorpo(body);
+      if (!conta) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'mercadopago_webhook_ignored',
+            reason: 'CHARGEBACK_WITHOUT_ACCOUNT_HINT',
+          }),
+        );
+        return { ok: true };
+      }
+      const desfecho = await this.charges.settleFromChargebackNotice(
+        id,
+        MERCADOPAGO_PROVIDER,
+        conta,
+      );
+      if (desfecho === 'RETRY') {
+        throw new ServiceUnavailableException(
+          'Falha ao convergir o chargeback; reenvie a notificacao.',
+        );
+      }
+      return { ok: true };
+    }
+
     if (assunto !== 'payment') return { ok: true };
 
     const desfecho = await this.charges.settleFromWebhook(
