@@ -77,6 +77,7 @@ describe('worker entrypoint', () => {
     });
     expect(installShutdown).toHaveBeenCalledWith(application, telemetry, {
       component: 'worker',
+      environment,
     });
   });
 
@@ -171,7 +172,7 @@ describe('worker entrypoint', () => {
     expect(installShutdown).toHaveBeenCalledWith(
       result.application,
       expect.any(Object),
-      { component: 'worker' },
+      { component: 'worker', environment },
     );
   });
 });

@@ -121,6 +121,15 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Ha registro para ler? `false` e "este ambiente nao tem Redis" (o `pnpm
+   * dev`, os testes) — nao e falha. O observador em processo usa isto para
+   * nao abrir um timer que so publicaria "registro ausente" para sempre.
+   */
+  registryConfigured(): boolean {
+    return this.redis !== null;
+  }
+
   /** O que ESTE processo declara. Publico para o log de boot e para o teste. */
   describeSelf(): FleetMember {
     const identity = resolveBuildIdentity({

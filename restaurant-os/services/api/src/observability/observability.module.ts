@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { FleetHealthObserver } from './fleet-health-observer';
 import { FleetRegistryService } from './fleet-registry.service';
 import { MetricsController } from './metrics.controller';
 import { MetricsService } from './metrics.service';
@@ -19,10 +20,15 @@ import { DatabaseObservabilityService } from './database-observability.service';
   // sinal em alerta vive em `operational-alerts/`, e nenhum dos dois modulos
   // importa o outro. Um provider global e a unica costura que nao exige criar
   // uma dependencia circular entre eles.
+  //
+  // `FleetHealthObserver` publica `dependency_ready{fleet}` por timer, so na
+  // API em producao: a serie nao pode depender de alguem chamar
+  // `/health/fleet` (ver o arquivo).
   providers: [
     MetricsService,
     RequestContextService,
     FleetRegistryService,
+    FleetHealthObserver,
     PublicStorefrontSignalsService,
     DatabaseObservabilityService,
   ],

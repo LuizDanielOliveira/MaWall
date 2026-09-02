@@ -68,6 +68,9 @@ const [
   ciWorkflow,
   rootManifest,
   releaseTriggerDocument,
+  gracefulShutdownSource,
+  envSchemaSource,
+  backgroundJobsServiceSource,
 ] = await Promise.all([
   readJson("deploy/railway/web/railway.json"),
   readJson("deploy/railway/api/railway.json"),
@@ -97,6 +100,9 @@ const [
   readText("../.github/workflows/ci.yml"),
   readJson("railway.json"),
   readText("deploy/railway/RELEASE_TRIGGER.md"),
+  readText("services/api/src/telemetry/graceful-shutdown.ts"),
+  readText("services/api/src/config/env.schema.ts"),
+  readText("services/api/src/background-jobs/background-jobs.service.ts"),
 ]);
 const workflowFiles = (await readdir(workflowsDirectory))
   .filter((name) => /\.ya?ml$/i.test(name))
@@ -224,23 +230,123 @@ invariant(
   "API_TEARDOWN_TIMINGS_INVALID",
 );
 
-for (const [name, manifest, lane, startScript, drainingSeconds] of [
-  ["critical", criticalWorkerManifest, "critical", "start:worker:critical", 60],
-  ["outbound", outboundWorkerManifest, "outbound", "start:worker:outbound", 60],
-  [
-    "analytics",
-    analyticsWorkerManifest,
-    "analytics",
-    "start:worker:analytics",
-    90,
-  ],
+// ORCAMENTO DE ENCERRAMENTO x LOCK DOS JOBS x DRAINING DA RAILWAY.
+//
+// Tres numeros que viviam em tres arquivos e podiam divergir em silencio — e
+// divergiam (CACE-03, medido em 02/09/2026): o processo se matava aos 30 s
+// (`DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT_MS`), o job tinha `lockDuration` de
+// 120 s e os manifestos concediam 60-90 s de draining que ninguem usava. Um
+// deploy no meio de uma consolidacao matava o job com o lock ainda valido.
+//
+// A relacao que este bloco fixa, nos dois sentidos:
+//   - a etapa de `application.close()` do worker BullMQ recebe >= lockDuration
+//     (o orcamento e drenagem + lock + reserva de flush, derivado em
+//     graceful-shutdown.ts, e o default do lock e espelhado la — o gate
+//     reprova se o espelho e o schema divergirem);
+//   - `drainingSeconds` de cada manifesto >= orcamento total do processo +
+//     margem para o SIGKILL, para que o processo saia por conta propria antes
+//     de a Railway mata-lo.
+//
+// Os numeros dos workers deixaram de ser 60/60/90 e passaram a UM valor
+// derivado do lock: os tres workers compartilham o mesmo `lockDuration`, logo
+// o mesmo direito a terminar o job em voo. O consumer Kafka roda com jobs
+// `off` (sem worker BullMQ) e fica no orcamento curto, como a API.
+const shutdownBudget = {
+  apiTimeoutMs: readExportedMilliseconds(
+    gracefulShutdownSource,
+    "DEFAULT_API_GRACEFUL_SHUTDOWN_TIMEOUT_MS",
+  ),
+  lockDurationMs: readExportedMilliseconds(
+    gracefulShutdownSource,
+    "DEFAULT_BACKGROUND_JOBS_LOCK_DURATION_MS",
+  ),
+  telemetryReserveMs: readExportedMilliseconds(
+    gracefulShutdownSource,
+    "TELEMETRY_FLUSH_RESERVE_MS",
+  ),
+  drainDelayMs: readExportedMilliseconds(
+    gracefulShutdownSource,
+    "DEFAULT_DRAIN_DELAY_MS",
+  ),
+};
+const lockDurationSchemaDefaultMs = readMilliseconds(
+  envSchemaSource,
+  /BACKGROUND_JOBS_LOCK_DURATION_MS: z\.coerce[\s\S]*?\.default\(([0-9_]+)\)/,
+  "SHUTDOWN_LOCK_SCHEMA_DEFAULT_MISSING",
+);
+const lockDurationServiceFallbackMs = readMilliseconds(
+  backgroundJobsServiceSource,
+  /'BACKGROUND_JOBS_LOCK_DURATION_MS',\s*([0-9_]+),/,
+  "SHUTDOWN_LOCK_SERVICE_FALLBACK_MISSING",
+);
+invariant(
+  shutdownBudget.lockDurationMs === lockDurationSchemaDefaultMs &&
+    shutdownBudget.lockDurationMs === lockDurationServiceFallbackMs,
+  "SHUTDOWN_LOCK_DEFAULT_DRIFT",
+);
+const workerShutdownTimeoutMs =
+  shutdownBudget.drainDelayMs +
+  shutdownBudget.lockDurationMs +
+  shutdownBudget.telemetryReserveMs;
+// A primeira versao deste invariante (02/09/2026) fazia
+// `(drain + lock + flush) - drain - flush >= lock`, verdadeiro para qualquer
+// numero — nao afirmava nada. O que pode quebrar a relacao e CODIGO, nao
+// aritmetica: (1) o orcamento do worker deixar de ser derivado do lock em
+// `resolveGracefulShutdownTimeoutMs`; (2) a reparticao de `planShutdownBudget`
+// mudar de forma sem que a etapa de `close()` continue recebendo o lock. Os
+// dois regex abaixo prendem a forma do codigo, e o espelho numerico da
+// reparticao real (flush = min(reserva, floor(total/3)); close() = total -
+// drenagem - flush) prova a consequencia com os defaults lidos do fonte.
+invariant(
+  /DEFAULT_DRAIN_DELAY_MS \+ lockDurationMs \+ TELEMETRY_FLUSH_RESERVE_MS/.test(
+    gracefulShutdownSource,
+  ),
+  "SHUTDOWN_WORKER_BUDGET_NOT_DERIVED_FROM_LOCK",
+);
+invariant(
+  /Math\.min\(TELEMETRY_FLUSH_RESERVE_MS, Math\.floor\(timeoutMs \/ 3\)\)[\s\S]*?timeoutMs - drainDelayMs - telemetryMs/.test(
+    gracefulShutdownSource,
+  ),
+  "SHUTDOWN_BUDGET_PARTITION_DRIFT",
+);
+const workerBudget = planShutdownBudgetMirror({
+  timeoutMs: workerShutdownTimeoutMs,
+  drainDelayMs: shutdownBudget.drainDelayMs,
+  telemetryReserveMs: shutdownBudget.telemetryReserveMs,
+});
+invariant(
+  workerBudget.applicationMs >= shutdownBudget.lockDurationMs,
+  "WORKER_SHUTDOWN_BUDGET_BELOW_LOCK",
+);
+// Margem entre "o processo saiu sozinho" e "a Railway mandou SIGKILL".
+const SIGKILL_MARGIN_MS = 10_000;
+const WORKER_DRAINING_SECONDS = 150;
+invariant(
+  WORKER_DRAINING_SECONDS * 1000 >= workerShutdownTimeoutMs + SIGKILL_MARGIN_MS,
+  "WORKER_DRAINING_BELOW_SHUTDOWN_BUDGET",
+);
+invariant(
+  apiManifest.deploy?.drainingSeconds * 1000 >=
+    shutdownBudget.apiTimeoutMs + SIGKILL_MARGIN_MS,
+  "API_DRAINING_BELOW_SHUTDOWN_BUDGET",
+);
+invariant(
+  kafkaConsumerManifest.deploy?.drainingSeconds * 1000 >=
+    shutdownBudget.apiTimeoutMs + SIGKILL_MARGIN_MS,
+  "CONSUMER_DRAINING_BELOW_SHUTDOWN_BUDGET",
+);
+
+for (const [name, manifest, lane, startScript] of [
+  ["critical", criticalWorkerManifest, "critical", "start:worker:critical"],
+  ["outbound", outboundWorkerManifest, "outbound", "start:worker:outbound"],
+  ["analytics", analyticsWorkerManifest, "analytics", "start:worker:analytics"],
 ]) {
   validateWorkerManifest({
     name,
     manifest,
     lane,
     startScript,
-    drainingSeconds,
+    drainingSeconds: WORKER_DRAINING_SECONDS,
   });
 }
 
@@ -1388,6 +1494,36 @@ async function readText(relativePath) {
 
 function command(value) {
   return Array.isArray(value) ? value.join(" && ") : String(value ?? "");
+}
+
+function planShutdownBudgetMirror({
+  timeoutMs,
+  drainDelayMs,
+  telemetryReserveMs,
+}) {
+  const drain = Math.min(drainDelayMs, Math.max(0, timeoutMs - 2));
+  const telemetryMs = Math.max(
+    1,
+    Math.min(telemetryReserveMs, Math.floor(timeoutMs / 3)),
+  );
+  const applicationMs = Math.max(1, timeoutMs - drain - telemetryMs);
+  return { drainDelayMs: drain, applicationMs, telemetryMs };
+}
+
+function readExportedMilliseconds(source, name) {
+  return readMilliseconds(
+    source,
+    new RegExp(`export const ${name} = ([0-9_]+);`),
+    `SHUTDOWN_CONSTANT_MISSING:${name}`,
+  );
+}
+
+function readMilliseconds(source, pattern, code) {
+  const match = source.match(pattern);
+  invariant(match, code);
+  const value = Number(match[1].replaceAll("_", ""));
+  invariant(Number.isSafeInteger(value) && value > 0, code);
+  return value;
 }
 
 function invariant(condition, code) {
