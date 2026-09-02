@@ -215,7 +215,7 @@ checkPrometheus(files.get("prometheus"));
 checkProductionPrometheusTemplate(files.get("productionPrometheusTemplate"));
 checkAlertRules(files.get("alertRules"));
 checkAlertOwnership(files);
-checkAlertTests(files.get("alertTests"));
+checkAlertTests(files.get("alertTests"), files.get("alertRules"));
 checkBlackbox(files.get("blackbox"));
 checkAlertmanager(files.get("alertmanager"));
 checkAlertmanagerSecretWiring(files.get("alertmanager"), files.get("compose"));
@@ -997,7 +997,7 @@ function checkAlertOwnership(content) {
   );
 }
 
-function checkAlertTests(tests) {
+function checkAlertTests(tests, rules) {
   if (!tests) return;
   requireMatch(
     tests,
@@ -1058,6 +1058,79 @@ function checkAlertTests(tests) {
       `PROM_TEST_ALERT_MISSING:${name}`,
       paths.alertTests,
     );
+  }
+  checkAlertTestAnnotations(tests, rules);
+}
+
+/**
+ * As anotacoes esperadas nos testes precisam ser as MESMAS das regras.
+ *
+ * `promtool test rules` compara `exp_annotations` byte a byte, entao uma
+ * descricao reescrita em alerts.yml sem o espelho em alerts.test.yml reprova
+ * `pnpm observability:validate` no CI — e so la, porque o promtool roda em
+ * Docker e nao na maquina de quem edita. Aconteceu em 02/09/2026 com
+ * `MaWallFleetUnhealthy`: o contrato so conferia a PRESENCA do caso de teste.
+ *
+ * Conferencia estatica, por linha: as anotacoes destes arquivos sao escalares
+ * de uma linha. Templates `{{ $labels.x }}` sao renderizados com os
+ * `exp_labels` do proprio caso (e o que o promtool faz); qualquer outro
+ * template (`release`, `$value`) fica fora da comparacao.
+ */
+function checkAlertTestAnnotations(tests, rules) {
+  if (!rules) return;
+  const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
+  const annotationKeys = ["summary", "description", "runbook"];
+  const declared = new Map();
+  for (const block of rules.split(/^\s*- alert:\s*/m).slice(1)) {
+    const name = unquote(block.split("\n")[0]);
+    const annotations = {};
+    for (const key of annotationKeys) {
+      const match = block.match(new RegExp(`^\\s+${key}:\\s*(.+)$`, "m"));
+      if (match) annotations[key] = unquote(match[1]);
+    }
+    declared.set(name, annotations);
+  }
+  const render = (template, labels) => {
+    const rendered = template.replace(
+      /\{\{\s*\$labels\.([A-Za-z0-9_]+)\s*\}\}/g,
+      (_match, label) => labels.get(label) ?? "",
+    );
+    return rendered.includes("{{") ? null : rendered;
+  };
+  for (const testCase of tests.split(/^\s+- eval_time:/m).slice(1)) {
+    const name = testCase.match(
+      /^\s+alertname:\s*["']?([A-Za-z0-9_]+)["']?/m,
+    )?.[1];
+    if (!name) continue;
+    const expected = declared.get(name);
+    invariant(
+      expected !== undefined,
+      `PROM_TEST_ALERT_UNKNOWN:${name}`,
+      paths.alertTests,
+    );
+    if (!expected) continue;
+    for (const expectation of testCase.split(/^\s+- exp_labels:/m).slice(1)) {
+      const labels = new Map();
+      const labelsBlock = expectation.split(/^\s+exp_annotations:/m)[0];
+      for (const match of labelsBlock.matchAll(
+        /^\s+([A-Za-z0-9_]+):\s*(.+)$/gm,
+      )) {
+        labels.set(match[1], unquote(match[2]));
+      }
+      for (const key of annotationKeys) {
+        if (expected[key] === undefined) continue;
+        const rendered = render(expected[key], labels);
+        if (rendered === null) continue;
+        const pattern = new RegExp(`^\\s+${key}:\\s*(.+)$`, "gm");
+        for (const match of expectation.matchAll(pattern)) {
+          invariant(
+            unquote(match[1]) === rendered,
+            `PROM_TEST_ANNOTATION_DRIFT:${name}:${key}`,
+            paths.alertTests,
+          );
+        }
+      }
+    }
   }
 }
 

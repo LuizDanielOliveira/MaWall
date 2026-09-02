@@ -2,8 +2,10 @@ import {
   Controller,
   Get,
   Headers,
+  Inject,
   Logger,
   NotFoundException,
+  Optional,
   Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -22,17 +24,20 @@ import { OutboxObservabilityService } from '../domain-events/outbox-observabilit
 import {
   FLEET_ROSTER,
   type FleetProblem,
+  fleetOperationalReady,
   fleetVerdict,
 } from '../observability/fleet-registry';
-import {
-  FleetRegistryService,
-  type FleetRegistrySnapshot,
-} from '../observability/fleet-registry.service';
+import { FleetRegistryService } from '../observability/fleet-registry.service';
 import { resolveComponent } from '../observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from '../config/release-capabilities';
 import { MetricsService } from '../observability/metrics.service';
 import { WebPushTransport } from '../operational-alerts/alert-push.transport';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import {
+  SHUTDOWN_STATE,
+  processShutdownState,
+  type ShutdownState,
+} from '../telemetry/shutdown-state';
 
 @PublicRoute(
   'Sondas de liveness/readiness do balanceador, que consulta antes de existir sessao. ' +
@@ -51,6 +56,11 @@ export class HealthController {
     private readonly fleetRegistry: FleetRegistryService,
     private readonly backgroundJobs: BackgroundJobsService,
     private readonly alertPush: WebPushTransport,
+    // Escrito pelo handler de sinal fora do Nest; opcional para que os
+    // testes que nao falam de encerramento nao precisem passa-lo.
+    @Optional()
+    @Inject(SHUTDOWN_STATE)
+    private readonly shutdownState: ShutdownState = processShutdownState,
   ) {}
 
   /** Liveness: responde sem tocar no banco (barato, para load balancers). */
@@ -69,9 +79,57 @@ export class HealthController {
     return this.check();
   }
 
-  /** Readiness: confirma a conexão com o banco. */
+  /**
+   * Readiness: SO o que ESTE processo precisa para servir HTTP com seguranca.
+   *
+   * Duas perguntas que viviam juntas e foram separadas em 02/09/2026:
+   *  - "esta replica pode receber trafego?" — respondida AQUI, com o banco
+   *    (sem ele nenhum pedido e gravado) e a topologia de jobs deste processo;
+   *  - "a frota esta inteira, fresca e no mesmo commit?" — respondida em
+   *    `/health/fleet` (autenticada), sondada pelo vigia externo (cron de
+   *    5 min) — e, para a metrica, pelo `FleetHealthObserver` em processo a
+   *    cada 60 s, para que a serie exista sem que ninguem a peca.
+   *
+   * Ate entao esta rota — o `healthcheckPath` da Railway — exigia os cinco
+   * processos do FLEET_ROSTER vivos E o snapshot operacional dos jobs
+   * (heartbeat de todas as lanes, lag, DLQ recente). Um worker-analytics em
+   * OOM, que nao participa de pedido nenhum, tirava a loja do ar; um failover
+   * de 5 s do Redis onde mora o registro de frota fazia o mesmo (CACE-01,
+   * CACE-06). O registro nem e lido aqui: e um SCAN de ate 200 rodadas sobre o
+   * Redis do BullMQ (87k chaves em producao) com deadline de 2 s dentro do
+   * healthcheck — custo sem pergunta.
+   *
+   * REDIS NAO ENTRA, e a justificativa e medida no codigo: nada no caminho da
+   * requisicao usa o producer de jobs (`enqueueCritical` nao tem chamador fora
+   * dos testes; `BackgroundJobsService` so e injetado nas sondas de health), a
+   * protecao de taxa degrada para memoria com metrica propria
+   * (redis-throttler.storage.ts), a cota de cotacao idem (quote-quota.store.ts)
+   * e o realtime falha suave. A API grava pedido com Redis mudo, e
+   * `producer.state` oscila com ele (`client.on('close')` -> down). O que fica
+   * e a TOPOLOGIA deste processo — mode=queue, role=api, producer ligado —,
+   * configuracao de boot que nao oscila: uma API que subiu em `inline` rodaria
+   * jobs dentro do processo HTTP, e em `off` nunca sincronizaria os
+   * schedulers compartilhados; as duas sao erro de deploy, nao de frota.
+   *
+   * O corpo do 503 e PUBLICO (o balanceador sonda antes de existir sessao):
+   * veredito por dependencia, sem topologia, sem nomes de servico Railway
+   * (CACE-10). Diagnostico completo vai para o log `readiness_failed` e para
+   * `/health/fleet`.
+   */
   @Get('ready')
   async ready() {
+    // DRAINING primeiro, antes de qualquer sonda: o processo recebeu SIGTERM e
+    // quer que o balanceador pare de mandar trafego novo enquanto termina o
+    // que esta em voo. Responder 200 aqui seria convidar um POST de pedido
+    // para um socket que fecha em segundos (CACE-13).
+    if (this.shutdownState.isDraining()) {
+      throw new ServiceUnavailableException({
+        status: 'draining',
+        service: 'restaurant-os-api',
+        drainingSince: this.shutdownState.drainingSince(),
+      });
+    }
+
     const startedAt = performance.now();
     const timeoutMs = this.config.get<number>(
       'HEALTH_DATABASE_TIMEOUT_MS',
@@ -98,42 +156,16 @@ export class HealthController {
     const production =
       this.config.get<string>('NODE_ENV', 'development') === 'production';
     const backgroundJobsReady = production
-      ? this.apiJobsReady(jobs)
+      ? this.apiJobsTopologyReady(jobs)
       : jobs.ready;
-    this.metrics.observeDependency('background_jobs', backgroundJobsReady, 0);
-
-    let fleetCheck: {
-      status: 'up' | 'down' | 'not-required';
-      registryConfigured: boolean;
-      registryError: FleetRegistrySnapshot['error'];
-      problems: FleetProblem[];
-    } = {
-      status: 'not-required',
-      registryConfigured: false,
-      registryError: null,
-      problems: [],
-    };
-    if (production) {
-      const snapshot = await this.fleetRegistry.readFleet();
-      const verdict = fleetVerdict({
-        members: snapshot.members,
-        now: new Date(),
-      });
-      const operationalProblems = verdict.problems.filter((problem) =>
-        this.isOperationalFleetProblem(problem),
-      );
-      const fleetReady =
-        snapshot.configured &&
-        snapshot.error === null &&
-        operationalProblems.length === 0;
-      fleetCheck = {
-        status: fleetReady ? 'up' : 'down',
-        registryConfigured: snapshot.configured,
-        registryError: snapshot.error,
-        problems: operationalProblems,
-      };
-      this.metrics.observeDependency('fleet', fleetReady, 0);
-    }
+    // A METRICA continua medindo o pipeline inteiro (producer de pe + snapshot
+    // operacional), que e o que o runbook `MaWallJobsReadinessFailed` le.
+    // Medir nao e reprovar: o gate acima e so a topologia deste processo.
+    this.metrics.observeDependency(
+      'background_jobs',
+      production ? this.apiJobsReady(jobs) : jobs.ready,
+      0,
+    );
 
     const alertChannel = this.alertPush.diagnostico();
     const checks = {
@@ -148,7 +180,6 @@ export class HealthController {
         producerState: jobs.producer.state,
         reason: jobs.reason,
       },
-      fleet: fleetCheck,
       // O CANAL DE AVISO, visivel sem reiniciar o processo.
       //
       // Ele NAO reprova a readiness de proposito, e a distincao importa: um
@@ -169,7 +200,7 @@ export class HealthController {
       },
     };
 
-    if (!backgroundJobsReady || fleetCheck.status === 'down') {
+    if (!backgroundJobsReady) {
       // Um healthcheck reprovando some com o deployment antes de qualquer
       // sonda externa alcancar o corpo do 503 — sem este evento, o motivo da
       // reprova e indiagnosticavel pelos logs (medido no handover de
@@ -188,12 +219,6 @@ export class HealthController {
           workerEnabled: jobs.worker.enabled,
           workerState: jobs.worker.state,
           operationalReady: jobs.operational.ready,
-          fleetStatus: fleetCheck.status,
-          fleetConfigured: fleetCheck.registryConfigured,
-          problemKinds:
-            fleetCheck.problems
-              .map((problem) => `${problem.kind}:${problem.component ?? ''}`)
-              .join(' ') || 'none',
         }),
       );
       throw new ServiceUnavailableException({
@@ -305,6 +330,7 @@ export class HealthController {
   ) {
     this.assertObservabilityAuthorized(authorization);
     const now = new Date();
+    const startedAt = performance.now();
     const snapshot = await this.fleetRegistry.readFleet();
     const verdict = fleetVerdict({
       members: snapshot.members,
@@ -324,6 +350,24 @@ export class HealthController {
     const problems = [...verdict.problems, ...operationalProblems];
     const ok =
       snapshot.configured && snapshot.error === null && verdict.ok && jobsReady;
+    // `restaurant_os_dependency_ready{dependency="fleet"}` saiu da readiness
+    // em 02/09/2026 (ela deixou de ler a frota). Quem GARANTE a serie e o
+    // `FleetHealthObserver` (timer em processo, a cada 60 s): esta rota so a
+    // renova quando e chamada — o vigia externo passa aqui num cron de 5 min,
+    // e uma serie que dependesse disso ficaria ausente apos cada deploy, que
+    // `or vector(0)` no alerta le como frota doente. A regra e UMA para as
+    // duas casas (`fleetOperationalReady`): processo ausente/velho, papel
+    // trocado ou registro ilegivel; deriva de commit fica fora (e `ok: false`
+    // aqui, nunca 0 na metrica, senao todo rollout alertaria).
+    this.metrics.observeDependency(
+      'fleet',
+      fleetOperationalReady({
+        configured: snapshot.configured,
+        error: snapshot.error,
+        problems: verdict.problems,
+      }),
+      (performance.now() - startedAt) / 1000,
+    );
     response?.status(ok ? 200 : 503);
     return {
       service: 'restaurant-os-api',
@@ -348,6 +392,16 @@ export class HealthController {
         configFingerprint: member.configFingerprint,
         migrationHead: member.migrationHead,
         schemaFingerprint: member.schemaFingerprint,
+        /*
+         * O modo do tenant guard POR PROCESSO — 02/09/2026. O registro ja
+         * guardava os dois campos e a rota os deixava cair, entao "frota
+         * inteira em enforce" (fase 2 do runbook do canario) so podia ser
+         * afirmado abrindo o painel servico a servico. Sao os unicos dois
+         * valores que a policy declara publicaveis: o modo e o hash canonico
+         * do escopo — nunca o JSON nem um ID de cliente.
+         */
+        tenantGuardMode: member.tenantGuardMode,
+        tenantGuardScopeHash: member.tenantGuardScopeHash,
         startedAt: member.startedAt,
         seenAt: member.seenAt,
         heartbeatAgeSeconds: this.heartbeatAgeSeconds(member.seenAt, now),
@@ -466,11 +520,16 @@ export class HealthController {
     );
   }
 
-  private isOperationalFleetProblem(problem: FleetProblem): boolean {
+  /**
+   * O que a readiness exige dos jobs: a topologia DESTE processo, e so ela.
+   * Nao entra `producer.state` (oscila com o Redis) nem `jobs.ready` (agrega
+   * heartbeat das lanes de worker, lag e DLQ — saude da frota, `/health/fleet`).
+   */
+  private apiJobsTopologyReady(
+    jobs: ReturnType<BackgroundJobsService['status']>,
+  ): boolean {
     return (
-      problem.kind === 'missing' ||
-      problem.kind === 'stale' ||
-      problem.kind === 'role-mismatch'
+      jobs.mode === 'queue' && jobs.role === 'api' && jobs.producer.enabled
     );
   }
 

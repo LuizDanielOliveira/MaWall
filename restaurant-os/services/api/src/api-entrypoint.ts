@@ -17,6 +17,7 @@ export type ApiEntrypointDependencies = {
   installShutdown?: (
     application: ApiApplication,
     telemetry: Pick<TelemetryHandle, 'shutdown'>,
+    options: { component: 'api'; environment: NodeJS.ProcessEnv },
   ) => GracefulShutdownController;
   loadApi?: () => Promise<ApiModule>;
   startTracing?: (environment: NodeJS.ProcessEnv) => TelemetryHandle;
@@ -43,7 +44,13 @@ export async function startApi(
   try {
     const apiModule = await loadApi();
     const application = await apiModule.bootstrapApi();
-    const shutdown = installShutdown(application, telemetry);
+    // O ambiente cru decide o orcamento de encerramento (ver
+    // graceful-shutdown.ts): a API fica no orcamento curto, dentro do
+    // `drainingSeconds` do manifesto, salvo GRACEFUL_SHUTDOWN_TIMEOUT_MS.
+    const shutdown = installShutdown(application, telemetry, {
+      component: 'api',
+      environment,
+    });
     return { application, shutdown, telemetry };
   } catch (error) {
     try {

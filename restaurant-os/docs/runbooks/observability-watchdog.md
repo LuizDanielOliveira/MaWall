@@ -221,6 +221,32 @@ e o token de metricas e nenhum deles pode ser reutilizado pela API publica.
    convergencia. Incluir o comando acima na ordem de deploy da secao 15.4 do
    plano de release.
 
+   Quem faz esse passo é `.github/workflows/watchdog-release-tag.yml`, no
+   `deployment_status` **success** da Railway. Ele carrega duas regras de
+   ordem, medidas em 02/09/2026 no merge `d81023d1` (runs 85, 93, 94 e 95):
+
+   - **Deduplicação por SHA publicado.** A Railway emite um evento por serviço
+     e por estado. O grupo de concorrência é `watchdog-release-tag-<sha>`, no
+     job (não no workflow): os N `success` do mesmo release cancelam-se entre
+     si — o mais novo vence e escreve o mesmo resultado — e um evento de outro
+     release, ou um que o `if:` do job vai descartar, não cancela mais o run
+     legítimo. Antes disso o run 95 (job `skipped`) cancelou o run 94
+     (`d81023d1`, o único que devia etiquetar).
+   - **Guarda contra etiqueta para trás.** Logo depois do checkout, o job
+     compara o SHA publicado com o HEAD atual de `origin/main`. Se for
+     ancestral estrito, é um `success` atrasado de um release anterior e o job
+     para **verde**, sem tocar no vigia — o run 93 tinha etiquetado
+     `f0528789` às 17:19 com web e menu já em `d81023d1` desde 17:13 e 17:15.
+     O próprio HEAD, ou um commit fora de `main`, segue normalmente.
+   - **Re-sincronização manual** — vigia que ficou para trás, ou rollback
+     deliberado a um commit antigo de `main` (que o `deployment_status`
+     barraria): disparar o workflow à mão com o SHA publicado, na aba
+     Actions ("Run workflow", campo `sha`) ou por
+     `gh workflow run watchdog-release-tag.yml -f sha=<sha completo>`. O
+     disparo manual **nunca** é barrado pela guarda. A alternativa sem CI é o
+     `wrangler deploy --tag` acima com o roster de `emit-release-roster.mjs`
+     (README do vigia, "Re-sincronizacao manual").
+
 ## Receivers
 
 ### `POST /heartbeat`
