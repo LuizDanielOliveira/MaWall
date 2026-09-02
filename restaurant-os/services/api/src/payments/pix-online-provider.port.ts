@@ -62,11 +62,50 @@ export interface PixOnlineCharge {
   accountRef: string;
 }
 
+/**
+ * O QUE O PROVEDOR DIZ SOBRE DISPUTA — tres formas, e nenhuma delas e "nao
+ * pago".
+ *
+ * Ate 02/09/2026 `in_mediation`, `charged_back` e `refunded` chegavam a
+ * liquidacao como `paid: false`, o mesmo balde de "o cliente ainda nao pagou".
+ * Quem liquida nao tinha como distinguir dinheiro que nunca entrou de dinheiro
+ * que entrou e SAIU POR FORCA, e por isso nao distinguia: a cobranca ficava
+ * SETTLED com a conta ja debitada do outro lado.
+ *
+ *  - `MEDIATION`: o cliente abriu contestacao; o valor pode estar retido e
+ *    pode voltar. O razao NAO muda ate o desfecho;
+ *  - `CHARGEBACK`: o estorno forcado foi consumado. O razao recebe a reversao;
+ *  - `REFUNDED`: o pagamento foi devolvido NO PROVEDOR. So e disputa quando
+ *    nao ha `RefundIntent` nosso — com ele, e a nossa propria devolucao
+ *    chegando, e o saga de estorno e quem escreve o razao.
+ */
+export type ProviderDisputeSignal = 'MEDIATION' | 'CHARGEBACK' | 'REFUNDED';
+
+/**
+ * O QUE O AVISO DE CHARGEBACK RESPONDE: quais PAGAMENTOS ele cobre.
+ *
+ * So isto, de proposito. O estado da cobranca e decidido pela reconsulta do
+ * pagamento, o mesmo caminho do topico `payment`; o chargeback e apenas um
+ * ponteiro. Todo outro campo que o provedor mande (valor, prazo, cobertura)
+ * e tratado como opcional e nao entra na porta ate haver formato medido.
+ */
+export interface ProviderChargebackNotice {
+  chargebackId: string;
+  /** Ids dos pagamentos, como TEXTO — o provedor os manda como numero. */
+  paymentIds: string[];
+}
+
 export interface PixOnlineChargeStatus {
   providerChargeId: string;
   /** true SO quando o provedor confirma pagamento liquidado. */
   paid: boolean;
   providerStatus: string;
+  /**
+   * Disputa em curso ou consumada, lida do `status` cru. OPCIONAL na porta
+   * porque o trilho legado nao a produz; ausente le-se como "sem disputa
+   * conhecida", que e o que aquele trilho sempre afirmou.
+   */
+  dispute?: ProviderDisputeSignal | null;
   /**
    * Id do objeto que o estorno exige. No PagBank o pedido (ORDE_) e a cobranca
    * (CHAR_) sao entidades diferentes e so a segunda pode ser cancelada; no
@@ -178,6 +217,20 @@ export interface PixOnlineProvider {
   findChargeByReference?(
     externalReference: string,
   ): Promise<{ providerChargeId: string } | null>;
+
+  /**
+   * O AVISO DE CHARGEBACK TRAZ O ID DO CHARGEBACK, nao do pagamento.
+   *
+   * Esta consulta so traduz um no outro. Devolve `null` quando o provedor nao
+   * conhece o id (resposta BOA: nao ha o que reentregar) e LANCA em falha de
+   * transporte, para o webhook pedir reentrega em vez de concluir "nada".
+   *
+   * OPCIONAL pelo mesmo motivo de `findChargeByReference`: o trilho legado
+   * nao tem esta consulta e nenhum duble de teste deveria precisar inventa-la.
+   */
+  findChargeback?(
+    chargebackId: string,
+  ): Promise<ProviderChargebackNotice | null>;
 }
 
 export type PixOnlineUnavailableReason =
