@@ -1,6 +1,6 @@
 # Plano — Sinapse Viva (Fase 9): memória que recorda, metabolismo, iniciativa e metacognição
 
-> **HISTÓRICO** — baseline declarado: Fase 9, sem SHA declarado. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+> **HISTÓRICO** — baseline declarado: Fase 9, sem SHA declarado. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../README.md).
 
 > Continuação direta do **Gerente Invisível (Fase 8)**, que já entregou o arco
 > `percebe → prevê → recomenda → age (com guard) → observa → aprende`.

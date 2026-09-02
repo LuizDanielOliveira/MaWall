@@ -10,7 +10,7 @@ leitor: quem abrir este arquivo sem nenhum contexto da conversa que o gerou
 > **Este é o terceiro de três documentos.** Os outros dois já existem e **não são
 > repetidos aqui**:
 >
-> - [`plano-entregas-e-link-publico.md`](plano-entregas-e-link-publico.md) — 14 frentes
+> - [`plano-entregas-e-link-publico.md`](archive/2026-08/plano-entregas-e-link-publico.md) — 14 frentes
 >   de entregas (frota, rota, despacho, acerto financeiro).
 > - [`plano-link-publico.md`](plano-link-publico.md) — 14 frentes do link (costura com
 >   entregas, acompanhamento do cliente, decisões da loja, vender melhor).

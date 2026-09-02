@@ -3,7 +3,7 @@
 > **Este diretório é sobre COMO OPERAR o control plane externo.** Se a sua
 > pergunta é sobre o ESTADO do programa — SHA candidato, P0 abertos, próximo
 > gate, paredes externas, régua de maturidade — a resposta está em
-> [`docs/program/README.md`](../program/README.md), que é derivado do ledger e
+> [`docs/program/README.md`](../../../program/README.md), que é derivado do ledger e
 > guardado por `pnpm check:program-truth`.
 
 O plano de execução (registry de 101 capabilities, gates, blockers, ledger e
@@ -16,7 +16,7 @@ externas pendentes e a ação de administrador que destrava a governança.
 - [entrada-externa.md](entrada-externa.md) — **histórico** (baseline
   `d303acce`): tudo que só você pode fornecer, com o local exato de
   configuração. A projeção atualizada e agrupada por dono está em
-  [`docs/program/blockers.md`](../program/blockers.md).
+  [`docs/program/blockers.md`](../../../program/blockers.md).
 - [protecao-de-branch.md](protecao-de-branch.md) — a configuração de proteção da
   `main`, que é hoje o bloqueio de maior alavancagem.
 
