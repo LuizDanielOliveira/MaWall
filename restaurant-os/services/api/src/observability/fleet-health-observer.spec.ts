@@ -392,7 +392,7 @@ describe('FleetHealthObserver', () => {
       read: () => {
         calls += 1;
         return calls === 1
-          ? Promise.reject(new Error('redis://user:secret@host'))
+          ? Promise.reject(new Error('redis indisponivel'))
           : Promise.resolve({
               configured: true,
               members: healthyFleetMembers(),
