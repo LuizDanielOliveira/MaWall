@@ -465,6 +465,24 @@ describe('POST /s/:slug/orders — a loja cortada nao recebe pedido novo', () =>
     expect(PUBLIC_STORE_UNAVAILABLE_MESSAGE).not.toContain('fechada');
     expect(PUBLIC_STORE_UNAVAILABLE_MESSAGE).not.toContain('Voltamos');
   });
+
+  /**
+   * A FRASE E O TITULO DA TELA, E TITULO SEM ACENTO E DEFEITO.
+   *
+   * Esta e a unica frase que o visitante ve quando a loja perdeu a conta —
+   * `describeCheckoutFailure` a renderiza como titulo do checkout. Ela nasceu
+   * com "nao", "esta", "disponivel", "voce" e "ja": a convencao sem acento do
+   * repositorio vale para COMENTARIO, nunca para texto que vai a tela.
+   */
+  it('a frase do corte e texto de cliente: acentuada de ponta a ponta', () => {
+    expect(PUBLIC_STORE_UNAVAILABLE_MESSAGE).toBe(
+      'Esta loja não está disponível para pedidos no momento. Se você já fez ' +
+        'um pedido por aqui, o link de acompanhamento continua funcionando.',
+    );
+    expect(PUBLIC_STORE_UNAVAILABLE_MESSAGE).not.toMatch(
+      /\b(nao|esta|disponivel|voce|ja)\b/,
+    );
+  });
 });
 
 describe('POST /s/:slug/quote — a loja cortada nao gasta geocoder da plataforma', () => {
