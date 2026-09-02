@@ -84,6 +84,22 @@ test("declara os cabecalhos que a meta tag nao consegue emitir", () => {
     SECURITY_HEADERS["Content-Security-Policy"],
     /frame-ancestors 'none'/,
   );
+  // `form-action` NAO cai em `default-src`: nao declarar equivale a permitir
+  // qualquer destino de <form>. A <meta> do build ja declara, mas <meta> so
+  // existe no HTML — /robots.txt, /version.json e todo 404 saiam sem nada.
+  // Alerta ZAP 10055-13 (Medium) do baseline de 02/09/2026; ver
+  // docs/security/zap-triage.md.
+  assert.match(
+    SECURITY_HEADERS["Content-Security-Policy"],
+    /form-action 'self'/,
+  );
+  // So diretivas SEM fallback podem entrar neste cabecalho: as duas politicas
+  // se somam por INTERSECAO, e um `default-src`/`script-src` aqui cortaria o
+  // https://api.mapbox.com que a <meta> libera.
+  assert.doesNotMatch(
+    SECURITY_HEADERS["Content-Security-Policy"],
+    /(?:^|;)\s*(?:default|script|style|img|connect|font|media|object|worker|manifest)-src/,
+  );
   assert.equal(SECURITY_HEADERS["X-Content-Type-Options"], "nosniff");
   assert.match(
     SECURITY_HEADERS["Strict-Transport-Security"],
@@ -331,6 +347,17 @@ test("Caddy reserva healthz e version antes do proxy e do fallback do SPA", asyn
   assert.ok(
     health < spa && version < spa && versionJson < spa,
     "endpoints locais nao podem cair no SPA",
+  );
+  // O Caddy e quem serve em PRODUCAO: a mesma CSP do serve.mjs, incluindo o
+  // `form-action` do alerta ZAP 10055-13, precisa sair dos DOIS blocos de
+  // cabecalho (o principal e o `handle_errors 503`).
+  assert.equal(
+    [
+      ...caddy.matchAll(
+        /Content-Security-Policy "frame-ancestors 'none'; form-action 'self'"/g,
+      ),
+    ].length,
+    2,
   );
   assert.match(caddy, /rewrite \* \/version\.json/);
   assert.match(caddy, /fromJson \(readFile "version\.json"\)/);

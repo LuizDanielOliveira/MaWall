@@ -71,10 +71,19 @@
 		X-Frame-Options "DENY"
 		# `frame-ancestors` e IGNORADO quando entregue por <meta>, entao a CSP do
 		# build nao cobre clickjacking de jeito nenhum — so o cabecalho cobre.
-		# Aqui vai SOMENTE esta diretiva: a CSP estrita completa vem do <meta> do
-		# index.html, e duas CSPs se somam por INTERSECAO. Declarar uma politica
-		# completa aqui arriscaria estreitar ou afrouxar a outra sem querer.
-		Content-Security-Policy "frame-ancestors 'none'"
+		# Aqui vao SOMENTE as diretivas SEM fallback para `default-src`: a CSP
+		# estrita completa vem do <meta> do index.html, e duas CSPs se somam por
+		# INTERSECAO. Declarar uma politica completa aqui arriscaria estreitar ou
+		# afrouxar a outra sem querer — `default-src 'self'` no cabecalho, por
+		# exemplo, cortaria o `https://api.mapbox.com` que o <meta> libera em
+		# `script-src`.
+		#
+		# `form-action` entrou em 02/09/2026 pelo alerta ZAP `10055-13` (Medium,
+		# 2 ocorrencias no baseline do run 33600973930). Nao declarar equivale a
+		# permitir qualquer destino de <form>, e o <meta> — que ja o declara — so
+		# existe no HTML: `/robots.txt`, `/version.json` e todo 404 saiam sem
+		# nada. Ver `docs/security/zap-triage.md`.
+		Content-Security-Policy "frame-ancestors 'none'; form-action 'self'"
 		X-Content-Type-Options "nosniff"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# Entrega apenas a ORIGEM em requisicao cross-origin e nada em rebaixamento
@@ -243,7 +252,7 @@
 	handle_errors 503 {
 		header {
 			X-Frame-Options "DENY"
-			Content-Security-Policy "frame-ancestors 'none'"
+			Content-Security-Policy "frame-ancestors 'none'; form-action 'self'"
 			X-Content-Type-Options "nosniff"
 			Strict-Transport-Security "max-age=31536000; includeSubDomains"
 			Referrer-Policy "strict-origin-when-cross-origin"

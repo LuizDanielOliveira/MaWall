@@ -74,11 +74,22 @@ const COMPRESSIBLE = new Set([
  * Cabeçalhos de segurança da ORIGEM. A CSP continua vindo do `<meta>` do build
  * (ela precisa refletir as origens de API resolvidas em tempo de build);
  * `frame-ancestors` vem daqui porque meta tag não a suporta.
+ *
+ * `form-action` entrou em 02/09/2026 pelo alerta ZAP `10055-13` (Medium,
+ * "CSP: Failure to Define Directive with No Fallback", 2 ocorrências no
+ * baseline do run 33600973930). Ele é uma das poucas diretivas que NÃO caem em
+ * `default-src`: não declarar é o mesmo que permitir qualquer destino de
+ * `<form>`. A `<meta>` do build já declara `form-action 'self'`, mas ela só
+ * existe no HTML — `/robots.txt`, `/version.json` e qualquer 404 saíam sem
+ * nada. Só entram aqui diretivas SEM fallback: as duas políticas (cabeçalho e
+ * meta) se somam por interseção, e declarar `default-src`/`script-src` aqui
+ * estreitaria a outra sem querer (o Mapbox de `script-src` deixaria de
+ * carregar). Ver `docs/security/zap-triage.md`.
  */
 export const SECURITY_HEADERS = Object.freeze({
   // Enquadramento é a lacuna que os cookies SameSite=None tornam explorável.
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Content-Security-Policy': "frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   // Ver o comentario em `index.html`: o Mapbox precisa do `Referer` para
   // validar token restrito por URL. Esta variante entrega apenas a ORIGEM em

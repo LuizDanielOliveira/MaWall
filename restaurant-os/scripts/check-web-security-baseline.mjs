@@ -53,6 +53,13 @@ const serve = readFileSync(
 const requiredHeaders = [
   ["X-Frame-Options", /DENY/],
   ["Content-Security-Policy", /frame-ancestors 'none'/],
+  // Duas linhas para o MESMO cabecalho de proposito: cada uma nomeia a
+  // diretiva que precisa estar la, sem congelar ordem nem string exata.
+  // `form-action` nao cai em `default-src` — nao declarar equivale a permitir
+  // qualquer destino de <form> — e a <meta> do build, que ja o declara, so
+  // existe no HTML. Alerta ZAP 10055-13 (Medium) do baseline de 02/09/2026;
+  // ver docs/security/zap-triage.md.
+  ["Content-Security-Policy", /form-action 'self'/],
   ["X-Content-Type-Options", /nosniff/],
   ["Strict-Transport-Security", /max-age=31536000/],
   // Politicas que nunca deixam o CAMINHO sair da origem. `no-referrer` e a mais
