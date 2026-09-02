@@ -1,9 +1,5 @@
 {
-  "moduleFileExtensions": [
-    "js",
-    "json",
-    "ts"
-  ],
+  "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "../src",
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
@@ -80,6 +76,7 @@
     "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",
     "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",
     "<rootDir>/products/showcase-order.integration.spec.ts",
+    "<rootDir>/public-store/cupom-fecha-no-aceite.integration.spec.ts",
     "<rootDir>/public-store/stranded-paid-release.integration.spec.ts",
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
     "<rootDir>/public-store/public-store.integration.spec.ts",

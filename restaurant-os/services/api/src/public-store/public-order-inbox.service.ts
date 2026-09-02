@@ -46,6 +46,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
  * feita so numa delas.
  */
 import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
+import { CouponsService } from '../coupons/coupons.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
@@ -207,6 +208,15 @@ export class PublicOrderInboxService
      * exerce pre-pagamento nao precisa saber que isto existe.
      */
     @Optional() private readonly releaseHub?: PublicOrderReleaseHub,
+    /*
+     * O DEBITO DO CUPOM — `redeemOnAccept`, chamado dentro da transacao do
+     * aceite (ver `debitarCupom`). Opcional pelo mesmo motivo do hub: dezenas
+     * de specs constroem este servico por posicao. O preco de "opcional" NAO
+     * e cupom de graca: um ticket com `couponId` num processo sem este
+     * servico e recusado, e `grafo-de-injecao.spec.ts` prova que o container
+     * de producao o injeta de verdade.
+     */
+    @Optional() private readonly coupons?: CouponsService,
   ) {}
 
   /**
@@ -899,6 +909,16 @@ export class PublicOrderInboxService
         distanceMeters: true,
         deliveryFeeCents: true,
         /*
+         * O CUPOM ATRAVESSA O ACEITE (E1, 02/09/2026). Ate aqui o `select` nao
+         * lia `discountCents` nem `couponId`: o pedido interno nascia sem
+         * desconto (a conta cobrava R$ 20 a mais do que o cliente viu e pagou)
+         * e `redeemOnAccept` nunca era chamado (cupom com teto de 50 valia
+         * infinitas vezes, e a cota por telefone nunca disparava). Ver
+         * `debitarCupom` e a conferencia de total dentro da transacao.
+         */
+        discountCents: true,
+        couponId: true,
+        /*
          * A INTENCAO DE PAGAMENTO MORRIA AQUI.
          *
          * A fila do operador ja lia estes tres campos; o `select` do ACEITE
@@ -1162,6 +1182,11 @@ export class PublicOrderInboxService
         // nasceria com o valor da comida e o caixa fecharia com diferença
         // exatamente do tamanho das entregas do dia.
         extraFeeCents: routable ? ticket.deliveryFeeCents : 0,
+        // O DESCONTO CONGELADO NO TICKET, e nao um recalculo: o cliente fechou
+        // a tela com este numero. `DirectOrderService` o grava em
+        // `Bill.discountCents` e o subtrai do total; a validade do cupom e
+        // reconferida no debito, dentro da transacao (ver `debitarCupom`).
+        discountCents: ticket.discountCents,
         items: lines.map((line) => ({
           productId: line.productId,
           quantity: line.quantity,
@@ -1264,6 +1289,40 @@ export class PublicOrderInboxService
               : 'Este pedido ja foi revisado',
           );
         }
+
+        /*
+         * A CONTA FECHA NO TOTAL QUE O CLIENTE CONFIRMOU — ou nao nasce.
+         *
+         * `DirectOrderService` recalcula comida e complementos do banco e
+         * subtrai o desconto; o ticket carrega o total congelado que o cliente
+         * viu e, no pre-pago, ja PAGOU. Os dois sao iguais sempre que o
+         * cardapio nao mudou — e a conferencia de preco la em cima olha so o
+         * produto base, entao um complemento reprecificado entre o envio e o
+         * aceite passa por ela e chega aqui. Ate 02/09/2026 isso virava, em
+         * silencio, uma conta diferente da tela: PARTIALLY_PAID para sempre no
+         * pre-pago, cobranca a mais na porta no dinheiro. Derrubar a transacao
+         * e o unico desfecho honesto: o operador ve o motivo e decide; o caixa
+         * nao fecha o dia com uma diferenca sem dono.
+         *
+         * A UNICA DIFERENCA TOLERADA E A TAXA DE ENTREGA SEM CORRIDA. Um ticket
+         * de entrega sem coordenada (anterior a cotacao obrigatoria) nasce sem
+         * corrida e, por decisao ja provada em
+         * `public-order-inbox-delivery-run.spec.ts`, sem a linha de taxa: "sem
+         * corrida nao ha entrega a cobrar". Cobrar MENOS do que a tela e o lado
+         * seguro; a conferencia desconta exatamente essa taxa e nada alem.
+         */
+        const taxaNaoCobrada = routable ? 0 : ticket.deliveryFeeCents;
+        const totalConfirmado = ticket.totalCents - taxaNaoCobrada;
+        if (order.totalCents !== totalConfirmado) {
+          throw new ConflictException({
+            message:
+              'O total do pedido interno nao bate com o total que o cliente confirmou',
+            confirmadoCents: totalConfirmado,
+            calculadoCents: order.totalCents,
+          });
+        }
+
+        await this.debitarCupom(tx, user.tenantId, branchId, ticket);
 
         /*
          * O PRE-PAGAMENTO MIGRA PARA A CONTA RECEM-CRIADA.
@@ -2115,6 +2174,55 @@ export class PublicOrderInboxService
       promisedAt: agendado,
       promisedDeadlineAt: promessa.promisedDeadlineAt,
     };
+  }
+
+  /**
+   * O DEBITO DO CUPOM, dentro da transacao do aceite.
+   *
+   * `CouponsService.redeemOnAccept` e, pelo proprio cabecalho, "a unica
+   * escrita que move `redeemedCount`" e a unica que cria `CouponRedemption` —
+   * e ate 02/09/2026 ninguem a chamava em producao (auditoria de 01/09,
+   * CACE-MONEY-02): o contador ficava em zero para sempre, o teto global nunca
+   * disparava e a cota por telefone, que `resolveForOrder` le desta tabela,
+   * era sempre zero. Um cupom de R$ 30 com teto de 100 valia infinitas vezes
+   * para o mesmo telefone, e o relatorio do dono mostrava "0 resgates".
+   *
+   * DENTRO DE `tx`, e nao depois: o `throw CouponExhaustedException` do debito
+   * reverte pedido, comanda, conta e baixa de estoque no mesmo rollback — o
+   * aceite inteiro nao aconteceu, e o ticket segue na fila para o operador
+   * decidir. Fora da transacao, um cupom debitado com o pedido revertido some
+   * da promocao sem que ninguem tenha comido, e um pedido materializado com o
+   * debito revertido da o cupom de graca para sempre.
+   *
+   * SEM `couponId` NAO HA O QUE DEBITAR. COM `couponId` E SEM O SERVICO, O
+   * ACEITE FALHA FECHADO: a dependencia e opcional por causa das specs, e o
+   * lado seguro de "opcional" e recusar o aceite — nunca conceder o desconto
+   * sem registro. Em producao o container injeta o servico (provado em
+   * `grafo-de-injecao.spec.ts`), entao esta recusa so aparece num processo
+   * montado errado, que e exatamente onde ela precisa aparecer.
+   */
+  private async debitarCupom(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ticket: { id: string; couponId: string | null; customerPhone: string },
+  ): Promise<void> {
+    if (!ticket.couponId) return;
+    if (!this.coupons) {
+      throw new ServiceUnavailableException(
+        'O debito do cupom deste pedido nao esta disponivel neste processo; ' +
+          'o aceite foi cancelado para nao conceder o desconto sem registro',
+      );
+    }
+    await this.coupons.redeemOnAccept(
+      tx,
+      { tenantId, branchId },
+      {
+        id: ticket.id,
+        couponId: ticket.couponId,
+        customerPhone: ticket.customerPhone,
+      },
+    );
   }
 
   private async assertPricesUnchanged(
