@@ -10,10 +10,10 @@
   },
   "schemaActual": {
     "source": "candidate-tree",
-    "migrationHead": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
-    "schemaFingerprint": "sha256:b56935ab3f563a79",
-    "datamodelFingerprint": "sha256:be67b52b4f547b501bc2b3644d76aaafa17c9dbf7787c85fe52f489ed4aeddb3",
-    "migrationCount": 238
+    "migrationHead": "20260902120000_o_aviso_do_pedido_pago_nao_se_perde",
+    "schemaFingerprint": "sha256:00a725fc07adf800",
+    "datamodelFingerprint": "sha256:8c877ff3090001f1a0217d8109ea203d12bb83b92e2ec0ed9d21923e646193e2",
+    "migrationCount": 240
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
