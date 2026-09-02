@@ -2346,7 +2346,26 @@ export class OrdersService {
                 tenantId: user.tenantId,
                 branchId,
                 billId,
-                status: { in: ['PENDING', 'PAID'] },
+                /*
+                 * DISPUTED ENTRA PELO MESMO ARGUMENTO DE PAID (02/09/2026).
+                 *
+                 * A lista nasceu com os dois unicos estados vivos que existiam.
+                 * O chargeback trouxe DISPUTED, que vem de PAID: o cliente
+                 * contestou, e na mediacao o razao NAO muda (reverter agora
+                 * seria devolver duas vezes se a casa ganhar), entao a conta
+                 * segue com `paidCents: 0`. E literalmente o estado que o
+                 * comentario acima descreve — dinheiro que entrou e ainda nao
+                 * virou lancamento —, e era o unico que a guarda deixava
+                 * passar: o cancelamento seguia, o estoque voltava e a conta
+                 * direta caia pelo CAS de `paidCents: 0`; se a casa ganhasse a
+                 * disputa, a cobranca voltava a PAID apontando para uma conta
+                 * CANCELADA.
+                 *
+                 * CHARGED_BACK fica de fora de proposito: ali o dinheiro ja
+                 * saiu e o razao ja recebeu o estorno forcado — nao ha
+                 * cobranca viva segurando este pedido.
+                 */
+                status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
               },
               select: { id: true, rail: true },
             });

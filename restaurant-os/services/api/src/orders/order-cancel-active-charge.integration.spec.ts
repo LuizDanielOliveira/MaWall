@@ -41,6 +41,17 @@ const ORDER_TOTAL_CENTS = 4_000;
  * Nao existe porta para cancelar um QR no provedor, entao a regra e recusar
  * com o mesmo codigo da conta (`PIX_CHARGE_ACTIVE`) e nao escrever nada.
  *
+ * A GUARDA PRECISA CONHECER O VOCABULARIO INTEIRO (02/09/2026). Ela nasceu
+ * lendo `['PENDING','PAID']`, quando esses eram todos os estados vivos. O
+ * cluster do chargeback acrescentou DISPUTED — que vem de PAID e e o estado
+ * que o comentario dela descreve por extenso: o dinheiro entrou e ainda nao
+ * virou lancamento (na mediacao o razao nao muda, entao a conta segue com
+ * `paidCents: 0`). Sem ele na lista, o cancelamento passava, o estoque
+ * voltava e a conta direta era CANCELADA pelo CAS de `paidCents: 0` — e se a
+ * casa ganhasse a disputa, a cobranca voltava a PAID apontando para uma conta
+ * cancelada. CHARGED_BACK fica de fora de proposito: ali o dinheiro ja saiu e
+ * o razao ja recebeu o estorno forcado.
+ *
  * A CONTA TEM DOIS ENDERECOS. A de mesa e da sessao (`Bill.tableSessionId`);
  * a de balcao, delivery, link publico e canal/iFood pago na entrega e do
  * PEDIDO (`Bill.orderId`, `tableSessionId` nulo). As duas aceitam reserva de
@@ -126,6 +137,7 @@ describe('OrdersService.cancel com cobranca online ativa na conta', () => {
   it.each([
     ['PENDING', PaymentChargeStatus.PENDING],
     ['PAID', PaymentChargeStatus.PAID],
+    ['DISPUTED', PaymentChargeStatus.DISPUTED],
   ] as const)(
     'cobranca %s na conta recusa o cancelamento com PIX_CHARGE_ACTIVE e nao escreve nada',
     async (_label, status) => {
@@ -212,6 +224,7 @@ describe('OrdersService.cancel com cobranca online ativa na conta', () => {
   it.each([
     ['PENDING', PaymentChargeStatus.PENDING],
     ['PAID', PaymentChargeStatus.PAID],
+    ['DISPUTED', PaymentChargeStatus.DISPUTED],
   ] as const)(
     'cobranca %s na conta DIRETA do pedido (Bill.orderId) tambem recusa com PIX_CHARGE_ACTIVE e nao escreve nada',
     async (_label, status) => {
@@ -321,7 +334,20 @@ async function seedCharge(
       rail,
       amountCents: ORDER_TOTAL_CENTS,
       status,
-      paidAt: status === PaymentChargeStatus.PAID ? new Date() : null,
+      /*
+       * DISPUTED VEM DE PAID, e por isso carrega os dois carimbos: o dinheiro
+       * entrou (`paidAt`) e depois foi contestado (`disputedAt`). E exatamente
+       * o estado que o comentario da guarda descreve — dinheiro que entrou e
+       * ainda nao virou lancamento —, porque na mediacao o razao NAO muda: a
+       * conta segue com `paidCents: 0`.
+       */
+      paidAt:
+        status === PaymentChargeStatus.PAID ||
+        status === PaymentChargeStatus.DISPUTED
+          ? new Date()
+          : null,
+      disputedAt:
+        status === PaymentChargeStatus.DISPUTED ? new Date() : undefined,
       createdBy: 'integration-actor',
       expiresAt: new Date(Date.now() + 15 * 60_000),
     },
