@@ -87,7 +87,13 @@ release=<sha>,restaurant-os-api=<sha>,restaurant-os-web=<sha>,restaurant-os-menu
 - **Quem entrega:** `.github/workflows/watchdog-release-tag.yml`, disparado pelo
   `deployment_status` **success** da Railway — o unico evento que significa "a
   frota convergiu". Disparar por `push` travaria a propria frota: a Railway so
-  promove com a check suite verde.
+  promove com a check suite verde. Dois cuidados de ordem, medidos em
+  02/09/2026: o grupo de concorrencia e por SHA publicado e no job (os eventos
+  por servico do mesmo release se deduplicam; um evento de outro release, ou um
+  que o `if:` descarta, nao cancela o run legitimo), e uma guarda recusa
+  etiquetar um commit que e ancestral estrito do HEAD atual de `main` (o
+  `success` atrasado do release anterior chegava depois da frota nova e
+  etiquetava para tras). `workflow_dispatch` nunca e barrado pela guarda.
 - **Quem le:** `readReleaseRoster` em `src/config.mjs`.
 - **Amarra obrigatoria:** `release=` tem de bater com o `--tag` deste deploy.
   `keep_vars: true` faz vars sobreviverem, e um roster de ontem absolveria
@@ -108,7 +114,16 @@ serve bytes diferentes com o mesmo commit esperado, e o vigia continua cego —
 como ja era. `configFingerprint` cobre a parte de configuracao publica dos dois
 frontends; o resto continua sem sensor.
 
-Re-sincronizacao manual, quando for preciso antes do proximo release:
+Re-sincronizacao manual, quando for preciso antes do proximo release (vigia
+que ficou para tras, ou rollback deliberado a um commit antigo de `main`, que a
+guarda do `deployment_status` barra de proposito). Pelo CI, que faz a mesma
+conta e a mesma prova do release automatico:
+
+```
+gh workflow run watchdog-release-tag.yml -f sha=<sha completo do commit publicado>
+```
+
+(ou Actions > watchdog-release-tag > "Run workflow", campo `sha`). Sem CI:
 
 ```
 cd restaurant-os/services/external-watchdog
