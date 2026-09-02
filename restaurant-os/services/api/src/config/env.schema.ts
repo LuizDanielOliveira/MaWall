@@ -279,6 +279,18 @@ export const envSchema = z
       .min(100)
       .max(10_000)
       .default(2_000),
+    // Orcamento TOTAL do graceful shutdown, em ms. O entrypoint le este valor
+    // CRU (antes de o Nest validar o env), em telemetry/graceful-shutdown.ts;
+    // aqui ele so e documentado e validado na forma. Vazio = derivado: worker
+    // BullMQ recebe drenagem (3 s) + BACKGROUND_JOBS_LOCK_DURATION_MS + reserva
+    // de flush (10 s), para que um job em voo termine antes do watchdog; API e
+    // consumer Kafka ficam em 30 s. Tem de caber no `drainingSeconds` do
+    // manifesto Railway do servico — scripts/check-deploy-contract.mjs fixa a
+    // relacao para os defaults. Teto = lock maximo (15 min) + 13 s.
+    GRACEFUL_SHUTDOWN_TIMEOUT_MS: z.preprocess(
+      (value) => (value === '' || value === undefined ? undefined : value),
+      z.coerce.number().int().min(100).max(913_000).optional(),
+    ),
 
     // A API de parceiros e webhooks são opt-in. Segredos só se tornam
     // obrigatórios quando a capacidade é habilitada, evitando crash de deploy
