@@ -5,8 +5,8 @@
 > *o que construir*. Ele **não** responde *o que está provado* — e o SHA que ele
 > declara abaixo (`4fdbbbf5`) está muitos commits atrás do HEAD. Para estado,
 > P0 abertos, gate corrente e paredes externas, use
-> [`docs/program/README.md`](program/README.md). Índice completo:
-> [`docs/archive/README.md`](archive/README.md).
+> [`docs/program/README.md`](../../program/README.md). Índice completo:
+> [`docs/archive/README.md`](../README.md).
 
 **Baseline:** 28 de julho de 2026
 **Repositório analisado:** `restaurant-os`, `HEAD 4fdbbbf561cd6db5883cace22fc64d494e1df585`

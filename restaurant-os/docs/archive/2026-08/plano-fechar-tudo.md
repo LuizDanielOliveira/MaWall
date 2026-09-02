@@ -1,6 +1,6 @@
 # Plano para fechar 100% — verificação de 03/08/2026 (noite)
 
-> **HISTÓRICO** — baseline declarado: verificação de 03/08/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+> **HISTÓRICO** — baseline declarado: verificação de 03/08/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../README.md).
 
 > **Para a sessão que pegar este trabalho.** Auto-contido. Cada item tem o achado
 > com evidência, a correção, **como provar** e o que não pode quebrar.

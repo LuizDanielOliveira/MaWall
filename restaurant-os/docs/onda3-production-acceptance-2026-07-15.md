@@ -133,6 +133,6 @@ e recuperação.
 
 A matriz requisito por requisito e a fronteira entre capacidade técnica e
 validação externa estão registradas em
-`docs/onda3-completion-audit-2026-07-15.md`. O aceite final continua condicionado
+`docs/archive/2026-07/onda3-completion-audit-2026-07-15.md`. O aceite final continua condicionado
 aos workflows `CI` e `Security` verdes no SHA que contém a correção adversarial
 do consumer e este conjunto de documentos.

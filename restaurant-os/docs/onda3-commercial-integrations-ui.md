@@ -128,4 +128,4 @@ Toda transição de identidade — restauração, login, MFA, logout, expiraçã
   superfícies comerciais nos viewports desktop e mobile. O aceite continua
   condicionado ao workflow `CI` e ao workflow `Security` verdes no mesmo SHA;
 - a promoção, os canários e os limites externos estão consolidados em
-  `docs/onda3-completion-audit-2026-07-15.md`.
+  `docs/archive/2026-07/onda3-completion-audit-2026-07-15.md`.

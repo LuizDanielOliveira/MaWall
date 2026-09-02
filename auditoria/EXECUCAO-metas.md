@@ -1,6 +1,6 @@
 # Execução das metas — o que foi feito, o que cada nota alcançou, e o que trava o resto
 
-> Continuação do [RELATÓRIO](RELATORIO.md) e do [ADENDO](ADENDO-producao-e-correcoes.md).
+> Continuação do [RELATÓRIO](../restaurant-os/docs/archive/2026-07/auditoria/RELATORIO.md) e do [ADENDO](../restaurant-os/docs/archive/2026-07/auditoria/ADENDO-producao-e-correcoes.md).
 > Toda linha aqui foi **verificada por execução** — teste, gate ou medição — nunca por leitura.
 
 ---
