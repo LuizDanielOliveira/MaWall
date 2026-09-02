@@ -68,15 +68,17 @@ mutação e ele não satisfaz `config`, `payments-live`, restore ou same-SHA.
 
 O PR #161 corrigiu a baseline exata, as fixtures e os advisories sem alterar
 migrations. Ele foi mergeado em `ea370077af4c2c082c9949ee7c213ee47a466737`
-após CI e segurança integrais verdes na cabeça pré-merge. No SHA exato de
+após CI e workflows de segurança `SUCCESS` na cabeça pré-merge. No SHA exato de
 `main`, o CI
 [33584342270](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33584342270)
 terminou `SUCCESS`, incluindo Full CI, build, 8/8 shards Chromium e agregação de
 356 casos; security
 [33584344597](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33584344597)
-terminou `SUCCESS` para audit, Semgrep, SPDX, ZAP e secret scan. CodeQL ficou
-`SKIPPED` porque GitHub Code Security não está habilitado e permanece gap
-explícito de `GO-TOOL-07`, nunca convertido em PASS.
+terminou `SUCCESS` para audit, Semgrep, SPDX, a ação ZAP então não bloqueante e
+secret scan. A releitura posterior do report ZAP encontrou zero `FAIL` e sete
+`WARN`; portanto, o `SUCCESS` histórico prova conclusão do workflow, não “ZAP
+verde”. CodeQL ficou `SKIPPED` porque GitHub Code Security não está habilitado.
+Ambos permanecem gaps explícitos de `GO-TOOL-07`, nunca convertidos em PASS.
 
 Antes do deploy, a execução extraordinária de backup
 `c7d26724-57fc-476d-a552-53d8f1fc7a86` terminou `EXITED` com um único
@@ -98,8 +100,10 @@ sanitizado do smoke canônico foi persistido com digest; seu PASS cobre somente
 API, admin e menu. Fleet, synthetic e browser permanecem explicitamente não
 medidos por aquele runner. O security pós-deploy
 [33588135295](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33588135295)
-também terminou `SUCCESS` no mesmo SHA para audit, Semgrep, SPDX, ZAP production
-e secret scan; CodeQL continuou explicitamente pulado.
+também terminou `SUCCESS` no mesmo SHA para audit, Semgrep, SPDX, a ação ZAP
+então não bloqueante e secret scan; o report ZAP tinha zero `FAIL` e sete
+`WARN`. CodeQL continuou explicitamente pulado. Nenhum desses dois fatos é
+declarado como fechamento do `GO-TOOL-07`.
 
 ### Desvio observado e resolvido
 
@@ -288,11 +292,12 @@ ou fingerprint cria novo candidate SHA e reinicia a ordem 1 da baseline.
 | primeiro security same-SHA       | GitHub                        | run `33569383625`, attempt `1`, SHA `dc92a07...`: `FAILURE`; audit com quatro `high` (uma ignorada); zero artifacts                                              |
 | segundo CI remoto same-SHA       | GitHub                        | run `33571228463`, attempt `1`, SHA `6347ff20...`: `SUCCESS`; static/database/integration verdes, lanes Chromium puladas pelo classificador; zero artifacts      |
 | segundo security same-SHA        | GitHub                        | run `33571227727`, attempt `1`, SHA `6347ff20...`: `FAILURE`; mesmo audit `high`; ZAP/secret scan/SBOM/CodeQL pulados; zero artifacts                            |
-| pré-requisito pós-merge          | GitHub                        | CI `33584342270` e security `33584344597`: `SUCCESS` no SHA `ea370077...`; 8/8 Chromium e agregado 356; CodeQL explicitamente pulado                             |
-| security pós-deploy              | GitHub                        | run `33588135295`: `SUCCESS` no SHA produtivo `ea370077...`; audit/Semgrep/SPDX/ZAP/secret scan verdes; CodeQL pulado                                            |
+| pré-requisito pós-merge          | GitHub                        | CI `33584342270` e security `33584344597`: `SUCCESS` no SHA `ea370077...`; 8/8 Chromium e agregado 356; ZAP então não bloqueante; CodeQL pulado                  |
+| security pós-deploy              | GitHub                        | run `33588135295`: `SUCCESS` no SHA produtivo `ea370077...`; ZAP reportou zero `FAIL` e sete `WARN`, mas a ação então não bloqueava; CodeQL pulado               |
 | primeira cabeça final candidata  | GitHub                        | security `33590430440`, SHA `a56ab55e...`: secret scan `FAILURE`, zero verified e um URI unknown de fixtures negativas; SHA inelegível e remediado sem allowlist |
 | remediação final local           | Node `22.23.1`                | primeira suíte `156/157` por `ENOTEMPTY` no cleanup temporário Windows; repetição focada `4/4` e integral `157/157`, sem skip/failure                            |
 | scan local do histórico          | TruffleHog `3.95.2`           | `bf28f261...` ainda encontrou o URI no commit anterior e saiu `183`; branch condensada sobre `ea370077...`, sem allowlist; nova cabeça exige scan limpo          |
+| primeiro ZAP bloqueante final    | GitHub                        | run `33591152462`, SHA `fde34f66...`: audit/Semgrep/SPDX/secret verdes; ZAP falhou com zero `FAIL` e sete `WARN`; producer semântico não executou                |
 | cabeça final do instrumento      | GitHub                        | `PENDING`; deve ser criada após esta evidence e não pode reutilizar os runs de `ea370077...`                                                                     |
 | workflow GO remoto               | GitHub                        | `NOT_RUN`; executor activation-ready, mas environment/vars/secrets/signer não comprovados; decisão permanece `NO_GO`                                             |
 
@@ -304,7 +309,7 @@ ou receipt.
 | Artefato                                                                   | Papel                                                    | SHA-256                                                            |
 | -------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |
 | `docs/runbooks/go-promotion.md`                                            | arquitetura segura, contrato e bootstrap externo         | não autorreferenciado                                              |
-| `docs/releases/evidence/go-tool-01-local-validation-2026-09-01.md`         | log local não promovível com comandos, exits e critérios | `4ead838bb39692c865831253d929653c0bfc285bbde5776a5047640fdf802db2` |
+| `docs/releases/evidence/go-tool-01-local-validation-2026-09-01.md`         | log local não promovível com comandos, exits e critérios | `a94ca61e3b1ec706dcc0643b4a78d493eb71a9930d71eb983e8fb5f756a633bb` |
 | `docs/releases/evidence/go-tool-01-production-preflight-2026-09-02.json`   | snapshot production read-only e sanitizado, bloqueado    | `c03546474b1e552c6f2a0f554a1a9889eba6f4c9eb6389eee87257141af58ec3` |
 | `docs/releases/evidence/go-tool-01-production-smoke-2026-09-02.json`       | smoke sanitizado; PASS apenas nas superfícies medidas    | `5c67bffdfa6b9e8b0880c125eb7f2babe4629e694c466160f7eeb224a39f595c` |
 | `docs/releases/evidence/go-tool-01-production-final-state-2026-09-02.json` | control plane, observação, rollback e autodeploy finais  | `73d21b6025ef9e434ff84d26a6adbdd3aeb1a175c243d9cb14edb1f2a4bad91a` |

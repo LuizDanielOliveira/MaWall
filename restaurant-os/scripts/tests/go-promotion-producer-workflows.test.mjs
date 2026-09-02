@@ -11,6 +11,13 @@ const security = await readFile(
   new URL(".github/workflows/security.yml", repositoryRoot),
   "utf8",
 );
+const artifactManifestProducer = await readFile(
+  new URL(
+    "restaurant-os/scripts/create-go-workflow-artifact-manifest.mjs",
+    repositoryRoot,
+  ),
+  "utf8",
+);
 
 test("Chromium shard artifacts are bound to the exact run attempt", () => {
   assert.match(
@@ -68,13 +75,20 @@ test("security artifacts are bound to the exact run attempt", () => {
   );
 });
 
-test("security producers are blocking and cannot redirect ZAP away from production", () => {
+test("security producer retains every ZAP finding and blocks Critical/High semantically", () => {
   assert.doesNotMatch(security, /dast_target/u);
   assert.match(
     security,
     /^ {10}target: https:\/\/restaurant-os\.up\.railway\.app$/mu,
   );
-  assert.match(security, /^ {10}fail_action: true$/mu);
+  assert.match(security, /^ {10}fail_action: false$/mu);
   assert.doesNotMatch(security, /cmd_options:\s*-I/u);
-  assert.doesNotMatch(security, /fail_action:\s*false/u);
+  assert.match(
+    security,
+    /name: Stage, bind and enforce the ZAP severity policy/u,
+  );
+  assert.match(
+    artifactManifestProducer,
+    /if \(high !== 0 \|\| critical !== 0\) fail\("GO_ARTIFACT_ZAP_BLOCKING_ALERT"\)/u,
+  );
 });

@@ -185,6 +185,17 @@ PR. A branch foi então condensada de forma recuperável sobre
 pode ser publicada se o scan integral desse novo intervalo terminar `0` e sem
 finding.
 
+O dispatch integral de segurança `33591152462` em `fde34f66542a...` confirmou
+audit, Semgrep, SPDX e secret scan verdes, mas o ZAP terminou `FAILURE`. O
+report real contém zero `FAIL` e sete `WARN`: cache-control, comentário
+suspeito, conteúdo não armazenável, fallback CSP, timestamp Unix, aplicação web
+moderna e COEP. `fail_action:true` tratava todo warning como fatal e interrompia
+o job antes do producer que reabre o JSON e cobra zero Critical/High. A
+correção não usa `-I`, ignore ou `continue-on-error`: preserva todos os reports
+e deixa o producer semântico bloquear Critical/High. Medium continua exigindo
+owner, aceite e expiração no receipt; API/menu, staging autenticado e a triagem
+real pertencem ao `GO-TOOL-07` e permanecem `NO_GO`.
+
 Este adendo não transforma o release em GO: CodeQL permaneceu pulado, signer,
 trust roots, readers externos, approvals e receipt real continuam ausentes. A
 cabeça final do PR #160 deve ganhar CI/security próprios; runs do pré-requisito
