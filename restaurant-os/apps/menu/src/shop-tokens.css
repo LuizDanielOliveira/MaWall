@@ -1,3 +1,30 @@
+/*
+ * A CASCATA DECLARADA (E4, 02/09/2026).
+ *
+ * Sete folhas empilhadas por ordem de import produziam 214 conflitos reais
+ * (mesmo seletor, mesma condicao, mesma propriedade, valores diferentes) e
+ * 62 seletores `.shop .shop-*` que so existiam para escalar especificidade.
+ * Quem editava shop-checkout.css nao via efeito e concluia que "o CSS nao
+ * funciona".
+ *
+ * A ordem entre as folhas passa a ser ESTA frase, e cada folha inteira mora
+ * na sua camada: camada posterior vence camada anterior independente de
+ * especificidade, e a ordem de import deixa de decidir qualquer coisa.
+ *
+ *   tokens ....... este arquivo
+ *   base ......... shop.css (geracao v1)
+ *   components ... shop-v2.css, shop-checkout.css, error-boundary.css
+ *   screens ...... shop-rodada2.css, shop-paridade.css (o mockup literal)
+ *   a11y ......... shop-accessibility.css — continua com a ultima palavra
+ *
+ * `reset` e `primitives` ficam reservadas para as proximas ondas. Regra FORA
+ * de camada vence todas as camadas: e assim que a folha de accent injetada
+ * em runtime (state/accent.ts) continua vencendo os tokens sem depender de
+ * especificidade. O teste css-cascade.test.mjs prende este mapa.
+ */
+@layer reset, tokens, base, primitives, components, screens, a11y;
+
+@layer tokens {
 /**
  * O SISTEMA DE DESIGN DA LOJA PÚBLICA.
  *
@@ -476,3 +503,4 @@
  * `--store-brand` puro serve para ícone, borda e preenchimento — não para texto
  * pequeno sobre o suave.
  */
+}

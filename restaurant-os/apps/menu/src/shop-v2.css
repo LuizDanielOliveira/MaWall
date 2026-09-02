@@ -1,3 +1,6 @@
+/* Camada `components` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer components {
 /**
  * VITRINE v2 — identidade, catalogo, pedido, camadas.
  *
@@ -3463,4 +3466,5 @@
 .shop .shop-check input[type='checkbox']:checked::after,
 .shop .shop-co__forget input[type='checkbox']:checked::after {
   opacity: 1;
+}
 }

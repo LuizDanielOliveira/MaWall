@@ -1,3 +1,6 @@
+/* Camada `components` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer components {
 /**
  * CHECKOUT E CONFIRMACAO — v2.
  *
@@ -1515,4 +1518,5 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
 }

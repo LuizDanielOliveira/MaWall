@@ -1,3 +1,6 @@
+/* Camada `screens` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer screens {
 /**
  * ONDA PARIDADE — o mockup e a espec LITERAL (28/08/2026).
  *
@@ -2588,4 +2591,5 @@ a.shop-skip {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
 }

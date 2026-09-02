@@ -1,3 +1,6 @@
+/* Camada `screens` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer screens {
 /**
  * RODADA 2 — a camada dos itens de TSX (B-01 a B-15 + mockup Tela 05).
  *
@@ -569,4 +572,5 @@
 
 .shop-mt-4 {
   margin-top: 1rem;
+}
 }

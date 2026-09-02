@@ -1,3 +1,6 @@
+/* Camada `a11y` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer a11y {
 /*
  * Invariantes PUB-03. Este arquivo e carregado por ultimo para que tamanho de
  * toque, tipografia legivel, foco e reflow nao dependam do componente que veio
@@ -315,4 +318,5 @@
   .shop [tabindex]:focus-visible {
     outline-color: Highlight;
   }
+}
 }

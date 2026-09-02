@@ -1,3 +1,6 @@
+/* Camada `base` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer base {
 /**
  * Estilos das telas da loja publica.
  *
@@ -925,4 +928,5 @@ a.shop-skip {
   color: var(--ros-ink-faint);
   font-size: 0.6875rem;
   text-align: right;
+}
 }
