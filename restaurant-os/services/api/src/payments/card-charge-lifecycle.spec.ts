@@ -520,7 +520,10 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
  * a unica variavel e o valor que o provedor afirmou.
  */
 describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', () => {
-  function comLojaEAlerta(cardResult: Record<string, unknown>) {
+  function comLojaEAlerta(
+    cardResult: Record<string, unknown>,
+    charge?: Record<string, unknown>,
+  ) {
     const release = {
       releaseAfterPayment: jest.fn().mockResolvedValue(undefined),
     };
@@ -528,7 +531,7 @@ describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', 
       createOrUpdate: jest.fn().mockResolvedValue({ id: 'a-1' }),
     };
     return {
-      ...buildService({ cardResult, release, alerts }),
+      ...buildService({ cardResult, charge, release, alerts }),
       release,
       alerts,
     };
@@ -588,6 +591,27 @@ describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', 
     expect(linha.settleError).toBe('PAGSEGURO_AMOUNT_UNREADABLE:4500');
     expect(release.releaseAfterPayment).not.toHaveBeenCalled();
     expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-submissao com o MESMO marcador nao regrava a linha nem toca a campainha de novo', async () => {
+    // A linha ja carrega o marcador da primeira recusa (e o id do provedor).
+    // O cliente tenta de novo: o provedor devolve o mesmo resultado
+    // (idempotencyKey = charge.id), e so haveria novidade se o marcador
+    // MUDASSE — o mesmo corte que o Pix faz na varredura.
+    const { service, prisma, release, alerts } = comLojaEAlerta(
+      { paidCents: 10 },
+      {
+        settleError: 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500',
+        providerChargeId: 'MP_9',
+      },
+    );
+
+    const resultado = await service.chargeReservedCard(CARTAO);
+
+    expect(resultado).toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
+    expect(prisma.paymentCharge.update).not.toHaveBeenCalled();
+    expect(release.releaseAfterPayment).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
   });
 
   it('valor IGUAL vira PAID e solta o pedido retido para producao', async () => {

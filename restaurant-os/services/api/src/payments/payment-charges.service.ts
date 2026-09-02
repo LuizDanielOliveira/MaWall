@@ -2494,6 +2494,13 @@ export class PaymentChargesService {
           paidCents: result.paidCents ?? null,
         }),
       );
+      // O mesmo corte do Pix: a re-submissao do cliente e a varredura passam
+      // por aqui de novo (idempotencyKey = charge.id, mesmo resultado), e so
+      // ha novidade quando o marcador MUDA. Sem o corte, cada repeticao
+      // regravava a linha e tocava a campainha outra vez.
+      if (charge.settleError === recusa.marker.slice(0, 500)) {
+        return { outcome: 'unknown', chargeId: charge.id };
+      }
       const presa = await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
