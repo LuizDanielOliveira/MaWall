@@ -593,26 +593,43 @@ describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', 
     expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('re-submissao com o MESMO marcador nao regrava a linha nem toca a campainha de novo', async () => {
-    // A linha ja carrega o marcador da primeira recusa (e o id do provedor).
-    // O cliente tenta de novo: o provedor devolve o mesmo resultado
-    // (idempotencyKey = charge.id), e so haveria novidade se o marcador
-    // MUDASSE — o mesmo corte que o Pix faz na varredura.
-    const { service, prisma, release, alerts } = comLojaEAlerta(
-      { paidCents: 10 },
-      {
-        settleError: 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500',
-        providerChargeId: 'MP_9',
-      },
-    );
+  it.each([
+    ['divergente', 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500'],
+    ['ilegivel', 'PAGSEGURO_AMOUNT_UNREADABLE:4500'],
+  ])(
+    'linha PENDING com marcador %s converge sem rede: nem volta ao provedor, nem regrava, nem avisa de novo',
+    async (_rotulo, marcador) => {
+      /*
+       * A linha ja carrega o marcador da primeira recusa e o id do provedor:
+       * o dinheiro JA foi capturado la. O cliente tenta de novo (a reserva
+       * publica reaproveita a mesma linha). Voltar ao provedor so repetiria o
+       * retrato pela mesma `idempotencyKey` — e um reenvio com token diferente
+       * poderia virar conflito de idempotencia lido como `unknown` de rede,
+       * escondendo "capturado" atras de "provedor fora". Quem reconsulta e a
+       * varredura, pelo trilho do cartao.
+       */
+      const {
+        service,
+        prisma,
+        release,
+        alerts,
+        emissorDeCartao,
+        cardRegistry,
+      } = comLojaEAlerta(
+        { paidCents: 10 },
+        { settleError: marcador, providerChargeId: 'MP_9' },
+      );
 
-    const resultado = await service.chargeReservedCard(CARTAO);
+      const resultado = await service.chargeReservedCard(CARTAO);
 
-    expect(resultado).toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
-    expect(prisma.paymentCharge.update).not.toHaveBeenCalled();
-    expect(release.releaseAfterPayment).not.toHaveBeenCalled();
-    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
-  });
+      expect(resultado).toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
+      expect(emissorDeCartao.createCardCharge).not.toHaveBeenCalled();
+      expect(cardRegistry.for).not.toHaveBeenCalled();
+      expect(prisma.paymentCharge.update).not.toHaveBeenCalled();
+      expect(release.releaseAfterPayment).not.toHaveBeenCalled();
+      expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+    },
+  );
 
   it('valor IGUAL vira PAID e solta o pedido retido para producao', async () => {
     const { service, rows, release, alerts } = comLojaEAlerta({
@@ -631,6 +648,80 @@ describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', 
       ticketId: 'ticket-1',
     });
     expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * O MARCADOR DE VALOR SAI QUANDO O VALOR CONFERE.
+ *
+ * A linha marcada (divergente/ilegivel) e reconsultada pela varredura
+ * (`reconcilePublicOrderCharge` -> `settleIfPaid`). Quando o provedor volta a
+ * afirmar o valor cobrado, ela vira PAID — e ate 02/09/2026 ficava PAID COM o
+ * marcador: o reconciliador contava `PAID && settleError` como `requiresManual`
+ * para sempre e `attentionOf` a listava como AMOUNT_UNVERIFIED. Cobranca de
+ * ticket para em PAID por construcao (nao ha Bill para o SETTLED limpar), entao
+ * o marcador so sairia se a liquidacao o tirasse. `refreshAndSettle` e a mesma
+ * porta `settleIfPaid` da varredura, com o usuario no lugar do relogio.
+ */
+describe('cobranca de cartao — liquidar com o valor conferido limpa o marcador de valor', () => {
+  const ticketMarcado = (settleError: string) => ({
+    status: 'PENDING',
+    providerChargeId: 'MP_9',
+    settleError,
+    billId: null,
+    publicOrderTicketId: 'ticket-1',
+  });
+
+  it.each([
+    ['divergente', 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500'],
+    ['ilegivel', 'PAGSEGURO_AMOUNT_UNREADABLE:4500'],
+  ])(
+    'linha marcada como %s vira PAID SEM o marcador quando a reconsulta traz o valor cobrado',
+    async (_rotulo, marcador) => {
+      const { service, rows } = buildService({
+        charge: ticketMarcado(marcador),
+        consult: { paid: true, providerStatus: 'PAID', paidCents: 4500 },
+      });
+
+      await service.refreshAndSettle(USER, 'ch-card');
+
+      const linha = rows.get('ch-card') as Record<string, unknown>;
+      expect(linha.status).toBe('PAID');
+      expect(linha.settleError).toBeNull();
+    },
+  );
+
+  it('valor ainda divergente na reconsulta mantem a linha PENDING e o marcador', async () => {
+    const { service, rows } = buildService({
+      charge: ticketMarcado('PAGSEGURO_AMOUNT_MISMATCH:10!=4500'),
+      consult: { paid: true, providerStatus: 'PAID', paidCents: 10 },
+    });
+
+    await service.refreshAndSettle(USER, 'ch-card');
+
+    expect(rows.get('ch-card')).toMatchObject({
+      status: 'PENDING',
+      settleError: 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500',
+    });
+  });
+
+  it('outro `settleError` que nao seja de valor NAO e tocado pela liquidacao', async () => {
+    // Um marcador que esta conferencia nao resolveu nao e dela para apagar.
+    const { service, prisma } = buildService({
+      charge: ticketMarcado('IntegrationAdapterError'),
+      consult: { paid: true, providerStatus: 'PAID', paidCents: 4500 },
+    });
+
+    await service.refreshAndSettle(USER, 'ch-card');
+
+    const escritas = prisma.paymentCharge.update.mock.calls as Array<
+      [{ data: Record<string, unknown> }]
+    >;
+    const escritaPaid = escritas
+      .map(([args]) => args.data)
+      .find((data) => data.status === 'PAID');
+    expect(escritaPaid).toBeDefined();
+    expect(escritaPaid?.settleError).toBeUndefined();
   });
 });
 

@@ -2268,6 +2268,22 @@ export class PaymentChargesService {
     if (charge.status !== 'PENDING') {
       throw new ConflictException('Esta cobranca nao esta mais aberta.');
     }
+    /*
+     * PENDING COM MARCADOR DE VALOR TAMBEM CONVERGE SEM REDE.
+     *
+     * A linha ja passou pela fase 2: o provedor CAPTUROU (com valor divergente
+     * ou ilegivel), o id dele esta gravado e a campainha tocou. Voltar ao
+     * provedor com a mesma `idempotencyKey` so repete o retrato — e um reenvio
+     * com token ou corpo diferentes pode virar conflito de idempotencia, que
+     * chega como erro generico e este metodo leria como `unknown` de rede,
+     * mascarando "dinheiro ja capturado" como "provedor fora do ar". Quem
+     * reconsulta e a varredura, pelo trilho do cartao
+     * (`resolveAuthoritativeProvider`), e e ela que liquida quando o valor
+     * conferir — e limpa o marcador ao liquidar.
+     */
+    if (isAmountUnverifiedMarker(charge.settleError)) {
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
 
     /*
      * O EMISSOR DESTA LINHA, resolvido pelo escopo — e nao pelo processo.
@@ -2494,13 +2510,9 @@ export class PaymentChargesService {
           paidCents: result.paidCents ?? null,
         }),
       );
-      // O mesmo corte do Pix: a re-submissao do cliente e a varredura passam
-      // por aqui de novo (idempotencyKey = charge.id, mesmo resultado), e so
-      // ha novidade quando o marcador MUDA. Sem o corte, cada repeticao
-      // regravava a linha e tocava a campainha outra vez.
-      if (charge.settleError === recusa.marker.slice(0, 500)) {
-        return { outcome: 'unknown', chargeId: charge.id };
-      }
+      // Linha que JA carrega marcador de valor nao chega aqui: a convergencia
+      // sem rede la em cima a devolve antes de falar com o provedor. Entao
+      // esta escrita e sempre a primeira — nao ha "mesmo marcador de novo".
       const presa = await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
@@ -3629,6 +3641,25 @@ export class PaymentChargesService {
       data: {
         status: 'PAID',
         paidAt: charge.paidAt ?? new Date(),
+        /*
+         * O VALOR CONFERIU: O MARCADOR DE VALOR SAI JUNTO.
+         *
+         * A linha pode estar chegando aqui depois de uma recusa de valor
+         * (divergente/ilegivel) que a reconsulta resolveu — o caso "ilegivel
+         * ate o provedor voltar a informar". Ate 02/09/2026 o `update` para
+         * PAID nao tocava em `settleError`, e a linha ficava PAID com
+         * `PAGSEGURO_AMOUNT_*`: o reconciliador conta `PAID && settleError`
+         * como `requiresManual` para sempre, e `attentionOf` a lista como
+         * AMOUNT_UNVERIFIED — dinheiro que ja conferiu, alarmado como preso.
+         * Cobranca de ticket para em PAID por construcao (ver abaixo), entao
+         * nela o marcador nunca seria limpo pelo SETTLED.
+         *
+         * SO o marcador de valor, e so ele: qualquer outro `settleError` que
+         * esteja na linha nao foi resolvido por esta conferencia.
+         */
+        settleError: isAmountUnverifiedMarker(charge.settleError)
+          ? null
+          : undefined,
         /*
          * O QUE O PROVEDOR AFIRMOU — e so isso.
          *
