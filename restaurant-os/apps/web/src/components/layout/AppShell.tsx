@@ -358,6 +358,39 @@ export function AppShell({
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  /*
+   * A ALTURA REAL DA BARRA, publicada como variavel do shell.
+   *
+   * O workspace da Sinapse (shift-command.css) desconta a barra superior de
+   * `100dvh` para caber na janela sem a pagina rolar. A barra tem `min-height`
+   * (76px no nav-v3), mas o conteudo manda: em 1280px ela rende 79px e
+   * condensada 64px. Um numero fixo no CSS erra por 3px para um lado ou 12px
+   * para o outro — e 3px a mais viram pagina rolando por baixo dos dois
+   * paineis (medido em 02/09/2026 no gate de navegador). Medir e publicar e a
+   * unica forma de os dois lados nunca discordarem; o CSS guarda o valor
+   * estatico so como fallback do primeiro frame.
+   */
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const topbarRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const shell = shellRef.current;
+    const topbar = topbarRef.current;
+    if (!shell || !topbar || typeof ResizeObserver === "undefined") return;
+    const publish = () => {
+      // Arredonda para cima: sobra fracao de pixel no pe, nunca falta.
+      shell.style.setProperty(
+        "--ros-shell-topbar-h",
+        `${Math.ceil(topbar.getBoundingClientRect().height)}px`,
+      );
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(topbar);
+    return () => {
+      observer.disconnect();
+      shell.style.removeProperty("--ros-shell-topbar-h");
+    };
+  }, []);
   const flyoutRef = useRef<HTMLElement | null>(null);
   const flyoutOpenerRef = useRef<HTMLButtonElement | null>(null);
   const modulesRef = useRef<HTMLElement | null>(null);
@@ -1227,6 +1260,7 @@ export function AppShell({
 
   return (
     <div
+      ref={shellRef}
       className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}${user?.supportSession ? " has-support-session" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
@@ -1896,6 +1930,7 @@ export function AppShell({
         aria-label={`${t(`nav.${activeItem.id}.label`)} — ${t(`nav.${activeItem.id}.desc`)}`}
       >
         <header
+          ref={topbarRef}
           className="app-topbar"
           data-condensed={condensed ? "true" : undefined}
         >

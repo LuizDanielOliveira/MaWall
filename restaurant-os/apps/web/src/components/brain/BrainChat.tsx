@@ -38,6 +38,7 @@ import {
   formatMonthDay,
   formatTime,
 } from "../../ui/formatters";
+import "./brain-chat.css";
 
 /**
  * "Pergunte a Sinapse" (Degrau 3, redesenho). Chat sobre a MESMA verdade do
@@ -167,10 +168,35 @@ export function BrainChat({
       ),
   });
 
+  /*
+   * ROLAR ATE O FIM SO QUANDO A PESSOA JA ESTAVA PERTO DO FIM.
+   *
+   * Quem subiu para reler uma resposta (copiar um numero, por exemplo) nao
+   * pode ser puxado de volta quando a proxima chega. A distancia ate o fim e
+   * lida a cada rolagem, ANTES de o novo turno entrar no DOM — depois dele o
+   * `scrollHeight` ja cresceu e a conta mentiria. A propria pergunta sempre
+   * rola: quem acabou de enviar quer ver o que enviou. E a suavizacao respeita
+   * `prefers-reduced-motion`: a folha antiga tinha `scroll-behavior: smooth`
+   * competindo com este scrollTo, e nenhum dos dois olhava a preferencia.
+   */
+  const nearEndRef = useRef(true);
+  function trackScroll(event: React.UIEvent<HTMLDivElement>) {
+    const node = event.currentTarget;
+    nearEndRef.current =
+      node.scrollHeight - node.scrollTop - node.clientHeight < 120;
+  }
   useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+    const node = scrollRef.current;
+    if (!node) return;
+    const last = turns.at(-1);
+    const justAsked = last?.role === "user" || last?.pending === true;
+    if (!justAsked && !nearEndRef.current) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    node.scrollTo({
+      top: node.scrollHeight,
+      behavior: reduced ? "auto" : "smooth",
     });
   }, [turns]);
 
@@ -346,7 +372,7 @@ export function BrainChat({
           <span className="bchat-title-icon">
             <Sparkles size={18} />
           </span>
-          <div>
+          <div className="bchat-title-text">
             <strong>{t("brain.chat.title", { name: SINAPSE_NAME })}</strong>
             <span>{t("brain.chat.subtitle")}</span>
           </div>
@@ -404,6 +430,7 @@ export function BrainChat({
       <div
         className="bchat-scroll"
         ref={scrollRef}
+        onScroll={trackScroll}
         aria-busy={askMutation.isPending}
       >
         <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -592,6 +619,7 @@ export function BrainChat({
         {askMutation.isPending ? (
           <button
             type="button"
+            data-action="stop"
             onClick={() => void stop()}
             aria-label={t("brain.chat.stopAria")}
           >
