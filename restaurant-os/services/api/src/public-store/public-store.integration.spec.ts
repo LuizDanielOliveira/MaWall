@@ -706,7 +706,7 @@ describe('storefront publico', () => {
       // `publicOrderAcceptsDelivery` nasce `false`. Aceitar mesmo assim seria
       // prometer ao cliente algo que a operação não faz.
       await expect(place(a, { fulfillment: 'DELIVERY' })).rejects.toThrow(
-        'nao esta entregando',
+        'A entrega não está disponível agora',
       );
     });
 
@@ -865,7 +865,9 @@ describe('storefront publico', () => {
           // 409 e não 400: a sacola do cliente está certa, quem não aceita
           // entrega é a loja.
           expect(httpStatus(recusa)).toBe(409);
-          expect(recusa.message).toContain('nao esta entregando');
+          expect(recusa.message).toContain(
+            'A entrega não está disponível agora',
+          );
         });
 
         ti(
@@ -1133,7 +1135,7 @@ describe('storefront publico', () => {
           (error: unknown) => error as HttpException,
         );
 
-        expect(recusa.message).toContain('Confirme o endereco');
+        expect(recusa.message).toContain('Confirme o endereço');
 
         // O CÓDIGO é contrato de tela, não detalhe. O 400 deste endpoint já quer
         // dizer "a sacola está errada" (item esgotado, abaixo do mínimo), e o
