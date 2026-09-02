@@ -65,8 +65,10 @@ const QUEUE_WINDOW_MS = 600;
  * - REPLAY_IDEMPOTENCY: o mesmo webhook PAID 5x -> 1 lancamento; a mesma
  *   criacao com a mesma chave -> 1 cobranca, 1 QR.
  * - CONCURRENCY: webhook PAID x cancelamento do pedido disputando o lock da
- *   conta (conexoes separadas) -> exatamente um vence, nenhum dinheiro perdido;
- *   10 webhooks identicos em paralelo -> 1 efeito.
+ *   conta (conexoes separadas) -> o webhook liquida e o cancelamento e
+ *   recusado em QUALQUER serializacao (cobranca ativa trava a conta desde
+ *   02/09/2026), nenhum dinheiro preso; 10 webhooks identicos em paralelo ->
+ *   1 efeito.
  *
  * Fixture nao e homologacao: verde aqui prova o contrato LOCAL; o merchant
  * piloto real segue bloqueado por BLK-PIX-001.
@@ -849,7 +851,7 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
     ['cancelamento entra na fila primeiro', 'cancel-first'],
     ['webhook entra na fila primeiro', 'webhook-first'],
   ])(
-    'CONCURRENCY: webhook PAID x cancelamento do pedido disputando o lock da conta (%s) -> um vencedor, nenhum dinheiro perdido',
+    'CONCURRENCY: webhook PAID x cancelamento do pedido disputando o lock da conta (%s) -> o webhook liquida, o cancelamento e recusado, nenhum dinheiro preso',
     (_label, order) =>
       tenantFixture.runInTenant(async () => {
         const fixture = await seedSentOrder(prismaControl, tenantId);
@@ -920,38 +922,47 @@ describe('Pix online — webhook PagBank contra Postgres (fail-closed, exactly-o
         // Piso financeiro: em qualquer serializacao total >= pago.
         expect(bill.totalCents).toBeGreaterThanOrEqual(bill.paidCents);
 
-        if (cancelResult.status === 'fulfilled') {
-          // Cancel venceu: conta zerada, NENHUM centavo no razao — e o dinheiro
-          // que o provedor confirmou NAO sumiu: a cobranca fica PAID (nunca
-          // SETTLED) com o motivo da recusa, na fila de conciliacao/estorno.
-          expect(bill.totalCents).toBe(0);
-          expect(bill.paidCents).toBe(0);
-          expect(dbOrder.status).toBe(OrderStatus.CANCELLED);
-          expect(payments).toHaveLength(0);
-          expect(settled.status).toBe('PAID');
-          expect(settled.paidAt).not.toBeNull();
-          expect(settled.settleError).toEqual(expect.any(String));
-          const summary = await charges.reconcileStuckCharges({
-            scope: { tenantId, branchId: fixture.branchId },
-            now: new Date(Date.now() + 10_000),
-            graceMs: 0,
-          });
-          expect(summary.requiresManual).toBeGreaterThanOrEqual(1);
-          expect(summary.settled).toBe(0);
-          expect(await paymentsOf(fixture.billId)).toHaveLength(0);
-        } else {
-          // Webhook venceu: conta paga, cancel recusado pelo piso, pedido vivo.
-          expect(payments).toHaveLength(1);
-          expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
-          expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
-          expect(bill.totalCents).toBe(BILL_TOTAL_CENTS);
-          expect(bill.status).toBe(BillStatus.PAID);
-          expect(dbOrder.status).toBe(OrderStatus.SENT);
-          expect(settled.status).toBe('SETTLED');
-          expect((cancelResult.reason as Error).message).toContain(
-            'abaixo do que ja foi recebido',
-          );
-        }
+        /*
+         * O CANCELAMENTO NAO VENCE MAIS — em nenhuma das duas ordens.
+         *
+         * Ate 02/09/2026 o ramo "cancel venceu" existia: a conta ia a zero, a
+         * cobranca ficava PAID com `settleError`, e o dinheiro que o provedor
+         * confirmou entrava na fila de conciliacao/estorno — um QR pago para um
+         * pedido cancelado. Era o achado CACE-MONEY-04, e o teste o descrevia
+         * como desfecho aceitavel.
+         *
+         * Agora `OrdersService.cancel` toma o lock da conta e RECUSA enquanto
+         * houver cobranca PENDING/PAID nela (mesma guarda de `applyDiscount`).
+         * Como a cobranca nasce PENDING antes da disputa, o cancelamento perde
+         * sempre: ou ve a cobranca ainda ativa (guarda), ou ja SETTLED e cai no
+         * piso `total >= pago` — a janela entre `registerPayment` commitar e a
+         * marcacao SETTLED decide qual das duas mensagens, e as duas sao
+         * recusas corretas.
+         */
+        expect(cancelResult.status).toBe('rejected');
+        expect((cancelResult as PromiseRejectedResult).reason).toBeInstanceOf(
+          Error,
+        );
+        expect(
+          ((cancelResult as PromiseRejectedResult).reason as Error).message,
+        ).toMatch(/cobrança online ativa|abaixo do que ja foi recebido/);
+
+        // O webhook liquidou: conta paga, pedido vivo, cobranca SETTLED sem
+        // motivo de recusa — nada para a conciliacao manual pegar.
+        expect(payments).toHaveLength(1);
+        expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
+        expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
+        expect(bill.totalCents).toBe(BILL_TOTAL_CENTS);
+        expect(bill.status).toBe(BillStatus.PAID);
+        expect(dbOrder.status).toBe(OrderStatus.SENT);
+        expect(settled.status).toBe('SETTLED');
+        expect(settled.settleError).toBeNull();
+        const summary = await charges.reconcileStuckCharges({
+          scope: { tenantId, branchId: fixture.branchId },
+          now: new Date(Date.now() + 10_000),
+          graceMs: 0,
+        });
+        expect(summary.requiresManual).toBe(0);
       }),
   );
   /*

@@ -256,6 +256,44 @@ export function isAmountUnverifiedMarker(settleError: string | null): boolean {
 }
 
 /**
+ * A RECUSA DE VALOR, NUM LUGAR SO — para o Pix E para o cartao.
+ *
+ * O provedor confirma o VERBO (pago) e o VALOR (`paidCents`). Ate 02/09/2026
+ * so o trilho do Pix (`settleIfPaidWithinTenant`) conferia o valor antes de
+ * gravar PAID; a captura direta do cartao (`chargeReservedCard`) lia apenas o
+ * verbo `AUTHORIZED` e marcava PAID com `charge.amountCents` — um cartao
+ * capturado em 10 centavos liberava para producao um pedido de 5.000, e
+ * `result.paidCents` (que o adapter preenche da resposta real) nunca era lido.
+ * Achado CACE-MONEY-03 da auditoria.
+ *
+ * A construcao mora aqui, fora dos dois metodos, para a assimetria nao voltar
+ * no proximo trilho: quem for liquidar por um caminho novo tem UMA funcao para
+ * chamar, e nao um bloco para copiar. `null` significa "valor confere".
+ *
+ * `== null` e nao `=== null`: cobre ausente (undefined) e nulo — quem constroi
+ * o objeto nem sempre e o client tipado.
+ */
+export function recusaDeValor(
+  cobradoCents: number,
+  paidCents: number | null | undefined,
+  trilho: 'pix' | 'card',
+): { marker: string; event: string } | null {
+  if (paidCents == null) {
+    return {
+      marker: `${AMOUNT_UNREADABLE_PREFIX}${cobradoCents}`,
+      event: `${trilho}_charge_amount_unreadable`,
+    };
+  }
+  if (paidCents !== cobradoCents) {
+    return {
+      marker: `${AMOUNT_MISMATCH_PREFIX}${paidCents}!=${cobradoCents}`,
+      event: `${trilho}_charge_amount_mismatch`,
+    };
+  }
+  return null;
+}
+
+/**
  * O MOTIVO DA RECUSA, GRAVADO INTEIRO — e nao so o balde.
  *
  * ATE HOJE ISTO GUARDAVA SO `CARD_DECLINED:<balde>`, e o balde e grosso de
@@ -2230,6 +2268,22 @@ export class PaymentChargesService {
     if (charge.status !== 'PENDING') {
       throw new ConflictException('Esta cobranca nao esta mais aberta.');
     }
+    /*
+     * PENDING COM MARCADOR DE VALOR TAMBEM CONVERGE SEM REDE.
+     *
+     * A linha ja passou pela fase 2: o provedor CAPTUROU (com valor divergente
+     * ou ilegivel), o id dele esta gravado e a campainha tocou. Voltar ao
+     * provedor com a mesma `idempotencyKey` so repete o retrato — e um reenvio
+     * com token ou corpo diferentes pode virar conflito de idempotencia, que
+     * chega como erro generico e este metodo leria como `unknown` de rede,
+     * mascarando "dinheiro ja capturado" como "provedor fora do ar". Quem
+     * reconsulta e a varredura, pelo trilho do cartao
+     * (`resolveAuthoritativeProvider`), e e ela que liquida quando o valor
+     * conferir — e limpa o marcador ao liquidar.
+     */
+    if (isAmountUnverifiedMarker(charge.settleError)) {
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
 
     /*
      * O EMISSOR DESTA LINHA, resolvido pelo escopo — e nao pelo processo.
@@ -2424,6 +2478,56 @@ export class PaymentChargesService {
         },
         data: { providerChargeId: result.providerChargeId, ...portrait },
       });
+      return { outcome: 'unknown', chargeId: charge.id };
+    }
+
+    /*
+     * O VALOR CAPTURADO TEM DE SER O VALOR COBRADO — a mesma recusa fechada do
+     * Pix, e ela nao existia aqui.
+     *
+     * Ate 02/09/2026 este ponto lia so o verbo: `AUTHORIZED` virava PAID com
+     * `charge.amountCents`, e `releaseAfterPayment` soltava o pedido retido
+     * para producao. `result.paidCents` — que o adapter preenche da resposta
+     * real do provedor — nunca era lido. Um cartao capturado em 10 centavos
+     * liberava um pedido de 5.000 (achado CACE-MONEY-03).
+     *
+     * Divergencia ou valor ilegivel: a linha NAO vira PAID, guarda o id do
+     * provedor e o retrato (para a conciliacao reconsultar e para a disputa
+     * ter onde olhar), carimba `settleError` com o mesmo marcador que o Pix
+     * usa — o reconciliador e `attentionOf` ja o leem como AMOUNT_UNVERIFIED
+     * —, toca a campainha e devolve `unknown`: para a loja, "processando"; o
+     * aceite exige cobranca PAGA e recusa; a varredura reconsulta. Nada de
+     * `paid` (mentira que libera comida) nem `declined` (mentira que faz o
+     * cliente pagar de novo com dinheiro ja capturado).
+     */
+    const recusa = recusaDeValor(charge.amountCents, result.paidCents, 'card');
+    if (recusa) {
+      this.logger.warn(
+        JSON.stringify({
+          event: recusa.event,
+          chargeRef: opaqueOperationalRef(charge.id),
+          expectedCents: charge.amountCents,
+          paidCents: result.paidCents ?? null,
+        }),
+      );
+      // Linha que JA carrega marcador de valor nao chega aqui: a convergencia
+      // sem rede la em cima a devolve antes de falar com o provedor. Entao
+      // esta escrita e sempre a primeira — nao ha "mesmo marcador de novo".
+      const presa = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          providerChargeId: result.providerChargeId,
+          settleError: recusa.marker.slice(0, 500),
+          ...portrait,
+        },
+      });
+      await this.avisarDinheiroPreso(presa, recusa.marker);
       return { outcome: 'unknown', chargeId: charge.id };
     }
 
@@ -3481,21 +3585,13 @@ export class PaymentChargesService {
      * construcao, e quando acontece e exatamente o caso que um humano precisa
      * ver. Uma reconsulta que traga o valor liquida sozinha na varredura.
      */
-    // `!= null` e nao `!== null`: cobre ausente (undefined) e nulo — a mesma
-    // licao de `feeCents` logo abaixo; quem constroi o objeto nem sempre e o
-    // client tipado.
-    const amountRefusal =
-      consulted.paidCents == null
-        ? {
-            marker: `${AMOUNT_UNREADABLE_PREFIX}${charge.amountCents}`,
-            event: 'pix_charge_amount_unreadable',
-          }
-        : consulted.paidCents !== charge.amountCents
-          ? {
-              marker: `${AMOUNT_MISMATCH_PREFIX}${consulted.paidCents}!=${charge.amountCents}`,
-              event: 'pix_charge_amount_mismatch',
-            }
-          : null;
+    // A construcao da recusa mora em `recusaDeValor`, compartilhada com o
+    // trilho do cartao — ver o cabecalho dela sobre por que saiu daqui.
+    const amountRefusal = recusaDeValor(
+      charge.amountCents,
+      consulted.paidCents,
+      'pix',
+    );
     if (amountRefusal) {
       const marker = amountRefusal.marker;
       this.logger.warn(
@@ -3545,6 +3641,25 @@ export class PaymentChargesService {
       data: {
         status: 'PAID',
         paidAt: charge.paidAt ?? new Date(),
+        /*
+         * O VALOR CONFERIU: O MARCADOR DE VALOR SAI JUNTO.
+         *
+         * A linha pode estar chegando aqui depois de uma recusa de valor
+         * (divergente/ilegivel) que a reconsulta resolveu — o caso "ilegivel
+         * ate o provedor voltar a informar". Ate 02/09/2026 o `update` para
+         * PAID nao tocava em `settleError`, e a linha ficava PAID com
+         * `PAGSEGURO_AMOUNT_*`: o reconciliador conta `PAID && settleError`
+         * como `requiresManual` para sempre, e `attentionOf` a lista como
+         * AMOUNT_UNVERIFIED — dinheiro que ja conferiu, alarmado como preso.
+         * Cobranca de ticket para em PAID por construcao (ver abaixo), entao
+         * nela o marcador nunca seria limpo pelo SETTLED.
+         *
+         * SO o marcador de valor, e so ele: qualquer outro `settleError` que
+         * esteja na linha nao foi resolvido por esta conferencia.
+         */
+        settleError: isAmountUnverifiedMarker(charge.settleError)
+          ? null
+          : undefined,
         /*
          * O QUE O PROVEDOR AFIRMOU — e so isso.
          *
