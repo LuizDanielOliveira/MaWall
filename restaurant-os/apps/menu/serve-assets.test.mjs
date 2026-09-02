@@ -3,6 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { request as httpRequest } from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import {
   compressWith,
@@ -179,63 +180,93 @@ test('warm() pre-comprime os assets do dist no boot, e a primeira requisicao ja 
   }
 });
 
+/**
+ * O FIO, e nao o `fetch`.
+ *
+ * `fetch` do Node descomprime sozinho e apaga `Content-Encoding` do objeto de
+ * resposta — medir por ele provaria que o undici funciona, nao que o servidor
+ * comprimiu. Aqui a requisicao e `node:http` cru: o corpo que chega e o corpo
+ * que saiu pelo socket, e e ele que passa pelo descompressor do teste.
+ */
+function askRaw(port, path, headers, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(
+      { host: '127.0.0.1', port, path, method, headers },
+      (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            body: Buffer.concat(chunks),
+          }),
+        );
+      },
+    );
+    request.on('error', reject);
+    request.end();
+  });
+}
+
 test('servidor de producao: duas requisicoes ao mesmo asset, um corpo brotli coerente', async () => {
   const { createSpaServer } = await import('./serve.mjs');
   const dist = await mkdtemp(join(tmpdir(), 'storefront-serve-'));
   await mkdir(join(dist, 'assets'));
   await writeFile(join(dist, 'assets', 'index-abc.js'), CHUNK);
-  await writeFile(join(dist, 'index.html'), '<!doctype html><title>Peça online</title>');
+  await writeFile(
+    join(dist, 'index.html'),
+    '<!doctype html><title>Peca online</title>',
+  );
 
   const server = createSpaServer(dist);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const port = server.address().port;
   try {
-    const ask = (headers) =>
-      fetch(`${base}/assets/index-abc.js`, {
-        headers,
-        // O `fetch` do Node descomprime sozinho; aqui o interesse e o fio.
-        redirect: 'manual',
-      });
-    const first = await ask({ 'accept-encoding': 'br' });
-    const second = await ask({ 'accept-encoding': 'br' });
+    const ask = (encoding, method) =>
+      askRaw(port, '/assets/index-abc.js', { 'accept-encoding': encoding }, method);
+
+    const first = await ask('br');
+    const second = await ask('br');
     assert.equal(first.status, 200);
-    assert.equal(first.headers.get('content-encoding'), 'br');
-    assert.equal(second.headers.get('content-encoding'), 'br');
-    assert.equal(first.headers.get('vary'), 'Accept-Encoding');
+    assert.equal(first.headers['content-encoding'], 'br');
+    assert.equal(second.headers['content-encoding'], 'br');
+    assert.equal(first.headers.vary, 'Accept-Encoding');
     assert.equal(
-      first.headers.get('cache-control'),
+      first.headers['cache-control'],
       'public, max-age=31536000, immutable',
     );
-    const firstBody = Buffer.from(await first.arrayBuffer());
-    const secondBody = Buffer.from(await second.arrayBuffer());
+    assert.equal(brotliDecompressSync(first.body).toString(), CHUNK.toString());
+    assert.equal(brotliDecompressSync(second.body).toString(), CHUNK.toString());
     assert.equal(
-      brotliDecompressSync(firstBody).toString(),
-      CHUNK.toString(),
-    );
-    assert.equal(
-      brotliDecompressSync(secondBody).toString(),
-      CHUNK.toString(),
-    );
-    assert.equal(
-      Number(first.headers.get('content-length')),
-      firstBody.byteLength,
+      Number(first.headers['content-length']),
+      first.body.byteLength,
       'Content-Length e o do corpo comprimido',
     );
+    // Comprimido de verdade: o chunk repetitivo cabe numa fracao do original.
+    assert.ok(first.body.byteLength < CHUNK.byteLength / 4);
 
-    const gz = await ask({ 'accept-encoding': 'gzip' });
-    assert.equal(gz.headers.get('content-encoding'), 'gzip');
+    const gz = await ask('gzip');
+    assert.equal(gz.headers['content-encoding'], 'gzip');
+    assert.equal(gunzipSync(gz.body).toString(), CHUNK.toString());
+
+    const plain = await ask('identity');
+    assert.equal(plain.headers['content-encoding'], undefined);
+    assert.equal(plain.body.toString(), CHUNK.toString());
+
+    const head = await ask('br', 'HEAD');
+    assert.equal(head.status, 200);
+    assert.equal(head.headers['content-encoding'], 'br');
+    assert.equal(head.body.byteLength, 0);
+
+    // O aquecimento do boot troca o corpo pelo definitivo, e nada quebra.
+    const warmed = await server.warmAssets();
+    assert.deepEqual(warmed, ['index-abc.js']);
+    const afterWarm = await ask('br');
     assert.equal(
-      gunzipSync(Buffer.from(await gz.arrayBuffer())).toString(),
+      brotliDecompressSync(afterWarm.body).toString(),
       CHUNK.toString(),
     );
-
-    const head = await fetch(`${base}/assets/index-abc.js`, {
-      method: 'HEAD',
-      headers: { 'accept-encoding': 'br' },
-    });
-    assert.equal(head.status, 200);
-    assert.equal(head.headers.get('content-encoding'), 'br');
-    assert.equal((await head.arrayBuffer()).byteLength, 0);
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
