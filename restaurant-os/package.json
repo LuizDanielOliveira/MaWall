@@ -46,6 +46,7 @@
     "check:help-catalog": "node ./scripts/check-help-catalog.mjs",
     "check:tenant-query-scoping": "node ./scripts/check-tenant-query-scoping.mjs",
     "check:tenant-query-scoping:update": "node ./scripts/check-tenant-query-scoping.mjs --update-baseline",
+    "probe:tenant-enforce": "node ./scripts/tenant-enforce-harness.mjs",
     "check:mfa-runtime": "pnpm --filter api check:mfa-runtime",
     "check:scientific-language": "node ./scripts/check-scientific-language.mjs",
     "check:deploy-contract": "node ./scripts/check-deploy-contract.mjs",
