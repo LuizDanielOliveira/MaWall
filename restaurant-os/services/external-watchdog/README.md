@@ -25,7 +25,11 @@ Quatro regras que o codigo aqui defende, cada uma paga com um defeito real:
    SHA-40 da version metadata continua sendo a identidade do deploy, mas a
    expectativa de cada superficie vem de `WATCHDOG_RELEASE_ROSTER` (ver abaixo).
    Superficie servindo algo que nao e a entrada dela falha como
-   `RELEASE_IDENTITY_DIVERGED` na primeira observacao.
+   `RELEASE_IDENTITY_DIVERGED` na primeira observacao. Quem o contrato de
+   deploy EXCLUI do rollout (`synthetic-monitor` desde 24/08, `db-backup`
+   desde 02/09) nao e cobrado por versao: a deriva vira log
+   (`WATCHDOG_*_RELEASE_DRIFT`), porque um SEV2 sem acao possivel ensina a
+   ignorar o proximo.
 5. **Ler backup nao concede apagar backup.** Nao existe binding R2 nativo. O
    adapter S3 aceita apenas token `Object Read Only`, prefixo diario canônico e
    as operacoes `list/get/head`; corpo, XML, redirect e chave sao limitados e
