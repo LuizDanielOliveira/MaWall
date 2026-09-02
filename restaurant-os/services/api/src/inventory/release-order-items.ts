@@ -50,6 +50,13 @@ export type ReleaseOrderItemsScope = {
   tenantId: string;
   branchId: string;
   orderId: string;
+  /**
+   * Quem mandou devolver — vai para `StockMovement.createdBy`. Ausente ou nulo
+   * quando nao ha humano do nosso lado (o CAN do parceiro). Ate 02/09/2026 o
+   * cancelamento pelo painel gravava `null` mesmo tendo `user.sub` em maos: a
+   * auditoria `order.cancelled` sabia quem foi, o razao de estoque nao.
+   */
+  actorId?: string | null;
 };
 
 export type ReleasedStockLine = {
@@ -234,7 +241,7 @@ export async function releaseOrderItemsWithin(
           reason,
           referenceType: ORDER_ITEM_RELEASE_REFERENCE,
           referenceId: item.id,
-          createdBy: null,
+          createdBy: scope.actorId ?? null,
         },
         select: { id: true },
       });

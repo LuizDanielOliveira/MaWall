@@ -3,9 +3,11 @@ import type { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
 import {
   BillStatus,
+  KitchenTicketStatus,
   OrderItemStatus,
   OrderStatus,
   Prisma,
+  StationType,
   StockMovementType,
   TableSessionStatus,
   TableStatus,
@@ -52,7 +54,9 @@ const STOCK_AFTER_SALE = STOCK_BEFORE_SALE - CONSUMED_PER_ORDER;
  *  3. item que ja entrou em preparo (carimbo de tempo) derruba a transacao
  *     inteira: nem o pedido cai, nem o estoque volta;
  *  4. a ORDEM dos locks e a de `send` (conta -> ingredientes): cancelar
- *     enquanto outra conexao envia na mesma conta nao fecha ciclo.
+ *     enquanto outra conexao envia na mesma conta nao fecha ciclo;
+ *  5. a comanda PRONTA e evidencia de preparo que o primitivo LE — entao ela
+ *     tem de ser lida antes de o cancelamento apagar os itens dela.
  */
 describe('OrdersService.cancel devolve o estoque baixado no envio', () => {
   let prisma: PrismaService;
@@ -177,6 +181,9 @@ describe('OrdersService.cancel devolve o estoque baixado no envio', () => {
       expect(Number(releases[0].quantity)).toBe(CONSUMED_PER_ORDER);
       expect(releases[0].unitCostCents).toBe(fixture.unitCostCents);
       expect(releases[0].reason).toContain('Cliente desistiu');
+      // O razao sabe QUEM devolveu: e o mesmo ator da auditoria do
+      // cancelamento, e nao um `null` que so o CAN do parceiro justifica.
+      expect(releases[0].createdBy).toBe('integration-actor');
       // A baixa continua registrada: devolver e outro fato, nao reescrever.
       expect(item.status).toBe(OrderItemStatus.CANCELLED);
       expect(item.stockConsumedAt).not.toBeNull();
@@ -271,6 +278,54 @@ describe('OrdersService.cancel devolve o estoque baixado no envio', () => {
       expect(order.items[0].status).toBe(OrderItemStatus.SENT);
       expect(Number(ingredient.currentStock)).toBe(STOCK_AFTER_SALE);
       expect(releases).toBe(0);
+    },
+  );
+
+  ti(
+    'comanda ja PRONTA e evidencia de preparo mesmo com o item SENT: a devolucao le a comanda antes de ela ser apagada',
+    async () => {
+      const fixture = await seedSentOrderWithConsumedStock(prisma, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+
+      /*
+       * O item ainda diz SENT e nao tem carimbo (a guarda de status deixa
+       * passar), mas a COMANDA esta READY — a segunda fonte de evidencia que
+       * `preparationStartedItemIds` le por `kitchenTicket.items`. Ate
+       * 02/09/2026 o cancelamento apagava os `kitchenTicketItem` ANTES de
+       * chamar a devolucao: a comanda chegava vazia ao primitivo, a evidencia
+       * sumia com ela e o estoque de um prato ja pronto voltava a prateleira.
+       */
+      await seedReadyTicket(prisma, fixture);
+
+      await expect(
+        orders.cancel(user, fixture.orderId, { reason: 'Cliente desistiu' }),
+      ).rejects.toThrow('já entrou em preparo');
+
+      const [order, ingredient, releases, ticketItems] = await Promise.all([
+        prisma.order.findUniqueOrThrow({
+          where: { id: fixture.orderId },
+          include: { items: true },
+        }),
+        prisma.ingredient.findUniqueOrThrow({
+          where: { id: fixture.ingredientId },
+        }),
+        prisma.stockMovement.count({
+          where: {
+            tenantId,
+            type: StockMovementType.ADJUSTMENT,
+            referenceType: ORDER_ITEM_RELEASE_REFERENCE,
+          },
+        }),
+        prisma.kitchenTicketItem.count({
+          where: { orderItemId: fixture.orderItemId },
+        }),
+      ]);
+      expect(order.status).toBe(OrderStatus.SENT);
+      expect(order.items[0].status).toBe(OrderItemStatus.SENT);
+      expect(Number(ingredient.currentStock)).toBe(STOCK_AFTER_SALE);
+      expect(releases).toBe(0);
+      // A comanda continua inteira: a recusa veio antes de qualquer apagamento.
+      expect(ticketItems).toBe(1);
     },
   );
 
@@ -502,6 +557,44 @@ async function seedSentOrderWithConsumedStock(
     billId,
     unitCostCents,
   };
+}
+
+/**
+ * Comanda PRONTA para o item do pedido — o estado que o KDS grava em
+ * `readyTicket`, com o item ainda SENT (o que acontece quando a comanda avanca
+ * e o item, por qualquer razao, nao acompanhou).
+ */
+async function seedReadyTicket(
+  prisma: PrismaService,
+  fixture: {
+    tenantId: string;
+    branchId: string;
+    orderId: string;
+    orderItemId: string;
+  },
+) {
+  const station = await prisma.kitchenStation.create({
+    data: {
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      name: 'Cozinha',
+      type: StationType.KITCHEN,
+    },
+    select: { id: true },
+  });
+  const now = new Date();
+  await prisma.kitchenTicket.create({
+    data: {
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      orderId: fixture.orderId,
+      kitchenStationId: station.id,
+      status: KitchenTicketStatus.READY,
+      startedAt: now,
+      readyAt: now,
+      items: { create: { orderItemId: fixture.orderItemId } },
+    },
+  });
 }
 
 /**
