@@ -166,15 +166,15 @@ export function resolvePaymentIntent(
   > = {
     [PublicOrderPaymentIntent.CASH_ON_DELIVERY]: {
       permitido: limits.cashOnDeliveryEnabled !== false,
-      aviso: 'Esta loja nao recebe em dinheiro na entrega',
+      aviso: 'Esta loja não recebe em dinheiro na entrega',
     },
     [PublicOrderPaymentIntent.CARD_ON_DELIVERY]: {
       permitido: limits.cardOnDeliveryEnabled !== false,
-      aviso: 'Esta loja nao passa cartao na entrega',
+      aviso: 'Esta loja não passa cartão na entrega',
     },
     [PublicOrderPaymentIntent.PIX_ON_DELIVERY]: {
       permitido: limits.pixOnDeliveryEnabled !== false,
-      aviso: 'Esta loja nao recebe Pix na entrega',
+      aviso: 'Esta loja não recebe Pix na entrega',
     },
   };
   const naPorta = recusaNaPorta[paymentIntent];
