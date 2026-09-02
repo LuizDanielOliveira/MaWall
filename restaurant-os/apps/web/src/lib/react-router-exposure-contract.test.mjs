@@ -4,15 +4,15 @@ import { join } from "node:path";
 import test from "node:test";
 
 /**
- * GUARDA DA EXCECAO DE AUDITORIA.
+ * CONTRATO DE EXPOSICAO DO REACT ROUTER.
  *
- * pnpm-workspace.yaml ignora GHSA-qwww-vcr4-c8h2 (react-router, "RSC Mode CSRF
- * Bypass") porque o advisory e especifico do modo RSC e este projeto e uma SPA
- * pura. A correcao do advisory exige a major 8.3.0.
+ * react-router 7.18.2 corrige GHSA-qwww-vcr4-c8h2 na propria linha 7.x, sem
+ * excecao de auditoria. Este projeto continua sendo uma SPA pura, sem
+ * RSC/SSR/framework mode; as guardas abaixo preservam esse limite arquitetural
+ * como defesa em profundidade, nao como justificativa para suprimir advisory.
  *
- * Este teste existe para que a excecao NAO sobreviva a justificativa. Se alguem
- * introduzir RSC, SSR ou framework mode do react-router, ele falha e obriga a
- * revisar a decisao — em vez de a excecao virar tapete permanente.
+ * Se alguem introduzir RSC, SSR ou framework mode, este teste obriga a revisar
+ * explicitamente a superficie e os cenarios de seguranca do roteador.
  */
 
 const webRoot = new URL("../", import.meta.url);
@@ -20,9 +20,15 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 async function walk(directory, out = []) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const child = new URL(`${entry.name}${entry.isDirectory() ? "/" : ""}`, directory);
+    const child = new URL(
+      `${entry.name}${entry.isDirectory() ? "/" : ""}`,
+      directory,
+    );
     if (entry.isDirectory()) await walk(child, out);
-    else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.(test|spec)\./.test(entry.name)) {
+    else if (
+      /\.(tsx?|jsx?)$/.test(entry.name) &&
+      !/\.(test|spec)\./.test(entry.name)
+    ) {
       out.push(child);
     }
   }
@@ -36,14 +42,19 @@ const contents = await Promise.all(
 
 const label = (url) => decodeURIComponent(url.pathname).split("/src/").pop();
 
-test("a excecao esta declarada com o GHSA e a justificativa", async () => {
+test("a dependencia corrigida esta fixada sem excecao de auditoria", async () => {
   const workspace = await read("../../../../pnpm-workspace.yaml");
-  assert.match(workspace, /auditConfig:/);
-  assert.match(workspace, /GHSA-qwww-vcr4-c8h2/);
-  assert.match(
+  const manifest = JSON.parse(await read("../../package.json"));
+
+  assert.equal(
+    manifest.dependencies["react-router-dom"],
+    "7.18.2",
+    "react-router-dom precisa permanecer no primeiro patch 7.x corrigido ou ser atualizado conscientemente",
+  );
+  assert.doesNotMatch(
     workspace,
-    /react-router-exposure-contract\.test\.mjs/,
-    "a excecao precisa apontar para a guarda que a valida",
+    /GHSA-qwww-vcr4-c8h2/,
+    "o advisory corrigido nao pode voltar como excecao de auditoria",
   );
 });
 
@@ -56,7 +67,7 @@ test("o projeto nao usa RSC do react-router", () => {
   assert.deepEqual(
     offenders.map(({ url }) => label(url)),
     [],
-    "RSC detectado — a excecao de auditoria deixou de valer e a major 8.3.0 precisa ser avaliada",
+    "RSC detectado — revisar a superficie e os cenarios de seguranca do react-router",
   );
 });
 
@@ -69,7 +80,7 @@ test("o projeto nao usa SSR nem framework mode do react-router", () => {
   assert.deepEqual(
     offenders.map(({ url }) => label(url)),
     [],
-    "SSR/framework mode detectado — reavaliar a excecao de auditoria",
+    "SSR/framework mode detectado — revisar a superficie e os cenarios de seguranca do react-router",
   );
 });
 
@@ -82,11 +93,11 @@ test("a navegacao roteada continua confinada ao subtree /waiter", () => {
   for (const consumer of routerConsumers) {
     assert.ok(
       consumer.startsWith("waiter/"),
-      `react-router fora de /waiter: ${consumer}. O escopo da excecao pressupoe SPA cliente no subtree do garcom`,
+      `react-router fora de /waiter: ${consumer}. O contrato pressupoe SPA cliente no subtree do garcom`,
     );
   }
   assert.ok(
     routerConsumers.length > 0,
-    "se ninguem mais usa react-router, remova a dependencia e a excecao",
+    "se ninguem mais usa react-router, remova a dependencia",
   );
 });
