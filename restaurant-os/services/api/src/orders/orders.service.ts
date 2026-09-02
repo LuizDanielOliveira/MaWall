@@ -2268,46 +2268,26 @@ export class OrdersService {
             });
           }
 
-          /*
-           * O ESTOQUE VOLTA — e ate 02/09/2026 nao voltava (achado CACE-02).
-           *
-           * `send` baixa estoque no envio quando o momento da filial e
-           * ON_ORDER_SENT. Este metodo desfazia TUDO menos isso: itens,
-           * comandas, linhas da conta e corrida caiam, e o ingrediente ficava
-           * baixado para sempre — cada cancelamento antes do preparo era uma
-           * perda de inventario sem nenhum movimento que a explicasse.
-           *
-           * O primitivo e o MESMO do CAN do iFood (`releaseOrderItemsWithin`):
-           * grava o inverso de cada SALE_CONSUMPTION congelado como ADJUSTMENT
-           * referenciando o item, e e idempotente pela chave unica — a segunda
-           * chamada encontra o ajuste e nao devolve de novo. Chamado direto no
-           * `tx`, como `cancelDeliveryWithin` logo abaixo: ele opera so sobre a
-           * transacao que ja esta aberta.
-           *
-           * ANTES da conta, de proposito: e a mesma ordem de `send`
-           * (ingredientes -> conta), para os dois caminhos nunca cruzarem locks
-           * em sentidos opostos.
-           *
-           * `PREPARATION_STARTED` derruba a transacao inteira: ingrediente que
-           * ja virou prato e desperdicio, nao estoque, e a guarda de status la
-           * em cima nao enxerga os carimbos de tempo que este primitivo le.
-           */
-          const devolucao = await releaseOrderItemsWithin(
-            tx,
-            { tenantId: user.tenantId, branchId, orderId: order.id },
-            itemIds,
-            dto.reason?.trim()
-              ? `Devolucao ao estoque: pedido cancelado (${dto.reason.trim().slice(0, 200)})`
-              : 'Devolucao ao estoque: pedido cancelado antes do preparo.',
-          );
-          if (devolucao.outcome === 'PREPARATION_STARTED') {
-            throw new BadRequestException(
-              'Pedido já entrou em preparo e não pode ser cancelado.',
-            );
-          }
-
           if (billId) {
             /*
+             * A CONTA VEM ANTES DOS INGREDIENTES — e a ordem e o ponto.
+             *
+             * `send` trava a conta na PRIMEIRA linha da transacao
+             * (`lockBillForUpdate`) e so depois baixa estoque
+             * (`consumeOrderItemsAtTiming` -> UPDATE em Ingredient); o
+             * fechamento da conta (`bills.service.ts`, consumo ON_BILL_CLOSED)
+             * segue a mesma hierarquia conta -> ingredientes. Em 02/09/2026 a
+             * primeira versao desta devolucao tomava os ingredientes ANTES da
+             * conta: cancelar o pedido A enquanto outro operador enviava o
+             * pedido B na MESMA conta com ingrediente em comum fechava ciclo
+             * (o envio segura a conta e espera o ingrediente; o cancelamento
+             * segura o ingrediente e espera a conta), o Postgres abortava um
+             * dos dois (40P01 -> P2034) e, como este metodo nao tem retry, o
+             * garcom via um 500. Travar a conta primeiro poe o cancelamento na
+             * mesma fila do envio: quem chega depois espera o commit do outro e
+             * segue. Prova com duas conexoes reais em
+             * `order-cancel-stock-release.integration.spec.ts`.
+             *
              * COBRANCA ONLINE ATIVA TRAVA O CANCELAMENTO (achado CACE-MONEY-04).
              *
              * Todo caminho de `BillsService` que REDUZ o total de uma conta
@@ -2319,18 +2299,22 @@ export class OrdersService {
              * `total >= pago` nao segura isso porque PENDING nao e dinheiro
              * recebido.
              *
-             * Nao ha porta para cancelar um QR no provedor (a porta de Pix so
-             * cria, consulta e estorna), entao a regra e a conservadora:
-             * RECUSAR, com o mesmo codigo que a conta ja usa, e mandar
-             * conciliar ou cancelar a cobranca primeiro. `PAID` tambem trava —
+             * Nao ha porta para cancelar um QR PENDING no provedor (a porta de
+             * Pix so cria, consulta e estorna; `terminal/cancel` e so da
+             * maquininha), entao a regra e a conservadora: RECUSAR, com o mesmo
+             * codigo que a conta ja usa. O caminho real do operador e conciliar
+             * ou esperar o QR expirar (`CHARGE_EXPIRES_MIN`, 30 min) e atualizar
+             * a cobranca (`POST charges/:id/refresh`, ou a varredura) para ela
+             * virar EXPIRED — e e isso que a mensagem diz. `PAID` tambem trava:
              * o dinheiro ja entrou e ainda nao virou lancamento; derrubar o
-             * total agora e decisao de estorno no caixa, nao efeito de um
-             * botao.
+             * total agora e decisao de estorno no caixa, nao efeito de um botao.
              *
-             * O lock da conta vem ANTES da leitura: a reserva de cobranca toma
-             * o mesmo lock, entao uma cobranca que nasca no meio ou espera este
-             * cancelamento commitar (e nasce sobre a conta ja recalculada) ou
-             * commita antes e e vista aqui.
+             * A guarda fica ANTES da devolucao de estoque de proposito: a recusa
+             * sai sem ter escrito ajuste nenhum. E o lock da conta vem antes da
+             * leitura: a reserva de cobranca toma o mesmo lock, entao uma
+             * cobranca que nasca no meio ou espera este cancelamento commitar
+             * (e nasce sobre a conta ja recalculada) ou commita antes e e vista
+             * aqui.
              */
             const locked = await lockBillForUpdate(
               tx,
@@ -2354,10 +2338,55 @@ export class OrdersService {
               throw new ConflictException({
                 code: 'PIX_CHARGE_ACTIVE',
                 message:
-                  'Existe uma cobrança online ativa nesta conta. Concilie ou ' +
-                  'cancele a cobrança antes de cancelar o pedido.',
+                  'Existe uma cobrança online ativa nesta conta. Concilie a ' +
+                  'cobrança, ou aguarde o QR expirar e atualize a cobrança, ' +
+                  'antes de cancelar o pedido.',
               });
             }
+          }
+
+          /*
+           * O ESTOQUE VOLTA — e ate 02/09/2026 nao voltava (achado CACE-02).
+           *
+           * `send` baixa estoque no envio quando o momento da filial e
+           * ON_ORDER_SENT. Este metodo desfazia TUDO menos isso: itens,
+           * comandas, linhas da conta e corrida caiam, e o ingrediente ficava
+           * baixado para sempre — cada cancelamento antes do preparo era uma
+           * perda de inventario sem nenhum movimento que a explicasse.
+           *
+           * O primitivo e o MESMO do CAN do iFood (`releaseOrderItemsWithin`):
+           * grava o inverso de cada SALE_CONSUMPTION congelado como ADJUSTMENT
+           * referenciando o item, e e idempotente pela chave unica — a segunda
+           * chamada encontra o ajuste e nao devolve de novo. Chamado direto no
+           * `tx`, como `cancelDeliveryWithin` logo abaixo: ele opera so sobre a
+           * transacao que ja esta aberta.
+           *
+           * DEPOIS da conta, de proposito — ver o bloco acima: e a ordem de
+           * `send` e do fechamento da conta (conta -> ingredientes), e os tres
+           * caminhos nunca cruzam locks em sentidos opostos.
+           *
+           * `PREPARATION_STARTED` derruba a transacao inteira: ingrediente que
+           * ja virou prato e desperdicio, nao estoque, e a guarda de status la
+           * em cima nao enxerga os carimbos de tempo que este primitivo le.
+           */
+          const devolucao = await releaseOrderItemsWithin(
+            tx,
+            { tenantId: user.tenantId, branchId, orderId: order.id },
+            itemIds,
+            dto.reason?.trim()
+              ? `Devolucao ao estoque: pedido cancelado (${dto.reason.trim().slice(0, 200)})`
+              : 'Devolucao ao estoque: pedido cancelado antes do preparo.',
+          );
+          if (devolucao.outcome === 'PREPARATION_STARTED') {
+            throw new BadRequestException(
+              'Pedido já entrou em preparo e não pode ser cancelado.',
+            );
+          }
+
+          if (billId) {
+            // A conta ja esta travada la em cima; aqui so caem as linhas do
+            // pedido e o total e recalculado sem elas (`recalculateBill` retoma
+            // o mesmo lock, o que dentro da mesma transacao nao espera nada).
             await tx.billItem.deleteMany({
               where: { billId, orderItemId: { in: itemIds } },
             });
@@ -2380,7 +2409,8 @@ export class OrdersService {
          * contendor espera o lock da linha, reavalia o WHERE ja com o commit do
          * primeiro, afeta zero linhas e a transacao inteira reverte — evento,
          * auditoria e mudanca de itens incluidos. A ordem dos locks (itens ->
-         * conta -> pedido) e a mesma de antes, de proposito.
+         * conta -> ingredientes -> conta -> pedido) e compativel com `send` e
+         * com o fechamento da conta, de proposito.
          */
         const claimed = await tx.order.updateMany({
           where: {
