@@ -3763,6 +3763,18 @@ function deterministicEnvironment(config) {
       count("store");
       return json(config.store);
     }
+    if (method === "GET" && path.endsWith("/session")) {
+      count("session");
+      /*
+       * A SESSAO DE CARRINHO, em rota propria desde 02/09/2026 (PUB-02).
+       *
+       * Ela saiu do cabecalho da loja porque um token assinado novo por
+       * chamada torna aquele corpo incacheavel por construcao. A loja so a
+       * pede quando o cliente entra no endereco ou vai cotar — nos percursos
+       * de retirada este ramo nunca e alcancado.
+       */
+      return json({ cartSession: CART_SESSION_FIXTURE });
+    }
     if (method === "GET" && path.endsWith("/menu")) {
       count("menu");
       return json({
@@ -4370,8 +4382,14 @@ const STORE_FIXTURE = {
   maxChangeCents: 10_000,
   fulfillment: { pickup: true, delivery: false },
   capabilities: { coupon: false, addressMap: false },
-  cartSession: "browser-quality-session",
+  // SEM `cartSession`: desde 02/09/2026 (PUB-02) ela nao viaja mais neste
+  // corpo — e por causa dela que ele nao podia ser cacheado — e sim em
+  // `GET /s/:slug/session`, buscada quando o cliente entra no endereco. O
+  // fixture segue o servidor, senao o gate mediria um caminho que nao existe.
 };
+
+/** O que `GET /s/:slug/session` devolve para o dublê. */
+const CART_SESSION_FIXTURE = "browser-quality-session";
 
 function storeFixtureForJourney(journey) {
   if (journey.onlinePayment) {

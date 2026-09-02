@@ -10,6 +10,7 @@ import {
   menuResponseV1,
   orderResponseV1,
   quoteResponseV1,
+  sessionResponseV1,
   statusResponseV1,
   storeResponseV1,
   trackedOrderResponseV1,
@@ -1064,6 +1065,24 @@ export const api = {
         signal: options?.signal,
         schema: storeResponseV1,
       },
+    ),
+
+  /**
+   * A SESSAO DE CARRINHO — pedida SO por quem vai cotar.
+   *
+   * Rota propria desde 02/09/2026: ela emitia um token assinado novo a cada
+   * chamada dentro do cabecalho da loja, e era isso que impedia o cabecalho de
+   * ser cacheavel (PUB-02/PERF-012). Quem abre o link, olha o preco e fecha a
+   * aba — a maioria — nunca chega a pedir esta rota.
+   *
+   * Falha aqui NAO e falha de checkout: o servidor tolera (e conta) cotacao sem
+   * sessao. Quem chama trata a recusa como ausencia. Ver `createQuoteMemory`.
+   */
+  session: (slug: string, options?: { signal?: AbortSignal }) =>
+    request<{ cartSession: string | null }>(
+      `/s/${encodeURIComponent(slug)}/session`,
+      undefined,
+      { ...READ, ...options, schema: sessionResponseV1 },
     ),
 
   menu: (slug: string, options?: { signal?: AbortSignal }) =>
