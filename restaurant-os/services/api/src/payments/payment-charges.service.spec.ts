@@ -222,16 +222,31 @@ function buildService(overrides: {
           (id ? rowsById.get(id) : undefined) ?? chargeRow,
         );
       }),
+      /*
+       * O DUBLE HONRA O FILTRO DE STATUS (02/09/2026).
+       *
+       * Ate aqui ele devolvia `activeCharge` para QUALQUER busca com filtro de
+       * status. Enquanto toda cobranca ativa montada nos testes era PENDING,
+       * isso nao enganava ninguem; no dia em que o vocabulario cresceu
+       * (DISPUTED), um caso que montasse a cobranca contestada passaria pela
+       * busca mesmo se a lista da consulta nao a conhecesse — ou seja,
+       * provaria a guarda e nao a BUSCA. Mesmo argumento das notas de
+       * `environment` e `rail` acima: quando producao filtra e o duble nao,
+       * quem esta errado e o duble.
+       */
       findFirst: jest
         .fn()
-        .mockImplementation(({ where }: { where?: { status?: unknown } }) =>
-          Promise.resolve(
-            where?.status
-              ? activeCharge === undefined
-                ? null
-                : activeCharge
-              : chargeRow,
-          ),
+        .mockImplementation(
+          ({ where }: { where?: { status?: { in?: string[] } } }) => {
+            if (!where?.status) return Promise.resolve(chargeRow);
+            if (!activeCharge) return Promise.resolve(activeCharge ?? null);
+            const permitidos = where.status.in;
+            return Promise.resolve(
+              !permitidos || permitidos.includes(String(activeCharge.status))
+                ? activeCharge
+                : null,
+            );
+          },
         ),
     },
     $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),
@@ -518,6 +533,43 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     await expect(
       service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
     ).resolves.toMatchObject({ id: active.id });
+    expect(prisma.paymentCharge.create).not.toHaveBeenCalled();
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  /*
+   * A COBRANCA CONTESTADA SEGURA O QR NOVO (02/09/2026).
+   *
+   * A busca de "cobranca ativa deste alvo" nasceu lendo PENDING/PAID. O
+   * chargeback trouxe DISPUTED: o cliente contestou e o dinheiro CONTINUA
+   * retido no provedor ate a disputa terminar — pode voltar inteiro para a
+   * casa. Sem DISPUTED na lista, o garcom gerava outro QR sobre um saldo ja
+   * pago uma vez e o cliente pagava duas. CHARGED_BACK fica fora de proposito:
+   * la o dinheiro ja saiu e o saldo devido voltou a existir de verdade.
+   */
+  it('cobranca em disputa no mesmo saldo recusa gerar outro QR', async () => {
+    const contestada = {
+      id: 'active-disputed',
+      tenantId: 't1',
+      branchId: 'b1',
+      billId: 'bill-1',
+      billSplitId: null,
+      provider: 'mercadopago',
+      providerChargeId: 'MP_DISPUTED',
+      amountCents: 5000,
+      status: 'DISPUTED',
+      qrText: 'pix-contestado',
+      paidAt: new Date(Date.now() - 3_600_000),
+      disputedAt: new Date(),
+      expiresAt: new Date(Date.now() - 60_000),
+    };
+    const { service, prisma, pagseguro } = buildService({
+      activeCharge: contestada,
+    });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
+    ).rejects.toThrow(/contesta/i);
     expect(prisma.paymentCharge.create).not.toHaveBeenCalled();
     expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
   });

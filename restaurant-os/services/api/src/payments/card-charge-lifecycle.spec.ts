@@ -203,6 +203,45 @@ const CARTAO = {
   payerEmail: 'cliente@exemplo.com',
 };
 
+/**
+ * A FASE 1 DO CARTAO E A COBRANCA CONTESTADA (02/09/2026).
+ *
+ * "Uma cobranca viva por ticket" nasceu lendo PENDING/PAID. O chargeback
+ * trouxe DISPUTED: o cliente contestou e o dinheiro CONTINUA retido no
+ * provedor ate a disputa terminar. Reaproveitar a linha contestada (devolver o
+ * id dela) e pior do que recusar: a loja voltaria a pedir cartao sobre um
+ * pagamento sub judice. CHARGED_BACK fica fora de proposito — la o dinheiro ja
+ * voltou ao cliente e o pedido precisa poder ser pago de novo.
+ */
+describe('cobranca de cartao — a fase 1 diante de uma cobranca contestada', () => {
+  it('recusa reservar outra cobranca para o ticket, e nao cria linha nenhuma', async () => {
+    const { service, prisma } = buildService({
+      charge: {
+        status: 'DISPUTED',
+        paidAt: new Date(Date.now() - 3_600_000),
+        providerChargeId: 'MP_9',
+      },
+    });
+    prisma.publicOrderTicket.findFirst.mockResolvedValue({
+      id: 'ticket-1',
+      status: 'PENDING_REVIEW',
+      totalCents: 4500,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    await expect(
+      service.reserveTicketCardCharge({
+        tenantId: 't1',
+        branchId: 'b1',
+        ticketId: 'ticket-1',
+        amountCents: 4500,
+        installments: 1,
+      }),
+    ).rejects.toThrow(/contesta/i);
+    expect(prisma.paymentCharge.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('cobranca de cartao — a fase 2 fora da transacao', () => {
   it('recusa partir de dentro de uma unidade de trabalho aberta', async () => {
     const { service, emissorDeCartao, cardRegistry } = buildService({

@@ -11,6 +11,7 @@ import {
 import {
   AlertSeverity,
   PaymentChargeRail,
+  PaymentChargeStatus,
   PaymentMethod,
   PaymentReversalKind,
   Prisma,
@@ -238,6 +239,40 @@ const PAGADOR_SEM_EMAIL = 'pagador@mawall.com.br';
 const CARD_DECLINED_FALLBACK_MESSAGE =
   'Nao foi possivel concluir o pagamento com este cartao. ' +
   'Tente outro cartao ou outra forma de pagamento.';
+
+/**
+ * OS ESTADOS QUE SEGURAM UMA COBRANCA NOVA — o vocabulario inteiro
+ * (02/09/2026).
+ *
+ * As buscas de "cobranca ativa deste alvo" nasceram lendo PENDING/PAID, que
+ * eram os unicos estados vivos que existiam. O cluster do chargeback
+ * acrescentou DISPUTED: o cliente contestou, e o dinheiro CONTINUA retido no
+ * provedor ate a disputa terminar — pode voltar inteiro para a casa. Emitir um
+ * QR novo (ou acender a maquininha) sobre esse saldo e pedir que o cliente
+ * pague duas vezes pela mesma coisa; se a casa ganhar a disputa, ela recebeu
+ * duas.
+ *
+ * CHARGED_BACK NAO ENTRA, e a diferenca e de dinheiro e nao de vocabulario:
+ * ali o desfecho ja veio, o valor saiu da conta do lojista e o razao ja
+ * recebeu o estorno forcado. O saldo devido voltou a existir de verdade, e
+ * cobrar de novo e o comportamento certo — trancar seria deixar a conta
+ * impagavel pelo trilho online.
+ */
+const STATUS_DE_COBRANCA_VIVA: PaymentChargeStatus[] = [
+  PaymentChargeStatus.PENDING,
+  PaymentChargeStatus.PAID,
+  PaymentChargeStatus.DISPUTED,
+];
+
+/**
+ * A cobranca em contestacao NAO e reaproveitavel: devolver o id dela faria a
+ * fase 2 pendurar um QR novo (ou reapresentar o antigo) numa linha cujo
+ * dinheiro esta sub judice. Quem decide o desfecho e o provedor, e ate la nao
+ * ha cobranca nova para este alvo.
+ */
+const COBRANCA_EM_DISPUTA_MESSAGE =
+  'O pagamento anterior deste valor está em contestação no provedor. ' +
+  'Aguarde o desfecho da disputa antes de cobrar de novo.';
 
 /**
  * Marcador de estorno feito no provedor mas ainda nao espelhado no dominio
@@ -1249,11 +1284,16 @@ export class PaymentChargesService {
          * A identidade de "cobranca ativa deste alvo" e o alvo mais o status.
          * Quem emitiu nao entra nela.
          */
-        status: { in: ['PENDING', 'PAID'] },
+        status: { in: STATUS_DE_COBRANCA_VIVA },
       },
       orderBy: { createdAt: 'desc' },
     });
     if (active) {
+      // Em contestacao nao se reaproveita nem se cobra de novo — ver
+      // `STATUS_DE_COBRANCA_VIVA`.
+      if (active.status === PaymentChargeStatus.DISPUTED) {
+        throw new ConflictException(COBRANCA_EM_DISPUTA_MESSAGE);
+      }
       /*
        * O TRILHO FAZ PARTE DA IDENTIDADE, e o Pix era o unico dos tres que nao
        * perguntava.
@@ -1528,11 +1568,14 @@ export class PaymentChargesService {
            * A identidade de "cobranca ativa deste alvo" e o alvo mais o status.
            * Quem emitiu nao entra nela.
            */
-          status: { in: ['PENDING', 'PAID'] },
+          status: { in: STATUS_DE_COBRANCA_VIVA },
         },
         orderBy: { createdAt: 'desc' },
       });
       if (ativa) {
+        if (ativa.status === PaymentChargeStatus.DISPUTED) {
+          throw new ConflictException(COBRANCA_EM_DISPUTA_MESSAGE);
+        }
         if (ativa.amountCents !== input.amountCents) {
           throw new ConflictException(
             'Ja existe uma cobranca Pix ativa para este pedido com outro valor.',
@@ -1811,11 +1854,14 @@ export class PaymentChargesService {
         branchId,
         billId,
         billSplitId: input.billSplitId ?? null,
-        status: { in: ['PENDING', 'PAID'] },
+        status: { in: STATUS_DE_COBRANCA_VIVA },
       },
       orderBy: { createdAt: 'desc' },
     });
     if (ativa) {
+      if (ativa.status === PaymentChargeStatus.DISPUTED) {
+        throw new ConflictException(COBRANCA_EM_DISPUTA_MESSAGE);
+      }
       if (ativa.rail !== PaymentChargeRail.TERMINAL) {
         throw new ConflictException(
           'Ja existe uma cobranca ativa para este saldo em outra forma de pagamento.',
@@ -2324,11 +2370,14 @@ export class PaymentChargesService {
          * A identidade de "cobranca ativa deste alvo" e o alvo mais o status.
          * Quem emitiu nao entra nela.
          */
-        status: { in: ['PENDING', 'PAID'] },
+        status: { in: STATUS_DE_COBRANCA_VIVA },
       },
       orderBy: { createdAt: 'desc' },
     });
     if (ativa) {
+      if (ativa.status === PaymentChargeStatus.DISPUTED) {
+        throw new ConflictException(COBRANCA_EM_DISPUTA_MESSAGE);
+      }
       if (ativa.rail !== PaymentChargeRail.CARD) {
         // O cliente ja tem um QR vivo para este pedido. Cobrar o cartao por
         // cima seria a dupla cobranca pela porta dos fundos.
@@ -3493,7 +3542,15 @@ export class PaymentChargesService {
          * A identidade de "cobranca ativa deste alvo" e o alvo mais o status.
          * Quem emitiu nao entra nela.
          */
-        status: { in: ['PENDING', 'PAID'] },
+        /*
+         * DISPUTED TAMBEM E COBRANCA DESTE PEDIDO (02/09/2026). Esta e uma
+         * LEITURA, e nao uma trava: esconder a cobranca contestada faz a
+         * pagina de acompanhamento dizer "nenhuma cobranca" para um cliente
+         * que pagou e abriu disputa. CHARGED_BACK continua fora — la o
+         * dinheiro ja voltou para o cliente, e mostra-la como cobranca viva
+         * ofereceria "pague este QR" por um valor que ninguem mais deve.
+         */
+        status: { in: STATUS_DE_COBRANCA_VIVA },
       },
       orderBy: { createdAt: 'desc' },
     });
