@@ -247,6 +247,20 @@ export type ArrivalBaseline = ReadonlySet<string> | null;
  * carregamento, com todas as previas abertas ao mesmo tempo (e a folha de
  * impressao so isola UM documento por vez). Sem baseline, nada e novo; o
  * baseline so nasce de uma fila que o servidor confirmou.
+ *
+ * A SEGUNDA METADE DA MESMA REGRA (02/09/2026). Proteger so o PRIMEIRO
+ * baseline nao bastava: depois dele, uma fila nao autoritativa SUBSTITUIA o
+ * baseline: e ela costuma vir vazia (troca da chave de consulta, `enabled`
+ * falso enquanto a filial nao esta resolvida, erro de rede). O baseline virava
+ * conjunto vazio e a proxima fila autoritativa reproduzia o defeito inteiro —
+ * som, realce e auto-impressao da fila toda — agora no MEIO do turno, que e o
+ * pior momento possivel.
+ *
+ * A correcao e nao deixar o baseline ENCOLHER sem autoridade: fila
+ * autoritativa substitui (e assim esquece quem saiu da fila), fila sem
+ * autoridade so ACRESCENTA. Ela continua enxergando chegada real — um ticket
+ * visto num refetch stale e novo uma vez so, e nao volta a ser novo no poll
+ * seguinte, o que dobraria a impressao.
  */
 export function resolveArrivals(
   baseline: ArrivalBaseline,
@@ -259,5 +273,8 @@ export function resolveArrivals(
       : { baseline: null, fresh: [] };
   }
   const fresh = ids.filter((id) => !baseline.has(id));
-  return { baseline: new Set(ids), fresh };
+  return {
+    baseline: authoritative ? new Set(ids) : new Set([...baseline, ...ids]),
+    fresh,
+  };
 }

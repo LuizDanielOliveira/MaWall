@@ -195,4 +195,36 @@ test("tickets novos: a fila em carregamento nunca vira baseline, e a primeira fi
   // chegadas: o baseline so exige autoridade para nascer.
   step = resolveArrivals(step.baseline, [...ids, "t-novo", "t-outro"], false);
   assert.deepEqual(step.fresh, ["t-outro"]);
+  // ...e o que ele viu fica GRAVADO: sem isto o poll autoritativo seguinte
+  // trataria "t-outro" como novo de novo — segundo som e SEGUNDA impressao do
+  // mesmo pedido.
+  step = resolveArrivals(step.baseline, [...ids, "t-novo", "t-outro"], true);
+  assert.deepEqual(step.fresh, []);
+});
+
+test("baseline nao encolhe sem autoridade: fila vazia por troca de consulta nao faz a fila inteira 'chegar'", () => {
+  // Turno em andamento: baseline ancorado numa fila autoritativa de 12.
+  const ids = Array.from({ length: 12 }, (_, i) => `t-${i}`);
+  let step = resolveArrivals(null, ids, true);
+  assert.equal(step.baseline.size, 12);
+
+  // A consulta troca de chave (filial/estacao) ou `canQueryKitchen` cai: o
+  // board renderiza com `tickets: []` e SEM autoridade. Nada chegou...
+  step = resolveArrivals(step.baseline, [], false);
+  assert.deepEqual(step.fresh, []);
+  // ...e o baseline NAO pode ter sido zerado.
+  assert.equal(step.baseline.size, 12);
+
+  // Quando a fila autoritativa volta, ela e a mesma de sempre: nenhum ticket
+  // "chega" (era aqui que o monitor reimprimia a fila inteira no meio do
+  // turno, com todas as previas abertas ao mesmo tempo).
+  step = resolveArrivals(step.baseline, ids, true);
+  assert.deepEqual(step.fresh, []);
+
+  // Contraprova: a fila autoritativa continua ESQUECENDO quem saiu, senao o
+  // baseline cresceria para sempre e um ticket reaberto nunca mais soaria.
+  step = resolveArrivals(step.baseline, ids.slice(0, 3), true);
+  assert.equal(step.baseline.size, 3);
+  step = resolveArrivals(step.baseline, ids, true);
+  assert.deepEqual(step.fresh, ids.slice(3));
 });
