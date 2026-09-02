@@ -373,11 +373,13 @@ const BLOCK_START = /^(?:[-+*#>|]|\d+[.)])$/u;
  * palavra que o markdown leria como marcador de bloco.
  */
 export function wrap(text, { first = "", rest = "" } = {}) {
-  const protectedText = text.replace(ATOMIC, (span) => span.replace(/ /gu, " "));
+  const protectedText = text.replace(ATOMIC, (span) =>
+    span.replace(/ /gu, "\u0000"),
+  );
   const words = protectedText
     .split(" ")
     .filter(Boolean)
-    .map((word) => word.replace(/ /gu, " "));
+    .map((word) => word.replace(/\u0000/gu, " "));
   const lines = [];
   let line = first;
   let hasWord = false;
