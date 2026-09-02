@@ -89,11 +89,12 @@ candidato.
 
 As quatro ocorrências são duas coisas diferentes:
 
-- **2 delas** (evidência `frame-ancestors 'none'`) listam `script-src,
-style-src, img-src, connect-src, frame-src, font-src, media-src, object-src,
-manifest-src, worker-src` como "não definidas". É o cabeçalho parcial sendo
-  lido isoladamente — ver a seção "duas CSPs". O efeito real é a interseção com
-  a `<meta>`, que define todas elas.
+- **2 delas** (evidência `frame-ancestors 'none'`) listam dez diretivas como
+  "não definidas" — `script-src`, `style-src`, `img-src`, `connect-src`,
+  `frame-src`, `font-src`, `media-src`, `object-src`, `manifest-src` e
+  `worker-src`. É o cabeçalho parcial sendo lido isoladamente — ver a seção
+  "duas CSPs". O efeito real é a interseção com a `<meta>`, que define todas
+  elas.
 - **2 delas** (evidência `default-src 'self'; script-src ...`) apontam a `<meta>`
   e são **reais**: `img-src 'self' data: blob: https:` e
   `connect-src 'self' https: wss: …`.
