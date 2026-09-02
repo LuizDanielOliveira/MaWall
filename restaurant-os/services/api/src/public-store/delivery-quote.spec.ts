@@ -7,6 +7,10 @@ import {
   DeliveryQuoteService,
   quoteInputsFingerprint,
 } from './delivery-quote.service';
+import {
+  PUBLIC_FULFILLMENT_UNAVAILABLE,
+  type PublicFulfillmentKind,
+} from './public-store-error-copy';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
@@ -413,11 +417,35 @@ describe('cotacao gasta geocoder pago', () => {
     number: '1578',
   } as never;
 
+  /*
+   * A ASSERCAO E SOBRE O CORPO, NAO SOBRE A FRASE (02/09/2026).
+   *
+   * Estes dois casos afirmavam substrings da recusa ('nao esta entregando',
+   * 'Entrega indisponivel'). A frase e texto de tela: acentuada, reescrita
+   * pela auditoria de microcopy e traduzivel amanha — prende-la num teste
+   * faz a suite quebrar quando o texto melhora e nao quebra quando a recusa
+   * some. O contrato que o storefront le e `code` + `fulfillment`
+   * (public-store-error-copy.ts), e e ele que estes casos travam.
+   */
+  async function esperaRecusaDeFulfillment(
+    promessa: Promise<unknown>,
+    fulfillment: PublicFulfillmentKind,
+  ) {
+    await expect(promessa).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: PUBLIC_FULFILLMENT_UNAVAILABLE,
+        fulfillment,
+      },
+    });
+  }
+
   it('recusa antes de chamar o geocoder quando a loja nao entrega', async () => {
     const { controller, geocoding, quotes } = buildController(false);
 
-    await expect(controller.quote(store, pedido)).rejects.toThrow(
-      'nao esta entregando',
+    await esperaRecusaDeFulfillment(
+      controller.quote(store, pedido),
+      'DELIVERY',
     );
 
     // O ponto do teste nao e a recusa: e ONDE ela acontece. Recusar depois do
@@ -490,13 +518,14 @@ describe('cotacao gasta geocoder pago', () => {
       DELIVERY_ENABLED: 'true',
     });
 
-    await expect(
+    await esperaRecusaDeFulfillment(
       controller.quote(store, {
         fulfillment: 'DELIVERY',
         postalCode: '01310100',
         number: '1578',
       }),
-    ).rejects.toThrow('Entrega indisponivel');
+      'DELIVERY',
+    );
     expect(geocoding.resolve).not.toHaveBeenCalled();
     expect(quotes.quote).not.toHaveBeenCalled();
   });
