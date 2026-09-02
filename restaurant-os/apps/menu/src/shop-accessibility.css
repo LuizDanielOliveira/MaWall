@@ -42,12 +42,28 @@
 }
 
 /* Campo em 16px e invariante de verdade: abaixo disso o iOS da zoom no foco
-   e o teclado "pula". Fica aqui, na ultima camada, de proposito. */
+   e o teclado "pula". Fica aqui, na ultima camada, de proposito.
+
+   TODO campo, radio e checkbox INCLUSIVE. Ate 02/09/2026 quem os alcancava
+   era a regra por TAG que saiu daqui (`:where(..., input, textarea, select)`);
+   sem ela, e com a excecao abaixo, os dois voltaram aos 13,3px do agente do
+   usuario e o gate reprovou o checkout nas quatro janelas ("campos abaixo de
+   16px"). Eles nao mostram texto — mas a varredura PUB-03 mede `input` sem
+   excecao, e um campo que nasce menor que 16px e o zoom do iOS de volta. */
+.shop input,
+.shop textarea,
+.shop select {
+  font-size: var(--store-text-body);
+}
+
+/* O ALVO de 44px continua excluindo radio e checkbox: a caixa deles tem
+   tamanho proprio (20px no troco, 24px no "lembrar meus dados") e quem recebe
+   o toque e o <label> de 44px que os envolve — esticar a caixinha para 44
+   desenharia um retangulo onde o mockup pede um quadrado. */
 .shop input:not([type="radio"]):not([type="checkbox"]),
 .shop textarea,
 .shop select {
   min-block-size: 2.75rem;
-  font-size: var(--store-text-body);
 }
 
 .shop label:has(> input[type="radio"]),

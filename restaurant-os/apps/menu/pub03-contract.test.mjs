@@ -82,6 +82,45 @@ test("alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes"
   assert.match(css, /\.shop-layout[\s\S]*overflow-x: clip/);
 });
 
+/**
+ * O PISO DE 16px DOS CAMPOS ALCANCA TODO TIPO DE `input`.
+ *
+ * Ate 02/09/2026 quem garantia isso era uma regra por TAG
+ * (`.shop :where(p, li, ..., input, textarea, select) { font-size: 1rem }`).
+ * Ela saiu junto com o piso tipografico que matava a escala — e levou o piso
+ * dos campos consigo para radio e checkbox, que a regra sobrevivente excluia
+ * com `:not([type="radio"]):not([type="checkbox"])`. Sem regra nenhuma, os
+ * dois voltam aos 13,3px do agente do usuario, e a varredura PUB-03 mede
+ * `input:not([type="hidden"])` SEM excecao
+ * (`scripts/check-menu-browser-quality.mjs:1756`): o gate reprovou o checkout
+ * nas quatro janelas com "campos abaixo de 16px".
+ *
+ * A exclusao continua valendo para o ALVO de 44px — o radio do troco e o
+ * checkbox de "lembrar meus dados" tem caixa propria de 20/24px e delegam o
+ * toque ao `<label>` de 44px que os envolve (shop-paridade.css:1193,1202).
+ * O que nao pode ter excecao e o TAMANHO.
+ */
+test("o piso de 16px dos campos alcanca radio e checkbox tambem", () => {
+  const css = read("./src/shop-accessibility.css").replace(
+    /\/\*[\s\S]*?\*\//g,
+    " ",
+  );
+  const fieldRule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    (rule) =>
+      /(?:^|,)\s*\.shop input/.test(rule[1]) &&
+      /font-size:\s*var\(--store-text-body\)/.test(rule[2]),
+  );
+  assert.ok(
+    fieldRule,
+    "nenhuma regra da camada a11y da tamanho de fonte a `.shop input`",
+  );
+  assert.doesNotMatch(
+    fieldRule[1],
+    /:not\(/,
+    "excluir radio/checkbox do piso os devolve aos 13,3px do agente do usuario — a varredura PUB-03 mede `input` sem excecao",
+  );
+});
+
 test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall", () => {
   const identity = read("./src/components/StoreIdentity.tsx");
   const app = read("./src/App.tsx");
