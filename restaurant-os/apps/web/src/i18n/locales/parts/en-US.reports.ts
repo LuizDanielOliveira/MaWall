@@ -404,7 +404,7 @@ const enUSReports: ReportsResource = {
       loading: "Reading the charges…",
       all: "Everything",
       summaryHint:
-        "The four counts do not add up: a charge with an interrupted refund whose return also died shows in two of them.",
+        "The counts do not add up: a charge with an interrupted refund whose return also died shows in two of them.",
       more_one: "{{count}} more charge outside this page.",
       more_other: "{{count}} more charges outside this page.",
       focus: "Filtered by the alert you opened.",
@@ -414,6 +414,11 @@ const enUSReports: ReportsResource = {
         AMOUNT_UNVERIFIED: "Amount not verified",
         REFUND_IN_FLIGHT: "Refund in flight",
         REFUND_DEAD_LETTER: "Refund that never returned",
+        DISPUTE: "Dispute or chargeback",
+      },
+      dispute: {
+        open: "dispute open",
+        consumed: "money already left",
       },
       why: {
         SETTLE_BLOCKED:
@@ -424,6 +429,8 @@ const enUSReports: ReportsResource = {
           "The refund was requested and the outcome at the provider is still unknown, or was confirmed there and not compensated here yet.",
         REFUND_DEAD_LETTER:
           "The refund exhausted the automatic attempts. The customer asked for the money back and it did not come back.",
+        DISPUTE:
+          "The customer disputed the payment at Mercado Pago (dispute open: the amount may be held and come back) or the chargeback was already consumed (the money left the account and the ledger received a forced reversal).",
       },
       action: {
         SETTLE_BLOCKED:
@@ -434,6 +441,8 @@ const enUSReports: ReportsResource = {
           "Check at the provider whether the money already left. The next attempt is automatic.",
         REFUND_DEAD_LETTER:
           "Refund it in the provider dashboard and record the reversal on the bill — no automatic attempt will happen.",
+        DISPUTE:
+          "Answer in the Mercado Pago dashboard within the deadline, with the order evidence. Do not refund on top of it and do not accept a new order on this charge. Runbook: docs/runbooks/chargeback.md.",
       },
       refund: {
         none: "—",
