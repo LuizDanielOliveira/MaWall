@@ -18,9 +18,9 @@ const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:282d1d5556655e9abadde45f48ec31b0bdcddda46356b023444094a3792af794";
+  "sha256:af40f9adcd44e4b0fd9f9aac3bde9af9bc028898c28e2dfb3d8536fc2b0eb590";
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:7cfe1d5df3976da95dba27156cf48b3d14543c668f19a5aca896ba9ad60b5b6a";
+  "sha256:b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {

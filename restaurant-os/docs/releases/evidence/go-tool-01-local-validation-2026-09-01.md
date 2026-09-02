@@ -30,7 +30,7 @@ $env:PATH='C:\Users\Luiz\.mawall-toolchain\node-v22.23.1-win-x64;' + $env:PATH
 
 | Ação executada                                                                                                | Exit/result observado                                                                                       | Critério esperado                                                         | Observado                                                                                                |
 | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `node --test scripts/tests/go-promotion-*.test.mjs scripts/tests/strict-zip.test.mjs` antes da revisão P1 ZAP | `0`; `157/157 PASS`; zero fail/cancel/skip/todo                                                             | Todo contrato GO-TOOL-01/ZIP local passa, inclusive negativos fail-closed | Atendido localmente naquele snapshot; substituído pela rodada final `164/164` registrada no adendo       |
+| `node --test scripts/tests/go-promotion-*.test.mjs scripts/tests/strict-zip.test.mjs` antes da revisão P1 ZAP | `0`; `157/157 PASS`; zero fail/cancel/skip/todo                                                             | Todo contrato GO-TOOL-01/ZIP local passa, inclusive negativos fail-closed | Atendido localmente naquele snapshot; substituído pela rodada final `165/165` registrada no adendo       |
 | testes focados de producer/manifests/workflows                                                                | `0`; `17/17 PASS`; zero fail/cancel/skip/todo                                                               | Dist, shards, agregado, SPDX e ZAP derivam claims dos bytes reais         | Atendido localmente                                                                                      |
 | loop `node --check` sobre os 11 módulos/testes deste bloco                                                    | `0`; `11/11 PASS`                                                                                           | Todos os módulos novos têm sintaxe válida no Node 22                      | Atendido                                                                                                 |
 | `ConvertFrom-Json` nos três templates e no preflight                                                          | `0`; `4/4 PASS`                                                                                             | JSON válido                                                               | Atendido                                                                                                 |
@@ -220,7 +220,7 @@ ele conferia presença textual e ainda permitiria um step intermediário fabrica
 `report_json.json`. A remediação não tenta interpretar fragmentos YAML. O
 verificador confiável fixa o SHA-256 dos bytes integrais do blob Git do workflow
 de segurança
-(`sha256:7cfe1d5df3976da95dba27156cf48b3d14543c668f19a5aca896ba9ad60b5b6a`),
+(`sha256:b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2`),
 exige o artifact bruto attempt-scoped criado pela action ZAP pinada e reabre
 esse ZIP diretamente. O report bruto e o artifact semântico precisam ter o
 mesmo SHA-256, target, candidate SHA e contagens; código do candidato não pode
@@ -231,13 +231,38 @@ do candidato, mas seu digest era apenas informado, não comparado com uma raiz
 confiável. Um candidato poderia substituir os jobs por no-ops com os mesmos
 nomes e fabricar artifacts formalmente válidos. A remediação fixa também o blob
 Git integral de `.github/workflows/ci.yml` em
-`sha256:282d1d5556655e9abadde45f48ec31b0bdcddda46356b023444094a3792af794`.
+`sha256:af40f9adcd44e4b0fd9f9aac3bde9af9bc028898c28e2dfb3d8536fc2b0eb590`.
 O único `continue-on-error:true` canônico é uma sonda informativa de produção e
 só é aceito quando o arquivo inteiro coincide com esse digest; qualquer mutação
 do job, action pinada, producer ou mesmo comentário falha com
 `CI_WORKFLOW_DIGEST_MISMATCH`. A primeira rodada focal após o pin (`9/11`)
 revelou essa exceção canônica; depois de restringi-la aos bytes confiáveis, a
 repetição passou `11/11`.
+
+A primeira execução remota aparentemente final mostrou por que status verde
+sozinho não basta. O CI `33593445798` reportou `SUCCESS` nos 12 jobs do head
+`976d0c06c6b60fed6377c69e672bfb6895f5844a`, incluindo 8/8 shards e o agregado
+de 356 casos. Porém a reabertura do artifact final `9833103476` encontrou
+`candidateSha/sourceSha=b78606e1409f783a41b56d817fcfe431b349a347`, o merge sintético criado pelo
+evento de PR, não o head candidato. O workflow usava `github.sha` e o checkout
+default; portanto esses artifacts e o SBOM automático da mesma forma de evento
+foram classificados como inelegíveis. O security manual `33593492559` estava
+corretamente preso a `976d0c06...`, mas não substitui CI same-SHA. Nenhum merge
+foi feito com essa evidência divergente.
+
+A correção final define uma única identidade
+`pull_request.head.sha || merge_group.head_sha || github.sha`, obriga todos os
+11 checkouts dos workflows CI/security a usar esse `ref`, materializa o base SHA
+exato do diff sem trocar o HEAD e passa a mesma identidade a build, shards,
+agregado, SBOM e ZAP. Remover o `ref`, voltar a `github.sha` direto ou perder a
+materialização do base reprova o contrato local; qualquer outra mudança também
+invalida os pins integrais acima.
+
+A mesma auditoria confirmou dois limites fora deste bloco: CodeQL continua
+pulado e a associação do upload CodeQL ao SHA pertence ao `GO-TOOL-07`; a ronda
+`schedule` de security já tinha um caminho de `BASE_SHA` vazio que precisa de
+correção naquele gate. Nenhum dos dois foi usado como PASS ou expandido
+silenciosamente para dentro do `GO-TOOL-01`.
 
 A primeira reabertura autenticada do artifact bruto real `9831815489` falhou
 fechado com `GITHUB_ARTIFACT_ZIP_INVALID`: o ZIP real do GitHub usa data
@@ -257,7 +282,7 @@ intermitência já havia se repetido, o hook Windows passou a usar os retries
 nativos de `fs.rm` (`maxRetries=5`, `retryDelay=50 ms`). Depois disso, o teste
 focado do producer passou `5/5` e a suíte intermediária passou `161/161`. Após
 os pins integrais dos workflows de CI e segurança, a prova raw/semântica e o
-suporte estrito ao ZIP real, a suíte integral final passou `164/164`, com zero
+suporte estrito ao ZIP real, a suíte intermediária passou `164/164`, com zero
 fail/cancel/skip/todo, em `2026-09-02`. Sintaxe `13/13`, Program Truth,
 `git diff --check`, Prettier e actionlint dos quatro workflows também passaram;
 o primeiro actionlint desta rodada apontou apenas um caminho de workflow
@@ -265,7 +290,9 @@ inexistente informado no comando local, e a repetição sobre os quatro arquivos
 reais terminou exit `0`.
 
 O contrato amplo `pnpm check:recovery-contract` foi repetido depois dessas
-mudanças e passou `511/511`, com zero fail/cancel/skip/todo. Assim, o suporte
+mudanças e passou `511/511`, com zero fail/cancel/skip/todo. Após a correção da
+identidade de PR, a suíte GO/ZIP passou `165/165` e o contrato amplo passou
+`512/512`, ambos com zero fail/cancel/skip/todo. Assim, o suporte
 ao ZIP real, os vínculos ZAP e os pins integrais de CI/security também ficaram
 cobertos pela bateria recovery/release completa, não apenas pela suíte GO
 focada.

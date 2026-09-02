@@ -19,6 +19,47 @@ const artifactManifestProducer = await readFile(
   "utf8",
 );
 
+test("CI and security execute and attest the canonical event candidate SHA", () => {
+  for (const workflow of [ci, security]) {
+    assert.match(
+      workflow,
+      /^env:\n  CANDIDATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.event\.merge_group\.head_sha \|\| github\.sha \}\}$/mu,
+    );
+    assert.equal([...workflow.matchAll(/github\.sha/gu)].length, 1);
+    const checkoutCount = [...workflow.matchAll(/uses: actions\/checkout@/gu)]
+      .length;
+    const candidateRefCount = [
+      ...workflow.matchAll(/^ {10}ref: \$\{\{ env\.CANDIDATE_SHA \}\}$/gmu),
+    ].length;
+    assert.ok(checkoutCount > 0);
+    assert.equal(candidateRefCount, checkoutCount);
+    assert.doesNotMatch(workflow, /--candidate-sha=\$\{\{ github\.sha \}\}/u);
+  }
+  assert.doesNotMatch(ci, /APP_GIT_SHA: \$\{\{ github\.sha \}\}/u);
+  assert.doesNotMatch(ci, /--expected-source-sha=\$\{\{ github\.sha \}\}/u);
+  assert.match(
+    ci,
+    /name: Checkout enough history for deterministic path routing[\s\S]*?ref: \$\{\{ env\.CANDIDATE_SHA \}\}[\s\S]*?name: Materialize the exact comparison base without changing HEAD[\s\S]*?git fetch --no-tags --depth=1 origin "\$BASE_SHA"[\s\S]*?git cat-file -e "\$\{BASE_SHA\}\^\{commit\}"/u,
+  );
+  assert.equal(
+    [...ci.matchAll(/--candidate-sha=\$\{\{ env\.CANDIDATE_SHA \}\}/gu)].length,
+    3,
+  );
+  assert.equal(
+    [...security.matchAll(/--candidate-sha=\$\{\{ env\.CANDIDATE_SHA \}\}/gu)]
+      .length,
+    2,
+  );
+  assert.equal(
+    [
+      ...ci.matchAll(
+        /--run-id=\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ env\.CANDIDATE_SHA \}\}/gu,
+      ),
+    ].length,
+    2,
+  );
+});
+
 test("Chromium shard artifacts are bound to the exact run attempt", () => {
   assert.match(
     ci,
@@ -30,14 +71,14 @@ test("Chromium shard artifacts are bound to the exact run attempt", () => {
   );
   assert.match(
     ci,
-    /--artifact-type=browser-quality-shard[\s\S]*--candidate-sha=\$\{\{ github\.sha \}\}[\s\S]*--run-attempt=\$\{\{ github\.run_attempt \}\}/u,
+    /--artifact-type=browser-quality-shard[\s\S]*--candidate-sha=\$\{\{ env\.CANDIDATE_SHA \}\}[\s\S]*--run-attempt=\$\{\{ github\.run_attempt \}\}/u,
   );
   assert.match(ci, /--artifact-type=browser-quality-aggregate/u);
   assert.match(ci, /if-no-files-found: error/u);
 });
 
 test("web dist is staged with exact release identity and its sidecar is never served", () => {
-  assert.match(ci, /^ {10}APP_GIT_SHA: \$\{\{ github\.sha \}\}$/mu);
+  assert.match(ci, /^ {10}APP_GIT_SHA: \$\{\{ env\.CANDIDATE_SHA \}\}$/mu);
   assert.match(ci, /^ {10}RELEASE_CANDIDATE: "true"$/mu);
   assert.match(ci, /--artifact-type=web-dist/u);
   assert.match(ci, /^ {10}path: restaurant-os\/go-artifacts\/web-dist$/mu);

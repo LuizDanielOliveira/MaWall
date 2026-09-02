@@ -335,7 +335,7 @@ test("authoritative root CI shards both themes and aggregates all evidence", asy
   assert.match(workflow, /browser-quality-aggregate:/u);
   assert.match(
     workflow,
-    /aggregate-web-browser-quality-evidence\.mjs[\s\S]*--expected-source-sha=\$\{\{ github\.sha \}\}/u,
+    /aggregate-web-browser-quality-evidence\.mjs[\s\S]*--expected-source-sha=\$\{\{ env\.CANDIDATE_SHA \}\}/u,
   );
   assert.match(
     workflow,
