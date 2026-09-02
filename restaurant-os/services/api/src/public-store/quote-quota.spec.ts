@@ -417,7 +417,9 @@ describe('teto agregado por filial na cotacao paga', () => {
       publicQuoteHourlyCap: 1,
     });
 
-    await expect(call(world, lojaA)).rejects.toThrow('nao esta entregando');
+    await expect(call(world, lojaA)).rejects.toThrow(
+      'A entrega não está disponível agora',
+    );
     expect(world.geocoding.resolve).not.toHaveBeenCalled();
 
     // A recusa por modalidade nao pode consumir o orcamento: se consumisse,

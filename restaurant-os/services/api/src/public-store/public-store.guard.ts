@@ -44,7 +44,7 @@ export class PublicStoreGuard implements CanActivate {
     if (!release.PUBLIC_STOREFRONT) {
       // Mesma resposta de slug inexistente: um 503 diria ao mundo que o recurso
       // existe e está desligado.
-      throw new NotFoundException('Loja nao encontrada');
+      throw new NotFoundException('Loja não encontrada');
     }
 
     const request = context.switchToHttp().getRequest<StoreRequest>();

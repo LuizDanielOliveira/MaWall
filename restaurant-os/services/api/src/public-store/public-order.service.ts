@@ -44,6 +44,18 @@ import {
   storeClosedMessage,
   type StoreOpenInput,
 } from './branch-opening-hours';
+import {
+  PUBLIC_PAYMENT_METHOD_UNAVAILABLE,
+  addressMapUnavailable,
+  couponUnavailable,
+  fulfillmentUnavailable,
+  orderAboveMaximum,
+  orderBelowMinimum,
+  orderItemUnavailable,
+  paymentMethodUnavailable,
+  scheduleRefused,
+  storeClosed,
+} from './public-store-error-copy';
 import { readStoreOpenInput } from './branch-opening-hours.service';
 import { composeAddressLine } from './brazilian-address';
 import {
@@ -121,7 +133,7 @@ const SCHEDULED_TTL_AFTER_WINDOW_HOURS = 2;
  * dependendo de qual das duas o pegou — para a MESMA condicao.
  */
 const HORARIO_FORA_DA_AGENDA =
-  'A loja nao esta aberta no horario escolhido. Escolha outro horario.';
+  'A loja não está aberta no horário escolhido. Escolha outro horário.';
 
 const NOOP_AUDIT_LOG = {
   create: () => Promise.resolve(null),
@@ -148,10 +160,13 @@ export class PublicOrderCapacityExceededException extends HttpException {
       {
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         code: PUBLIC_ORDER_CAPACITY_EXCEEDED,
+        // O teto e da LOJA (conta retirada e entrega): sugerir "peca para
+        // retirar" mandaria o cliente a uma porta igualmente fechada. O que
+        // ele precisa saber e a espera real e que nada foi cobrado.
         message:
           'A loja recebeu muitos pedidos agora. Tente de novo em ' +
-          `${Math.max(1, Math.ceil(retryAfterSeconds / 60))} min ` +
-          'ou peca para retirar no balcao.',
+          `${Math.max(1, Math.ceil(retryAfterSeconds / 60))} min — ` +
+          'nada foi cobrado e sua sacola continua igual.',
         retryAfterSeconds,
       },
       HttpStatus.SERVICE_UNAVAILABLE,
@@ -629,22 +644,22 @@ export class PublicOrderService {
       this.config.get(key),
     );
     if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
-      throw new ConflictException('Retirada indisponivel neste momento');
+      throw fulfillmentUnavailable('PICKUP');
     }
     if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
-      throw new ConflictException('Entrega indisponivel neste momento');
+      throw fulfillmentUnavailable('DELIVERY');
     }
     if (
       dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
       !release.PUBLIC_PIX_ONLINE
     ) {
-      throw new ConflictException('Pix online indisponivel neste momento');
+      throw paymentMethodUnavailable('PIX_ONLINE');
     }
     if (
       dto.paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY &&
       !release.PUBLIC_VOUCHER_ON_DELIVERY
     ) {
-      throw new ConflictException('Vale-refeicao indisponivel neste momento');
+      throw paymentMethodUnavailable('VOUCHER_ON_DELIVERY');
     }
     if (
       dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
@@ -655,7 +670,7 @@ export class PublicOrderService {
       // de qualquer escrita — inclusive antes de a isca responder —, porque
       // gravar intencao de cartao numa instalacao sem provedor aprovado deixa
       // um pedido que ninguem consegue pagar nem recusar.
-      throw new ConflictException('Cartao online indisponivel neste momento');
+      throw paymentMethodUnavailable('CARD_ONLINE');
     }
 
     if (this.looksAutomated(dto)) {
@@ -709,7 +724,7 @@ export class PublicOrderService {
       },
     });
     if (!settings) {
-      throw new ConflictException('A loja nao esta recebendo pedidos agora');
+      throw storeClosed();
     }
 
     // A modalidade escolhida precisa estar LIGADA nesta filial. Antes daqui o
@@ -722,11 +737,7 @@ export class PublicOrderService {
       : settings.publicOrderAcceptsPickup;
 
     if (!modeEnabled) {
-      throw new ConflictException(
-        wantsDelivery
-          ? 'Esta loja nao esta entregando agora'
-          : 'Esta loja nao esta aceitando retirada agora',
-      );
+      throw fulfillmentUnavailable(wantsDelivery ? 'DELIVERY' : 'PICKUP');
     }
 
     // A cotacao e conferida ANTES de qualquer escrita e antes do cardapio: um
@@ -742,9 +753,7 @@ export class PublicOrderService {
       // A capacidade pode ser revogada entre a cotacao e o envio. A assinatura
       // prova que o token e autentico; nao concede eternamente uma capacidade
       // que agora esta off. Recuse antes de cardapio, ticket ou coordenadas.
-      throw new ConflictException(
-        'Mapa de endereco indisponivel. Confirme o endereco novamente.',
-      );
+      throw addressMapUnavailable();
     }
     /*
      * A RETIRADA TAMBEM PODE TRAZER UM TOKEN — e ele so carrega o cupom.
@@ -816,9 +825,7 @@ export class PublicOrderService {
     const agendadoParaJanelaFutura =
       scheduledFor !== null && horario.windows.length > 0;
     if (!abertura.open && !agendadoParaJanelaFutura) {
-      throw new ConflictException(
-        storeClosedMessage(abertura, horario.timezone, agora),
-      );
+      throw storeClosed(storeClosedMessage(abertura, horario.timezone, agora));
     }
 
     /*
@@ -846,7 +853,7 @@ export class PublicOrderService {
       // Produto de outra filial, inativo, esgotado ou fora do link cai aqui
       // com a MESMA mensagem: o endpoint não confirma quais ids existem.
       if (!product || !product.available) {
-        throw new BadRequestException('Um item do pedido nao esta disponivel');
+        throw orderItemUnavailable();
       }
       /**
        * COMPLEMENTOS revalidados contra o MESMO cardápio que precifica o
@@ -902,8 +909,8 @@ export class PublicOrderService {
     }
 
     if (totalQuantity > settings.publicOrderMaxItems) {
-      throw new BadRequestException(
-        `Pedido acima do limite de ${settings.publicOrderMaxItems} itens`,
+      throw orderAboveMaximum(
+        `O pedido passou do limite de ${settings.publicOrderMaxItems} itens deste link. Reduza a sacola e envie de novo.`,
       );
     }
 
@@ -916,12 +923,12 @@ export class PublicOrderService {
     // custo de logística, não valor de comida. Somá-la faria um pedido de
     // R$ 18 "atingir" um mínimo de R$ 20 sem que a cozinha vendesse mais nada.
     if (subtotalCents < settings.publicOrderMinTotalCents) {
-      throw new BadRequestException('Pedido abaixo do minimo da loja');
+      throw orderBelowMinimum();
     }
     if (subtotalCents > settings.publicOrderMaxTotalCents) {
       // Teto de valor: um trote grande custa mais caro ao restaurante do que
       // muitos trotes pequenos.
-      throw new BadRequestException('Pedido acima do limite da loja');
+      throw orderAboveMaximum();
     }
 
     // A taxa vem do TOKEN VERIFICADO, nunca do corpo.
@@ -948,7 +955,7 @@ export class PublicOrderService {
      */
     const couponToken = quote ?? pickupQuote;
     if (couponToken?.couponId && !release.PUBLIC_COUPON) {
-      throw new ConflictException('Cupons indisponiveis neste momento');
+      throw couponUnavailable();
     }
     const coupon = couponToken?.couponId
       ? await this.coupons.resolveForOrder(store, {
@@ -988,9 +995,13 @@ export class PublicOrderService {
       settings.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
       !onlinePixReleaseEnabled
     ) {
-      throw new ConflictException(
-        'A loja exige Pix online, mas essa modalidade esta indisponivel agora.',
-      );
+      throw new ConflictException({
+        code: PUBLIC_PAYMENT_METHOD_UNAVAILABLE,
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+        message:
+          'Esta loja exige pagamento por Pix online, e o Pix não está disponível ' +
+          'agora. Tente de novo em alguns minutos — nada foi cobrado.',
+      });
     }
     const payment = resolvePaymentIntent(dto, totalCents, {
       maxChangeCents: settings.publicOrderMaxChangeCents,
@@ -1047,12 +1058,12 @@ export class PublicOrderService {
       payment.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE;
     if (querCartao && !dto.card) {
       throw new BadRequestException(
-        'Informe os dados do cartao para pagar pelo link',
+        'Informe os dados do cartão para pagar pelo link',
       );
     }
     if (!querCartao && dto.card) {
       throw new BadRequestException(
-        'Este pedido nao foi enviado como pagamento com cartao',
+        'Este pedido não foi enviado como pagamento com cartão',
       );
     }
     if (querCartao && dto.card) {
@@ -1465,7 +1476,7 @@ export class PublicOrderService {
     // resposta de sucesso aqui devolveria de novo um token morto.
     if (!existing) {
       throw new ConflictException(
-        'Nao foi possivel confirmar este pedido. Tente novamente.',
+        'Não foi possível confirmar este pedido. Tente novamente.',
       );
     }
 
@@ -1474,7 +1485,7 @@ export class PublicOrderService {
       existing.requestFingerprint !== requestFingerprint
     ) {
       throw new ConflictException(
-        'Este pedido ja foi enviado com outro conteudo',
+        'Este pedido já foi enviado com outro conteúdo',
       );
     }
 
@@ -1491,7 +1502,7 @@ export class PublicOrderService {
 
     if (!derived) {
       throw new ConflictException(
-        'Este pedido existe, mas o link original nao pode ser reemitido.',
+        'Este pedido existe, mas o link original não pode ser reemitido.',
       );
     }
     const { token } = derived;
@@ -1533,20 +1544,20 @@ export class PublicOrderService {
   ): QuoteTokenPayload {
     if (!dto.quoteToken) {
       throw new UnprocessableEntityException(
-        'Confirme o endereco de entrega antes de finalizar o pedido',
+        'Confirme o endereço de entrega antes de finalizar o pedido',
       );
     }
 
     const quote = this.quotes.verifyQuoteToken(dto.quoteToken, store);
     if (!quote) {
       throw new UnprocessableEntityException(
-        'A cotacao de entrega expirou. Confira o endereco novamente.',
+        'A cotação de entrega expirou. Confira o endereço novamente.',
       );
     }
 
     if (!quote.withinRange) {
       throw new UnprocessableEntityException(
-        'Este endereco esta fora da area de entrega desta loja',
+        'Este endereço está fora da área de entrega desta loja',
       );
     }
 
@@ -1700,11 +1711,11 @@ export class PublicOrderService {
         commitInput.windows.length > 0 &&
         scheduleAcceptsAt(commitInput, agendadoNoCommit);
       if (!commitState.open && !janelaAindaAceita) {
-        throw new ConflictException(
-          agendadoNoCommit
-            ? HORARIO_FORA_DA_AGENDA
-            : storeClosedMessage(commitState, commitInput.timezone, commitNow),
-        );
+        throw agendadoNoCommit
+          ? scheduleRefused(HORARIO_FORA_DA_AGENDA, true)
+          : storeClosed(
+              storeClosedMessage(commitState, commitInput.timezone, commitNow),
+            );
       }
 
       /*
@@ -1836,7 +1847,7 @@ export class PublicOrderService {
       // troco e o unico que protege dinheiro em ESPECIE indo para a rua.
       this.signals.orderRefusedByCap(store, 'change_cap');
       throw new BadRequestException(
-        'Nao conseguimos garantir troco agora. Pague com o valor exato ou escolha cartao.',
+        'Não conseguimos garantir troco agora. Pague com o valor exato ou escolha cartão.',
       );
     }
   }
@@ -1971,7 +1982,7 @@ export class PublicOrderService {
       );
 
       throw new ServiceUnavailableException(
-        'Nao conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
+        'Não conseguimos gerar o pagamento agora. Tente enviar o pedido de novo',
       );
     }
   }
@@ -2001,8 +2012,8 @@ export class PublicOrderService {
     if (installments > teto) {
       throw new BadRequestException(
         teto === 1
-          ? 'Esta loja aceita cartao somente a vista'
-          : `Esta loja parcela em ate ${teto}x`,
+          ? 'Esta loja aceita cartão somente à vista'
+          : `Esta loja parcela em até ${teto}x`,
       );
     }
     if (
@@ -2011,7 +2022,7 @@ export class PublicOrderService {
       Math.floor(totalCents / installments) < politica.minInstallmentCents
     ) {
       throw new BadRequestException(
-        'Escolha menos parcelas: o valor de cada uma ficou abaixo do minimo desta loja',
+        'Escolha menos parcelas: o valor de cada uma ficou abaixo do mínimo desta loja',
       );
     }
   }
@@ -2348,22 +2359,24 @@ export class PublicOrderService {
 
     const alvo = new Date(dto.scheduledFor);
     if (!Number.isFinite(alvo.getTime())) {
-      throw new BadRequestException('Data de agendamento invalida');
+      throw scheduleRefused(
+        'Data de agendamento inválida. Escolha outro horário.',
+      );
     }
 
     const emMinutos = (alvo.getTime() - agora.getTime()) / 60_000;
     if (emMinutos < SCHEDULE_MIN_LEAD_MIN) {
-      throw new BadRequestException(
-        `Agende com pelo menos ${SCHEDULE_MIN_LEAD_MIN} min de antecedencia`,
+      throw scheduleRefused(
+        `Agende com pelo menos ${SCHEDULE_MIN_LEAD_MIN} min de antecedência`,
       );
     }
     if (emMinutos > SCHEDULE_MAX_LEAD_DAYS * 24 * 60) {
-      throw new BadRequestException(
-        `Agende no maximo ${SCHEDULE_MAX_LEAD_DAYS} dias a frente`,
+      throw scheduleRefused(
+        `Agende no máximo ${SCHEDULE_MAX_LEAD_DAYS} dias à frente`,
       );
     }
     if (!scheduleAcceptsAt(horario, alvo)) {
-      throw new ConflictException(HORARIO_FORA_DA_AGENDA);
+      throw scheduleRefused(HORARIO_FORA_DA_AGENDA, true);
     }
 
     return alvo;

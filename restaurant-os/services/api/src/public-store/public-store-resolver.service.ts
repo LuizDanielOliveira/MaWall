@@ -184,7 +184,7 @@ export class PublicStoreResolverService {
    * diferença — ele digitou o endereço errado de qualquer forma.
    */
   private notFound() {
-    return new NotFoundException('Loja nao encontrada');
+    return new NotFoundException('Loja não encontrada');
   }
 }
 

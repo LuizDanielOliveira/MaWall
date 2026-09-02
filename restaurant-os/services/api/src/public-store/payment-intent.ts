@@ -118,7 +118,7 @@ export function resolvePaymentIntent(
       // Fechado na v1: sem `refund` no cliente do provedor, recusar um pedido
       // já pago viraria estorno manual no painel, com o cliente no telefone.
       throw new BadRequestException(
-        'Pagamento pelo link ainda nao esta disponivel nesta loja',
+        'Pagamento pelo link ainda não está disponível nesta loja',
       );
     }
   }
@@ -140,7 +140,7 @@ export function resolvePaymentIntent(
      */
     if (!limits.onlineCardEnabled) {
       throw new BadRequestException(
-        'Pagamento com cartao pelo link ainda nao esta disponivel nesta loja',
+        'Pagamento com cartão pelo link ainda não está disponível nesta loja',
       );
     }
   }
@@ -202,7 +202,7 @@ export function resolvePaymentIntent(
      */
     if (!limits.voucherEnabled) {
       throw new BadRequestException(
-        'Esta loja nao recebe vale-refeicao. Escolha outra forma de pagamento',
+        'Esta loja não recebe vale-refeição. Escolha outra forma de pagamento',
       );
     }
   }
@@ -230,13 +230,13 @@ export function resolvePaymentIntent(
     tendered <= 0 ||
     tendered > MAX_MONEY_INPUT_CENTS
   ) {
-    throw new BadRequestException('Informe com quanto voce vai pagar');
+    throw new BadRequestException('Informe com quanto você vai pagar');
   }
 
   if (tendered < totalCents) {
     // Mensagem sem acusação: o cliente pode ter montado o pedido antes de somar.
     throw new BadRequestException(
-      'O valor informado e menor que o total do pedido',
+      'O valor informado é menor que o total do pedido',
     );
   }
 
@@ -244,7 +244,7 @@ export function resolvePaymentIntent(
 
   if (changeCents > limits.maxChangeCents) {
     throw new BadRequestException(
-      `Esta loja leva troco de ate ${formatMoney(limits.maxChangeCents, limits.regionalization)}`,
+      `Esta loja leva troco de até ${formatMoney(limits.maxChangeCents, limits.regionalization)}`,
     );
   }
 

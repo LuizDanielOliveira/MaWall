@@ -152,7 +152,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('nao recebe vale-refeicao');
+    ).toThrow('não recebe vale-refeição');
 
     // Ausente é DESLIGADO, e não o contrário: um chamador que não conhece o
     // campo tem de continuar recusando, nunca passar a aceitar em silêncio.
@@ -162,7 +162,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         { ...LIMITS, voucherEnabled: undefined },
       ),
-    ).toThrow('nao recebe vale-refeicao');
+    ).toThrow('não recebe vale-refeição');
   });
 
   it('aceita vale-refeição na loja que ligou a política', () => {
@@ -202,7 +202,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('cartao pelo link ainda nao esta disponivel');
+    ).toThrow('cartão pelo link ainda não está disponível');
 
     // Ausente é DESLIGADO. Nenhum chamador passa este limite hoje, e é esse o
     // desenho: quem não conhece o campo continua recusando.
@@ -245,7 +245,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('ainda nao esta disponivel');
+    ).toThrow('ainda não está disponível');
   });
 
   it('aceita Pix online quando a loja for habilitada — o valor já existe', () => {

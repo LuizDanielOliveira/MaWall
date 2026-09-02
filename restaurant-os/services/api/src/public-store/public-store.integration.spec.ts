@@ -535,7 +535,7 @@ describe('storefront publico', () => {
 
       await expect(
         place(a, { items: [{ productId: b.productId, quantity: 1 }] }),
-      ).rejects.toThrow('nao esta disponivel');
+      ).rejects.toThrow('não está mais disponível');
 
       expect(
         await prisma.publicOrderTicket.count({
@@ -1046,7 +1046,7 @@ describe('storefront publico', () => {
           // Ligar só a entrega criaria o estado inverso e igualmente preso: uma
           // loja que só entrega e não tem como voltar.
           await expect(place(a, { fulfillment: 'PICKUP' })).rejects.toThrow(
-            'nao esta aceitando retirada',
+            'A retirada não está disponível agora',
           );
         });
 
@@ -1170,7 +1170,7 @@ describe('storefront publico', () => {
             fulfillment: 'DELIVERY',
             quoteToken: alheia.quoteToken,
           }),
-        ).rejects.toThrow('cotacao de entrega expirou');
+        ).rejects.toThrow('cotação de entrega expirou');
       });
 
       ti(

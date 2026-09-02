@@ -402,7 +402,7 @@ describe('D2 — pedido agendado', () => {
         }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow(/antecedencia/);
+    ).rejects.toThrow(/antecedência/);
     expect(criados).toHaveLength(0);
   });
 
@@ -429,7 +429,7 @@ describe('D2 — pedido agendado', () => {
         pedido({ scheduledFor: '2026-08-11T22:00:00.000Z' }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow(/nao esta aberta no horario escolhido/);
+    ).rejects.toThrow(/não está aberta no horário escolhido/);
     expect(criados).toHaveLength(0);
   });
 
@@ -517,7 +517,7 @@ describe('D2b — a loja fechada AGORA nao recusa mais o pedido para depois', ()
         pedido({ scheduledFor: '2026-08-11T22:00:00.000Z' }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow(/nao esta aberta no horario escolhido/);
+    ).rejects.toThrow(/não está aberta no horário escolhido/);
     expect(criados).toHaveLength(0);
   });
 
@@ -658,7 +658,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
     await expect(
       service.create(STORE, pedido(), '203.0.113.9'),
     ).rejects.toThrow(
-      'A loja exige Pix online, mas essa modalidade esta indisponivel agora.',
+      'Esta loja exige pagamento por Pix online, e o Pix não está disponível',
     );
     // Barrou ANTES de gravar: nenhum ticket, nenhuma cobranca.
     expect(criados).toHaveLength(0);
@@ -681,7 +681,7 @@ describe('pre-pagamento Pix — o consumidor que faltava', () => {
         pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
         '203.0.113.9',
       ),
-    ).rejects.toThrow('Pix online indisponivel neste momento');
+    ).rejects.toThrow('O Pix online não está disponível agora');
     expect(criados).toHaveLength(0);
   });
 
