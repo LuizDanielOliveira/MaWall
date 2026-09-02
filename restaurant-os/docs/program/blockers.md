@@ -1,23 +1,24 @@
 # Paredes externas — 25 blockers: 18 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-generated_at: 2026-09-01
+baseline_sha: 3add8851619a7b7c5adb27d6edee67058c0e5c67
+generated_at: 2026-09-02
 blockers_total: 25
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 458
+source_snapshot_drift: 461
 ```
 
 > **Projeção, não fonte.** Os 25 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
-> observados; por isso, nenhuma resolução histórica é promovida
-> automaticamente. O snapshot está 458 commits atrás de `7bbdf62f`.
+> observados; por isso, nenhuma resolução histórica é promovida automaticamente.
+> O snapshot está 461 commits atrás de `3add8851`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
-histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova
-same-SHA do candidato. O lançamento continua `NO_GO` até cada parede relevante
-ganhar evidência atual.
+histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
+do candidato. O lançamento continua `NO_GO` até cada parede relevante ganhar
+evidência atual.
 
 **O que mudou desde 21/08.** A projeção anterior dizia “todos os 25 têm
 `resolution_state: OPEN`”. Isso deixou de ser verdade: na releitura de
@@ -27,13 +28,13 @@ executado contra `fb55cc9a` confirma os mesmos 18 em
 7 restantes. Sete paredes caíram de verdade entre 21 e 25/08; copiar o número
 velho teria escondido isso.
 
-Nenhum blocker fecha apenas com código. O scheduler bloqueia somente
-dependentes e preserva `independent_work`; portanto, uma parede externa não
-autoriza promover a capability, mas também não proíbe trabalho local
-default-off que não produza efeito externo. Simetricamente, uma parede
-derrubada **não** promove a capability que ela travava: as 21 capabilities com
-prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
-(ver `current-state.md` §1.1).
+Nenhum blocker fecha apenas com código. O scheduler bloqueia somente dependentes
+e preserva `independent_work`; portanto, uma parede externa não autoriza
+promover a capability, mas também não proíbe trabalho local default-off que não
+produza efeito externo. Simetricamente, uma parede derrubada **não** promove a
+capability que ela travava: as capabilities com prova legada continuam
+`UNPROVEN` neste candidato porque a prova é de outro SHA (ver `current-state.md`
+§3).
 
 | Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
 | ------------------------------------- | -----: | ------: | ----------------: |
@@ -51,80 +52,98 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 
 ### `BLK-GITHUB-GOV-001` · Proteção de branch e checks obrigatórios
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Repository Administrator
-- **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates G-1/G1.
+- **Destrava:** `CI-COVERAGE-001`, `PGM-GIT-GOV-001`, `REL-SHA-001`; gates
+  G-1/G1.
 - **Evidência de resolução:** `EV-20260821-PGM-GIT-GOV-001-001`.
-- **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
-- **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
+- **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste
+  efetivamente bloqueado.
+- **Trabalho independente:** manter CODEOWNERS, release policy e workflows
+  alinhados.
 - **Estado observado no repositório:** PR #61 e o merge `e9597e2e` passaram os
-  contextos `Static checks and test suites` e `Portable Semgrep SAST`; o
-  ruleset ativo `main-required-gates` (`21083236`) exige ambos com
-  `strict=true`, `integration_id=15368` e sem bypass. PR obrigatório, resolução
-  de threads, `deletion` e `non_fast_forward` também estão ativos. Em 21/08 o
-  dono decidiu formalmente que não haverá segunda identidade revisora — risco
-  aceito declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
+  contextos `Static checks and test suites` e `Portable Semgrep SAST`; o ruleset
+  ativo `main-required-gates` (`21083236`) exige ambos com `strict=true`,
+  `integration_id=15368` e sem bypass. PR obrigatório, resolução de threads,
+  `deletion` e `non_fast_forward` também estão ativos. Em 21/08 o dono decidiu
+  formalmente que não haverá segunda identidade revisora — risco aceito
+  declarado. A fonte lavrou essa decisão e o blocker saiu de `OPEN`.
 - **O que isto NÃO fecha:** `PGM-GIT-GOV-001` continua `UNPROVEN` no candidato.
   A parede caiu; a prova same-SHA da capability, não.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business
 - **Destrava:** nove capabilities W1; gate G2.
 - **Evidência de resolução:** `EV-20260825-PGM-GIT-GOV-001-002`.
-- **Evidência que fecha:** evaluator carrega o scope LIVE sem erro de `record_kind`.
-- **Trabalho independente:** corrigir tipos de prova, capturar artefatos vermelhos e reexecutar no candidato.
+- **Evidência que fecha:** evaluator carrega o scope LIVE sem erro de
+  `record_kind`.
+- **Trabalho independente:** corrigir tipos de prova, capturar artefatos
+  vermelhos e reexecutar no candidato.
 - **CONTRADIÇÃO MEDIDA, ainda aberta.** A fonte declara este blocker resolvido,
-  mas o evaluator executado contra `fb55cc9a` devolve `release_scope_id: null`
-  e reprova seis capabilities com
-  `scoped capability requires a loaded LIVE release scope`
-  (`INT-KERNEL-001`, `SEC-VAULT-001`, `QA-PROVIDER-001`, `OFF-SYNC-001`,
-  `INT-CURSOR-001`, `INT-PROVIDER-MANIFEST-001`). Ou seja: o scope LIVE não é
-  observável na avaliação deste candidato. Enquanto isso não for reconciliado
-  no control plane, trate a resolução como **declarada, não observada** — a
-  evidência que este documento tem contradiz a que a fonte declara.
+  mas o evaluator executado contra `fb55cc9a` devolve `release_scope_id: null` e
+  reprova seis capabilities com
+  `scoped capability requires a loaded LIVE release scope` (`INT-KERNEL-001`,
+  `SEC-VAULT-001`, `QA-PROVIDER-001`, `OFF-SYNC-001`, `INT-CURSOR-001`,
+  `INT-PROVIDER-MANIFEST-001`). Ou seja: o scope LIVE não é observável na
+  avaliação deste candidato. Enquanto isso não for reconciliado no control
+  plane, trate a resolução como **declarada, não observada** — a evidência que
+  este documento tem contradiz a que a fonte declara.
 
 ## B — Operação e infraestrutura
 
 ### `BLK-ALERT-OWNER-001` · Destino humano e escala on-call
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/SRE
-- **Destrava:** `OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates G1/G2/G3.
+- **Destrava:** `OPS-ALERT-001`, `COM-SUPPORT-001`, `INT-RUNTIME-OBS-001`; gates
+  G1/G2/G3.
 - **Evidência de resolução:** `EV-20260823-OPS-ALERT-001-001`,
   `EV-20260824-OPS-ALERT-001-003`, `EV-20260825-OPS-ALERT-001-005`.
-- **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no SLA; dead-man switch validado.
-- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato —
-  a prova ativa está em `c1ccaabd`, 214 commits atrás.
+- **Evidência que fecha:** alerta sintético recebido, reconhecido e encerrado no
+  SLA; dead-man switch validado.
+- **O que isto NÃO fecha:** `OPS-ALERT-001` continua `UNPROVEN` no candidato — a
+  prova ativa está em `c1ccaabd`, 214 commits atrás.
 
 ### `BLK-TENANT-ENFORCE-001` · Sair de `TENANT_GUARD_MODE=log`
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Security/SRE/Owner
 - **Destrava:** `TEN-GUARD-001`; gate G1.
 - **Evidência de resolução:** `EV-20260823-TEN-GUARD-001-003`,
   `EV-20260824-TEN-GUARD-001-005`, `EV-20260825-TEN-GUARD-001-007`.
-- **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em coorte e rollback exercitado.
+- **Evidência que fecha:** zero leaks, falso positivo sob limite, enforce em
+  coorte e rollback exercitado.
 - **O que isto NÃO fecha:** `TEN-GUARD-001` continua `UNPROVEN` no candidato.
 
 ### `BLK-DLQ-AUTH-001` · Drenagem autorizada da DLQ produtiva
 
 - **Estado/dono:** `BLOCKED_AUTHORITY` · Incident Commander/Owner
 - **Destrava:** `OPS-DLQ-001`; gate G1.
-- **Ação humana:** aprovar change record por classe/lote após diagnóstico read-only.
-- **Evidência que fecha:** disposition por classe, canary reconciliado, `critical aged=0` e 24 h sob SLO.
-- **Trabalho independente:** inventário read-only, fake de replay e reconciliação.
+- **Ação humana:** aprovar change record por classe/lote após diagnóstico
+  read-only.
+- **Evidência que fecha:** disposition por classe, canary reconciliado,
+  `critical aged=0` e 24 h sob SLO.
+- **Trabalho independente:** inventário read-only, fake de replay e
+  reconciliação.
 
 ### `BLK-BACKUP-001` · Backup externo/PITR e janela de restore
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_BACKUP_OWNER` · Owner/Infrastructure Provider
-- **Destrava:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`, `CERT-RELIABILITY-001`; gates G1/G2/G6.
+- **Destrava:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`,
+  `CERT-RELIABILITY-001`; gates G1/G2/G6.
 - **Evidência de resolução:** `EV-20260823-OPS-BACKUP-001-001`,
   `EV-20260824-OPS-BACKUP-001-003`, `EV-20260824-OPS-BACKUP-001-004`,
   `EV-20260825-OPS-BACKUP-001-006`.
-- **Evidência que fecha:** backup identificado, restore íntegro, RPO/RTO medidos e reconciliação assinada.
+- **Evidência que fecha:** backup identificado, restore íntegro, RPO/RTO medidos
+  e reconciliação assinada.
 - **O que isto NÃO fecha:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`,
   `PILOT-JOURNEY-001` e `CERT-RELIABILITY-001` seguem `UNPROVEN` no candidato.
 
@@ -132,46 +151,61 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 
 ### `BLK-IFOOD-001` · Homologação e merchant real do iFood
 
-- **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Integrations/Business Owner · readiness `D3_PARTIAL`
-- **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates G2/G5.
-- **Ação humana:** concluir Order/Logistics/Financial, fornecer IDs/escopos no cofre e habilitar merchant piloto.
-- **Evidência que fecha:** capability matrix aprovada, pedido real controlado, write-back e settlement reconciliados.
-- **Trabalho independente:** fault matrix, journal, UI de reconciliação e flags default-off.
+- **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Integrations/Business Owner
+  · readiness `D3_PARTIAL`
+- **Destrava:** dez capabilities, incluindo Integration Hub/QA de escala; gates
+  G2/G5.
+- **Ação humana:** concluir Order/Logistics/Financial, fornecer IDs/escopos no
+  cofre e habilitar merchant piloto.
+- **Evidência que fecha:** capability matrix aprovada, pedido real controlado,
+  write-back e settlement reconciliados.
+- **Trabalho independente:** fault matrix, journal, UI de reconciliação e flags
+  default-off.
 
 ### `BLK-MAPBOX-001` · Tokens restritos e política de geocoding
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Platform
-- **Destrava:** `SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates G1/G2.
+- **Destrava:** `SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`; gates
+  G1/G2.
 - **Evidência de resolução:** `EV-20260823-SEC-MAPBOX-001-001`,
   `EV-20260824-SEC-MAPBOX-001-003`, `EV-20260825-SEC-MAPBOX-001-005`.
-- **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e billing aprovado.
+- **Evidência que fecha:** nenhum `sk.*` em bundle/log, mapas/fallbacks 200 e
+  billing aprovado.
 - **O que isto NÃO fecha:** `SEC-MAPBOX-001` continua `UNPROVEN` no candidato.
 
 ### `BLK-EMAIL-001` · Provider de e-mail e DNS
 
-- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de 29/08.
+- **Resolução:** `RESOLVED_PROVEN` — `trusted_cleared: true` no evaluator de
+  29/08.
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Platform
 - **Destrava:** `MAIL-001`; gates G2/G3.
 - **Evidência de resolução:** `EV-20260825-MAIL-001-005`.
-- **Evidência que fecha:** SPF/DKIM/DMARC, bounce, complaint e suppression testados.
-- **Nota:** `MAIL-001` é a única capability do registry com maturidade
-  declarada `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não
-  o resultado do evaluator, que a devolve `UNPROVEN` neste candidato.
+- **Evidência que fecha:** SPF/DKIM/DMARC, bounce, complaint e suppression
+  testados.
+- **Nota:** `MAIL-001` é a única capability do registry com maturidade declarada
+  `PRODUCTION_PROVEN`. Isso é o **baseline declarado** pela fonte, não o
+  resultado do evaluator, que a devolve `UNPROVEN` neste candidato.
 
 ### `BLK-META-001` · WhatsApp oficial
 
-- **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Owner/Marketing/Privacy · readiness `D0_UNKNOWN`
+- **Estado/dono:** `BLOCKED_EXTERNAL_HOMOLOGATION` · Owner/Marketing/Privacy ·
+  readiness `D0_UNKNOWN`
 - **Destrava:** `WA-OFFICIAL-001`, `WA-AI-001`, `GROW-META-001`; gates G3/G5.
-- **Ação humana:** escolher Cloud API/BSP, iniciar verificação e aprovar finalidade/consentimento.
-- **Evidência que fecha:** webhook/template homologados, opt-out funcional e DPA.
+- **Ação humana:** escolher Cloud API/BSP, iniciar verificação e aprovar
+  finalidade/consentimento.
+- **Evidência que fecha:** webhook/template homologados, opt-out funcional e
+  DPA.
 - **Trabalho independente:** domain, fake, handoff e testes de consentimento.
 
 ### `BLK-MARKETPLACE-002` · Segundo marketplace
 
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Business/Integrations
-- **Destrava:** `MKT-SELECT-001`, `MKT-SECOND-001`, `MKT-PORTFOLIO-001`; gate G5.
-- **Ação humana:** somente após iFood estável, escolher provider e obter readiness D3.
+- **Destrava:** `MKT-SELECT-001`, `MKT-SECOND-001`, `MKT-PORTFOLIO-001`; gate
+  G5.
+- **Ação humana:** somente após iFood estável, escolher provider e obter
+  readiness D3.
 - **Evidência que fecha:** capability matrix, homologação e piloto individual.
 - **Trabalho independente:** SDK neutro e harness de contrato.
 
@@ -180,25 +214,34 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 ### `BLK-PIX-001` · Provider Pix, merchant e KYC
 
 - **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/Finance/Payments
-- **Destrava:** `PAY-PIX-PILOT-001`, `CHK-PIX-001`, `PAY-PIX-PROD-001`; gates G2/G5.
-- **Ação humana:** confirmar provider/rail, concluir KYC e colocar a credencial no cofre.
-- **Evidência que fecha:** charge limitada, callback perdido, refund e reconciliação D+1.
-- **Trabalho independente:** fake/contract/fault e PaymentIntent server-authoritative.
+- **Destrava:** `PAY-PIX-PILOT-001`, `CHK-PIX-001`, `PAY-PIX-PROD-001`; gates
+  G2/G5.
+- **Ação humana:** confirmar provider/rail, concluir KYC e colocar a credencial
+  no cofre.
+- **Evidência que fecha:** charge limitada, callback perdido, refund e
+  reconciliação D+1.
+- **Trabalho independente:** fake/contract/fault e PaymentIntent
+  server-authoritative.
 
 ### `BLK-BILLING-001` · Packaging e cobrança SaaS
 
 - **Estado/dono:** `BLOCKED_DECISION` · Business/Finance
 - **Destrava:** `BILL-SAAS-001`, `ONB-SELF-001`; gates G2/G3.
-- **Ação humana:** aprovar provider, planos, limites, dunning, nota e suspensão com Finance/Legal.
-- **Evidência que fecha:** subscription, invoice, webhook e reconciliação em sandbox/piloto.
+- **Ação humana:** aprovar provider, planos, limites, dunning, nota e suspensão
+  com Finance/Legal.
+- **Evidência que fecha:** subscription, invoice, webhook e reconciliação em
+  sandbox/piloto.
 - **Trabalho independente:** adapter/fake e separação do ledger do restaurante.
 
 ### `BLK-FISCAL-001` · Provider fiscal, UF e regime
 
-- **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal Specialist
+- **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Accountant/Fiscal
+  Specialist
 - **Destrava:** cinco capabilities fiscais; gate G6.
-- **Ação humana:** selecionar provider/especialista, UF/regime e ambiente de homologação.
-- **Evidência que fecha:** matriz assinada, rejeições/contingência/numeração homologadas e XML reconciliado.
+- **Ação humana:** selecionar provider/especialista, UF/regime e ambiente de
+  homologação.
+- **Evidência que fecha:** matriz assinada, rejeições/contingência/numeração
+  homologadas e XML reconciliado.
 - **Trabalho independente:** modelo, fake, schemas e state machine.
 
 ### `BLK-TEF-001` · Rail e kit físico de TEF
@@ -206,7 +249,8 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 - **Estado/dono:** `BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner
 - **Destrava:** `PAY-TEF-001`, `KIOSK-001`; gate G6.
 - **Ação humana:** selecionar rail/provider e disponibilizar device/lab.
-- **Evidência que fecha:** venda, cancelamento, queda, retomada e settlement em hardware real.
+- **Evidência que fecha:** venda, cancelamento, queda, retomada e settlement em
+  hardware real.
 - **Trabalho independente:** protocolo tipado e terminal fake.
 
 ### `BLK-CARD-001` · Provider de cartão e escopo PCI
@@ -214,7 +258,8 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Payments/Legal
 - **Destrava:** `PAY-CARD-001`, `CHK-CARD-001`; gate G6.
 - **Ação humana:** aprovar provider/modelo, KYC, 3DS, antifraude e escopo PCI.
-- **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement homologados.
+- **Evidência que fecha:** auth/capture/3DS/refund/chargeback/settlement
+  homologados.
 - **Trabalho independente:** adapter token-only e fake.
 
 ## E — IA, Help e privacidade
@@ -222,42 +267,59 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 ### `BLK-PRIVACY-001` · Matriz de tratamento e responsável
 
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/Legal/Privacy
-- **Destrava:** 21 capabilities, agora incluindo conversas, provider/tools de IA e Help; gates G3/G5/G6.
-- **Ação humana:** aprovar finalidade/base legal, retenção, DPA/suboperadores, direitos e responsável.
-- **Evidência que fecha:** delete/export/retention testados e documentos aprovados.
+- **Destrava:** 21 capabilities, agora incluindo conversas, provider/tools de IA
+  e Help; gates G3/G5/G6.
+- **Ação humana:** aprovar finalidade/base legal, retenção, DPA/suboperadores,
+  direitos e responsável.
+- **Evidência que fecha:** delete/export/retention testados e documentos
+  aprovados.
 - **Trabalho independente:** inventário, consent ledger e enforcement tests.
 
 ### `BLK-OPENAI-001` · Contrato, segredo, custo e canary OpenAI
 
-- **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps · readiness `D2_DISCOVERED`
+- **Estado/dono:** `BLOCKED_EXTERNAL_TOKEN` · Owner/AI Platform/Privacy/FinOps ·
+  readiness `D2_DISCOVERED`
 - **Destrava:** `AI-PROVIDER-001`, `AI-COST-001`, `AI-EVAL-001`; gates G5/G6.
-- **Ação humana:** aprovar DPA, budget e model allowlist; colocar `OPENAI_API_KEY` no secret store da API.
-- **Evidência que fecha:** preflight sanitizado, sandbox autorizado, custo/latência e canary tenant-scoped sob scope LIVE.
-- **Trabalho independente:** porta/adapter/fake, quota concorrente e eval offline default-off.
+- **Ação humana:** aprovar DPA, budget e model allowlist; colocar
+  `OPENAI_API_KEY` no secret store da API.
+- **Evidência que fecha:** preflight sanitizado, sandbox autorizado,
+  custo/latência e canary tenant-scoped sob scope LIVE.
+- **Trabalho independente:** porta/adapter/fake, quota concorrente e eval
+  offline default-off.
 
 ### `BLK-AI-RETIRE-001` · Retirada controlada do Anthropic
 
 - **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security/Release
 - **Destrava:** `AI-ANTHROPIC-RETIRE-001`; gate G6.
-- **Ação humana:** após janela aprovada, assinar decisão de remoção e nomear observer do rollback por artefato.
-- **Evidência que fecha:** janela sem incidente, rollback por digest ensaiado e aprovação independente.
+- **Ação humana:** após janela aprovada, assinar decisão de remoção e nomear
+  observer do rollback por artefato.
+- **Evidência que fecha:** janela sem incidente, rollback por digest ensaiado e
+  aprovação independente.
 - **Trabalho independente:** scan de imports e runbook de rollback.
 
 ### `BLK-HELP-CONTENT-001` · Conteúdo da ajuda sem revisão de domínio
 
-- **Estado/dono:** `BLOCKED_DECISION` · Product/Customer Operations/Domain Owners
-- **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate G5.
+- **Estado/dono:** `BLOCKED_DECISION` · Product/Customer Operations/Domain
+  Owners
+- **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate
+  G5.
 - **Ação humana:** nomear owners e revisar conteúdo/risco por domínio.
-- **Evidência que fecha:** artifact same-SHA com 100% de cobertura e aprovações independentes.
-- **Estado medido:** catálogo estrutural existe, mas conteúdo revisado permanece 0/30.
+- **Evidência que fecha:** artifact same-SHA com 100% de cobertura e aprovações
+  independentes.
+- **Estado medido:** catálogo estrutural existe, mas conteúdo revisado permanece
+  0/30.
 
 ### `BLK-HELP-SCOPE-001` · Scope LIVE próprio para Help/AI
 
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Product/Business/Security
-- **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate G5.
-- **Ação humana:** criar/aprovar scope LIVE específico; não reutilizar o TEMPLATE W1.
-- **Evidência que fecha:** evaluator carrega scope same-SHA contendo exatamente Help/AI e público aprovado.
-- **Trabalho independente:** implementação/testes locais sob flags desligadas e conteúdo sanitizado.
+- **Destrava:** `HELP-CATALOG-001`, `HELP-CENTER-001`, `AI-HELP-TOOLS-001`; gate
+  G5.
+- **Ação humana:** criar/aprovar scope LIVE específico; não reutilizar o
+  TEMPLATE W1.
+- **Evidência que fecha:** evaluator carrega scope same-SHA contendo exatamente
+  Help/AI e público aprovado.
+- **Trabalho independente:** implementação/testes locais sob flags desligadas e
+  conteúdo sanitizado.
 
 ## F — Negócio, hardware e segurança externa
 
@@ -265,22 +327,27 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Product/Sales
 - **Destrava:** 15 capabilities e gates G2/G3/G4.
-- **Ação humana:** recrutar 3–5 restaurantes, uma unidade e sponsor; assinar desenho de piloto/medição.
-- **Evidência que fecha:** baseline, piloto pago/assistido, métricas antes/depois e revisão.
+- **Ação humana:** recrutar 3–5 restaurantes, uma unidade e sponsor; assinar
+  desenho de piloto/medição.
+- **Evidência que fecha:** baseline, piloto pago/assistido, métricas
+  antes/depois e revisão.
 - **Trabalho independente:** scripts de piloto e demo tenant.
 
 ### `BLK-PRICING-001` · Oferta, limites e suporte
 
 - **Estado/dono:** `BLOCKED_DECISION` · Founder/Business
 - **Destrava:** 11 capabilities; gates G3/G4.
-- **Ação humana:** aprovar packaging versionado, preço, limites, pass-through e suporte.
-- **Evidência que fecha:** propostas/pilotos, CAC/payback, margem e suporte medidos.
+- **Ação humana:** aprovar packaging versionado, preço, limites, pass-through e
+  suporte.
+- **Evidência que fecha:** propostas/pilotos, CAC/payback, margem e suporte
+  medidos.
 - **Trabalho independente:** entitlement model e metering fake.
 
 ### `BLK-HARDWARE-LAB-001` · Matriz mínima de dispositivos
 
 - **Estado/dono:** `BLOCKED_HARDWARE` · Owner/Customer Operations
-- **Destrava:** sete capabilities de print/offline/waiter/kiosk/TEF; gates G5/G6.
+- **Destrava:** sete capabilities de print/offline/waiter/kiosk/TEF; gates
+  G5/G6.
 - **Ação humana:** definir matriz com design partners e montar lab inventariado.
 - **Evidência que fecha:** certificação física por modelo, OS e conexão.
 - **Trabalho independente:** profiles, parsers, fakes e diagnostics.
@@ -289,7 +356,8 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 
 - **Estado/dono:** `BLOCKED_EXTERNAL_CONTRACT` · Owner/Security
 - **Destrava:** `CERT-SECURITY-001`; gate G6.
-- **Ação humana:** contratar auditor e aprovar ambiente, escopo, janela e budget.
+- **Ação humana:** contratar auditor e aprovar ambiente, escopo, janela e
+  budget.
 - **Evidência que fecha:** relatório, reteste e zero crítico/alto não aceito.
 - **Trabalho independente:** threat models e scans automatizados.
 
@@ -298,11 +366,11 @@ prova ativa continuam `UNPROVEN` neste candidato porque a prova é de outro SHA
 ## Como regenerar esta projeção
 
 ```bash
-python3 -B validators/validate.py .
+node scripts/project-program-truth.mjs
 node scripts/check-program-truth.mjs
 ```
 
-Ao regenerar, confira todos os IDs, estados, donos, capabilities e gates.
-`source_snapshot_sha` continua identificando o legado; uma evidência nova deve
-ser acrescentada a uma fonte append-only disponível e versionada, nunca
-sobrescrever o snapshot.
+Os blocos acima vêm de `program-truth.source.json`: edite ids, estados, donos,
+capabilities e gates lá, nunca aqui. `source_snapshot_sha` continua
+identificando o legado; uma evidência nova deve ser acrescentada a uma fonte
+append-only disponível e versionada, nunca sobrescrever o snapshot.
