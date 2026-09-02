@@ -41,6 +41,9 @@ describe('IdentityActionService', () => {
           .fn<Promise<{ id: string }>, [CreateTokenArgs]>()
           .mockResolvedValue({ id: 'action-1' }),
         findUnique: jest.fn(),
+        // Nenhum link vigente: a recuperacao publica emite normalmente. Os
+        // casos com link vivo moram em `identity-action.public-reset.spec.ts`.
+        findFirst: jest.fn().mockResolvedValue(null),
       },
       user: {
         findUnique: jest.fn(),

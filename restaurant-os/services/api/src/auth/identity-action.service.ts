@@ -87,6 +87,52 @@ const GENERIC_ACCEPTED = {
 };
 
 /**
+ * JANELA DE REEMISSAO PUBLICA por CONTA (AUTH-05, auditoria de 02/09/2026).
+ *
+ * `issueWithin` revoga todo link vivo do mesmo usuario e tipo antes de criar
+ * o novo — correto para "so o link mais recente vale". O problema era a PORTA:
+ * `POST /auth/password-reset/request` e publica, tem teto so por IP (3/min) e
+ * chegava aqui sem nenhuma restricao por conta. Qualquer anonimo que soubesse
+ * o e-mail revogava, quantas vezes quisesse, o link que o super-admin acabara
+ * de entregar em maos — e bombardeava a caixa de entrada no caminho.
+ *
+ * Duas restricoes, ambas com a MESMA resposta generica (a rota nao pode virar
+ * oraculo de "ha link pendente?"):
+ *
+ *   1. LINK DE OPERADOR VIVO (`createdBy` preenchido — plataforma ou troca de
+ *      senha administrativa) NUNCA e revogado pela emissao publica. Quem tem o
+ *      link em maos e o titular; quem pede de fora espera ele vencer.
+ *   2. REEMISSAO PUBLICA so depois desta janela. O titular que pediu duas
+ *      vezes seguidas recebe UM e-mail, com o link que continua valido; o
+ *      anonimo que insiste nao consegue mais que um e-mail a cada cinco
+ *      minutos contra a vitima, e nunca invalida o que ela acabou de receber.
+ *
+ * Cinco minutos, e nao o TTL inteiro (60): a janela existe para conter abuso,
+ * nao para trancar por uma hora quem errou o e-mail na primeira tentativa.
+ */
+export const PUBLIC_RESET_REISSUE_COOLDOWN_MINUTES = 5;
+
+export type PublicResetSuppression =
+  'OPERATOR_LINK_ACTIVE' | 'REISSUE_COOLDOWN';
+
+/**
+ * Pura: decide, a partir do link vivo mais recente do tipo PASSWORD_RESET (ou
+ * nenhum), se a emissao publica deve ser suprimida — e por que.
+ */
+export function publicResetReissueSuppression(
+  active: { createdBy: string | null; createdAt: Date } | null,
+  now: Date,
+): PublicResetSuppression | null {
+  if (!active) return null;
+  if (active.createdBy) return 'OPERATOR_LINK_ACTIVE';
+  const age = now.getTime() - active.createdAt.getTime();
+  if (age < PUBLIC_RESET_REISSUE_COOLDOWN_MINUTES * 60_000) {
+    return 'REISSUE_COOLDOWN';
+  }
+  return null;
+}
+
+/**
  * A VERDADE quando nao ha por onde enviar nada.
  *
  * O DEFEITO QUE ISTO CORRIGE (medido em 15/08/2026). Em producao,
@@ -159,12 +205,7 @@ export class IdentityActionService {
       requestedIp?: string | null;
     },
   ): Promise<TokenIssue> {
-    // Serializa a sequencia revoke+create por usuario/tipo. Sem este lock,
-    // duas emissoes concorrentes poderiam revogar o mesmo snapshot e criar
-    // dois segredos simultaneamente validos.
-    await tx.$queryRaw(
-      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`identity-action-issue:${input.userId}:${input.type}`}, 0)) IS NULL AS "locked"`,
-    );
+    await this.lockIssuance(tx, input.userId, input.type);
     const token = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.ttlMs(input.type));
 
@@ -206,6 +247,23 @@ export class IdentityActionService {
     });
 
     return { token, expiresAt };
+  }
+
+  /**
+   * Serializa a sequencia revoke+create por usuario/tipo. Sem este lock, duas
+   * emissoes concorrentes poderiam revogar o mesmo snapshot e criar dois
+   * segredos simultaneamente validos. REENTRANTE na mesma transacao
+   * (`pg_advisory_xact_lock` empilha): a recuperacao publica o toma antes de
+   * ler o link vigente, e `issueWithin` o toma de novo sem bloquear.
+   */
+  private async lockIssuance(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    type: AccountActionTokenType,
+  ) {
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`identity-action-issue:${userId}:${type}`}, 0)) IS NULL AS "locked"`,
+    );
   }
 
   actionUrl(issue: TokenIssue, type: AccountActionTokenType) {
@@ -721,7 +779,47 @@ export class IdentityActionService {
 
     if (!user || user.status !== UserStatus.ACTIVE) return GENERIC_ACCEPTED;
 
+    const requestedIpRef = requestedIp ? this.identityRef(requestedIp) : null;
     const issue = await this.prisma.$transaction(async (tx) => {
+      // O MESMO lock de `issueWithin`, tomado ANTES de ler o link vigente: a
+      // leitura, a decisao de nao reemitir e a emissao ficam sob a mesma
+      // serializacao, entao o link do operador nao nasce "entre" a leitura e
+      // a revogacao. Ver `publicResetReissueSuppression`.
+      await this.lockIssuance(
+        tx,
+        user.id,
+        AccountActionTokenType.PASSWORD_RESET,
+      );
+      const now = new Date();
+      const active = await tx.accountActionToken.findFirst({
+        where: {
+          userId: user.id,
+          type: AccountActionTokenType.PASSWORD_RESET,
+          consumedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, createdBy: true, createdAt: true },
+      });
+      const suppression = publicResetReissueSuppression(active, now);
+      if (suppression) {
+        await this.audit.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          userId: user.id,
+          action: 'auth.password_reset_request_suppressed',
+          entity: 'User',
+          entityId: user.id,
+          metadata: {
+            reason: suppression,
+            activeTokenId: active?.id ?? null,
+            requestedIpRef,
+          },
+        });
+        return null;
+      }
+
       const issued = await this.issueWithin(tx, {
         userId: user.id,
         type: AccountActionTokenType.PASSWORD_RESET,
@@ -736,11 +834,15 @@ export class IdentityActionService {
         entityId: user.id,
         metadata: {
           expiresAt: issued.expiresAt.toISOString(),
-          requestedIpRef: requestedIp ? this.identityRef(requestedIp) : null,
+          requestedIpRef,
         },
       });
       return issued;
     });
+
+    // Suprimido: mesmo corpo, mesmo codigo. O link que ja existe continua
+    // valendo nas maos de quem o tem; ninguem de fora fica sabendo que existe.
+    if (!issue) return GENERIC_ACCEPTED;
 
     const actionUrl = this.actionUrl(
       issue,

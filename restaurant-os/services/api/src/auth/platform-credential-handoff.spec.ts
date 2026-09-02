@@ -631,6 +631,9 @@ describe('recuperacao publica de senha com correio ligado', () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
       accountActionToken: {
+        // Sem link vivo: a emissao publica segue em frente. A supressao por
+        // link de operador vivo mora em `identity-action.public-reset.spec.ts`.
+        findFirst: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn().mockResolvedValue(undefined),
       },
