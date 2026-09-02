@@ -24,6 +24,11 @@ name: restaurant-os-ci
 # medido no cabecalho do proprio job. SO os 8 shards Chromium continuam
 # exclusivamente no dispatch manual abaixo — eles sao o que de fato pesa na
 # cota, e nao guardam invariante de dinheiro nenhum.
+#
+# A LOJA PUBLICA GANHOU NAVEGADOR EM TODO PR — 02/09/2026 (GO-TOOL-04). O gate
+# `check-menu-browser-quality.mjs` (a tela que o CLIENTE ve, nos perfis beta e
+# de pagamento online) roda dentro de `full-quality`, e nao como shard: sao
+# dois processos de ~5 min, nao oito de 25. Ver o comentario no proprio passo.
 on:
   pull_request:
     branches: [main]
@@ -527,6 +532,80 @@ jobs:
         run: >-
           node ./scripts/check-web-quality.mjs
           --only=bundle,security,secrets,release-identity,a11y,design,tokens,i18n,integration-budget,journey,firefox
+
+      # O GATE DE NAVEGADOR DA LOJA PUBLICA ENTRA NO CI — 02/09/2026 (GO-TOOL-04).
+      #
+      # `check-menu-browser-quality.mjs` e o unico instrumento que mede a tela
+      # que o CLIENTE ve (apps/menu): passos ate concluir, campos digitados,
+      # pontos de abandono, contraste calculado, a matriz absoluta do PUB-03
+      # (LCP/INP/CLS, teclado, forced-colors, texto a 200%) e — no perfil de
+      # pagamento online — se o script do provedor CARREGOU ou a CSP o barrou em
+      # silencio, a classe de defeito que derrubou producao duas vezes em
+      # agosto. Ate hoje ele so rodava na maquina de quem lembrava de roda-lo:
+      # 4.886 linhas de gate, zero execucoes em pull_request. Uma catraca que
+      # ninguem gira nao segura nada.
+      #
+      # DOIS PERFIS, DOIS PASSOS, e nao um passo com dois flags: o PASS beta
+      # (doze percursos, dinheiro na porta) e o perfil da filial com Pix e
+      # cartao no link (`--include-conditional-online-payment`) medem produtos
+      # diferentes, e um vermelho precisa dizer QUAL dos dois caiu. A catraca e
+      # a mesma nos dois: reprova numero que PIORA contra
+      # `scripts/baselines/menu-browser-quality.json` e so avisa melhora. O
+      # segundo passo roda mesmo que o primeiro reprove (`!cancelled()` sobre o
+      # desfecho do primeiro, nunca sobre o job inteiro): os dois relatorios
+      # precisam existir para quem for ler o vermelho.
+      #
+      # O CHROMIUM E O MESMO DOS SHARDS DO PAINEL: `CHROME_BIN=/usr/bin/google-chrome`,
+      # o Chrome que a imagem `ubuntu-latest` publica — exatamente o que
+      # `Run deterministic browser-quality shard` faz abaixo. E honesto dizer
+      # o que isso e: a imagem do runner nao e pinada e o navegador vem com
+      # ela; o gate falha alto (`HEADLESS_BROWSER_NOT_FOUND`) se o binario
+      # sumir, em vez de passar verde sem medir. Provisionar um Chromium
+      # proprio aqui seria um segundo mecanismo para a mesma pergunta,
+      # divergindo do dos shards no primeiro dia em que a imagem mudasse.
+      #
+      # O RELATORIO SOBE COMO ARTIFACT com o SHA do candidato no nome e dentro
+      # do documento (`sourceSha`, via `BROWSER_QUALITY_SOURCE_SHA` — em
+      # `pull_request` o `GITHUB_SHA` e o commit de merge, que nunca existiu).
+      # Ele e publicado mesmo quando o gate reprova (`always()` + `hashFiles`):
+      # e exatamente nesse caso que alguem precisa ler os numeros.
+      #
+      # MEDIDO, NAO SUPOSTO (02/09/2026, container de 4 vCPU compartilhadas
+      # com outros agentes, Chromium headless 141.0.7390.37): perfil beta
+      # verde em 355 s, perfil de pagamento online verde em 327 s — ~11,5 min
+      # somados, dentro da folga do teto de 40 min deste job. Nas duas
+      # primeiras medicoes, antes da correcao, o INP do PUB-03 reprovou por
+      # sorteio (304 ms em cenarios DIFERENTES a cada rodada); o gate passou a
+      # decidir INP pela mediana de ate 3 rodadas (ver `PUB03_INP_RUNS` no
+      # script) e o numero acima ja inclui uma rodada extra. O runner dedicado
+      # tende a ser mais rapido; o numero acima e o pior caso medido.
+      - name: Enforce public storefront browser gate (beta profile)
+        id: menu_browser_gate_beta
+        env:
+          BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
+          CHROME_BIN: /usr/bin/google-chrome
+        run: >-
+          node ./scripts/check-menu-browser-quality.mjs
+          --report=artifacts/menu-browser-quality/beta-${{ env.CANDIDATE_SHA }}.json
+
+      - name: Enforce public storefront browser gate (online payment profile)
+        if: ${{ !cancelled() && steps.menu_browser_gate_beta.outcome != 'skipped' }}
+        env:
+          BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
+          CHROME_BIN: /usr/bin/google-chrome
+        run: >-
+          node ./scripts/check-menu-browser-quality.mjs
+          --include-conditional-online-payment
+          --report=artifacts/menu-browser-quality/online-payment-${{ env.CANDIDATE_SHA }}.json
+
+      - name: Publish storefront browser gate reports bound to the candidate SHA
+        if: ${{ always() && hashFiles('restaurant-os/artifacts/menu-browser-quality/*.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: menu-browser-quality-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CANDIDATE_SHA }}
+          path: restaurant-os/artifacts/menu-browser-quality
+          if-no-files-found: error
+          retention-days: 7
 
       # INFORMATIVO POR DESENHO — nunca reprova o CI.
       #
