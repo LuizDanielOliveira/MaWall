@@ -1,0 +1,112 @@
+{
+  "environments": {
+    "production": {
+      "id": "REPLACE_WITH_PRODUCTION_ENVIRONMENT_UUID",
+      "name": "production"
+    },
+    "staging": {
+      "id": "REPLACE_WITH_STAGING_ENVIRONMENT_UUID",
+      "name": "staging"
+    }
+  },
+  "platformServices": {
+    "postgres": {
+      "id": "REPLACE_WITH_POSTGRES_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_POSTGRES_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_POSTGRES_STAGING_INSTANCE_UUID"
+      }
+    },
+    "redis": {
+      "id": "REPLACE_WITH_REDIS_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_REDIS_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_REDIS_STAGING_INSTANCE_UUID"
+      }
+    }
+  },
+  "project": {
+    "id": "REPLACE_WITH_ZOOLOGICAL_ENERGY_PROJECT_UUID",
+    "name": "zoological-energy"
+  },
+  "schemaVersion": 1,
+  "services": {
+    "api": {
+      "id": "REPLACE_WITH_API_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_API_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_API_STAGING_INSTANCE_UUID"
+      }
+    },
+    "db-backup": {
+      "id": "REPLACE_WITH_DB_BACKUP_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_DB_BACKUP_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_DB_BACKUP_STAGING_INSTANCE_UUID"
+      }
+    },
+    "db-backup-watchdog": {
+      "id": "REPLACE_WITH_DB_BACKUP_WATCHDOG_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_DB_BACKUP_WATCHDOG_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_DB_BACKUP_WATCHDOG_STAGING_INSTANCE_UUID"
+      }
+    },
+    "kafka-consumer": {
+      "id": "REPLACE_WITH_KAFKA_CONSUMER_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_KAFKA_CONSUMER_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_KAFKA_CONSUMER_STAGING_INSTANCE_UUID"
+      }
+    },
+    "menu": {
+      "id": "REPLACE_WITH_MENU_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_MENU_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_MENU_STAGING_INSTANCE_UUID"
+      }
+    },
+    "redpanda": {
+      "id": "REPLACE_WITH_REDPANDA_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_REDPANDA_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_REDPANDA_STAGING_INSTANCE_UUID"
+      }
+    },
+    "synthetic-monitor": {
+      "id": "REPLACE_WITH_SYNTHETIC_MONITOR_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_SYNTHETIC_MONITOR_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_SYNTHETIC_MONITOR_STAGING_INSTANCE_UUID"
+      }
+    },
+    "web": {
+      "id": "REPLACE_WITH_WEB_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_WEB_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_WEB_STAGING_INSTANCE_UUID"
+      }
+    },
+    "worker": {
+      "id": "REPLACE_WITH_WORKER_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_WORKER_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_WORKER_STAGING_INSTANCE_UUID"
+      }
+    },
+    "worker-analytics": {
+      "id": "REPLACE_WITH_WORKER_ANALYTICS_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_WORKER_ANALYTICS_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_WORKER_ANALYTICS_STAGING_INSTANCE_UUID"
+      }
+    },
+    "worker-outbound": {
+      "id": "REPLACE_WITH_WORKER_OUTBOUND_SERVICE_UUID",
+      "instances": {
+        "production": "REPLACE_WITH_WORKER_OUTBOUND_PRODUCTION_INSTANCE_UUID",
+        "staging": "REPLACE_WITH_WORKER_OUTBOUND_STAGING_INSTANCE_UUID"
+      }
+    }
+  }
+}

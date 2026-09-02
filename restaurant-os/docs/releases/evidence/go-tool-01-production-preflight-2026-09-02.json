@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-09-02T01:40:38.7638273Z",
+  "mode": "READ_ONLY",
+  "productionMutation": false,
+  "project": {
+    "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "environment": "production",
+    "stagingPresent": false
+  },
+  "coreFleet": [
+    {
+      "service": "intelligent-charm",
+      "deploymentId": "96253483-4bd7-46db-81e5-845ee362ff71",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "MaWall",
+      "deploymentId": "daaac1bc-2a15-41d3-9a3b-dc66a2349703",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "restaurant-os-worker",
+      "deploymentId": "441f3863-41cd-4769-9230-e03bc3df494e",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "restaurant-os-worker-analytics",
+      "deploymentId": "cd3585ed-c6bf-4014-9969-04051eed1b2a",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "restaurant-os-worker-outbound",
+      "deploymentId": "fbe68bd0-4b70-4804-ad84-b936dc01eabf",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "restaurant-os-kafka-consumer",
+      "deploymentId": "e3696cb8-bc6c-474d-8a73-7277dad91579",
+      "commit": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    },
+    {
+      "service": "storefront",
+      "deploymentId": "fc96aabf-5c08-4710-9d5c-36136b0ff8a8",
+      "commit": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
+      "status": "SUCCESS",
+      "autoDeployEnabled": true
+    }
+  ],
+  "releaseDivergence": true,
+  "health": {
+    "apiLiveHttp": 200,
+    "apiReadyHttp": 200,
+    "database": "up",
+    "backgroundJobs": "up",
+    "fleet": "up",
+    "alertChannel": "up",
+    "adminHttp": 200,
+    "storefrontHttp": 200
+  },
+  "payments": {
+    "publicPixOnline": true,
+    "publicCardOnline": true,
+    "reconcileExplicit": false,
+    "mercadoPagoOAuthConfigured": true,
+    "mercadoPagoWebhookHttpsConfigured": true,
+    "mercadoPagoWebhookSecretPresent": true,
+    "branchSettingsCount": 14,
+    "pixPolicyEnabledBranches": 2,
+    "cardPolicyEnabledBranches": 14,
+    "activeProductionProviderAccounts": 1,
+    "pixReadyBranches": 1,
+    "cardReadyBranches": 1,
+    "productionChargesLast30Days": {
+      "pix": {
+        "settled": 7,
+        "expired": 4,
+        "pending": 1
+      },
+      "card": {
+        "settled": 0,
+        "expired": 11,
+        "failed": 16
+      }
+    },
+    "oldestPendingChargeAgeHours": 182,
+    "evidenceBoundary": "Aggregate production reads prove configuration and persisted outcomes, not an end-to-end live payment ceremony bound to a release SHA."
+  },
+  "recoveryEvidence": [
+    {
+      "path": "docs/releases/evidence/go-tool-01-backup-deep-verify-2026-09-02.json",
+      "sha256": "7eee664fa8d14a8c2d778abd56a1989bb683105fce0c99e954e89b65c4280c3b"
+    },
+    {
+      "path": "docs/releases/evidence/go-tool-01-restore-drill-2026-09-02.json",
+      "sha256": "8e405d37ad8dcc72b52132e2320abecf02e781b37f8aa5e0a9d205fa9a653058"
+    }
+  ],
+  "blockers": [
+    "CORE_FLEET_RELEASE_DIVERGENCE",
+    "STAGING_ENVIRONMENT_ABSENT",
+    "PAYMENT_LIVE_EVIDENCE_NOT_SAME_SHA",
+    "PAYMENT_RECONCILE_ENABLED_NOT_EXPLICIT_TRUE",
+    "CARD_ZERO_SETTLED_LAST_30_DAYS",
+    "PIX_PENDING_CHARGE_STALE",
+    "RECOVERY_PROOF_NOT_CANDIDATE_SHA_BOUND"
+  ],
+  "state": "BLOCKED"
+}

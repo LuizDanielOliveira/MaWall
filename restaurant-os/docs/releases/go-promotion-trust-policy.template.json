@@ -1,0 +1,17 @@
+{
+  "approvers": {
+    "OWNER": ["replace-owner-approver"],
+    "OPERATIONS": ["replace-operations-approver"],
+    "SECURITY": ["replace-security-approver"],
+    "FINANCE": ["replace-finance-approver"],
+    "SUPPORT": ["replace-support-approver"]
+  },
+  "evidenceKeyringSha256": "sha256:REPLACE_WITH_EVIDENCE_KEYRING_SHA256",
+  "environment": "go-promotion",
+  "railwayIdentityPolicySha256": "sha256:REPLACE_WITH_RAILWAY_IDENTITY_POLICY_SHA256",
+  "receiptKeyringSha256": "sha256:REPLACE_WITH_RECEIPT_KEYRING_SHA256",
+  "repository": "LuizDanielOliveira/REPLACE_WITH_REPOSITORY",
+  "schemaVersion": 2,
+  "signingKeyId": "replace-with-go-receipt-ed25519-key-id",
+  "signingKeyVersion": 1
+}

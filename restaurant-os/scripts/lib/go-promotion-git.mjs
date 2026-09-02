@@ -1,0 +1,380 @@
+import { execFile as execFileCallback } from "node:child_process";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+
+import { candidateManifestProblems } from "./release-candidate.mjs";
+import { canonicalSha256 } from "./go-promotion-receipt.mjs";
+import { sha256 } from "./go-promotion-sources.mjs";
+import { parseStrictJson } from "./strict-json.mjs";
+
+const execFile = promisify(execFileCallback);
+const FULL_SHA = /^[0-9a-f]{40}$/u;
+const PROGRAM_TRUTH_PATHS = Object.freeze([
+  "docs/program/README.md",
+  "docs/program/blockers.md",
+  "docs/program/current-state.md",
+]);
+const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
+const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
+const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
+const TRUSTED_CI_WORKFLOW_SHA256 =
+  "sha256:a56c34d604d76e5800ce02e3fb2741b5edae1bc84db87582394258bc1f2b6aac";
+const TRUSTED_SECURITY_WORKFLOW_SHA256 =
+  "sha256:b00df8cee4ed49f1fced8f0285c4435fa8600c1bf9eb66b11125c805c81f96c2";
+
+export class GoPromotionGitError extends Error {
+  constructor(code, problems = []) {
+    super(code);
+    this.name = "GoPromotionGitError";
+    this.code = code;
+    this.problems = Object.freeze([...problems]);
+  }
+}
+
+export async function verifyCheckedOutCandidate(input, dependencies = {}) {
+  return verifyCandidate(input, dependencies, { executeCandidateCode: true });
+}
+
+export async function verifyCheckedOutCandidateWithoutExecution(
+  input,
+  dependencies = {},
+) {
+  return verifyCandidate(input, dependencies, {
+    executeCandidateCode: false,
+  });
+}
+
+async function verifyCandidate(
+  {
+    candidateSha,
+    releaseId,
+    programTruthClaims,
+    candidateManifestClaims,
+    schemaClaims,
+    restoreClaims,
+    projectRoot,
+  },
+  {
+    execute = execFile,
+    node = process.execPath,
+    validateManifest = candidateManifestProblems,
+  } = {},
+  { executeCandidateCode },
+) {
+  if (!FULL_SHA.test(candidateSha ?? "")) {
+    throw new GoPromotionGitError("CANDIDATE_SHA_INVALID");
+  }
+  if (typeof releaseId !== "string" || releaseId.length < 3) {
+    throw new GoPromotionGitError("RELEASE_ID_INVALID");
+  }
+  const root = resolve(projectRoot);
+  const repositoryRoot = resolve(
+    (
+      await command(execute, "git", ["rev-parse", "--show-toplevel"], root)
+    ).trim(),
+  );
+  if (!isInsideRepository(repositoryRoot, root)) {
+    throw new GoPromotionGitError("CANDIDATE_PROJECT_ROOT_INVALID");
+  }
+  const candidateTreeOid = await assertCandidateSnapshot({
+    candidateSha,
+    execute,
+    root,
+  });
+
+  if (executeCandidateCode) {
+    await command(
+      execute,
+      node,
+      [resolve(root, "scripts/check-program-truth.mjs")],
+      root,
+    );
+    await assertCandidateSnapshot({
+      candidateSha,
+      execute,
+      expectedTreeOid: candidateTreeOid,
+      root,
+    });
+  }
+
+  const readCandidatePath = (absolutePath) => {
+    const path = repositoryPath(repositoryRoot, absolutePath);
+    if (!path) {
+      throw new GoPromotionGitError("CANDIDATE_PATH_OUTSIDE_REPOSITORY");
+    }
+    return committedBytes(execute, candidateSha, path, root);
+  };
+
+  const programFiles = {};
+  for (const path of PROGRAM_TRUTH_PATHS) {
+    const bytes = await readCandidatePath(resolve(root, path));
+    programFiles[path] = sha256(bytes);
+  }
+  const programTruthDigest = canonicalSha256(programFiles);
+  if (
+    programTruthClaims?.validated !== true ||
+    programTruthClaims?.deterministic !== true ||
+    programTruthClaims?.digest !== programTruthDigest
+  ) {
+    throw new GoPromotionGitError("PROGRAM_TRUTH_BINDING_MISMATCH");
+  }
+
+  const manifestBytes = await readCandidatePath(
+    resolve(root, CANDIDATE_MANIFEST_PATH),
+  );
+  let manifest;
+  try {
+    manifest = parseStrictJson(
+      new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes),
+    );
+  } catch {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_JSON_INVALID");
+  }
+  const manifestProblems = validateManifest(manifest);
+  if (manifestProblems.length > 0) {
+    throw new GoPromotionGitError(
+      "CANDIDATE_MANIFEST_INVALID",
+      manifestProblems,
+    );
+  }
+  if (manifest.releaseId !== releaseId) {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_RELEASE_MISMATCH");
+  }
+  if (manifest?.candidate?.branch !== "main") {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_BRANCH_MISMATCH");
+  }
+  assertSchemaBinding(manifest?.schemaActual, schemaClaims, "SCHEMA");
+  assertSchemaBinding(manifest?.schemaActual, restoreClaims, "RESTORE");
+  const blockerCount = Array.isArray(manifest?.promotion?.blockerCodes)
+    ? manifest.promotion.blockerCodes.length
+    : -1;
+  const manifestDigest = sha256(manifestBytes);
+  if (
+    candidateManifestClaims?.validated !== true ||
+    candidateManifestClaims?.blockerCount !== blockerCount ||
+    candidateManifestClaims?.digest !== manifestDigest
+  ) {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_BINDING_MISMATCH");
+  }
+  if (blockerCount !== 0) {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_BLOCKERS_PRESENT");
+  }
+  if (manifest?.promotion?.promotionEligible !== false) {
+    throw new GoPromotionGitError("CANDIDATE_MANIFEST_PREMATURE_PROMOTION");
+  }
+
+  const [ciWorkflowBytes, securityWorkflowBytes] = await Promise.all([
+    readCandidatePath(resolve(root, "..", CI_WORKFLOW_PATH)),
+    readCandidatePath(resolve(root, "..", SECURITY_WORKFLOW_PATH)),
+  ]);
+  await assertCandidateSnapshot({
+    candidateSha,
+    execute,
+    expectedTreeOid: candidateTreeOid,
+    root,
+  });
+  const ciWorkflow = decodeUtf8(ciWorkflowBytes, "CI_WORKFLOW_UTF8_INVALID");
+  const securityWorkflow = decodeUtf8(
+    securityWorkflowBytes,
+    "SECURITY_WORKFLOW_UTF8_INVALID",
+  );
+  const unsafeSecurityContracts = [];
+  if (sha256(securityWorkflowBytes) !== TRUSTED_SECURITY_WORKFLOW_SHA256) {
+    unsafeSecurityContracts.push("SECURITY_WORKFLOW_DIGEST_MISMATCH");
+  }
+  if (yamlContainsKey(securityWorkflow, "continue-on-error")) {
+    unsafeSecurityContracts.push("SECURITY_CONTINUE_ON_ERROR_PRESENT");
+  }
+  if (
+    /(?:^|[\s{,])["']?cmd_options["']?\s*:\s*["']?-I(?:\s|["']|$)/imu.test(
+      securityWorkflow,
+    )
+  ) {
+    unsafeSecurityContracts.push("ZAP_IGNORE_WARNINGS");
+  }
+  if (/\b(?:inputs\.)?dast_target\b/iu.test(securityWorkflow)) {
+    unsafeSecurityContracts.push("ARBITRARY_DAST_TARGET");
+  }
+  if (unsafeSecurityContracts.length > 0) {
+    throw new GoPromotionGitError(
+      "SECURITY_WORKFLOW_NOT_BLOCKING",
+      unsafeSecurityContracts,
+    );
+  }
+  const unsafeCiContracts = [];
+  const trustedCiWorkflow =
+    sha256(ciWorkflowBytes) === TRUSTED_CI_WORKFLOW_SHA256;
+  if (!trustedCiWorkflow) {
+    unsafeCiContracts.push("CI_WORKFLOW_DIGEST_MISMATCH");
+  }
+  if (!trustedCiWorkflow && yamlContainsKey(ciWorkflow, "continue-on-error")) {
+    unsafeCiContracts.push("CI_CONTINUE_ON_ERROR_PRESENT");
+  }
+  if (unsafeCiContracts.length > 0) {
+    throw new GoPromotionGitError(
+      "CI_WORKFLOW_NOT_BLOCKING",
+      unsafeCiContracts,
+    );
+  }
+
+  return Object.freeze({
+    candidateManifestDigest: manifestDigest,
+    candidateTreeOid,
+    ciWorkflowDigest: sha256(ciWorkflowBytes),
+    programTruthDigest,
+    securityWorkflowDigest: sha256(securityWorkflowBytes),
+  });
+}
+
+async function assertCandidateSnapshot({
+  candidateSha,
+  execute,
+  expectedTreeOid,
+  root,
+}) {
+  const head = (
+    await command(execute, "git", ["rev-parse", "HEAD"], root)
+  ).trim();
+  if (head !== candidateSha) {
+    throw new GoPromotionGitError("CHECKED_OUT_SHA_MISMATCH");
+  }
+  const treeOid = (
+    await command(execute, "git", ["rev-parse", "HEAD^{tree}"], root)
+  ).trim();
+  if (!FULL_SHA.test(treeOid)) {
+    throw new GoPromotionGitError("CANDIDATE_TREE_OID_INVALID");
+  }
+  if (expectedTreeOid !== undefined && treeOid !== expectedTreeOid) {
+    throw new GoPromotionGitError("CANDIDATE_TREE_CHANGED_DURING_VERIFICATION");
+  }
+  const status = await command(
+    execute,
+    "git",
+    ["status", "--porcelain=v1", "--untracked-files=all"],
+    root,
+  );
+  if (status.trim() !== "") {
+    throw new GoPromotionGitError("CANDIDATE_WORKTREE_DIRTY");
+  }
+  return treeOid;
+}
+
+async function committedBytes(execute, candidateSha, path, root) {
+  try {
+    const result = await execute("git", ["show", `${candidateSha}:${path}`], {
+      cwd: root,
+      encoding: null,
+      env: verificationChildEnvironment(),
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return Buffer.from(result?.stdout ?? Buffer.alloc(0));
+  } catch (error) {
+    const code =
+      typeof error?.code === "string" &&
+      /^[A-Z0-9_.:-]{1,80}$/u.test(error.code)
+        ? error.code
+        : "GIT_OBJECT_READ_FAILED";
+    throw new GoPromotionGitError("CANDIDATE_COMMITTED_BLOB_UNAVAILABLE", [
+      code,
+    ]);
+  }
+}
+
+function repositoryPath(repositoryRoot, absolutePath) {
+  const path = relative(repositoryRoot, absolutePath);
+  if (path === "" || !isInsideRepository(repositoryRoot, absolutePath)) {
+    return null;
+  }
+  return path.split(sep).join("/");
+}
+
+function isInsideRepository(repositoryRoot, absolutePath) {
+  const path = relative(repositoryRoot, absolutePath);
+  return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+function assertSchemaBinding(manifestSchema, claims, label) {
+  if (!claims || claims.compatible === false) {
+    throw new GoPromotionGitError(`${label}_MANIFEST_BINDING_MISMATCH`);
+  }
+  for (const field of ["migrationCount", "migrationHead"]) {
+    if (claims[field] !== manifestSchema?.[field]) {
+      throw new GoPromotionGitError(`${label}_MANIFEST_BINDING_MISMATCH`, [
+        field,
+      ]);
+    }
+  }
+  // The release manifest keeps a historical 16-hex operational fingerprint,
+  // while GO receipts intentionally require a full SHA-256. Bind the receipt
+  // field to the manifest's full datamodel fingerprint; the manifest bytes
+  // (including the short fingerprint) remain bound by manifestDigest.
+  if (claims.schemaFingerprint !== manifestSchema?.datamodelFingerprint) {
+    throw new GoPromotionGitError(`${label}_MANIFEST_BINDING_MISMATCH`, [
+      "schemaFingerprint",
+    ]);
+  }
+}
+
+function decodeUtf8(bytes, code) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new GoPromotionGitError(code);
+  }
+}
+
+function yamlContainsKey(source, key) {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = new RegExp(`(?:^|[\\s{,])["']?${escaped}["']?\\s*:`, "iu");
+  return source
+    .split(/\r?\n/u)
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .some((line) => pattern.test(line));
+}
+
+async function command(execute, executable, args, cwd) {
+  try {
+    const result = await execute(executable, args, {
+      cwd,
+      encoding: "utf8",
+      env: verificationChildEnvironment(),
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return result?.stdout ?? "";
+  } catch (error) {
+    const code =
+      typeof error?.code === "string" &&
+      /^[A-Z0-9_.:-]{1,80}$/u.test(error.code)
+        ? error.code
+        : "COMMAND_FAILED";
+    throw new GoPromotionGitError("CANDIDATE_GIT_VERIFICATION_FAILED", [code]);
+  }
+}
+
+function verificationChildEnvironment() {
+  const allowed = [
+    "APPDATA",
+    "CI",
+    "HOME",
+    "LOCALAPPDATA",
+    "NO_COLOR",
+    "PATH",
+    "Path",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+  ];
+  return Object.fromEntries(
+    allowed
+      .filter((name) => typeof process.env[name] === "string")
+      .map((name) => [name, process.env[name]]),
+  );
+}
+
+export const GO_PROMOTION_PROGRAM_TRUTH_PATHS = PROGRAM_TRUTH_PATHS;
+export const GO_PROMOTION_CANDIDATE_MANIFEST_PATH = CANDIDATE_MANIFEST_PATH;
+export const GO_PROMOTION_CI_WORKFLOW_PATH = CI_WORKFLOW_PATH;
+export const GO_PROMOTION_SECURITY_WORKFLOW_PATH = SECURITY_WORKFLOW_PATH;

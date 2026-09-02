@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-09-02T04:12:53.9316668Z",
+  "state": "DEPLOYED_OBSERVATION_COMPLETE",
+  "promotionEligible": false,
+  "decision": "NO_GO",
+  "project": {
+    "id": "e479532f-934b-48c4-a03b-e4fb52b685e2",
+    "environmentId": "462e1f50-6a07-4673-8e63-d3251d91eb78",
+    "environment": "production"
+  },
+  "release": {
+    "repository": "LuizDanielOliveira/MaWall",
+    "branch": "main",
+    "candidateSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+    "candidateTree": "ace6ff10cc314d1aa5b27a8eb276809189e8a604",
+    "sourcePr": 161,
+    "sourcePrMergedAt": "2026-09-02T02:43:53Z",
+    "migrationCount": 238,
+    "migrationHead": "20260830120000_a_purga_sem_tenant_e_os_indices_que_a_sustentam",
+    "schemaFingerprint": "sha256:b56935ab3f563a79",
+    "migrationDiffFromPreviousProduction": 0
+  },
+  "releaseChecks": {
+    "historicalPreMergeTreeEquivalent": {
+      "headSha": "661fa7ba7097fc38af30f2d02b4526eea9036b14",
+      "headTree": "ace6ff10cc314d1aa5b27a8eb276809189e8a604",
+      "runAttempt": 1,
+      "ciRunId": 33582519794,
+      "ciConclusion": "SUCCESS",
+      "securityRunId": 33582522480,
+      "securityConclusion": "SUCCESS",
+      "relationshipToRelease": "TREE_EQUIVALENT_NOT_SAME_COMMIT"
+    },
+    "sameShaPostMerge": {
+      "headSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "runAttempt": 1,
+      "ciRunId": 33584342270,
+      "ciConclusion": "SUCCESS",
+      "chromiumShards": "8/8 SUCCESS",
+      "chromiumAggregateCases": 356,
+      "securityRunId": 33584344597,
+      "securityConclusion": "SUCCESS",
+      "codeql": "SKIPPED_GH_CODE_SECURITY_NOT_ENABLED"
+    },
+    "postDeploySecurity": {
+      "runId": 33588135295,
+      "runAttempt": 1,
+      "status": "SUCCESS",
+      "headSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "dependencyAudit": "SUCCESS",
+      "semgrep": "SUCCESS",
+      "spdx": "SUCCESS",
+      "passiveZapProduction": "SUCCESS",
+      "secretScan": "SUCCESS",
+      "codeql": "SKIPPED_GH_CODE_SECURITY_NOT_ENABLED"
+    }
+  },
+  "preDeployBackup": {
+    "executionId": "c7d26724-57fc-476d-a552-53d8f1fc7a86",
+    "deploymentId": "78bdc6b5-c861-4701-9c66-82819a18e311",
+    "deploymentInstanceId": "f0ad6475-b471-41b3-95a5-ccd06d9b35de",
+    "deploymentCommit": "c1ccaabdf34f2f075c13184504be3d8167e9e71f",
+    "deploymentImageDigest": "sha256:1bafdfa7b763dafb0ba755a2d7b67b020b01701bae37a66628edf94fad2b2f66",
+    "createdAt": "2026-09-02T03:10:41.908Z",
+    "completedAt": "2026-09-02T03:11:36.491Z",
+    "status": "EXITED",
+    "backupId": "2a75be7d-1cff-4d51-82fb-42e5c82bfb4c",
+    "manifestKey": "mawall-production/daily/2026/09/20260902T031042Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_2a75be7d-1cff-4d51-82fb-42e5c82bfb4c.manifest.json",
+    "objectKey": "mawall-production/daily/2026/09/20260902T031042Z_c1ccaabdf34f2f075c13184504be3d8167e9e71f_2a75be7d-1cff-4d51-82fb-42e5c82bfb4c.dump.age",
+    "commitLogEvents": {
+      "backupStarted": 1,
+      "backupCommitted": 1,
+      "errors": 0
+    },
+    "manifestVerification": {
+      "verificationId": "0c3608b1-cdd0-460c-8847-8ab2b37bea9e",
+      "status": "VERIFIED",
+      "depth": "manifest",
+      "manifestSchema": true,
+      "manifestFinancialDigests": true,
+      "manifestObjectMetadata": true,
+      "freshness": true,
+      "ciphertextHead": true,
+      "ageHours": 0.03,
+      "maxAgeHours": 25,
+      "notProvenByThisShallowVerification": [
+        "CIPHERTEXT_BYTES",
+        "AGE_DECRYPTION",
+        "ARCHIVE_STRUCTURE",
+        "PG_RESTORE_INTO_DATABASE",
+        "RESTORED_DATA_RECONCILIATION"
+      ]
+    },
+    "restoreBoundary": "A separate PG18 deep restore drill is versioned in go-tool-01-restore-drill-2026-09-02.json; this extraordinary backup was only manifest-depth verified."
+  },
+  "railwayControlPlaneEvidence": {
+    "evidenceRef": "docs/releases/evidence/go-tool-01-production-final-state-2026-09-02.json",
+    "evidenceSha256": "73d21b6025ef9e434ff84d26a6adbdd3aeb1a175c243d9cb14edb1f2a4bad91a",
+    "capturedAt": "2026-09-02T04:12:53.9316668Z",
+    "source": "authenticated Railway GraphQL and HTTP-log queries through Railway CLI 5.29.0",
+    "projectionBoundary": "The deployment and rollback objects below are a compact projection of this re-openable sanitized capture."
+  },
+  "deployments": [
+    {
+      "service": "api",
+      "serviceId": "28b1fb2a-f2a0-4a43-bb5a-5d628908decb",
+      "deploymentId": "16e3f880-1621-4ad8-9252-1a7602e0e3bf",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "96253483-4bd7-46db-81e5-845ee362ff71",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:aef249a19148b64eb651ae9cee9f30b722d574aee8f67ed072dbd3d30a61982b",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:13:06.992Z",
+      "updatedAt": "2026-09-02T03:16:46.620Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "worker-critical",
+      "serviceId": "70ef1c61-4fba-4f1c-b23f-ab7534df8b4b",
+      "deploymentId": "4c3d493b-0d84-4a31-ad7c-a64928c53c25",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "441f3863-41cd-4769-9230-e03bc3df494e",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:9cc1a294c8aa523711dfaf1955f1d8dcf4fd6e54c9e51a5a8240adc3f6b5a808",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:17:36.343Z",
+      "updatedAt": "2026-09-02T03:21:23.576Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "worker-outbound",
+      "serviceId": "ffae3e8b-5eae-4e8a-8ec5-f7f3dd244334",
+      "deploymentId": "eb13f1f1-47b5-4208-a5ba-b13430338c56",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "fbe68bd0-4b70-4804-ad84-b936dc01eabf",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:75d1816780dcb0b30d0c1e15819858d32a4e40f05157a412b4227ff3d80204a3",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:21:49.674Z",
+      "updatedAt": "2026-09-02T03:24:50.346Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "worker-analytics",
+      "serviceId": "8ff27a4a-b77b-4629-b898-2933969b604a",
+      "deploymentId": "64eb06c8-286e-4d13-a8bb-29ca55de2484",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "cd3585ed-c6bf-4014-9969-04051eed1b2a",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:0154e958cb79db6c2a40622d6e1bda65aac1ddc598de8d89e42f6f3f990a43eb",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:25:24.372Z",
+      "updatedAt": "2026-09-02T03:29:20.347Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "kafka-consumer",
+      "serviceId": "71ea93b4-738c-4037-8254-935104163259",
+      "deploymentId": "46b2c199-9559-4483-b080-4aa8ca9a2bf1",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "e3696cb8-bc6c-474d-8a73-7277dad91579",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:33b3a5e2f059811f208bacd5b810392b431ac44f745ff96bed04e0c50b382bc9",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:29:30.061Z",
+      "updatedAt": "2026-09-02T03:32:47.744Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "admin",
+      "serviceId": "8d45bc0e-6c3e-4b72-94f0-333180698999",
+      "deploymentId": "944286bb-331c-43e4-8098-998db5193544",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "daaac1bc-2a15-41d3-9a3b-dc66a2349703",
+        "commitSha": "ab500042e24a2cb0cd199429537e0d5bc42b26cd",
+        "imageDigest": "sha256:6ee0fbf7dcdf220f352d9e236bd3484884d95d3915490bdccbc8567f078a5e7e",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:35:20.959Z",
+      "updatedAt": "2026-09-02T03:37:07.531Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    },
+    {
+      "service": "storefront",
+      "serviceId": "4e203a13-c1c7-4b64-b9b1-a6a7c51ae156",
+      "deploymentId": "8a890177-4398-4406-89a7-61dcd4dd4c43",
+      "commitSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "rollbackTarget": {
+        "deploymentId": "fc96aabf-5c08-4710-9d5c-36136b0ff8a8",
+        "commitSha": "7bbdf62fc47e5c38bc43394156aa43cd3db73a98",
+        "imageDigest": "sha256:cda868644e0e7b6b1ea1257ef0b6b50abd91c2e908adb74c105c0df2de93e5ce",
+        "status": "REMOVED",
+        "canRollback": true,
+        "canRedeploy": true,
+        "deploymentStopped": true
+      },
+      "createdAt": "2026-09-02T03:37:44.753Z",
+      "updatedAt": "2026-09-02T03:39:46.920Z",
+      "status": "SUCCESS",
+      "canRollback": true,
+      "canRedeploy": true,
+      "deploymentStopped": false
+    }
+  ],
+  "health": {
+    "finalObservedAt": "2026-09-02T04:10:57.1438144Z",
+    "postAutoDeployObservedAt": "2026-09-02T04:12:53.9316668Z",
+    "backendConvergedAt": "2026-09-02T03:35:11.144Z",
+    "allSevenConvergedAt": "2026-09-02T03:40:24.560Z",
+    "apiReadyHttp": 200,
+    "apiFleetHttp": 200,
+    "fleetOk": true,
+    "fleetCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+    "fleetMembers": 5,
+    "fleetProblems": [],
+    "schedulerLagSeconds": {
+      "projection.catch-up": 0,
+      "operational-load.capture": 0,
+      "operational-alerts.scan": 0,
+      "public-order.expire": 0,
+      "payment.reconcile": 0,
+      "outbox.relay": 0
+    },
+    "adminHealthHttp": 200,
+    "adminVersionCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+    "storefrontHealthHttp": 200,
+    "storefrontVersionCommit": "ea370077af4c2c082c9949ee7c213ee47a466737",
+    "canonicalSmoke": {
+      "evidenceRef": "docs/releases/evidence/go-tool-01-production-smoke-2026-09-02.json",
+      "evidenceSha256": "5c67bffdfa6b9e8b0880c125eb7f2babe4629e694c466160f7eeb224a39f595c",
+      "expectedSha": "ea370077af4c2c082c9949ee7c213ee47a466737",
+      "startedAt": "2026-09-02T03:40:41.126Z",
+      "finishedAt": "2026-09-02T03:40:43.278Z",
+      "result": "PASS_MEASURED_SURFACES_ONLY",
+      "measured": {
+        "api": "PASS",
+        "admin": "PASS",
+        "menu": "PASS"
+      },
+      "unverifiedByThisRunner": ["fleet", "synthetic", "browser"],
+      "boundary": "The persisted sanitized runner output is re-openable. Its PASS covers only API, admin and menu; it does not promote unverified surfaces or establish the GO decision."
+    }
+  },
+  "payments": {
+    "publicPixOnline": true,
+    "publicCardOnline": true,
+    "paymentReconcileEnabledExplicit": false,
+    "boundary": "Pix and card stayed enabled. This deploy evidence does not replace the later same-SHA live-payment ceremony."
+  },
+  "incident": {
+    "code": "CONTROLLED_ROLLOUT_RELEASE_IDENTITY_DIVERGED",
+    "causedByThisDeployment": true,
+    "startedAt": "2026-09-02T03:16:42.930Z",
+    "detectedAt": "2026-09-02T03:20:00Z",
+    "resolvedAt": "2026-09-02T03:35:11.144Z",
+    "impact": "Watchdog emitted release-divergence and internal-pipeline alerts while API/workers were promoted serially. The API stayed reachable; fail-closed readiness/fleet returned 503 while commits were mixed and outbox lag was nonzero.",
+    "resolution": "All five backend roles converged to the candidate SHA; readiness and fleet returned HTTP 200; scheduler lag returned to zero; the stale N-1 consumer registry record expired by TTL.",
+    "rollbackUsed": false
+  },
+  "observation": {
+    "startedAt": "2026-09-02T03:40:24.560Z",
+    "requiredUntil": "2026-09-02T04:10:24.560Z",
+    "completedAt": "2026-09-02T04:12:53.9316668Z",
+    "durationSeconds": 1949,
+    "status": "COMPLETE_NO_DIVERGENCE_AFTER_INCIDENT_RESOLUTION",
+    "http5xx": {
+      "api": 0,
+      "admin": 0,
+      "storefront": 0
+    },
+    "watchdogAlertsAfterResolution": {
+      "RELEASE_IDENTITY_DIVERGED": 0,
+      "HTTP_UNAVAILABLE": 0
+    },
+    "autoDeployRestored": true,
+    "autoDeployVerifiedAt": "2026-09-02T04:12:53.9316668Z",
+    "autoDeployRestorationTriggeredDeployment": false,
+    "boundary": "This is a completed operational observation of the deployed prerequisite, not a GO receipt and not promotionEligible=true."
+  },
+  "remainingNoGoBlockers": [
+    "GO_PROMOTION_SIGNER_NOT_BOOTSTRAPPED",
+    "GO_PROMOTION_TRUST_ROOTS_NOT_ACTIVATED",
+    "GO_PROMOTION_EXTERNAL_READ_SCOPE_UNPROVEN",
+    "GO_PROMOTION_RECEIPT_ABSENT",
+    "CODEQL_SKIPPED_GO_TOOL_07_PENDING",
+    "STAGING_ENVIRONMENT_ABSENT",
+    "PAYMENT_RECONCILE_ENABLED_NOT_EXPLICIT_TRUE",
+    "PAYMENT_LIVE_EVIDENCE_NOT_SAME_SHA",
+    "LATER_BASELINE_GATES_PENDING"
+  ]
+}
