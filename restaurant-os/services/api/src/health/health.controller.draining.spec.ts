@@ -27,7 +27,7 @@ describe('HealthController em draining', () => {
   function controllerCom(
     shutdownState: ReturnType<typeof createShutdownState>,
   ) {
-    // Os `jest.fn()` ficam em variaveis proprias para as asserções nao
+    // Os `jest.fn()` ficam em variaveis proprias para as assercoes nao
     // passarem metodo desacoplado (regra unbound-method, orcamento zero).
     const probeReadiness = jest.fn().mockResolvedValue([{ '?column?': 1 }]);
     const readFleet = jest.fn(() =>

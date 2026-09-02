@@ -94,6 +94,34 @@ describe('graceful shutdown: draining e orcamento alinhado ao lock dos jobs', ()
   });
 
   /**
+   * SIGINT e o Ctrl+C de quem desenvolve: nao ha balanceador a avisar, e a
+   * espera de drenagem so tornaria cada `nest start` interrompido 3 s mais
+   * lento. O bit de draining ainda e marcado (as sondas respondem 503), mas
+   * a aplicacao fecha sem esperar o atraso.
+   */
+  it('SIGINT marca draining e fecha sem esperar o atraso de drenagem', async () => {
+    jest.useFakeTimers();
+    const state = createShutdownState();
+    const application = { close: jest.fn(() => Promise.resolve()) };
+    const telemetry = { shutdown: jest.fn(() => Promise.resolve()) };
+    const controller = installGracefulShutdown(application, telemetry, {
+      signalTarget: new FakeSignalTarget(),
+      log: jest.fn(),
+      shutdownState: state,
+      drainDelayMs: 2_000,
+      timeoutMs: 30_000,
+    });
+
+    const shutdown = controller.shutdown('SIGINT');
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(state.isDraining()).toBe(true);
+    expect(application.close).toHaveBeenCalledTimes(1);
+    await shutdown;
+    expect(telemetry.shutdown).toHaveBeenCalledTimes(1);
+  });
+
+  /**
    * O DEFEITO (CACE-03): orcamento fixo de 30 s (20 s para `close()`) contra
    * `lockDuration` de 120 s. `worker.close()` do BullMQ espera o job ativo;
    * aos 20 s o estagio estourava e aos 30 s o processo fazia `exit(1)` com o

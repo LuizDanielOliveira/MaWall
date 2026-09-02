@@ -288,11 +288,34 @@ const workerShutdownTimeoutMs =
   shutdownBudget.drainDelayMs +
   shutdownBudget.lockDurationMs +
   shutdownBudget.telemetryReserveMs;
+// A primeira versao deste invariante (02/09/2026) fazia
+// `(drain + lock + flush) - drain - flush >= lock`, verdadeiro para qualquer
+// numero — nao afirmava nada. O que pode quebrar a relacao e CODIGO, nao
+// aritmetica: (1) o orcamento do worker deixar de ser derivado do lock em
+// `resolveGracefulShutdownTimeoutMs`; (2) a reparticao de `planShutdownBudget`
+// mudar de forma sem que a etapa de `close()` continue recebendo o lock. Os
+// dois regex abaixo prendem a forma do codigo, e o espelho numerico da
+// reparticao real (flush = min(reserva, floor(total/3)); close() = total -
+// drenagem - flush) prova a consequencia com os defaults lidos do fonte.
 invariant(
-  workerShutdownTimeoutMs -
-    shutdownBudget.drainDelayMs -
-    shutdownBudget.telemetryReserveMs >=
-    shutdownBudget.lockDurationMs,
+  /DEFAULT_DRAIN_DELAY_MS \+ lockDurationMs \+ TELEMETRY_FLUSH_RESERVE_MS/.test(
+    gracefulShutdownSource,
+  ),
+  "SHUTDOWN_WORKER_BUDGET_NOT_DERIVED_FROM_LOCK",
+);
+invariant(
+  /Math\.min\(TELEMETRY_FLUSH_RESERVE_MS, Math\.floor\(timeoutMs \/ 3\)\)[\s\S]*?timeoutMs - drainDelayMs - telemetryMs/.test(
+    gracefulShutdownSource,
+  ),
+  "SHUTDOWN_BUDGET_PARTITION_DRIFT",
+);
+const workerBudget = planShutdownBudgetMirror({
+  timeoutMs: workerShutdownTimeoutMs,
+  drainDelayMs: shutdownBudget.drainDelayMs,
+  telemetryReserveMs: shutdownBudget.telemetryReserveMs,
+});
+invariant(
+  workerBudget.applicationMs >= shutdownBudget.lockDurationMs,
   "WORKER_SHUTDOWN_BUDGET_BELOW_LOCK",
 );
 // Margem entre "o processo saiu sozinho" e "a Railway mandou SIGKILL".
@@ -1471,6 +1494,20 @@ async function readText(relativePath) {
 
 function command(value) {
   return Array.isArray(value) ? value.join(" && ") : String(value ?? "");
+}
+
+function planShutdownBudgetMirror({
+  timeoutMs,
+  drainDelayMs,
+  telemetryReserveMs,
+}) {
+  const drain = Math.min(drainDelayMs, Math.max(0, timeoutMs - 2));
+  const telemetryMs = Math.max(
+    1,
+    Math.min(telemetryReserveMs, Math.floor(timeoutMs / 3)),
+  );
+  const applicationMs = Math.max(1, timeoutMs - drain - telemetryMs);
+  return { drainDelayMs: drain, applicationMs, telemetryMs };
 }
 
 function readExportedMilliseconds(source, name) {

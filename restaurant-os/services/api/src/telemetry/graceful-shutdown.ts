@@ -50,7 +50,8 @@ type ShutdownComponent = 'api' | 'worker';
  * `DEFAULT_DRAIN_DELAY_MS` (3 s): janela em que a readiness ja responde 503
  * `draining` e o socket AINDA esta aberto. E o tempo para o balanceador
  * observar a recusa e parar de rotear trafego novo (CACE-13). Conta dentro
- * do orcamento total, nunca fora dele.
+ * do orcamento total, nunca fora dele. So o SIGTERM a espera; SIGINT
+ * (interativo) marca draining e fecha em seguida.
  */
 export const DEFAULT_API_GRACEFUL_SHUTDOWN_TIMEOUT_MS = 30_000;
 export const DEFAULT_BACKGROUND_JOBS_LOCK_DURATION_MS = 120_000;
@@ -186,7 +187,13 @@ export function installGracefulShutdown(
         //    de forma explicita, nao por connection reset.
         shutdownState.beginDraining();
         log(`${component}.shutdown.draining`, signal);
-        if (budget.drainDelayMs > 0) await sleep(budget.drainDelayMs);
+        // So o SIGTERM espera: e o sinal da plataforma (Railway, docker
+        // stop), e a espera existe para o balanceador ver o 503. SIGINT e o
+        // Ctrl+C de quem desenvolve — nao ha balanceador a avisar, e 3 s a
+        // mais em cada `nest start` interrompido so ensinam a matar com -9.
+        if (budget.drainDelayMs > 0 && signal === 'SIGTERM') {
+          await sleep(budget.drainDelayMs);
+        }
 
         // 2. A aplicacao fecha com o tempo que o trabalho em voo tem direito.
         const applicationResult = await settleShutdownStage(
