@@ -768,6 +768,8 @@ describe('HealthController', () => {
       configFingerprint: 'abc123def4567890',
       migrationHead: '20260811180000_desistencia_do_cliente',
       schemaFingerprint: 'sha256:1234567890abcdef',
+      tenantGuardMode: 'enforce',
+      tenantGuardScopeHash: `sha256:${'ab'.repeat(32)}`,
       startedAt: '2026-08-08T22:30:00.000Z',
       seenAt: new Date().toISOString(),
     });
@@ -821,6 +823,43 @@ describe('HealthController', () => {
       await expect(controller.fleet('Bearer certo')).resolves.toMatchObject({
         service: 'restaurant-os-api',
       });
+    });
+
+    it('expoe o modo do tenant guard e o hash do escopo de CADA membro, e nada mais do escopo', async () => {
+      /*
+       * "Frota inteira em enforce" (fase 2 do runbook do canario) so era
+       * verificavel abrindo o painel servico a servico: o registro guardava o
+       * modo e a rota o deixava cair. O harness GO-TOOL-06 le daqui antes de
+       * sondar. Publicaveis sao SO o modo e o hash canonico — o JSON de
+       * escopo e qualquer ID de cliente nunca passam por esta rota.
+       */
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        {
+          configured: true,
+          members: TODOS.map((component, index) => ({
+            ...membro(component, COMMIT),
+            tenantGuardMode: index === 4 ? 'log' : 'enforce',
+          })),
+          error: null,
+        },
+        backgroundJobsFixture(),
+      );
+      const http = responseFixture();
+
+      const resposta = await controller.fleet('Bearer certo', http.response);
+
+      expect(resposta.members.map((member) => member.tenantGuardMode)).toEqual([
+        'enforce',
+        'enforce',
+        'enforce',
+        'enforce',
+        'log',
+      ]);
+      for (const member of resposta.members) {
+        expect(member.tenantGuardScopeHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+        expect(JSON.stringify(member)).not.toMatch(/tenant_id|scopes/);
+      }
     });
 
     it('frota completa responde 200 com SHA completo, role, heartbeat, oldest pending e lag', async () => {

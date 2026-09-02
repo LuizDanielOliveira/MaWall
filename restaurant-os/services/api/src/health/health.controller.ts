@@ -348,6 +348,16 @@ export class HealthController {
         configFingerprint: member.configFingerprint,
         migrationHead: member.migrationHead,
         schemaFingerprint: member.schemaFingerprint,
+        /*
+         * O modo do tenant guard POR PROCESSO — 02/09/2026. O registro ja
+         * guardava os dois campos e a rota os deixava cair, entao "frota
+         * inteira em enforce" (fase 2 do runbook do canario) so podia ser
+         * afirmado abrindo o painel servico a servico. Sao os unicos dois
+         * valores que a policy declara publicaveis: o modo e o hash canonico
+         * do escopo — nunca o JSON nem um ID de cliente.
+         */
+        tenantGuardMode: member.tenantGuardMode,
+        tenantGuardScopeHash: member.tenantGuardScopeHash,
         startedAt: member.startedAt,
         seenAt: member.seenAt,
         heartbeatAgeSeconds: this.heartbeatAgeSeconds(member.seenAt, now),
