@@ -33,6 +33,7 @@ import {
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
+import { releaseOrderItemsWithin } from '../inventory/release-order-items';
 import {
   cancellationTargetKey,
   loadLatestCancellationCommands,
@@ -2266,6 +2267,45 @@ export class OrdersService {
               data: { status: 'CANCELLED', cancelledAt: now },
             });
           }
+
+          /*
+           * O ESTOQUE VOLTA — e ate 02/09/2026 nao voltava (achado CACE-02).
+           *
+           * `send` baixa estoque no envio quando o momento da filial e
+           * ON_ORDER_SENT. Este metodo desfazia TUDO menos isso: itens,
+           * comandas, linhas da conta e corrida caiam, e o ingrediente ficava
+           * baixado para sempre — cada cancelamento antes do preparo era uma
+           * perda de inventario sem nenhum movimento que a explicasse.
+           *
+           * O primitivo e o MESMO do CAN do iFood (`releaseOrderItemsWithin`):
+           * grava o inverso de cada SALE_CONSUMPTION congelado como ADJUSTMENT
+           * referenciando o item, e e idempotente pela chave unica — a segunda
+           * chamada encontra o ajuste e nao devolve de novo. Chamado direto no
+           * `tx`, como `cancelDeliveryWithin` logo abaixo: ele opera so sobre a
+           * transacao que ja esta aberta.
+           *
+           * ANTES da conta, de proposito: e a mesma ordem de `send`
+           * (ingredientes -> conta), para os dois caminhos nunca cruzarem locks
+           * em sentidos opostos.
+           *
+           * `PREPARATION_STARTED` derruba a transacao inteira: ingrediente que
+           * ja virou prato e desperdicio, nao estoque, e a guarda de status la
+           * em cima nao enxerga os carimbos de tempo que este primitivo le.
+           */
+          const devolucao = await releaseOrderItemsWithin(
+            tx,
+            { tenantId: user.tenantId, branchId, orderId: order.id },
+            itemIds,
+            dto.reason?.trim()
+              ? `Devolucao ao estoque: pedido cancelado (${dto.reason.trim().slice(0, 200)})`
+              : 'Devolucao ao estoque: pedido cancelado antes do preparo.',
+          );
+          if (devolucao.outcome === 'PREPARATION_STARTED') {
+            throw new BadRequestException(
+              'Pedido já entrou em preparo e não pode ser cancelado.',
+            );
+          }
+
           if (billId) {
             await tx.billItem.deleteMany({
               where: { billId, orderItemId: { in: itemIds } },
