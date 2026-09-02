@@ -110,6 +110,7 @@
  * e INFRAESTRUTURA, nunca politica". A politica deste gate (percursos, catraca,
  * invariantes) mora inteira aqui.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
   cp,
@@ -143,6 +144,53 @@ const baselinePath = resolve(
   "scripts/baselines/menu-browser-quality.json",
 );
 const updateBaseline = process.argv.includes("--update-baseline");
+
+/**
+ * RELATORIO EM ARQUIVO — para o CI subir como artifact preso ao SHA (02/09/2026).
+ *
+ * Ate aqui o unico produto deste gate era o JSON no stdout, ou seja, o log do
+ * job: some com a retencao do run, nao tem nome com SHA e ninguem o baixa para
+ * conferir um numero. `--report=<caminho>` escreve o MESMO documento num
+ * arquivo (caminho relativo a `restaurant-os/`; o diretorio e criado). Na
+ * reprovacao o arquivo carrega a lista de falhas e a evidencia; num erro de
+ * infraestrutura (navegador que nao subiu, percurso que nao terminou), a
+ * mensagem — e justamente nesses dois casos que alguem precisa ler o que
+ * aconteceu. Sem o flag nada muda.
+ */
+const reportArgument = process.argv.find((argument) =>
+  argument.startsWith("--report="),
+);
+const reportPath = reportArgument
+  ? resolve(root, reportArgument.slice("--report=".length))
+  : null;
+let reportWritten = false;
+
+async function writeReport(document) {
+  if (!reportPath) return null;
+  await mkdir(resolve(reportPath, ".."), { recursive: true });
+  await writeFile(reportPath, `${JSON.stringify(document, null, 2)}\n`, "utf8");
+  reportWritten = true;
+  return relative(root, reportPath).replaceAll("\\", "/");
+}
+
+/**
+ * O COMMIT QUE ESTE RELATORIO DESCREVE — a mesma regra do gate irmao
+ * (`check-web-browser-quality.mjs`, `sourceRevision`): `BROWSER_QUALITY_SOURCE_SHA`
+ * primeiro, porque em `pull_request` o `GITHUB_SHA` e o commit de MERGE, que
+ * nunca existiu em lugar nenhum; depois `GITHUB_SHA`; fora do CI, o HEAD.
+ */
+function sourceRevision() {
+  const configured =
+    process.env.BROWSER_QUALITY_SOURCE_SHA ?? process.env.GITHUB_SHA;
+  const revision = configured
+    ? String(configured).trim()
+    : execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+  return revision.toLowerCase();
+}
 
 /**
  * O slug da loja no dublê. Entra na URL (`/pedir/:slug`, `App.tsx:52`) e na
@@ -291,6 +339,17 @@ const ONLINE_PAYMENT_JOURNEY_IDS = new Set(["pix-online", "card-online"]);
 const includeConditionalOnlinePayment = process.argv.includes(
   "--include-conditional-online-payment",
 );
+
+/**
+ * O NOME DO PERFIL MEDIDO, no relatorio e no artifact. Dois passos do CI rodam
+ * este gate (beta e pagamento online); um vermelho precisa dizer QUAL dos dois
+ * caiu sem ninguem abrir o JSON inteiro.
+ */
+const PROFILE_LABEL = [
+  "beta",
+  ...(includeConditionalDelivery ? ["delivery"] : []),
+  ...(includeConditionalOnlinePayment ? ["online-payment"] : []),
+].join("+");
 
 /**
  * Um percurso condicional so entra na matriz quando o flag DELE foi pedido.
@@ -523,6 +582,18 @@ async function main() {
         })),
         pub03,
       };
+      await writeReport({
+        status: "failed",
+        gate: "menu-browser-quality",
+        sourceSha: sourceRevision(),
+        profile: PROFILE_LABEL,
+        browser: browserVersion.Browser,
+        artifact: relative(root, distribution).replaceAll("\\", "/"),
+        artifactFreshness: await artifactFreshness(),
+        baseline: baseline.summary,
+        failures,
+        evidence,
+      });
       throw new Error(
         [
           "MENU_BROWSER_QUALITY_FAILED",
@@ -532,67 +603,64 @@ async function main() {
       );
     }
 
-    console.log(
-      JSON.stringify(
-        {
-          gate: "menu-browser-quality",
-          browser: browserVersion.Browser,
-          artifact: relative(root, distribution).replaceAll("\\", "/"),
-          artifactFreshness: await artifactFreshness(),
-          server: "apps/menu/serve.mjs (createSpaServer) — o mesmo de producao",
-          baseline: baseline.summary,
-          improvements: baseline.improvements,
-          betaCertification: pub03,
-          capabilityProfiles: {
-            beta: {
-              pickup: true,
-              delivery: false,
-              coupon: false,
-              addressMap: false,
-              evidence:
-                "fixture efetivo do navegador; a UI precisa esconder entrega, cupom e mapa",
-            },
-            conditionalDelivery: {
-              status: includeConditionalDelivery ? "requested" : "not-run",
-              command:
-                "node scripts/check-menu-browser-quality.mjs --include-conditional-delivery",
-              pin: "exige artefato construido com VITE_MAPBOX_PUBLIC_TOKEN e habilitacao externa explicita; nao participa do PASS beta",
-            },
-            conditionalOnlinePayment: {
-              status: includeConditionalOnlinePayment ? "requested" : "not-run",
-              command:
-                "node scripts/check-menu-browser-quality.mjs --include-conditional-online-payment",
-              journeys: [...ONLINE_PAYMENT_JOURNEY_IDS],
-              profile:
-                "filial com pre-pagamento ligado (onlinePayment) e so dinheiro na porta; o perfil beta nao tem nenhuma das duas coisas e por isso estes percursos nao entram no PASS beta",
-              measures:
-                "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao)",
-            },
-          },
-          determinism: {
-            clock: `controlado pelo harness a partir de ${CLOCK_EPOCH}; avancado ${FILL_TIME_MS}ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)`,
-            longTimers:
-              "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
-            network:
-              "fetch de /public/v1/* dublado no documento. Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente, e uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade. RESSALVA MEDIDA: nos doze percursos historicos NAO ha interceptacao, e o `security.js` que apps/menu/serve.mjs injeta no <head> de toda resposta HTML (serve.mjs:696,754) e buscado na internet de verdade — buraco de hermetismo herdado, deixado de fora desta onda porque fecha-lo mexeria no transporte das doze entradas ja congeladas",
-            screenshots:
-              "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
-          },
-          countingRule:
-            "um passo = uma interacao; preencher um campo conta UM passo e tambem soma em campos digitados; rolagem nao e passo (vira ponto de abandono)",
-          journeys: results.map(
-            ({ journey, viewport, measurement, notes }) => ({
-              journey,
-              viewport,
-              notes,
-              ...measurement,
-            }),
-          ),
+    const report = {
+      status: "passed",
+      gate: "menu-browser-quality",
+      sourceSha: sourceRevision(),
+      profile: PROFILE_LABEL,
+      browser: browserVersion.Browser,
+      artifact: relative(root, distribution).replaceAll("\\", "/"),
+      artifactFreshness: await artifactFreshness(),
+      server: "apps/menu/serve.mjs (createSpaServer) — o mesmo de producao",
+      baseline: baseline.summary,
+      improvements: baseline.improvements,
+      betaCertification: pub03,
+      capabilityProfiles: {
+        beta: {
+          pickup: true,
+          delivery: false,
+          coupon: false,
+          addressMap: false,
+          evidence:
+            "fixture efetivo do navegador; a UI precisa esconder entrega, cupom e mapa",
         },
-        null,
-        2,
-      ),
-    );
+        conditionalDelivery: {
+          status: includeConditionalDelivery ? "requested" : "not-run",
+          command:
+            "node scripts/check-menu-browser-quality.mjs --include-conditional-delivery",
+          pin: "exige artefato construido com VITE_MAPBOX_PUBLIC_TOKEN e habilitacao externa explicita; nao participa do PASS beta",
+        },
+        conditionalOnlinePayment: {
+          status: includeConditionalOnlinePayment ? "requested" : "not-run",
+          command:
+            "node scripts/check-menu-browser-quality.mjs --include-conditional-online-payment",
+          journeys: [...ONLINE_PAYMENT_JOURNEY_IDS],
+          profile:
+            "filial com pre-pagamento ligado (onlinePayment) e so dinheiro na porta; o perfil beta nao tem nenhuma das duas coisas e por isso estes percursos nao entram no PASS beta",
+          measures:
+            "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao)",
+        },
+      },
+      determinism: {
+        clock: `controlado pelo harness a partir de ${CLOCK_EPOCH}; avancado ${FILL_TIME_MS}ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)`,
+        longTimers:
+          "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
+        network:
+          "fetch de /public/v1/* dublado no documento. Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente, e uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade. RESSALVA MEDIDA: nos doze percursos historicos NAO ha interceptacao, e o `security.js` que apps/menu/serve.mjs injeta no <head> de toda resposta HTML (serve.mjs:696,754) e buscado na internet de verdade — buraco de hermetismo herdado, deixado de fora desta onda porque fecha-lo mexeria no transporte das doze entradas ja congeladas",
+        screenshots:
+          "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
+      },
+      countingRule:
+        "um passo = uma interacao; preencher um campo conta UM passo e tambem soma em campos digitados; rolagem nao e passo (vira ponto de abandono)",
+      journeys: results.map(({ journey, viewport, measurement, notes }) => ({
+        journey,
+        viewport,
+        notes,
+        ...measurement,
+      })),
+    };
+    const reportFile = await writeReport(report);
+    console.log(JSON.stringify({ ...report, reportFile }, null, 2));
 
     void browserOutput;
   } finally {
@@ -799,6 +867,98 @@ const PUB03_BUDGET = Object.freeze({
   cumulativeLayoutShift: 0.1,
 });
 
+/**
+ * INP POR MEDIANA DE RODADAS — escrito depois de o gate REPROVAR POR SORTEIO
+ * duas vezes seguidas, em 02/09/2026, sem uma linha do produto ter mudado.
+ *
+ * O flagrante: duas execucoes completas na mesma maquina, mesmo artefato,
+ * mesmo Chromium. Na primeira, `mobile-390-light` mediu INP 304 ms (e os
+ * outros onze cenarios entre 56 e 192); na segunda, `mobile-390-light` mediu
+ * 72 e quem deu 304 foi `mobile-320-extreme-100-items-cart-8` (144 na
+ * rodada anterior). O mesmo numero, 304, migrando de cenario, e um retrato da
+ * MAQUINA — um processo vizinho roubando a CPU no instante do toque — e nao
+ * do produto. Com o gate entrando no CI de todo PR, um vermelho que troca de
+ * lugar a cada rodada e o pior desfecho possivel: ensina a ignorar vermelho.
+ *
+ * A REGRA, e o que ela NAO afrouxa. O INP de uma rodada continua sendo o pior
+ * toque da rodada (`max` sobre `interactionId`, com `durationThreshold` de
+ * 16 ms) — a definicao do Event Timing para menos de 50 interacoes. O que
+ * muda e a decisao: quando um cenario reprova SOMENTE por INP, ele e medido
+ * de novo ate somar `PUB03_INP_RUNS` rodadas e o veredito sai da MEDIANA das
+ * rodadas, contra o MESMO orcamento de 200 ms. Uma regressao real (o produto
+ * ficou lento) reprova em duas de tres rodadas e continua reprovando; um
+ * espirro da maquina reprova em uma e e vencido pelas outras duas. Toda
+ * outra falha de qualquer rodada (LCP, CLS, foco, semantica) entra na lista
+ * — rodar de novo so pode ACHAR mais, nunca esconder. As rodadas extras so
+ * existem no caminho vermelho: a rodada verde custa exatamente o que custava.
+ *
+ * Lighthouse CI faz o mesmo (`numberOfRuns` + mediana) pelo mesmo motivo. O
+ * relatorio grava todas as rodadas (`interactionToNextPaintRunsMs`) e o pior
+ * toque de cada uma (`interactionToNextPaintWorst`): quem for baixar o numero
+ * precisa saber qual toque foi, nao so quanto.
+ */
+const PUB03_INP_RUNS = 3;
+const INP_FAILURE_PREFIX = "INP ";
+
+/**
+ * O veredito de INP sobre varias rodadas do mesmo cenario. Pura, exportada e
+ * testada em `scripts/tests/menu-browser-quality-inp.test.mjs`.
+ *
+ * Recebe os resultados de `auditPub03Scenario` (cada um com `failures` e
+ * `performance`) e devolve o resultado REPRESENTATIVO: o da rodada mediana,
+ * com as falhas nao-INP de TODAS as rodadas somadas e a falha de INP
+ * recalculada sobre a mediana.
+ */
+function pub03InpVerdict(
+  runs,
+  budgetMs = PUB03_BUDGET.interactionToNextPaintMs,
+) {
+  assert(runs.length > 0, "MENU_PUB03_INP_VERDICT_EMPTY");
+  const inpOf = (run) =>
+    Number(run.performance?.interactionToNextPaintUpperBoundMs ?? Infinity);
+  const sorted = [...runs].sort(
+    (first, second) => inpOf(first) - inpOf(second),
+  );
+  const representative = sorted[Math.floor((sorted.length - 1) / 2)];
+  const medianMs = inpOf(representative);
+  const otherFailures = [];
+  for (const run of runs) {
+    for (const failure of run.failures) {
+      if (
+        !failure.startsWith(INP_FAILURE_PREFIX) &&
+        !otherFailures.includes(failure)
+      ) {
+        otherFailures.push(failure);
+      }
+    }
+  }
+  const runsMs = runs.map(inpOf);
+  const failures = [...otherFailures];
+  if (!Number.isFinite(medianMs) || medianMs > budgetMs) {
+    failures.push(
+      `${INP_FAILURE_PREFIX}${medianMs}ms (mediana de ${runs.length} rodadas: ${runsMs.join(", ")}) excede ${budgetMs}ms`,
+    );
+  }
+  return {
+    ...representative,
+    performance: representative.performance
+      ? {
+          ...representative.performance,
+          interactionToNextPaintRunsMs: runsMs,
+          interactionToNextPaintMedianMs: medianMs,
+        }
+      : representative.performance,
+    failures,
+  };
+}
+
+function failedOnlyByInp(result) {
+  return (
+    result.failures.length > 0 &&
+    result.failures.every((failure) => failure.startsWith(INP_FAILURE_PREFIX))
+  );
+}
+
 async function auditPub03Matrix({ browserHttpUrl, previewUrl }) {
   const scenarios = requestedPub03Scenarios.length
     ? PUB03_SCENARIOS.filter((scenario) =>
@@ -809,9 +969,19 @@ async function auditPub03Matrix({ browserHttpUrl, previewUrl }) {
 
   const results = [];
   for (const scenario of scenarios) {
-    results.push(
+    const runs = [
       await auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }),
-    );
+    ];
+    if (failedOnlyByInp(runs[0])) {
+      while (runs.length < PUB03_INP_RUNS) {
+        runs.push(
+          await auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }),
+        );
+      }
+      results.push(pub03InpVerdict(runs));
+    } else {
+      results.push(runs[0]);
+    }
   }
   const failures = results.flatMap((result) =>
     result.failures.map((failure) => `${result.id}: ${failure}`),
@@ -1371,6 +1541,7 @@ function pub03PerformanceAudit() {
     interactionToNextPaintUpperBoundMs:
       samples > 0 ? Math.round(observedInp) : 16,
     interactionSamples: samples,
+    interactionToNextPaintWorst: vitals.inpWorst ?? null,
     eventTimingSupported: Boolean(vitals.eventTimingSupported),
     eventTimingCensoring:
       samples > 0
@@ -3298,6 +3469,7 @@ function deterministicEnvironment(config) {
       cls: 0,
       lcp: 0,
       inp: 0,
+      inpWorst: null,
       inpSamples: 0,
       eventTimingSupported:
         typeof PerformanceObserver !== "undefined" &&
@@ -3331,6 +3503,20 @@ function deterministicEnvironment(config) {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         if (!entry.interactionId) continue;
+        if (entry.duration > gate.vitals.inp) {
+          const target = entry.target;
+          gate.vitals.inpWorst = {
+            name: entry.name,
+            durationMs: Math.round(entry.duration),
+            target: target
+              ? `${target.tagName?.toLowerCase() ?? "?"}${
+                  typeof target.className === "string" && target.className
+                    ? `.${target.className.trim().split(/\s+/).join(".")}`
+                    : ""
+                }`
+              : null,
+          };
+        }
         gate.vitals.inp = Math.max(gate.vitals.inp, entry.duration);
         gate.vitals.inpSamples += 1;
       }
@@ -4880,7 +5066,34 @@ const isEntrypoint =
   resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntrypoint) {
-  await main();
+  try {
+    await main();
+  } catch (error) {
+    // O relatorio de reprovacao (com evidencia) ja foi escrito pelo proprio
+    // `main`; aqui so entra o que morreu ANTES de haver medicao — navegador
+    // que nao subiu, percurso interrompido, artefato ausente.
+    if (!reportWritten) {
+      await writeReport({
+        status: "error",
+        gate: "menu-browser-quality",
+        sourceSha: sourceRevision(),
+        profile: PROFILE_LABEL,
+        error: String(error instanceof Error ? error.message : error).slice(
+          0,
+          20_000,
+        ),
+      }).catch(() => {});
+    }
+    throw error;
+  }
 }
 
-export { JOURNEYS, MENU_FIXTURE, STORE_FIXTURE, surfaceProbe };
+export {
+  JOURNEYS,
+  MENU_FIXTURE,
+  PUB03_BUDGET,
+  PUB03_INP_RUNS,
+  STORE_FIXTURE,
+  pub03InpVerdict,
+  surfaceProbe,
+};
