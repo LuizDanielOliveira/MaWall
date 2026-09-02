@@ -1,6 +1,6 @@
 # Entrada externa — o que só você pode fornecer
 
-> **HISTÓRICO** — baseline declarado: `main@d303acceccaf5fd116e986909709a283d9aa2390`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../archive/README.md).
+> **HISTÓRICO** — baseline declarado: `main@d303acceccaf5fd116e986909709a283d9aa2390`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../../README.md).
 
 Baseline: `main@d303acceccaf5fd116e986909709a283d9aa2390`. Decisão de release: `NO_GO`.
 
@@ -29,7 +29,7 @@ qual evidência fecha o bloqueio.
 não apaga e não restaura backup produtivo.
 
 O repositório já tem o ensaio local (`pnpm db:backup:drill`, documentado em
-[backup-e-restore.md](../backup-e-restore.md)), que prova dump→restore em banco
+[backup-e-restore.md](../../../backup-e-restore.md)), que prova dump→restore em banco
 descartável. Isso **não** prova cópia externa nem recuperação de produção.
 
 O que precisa chegar:
@@ -154,7 +154,7 @@ Duas limitações adicionais de conta única, já descobertas e documentadas em
   Owner num repositório de uma pessoa só bloquearia qualquer merge para sempre.
   O degrau imponível hoje é: PR obrigatório + checks obrigatórios + bloqueio de
   force-push. Revisão por segunda pessoa exige segunda conta;
-- o arquivo [`.github/CODEOWNERS`](../../../.github/CODEOWNERS) já está criado e
+- o arquivo [`.github/CODEOWNERS`](../../../../../.github/CODEOWNERS) já está criado e
   fica **advisory** até o enforcement existir.
 
 Fecha com: plano ativo, ruleset aplicado (o comando pronto está no doc acima), e

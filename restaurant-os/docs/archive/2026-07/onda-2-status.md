@@ -1,6 +1,6 @@
 # Onda 2 — segurança, observabilidade e recuperabilidade
 
-> **HISTÓRICO** — baseline declarado: corte de 14/07/2026, commit `fcb4e6ca`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+> **HISTÓRICO** — baseline declarado: corte de 14/07/2026, commit `fcb4e6ca`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../README.md).
 
 **Data de corte:** 14 de julho de 2026
 
@@ -189,8 +189,8 @@ suspenso.
 - auditoria fail-closed nas alterações críticas;
 - backup verificável e restore drill em banco temporário.
 
-Runbooks: [MFA TOTP](./mfa-totp-operacao.md) e
-[backup e restore](./backup-e-restore.md).
+Runbooks: [MFA TOTP](../../mfa-totp-operacao.md) e
+[backup e restore](../../backup-e-restore.md).
 
 ### Isolamento multitenant e consistência
 
@@ -203,7 +203,7 @@ Runbooks: [MFA TOTP](./mfa-totp-operacao.md) e
 
 RLS continua condicionada a contexto transacional universal com `SET LOCAL`
 em API, worker, jobs e superadmin. Ativá-la parcialmente criaria isolamento
-inconsistente. Matriz: [isolamento multitenant](./matriz-isolamento-multitenant.md).
+inconsistente. Matriz: [isolamento multitenant](../../matriz-isolamento-multitenant.md).
 
 ### Background jobs e outbox
 
@@ -267,7 +267,7 @@ efeitos externos executados diretamente pelo handler.
 Pattern, Outcome e Consolidation estão na fila e só são promovidos com flag
 explicitamente `true`. Initiative permanece não executável. A fila única não
 preempta job analítico e o fence ainda não alcança todos os efeitos do handler;
-veja o runbook de [background jobs](./background-jobs-operacao.md).
+veja o runbook de [background jobs](../../background-jobs-operacao.md).
 
 ### Observabilidade e tracing
 
@@ -292,8 +292,8 @@ veja o runbook de [background jobs](./background-jobs-operacao.md).
 BullMQ não recebe contexto externo nesta fatia e WebSocket ainda não propaga
 trace. As métricas da Inbox são mantidas em memória pelo worker do consumer de
 prova, que ainda não possui endpoint Prometheus coletado. Baselines:
-[observabilidade](./observabilidade-baseline.md) e
-[OpenTelemetry/OTLP](./opentelemetry-otlp.md).
+[observabilidade](../../observabilidade-baseline.md) e
+[OpenTelemetry/OTLP](../../opentelemetry-otlp.md).
 
 ### Retenção, LGPD e Sinapse
 

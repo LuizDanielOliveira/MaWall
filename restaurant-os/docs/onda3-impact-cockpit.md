@@ -49,6 +49,6 @@ A instrução extraída diretamente de `ImpactAggregationService` foi executada 
 Essa evidência focada agora integra a matriz final da Onda 3, junto de build,
 tipos, lint, unitários, integração, E2E e browser dinâmico no workflow
 obrigatório. O aceite técnico está registrado em
-`docs/onda3-completion-audit-2026-07-15.md`. Os oito indicadores ainda precisam
+`docs/archive/2026-07/onda3-completion-audit-2026-07-15.md`. Os oito indicadores ainda precisam
 ser observados em 3–10 restaurantes para que a leitura deixe de ser apenas
 capacidade técnica e se torne evidência de produto.

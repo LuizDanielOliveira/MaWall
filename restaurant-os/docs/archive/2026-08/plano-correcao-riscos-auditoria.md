@@ -1,6 +1,6 @@
 # Plano de correção — 11 riscos da auditoria de 02/08/2026
 
-> **HISTÓRICO** — baseline declarado: auditoria de 02/08/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+> **HISTÓRICO** — baseline declarado: auditoria de 02/08/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../README.md).
 
 > **Para quem pega este trabalho numa sessão nova.** Este documento é auto-contido:
 > ele traz o achado, a evidência com arquivo:linha, por que importa, como corrigir,

@@ -12,12 +12,12 @@ natureza: plano de execução (nenhuma linha de produto foi alterada ao escrevê
 > lista o que falta, na ordem em que o restaurante sente a falta, com o ponto
 > exato do código onde cada mudança entra e como cada uma se prova.
 >
-> Relação com os documentos existentes: [`plano-delivery-apex.md`](./plano-delivery-apex.md)
-> e [`plano-operacional-delivery-360.md`](./plano-operacional-delivery-360.md)
+> Relação com os documentos existentes: [`plano-delivery-apex.md`](../2026-07/plano-delivery-apex.md)
+> e [`plano-operacional-delivery-360.md`](../../plano-operacional-delivery-360.md)
 > continuam válidos como **arquitetura e princípio**; boa parte do que eles
 > pediam já foi executada (a seção 1 mostra quais). Este plano os substitui como
 > **fila de trabalho**. A autoridade sobre *estado provado* do programa continua
-> sendo [`docs/program/README.md`](program/README.md).
+> sendo [`docs/program/README.md`](../../program/README.md).
 
 ---
 
