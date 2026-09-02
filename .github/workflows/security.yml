@@ -506,9 +506,9 @@ jobs:
   #
   # NAO BLOQUEIA POR ACHADO, BLOQUEIA POR NAO TER MEDIDO. Regra de terceiro
   # muda sem aviso: um achado novo nao pode travar a ronda inteira, entao o
-  # exit 1 do Semgrep (existem achados) e registrado e tolerado. Ja exit >= 1
-  # de EXECUCAO — registry fora do ar, imagem indisponivel, SARIF ausente —
-  # reprova o job. Lane de seguranca que fica verde sem ter varrido nada e
+  # exit 1 do Semgrep (existem achados) e registrado e tolerado. Ja exit >= 2 —
+  # registry fora do ar, imagem indisponivel, regra invalida — e falha de
+  # EXECUCAO e reprova o job, assim como SARIF ausente. Lane de seguranca que fica verde sem ter varrido nada e
   # precisamente o defeito que ela veio corrigir.
   #
   # `continue-on-error` esta PROIBIDO neste arquivo (o verificador de promocao
@@ -556,6 +556,7 @@ jobs:
           docker run --rm \
             --cap-drop ALL \
             --security-opt no-new-privileges \
+            --read-only \
             --user "$(id -u):$(id -g)" \
             --env HOME=/tmp \
             --env XDG_CACHE_HOME=/tmp \
