@@ -70,6 +70,7 @@
     "<rootDir>/onboarding/self-signup.integration.spec.ts",
     "<rootDir>/operational-alerts/alerts-engine.integration.spec.ts",
     "<rootDir>/operational-load/load-monitor.integration.spec.ts",
+    "<rootDir>/orders/order-cancel-active-charge.integration.spec.ts",
     "<rootDir>/orders/order-cancel-financial-floor-concurrency.integration.spec.ts",
     "<rootDir>/orders/order-cancel-financial-floor.integration.spec.ts",
     "<rootDir>/orders/order-cancel-payment-race.integration.spec.ts",

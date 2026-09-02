@@ -2307,6 +2307,57 @@ export class OrdersService {
           }
 
           if (billId) {
+            /*
+             * COBRANCA ONLINE ATIVA TRAVA O CANCELAMENTO (achado CACE-MONEY-04).
+             *
+             * Todo caminho de `BillsService` que REDUZ o total de uma conta
+             * confere antes se existe cobranca online viva para aquele saldo
+             * (`applyDiscount`, `registerPaymentInternal`). Este metodo reduzia
+             * o total pelo outro lado — apagando as linhas da conta — sem olhar
+             * para cobranca nenhuma: o pedido caia, o total ia a zero, e o QR
+             * continuava cobravel pelo valor antigo do lado do provedor. O piso
+             * `total >= pago` nao segura isso porque PENDING nao e dinheiro
+             * recebido.
+             *
+             * Nao ha porta para cancelar um QR no provedor (a porta de Pix so
+             * cria, consulta e estorna), entao a regra e a conservadora:
+             * RECUSAR, com o mesmo codigo que a conta ja usa, e mandar
+             * conciliar ou cancelar a cobranca primeiro. `PAID` tambem trava —
+             * o dinheiro ja entrou e ainda nao virou lancamento; derrubar o
+             * total agora e decisao de estorno no caixa, nao efeito de um
+             * botao.
+             *
+             * O lock da conta vem ANTES da leitura: a reserva de cobranca toma
+             * o mesmo lock, entao uma cobranca que nasca no meio ou espera este
+             * cancelamento commitar (e nasce sobre a conta ja recalculada) ou
+             * commita antes e e vista aqui.
+             */
+            const locked = await lockBillForUpdate(
+              tx,
+              user.tenantId,
+              branchId,
+              billId,
+            );
+            if (!locked) {
+              throw new BadRequestException('Conta não encontrada');
+            }
+            const activeCharge = await tx.paymentCharge.findFirst({
+              where: {
+                tenantId: user.tenantId,
+                branchId,
+                billId,
+                status: { in: ['PENDING', 'PAID'] },
+              },
+              select: { id: true },
+            });
+            if (activeCharge) {
+              throw new ConflictException({
+                code: 'PIX_CHARGE_ACTIVE',
+                message:
+                  'Existe uma cobrança online ativa nesta conta. Concilie ou ' +
+                  'cancele a cobrança antes de cancelar o pedido.',
+              });
+            }
             await tx.billItem.deleteMany({
               where: { billId, orderItemId: { in: itemIds } },
             });
