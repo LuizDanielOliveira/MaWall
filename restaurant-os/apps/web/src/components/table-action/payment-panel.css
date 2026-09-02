@@ -206,7 +206,7 @@
   margin-block-start: 2px;
   color: var(--pp-ink-soft);
   font-family: var(--ros-font-display);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 780;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -219,7 +219,7 @@
 
 .paypanel-figure.is-remaining strong {
   color: var(--pp-ink);
-  font-size: 26px;
+  font-size: 1.625rem;
 }
 
 .paypanel-progress {
@@ -279,7 +279,7 @@
 
 .paypanel-settled > b {
   font-family: var(--ros-font-display);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -799,7 +799,7 @@
 .paypanel-amount.is-fixed strong {
   color: var(--pp-ink);
   font-family: var(--ros-font-display);
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -883,7 +883,7 @@
 .paypanel-pix-head strong {
   color: var(--pp-ink);
   font-family: var(--ros-font-display);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -1036,7 +1036,7 @@
    * linha por parecer redundante faz o campo herdar o corpo do painel (12-13px)
    * e o zoom volta. Ha teste amarrando o minimo.
    */
-  font-size: 16px;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
   transition: border-color var(--pp-ease);
 }
@@ -1117,7 +1117,7 @@
   background: var(--pp-soft);
   color: var(--pp-ink);
   font-family: var(--ros-font-display);
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;

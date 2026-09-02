@@ -88,7 +88,43 @@ const BYTE_TOLERANCE = 1024;
  * worktree recém-criada e container — e a baseline volta a significar CSS.
  */
 export function normalizedByteLength(file) {
-  return Buffer.byteLength(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), "utf8");
+  return Buffer.byteLength(canonicalSubstrateText(readFileSync(file, "utf8")), "utf8");
+}
+
+/**
+ * A UNIDADE DA TIPOGRAFIA NAO E CSS NOVO — pelo mesmo motivo do CRLF acima.
+ *
+ * Em 02/09/2026 o painel migrou 2.209 declaracoes `font-size`/`font` de px
+ * para rem (`apps/web/src/lib/panel-typography-rem-contract.test.mjs` explica
+ * por que: px e a unica unidade que o navegador NAO reescala quando a pessoa
+ * aumenta a fonte padrao). A conversao e mecanica e o valor computado e
+ * IDENTICO no padrao de 16px — `11px` e `0.6875rem` pintam o mesmo pixel.
+ * Mas a grafia de `0.6875rem` ocupa 5 bytes a mais que a de `11px`, e so no
+ * substrato legado isso somava +3.527 bytes: 3,4x a tolerancia de 1 KiB.
+ *
+ * Contar esses bytes faria a catraca reprovar uma migracao que nao acrescenta
+ * uma regra sequer — decidindo por UNIDADE em vez de por CSS, exatamente como
+ * decidia por FIM DE LINHA antes de 15/08/2026. Entao a medicao normaliza a
+ * unidade de volta para px antes de contar: `1rem` conta como `16px`.
+ *
+ * O que isto NAO afrouxa: a catraca continua exata para toda regra, seletor,
+ * declaracao e comentario. Uma regra nova em rem entra pelo seu equivalente em
+ * px — que e o mesmo tamanho de antes, nem um byte de desconto. So a diferenca
+ * de GRAFIA da unidade some.
+ */
+export function canonicalSubstrateText(text) {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(
+      /((?:^|[^-\w])(?:font-size|font):)([^;{}]*)/gm,
+      (_todo, cabeca, valor) =>
+        cabeca +
+        valor.replace(
+          /(?<![\w.#-])(\d*\.?\d+)rem/g,
+          (_unidade, numero) =>
+            `${Number((Number(numero) * 16).toFixed(5))}px`,
+        ),
+    );
 }
 
 function walk(dir, out = []) {

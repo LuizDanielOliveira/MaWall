@@ -38,16 +38,16 @@
 .partner-scopes { grid-column: 1 / -1; }
 .partner-form > header { align-items: flex-start; }
 .partner-form > header > div { display: grid; gap: 3px; }
-.partner-form > header span { font-size: 12px; }
+.partner-form > header span { font-size: 0.75rem; }
 .partner-form label {
   display: grid;
   align-content: start;
   gap: 5px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
-.partner-form label small { color: var(--ros-text-muted); font-size: 9px; font-weight: 500; }
+.partner-form label small { color: var(--ros-text-muted); font-size: 0.5625rem; font-weight: 500; }
 .partner-form input:not([type="checkbox"]),
 .partner-form select,
 .partner-form textarea {
@@ -77,7 +77,7 @@
   border: 1px solid var(--ros-border);
   border-radius: 11px;
 }
-.partner-scopes legend { padding: 0 5px; color: var(--ros-text); font-size: 12px; font-weight: 800; }
+.partner-scopes legend { padding: 0 5px; color: var(--ros-text); font-size: 0.75rem; font-weight: 800; }
 .partner-scopes label {
   display: flex;
   align-items: flex-start;
@@ -91,7 +91,7 @@
 .partner-scopes strong,
 .partner-scopes code { display: block; }
 .partner-scopes strong { color: var(--ros-text); }
-.partner-scopes code { overflow: hidden; color: var(--ros-text-muted); font-size: 10px; text-overflow: ellipsis; }
+.partner-scopes code { overflow: hidden; color: var(--ros-text-muted); font-size: 0.625rem; text-overflow: ellipsis; }
 
 .partner-state {
   display: flex;
@@ -132,7 +132,7 @@
 .partner-application-card summary > span:nth-child(2) { min-width: 0; }
 .partner-application-card summary strong,
 .partner-application-card summary small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.partner-application-card summary small { margin-top: 2px; color: var(--ros-text-muted); font-size: 10px; }
+.partner-application-card summary small { margin-top: 2px; color: var(--ros-text-muted); font-size: 0.625rem; }
 .partner-application-card[open] summary > svg { transform: rotate(180deg); }
 .partner-app-icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 9px; background: var(--ros-brand-soft); color: var(--ros-brand-strong); }
 .partner-app-status,
@@ -141,16 +141,16 @@
   border-radius: 999px;
   background: var(--ros-success-soft);
   color: var(--ros-success);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
 }
 .partner-app-status.is-suspended { background: var(--ros-warning-soft); color: var(--ros-warning); }
 .partner-app-status.is-revoked { background: var(--ros-danger-soft); color: var(--ros-danger); }
 
 .partner-application-body { display: grid; gap: 10px; padding: 0 12px 12px; border-top: 1px solid var(--ros-border); }
-.partner-application-body > p { padding-top: 10px; font-size: 11px; }
-.partner-application-body > footer { display: flex; align-items: center; gap: 5px; color: var(--ros-text-muted); font-size: 9px; }
-.partner-credential-empty { display: flex; align-items: center; gap: 6px; padding: 12px; border-radius: 9px; background: var(--ros-color-ivory-100); color: var(--ros-text-soft); font-size: 11px; }
+.partner-application-body > p { padding-top: 10px; font-size: 0.6875rem; }
+.partner-application-body > footer { display: flex; align-items: center; gap: 5px; color: var(--ros-text-muted); font-size: 0.5625rem; }
+.partner-credential-empty { display: flex; align-items: center; gap: 6px; padding: 12px; border-radius: 9px; background: var(--ros-color-ivory-100); color: var(--ros-text-soft); font-size: 0.6875rem; }
 .partner-credential-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .partner-credential-list > li {
   display: grid;
@@ -164,12 +164,12 @@
 .partner-credential-list > li > div:first-child { min-width: 0; }
 .partner-credential-list strong,
 .partner-credential-list code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.partner-credential-list code { margin-top: 2px; color: var(--ros-text-muted); font-size: 9px; }
+.partner-credential-list code { margin-top: 2px; color: var(--ros-text-muted); font-size: 0.5625rem; }
 .partner-credential-scopes { display: flex; flex-wrap: wrap; gap: 4px; }
-.partner-credential-scopes span { padding: 3px 5px; border-radius: 999px; background: var(--ros-color-ivory-100); color: var(--ros-text-soft); font-size: 8px; }
+.partner-credential-scopes span { padding: 3px 5px; border-radius: 999px; background: var(--ros-color-ivory-100); color: var(--ros-text-soft); font-size: 0.5rem; }
 .partner-credential-list dl { display: flex; gap: 10px; margin: 0; }
-.partner-credential-list dt { color: var(--ros-text-muted); font-size: 8px; text-transform: uppercase; }
-.partner-credential-list dd { margin: 2px 0 0; font-size: 9px; }
+.partner-credential-list dt { color: var(--ros-text-muted); font-size: 0.5rem; text-transform: uppercase; }
+.partner-credential-list dd { margin: 2px 0 0; font-size: 0.5625rem; }
 .partner-credential-status.is-expired { background: var(--ros-warning-soft); color: var(--ros-warning); }
 .partner-credential-status.is-revoked { background: var(--ros-danger-soft); color: var(--ros-danger); }
 

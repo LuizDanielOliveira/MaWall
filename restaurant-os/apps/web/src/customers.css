@@ -18,14 +18,14 @@
 
 .cust-head h1 {
   margin: 6px 0 4px;
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
   letter-spacing: -0.04em;
 }
 
 .cust-head p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .cust-primary {
@@ -98,7 +98,7 @@
   background: var(--ros-danger);
   color: var(--ros-text-inverse);
   font-weight: 750;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   flex: 0 0 auto;
 }
 
@@ -127,7 +127,7 @@
 
 .cust-metric span {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
   font-weight: 700;
   text-transform: uppercase;
@@ -138,7 +138,7 @@
   display: block;
   margin-top: 5px;
   font-family: var(--ros-font-display);
-  font-size: 24px;
+  font-size: 1.5rem;
   letter-spacing: -0.04em;
 }
 
@@ -227,13 +227,13 @@
   color: var(--ros-on-brand);
   font-family: var(--ros-font-display);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .cust-avatar.is-lg {
   width: 52px;
   height: 52px;
-  font-size: 21px;
+  font-size: 1.3125rem;
 }
 
 .cust-row-main {
@@ -245,14 +245,14 @@
 }
 
 .cust-row-main strong {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .cust-row-main small {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 
@@ -266,7 +266,7 @@
 
 .cust-row-meta em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-soft);
 }
 
@@ -276,7 +276,7 @@
 
 .cust-row-meta b {
   font-family: var(--ros-font-display);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-brand-strong);
 }
 
@@ -307,7 +307,7 @@
 
 .cust-detail-id h2 {
   margin: 0 0 4px;
-  font-size: 21px;
+  font-size: 1.3125rem;
   letter-spacing: -0.03em;
 }
 
@@ -321,7 +321,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text-soft);
 }
 
@@ -339,7 +339,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   flex: 0 0 auto;
 }
 
@@ -363,7 +363,7 @@
 
 .cust-stat span {
   display: block;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ros-text-muted);
   font-weight: 700;
   text-transform: uppercase;
@@ -374,7 +374,7 @@
   display: block;
   margin-top: 4px;
   font-family: var(--ros-font-display);
-  font-size: 15px;
+  font-size: 0.9375rem;
   letter-spacing: -0.02em;
 }
 
@@ -462,7 +462,7 @@
 .cust-note p {
   grid-column: 2;
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text);
 }
 
@@ -471,7 +471,7 @@
 }
 
 .cust-note small {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ros-text-muted);
 }
 
@@ -492,11 +492,11 @@
 
 .cust-visit-main strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .cust-visit-main small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 
@@ -507,7 +507,7 @@
   flex: 0 0 auto;
   font-family: var(--ros-font-display);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ros-brand-strong);
 }
 
@@ -515,7 +515,7 @@
   padding: 16px;
   text-align: center;
   color: var(--ros-text-muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .cust-empty,
@@ -536,13 +536,13 @@
 
 .cust-empty strong,
 .cc-empty-card strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--ros-text);
 }
 
 .cust-empty span,
 .cc-empty-card span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   max-width: 36ch;
   line-height: 1.5;
 }
@@ -580,7 +580,7 @@
 
 .cust-modal header strong {
   font-family: var(--ros-font-display);
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .cust-modal header button {
@@ -605,7 +605,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   color: var(--ros-text-soft);
 }
@@ -640,7 +640,7 @@
   background: var(--ros-warning-soft);
   border: 1px solid color-mix(in srgb, var(--ros-warning) 24%, transparent);
   color: #8a5f12;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
 }
 
@@ -752,14 +752,14 @@
 
 .rsv-head h1 {
   margin: 6px 0 4px;
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
   letter-spacing: -0.04em;
 }
 
 .rsv-head p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .rsv-tabs {
@@ -782,7 +782,7 @@
   background: transparent;
   color: var(--ros-text-muted);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .rsv-tabs button:hover {
@@ -802,7 +802,7 @@
   border: 1px solid var(--ros-color-green-200);
   color: var(--ros-brand-strong);
   font-weight: 650;
-  font-size: 13px;
+  font-size: 0.8125rem;
   animation: ember-fade 0.2s ease both;
 }
 
@@ -858,13 +858,13 @@
 
 .rsv-stat strong {
   font-family: var(--ros-font-display);
-  font-size: 22px;
+  font-size: 1.375rem;
   letter-spacing: -0.04em;
   line-height: 1.1;
 }
 
 .rsv-stat span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
   font-weight: 700;
   text-transform: uppercase;
@@ -922,12 +922,12 @@
 
 .rsv-time strong {
   font-family: var(--ros-font-display);
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: -0.02em;
 }
 
 .rsv-time small {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   opacity: 0.75;
 }
@@ -952,7 +952,7 @@
 }
 
 .rsv-card-line :where(strong, .rsv-card-select) {
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   letter-spacing: -0.01em;
 }
 
@@ -987,7 +987,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
 }
 
@@ -1002,7 +1002,7 @@
 .rsv-pill {
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.01em;
 }
@@ -1044,7 +1044,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .rsv-actions button:hover {
@@ -1103,17 +1103,17 @@
 }
 
 .rsv-table-opt strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .rsv-table-opt small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 
 .rsv-table-opt em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 700;
   margin-top: 2px;
 }
@@ -1167,7 +1167,7 @@
   border-radius: 999px;
   background: var(--ros-color-ivory-300, var(--ros-color-ivory-200));
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
@@ -1252,7 +1252,7 @@
 .rsv-stat small {
   margin-top: 5px;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 
@@ -1298,13 +1298,13 @@
 }
 
 .rsv-section-title strong {
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: 0;
 }
 
 .rsv-section-title span {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
@@ -1363,7 +1363,7 @@
   border-radius: 999px;
   background: var(--ros-danger-soft);
   color: var(--ros-danger);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
 }
 
@@ -1404,14 +1404,14 @@
 
 .rsv-panel-head span {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 850;
 }
 
 .rsv-panel-head strong {
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: 0;
 }
 
@@ -1453,7 +1453,7 @@
   width: fit-content;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 850;
 }
 
@@ -1474,13 +1474,13 @@
 
 .rsv-op-action strong {
   color: var(--ros-text);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   letter-spacing: 0;
 }
 
 .rsv-op-action small {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
 }
 
@@ -1502,7 +1502,7 @@
 .rsv-detail-grid dt,
 .rsv-capacity-grid span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1513,7 +1513,7 @@
   margin: 3px 0 0;
   color: var(--ros-text);
   font-weight: 850;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .rsv-phone-link {
@@ -1532,7 +1532,7 @@
   border-radius: var(--ros-radius-sm);
   background: var(--ros-color-ivory-100);
   color: var(--ros-text-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.4;
 }
 
@@ -1583,7 +1583,7 @@
 
 .rsv-empty-mini span {
   max-width: 240px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.4;
 }
 
@@ -1611,7 +1611,7 @@
 
 .rsv-form-hint {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 

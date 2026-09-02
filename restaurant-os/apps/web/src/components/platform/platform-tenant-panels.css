@@ -1,6 +1,6 @@
 .pt-panel { display: grid; gap: 12px; min-width: 0; }
 .pt-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pt-panel-head h3 { margin: 4px 0 0; font-size: 18px; }
+.pt-panel-head h3 { margin: 4px 0 0; font-size: 1.125rem; }
 .pt-panel-head button,
 .pt-state button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--ros-border); border-radius: 8px; background: var(--ros-surface); color: var(--ros-text); cursor: pointer; }
 .pt-panel-head button:disabled { opacity: .6; cursor: wait; }
@@ -8,10 +8,10 @@
 .pt-state.is-error { color: var(--ros-danger); }
 .pt-plan-card { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; padding: 14px; border: 1px solid color-mix(in srgb, var(--ros-brand-action) 28%, var(--ros-border)); border-radius: 12px; background: var(--ros-color-ivory-200); }
 .pt-plan-card > div { display: grid; gap: 2px; }
-.pt-plan-card > div span { color: var(--ros-text-muted); font-size: 9px; text-transform: uppercase; }
-.pt-plan-card > div strong { font-size: 20px; }
+.pt-plan-card > div span { color: var(--ros-text-muted); font-size: 0.5625rem; text-transform: uppercase; }
+.pt-plan-card > div strong { font-size: 1.25rem; }
 .pt-plan-card small { grid-column: 1 / -1; color: var(--ros-text-soft); }
-.pt-chip { align-self: start; padding: 4px 7px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 9px; font-weight: 800; }
+.pt-chip { align-self: start; padding: 4px 7px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 0.5625rem; font-weight: 800; }
 /*
   A REGUA DE INADIMPLENCIA TEM COR, e o padrao do chip e VERDE.
   Sem estas tres linhas, uma conta a cinco dias da suspensao aparece no painel
@@ -26,7 +26,7 @@
 .pt-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pt-admin-actions button,
 .pt-admin-form button,
-.pt-overrides button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 9px; border: 1px solid var(--ros-border); border-radius: 8px; background: var(--ros-surface); color: var(--ros-text); font-size: 10px; font-weight: 750; cursor: pointer; }
+.pt-overrides button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 9px; border: 1px solid var(--ros-border); border-radius: 8px; background: var(--ros-surface); color: var(--ros-text); font-size: 0.625rem; font-weight: 750; cursor: pointer; }
 .pt-admin-actions button:hover,
 .pt-admin-actions button:focus-visible,
 .pt-admin-form button:hover,
@@ -36,11 +36,11 @@
 .pt-admin-actions button:disabled,
 .pt-admin-form button:disabled,
 .pt-overrides button:disabled { opacity: .55; cursor: not-allowed; }
-.pt-admin-actions small { flex: 1 1 180px; color: var(--ros-text-muted); font-size: 9px; text-align: right; }
-.pt-inline-error { padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-danger) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-danger-soft); color: var(--ros-danger); font-size: 10px; }
+.pt-admin-actions small { flex: 1 1 180px; color: var(--ros-text-muted); font-size: 0.5625rem; text-align: right; }
+.pt-inline-error { padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-danger) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-danger-soft); color: var(--ros-danger); font-size: 0.625rem; }
 /* Desfecho declarado de uma acao sensivel: nao e erro, entao nao pode usar a
    faixa vermelha; e resposta, entao nao pode ser invisivel. */
-.pt-inline-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-success) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-success-soft); color: var(--ros-text); font-size: 10px; }
+.pt-inline-note { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-success) 34%, var(--ros-border)); border-radius: 9px; background: var(--ros-success-soft); color: var(--ros-text); font-size: 0.625rem; }
 .pt-inline-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--ros-success); }
 .pt-inline-note span { display: grid; flex: 1 1 auto; gap: 2px; }
 .pt-inline-note button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; cursor: pointer; }
@@ -49,13 +49,13 @@
 /* Portao fechado: o cartao nao pode continuar com a cor de conta saudavel. */
 .pt-plan-card.is-gate-closed { border-color: color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border)); background: var(--ros-danger-soft); }
 .pt-plan-card.is-gate-closed .pt-chip { background: color-mix(in srgb, var(--ros-danger) 18%, transparent); color: var(--ros-danger); }
-.pt-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 10px; font-weight: 700; }
-.pt-form-note { grid-column: 1 / -1; margin: 0; color: var(--ros-text-soft); font-size: 10px; line-height: 1.45; }
+.pt-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 0.625rem; font-weight: 700; }
+.pt-form-note { grid-column: 1 / -1; margin: 0; color: var(--ros-text-soft); font-size: 0.625rem; line-height: 1.45; }
 .pt-admin-actions button.pt-reactivate { border-color: color-mix(in srgb, var(--ros-success) 45%, var(--ros-border)); color: var(--ros-success); }
 .pt-admin-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 13px; border: 1px solid color-mix(in srgb, var(--ros-brand-action) 34%, var(--ros-border)); border-radius: 12px; background: var(--ros-color-ivory-200); }
 .pt-admin-form > header { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 10px; }
 .pt-admin-form > header button { width: 32px; padding: 0; }
-.pt-admin-form label { display: grid; gap: 5px; color: var(--ros-text-soft); font-size: 9px; font-weight: 750; }
+.pt-admin-form label { display: grid; gap: 5px; color: var(--ros-text-soft); font-size: 0.5625rem; font-weight: 750; }
 .pt-admin-form label.is-wide { grid-column: 1 / -1; }
 .pt-admin-form input,
 .pt-admin-form select,
@@ -66,18 +66,18 @@
 .pt-admin-form textarea:focus-visible { border-color: var(--ros-brand-action); outline: none; box-shadow: var(--ros-focus-ring); }
 .pt-admin-form .pt-sensitive { grid-column: 1 / -1; justify-self: end; border-color: color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border)); color: var(--ros-warning); }
 .pt-usage-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.pt-empty { display: flex; align-items: flex-start; gap: 9px; padding: 13px; border: 1px dashed var(--ros-border); border-radius: 10px; color: var(--ros-text-soft); font-size: 11px; }
+.pt-empty { display: flex; align-items: flex-start; gap: 9px; padding: 13px; border: 1px dashed var(--ros-border); border-radius: 10px; color: var(--ros-text-soft); font-size: 0.6875rem; }
 .pt-empty span { display: grid; gap: 3px; }
 .pt-empty strong { color: var(--ros-text); }
-.pt-foot { display: flex; gap: 7px; align-items: flex-start; color: var(--ros-text-muted); font-size: 10px; line-height: 1.4; }
+.pt-foot { display: flex; gap: 7px; align-items: flex-start; color: var(--ros-text-muted); font-size: 0.625rem; line-height: 1.4; }
 .pt-foot svg { flex: 0 0 auto; }
 .pt-overrides { padding: 12px; border: 1px solid var(--ros-border); border-radius: 11px; }
-.pt-overrides h4 { margin: 0 0 8px; font-size: 12px; }
+.pt-overrides h4 { margin: 0 0 8px; font-size: 0.75rem; }
 .pt-overrides ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .pt-overrides li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 7px; border-top: 1px solid var(--ros-border); }
 .pt-overrides li:first-child { padding-top: 0; border-top: 0; }
-.pt-overrides li > span { color: var(--ros-text-soft); font-size: 9px; }
-.pt-overrides li strong { display: block; color: var(--ros-text); font-size: 10px; }
+.pt-overrides li > span { color: var(--ros-text-soft); font-size: 0.5625rem; }
+.pt-overrides li strong { display: block; color: var(--ros-text); font-size: 0.625rem; }
 .pt-overrides li button { flex: 0 0 auto; color: var(--ros-danger); }
 
 .pt-run-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
@@ -85,7 +85,7 @@
 .pt-run-icon { color: var(--ros-brand-strong); }
 .pt-run-list li > div:nth-child(2) { display: grid; gap: 2px; }
 .pt-run-list span,
-.pt-run-list time { color: var(--ros-text-muted); font-size: 9px; }
+.pt-run-list time { color: var(--ros-text-muted); font-size: 0.5625rem; }
 .pt-mini-progress { height: 6px; overflow: hidden; border-radius: 99px; background: var(--ros-color-ivory-300); }
 .pt-mini-progress span { display: block; height: 100%; border-radius: inherit; background: var(--ros-brand-action); }
 
@@ -93,12 +93,12 @@
 .pt-health-kpis article { display: flex; align-items: center; gap: 8px; padding: 11px; border: 1px solid var(--ros-border); border-radius: 10px; }
 .pt-health-kpis article > svg { color: var(--ros-brand-strong); }
 .pt-health-kpis article.is-warning > svg { color: var(--ros-warning); }
-.pt-health-kpis article span { display: grid; gap: 2px; color: var(--ros-text-muted); font-size: 9px; }
-.pt-health-kpis article strong { color: var(--ros-text); font-size: 16px; }
+.pt-health-kpis article span { display: grid; gap: 2px; color: var(--ros-text-muted); font-size: 0.5625rem; }
+.pt-health-kpis article strong { color: var(--ros-text); font-size: 1rem; }
 .pt-branch-list { display: grid; gap: 9px; }
 .pt-branch-list > article { overflow: hidden; border: 1px solid var(--ros-border); border-radius: 11px; }
 .pt-branch-list > article > header { display: flex; justify-content: space-between; gap: 8px; padding: 9px 11px; background: var(--ros-color-ivory-200); }
-.pt-branch-list > article > header span { color: var(--ros-text-muted); font-size: 9px; }
+.pt-branch-list > article > header span { color: var(--ros-text-muted); font-size: 0.5625rem; }
 .pt-branch-list > article > div { display: grid; gap: 1px; }
 .pt-connection { display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(160px, auto); align-items: center; gap: 8px; padding: 10px 11px; border-top: 1px solid var(--ros-border); }
 .pt-connection:first-child { border-top: 0; }
@@ -107,17 +107,17 @@
 .pt-connection.is-degraded .pt-connection-dot { background: var(--ros-warning); }
 .pt-connection.is-disconnected .pt-connection-dot { background: var(--ros-danger); }
 .pt-connection > div { display: grid; gap: 2px; }
-.pt-connection small { color: var(--ros-text-muted); font-size: 9px; }
+.pt-connection small { color: var(--ros-text-muted); font-size: 0.5625rem; }
 .pt-connection dl { display: flex; justify-content: flex-end; gap: 14px; margin: 0; }
 .pt-connection dl > div { display: grid; gap: 2px; }
-.pt-connection dt { color: var(--ros-text-muted); font-size: 8px; text-transform: uppercase; }
-.pt-connection dd { margin: 0; font-size: 10px; font-weight: 700; }
+.pt-connection dt { color: var(--ros-text-muted); font-size: 0.5rem; text-transform: uppercase; }
+.pt-connection dd { margin: 0; font-size: 0.625rem; font-weight: 700; }
 
 /* ===== Porte do cliente (faixa e direcao, nunca valor) ===== */
 .pt-scale { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--ros-border); border-radius: 12px; background: var(--ros-surface-raised); }
 .pt-scale > header { display: grid; gap: 2px; }
-.pt-scale > header h4 { margin: 0; font-size: 14px; }
-.pt-scale > header time { color: var(--ros-text-muted); font-size: 10px; }
+.pt-scale > header h4 { margin: 0; font-size: 0.875rem; }
+.pt-scale > header time { color: var(--ros-text-muted); font-size: 0.625rem; }
 .pt-scale-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 /* Faixa retida NAO e erro: e sinal. Cor de aviso, e nao de falha. A mesma
    marca serve ao cartao de faturas vencidas, no extrato — dai o escopo ser o
@@ -131,11 +131,11 @@
 */
 .pt-panel .ds-metric.is-withheld .ds-metric-label,
 .pt-panel .ds-metric.is-withheld .ds-metric-sub { color: var(--ros-text-soft); }
-.pt-scale-grid .ds-metric.is-withheld .ds-metric-value { font-size: 14px; line-height: 1.35; }
-.pt-scale-churn { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-warning) 40%, var(--ros-border)); border-radius: 9px; background: var(--ros-warning-soft); color: var(--ros-text); font-size: 11px; line-height: 1.5; }
+.pt-scale-grid .ds-metric.is-withheld .ds-metric-value { font-size: 0.875rem; line-height: 1.35; }
+.pt-scale-churn { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--ros-warning) 40%, var(--ros-border)); border-radius: 9px; background: var(--ros-warning-soft); color: var(--ros-text); font-size: 0.6875rem; line-height: 1.5; }
 .pt-scale-churn svg { flex: 0 0 auto; margin-top: 2px; color: var(--ros-warning); }
-.pt-scale > footer { display: grid; gap: 4px; color: var(--ros-text-muted); font-size: 9px; line-height: 1.5; }
-.pt-scale > footer code { justify-self: start; padding: 2px 6px; border-radius: 6px; background: var(--ros-color-ivory-200); color: var(--ros-text-soft); font-size: 9px; }
+.pt-scale > footer { display: grid; gap: 4px; color: var(--ros-text-muted); font-size: 0.5625rem; line-height: 1.5; }
+.pt-scale > footer code { justify-self: start; padding: 2px 6px; border-radius: 6px; background: var(--ros-color-ivory-200); color: var(--ros-text-soft); font-size: 0.5625rem; }
 
 /* ===== Extrato de mensalidade ===== */
 .pt-invoice-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
@@ -144,27 +144,27 @@
 .pt-invoice-list > li.is-uncollectible { border-color: color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border)); }
 .pt-invoice-list > li > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .pt-invoice-list > li > header > div { display: grid; gap: 2px; }
-.pt-invoice-list > li > header strong { font-size: 18px; }
-.pt-invoice-list > li > header span { color: var(--ros-text-muted); font-size: 9px; }
+.pt-invoice-list > li > header strong { font-size: 1.125rem; }
+.pt-invoice-list > li > header span { color: var(--ros-text-muted); font-size: 0.5625rem; }
 .pt-invoice-list dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .pt-invoice-list dl > div { display: grid; gap: 2px; }
-.pt-invoice-list dt { color: var(--ros-text-muted); font-size: 8px; text-transform: uppercase; }
-.pt-invoice-list dd { overflow-wrap: anywhere; margin: 0; color: var(--ros-text); font-size: 10px; font-weight: 700; }
-.pt-invoice-pending { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--ros-info-soft); color: var(--ros-text); font-size: 10px; }
+.pt-invoice-list dt { color: var(--ros-text-muted); font-size: 0.5rem; text-transform: uppercase; }
+.pt-invoice-list dd { overflow-wrap: anywhere; margin: 0; color: var(--ros-text); font-size: 0.625rem; font-weight: 700; }
+.pt-invoice-pending { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--ros-info-soft); color: var(--ros-text); font-size: 0.625rem; }
 .pt-invoice-pending svg { flex: 0 0 auto; }
-.pt-invoice-empty { margin: 0; color: var(--ros-text-muted); font-size: 10px; }
+.pt-invoice-empty { margin: 0; color: var(--ros-text-muted); font-size: 0.625rem; }
 .pt-payment-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .pt-payment-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 6px; border-top: 1px solid var(--ros-border); }
 .pt-payment-list li:first-child { padding-top: 0; border-top: 0; }
-.pt-payment-list strong { font-size: 12px; }
-.pt-payment-list time { color: var(--ros-text-muted); font-size: 9px; }
-.pt-payment-failure { padding: 2px 6px; border-radius: 6px; background: var(--ros-danger-soft); color: var(--ros-danger-strong); font-size: 9px; font-weight: 750; }
+.pt-payment-list strong { font-size: 0.75rem; }
+.pt-payment-list time { color: var(--ros-text-muted); font-size: 0.5625rem; }
+.pt-payment-failure { padding: 2px 6px; border-radius: 6px; background: var(--ros-danger-soft); color: var(--ros-danger-strong); font-size: 0.5625rem; font-weight: 750; }
 
 .pt-impact-lock { display: grid; min-height: 250px; place-items: center; align-content: center; gap: 8px; padding: 22px; border: 1px dashed var(--ros-border); border-radius: 13px; background: var(--ros-color-ivory-200); text-align: center; }
 .pt-impact-lock > svg { color: var(--ros-brand-strong); }
 .pt-impact-lock h3 { margin: 2px 0; }
-.pt-impact-lock p { max-width: 520px; margin: 0; color: var(--ros-text-soft); font-size: 11px; line-height: 1.5; }
-.pt-impact-lock > div { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--ros-warning); font-size: 10px; }
+.pt-impact-lock p { max-width: 520px; margin: 0; color: var(--ros-text-soft); font-size: 0.6875rem; line-height: 1.5; }
+.pt-impact-lock > div { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--ros-warning); font-size: 0.625rem; }
 
 @media (max-width: 620px) {
   .pt-usage-grid,
