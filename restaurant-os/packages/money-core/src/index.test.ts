@@ -311,3 +311,43 @@ const canonicalDate = formatDateTime(
   },
 );
 assert(canonicalDate === "08/10/2026", "caller overrode the branch time zone");
+
+/*
+ * formatMoney nao instancia formatador por chamada (PERF-006, 02/09/2026).
+ *
+ * Cada `ProductCard` do cardapio publico chama `money()` no preco, e a lista
+ * inteira re-renderiza a cada mudanca de estado do App. Dois
+ * `Intl.NumberFormat` por chamada — um so para descobrir os digitos da moeda
+ * — eram 2 x N construcoes por render. O par (locale, currency) e um punhado
+ * de valores por processo: o formatador e memoizado.
+ */
+{
+  const RealNumberFormat = Intl.NumberFormat;
+  let constructed = 0;
+  class CountingNumberFormat extends RealNumberFormat {
+    constructor(
+      locales?: string | string[],
+      options?: Intl.NumberFormatOptions,
+    ) {
+      constructed += 1;
+      super(locales, options);
+    }
+  }
+  Intl.NumberFormat = CountingNumberFormat as typeof Intl.NumberFormat;
+  try {
+    const regionalization = { locale: "en-NZ", currency: "NZD" };
+    assert(
+      formatMoney(1_234, regionalization) === "$12.34",
+      "NZD formata com o formatador contado",
+    );
+    formatMoney(99, regionalization);
+    formatMoney(5, regionalization);
+    parseMoney("$12.34", regionalization);
+    assert(
+      constructed <= 1,
+      `3 formatMoney + 1 parseMoney do mesmo (locale, currency) instanciaram ${constructed} Intl.NumberFormat; esperado no maximo 1`,
+    );
+  } finally {
+    Intl.NumberFormat = RealNumberFormat;
+  }
+}

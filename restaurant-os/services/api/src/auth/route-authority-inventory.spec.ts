@@ -407,6 +407,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /products/:id/recipe | inventory.view',
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/menu | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/status | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/t/:trackingToken | PUBLIC | PublicStoreGuard',
   'GET /purchase-orders | inventory.view',

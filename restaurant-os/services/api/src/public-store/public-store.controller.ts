@@ -68,7 +68,7 @@ import {
   type PixOnlineProviderRegistry,
 } from '../payments/pix-online-provider.port';
 import { PublicGeocodingService } from './public-geocoding.service';
-import { PublicMenuService } from './public-menu.service';
+import { etagOf, PublicMenuService } from './public-menu.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { projectPublicTracking } from './public-order-tracking';
@@ -214,8 +214,25 @@ export class PublicStoreController {
     private readonly account: StoreAccountGate = OPEN_STORE_ACCOUNT_GATE,
   ) {}
 
-  /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
+  /**
+   * Cabeçalho da loja: nome, marca, tempo de preparo, aviso.
+   *
+   * CACHEAVEL E REVALIDAVEL, como o `/menu` — e era a unica das rotas publicas
+   * sem `Cache-Control` (PUB-02/PERF-012, auditoria de 02/09/2026). Sem
+   * diretiva, um cache intermediario aplicava heuristica de frescor sobre um
+   * corpo que carregava um `cartSession` assinado novo a cada chamada: seis
+   * horas depois, todo cliente atras daquele cache recebia o MESMO token
+   * vencido, e o passo de endereco travava num laco de "recarregue a pagina"
+   * que recarregar nao quebra. A sessao saiu deste corpo (ver `session`) e o
+   * que sobrou e o mesmo para todo visitante — por isso `public` e um ETag
+   * derivado do conteudo, que responde 304 quando nada mudou.
+   *
+   * `max-age=0, must-revalidate` e deliberado: e NESTA requisicao que a visita
+   * do funil e contada (`observeVisit`), e um acerto de cache que nao chegasse
+   * a origem seria uma visita que nunca existiu para o dono.
+   */
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @Header('Cache-Control', 'public, max-age=0, must-revalidate')
   @Get('s/:storeSlug')
   async store(
     @CurrentStore() store: ResolvedStore,
@@ -247,6 +264,11 @@ export class PublicStoreController {
      * observabilidade derrubando a coisa observada.
      */
     @Query('from') from?: string,
+    /*
+     * Opcional pelo mesmo motivo do `/quote`: os contratos unitarios chamam o
+     * metodo a mao, sem objeto de resposta, e so o ETag depende dele.
+     */
+    @Res({ passthrough: true }) response?: Response,
   ) {
     /*
      * A ABERTURA DA LOJA — a metade de cima do funil, que nao existia.
@@ -370,7 +392,7 @@ export class PublicStoreController {
       });
     }
 
-    return {
+    const payload = {
       name: store.name,
       slug: store.slug,
       logoUrl: store.logoUrl,
@@ -446,13 +468,14 @@ export class PublicStoreController {
       // era o caminho normal, nao a excecao. Os mesmos dois campos que o
       // `PublicOrderService` usa para recusar o envio.
       /*
-       * A SESSAO DE CARRINHO nasce aqui, na PRIMEIRA chamada que qualquer
-       * cliente faz — e nao numa rota nova. A superficie anonima tem seis
-       * rotas declaradas nominalmente no contrato de CI, e uma setima exige
-       * justificativa propria; reaproveitar a porta que ja existe custa zero
-       * superficie nova. Ver `issueCartSession`.
+       * A SESSAO DE CARRINHO NAO MORA MAIS AQUI. Ate 02/09/2026 ela nascia
+       * neste corpo ("reaproveitar a porta que ja existe custa zero superficie
+       * nova"), e o custo apareceu do outro lado: um token novo por chamada
+       * torna o corpo incacheavel por construcao — e sem `Cache-Control` ele
+       * era cacheado mesmo assim, com o token dentro. Hoje ela nasce em
+       * `GET /s/:storeSlug/session`, com `no-store`, e a loja so a pede quando
+       * vai cotar. Ver `session`.
        */
-      cartSession: this.quotes.issueCartSession(store),
       fulfillment: {
         pickup:
           release.PUBLIC_PICKUP &&
@@ -614,6 +637,27 @@ export class PublicStoreController {
        */
       paymentFirst: settings?.publicOrderPaymentFirst ?? false,
     };
+    // Derivado do CONTEUDO, pelo mesmo motivo do `/menu`: o que muda este
+    // corpo e uma decisao do dono (teto, modalidade, aviso), nunca um relogio.
+    response?.setHeader('ETag', `"${etagOf(payload)}"`);
+    return payload;
+  }
+
+  /**
+   * A SESSAO DE CARRINHO — um token HMAC preso a (tenant, filial), 6 h.
+   *
+   * Rota propria porque token de sessao e resposta cacheavel sao incompativeis
+   * por construcao (ver `store`). `no-store` como as demais rotas por sessao.
+   * A loja so a pede ao entrar no endereco ou no fechamento — quem abre o link,
+   * olha o preco e fecha a aba (a maioria) nunca a busca. O servidor continua
+   * tolerando cotacao SEM sessao (e contando-a): esta rota e o caminho para a
+   * sessao existir, nao uma exigencia nova.
+   */
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Get('s/:storeSlug/session')
+  session(@CurrentStore() store: ResolvedStore) {
+    return { cartSession: this.quotes.issueCartSession(store) };
   }
 
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
