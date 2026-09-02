@@ -193,6 +193,9 @@ const enUS: TranslationResource = {
     lastUpdated: "Last confirmed: {{timestamp}}.",
     lastUpdatedUnknown: "The last confirmation time is unavailable.",
     authorityBlocked: "Commands remain blocked until authority is confirmed.",
+    forbidden: "You do not have permission to view this area",
+    forbiddenBody:
+      "This is not a system failure: your role does not include this access. Ask whoever manages the account to review permissions.",
   },
   help: {
     open: "Help",
@@ -309,6 +312,14 @@ const enUS: TranslationResource = {
     },
     board: {
       sessionExpired: "Your session expired. Sign in again.",
+      pendingRestored_one:
+        "{{count}} completion confirmed before the reload was sent now.",
+      pendingRestored_other:
+        "{{count}} completions confirmed before the reload were sent now.",
+      pendingExpired_one:
+        "{{count}} completion confirmed before the reload was not sent: too much time passed. Tap the card again.",
+      pendingExpired_other:
+        "{{count}} completions confirmed before the reload were not sent: too much time passed. Tap the cards again.",
       authorityQueue: "Refresh the queue before changing a production ticket.",
       authorityChannel:
         "Refresh the queue before telling the channel about this order.",
@@ -555,6 +566,8 @@ const enUS: TranslationResource = {
       deliver: "Delivered to floor",
       undoReady: "Undo ({{seconds}}s)",
       undoDeliver: "Undo delivery ({{seconds}}s)",
+      pendingReady: "Ready confirmed — sending in {{seconds}}s",
+      pendingDeliver: "Delivery confirmed — sending in {{seconds}}s",
       priority: "Priority order",
       priorityShort: "Priority",
       changed: "Item changed after send",
@@ -949,6 +962,10 @@ const enUS: TranslationResource = {
       apply: "Apply",
       dismissTitle: "Dismiss (the AI learns)",
       applyError: "Could not apply — the floor changed.",
+      dismissError:
+        "Could not dismiss the suggestion. It stays in the list — try again shortly.",
+      authorityUnconfirmed:
+        "The assistant has not confirmed the data behind this suggestion yet. Refresh the screen before applying or dismissing.",
     },
     cards: {
       priorityNow: "Priority now",
@@ -4015,6 +4032,7 @@ const enUS: TranslationResource = {
       dataOfflineCache: "Offline cache",
       dataFailed: "Failed",
       dataUnavailable: "Unavailable",
+      dataForbidden: "No permission",
       dataUnknown: "Not observed",
       dataUpdatedAt: "Data confirmed at {{timestamp}}",
     },

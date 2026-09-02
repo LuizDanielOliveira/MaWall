@@ -454,8 +454,12 @@ export function WaiterTables() {
         {isLoading && (
           <div className="wt-empty">{t("waiter.tables.loading")}</div>
         )}
+        {/* Erro NUNCA com a cara de vazio: no meio do turno, uma queda de
+            rede lida como "nao tem mesa" e a leitura mais perigosa possivel.
+            `.wt-empty-error` ja existe na folha e e o mesmo tom de alerta do
+            pedido (WaiterOrder). */}
         {isError && (
-          <div className="wt-empty" role="alert">
+          <div className="wt-empty wt-empty-error" role="alert">
             {t("waiter.tables.loadError")}
           </div>
         )}

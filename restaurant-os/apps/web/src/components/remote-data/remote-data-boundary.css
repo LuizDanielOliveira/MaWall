@@ -75,6 +75,14 @@
   justify-content: center;
 }
 
+/* Permissao negada nao e pane: tom neutro, sem o vermelho de "caiu" e sem o
+   cinza apagado do estado vazio. */
+.remote-data-state.is-forbidden {
+  border-style: dashed;
+  border-color: var(--ros-border-strong, rgba(100, 116, 139, 0.6));
+  background: var(--ros-surface-soft, rgba(15, 23, 42, 0.03));
+}
+
 .remote-data-content[aria-disabled="true"] {
   opacity: 0.78;
 }

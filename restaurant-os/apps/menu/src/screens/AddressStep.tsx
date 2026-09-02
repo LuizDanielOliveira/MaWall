@@ -261,17 +261,18 @@ export function AddressStep({
             // erro. A saida oferecida e a retirada porque insistir no MESMO
             // endereco novo so gastaria o tempo do cliente.
             setError({
-              title: caught.message || t.address.quotaExhausted,
+              title: caught.userMessage ?? t.address.quotaExhausted,
               hint: t.address.quotaExhaustedHint,
               pickup: true,
             });
           } else if (caught.status === 0) {
             setError({ title: t.errors.network, hint: t.errors.networkHint });
           } else {
-            // A mensagem do servidor e escrita para o cliente final quando
-            // existe; o texto generico so cobre o que ela nao cobre.
+            // A frase do servidor e escrita para o cliente final quando
+            // existe (`userMessage`); sem ela, o generico — nunca a string de
+            // transporte ("unavailable") que `message` carrega para o log.
             setError({
-              title: caught.message || t.address.quoteFailed,
+              title: caught.userMessage ?? t.address.quoteFailed,
               hint: t.address.quoteFailedHint,
             });
           }

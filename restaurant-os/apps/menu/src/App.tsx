@@ -40,6 +40,7 @@ import {
   StoreInfoDrawer,
   useStickyHeader,
 } from "./components/StoreIdentity";
+import { hasServerVerdict } from "./state/checkout-failure";
 import { installViewportSettle } from "./state/visual-viewport";
 import {
   RecentOrderList,
@@ -1299,8 +1300,12 @@ export function App() {
         setTransaction(confirmed);
         await completePlacement(result, submittedPayload);
       } catch (caught) {
+        // Sem VEREDITO do servidor o desfecho e desconhecido. Um 503 com
+        // `code` declarado (ex.: teto de pedidos da loja) e recusa, nao
+        // incerteza: nada nasceu, e a chave pode ser reutilizada.
         if (
           caught instanceof ShopError &&
+          !hasServerVerdict(caught) &&
           (caught.status === 0 ||
             caught.status >= 500 ||
             caught.kind === "malformed" ||
@@ -2171,6 +2176,7 @@ export function App() {
             }}
             transactionState={transactionState}
             onRecover={recoverOrder}
+            hasActiveOrder={activeOrders.length > 0}
             onForget={() => {
               // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
               // telefone deixaria metade da identidade para trás.

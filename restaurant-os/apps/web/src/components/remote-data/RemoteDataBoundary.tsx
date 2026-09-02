@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CloudOff,
   LoaderCircle,
+  Lock,
   RefreshCw,
   WifiOff,
 } from "lucide-react";
@@ -95,6 +96,26 @@ export function RemoteDataBoundary({
         <div>
           <strong>{t("remoteData.loading")}</strong>
           <span>{t("remoteData.loadingBody")}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Permissao negada: cadeado, texto proprio e NENHUM botao de repetir — um
+  // 403 nao muda ao clicar, e o botao so ensinava o operador a insistir. Nunca
+  // usa a classe/texto de vazio: falta de acesso nao e "nada por aqui".
+  if (state === "forbidden") {
+    return (
+      <div
+        className="remote-data-state is-terminal is-forbidden"
+        data-remote-state={state}
+        role="alert"
+        data-surface={surface}
+      >
+        <Lock size={23} aria-hidden="true" />
+        <div>
+          <strong>{t("remoteData.forbidden")}</strong>
+          <span>{t("remoteData.forbiddenBody")}</span>
         </div>
       </div>
     );

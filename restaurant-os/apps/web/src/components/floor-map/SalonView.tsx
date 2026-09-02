@@ -93,6 +93,8 @@ import {
   useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
+import { SalonActionAlert } from "./SalonActionAlert";
+import { ASSISTANT_AUTHORITY_UNCONFIRMED } from "./salon-action-error";
 import { salonActivityColor, useSalonActivity } from "./salon-activity";
 import { buildSalonDemoTables, SALON_DEMO_TICK_MS } from "./salon-demo";
 import { normalizeFloorObjectType } from "./floor-object-types";
@@ -1172,7 +1174,7 @@ export function SalonView({
 
   const applyMutation = useMutation({
     mutationFn: (id: string) => {
-      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      if (!aiAuthorityKnown) throw new Error(ASSISTANT_AUTHORITY_UNCONFIRMED);
       return api.applyAssistantRecommendation(token as string, id);
     },
     onSettled: () => {
@@ -1184,7 +1186,7 @@ export function SalonView({
   });
   const dismissMutation = useMutation({
     mutationFn: (id: string) => {
-      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      if (!aiAuthorityKnown) throw new Error(ASSISTANT_AUTHORITY_UNCONFIRMED);
       return api.dismissAssistantRecommendation(token as string, id);
     },
     onSettled: () => {
@@ -1220,7 +1222,7 @@ export function SalonView({
       verdict: AiVerdict;
       statementRef?: string;
     }) => {
-      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      if (!aiAuthorityKnown) throw new Error(ASSISTANT_AUTHORITY_UNCONFIRMED);
       return api.assistantFeedback(token as string, input);
     },
     onSuccess: (_data, input) => {
@@ -4256,11 +4258,18 @@ export function SalonView({
                       );
                     })}
                     {applyMutation.isError && (
-                      <div className="salon-card-empty">
-                        {applyMutation.error instanceof Error
-                          ? applyMutation.error.message
-                          : t("floor.brain.applyError")}
-                      </div>
+                      <SalonActionAlert
+                        error={applyMutation.error}
+                        fallbackKey="floor.brain.applyError"
+                      />
+                    )}
+                    {/* Descartar que falha em silencio deixava o card na tela e
+                        o operador tocando de novo. Mesmo bloco de alerta. */}
+                    {dismissMutation.isError && (
+                      <SalonActionAlert
+                        error={dismissMutation.error}
+                        fallbackKey="floor.brain.dismissError"
+                      />
                     )}
                   </div>
                 </div>

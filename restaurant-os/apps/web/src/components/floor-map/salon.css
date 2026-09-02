@@ -1184,6 +1184,27 @@
   padding: 8px 2px;
 }
 
+/* Falha de escrita (aplicar/descartar sugestao): tom de alerta, nunca o cinza
+   de "nenhum item" — ver SalonActionAlert.tsx. */
+.salon-action-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 45%, transparent);
+  border-radius: var(--ros-radius-sm, 8px);
+  background: color-mix(in srgb, var(--ros-danger) 8%, transparent);
+  color: var(--ros-danger);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.salon-action-alert > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* Feed */
 .salon-feed {
   display: flex;

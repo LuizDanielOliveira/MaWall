@@ -5,7 +5,9 @@ type KdsRemoteState =
   | "stale-refetch"
   | "offline-stale"
   | "failed"
-  | "unavailable";
+  | "unavailable"
+  // Permissao negada bloqueia igual a falha: nenhum comando sai sem autoridade.
+  | "forbidden";
 
 export type KdsMutationPolicy = "authoritative" | "offline-queue" | "blocked";
 

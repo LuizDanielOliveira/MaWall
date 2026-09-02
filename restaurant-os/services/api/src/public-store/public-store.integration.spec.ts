@@ -535,7 +535,7 @@ describe('storefront publico', () => {
 
       await expect(
         place(a, { items: [{ productId: b.productId, quantity: 1 }] }),
-      ).rejects.toThrow('nao esta disponivel');
+      ).rejects.toThrow('não está mais disponível');
 
       expect(
         await prisma.publicOrderTicket.count({
@@ -706,7 +706,7 @@ describe('storefront publico', () => {
       // `publicOrderAcceptsDelivery` nasce `false`. Aceitar mesmo assim seria
       // prometer ao cliente algo que a operação não faz.
       await expect(place(a, { fulfillment: 'DELIVERY' })).rejects.toThrow(
-        'nao esta entregando',
+        'A entrega não está disponível agora',
       );
     });
 
@@ -865,7 +865,9 @@ describe('storefront publico', () => {
           // 409 e não 400: a sacola do cliente está certa, quem não aceita
           // entrega é a loja.
           expect(httpStatus(recusa)).toBe(409);
-          expect(recusa.message).toContain('nao esta entregando');
+          expect(recusa.message).toContain(
+            'A entrega não está disponível agora',
+          );
         });
 
         ti(
@@ -1046,7 +1048,7 @@ describe('storefront publico', () => {
           // Ligar só a entrega criaria o estado inverso e igualmente preso: uma
           // loja que só entrega e não tem como voltar.
           await expect(place(a, { fulfillment: 'PICKUP' })).rejects.toThrow(
-            'nao esta aceitando retirada',
+            'A retirada não está disponível agora',
           );
         });
 
@@ -1133,7 +1135,7 @@ describe('storefront publico', () => {
           (error: unknown) => error as HttpException,
         );
 
-        expect(recusa.message).toContain('Confirme o endereco');
+        expect(recusa.message).toContain('Confirme o endereço');
 
         // O CÓDIGO é contrato de tela, não detalhe. O 400 deste endpoint já quer
         // dizer "a sacola está errada" (item esgotado, abaixo do mínimo), e o
@@ -1170,7 +1172,7 @@ describe('storefront publico', () => {
             fulfillment: 'DELIVERY',
             quoteToken: alheia.quoteToken,
           }),
-        ).rejects.toThrow('cotacao de entrega expirou');
+        ).rejects.toThrow('cotação de entrega expirou');
       });
 
       ti(

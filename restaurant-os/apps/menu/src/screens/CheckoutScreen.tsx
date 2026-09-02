@@ -1,7 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import {
-  CARD_CHALLENGE_CODE,
-  SHOP_REFUSED,
   ShopError,
   type Fulfillment,
   type PaymentIntent,
@@ -19,6 +17,7 @@ import {
 } from '../components/PaymentSelector';
 import { PriceTicker } from '../components/PriceTicker';
 import { submitBlock, validateChange } from '../state/checkout-rules';
+import { describeCheckoutFailure } from '../state/checkout-failure';
 import {
   resolveSchedule,
   scheduleBounds,
@@ -115,6 +114,7 @@ export function CheckoutScreen({
   onRememberCustomer,
   transactionState,
   onRecover,
+  hasActiveOrder = false,
   onSubmit,
 }: {
   store: Store | null;
@@ -158,6 +158,12 @@ export function CheckoutScreen({
   onRememberCustomer: (remember: boolean) => void;
   transactionState: 'idle' | 'sending' | 'unknown' | 'recovering';
   onRecover: () => Promise<void>;
+  /**
+   * Ha um pedido confirmado em andamento nesta loja, neste aparelho. Decide
+   * o que a tela pode afirmar sobre cobranca quando o limite de tentativas de
+   * pagamento bate (ver `describeCheckoutFailure`).
+   */
+  hasActiveOrder?: boolean;
   onSubmit: (form: {
     name: string;
     phone: string;
@@ -630,98 +636,18 @@ export function CheckoutScreen({
         },
       });
     } catch (caught) {
-      // Cada falha vira uma frase que diz o que fazer. `409` é a loja mudando
-      // de estado por baixo do cliente — o caso mais comum e o mais frustrante
-      // se explicado mal.
+      /*
+       * Cada falha vira uma frase que diz o que fazer — decidida pelo `code`
+       * do corpo em `describeCheckoutFailure`, nunca pelo status nem pela
+       * string de transporte. `null` significa que o desfecho e desconhecido:
+       * o bloco de transacao `unknown` abaixo ja fala por ele.
+       */
       if (caught instanceof ShopError) {
-        // Token de cotação recusado: a taxa que o cliente viu envelheceu. A
-        // frase precisa dizer ONDE tocar para refazer, senão ele fica preso
-        // apertando "enviar".
-        if (delivering && caught.status === 422) {
-          setError({
-            title: t.errors.quoteStale,
-            hint: t.errors.quoteStaleHint,
-          });
-        } else if (caught.code === CARD_CHALLENGE_CODE) {
-          /*
-           * O BANCO EMISSOR PEDIU CONFIRMACAO DO PORTADOR (3-D Secure).
-           *
-           * VEM ANTES DO 402 GENERICO DE PROPOSITO: os dois chegam com o MESMO
-           * status, e a ordem inversa faria este ramo nunca executar. O que os
-           * separa e o `code` do corpo — nunca a frase, que e traduzivel.
-           *
-           * As duas saidas obvias sao MENTIRA aqui, e cada uma custa de um
-           * jeito: "pagamento aprovado" manda a cozinha separar comida que
-           * ninguem pagou; "cartao recusado" manda o cliente ligar para o banco
-           * por um cartao que o banco NAO recusou — ele pediu para falar com o
-           * dono antes de decidir.
-           *
-           * Entao a frase diz o que aconteceu e o que fazer AGORA: o banco
-           * precisa confirmar, a compra nao foi concluida, e o caminho que
-           * termina o pedido hoje e outra forma de pagamento.
-           *
-           * ISTO E PENDENCIA DECLARADA, e nao esquecimento: abrir o desafio
-           * exigiria postar um formulario num iframe do emissor, com um formato
-           * que so a homologacao do provedor define (BLK-CARD-001) e num
-           * dominio que nenhuma CSP nossa conhece ainda. O envelope publico
-           * sequer traz a URL do desafio — ver `CARD_CHALLENGE_CODE` em
-           * `api.ts`.
-           */
-          setError({
-            title: t.errors.cardChallenge,
-            hint: t.errors.cardChallengeHint,
-          });
-        } else if (caught.status === 402) {
-          /*
-           * CARTAO RECUSADO. 402 e o status de "a compra nao foi autorizada" —
-           * e ele precisa de frase propria porque o desfecho do cliente e
-           * outro: nao ha o que corrigir na sacola nem no endereco, ha um
-           * cartao que nao passou.
-           *
-           * A mensagem NAO vem do servidor. O provedor devolve motivos que a
-           * bandeira manda nao repassar (limite, suspeita de fraude), e
-           * repeti-los na tela e ao mesmo tempo inutil para o cliente e util
-           * para quem esta testando cartao roubado.
-           */
-          setError({
-            title: t.errors.cardDeclined,
-            hint: t.errors.cardDeclinedHint,
-          });
-        } else if (scheduling && (caught.status === 409 || caught.status === 400)) {
-          /*
-           * A RECUSA DO AGENDAMENTO — e a razao de ela vir antes dos dois
-           * ramos genericos abaixo.
-           *
-           * O servidor recusa o horario por tres motivos e todos chegam com o
-           * status de outra coisa: 409 quando a AGENDA da filial nao atende
-           * naquela hora (a unica trava que esta tela nao tem como saber — o
-           * cabecalho publico nao publica horario de funcionamento), e 400
-           * quando o piso ou o teto caem por diferenca de relogio. Sem este
-           * ramo, o cliente lia "Volte no proximo horario" (a dica da loja
-           * fechada) ou "Revise a sacola" — dois conselhos que nao resolvem
-           * nada, porque o que ele precisa e escolher outra hora.
-           *
-           * O TITULO CONTINUA SENDO A FRASE DO SERVIDOR: e ela que diz qual
-           * das tres regras pegou, e ela e a unica que conhece a agenda.
-           */
-          setError({ title: caught.message, hint: t.schedule.refusedHint });
-        } else if (caught.status === 409) {
-          setError({ title: caught.message, hint: t.errors.storeClosedHint });
-        } else if (caught.status === 400) {
-          setError({ title: caught.message, hint: t.errors.itemGoneHint });
-        } else if (caught.status === 0) {
-          // Rede: NAO afirmamos que falhou. O servidor pode ter recebido, e a
-          // chave idempotente cobre o reenvio — dizer "nao foi enviado" faria o
-          // cliente ligar para a loja por um pedido que ja esta na cozinha.
-          setError({ title: t.errors.sendUnknown, hint: t.errors.sendUnknownHint });
-        } else if (caught.status === SHOP_REFUSED) {
-          // Sucesso opaco com total zerado. Aqui afirmamos o contrario do 0:
-          // sabemos que NADA nasceu, e por isso a frase pode mandar reenviar
-          // sem ressalva.
-          setError({ title: t.errors.notPlaced, hint: t.errors.notPlacedHint });
-        } else {
-          setError({ title: caught.message });
-        }
+        const copy = describeCheckoutFailure(caught, {
+          delivering,
+          hasActiveOrder,
+        });
+        if (copy) setError(copy);
       }
       setSending(false);
     }

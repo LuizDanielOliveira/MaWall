@@ -166,3 +166,57 @@ test('corpo sem codigo — ou com codigo torto — cai no http_<status>', async 
     assert.equal(erro.code, 'http_400', JSON.stringify(corpo));
   }
 });
+
+test('sem frase no corpo, o ShopError nao tem userMessage — o transporte fica so no log', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response('<html>Bad gateway</html>', {
+      status: 502,
+      headers: { 'content-type': 'text/html' },
+    })) as typeof fetch;
+  try {
+    await assert.rejects(api.status('cantina'), (error: unknown) => {
+      assert.ok(error instanceof ShopError);
+      assert.equal(error.status, 502);
+      // `message` descreve o transporte para telemetria...
+      assert.equal(error.message, 'unavailable');
+      // ...e a tela nao tem frase nenhuma para mostrar vinda daqui.
+      assert.equal(error.userMessage, null);
+      return true;
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // Frase do servidor (string) atravessa; `message: string[]` da validacao de
+  // DTO nao e frase de tela.
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ code: 'PUBLIC_STORE_CLOSED', message: 'A loja está fechada no momento.' }), {
+      status: 409,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  try {
+    await assert.rejects(api.status('cantina'), (error: unknown) => {
+      assert.ok(error instanceof ShopError);
+      assert.equal(error.code, 'PUBLIC_STORE_CLOSED');
+      assert.equal(error.userMessage, 'A loja está fechada no momento.');
+      return true;
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ statusCode: 400, message: ['items must be an array'] }), {
+      status: 400,
+      headers: { 'content-type': 'application/json' },
+    })) as typeof fetch;
+  try {
+    await assert.rejects(api.status('cantina'), (error: unknown) => {
+      assert.ok(error instanceof ShopError);
+      assert.equal(error.userMessage, null);
+      return true;
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

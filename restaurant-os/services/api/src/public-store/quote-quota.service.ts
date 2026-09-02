@@ -54,9 +54,11 @@ export class DeliveryQuoteQuotaExceededException extends HttpException {
         // mesma recusa e desiste da loja achando que o site esta quebrado —
         // quando a saida honesta (pedir para retirar) estava disponivel o tempo
         // todo. O numero sai da MESMA reserva que virou o `Retry-After`.
+        // "Toque em Mudar para retirada": e o botao que ja esta na tela
+        // (`switchToPickup` no storefront), nao um pedido a um humano.
         message:
           'A loja atingiu o limite de consultas de entrega desta hora. ' +
-          `Tente de novo em ${describeWait(retryAfterSeconds)} ou peca para retirar no balcao.`,
+          `Tente de novo em ${describeWait(retryAfterSeconds)}, ou toque em Mudar para retirada e envie agora.`,
         retryAfterSeconds,
       },
       HttpStatus.SERVICE_UNAVAILABLE,

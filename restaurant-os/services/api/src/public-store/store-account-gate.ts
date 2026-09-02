@@ -127,7 +127,7 @@ export type StoreAccountBlockAxis = 'PLATFORM' | 'SUBSCRIPTION';
  * — porque continua, por decisao deste arquivo.
  */
 export const PUBLIC_STORE_UNAVAILABLE_MESSAGE =
-  'Esta loja nao esta disponivel para pedidos no momento. Se voce ja fez um ' +
+  'Esta loja não está disponível para pedidos no momento. Se você já fez um ' +
   'pedido por aqui, o link de acompanhamento continua funcionando.';
 
 export class PublicStoreUnavailableException extends ConflictException {

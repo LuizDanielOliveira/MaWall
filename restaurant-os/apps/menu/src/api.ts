@@ -754,6 +754,18 @@ export class ShopError extends Error {
   readonly kind: ApiErrorKind;
   readonly code: string;
   readonly schemaId: string | null;
+  /**
+   * A FRASE PARA O CLIENTE, quando existe — e so ela vai para a tela.
+   *
+   * `message` (Error.message) continua existindo para log e telemetria, e ate
+   * 02/09/2026 era o que as telas renderizavam como TITULO do erro: quando o
+   * corpo nao trazia `message`, o cliente lia "unavailable", "malformed",
+   * "timeout" ou "HTTP 403" no topo do checkout — um enum interno, em ingles,
+   * sem verbo e sem dizer se foi cobrado. Agora a tela le `userMessage`: a
+   * frase que o SERVIDOR escreveu para gente, ou `null`, e nesse caso a tela
+   * escolhe a frase dela (`describeCheckoutFailure`). Nunca o transporte.
+   */
+  readonly userMessage: string | null;
 
   constructor(
     status: number,
@@ -769,6 +781,12 @@ export class ShopError extends Error {
     kind: ApiErrorKind = status === 0 ? "network" : "validation",
     code = status === 0 ? "network_failure" : `http_${status}`,
     schemaId: string | null = null,
+    /**
+     * Quem constroi o erro AQUI no cliente (ex.: `t.errors.storageRequired`)
+     * ja passa uma frase de tela em `message`; por isso o padrao e ela mesma.
+     * So o transporte (`attempt`) passa `null` de proposito.
+     */
+    userMessage: string | null = message,
   ) {
     super(message);
     this.name = "ShopError";
@@ -777,7 +795,23 @@ export class ShopError extends Error {
     this.kind = kind;
     this.code = code;
     this.schemaId = schemaId;
+    this.userMessage = userMessage;
   }
+}
+
+/**
+ * A `message` do corpo so vale como frase de tela quando e TEXTO: o Nest devolve
+ * `message: string[]` na validacao de DTO (frases tecnicas em ingles), e isso
+ * nao e para o cliente ler.
+ */
+function serverUserMessage(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || !("message" in payload)) {
+    return null;
+  }
+  const message = (payload as { message?: unknown }).message;
+  return typeof message === "string" && message.trim().length > 0
+    ? message
+    : null;
 }
 
 /**
@@ -924,18 +958,20 @@ async function attempt<T>(
   } catch (error) {
     if (!(error instanceof HttpRequestFailure)) throw error;
     const body = error.payload;
+    const userMessage = serverUserMessage(body);
+    // `message` e a descricao de TRANSPORTE, para log e telemetria. Nunca vai
+    // a tela: ver `ShopError.userMessage`.
     const message =
-      body && typeof body === "object" && "message" in body
-        ? String(body.message)
-        : error.kind === "timeout"
-          ? "timeout"
-          : error.kind === "malformed"
-            ? "malformed"
-            : error.kind === "unavailable"
-              ? "unavailable"
-              : error.kind === "network"
-                ? error.code
-                : `HTTP ${error.status}`;
+      userMessage ??
+      (error.kind === "timeout"
+        ? "timeout"
+        : error.kind === "malformed"
+          ? "malformed"
+          : error.kind === "unavailable"
+            ? "unavailable"
+            : error.kind === "network"
+              ? error.code
+              : `HTTP ${error.status}`);
     throw new ShopError(
       error.status,
       message,
@@ -945,6 +981,7 @@ async function attempt<T>(
       // existe e tem forma. Ver `serverDeclaredCode`.
       serverDeclaredCode(body, error.code),
       error.schemaId,
+      userMessage,
     );
   }
 }

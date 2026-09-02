@@ -159,7 +159,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         '203.0.113.7',
         'f2d0b335-91ad-4243-befe-09ecdbd069e0',
       ),
-    ).rejects.toThrow('Idempotency-Key deve ser igual');
+    ).rejects.toThrow('Não conseguimos concluir este envio');
     expect(runTransactional).not.toHaveBeenCalled();
   });
 
@@ -170,7 +170,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
 
     await expect(
       controller.create(STORE, request(), '203.0.113.7', REQUEST_ID),
-    ).rejects.toThrow('Retirada indisponivel');
+    ).rejects.toThrow('A retirada não está disponível agora');
     expect(runTransactional).toHaveBeenCalledTimes(1);
     expect(orders.create).not.toHaveBeenCalled();
   });
@@ -200,7 +200,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
     [
       'delivery',
       { ...request(), fulfillment: 'DELIVERY' as const },
-      'Entrega indisponivel',
+      'A entrega não está disponível agora',
       // Quarta coluna desde 27/08/2026, pelo mesmo motivo mecanico do Pix e
       // do cartao: a parede de catalogo saiu (canario do dono, ver
       // release-capabilities.ts) e `NODE_ENV: 'production'` parou de derrubar
@@ -214,7 +214,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
       },
-      'Pix online indisponivel',
+      'O Pix online não está disponível agora',
       { PUBLIC_PIX_ONLINE: 'false' },
     ],
     [
@@ -223,7 +223,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
       },
-      'Vale-refeicao indisponivel',
+      'O vale-refeição não está disponível agora',
       {},
     ],
     [
@@ -232,7 +232,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         ...request(),
         paymentIntent: PublicOrderPaymentIntent.CARD_ONLINE,
       },
-      'Cartao online indisponivel',
+      'O cartão online não está disponível agora',
       { PUBLIC_CARD_ONLINE: 'false' },
     ],
   ])(
@@ -295,7 +295,7 @@ describe('PublicStoreController PUB-01 contracts', () => {
         '203.0.113.7',
         REQUEST_ID,
       ),
-    ).rejects.toThrow('Vale-refeicao indisponivel');
+    ).rejects.toThrow('O vale-refeição não está disponível agora');
     expect(vale.orders.create).not.toHaveBeenCalled();
   });
 

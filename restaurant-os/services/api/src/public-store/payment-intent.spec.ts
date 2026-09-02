@@ -152,7 +152,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('nao recebe vale-refeicao');
+    ).toThrow('não recebe vale-refeição');
 
     // Ausente é DESLIGADO, e não o contrário: um chamador que não conhece o
     // campo tem de continuar recusando, nunca passar a aceitar em silêncio.
@@ -162,7 +162,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         { ...LIMITS, voucherEnabled: undefined },
       ),
-    ).toThrow('nao recebe vale-refeicao');
+    ).toThrow('não recebe vale-refeição');
   });
 
   it('aceita vale-refeição na loja que ligou a política', () => {
@@ -202,7 +202,7 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('cartao pelo link ainda nao esta disponivel');
+    ).toThrow('cartão pelo link ainda não está disponível');
 
     // Ausente é DESLIGADO. Nenhum chamador passa este limite hoje, e é esse o
     // desenho: quem não conhece o campo continua recusando.
@@ -245,8 +245,45 @@ describe('intenção de pagamento do link público', () => {
         3_250,
         LIMITS,
       ),
-    ).toThrow('ainda nao esta disponivel');
+    ).toThrow('ainda não está disponível');
   });
+
+  /*
+   * AS TRES RECUSAS DA PORTA SAO TEXTO DE TELA (02/09/2026).
+   *
+   * `efb6af5b` acentuou o resto deste arquivo e deixou as tres para tras — o
+   * cliente que escolhia dinheiro numa loja so-online lia "Esta loja nao
+   * recebe em dinheiro na entrega". A segunda oracao ("Pague pelo link") e o
+   * que salva a venda, e o caso a fixa junto: sem ela a frase vira porta
+   * fechada.
+   */
+  it.each([
+    [
+      PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+      { cashOnDeliveryEnabled: false },
+      'Esta loja não recebe em dinheiro na entrega. Pague pelo link para concluir o pedido',
+    ],
+    [
+      PublicOrderPaymentIntent.CARD_ON_DELIVERY,
+      { cardOnDeliveryEnabled: false },
+      'Esta loja não passa cartão na entrega. Pague pelo link para concluir o pedido',
+    ],
+    [
+      PublicOrderPaymentIntent.PIX_ON_DELIVERY,
+      { pixOnDeliveryEnabled: false },
+      'Esta loja não recebe Pix na entrega. Pague pelo link para concluir o pedido',
+    ],
+  ])(
+    'a loja so-online recusa %s com frase acentuada e com a saida pelo link',
+    (paymentIntent, desligado, frase) => {
+      expect(() =>
+        resolvePaymentIntent({ paymentIntent }, 3_250, {
+          ...LIMITS,
+          ...desligado,
+        }),
+      ).toThrow(frase);
+    },
+  );
 
   it('aceita Pix online quando a loja for habilitada — o valor já existe', () => {
     // Contraprova: o bloqueio é de CONFIGURAÇÃO, não de enum ausente. Sem isto,
