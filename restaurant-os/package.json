@@ -116,7 +116,8 @@
     "check:prod:headers": "node ./scripts/check-production-headers.mjs",
     "check:release:identity": "node ./scripts/check-release-identity.mjs",
     "check:published-sha": "node ./scripts/check-published-sha.mjs",
-    "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict"
+    "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict",
+    "check:payment-live-evidence": "node ./scripts/check-payment-live-evidence.mjs"
   },
   "devDependencies": {
     "prettier": "3.9.6",
