@@ -1,6 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+// @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
+// do config para poderem ser testadas (ver head-hints.test.mjs).
+import { injectHeadHints } from './html-head-hints.mjs';
 import react from '@vitejs/plugin-react';
 import {
   MENU_PUBLIC_CONFIG_KEYS,
@@ -222,6 +225,30 @@ function buildIdentityStamp(configFingerprint: string): {
   return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 
+/**
+ * PRECONNECT DA API E PRELOAD DAS DUAS FONTES LATIN (PERF-004/PERF-010).
+ *
+ * As regras moram em `./html-head-hints.mjs` — modulo proprio porque cada uma
+ * tem caso de borda (asset renomeado, API relativa, injecao duplicada) que
+ * merece teste, e `vite.config.ts` nao e testavel por si. Ver o cabecalho de la
+ * para o porque de cada dica.
+ *
+ * `apply: 'build'` como os irmaos: no dev o Vite serve fonte da mesma origem e
+ * o `<head>` nao passa por aqui.
+ */
+function headHintsPlugin(apiUrl: string): Plugin {
+  return {
+    name: 'menu-head-hints',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      return injectHeadHints(html, {
+        bundleFileNames: Object.keys(ctx.bundle ?? {}),
+        apiUrl,
+      });
+    },
+  };
+}
+
 function buildIdentityPlugin(
   service: string,
   stamp: ReturnType<typeof buildIdentityStamp>,
@@ -437,6 +464,7 @@ export default defineConfig(({ mode }) => {
         },
       },
       buildIdentityPlugin('restaurant-os-menu', stamp),
+      headHintsPlugin(env.VITE_API_URL ?? ''),
     ],
     build: {
       target: 'es2022',
