@@ -58,6 +58,12 @@ overrides:
   # GHSA-r28c-9q8g-f849 — path traversal via sourceMappingURL. Transitiva do
   # vite; so afeta build, mas a correcao e um patch e nao custa nada.
   postcss: ^8.5.18
+  # GHSA-x5fp-wj9c-mxmx (array-limit bypass, patch em 6.15.4) e
+  # GHSA-4mjr-xmp4-gh2g (DoS via isBuffer controlado pelo atacante, patch em
+  # 6.16.0), publicados em 02/09/2026 contra o lockfile parado. Chega pelo
+  # express/body-parser do @nestjs/platform-express; todos os consumidores
+  # aceitam a linha 6.x, e 6.16.0 fecha os dois.
+  qs: 6.16.0
   # GHSA-2v37-7h3g-55p8 — nanoid: gerador customizado entra em laco infinito
   # quando size e zero (DoS). Chega transitiva pelo postcss do vite, so no
   # build. Patch na propria linha 3.x, sem major bump.
