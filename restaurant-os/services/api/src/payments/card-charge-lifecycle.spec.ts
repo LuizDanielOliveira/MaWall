@@ -30,6 +30,10 @@ function buildService(
     cardThrows?: boolean;
     ambientTransaction?: boolean;
     consult?: Record<string, unknown>;
+    /** Quem acende a fila do link quando o cartao liquida. Ausente = sem loja. */
+    release?: { releaseAfterPayment: jest.Mock };
+    /** Quem toca a campainha do dinheiro preso. Ausente = sem alertas. */
+    alerts?: { createOrUpdate: jest.Mock };
   } = {},
 ) {
   const chargeRow = {
@@ -160,6 +164,11 @@ function buildService(
     undefined,
     undefined,
     cardRegistry,
+    // pointTerminals fica no default; o hub de liberacao e o alerta entram SO
+    // nos casos que perguntam "o pedido foi solto?" e "alguem foi avisado?".
+    undefined,
+    overrides.release as never,
+    overrides.alerts as never,
   );
   return {
     service,
@@ -492,6 +501,112 @@ describe('cobranca de cartao — a fase 2 fora da transacao', () => {
     await expect(service.chargeReservedCard(CARTAO)).rejects.toThrow(
       'nao e de cartao',
     );
+  });
+});
+
+/**
+ * O VALOR CAPTURADO TEM DE SER O VALOR COBRADO — a guarda que o Pix tinha e o
+ * cartao nao.
+ *
+ * Ate 02/09/2026 `chargeReservedCard` lia so o verbo: `AUTHORIZED` virava PAID
+ * com `charge.amountCents`, e `releaseAfterPayment` soltava o pedido retido
+ * para producao. `result.paidCents` — preenchido pelo adapter a partir da
+ * resposta real do provedor — nunca era lido. Um cartao capturado em 10
+ * centavos liberava um pedido de 45 reais (achado CACE-MONEY-03).
+ *
+ * Os tres casos abaixo sao a mesma pergunta feita ao Pix em
+ * `pix-online-webhook.integration.spec.ts`: divergente nao libera, ilegivel
+ * nao libera, igual libera. Os tres rodam contra o MESMO `buildService`, entao
+ * a unica variavel e o valor que o provedor afirmou.
+ */
+describe('cobranca de cartao — o valor capturado tem de ser o valor cobrado', () => {
+  function comLojaEAlerta(cardResult: Record<string, unknown>) {
+    const release = {
+      releaseAfterPayment: jest.fn().mockResolvedValue(undefined),
+    };
+    const alerts = {
+      createOrUpdate: jest.fn().mockResolvedValue({ id: 'a-1' }),
+    };
+    return {
+      ...buildService({ cardResult, release, alerts }),
+      release,
+      alerts,
+    };
+  }
+
+  it('valor DIVERGENTE nao vira PAID, nao libera o pedido e avisa a conciliacao', async () => {
+    const { service, prisma, rows, release, alerts } = comLojaEAlerta({
+      paidCents: 10,
+    });
+
+    const resultado = await service.chargeReservedCard(CARTAO);
+
+    // Nem pago (liberaria comida por 10 centavos) nem recusado (faria o
+    // cliente pagar de novo com dinheiro ja capturado): a linha fica aberta.
+    expect(resultado).toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
+    const linha = rows.get('ch-card') as Record<string, unknown>;
+    expect(linha.status).toBe('PENDING');
+    expect(linha.paidAt).toBeNull();
+    // O marcador e o MESMO que o Pix grava: o reconciliador e `attentionOf`
+    // ja o leem como AMOUNT_UNVERIFIED sem precisar aprender um formato novo.
+    expect(linha.settleError).toBe('PAGSEGURO_AMOUNT_MISMATCH:10!=4500');
+    // O id do provedor e o retrato ficam: a varredura reconsulta por eles e a
+    // disputa tem onde olhar.
+    expect(linha.providerChargeId).toBe('MP_9');
+    expect(linha.cardLast4).toBe('4321');
+    expect(prisma.paymentCharge.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'PAID' }) as unknown,
+      }),
+    );
+    // O PEDIDO NAO FOI SOLTO — e o ponto inteiro deste arquivo.
+    expect(release.releaseAfterPayment).not.toHaveBeenCalled();
+    // E um humano foi chamado, com a classe certa.
+    expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+    expect(alerts.createOrUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: 'PaymentCharge',
+        entityId: 'ch-card',
+        metadata: expect.objectContaining({
+          attention: 'AMOUNT_UNVERIFIED',
+          failureType: 'PAGSEGURO_AMOUNT_MISMATCH:10!=4500',
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('valor ILEGIVEL (provedor autorizou sem dizer quanto) tambem nao libera', async () => {
+    const { service, rows, release, alerts } = comLojaEAlerta({
+      paidCents: null,
+    });
+
+    const resultado = await service.chargeReservedCard(CARTAO);
+
+    expect(resultado).toEqual({ outcome: 'unknown', chargeId: 'ch-card' });
+    const linha = rows.get('ch-card') as Record<string, unknown>;
+    expect(linha.status).toBe('PENDING');
+    expect(linha.settleError).toBe('PAGSEGURO_AMOUNT_UNREADABLE:4500');
+    expect(release.releaseAfterPayment).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('valor IGUAL vira PAID e solta o pedido retido para producao', async () => {
+    const { service, rows, release, alerts } = comLojaEAlerta({
+      paidCents: 4500,
+    });
+
+    const resultado = await service.chargeReservedCard(CARTAO);
+
+    expect(resultado).toEqual({ outcome: 'paid', chargeId: 'ch-card' });
+    const linha = rows.get('ch-card') as Record<string, unknown>;
+    expect(linha.status).toBe('PAID');
+    expect(linha.settleError).toBeNull();
+    expect(release.releaseAfterPayment).toHaveBeenCalledWith({
+      tenantId: 't1',
+      branchId: 'b1',
+      ticketId: 'ticket-1',
+    });
+    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
   });
 });
 
