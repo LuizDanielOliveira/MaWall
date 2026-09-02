@@ -2,33 +2,32 @@
    no topo de shop-tokens.css, nao a ordem de import. */
 @layer a11y {
 /*
- * Invariantes PUB-03. Este arquivo e carregado por ultimo para que tamanho de
- * toque, tipografia legivel, foco e reflow nao dependam do componente que veio
- * antes. A malha continua em multiplos de 4 px: 8, 12, 16, 24, 32 e 44.
+ * Invariantes PUB-03. Esta folha e a camada `a11y`, a ultima da cascata
+ * declarada (ver o topo de shop-tokens.css): tamanho de toque, foco e reflow
+ * nao dependem do componente que veio antes. A malha continua em multiplos
+ * de 4 px: 8, 12, 16, 24, 32 e 44.
+ *
+ * O QUE SAIU DAQUI (E4, 02/09/2026): o piso de 14px com `!important` em
+ * p/li/dt/dd/label/em/small e o `max(0.875rem, 1em)` em span. Dentro da
+ * ultima camada, qualquer tamanho declarado aqui vence TODA folha de
+ * componente — o piso era ao mesmo tempo piso e teto, e matava a escala. O
+ * piso agora e dos TOKENS: nenhum papel de --store-text-* mede menos que 14px
+ * e nenhuma folha escreve font-size literal (css-cascade.test.mjs).
  */
 
 .shop {
-  font-size: 1rem;
+  font-size: var(--store-text-body);
   line-height: 1.5;
 }
 
-.shop :where(p, li, dt, dd, label, button, input, textarea, select) {
-  font-size: 1rem;
-}
-
-.shop span,
-.shop em,
-.shop small {
-  font-size: max(0.875rem, 1em);
-}
-
 .shop .shop-state-dot {
-  font-size: 0.875rem !important;
+  font-size: var(--store-text-label);
 }
 
+/* O tamanho do h1 e papel de componente (display no hero, title nas telas);
+   aqui so a altura de linha. */
 .shop h1,
 .shop .shop-identity__name {
-  font-size: clamp(1.5rem, 4vw, 2rem);
   line-height: 1.2;
 }
 
@@ -42,11 +41,13 @@
   min-block-size: 2.75rem;
 }
 
+/* Campo em 16px e invariante de verdade: abaixo disso o iOS da zoom no foco
+   e o teclado "pula". Fica aqui, na ultima camada, de proposito. */
 .shop input:not([type="radio"]):not([type="checkbox"]),
 .shop textarea,
 .shop select {
   min-block-size: 2.75rem;
-  font-size: 1rem;
+  font-size: var(--store-text-body);
 }
 
 .shop label:has(> input[type="radio"]),
@@ -104,7 +105,7 @@
   background: var(--ros-brand-soft, #eef2ff);
   color: var(--ros-brand-action);
   font-family: var(--shop-display, inherit);
-  font-size: clamp(2rem, 8vw, 5rem);
+  font-size: var(--store-glyph-cover);
   font-weight: 700;
 }
 
@@ -125,7 +126,7 @@
 
 .shop-platform-credit {
   color: var(--ros-ink-muted);
-  font-size: 0.875rem !important;
+  font-size: var(--store-text-support);
 }
 
 .shop-platform-credit--solo {
@@ -205,15 +206,6 @@
 
 .shop :where(h1, h2, h3, p, li, strong, em, span, dd, dt) {
   overflow-wrap: anywhere;
-}
-
-/*
- * Alguns componentes antigos usam seletores mais especificos para microcopy.
- * O tamanho minimo continua sendo parte da interface, inclusive em resumo,
- * pedido minimo e acompanhamento; nao e um detalhe que pode cair para 11-13px.
- */
-.shop :where(p, li, dt, dd, label, em, small) {
-  font-size: 0.875rem !important;
 }
 
 /* A barra de envio e fixa no celular; o ultimo campo precisa conseguir rolar

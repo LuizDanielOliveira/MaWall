@@ -173,3 +173,198 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     assert.ok(imports.includes(sheet), `${sheet} nao e importada por main.tsx`);
   }
 });
+
+/* ── 2. A escala: papel, nunca numero ──────────────────────────────────── */
+
+/**
+ * O que uma folha pode escrever em `font-size`: um PAPEL da escala
+ * (`--store-text-*`), um GRAFISMO (`--store-glyph-*`, letras que nao sao
+ * texto: inicial-fantasma, relogio do ETA) ou `inherit`. Qualquer numero e
+ * o defeito voltando — inclusive `0.875rem`, que era o valor "inofensivo"
+ * que 52 declaracoes escolhiam sozinhas.
+ */
+const ALLOWED_FONT_SIZE = /^(?:var\(--store-(?:text|glyph)-[a-z-]+\)|inherit)$/;
+
+test("nenhum font-size literal fora de shop-tokens.css", () => {
+  const offenders = [];
+  for (const sheet of sheets) {
+    const css = stripComments(readFileSync(join(SRC, sheet), "utf8"));
+    for (const match of css.matchAll(/font-size\s*:\s*([^;{}]+);/g)) {
+      const value = match[1].trim();
+      if (sheet === "shop-tokens.css") {
+        // Tokens sao `--store-text-*:`; um `font-size:` aqui seria uma regra
+        // de componente escondida no arquivo de sistema.
+        offenders.push(`${sheet}:${lineOf(css, match.index)} ${value}`);
+        continue;
+      }
+      if (!ALLOWED_FONT_SIZE.test(value)) {
+        offenders.push(`${sheet}:${lineOf(css, match.index)} ${value}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `font-size fora da escala (use var(--store-text-*)):\n${offenders.join("\n")}`,
+  );
+});
+
+/**
+ * `!important` DENTRO de camadas inverte a ordem delas (o importante da
+ * primeira camada vence o da ultima), entao cada um que sobra e uma excecao
+ * nomeada, nao um recurso. Os que ficam sao os de preferencia do aparelho
+ * (`prefers-reduced-motion`, `forced-colors`) e a revelacao instantanea do
+ * skip link — nenhum deles em tipografia. Um `!important` novo reprova aqui;
+ * um a menos e uma melhoria, e o numero desce junto.
+ */
+const IMPORTANT_BUDGET = {
+  "shop-tokens.css": 0,
+  "shop.css": 3,
+  "shop-v2.css": 1,
+  "shop-checkout.css": 0,
+  "error-boundary.css": 0,
+  "shop-rodada2.css": 0,
+  "shop-paridade.css": 1,
+  "shop-accessibility.css": 5,
+};
+
+test("o orcamento de !important por folha esta congelado", () => {
+  for (const sheet of sheets) {
+    const css = stripComments(readFileSync(join(SRC, sheet), "utf8"));
+    const found = (css.match(/!important/g) ?? []).length;
+    assert.ok(
+      found <= IMPORTANT_BUDGET[sheet],
+      `${sheet}: ${found} !important, orcamento ${IMPORTANT_BUDGET[sheet]} — remova em vez de somar`,
+    );
+    assert.equal(
+      found,
+      IMPORTANT_BUDGET[sheet],
+      `${sheet}: ${found} !important, o orcamento diz ${IMPORTANT_BUDGET[sheet]} — atualize o teste para o numero MENOR`,
+    );
+    for (const match of css.matchAll(/font-size\s*:[^;{}]*!important/g)) {
+      assert.fail(
+        `${sheet}:${lineOf(css, match.index)}: tamanho de fonte com !important e piso E teto ao mesmo tempo`,
+      );
+    }
+  }
+});
+
+/* ── 3. Os cinco degraus, medidos ──────────────────────────────────────── */
+
+/** Le `--store-text-*` e `--store-glyph-*` do arquivo de tokens. */
+function textTokens() {
+  const css = stripComments(readFileSync(join(SRC, "shop-tokens.css"), "utf8"));
+  const tokens = new Map();
+  // `--store-text`, `--store-text-muted` e `--store-text-faint` sao TINTA,
+  // nao tamanho — e mudam por tema. Ficam fora da escala.
+  const INK = new Set(["--store-text", "--store-text-muted", "--store-text-faint"]);
+  for (const match of css.matchAll(
+    /(--store-(?:text|glyph)-[a-z-]+)\s*:\s*([^;]+);/g,
+  )) {
+    if (INK.has(match[1])) continue;
+    assert.ok(
+      !tokens.has(match[1]),
+      `${match[1]} declarado duas vezes: tamanho de texto nao muda por tema`,
+    );
+    tokens.set(match[1], match[2].trim());
+  }
+  return tokens;
+}
+
+/**
+ * Avalia um tamanho em pixels para uma largura de janela: rem, px, vw, somas
+ * e `clamp(min, preferido, max)`. E o bastante para a escala inteira — se um
+ * token um dia usar outra coisa, o teste falha em vez de fingir que mediu.
+ */
+function pxAt(expression, tokens, viewportWidth, seen = new Set()) {
+  const text = expression.trim();
+  const reference = text.match(/^var\((--[a-z-]+)\)$/);
+  if (reference) {
+    assert.ok(tokens.has(reference[1]), `${reference[1]} nao existe`);
+    assert.ok(!seen.has(reference[1]), `${reference[1]} referencia circular`);
+    return pxAt(tokens.get(reference[1]), tokens, viewportWidth, new Set(seen).add(reference[1]));
+  }
+  const clamp = text.match(/^clamp\((.+)\)$/);
+  if (clamp) {
+    const parts = clamp[1].split(",").map((part) => part.trim());
+    assert.equal(parts.length, 3, `clamp com ${parts.length} argumentos: ${text}`);
+    const [min, preferred, max] = parts.map((part) =>
+      pxAt(part, tokens, viewportWidth, seen),
+    );
+    return Math.min(max, Math.max(min, preferred));
+  }
+  let total = 0;
+  let consumed = "";
+  for (const term of text.matchAll(/([+-]?)\s*(\d*\.?\d+)(rem|px|vw)/g)) {
+    const sign = term[1] === "-" ? -1 : 1;
+    const amount = Number.parseFloat(term[2]);
+    const unit = { rem: 16, px: 1, vw: viewportWidth / 100 }[term[3]];
+    total += sign * amount * unit;
+    consumed += term[0];
+  }
+  assert.equal(
+    consumed.replace(/\s/g, ""),
+    text.replace(/\s/g, ""),
+    `expressao que este teste nao sabe medir: ${text}`,
+  );
+  return total;
+}
+
+test("a escala tem cinco degraus e mede 32/24/18/16/15 em 390px", () => {
+  const tokens = textTokens();
+  const steps = [
+    ["--store-text-display", 32],
+    ["--store-text-title", 24],
+    ["--store-text-item", 18],
+    ["--store-text-body", 16],
+    ["--store-text-support", 15],
+  ];
+  let previous = Number.POSITIVE_INFINITY;
+  for (const [token, expected] of steps) {
+    assert.ok(tokens.has(token), `${token} nao esta em shop-tokens.css`);
+    const measured = pxAt(tokens.get(token), tokens, 390);
+    assert.ok(
+      Math.abs(measured - expected) <= 0.5,
+      `${token} mede ${measured.toFixed(1)}px em 390px, esperava ${expected}`,
+    );
+    assert.ok(
+      measured < previous,
+      `${token} (${measured}px) nao e menor que o degrau acima (${previous}px)`,
+    );
+    previous = measured;
+  }
+});
+
+test("todo papel de texto respeita o piso de 14px em 320px, e os papeis apontam para degraus", () => {
+  const tokens = textTokens();
+  const steps = new Set([
+    "--store-text-display",
+    "--store-text-title",
+    "--store-text-item",
+    "--store-text-body",
+    "--store-text-support",
+  ]);
+  for (const [token, value] of tokens) {
+    if (!token.startsWith("--store-text-")) continue;
+    for (const width of [320, 390, 1280]) {
+      const measured = pxAt(value, tokens, width);
+      assert.ok(
+        measured >= 14,
+        `${token} mede ${measured.toFixed(1)}px em ${width}px — abaixo do piso de 14px`,
+      );
+    }
+    if (steps.has(token)) continue;
+    // Papel (hero, section, price, label...) e um NOME para um degrau, nunca
+    // um sexto tamanho. A unica excecao e a etiqueta, que E o piso.
+    const isStep = /^var\(--store-text-[a-z-]+\)$/.test(value);
+    assert.ok(
+      isStep || token === "--store-text-label",
+      `${token}: "${value}" introduz um tamanho fora dos cinco degraus`,
+    );
+  }
+  assert.equal(
+    pxAt(tokens.get("--store-text-label"), tokens, 390),
+    14,
+    "a etiqueta e o piso: 14px, em caixa alta e com entreletra",
+  );
+});

@@ -31,7 +31,7 @@
 .shop-error-boundary__reference {
   margin-top: 1.25rem;
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--store-text-label);
   overflow-wrap: anywhere;
 }
 }

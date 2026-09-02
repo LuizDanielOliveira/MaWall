@@ -119,8 +119,8 @@ export function ProductCard({
             {/*
               O TEMPO DE PREPARO, quando o cardapio o manda. Discreto de
               proposito — etiqueta apagada ao lado do preco, nunca competindo
-              com ele. `span` e nao `em`: o piso tipografico invariante forca
-              `em` a 0.875rem, e etiqueta tem o tamanho de etiqueta.
+              com ele. O tamanho vem do papel da escala (shop-tokens.css), nao
+              do elemento: desde a E4 nao existe piso por tag.
             */}
             {typeof item.prepMinutes === "number" && item.prepMinutes > 0 ? (
               <span className="shop-card__prep">
