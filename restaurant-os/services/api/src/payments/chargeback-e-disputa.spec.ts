@@ -1,6 +1,7 @@
 import { TenantContextService } from '../database/tenant-context.service';
 import { PAYMENT_CHARGE_DISPUTED } from '../operational-alerts/alert.constants';
 import {
+  AMOUNT_MISMATCH_PREFIX,
   CHARGEBACK_UNSETTLED_PREFIX,
   PAYMENT_CHARGE_STUCK,
   PaymentChargesService,
@@ -1096,5 +1097,176 @@ describe('a casa ganha a disputa depois de o ticket ter sido decidido (02/09/202
     expect(chargeRow.settleError).toBeNull();
     expect(refunds.createForPublicOrderWithin).not.toHaveBeenCalled();
     expect(alerts.createOrUpdate).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * =====================================================================
+ * PENDING COM MARCADOR DE VALOR TAMBEM TEM DINHEIRO (02/09/2026)
+ * =====================================================================
+ *
+ * A COSTURA QUE ABRIU O BURACO. O trilho do cartao criou um estado que nao
+ * existia quando `convergirDisputa` foi escrita: o provedor CAPTUROU, o valor
+ * nao confere (ou veio ilegivel), e a linha fica PENDING com
+ * `PAGSEGURO_AMOUNT_*` — dinheiro na conta do provedor, status PENDING. O Pix
+ * chega ao mesmo estado quando a reconsulta traz `paid: true` com outro valor.
+ *
+ * O QUE ACONTECIA. `comDinheiro` decidia por STATUS (PAID/SETTLED/DISPUTED),
+ * escrito antes de existir PENDING-com-dinheiro. O cliente contesta, o
+ * provedor devolve `charged_back` com `paid: false`, o desvio da disputa nao
+ * casa, e a linha cai no ramo de expiracao: `expiresAt` no passado + PENDING
+ * -> EXPIRED. Dali em diante a cobranca SOME de tudo — AMOUNT_UNVERIFIED
+ * exige PENDING, DISPUTE exige DISPUTED/CHARGED_BACK, nenhum ramo da varredura
+ * casa EXPIRED —, sem PaymentReversal, sem CHARGED_BACK e sem alerta de
+ * disputa: um chargeback silencioso sobre dinheiro que o dono nunca conferiu.
+ */
+describe('PENDING com marcador de valor tem dinheiro do outro lado', () => {
+  /** Capturada pelo provedor com valor divergente, e ja vencida. */
+  const PRESA_COM_VALOR_DIVERGENTE: Linha = {
+    status: 'PENDING',
+    settleError: `${AMOUNT_MISMATCH_PREFIX}10!=5000`,
+    paidAt: null,
+    settledAt: null,
+    expiresAt: new Date(Date.now() - 60_000),
+  };
+
+  const AINDA_NAO_PAGO: Consulta = {
+    paid: false,
+    paidCents: null,
+    feeCents: null,
+    settlementDateIso: null,
+    providerStatus: 'pending',
+    providerStatusDetail: 'pending_waiting_transfer',
+    refundedCents: 0,
+    dispute: null,
+  };
+
+  it('charged_back NAO vira EXPIRED: a linha converge para CHARGED_BACK, com marcador e campainha', async () => {
+    // `semJournal` e o caso REAL desta linha: ela nunca foi PAID, entao a
+    // liquidacao nunca registrou pagamento nenhum no razao. O estorno forcado
+    // nao tem o que reverter e diz isso — o que e diferente de nao existir.
+    const { service, bills, alerts, chargeRow } = monta({
+      charge: PRESA_COM_VALOR_DIVERGENTE,
+      consultas: [CHARGEBACK],
+      semJournal: true,
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+
+    expect(chargeRow.status).not.toBe('EXPIRED');
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(chargeRow.chargedBackAt).toBeInstanceOf(Date);
+    expect(String(chargeRow.settleError)).toMatch(
+      /^CHARGEBACK_UNSETTLED:5000:CHARGEBACK:CHARGEBACK_JOURNAL_MISSING$/,
+    );
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+    expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
+    expect(alertaEmitido(alerts)).toMatchObject({
+      type: PAYMENT_CHARGE_DISPUTED,
+      severity: 'CRITICAL',
+      entityId: 'ch-1',
+      metadata: { attention: 'DISPUTE', dispute: 'CHARGEBACK' },
+    });
+  });
+
+  it('pre-pagamento do ticket (sem conta) com valor divergente: CHARGED_BACK sem tocar no razao', async () => {
+    const { service, bills, alerts, chargeRow } = monta({
+      charge: {
+        ...PRESA_COM_VALOR_DIVERGENTE,
+        billId: null,
+        publicOrderTicketId: 'ticket-1',
+      },
+      consultas: [CHARGEBACK],
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+
+    expect(chargeRow.status).toBe('CHARGED_BACK');
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      dispute: 'CHARGEBACK',
+      billId: null,
+    });
+  });
+
+  it('in_mediation NAO vira EXPIRED: a linha vira DISPUTED e o razao fica intocado', async () => {
+    const { service, bills, alerts, chargeRow } = monta({
+      charge: PRESA_COM_VALOR_DIVERGENTE,
+      consultas: [EM_MEDIACAO],
+    });
+
+    await expect(
+      service.settleFromWebhook('MP_1', 'mercadopago'),
+    ).resolves.toBe('OK');
+
+    expect(chargeRow.status).toBe('DISPUTED');
+    expect(chargeRow.disputedAt).toBeInstanceOf(Date);
+    expect(bills.reversePayment).not.toHaveBeenCalled();
+    expect(alertaEmitido(alerts).metadata).toMatchObject({
+      attention: 'DISPUTE',
+      dispute: 'MEDIATION',
+    });
+  });
+
+  it('sem disputa e sem pagamento legivel, o marcador segura a expiracao: a linha continua PENDING e visivel', async () => {
+    // Expirar aqui seria declarar "o cliente nao pagou" sobre a unica classe
+    // de linha que existe justamente porque ele PAGOU e ninguem confere quanto.
+    const { service, chargeRow, prisma } = monta({
+      charge: PRESA_COM_VALOR_DIVERGENTE,
+      consultas: [AINDA_NAO_PAGO],
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('PENDING');
+    expect(chargeRow.settleError).toBe(`${AMOUNT_MISMATCH_PREFIX}10!=5000`);
+    expect(prisma.paymentCharge.update).not.toHaveBeenCalled();
+  });
+
+  it('a casa ganha a disputa: a linha volta a PENDING com o marcador, e nao a PAID', async () => {
+    // PAID e o estado que LIBERA (o aceite do link exige cobranca paga). O
+    // valor desta captura continua tao nao conferido quanto antes da
+    // contestacao, entao ela volta exatamente para onde estava.
+    const { service, alerts, chargeRow } = monta({
+      charge: {
+        ...PRESA_COM_VALOR_DIVERGENTE,
+        status: 'DISPUTED',
+        disputedAt: new Date('2026-09-01T13:00:00.000Z'),
+      },
+      consultas: [APROVADO],
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('PENDING');
+    expect(chargeRow.settleError).toBe(`${AMOUNT_MISMATCH_PREFIX}10!=5000`);
+    expect(alerts.resolveByReference).toHaveBeenCalledWith(
+      't1',
+      'b1',
+      [PAYMENT_CHARGE_DISPUTED],
+      'PaymentCharge',
+      'ch-1',
+    );
+  });
+
+  it('PENDING SEM marcador continua expirando: a reserva que o cliente abandonou fecha como antes', async () => {
+    const { service, chargeRow } = monta({
+      charge: {
+        status: 'PENDING',
+        settleError: null,
+        paidAt: null,
+        settledAt: null,
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+      consultas: [AINDA_NAO_PAGO],
+    });
+
+    await service.settleFromWebhook('MP_1', 'mercadopago');
+
+    expect(chargeRow.status).toBe('EXPIRED');
   });
 });

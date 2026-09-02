@@ -4006,15 +4006,32 @@ export class PaymentChargesService {
      * abaixo — que so escreve em PENDING — e voltaria intocada, SETTLED, com a
      * conta ja debitada do outro lado.
      *
-     * So cobranca com dinheiro entra: PAID, SETTLED ou DISPUTED. Um `refunded`
-     * sobre uma PENDING e o mesmo que nunca ter pago, e o caminho de expiracao
-     * continua sendo o certo para ela.
+     * So cobranca com dinheiro entra: PAID, SETTLED, DISPUTED — e a PENDING
+     * COM MARCADOR DE VALOR. Um `refunded` sobre uma PENDING limpa e o mesmo
+     * que nunca ter pago, e o caminho de expiracao continua sendo o certo
+     * para ela.
+     *
+     * A QUARTA FORMA NASCEU DEPOIS DESTE COMENTARIO (02/09/2026). Decidir
+     * "quem tem dinheiro" pelo STATUS era exato enquanto todo dinheiro
+     * reconhecido virava PAID. O trilho do cartao criou o contrario disso: o
+     * provedor CAPTUROU, o valor nao confere (ou veio ilegivel), e a linha
+     * fica PENDING com `PAGSEGURO_AMOUNT_*` de proposito — o razao nao copia
+     * um pedido quando nao ha comprovante para copiar. O Pix chega ao mesmo
+     * estado quando a reconsulta traz `paid: true` com outro valor. Nos dois
+     * casos ha dinheiro na conta do provedor com status PENDING, e sem esta
+     * linha o `charged_back` desse cliente caia no ramo de expiracao logo
+     * abaixo: a cobranca virava EXPIRED e sumia de TUDO (AMOUNT_UNVERIFIED
+     * exige PENDING, DISPUTE exige DISPUTED/CHARGED_BACK, nenhum ramo da
+     * varredura casa EXPIRED), sem PaymentReversal, sem CHARGED_BACK e sem
+     * alerta — um chargeback silencioso sobre dinheiro que ninguem conferiu.
      */
     const disputa = consulted.dispute ?? null;
     const comDinheiro =
       charge.status === 'PAID' ||
       charge.status === 'SETTLED' ||
-      charge.status === 'DISPUTED';
+      charge.status === 'DISPUTED' ||
+      (charge.status === 'PENDING' &&
+        isAmountUnverifiedMarker(charge.settleError));
     if (disputa && comDinheiro) {
       return this.convergirDisputa(charge, consulted, disputa);
     }
@@ -4040,10 +4057,22 @@ export class PaymentChargesService {
     }
 
     if (!consulted.paid) {
+      /*
+       * O MARCADOR DE VALOR SEGURA A EXPIRACAO (02/09/2026).
+       *
+       * `PENDING + PAGSEGURO_AMOUNT_*` significa "o provedor capturou e nos
+       * nao conseguimos conferir quanto" — a unica classe de PENDING que
+       * existe justamente porque o cliente PAGOU. Escrever EXPIRED nela e
+       * declarar "nao pago" sobre dinheiro que esta na conta do provedor, e
+       * ainda apaga a linha da lista de dinheiro preso (AMOUNT_UNVERIFIED
+       * filtra por PENDING) e de todo ramo da varredura. Ela fica onde esta,
+       * alarmada, ate a reconsulta trazer o valor ou um humano conciliar.
+       */
       if (
         charge.expiresAt &&
         charge.expiresAt.getTime() < Date.now() &&
-        charge.status === 'PENDING'
+        charge.status === 'PENDING' &&
+        !isAmountUnverifiedMarker(charge.settleError)
       ) {
         return this.prisma.paymentCharge.update({
           where: {
@@ -4524,7 +4553,14 @@ export class PaymentChargesService {
           tenantId: charge.tenantId,
           branchId: charge.branchId,
           id: charge.id,
-          status: { in: ['PAID', 'SETTLED'] },
+          // PENDING ENTRA PELO MESMO ARGUMENTO DE `comDinheiro` (02/09/2026):
+          // a captura com valor divergente ou ilegivel deixa a linha PENDING
+          // com dinheiro do outro lado. So chega aqui quem passou pela porta
+          // la de cima, que exige o marcador; e o marcador nunca e apagado
+          // enquanto a linha continua PENDING (so sai junto com o UPDATE que
+          // a leva a PAID), entao nao ha janela em que este CAS converta uma
+          // PENDING sem dinheiro.
+          status: { in: ['PENDING', 'PAID', 'SETTLED'] },
         },
         data: {
           status: 'DISPUTED',
@@ -4589,7 +4625,8 @@ export class PaymentChargesService {
         tenantId: charge.tenantId,
         branchId: charge.branchId,
         id: charge.id,
-        status: { in: ['PAID', 'SETTLED', 'DISPUTED'] },
+        // PENDING pelo mesmo motivo do CAS da mediacao, logo acima.
+        status: { in: ['PENDING', 'PAID', 'SETTLED', 'DISPUTED'] },
       },
       data: {
         status: 'CHARGED_BACK',
@@ -4653,7 +4690,24 @@ export class PaymentChargesService {
     charge: PaymentCharge,
     consulted: ConsultaAutoritativa,
   ): Promise<PaymentCharge> {
-    const destino = charge.settledAt ? 'SETTLED' : 'PAID';
+    /*
+     * A LINHA VOLTA PARA ONDE ESTAVA — e desde 02/09/2026 "onde estava" tem
+     * tres respostas, nao duas.
+     *
+     * A disputa passou a alcancar tambem a PENDING com marcador de valor (ver
+     * `comDinheiro`). Devolve-la como PAID seria promove-la: PAID e o estado
+     * que LIBERA — o aceite do link exige cobranca paga —, e o valor desta
+     * captura continua exatamente tao nao conferido quanto era antes da
+     * contestacao. Ela volta a PENDING com o marcador intacto: visivel em
+     * AMOUNT_UNVERIFIED, reconsultada pela varredura a cada ciclo, e o aceite
+     * segue recusando. Quem a tira de la e a reconsulta que traga o valor
+     * certo, ou um humano.
+     */
+    const destino = charge.settledAt
+      ? 'SETTLED'
+      : isAmountUnverifiedMarker(charge.settleError)
+        ? 'PENDING'
+        : 'PAID';
     const detalhe = descreverStatusDoProvedor(consulted);
     const desfecho = await this.prisma.$transaction(async (tx) => {
       const fechada = await tx.paymentCharge.updateMany({
