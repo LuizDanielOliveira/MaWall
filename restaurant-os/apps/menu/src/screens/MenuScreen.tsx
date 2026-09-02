@@ -9,6 +9,10 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
+import {
+  createTrailingDebounce,
+  SEARCH_DEBOUNCE_MS,
+} from "../state/search-debounce";
 import { useMediaQuery } from "../state/viewport";
 import { StoreContact } from "../components/StoreContact";
 import {
@@ -43,6 +47,34 @@ const SPY_SETTLE_MS = 160;
  * silencioso) nasce parada, que é o "anima UMA vez" da regra.
  */
 const STAGGER_DONE_MS = 700;
+
+/**
+ * O TERMO DA BUSCA, ASSENTADO (PERF-008, 02/09/2026).
+ *
+ * Devolve o valor depois de `delayMs` sem tecla nova. O campo continua
+ * controlado pelo valor IMEDIATO — quem digita ve a letra na hora; o que espera
+ * assentar e so a decisao de quais itens mostrar, que custa uma passada de
+ * `normalize('NFD')` sobre o cardapio inteiro mais um render da lista.
+ *
+ * Campo esvaziado nao espera: ver `createTrailingDebounce`.
+ */
+function useDebouncedValue(value: string, delayMs: number): string {
+  const [settled, setSettled] = useState(value);
+  const debounce = useMemo(
+    () =>
+      createTrailingDebounce<string>(setSettled, delayMs, {
+        immediate: (next) => next === "",
+      }),
+    [delayMs],
+  );
+  useEffect(() => {
+    debounce.push(value);
+  }, [debounce, value]);
+  // Desmontar com filtragem pendente entregaria estado a um componente que ja
+  // saiu da arvore.
+  useEffect(() => () => debounce.cancel(), [debounce]);
+  return settled;
+}
 
 /**
  * A VITRINE.
@@ -124,6 +156,11 @@ export function MenuScreen({
    */
   const wide = useMediaQuery("(min-width: 62rem)");
   const [term, setTerm] = useState("");
+  /**
+   * O que o FILTRO le — o termo depois de a digitacao assentar. O campo
+   * continua lendo `term`, que muda a cada tecla.
+   */
+  const query = useDebouncedValue(term, SEARCH_DEBOUNCE_MS);
   const [active, setActive] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
   /**
@@ -153,12 +190,12 @@ export function MenuScreen({
    * "Bebidas" não achar a cerveja mais vendida da casa.
    */
   const sections = useMemo(() => {
-    const filtered = filterMenu(categories ?? [], term);
-    if (term) return filtered;
+    const filtered = filterMenu(categories ?? [], query);
+    if (query) return filtered;
     const popular = popularSection(categories ?? []);
     return popular ? [popular, ...filtered] : filtered;
-  }, [categories, term]);
-  const resultCount = term ? countItems(sections) : null;
+  }, [categories, query]);
+  const resultCount = query ? countItems(sections) : null;
 
   const minimum = minimumOrderState(
     cart.subtotalCents,
@@ -392,7 +429,7 @@ export function MenuScreen({
           </EmptyState>
         ) : sections.length === 0 ? (
           <EmptyState
-            title={t.menu.searchNone(term)}
+            title={t.menu.searchNone(query)}
             body={t.menu.searchEmptyHint}
             action={{ label: t.menu.searchClear, onClick: () => setTerm("") }}
           />

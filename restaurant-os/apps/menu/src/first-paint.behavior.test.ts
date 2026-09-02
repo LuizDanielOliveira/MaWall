@@ -63,3 +63,20 @@ test("o card de produto e memoizado — e as duas costuras que fazem o memo vale
   assert.match(app, /onPick=\{openItem\}/);
   assert.doesNotMatch(app, /onPick=\{\(item\) => setSheet/);
 });
+
+/**
+ * A BUSCA FILTRA COM FOLGA (PERF-008).
+ *
+ * O campo continua controlado pelo valor IMEDIATO (`value={term}`) — a letra
+ * aparece na hora. Quem espera assentar e so o FILTRO, que roda
+ * `normalize('NFD')` sobre o cardapio inteiro e re-renderiza a lista a cada
+ * tecla. Confundir os dois e o defeito classico de debounce em campo de texto.
+ */
+test("a busca do cardapio filtra 150 ms depois da ultima tecla, sem prender o campo", () => {
+  const menuScreen = fonte("./screens/MenuScreen.tsx");
+  assert.match(menuScreen, /useDebouncedValue\(term, SEARCH_DEBOUNCE_MS\)/);
+  // O filtro le o valor ASSENTADO...
+  assert.match(menuScreen, /filterMenu\(categories \?\? \[\], query\)/);
+  // ...e o campo, o imediato.
+  assert.match(menuScreen, /value=\{term\}/);
+});
