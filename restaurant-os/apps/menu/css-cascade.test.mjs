@@ -96,10 +96,7 @@ test("a ordem das camadas e declarada uma vez, no topo de shop-tokens.css", () =
   const css = stripComments(readFileSync(join(SRC, "shop-tokens.css"), "utf8"));
   const expected = `@layer ${LAYER_ORDER.join(", ")};`;
   const statement = css.indexOf(expected);
-  assert.ok(
-    statement >= 0,
-    `shop-tokens.css precisa abrir com "${expected}"`,
-  );
+  assert.ok(statement >= 0, `shop-tokens.css precisa abrir com "${expected}"`);
   // Nada de regra ANTES da declaracao: a ordem das camadas e fixada pela
   // primeira mencao, e uma regra antes dela ja seria a cascata antiga.
   assert.equal(
@@ -257,7 +254,11 @@ function textTokens() {
   const tokens = new Map();
   // `--store-text`, `--store-text-muted` e `--store-text-faint` sao TINTA,
   // nao tamanho — e mudam por tema. Ficam fora da escala.
-  const INK = new Set(["--store-text", "--store-text-muted", "--store-text-faint"]);
+  const INK = new Set([
+    "--store-text",
+    "--store-text-muted",
+    "--store-text-faint",
+  ]);
   for (const match of css.matchAll(
     /(--store-(?:text|glyph)-[a-z-]+)\s*:\s*([^;]+);/g,
   )) {
@@ -282,12 +283,21 @@ function pxAt(expression, tokens, viewportWidth, seen = new Set()) {
   if (reference) {
     assert.ok(tokens.has(reference[1]), `${reference[1]} nao existe`);
     assert.ok(!seen.has(reference[1]), `${reference[1]} referencia circular`);
-    return pxAt(tokens.get(reference[1]), tokens, viewportWidth, new Set(seen).add(reference[1]));
+    return pxAt(
+      tokens.get(reference[1]),
+      tokens,
+      viewportWidth,
+      new Set(seen).add(reference[1]),
+    );
   }
   const clamp = text.match(/^clamp\((.+)\)$/);
   if (clamp) {
     const parts = clamp[1].split(",").map((part) => part.trim());
-    assert.equal(parts.length, 3, `clamp com ${parts.length} argumentos: ${text}`);
+    assert.equal(
+      parts.length,
+      3,
+      `clamp com ${parts.length} argumentos: ${text}`,
+    );
     const [min, preferred, max] = parts.map((part) =>
       pxAt(part, tokens, viewportWidth, seen),
     );
@@ -366,5 +376,129 @@ test("todo papel de texto respeita o piso de 14px em 320px, e os papeis apontam 
     pxAt(tokens.get("--store-text-label"), tokens, 390),
     14,
     "a etiqueta e o piso: 14px, em caixa alta e com entreletra",
+  );
+});
+
+/* ── 4. Afordancia: cursor de acao so em quem responde ao toque ────────── */
+
+/**
+ * `cursor: pointer` (ou `grab`) e uma PROMESSA de que o toque faz alguma
+ * coisa. Quando ela mora num elemento que nao e controle, o cliente toca e
+ * nada acontece — e o gate de navegador conta isso como "controle morto"
+ * (`scripts/check-menu-browser-quality.mjs`, sonda 1: qualquer elemento com
+ * cursor de acao que nao seja nem esteja dentro de um controle).
+ *
+ * A baseline de 02/09/2026 registrava 2 controles mortos no desktop e 3 no
+ * celular, e dois dos tres eram o MESMO defeito: `<article.shop-card>` e
+ * `<article.shop-card.is-soldout>`. O card ja tinha o botao que cobre a
+ * celula inteira (`.shop-card__hit`); o que sobrava era a promessa duplicada
+ * no `<article>` que a envolve — e no esgotado, onde o botao esta `disabled`,
+ * a promessa era pura mentira.
+ *
+ * O precedente da casa e `.shop-pay__card.is-off` (shop-v2.css:1865): a forma
+ * de pagamento indisponivel e um `<div>` sem input e RESETA o cursor, com o
+ * comentario dizendo por que. Este teste generaliza aquele gesto.
+ */
+const CONTROL_TAGS = new Set([
+  "a",
+  "button",
+  "input",
+  "label",
+  "select",
+  "summary",
+  "textarea",
+]);
+
+/**
+ * As unicas classes de cursor de acao que um elemento NAO-controle pode
+ * carregar, cada uma com o motivo. Entrar aqui e uma decisao, nao um atalho.
+ */
+const NON_CONTROL_AFFORDANCE = {
+  "shop-pay__card":
+    "o <div> da forma indisponivel carrega a classe e RESETA o cursor em .is-off (shop-v2.css)",
+  "shop-sheet__grab":
+    "alca de arrasto: <div> com onPointerDown/Move/Up em Sheet.tsx, aria-hidden porque Escape, o X e o fundo ja fecham",
+  "shop-map__grab":
+    "a mesma alca no ajuste do pino do mapa de endereco (AddressStep)",
+};
+
+/** Ultimo compound do seletor, sem pseudo-classe e sem atributo. */
+function affordanceKey(selector) {
+  const compound = selector
+    .trim()
+    .split(/\s*[>+~]\s*|\s+/)
+    .pop();
+  const bare = compound.replace(/\[[^\]]*\]/g, "").replace(/:[^.:[]*/g, "");
+  if (bare.startsWith(".")) {
+    return { kind: "class", name: bare.split(".").filter(Boolean).pop() };
+  }
+  return { kind: "tag", name: bare.toLowerCase() };
+}
+
+/** Comentarios de JS/JSX fora: `.shop-order__link` citado em prosa nao e uso. */
+function stripCode(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:])\/\/[^\n]*/g, (_, before) => before);
+}
+
+const tsxSources = readdirSync(SRC, { recursive: true })
+  .filter((name) => String(name).endsWith(".tsx"))
+  .map((name) => stripCode(readFileSync(join(SRC, String(name)), "utf8")));
+
+/**
+ * As tags MINUSCULAS em que o TSX aplica esta classe. Nome de componente
+ * (`<StoreContact className="shop-btn ...">`) e valor de prop padrao ficam de
+ * fora: quem decide a tag ali e o componente, e ele aparece na varredura pelo
+ * proprio JSX.
+ */
+function tagsRendering(className) {
+  const tags = new Set();
+  for (const source of tsxSources) {
+    let index = -1;
+    while ((index = source.indexOf(className, index + 1)) >= 0) {
+      const before = source[index - 1] ?? "";
+      const after = source[index + className.length] ?? "";
+      if (/[A-Za-z0-9_-]/.test(before) || /[A-Za-z0-9_-]/.test(after)) continue;
+      const open = source.lastIndexOf("<", index);
+      if (open < 0) continue;
+      const tag = source.slice(open, open + 24).match(/^<\/?([a-z][a-z0-9]*)/);
+      if (tag) tags.add(tag[1]);
+    }
+  }
+  return tags;
+}
+
+test("cursor de acao so em elemento que o TSX renderiza como controle", () => {
+  const offenders = [];
+  for (const sheet of sheets) {
+    const css = stripComments(readFileSync(join(SRC, sheet), "utf8"));
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/cursor:\s*(?:pointer|grab)\s*[;}]/.test(rule[2])) continue;
+      for (const selector of rule[1].split(",")) {
+        if (!selector.trim()) continue;
+        const key = affordanceKey(selector);
+        if (key.kind === "tag") {
+          if (!CONTROL_TAGS.has(key.name)) {
+            offenders.push(
+              `${sheet}:${lineOf(css, rule.index)} ${selector.trim()} — <${key.name}> nao e controle`,
+            );
+          }
+          continue;
+        }
+        if (NON_CONTROL_AFFORDANCE[key.name]) continue;
+        for (const tag of tagsRendering(key.name)) {
+          if (CONTROL_TAGS.has(tag)) continue;
+          offenders.push(
+            `${sheet}:${lineOf(css, rule.index)} ${selector.trim()} — o TSX aplica .${key.name} em <${tag}>`,
+          );
+        }
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `cursor de acao em quem nao responde ao toque (o gate conta isso como controle morto):\n${offenders.join("\n")}`,
   );
 });

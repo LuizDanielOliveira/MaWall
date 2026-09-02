@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+/**
+ * O CARD DE PRODUTO INTEIRO É O ALVO DO TOQUE — medido no HTML, não afirmado
+ * em comentário.
+ *
+ * A auditoria de 02/09/2026 registrou "o card do produto não responde ao
+ * toque, só o `+`", com o gate de navegador contando `<article.shop-card>` e
+ * `<article.shop-card.is-soldout>` como controles mortos. O que o gate viu foi
+ * a AFORDÂNCIA (o `cursor: pointer` no `<article>`, corrigido em shop.css); o
+ * que este teste prende é a outra metade da mesma frase: que o botão de dentro
+ * cobre o card inteiro, com nome de verdade, e que o "+" continua sendo o
+ * único ponto que não abre o produto.
+ *
+ * Estratégia de ambiente: a mesma de public-error-boundary.behavior.test.ts —
+ * nenhuma biblioteca de DOM está instalada, então o .tsx é transpilado pelo
+ * esbuild que o Vite já traz e materializado com react-dom/server, que roda
+ * sem DOM. O HTML final é inspecionado como texto.
+ */
+
+const requireFromApp = createRequire(import.meta.url);
+const esbuild = createRequire(requireFromApp.resolve("vite/package.json"))(
+  "esbuild",
+);
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith("./") || specifier.startsWith("../")) {
+        for (const extension of [".ts", ".tsx"]) {
+          try {
+            return nextResolve(`${specifier}${extension}`, context);
+          } catch {
+            // tenta a próxima extensão
+          }
+        }
+      }
+      throw error;
+    }
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith(".tsx")) {
+      const file = fileURLToPath(url);
+      const { code } = esbuild.transformSync(readFileSync(file, "utf8"), {
+        loader: "tsx",
+        format: "esm",
+        jsx: "automatic",
+        sourcefile: file,
+      });
+      return { format: "module", source: code, shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  },
+});
+
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { ProductCard } = await import("./components/ProductCard.tsx");
+
+const item = {
+  id: "prod-1",
+  name: "Sanduíche Simples",
+  description: "Pão, queijo e presunto.",
+  priceCents: 3200,
+  priceFromCents: 3200,
+  available: true,
+  imageUrl: null,
+  prepMinutes: 12,
+  modifierGroups: [],
+} as never;
+
+function render(overrides: Record<string, unknown> = {}) {
+  return renderToStaticMarkup(
+    createElement(
+      ProductCard as never,
+      {
+        item,
+        currency: "BRL",
+        locale: "pt-BR",
+        quantityInOrder: 0,
+        disabled: false,
+        onOpen: () => {},
+        onQuickAdd: () => true,
+        ...overrides,
+      } as never,
+    ),
+  );
+}
+
+/** O trecho entre a abertura da tag do botão e o fecho dele. */
+function hitRegion(html: string) {
+  const open = html.indexOf('<button type="button" class="shop-card__hit"');
+  assert.ok(open >= 0, `o card nao tem botao .shop-card__hit:\n${html}`);
+  const end = html.indexOf("</button>", open);
+  return html.slice(open, end);
+}
+
+test("o corpo inteiro do card mora DENTRO do botao, e nao ao lado dele", () => {
+  const html = render();
+  const hit = hitRegion(html);
+  // Nome, descrição, preço e a foto (ou o que a substitui) são o card inteiro.
+  // Se qualquer um deles saísse do botão, aquela faixa do card ficaria muda ao
+  // toque — que é exatamente o defeito que a auditoria descreveu.
+  for (const inside of [
+    "shop-card__name",
+    "shop-card__desc",
+    "shop-card__price",
+    "shop-card__media",
+    "shop-card__thumb",
+  ]) {
+    assert.ok(
+      hit.includes(inside),
+      `.${inside} esta FORA do botao do card — aquela faixa nao responde ao toque`,
+    );
+  }
+  // O card é um <article> rotulado pelo nome do prato: quem navega por
+  // referências ouve o prato, não "botão, Sanduíche Simples Pão queijo…".
+  assert.match(html, /^<article class="shop-card" aria-labelledby="p-prod-1">/);
+  assert.match(hit, /id="p-prod-1"/);
+});
+
+test('o "+" e um botao IRMAO, com nome proprio, e a unica saida que nao abre o produto', () => {
+  const html = render();
+  const hit = hitRegion(html);
+  assert.ok(
+    !hit.includes("shop-card__add"),
+    'o "+" dentro do hit seria um botao dentro de outro botao',
+  );
+  assert.match(
+    html,
+    /<button type="button" class="shop-card__add" aria-label="[^"]*Sandu/,
+    'o "+" precisa de nome acessivel proprio: "adicionar" sozinho nao diz o que',
+  );
+});
+
+test("esgotado: o botao do card fica desabilitado e o + nem existe", () => {
+  const html = render({ item: { ...(item as object), available: false } });
+  assert.match(html, /class="shop-card is-soldout"/);
+  assert.match(html, /<button type="button" class="shop-card__hit" disabled/);
+  assert.ok(
+    !html.includes("shop-card__add"),
+    'esgotado nao pode oferecer o "+": adicionar o que nao existe e a promessa que o gate cassa',
+  );
+});

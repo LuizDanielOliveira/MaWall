@@ -240,7 +240,19 @@ a.shop-skip {
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-md);
   background: var(--ros-surface);
-  cursor: pointer;
+  /*
+   * SEM `cursor: pointer` AQUI (E4, 02/09/2026).
+   *
+   * `.shop-card` era um `<button>` nesta geracao; hoje e o `<article>` que
+   * ENVOLVE o botao `.shop-card__hit` — e o hit cobre a celula inteira
+   * (`padding: 0` no cartao, shop-paridade.css). O cursor no artigo virou uma
+   * segunda promessa de toque, feita por quem nao responde a toque nenhum: o
+   * gate de navegador contava `<article.shop-card>` e
+   * `<article.shop-card.is-soldout>` como dois dos tres controles mortos da
+   * loja, e no esgotado — onde o hit esta `disabled` — a promessa era falsa de
+   * ponta a ponta. A afordancia mora no controle (shop-v2.css:.shop-card__hit),
+   * como em `.shop-pay__card.is-off`. css-cascade.test.mjs prende a regra.
+   */
   transition: border-color 140ms var(--shop-ease), transform 140ms var(--shop-ease);
 }
 
