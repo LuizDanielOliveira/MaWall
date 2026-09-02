@@ -319,6 +319,33 @@ ligar só o agendador produz a **mesma** linha de log de quem não ligou nada.
 **Ligar a purga em produção continua sendo ato do dono.** Um preflight que
 ligasse sozinho estaria fazendo tratamento sem decisão de quem responde por ele.
 
+### D-5.1 — A primeira varredura é no boot, e um restart não adia a purga (02/09/2026)
+
+A auditoria de 02/09 (achado **LGPD-01**) mediu uma segunda razão para a
+retenção "que não roda", além das flags: `RetentionMonitor.onModuleInit` só
+agendava a **primeira** varredura para depois de um intervalo inteiro (24 h).
+Um processo que reinicia antes disso — deploy diário, OOM, rollout da Railway —
+zera o contador. Com um deploy por dia, a purga **nunca** aconteceria, mesmo com
+as duas flags ligadas.
+
+**Decisão:** com as duas flags ligadas, a primeira varredura acontece **no
+boot**, após um atraso base curto (`RETENTION_SWEEP_BOOT_DELAY_MS`, padrão 30 s)
+somado a um jitter uniforme (`RETENTION_SWEEP_BOOT_JITTER_MS`, padrão até 60 s);
+as seguintes obedecem `RETENTION_SWEEP_INTERVAL_MS`. O atraso deixa o boot
+terminar (pool, migrações, readiness) antes de uma transação `Serializable`
+entrar na fila; o jitter espalha réplicas que sobem juntas. Não há trava de
+líder global de propósito: cada `purge()` já toma `pg_try_advisory_xact_lock`
+**por tenant** dentro da própria transação, que é a granularidade certa — dois
+processos em tenants diferentes é paralelismo útil, no mesmo tenant um deles
+recua.
+
+**O que não mudou:** `RETENTION_SWEEP_ENABLED` e `RETENTION_PURGE_ENABLED`
+continuam nascendo `false`. A varredura de boot obedece às mesmas duas chaves em
+série — ligar continua sendo ato do dono, com aprovação jurídica registrada.
+Prova: `retention.monitor.spec.ts` ("a primeira varredura acontece no boot"),
+cujo primeiro caso reproduz o restart antes do intervalo e falha no código
+anterior.
+
 ### D-6 — Os cinco prazos que faltavam (30/08/2026)
 
 A versão de 29/08 deixou **quinze** modelos com `retentionKey: null`. Um era

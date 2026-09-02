@@ -63,7 +63,12 @@ estar em N e a janela de rollback encerrar.
 5. Rode probes do tenant/filial selecionado e um controle não selecionado:
    leitura, escrita reescopada, raw SQL helper, websocket join e storefront.
    Uma query contraditória sintética no selecionado deve bloquear; o controle
-   deve observar sem retornar dado cross-tenant.
+   deve observar sem retornar dado cross-tenant. As sondas cruzadas de
+   leitura, escrita e exclusão e o controle são executadas pelo harness
+   GO-TOOL-06 (`pnpm probe:tenant-enforce --expect-mode=canary`), com
+   evidência sanitizada e veredito fail-closed — ver
+   [`tenant-enforce.md`](./tenant-enforce.md); raw SQL helper, websocket join
+   e storefront continuam manuais.
 6. Observe por no mínimo 60 minutos contínuos. Se limpa, mantenha por 24 horas.
    Registre contadores `tenant_guard_actions_total`, violations, passthrough,
    erro 5xx/latência e incidentes, sempre sem IDs brutos.
@@ -92,7 +97,9 @@ Após 60 min + 24 h limpas, aprovação JIT nova e CI do mesmo SHA:
 4. promova o **mesmo SHA** na ordem operacional do release e confirme
    preflight/health de cada componente;
 5. exija frota completa no mesmo SHA/schema e `tenantGuardMode=enforce`;
-6. repita probes selecionado/controle e monitore mais 24 h.
+6. repita probes selecionado/controle com o harness
+   (`pnpm probe:tenant-enforce --expect-mode=enforce`, ver
+   [`tenant-enforce.md`](./tenant-enforce.md)) e monitore mais 24 h.
 
 Rollback depois da promoção só pode usar artefato compatível com o schema e
 voltar toda a frota de forma coordenada. Se migrations já forem incompatíveis

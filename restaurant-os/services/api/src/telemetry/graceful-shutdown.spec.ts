@@ -31,9 +31,12 @@ describe('graceful API shutdown', () => {
     };
     const target = new FakeSignalTarget();
     const log = jest.fn();
+    // Sem atraso de drenagem: esta suite prova ordem e idempotencia; a
+    // drenagem tem prova propria em graceful-shutdown.draining.spec.ts.
     const controller = installGracefulShutdown(application, telemetry, {
       signalTarget: target,
       log,
+      drainDelayMs: 0,
     });
 
     await Promise.all([
@@ -52,7 +55,7 @@ describe('graceful API shutdown', () => {
     const controller = installGracefulShutdown(
       { close: jest.fn().mockRejectedValue(new Error('private SQL error')) },
       telemetry,
-      { signalTarget: new FakeSignalTarget(), log: jest.fn() },
+      { signalTarget: new FakeSignalTarget(), log: jest.fn(), drainDelayMs: 0 },
     );
 
     await expect(controller.shutdown('SIGTERM')).rejects.toThrow(
@@ -74,7 +77,7 @@ describe('graceful API shutdown', () => {
       const controller = installGracefulShutdown(
         { close: jest.fn(() => close.promise) },
         telemetry,
-        { signalTarget: target, log, timeoutMs: 300 },
+        { signalTarget: target, log, timeoutMs: 300, drainDelayMs: 0 },
       );
       const shutdown = controller.shutdown('SIGTERM');
       const observed = expect(shutdown).rejects.toThrow(
