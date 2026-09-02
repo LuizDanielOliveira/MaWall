@@ -1,0 +1,44 @@
+# TRIAGEM DO OWASP ZAP — baseline passivo de producao (https://restaurant-os.up.railway.app).
+#
+# Formato exigido pelo `zap-baseline.py`: EXATAMENTE tres colunas separadas por TAB
+# (`referencia`, `acao`, `observacao`). A referencia e o `alertRef` do relatorio —
+# ele distingue os quatro Medium de CSP, que compartilham o pluginid 10055.
+#
+# ESTE ARQUIVO NAO E ENTREGUE A ACTION DO ZAP, e o motivo importa: o
+# `zap_common.py` casa a primeira coluna SOMENTE por pluginId, nunca por
+# `alertRef`. As quatro linhas Medium abaixo dividem o pluginid 10055 e so o
+# `alertRef` as distingue, entao entregar esta tabela ao `zap-baseline.py`
+# decidiria pelos quatro de uma vez ou por nenhum. Quem confere e a catraca do
+# repositorio; o formato fica compativel para o dia em que uma decisao por
+# pluginid inteiro (`FAIL`) precisar ir para a action.
+#
+# A terceira coluna e a triagem, lida por `restaurant-os/scripts/check-zap-triage.mjs`:
+#   decisao = corrigido-na-origem | aceito | falso-positivo
+#   dono    = quem responde por este alerta
+#   ate     = prazo (AAAA-MM-DD). VENCIDO REPROVA O JOB, inclusive o de
+#             `corrigido-na-origem`: e assim que a correcao ganha data de entrega.
+#   ref     = secao de restaurant-os/docs/security/zap-triage.md com a analise
+#
+# `IGNORE` e PROIBIDO nesta tabela: ele apaga o alerta do relatorio, e a triagem
+# passaria a afirmar algo que a evidencia nao contem mais. Todo alerta vivo
+# continua saindo no artifact; quem decide se ele bloqueia e a catraca.
+#
+# Base: run 33600973930 (02/09/2026), SHA ccfe0f7a, C0/H0/M4/L2/I6.
+
+# --- Medium (4) ------------------------------------------------------------
+10055-13	WARN	decisao=corrigido-na-origem; dono=engenharia-plataforma; ate=2026-10-15; ref=10055-13
+10055-4	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2026-12-15; ref=10055-4
+10055-5	WARN	decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10055-5
+10055-6	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2026-12-15; ref=10055-6
+
+# --- Low (2) ---------------------------------------------------------------
+90004-2	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2027-03-31; ref=90004-2
+10096	WARN	decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10096
+
+# --- Informational (6) -----------------------------------------------------
+10055-12	WARN	decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10055-12
+10027	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2027-03-31; ref=10027
+10109	WARN	decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10109
+10049-1	WARN	decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10049-1
+10015	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2027-03-31; ref=10015
+10049-3	WARN	decisao=aceito; dono=engenharia-plataforma; ate=2027-03-31; ref=10049-3
