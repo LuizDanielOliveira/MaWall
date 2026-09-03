@@ -19,6 +19,11 @@ import {
   PRIVILEGED_COMFORT_LENGTH,
   PRIVILEGED_MIN_WORDS,
 } from "../lib/privileged-password-policy.js";
+// As duas folhas de identidade sairam do entry em 03/09/2026 e viajam com o
+// chunk desta tela: ela reusa `.login-*` do formulario e `.identity-*`/
+// `.mfa-recovery-*` da casca de identidade.
+import "../login.css";
+import "../mfa.css";
 
 export function SetPasswordPage() {
   const { t } = useTranslation();

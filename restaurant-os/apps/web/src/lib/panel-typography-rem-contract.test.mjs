@@ -34,10 +34,31 @@ const app = join(src, "..");
 /**
  * EXCECOES — px intencional, com motivo. Nenhuma delas e "nao deu tempo".
  *
- * A regra que une as tres: sao contextos em que o tamanho do texto esta
- * amarrado a uma medida FISICA (papel) ou a uma caixa de tamanho fixo em px.
- * Nesses lugares deixar o texto crescer com a preferencia do usuario nao
- * melhora a leitura — estoura o papel ou vaza da caixa.
+ * A REGRA QUE UNE AS DUAS E UMA SO: PAPEL. O texto esta amarrado a uma medida
+ * FISICA — 80mm de bobina, 210mm de A4 — e `px` no CSS de impressao vale
+ * 1/96 de polegada, que nao depende da preferencia de tela. Deixar esse texto
+ * crescer com a fonte do sistema nao melhora leitura nenhuma: estoura o papel.
+ *
+ * A TERCEIRA EXCECAO SAIU EM 03/09/2026, e o motivo importa mais que ela.
+ * `ui/components.css .ds-confirm-footnote::before` estava aqui com a regra
+ * "texto amarrado a caixa de tamanho fixo em px fica em px" — o glifo `!` num
+ * circulo de 17px. Mas a mesma forma se repete em SEIS caixas do painel
+ * (`.ds-tab-badge` 18px, `.onboarding-step-index` 22px, `.salon-modal-code`
+ * 52px, `.salon-prod-tile` 44px, `.salon-cart-line-tile` 36px,
+ * `.pad-line-tile` 30px), e todas as seis foram convertidas para rem sem
+ * excecao. Ou a regra valia para as sete, ou nao valia para nenhuma.
+ *
+ * Nao valia. O que prende o texto nao e a caixa estar escrita em px — e a
+ * caixa NAO PODER virar rem. Uma caixa de glifo pode: virou. As sete caixas
+ * agora declaram largura e altura em rem, e a letra dentro delas em rem, entao
+ * caixa e conteudo crescem juntos com a fonte do sistema. Em raiz de 16px a
+ * geometria e bit-identica, que e o que a baseline de navegador compara.
+ *
+ * ONDE A REGRA ANTIGA SERIA VERDADEIRA (e nao e o caso de nenhuma das sete):
+ * uma caixa cuja medida vem de fora do CSS — do modelo, do papel, do
+ * hardware. Ver `ownerActions` de 03/09/2026 sobre os rotulos do mapa do salao
+ * (`.ros-floor-v2 .salon-plan-table`, floor-v2.css:563), cuja largura e altura
+ * saem das coordenadas em px da planta e por isso nunca poderao virar rem.
  */
 export const EXCECOES_PX = Object.freeze([
   Object.freeze({
@@ -56,13 +77,6 @@ export const EXCECOES_PX = Object.freeze([
       "bloco `@media print` do relatorio: o cabecalho impresso e diagramado em " +
       "milimetros de A4. `px` no CSS de impressao vale 1/96 de polegada e nao " +
       "depende da preferencia de tela; `rem` dependeria e mudaria a paginacao.",
-  }),
-  Object.freeze({
-    arquivo: "src/ui/components.css",
-    seletores: Object.freeze([".ds-confirm-footnote::before"]),
-    motivo:
-      "o glifo `!` e inscrito num circulo de 17px fixo (components.css:934-935). " +
-      "Escalar so a letra vaza do circulo. Quando a caixa virar rem, a letra vai junto.",
   }),
 ]);
 

@@ -7,10 +7,6 @@ import {
   type ReactNode,
 } from "react";
 import { useAuth } from "../auth/auth-context";
-import { LoginPage } from "../auth/LoginPage";
-import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
-import { SetPasswordPage } from "../auth/SetPasswordPage";
-import { MustChangePasswordGate } from "../auth/MustChangePasswordGate";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
@@ -75,6 +71,53 @@ const loadSignupPage = withLocalePart("signup", () =>
   })),
 );
 
+/*
+ * AS QUATRO TELAS DE IDENTIDADE SAO CHUNK, e nao mais topo do entry.
+ *
+ * DEFEITO MEDIDO EM 03/09/2026. Enquanto `LoginPage`, `SetPasswordPage`,
+ * `RecoveryCodesPage` e `MustChangePasswordGate` eram `import` estatico, as
+ * folhas delas — `login.css`, `mfa.css`, `auth/must-change-password.css` —
+ * ficavam no CSS do ENTRY, que desce em toda rota: 12.676 bytes gzip medidos
+ * isolados, ~17% da folha de 75.059 bytes, pagos pelo operador AUTENTICADO no
+ * salao, na cozinha e no caixa por telas que ele so ve ao trocar de sessao.
+ *
+ * POR QUE MOVER NAO INVERTE CASCATA (a recusa de fatiar `styles.css` continua
+ * de pe, e por outro motivo). Folha em chunk carrega DEPOIS da folha do entry,
+ * entao mover so muda quem vence empate de mesma especificidade. Os 340
+ * seletores destas tres folhas nao tem UMA colisao exata com nenhum seletor
+ * das folhas que ficam — nem dentro do mesmo `@media`/`@keyframes`, nem fora —,
+ * e nenhuma folha do entry declara regra em `.login-*`, `.mfa-*`,
+ * `.identity-*` ou `.ros-must-change*`. Em `styles.css` o quadro e o oposto:
+ * 814 pares de sobreposicao dependentes de ordem so por seletor identico
+ * dentro do proprio arquivo.
+ *
+ * O QUE O SHELL AINDA PRECISA, e por isso ficou no entry: o modal de step-up
+ * (`auth/mfa-step-up.css`, montado em `app/providers.tsx`, abre sem clique
+ * anterior) e o gatilho da Ajuda (`components/help/help-trigger.css`).
+ *
+ * O CUSTO, DECLARADO. O visitante sem sessao paga UMA requisicao a mais na
+ * carga fria da tela de entrada. Ela nao entra em serie com a primeira
+ * pintura: o `api.me()` de `auth-context` ja segura a tela no boot em toda
+ * carga, e o `fallback` deste `LazyScreen` e o MESMO `RestaurantBootScreen`
+ * que ja estava na tela — nao ha troca visual, so a espera do chunk. O
+ * operador autenticado, que abre o painel dezenas de vezes por turno, deixa
+ * de baixar as tres folhas em todas elas.
+ */
+const loadLoginPage = () =>
+  import("../auth/LoginPage").then((module) => ({ default: module.LoginPage }));
+const loadSetPasswordPage = () =>
+  import("../auth/SetPasswordPage").then((module) => ({
+    default: module.SetPasswordPage,
+  }));
+const loadRecoveryCodesPage = () =>
+  import("../auth/RecoveryCodesPage").then((module) => ({
+    default: module.RecoveryCodesPage,
+  }));
+const loadMustChangePasswordGate = () =>
+  import("../auth/MustChangePasswordGate").then((module) => ({
+    default: module.MustChangePasswordGate,
+  }));
+
 function LazyScreen<Props extends object>({
   loader,
   render,
@@ -103,6 +146,38 @@ function LazyScreen<Props extends object>({
     </SafeErrorBoundary>
   );
 }
+
+/*
+ * As telas de identidade continuam sendo escritas como `<LoginPage />` no
+ * roteador abaixo — de proposito. A ORDEM em que elas aparecem nele e
+ * contrato (autoridade antes de responsividade; login antes do porteiro de
+ * senha), fixado por `viewport-gate-contract.test.mjs` e
+ * `platform-credential-handoff-ui.test.mjs` lendo este arquivo. Trocar a
+ * forma do JSX para carregar por chunk teria apagado essas duas provas sem
+ * mudar uma linha do comportamento que elas protegem.
+ *
+ * `routePath` sai de `window.location.pathname` no render, e nao de um valor
+ * fixo: e o mesmo caminho que a tela ocupa, entao o boot do `fallback` diz a
+ * verdade sobre onde a pessoa esta.
+ */
+function telaDeIdentidade(loader: LazyLoader<Record<string, never>>) {
+  return function TelaDeIdentidade() {
+    return (
+      <LazyScreen
+        routePath={
+          typeof window !== "undefined" ? window.location.pathname : "/"
+        }
+        loader={loader}
+        render={(Component) => <Component />}
+      />
+    );
+  };
+}
+
+const LoginPage = telaDeIdentidade(loadLoginPage);
+const SetPasswordPage = telaDeIdentidade(loadSetPasswordPage);
+const RecoveryCodesPage = telaDeIdentidade(loadRecoveryCodesPage);
+const MustChangePasswordGate = telaDeIdentidade(loadMustChangePasswordGate);
 
 export function App() {
   const { token, user, initializing, recoveryCodes } = useAuth();

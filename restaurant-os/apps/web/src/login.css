@@ -895,15 +895,10 @@
   outline-offset: 3px;
 }
 
-.login-spinner {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-  border: 2px solid rgba(255, 255, 255, 0.38);
-  border-top-color: #ffffff;
-  border-radius: 50%;
-  animation: login-spin 700ms linear infinite;
-}
+/* `.login-spinner` e `@keyframes login-spin` moraram aqui ate 03/09/2026.
+   Foram para `auth/mfa-step-up.css` porque o modal de step-up (montado no
+   shell) e o cartao de seguranca do ajuste tambem os usam, e esta folha
+   passou a viajar com o chunk da tela de entrada. */
 
 /* Sucesso: o botao vira a confirmacao e o resto da tela "solta" ------------- */
 
@@ -984,12 +979,6 @@
 @keyframes login-check-pop {
   50% {
     transform: scale(1.12);
-  }
-}
-
-@keyframes login-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -1455,7 +1444,6 @@ html.ros-auth-transition::view-transition-new(root) {
   }
 
   .login-check input,
-  .login-spinner,
   .login-submit.is-success::after,
   .login-submit.is-success svg,
   .login-submit-success {

@@ -1290,8 +1290,10 @@
   min-width: 0;
 }
 .salon-modal-code {
-  width: 52px;
-  height: 52px;
+  /* Caixa em rem: o codigo da mesa cresce junto com a fonte do sistema (ver
+     `.ds-confirm-footnote::before` em ui/components.css). */
+  width: 3.25rem;
+  height: 3.25rem;
   flex: 0 0 auto;
   border-radius: 15px;
   background: var(--tone, var(--ros-table-available));
@@ -1692,8 +1694,8 @@
   cursor: wait;
 }
 .salon-prod-tile {
-  width: 44px;
-  height: 44px;
+  width: 2.75rem;
+  height: 2.75rem;
   flex: 0 0 auto;
   border-radius: 11px;
   display: grid;
@@ -1916,8 +1918,8 @@
   box-shadow: var(--ros-shadow-xs);
 }
 .salon-cart-line-tile {
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   flex: 0 0 auto;
   border-radius: 10px;
   display: grid;

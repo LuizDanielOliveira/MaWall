@@ -19,7 +19,6 @@ import { initTheme } from "./design-system/v2/theme";
 import "./styles.css";
 import "./theme-ember.css";
 import "./theme-command.css";
-import "./mfa.css";
 import "./design-system.css";
 import "./ui/components.css";
 import "./design-system/v2/design-100.css";

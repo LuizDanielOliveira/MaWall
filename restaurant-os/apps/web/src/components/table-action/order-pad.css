@@ -392,8 +392,8 @@
 .pad-line-tile {
   display: grid;
   place-items: center;
-  inline-size: 30px;
-  block-size: 30px;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
   flex: 0 0 auto;
   border-radius: 9px;
   background: color-mix(in srgb, var(--ros-brand) 15%, transparent);

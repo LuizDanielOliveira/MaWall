@@ -1,13 +1,18 @@
-/* MFA: login, step-up e segurança pessoal. Nenhum valor sensível é ocultado
-   por CSS para depois ser persistido; segredos existem somente durante o fluxo. */
+/* MFA: desafio do login, segurança pessoal e as telas de identidade. Nenhum
+   valor sensível é ocultado por CSS para depois ser persistido; segredos
+   existem somente durante o fluxo.
+
+   O modal de step-up saiu daqui em 03/09/2026 para `auth/mfa-step-up.css`:
+   ele é montado pelo shell (`app/providers.tsx`) e abre sem clique anterior,
+   então precisa continuar no CSS do entry. Esta folha, não — ela viaja com o
+   chunk de cada tela que a usa. */
 
 .login-mfa-challenge {
   display: grid;
   gap: 18px;
 }
 
-.login-factor-switch,
-.mfa-factor-switch {
+.login-factor-switch {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -17,8 +22,7 @@
   background: var(--ros-color-ivory-200);
 }
 
-.login-factor-switch button,
-.mfa-factor-switch button {
+.login-factor-switch button {
   min-height: 38px;
   padding: 0 10px;
   border: 0;
@@ -30,15 +34,13 @@
   font-weight: 750;
 }
 
-.login-factor-switch button.is-active,
-.mfa-factor-switch button.is-active {
+.login-factor-switch button.is-active {
   background: var(--ros-surface);
   color: var(--ros-brand-strong);
   box-shadow: var(--ros-shadow-xs);
 }
 
-.login-factor-switch button:focus-visible,
-.mfa-factor-switch button:focus-visible {
+.login-factor-switch button:focus-visible {
   outline: 0;
   box-shadow: var(--ros-focus-ring);
 }
@@ -57,111 +59,11 @@
   width: fit-content;
 }
 
-.mfa-step-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 112px;
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.mfa-step-state .login-spinner {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 25%, transparent);
-  border-top-color: var(--ros-brand-action);
-}
-
-.mfa-step-unavailable {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.mfa-step-unavailable > svg {
-  color: var(--ros-warning, #b7791f);
-}
-
-.mfa-step-unavailable strong {
-  color: var(--ros-text);
-  font-size: 0.9375rem;
-}
-
-.mfa-step-unavailable p {
-  margin: 0 0 4px;
-  color: var(--ros-text-muted);
-  font-size: 0.78125rem;
-  line-height: 1.55;
-}
-
-.mfa-step-form {
-  display: grid;
-  gap: 18px;
-}
-
-.mfa-code-field {
-  display: grid;
-  gap: 7px;
-}
-
-.mfa-code-field > span:first-child {
-  color: var(--ros-text);
-  font-size: 0.78125rem;
-  font-weight: 750;
-}
-
-.mfa-code-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 13px;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 9px;
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-}
-
-.mfa-code-control:focus-within {
-  border-color: var(--ros-brand-action);
-  color: var(--ros-brand-action);
-  box-shadow: var(--ros-focus-ring);
-}
-
-.mfa-code-control input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ros-text);
-  font: inherit;
-  font-size: 0.9375rem;
-  letter-spacing: 0.08em;
-}
-
-.mfa-step-actions,
 .mfa-settings-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
-}
-
-.mfa-inline-error {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
-  border-radius: 9px;
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger);
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.45;
 }
 
 .mfa-settings-card {
@@ -553,12 +455,10 @@
     width: 100%;
   }
 
-  .mfa-step-actions,
   .mfa-settings-actions {
     flex-direction: column-reverse;
   }
 
-  .mfa-step-actions .ds-btn,
   .mfa-settings-actions .ds-btn {
     width: 100%;
   }

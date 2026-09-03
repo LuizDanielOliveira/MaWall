@@ -654,8 +654,10 @@ button.ds-metric-clickable {
 }
 
 .ds-tab-badge {
-  min-width: 18px;
-  height: 18px;
+  /* Caixa em rem pelo mesmo motivo do circulo de `.ds-confirm-footnote`: o
+     contador cresce junto com o numero quando a fonte do sistema sobe. */
+  min-width: 1.125rem;
+  height: 1.125rem;
   padding: 0 5px;
   display: grid;
   place-items: center;
@@ -931,14 +933,22 @@ button.ds-metric-clickable {
 .ds-confirm-footnote::before {
   content: "!";
   display: grid;
-  inline-size: 17px;
-  block-size: 17px;
+  /* A CAIXA ACOMPANHA A LETRA. Ate 03/09/2026 este circulo era 17px fixos e a
+     letra ficava em px "porque a caixa e fixa" — a unica excecao desse tipo em
+     sete caixas identicas do painel (ds-tab-badge, onboarding-step-index,
+     salon-modal-code, salon-prod-tile, salon-cart-line-tile, pad-line-tile).
+     A regra estava invertida: o que prende o texto nao e a caixa ser px, e a
+     caixa nao PODER virar rem. Esta pode. Em raiz de 16px a geometria e
+     bit-identica; com a fonte do sistema ampliada, circulo e glifo crescem
+     juntos, que era exatamente o que a excecao nao entregava. */
+  inline-size: 1.0625rem;
+  block-size: 1.0625rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
   background: currentColor;
   color: var(--ros-warning-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 900;
 }
 

@@ -47,20 +47,16 @@ export const FOLHAS_DO_ENTRY = Object.freeze({
   "src/theme-ember.css": "pele Studio aplicada por cima do substrato, global",
   "src/theme-command.css":
     "pele do centro de comando e do mapa vivo, carregada com o shell",
-  "src/mfa.css":
-    "login, MFA e troca de senha: LoginPage e MustChangePasswordGate sao estaticos porque sao a PRIMEIRA tela de quem nao tem sessao",
-  "src/login.css":
-    "mesma razao do mfa.css — a tela de entrada nao pode ser lazy",
-  "src/auth/must-change-password.css":
-    "porteiro de senha expirada; entra antes de qualquer rota do produto",
+  "src/auth/mfa-step-up.css":
+    "modal de step-up: MfaStepUpProvider e montado em app/providers.tsx e abre sem clique anterior em qualquer rota autenticada, entao a folha nao pode viajar num chunk",
+  "src/ui/components/toast.css":
+    "ToastProvider e montado no shell (app/providers.tsx) e qualquer rota dispara aviso; sem a folha no entry o primeiro toast pintaria cru",
   "src/components/boot/restaurant-boot-screen.css":
     "tela de boot: e o que aparece ENQUANTO o resto carrega, logo nao pode depender de um chunk",
   "src/components/errors/safe-error-boundary.css":
     "fronteira de erro do aplicativo; precisa pintar quando o chunk da rota falhou",
   "src/components/layout/small-screen-gate.css":
     "aviso de tela pequena, avaliado no shell antes de escolher rota",
-  "src/components/help/help.css":
-    "o gatilho da Ajuda vive no shell (HelpButton.tsx:1-7): sem a folha no entry ele renderiza com o estilo cru do navegador ate alguem abrir a Ajuda",
 });
 
 /**
@@ -103,23 +99,41 @@ function folhasDoGrafoEstatico() {
       /\bimport\s*\(/g,
       "IMPORT_DINAMICO(",
     );
-    for (const achado of fonte.matchAll(
+    /*
+     * DUAS ARESTAS, NAO UMA. `import ... from` e a obvia; `export ... from`
+     * (o barril) e a que faltava — e o barril e exatamente como este
+     * repositorio importa componente. Medido em 03/09/2026: sem o segundo
+     * padrao o caminhador via 55 modulos e 16 folhas; com ele ve 79 e 17.
+     * A folha que faltava era `ui/components/toast.css`, alcancada por
+     * `ui/components/index.ts:15` (`export { ToastProvider } from "./Toast"`)
+     * + `Toast.tsx:5` (`import "./toast.css"`) — a classe `ros-toast` ESTAVA
+     * no `dist/assets/index-*.css` construido, sem chunk proprio, e mesmo
+     * assim fora desta lista, com o contrato verde. Pior: um
+     * `import "./kds/kds.css"` posto atras do barril (em `Badge.tsx`) tambem
+     * passava, enquanto o MESMO import no `main.tsx` reprovava. O Rollup
+     * segue re-export; o caminhador tem de seguir tambem, senao a garantia
+     * so vale para o que nao entra por barril.
+     */
+    for (const padrao of [
       /(?:^|\n)\s*import\s+(?:[^'"]*?from\s*)?["']([^"']+)["']/g,
-    )) {
-      const especificador = achado[1];
-      if (especificador.endsWith(".css")) {
-        if (especificador.startsWith(".")) {
-          folhas.add(
-            relative(app, resolve(dirname(modulo), especificador)).replaceAll(
-              "\\",
-              "/",
-            ),
-          );
+      /(?:^|\n)\s*export\s+(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*["']([^"']+)["']/g,
+    ]) {
+      for (const achado of fonte.matchAll(padrao)) {
+        const especificador = achado[1];
+        if (especificador.endsWith(".css")) {
+          if (especificador.startsWith(".")) {
+            folhas.add(
+              relative(app, resolve(dirname(modulo), especificador)).replaceAll(
+                "\\",
+                "/",
+              ),
+            );
+          }
+          continue;
         }
-        continue;
+        const alvo = resolver(modulo, especificador);
+        if (alvo) fila.push(alvo);
       }
-      const alvo = resolver(modulo, especificador);
-      if (alvo) fila.push(alvo);
     }
   }
   return { folhas, modulos: alcancados.size };

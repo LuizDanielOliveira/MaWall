@@ -1,0 +1,60 @@
+/*
+ * O GATILHO DA AJUDA — e so ele — mora no CSS do entry.
+ *
+ * `HelpButton.tsx` e montado pelo shell (`StandaloneHelpEntry` em quatro telas,
+ * uma delas no fluxo de login), entao a folha dele desce em TODA rota. O resto
+ * de `help.css` — gaveta, centro, artigo, busca — so aparece depois do clique,
+ * e o clique carrega `HelpDrawer`/`HelpCenter` por `import()`.
+ *
+ * Medido em 03/09/2026: `help.css` inteiro custava 3.284 bytes gzip no entry;
+ * este recorte custa uma fracao disso e mantem a razao pela qual a folha
+ * entrou ali em primeiro lugar (sem ela o botao renderiza com o estilo cru do
+ * navegador ate alguem abrir a Ajuda — o gate de navegador pegou isso).
+ */
+
+.help-trigger {
+  min-height: 40px;
+  border: 1px solid color-mix(in srgb, var(--ros-border) 84%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ros-surface) 92%, transparent);
+  color: var(--ros-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-trigger:hover,
+.help-trigger:focus-visible {
+  border-color: var(--ros-brand);
+  color: var(--ros-brand);
+}
+
+.help-trigger:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ros-brand) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.help-trigger.is-compact {
+  width: 40px;
+  padding: 0;
+}
+
+.auth-help-entry,
+.kds-help-entry {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 1200;
+  box-shadow: 0 8px 26px rgb(20 16 17 / 16%);
+}
+
+.kds-help-entry {
+  top: auto;
+  /* Mantem o gatilho acima da dica de fullscreen fixa do kiosk. */
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 72px));
+}

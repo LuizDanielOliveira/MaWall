@@ -111,6 +111,18 @@ export function normalizedByteLength(file) {
  * declaracao e comentario. Uma regra nova em rem entra pelo seu equivalente em
  * px — que e o mesmo tamanho de antes, nem um byte de desconto. So a diferenca
  * de GRAFIA da unidade some.
+ *
+ * A ZONA MORTA QUE ISTO CRIA, registrada em 03/09/2026. A normalizacao do fim
+ * de linha e BIJETIVA — um `\r\n` volta a um `\n` e nada mais —, esta nao:
+ * `0.6875rem`, `0.68750rem` e `0.687500rem` colapsam todas em `11px`. Logo,
+ * inflar as casas decimais de um rem que JA EXISTE acrescenta bytes reais ao
+ * arquivo que esta contagem nao ve, sem limite. Ela nao permite esconder
+ * crescimento de CSS de verdade (regra, seletor, declaracao e comentario novos
+ * continuam contados byte a byte, e um valor novo paga o equivalente em px),
+ * mas o precedente do CRLF nao cobre este caso — e por isso ele fica escrito
+ * aqui em vez de subentendido. Se algum dia a folga for usada, o conserto e
+ * canonizar o NUMERO (a menor grafia do mesmo valor) e nao deixar de
+ * normalizar.
  */
 export function canonicalSubstrateText(text) {
   return text
