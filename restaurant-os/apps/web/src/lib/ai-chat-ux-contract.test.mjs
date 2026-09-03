@@ -10,12 +10,12 @@ const center = readFileSync(
   new URL("../components/brain/BrainCenter.tsx", import.meta.url),
   "utf8",
 );
-// A folha do painel mudou de nome junto com a tela: `sinapse-command-center`
-// (painel "IA operacional") virou `shift-command` (Comando do turno) em
-// 16/08/2026. As quebras da conversa vieram junto — elas descrevem o chat, que
-// nao mudou, e nao o painel, que foi refeito.
+// As quebras da conversa moram na folha DO CHAT (brain-chat.css, importada
+// pelo proprio BrainChat) desde 02/09/2026. Antes viviam em shift-command.css,
+// a folha do painel — e o chat, que e chunk lazy, dependia de um estilo que
+// outro componente trazia.
 const css = readFileSync(
-  new URL("../components/brain/shift-command.css", import.meta.url),
+  new URL("../components/brain/brain-chat.css", import.meta.url),
   "utf8",
 );
 const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");

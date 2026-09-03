@@ -363,7 +363,7 @@ describe('horario de funcionamento (modulo puro)', () => {
       const state = decideStoreOpen(input({ now }));
 
       expect(storeClosedMessage(state, SP, now)).toBe(
-        'A loja esta fechada no momento. Voltamos a receber hoje as 18:00.',
+        'A loja está fechada no momento. Voltamos a receber hoje às 18:00.',
       );
     });
 
@@ -377,7 +377,7 @@ describe('horario de funcionamento (modulo puro)', () => {
       );
 
       // 2026-08-11 e terca: as 02:00 locais a loja ainda abre HOJE as 18:00.
-      expect(storeClosedMessage(state, SP, now)).toContain('hoje as 18:00');
+      expect(storeClosedMessage(state, SP, now)).toContain('hoje às 18:00');
 
       const domingo = decideStoreOpen(
         input({
@@ -386,20 +386,20 @@ describe('horario de funcionamento (modulo puro)', () => {
         }),
       );
       expect(storeClosedMessage(domingo, SP, now)).toContain(
-        'domingo as 11:00',
+        'domingo às 11:00',
       );
     });
 
-    it('a filial sem horario mantem a frase EXATA de antes desta frente', () => {
-      // O texto que o cliente ja via nao pode mudar por causa de uma frente que
-      // nao mudou nada para aquela filial — e ha spec de integracao amarrado
-      // nesta palavra.
+    it('a filial sem horario diz o mesmo, sem prometer volta', () => {
+      // Sem horario cadastrado nao ha proxima abertura para anunciar: a frase
+      // termina no ponto. Acentuada como toda frase de tela — ela chega ao
+      // cliente como TITULO da recusa, nao como comentario de codigo.
       const state = decideStoreOpen(
         input({ windows: [], hasOpenShift: false }),
       );
 
       expect(storeClosedMessage(state, SP)).toBe(
-        'A loja esta fechada no momento',
+        'A loja está fechada no momento',
       );
     });
 
@@ -411,7 +411,7 @@ describe('horario de funcionamento (modulo puro)', () => {
 
       const frase = storeClosedMessage(state, SP, now);
       expect(frase).toBe(
-        'A loja pausou os pedidos por alguns minutos. Voltamos a receber hoje as 19:10.',
+        'A loja pausou os pedidos por alguns minutos. Voltamos a receber hoje às 19:10.',
       );
     });
   });

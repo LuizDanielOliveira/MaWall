@@ -198,6 +198,11 @@ const ptBR = {
     lastUpdatedUnknown: "O horário da última confirmação não está disponível.",
     authorityBlocked:
       "Comandos ficam bloqueados até a autoridade ser confirmada.",
+    // 403 como estado: nomeia a falta de permissão e diz quem destrava. Nunca
+    // vem com "tentar de novo" — repetir não devolve acesso.
+    forbidden: "Você não tem permissão para ver esta área",
+    forbiddenBody:
+      "Não é falha do sistema: o seu cargo não inclui este acesso. Peça a quem administra a conta para revisar as permissões.",
   },
   help: {
     open: "Ajuda",
@@ -322,6 +327,16 @@ const ptBR = {
     },
     board: {
       sessionExpired: "Sua sessão expirou. Entre novamente.",
+      // Pendentes restaurados depois de recarregar (kds-pending.ts): o que
+      // venceu na carência foi enviado; o que passou dela precisa de novo toque.
+      pendingRestored_one:
+        "{{count}} conclusão confirmada antes de recarregar foi enviada agora.",
+      pendingRestored_other:
+        "{{count}} conclusões confirmadas antes de recarregar foram enviadas agora.",
+      pendingExpired_one:
+        "{{count}} conclusão confirmada antes de recarregar não foi enviada: passou muito tempo. Refaça o toque no cartão.",
+      pendingExpired_other:
+        "{{count}} conclusões confirmadas antes de recarregar não foram enviadas: passou muito tempo. Refaça os toques nos cartões.",
       // Comando bloqueado porque a fila na tela não é autoritativa (dado
       // parado, falha de carga). Antes isto era `remoteData.authorityRequired`,
       // chave que não existe em catálogo nenhum: o operador lia o defaultValue
@@ -581,6 +596,9 @@ const ptBR = {
       deliver: "Entregue ao salão",
       undoReady: "Desfazer ({{seconds}}s)",
       undoDeliver: "Desfazer entrega ({{seconds}}s)",
+      // Faixa do pendente: diz O QUE foi aceito e quando vai ao servidor.
+      pendingReady: "Pronto confirmado — envia em {{seconds}}s",
+      pendingDeliver: "Entrega confirmada — envia em {{seconds}}s",
       priority: "Pedido prioritário",
       priorityShort: "Prioridade",
       changed: "Item alterado após envio",
@@ -985,6 +1003,14 @@ const ptBR = {
       apply: "Aplicar",
       dismissTitle: "Descartar (a IA aprende)",
       applyError: "Não foi possível aplicar — o salão mudou.",
+      // Descartar que falha não pode ser silencioso: o card continuava na tela
+      // e o operador tocava de novo achando que o sistema era lento.
+      dismissError:
+        "Não foi possível descartar a sugestão. Ela continua na lista — tente de novo em instantes.",
+      // A tela ainda não confirmou a autoridade da IA (leitura pendente ou
+      // falha): a frase substitui a string interna que o operador lia.
+      authorityUnconfirmed:
+        "A Sinapse ainda não confirmou os dados desta sugestão. Atualize a tela antes de aplicar ou descartar.",
     },
     cards: {
       priorityNow: "Prioridade agora",
@@ -4099,6 +4125,7 @@ const ptBR = {
       dataOfflineCache: "Cache offline",
       dataFailed: "Falharam",
       dataUnavailable: "Indisponíveis",
+      dataForbidden: "Sem permissão",
       dataUnknown: "Não observados",
       dataUpdatedAt: "Dados confirmados em {{timestamp}}",
     },

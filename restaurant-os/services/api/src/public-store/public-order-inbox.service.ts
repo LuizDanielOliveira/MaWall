@@ -1927,7 +1927,7 @@ export class PublicOrderInboxService
       select: { id: true, status: true },
     });
 
-    if (!ticket) throw new NotFoundException('Pedido nao encontrado');
+    if (!ticket) throw new NotFoundException('Pedido não encontrado');
 
     // Atalho barato para o caso comum (o cliente volta na tela de um pedido que
     // ja terminou). Nao e a garantia: quem decide e o CAS la embaixo.
@@ -1996,7 +1996,7 @@ export class PublicOrderInboxService
           // dele. E a frase precisa dar a saida que continua existindo — do
           // outro lado do telefone ha um humano que cancela na hora.
           throw new ServiceUnavailableException(
-            'Nao foi possivel cancelar agora. Ligue para a loja para cancelar ' +
+            'Não foi possível cancelar agora. Ligue para a loja para cancelar ' +
               'este pedido.',
           );
         }
@@ -2083,7 +2083,7 @@ export class PublicOrderInboxService
         },
         select: { status: true },
       });
-      if (!atual) throw new NotFoundException('Pedido nao encontrado');
+      if (!atual) throw new NotFoundException('Pedido não encontrado');
       return atual;
     });
 
@@ -2144,7 +2144,7 @@ export class PublicOrderInboxService
     switch (ticket.status) {
       case PublicOrderTicketStatus.ACCEPTED:
         throw new ConflictException(
-          'A loja ja aceitou este pedido e a comida esta sendo preparada. ' +
+          'A loja já aceitou este pedido e a comida está sendo preparada. ' +
             'Ligue para a loja para cancelar.',
         );
       case PublicOrderTicketStatus.EXPIRED:
@@ -2158,7 +2158,7 @@ export class PublicOrderInboxService
         // ticket ja decidido. Se chegar, alguem acrescentou um caminho — e um
         // "cancelado" otimista seria pior que pedir para tentar de novo.
         throw new ConflictException(
-          'Nao foi possivel cancelar agora. Tente de novo.',
+          'Não foi possível cancelar agora. Tente de novo.',
         );
     }
   }

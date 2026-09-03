@@ -9,10 +9,19 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
-import { api, type BrainState, type KitchenTicket, type RestaurantTable } from "../../lib/api";
+import {
+  api,
+  type BrainState,
+  type KitchenTicket,
+  type RestaurantTable,
+} from "../../lib/api";
+import { readable, useSource, type Source } from "./brain-sources";
 import { salonPulse, tableMeta } from "../../lib/floor-intel";
 import { formatDuration, minutesSince } from "../../ui/formatters";
-import { getTableLabel, getTicketElapsedSeconds } from "../production/production.utils";
+import {
+  getTableLabel,
+  getTicketElapsedSeconds,
+} from "../production/production.utils";
 
 export type FlowTicket = {
   id: string;
@@ -73,6 +82,30 @@ export type BrainKitchenLoad = {
   targetMin: number | null;
 };
 
+type ProductionTickets = Awaited<ReturnType<typeof api.kitchenTickets>>;
+type ShiftCurrentReading = Awaited<ReturnType<typeof api.shiftCurrent>>;
+
+/**
+ * O ESTADO de cada consulta que alimenta a leitura, ao lado do dado.
+ *
+ * Ate 02/09/2026 este hook devolvia `tablesQuery.data ?? []` e descartava
+ * `isError`/`isPaused`: a tela recebia uma lista vazia tanto quando o salao
+ * estava vazio quanto quando a API tinha caido, e chamava as duas de "zero
+ * mesas". O envelope (brain-sources.ts) carrega o estado junto; quem julga o
+ * turno le o estado antes do numero, e um vazio so vira medicao quando a
+ * fonte disser `ready` ou `stale`.
+ */
+export type BrainDashboardSources = {
+  /** Salao: mesas, pedidos e contas a pagar. Obrigatoria. */
+  tables: Source<RestaurantTable[]>;
+  /** Cozinha: tickets em preparo. Obrigatoria. */
+  kitchen: Source<ProductionTickets>;
+  /** Bar: completa a carga de producao. Contextual. */
+  bar: Source<ProductionTickets>;
+  /** Caixa: turno aberto e faturamento. Contextual. */
+  shiftCurrent: Source<ShiftCurrentReading>;
+};
+
 export type BrainDashboardData = {
   metrics: BrainMetrics;
   vitals: BrainVitals;
@@ -82,6 +115,7 @@ export type BrainDashboardData = {
   /** Quando o turno aberto comecou. Nulo quando nao ha turno ou permissao. */
   shiftOpenedAt: string | null;
   isLoading: boolean;
+  sources: BrainDashboardSources;
 };
 
 function shortCode(id: string): string {
@@ -106,7 +140,10 @@ function ticketToFlow(t: Translator, ticket: KitchenTicket): FlowTicket {
 
   // Servido: mostra "ha X" desde a entrega (humanizado), barra cheia.
   if (ticket.status === "DELIVERED" && ticket.deliveredAt) {
-    const agoSec = Math.max(0, Math.floor((Date.now() - new Date(ticket.deliveredAt).getTime()) / 1000));
+    const agoSec = Math.max(
+      0,
+      Math.floor((Date.now() - new Date(ticket.deliveredAt).getTime()) / 1000),
+    );
     return {
       id: ticket.id,
       code: shortCode(ticket.orderId),
@@ -152,7 +189,8 @@ export function useBrainDashboard(
   });
   const kitchenQuery = useQuery({
     queryKey: ["kitchen", "tickets", "dashboard"],
-    queryFn: () => api.kitchenTickets(token as string, { includeFinished: true }),
+    queryFn: () =>
+      api.kitchenTickets(token as string, { includeFinished: true }),
     enabled: Boolean(token && has("kitchen.queue.view")),
     refetchInterval: realtimeActive ? false : 5_000,
   });
@@ -175,10 +213,34 @@ export function useBrainDashboard(
     refetchInterval: realtimeActive ? false : 60_000,
   });
 
+  // Sem usuario nao ha permissao para consultar: a fonte fica `off` (ainda nao
+  // lida), nao `forbidden`. Com usuario e sem a permissao, e `forbidden` —
+  // "voce nao ve" e "ainda nao li" sao respostas diferentes para a tela.
+  const permitted = (perm: string) => (user ? has(perm) : undefined);
+  const tablesSource = useSource(tablesQuery, {
+    enabled: Boolean(token && has("table.view")),
+    permitted: permitted("table.view"),
+  });
+  const kitchenSource = useSource(kitchenQuery, {
+    enabled: Boolean(token && has("kitchen.queue.view")),
+    permitted: permitted("kitchen.queue.view"),
+  });
+  const barSource = useSource(barQuery, {
+    enabled: Boolean(token && has("bar.queue.view")),
+    permitted: permitted("bar.queue.view"),
+  });
+  const shiftCurrentSource = useSource(shiftCurrentQuery, {
+    enabled: Boolean(token && canViewCash),
+    permitted: permitted("cash_register.view"),
+  });
+
   return useMemo(() => {
-    const tables: RestaurantTable[] = tablesQuery.data ?? [];
+    const tables: RestaurantTable[] = tablesSource.data ?? [];
     // Producao completa: cozinha + bar (o cerebro conta os dois na carga).
-    const kitchenTickets = [...(kitchenQuery.data ?? []), ...(barQuery.data ?? [])];
+    const kitchenTickets = [
+      ...(kitchenSource.data ?? []),
+      ...(barSource.data ?? []),
+    ];
     const pulse = salonPulse(tables);
 
     // ---- Mesas / pedidos ----
@@ -191,32 +253,59 @@ export function useBrainDashboard(
       const session = table.sessions?.[0];
       if (!session) continue;
       const meta = tableMeta(table);
-      if (meta.preparing > 0 || meta.ready > 0 || table.status === "WAITING_SERVICE") mesasEmAtencao++;
+      if (
+        meta.preparing > 0 ||
+        meta.ready > 0 ||
+        table.status === "WAITING_SERVICE"
+      )
+        mesasEmAtencao++;
       for (const order of session.orders ?? []) {
         if (order.status === "SENT") pedidosSent++;
-        else if (order.status === "IN_PREPARATION" || order.status === "PARTIALLY_READY") pedidosInPrep++;
-        if (order.status !== "DRAFT" && now - new Date(order.createdAt).getTime() < 3_600_000) ordersLastHour++;
+        else if (
+          order.status === "IN_PREPARATION" ||
+          order.status === "PARTIALLY_READY"
+        )
+          pedidosInPrep++;
+        if (
+          order.status !== "DRAFT" &&
+          now - new Date(order.createdAt).getTime() < 3_600_000
+        )
+          ordersLastHour++;
       }
     }
     const pedidosAtivos = pedidosSent + pedidosInPrep;
     const pedidosSubLabel =
       pedidosAtivos > 0
-        ? t("brain.data.ordersSubLabel", { sent: pedidosSent, preparing: pedidosInPrep })
+        ? t("brain.data.ordersSubLabel", {
+            sent: pedidosSent,
+            preparing: pedidosInPrep,
+          })
         : t("brain.data.noActiveOrders");
 
     // ---- Cozinha (producao) ----
-    const active = kitchenTickets.filter((ticket) => ticket.status !== "DELIVERED" && ticket.status !== "CANCELLED");
+    const active = kitchenTickets.filter(
+      (ticket) =>
+        ticket.status !== "DELIVERED" && ticket.status !== "CANCELLED",
+    );
     const fila = active.filter((ticket) => ticket.status === "OPEN");
-    const emPreparo = active.filter((ticket) => ticket.status === "IN_PREPARATION");
+    const emPreparo = active.filter(
+      (ticket) => ticket.status === "IN_PREPARATION",
+    );
     const pronto = active.filter((ticket) => ticket.status === "READY");
     // Servido: so entregas recentes (ultimas 2h) — e um quadro vivo, nao historico.
     const servido = kitchenTickets
-      .filter((ticket) => ticket.status === "DELIVERED" && ticket.deliveredAt && now - new Date(ticket.deliveredAt).getTime() < 2 * 3_600_000)
+      .filter(
+        (ticket) =>
+          ticket.status === "DELIVERED" &&
+          ticket.deliveredAt &&
+          now - new Date(ticket.deliveredAt).getTime() < 2 * 3_600_000,
+      )
       .sort((a, b) => (a.deliveredAt! < b.deliveredAt! ? 1 : -1))
       .slice(0, 6);
 
     const overdueCount = emPreparo.filter((ticket) => {
-      const targetMin = ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? 12;
+      const targetMin =
+        ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? 12;
       return getTicketElapsedSeconds(ticket) / 60 > targetMin;
     }).length;
 
@@ -225,43 +314,67 @@ export function useBrainDashboard(
     // inventado, que e exatamente o que a tela nao pode dizer.
     const prepSamples = emPreparo.map((ticket) => ({
       elapsedMin: getTicketElapsedSeconds(ticket) / 60,
-      targetMin: ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? null,
+      targetMin:
+        ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? null,
     }));
     const withTarget = prepSamples.filter((sample) => sample.targetMin != null);
     const avgPrepMin =
       prepSamples.length > 0
-        ? prepSamples.reduce((sum, sample) => sum + sample.elapsedMin, 0) / prepSamples.length
+        ? prepSamples.reduce((sum, sample) => sum + sample.elapsedMin, 0) /
+          prepSamples.length
         : null;
     const targetMin =
       withTarget.length > 0
-        ? withTarget.reduce((sum, sample) => sum + (sample.targetMin as number), 0) / withTarget.length
+        ? withTarget.reduce(
+            (sum, sample) => sum + (sample.targetMin as number),
+            0,
+          ) / withTarget.length
         : null;
 
     // ---- Caixa ----
     let aguardPgtoCents = 0;
     for (const table of tables) {
       const bill = table.sessions?.[0]?.bill;
-      if (table.status === "WAITING_PAYMENT" || bill?.status === "PAYMENT_REQUESTED" || bill?.status === "PARTIALLY_PAID") {
-        aguardPgtoCents += Math.max(0, (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0));
+      if (
+        table.status === "WAITING_PAYMENT" ||
+        bill?.status === "PAYMENT_REQUESTED" ||
+        bill?.status === "PARTIALLY_PAID"
+      ) {
+        aguardPgtoCents += Math.max(
+          0,
+          (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0),
+        );
       }
     }
 
     // ---- Faturamento do turno vs media real dos ultimos turnos ----
-    const shiftCurrent = shiftCurrentQuery.data ?? null;
-    const pastShifts = (shiftsQuery.data ?? []).filter((s) => s.shift.id !== shiftCurrent?.shift.id);
+    const shiftCurrent = shiftCurrentSource.data ?? null;
+    const pastShifts = (shiftsQuery.data ?? []).filter(
+      (s) => s.shift.id !== shiftCurrent?.shift.id,
+    );
     const avgGross =
       pastShifts.length > 0
-        ? pastShifts.reduce((sum, s) => sum + s.totals.grossPaymentsCents, 0) / pastShifts.length
+        ? pastShifts.reduce((sum, s) => sum + s.totals.grossPaymentsCents, 0) /
+          pastShifts.length
         : null;
     const faturamentoCents = shiftCurrent?.totals.grossPaymentsCents ?? 0;
+    // Com o caixa fora do ar, `faturamentoCents` e zero por falta de leitura,
+    // nao por falta de venda: comparar esse zero com a media daria "-100%".
     const faturamentoVsMediaPct =
-      avgGross && avgGross > 0 ? Math.round(((faturamentoCents - avgGross) / avgGross) * 100) : null;
+      readable(shiftCurrentSource) && avgGross && avgGross > 0
+        ? Math.round(((faturamentoCents - avgGross) / avgGross) * 100)
+        : null;
 
     // ---- Sinais vitais ----
     const totalSeats = tables.reduce((sum, t) => sum + t.capacity, 0);
-    const cargaCozinhaPct = Math.min(100, (brain?.stages.find((s) => s.id === "cozinha")?.count ?? 0) * 12 + (brain?.stages.find((s) => s.id === "prontos")?.count ?? 0) * 6);
+    const cargaCozinhaPct = Math.min(
+      100,
+      (brain?.stages.find((s) => s.id === "cozinha")?.count ?? 0) * 12 +
+        (brain?.stages.find((s) => s.id === "prontos")?.count ?? 0) * 6,
+    );
 
-    const isLoading = tablesQuery.isLoading || kitchenQuery.isLoading || barQuery.isLoading;
+    const isLoading =
+      tablesQuery.isLoading || kitchenQuery.isLoading || barQuery.isLoading;
 
     return {
       metrics: {
@@ -273,7 +386,9 @@ export function useBrainDashboard(
         emPreparoNoPrazo: active.length - overdueCount,
         prontos: pronto.length,
         prontosSubLabel:
-          pronto.length > 0 ? t("brain.data.awaitingPickup") : t("brain.data.noneReadyNow"),
+          pronto.length > 0
+            ? t("brain.data.awaitingPickup")
+            : t("brain.data.noneReadyNow"),
         aguardPgto: pulse.payment,
         aguardPgtoCents,
         faturamentoCents,
@@ -300,29 +415,32 @@ export function useBrainDashboard(
         avgPrepMin: avgPrepMin == null ? null : Math.round(avgPrepMin),
         targetMin: targetMin == null ? null : Math.round(targetMin),
       },
-      shiftState: !canViewCash
+      // Sem leitura do caixa (permissao, carregando, erro, sem rede) o turno
+      // e desconhecido — nunca "fechado" por falta de resposta.
+      shiftState: !readable(shiftCurrentSource)
         ? "unknown"
-        : shiftCurrentQuery.isLoading || shiftCurrentQuery.isError
-          ? "unknown"
-          : shiftCurrent
-            ? "open"
-            : "closed",
+        : shiftCurrent
+          ? "open"
+          : "closed",
       shiftOpenedAt: shiftCurrent?.period.openedAt ?? null,
       isLoading,
+      sources: {
+        tables: tablesSource,
+        kitchen: kitchenSource,
+        bar: barSource,
+        shiftCurrent: shiftCurrentSource,
+      },
     };
   }, [
-    tablesQuery.data,
+    tablesSource,
     tablesQuery.isLoading,
-    kitchenQuery.data,
+    kitchenSource,
     kitchenQuery.isLoading,
-    barQuery.data,
+    barSource,
     barQuery.isLoading,
-    shiftCurrentQuery.data,
-    shiftCurrentQuery.isError,
-    shiftCurrentQuery.isLoading,
+    shiftCurrentSource,
     shiftsQuery.data,
     brain,
-    canViewCash,
     t,
   ]);
 }

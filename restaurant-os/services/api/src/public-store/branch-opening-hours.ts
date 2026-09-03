@@ -88,11 +88,11 @@ const LOOKAHEAD_DAYS = 8;
 const WEEKDAY_NAMES = [
   'domingo',
   'segunda-feira',
-  'terca-feira',
+  'terça-feira',
   'quarta-feira',
   'quinta-feira',
   'sexta-feira',
-  'sabado',
+  'sábado',
 ];
 
 type LocalParts = { year: number; month: number; day: number; minutes: number };
@@ -402,11 +402,18 @@ export function storeClosedMessage(
     return `A loja pausou os pedidos por alguns minutos.${quando}`;
   }
   if (state.reason === 'CLOSED_BY_SCHEDULE') {
-    return `A loja esta fechada no momento.${quando}`;
+    return `A loja está fechada no momento.${quando}`;
   }
-  // NO_SHIFT mantem a frase EXATA de antes desta frente. A filial sem horario
-  // cadastrado nao pode perceber mudanca nenhuma no texto que o cliente ja via.
-  return 'A loja esta fechada no momento';
+  /*
+   * NO_SHIFT: a mesma frase do fechamento por agenda, sem o "voltamos a
+   * receber" — a filial sem horario cadastrado nao tem proxima abertura para
+   * prometer. O comentario anterior mandava manter esta linha SEM ACENTO por
+   * ser "a frase EXATA de antes"; ela nao e comentario de codigo, e TITULO na
+   * tela do cliente (`storeClosed(storeClosedMessage(...))` em
+   * public-order.service.ts, lido pelo storefront via `serverTitle`), entao
+   * segue a regra do texto de tela e vai acentuada como as outras.
+   */
+  return 'A loja está fechada no momento';
 }
 
 function quandoReabre(nextOpenAt: Date, timeZone: string, now: Date): string {
@@ -416,17 +423,17 @@ function quandoReabre(nextOpenAt: Date, timeZone: string, now: Date): string {
 
   const hoje = localDateKey(now, zone);
   const dia = localDateKey(nextOpenAt, zone);
-  if (dia === hoje) return `hoje as ${hora}`;
+  if (dia === hoje) return `hoje às ${hora}`;
 
   const hojeParts = partsIn(zone, now.getTime());
   const amanha = new Date(
     Date.UTC(hojeParts.year, hojeParts.month - 1, hojeParts.day + 1),
   );
   const amanhaKey = `${amanha.getUTCFullYear()}-${pad(amanha.getUTCMonth() + 1)}-${pad(amanha.getUTCDate())}`;
-  if (dia === amanhaKey) return `amanha as ${hora}`;
+  if (dia === amanhaKey) return `amanhã às ${hora}`;
 
   const weekday = new Date(
     Date.UTC(alvo.year, alvo.month - 1, alvo.day),
   ).getUTCDay();
-  return `${WEEKDAY_NAMES[weekday]} as ${hora}`;
+  return `${WEEKDAY_NAMES[weekday]} às ${hora}`;
 }

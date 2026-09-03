@@ -15252,66 +15252,6 @@ textarea:focus-visible {
 
 /* Degrau 2: governança do piloto automático */
 
-/* ==== "Pergunte à Sinapse" (chat redesenhado) ==== */
-.brain-chat { position: relative; display: flex; flex-direction: column; height: calc(100dvh - 142px); min-height: 500px; background: linear-gradient(180deg, var(--surface), var(--bg-soft)); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
-
-@keyframes bchat-aurora { from { transform: translateX(-4%) scale(1); } to { transform: translateX(4%) scale(1.05); } }
-
-@keyframes bchat-agent-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--agent) 55%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
-
-@keyframes bchat-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-
-@keyframes bchat-turn-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-@keyframes bchat-blink { 0%, 100% { opacity: 0.25; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1); } }
-
-@media (max-width: 1240px) { .brain-chat { height: auto; min-height: 72vh; } }
-
-/* --- Ferramentas do cabeçalho (Histórico / Nova conversa) --- */
-
-/* --- Bolha "pensando" com rótulo + shimmer --- */
-
-@keyframes bchat-shimmer { to { background-position: -200% 0; } }
-
-/* --- Resposta revela suave ao chegar --- */
-
-@keyframes bchat-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-
-/* --- Avatar da Sinapse com glow pulsante --- */
-
-@keyframes bchat-avatar-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); } 50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--accent) 45%, transparent); } }
-
-/* --- Chips de fonte entram escalonados --- */
-
-@keyframes bchat-chip-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
-
-/* --- Botão enviar: pulso suave quando pronto --- */
-
-@keyframes bchat-send-ready { 0%, 100% { box-shadow: var(--glow-accent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--glow-accent); } }
-
-/* --- Drawer de histórico (desliza da direita) --- */
-
-@keyframes bchat-fade { from { opacity: 0; } to { opacity: 1; } }
-
-@keyframes bchat-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-
-/* Markdown mínimo dentro das bolhas da Sinapse */
-.md { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.55; color: var(--text); }
-.md p { margin: 0; }
-.md-h { font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
-.md-h1 { font-size: 16px; }
-.md-h2 { font-size: 14.5px; }
-.md-h3, .md-h4 { font-size: 13.5px; color: var(--accent-strong); }
-.md-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
-.md-list li { font-size: 13px; }
-.md code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; color: var(--accent-strong); }
-.md strong { font-weight: 800; }
-.md-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
-.md-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.md-table th { text-align: left; padding: 7px 10px; background: var(--surface-2); font-weight: 800; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border-bottom: 1px solid var(--border); }
-.md-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
-.md-table tr:last-child td { border-bottom: none; }
-
 /* Passo 3: impacto econômico medido da Sinapse (quanto poupou de verdade). */
 
 /* Passo 2: crédito aprendido por tipo × contexto (o que funciona, medido). */

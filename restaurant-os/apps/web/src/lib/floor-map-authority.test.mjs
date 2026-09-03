@@ -66,7 +66,8 @@ test("active floor-map HTTP matrix distinguishes absence from outages", () => {
     "known-missing",
   );
   assert.equal(classify({ status: 400, kind: "validation" }), "failed");
-  assert.equal(classify({ status: 403, kind: "permission" }), "failed");
+  // 403 e veredito de permissao, com estado proprio (sem "tentar de novo").
+  assert.equal(classify({ status: 403, kind: "permission" }), "forbidden");
   assert.equal(classify({ status: 409, kind: "conflict" }, true), "failed");
   for (const error of [
     { status: 500, kind: "unavailable" },

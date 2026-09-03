@@ -939,6 +939,45 @@ export const t = {
     storeClosedHint: "Seu pedido não foi enviado. Volte no próximo horário.",
     itemGone: "Um item da sacola acabou.",
     itemGoneHint: "Revise a sacola para continuar.",
+    /*
+     * RAMIFICADO PELO `code` DO CORPO, nunca pelo status (ver
+     * `state/checkout-failure.ts`). Até 02/09/2026 todo 409 recebia a dica de
+     * loja fechada e todo 400 a de revisar a sacola — conselhos que não
+     * resolviam Pix indisponível nem captcha vencido. Cada dica aqui diz a
+     * saída real e se algo foi cobrado.
+     */
+    fulfillmentUnavailableHint:
+      "Troque a forma de receber (retirada ou entrega) e envie de novo. Nada foi cobrado.",
+    paymentUnavailableHint:
+      "Escolha outra forma de pagamento e envie de novo. Nada foi cobrado.",
+    couponUnavailableHint: "Remova o cupom e envie de novo. Nada foi cobrado.",
+    captcha: "Precisamos confirmar que é você.",
+    captchaHint:
+      "Refaça a verificação de segurança logo acima e envie o pedido de novo. Nada foi cobrado e sua sacola continua igual.",
+    // Recusa do envio por um detalhe técnico (chave de envio). O nome do
+    // cabeçalho HTTP fica no code; a tela diz o que fazer.
+    sendRefused: "Não conseguimos concluir este envio.",
+    sendRefusedHint:
+      "Nada foi cobrado e nenhum pedido foi criado. Recarregue a página e monte o pedido de novo — sua sacola continua guardada.",
+    // Frase do servidor no título (é ele que sabe o motivo); a dica é o que
+    // vale para qualquer recusa: nada saiu, ajuste e reenvie.
+    serverRefusedHint: "Nada foi cobrado. Ajuste o que a mensagem pede e envie de novo.",
+    storeBusy: "A loja recebeu muitos pedidos agora.",
+    storeBusyHint: (wait: string | null) =>
+      `${wait ? `Tente de novo em ${wait}.` : "Tente de novo em alguns minutos."} Nada foi cobrado e sua sacola continua igual.`,
+    /*
+     * LIMITE DE TENTATIVAS DE PAGAMENTO. A pergunta de quem tentou quatro
+     * vezes é uma só — "fui cobrado em alguma?" — e a resposta vem primeiro.
+     * O servidor recusa antes de cobrar, então "esta tentativa não foi
+     * cobrada" é sempre verdade. Sobre as anteriores, a tela diz o que sabe:
+     * sem pedido em andamento neste aparelho, nenhuma cobrança ficou aberta;
+     * com pedido em andamento, o lugar de pagar é ele — nunca um novo envio.
+     */
+    tooManyAttempts: "Muitas tentativas de pagamento em pouco tempo.",
+    tooManyAttemptsHint: (wait: string | null) =>
+      `Esta tentativa não foi cobrada e nenhum pedido foi criado — nenhuma cobrança ficou em aberto neste aparelho. ${wait ? `Espere ${wait}` : "Espere alguns minutos"} e tente de novo, ou escolha pagar na entrega para enviar agora.`,
+    tooManyAttemptsOpenOrderHint: (wait: string | null) =>
+      `Esta tentativa não foi cobrada. Há um pedido em andamento nesta loja: confira a faixa de pedido ativo antes de enviar outro — se houver um Pix aguardando pagamento, pague por lá em vez de criar um novo. ${wait ? `Espere ${wait}` : "Espere alguns minutos"} para tentar de novo, ou escolha pagar na entrega.`,
     // A cotação envelhece: taxa e distância congeladas há muito tempo não valem
     // mais. Recalcular é um toque, e o cliente precisa saber ONDE tocar.
     quoteStale: "A taxa desta entrega precisa ser calculada de novo.",

@@ -10,7 +10,7 @@ import {
 const loading = { isLoading: true, isFetching: true };
 const success = { isSuccess: true, dataUpdatedAt: 1_000 };
 
-test("covers the seven honest remote states", () => {
+test("covers the eight honest remote states", () => {
   const cases = [
     [
       "initial-loading",
@@ -39,6 +39,19 @@ test("covers the seven honest remote states", () => {
     ],
     [
       "failed",
+      {
+        signals: [
+          { isError: true, error: { kind: "validation", status: 400 } },
+        ],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+    ],
+    // 403 deixou de ser "failed" em 02/09/2026: permissao negada e um
+    // veredito proprio, sem botao de repetir na tela.
+    [
+      "forbidden",
       {
         signals: [
           { isError: true, error: { kind: "permission", status: 403 } },
@@ -136,7 +149,7 @@ test("403 revocation hides cached data instead of exposing a stale payload", () 
       isEmpty: false,
       online: true,
     }),
-    "failed",
+    "forbidden",
   );
 });
 
@@ -173,7 +186,9 @@ test("malformed bodies cannot downgrade authoritative 4xx responses", () => {
         isEmpty: false,
         online: true,
       }),
-      "failed",
+      // O corpo invalido nao rebaixa o veredito: 403 continua sendo permissao
+      // negada, e os outros continuam falha autoritativa.
+      status === 403 ? "forbidden" : "failed",
       String(status),
     );
   }

@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Body,
-  ConflictException,
   Controller,
   Get,
   Header,
@@ -53,6 +52,14 @@ import {
   type CaptchaVerdict,
 } from '../antifraud/captcha.service';
 import { CheckoutAttemptGuardService } from './checkout-attempt-guard.service';
+import {
+  addressMapUnavailable,
+  captchaRequired,
+  couponUnavailable,
+  fulfillmentUnavailable,
+  idempotencyKeyMismatch,
+  paymentMethodUnavailable,
+} from './public-store-error-copy';
 import {
   podeOferecerCartao,
   resolveOnlineCardPolicy,
@@ -686,20 +693,18 @@ export class PublicStoreController {
   ) {
     const release = this.releaseCapabilities();
     if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
-      throw new ConflictException('Retirada indisponivel neste momento');
+      throw fulfillmentUnavailable('PICKUP');
     }
     if (dto.fulfillment !== 'PICKUP' && !release.PUBLIC_DELIVERY) {
       // Antes de banco, geocoder, roteador e quota paga. Uma filial antiga
       // ainda pode ter o setting ligado; ele nao vence a parede global DL-01.
-      throw new ConflictException('Entrega indisponivel neste momento');
+      throw fulfillmentUnavailable('DELIVERY');
     }
     if (dto.couponCode && !release.PUBLIC_COUPON) {
-      throw new ConflictException('Cupons indisponiveis neste momento');
+      throw couponUnavailable();
     }
     if ((dto.pin || dto.gps) && !release.PUBLIC_ADDRESS_MAP) {
-      throw new ConflictException(
-        'Mapa de endereco indisponivel neste momento',
-      );
+      throw addressMapUnavailable();
     }
 
     /*
@@ -748,7 +753,7 @@ export class PublicStoreController {
     if (dto.cartSession !== undefined) {
       if (!this.quotes.verifyCartSession(dto.cartSession, store)) {
         throw new BadRequestException(
-          'Recarregue a pagina da loja e tente de novo.',
+          'Recarregue a página da loja e tente de novo.',
         );
       }
     } else {
@@ -779,7 +784,7 @@ export class PublicStoreController {
     }
 
     if (!settings?.publicOrderAcceptsDelivery) {
-      throw new ConflictException('Esta loja nao esta entregando agora');
+      throw fulfillmentUnavailable('DELIVERY');
     }
 
     const complement = sanitizeText(dto.complement, 60) || null;
@@ -884,11 +889,8 @@ export class PublicStoreController {
   ) {
     const release = this.releaseCapabilities();
     if (key !== dto.clientRequestId) {
-      throw new ConflictException({
-        code: 'PUBLIC_ORDER_IDEMPOTENCY_KEY_MISMATCH',
-        message:
-          'Idempotency-Key deve ser igual ao clientRequestId deste pedido.',
-      });
+      // O nome do cabecalho fica no `code`; a frase e para o cliente.
+      throw idempotencyKeyMismatch();
     }
     /*
      * A CONTA DO RESTAURANTE, ANTES DE TUDO QUE CUSTA — ver `store-account-gate.ts`.
@@ -961,12 +963,7 @@ export class PublicStoreController {
        * a sobremesa. O código deixa a loja re-renderizar o widget sem depender
        * da frase em português, que muda quando alguém melhora o texto.
        */
-      throw new BadRequestException({
-        code: 'PUBLIC_CHECKOUT_CAPTCHA_REQUIRED',
-        message:
-          'Nao foi possivel confirmar que voce nao e um robo. ' +
-          'Refaca a verificacao de seguranca e envie o pedido de novo.',
-      });
+      throw captchaRequired();
     }
 
     const request = PublicOrderService.canonicalIdempotencyRequest(dto);
@@ -986,32 +983,28 @@ export class PublicStoreController {
       // reservado em um request cuja resposta caiu.
       executePrecondition: () => {
         if (dto.fulfillment === 'PICKUP' && !release.PUBLIC_PICKUP) {
-          throw new ConflictException('Retirada indisponivel neste momento');
+          throw fulfillmentUnavailable('PICKUP');
         }
         if (dto.fulfillment === 'DELIVERY' && !release.PUBLIC_DELIVERY) {
-          throw new ConflictException('Entrega indisponivel neste momento');
+          throw fulfillmentUnavailable('DELIVERY');
         }
         if (
           dto.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE &&
           !release.PUBLIC_PIX_ONLINE
         ) {
-          throw new ConflictException('Pix online indisponivel neste momento');
+          throw paymentMethodUnavailable('PIX_ONLINE');
         }
         if (
           dto.paymentIntent === PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY &&
           !release.PUBLIC_VOUCHER_ON_DELIVERY
         ) {
-          throw new ConflictException(
-            'Vale-refeicao indisponivel neste momento',
-          );
+          throw paymentMethodUnavailable('VOUCHER_ON_DELIVERY');
         }
         if (
           dto.paymentIntent === PublicOrderPaymentIntent.CARD_ONLINE &&
           !release.PUBLIC_CARD_ONLINE
         ) {
-          throw new ConflictException(
-            'Cartao online indisponivel neste momento',
-          );
+          throw paymentMethodUnavailable('CARD_ONLINE');
         }
       },
       handler: () => this.orders.create(store, dto, ip),
@@ -1121,7 +1114,7 @@ export class PublicStoreController {
 
     // Token inexistente e token de outra loja devolvem o MESMO 404. Um 403
     // confirmaria que o pedido existe.
-    if (!ticket) throw new NotFoundException('Pedido nao encontrado');
+    if (!ticket) throw new NotFoundException('Pedido não encontrado');
 
     // Sem `orderId` não há pedido interno: o ticket ainda é intenção, e as duas
     // consultas seguintes seriam ida-e-volta ao banco para não descobrir nada

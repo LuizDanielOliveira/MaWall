@@ -88,6 +88,7 @@ import {
   type QueueBucket,
 } from "./shift-command-model";
 import { SINAPSE_NAME } from "./agents";
+import { readable, shiftReadability, type Source } from "./brain-sources";
 import "./shift-command.css";
 
 /* -------------------------------------------------------------------------- */
@@ -112,6 +113,19 @@ import "./shift-command.css";
 /* recomendacao, nao ocupam a hierarquia principal.                            */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * O ESTADO das consultas que decidem o veredito do turno, ao lado dos dados ja
+ * desembrulhados que o resto da tela renderiza. Quem julga le o estado; quem
+ * desenha le o dado (brain-sources.ts).
+ */
+export type ShiftSources = {
+  brain: Source<BrainState>;
+  briefing: Source<AssistantBriefing>;
+  actionRecommendations: Source<AiRecommendationAction[]>;
+  agents: Source<AgentStatus[]>;
+  forecast: Source<BrainOccupancyForecast | null>;
+};
+
 export type ShiftCommandProps = {
   token: string | null;
   realtimeActive: boolean;
@@ -122,8 +136,9 @@ export type ShiftCommandProps = {
   resolution: AssistantResolution | null;
   profile: BrainOperatingProfile | null;
   forecast: BrainOccupancyForecast | null;
-  actionRecommendations: AiRecommendationAction[];
-  agents: AgentStatus[];
+  sources: ShiftSources;
+  actionRecommendations: readonly AiRecommendationAction[];
+  agents: readonly AgentStatus[];
   council: Deliberation | null;
   councilLoading: boolean;
   onDeliberate: () => void;
@@ -133,7 +148,7 @@ export type ShiftCommandProps = {
   dailyLoading: boolean;
   onRefreshDaily: () => void;
   benchmark: BenchmarkData | null;
-  episodes: Episode[];
+  episodes: readonly Episode[];
   metacognition: SelfAssessment | null;
   hypotheses: HypothesisSet | null;
   initiative: InitiativeState | null;
@@ -233,12 +248,36 @@ export function ShiftCommand(props: ShiftCommandProps) {
     props.brain?.capturedAt ?? props.briefing?.generatedAt ?? null;
   const staleReadingMin = useStaleMinutes(lastRead);
 
-  const degraded =
-    props.briefing?.source === "deterministic" ||
-    props.agents.some(
-      (agent) =>
-        agent.key === "zelador" && /modo local|local mode/i.test(agent.metric),
-    );
+  /*
+   * O VEREDITO VEM DO ESTADO DAS CONSULTAS, nao do conteudo delas.
+   *
+   * Ate 02/09/2026 `degraded` era `briefing.source === "deterministic"` OU um
+   * regex sobre o texto de interface do agente Zelador ("modo local").
+   * Com a API fora do ar nao ha briefing nem agente: as duas condicoes viram
+   * falso, e a tela dizia "Sob controle" sobre zero mesas que ninguem mediu.
+   * Agora quem decide e `isError`/`isPending`/`isPaused` de cada fonte
+   * (brain-sources.ts): salao e cozinha sao obrigatorias, bar e caixa
+   * completam a leitura, e a inteligencia so rebaixa para "modo limitado".
+   */
+  const readability = useMemo(
+    () =>
+      shiftReadability({
+        required: [data.sources.tables, data.sources.kitchen],
+        contextual: [data.sources.bar, data.sources.shiftCurrent],
+        intelligence: [
+          props.sources.brain,
+          props.sources.briefing,
+          props.sources.actionRecommendations,
+          props.sources.agents,
+          props.sources.forecast,
+        ],
+      }),
+    [data.sources, props.sources],
+  );
+  // O campo TIPADO `source` do briefing — e so quando a consulta dele e legivel.
+  const providerMode = readable(props.sources.briefing)
+    ? (props.briefing?.source ?? null)
+    : null;
 
   const phase = shiftPhase(data.shiftState, data.metrics.mesasAbertas);
 
@@ -282,7 +321,8 @@ export function ShiftCommand(props: ShiftCommandProps) {
         t,
         data,
         brain: props.brain,
-        degraded,
+        readability,
+        providerMode,
         priorities,
         phase,
         staleReadingMin,
@@ -291,7 +331,8 @@ export function ShiftCommand(props: ShiftCommandProps) {
       t,
       data,
       props.brain,
-      degraded,
+      readability,
+      providerMode,
       priorities,
       phase,
       staleReadingMin,
@@ -630,130 +671,133 @@ export function ShiftCommand(props: ShiftCommandProps) {
         </section>
       ) : (
         <>
-      <section className="cmd-focus">
-        <article className="cmd-priority" aria-labelledby="cmd-priority-title">
-          <header>
-            <h2 id="cmd-priority-title">{t("shift.priority.title")}</h2>
-          </header>
-          {top ? (
-            <PriorityBody
-              priority={top}
-              busy={props.actionBusy || props.feedbackPending}
-              onRun={() => runPriority(top)}
-              onWhy={() => {
-                setTrailFor(top);
-                setDrawer("trail");
-              }}
-              onDismiss={
-                top.actionId
-                  ? () => props.onDismissAction(top.actionId as string)
-                  : top.kind === "briefing"
-                    ? () => props.onFeedback("REJECTED")
-                    : undefined
-              }
-              onOpenTable={props.onOpenTable}
-            />
-          ) : (
-            <div className="cmd-priority-clear">
-              <CircleCheck size={22} aria-hidden="true" />
-              <strong>{t("shift.priority.clear")}</strong>
-              <p>{t("shift.priority.clearBody")}</p>
-            </div>
-          )}
-          {props.actionError && (
-            <p className="cmd-inline-error" role="alert">
-              {props.actionError}
-            </p>
-          )}
-        </article>
-
-        <aside className="cmd-results" aria-labelledby="cmd-results-title">
-          <h2 id="cmd-results-title">{t("shift.results.title")}</h2>
-          {results.length > 0 ? (
-            <ul>
-              {results.map((result) => (
-                <li key={result.id} data-outcome={result.outcome}>
-                  <strong>{result.title}</strong>
-                  <small>{result.detail}</small>
-                  <time dateTime={result.at}>{formatDateTime(result.at)}</time>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="cmd-empty-line">{t("shift.results.empty")}</p>
-          )}
-          {props.economics && props.economics.resolved > 0 && (
-            <button
-              type="button"
-              className="cmd-link"
-              onClick={() => setDrawer("learnings")}
+          <section className="cmd-focus">
+            <article
+              className="cmd-priority"
+              aria-labelledby="cmd-priority-title"
             >
-              {t("shift.results.openImpact")}
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          )}
-        </aside>
-      </section>
+              <header>
+                <h2 id="cmd-priority-title">{t("shift.priority.title")}</h2>
+              </header>
+              {top ? (
+                <PriorityBody
+                  priority={top}
+                  busy={props.actionBusy || props.feedbackPending}
+                  onRun={() => runPriority(top)}
+                  onWhy={() => {
+                    setTrailFor(top);
+                    setDrawer("trail");
+                  }}
+                  onDismiss={
+                    top.actionId
+                      ? () => props.onDismissAction(top.actionId as string)
+                      : top.kind === "briefing"
+                        ? () => props.onFeedback("REJECTED")
+                        : undefined
+                  }
+                  onOpenTable={props.onOpenTable}
+                />
+              ) : (
+                <div className="cmd-priority-clear">
+                  <CircleCheck size={22} aria-hidden="true" />
+                  <strong>{t("shift.priority.clear")}</strong>
+                  <p>{t("shift.priority.clearBody")}</p>
+                </div>
+              )}
+              {props.actionError && (
+                <p className="cmd-inline-error" role="alert">
+                  {props.actionError}
+                </p>
+              )}
+            </article>
 
-      {/*
-        A fila so aparece quando TEM fila. Uma caixa com titulo, borda e uma
-        frase dizendo "nenhuma outra decisao" e ruido com moldura.
-      */}
-      {rest.length > 0 && (
-      <section className="cmd-queue" aria-labelledby="cmd-queue-title">
-        <header>
-          <h2 id="cmd-queue-title">
-            <ListChecks size={17} aria-hidden="true" />
-            {t("shift.queue.title")}
-          </h2>
-        </header>
-        {(
-          (["now", "soon", "watch"] as QueueBucket[]).map((bucket) => {
-            const items = rest.filter((item) => item.bucket === bucket);
-            if (items.length === 0) return null;
-            return (
-              <div key={bucket} className="cmd-queue-group">
-                <h3>{bucketLabel(t, bucket)}</h3>
+            <aside className="cmd-results" aria-labelledby="cmd-results-title">
+              <h2 id="cmd-results-title">{t("shift.results.title")}</h2>
+              {results.length > 0 ? (
                 <ul>
-                  {items.map((item) => (
-                    <li key={item.id} data-tone={item.tone}>
-                      <div>
-                        <strong>{item.headline}</strong>
-                        <small>{item.proposal}</small>
-                      </div>
-                      <div className="cmd-queue-actions">
-                        <button
-                          type="button"
-                          className="cmd-link"
-                          onClick={() => {
-                            setTrailFor(item);
-                            setDrawer("trail");
-                          }}
-                        >
-                          {t("shift.priority.why")}
-                        </button>
-                        <Button
-                          size="sm"
-                          variant={
-                            item.kind === "nudge" ? "secondary" : "primary"
-                          }
-                          disabled={!item.allowed || props.actionBusy}
-                          onClick={() => runPriority(item)}
-                        >
-                          {item.allowed
-                            ? item.actionLabel
-                            : t("shift.priority.blocked")}
-                        </Button>
-                      </div>
+                  {results.map((result) => (
+                    <li key={result.id} data-outcome={result.outcome}>
+                      <strong>{result.title}</strong>
+                      <small>{result.detail}</small>
+                      <time dateTime={result.at}>
+                        {formatDateTime(result.at)}
+                      </time>
                     </li>
                   ))}
                 </ul>
-              </div>
-            );
-          })
-        )}
-      </section>
-      )}
+              ) : (
+                <p className="cmd-empty-line">{t("shift.results.empty")}</p>
+              )}
+              {props.economics && props.economics.resolved > 0 && (
+                <button
+                  type="button"
+                  className="cmd-link"
+                  onClick={() => setDrawer("learnings")}
+                >
+                  {t("shift.results.openImpact")}
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+              )}
+            </aside>
+          </section>
+
+          {/*
+        A fila so aparece quando TEM fila. Uma caixa com titulo, borda e uma
+        frase dizendo "nenhuma outra decisao" e ruido com moldura.
+      */}
+          {rest.length > 0 && (
+            <section className="cmd-queue" aria-labelledby="cmd-queue-title">
+              <header>
+                <h2 id="cmd-queue-title">
+                  <ListChecks size={17} aria-hidden="true" />
+                  {t("shift.queue.title")}
+                </h2>
+              </header>
+              {(["now", "soon", "watch"] as QueueBucket[]).map((bucket) => {
+                const items = rest.filter((item) => item.bucket === bucket);
+                if (items.length === 0) return null;
+                return (
+                  <div key={bucket} className="cmd-queue-group">
+                    <h3>{bucketLabel(t, bucket)}</h3>
+                    <ul>
+                      {items.map((item) => (
+                        <li key={item.id} data-tone={item.tone}>
+                          <div>
+                            <strong>{item.headline}</strong>
+                            <small>{item.proposal}</small>
+                          </div>
+                          <div className="cmd-queue-actions">
+                            <button
+                              type="button"
+                              className="cmd-link"
+                              onClick={() => {
+                                setTrailFor(item);
+                                setDrawer("trail");
+                              }}
+                            >
+                              {t("shift.priority.why")}
+                            </button>
+                            <Button
+                              size="sm"
+                              variant={
+                                item.kind === "nudge" ? "secondary" : "primary"
+                              }
+                              disabled={!item.allowed || props.actionBusy}
+                              onClick={() => runPriority(item)}
+                            >
+                              {item.allowed
+                                ? item.actionLabel
+                                : t("shift.priority.blocked")}
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </section>
+          )}
         </>
       )}
 
@@ -1439,11 +1483,11 @@ function AuditBody({
   onDeliberate,
   agents,
 }: {
-  episodes: Episode[];
+  episodes: readonly Episode[];
   council: Deliberation | null;
   councilLoading: boolean;
   onDeliberate: () => void;
-  agents: AgentStatus[];
+  agents: readonly AgentStatus[];
 }) {
   const { t } = useTranslation();
   return (

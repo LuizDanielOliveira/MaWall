@@ -1,0 +1,409 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+/**
+ * A SINAPSE NÃO PODE DIZER "SOB CONTROLE" QUANDO NÃO CONSEGUE LER O RESTAURANTE.
+ *
+ * Até 02/09/2026 o estado do turno derivava `degraded` de duas coisas erradas:
+ * o campo `source` do briefing e um regex sobre o texto de interface do agente
+ * Zelador (`/modo local|local mode/`). Com a API fora do ar não há briefing nem
+ * agente — as duas condições viram falso — e o painel exibia "Sob controle ·
+ * Turno aberto e ainda sem movimento" sobre zero mesas, zero pedidos e zero
+ * pratos: uma medição inventada, no lugar mais nobre da tela.
+ *
+ * O contrato aqui é comportamental, não textual: o modelo recebe o ESTADO das
+ * consultas (`{ state, data }`) e é executado de verdade com o dado de um turno
+ * calmo. Reprova no código anterior porque `buildShiftStatus` ignorava o estado
+ * e devolvia `controlled`.
+ *
+ * Ambiente: `node --test` puro, sem DOM. O modelo é `.ts` com imports só de
+ * tipo; o hook abaixo transpila com o esbuild que o Vite já traz — nada novo é
+ * instalado (mesma técnica de safe-error-boundary.behavior.test.mjs).
+ */
+
+const requireFromApp = createRequire(import.meta.url);
+const esbuild = createRequire(requireFromApp.resolve("vite/package.json"))(
+  "esbuild",
+);
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith("./") || specifier.startsWith("../")) {
+        for (const extension of [".ts", ".tsx"]) {
+          try {
+            return nextResolve(`${specifier}${extension}`, context);
+          } catch {
+            // tenta a próxima extensão
+          }
+        }
+      }
+      throw error;
+    }
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith(".css")) {
+      return {
+        format: "module",
+        source: "export default {};",
+        shortCircuit: true,
+      };
+    }
+    if (url.endsWith(".ts") || url.endsWith(".tsx")) {
+      const file = fileURLToPath(url);
+      const { code } = esbuild.transformSync(readFileSync(file, "utf8"), {
+        loader: url.endsWith(".tsx") ? "tsx" : "ts",
+        format: "esm",
+        jsx: "automatic",
+        sourcefile: file,
+      });
+      return { format: "module", source: code, shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  },
+});
+
+const sources = await import("../components/brain/brain-sources.ts");
+const model = await import("../components/brain/shift-command-model.ts");
+
+/** Tradutor que devolve a chave: a asserção é sobre QUAL frase, não o texto. */
+const t = (key) => key;
+
+const ready = (data) => ({ state: "ready", data });
+const failed = () => ({ state: "error", data: null });
+const loading = () => ({ state: "loading", data: null });
+const forbidden = () => ({ state: "forbidden", data: null });
+const paused = () => ({ state: "paused", data: null });
+
+/** Um turno calmo: zero em tudo — a leitura que a tela antiga chamava de "sob controle". */
+function quietData(overrides = {}) {
+  return {
+    metrics: {
+      mesasAbertas: 0,
+      mesasEmAtencao: 0,
+      pedidosAtivos: 0,
+      pedidosSubLabel: "",
+      emPreparo: 0,
+      emPreparoNoPrazo: 0,
+      prontos: 0,
+      prontosSubLabel: "",
+      aguardPgto: 0,
+      aguardPgtoCents: 0,
+      faturamentoCents: 0,
+      faturamentoVsMediaPct: null,
+    },
+    vitals: {
+      cargaCozinhaPct: 0,
+      pratosAtivos: 0,
+      ocupacaoSalaoPct: 0,
+      guests: 0,
+      totalSeats: 0,
+      filaPagamento: 0,
+      ritmoPedidos: 0,
+    },
+    kitchenFlow: { fila: [], emPreparo: [], pronto: [], servido: [] },
+    kitchenLoad: {
+      activeCount: 0,
+      overdueCount: 0,
+      avgPrepMin: null,
+      targetMin: null,
+    },
+    shiftState: "open",
+    shiftOpenedAt: null,
+    isLoading: false,
+    sources: {
+      tables: ready([]),
+      kitchen: ready([]),
+      bar: ready([]),
+      shiftCurrent: ready(null),
+    },
+    ...overrides,
+  };
+}
+
+function statusWith(readability, extra = {}) {
+  return model.buildShiftStatus({
+    t,
+    data: quietData(),
+    brain: null,
+    readability,
+    priorities: [],
+    phase: "live",
+    staleReadingMin: null,
+    providerMode: null,
+    ...extra,
+  });
+}
+
+/* ------------------------------ o envelope ------------------------------ */
+
+test("sourceFromQuery: cada estado da consulta vira um estado nomeado, nunca um vazio ambíguo", () => {
+  const base = {
+    data: undefined,
+    isPending: true,
+    isError: false,
+    isPaused: false,
+    isSuccess: false,
+    fetchStatus: "fetching",
+    error: null,
+    failureCount: 0,
+  };
+  const from = (patch, options = { enabled: true }) =>
+    sources.sourceFromQuery({ ...base, ...patch }, options).state;
+
+  assert.equal(from({}), "loading", "primeira leitura em curso");
+  assert.equal(
+    from({ isPending: true, isPaused: true, fetchStatus: "paused" }),
+    "paused",
+    "navegador sem rede",
+  );
+  assert.equal(
+    from({
+      isPending: false,
+      isError: true,
+      error: { status: 503 },
+    }),
+    "error",
+    "5xx é erro, mesmo que haja cache",
+  );
+  assert.equal(
+    from({
+      isPending: false,
+      isError: true,
+      error: { status: 403 },
+    }),
+    "forbidden",
+    "403 é permissão, não pane",
+  );
+  assert.equal(
+    from({
+      isPending: false,
+      isError: true,
+      error: { status: 404 },
+    }),
+    "unavailable",
+    "404/501 é 'este serviço não tem o dado'",
+  );
+  assert.equal(
+    from({ isPending: false, isSuccess: true, data: [] }),
+    "ready",
+    "lista vazia com sucesso É medição: zero de verdade",
+  );
+  assert.equal(
+    from({ isPending: false, isSuccess: true, data: [], failureCount: 2 }),
+    "stale",
+    "sucesso antigo com reconfirmação falhando",
+  );
+  assert.equal(from({}, { enabled: false }), "off", "consulta desligada");
+  assert.equal(
+    from({}, { enabled: true, permitted: false }),
+    "forbidden",
+    "desligada por permissão ausente é 'você não vê', não 'carregando'",
+  );
+});
+
+/* ------------------------------ o veredito ------------------------------ */
+
+test("API caída: o turno diz que não sabe, nunca 'sob controle'", () => {
+  const readability = sources.shiftReadability({
+    required: [failed(), failed(), failed()],
+    contextual: [failed(), failed()],
+    intelligence: [failed(), failed(), failed()],
+  });
+  assert.equal(readability.verdict, "unreachable");
+
+  const status = statusWith(readability);
+  assert.equal(status.health, "unknown");
+  assert.equal(status.label, "shift.state.unreadable");
+  assert.equal(status.sentence, "shift.state.unreachableSentence");
+  assert.notEqual(status.label, "shift.state.controlled");
+});
+
+test("primeira leitura em curso: 'lendo', não 'turno sem movimento'", () => {
+  const readability = sources.shiftReadability({
+    required: [loading(), loading(), loading()],
+    contextual: [loading(), loading()],
+    intelligence: [loading(), loading(), loading()],
+  });
+  assert.equal(readability.verdict, "loading");
+  const status = statusWith(readability);
+  assert.equal(status.health, "unknown");
+  assert.equal(status.label, "shift.state.reading");
+  assert.equal(status.sentence, "shift.state.readingSentence");
+});
+
+test("sem rede no aparelho: o veredito é 'offline', com frase própria", () => {
+  const readability = sources.shiftReadability({
+    required: [paused(), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "offline");
+  assert.equal(statusWith(readability).sentence, "shift.state.offlineSentence");
+});
+
+test("sem permissão para ler o salão: 'você não vê', não 'zero mesas'", () => {
+  const readability = sources.shiftReadability({
+    required: [forbidden(), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "forbidden");
+  assert.equal(
+    statusWith(readability).sentence,
+    "shift.state.forbiddenSentence",
+  );
+});
+
+test("fonte contextual sem permissão (bar, caixa) não bloqueia o veredito", () => {
+  const readability = sources.shiftReadability({
+    required: [ready([]), ready([]), ready(null)],
+    contextual: [forbidden(), { state: "off", data: null }],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "ready");
+});
+
+test("fonte contextual em erro (bar caiu) torna a leitura indisponível", () => {
+  const readability = sources.shiftReadability({
+    required: [ready([]), ready([]), ready(null)],
+    contextual: [failed(), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "unreachable");
+});
+
+test("base lida e inteligência fora: 'modo limitado', e a operação segue", () => {
+  const readability = sources.shiftReadability({
+    required: [ready([]), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [failed(), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "limited");
+  const status = statusWith(readability);
+  assert.equal(status.health, "limited");
+  assert.equal(status.sentence, "shift.state.limitedSentence");
+});
+
+test("provedor em modo determinístico (campo tipado do briefing) também é 'limitado'", () => {
+  const readability = sources.shiftReadability({
+    required: [ready([]), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  assert.equal(readability.verdict, "ready");
+  const status = statusWith(readability, { providerMode: "deterministic" });
+  assert.equal(status.health, "limited");
+});
+
+test("tudo lido e calmo: continua 'sob controle' (a correção não inventa alarme)", () => {
+  const readability = sources.shiftReadability({
+    required: [ready([]), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  const status = statusWith(readability);
+  assert.equal(status.health, "controlled");
+  assert.equal(status.sentence, "shift.state.quietSentence");
+});
+
+test("leitura indisponível vence a leitura atrasada: a frase diz o que aconteceu", () => {
+  const readability = sources.shiftReadability({
+    required: [failed(), ready([]), ready(null)],
+    contextual: [ready([]), ready(null)],
+    intelligence: [ready(null), ready([]), ready([])],
+  });
+  const status = statusWith(readability, { staleReadingMin: 12 });
+  assert.equal(status.sentence, "shift.state.unreachableSentence");
+});
+
+/* ---------------------------- a faixa AO VIVO --------------------------- */
+
+test("salão sem leitura: o tile diz 'sem leitura', não '0% · 0 pessoas em 0 lugares'", () => {
+  const domains = model.buildLiveDomains({
+    t,
+    data: quietData({
+      sources: {
+        tables: failed(),
+        kitchen: ready([]),
+        bar: ready([]),
+        shiftCurrent: ready(null),
+      },
+    }),
+    profile: null,
+    delivery: null,
+    canSeeDelivery: false,
+    stock: null,
+    labor: null,
+    formatMoney: (cents) => String(cents),
+  });
+  const salon = domains.find((domain) => domain.id === "salon");
+  const orders = domains.find((domain) => domain.id === "orders");
+  assert.ok(salon && orders);
+  assert.equal(salon.hasValue, false);
+  assert.equal(salon.state, "nodata");
+  assert.equal(salon.value, "shift.domain.noReading");
+  assert.notEqual(salon.value, "0%");
+  assert.equal(orders.hasValue, false);
+  assert.notEqual(orders.value, "0");
+});
+
+test("salão lido e vazio: zero é medição, e o tile mostra o zero", () => {
+  const domains = model.buildLiveDomains({
+    t,
+    data: quietData(),
+    profile: null,
+    delivery: null,
+    canSeeDelivery: false,
+    stock: null,
+    labor: null,
+    formatMoney: (cents) => String(cents),
+  });
+  const salon = domains.find((domain) => domain.id === "salon");
+  assert.equal(salon.hasValue, true);
+  assert.equal(salon.value, "0%");
+});
+
+/* ----------------------- a origem do veredito na tela ------------------- */
+
+test("o painel não deriva 'degraded' de regex sobre texto de interface", () => {
+  const page = readFileSync(
+    new URL("../components/brain/ShiftCommand.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(page, /modo local\|local mode/);
+  assert.doesNotMatch(page, /agent\.metric\)/);
+  assert.match(page, /shiftReadability\(/);
+});
+
+test("o contêiner entrega envelope { state, data } nas fontes obrigatórias, não `?? []`", () => {
+  const center = readFileSync(
+    new URL("../components/brain/BrainCenter.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const query of [
+    "brainQuery",
+    "briefingQuery",
+    "agentsQuery",
+    "actionRecsQuery",
+    "forecastQuery",
+    "stockQuery",
+    "episodesQuery",
+    "profileQuery",
+    "economicsQuery",
+    "autonomyQuery",
+    "initiativeQuery",
+  ]) {
+    assert.doesNotMatch(
+      center,
+      new RegExp(`${query}\\.data \\?\\? (\\[\\]|null)`),
+      `${query} ainda descarta o estado da consulta`,
+    );
+  }
+  assert.match(center, /useSource\(/);
+});

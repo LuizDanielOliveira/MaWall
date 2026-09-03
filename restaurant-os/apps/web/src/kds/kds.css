@@ -764,6 +764,91 @@
   pointer-events: none;
 }
 
+/* ---- Acao confirmada, janela de desfazer aberta (kds-pending.ts) ---------
+   Ate 02/09/2026 `is-pending` nao tinha regra nenhuma: o card confirmado era
+   indistinguivel dos outros. Borda tracejada + tinta da marca dizem "ja foi
+   aceito"; a faixa abaixo mostra o que foi aceito e quanto tempo resta. */
+.kds-ticket.is-pending {
+  border-style: dashed;
+  border-color: var(--ros-brand-strong);
+  background: color-mix(in srgb, var(--ros-brand-strong) 7%, var(--kds-card-bg));
+}
+
+.kds-ticket-undo {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px 9px;
+  border: 1px solid color-mix(in srgb, var(--ros-brand-strong) 45%, transparent);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.kds-ticket-undo-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ros-text);
+  font-size: 12.5px;
+  font-weight: 760;
+}
+
+.kds-ticket-undo-text > svg {
+  flex: none;
+  color: var(--ros-brand-strong);
+}
+
+/* A barra ESVAZIA com o tempo: largura = `--kds-undo-left`, que o card recalcula
+   a cada tick do relogio do KDS (1 s). Sem keyframes: um pendente restaurado
+   depois do F5 comeca no ponto certo, nao do zero. */
+.kds-ticket-undo-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-brand-strong) 18%, transparent);
+  overflow: hidden;
+}
+
+.kds-ticket-undo-bar::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: var(--kds-undo-left, 100%);
+  border-radius: inherit;
+  background: var(--ros-brand-strong);
+  transition: width 1s linear;
+}
+
+/* Desfazer tem cara PROPRIA (contorno, sem tinta cheia) e classe propria: nao
+   pode ocupar o pixel do botao de avanco com o mesmo peso visual. */
+.kds-ticket-undo-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--kds-action-h);
+  padding: 0 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: var(--kds-card-bg);
+  color: var(--ros-text);
+  font-family: var(--kds-font);
+  font-size: 12.5px;
+  font-weight: 760;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.kds-ticket-undo-button:hover {
+  filter: brightness(0.97);
+}
+
+.mode-kiosk .kds-ticket-undo-text,
+.mode-kiosk .kds-ticket-undo-button {
+  font-size: 15px;
+}
+
 .kds-ticket-head {
   display: grid;
   gap: 3px;
@@ -2014,6 +2099,10 @@
   .kds-pass-order.is-complete,
   .kds-spin {
     animation: none;
+  }
+
+  .kds-ticket-undo-bar::after {
+    transition: none;
   }
 
   .kds-empty-kiosk {

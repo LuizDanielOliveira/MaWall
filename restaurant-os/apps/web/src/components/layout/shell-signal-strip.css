@@ -52,6 +52,15 @@
   border-color: color-mix(in srgb, #d97706 45%, transparent);
 }
 
+/* Permissao negada nao e pane e nao e dado confirmado: o mesmo tom tracejado
+   que RemoteDataBoundary usa (remote-data-boundary.css), para o chip nao dizer
+   com a borda o contrario do que diz com a palavra. Ele vive no `.app-topbar`,
+   fora de qualquer boundary, entao ninguem o substitui. */
+.shell-signal.is-forbidden {
+  border-style: dashed;
+  border-color: var(--ros-border-strong, rgba(100, 116, 139, 0.6));
+}
+
 @media (max-width: 72rem) {
   .shell-signal small {
     display: none;

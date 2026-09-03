@@ -12,6 +12,26 @@
 [data-ui-version="2"].ros-operations-shell {
   --ros-sidebar-expanded: 276px;
   --ros-sidebar-collapsed: 104px;
+  /*
+   * MEDIDAS PUBLICADAS DO SHELL. Quem precisa de "a altura que sobra abaixo
+   * da barra" (o workspace da Sinapse, shift-command.css) le daqui, em vez de
+   * copiar 78px e o clamp para outro arquivo. Ate 02/09/2026 a conta era feita
+   * a mao la e nao sabia do banner de sessao de suporte: com o suporte ativo o
+   * compositor da conversa ficava 64px (82px no celular) fora da tela. As
+   * regras da barra e do conteudo consomem as mesmas variaveis, para que os
+   * dois lados nunca discordem (a barra do nav-v3 redefine a sua abaixo).
+   *
+   * Duas variaveis para a barra, de proposito: `--ros-shell-topbar-min` e o
+   * `min-height` de desenho, que a propria barra consome; `--ros-shell-topbar-h`
+   * e a altura REAL, que o AppShell mede com ResizeObserver e publica inline
+   * (o conteudo da barra manda: 79px em 1280px, 64px condensada). Se a barra
+   * consumisse a medida publicada, ela nunca mais encolheria — o proprio
+   * min-height seguraria a altura medida.
+   */
+  --ros-shell-banner-h: 0px;
+  --ros-shell-topbar-min: 78px;
+  --ros-shell-topbar-h: var(--ros-shell-topbar-min);
+  --ros-shell-content-pad: clamp(20px, 2.5vw, 38px);
   min-height: 100dvh;
   grid-template-columns: var(--ros-sidebar-expanded) minmax(0, 1fr);
   background: var(--ros-canvas);
@@ -28,6 +48,7 @@
 
 [data-ui-version="2"].ros-operations-shell.has-support-session {
   --ros-support-banner-height: 64px;
+  --ros-shell-banner-h: var(--ros-support-banner-height);
   padding-top: var(--ros-support-banner-height);
 }
 
@@ -580,7 +601,7 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  min-height: 78px;
+  min-height: var(--ros-shell-topbar-min, 78px);
   padding: 14px clamp(20px, 2.4vw, 34px);
   border-bottom: 1px solid var(--ros-border);
   background: color-mix(in srgb, var(--ros-canvas) 82%, transparent);
@@ -680,7 +701,7 @@
 
 .ros-operations-shell .app-content {
   min-width: 0;
-  padding: clamp(20px, 2.5vw, 38px);
+  padding: var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px));
   background: var(--ros-canvas);
 }
 
@@ -1436,12 +1457,16 @@
     display: grid;
     place-items: center;
   }
+  [data-ui-version="2"].ros-operations-shell {
+    --ros-shell-topbar-min: 72px;
+    --ros-shell-content-pad: 18px;
+  }
   .ros-operations-shell .app-topbar {
-    min-height: 72px;
+    min-height: var(--ros-shell-topbar-min, 72px);
     padding: 12px 18px;
   }
   .ros-operations-shell .app-content {
-    padding: 18px;
+    padding: var(--ros-shell-content-pad, 18px);
   }
 }
 
@@ -2515,8 +2540,19 @@
 }
 
 /* ---- Topbar: 3 grupos, sticky condensável ---- */
+/*
+ * A barra do nav-v3 tem 76px em qualquer largura (esta regra vence a de 72px
+ * do @media acima pela ordem), entao a medida publicada acompanha — com
+ * especificidade maior que a do @media, para espelhar exatamente quem vence
+ * na barra. Condensada (64px) a barra so fica com a pagina rolada, estado em
+ * que o workspace da Sinapse, de altura fixa, nao rola; a diferenca vira
+ * folga no pe, nunca corte.
+ */
+[data-ui-version="2"].ros-operations-shell.ros-nav-v3 {
+  --ros-shell-topbar-min: 76px;
+}
 .ros-nav-v3 .app-topbar {
-  min-height: 76px;
+  min-height: var(--ros-shell-topbar-min, 76px);
   transition: min-height 180ms ease;
 }
 

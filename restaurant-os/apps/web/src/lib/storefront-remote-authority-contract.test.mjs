@@ -81,8 +81,8 @@ test("nenhuma familia de falha alcanca 'ready-empty' com os parametros da caixa"
     );
     assert.notEqual(state, "ready-empty", name);
     assert.ok(
-      state === "failed" || state === "unavailable",
-      `${name}: falha sem cache precisa terminar em failed/unavailable, veio ${state}`,
+      state === "failed" || state === "unavailable" || state === "forbidden",
+      `${name}: falha sem cache precisa terminar em failed/unavailable/forbidden, veio ${state}`,
     );
   }
 

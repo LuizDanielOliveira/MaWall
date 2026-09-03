@@ -13,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { opaqueOperationalRef } from '../observability/safe-log';
+import { PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED_MESSAGE } from './public-store-error-copy';
 import { publicStoreTokenKeyring } from './public-store-token-keyring';
 import { QUOTE_QUOTA_STORE } from './quote-quota.service';
 import type { QuoteQuotaStore } from './quote-quota.store';
@@ -49,9 +50,8 @@ export class PublicCheckoutAttemptsExceededException extends HttpException {
       {
         statusCode: HttpStatus.TOO_MANY_REQUESTS,
         code: PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED,
-        message:
-          'Muitas tentativas de pagamento em pouco tempo. ' +
-          'Aguarde alguns minutos e tente de novo, ou escolha pagar na entrega.',
+        // A garantia de dinheiro vem PRIMEIRO — ver o modulo da frase.
+        message: PUBLIC_CHECKOUT_ATTEMPTS_EXCEEDED_MESSAGE,
         retryAfterSeconds,
       },
       HttpStatus.TOO_MANY_REQUESTS,
