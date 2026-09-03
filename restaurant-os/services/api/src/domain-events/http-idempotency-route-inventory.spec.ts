@@ -258,11 +258,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // das classes) porque nenhuma toca a rede: escrevem no nosso banco — ficha,
   // sessao, aparelho, segundo fator e `AuditLog` — sem segurar conexao
   // esperando terceiro.
-  total: 276,
+  total: 277,
   required: 219,
-  explicitSkip: 57,
+  explicitSkip: 58,
   legacy: 0,
-  sha256: 'c26b624ac8645fd4ea13a6317bcf077fbdc30aaab5b9a76b1409c03024e5c723',
+  sha256: '2a57ab0faef7ee5def0767a2cbbf9bdd94073920af920289bba7ce0bb8e065a1',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -358,6 +358,12 @@ const APPROVED_EXPLICIT_SKIPS = {
   // vazia, e no unico cenario em que essa rota chega repetida (uma tela
   // quebrando em laco no celular do cliente) o recibo transformaria o sintoma
   // que queremos enxergar numa escrita nossa por ocorrencia.
+  // Medida de campo do navegador (LCP/INP/CLS). READ_ONLY_POST pela mesma
+  // leitura do beacon logo abaixo, e com um argumento ainda mais simples: ela
+  // nao toca banco, fila nem Redis — soma 1 num histograma em memoria do
+  // processo e responde 204 SEM CORPO. Um recibo HTTP gravaria journal por
+  // medida de desempenho para congelar e devolver uma resposta vazia.
+  'POST /public/v1/rum': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
   'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',

@@ -1,4 +1,6 @@
 import type { Job } from 'bullmq';
+import { currentRequestCorrelation } from '../observability/request-context.service';
+import { SafeStructuredLogger } from '../observability/structured-logger';
 import {
   BackgroundJobLeaseLostError,
   BackgroundJobLeaseUnavailableError,
@@ -264,6 +266,69 @@ describe('BackgroundJobProcessor', () => {
       refundIntents,
     };
   }
+
+  /*
+   * CACE-09 (02/09/2026): log de execucao de job saia sem `requestId` e sem
+   * `traceId`, porque o unico lugar que populava o AsyncLocalStorage era o
+   * interceptor HTTP — e worker nao passa por interceptor. Ligar a falha do
+   * job ao pedido que a causou dependia de casar timestamp a olho entre dois
+   * servicos Railway diferentes.
+   */
+  it('abre uma correlacao por execucao e o logger do processo a enxerga', async () => {
+    const services = build();
+    const linhas: string[] = [];
+    const logger = new SafeStructuredLogger({
+      environment: { APP_GIT_SHA: 'e'.repeat(40) },
+      write: (linha) => linhas.push(linha),
+    });
+    services.projections.tick.mockImplementation(() => {
+      logger.log({ event: 'projection.tick', job: 'projection.catch-up' });
+      return Promise.resolve({
+        projections: 1,
+        applied: 1,
+        failures: [],
+        skipped: false,
+      });
+    });
+
+    await services.processor.process(
+      job(BackgroundJobName.ProjectionCatchUp) as never,
+    );
+
+    const registro = JSON.parse(linhas[0] ?? '{}') as Record<string, unknown>;
+    expect(registro.event).toBe('projection.tick');
+    expect(registro.requestId).toEqual(expect.any(String));
+    expect(registro.traceId).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('nao reaproveita a mesma correlacao entre duas execucoes do mesmo job', async () => {
+    // Duas passadas do mesmo job repetido sao dois incidentes possiveis. Um
+    // traceId compartilhado (por exemplo gravado no envelope do scheduler)
+    // colaria milhares de execucoes num rastro so — pior que rastro nenhum,
+    // porque pareceria correlacao.
+    const services = build();
+    const vistos: Array<string | undefined> = [];
+    services.projections.tick.mockImplementation(() => {
+      vistos.push(currentRequestCorrelation()?.requestId);
+      return Promise.resolve({
+        projections: 1,
+        applied: 1,
+        failures: [],
+        skipped: false,
+      });
+    });
+
+    await services.processor.process(
+      job(BackgroundJobName.ProjectionCatchUp) as never,
+    );
+    await services.processor.process(
+      job(BackgroundJobName.ProjectionCatchUp) as never,
+    );
+
+    expect(vistos).toHaveLength(2);
+    expect(vistos[0]).toEqual(expect.any(String));
+    expect(vistos[1]).not.toBe(vistos[0]);
+  });
 
   it('propaga falhas de projecao para retries', async () => {
     const services = build();

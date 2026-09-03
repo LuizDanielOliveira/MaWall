@@ -1,11 +1,14 @@
 import { RequestContextService } from './request-context.service';
-import { SafeStructuredLogger } from './structured-logger';
+import {
+  SafeStructuredLogger,
+  type SpanCorrelation,
+} from './structured-logger';
 
 describe('SafeStructuredLogger', () => {
   const releaseSha = 'a'.repeat(40);
   const pseudonymKey = 'k'.repeat(32);
 
-  function harness() {
+  function harness(activeSpan?: () => SpanCorrelation | undefined) {
     const lines: string[] = [];
     const logger = new SafeStructuredLogger({
       environment: {
@@ -14,6 +17,7 @@ describe('SafeStructuredLogger', () => {
       },
       now: () => new Date('2026-08-12T12:00:00.000Z'),
       write: (line) => lines.push(line),
+      ...(activeSpan ? { activeSpan } : {}),
     });
     return { logger, lines };
   }
@@ -89,6 +93,69 @@ describe('SafeStructuredLogger', () => {
         traceId: 'a'.repeat(32),
         event: 'request.completed',
         statusCode: 204,
+      }),
+    );
+  });
+
+  /*
+   * CACE-09. Fora do caminho HTTP nao existe interceptor, entao o
+   * AsyncLocalStorage esta vazio e o log do worker saia sem NADA que o ligue a
+   * requisicao de origem. O span de execucao ja existia (`background.<job>`) e
+   * o logger simplesmente nao olhava para ele.
+   */
+  it('cai para o span ativo quando nao ha escopo de requisicao', () => {
+    const traceId = 'c'.repeat(32);
+    const spanId = 'd'.repeat(16);
+    const { logger, lines } = harness(() => ({ traceId, spanId }));
+
+    logger.log({ event: 'job.failed', job: 'outbox.relay' });
+
+    expect(JSON.parse(lines[0] ?? '{}')).toEqual(
+      expect.objectContaining({ event: 'job.failed', traceId, spanId }),
+    );
+  });
+
+  it('ignora span com contexto invalido em vez de publicar trace zerado', () => {
+    // Sem SDK OTel o span ativo e nao-gravante e o contexto e todo zero.
+    // Publicar isso casaria TODOS os logs de todos os processos num rastro
+    // unico e inexistente — ausencia e mais honesta que um id falso.
+    const { logger, lines } = harness(() => ({
+      traceId: '0'.repeat(32),
+      spanId: '0'.repeat(16),
+    }));
+
+    logger.log({ event: 'job.failed', job: 'outbox.relay' });
+
+    const record = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
+    expect(record.event).toBe('job.failed');
+    expect(record.traceId).toBeUndefined();
+    expect(record.spanId).toBeUndefined();
+  });
+
+  it('prefere o escopo de requisicao ao span quando os dois existem', () => {
+    // O escopo carrega TAMBEM o `requestId`, que e o unico id que o operador
+    // tem em maos (cabecalho `x-request-id` da resposta).
+    const { logger, lines } = harness(() => ({
+      traceId: 'c'.repeat(32),
+      spanId: 'd'.repeat(16),
+    }));
+    const context = new RequestContextService();
+
+    context.run(
+      {
+        requestId: 'req-01HSAFE',
+        traceId: 'a'.repeat(32),
+        spanId: 'b'.repeat(16),
+        traceFlags: '01',
+        traceparent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`,
+      },
+      () => logger.log({ event: 'request.completed' }),
+    );
+
+    expect(JSON.parse(lines[0] ?? '{}')).toEqual(
+      expect.objectContaining({
+        requestId: 'req-01HSAFE',
+        traceId: 'a'.repeat(32),
       }),
     );
   });

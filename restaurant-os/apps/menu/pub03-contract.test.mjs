@@ -268,7 +268,11 @@ test("rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido"
   const checkout = read("./src/screens/CheckoutScreen.tsx");
   const done = read("./src/screens/DoneScreen.tsx");
   const boundary = read("./src/components/PublicErrorBoundary.tsx");
-  assert.match(main, /className="shop-skip" href="#conteudo-principal"/);
+  // A afirmacao e o ELEMENTO, nao a formatacao dele: `\s+` porque o prettier
+  // quebra atributos em linhas assim que um terceiro entra no mesmo `<a>`, e
+  // um contrato de acessibilidade que morre por causa de uma quebra de linha
+  // afirma o formatador, e nao o skip link.
+  assert.match(main, /className="shop-skip"\s+href="#conteudo-principal"/);
   for (const source of [menu, address, checkout, done, boundary]) {
     assert.match(source, /id="conteudo-principal"/);
   }
