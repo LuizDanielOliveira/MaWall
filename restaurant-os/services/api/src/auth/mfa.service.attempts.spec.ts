@@ -316,6 +316,51 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
     });
   });
 
+  /*
+   * A TRAVA E DO CAMINHO, NAO DO FATOR.
+   *
+   * A guarda de `stepUp` roda ANTES de `prepareFactor`, entao ela vale para os
+   * dois fatores que o step-up aceita. O caso do codigo de recuperacao e o que
+   * mais importa provar: ele nao tem o teto de 10^6 do TOTP, ele e o ultimo
+   * recurso do titular que perdeu o telefone, e ele SOME quando usado. Sem esta
+   * guarda, quem sequestrou a sessao poderia varrer — e QUEIMAR — os dez
+   * codigos de recuperacao do dono justamente durante o bloqueio, quando o dono
+   * nao consegue entrar para regenera-los.
+   */
+  it('step-up de conta trancada tambem recusa codigo de recuperacao, sem consultar os codigos', async () => {
+    const { service, prisma } = setup({
+      loginLockedUntil: new Date(Date.now() + 15 * 60_000),
+    });
+    const actor = {
+      sub: user.id,
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      email: user.email,
+      authVersion: user.authVersion,
+    };
+
+    await expect(
+      service.stepUp(actor, {
+        type: MfaFactorType.RECOVERY,
+        code: 'ABCDE-12345-ABCDE-12345',
+      }),
+    ).rejects.toThrow(/bloqueada/i);
+
+    // Os codigos nem sao LIDOS: sem leitura nao ha comparacao, e sem comparacao
+    // nao ha como gastar um codigo do dono durante o bloqueio.
+    expect(prisma.mfaRecoveryCode.findMany).not.toHaveBeenCalled();
+    expect(prisma.multiFactorCredential.findUnique).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    const failure = auditEntries(prisma.auditLog.create).find(
+      (entry) => entry.action === 'auth.mfa_failed',
+    );
+    expect(failure?.metadata).toMatchObject({
+      context: 'step_up',
+      reason: 'account_locked',
+    });
+  });
+
   it('step-up correto zera o contador da conta dentro da transacao', async () => {
     const { service, tx } = setup({ failedLoginAttempts: 4 });
     verifyMock.mockResolvedValue({ valid: true, timeStep: 60_000_000 });

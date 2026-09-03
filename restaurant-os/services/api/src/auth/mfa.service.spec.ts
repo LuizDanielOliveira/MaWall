@@ -64,12 +64,10 @@ describe('MfaService concurrency and recovery', () => {
       },
       user: {
         // `stepUp` passou a ler o lockout da conta antes de avaliar o fator.
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({
-            failedLoginAttempts: 0,
-            loginLockedUntil: null,
-          }),
+        findUnique: jest.fn().mockResolvedValue({
+          failedLoginAttempts: 0,
+          loginLockedUntil: null,
+        }),
       },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
         callback(tx),
