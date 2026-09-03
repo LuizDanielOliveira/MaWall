@@ -37,7 +37,7 @@
         "steps": 12,
         "typedFields": 8,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -48,10 +48,7 @@
         "secureFieldsMissing": 0
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
@@ -78,7 +75,7 @@
         "steps": 1,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 1,
@@ -87,14 +84,11 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "sacola (painel lateral): <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "sacola (painel lateral): <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [
-          "CTA da sacola: bottom 1382px contra janela de 800px"
+          "CTA da sacola: bottom 1104px contra janela de 800px"
         ],
         "lowContrastText": [],
         "runtimeErrors": [],
@@ -185,7 +179,7 @@
         "steps": 4,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -195,10 +189,7 @@
         "stepsToFixQuantity": 3
       },
       "evidence": {
-        "deadControls": [
-          "sacola (painel lateral): <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "sacola (painel lateral): <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
@@ -217,7 +208,7 @@
         "steps": 8,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -226,10 +217,7 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "configurador: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "configurador: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
@@ -252,7 +240,7 @@
         "steps": 6,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -261,10 +249,7 @@
         "runtimeErrors": 0
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
@@ -285,7 +270,7 @@
         "steps": 6,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 2,
+        "deadControls": 0,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -296,10 +281,7 @@
         "secureFieldsMissing": 0
       },
       "evidence": {
-        "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\""
-        ],
+        "deadControls": [],
         "coveredControls": [],
         "undersizedDestructive": [],
         "ctaBelowFold": [],
@@ -320,7 +302,7 @@
         "steps": 13,
         "typedFields": 8,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -332,8 +314,6 @@
       },
       "evidence": {
         "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\"",
           "sacola (camada): <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
@@ -363,7 +343,7 @@
         "steps": 2,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -373,8 +353,6 @@
       },
       "evidence": {
         "deadControls": [
-          "sacola (camada): <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "sacola (camada): <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
           "sacola (camada): <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
@@ -474,7 +452,7 @@
         "steps": 6,
         "typedFields": 0,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -485,8 +463,6 @@
       },
       "evidence": {
         "deadControls": [
-          "sacola (camada): <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "sacola (camada): <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
           "sacola (camada): <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
@@ -509,7 +485,7 @@
         "steps": 9,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -519,8 +495,6 @@
       },
       "evidence": {
         "deadControls": [
-          "configurador: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "configurador: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
           "configurador: <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
@@ -546,7 +520,7 @@
         "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -556,8 +530,6 @@
       },
       "evidence": {
         "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$ 9,00Esgotado\"",
           "sacola (camada): <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
@@ -581,7 +553,7 @@
         "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
-        "deadControls": 3,
+        "deadControls": 1,
         "coveredControls": 0,
         "undersizedDestructive": 0,
         "ctaBelowFold": 0,
@@ -593,8 +565,6 @@
       },
       "evidence": {
         "deadControls": [
-          "cardapio: <article.shop-card> \"Sanduiche SimplesPao, queijo e presunto.R$\"",
-          "cardapio: <article.shop-card.is-soldout> \"Suco do DiaAcabou por hoje.R$9,00EsgotadoS\"",
           "sacola (camada): <div.shop-sheet__grab>"
         ],
         "coveredControls": [],
