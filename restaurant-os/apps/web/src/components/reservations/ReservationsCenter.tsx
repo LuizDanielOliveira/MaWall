@@ -436,12 +436,10 @@ export function ReservationsCenter({
         <div>
           <span className="cc-kicker">
             <CalendarClock size={13} />
-            Pessoas
+            {t("reservations.center.kicker")}
           </span>
-          <h2>Reservas e fila</h2>
-          <p>
-            Agenda, espera, chegada e mesa conectadas ao salao em tempo real.
-          </p>
+          <h2>{t("reservations.center.title")}</h2>
+          <p>{t("reservations.center.subtitle")}</p>
         </div>
         {(canManageReservations || canManageWaitlist) && (
           <div className="rsv-head-actions">
@@ -458,7 +456,7 @@ export function ReservationsCenter({
                 className="cust-primary"
                 onClick={() => setDialog({ kind: "new-reservation" })}
               >
-                <Plus size={16} /> Nova reserva
+                <Plus size={16} /> {t("reservations.center.newReservation")}
               </button>
             )}
           </div>
@@ -482,7 +480,7 @@ export function ReservationsCenter({
             onClick={() => setTab("waitlist")}
           >
             <Clock size={15} />
-            Fila de espera
+            {t("reservations.center.waitlistTab")}
             <span className="rsv-tab-count">{waitMetrics.active}</span>
           </button>
         )}
@@ -596,7 +594,7 @@ export function ReservationsCenter({
               </div>
               {tab === "reservations" ? (
                 <select
-                  aria-label="Filtrar reservas por status"
+                  aria-label={t("reservations.center.filters.reservationsAria")}
                   value={reservationFilter}
                   onChange={(event) =>
                     setReservationFilter(
@@ -604,28 +602,28 @@ export function ReservationsCenter({
                     )
                   }
                 >
-                  <option value="ALL">Todos os status</option>
-                  <option value="PENDING">Pendentes</option>
-                  <option value="CONFIRMED">Confirmadas</option>
-                  <option value="SEATED">Sentadas</option>
-                  <option value="CANCELLED">Canceladas</option>
-                  <option value="NO_SHOW">No-show</option>
+                  <option value="ALL">{t("reservations.center.filters.all")}</option>
+                  <option value="PENDING">{t("reservations.center.filters.pending")}</option>
+                  <option value="CONFIRMED">{t("reservations.center.filters.confirmed")}</option>
+                  <option value="SEATED">{t("reservations.center.filters.seated")}</option>
+                  <option value="CANCELLED">{t("reservations.center.filters.cancelled")}</option>
+                  <option value="NO_SHOW">{t("reservations.center.filters.noShow")}</option>
                 </select>
               ) : (
                 <select
-                  aria-label="Filtrar fila por status"
+                  aria-label={t("reservations.center.filters.waitlistAria")}
                   value={waitlistFilter}
                   onChange={(event) =>
                     setWaitlistFilter(event.target.value as WaitlistFilter)
                   }
                 >
-                  <option value="ACTIVE">Ativos</option>
-                  <option value="ALL">Todos os status</option>
-                  <option value="WAITING">Aguardando</option>
-                  <option value="CALLED">Chamados</option>
-                  <option value="SEATED">Sentados</option>
-                  <option value="CANCELLED">Cancelados</option>
-                  <option value="EXPIRED">No-show</option>
+                  <option value="ACTIVE">{t("reservations.center.filters.active")}</option>
+                  <option value="ALL">{t("reservations.center.filters.all")}</option>
+                  <option value="WAITING">{t("reservations.center.filters.waiting")}</option>
+                  <option value="CALLED">{t("reservations.center.filters.called")}</option>
+                  <option value="SEATED">{t("reservations.center.filters.seatedWaitlist")}</option>
+                  <option value="CANCELLED">{t("reservations.center.filters.cancelledWaitlist")}</option>
+                  <option value="EXPIRED">{t("reservations.center.filters.noShow")}</option>
                 </select>
               )}
             </div>
@@ -709,10 +707,10 @@ export function ReservationsCenter({
           <section className="rsv-live-panel">
             <div className="rsv-panel-head">
               <div>
-                <span>Agora</span>
-                <strong>Prioridades reais</strong>
+                <span>{t("reservations.center.nowKicker")}</span>
+                <strong>{t("reservations.center.livePriorities")}</strong>
               </div>
-              <span className="rsv-live-dot">ao vivo</span>
+              <span className="rsv-live-dot">{t("reservations.center.live")}</span>
             </div>
             <div className="rsv-action-list">
               {operationalActions.map((action) => (
@@ -768,8 +766,8 @@ export function ReservationsCenter({
             <section className="rsv-capacity-panel">
               <div className="rsv-panel-head">
                 <div>
-                  <span>Salao</span>
-                  <strong>Capacidade agora</strong>
+                  <span>{t("reservations.center.salonKicker")}</span>
+                  <strong>{t("reservations.center.capacityNow")}</strong>
                 </div>
                 <Table2 size={18} />
               </div>
@@ -1107,6 +1105,7 @@ function WaitlistRow({
   onSeat: () => void;
   onAction: (kind: WaitlistActionKind) => void;
 }) {
+  const { t } = useTranslation();
   const status = waitlistStatus[entry.status];
   const waited = minutesSince(entry.createdAt);
   const priority = waitlistPriority(entry);
@@ -1139,7 +1138,7 @@ function WaitlistRow({
           </button>
           <span className={`rsv-pill tone-${status.tone}`}>{status.label}</span>
           {freeTables > 0 && active && (
-            <span className="rsv-alert-chip is-soft">Mesa possivel</span>
+            <span className="rsv-alert-chip is-soft">{t("reservations.center.tablePossible")}</span>
           )}
         </div>
         <div className="rsv-card-meta">
@@ -1225,15 +1224,14 @@ function DetailPanel({
   onSeatReservation: (reservation: Reservation) => void;
   onSeatWaitlist: (entry: WaitlistEntry) => void;
 }) {
+  const { t } = useTranslation();
   if (!reservation && !waitlistEntry) {
     return (
       <section className="rsv-detail-panel">
         <div className="rsv-empty-mini">
           <CheckCircle2 size={22} />
-          <strong>Selecione uma pessoa</strong>
-          <span>
-            Ao clicar em uma reserva ou fila, as acoes reais aparecem aqui.
-          </span>
+          <strong>{t("reservations.center.pickSomeone")}</strong>
+          <span>{t("reservations.center.pickSomeoneHint")}</span>
         </div>
       </section>
     );
@@ -1247,7 +1245,7 @@ function DetailPanel({
       <section className="rsv-detail-panel">
         <div className="rsv-panel-head">
           <div>
-            <span>Reserva selecionada</span>
+            <span>{t("reservations.center.reservationSelected")}</span>
             <strong>{reservation.name}</strong>
           </div>
           <span className={`rsv-pill tone-${status.tone}`}>{status.label}</span>
@@ -1297,7 +1295,7 @@ function DetailPanel({
                 className="is-primary"
                 onClick={() => onSeatReservation(reservation)}
               >
-                <Users size={15} /> Sentar e abrir mesa
+                <Users size={15} /> {t("reservations.center.seatAndOpen")}
               </button>
             )}
             {reservation.status !== "SEATED" && (
@@ -1326,7 +1324,7 @@ function DetailPanel({
                 className="is-primary"
                 onClick={() => onReservationAction("confirm", reservation)}
               >
-                <Check size={15} /> Reativar como confirmada
+                <Check size={15} /> {t("reservations.center.reactivateConfirmed")}
               </button>
             )}
           </div>
@@ -1342,7 +1340,7 @@ function DetailPanel({
     <section className="rsv-detail-panel">
       <div className="rsv-panel-head">
         <div>
-          <span>Fila selecionada</span>
+          <span>{t("reservations.center.waitlistSelected")}</span>
           <strong>{entry.name}</strong>
         </div>
         <span className={`rsv-pill tone-${status.tone}`}>{status.label}</span>
@@ -1361,7 +1359,7 @@ function DetailPanel({
           <dd>{entry.quotedWaitMinutes ?? "-"} min</dd>
         </div>
         <div>
-          <dt>Mesas livres</dt>
+          <dt>{t("reservations.center.freeTables")}</dt>
           <dd>{tableMetrics.free}</dd>
         </div>
       </dl>
@@ -1376,7 +1374,7 @@ function DetailPanel({
         <div className="rsv-detail-actions">
           {entry.status === "WAITING" && (
             <button onClick={() => onWaitlistAction("call", entry)}>
-              <BellRing size={15} /> Chamar cliente
+              <BellRing size={15} /> {t("reservations.center.callCustomer")}
             </button>
           )}
           {canSeatWaitlist && (
@@ -1384,7 +1382,7 @@ function DetailPanel({
               className="is-primary"
               onClick={() => onSeatWaitlist(entry)}
             >
-              <Users size={15} /> Sentar e abrir mesa
+              <Users size={15} /> {t("reservations.center.seatAndOpen")}
             </button>
           )}
           <button onClick={() => onEditWaitlist(entry)}>
@@ -1810,7 +1808,7 @@ function ReservationFormDialog({
                 value={tableId}
                 onChange={(event) => setTableId(event.target.value)}
               >
-                <option value="">A definir no atendimento</option>
+                <option value="">{t("reservations.center.tableToDefine")}</option>
                 {tableOptions.map((table) => (
                   <option key={table.id} value={table.id}>
                     {table.label}
@@ -1829,7 +1827,7 @@ function ReservationFormDialog({
           />
         </label>
         {suggestionsQuery.isFetching && (
-          <span className="rsv-form-hint">Atualizando mesas sugeridas...</span>
+          <span className="rsv-form-hint">{t("reservations.center.updatingSuggestions")}</span>
         )}
         {!startsAtResult.ok && (
           <div className="cust-form-error" role="alert">
@@ -1950,7 +1948,7 @@ function WaitlistFormDialog({
           </label>
         </div>
         <label>
-          Previsao de espera (min)
+          {t("reservations.center.waitForecast")}
           <input
             type="number"
             min={0}

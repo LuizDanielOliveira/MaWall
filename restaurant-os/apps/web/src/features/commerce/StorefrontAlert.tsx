@@ -749,7 +749,7 @@ export function StorefrontAlert({
         {current.deliveryObservations ? (
           <div className="sfr__delivery-obs" role="status">
             <span className="sfr__delivery-obs-label">
-              Observações da entrega
+              {t("orders.storefrontAlert.deliveryNotes")}
             </span>
             <p className="sfr__delivery-obs-text">
               {current.deliveryObservations}
@@ -814,7 +814,7 @@ export function StorefrontAlert({
 
         {sound.blocked ? (
           <p className="sfr__blocked">
-            O navegador bloqueou o som. Toque na tela para liberar.
+            {t("orders.storefrontAlert.soundBlocked")}
           </p>
         ) : null}
 
@@ -841,7 +841,7 @@ export function StorefrontAlert({
             ainda nem foi tentado — e o operador recusaria um pedido bom. */}
         {accept.isError && accept.variables === current.id ? (
           <p className="sfr__error" role="status">
-            Não consegui aceitar. Abra os pedidos e tente por lá.
+            {t("orders.storefrontAlert.acceptFailed")}
           </p>
         ) : null}
 
@@ -851,7 +851,7 @@ export function StorefrontAlert({
             className="sfr__btn sfr__btn--ghost"
             onClick={openInbox}
           >
-            Ver pedidos
+            {t("orders.storefrontAlert.viewOrders")}
           </button>
           <button
             type="button"
@@ -864,7 +864,7 @@ export function StorefrontAlert({
         </div>
 
         <p className="sfr__hint">
-          Para recusar, abra os pedidos — o motivo é obrigatório.
+          {t("orders.storefrontAlert.rejectHint")}
         </p>
       </div>
     </dialog>,
