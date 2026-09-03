@@ -33,6 +33,80 @@ Desde 03/09/2026 ela também afirma três coisas que faltavam:
   conferido só o formato do número, e a triagem podia prometer uma análise que
   ninguém escreveu.
 
+## Rodada de 03/09/2026 — de onde vem cada ocorrência
+
+A primeira triagem nomeou os doze alertas e decidiu cada um. A segunda leitura,
+sobre o mesmo `report_json.json`, perguntou outra coisa: **de onde vem cada
+ocorrência?** A resposta mudou o desfecho de nove alertas, porque metade das
+ocorrências do relatório não descreve o painel — descreve um caminho que **não
+deveria estar respondendo com o painel**.
+
+`/robots.txt` e `/sitemap.xml` **não existiam** no artefato e mesmo assim
+responderam **200 com o HTML do painel**. A evidência está no próprio relatório,
+em três alertas independentes sobre esses dois URIs:
+
+- `10109` (Modern Web Application) — evidência `<script src="/theme-boot.js"></script>`;
+- `10027` (Suspicious Comments) — os comentários HTML do `index.html` do painel;
+- `10055-12` (CSP: Header & Meta) — `<meta>` de CSP só existe dentro de HTML.
+
+A causa está no `Caddyfile`: `try_files {path} {path}.html {path}/index.html
+/index.html` terminava no `index.html` para **qualquer** caminho. O
+`apps/web/serve.mjs` — servidor local e de preview — nunca fez isso, e o motivo
+está escrito nele desde sempre: _"Assets ausentes NÃO caem aqui — devolver HTML
+com content-type de JS quebraria o carregamento de chunk em silêncio"_. Os dois
+servidores discordavam, e quem serve em produção é o Caddy.
+
+Dois danos, além do ruído no relatório:
+
+1. o chunk pedido por um HTML em cache (`/assets/index-VELHO.js`, depois de um
+   deploy) voltava **HTML** em vez de 404 — erro de sintaxe no console em vez de
+   recarregamento limpo;
+2. esse HTML saía **sem `Cache-Control`**: o matcher `@spa` é por forma do
+   caminho (`^/([^.]*|.*\.html)$`) e não alcança quem tem extensão. É o que o
+   `10049-3` mediu — _"In the absence of an explicitly specified caching lifetime
+   directive in the response, a liberal lifetime heuristic of 1 year was
+   assumed"_ — enquanto `/` e `/realtime` saíam corretamente com `no-store`
+   (`10049-1`).
+
+**Corrigido na origem em 03/09/2026** (prazo para estar no ar: **2026-10-15**, o
+mesmo do `10055-13`, porque é o mesmo deploy):
+
+- `Caddyfile`: dentro de um `route` — diretiva solta seria **reordenada** pelo
+  Caddy, e `try_files` roda antes de qualquer `handle`, então a regra existiria
+  no arquivo e não no efeito —, caminho **com extensão que não existe** responde
+  **404 com `no-store`**, nunca o HTML. Rota de SPA não tem ponto: o próprio
+  `@spa` já dependia disso, e o roteador do painel só conhece prefixos (`/app`,
+  `/kds`, `/waiter`, `/platform`, `/signup`, `/auth/set-password`);
+- `apps/web/public/robots.txt` passa a existir, com `Disallow: /` (origem
+  administrativa não tem conteúdo público) e cache explícito de uma hora — o
+  arquivo não tem hash no nome, e a política de indexação muda sem mudar o
+  build;
+- `/manifest.webmanifest` ganha `no-cache` no Caddy, que o `serve.mjs` já
+  emitia: sem isso a mesma heurística de um ano congelava o manifesto do PWA;
+- `apps/web/serve.mjs` passa a emitir `no-store` no 404 — o próximo build pode
+  publicar o caminho, e um 404 congelado responderia "não existe" por um ano.
+
+Prova: `apps/web/src/lib/spa-headers-contract.test.mjs` ganhou o contrato dos
+dois lados — o servidor respondendo 404 sem HTML para `/robots.txt`,
+`/sitemap.xml` e asset ausente, e o texto do `Caddyfile` com o matcher, o
+`respond 404` e a ordem dentro do `route`. Quatro casos falhavam antes.
+
+Efeito esperado na próxima varredura: as ocorrências em `/robots.txt` e
+`/sitemap.xml` **desaparecem** de `10055-13`, `10055-4`, `10055-5`, `10055-6`,
+`10055-12`, `10109`, `10027`, `10015`, `10049-3` e `90004-2`. As contagens deste
+documento são as do baseline de 02/09/2026 e vão cair; contagem menor é boa
+notícia, e a catraca só avisa (linha órfã), nunca reprova por isso.
+
+E as premissas das decisões deixaram de ser palavra: `10055-5` é falso positivo
+**porque** a `<meta>` declara `script-src` sem `'unsafe-inline'`, e `10055-4` /
+`10055-6` são aceites de **escopo nomeado**. Os três fatos passaram a ser
+presos por `apps/web/src/lib/csp-triage-contract.test.mjs` sobre o
+`buildCsp` de `apps/web/vite.config.ts`: nenhuma diretiva nova pode ganhar
+curinga, `'unsafe-inline'` só existe em `style-src`, e `script-src` não aceita
+inline nem eval. Uma triagem cuja premissa não está presa envelhece calada — o
+mesmo defeito que a catraca do relatório veio corrigir, agora fechado do lado
+do código.
+
 Linha órfã — o alerta sumiu do relatório — sai como **aviso**, não como
 reprovação: o gatilho da orfandade é a correção do alerta, e portão que reprova
 conserto é portão que alguém desliga. Quando isso aparecer, apague a linha da
@@ -108,6 +182,12 @@ candidato.
 
 - **Risco/confiança:** Medium (High) · **ocorrências:** 4 (2 em `/`, 2 em `/robots.txt`)
 - **Decisão: `aceito`** · dono `engenharia-plataforma` · prazo **2026-12-15**
+- **Re-triagem de 03/09/2026:** das quatro ocorrências, **duas são falso
+  positivo** (artefato de leitura do cabeçalho parcial — a evidência abaixo é do
+  próprio relatório) e **duas caem pela metade** com a correção de origem desta
+  data: as de `/robots.txt` medem o mesmo HTML servido onde não devia. Restam
+  **duas** ocorrências reais, em `/`, e essas continuam aceitas — com o escopo
+  agora **preso por teste**.
 
 As quatro ocorrências são duas coisas diferentes:
 
@@ -132,6 +212,22 @@ Por que ficam de pé hoje:
   explicitamente, e os curingas existem para o caso de elas não estarem
   presentes no build. Removê-los sem antes fixar as origens de API, de realtime
   e do Mapbox (tiles, estilo e telemetria) derruba o painel em produção.
+
+Uma correção **parcial não é possível hoje**, e a razão é verificável no código:
+`connectSources()` (em `apps/web/vite.config.ts`) semeia o conjunto com
+`'self'`, `https:` e `wss:` **incondicionalmente** — o comentário antigo desta
+seção dizia que os curingas existiam "para o caso de as origens não estarem
+presentes no build", e isso descrevia a intenção, não o código. Torná-los
+condicionais sem antes listar as origens do Mapbox (tiles, estilo e telemetria,
+que o painel busca em runtime e o build não conhece) derrubaria a Central de
+Rotas em produção. Por isso o aceite fica de pé e a ação continua sendo do dono.
+
+O que mudou em 03/09/2026 é que o aceite deixou de ser aberto:
+`apps/web/src/lib/csp-triage-contract.test.mjs` prende o escopo — **só**
+`img-src` pode carregar curinga literal, e a semente de `connectSources` é
+exatamente `['self', https:, wss:]`. Uma diretiva nova com curinga, ou um
+esquema a mais na semente, reprova o teste e obriga a re-triagem deste alerta
+antes de entrar.
 
 **Ação do dono até 2026-12-15:** fixar a lista de origens de `connect-src`
 (API + realtime + `*.mapbox.com`) e remover o curinga `https: wss:`; decidir se
@@ -159,10 +255,21 @@ string.
 Re-triagem obrigatória em 2027-03-31, ou antes se o cabeçalho da origem passar a
 declarar `script-src`.
 
+**03/09/2026:** a premissa deste falso positivo — a `<meta>` não tem
+`'unsafe-inline'` em `script-src` — passou a ser presa por
+`apps/web/src/lib/csp-triage-contract.test.mjs`. Enquanto era só texto, bastava
+alguém liberar um script de terceiro para esta seção passar a mentir em
+silêncio até a próxima varredura manual. A ocorrência em `/robots.txt` some com
+a correção de origem desta data (ver a rodada de 03/09/2026, acima).
+
 ### 10055-6 — CSP: style-src unsafe-inline
 
 - **Risco/confiança:** Medium (High) · **ocorrências:** 4 (2 em `/`, 2 em `/robots.txt`)
 - **Decisão: `aceito`** · dono `engenharia-plataforma` · prazo **2026-12-15**
+- **Re-triagem de 03/09/2026:** mesma partição do `10055-4` — **duas** são
+  artefato de leitura (**falso positivo**), **duas** são reais e continuam
+  aceitas, e as de `/robots.txt` somem com a correção de origem desta data. O
+  escopo do aceite passou a ser **preso por teste**.
 
 Duas ocorrências são o mesmo artefato do cabeçalho parcial descrito acima. As
 outras duas (evidência `default-src 'self'; …`) são **reais**: a `<meta>` declara
@@ -174,7 +281,10 @@ gerar nonce por resposta — o que o build estático atual não consegue fazer, 
 que a CSP vem de uma `<meta>` fixa no artefato.
 
 O risco concreto é limitado a exfiltração por CSS injetado; `script-src`
-continua sem `'unsafe-inline'`, então isto **não** abre execução de script.
+continua sem `'unsafe-inline'`, então isto **não** abre execução de script — e
+essa frase deixou de ser promessa: `csp-triage-contract.test.mjs` reprova se
+`'unsafe-inline'` aparecer em qualquer diretiva que não seja `style-src`. É a
+mesma asserção que sustenta o falso positivo do `10055-5`.
 
 **Ação do dono até 2026-12-15:** decidir entre (a) mover a CSP da `<meta>` para
 o cabeçalho com nonce por resposta, o que exige servidor dinâmico no lugar do
@@ -217,14 +327,14 @@ agregação.
 Nenhum destes exige triagem para o job passar; ficam registrados porque um
 alerta informativo hoje pode virar Medium quando a regra do ZAP mudar.
 
-| Ref        | Alerta                                       | Ocorrências | Decisão          | Por quê                                                                                                                                                                            |
-| ---------- | -------------------------------------------- | ----------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `10055-12` | CSP: Header & Meta                           | 2           | `falso-positivo` | é exatamente o desenho descrito na seção "duas CSPs"; o ZAP apenas registra que as duas existem                                                                                    |
-| `10027`    | Information Disclosure - Suspicious Comments | 8           | `aceito`         | os padrões `\bTODO\b` e `\bQUERY\b` casaram dentro de dois comentários HTML em português que explicam `interactive-widget` e `Referrer-Policy`; não há segredo nem caminho interno |
-| `10109`    | Modern Web Application                       | 4           | `falso-positivo` | o painel é uma SPA; a "ausência de links com scripts presentes" é a definição de SPA                                                                                               |
-| `10049-1`  | Non-Storable Content                         | 2           | `falso-positivo` | `no-store` no HTML de entrada é deliberado: o service worker precisa enxergar build novo                                                                                           |
-| `10015`    | Re-examine Cache-control Directives          | 5           | `aceito`         | o ZAP pede releitura; a política está escrita e testada no `Caddyfile` e em `spa-headers-contract.test.mjs`                                                                        |
-| `10049-3`  | Storable and Cacheable Content               | 5           | `aceito`         | assets com hash no nome são `immutable` por desenho; `/robots.txt` e `/sitemap.xml` são públicos e estáticos                                                                       |
+| Ref        | Alerta                                       | Ocorrências | Decisão          | Por quê                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | -------------------------------------------- | ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `10055-12` | CSP: Header & Meta                           | 2           | `falso-positivo` | a de `/` é o desenho descrito na seção "duas CSPs"; a de `/robots.txt` **não era** — só há `<meta>` dentro de HTML, e foi assim que a rodada de 03/09/2026 provou que o fallback do SPA respondia por um arquivo inexistente (corrigido na origem)                                                                                                                                                                                                      |
+| `10027`    | Information Disclosure - Suspicious Comments | 8           | `aceito`         | os padrões `\bTODO\b` e `\bQUERY\b` casaram dentro de dois comentários HTML em português que explicam `interactive-widget` e `Referrer-Policy`; não há segredo nem caminho interno. **4 das 8** são o mesmo HTML ecoado em `/robots.txt` e `/sitemap.xml` e somem com a correção de 03/09/2026                                                                                                                                                          |
+| `10109`    | Modern Web Application                       | 4           | `falso-positivo` | o painel é uma SPA; a "ausência de links com scripts presentes" é a definição de SPA. **2 das 4** (`/robots.txt`, `/sitemap.xml`) não eram rota de SPA nenhuma — evidência `<script src="/theme-boot.js">` em caminho inexistente; corrigido na origem em 03/09/2026                                                                                                                                                                                    |
+| `10049-1`  | Non-Storable Content                         | 2           | `falso-positivo` | `no-store` no HTML de entrada é deliberado: o service worker precisa enxergar build novo                                                                                                                                                                                                                                                                                                                                                                |
+| `10015`    | Re-examine Cache-control Directives          | 5           | `aceito`         | o ZAP pede releitura; a política está escrita e testada no `Caddyfile` e em `spa-headers-contract.test.mjs`. As de `/robots.txt` e `/sitemap.xml` eram HTML sem política e somem com a correção de 03/09/2026; `/manifest.webmanifest` passou a sair com `no-cache`                                                                                                                                                                                     |
+| `10049-3`  | Storable and Cacheable Content               | 5           | `aceito`         | assets com hash no nome são `immutable` por desenho. A justificativa anterior — "`/robots.txt` e `/sitemap.xml` são públicos e estáticos" — **estava errada**: os dois nem existiam e respondiam o HTML do painel, sem `Cache-Control`, sujeitos à heurística liberal de um ano. Corrigido na origem em 03/09/2026 (404 com `no-store`, `robots.txt` real com 1h, manifesto com `no-cache`); ficam aceitos o `/assets/*` com hash e o `/icons/icon.svg` |
 
 ---
 

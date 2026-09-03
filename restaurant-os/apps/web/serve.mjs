@@ -20,54 +20,55 @@
  * traversal pelo próprio gate.
  */
 
-import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   brotliCompressSync,
   constants as zlibConstants,
   gzipSync,
-} from 'node:zlib';
+} from "node:zlib";
 
-const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? 'dist');
+const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? "dist");
 const PORT = Number(process.env.PORT ?? 8080);
-const HOST = process.env.HOST ?? '0.0.0.0';
-const VERSION_MANIFEST_PATH = '/version.json';
-const VERSION_ALIAS_PATH = '/version';
-const EXPECTED_SERVICE = 'restaurant-os-web';
+const HOST = process.env.HOST ?? "0.0.0.0";
+const VERSION_MANIFEST_PATH = "/version.json";
+const VERSION_ALIAS_PATH = "/version";
+const ROBOTS_PATH = "/robots.txt";
+const EXPECTED_SERVICE = "restaurant-os-web";
 const VERSION_MANIFEST_KEYS = [
-  'builtAt',
-  'commit',
-  'configFingerprint',
-  'service',
+  "builtAt",
+  "commit",
+  "configFingerprint",
+  "service",
 ];
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 const FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{16}$/;
 
 const CONTENT_TYPES = new Map([
-  ['.css', 'text/css; charset=utf-8'],
-  ['.html', 'text/html; charset=utf-8'],
-  ['.ico', 'image/x-icon'],
-  ['.js', 'text/javascript; charset=utf-8'],
-  ['.json', 'application/json; charset=utf-8'],
-  ['.map', 'application/json; charset=utf-8'],
-  ['.png', 'image/png'],
-  ['.svg', 'image/svg+xml'],
-  ['.txt', 'text/plain; charset=utf-8'],
-  ['.webmanifest', 'application/manifest+json'],
-  ['.webp', 'image/webp'],
-  ['.woff', 'font/woff'],
-  ['.woff2', 'font/woff2'],
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".map", "application/json; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/manifest+json"],
+  [".webp", "image/webp"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
 ]);
 
 const COMPRESSIBLE = new Set([
-  '.css',
-  '.html',
-  '.js',
-  '.json',
-  '.svg',
-  '.txt',
-  '.webmanifest',
+  ".css",
+  ".html",
+  ".js",
+  ".json",
+  ".svg",
+  ".txt",
+  ".webmanifest",
 ]);
 
 /**
@@ -88,19 +89,19 @@ const COMPRESSIBLE = new Set([
  */
 export const SECURITY_HEADERS = Object.freeze({
   // Enquadramento é a lacuna que os cookies SameSite=None tornam explorável.
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "frame-ancestors 'none'; form-action 'self'",
-  'X-Content-Type-Options': 'nosniff',
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "frame-ancestors 'none'; form-action 'self'",
+  "X-Content-Type-Options": "nosniff",
   // Ver o comentario em `index.html`: o Mapbox precisa do `Referer` para
   // validar token restrito por URL. Esta variante entrega apenas a ORIGEM em
   // requisicao cross-origin e nada em rebaixamento para HTTP.
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  "Referrer-Policy": "strict-origin-when-cross-origin",
   // A API já declara HSTS; a origem do frontend não declarava nenhuma.
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Permissions-Policy':
-    'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Resource-Policy': 'same-origin',
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Permissions-Policy":
+    "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
 });
 
 /**
@@ -115,14 +116,14 @@ export function resolveRequestPath(pathname, distribution = DIST) {
   } catch {
     return null;
   }
-  if (decoded.includes('\0')) return null;
+  if (decoded.includes("\0")) return null;
 
   const requestPath =
-    decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+    decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
   const file = resolve(distribution, requestPath);
   const fromDistribution = relative(distribution, file);
   if (
-    fromDistribution === '..' ||
+    fromDistribution === ".." ||
     fromDistribution.startsWith(`..${sep}`) ||
     isAbsolute(fromDistribution)
   ) {
@@ -133,21 +134,24 @@ export function resolveRequestPath(pathname, distribution = DIST) {
 
 /** Arquivo com hash no nome pode ser imutável; o HTML de entrada nunca. */
 export function cacheControlFor(extension, pathname) {
-  if (extension === '.html') return 'no-store';
-  if (pathname === '/sw.js' || extension === '.webmanifest') return 'no-cache';
+  if (extension === ".html") return "no-store";
+  if (pathname === "/sw.js" || extension === ".webmanifest") return "no-cache";
   // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
   // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
   // sempre. Mesma politica declarada no Caddyfile, que e quem serve em producao.
   if (pathname === VERSION_MANIFEST_PATH || pathname === VERSION_ALIAS_PATH)
-    return 'no-store';
-  return 'public, max-age=31536000, immutable';
+    return "no-store";
+  // O robots.txt tambem nao tem hash no nome, e a politica de indexacao muda
+  // sem mudar o build. Mesma hora declarada no Caddyfile.
+  if (pathname === ROBOTS_PATH) return "public, max-age=3600";
+  return "public, max-age=31536000, immutable";
 }
 
 async function readVersionManifest(distribution) {
-  const raw = await readFile(resolve(distribution, 'version.json'), 'utf8');
+  const raw = await readFile(resolve(distribution, "version.json"), "utf8");
   const manifest = JSON.parse(raw);
   if (!isReadableVersionManifest(manifest)) {
-    throw new Error('version manifest is malformed');
+    throw new Error("version manifest is malformed");
   }
   return manifest;
 }
@@ -155,46 +159,46 @@ async function readVersionManifest(distribution) {
 function isReadableVersionManifest(manifest) {
   if (
     manifest === null ||
-    typeof manifest !== 'object' ||
+    typeof manifest !== "object" ||
     Array.isArray(manifest)
   )
     return false;
   if (
-    Object.keys(manifest).sort().join(',') !== VERSION_MANIFEST_KEYS.join(',')
+    Object.keys(manifest).sort().join(",") !== VERSION_MANIFEST_KEYS.join(",")
   )
     return false;
   if (manifest.service !== EXPECTED_SERVICE) return false;
   if (
-    typeof manifest.commit !== 'string' ||
+    typeof manifest.commit !== "string" ||
     !COMMIT_PATTERN.test(manifest.commit)
   )
     return false;
   if (
-    typeof manifest.builtAt !== 'string' ||
+    typeof manifest.builtAt !== "string" ||
     Number.isNaN(Date.parse(manifest.builtAt)) ||
     new Date(manifest.builtAt).toISOString() !== manifest.builtAt
   ) {
     return false;
   }
   return (
-    typeof manifest.configFingerprint === 'string' &&
+    typeof manifest.configFingerprint === "string" &&
     FINGERPRINT_PATTERN.test(manifest.configFingerprint)
   );
 }
 
 function respondJson(request, response, statusCode, payload) {
-  const body = Buffer.from(`${JSON.stringify(payload)}\n`, 'utf8');
+  const body = Buffer.from(`${JSON.stringify(payload)}\n`, "utf8");
   response.writeHead(statusCode, {
     ...SECURITY_HEADERS,
-    'Cache-Control': 'no-store',
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': body.byteLength,
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": body.byteLength,
   });
-  if (request.method === 'HEAD') response.end();
+  if (request.method === "HEAD") response.end();
   else response.end(body);
 }
 
-function encodeBody(raw, extension, acceptEncoding = '') {
+function encodeBody(raw, extension, acceptEncoding = "") {
   if (!COMPRESSIBLE.has(extension) || raw.byteLength < 1024) {
     return { body: raw, encoding: null };
   }
@@ -203,31 +207,31 @@ function encodeBody(raw, extension, acceptEncoding = '') {
       body: brotliCompressSync(raw, {
         params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
       }),
-      encoding: 'br',
+      encoding: "br",
     };
   }
   if (/(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(acceptEncoding)) {
-    return { body: gzipSync(raw), encoding: 'gzip' };
+    return { body: gzipSync(raw), encoding: "gzip" };
   }
   return { body: raw, encoding: null };
 }
 
 export function createSpaServer(distribution = DIST) {
   return createServer(async (request, response) => {
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
+    if (request.method !== "GET" && request.method !== "HEAD") {
       response
-        .writeHead(405, { Allow: 'GET, HEAD', ...SECURITY_HEADERS })
+        .writeHead(405, { Allow: "GET, HEAD", ...SECURITY_HEADERS })
         .end();
       return;
     }
 
-    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
 
     // Readiness do PROPRIO frontend. O antigo healthcheck do web atravessava o
     // proxy e aprovava/reprovava o container estatico pelo estado da API. Aqui o
     // artefato so fica pronto quando o carimbo que identifica ESTE build existe
     // e cumpre o mesmo contrato estrito usado pela sonda de release.
-    if (pathname === '/healthz') {
+    if (pathname === "/healthz") {
       try {
         respondJson(
           request,
@@ -237,8 +241,8 @@ export function createSpaServer(distribution = DIST) {
         );
       } catch {
         respondJson(request, response, 503, {
-          status: 'unavailable',
-          reason: 'version_manifest_unreadable',
+          status: "unavailable",
+          reason: "version_manifest_unreadable",
         });
       }
       return;
@@ -260,12 +264,19 @@ export function createSpaServer(distribution = DIST) {
       // Fallback do SPA: qualquer rota desconhecida entrega o index e deixa o
       // roteamento no cliente. Assets ausentes NÃO caem aqui — devolver HTML
       // com content-type de JS quebraria o carregamento de chunk em silêncio.
+      // O `Caddyfile` passou a fazer o mesmo em 03/09/2026: até então só este
+      // servidor cumpria a regra, e a produção respondia HTML com 200.
       if (!metadata?.isFile()) {
         if (extname(servedPathname)) {
-          response.writeHead(404, SECURITY_HEADERS).end();
+          response
+            .writeHead(404, {
+              ...SECURITY_HEADERS,
+              "Cache-Control": "no-store",
+            })
+            .end();
           return;
         }
-        file = resolve(distribution, 'index.html');
+        file = resolve(distribution, "index.html");
       }
 
       const extension = extname(file).toLowerCase();
@@ -273,28 +284,28 @@ export function createSpaServer(distribution = DIST) {
       const { body, encoding } = encodeBody(
         raw,
         extension,
-        request.headers['accept-encoding'] ?? '',
+        request.headers["accept-encoding"] ?? "",
       );
 
       response.writeHead(200, {
         ...SECURITY_HEADERS,
-        'Cache-Control': cacheControlFor(extension, pathname),
-        'Content-Type':
-          CONTENT_TYPES.get(extension) ?? 'application/octet-stream',
-        'Content-Length': body.byteLength,
-        Vary: 'Accept-Encoding',
-        ...(encoding ? { 'Content-Encoding': encoding } : {}),
+        "Cache-Control": cacheControlFor(extension, pathname),
+        "Content-Type":
+          CONTENT_TYPES.get(extension) ?? "application/octet-stream",
+        "Content-Length": body.byteLength,
+        Vary: "Accept-Encoding",
+        ...(encoding ? { "Content-Encoding": encoding } : {}),
       });
-      if (request.method === 'HEAD') response.end();
+      if (request.method === "HEAD") response.end();
       else response.end(body);
     } catch {
       // Nunca serializa caminho nem stack para o cliente.
       response
         .writeHead(500, {
           ...SECURITY_HEADERS,
-          'Content-Type': 'text/plain; charset=utf-8',
+          "Content-Type": "text/plain; charset=utf-8",
         })
-        .end('internal error');
+        .end("internal error");
     }
   });
 }
@@ -302,21 +313,21 @@ export function createSpaServer(distribution = DIST) {
 const isEntrypoint =
   process.argv[1] &&
   import.meta.url ===
-    new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href;
+    new URL(`file://${process.argv[1].replace(/\\/g, "/")}`).href;
 
 if (isEntrypoint) {
   const server = createSpaServer();
   server.listen(PORT, HOST, () => {
     console.info(
       JSON.stringify({
-        event: 'spa.listening',
+        event: "spa.listening",
         port: PORT,
         host: HOST,
         dir: DIST,
       }),
     );
   });
-  for (const signal of ['SIGTERM', 'SIGINT']) {
+  for (const signal of ["SIGTERM", "SIGINT"]) {
     process.once(signal, () => server.close(() => process.exit(0)));
   }
 }

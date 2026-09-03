@@ -160,6 +160,23 @@ test("o HTML de entrada nunca e cacheado; asset com hash e imutavel", () => {
   assert.equal(cacheControlFor(".js", "/sw.js"), "no-cache");
   assert.match(cacheControlFor(".js", "/assets/index-abc123.js"), /immutable/);
   assert.match(cacheControlFor(".css", "/assets/main-abc.css"), /immutable/);
+  // O robots.txt nao tem hash no nome: `immutable` por um ano congelaria a
+  // politica de indexacao ate o cache expirar. Alerta ZAP 10049-3 do baseline
+  // de 02/09/2026; ver docs/security/zap-triage.md.
+  assert.equal(cacheControlFor(".txt", "/robots.txt"), "public, max-age=3600");
+});
+
+test("o painel publica um robots.txt de verdade, e ele proibe indexacao", async () => {
+  // O ZAP mediu `/robots.txt` na origem publicada e recebeu o HTML do painel
+  // com 200 (alertas 10109, 10027 e 10055-12 nesse URI, evidencia
+  // `<script src="/theme-boot.js">`): o arquivo nunca existiu e o fallback do
+  // SPA respondia por ele. Origem administrativa nao tem conteudo publico.
+  const robots = await readFile(
+    new URL("../../public/robots.txt", import.meta.url),
+    "utf8",
+  );
+  assert.match(robots, /^User-agent: \*$/m);
+  assert.match(robots, /^Disallow: \/$/m);
 });
 
 test("toda resposta real carrega os cabecalhos de seguranca", async (t) => {
@@ -198,6 +215,51 @@ test("toda resposta real carrega os cabecalhos de seguranca", async (t) => {
     const write = await fetch(`${base}/`, { method: "POST" });
     assert.equal(write.status, 405);
     assert.equal(write.headers.get("x-frame-options"), "DENY");
+  });
+});
+
+/*
+ * O CASO QUE A PRODUCAO ERRAVA — nao depende de `dist` construido, entao roda
+ * sempre (o contrato acima pula quando `dist` falta, e um contrato que pula e
+ * um contrato que nao afirma).
+ *
+ * O baseline ZAP de 02/09/2026 (run 33600973930) pediu `/robots.txt` e
+ * `/sitemap.xml` a origem publicada e recebeu 200 com o HTML do painel:
+ * evidencia `<script src="/theme-boot.js">` no alerta 10109 e a `<meta>` de CSP
+ * no 10055-12, os dois nesses URIs. Nenhum dos dois arquivos existia — o
+ * `try_files` do Caddy terminava em /index.html para QUALQUER caminho.
+ */
+test("caminho com extensao que nao existe e 404, nunca o HTML do painel", async () => {
+  await withTemporaryDist(async (distribution) => {
+    await withServer(async (base) => {
+      // Rota do SPA (sem ponto) continua caindo no index: e o que faz o F5 em
+      // rota funda funcionar.
+      const rota = await fetch(`${base}/app/floor`);
+      assert.equal(rota.status, 200);
+      assert.match(rota.headers.get("content-type") ?? "", /text\/html/);
+      assert.equal(rota.headers.get("cache-control"), "no-store");
+
+      for (const ausente of [
+        "/robots.txt",
+        "/sitemap.xml",
+        "/assets/nao-existe-abc.js",
+      ]) {
+        const resposta = await fetch(`${base}${ausente}`);
+        assert.equal(resposta.status, 404, ausente);
+        // 404 tambem nao pode congelar: o proximo build pode publicar o
+        // caminho, e a heuristica liberal do intermediario e de um ano.
+        assert.equal(
+          resposta.headers.get("cache-control"),
+          "no-store",
+          ausente,
+        );
+        assert.doesNotMatch(
+          resposta.headers.get("content-type") ?? "",
+          /text\/html/,
+          ausente,
+        );
+      }
+    }, distribution);
   });
 });
 
@@ -359,6 +421,43 @@ test("Caddy reserva healthz e version antes do proxy e do fallback do SPA", asyn
     ].length,
     2,
   );
+  // PARIDADE COM O serve.mjs — caminho com extensao que nao existe e 404, nao
+  // o HTML do painel. Ate 03/09/2026 so o servidor local cumpria isso; o Caddy
+  // terminava `try_files` em /index.html para QUALQUER caminho, e o baseline
+  // ZAP de 02/09/2026 mediu o resultado em producao: `/robots.txt` e
+  // `/sitemap.xml` responderam 200 com o HTML (alertas 10109, 10027 e 10055-12
+  // nesses URIs) e sem Cache-Control (10049-3, heuristica liberal de um ano).
+  // O recorte vai ate a chave que fecha o matcher NOMEADO (a que esta sozinha
+  // na linha): `{path}` tem uma chave no meio e cortaria o bloco antes da hora.
+  const semArquivo = /@arquivo_ausente\s*\{\n([\s\S]*?)\n\s*\}\n/.exec(
+    caddy,
+  )?.[1];
+  assert.ok(
+    semArquivo,
+    "Caddy precisa nomear o caminho com extensao que nao existe",
+  );
+  assert.match(semArquivo, /path_regexp\s+\\\.\[\^\.\/\]\+\$/);
+  assert.match(semArquivo, /not\s+file\s+\{path\}/);
+  assert.match(
+    caddy,
+    /respond @arquivo_ausente 404/,
+    "o caminho ausente com extensao precisa responder 404",
+  );
+  assert.match(caddy, /header @arquivo_ausente Cache-Control "no-store"/);
+  // O bloco precisa estar dentro de um `route`: solto, o Caddy reordena e
+  // `try_files` roda ANTES de qualquer `handle` — a regra existiria no arquivo
+  // e nao no efeito, que e o pior desfecho possivel.
+  const rota = caddy.lastIndexOf("route {");
+  assert.ok(
+    rota >= 0 &&
+      rota < caddy.indexOf("@arquivo_ausente") &&
+      caddy.indexOf("@arquivo_ausente") <
+        caddy.lastIndexOf("try_files {path} {path}.html"),
+    "o 404 de arquivo ausente precisa vir antes do try_files, dentro de route",
+  );
+  // Sem hash no nome e fora do @spa: o robots.txt precisa de politica propria,
+  // senao um intermediario assume a heuristica liberal de um ano.
+  assert.match(caddy, /header \/robots\.txt Cache-Control "public, max-age=/);
   assert.match(caddy, /rewrite \* \/version\.json/);
   assert.match(caddy, /fromJson \(readFile "version\.json"\)/);
   assert.match(caddy, /kindIs "map"/);
