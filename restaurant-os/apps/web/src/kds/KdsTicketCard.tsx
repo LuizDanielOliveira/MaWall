@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { useBranchSettingsContext } from "../app/settings-context";
+import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
 import { useKdsNow } from "./kds-clock";

@@ -24,6 +24,11 @@ const styles = readFileSync(
   new URL("../features/commerce/storefront-alert.css", import.meta.url),
   "utf8",
 );
+// A frase mora no catalogo desde 03/09/2026 (familia 8): a tela fala por t().
+const ptBR = readFileSync(
+  new URL("../i18n/locales/pt-BR.ts", import.meta.url),
+  "utf8",
+);
 
 test("o som bloqueado e REPORTADO, nao engolido", () => {
   // Sem isto o alarme falha em silencio, que e pior que nao existir.
@@ -39,8 +44,13 @@ test("o som bloqueado e REPORTADO, nao engolido", () => {
 test("a interface compensa visualmente quando o som cai", () => {
   assert.match(
     banner,
-    /bloqueou o som/i,
-    "precisa DIZER que o som foi bloqueado",
+    /orders\.storefrontAlert\.soundBlocked/,
+    "precisa DIZER que o som foi bloqueado (pela chave do catalogo)",
+  );
+  assert.match(
+    ptBR,
+    /soundBlocked:\s*"[^"]*bloqueou o som/i,
+    "a frase do catalogo precisa dizer que o som foi bloqueado",
   );
   assert.match(styles, /\.sfr--muted/, "precisa de estado visual proprio");
   assert.match(

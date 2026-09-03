@@ -12,7 +12,7 @@ import {
 } from "../../lib/api";
 import { Handshake, Plus, Printer } from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { PrintButton } from "../documents/PrintButton";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
@@ -44,10 +44,8 @@ import {
   pruneAutoPrintDone,
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,

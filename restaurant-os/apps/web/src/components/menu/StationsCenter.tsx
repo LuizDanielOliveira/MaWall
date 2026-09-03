@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChefHat, PackageCheck, Route, Wine } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, type KitchenStationType } from '../../lib/api';
 import i18n from '../../i18n';
 import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
@@ -19,6 +20,7 @@ type Props = {
 };
 
 export function StationsCenter({ token, canManage }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [type, setType] = useState<KitchenStationType>('KITCHEN');
@@ -87,18 +89,15 @@ export function StationsCenter({ token, canManage }: Props) {
   return (
     <div className="stations-center">
       <div className="stations-intro">
-        <strong>Estacoes de preparo</strong>
-        <span>
-          O produto so entra em pedido quando tem uma rota valida para Cozinha,
-          Bar ou quando e um servico sem producao.
-        </span>
+        <strong>{t('menu.stations.title')}</strong>
+        <span>{t('menu.stations.intro')}</span>
       </div>
 
       <div className="stations-summary">
         <div>
           <PackageCheck size={16} />
           <strong>{stations.filter((station) => station.isActive).length}</strong>
-          <span>ativas</span>
+          <span>{t('menu.stations.activeCount')}</span>
         </div>
         <div>
           <ChefHat size={16} />
@@ -110,12 +109,12 @@ export function StationsCenter({ token, canManage }: Props) {
               ).length
             }
           </strong>
-          <span>produtos roteados</span>
+          <span>{t('menu.stations.routed')}</span>
         </div>
         <div className={productsWithoutStation.length ? 'is-warning' : ''}>
           <Route size={16} />
           <strong>{productsWithoutStation.length}</strong>
-          <span>sem estacao</span>
+          <span>{t('menu.stations.noStation')}</span>
         </div>
       </div>
 
@@ -123,7 +122,11 @@ export function StationsCenter({ token, canManage }: Props) {
         <div className="stations-route-warning">
           <AlertTriangle size={16} />
           <div>
-            <strong>{productsWithoutStation.length} produto(s) fora do pedido</strong>
+            <strong>
+              {t('menu.stations.outOfOrder', {
+                count: productsWithoutStation.length,
+              })}
+            </strong>
             <span>
               {productsWithoutStation
                 .slice(0, 3)
@@ -143,29 +146,31 @@ export function StationsCenter({ token, canManage }: Props) {
             if (name.trim().length >= 2) createStation.mutate();
           }}
         >
-          <Field label="Nome da estacao">
+          <Field label={t('menu.stations.nameLabel')}>
             <Input
               value={name}
-              placeholder="Ex.: Cozinha, Bar, Chapa, Sobremesas"
+              placeholder={t('menu.stations.namePlaceholder')}
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label="Tipo">
+          <Field label={t('menu.stations.typeLabel')}>
             <Select
               value={type}
               onChange={(event) =>
                 setType(event.target.value as KitchenStationType)
               }
             >
-              <option value="KITCHEN">Cozinha</option>
-              <option value="BAR">Bar</option>
+              <option value="KITCHEN">{t('menu.stations.kitchen')}</option>
+              <option value="BAR">{t('menu.stations.bar')}</option>
             </Select>
           </Field>
           <Button
             type="submit"
             disabled={name.trim().length < 2 || createStation.isPending}
           >
-            {createStation.isPending ? 'Criando...' : 'Adicionar estacao'}
+            {createStation.isPending
+              ? t('menu.stations.creating')
+              : t('menu.stations.add')}
           </Button>
         </form>
       )}
@@ -174,8 +179,8 @@ export function StationsCenter({ token, canManage }: Props) {
 
       {stations.length === 0 ? (
         <EmptyState
-          title="Nenhuma estacao criada"
-          description="Crie ao menos uma estacao para liberar a venda de produtos."
+          title={t('menu.stations.emptyTitle')}
+          description={t('menu.stations.emptyBody')}
         />
       ) : (
         <ul className="stations-list">
@@ -205,18 +210,24 @@ export function StationsCenter({ token, canManage }: Props) {
                   <div className="stations-row-main">
                     <strong>{station.name}</strong>
                     <span>
-                      {station.type === 'BAR' ? 'Bar' : 'Cozinha'} ·{' '}
-                      {stationProducts.length} produto(s)
+                      {station.type === 'BAR'
+                        ? t('menu.stations.bar')
+                        : t('menu.stations.kitchen')}{' '}
+                      · {t('menu.stations.productCount', { count: stationProducts.length })}
                     </span>
                   </div>
                   <span className="stations-route-count">
                     {stationProducts.filter((product) => product.isAvailable).length}
-                    <small>vendendo</small>
+                    <small>{t('menu.stations.selling')}</small>
                   </span>
                   {canManage ? (
                     <Toggle
                       checked={station.isActive}
-                      label={station.isActive ? 'Ativa' : 'Inativa'}
+                      label={
+                        station.isActive
+                          ? t('menu.stations.activeState')
+                          : t('menu.stations.inactiveState')
+                      }
                       onChange={(checked) =>
                         toggleActive.mutate({
                           id: station.id,
@@ -226,7 +237,9 @@ export function StationsCenter({ token, canManage }: Props) {
                     />
                   ) : (
                     <span className="stations-state">
-                      {station.isActive ? 'Ativa' : 'Inativa'}
+                      {station.isActive
+                        ? t('menu.stations.activeState')
+                        : t('menu.stations.inactiveState')}
                     </span>
                   )}
                 </li>

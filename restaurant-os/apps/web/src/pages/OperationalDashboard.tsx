@@ -9,7 +9,7 @@ import {
 } from "react";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import {
   AppShell,
   type AppSection,
@@ -24,8 +24,8 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
-import { useBranchSettingsContext } from "../app/settings-context";
-import { useRealtime } from "../realtime/RealtimeProvider";
+import { useBranchSettingsContext } from "../app/use-branch-settings-context";
+import { useRealtime } from "../realtime/use-realtime";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
@@ -35,7 +35,7 @@ import {
   type IntegrationTab,
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
-import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import {
   aggregateRemoteDataSources,
@@ -122,16 +122,21 @@ const BillingCenter = retryableLazyComponent(() =>
  * caixa, que tem 106 KiB de folga sob o teto de script por rota.
  */
 const CashCenter = retryableLazyComponent(
-  withLocalePart("reports", () =>
+  // `cash` e parte desde 03/09/2026: so esta rota le o namespace.
+  withLocalePart(["reports", "cash"], () =>
     loadSectionModule<typeof import("../components/cash/CashCenter")>(
       "cash",
     ).then(({ CashCenter }) => ({ default: CashCenter })),
   ),
 );
-const CustomersCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
-    "customers",
-  ).then(({ CustomersCenter }) => ({ default: CustomersCenter })),
+const CustomersCenter = retryableLazyComponent(
+  withLocalePart("customers", () =>
+    loadSectionModule<
+      typeof import("../components/customers/CustomersCenter")
+    >("customers").then(({ CustomersCenter }) => ({
+      default: CustomersCenter,
+    })),
+  ),
 );
 const ReservationsCenter = retryableLazyComponent(() =>
   loadSectionModule<

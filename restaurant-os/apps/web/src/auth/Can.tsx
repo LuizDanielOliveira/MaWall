@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./use-auth";
 import { hasAllPermissions, hasAnyPermission, hasPermission } from "./permissions";
 
 /**

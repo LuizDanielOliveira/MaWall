@@ -7,7 +7,6 @@ const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 // diagnostics; never raise one to make CI pass.
 const warningBudgets = Object.freeze({
   'react-hooks/exhaustive-deps': 39,
-  'react-refresh/only-export-components': 7,
 });
 
 const eslint = new ESLint({
@@ -19,7 +18,7 @@ const requiredRuleLevels = Object.freeze({
   '@typescript-eslint/no-unused-vars': 2,
   'react-hooks/exhaustive-deps': 1,
   'react-hooks/rules-of-hooks': 2,
-  'react-refresh/only-export-components': 1,
+  'react-refresh/only-export-components': 2,
 });
 const effectiveConfig = await eslint.calculateConfigForFile('src/main.tsx');
 const policyViolations = [];

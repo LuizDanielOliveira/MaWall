@@ -20,8 +20,10 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { Skeleton, SkeletonText, useToast } from "../../ui/components";
-import { useAuth } from "../../auth/auth-context";
-import { useBranchSettingsContext } from "../../app/settings-context";
+import { useAuth } from "../../auth/use-auth";
+import {
+  useBranchSettingsContext,
+} from "../../app/use-branch-settings-context";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel } from "../documents/documents.utils";
 import { BillItemsList } from "./BillItemsList";

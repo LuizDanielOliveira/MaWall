@@ -66,6 +66,8 @@ const POINT = `${BASE_URL}/point/integration-api`;
  * MaWall, nada acende na maquininha, e nao ha erro em lugar nenhum.
  */
 const MODO_INTEGRADO = 'PDV';
+/** O modo em que o garcom digita o valor no proprio aparelho. */
+const MODO_AUTONOMO = 'STANDALONE';
 
 /**
  * Estados que a intencao pode ter, traduzidos um a um.
@@ -178,6 +180,18 @@ export class MercadoPagoPointClient implements PointTerminalProvider {
       url: `${POINT}/devices/${encodeURIComponent(deviceId)}`,
       headers: this.headers(),
       body: JSON.stringify({ operating_mode: MODO_INTEGRADO }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_POINT_MODE_FAILED', response);
+    }
+  }
+
+  async disableRemoteOrders(deviceId: string): Promise<void> {
+    const response = await this.http.request({
+      method: 'PATCH',
+      url: `${POINT}/devices/${encodeURIComponent(deviceId)}`,
+      headers: this.headers(),
+      body: JSON.stringify({ operating_mode: MODO_AUTONOMO }),
     });
     if (response.status < 200 || response.status >= 300) {
       throw this.recusa('MERCADOPAGO_POINT_MODE_FAILED', response);
