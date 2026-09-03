@@ -1073,6 +1073,18 @@ const etapas = [
     args: ["./scripts/gate-local.mjs", "--self-test-plan"],
   },
   {
+    // UM construtor so. Ate 03/09/2026 cada consumidor (web, menu, api,
+    // api-client) tinha hooks pretypecheck/prelint/pretest que reconstruiam os
+    // mesmos pacotes injetados em paralelo, por cima do `dependsOn: ["^build"]`
+    // que o turbo ja garante — e o `clean-dist` de um apagava o `dist/` que o
+    // outro estava lendo ("Cannot find module '@restaurant-os/offline-sync'").
+    // Os hooks sairam; quem invoca um pacote direto (este portao, um dev)
+    // constroi os compartilhados aqui, uma vez, em ordem topologica.
+    nome: "build dos pacotes compartilhados (uma vez, antes de todo consumidor)",
+    comando: "pnpm",
+    args: ["run", "build:packages"],
+  },
+  {
     nome: "contrato de deploy e workflows",
     comando: "node",
     args: ["./scripts/check-deploy-contract.mjs"],

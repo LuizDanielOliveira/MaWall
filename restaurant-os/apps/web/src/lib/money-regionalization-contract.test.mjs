@@ -49,6 +49,8 @@ async function runtimeSources(directory = new URL("../", import.meta.url)) {
 
 const [
   packageJson,
+  turboJson,
+  rootPackageJson,
   apiClient,
   settingsProvider,
   formatters,
@@ -62,6 +64,8 @@ const [
   reports,
 ] = await Promise.all([
   read("../../package.json"),
+  read("../../../../turbo.json"),
+  read("../../../../package.json"),
   read("./api.ts"),
   read("../app/settings-context.tsx"),
   read("../ui/formatters.ts"),
@@ -78,7 +82,9 @@ const [
 test("every branch session obtains minimal regionalization independently of settings.view", () => {
   assert.match(packageJson, /"@restaurant-os\/money-core": "workspace:\*"/);
   const scripts = JSON.parse(packageJson).scripts;
-  for (const lifecycle of ["predev", "prebuild", "pretest", "pretypecheck"]) {
+  // `dev` e `build` sao invocados DIRETO (Railway constroi o app sozinho):
+  // eles mesmos garantem Money Core e Offline Sync construidos antes.
+  for (const lifecycle of ["predev", "prebuild"]) {
     assert.match(
       scripts[lifecycle],
       /^pnpm --filter @restaurant-os\/money-core build(?: &&|$)/,
@@ -90,6 +96,30 @@ test("every branch session obtains minimal regionalization independently of sett
       `${lifecycle} must also build Offline Sync`,
     );
   }
+  // typecheck/lint/test NAO reconstroem os pacotes: ate 03/09/2026 os hooks
+  // pretypecheck/prelint/pretest de quatro consumidores reconstruiam os mesmos
+  // pacotes injetados em paralelo dentro do turbo, e o clean-dist de um
+  // apagava o dist/ que o outro lia. A garantia mora no grafo do turbo
+  // (`dependsOn: ["^build"]`) e, para invocacao direta, em `build:packages`.
+  for (const lifecycle of ["pretypecheck", "prelint", "pretest"]) {
+    assert.equal(
+      scripts[lifecycle],
+      undefined,
+      `${lifecycle} would race the turbo graph; the dependency build lives in turbo.json and build:packages`,
+    );
+  }
+  const turbo = JSON.parse(turboJson).tasks;
+  for (const task of ["typecheck", "lint", "test", "build"]) {
+    assert.deepEqual(
+      turbo[task].dependsOn,
+      ["^build"],
+      `turbo ${task} must build workspace dependencies first`,
+    );
+  }
+  assert.match(
+    JSON.parse(rootPackageJson).scripts["build:packages"],
+    /^pnpm -r --filter "\.\/packages\/\*" run build$/,
+  );
   assert.match(apiClient, /branchRegionalization\(token: string\)/);
   assert.match(apiClient, /"\/settings\/regionalization"/);
   assert.match(settingsProvider, /queryKey: \[\s*"branch-regionalization"/);
