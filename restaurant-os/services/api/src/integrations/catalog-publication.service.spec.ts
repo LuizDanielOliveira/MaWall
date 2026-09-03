@@ -123,6 +123,16 @@ function mappingRow(overrides: AnyRecord = {}) {
 
 const SUCCESS: CommandOutcome = { kind: 'SUCCESS', providerRef: 'item:200' };
 
+/** A conexao que o dono autorizou a comandar o provedor. */
+const SOR_AUTHORITY = {
+  authorityMode: 'RESTAURANT_OS_SOR',
+  ownsOrderLifecycle: true,
+  ownsStockEffects: true,
+  ownsKitchenTickets: true,
+  ownsBilling: true,
+  ownsFiscal: false,
+};
+
 /**
  * A linha do diario como RECIBO de secao.
  *
@@ -190,6 +200,12 @@ function buildHarness(
     modifiers?: AnyRecord[];
     /** Remove os metodos de catalogo para provar o fail-closed da capability. */
     withoutCapability?: boolean;
+    /**
+     * Linha da matriz de autoridade da conexao. `undefined` = a linha SOR
+     * completa (publicacao permitida); `null` = conexao SEM linha, que e o
+     * default restritivo de toda conexao migrada.
+     */
+    authority?: AnyRecord | null;
   } = {},
 ) {
   const connection = connectionRow(options.connection);
@@ -328,7 +344,34 @@ function buildHarness(
     },
   };
 
+  /*
+   * O status que o kill switch vai LER, ja tipado: `options.connection` e
+   * `AnyRecord`, e ler `.status` dele direto entraria no orcamento de lint
+   * como `no-unsafe-assignment` a cada harness construido.
+   */
+  const connectionStatus: IntegrationConnectionStatus =
+    (options.connection?.status as IntegrationConnectionStatus | undefined) ??
+    IntegrationConnectionStatus.ACTIVE;
+
   const prisma: AnyRecord = {
+    /*
+     * O KILL SWITCH (INT-IFOOD-003). Presente no duble mesmo nos casos que nao
+     * o exercitam, pelo mesmo motivo dos outros dubles deste arquivo: sem os
+     * dois modelos, `loadKillSwitchInput` explodiria e o teste falharia longe
+     * da causa. O default e a linha SOR completa — a conexao que o dono
+     * autorizou a comandar o provedor —, entao os testes existentes descrevem
+     * a publicacao PERMITIDA e o teste da recusa passa `authority: null`.
+     */
+    integrationConnection: {
+      findUnique: jest.fn(() => Promise.resolve({ status: connectionStatus })),
+    },
+    integrationAuthorityPolicy: {
+      findUnique: jest.fn(() =>
+        Promise.resolve(
+          options.authority === undefined ? SOR_AUTHORITY : options.authority,
+        ),
+      ),
+    },
     product: { findMany: jest.fn(async () => options.products ?? []) },
     productModifierGroup: {
       findMany: jest.fn(async () =>
@@ -2472,5 +2515,95 @@ describe('CatalogPublicationService', () => {
       });
       expect(result.requiresReview).toBe(true);
     });
+  });
+});
+
+/**
+ * INT-IFOOD-003 — publicar cardapio e ESCRITA NO PROVEDOR.
+ *
+ * `integration-kill-switch.ts` define COMMAND_PROVIDER como "aceitar pedido,
+ * pausar loja, publicar catalogo", e ate 02/09/2026 este era o unico caminho
+ * de escrita que nao consultava o kill switch. Numa conexao SEM linha na
+ * matriz (o default restritivo de toda conexao migrada) o "86" de catalogo
+ * ficava represado no diario — produto esgotado continuava vendendo — enquanto
+ * alguem publicava preco e disponibilidade do cardapio inteiro pela mesma
+ * conexao.
+ */
+describe('CatalogPublicationService kill switch', () => {
+  // `USER` e `any` na aparelhagem antiga; tipado aqui para estes testes nao
+  // somarem ao orcamento de lint a cada chamada.
+  const OPERATOR = USER as JwtPayload;
+
+  async function fingerprintOf(h: ReturnType<typeof buildHarness>) {
+    const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
+    return preview.planFingerprint;
+  }
+
+  it('RECUSA publicar quando a conexao nao tem linha na matriz de autoridade', async () => {
+    const permitida = buildHarness({ products: [product()] });
+    const planFingerprint = await fingerprintOf(permitida);
+
+    const h = buildHarness({ products: [product()], authority: null });
+    const erro = await refusal(
+      h.service.publish(OPERATOR, PUBLIC_ID, publishInput(planFingerprint)),
+    );
+
+    expect(erro.getResponse()).toMatchObject({
+      code: 'INTEGRATION_EFFECT_BLOCKED',
+      capability: 'COMMAND_PROVIDER',
+      reason: 'authority_policy_absent',
+    });
+    // Recusa de PRE-VOO: nada chegou ao provedor.
+    expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+    expect(h.adapter.createPartnerCategory).not.toHaveBeenCalled();
+  });
+
+  it('RECUSA publicar sob modo espelho (CONTROL_PLANE_READ)', async () => {
+    const permitida = buildHarness({ products: [product()] });
+    const planFingerprint = await fingerprintOf(permitida);
+
+    const h = buildHarness({
+      products: [product()],
+      authority: { ...SOR_AUTHORITY, authorityMode: 'CONTROL_PLANE_READ' },
+    });
+    const erro = await refusal(
+      h.service.publish(OPERATOR, PUBLIC_ID, publishInput(planFingerprint)),
+    );
+
+    expect(erro.getResponse()).toMatchObject({
+      capability: 'COMMAND_PROVIDER',
+      reason: 'authority_control_plane_read',
+    });
+    expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+  });
+
+  it('a pre-visualizacao ANUNCIA o impedimento em vez de deixar o operador descobrir depois', async () => {
+    const h = buildHarness({ products: [product()], authority: null });
+
+    const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
+
+    expect(preview.publishable).toBe(false);
+    expect(preview.connectionBlockers).toEqual([
+      'A matriz de autoridade nao permite escrever no provedor por esta conexao.',
+    ]);
+    // Ler nao e efeito: o preview em si continua funcionando.
+    expect(h.adapter.fetchPartnerCatalog).toHaveBeenCalled();
+  });
+
+  it('ASSISTED_WRITE publica: e o modo de quem opera o marketplace daqui', async () => {
+    const h = buildHarness({
+      products: [product()],
+      authority: { ...SOR_AUTHORITY, authorityMode: 'ASSISTED_WRITE' },
+    });
+    const planFingerprint = await fingerprintOf(h);
+
+    const resultado = await h.service.publish(
+      OPERATOR,
+      PUBLIC_ID,
+      publishInput(planFingerprint),
+    );
+
+    expect(resultado.items.length).toBeGreaterThan(0);
+    expect(h.adapter.publishPartnerItem).toHaveBeenCalled();
   });
 });

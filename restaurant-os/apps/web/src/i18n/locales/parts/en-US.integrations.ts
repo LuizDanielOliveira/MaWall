@@ -1440,6 +1440,7 @@ const enUSIntegrations: IntegrationsResource = {
             "Nothing will be deleted. Publishing removes no item from the store: if one of these should stop selling, pause it in the partner portal.",
         },
         confirmPublicId: "Confirm the public ID of this connection",
+        connectionBlockedTitle: "This connection cannot publish right now",
         permissionTitle: "Publishing requires menu authority",
         permissionBody:
           "Reviewing the plan is allowed, but publishing changes price and availability in the customer-facing store. Ask an administrator for the manage-menu permission.",

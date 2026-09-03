@@ -1484,6 +1484,7 @@ const ptBRIntegrations = {
             "Nada será apagado. Publicar não remove item nenhum da loja: se algum destes não deve mais vender, pause pelo portal do parceiro.",
         },
         confirmPublicId: "Confirme o ID público desta conexão",
+        connectionBlockedTitle: "Esta conexão não pode publicar agora",
         permissionTitle: "Publicar exige autoridade de cardápio",
         permissionBody:
           "Rever o plano é permitido, mas publicar muda preço e disponibilidade na loja do cliente. Peça a um administrador a permissão de gerenciar cardápio.",
