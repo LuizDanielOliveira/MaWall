@@ -4810,6 +4810,9 @@ const enUS: TranslationResource = {
         groupCreated: "Group created.",
         optionUpdated: "Option updated.",
         optionCreated: "Option created.",
+        optionPaused: "Add-on paused here and on the published channels.",
+        optionResumed:
+          "Add-on is being offered again here and on the published channels.",
       },
       searchPlaceholder: "Search group or option",
       statusAll: "All statuses",
@@ -4836,6 +4839,8 @@ const enUS: TranslationResource = {
       noOptions: "No options registered.",
       optionAvailable: "Available",
       optionInactive: "Inactive",
+      pauseOption: "Pause {{name}} here and on the channels",
+      resumeOption: "Offer {{name}} again here and on the channels",
       noSurcharge: "No surcharge",
       choicesExact_one: "{{count}} choice",
       choicesExact_other: "{{count}} choices",

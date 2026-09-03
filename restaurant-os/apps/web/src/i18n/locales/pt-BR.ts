@@ -4907,6 +4907,9 @@ const ptBR = {
         groupCreated: "Grupo criado.",
         optionUpdated: "Opção atualizada.",
         optionCreated: "Opção criada.",
+        optionPaused: "Complemento pausado aqui e nos canais publicados.",
+        optionResumed:
+          "Complemento voltou a ser oferecido aqui e nos canais publicados.",
       },
       searchPlaceholder: "Buscar grupo ou opção",
       statusAll: "Todos os status",
@@ -4933,6 +4936,8 @@ const ptBR = {
       noOptions: "Nenhuma opção cadastrada.",
       optionAvailable: "Disponível",
       optionInactive: "Inativa",
+      pauseOption: "Pausar {{name}} aqui e nos canais",
+      resumeOption: "Voltar a oferecer {{name}} aqui e nos canais",
       noSurcharge: "Sem acréscimo",
       choicesExact_one: "{{count}} escolha",
       choicesExact_other: "{{count}} escolhas",
