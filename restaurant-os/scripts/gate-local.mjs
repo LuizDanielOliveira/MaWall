@@ -1242,6 +1242,21 @@ const etapas = [
       "--runInBand",
     ],
   },
+  /*
+   * O ORCAMENTO DE LINT DA API, que o CI roda (`turbo lint` → `api#lint` →
+   * `services/api/scripts/lint-budget.mjs`) e este portao nao rodava.
+   *
+   * Em 03/09/2026 #187 passou o portao inteiro verde e reprovou no CI por
+   * `no-unsafe-member-access 257 > 254` e `require-await 301 > 300` — tres
+   * `mock.calls[0][0]` sem tipo e um `async` sem `await` numa prova nova. O
+   * front ja tinha a etapa ("orcamento de lint do front"); a API so tinha o
+   * typecheck. Um portao que da verde onde o CI da vermelho nao e portao.
+   */
+  {
+    nome: "orcamento de lint da API",
+    comando: "pnpm",
+    args: ["--filter", "api", "lint"],
+  },
   {
     nome: "typecheck do front",
     comando: "pnpm",
