@@ -2354,6 +2354,10 @@ const ptBR = {
       pixOnline: "Pix online",
       cardOnline: "Cartão online",
       voucher: "Voucher",
+      terminalCredit: "Crédito na maquininha (pelo sistema)",
+      terminalDebit: "Débito na maquininha (pelo sistema)",
+      channelPrepaid: "Pré-pago no marketplace",
+      courtesy: "Cortesia",
     },
     trend: {
       kicker: "Tendência · comparável",
@@ -3057,6 +3061,7 @@ const ptBR = {
       cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
+      channelPrepaid: "Pré-pago no marketplace",
       pending: "Pendente",
     },
     labels: {
@@ -3366,6 +3371,7 @@ const ptBR = {
       cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
+      channelPrepaid: "Pré-pago no marketplace",
       pending: "Pendente",
     },
     movement: {
@@ -5487,6 +5493,7 @@ const ptBR = {
         cardTerminalDebit: "Débito na maquininha do sistema",
         voucher: "Voucher",
         courtesy: "Cortesia",
+        channelPrepaid: "Pré-pago no marketplace",
         pending: "Pendente",
       },
       cashMovement: {
@@ -6859,6 +6866,7 @@ const ptBR = {
       cardTerminalDebit: "Débito na maquininha do sistema",
       voucher: "Voucher",
       courtesy: "Cortesia",
+      channelPrepaid: "Pré-pago no marketplace",
       pending: "Pendente",
     },
     billStatus: {

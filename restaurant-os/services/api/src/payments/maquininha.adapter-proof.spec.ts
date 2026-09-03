@@ -414,6 +414,19 @@ describe('adapter da maquininha — os aparelhos e o modo', () => {
     expect(enviados[0].method).toBe('PATCH');
     expect(JSON.parse(enviados[0].body ?? '{}').operating_mode).toBe('PDV');
   });
+
+  it('devolver ao modo autonomo manda o PATCH de volta, com STANDALONE', async () => {
+    const { http, enviados } = transporte({ status: 200, body: {} });
+    await new MercadoPagoPointClient(credencial(), http).disableRemoteOrders(
+      APARELHO,
+    );
+    const [pedido] = enviados as Array<{ method: string; body?: string }>;
+    expect(pedido.method).toBe('PATCH');
+    const corpo = JSON.parse(pedido.body ?? '{}') as {
+      operating_mode?: string;
+    };
+    expect(corpo.operating_mode).toBe('STANDALONE');
+  });
 });
 
 describe('adapter da maquininha — recusa do provedor, sem eco', () => {

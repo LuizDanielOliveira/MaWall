@@ -242,7 +242,11 @@ const enUSSettings = {
       unpair: {
         confirm: "Unpair this card machine",
         warning:
-          "Unpairing erases nothing that was already charged: this device's payments stay on the bill, with authorization code and receipt. What stops is sending new charges to it.",
+          "Unpairing erases nothing that was already charged: this device's payments stay on the bill, with authorization code and receipt. What stops is sending new charges to it — and the device goes back to standalone mode, where the amount is typed on it.",
+        restored:
+          "{{label}} was unpaired and is back in standalone mode: it accepts amounts typed on the device again.",
+        notRestored:
+          "{{label}} was unpaired, but the device did NOT go back to standalone mode: the provider refused the change. Until someone switches the mode in the card machine's own menu (Settings → Operating mode → Standalone), it accepts neither typed amounts nor charges from the system.",
       },
       /*
        * THE SERVER'S SIX REFUSAL REASONS, from the administrator's side. They

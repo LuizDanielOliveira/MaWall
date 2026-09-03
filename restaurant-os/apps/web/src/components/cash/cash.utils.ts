@@ -24,6 +24,7 @@ const paymentMethodKey: Record<PaymentMethod, string> = {
   CARD_ONLINE: "cash.paymentMethod.cardOnline",
   CARD_TERMINAL_CREDIT: "cash.paymentMethod.cardTerminalCredit",
   CARD_TERMINAL_DEBIT: "cash.paymentMethod.cardTerminalDebit",
+  CHANNEL_PREPAID: "cash.paymentMethod.channelPrepaid",
   VOUCHER: "cash.paymentMethod.voucher",
   COURTESY: "cash.paymentMethod.courtesy",
   PENDING: "cash.paymentMethod.pending",

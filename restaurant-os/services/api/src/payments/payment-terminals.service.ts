@@ -15,6 +15,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -54,8 +55,25 @@ export interface TerminalPanel {
   terminals: PairedTerminal[];
 }
 
+/**
+ * O que aconteceu com o APARELHO ao desparear — nao so com a linha.
+ *
+ * `restored`: o provedor aceitou o PATCH e a maquininha voltou a aceitar valor
+ * digitado. `failed`: a linha foi apagada mesmo assim (a saida nunca tranca),
+ * mas o aparelho continua no modo integrado e a tela precisa dizer isso, com
+ * o motivo — porque quem resolve e alguem no menu do proprio aparelho.
+ */
+export interface UnpairedTerminal {
+  deviceId: string;
+  label: string;
+  modeRestored: 'restored' | 'failed';
+  reason: string | null;
+}
+
 @Injectable()
 export class PaymentTerminalsService {
+  private readonly logger = new Logger(PaymentTerminalsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     /*
@@ -273,15 +291,72 @@ export class PaymentTerminalsService {
    * so acumularia aparelhos devolvidos numa tela que o lojista usa para
    * escolher qual esta na mao dele agora.
    */
-  async unpair(user: JwtPayload, publicId: string): Promise<TerminalPanel> {
+  async unpair(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<TerminalPanel & { unpaired: UnpairedTerminal }> {
     const branchId = this.requireBranch(user);
-    const removidas = await this.prisma.paymentTerminal.deleteMany({
+    const alvo = await this.prisma.paymentTerminal.findFirst({
       where: { publicId, tenantId: user.tenantId, branchId },
+      select: { id: true, deviceId: true, label: true },
+    });
+    if (!alvo) throw new NotFoundException('Maquininha nao encontrada.');
+
+    /*
+     * O APARELHO VOLTA AO MODO AUTONOMO ANTES DE A LINHA SUMIR.
+     *
+     * Parear ligou o modo integrado num aparelho fisico; apagar so a linha
+     * deixava a maquininha num modo em que ela nem recebe ordem do sistema
+     * (a linha sumiu) nem aceita valor digitado (o modo ficou). O garcom
+     * descobria no salao. A ordem e esta porque, se a linha sumisse primeiro
+     * e o PATCH falhasse, nao haveria mais como saber qual aparelho devolver.
+     *
+     * E a saida NUNCA tranca: se o provedor recusar (conta revogada, rede), a
+     * linha e apagada assim mesmo e o resultado diz que o modo NAO voltou —
+     * uma parede que tranca a porta de saida cria um estado do qual ninguem
+     * sai, e quem resolve o modo e alguem no menu do proprio aparelho.
+     */
+    const modo = await this.devolverAoModoAutonomo(
+      user.tenantId,
+      branchId,
+      alvo.deviceId,
+    );
+
+    const removidas = await this.prisma.paymentTerminal.deleteMany({
+      where: { id: alvo.id, tenantId: user.tenantId, branchId },
     });
     if (removidas.count === 0) {
       throw new NotFoundException('Maquininha nao encontrada.');
     }
-    return this.panel(user);
+    return {
+      ...(await this.panel(user)),
+      unpaired: { deviceId: alvo.deviceId, label: alvo.label, ...modo },
+    };
+  }
+
+  private async devolverAoModoAutonomo(
+    tenantId: string,
+    branchId: string,
+    deviceId: string,
+  ): Promise<Pick<UnpairedTerminal, 'modeRestored' | 'reason'>> {
+    try {
+      const provedor = await this.registry.for({ tenantId, branchId });
+      await provedor.disableRemoteOrders(deviceId);
+      return { modeRestored: 'restored', reason: null };
+    } catch (error) {
+      const reason =
+        error instanceof PointTerminalUnavailableError
+          ? error.reason
+          : typeof (error as { code?: unknown })?.code === 'string'
+            ? ((error as { code: string }).code ?? 'PROVIDER_UNREACHABLE')
+            : 'PROVIDER_UNREACHABLE';
+      this.logger.warn({
+        event: 'terminal_unpair_mode_restore_failed',
+        reason,
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+      return { modeRestored: 'failed', reason };
+    }
   }
 
   private async provedor(tenantId: string, branchId: string) {
