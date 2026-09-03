@@ -16,6 +16,28 @@ linha em [`.zap/rules.tsv`](../../../.zap/rules.tsv) com decisão, dono, prazo e
 seção deste documento — e quando o prazo já tiver vencido no instante da
 varredura. A catraca é `restaurant-os/scripts/check-zap-triage.mjs`.
 
+Desde 03/09/2026 ela também afirma três coisas que faltavam:
+
+- **Varredura que não mediu nada reprova.** Um relatório com zero alertas passava
+  como `C0/H0/M0/L0/I0 — OK`, e alvo fora do ar, DNS errado ou container do ZAP
+  morto ficavam com a mesma cara de um site impecável. O baseline passivo que
+  alcança o alvo sempre emite ao menos a família informativa; zero significa que
+  ele não chegou lá. O piso é **um** alerta, e não os doze desta base — piso alto
+  reprovaria a boa notícia de um alerta a menos. É o mesmo critério que a lane do
+  Semgrep já aplicava do lado do SAST, onde `exit ≥ 2` ou SARIF vazio reprovam.
+- **O prazo tem teto: um ano depois da varredura.** `ate=2099-01-01` passava — uma
+  aceitação permanente escrita com cara de prazo. O teto vale para toda linha,
+  inclusive as informativas.
+- **`ref=` precisa apontar para uma seção que existe** neste documento (o título
+  `### <ref>` dos Medium/Low ou a linha da tabela dos informativos). Antes era
+  conferido só o formato do número, e a triagem podia prometer uma análise que
+  ninguém escreveu.
+
+Linha órfã — o alerta sumiu do relatório — sai como **aviso**, não como
+reprovação: o gatilho da orfandade é a correção do alerta, e portão que reprova
+conserto é portão que alguém desliga. Quando isso aparecer, apague a linha da
+tabela e a seção correspondente daqui na mesma mudança que corrigiu o alerta.
+
 A tabela fica no formato de rules file do `zap-baseline.py`, mas **não** é
 entregue à action: o `zap_common.py` casa a primeira coluna somente por
 `pluginId`, e os quatro Medium de CSP dividem o pluginid `10055` — só o

@@ -84,6 +84,21 @@ function fail(code) {
  * maquina que confere: a pergunta e se a triagem valia quando o ZAP mediu.
  */
 
+/**
+ * TETO DO PRAZO — 366 dias a partir do INSTANTE DA VARREDURA.
+ *
+ * Ate 03/09/2026 o campo `ate` so era conferido contra o FORMATO e contra o
+ * vencimento. `ate=2099-01-01` passava: uma data que ninguem desta equipe vai
+ * ver e uma aceitacao permanente escrita com cara de prazo, e "prazo que nao
+ * chega" e exatamente o disfarce que a catraca existe para tirar. Um ano
+ * (mais o dia bissexto) e o horizonte em que alguem ainda responde pela
+ * decisao; alem disso, a decisao honesta e reescrever a linha no ano que vem.
+ *
+ * O relogio e o mesmo do resto do arquivo: `created` do relatorio, nao o da
+ * maquina que confere.
+ */
+const TRIAGE_MAX_HORIZON_DAYS = 366;
+
 const TRIAGE_ACTIONS = Object.freeze(new Set(["WARN", "FAIL"]));
 const TRIAGE_DECISIONS = Object.freeze(
   new Set(["corrigido-na-origem", "aceito", "falso-positivo"]),
@@ -199,6 +214,77 @@ export function zapTriageProblems({ alerts, triage, scannedAt }) {
     // inteiro, e vencer as 00:00 seria roubar 24 horas de quem cumpriu.
     if (Date.parse(`${entry.deadline}T23:59:59Z`) < scanTime) {
       problems.push(`ZAP_TRIAGEM_VENCIDA:${reference}`);
+    }
+  }
+  // O TETO DO PRAZO vale para TODA linha, nao so para a que casou com um
+  // alerta Medium: uma aceitacao com `ate=2099-01-01` numa linha informativa
+  // e a mesma promessa vazia, e ficaria fora do laco acima.
+  const horizonte = scanTime + TRIAGE_MAX_HORIZON_DAYS * 86_400_000;
+  for (const [reference, entry] of triage) {
+    if (Date.parse(`${entry.deadline}T00:00:00Z`) > horizonte) {
+      problems.push(`ZAP_TRIAGEM_ALEM_DO_HORIZONTE:${reference}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * AS LINHAS QUE O RELATORIO NAO CONFIRMA MAIS — aviso, nunca reprovacao.
+ *
+ * Quando um alerta e corrigido de verdade ele SOME do relatorio, e a linha de
+ * triagem correspondente fica orfa: continua afirmando algo que a evidencia
+ * nao contem mais. Ate 03/09/2026 isso passava calado, e a tabela envelhecia
+ * sem que ninguem soubesse.
+ *
+ * POR QUE NAO REPROVA. O gatilho da orfandade e a BOA noticia (o achado
+ * acabou). Transformar a correcao em CI vermelho ate alguem limpar a tabela
+ * paga o conserto com uma punicao, e portao que pune conserto e portao que
+ * alguem desliga. O aviso nomeia a linha e o dono continua vendo o que limpar.
+ *
+ * @param {{ alerts: unknown[], triage: Map<string, unknown> }} input
+ * @returns {string[]}
+ */
+export function zapTriageOrphanNotices({ alerts, triage }) {
+  if (!Array.isArray(alerts)) fail("ZAP_ALERTS_ARRAY_REQUIRED");
+  if (!(triage instanceof Map)) fail("ZAP_TRIAGE_MAP_REQUIRED");
+  const observadas = new Set(alerts.map((alert) => zapAlertReference(alert)));
+  const notices = [];
+  for (const reference of triage.keys()) {
+    if (!observadas.has(reference)) {
+      notices.push(`ZAP_TRIAGEM_ORFA:${reference}`);
+    }
+  }
+  return notices;
+}
+
+/**
+ * O `ref=` PRECISA APONTAR PARA UMA SECAO QUE EXISTE.
+ *
+ * Ate 03/09/2026 o campo so era conferido por FORMATO (`TRIAGE_REF`), entao
+ * `ref=9999999` passava e a triagem prometia uma analise que nao estava
+ * escrita em lugar nenhum. O documento nomeia cada alerta de duas formas, e as
+ * duas contam: um titulo `### <ref> — ...` (Medium e Low, que tem analise
+ * propria) ou uma linha de tabela `| \`<ref>\` |` (os informativos, que ficam
+ * registrados em bloco).
+ *
+ * @param {{ triage: Map<string, { document: string }>, document: string }} input
+ * @returns {string[]}
+ */
+export function zapTriageDocumentProblems({ triage, document }) {
+  if (!(triage instanceof Map)) fail("ZAP_TRIAGE_MAP_REQUIRED");
+  if (typeof document !== "string") fail("ZAP_TRIAGE_DOCUMENT_REQUIRED");
+  const problems = [];
+  for (const [reference, entry] of triage) {
+    const alvo = entry.document;
+    if (!TRIAGE_REF.test(alvo)) {
+      problems.push(`ZAP_TRIAGEM_REF_INVALIDA:${reference}`);
+      continue;
+    }
+    const escapada = alvo.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const titulo = new RegExp(`^#{2,6}\\s+${escapada}(?![0-9-])`, "mu");
+    const tabela = new RegExp(`^\\|\\s*\`${escapada}\`\\s*\\|`, "mu");
+    if (!titulo.test(document) && !tabela.test(document)) {
+      problems.push(`ZAP_TRIAGEM_REF_SEM_SECAO:${reference}`);
     }
   }
   return problems;

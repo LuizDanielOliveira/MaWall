@@ -17,7 +17,19 @@
 #   dono    = quem responde por este alerta
 #   ate     = prazo (AAAA-MM-DD). VENCIDO REPROVA O JOB, inclusive o de
 #             `corrigido-na-origem`: e assim que a correcao ganha data de entrega.
-#   ref     = secao de restaurant-os/docs/security/zap-triage.md com a analise
+#             TEM TETO: mais de um ano depois da varredura reprova tambem —
+#             prazo que ninguem desta equipe vai ver e aceitacao permanente
+#             escrita com cara de prazo.
+#   ref     = secao de restaurant-os/docs/security/zap-triage.md com a analise.
+#             A secao precisa EXISTIR: a catraca confere o titulo `### <ref>` ou
+#             a linha de tabela dos informativos, nao so o formato do numero.
+#
+# Alerta que SUMIU do relatorio deixa a linha orfa. Isso sai como AVISO e nao
+# reprova (o gatilho e a boa noticia), mas a linha e a secao do documento devem
+# ser apagadas junto com a correcao.
+#
+# Relatorio SEM ALERTA NENHUM reprova: uma varredura que nao mediu nada tem a
+# mesma cara de um site impecavel, e a catraca nao pode confundir as duas.
 #
 # `IGNORE` e PROIBIDO nesta tabela: ele apaga o alerta do relatorio, e a triagem
 # passaria a afirmar algo que a evidencia nao contem mais. Todo alerta vivo

@@ -11,6 +11,8 @@ import {
   GoPromotionZapRiskError,
   parseZapTriage,
   zapAlertReference,
+  zapTriageDocumentProblems,
+  zapTriageOrphanNotices,
   zapTriageProblems,
 } from "../lib/go-promotion-zap-risk.mjs";
 
@@ -41,6 +43,9 @@ const relatorio = (alerts) => ({
   created: SCANNED_AT,
   site: [{ "@name": TARGET, alerts }],
 });
+
+const DOCUMENTO = new URL("../../docs/security/zap-triage.md", import.meta.url)
+  .pathname;
 
 test("a triagem versionada cobre todos os alertas do baseline de 02/09/2026", () => {
   const triage = parseZapTriage(readFileSync(RULES, "utf8"));
@@ -243,4 +248,185 @@ test("a catraca de linha de comando reprova o relatorio que a triagem nao cobre"
       return true;
     },
   );
+});
+
+test("varredura que nao mediu nada reprova em vez de passar verde", async (t) => {
+  // O `dast-baseline` roda com `fail_action: false`: quem decide e esta
+  // catraca, e ela aceitava `alerts: []` como "C0/H0/M0/L0/I0 — OK". Alvo fora
+  // do ar, DNS errado e container morto tinham a mesma cara de site impecavel.
+  // A lane do Semgrep, ao lado, ja reprovava por NAO TER VARRIDO.
+  const directory = await mkdtemp(join(tmpdir(), "zap-piso-"));
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const rules = join(directory, "rules.tsv");
+  const report = join(directory, "report_json.json");
+  await writeFile(rules, `${TRIAGEM_VALIDA}\n`, "utf8");
+  await writeFile(report, JSON.stringify(relatorio([])), "utf8");
+
+  await assert.rejects(
+    run("node", [GATE, `--report=${report}`, `--rules=${rules}`]),
+    (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /RELATORIO_SEM_MEDICAO/u);
+      return true;
+    },
+  );
+
+  // Um unico alerta ja e medicao: o piso separa "nao mediu" de "achou pouco",
+  // e nao reprova a boa noticia de um alerta a menos.
+  await writeFile(report, JSON.stringify(relatorio([alerta()])), "utf8");
+  const aprovado = await run("node", [
+    GATE,
+    `--report=${report}`,
+    `--rules=${rules}`,
+  ]);
+  assert.match(aprovado.stdout, /\[zap-triage\] OK/u);
+});
+
+test("o prazo tem teto: `ate` alem de um ano nao e prazo, e aceitacao permanente", () => {
+  const longe = parseZapTriage(
+    linha(
+      "10055-4",
+      "decisao=aceito; dono=engenharia-plataforma; ate=2099-01-01; ref=10055-4",
+    ),
+  );
+  assert.deepEqual(
+    zapTriageProblems({
+      alerts: [alerta()],
+      scannedAt: SCANNED_AT,
+      triage: longe,
+    }),
+    ["ZAP_TRIAGEM_ALEM_DO_HORIZONTE:10055-4"],
+  );
+
+  // O teto alcanca TODA linha, inclusive a de um alerta que nem exige triagem:
+  // a promessa vazia e a mesma.
+  const informativa = parseZapTriage(
+    [
+      TRIAGEM_VALIDA,
+      linha(
+        "10015",
+        "decisao=aceito; dono=engenharia-plataforma; ate=2099-01-01; ref=10015",
+      ),
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    zapTriageProblems({
+      alerts: [
+        alerta(),
+        alerta({
+          alertRef: "10015",
+          riskcode: "0",
+          riskdesc: "Informational (Low)",
+        }),
+      ],
+      scannedAt: SCANNED_AT,
+      triage: informativa,
+    }),
+    ["ZAP_TRIAGEM_ALEM_DO_HORIZONTE:10015"],
+  );
+
+  // E o prazo mais distante da tabela versionada continua dentro do horizonte.
+  const versionada = parseZapTriage(readFileSync(RULES, "utf8"));
+  assert.deepEqual(
+    zapTriageProblems({
+      alerts: [...versionada.keys()].map((ref) =>
+        alerta({
+          alertRef: ref,
+          riskcode: "0",
+          riskdesc: "Informational (Low)",
+        }),
+      ),
+      scannedAt: SCANNED_AT,
+      triage: versionada,
+    }),
+    [],
+  );
+});
+
+test("`ref=` precisa apontar para uma secao que existe no documento", () => {
+  const documento = readFileSync(DOCUMENTO, "utf8");
+  // A tabela versionada aponta para secoes reais — titulo (Medium/Low) ou
+  // linha de tabela (informativos).
+  assert.deepEqual(
+    zapTriageDocumentProblems({
+      triage: parseZapTriage(readFileSync(RULES, "utf8")),
+      document: documento,
+    }),
+    [],
+  );
+
+  // Formato valido e secao inexistente: era exatamente o que passava antes,
+  // uma triagem prometendo analise que ninguem escreveu.
+  assert.deepEqual(
+    zapTriageDocumentProblems({
+      triage: parseZapTriage(
+        linha(
+          "10055-4",
+          "decisao=aceito; dono=engenharia-plataforma; ate=2026-12-15; ref=9999999",
+        ),
+      ),
+      document: documento,
+    }),
+    ["ZAP_TRIAGEM_REF_SEM_SECAO:10055-4"],
+  );
+
+  // Prefixo nao vale por secao: `10055-1` nao pode se apoiar em `10055-13`.
+  assert.deepEqual(
+    zapTriageDocumentProblems({
+      triage: parseZapTriage(
+        linha(
+          "10055-4",
+          "decisao=aceito; dono=engenharia-plataforma; ate=2026-12-15; ref=10055-1",
+        ),
+      ),
+      document: documento,
+    }),
+    ["ZAP_TRIAGEM_REF_SEM_SECAO:10055-4"],
+  );
+});
+
+test("linha orfa avisa sem reprovar quando o alerta some do relatorio", async (t) => {
+  const triage = parseZapTriage(
+    [
+      TRIAGEM_VALIDA,
+      linha(
+        "10096",
+        "decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10096",
+      ),
+    ].join("\n"),
+  );
+  assert.deepEqual(zapTriageOrphanNotices({ alerts: [alerta()], triage }), [
+    "ZAP_TRIAGEM_ORFA:10096",
+  ]);
+  assert.deepEqual(
+    zapTriageOrphanNotices({
+      alerts: [alerta(), alerta({ alertRef: "10096" })],
+      triage,
+    }),
+    [],
+  );
+
+  // Na linha de comando o aviso SAI e a catraca PASSA: o gatilho da orfandade
+  // e o conserto do alerta, e portao que reprova conserto e portao que alguem
+  // desliga.
+  const directory = await mkdtemp(join(tmpdir(), "zap-orfa-"));
+  t.after(() => rm(directory, { force: true, recursive: true }));
+  const rules = join(directory, "rules.tsv");
+  const report = join(directory, "report_json.json");
+  await writeFile(
+    rules,
+    `${TRIAGEM_VALIDA}\n${linha(
+      "10096",
+      "decisao=falso-positivo; dono=engenharia-plataforma; ate=2027-03-31; ref=10096",
+    )}\n`,
+    "utf8",
+  );
+  await writeFile(report, JSON.stringify(relatorio([alerta()])), "utf8");
+  const aprovado = await run("node", [
+    GATE,
+    `--report=${report}`,
+    `--rules=${rules}`,
+  ]);
+  assert.match(aprovado.stdout, /\[zap-triage\] OK/u);
+  assert.match(aprovado.stderr, /AVISO ZAP_TRIAGEM_ORFA:10096/u);
 });
