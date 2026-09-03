@@ -222,6 +222,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /bar/tickets/:id | bar.queue.view',
   'GET /bills | bill.view',
   'GET /bills/:id | bill.view',
+  'GET /bills/outstanding | bill.view',
   'GET /bills/session/:tableSessionId | bill.view',
   'GET /brain | report.view | ReleaseCapabilityGuard',
   'GET /brain/agents | report.view | ReleaseCapabilityGuard',

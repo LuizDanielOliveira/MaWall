@@ -1,11 +1,21 @@
 import { useTranslation } from 'react-i18next';
-import type { Bill } from '../../lib/api';
-import { formatMoney, getRemainingCents } from './billing.utils';
+import type { Bill, BillsOutstanding } from '../../lib/api';
+import { formatMoney } from './billing.utils';
 
-export function BillingMetrics({ bills }: { bills: Bill[] }) {
+/**
+ * Os contadores por estado sao da LISTA do periodo — e dizem isso no rotulo.
+ * "Em aberto" nao: saldo nao e recorte de periodo. Ele vem inteiro do servidor
+ * (`/bills/outstanding`) e, quando nao veio, mostra que nao veio — nunca a soma
+ * parcial da lista, que afirmava menos do que se devia.
+ */
+export function BillingMetrics({
+  bills,
+  outstanding,
+}: {
+  bills: Bill[];
+  outstanding: BillsOutstanding | null | undefined;
+}) {
   const { t } = useTranslation();
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   const metrics = [
     [
       t('billing.metrics.open'),
@@ -24,39 +34,40 @@ export function BillingMetrics({ bills }: { bills: Bill[] }) {
       bills.filter((bill) => bill.status === 'PAID').length,
     ],
     [
-      t('billing.metrics.closedToday'),
-      bills.filter(
-        (bill) =>
-          bill.status === 'CLOSED' &&
-          Boolean(bill.closedAt) &&
-          new Date(bill.closedAt as string) >= today,
-      ).length,
-    ],
-    [
-      t('billing.metrics.outstanding'),
-      formatMoney(
-        bills
-          .filter((bill) =>
-            ['OPEN', 'PAYMENT_REQUESTED', 'PARTIALLY_PAID'].includes(
-              bill.status,
-            ),
-          )
-          .reduce((total, bill) => total + getRemainingCents(bill), 0),
-      ),
+      t('billing.metrics.closedInPeriod'),
+      bills.filter((bill) => bill.status === 'CLOSED').length,
     ],
   ] as const;
 
   return (
     <div className="billing-metrics">
-      {metrics.map(([label, value], index) => (
-        <div
-          key={label}
-          className={index === metrics.length - 1 ? 'billing-metric is-money' : 'billing-metric'}
-        >
+      {metrics.map(([label, value]) => (
+        <div key={label} className="billing-metric">
           <span>{label}</span>
           <strong>{value}</strong>
         </div>
       ))}
+      <div
+        className="billing-metric is-money"
+        title={t('billing.metrics.outstandingHint')}
+      >
+        <span>{t('billing.metrics.outstanding')}</span>
+        {outstanding ? (
+          <>
+            <strong>{formatMoney(outstanding.owedCents)}</strong>
+            {outstanding.overpaidCents > 0 && (
+              <small>
+                {t('billing.metrics.overpaid')}{' '}
+                {formatMoney(outstanding.overpaidCents)}
+              </small>
+            )}
+          </>
+        ) : (
+          <strong aria-label={t('billing.metrics.outstandingUnavailable')}>
+            —
+          </strong>
+        )}
+      </div>
     </div>
   );
 }
