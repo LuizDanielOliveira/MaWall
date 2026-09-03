@@ -1,15 +1,23 @@
 /*
- * O GATILHO DA AJUDA — e so ele — mora no CSS do entry.
+ * O GATILHO DA AJUDA — e so ele — viaja com `HelpButton`.
  *
- * `HelpButton.tsx` e montado pelo shell (`StandaloneHelpEntry` em quatro telas,
- * uma delas no fluxo de login), entao a folha dele desce em TODA rota. O resto
- * de `help.css` — gaveta, centro, artigo, busca — so aparece depois do clique,
- * e o clique carrega `HelpDrawer`/`HelpCenter` por `import()`.
+ * `HelpButton.tsx` e montado pelo shell autenticado (`AppShell`) e por
+ * `StandaloneHelpEntry` em quatro telas, entao quase toda sessao baixa esta
+ * folha. O resto de `help.css` — gaveta, centro, artigo, busca — so aparece
+ * DEPOIS do clique, e o clique carrega `HelpDrawer`/`HelpCenter` por
+ * `import()`. Enquanto os dois moravam no mesmo arquivo, o botao arrastava as
+ * telas inteiras da Ajuda para todo lugar onde ele aparece.
  *
- * Medido em 03/09/2026: `help.css` inteiro custava 3.284 bytes gzip no entry;
- * este recorte custa uma fracao disso e mantem a razao pela qual a folha
- * entrou ali em primeiro lugar (sem ela o botao renderiza com o estilo cru do
- * navegador ate alguem abrir a Ajuda — o gate de navegador pegou isso).
+ * Medido em 03/09/2026, com o painel construido: este recorte sai em 858 bytes
+ * crus (437 em gzip) no chunk de `HelpButton`, contra os 9.301 crus que a
+ * folha inteira ocupava; a Ajuda em si desceu para `help-*.css`, pedido so
+ * quando a gaveta abre.
+ *
+ * O IMPORT MORA NO `HelpButton.tsx` de proposito: assim o Vite emite esta
+ * folha como CSS do chunk que contem o botao e a carrega ANTES de montar o
+ * componente. Era esse o defeito de 02/09/2026 — o gatilho renderizava com o
+ * estilo cru do navegador ate alguem abrir a Ajuda, e o gate de navegador
+ * pegou. Continua consertado, agora sem cobrar a folha de quem nunca clica.
  */
 
 .help-trigger {

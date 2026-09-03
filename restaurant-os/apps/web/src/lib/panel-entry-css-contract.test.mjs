@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
@@ -12,10 +22,11 @@ const app = join(src, "..");
 /**
  * O QUE O PAINEL BAIXA ANTES DE PINTAR O PRIMEIRO PIXEL.
  *
- * Medido em 02/09/2026, com o painel construido: a folha do entry tinha
- * 437.331 bytes crus / 73.501 em gzip, e ela desce em TODA rota — quem abre a
- * cozinha paga o CSS do caixa, do estoque e das entregas antes do primeiro
- * quadro. As folhas de rota ja saem separadas (`FloorSection-*.css`,
+ * Medido em 03/09/2026, com o painel construido: a folha do entry tem 395.159
+ * bytes crus / 66.690 em gzip (era 440.567 / 75.059 antes de as telas de
+ * identidade e a Ajuda sairem do grafo estatico), e ela desce em TODA rota —
+ * quem abre a cozinha paga o CSS do caixa, do estoque e das entregas antes do
+ * primeiro quadro. As folhas de rota ja saem separadas (`FloorSection-*.css`,
  * `RoutesDeliveries-*.css`...), porque `cssCodeSplit` e `true` — o peso do
  * entry nao vem do split, vem de QUEM O GRAFO ESTATICO DO `main.tsx` alcanca.
  *
@@ -60,17 +71,30 @@ export const FOLHAS_DO_ENTRY = Object.freeze({
 });
 
 /**
- * Teto do CSS do entry em gzip. Medido, nao arbitrado: 73.823 bytes em
- * 02/09/2026 (a conversao para rem custou 322 bytes sobre os 73.501 de antes).
- * A META do plano e 40 KiB — este teto e a catraca que impede a volta, nao a
- * meta. So desce.
+ * Teto do CSS do entry em gzip. Medido, nao arbitrado, e apertado de 76 para
+ * 68 KiB em 03/09/2026: o valor medido caiu de 75.059 para 66.690 bytes quando
+ * as telas de identidade e a Ajuda sairam do grafo estatico. Deixar o teto
+ * antigo devolveria 11 KiB de folga para uma folha que desce em TODA rota — o
+ * mesmo erro que este contrato existe para impedir.
+ *
+ * O numero e o do `gzipSync` do Node (nivel padrao), que e o que este teste
+ * mede; `gzip -9` da 65.398 no mesmo arquivo. O gate de bundle
+ * (`scripts/check-web-bundle-budget.mjs`) tem o seu proprio teto, mais frouxo,
+ * para o mesmo arquivo — este aqui e a catraca fina.
+ *
+ * A META do plano e 40 KiB. Este teto impede a volta, nao e a meta. So desce.
  */
-const TETO_ENTRY_CSS_GZIP = 76 * 1024;
+const TETO_ENTRY_CSS_GZIP = 68 * 1024;
 
-function folhasDoGrafoEstatico() {
+/**
+ * O caminhador aceita entrada e raiz por parametro para que o teste de fixture
+ * abaixo possa prova-lo num grafo minusculo e controlado. Em producao os dois
+ * padroes sao o `main.tsx` do painel e a pasta do app.
+ */
+function folhasDoGrafoEstatico(entrada = join(src, "main.tsx"), raiz = app) {
   const alcancados = new Set();
   const folhas = new Set();
-  const fila = [join(src, "main.tsx")];
+  const fila = [entrada];
   const resolver = (origem, especificador) => {
     if (!especificador.startsWith(".")) return null;
     const base = resolve(dirname(origem), especificador);
@@ -123,10 +147,10 @@ function folhasDoGrafoEstatico() {
         if (especificador.endsWith(".css")) {
           if (especificador.startsWith(".")) {
             folhas.add(
-              relative(app, resolve(dirname(modulo), especificador)).replaceAll(
-                "\\",
-                "/",
-              ),
+              relative(
+                raiz,
+                resolve(dirname(modulo), especificador),
+              ).replaceAll("\\", "/"),
             );
           }
           continue;
@@ -138,6 +162,75 @@ function folhasDoGrafoEstatico() {
   }
   return { folhas, modulos: alcancados.size };
 }
+
+test("o caminhador segue folha que so chega por re-export de barril", (t) => {
+  /*
+   * O DEFEITO QUE ESTE TESTE FIXA (03/09/2026). O caminhador seguia apenas
+   * `import ... from`. Folha alcancada por `export ... from` — um barril
+   * `index.ts` que re-exporta o componente — ficava invisivel para ele, e o
+   * contrato passava VERDE com a folha dentro do entry construido. Foi o que
+   * aconteceu com `ui/components/toast.css`.
+   *
+   * A fixture reproduz exatamente essa forma, e nada mais: a entrada nao cita
+   * a folha, so o barril; o barril nao importa nada, so RE-EXPORTA. Com o
+   * caminhador antigo o resultado e uma lista vazia.
+   */
+  const raiz = mkdtempSync(join(tmpdir(), "contrato-entry-css-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  mkdirSync(join(raiz, "barril"));
+  mkdirSync(join(raiz, "caixa"));
+  writeFileSync(
+    join(raiz, "entrada.tsx"),
+    'import { Aviso } from "./barril";\nexport const raiz = Aviso;\n',
+  );
+  writeFileSync(
+    join(raiz, "barril", "index.ts"),
+    'export { Aviso } from "../caixa/Aviso";\nexport * from "../caixa/cores";\n',
+  );
+  writeFileSync(
+    join(raiz, "caixa", "Aviso.tsx"),
+    'import "./aviso.css";\nexport const Aviso = () => null;\n',
+  );
+  writeFileSync(
+    join(raiz, "caixa", "cores.ts"),
+    'import "./cores.css";\nexport const cores = 1;\n',
+  );
+  writeFileSync(
+    join(raiz, "caixa", "aviso.css"),
+    ".aviso {\n  color: red;\n}\n",
+  );
+  writeFileSync(
+    join(raiz, "caixa", "cores.css"),
+    ".cores {\n  color: blue;\n}\n",
+  );
+
+  const { folhas } = folhasDoGrafoEstatico(join(raiz, "entrada.tsx"), raiz);
+  assert.deepEqual(
+    [...folhas].sort(),
+    ["caixa/aviso.css", "caixa/cores.css"],
+    "o caminhador tem de seguir `export { x } from` e `export * from` — sem isso qualquer folha atras de um barril escapa deste contrato inteiro",
+  );
+});
+
+test("a folha do toast so chega ao entry por re-export, e o contrato a ve", () => {
+  // A prova viva do defeito acima, no codigo de verdade: nenhum modulo do
+  // grafo importa `toast.css` com `import ... from`; ela entra por
+  // `ui/components/index.ts` (`export { ToastProvider } from "./Toast"`).
+  const barril = readFileSync(
+    join(src, "ui", "components", "index.ts"),
+    "utf8",
+  );
+  assert.match(
+    barril,
+    /export\s*\{[^}]*\}\s*from\s*["']\.\/Toast["']/,
+    "se o barril passar a importar `./Toast` em vez de re-exportar, esta prova perde o sentido — escolha outra folha que so chegue por re-export",
+  );
+  const { folhas } = folhasDoGrafoEstatico();
+  assert.ok(
+    folhas.has("src/ui/components/toast.css"),
+    "o caminhador parou de seguir re-export: `toast.css` esta no CSS do entry construido e sumiu da medicao",
+  );
+});
 
 test("o vite do painel declara cssCodeSplit ligado", () => {
   // Sem os comentarios: o proprio bloco explicativo cita o `cssCodeSplit:

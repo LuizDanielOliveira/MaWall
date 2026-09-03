@@ -74,26 +74,34 @@ const loadSignupPage = withLocalePart("signup", () =>
 /*
  * AS QUATRO TELAS DE IDENTIDADE SAO CHUNK, e nao mais topo do entry.
  *
- * DEFEITO MEDIDO EM 03/09/2026. Enquanto `LoginPage`, `SetPasswordPage`,
- * `RecoveryCodesPage` e `MustChangePasswordGate` eram `import` estatico, as
- * folhas delas — `login.css`, `mfa.css`, `auth/must-change-password.css` —
- * ficavam no CSS do ENTRY, que desce em toda rota: 12.676 bytes gzip medidos
- * isolados, ~17% da folha de 75.059 bytes, pagos pelo operador AUTENTICADO no
- * salao, na cozinha e no caixa por telas que ele so ve ao trocar de sessao.
+ * DEFEITO MEDIDO EM 03/09/2026, com o painel CONSTRUIDO nos dois estados.
+ * Enquanto `LoginPage`, `SetPasswordPage`, `RecoveryCodesPage` e
+ * `MustChangePasswordGate` eram `import` estatico, as folhas delas —
+ * `login.css`, `mfa.css`, `auth/must-change-password.css` — ficavam no CSS do
+ * ENTRY, que desce em TODA rota. Tirando as quatro telas do grafo estatico, a
+ * folha do entry caiu de 440.567 para 395.159 bytes crus e de 75.059 para
+ * 66.690 em gzip (−8.369 bytes, −11,1%): peso que o operador AUTENTICADO no
+ * salao, na cozinha e no caixa pagava em cada carga por telas que ele so ve ao
+ * trocar de sessao.
  *
  * POR QUE MOVER NAO INVERTE CASCATA (a recusa de fatiar `styles.css` continua
  * de pe, e por outro motivo). Folha em chunk carrega DEPOIS da folha do entry,
- * entao mover so muda quem vence empate de mesma especificidade. Os 340
- * seletores destas tres folhas nao tem UMA colisao exata com nenhum seletor
- * das folhas que ficam — nem dentro do mesmo `@media`/`@keyframes`, nem fora —,
- * e nenhuma folha do entry declara regra em `.login-*`, `.mfa-*`,
- * `.identity-*` ou `.ros-must-change*`. Em `styles.css` o quadro e o oposto:
- * 814 pares de sobreposicao dependentes de ordem so por seletor identico
- * dentro do proprio arquivo.
+ * entao mover so muda quem vence empate de mesma especificidade. As 334
+ * entradas de seletor das folhas que saem nao tem UMA colisao exata com os
+ * 3.135 seletores das folhas que ficam — nem dentro do mesmo `@media`, nem
+ * fora; as unicas repeticoes sao passos de `@keyframes` (`from`, `to`, `50%`),
+ * e nenhum dos 9 nomes de `@keyframes` que saem colide com os 81 que ficam. Em
+ * `styles.css` o quadro e o oposto: 814 pares de sobreposicao dependentes de
+ * ordem so por seletor identico dentro do proprio arquivo.
  *
- * O QUE O SHELL AINDA PRECISA, e por isso ficou no entry: o modal de step-up
- * (`auth/mfa-step-up.css`, montado em `app/providers.tsx`, abre sem clique
- * anterior) e o gatilho da Ajuda (`components/help/help-trigger.css`).
+ * O QUE O SHELL AINDA PRECISA, e por isso continua no entry: o modal de
+ * step-up (`auth/mfa-step-up.css`), montado em `app/providers.tsx`, que abre
+ * sem clique anterior em qualquer rota autenticada. O gatilho da Ajuda NAO
+ * ficou: `components/help/help-trigger.css` so alcancava o entry por
+ * `RecoveryCodesPage`, e agora viaja no chunk do proprio `HelpButton`, que e
+ * quem o importa — a folha chega junto com o componente, entao o botao nunca
+ * pinta cru (o defeito de 02/09/2026 continua consertado, so que sem cobrar de
+ * quem nunca abre a Ajuda).
  *
  * O CUSTO, DECLARADO. O visitante sem sessao paga UMA requisicao a mais na
  * carga fria da tela de entrada. Ela nao entra em serie com a primeira
@@ -101,7 +109,7 @@ const loadSignupPage = withLocalePart("signup", () =>
  * carga, e o `fallback` deste `LazyScreen` e o MESMO `RestaurantBootScreen`
  * que ja estava na tela — nao ha troca visual, so a espera do chunk. O
  * operador autenticado, que abre o painel dezenas de vezes por turno, deixa
- * de baixar as tres folhas em todas elas.
+ * de baixar essas folhas em todas elas.
  */
 const loadLoginPage = () =>
   import("../auth/LoginPage").then((module) => ({ default: module.LoginPage }));

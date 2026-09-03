@@ -10,8 +10,9 @@
  *
  * O resto de `mfa.css` (cartao de seguranca do ajuste, codigos de recuperacao,
  * politica de senha das telas de identidade) saiu do entry em 03/09/2026 e
- * viaja com o chunk de cada tela: eram 5.149 bytes gzip pagos em toda rota
- * por telas que o operador autenticado nunca abre.
+ * viaja com o chunk de cada tela: medido no painel construido, sao 11.258
+ * bytes crus que o operador autenticado deixou de baixar em toda rota por
+ * telas que ele so ve ao trocar de sessao ou ao abrir o centro de ajustes.
  *
  * `.login-spinner` veio de `login.css` pela mesma razao: o estado "checking"
  * deste modal e o painel de seguranca do ajuste o usam, e `login.css` inteiro
