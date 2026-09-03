@@ -1,19 +1,19 @@
-# Paredes externas — 25 blockers: 18 abertos, 7 `RESOLVED_PROVEN`
+# Paredes externas — 29 blockers: 22 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 3add8851619a7b7c5adb27d6edee67058c0e5c67
-generated_at: 2026-09-02
-blockers_total: 25
+baseline_sha: 7e4a569fd5882f5b4860ba36ce238253b1699643
+generated_at: 2026-09-03
+blockers_total: 29
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 461
+source_snapshot_drift: 475
 ```
 
-> **Projeção, não fonte.** Os 25 registros vieram do snapshot v3 e foram
+> **Projeção, não fonte.** Os 29 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 461 commits atrás de `3add8851`.
+> O snapshot está 475 commits atrás de `7e4a569f`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -38,13 +38,13 @@ capability que ela travava: as capabilities com prova legada continuam
 
 | Grupo editorial                       |  Total | Abertos | `RESOLVED_PROVEN` |
 | ------------------------------------- | -----: | ------: | ----------------: |
-| Governança e release scope            |      2 |       0 |                 2 |
+| Governança e release scope            |      3 |       1 |                 2 |
 | Operação e infraestrutura             |      4 |       1 |                 3 |
-| Plataforma e integrações              |      5 |       3 |                 2 |
+| Plataforma e integrações              |      6 |       4 |                 2 |
 | Pagamentos e regulação                |      5 |       5 |                 0 |
-| IA, Help e privacidade                |      5 |       5 |                 0 |
-| Negócio, hardware e segurança externa |      4 |       4 |                 0 |
-| **Total**                             | **25** |  **18** |             **7** |
+| IA, Help e privacidade                |      6 |       6 |                 0 |
+| Negócio, hardware e segurança externa |      5 |       5 |                 0 |
+| **Total**                             | **29** |  **22** |             **7** |
 
 ---
 
@@ -92,6 +92,21 @@ capability que ela travava: as capabilities com prova legada continuam
   avaliação deste candidato. Enquanto isso não for reconciliado no control
   plane, trate a resolução como **declarada, não observada** — a evidência que
   este documento tem contradiz a que a fonte declara.
+
+### `BLK-SUPPORT-ACCESS-001` · Acesso de suporte agindo como o cliente
+
+- **Estado/dono:** `BLOCKED_DECISION` · Founder/Security/Legal — **dono a
+  nomear**
+- **Destrava:** `IMPERSONATION_ENABLED`.
+- **Ação humana:** aprovar a política de quem pode agir em nome de um usuário do
+  cliente, com consentimento, escopo, prazo e registro auditável — e a base
+  legal disso perante a LGPD.
+- **Evidência que fecha:** **não definida.** Proposta a aprovar: política
+  escrita e aprovada, trilha de auditoria provada same-SHA (quem agiu, quem
+  autorizou, o que fez, por quanto tempo) e revisão independente.
+- **Estado medido:** trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`,
+  sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de
+  um cliente é decisão de política e de base legal, não de código.
 
 ## B — Operação e infraestrutura
 
@@ -209,6 +224,23 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Evidência que fecha:** capability matrix, homologação e piloto individual.
 - **Trabalho independente:** SDK neutro e harness de contrato.
 
+### `BLK-PUBLIC-LINK-001` · Revalidação do link público para cupom e vale
+
+- **Estado/dono:** `BLOCKED_DECISION` · Founder/Product — **dono a nomear**
+- **Destrava:** `PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`.
+- **Ação humana:** definir o que conta como revalidação do link público —
+  catálogo, cupom, modifiers e horário são tratados como uma superfície única —
+  e aprovar o rollout.
+- **Evidência que fecha:** **não definida.** Proposta a aprovar: prova same-SHA
+  do gate de navegador da loja (`check-menu-browser-quality.mjs`, contrato
+  PUB-03) cobrindo cupom aplicado, cupom expirado e vale na entrega, mais aceite
+  escrito do dono.
+- **Estado medido:** implementação presente e testada; a trava é
+  `PUBLIC_LINK_NOT_REVALIDATED` em `release-capabilities.ts`. Registrado em
+  03/09/2026 depois de medir que a trava existia no código sem nenhum registro
+  aqui — nem dono, nem evidência. O commit que a instalou (`a4867302`, 20/08)
+  não escreveu o porquê.
+
 ## D — Pagamentos e regulação
 
 ### `BLK-PIX-001` · Provider Pix, merchant e KYC
@@ -321,6 +353,23 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Trabalho independente:** implementação/testes locais sob flags desligadas e
   conteúdo sanitizado.
 
+### `BLK-AI-MODES-001` · Modos shadow e autonomous da IA
+
+- **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a
+  nomear**
+- **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual:
+  `read-only`).
+- **Ação humana:** aprovar AI-01 completo com provedor real e AI-02 — é o que a
+  própria trava declara esperar.
+- **Evidência que fecha:** **não definida.** Depende de `BLK-OPENAI-001`: sem
+  provedor real não existe AI-01 completo. `read-only` foi certificado em
+  14/08/2026 somente sobre o adapter determinístico
+  (`docs/releases/ai01-readonly-certification-2026-08-14.md`).
+- **Estado medido:** trava `AI_01_AI_02_NOT_CERTIFIED` em
+  `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional
+  (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de
+  03/09/2026 — sem registro aqui até a reanálise do mesmo dia.
+
 ## F — Negócio, hardware e segurança externa
 
 ### `BLK-DESIGN-PARTNERS-001` · Restaurantes e unidade piloto
@@ -360,6 +409,18 @@ capability que ela travava: as capabilities com prova legada continuam
   budget.
 - **Evidência que fecha:** relatório, reteste e zero crítico/alto não aceito.
 - **Trabalho independente:** threat models e scans automatizados.
+
+### `BLK-SELF-SERVICE-001` · Entrada por autoatendimento
+
+- **Estado/dono:** `BLOCKED_DECISION` · Founder/Business — **dono a nomear**
+- **Destrava:** `SELF_SERVICE_ONBOARDING`.
+- **Ação humana:** decidir se um restaurante entra sozinho, sem contato humano,
+  e com qual oferta, limite, suporte e verificação de identidade.
+- **Evidência que fecha:** **não definida.** Depende de `BLK-PRICING-001`
+  (oferta e limites) e de uma decisão de risco sobre entrada sem verificação;
+  sem as duas não há o que provar.
+- **Estado medido:** trava `SELF_SERVICE_ONBOARDING_NOT_CERTIFIED` em
+  `release-capabilities.ts`, sem registro aqui até 03/09/2026.
 
 ---
 

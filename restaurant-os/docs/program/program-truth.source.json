@@ -535,6 +535,29 @@
             ],
             "resolution": "RESOLVED_PROVEN",
             "resolutionNote": "`trusted_cleared: true` no evaluator de 29/08."
+          },
+          {
+            "id": "BLK-SUPPORT-ACCESS-001",
+            "title": "Acesso de suporte agindo como o cliente",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Security/Legal — **dono a nomear**"
+              ],
+              ["Destrava", "`IMPERSONATION_ENABLED`."],
+              [
+                "Ação humana",
+                "aprovar a política de quem pode agir em nome de um usuário do cliente, com consentimento, escopo, prazo e registro auditável — e a base legal disso perante a LGPD."
+              ],
+              [
+                "Evidência que fecha",
+                "**não definida.** Proposta a aprovar: política escrita e aprovada, trilha de auditoria provada same-SHA (quem agiu, quem autorizou, o que fez, por quanto tempo) e revisão independente."
+              ],
+              [
+                "Estado medido",
+                "trava `SUP_01_NOT_CERTIFIED` em `release-capabilities.ts`, sem registro aqui até 03/09/2026. Agir como outra pessoa dentro do sistema de um cliente é decisão de política e de base legal, não de código."
+              ]
+            ]
           }
         ]
       },
@@ -760,6 +783,29 @@
                 "capability matrix, homologação e piloto individual."
               ],
               ["Trabalho independente", "SDK neutro e harness de contrato."]
+            ]
+          },
+          {
+            "id": "BLK-PUBLIC-LINK-001",
+            "title": "Revalidação do link público para cupom e vale",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Product — **dono a nomear**"
+              ],
+              ["Destrava", "`PUBLIC_COUPON`, `PUBLIC_VOUCHER_ON_DELIVERY`."],
+              [
+                "Ação humana",
+                "definir o que conta como revalidação do link público — catálogo, cupom, modifiers e horário são tratados como uma superfície única — e aprovar o rollout."
+              ],
+              [
+                "Evidência que fecha",
+                "**não definida.** Proposta a aprovar: prova same-SHA do gate de navegador da loja (`check-menu-browser-quality.mjs`, contrato PUB-03) cobrindo cupom aplicado, cupom expirado e vale na entrega, mais aceite escrito do dono."
+              ],
+              [
+                "Estado medido",
+                "implementação presente e testada; a trava é `PUBLIC_LINK_NOT_REVALIDATED` em `release-capabilities.ts`. Registrado em 03/09/2026 depois de medir que a trava existia no código sem nenhum registro aqui — nem dono, nem evidência. O commit que a instalou (`a4867302`, 20/08) não escreveu o porquê."
+              ]
             ]
           }
         ]
@@ -1006,6 +1052,32 @@
                 "implementação/testes locais sob flags desligadas e conteúdo sanitizado."
               ]
             ]
+          },
+          {
+            "id": "BLK-AI-MODES-001",
+            "title": "Modos shadow e autonomous da IA",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a nomear**"
+              ],
+              [
+                "Destrava",
+                "`AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual: `read-only`)."
+              ],
+              [
+                "Ação humana",
+                "aprovar AI-01 completo com provedor real e AI-02 — é o que a própria trava declara esperar."
+              ],
+              [
+                "Evidência que fecha",
+                "**não definida.** Depende de `BLK-OPENAI-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
+              ],
+              [
+                "Estado medido",
+                "trava `AI_01_AI_02_NOT_CERTIFIED` em `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de 03/09/2026 — sem registro aqui até a reanálise do mesmo dia."
+              ]
+            ]
           }
         ]
       },
@@ -1085,6 +1157,29 @@
                 "relatório, reteste e zero crítico/alto não aceito."
               ],
               ["Trabalho independente", "threat models e scans automatizados."]
+            ]
+          },
+          {
+            "id": "BLK-SELF-SERVICE-001",
+            "title": "Entrada por autoatendimento",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Founder/Business — **dono a nomear**"
+              ],
+              ["Destrava", "`SELF_SERVICE_ONBOARDING`."],
+              [
+                "Ação humana",
+                "decidir se um restaurante entra sozinho, sem contato humano, e com qual oferta, limite, suporte e verificação de identidade."
+              ],
+              [
+                "Evidência que fecha",
+                "**não definida.** Depende de `BLK-PRICING-001` (oferta e limites) e de uma decisão de risco sobre entrada sem verificação; sem as duas não há o que provar."
+              ],
+              [
+                "Estado medido",
+                "trava `SELF_SERVICE_ONBOARDING_NOT_CERTIFIED` em `release-capabilities.ts`, sem registro aqui até 03/09/2026."
+              ]
             ]
           }
         ]
