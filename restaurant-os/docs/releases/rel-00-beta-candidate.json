@@ -11,9 +11,9 @@
   "schemaActual": {
     "source": "candidate-tree",
     "migrationHead": "20260902220000_segundo_fator_errado_conta_tentativas",
-    "schemaFingerprint": "sha256:2a0fb3bc85a0461d",
-    "datamodelFingerprint": "sha256:fb2edb3c6d307102be09bfdd65dfd57ff1237f1c7638f554029e6096dce0878e",
-    "migrationCount": 239
+    "schemaFingerprint": "sha256:a6f4e15b32a1da1f",
+    "datamodelFingerprint": "sha256:79b6dd05bb28d83022f6e401c5c76204eea11ce6c274d2cc48e79143b68c2277",
+    "migrationCount": 241
   },
   "railwayInventoryBinding": {
     "path": "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",

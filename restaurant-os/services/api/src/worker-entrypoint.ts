@@ -21,7 +21,7 @@ export type WorkerEntrypointDependencies = {
   installShutdown?: (
     application: WorkerApplication,
     telemetry: Pick<TelemetryHandle, 'shutdown'>,
-    options: { component: 'worker' },
+    options: { component: 'worker'; environment: NodeJS.ProcessEnv },
   ) => GracefulShutdownController;
   loadWorker?: () => Promise<WorkerModule>;
   startTracing?: (environment: NodeJS.ProcessEnv) => TelemetryHandle;
@@ -95,8 +95,13 @@ export async function startWorker(
       schemaFingerprint: identity.schemaFingerprint,
       configFingerprint: computeConfigFingerprint(environment),
     });
+    // O orcamento de encerramento sai do ambiente ja configurado pelo profile:
+    // worker BullMQ recebe drenagem + lockDuration + reserva de flush, para
+    // que um job em voo termine antes do watchdog; o consumer Kafka (jobs
+    // `off`) fica no orcamento curto. Ver graceful-shutdown.ts.
     const shutdown = installShutdown(managedApplication, telemetry, {
       component: 'worker',
+      environment,
     });
     return { application: managedApplication, shutdown, telemetry, health };
   } catch (error) {

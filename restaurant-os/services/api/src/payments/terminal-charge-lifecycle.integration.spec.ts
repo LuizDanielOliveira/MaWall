@@ -300,6 +300,61 @@ describe('Maquininha (Mercado Pago Point) — o cartao presente contra Postgres'
   );
 
   /**
+   * CASO 1-B — a cobranca EM CONTESTACAO segura a maquininha (02/09/2026).
+   *
+   * A busca de "cobranca ativa deste alvo" nasceu lendo PENDING/PAID, os
+   * unicos estados vivos que existiam. O chargeback trouxe DISPUTED: o cliente
+   * contestou e o dinheiro CONTINUA retido no provedor ate a disputa terminar
+   * — pode voltar inteiro para a casa. Sem DISPUTED na lista, o garcom acendia
+   * a maquininha por cima de um saldo que ja tinha sido pago uma vez; se a
+   * casa ganhasse a disputa, ela teria recebido duas.
+   *
+   * CHARGED_BACK e outra coisa e continua FORA da lista de proposito: la o
+   * desfecho veio, o dinheiro saiu e o razao ja recebeu o estorno forcado — o
+   * saldo devido voltou a existir, e cobrar de novo e o certo.
+   */
+  ti(
+    'cobranca DISPUTED no mesmo saldo recusa acender a maquininha, e nenhuma linha nova nasce',
+    async () => {
+      const fixture = await seedRequestedBillComMaquininha();
+      const { transport, charges } = terminalHarness({});
+      await prismaControl.paymentCharge.create({
+        data: {
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          billId: fixture.billId,
+          provider: 'mercadopago',
+          providerChargeId: `MP-${randomUUID()}`,
+          environment: 'sandbox',
+          amountCents: BILL_TOTAL_CENTS,
+          status: 'DISPUTED',
+          paidAt: new Date(),
+          disputedAt: new Date(),
+          disputeDetail: 'in_mediation/pending_review_manual',
+          createdBy: fixture.user.sub,
+          expiresAt: new Date(Date.now() - 60_000),
+        },
+      });
+
+      await expect(
+        prisma.$transaction((tx) =>
+          charges.reserveTerminalChargeWithin(
+            tx,
+            fixture.user,
+            fixture.billId,
+            { amountCents: BILL_TOTAL_CENTS, kind: 'debit' },
+          ),
+        ),
+      ).rejects.toThrow(/contesta/i);
+
+      expect(transport.calls).toHaveLength(0);
+      const linhas = await chargesOf(fixture.tenantId, fixture.billId);
+      expect(linhas).toHaveLength(1);
+      expect(linhas[0].status).toBe('DISPUTED');
+    },
+  );
+
+  /**
    * CASO 2 — a fase 2 recusa partir de dentro de uma transacao aberta.
    *
    * A regra "banco primeiro, provedor depois do commit" so vivia em comentario

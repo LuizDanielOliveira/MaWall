@@ -56,6 +56,7 @@ import {
 } from './card-online-provider.port';
 import {
   centavosParaReais,
+  disputaDoStatus,
   exigeCorpo,
   objeto,
   reaisParaCentavos,
@@ -659,6 +660,14 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
       settlementDateIso: pago ? texto(corpo.money_release_date) : null,
       providerStatus: status,
       providerStatusDetail: detalhe,
+      /*
+       * A DISPUTA, e quanto o provedor diz ja ter devolvido — lidos aqui pelo
+       * mesmo mapeamento do Pix, porque no Mercado Pago pagamento e uma
+       * entidade so. E NO CARTAO que o chargeback acontece, e ate 02/09/2026
+       * este era justamente o trilho que o colapsava em `paid: false`.
+       */
+      dispute: disputaDoStatus(status),
+      refundedCents: reaisParaCentavos(corpo.transaction_amount_refunded),
     };
   }
 

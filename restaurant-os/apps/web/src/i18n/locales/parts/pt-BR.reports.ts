@@ -285,7 +285,8 @@ const ptBRReports = {
         netSales: "Venda líquida",
         netSalesWhy: "Total final das contas fechadas.",
         received: "Recebido",
-        receivedWhy: "Pagamentos registrados no período, já líquidos de estorno.",
+        receivedWhy:
+          "Pagamentos registrados no período, já líquidos de estorno.",
         reversed: "Devolvido ao cliente",
         reversedWhy_one:
           "{{count}} estorno já abatido da linha Recebido acima.",
@@ -362,8 +363,7 @@ const ptBRReports = {
       /* Quanto voltou. O total acima JÁ está líquido de estorno — sem esta
          linha o dono lê um total menor sem nenhuma explicação na folha. */
       reversed: "Devolvido ao cliente",
-      reversedHint_one:
-        "{{count}} estorno já abatido do total recebido acima.",
+      reversedHint_one: "{{count}} estorno já abatido do total recebido acima.",
       reversedHint_other:
         "{{count}} estornos já abatidos do total recebido acima.",
       reversedNone: "Nenhum estorno no período.",
@@ -415,7 +415,7 @@ const ptBRReports = {
       loading: "Lendo as cobranças…",
       all: "Tudo",
       summaryHint:
-        "As quatro contagens não se somam: uma cobrança com estorno interrompido cuja devolução também morreu aparece em duas.",
+        "As contagens não se somam: uma cobrança com estorno interrompido cuja devolução também morreu aparece em duas.",
       more_one: "Mais {{count}} cobrança fora desta página.",
       more_other: "Mais {{count}} cobranças fora desta página.",
       focus: "Filtrado pelo alerta que você abriu.",
@@ -425,6 +425,11 @@ const ptBRReports = {
         AMOUNT_UNVERIFIED: "Valor não conferido",
         REFUND_IN_FLIGHT: "Estorno em andamento",
         REFUND_DEAD_LETTER: "Devolução que não voltou",
+        DISPUTE: "Contestação ou chargeback",
+      },
+      dispute: {
+        open: "disputa aberta",
+        consumed: "dinheiro já saiu",
       },
       why: {
         SETTLE_BLOCKED:
@@ -435,6 +440,8 @@ const ptBRReports = {
           "A devolução foi pedida e o desfecho no provedor ainda é desconhecido, ou já foi confirmado lá e ainda não foi compensado aqui.",
         REFUND_DEAD_LETTER:
           "A devolução esgotou as tentativas automáticas. O cliente pediu o dinheiro de volta e ele não voltou.",
+        DISPUTE:
+          "O cliente contestou o pagamento no Mercado Pago (disputa aberta: o valor pode ficar retido e voltar) ou o chargeback já foi consumado (o dinheiro saiu da conta e o razão recebeu um estorno forçado).",
       },
       action: {
         SETTLE_BLOCKED:
@@ -445,6 +452,8 @@ const ptBRReports = {
           "Confira no provedor se o dinheiro já saiu. A próxima tentativa é automática.",
         REFUND_DEAD_LETTER:
           "Estorne no painel do provedor e registre o estorno na conta — nenhuma tentativa automática vai acontecer.",
+        DISPUTE:
+          "Responda no painel do Mercado Pago dentro do prazo, com os comprovantes do pedido. Não estorne por cima nem aceite pedido novo por esta cobrança. Runbook: docs/runbooks/chargeback.md.",
       },
       refund: {
         none: "—",

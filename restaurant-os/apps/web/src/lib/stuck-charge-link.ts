@@ -28,6 +28,21 @@ import { CHARGE_ATTENTION_KINDS, type ChargeAttentionKind } from "./api";
  */
 export const PAYMENT_CHARGE_STUCK_TYPE = "PAYMENT_CHARGE_STUCK";
 
+/**
+ * O ALERTA DE DISPUTA/CHARGEBACK (02/09/2026). Espelha `PAYMENT_CHARGE_DISPUTED`
+ * de `operational-alerts/alert.constants.ts`. Carrega o MESMO
+ * `metadata.attention` (`DISPUTE`) e o mesmo `entityId` (a cobranca), entao a
+ * acao principal abre o extrato do gateway na linha certa pelo mesmo fio.
+ */
+export const PAYMENT_CHARGE_DISPUTED_TYPE = "PAYMENT_CHARGE_DISPUTED";
+
+/** Os tipos de alerta cuja acao principal e abrir a cobranca no extrato. */
+export function apontaParaCobranca(type: string): boolean {
+  return (
+    type === PAYMENT_CHARGE_STUCK_TYPE || type === PAYMENT_CHARGE_DISPUTED_TYPE
+  );
+}
+
 /** A classe de dinheiro preso, na URL. Mesmo vocabulario do servidor. */
 export const STUCK_KIND_PARAM = "attention";
 /** A cobranca EXATA — o alerta sabe o id, e a tela rola ate a linha. */
@@ -45,13 +60,15 @@ export function stuckChargeHref(
 }
 
 /**
- * A classe escrita na URL, se for uma das quatro.
+ * A classe escrita na URL, se for uma das conhecidas.
  *
  * Filtrar contra o vocabulario conhecido nao e paranoia: um `?attention=` com
  * lixo iria direto para a query string da API, e a rota responderia 400 — a
  * tela mostraria erro de rede para quem so digitou um link errado.
  */
-export function stuckKindFromSearch(search: string): ChargeAttentionKind | null {
+export function stuckKindFromSearch(
+  search: string,
+): ChargeAttentionKind | null {
   const raw = new URLSearchParams(search).get(STUCK_KIND_PARAM);
   return CHARGE_ATTENTION_KINDS.find((kind) => kind === raw) ?? null;
 }

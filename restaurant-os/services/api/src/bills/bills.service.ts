@@ -1006,7 +1006,18 @@ export class BillsService {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
-          status: { in: ['PENDING', 'PAID'] },
+          /*
+           * DISPUTED ENTRA PELO MESMO ARGUMENTO DE PAID (02/09/2026). A lista
+           * nasceu com os dois unicos estados vivos que existiam. O chargeback
+           * trouxe DISPUTED, que vem de PAID: o cliente contestou e na mediacao
+           * o razao NAO muda (reverter agora seria devolver duas vezes se a
+           * casa ganhar), entao a conta segue com `paidCents: 0` — dinheiro que
+           * entrou e ainda nao virou lancamento, que e exatamente o caso que
+           * esta trava existe para pegar. CHARGED_BACK fica de fora de
+           * proposito: ali o dinheiro ja saiu e o razao ja recebeu o estorno
+           * forcado, entao o saldo devido voltou a existir de verdade.
+           */
+          status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
         },
         select: { id: true },
       });
@@ -1556,7 +1567,18 @@ export class BillsService {
           branchId,
           billId: bill.id,
           billSplitId: dto.billSplitId ?? null,
-          status: { in: ['PENDING', 'PAID'] },
+          /*
+           * DISPUTED ENTRA PELO MESMO ARGUMENTO DE PAID (02/09/2026). A lista
+           * nasceu com os dois unicos estados vivos que existiam. O chargeback
+           * trouxe DISPUTED, que vem de PAID: o cliente contestou e na mediacao
+           * o razao NAO muda (reverter agora seria devolver duas vezes se a
+           * casa ganhar), entao a conta segue com `paidCents: 0` — dinheiro que
+           * entrou e ainda nao virou lancamento, que e exatamente o caso que
+           * esta trava existe para pegar. CHARGED_BACK fica de fora de
+           * proposito: ali o dinheiro ja saiu e o razao ja recebeu o estorno
+           * forcado, entao o saldo devido voltou a existir de verdade.
+           */
+          status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
         },
         select: { id: true },
       });

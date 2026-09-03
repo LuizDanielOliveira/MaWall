@@ -99,12 +99,15 @@ const GLOBAL_SWEEP_ALLOWLIST = [
     model: "PublicOrderTicket",
     operation: "groupBy",
     reason:
-      "Descoberta das DUAS varreduras deste arquivo, e as duas têm a mesma forma: " +
+      "Descoberta das varreduras de ticket deste arquivo, e todas têm a mesma forma: " +
       "precisam saber QUAIS (tenant, filial) têm trabalho antes de processar cada " +
       "uma com escopo explícito. `expireDue` procura ticket vencido; " +
       "`releaseStrandedPaid` procura ticket retido cuja cobrança já foi paga — o " +
-      "pedido que o cliente pagou e que ninguém entregou à loja. Ambas leem apenas " +
-      "as chaves de escopo e a contagem; o trabalho roda uma filial por vez.",
+      "pedido que o cliente pagou e que ninguém entregou à loja — e, desde " +
+      "02/09/2026, também o ticket já liberado cujo aviso não saiu " +
+      "(`releaseEffectsPendingAt` mais velho que a carência): a liberação commitou " +
+      "e o processo morreu antes do efeito. Todas leem apenas as chaves de escopo " +
+      "e a contagem; o trabalho roda uma filial por vez.",
   },
   {
     file: "services/api/src/public-store/public-order-expiry.service.ts",
@@ -116,7 +119,7 @@ const GLOBAL_SWEEP_ALLOWLIST = [
       "só na resposta síncrona da cobrança, então `in_process`, um soluço de rede " +
       "ou um 5xx deixavam a cobrança PENDING para sempre — e o ticket do pedido " +
       "RETIDO junto, invisível na fila, na cozinha e na lista. O cliente pagou, a " +
-      "tela dele dizia \"aguardando a confirmação da loja\", e a loja nunca soube " +
+      'tela dele dizia "aguardando a confirmação da loja", e a loja nunca soube ' +
       "que ele existia. `reconcileStuckPublicOrderCharges` (cartão E Pix desde " +
       "27/08/2026) descobre QUAIS (tenant, filial) têm cobrança de link presa; lê " +
       "apenas as chaves de escopo e a contagem, e reconsulta o provedor uma " +

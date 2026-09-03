@@ -28,6 +28,9 @@ function monta(opts?: {
     settleFromWebhook: jest
       .fn()
       .mockResolvedValue(opts?.desfecho ?? ('OK' as Desfecho)),
+    settleFromChargebackNotice: jest
+      .fn()
+      .mockResolvedValue(opts?.desfecho ?? ('OK' as Desfecho)),
   };
   const authenticity = {
     verify: jest
@@ -106,4 +109,102 @@ test('payment assinado liquida pela reconsulta; falha de liquidacao vira 5xx par
   await expect(
     falha.controller.receive('175917864848', 'payment'),
   ).rejects.toBeInstanceOf(ServiceUnavailableException);
+});
+
+/*
+ * O TOPICO DE CHARGEBACKS (02/09/2026). O aviso traz o id do CHARGEBACK e nao
+ * do pagamento; o corpo so serve para apontar A QUEM perguntar (`user_id`, a
+ * conta do lojista). Quem decide continua sendo a reconsulta autenticada — o
+ * corpo nunca muda estado, e sem `user_id` nao ha nem a quem perguntar.
+ */
+describe('topico de chargebacks', () => {
+  it.each(['topic_chargebacks_wh', 'chargebacks'])(
+    '%s assinado: reconsulta o chargeback na conta apontada pelo corpo',
+    async (assunto) => {
+      const { controller, charges } = monta();
+      await expect(
+        controller.receive('cb-1', assunto, undefined, undefined, undefined, {
+          action: 'chargebacks.created',
+          user_id: 516844801,
+        }),
+      ).resolves.toEqual({ ok: true });
+      expect(charges.settleFromChargebackNotice).toHaveBeenCalledWith(
+        'cb-1',
+        'mercadopago',
+        '516844801',
+      );
+      expect(charges.settleFromWebhook).not.toHaveBeenCalled();
+    },
+  );
+
+  it('sem user_id no corpo nao ha a quem perguntar: 200 e nada consultado', async () => {
+    const { controller, charges } = monta();
+    await expect(
+      controller.receive(
+        'cb-1',
+        'topic_chargebacks_wh',
+        undefined,
+        undefined,
+        undefined,
+        {},
+      ),
+    ).resolves.toEqual({ ok: true });
+    expect(charges.settleFromChargebackNotice).not.toHaveBeenCalled();
+  });
+
+  it('corpo que nao e objeto (ou user_id que nao e numero/texto) e ignorado', async () => {
+    const { controller, charges } = monta();
+    await controller.receive(
+      'cb-1',
+      'topic_chargebacks_wh',
+      undefined,
+      undefined,
+      undefined,
+      'lixo',
+    );
+    await controller.receive(
+      'cb-1',
+      'topic_chargebacks_wh',
+      undefined,
+      undefined,
+      undefined,
+      {
+        user_id: { nested: true },
+      },
+    );
+    expect(charges.settleFromChargebackNotice).not.toHaveBeenCalled();
+  });
+
+  it('assinatura invalida continua 401 antes de qualquer consulta', async () => {
+    const { controller, charges } = monta({ verdictOk: false });
+    await expect(
+      controller.receive(
+        'cb-1',
+        'topic_chargebacks_wh',
+        undefined,
+        undefined,
+        undefined,
+        {
+          user_id: 516844801,
+        },
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(charges.settleFromChargebackNotice).not.toHaveBeenCalled();
+  });
+
+  it('falha ao convergir vira 5xx para o provedor reentregar', async () => {
+    const { controller } = monta({ desfecho: 'RETRY' });
+    await expect(
+      controller.receive(
+        'cb-1',
+        'topic_chargebacks_wh',
+        undefined,
+        undefined,
+        undefined,
+        {
+          user_id: '516844801',
+        },
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
 });
