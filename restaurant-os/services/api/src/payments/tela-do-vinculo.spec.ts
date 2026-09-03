@@ -47,7 +47,7 @@ function servico(config: ConfigService, linha: unknown) {
     // A regua da vitrine (Pix/cartao no link) entra no retrato desde 03/09;
     // sem linha de ajustes da filial ela resolve pelos padroes do release.
     branchSettings: {
-      findFirst: jest.fn(async () => null),
+      findFirst: jest.fn(() => Promise.resolve(null)),
     },
   };
   const service = new MercadoPagoOAuthService(

@@ -78,10 +78,11 @@ describe('MercadoPagoOAuthService: o que o painel afirma', () => {
       cardOffered: true,
     });
     // Escopo de tenant e filial na leitura das settings.
-    expect(prisma.branchSettings.findFirst.mock.calls[0][0].where).toEqual({
-      tenantId: 'tenant-1',
-      branchId: 'branch-1',
-    });
+    expect(prisma.branchSettings.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', branchId: 'branch-1' },
+      }),
+    );
   });
 
   it('storefront: Pix ligado na filial e capability aberta com conta pronta e offered; cartao sem chave publica nao e oferecido', async () => {
@@ -158,13 +159,15 @@ describe('MercadoPagoOAuthService: o que o painel afirma', () => {
       paymentProviderAccount: { deleteMany, updateMany },
     }).revoke({ ...input, reason: 'OPERATOR:teste' });
 
-    expect(deleteMany.mock.calls[0][0].where).toEqual({
-      tenantId: 'tenant-1',
-      branchId: 'branch-1',
-      provider: 'mercadopago',
-      status: 'PENDING_AUTHORIZATION',
-      authorizedAt: null,
-      externalAccountRef: null,
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        provider: 'mercadopago',
+        status: 'PENDING_AUTHORIZATION',
+        authorizedAt: null,
+        externalAccountRef: null,
+      },
     });
     expect(updateMany).not.toHaveBeenCalled();
   });
@@ -177,10 +180,14 @@ describe('MercadoPagoOAuthService: o que o painel afirma', () => {
     }).revoke({ ...input, reason: 'OPERATOR:conta pessoal' });
 
     expect(updateMany).toHaveBeenCalledTimes(1);
-    expect(updateMany.mock.calls[0][0].data).toMatchObject({
-      status: 'REVOKED',
-      credentialRef: null,
-      lastErrorCode: 'OPERATOR:conta pessoal',
-    });
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'REVOKED',
+          credentialRef: null,
+          lastErrorCode: 'OPERATOR:conta pessoal',
+        }),
+      }),
+    );
   });
 });
