@@ -91,7 +91,7 @@ test("resumo de entregadores nao fica preso em 'carregando' quando a query falha
   );
   assert.match(
     courier,
-    /\{summaryQuery\.isError && \(\s*<div className="rd-load-alert" role="alert">[\s\S]*?loadFailureText\(\s*summaryQuery\.error,\s*t\("delivery\.couriers\.summary\.loadError"\),\s*\)[\s\S]*?onClick=\{\(\) => void summaryQuery\.refetch\(\)\}/,
+    /\{summaryQuery\.isError && \(\s*<div className="rd-load-alert" role="alert">[\s\S]*?loadFailureText\(\s*t,\s*summaryQuery\.error,\s*t\("delivery\.couriers\.summary\.loadError"\),\s*\)[\s\S]*?onClick=\{\(\) => void summaryQuery\.refetch\(\)\}/,
     "a falha precisa de motivo real + retry, nao de painel vazio",
   );
 });
@@ -110,7 +110,7 @@ test("equipe de entregadores nunca vira 'zero pessoas' por falha de carga", () =
 test("salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido", () => {
   assert.match(
     location,
-    /\{saveZones\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{saveZones\.error instanceof Error && saveZones\.error\.message\s*\?\s*saveZones\.error\.message\s*:\s*t\("delivery\.location\.zonesSaveError"\)\}/,
+    /\{saveZones\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{operatorErrorMessage\(\s*saveZones\.error,\s*t,\s*t\("delivery\.location\.zonesSaveError"\),\s*\)\}/,
     "config de dinheiro que falha em silencio faz a filial cobrar a tabela velha",
   );
   // A trava do POST cego: sem GET /delivery/config resolvido, `zones` e null e
@@ -130,7 +130,7 @@ test("salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
   // mandavam reescrever um endereco que estava certo).
   assert.match(
     location,
-    /\{save\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{save\.error instanceof Error && save\.error\.message\s*\?\s*save\.error\.message\s*:\s*t\("delivery\.location\.notFound"\)\}/,
+    /\{save\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{operatorErrorMessage\(save\.error, t, t\("delivery\.location\.notFound"\)\)\}/,
   );
 });
 

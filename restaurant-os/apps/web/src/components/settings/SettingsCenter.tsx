@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../admin.css";
 import "../../settings.css";
@@ -31,7 +32,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, api, type BranchSettings } from "../../lib/api";
+import { api, type BranchSettings } from "../../lib/api";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -497,9 +498,7 @@ function SettingsPanel({
     },
     onError: (e) =>
       setError(
-        e instanceof ApiError
-          ? ((e.payload as { message?: string })?.message ?? e.message)
-          : t("settings.saveError"),
+        operatorErrorMessage(e, t, t("settings.saveError")),
       ),
   });
 

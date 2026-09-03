@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -10,7 +11,6 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ApiError,
   api,
   type ChannelFinanceOnDemandRequestRow,
   type ChannelFinanceReconciliationSummary,
@@ -697,9 +697,11 @@ export function ChannelFinancePanel({
           )}
           {requestOnDemand.isError && (
             <p role="alert">
-              {requestOnDemand.error instanceof ApiError
-                ? requestOnDemand.error.message
-                : t("integrations.center.finance.unavailable.generic")}
+              {operatorErrorMessage(
+                requestOnDemand.error,
+                t,
+                t("integrations.center.finance.unavailable.generic"),
+              )}
             </p>
           )}
           {requestOnDemand.data && isUnavailable(requestOnDemand.data) && (
@@ -911,9 +913,11 @@ function QueryState<T>({
   if (query.isError) {
     return (
       <p role="alert">
-        {query.error instanceof ApiError
-          ? query.error.message
-          : t("integrations.center.finance.unavailable.generic")}
+        {operatorErrorMessage(
+          query.error,
+          t,
+          t("integrations.center.finance.unavailable.generic"),
+        )}
       </p>
     );
   }

@@ -1,5 +1,5 @@
+import { i18nTranslate, operatorErrorMessage } from "../../lib/operator-error";
 import {
-  ApiError,
   type StockMovementType,
   type UnitOfMeasure,
   type WasteReason,
@@ -103,7 +103,9 @@ export function inventoryMoneyInput(valueCents: number) {
 }
 
 export function getInventoryErrorMessage(error: unknown) {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return i18n.t("inventory.errors.generic");
+  return operatorErrorMessage(
+    error,
+    i18nTranslate(i18n),
+    i18n.t("inventory.errors.generic"),
+  );
 }

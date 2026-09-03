@@ -167,6 +167,8 @@ export const I18N_NAMESPACES = [
   "modifiers",
   "nav",
   "onboarding",
+  // Erros de operacao por codigo estruturado — ver lib/operator-error.ts.
+  "operatorErrors",
   "orders",
   "overview",
   // Comanda rapida (teclado de pedidos) — ver components/table-action/OrderPad.
