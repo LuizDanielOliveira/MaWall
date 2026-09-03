@@ -1394,6 +1394,8 @@ export function App() {
       trap: string;
       /** ISO com fuso, ja resolvido pelo relogio da loja. `null` = para agora. */
       scheduledFor: string | null;
+      /** Versao do aviso aceita no checkout. `null` = nenhum aviso aceito. */
+      privacyNoticeVersion: string | null;
       payment: {
         intent: PaymentIntent;
         tenderedCents: number | null;
@@ -1568,6 +1570,11 @@ export function App() {
               // byte, e a impressao digital de idempotencia nao muda por causa
               // de um campo que ninguem escolheu.
               scheduledFor: form.scheduledFor ?? undefined,
+              // Mesma disciplina do `scheduledFor` logo acima: `undefined`
+              // some do JSON canonico, entao o pedido de um bundle sem aviso
+              // congela o MESMO corpo de sempre e a impressao digital de
+              // idempotencia nao muda por causa de um campo ausente.
+              privacyNoticeVersion: form.privacyNoticeVersion ?? undefined,
               // Monotonic e congelado: o retry nunca recalcula elapsedMs.
               elapsedMs: Math.max(
                 0,

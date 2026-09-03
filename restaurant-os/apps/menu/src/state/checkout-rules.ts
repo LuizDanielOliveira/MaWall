@@ -57,7 +57,7 @@ export function validateChange(input: {
 /** O motivo do bloqueio, e para onde levar o foco quando e um campo. */
 export type SubmitBlock = {
   title: string;
-  focus?: 'phone' | 'name';
+  focus?: 'phone' | 'name' | 'privacy';
 } | null;
 
 /**
@@ -97,6 +97,15 @@ export function submitBlock(input: {
    * o que significava.
    */
   scheduledForValidWindow?: boolean;
+  /**
+   * O AVISO DE PRIVACIDADE FOI ACEITO NESTA TELA (02/09/2026).
+   *
+   * OPCIONAL, e ausente NAO bloqueia — pelo mesmo motivo de sempre neste
+   * modulo: toda chamada anterior a esta frente nao conhece o campo, e um
+   * `undefined` lido como "nao aceitou" transformaria um chamador antigo numa
+   * loja que nao vende. Quem exige o aceite e a tela que o mostra.
+   */
+  privacyAccepted?: boolean;
 }): SubmitBlock {
   /*
    * A LOJA FECHADA PAROU DE BLOQUEAR O PEDIDO AGENDADO (29/08/2026).
@@ -153,6 +162,17 @@ export function submitBlock(input: {
   }
   if (input.changeError) {
     return { title: input.changeError };
+  }
+  /*
+   * O ACEITE VEM POR ULTIMO, e a posicao e uma escolha de UX e nao de lei.
+   *
+   * Mandar "aceite o aviso" alguem cujo telefone esta errado faz a pessoa
+   * marcar a caixa, tocar em enviar de novo e so ai descobrir o telefone. A
+   * ordem desta funcao e a ordem da tela, e a tela pergunta o aviso depois dos
+   * campos.
+   */
+  if (input.privacyAccepted === false) {
+    return { title: t.errors.privacyConsent, focus: 'privacy' };
   }
   return null;
 }

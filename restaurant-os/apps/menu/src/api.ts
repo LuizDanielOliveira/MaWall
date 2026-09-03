@@ -708,6 +708,22 @@ export type PlaceOrderPayload = {
   scheduledFor?: string;
   /** Sinal antifraude congelado junto do restante do comando. */
   elapsedMs: number;
+  /**
+   * A VERSAO DO AVISO DE PRIVACIDADE QUE A PESSOA ACEITOU (02/09/2026).
+   *
+   * `AAAA-MM-DD` — o servidor recusa outro formato. Sai de
+   * `privacy-notice.ts`, que e o unico lugar onde o texto e a versao vivem
+   * juntos: se um mudar sem o outro, o ticket aponta para o aviso errado.
+   *
+   * OPCIONAL NO TIPO porque a API pode ser mais antiga que este bundle e
+   * ignorar o campo; ausente ou nulo significa "nao aceitou aviso nenhum", e o
+   * ticket grava nulo. Nao ha default de nenhum lado: um default fabricaria
+   * consentimento.
+   *
+   * O INSTANTE NAO VIAJA DAQUI. O carimbo e do relogio do servidor — um
+   * horario de aceite escolhido pelo proprio interessado nao prova nada.
+   */
+  privacyNoticeVersion?: string | null;
 };
 
 export type PlaceOrderResult = {

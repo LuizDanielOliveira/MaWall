@@ -20,6 +20,11 @@ import {
 import { PriceTicker } from '../components/PriceTicker';
 import { submitBlock, validateChange } from '../state/checkout-rules';
 import {
+  PRIVACY_NOTICE_VERSION,
+  controllerIdentity,
+  privacyNoticeLines,
+} from '../privacy-notice';
+import {
   resolveSchedule,
   scheduleBounds,
   scheduleProblem,
@@ -170,6 +175,15 @@ export function CheckoutScreen({
      * parede que o servidor teria de adivinhar de quem e.
      */
     scheduledFor: string | null;
+    /**
+     * A VERSAO DO AVISO DE PRIVACIDADE ACEITA NESTA TELA, ou `null`.
+     *
+     * `null` significa "nao aceitou aviso nenhum" e e o que o ticket grava —
+     * nunca um default. O instante do aceite NAO sobe daqui: ele e o relogio
+     * do servidor, porque um horario escolhido pelo proprio interessado nao
+     * prova nada.
+     */
+    privacyNoticeVersion: string | null;
     payment: {
       intent: PaymentIntent;
       tenderedCents: number | null;
@@ -204,6 +218,18 @@ export function CheckoutScreen({
   const [forgotten, setForgotten] = useState(false);
   /** O disclosure de privacidade: fechado o conteudo nem monta. */
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  /*
+   * O ACEITE DO AVISO — nasce FALSO e nunca vem marcado (02/09/2026).
+   *
+   * Caixa pre-marcada nao e ato afirmativo: e o formulario decidindo pela
+   * pessoa e depois chamando isso de aceite. `useState(false)` aqui e a regra,
+   * nao um detalhe de inicializacao — o dia em que alguem semear este estado
+   * com o que o aparelho lembra, o registro do ticket deixa de provar que o
+   * texto esteve na frente de alguem.
+   */
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  /** Quem responde pelo dado, tirado do perfil publico da filial. */
+  const controller = controllerIdentity(store);
   const [note, setNote] = useState('');
   const [trap, setTrap] = useState('');
   const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
@@ -330,10 +356,7 @@ export function CheckoutScreen({
     store?.maxOrderCents,
     store?.maxItems,
   );
-  const publicTotalOverCents = Math.max(
-    0,
-    totalCents - MAX_PUBLIC_ORDER_CENTS,
-  );
+  const publicTotalOverCents = Math.max(0, totalCents - MAX_PUBLIC_ORDER_CENTS);
   const maximumTotalOverCents = Math.max(
     publicTotalOverCents,
     maximum.reason === 'total' ? maximum.overCents : 0,
@@ -481,16 +504,17 @@ export function CheckoutScreen({
    */
   const isCardOnline = effectiveIntent === 'CARD_ONLINE';
   const cardRef = useRef<CardFormHandle | null>(null);
-  const changeError = isCash && store
-    ? validateChange({
-        needsChange,
-        tendered,
-        totalCents,
-        maxChangeCents: store.maxChangeCents,
-        currency: store.currency,
-        locale: store.locale,
-      })
-    : null;
+  const changeError =
+    isCash && store
+      ? validateChange({
+          needsChange,
+          tendered,
+          totalCents,
+          maxChangeCents: store.maxChangeCents,
+          currency: store.currency,
+          locale: store.locale,
+        })
+      : null;
 
   // O aviso de demora entra depois de 6s. Antes disso, um envio normal ja
   // terminou e a frase so assustaria.
@@ -556,10 +580,17 @@ export function CheckoutScreen({
         scheduling &&
         scheduleChoice !== null &&
         scheduleBlockAt(Date.now()) === null,
+      privacyAccepted,
     });
     if (blocked) {
       if (blocked.focus === 'phone') phoneRef.current?.focus();
       if (blocked.focus === 'name') nameRef.current?.focus();
+      // A CAIXA DE ACEITE ja esta visivel (ela mora FORA do disclosure), entao
+      // o que falta a quem foi barrado aqui nao e o controle: e o TEXTO. Abrir
+      // o `<details>` poe na tela o aviso que a frase de erro manda aceitar —
+      // mandar aceitar um texto que nasce fechado seria pedir assinatura em
+      // papel dobrado.
+      if (blocked.focus === 'privacy') setPrivacyOpen(true);
       return setError({ title: blocked.title });
     }
     if (!store) return;
@@ -616,6 +647,15 @@ export function CheckoutScreen({
         // qualquer escolha fora das travas, entao aqui ou ha um instante
         // valido ou o pedido e para agora.
         scheduledFor: scheduling ? (scheduleChoice?.iso ?? null) : null,
+        /*
+         * A VERSAO ACEITA viaja com o pedido e fica gravada no ticket.
+         *
+         * `null` quando a caixa nao foi marcada — o que hoje `submitBlock` ja
+         * recusa, mas a fronteira e escrita mesmo assim: o dia em que a tela
+         * mudar, o corpo continua dizendo a verdade em vez de afirmar um
+         * aceite que nao houve.
+         */
+        privacyNoticeVersion: privacyAccepted ? PRIVACY_NOTICE_VERSION : null,
         payment: {
           // A forma CORRIGIDA pela politica da loja, e nao a ultima que o
           // cliente tocou: com o pre-pagamento obrigatorio, mandar a escolha
@@ -623,8 +663,7 @@ export function CheckoutScreen({
           intent: effectiveIntent,
           // O troco so viaja quando o cliente pediu troco. Mandar o total como
           // "pago com" faria o entregador sair com dinheiro trocado a toa.
-          tenderedCents:
-            parsedTendered?.ok ? parsedTendered.cents : null,
+          tenderedCents: parsedTendered?.ok ? parsedTendered.cents : null,
           note: '',
           card: sealedCard,
         },
@@ -687,7 +726,10 @@ export function CheckoutScreen({
             title: t.errors.cardDeclined,
             hint: t.errors.cardDeclinedHint,
           });
-        } else if (scheduling && (caught.status === 409 || caught.status === 400)) {
+        } else if (
+          scheduling &&
+          (caught.status === 409 || caught.status === 400)
+        ) {
           /*
            * A RECUSA DO AGENDAMENTO — e a razao de ela vir antes dos dois
            * ramos genericos abaixo.
@@ -713,7 +755,10 @@ export function CheckoutScreen({
           // Rede: NAO afirmamos que falhou. O servidor pode ter recebido, e a
           // chave idempotente cobre o reenvio — dizer "nao foi enviado" faria o
           // cliente ligar para a loja por um pedido que ja esta na cozinha.
-          setError({ title: t.errors.sendUnknown, hint: t.errors.sendUnknownHint });
+          setError({
+            title: t.errors.sendUnknown,
+            hint: t.errors.sendUnknownHint,
+          });
         } else if (caught.status === SHOP_REFUSED) {
           // Sucesso opaco com total zerado. Aqui afirmamos o contrario do 0:
           // sabemos que NADA nasceu, e por isso a frase pode mandar reenviar
@@ -1070,7 +1115,7 @@ export function CheckoutScreen({
               onChange={onFulfillmentChange}
             />
 
-          {/*
+            {/*
             O QUANDO MORA NO MESMO CARTAO DO COMO.
             ======================================
             O servidor aceita `scheduledFor` ha meses e a loja nunca perguntou:
@@ -1096,7 +1141,7 @@ export function CheckoutScreen({
             escolha no mesmo formulario obrigariam o cliente a aprender a
             segunda.
           */}
-          {canSchedule ? (
+            {canSchedule ? (
               <fieldset className="shop-schedule" disabled={locked}>
                 <legend className="shop-sr">{t.schedule.title}</legend>
                 {/* Os mesmos radios nativos do seletor de modalidade, e
@@ -1206,7 +1251,7 @@ export function CheckoutScreen({
                   </label>
                 ) : null}
               </fieldset>
-          ) : null}
+            ) : null}
           </section>
 
           {delivering ? (
@@ -1246,7 +1291,9 @@ export function CheckoutScreen({
                   <p className="shop-summary__meta">
                     {deliveryQuote.address.district} ·{' '}
                     {deliveryQuote.address.city}
-                    {deliveryForm.reference ? ` · ${deliveryForm.reference}` : ''}
+                    {deliveryForm.reference
+                      ? ` · ${deliveryForm.reference}`
+                      : ''}
                   </p>
                 </div>
               ) : (
@@ -1367,7 +1414,9 @@ export function CheckoutScreen({
                     <button
                       type="button"
                       className="shop-btn shop-btn--ghost"
-                      disabled={couponBusy || sending || locked || !couponDraft.trim()}
+                      disabled={
+                        couponBusy || sending || locked || !couponDraft.trim()
+                      }
                       onClick={async () => {
                         setCouponBusy(true);
                         setCouponRefused(false);
@@ -1399,53 +1448,59 @@ export function CheckoutScreen({
             {/* Os dois campos num envelope proprio (Tela 05): empilhados no
                 celular, lado a lado no desktop — o wrapper e quem decide. */}
             <div className="shop-co__fields">
-            <label className="shop-field">
-              <span className="shop-field__label">{t.checkout.phoneLabel}</span>
-              <input
-                ref={phoneRef}
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel"
-                value={phone}
-                maxLength={16}
-                disabled={locked}
-                onChange={(event) => setPhone(maskPhone(event.target.value))}
-                onBlur={() => setTouched((c) => ({ ...c, phone: true }))}
-                placeholder="(11) 98765-4321"
-                aria-invalid={touched.phone && !phoneValid ? 'true' : undefined}
-                aria-describedby="phone-help"
-              />
-              <span className="shop-field__hint" id="phone-help">
-                {touched.phone && !phoneValid ? (
-                  <span className="shop-field__error" role="alert">
-                    {t.errors.phone}
-                  </span>
-                ) : (
-                  t.checkout.phoneHint
-                )}
-              </span>
-            </label>
-
-            <label className="shop-field">
-              <span className="shop-field__label">{t.checkout.nameLabel}</span>
-              <input
-                ref={nameRef}
-                type="text"
-                autoComplete="name"
-                value={name}
-                maxLength={80}
-                disabled={locked}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={() => setTouched((c) => ({ ...c, name: true }))}
-                placeholder={t.checkout.namePlaceholder}
-                aria-invalid={touched.name && !nameValid ? 'true' : undefined}
-              />
-              {touched.name && !nameValid ? (
-                <span className="shop-field__error" role="alert">
-                  {t.errors.name}
+              <label className="shop-field">
+                <span className="shop-field__label">
+                  {t.checkout.phoneLabel}
                 </span>
-              ) : null}
-            </label>
+                <input
+                  ref={phoneRef}
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  value={phone}
+                  maxLength={16}
+                  disabled={locked}
+                  onChange={(event) => setPhone(maskPhone(event.target.value))}
+                  onBlur={() => setTouched((c) => ({ ...c, phone: true }))}
+                  placeholder="(11) 98765-4321"
+                  aria-invalid={
+                    touched.phone && !phoneValid ? 'true' : undefined
+                  }
+                  aria-describedby="phone-help"
+                />
+                <span className="shop-field__hint" id="phone-help">
+                  {touched.phone && !phoneValid ? (
+                    <span className="shop-field__error" role="alert">
+                      {t.errors.phone}
+                    </span>
+                  ) : (
+                    t.checkout.phoneHint
+                  )}
+                </span>
+              </label>
+
+              <label className="shop-field">
+                <span className="shop-field__label">
+                  {t.checkout.nameLabel}
+                </span>
+                <input
+                  ref={nameRef}
+                  type="text"
+                  autoComplete="name"
+                  value={name}
+                  maxLength={80}
+                  disabled={locked}
+                  onChange={(event) => setName(event.target.value)}
+                  onBlur={() => setTouched((c) => ({ ...c, name: true }))}
+                  placeholder={t.checkout.namePlaceholder}
+                  aria-invalid={touched.name && !nameValid ? 'true' : undefined}
+                />
+                {touched.name && !nameValid ? (
+                  <span className="shop-field__error" role="alert">
+                    {t.errors.name}
+                  </span>
+                ) : null}
+              </label>
             </div>
 
             <label className="shop-field">
@@ -1462,60 +1517,6 @@ export function CheckoutScreen({
                 {t.checkout.rememberDataHint}
               </span>
             </label>
-
-          {/*
-            PRIVACIDADE E ESQUECIMENTO, colapsados atras de UMA linha (veredito
-            28/08: "ta ocupando um card inteiro"): quem quer ler abre; quem quer
-            pagar passa reto.
-
-            Mora DENTRO do cartao de dados, e nao num cartao proprio, por dois
-            motivos que apontam para o mesmo lugar: e a nota de rodape DESTES
-            campos ("como usamos estes dados" nao e um assunto separado do
-            "seus dados"), e cada cartao a mais desloca a coluna inteira para
-            dentro da faixa que a barra fixa engole no scroll-top — a sonda de
-            cobertura do gate reprovou, em rodadas seguidas, o campo que
-            calhava de cair ali. Cartao a menos, uma vitima a menos.
-          */}
-          <div className="shop-co__aside">
-            <details
-              className="shop-co__privacy"
-              open={privacyOpen}
-              onToggle={(event) =>
-                setPrivacyOpen((event.target as HTMLDetailsElement).open)
-              }
-            >
-              <summary>{t.checkout.privacyLink}</summary>
-              {/* O conteudo so EXISTE aberto: fechado, um botao presente e
-                  inalcancavel no DOM e exatamente o que a sonda de alcance
-                  do gate reprova — nao renderizar diz o que se quer dizer. */}
-              {privacyOpen ? (
-                <>
-                  <p className="shop-field__hint">{t.checkout.privacyBody}</p>
-                  {forgotten ? (
-                    <p className="shop-field__hint" role="status">
-                      {t.checkout.forgetDataDone}
-                    </p>
-                  ) : (
-                    <p className="shop-co__forget">
-                      <span>{t.checkout.forgetDataHint}</span>
-                      <button
-                        type="button"
-                        disabled={locked}
-                        onClick={() => {
-                          setName('');
-                          setPhone('');
-                          setForgotten(true);
-                          onForget();
-                        }}
-                      >
-                        {t.checkout.forgetData}
-                      </button>
-                    </p>
-                  )}
-                </>
-              ) : null}
-            </details>
-          </div>
           </section>
 
           <section className="shop-co__block">
@@ -1635,6 +1636,112 @@ export function CheckoutScreen({
           </section>
 
           {/*
+            O AVISO DE PRIVACIDADE E O ACEITE — ultimo bloco do formulario,
+            colado no botao que envia (03/09/2026).
+
+            ONDE ELE MORAVA, E POR QUE SAIU DE LA. Ate 02/09 este bloco era a
+            nota de rodape do CARTAO DE DADOS, e a posicao se sustentava
+            enquanto ele era invisivel no celular: a classe que ele dividia com
+            o painel lateral do desktop (`shop-co__aside`) carrega
+            `display: none` fora de 62rem. Corrigida a invisibilidade, o gate de
+            navegador mediu o preco da posicao antiga — numa tela de 390x844,
+            com a rolagem no TOPO, o `<summary>` do aviso caia em y=757 e o
+            botao da barra fixa comeca em y=752: o disclosure nascia inteiro
+            atras do CTA, e a sonda de cobertura reprovou.
+
+            E NAO HAVIA COMO SUBI-LO. O bloco inteiro (aviso + aceite) passa de
+            110px de altura; qualquer subida que salvasse o `<summary>` jogaria
+            a CAIXA DE ACEITE — que e obrigatoria para enviar — para dentro da
+            mesma faixa. Trocar um controle coberto por outro nao e conserto.
+
+            A POSICAO NOVA e a que a tela pedia desde o comeco: o aceite
+            qualifica o ENVIO, e agora ele fica imediatamente acima do botao que
+            envia, depois de a pessoa ter escolhido tudo. No topo da rolagem ele
+            nasce abaixo da dobra, que e o normal do ultimo bloco de um
+            formulario longo, e a reserva de rodape da folha de paridade e o que
+            garante que ele role folgado acima da barra.
+          */}
+          <div className="shop-co__privacybox">
+            <details
+              className="shop-co__privacy"
+              open={privacyOpen}
+              onToggle={(event) =>
+                setPrivacyOpen((event.target as HTMLDetailsElement).open)
+              }
+            >
+              <summary>{t.checkout.privacyLink}</summary>
+              {/* O conteudo so EXISTE aberto: fechado, um botao presente e
+                  inalcancavel no DOM e exatamente o que a sonda de alcance
+                  do gate reprova — nao renderizar diz o que se quer dizer. */}
+              {privacyOpen ? (
+                <>
+                  {/*
+                    O AVISO, linha a linha (02/09/2026). Antes havia UMA frase
+                    aqui e nada mais: nenhum controlador identificado, nenhuma
+                    finalidade escrita, nenhum prazo, nenhum canal do titular e
+                    nenhuma versao. `controller` nulo so acontece com o perfil
+                    ainda carregando — e ali o cartao inteiro nem aparece.
+                  */}
+                  {controller ? (
+                    <ul className="shop-co__privacylist">
+                      {privacyNoticeLines(controller).map((linha) => (
+                        <li key={linha} className="shop-field__hint">
+                          {linha}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className="shop-field__hint">{t.checkout.privacyBody}</p>
+                  {forgotten ? (
+                    <p className="shop-field__hint" role="status">
+                      {t.checkout.forgetDataDone}
+                    </p>
+                  ) : (
+                    <p className="shop-co__forget">
+                      <span>{t.checkout.forgetDataHint}</span>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                          setName('');
+                          setPhone('');
+                          setForgotten(true);
+                          onForget();
+                        }}
+                      >
+                        {t.checkout.forgetData}
+                      </button>
+                    </p>
+                  )}
+                </>
+              ) : null}
+            </details>
+
+            {/*
+              O ACEITE FICA FORA DO DISCLOSURE, e isso e a regra e nao a
+              estetica: o conteudo do `<details>` fechado nem existe no DOM
+              (ver o comentario do disclosure acima), e um controle
+              obrigatorio que so existe depois de um toque em outro controle e
+              exatamente o que a sonda de alcance do gate reprova — e o que a
+              lei chamaria de aceite que ninguem viu.
+            */}
+            <label className="shop-field shop-co__consent">
+              <span className="shop-co__forget">
+                <input
+                  type="checkbox"
+                  checked={privacyAccepted}
+                  disabled={locked}
+                  onChange={(event) => setPrivacyAccepted(event.target.checked)}
+                />
+                <span>{t.checkout.privacyAccept}</span>
+              </span>
+              <span className="shop-field__hint">
+                {t.checkout.privacyAcceptHint}
+              </span>
+            </label>
+          </div>
+
+          {/*
             Isca. Fora da tela e fora do foco: gente não preenche, robô
             preenche tudo. `aria-hidden` + `tabIndex={-1}` para não atrapalhar
             ninguém.
@@ -1670,10 +1777,7 @@ export function CheckoutScreen({
               {/* Erro no envio é o beco sem saída mais caro do fluxo: o cliente
                   já escolheu, já digitou e não tem mais o que tentar sozinho.
                   Só aparece se a filial publicou telefone. */}
-              <StoreContact
-                store={store}
-                className="shop-error__contact"
-              />
+              <StoreContact store={store} className="shop-error__contact" />
             </p>
           ) : null}
 

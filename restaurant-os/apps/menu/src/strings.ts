@@ -266,9 +266,56 @@ export const t = {
     // UMA linha (veredito 28/08): a prosa completa mora no disclosure de
     // privacidade logo abaixo — dizer tudo duas vezes era o card gigante.
     rememberDataHint: "Opcional — sem marcar, nada fica guardado.",
-    privacyLink: "Como usamos estes dados",
+    privacyLink: "Quem recebe seus dados e como falar com eles",
+    // A NOTA SOBRE ESTE APARELHO, e só ela: o que o restaurante faz com os
+    // dados agora é dito, linha a linha, no aviso acima (`privacyNotice`), e
+    // repetir a mesma frase duas vezes no mesmo bloco era o cartão gigante que
+    // o veredito de 28/08 recusou. O prazo de 30 dias entrou em 02/09/2026,
+    // junto com o carimbo que a loja passou a gravar no armazenamento local.
     privacyBody:
-      "Nome, telefone e endereço seguem para o restaurante concluir este pedido. Este aparelho só os guarda para a próxima visita se você marcar a opção acima.",
+      "Este aparelho só guarda nome, telefone e endereço para a próxima visita se você marcar a opção acima — e por 30 dias, renovados a cada pedido.",
+    /*
+     * O AVISO DE PRIVACIDADE, escrito por linhas e não por parágrafo (02/09).
+     *
+     * Cada linha responde UMA pergunta da lei — quem trata, para quê, por
+     * quanto tempo, como falar com quem responde — porque um bloco de prosa
+     * dentro de um disclosure no meio do checkout é exatamente o que ninguém
+     * lê. A versão fecha a lista: é ela que fica gravada no pedido.
+     *
+     * O CONTROLADOR É O RESTAURANTE, e o nome vem do perfil público dele. Não
+     * há campo de razão social nem de CNPJ no sistema (medido em 02/09/2026),
+     * então o aviso identifica pelo nome e pelo endereço publicados, que é a
+     * identificação possível e verdadeira. Inventar uma razão social seria
+     * pior que a lacuna.
+     */
+    privacyNotice: {
+      controller: (name: string, address: string | null) =>
+        address
+          ? `Quem trata seus dados é ${name}, ${address} — é o restaurante que recebe o pedido, não o aplicativo.`
+          : `Quem trata seus dados é ${name} — é o restaurante que recebe o pedido, não o aplicativo.`,
+      purpose:
+        "Nome, telefone e endereço são usados só para preparar, cobrar e entregar este pedido. Não são vendidos nem usados para propaganda.",
+      retention:
+        "O restaurante guarda o pedido pelo prazo da obrigação fiscal; o cadastro que ele mantiver de você tem prazo próprio e pode ser apagado a pedido.",
+      rights: (phone: string | null) =>
+        phone
+          ? `Para ver, corrigir ou apagar seus dados, fale com o restaurante pelo ${phone}.`
+          : "Para ver, corrigir ou apagar seus dados, fale com o restaurante pelo canal de atendimento dele.",
+      version: (version: string) => `Versão deste aviso: ${version}.`,
+    },
+    /*
+     * O ACEITE — um ato afirmativo, e não uma linha de rodapé.
+     *
+     * O rótulo diz ACEITAR O AVISO, e não "autorizo o tratamento": os dados do
+     * pedido são tratados para EXECUTAR O PEDIDO (art. 7, V), não por
+     * consentimento. Pedir uma autorização que a pessoa não pode negar sem
+     * perder o serviço é justamente o consentimento que a lei não reconhece
+     * (art. 8, §§ 3º e 4º) — e ainda assim a pessoa precisa ter LIDO. O que
+     * fica gravado é o aceite do aviso, com data e versão.
+     */
+    privacyAccept: "Li e aceito o aviso de privacidade acima",
+    privacyAcceptHint:
+      "Obrigatório para enviar. Fica registrado com a data e a versão do aviso.",
     recoverOrder: "Verificar o pedido sem duplicar",
     recoveringOrder: "Verificando pedido…",
     // A linha sob o CTA de pagar (Tela 02 do mockup): a razao de a pessoa
@@ -945,6 +992,11 @@ export const t = {
     quoteStaleHint: "Toque em trocar endereço e confirme o ponto outra vez.",
     phone: "Confira o telefone: use DDD e número.",
     name: "Escreva um nome para a loja te chamar.",
+    // Diz ONDE está o que falta, e não só que falta: o aviso mora num
+    // disclosure que pode estar fechado, e "aceite o aviso" sem dizer onde é
+    // uma parede sem maçaneta.
+    privacyConsent:
+      "Abra o aviso de privacidade e marque o aceite para enviar o pedido.",
     network: "Não conseguimos falar com a loja.",
     networkHint: "Confira sua conexão e tente de novo.",
     // Falha de REDE no envio: não afirmamos que o pedido não foi feito. O
