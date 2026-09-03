@@ -161,6 +161,16 @@ export type IfoodFinancialEvent = {
     balanceId: string | null;
   };
   amount: { value: string | null };
+  /**
+   * Base comissionada e percentual da taxa. NAO ha `feeAmount` aqui de
+   * proposito (verificado em 03/09/2026): a doc publica do Financial Events
+   * so define `baseValue` e `feePercentage` no `billing`, e o VALOR EM REAIS
+   * da comissao ja vem em `amount.value` — com sinal, do proprio parceiro.
+   * Nada nesta casa recalcula comissao a partir do percentual, entao nao ha
+   * divergencia de arredondamento a corrigir; e um campo que a doc nao
+   * confirma nao entra no shape saneado so por precaucao. Se a homologacao
+   * mostrar `billing.feeAmount` na resposta real, ele entra aqui com sonda.
+   */
   billing: { baseValue: string | null; feePercentage: string | null };
   reference: { type: string | null; id: string | null; date: string | null };
   hasTransferImpact: boolean | null;
@@ -238,13 +248,29 @@ export type IfoodSettlementItem = {
   type: string | null;
   product: string | null;
   status: string | null;
+  /**
+   * O que a loja RECEBEU: `amount` na liquidacao,
+   * `anticipatedPaymentAmount` na antecipacao (o liquido, ja sem a taxa).
+   */
   amountCents: number | null;
+  /** Quando caiu: `paymentDate` / `anticipatedPaymentDate`. */
   paymentDate: string | null;
   /** Dados bancarios MASCARADOS (so os 4 ultimos digitos, quando ha). */
   account: { bank: string | null; suffix: string | null } | null;
   /** Janela de calculo do repasse (antecipacoes a trazem; liquidacoes podem). */
   calculationStartDate: string | null;
   calculationEndDate: string | null;
+  /**
+   * SO ANTECIPACAO (null na liquidacao). O valor ORIGINAL do repasse, a taxa
+   * que a loja pagou para receber antes (valor e percentual) e a data em que
+   * o dinheiro cairia sem antecipacao. Nomes da doc "API Antecipation";
+   * ausente = ILEGIVEL (null), nunca zero — zero seria afirmar que a
+   * antecipacao nao custou nada.
+   */
+  originalAmountCents: number | null;
+  feeCents: number | null;
+  feePercentage: number | null;
+  originalPaymentDate: string | null;
 };
 
 export type IfoodSettlementsPage = {
@@ -6303,6 +6329,17 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
   const items = Array.isArray(settlement.closingItems)
     ? (settlement.closingItems as unknown[])
     : [settlement];
+  // A JANELA DE APURACAO MORA NO SETTLEMENT, NAO NO ITEM (03/09/2026). A doc
+  // publica `startDateCalculation`/`endDateCalculation` um nivel ACIMA do
+  // closingItem; lidos no item (como estavam) os dois campos saiam sempre
+  // null nos DOIS relatorios. Os nomes antigos ficam como ultimo recurso
+  // porque um dialeto que os traga no item nao custa nada aceitar.
+  const calculationStart = flexibleText(
+    settlement.startDateCalculation ?? settlement.calculationStartDate,
+  );
+  const calculationEnd = flexibleText(
+    settlement.endDateCalculation ?? settlement.calculationEndDate,
+  );
   return items.flatMap((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
     const closing = item as Record<string, unknown>;
@@ -6319,8 +6356,21 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
         type: nullableText(closing.type),
         product: nullableText(closing.product),
         status: nullableText(closing.status),
-        amountCents: moneyCents(closing.amount ?? closing.value),
-        paymentDate: flexibleText(closing.paymentDate ?? closing.date),
+        // ANTECIPACAO PRIMEIRO (03/09/2026). A API de Antecipação publica o
+        // dinheiro em `anticipatedPaymentAmount`/`anticipatedPaymentDate` —
+        // nomes que NAO existiam em nenhuma linha deste repositorio. O parser
+        // lia so `amount ?? value` e `paymentDate ?? date` (os nomes da doc de
+        // Settlement, corretos LA), entao numa loja com plano de antecipacao
+        // contratado a tabela "Antecipações" mostrava Valor "—" e Pagamento
+        // "—" em toda linha, e a taxa da antecipacao nao era lida. Os nomes
+        // de Settlement seguem no fallback: e o MESMO envelope para os dois
+        // relatorios.
+        amountCents: moneyCents(
+          closing.anticipatedPaymentAmount ?? closing.amount ?? closing.value,
+        ),
+        paymentDate: flexibleText(
+          closing.anticipatedPaymentDate ?? closing.paymentDate ?? closing.date,
+        ),
         account: account
           ? {
               bank: flexibleText(
@@ -6334,8 +6384,28 @@ function parseSettlementEntries(entry: unknown): IfoodSettlementItem[] {
         // novo do parceiro (documento, chave Pix, agencia fora de
         // accountDetails) iria junto sem ninguem decidir. So o que a tela usa
         // e o que a sonda provou inofensivo passa.
-        calculationStartDate: flexibleText(closing.calculationStartDate),
-        calculationEndDate: flexibleText(closing.calculationEndDate),
+        // A JANELA e procurada NOS DOIS NIVEIS: a doc publica
+        // `startDateCalculation`/`endDateCalculation` no envelope do
+        // settlement, mas descreve os dois como parte do relatorio de
+        // antecipacao sem fixar a altura. Ler so um nivel foi exatamente o
+        // defeito anterior (lida no item, saia sempre null); ler os dois, com
+        // o item vencendo por ser o mais especifico, nao custa nada e nao
+        // pode errar.
+        calculationStartDate:
+          flexibleText(
+            closing.startDateCalculation ?? closing.calculationStartDate,
+          ) ?? calculationStart,
+        calculationEndDate:
+          flexibleText(
+            closing.endDateCalculation ?? closing.calculationEndDate,
+          ) ?? calculationEnd,
+        // O CUSTO DA ANTECIPACAO, que a loja pagou e nunca viu na tela.
+        // Liquidacao comum nao traz nenhum destes: sai null (ilegivel) e o
+        // painel nem mostra as colunas.
+        originalAmountCents: moneyCents(closing.originalPaymentAmount),
+        feeCents: moneyCents(closing.feeAmount),
+        feePercentage: finiteNumber(closing.feePercentage),
+        originalPaymentDate: flexibleText(closing.originalPaymentDate),
       },
     ];
   });
@@ -6355,6 +6425,10 @@ export const IFOOD_SETTLEMENT_ITEM_FIELDS = Object.freeze([
   'account',
   'calculationStartDate',
   'calculationEndDate',
+  'originalAmountCents',
+  'feeCents',
+  'feePercentage',
+  'originalPaymentDate',
 ] as const);
 
 /** Texto do provedor: vazio e ausencia, nao string vazia. */

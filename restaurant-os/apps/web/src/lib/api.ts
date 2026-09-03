@@ -1704,12 +1704,48 @@ export type ChannelFinanceSettlementItem = {
   type: string | null;
   product: string | null;
   status: string | null;
+  /** Recebido: `amount` na liquidacao, valor ANTECIPADO na antecipacao. */
   amountCents: number | null;
   paymentDate: string | null;
   account: { bank: string | null; suffix: string | null } | null;
   /** Janela de calculo do repasse (antecipacoes a trazem). */
   calculationStartDate: string | null;
   calculationEndDate: string | null;
+  /**
+   * So a ANTECIPACAO traz: valor original, o que a antecipacao custou (valor
+   * e percentual) e a data em que o repasse cairia sem ela. `null` e
+   * ILEGIVEL — a tabela imprime "—", nunca R$ 0,00.
+   */
+  originalAmountCents: number | null;
+  feeCents: number | null;
+  feePercentage: number | null;
+  originalPaymentDate: string | null;
+};
+
+/**
+ * A separacao REPASSE NORMAL x REPASSE ANTECIPADO do mesmo envelope, com a
+ * TAXA somada a parte. Opcional: backend anterior ao campo nao o devolve e a
+ * tela degrada para a tabela sem o resumo.
+ */
+export type ChannelFinanceSettlementSplit = {
+  regular: { count: number; amountCents: number | null; unreadable: number };
+  anticipated: {
+    count: number;
+    amountCents: number | null;
+    unreadable: number;
+    originalAmountCents: number | null;
+    feeCents: number | null;
+  };
+  /** Linhas antecipadas cujos tres numeros nao fecham (`original - taxa != antecipado`). */
+  mismatches: Array<{
+    reason: "INCOMPLETE" | "DOES_NOT_ADD_UP";
+    type: string | null;
+    paymentDate: string | null;
+    originalAmountCents: number | null;
+    feeCents: number | null;
+    amountCents: number | null;
+    differenceCents: number | null;
+  }>;
 };
 
 export type ChannelFinanceSettlementsReport = {
@@ -1720,6 +1756,7 @@ export type ChannelFinanceSettlementsReport = {
   balanceCents: number | null;
   merchantId: string | null;
   settlements: ChannelFinanceSettlementItem[];
+  split?: ChannelFinanceSettlementSplit;
 };
 
 export type ChannelFinanceReconciliationSummary = {

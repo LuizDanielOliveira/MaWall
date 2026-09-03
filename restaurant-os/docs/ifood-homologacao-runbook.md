@@ -265,6 +265,26 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
   que falta é a parte do dono (formulário + CNPJ + reunião). Liquidações e
   antecipações só foram vistas VAZIAS no sandbox — o shape dos itens vem da
   doc (`closingItems`) e é tolerante, mas nunca foi lido com dados.
+  - **Corrigido em 03/09/2026**: o parser lia só `amount`/`paymentDate` (os
+    nomes da doc de *Settlement*), então numa loja com plano de antecipação
+    contratado a tabela "Antecipações" mostrava Valor "—", Pagamento "—" e
+    nunca a TAXA. A doc "API Antecipation" publica
+    `anticipatedPaymentAmount`, `anticipatedPaymentDate`,
+    `originalPaymentAmount`, `originalPaymentDate`, `feeAmount` e
+    `feePercentage` dentro de `closingItems`, e a janela de apuração
+    (`startDateCalculation`/`endDateCalculation`) — lida agora nos dois níveis
+    (settlement e item), porque lê-la só no item era o defeito anterior.
+    Todos com os nomes de Settlement no fallback (é o mesmo envelope). Campo
+    ausente sai **ilegível** (`null` → "—" na tela), nunca zero. Continua
+    valendo o aviso acima: nenhum item de antecipação foi lido com dados
+    reais; a prova é a doc, não a sonda.
+  - **Conciliação separa os dois repasses** (mesma tabela): o relatório traz um
+    `split` com repasse normal e repasse antecipado somados **à parte**, com a
+    TAXA total da antecipação visível, e confere os três números de cada
+    antecipação (`original - taxa = antecipado`). Linha que não fecha aparece
+    nomeada, com a diferença, e o painel mostra o aviso em vermelho: ou o
+    parceiro publicou número errado, ou lemos campo errado, e nos dois casos é
+    dinheiro do dono.
 - **Catalog** (22/08): limites do parceiro conferidos antes do PUT, recusa
   classificada, `PATCH /items/price` por comando e reflexo ≤2 s do 86 estão
   FEITOS; o corpo do PATCH de preço segue a doc e só será provado na primeira
@@ -293,6 +313,13 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
   segue **A PROVAR com tráfego real** está listado nos itens acima.
 - Evidências no REJECT da disputa: o DTO não expõe `evidences` (não
   inventado). Recusa de rascunho (`reject`) não guarda estado para reabrir.
+- `billing.feeAmount` no **Financial Events**: **A CONFIRMAR na sessão**. A doc
+  pública define no `billing` apenas `baseValue` e `feePercentage`, e o valor
+  em reais da comissão já vem em `amount.value` (com sinal, do parceiro) — que
+  é o que esta casa usa. Nada aqui recalcula comissão a partir do percentual,
+  então **não há divergência de arredondamento** a corrigir; o campo não foi
+  inventado no shape saneado. Se a resposta real trouxer `billing.feeAmount`,
+  ele entra com sonda.
 - `goingToDestination` (logística reversa) respondeu 202 na sonda de 31/07 mas
   não está na doc (os passos documentados são goingToOrigin/arrivedAtOrigin/
   dispatch/arrivedAtDestination). Só importa para a homologação Logistics.
