@@ -624,9 +624,7 @@ export type BackgroundDeadLetterDiscardCategory =
   | "OPERATOR_CONFIRMED_NO_REPLAY";
 
 export type BackgroundDeadLetterClassification =
-  | "REPLAY_SAFE"
-  | "POISON"
-  | "EXPIRED";
+  "REPLAY_SAFE" | "POISON" | "EXPIRED";
 
 /**
  * Veredito do classificador da DLQ, calculado NO SERVIDOR pelas mesmas 7 regras
@@ -6467,8 +6465,21 @@ export function newIdempotencyKey(): string {
 }
 
 // M3: cobranca Pix integrada (PagSeguro) — jornal + QR + liquidacao.
+/**
+ * `DISPUTED` e `CHARGED_BACK` entraram em 02/09/2026: o cliente contestou no
+ * provedor (o valor pode voltar) e o chargeback consumado (o dinheiro saiu).
+ * Nenhum dos dois aceita estorno pela tela — o dinheiro ja esta em disputa ou
+ * ja foi embora, e devolver por cima seria pagar duas vezes.
+ */
 export type PaymentChargeStatus =
-  "PENDING" | "PAID" | "SETTLED" | "EXPIRED" | "CANCELLED" | "FAILED";
+  | "PENDING"
+  | "PAID"
+  | "SETTLED"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "FAILED"
+  | "DISPUTED"
+  | "CHARGED_BACK";
 
 /**
  * ONDE O DINHEIRO PASSOU. Espelha `PaymentChargeRail` do servidor.
@@ -6528,11 +6539,7 @@ export type PaymentCharge = {
 
 /** Journal da devolucao, do jeito que o servidor o devolve. */
 export type RefundIntentStatus =
-  | "PENDING"
-  | "PROCESSING"
-  | "RETRYING"
-  | "SUCCEEDED"
-  | "DEAD_LETTER";
+  "PENDING" | "PROCESSING" | "RETRYING" | "SUCCEEDED" | "DEAD_LETTER";
 
 /** `NOT_CAPTURED` = nao havia o que devolver; a cobranca nunca capturou. */
 export type RefundIntentOutcome = "REFUNDED" | "NOT_CAPTURED";
@@ -6599,6 +6606,9 @@ export const CHARGE_ATTENTION_KINDS = [
   "AMOUNT_UNVERIFIED",
   "REFUND_IN_FLIGHT",
   "REFUND_DEAD_LETTER",
+  // O cliente contestou no provedor, ou o chargeback ja foi consumado. A unica
+  // classe decidida pelo STATUS da cobranca, e nao por um marcador nosso.
+  "DISPUTE",
 ] as const;
 
 export type ChargeAttentionKind = (typeof CHARGE_ATTENTION_KINDS)[number];
@@ -6634,6 +6644,14 @@ export type ChargeNeedingAttention = {
   createdAt: string;
   paidAt: string | null;
   settledAt: string | null;
+  /**
+   * A disputa (02/09/2026): quando o provedor a confirmou, quando consumou o
+   * chargeback e o status cru dele. Opcionais porque este tipo e escrito a
+   * mao e uma API mais velha que uma aba aberta ha horas nao os manda.
+   */
+  disputedAt?: string | null;
+  chargedBackAt?: string | null;
+  disputeDetail?: string | null;
   updatedAt: string;
   refundIntent: {
     status: RefundIntentStatus;
@@ -6728,12 +6746,7 @@ export type TerminalChargeKind = "credit" | "debit";
  * novos do provedor caem e param de ser notados.
  */
 export type TerminalChargeState =
-  | "OPEN"
-  | "ON_TERMINAL"
-  | "PROCESSING"
-  | "FINISHED"
-  | "CANCELED"
-  | "ERROR";
+  "OPEN" | "ON_TERMINAL" | "PROCESSING" | "FINISHED" | "CANCELED" | "ERROR";
 
 export type TerminalChargeView = {
   chargeId: string;
@@ -11528,10 +11541,10 @@ export const api = {
      * mandar ordem nova para ele.
      */
     unpair(token: string, publicId: string) {
-      return apiFetch<PaymentTerminalsView>(
-        `/payments/terminals/${publicId}`,
-        { method: "DELETE", token },
-      );
+      return apiFetch<PaymentTerminalsView>(`/payments/terminals/${publicId}`, {
+        method: "DELETE",
+        token,
+      });
     },
   },
 
@@ -11775,10 +11788,7 @@ export type PublicOrderPaymentIntent =
 
 /** De onde saiu a coordenada da entrega, do mais confiavel para o menos. */
 export type PublicOrderPrecisionSource =
-  | "PIN_CONFIRMED"
-  | "GPS"
-  | "GEOCODE"
-  | "CEP_CENTROID";
+  "PIN_CONFIRMED" | "GPS" | "GEOCODE" | "CEP_CENTROID";
 
 /**
  * O ticket como a fila do operador o recebe.

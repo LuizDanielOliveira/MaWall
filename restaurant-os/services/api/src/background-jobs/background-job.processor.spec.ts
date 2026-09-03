@@ -188,9 +188,12 @@ describe('BackgroundJobProcessor', () => {
       reconcileStuckPublicOrderCharges: jest
         .fn()
         .mockResolvedValue({ branches: 1, reconciled: 2, failed: 1 }),
-      releaseStrandedPaid: jest
-        .fn()
-        .mockResolvedValue({ branches: 1, released: 1, failed: 0 }),
+      releaseStrandedPaid: jest.fn().mockResolvedValue({
+        branches: 1,
+        released: 1,
+        redelivered: 0,
+        failed: 0,
+      }),
       expireDue: jest
         .fn()
         .mockResolvedValue({ branches: 1, expired: 3, failed: 0 }),
@@ -383,6 +386,7 @@ describe('BackgroundJobProcessor', () => {
         chargesReconciled: 2,
         chargeReconcileFailed: 1,
         released: 1,
+        releaseRedelivered: 0,
         releaseFailed: 0,
       },
     });

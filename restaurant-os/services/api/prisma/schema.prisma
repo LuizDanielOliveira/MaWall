@@ -1237,6 +1237,25 @@ model PublicOrderTicket {
   /// o pedido nasceria retido, invisivel na fila, e ninguem descobriria pelo
   /// sintoma. Reter e decisao EXPLICITA: quem a toma grava `null` de proposito.
   releasedToStoreAt    DateTime?                @default(now())
+  /// O AVISO E O ACEITE AUTOMATICO DA LIBERACAO AINDA NAO ACONTECERAM.
+  ///
+  /// Gravado NO MESMO statement que preenche `releasedToStoreAt` quando o
+  /// pedido pago sai da retencao (`releaseAfterPayment`), e limpado so DEPOIS
+  /// de o evento em tempo real ter saido e o aceite automatico ter sido
+  /// tentado. Enquanto nao e nulo, a liberacao commitou e o efeito dela nao:
+  /// foi exatamente o buraco medido em 01/09/2026 — um crash, um pool
+  /// esgotado ou um deploy entre o commit e o `emitToBranch` deixavam o pedido
+  /// PAGO na fila sem ninguem ser avisado, e nenhuma varredura o achava porque
+  /// `releasedToStoreAt` ja nao era nulo.
+  ///
+  /// `releaseStrandedPaid` procura por esta coluna (com carencia de um minuto,
+  /// para nao brigar com a entrega sincrona em voo) e reexecuta os efeitos
+  /// pelo mesmo `releaseAfterPayment`. O aviso e AO MENOS UMA VEZ; o aceite
+  /// continua NO MAXIMO UMA VEZ pelo CAS de `status`.
+  ///
+  /// Nulo em todo ticket que nunca foi retido: o aviso desses sai no proprio
+  /// `create`, na mesma unidade de trabalho que grava o ticket.
+  releaseEffectsPendingAt DateTime?
   /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
   /// guardar o endereco.
   sourceIpHash         String
@@ -3260,6 +3279,17 @@ enum PaymentChargeStatus {
   EXPIRED
   CANCELLED
   FAILED
+  /// O PROVEDOR ABRIU UMA DISPUTA sobre dinheiro que JA tinha entrado
+  /// (`in_mediation` no Mercado Pago). O valor pode estar retido do lado de la;
+  /// o razao NAO muda ate a disputa ter desfecho, e nada libera pedido novo.
+  /// Volta a SETTLED/PAID se o provedor devolver `approved`; vira CHARGED_BACK
+  /// se o provedor consumar o estorno forcado. Ver `payment-charges.service.ts`.
+  DISPUTED
+  /// O DINHEIRO SAIU POR FORCA: chargeback consumado (`charged_back`) ou
+  /// estorno feito NO PROVEDOR sem intencao nossa (`refunded` sem
+  /// `RefundIntent`). Terminal. O razao recebe o lancamento de estorno forcado
+  /// (`PaymentReversal`, chave `payment-charge-chargeback:{id}`).
+  CHARGED_BACK
 }
 
 /// POR QUAL TRILHO O DINHEIRO ENTROU — Pix ou cartao.
@@ -3477,6 +3507,26 @@ model PaymentCharge {
   paidAt      DateTime?
   settledAt   DateTime?
   expiresAt   DateTime?
+
+  // ── DISPUTA E CHARGEBACK (02/09/2026) ────────────────────────────────────
+  //
+  // Ate aqui nao havia estado, webhook, tela nem runbook para disputa de
+  // cartao: o provedor devolvia `in_mediation`/`charged_back` na reconsulta,
+  // `paid` vinha `false`, e a liquidacao simplesmente devolvia a linha como
+  // estava — SETTLED, com o dinheiro ja fora da conta. Nada ficava vermelho.
+
+  /// Quando o provedor confirmou pela primeira vez que ha disputa aberta.
+  /// Fica preenchido mesmo depois de a disputa se resolver a favor da casa:
+  /// e historico, e o painel usa para dizer "esta cobranca ja foi contestada".
+  disputedAt    DateTime?
+  /// Quando o provedor confirmou que o dinheiro SAIU (chargeback consumado ou
+  /// estorno feito la). Nulo enquanto a disputa esta aberta.
+  chargedBackAt DateTime?
+  /// O status CRU do provedor na ultima reconsulta que mexeu nesta disputa
+  /// (`in_mediation`, `charged_back`, `refunded`, ou `approved/accredited` ao
+  /// resolver). Texto e nao enum: e vocabulario do provedor, e congela-lo aqui
+  /// inventaria um contrato que ele nao assinou. Nunca vai para o cliente.
+  disputeDetail String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 

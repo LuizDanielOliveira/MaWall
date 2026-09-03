@@ -18,6 +18,8 @@ import { POINT_TERMINAL_REGISTRY } from './payments/point-terminal.port';
 import { MercadoPagoPointRegistry } from './payments/mercadopago-point.registry';
 import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
+import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
+import { CouponsService } from './coupons/coupons.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -136,6 +138,20 @@ describe('o grafo de injecao monta', () => {
     expect(
       (processor as unknown as { refundIntents?: unknown }).refundIntents,
     ).toBeInstanceOf(RefundIntentService);
+
+    /*
+     * E O ACEITE DO LINK RECEBEU O DEBITO DO CUPOM.
+     *
+     * `coupons` e `@Optional()` no inbox pelo motivo de sempre (as specs o
+     * constroem por posicao), e sem ele o aceite de pedido com cupom FALHA
+     * FECHADO — em producao isso seria toda promocao recusada no aceite, com
+     * um 503 que ninguem esperaria. Esta assercao e o que garante que o
+     * container injeta o servico de verdade, na posicao certa.
+     */
+    const inbox = modulo.get(PublicOrderInboxService, { strict: false });
+    expect((inbox as unknown as { coupons?: unknown }).coupons).toBeInstanceOf(
+      CouponsService,
+    );
     await modulo.close();
   }, 120_000);
 

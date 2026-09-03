@@ -36,6 +36,8 @@ import {
   type PixOnlineProvider,
   type PixOnlineRefund,
   type PixOnlineRefundInput,
+  type ProviderChargebackNotice,
+  type ProviderDisputeSignal,
 } from './pix-online-provider.port';
 
 const BASE_URL = 'https://api.mercadopago.com';
@@ -118,6 +120,30 @@ const STATUS_PAGO = 'approved';
 const DETALHE_CREDITADO = 'accredited';
 
 const STATUS_ESTORNADO = new Set(['refunded', 'charged_back']);
+
+/**
+ * O STATUS CRU DO PAGAMENTO -> A DISPUTA, quando ha uma.
+ *
+ * Tres status, e so estes tres, lidos de `status` — o unico campo do provedor
+ * que este mapeamento conhece. `in_mediation` e o cliente contestando (o valor
+ * pode ficar retido); `charged_back` e o estorno forcado consumado; `refunded`
+ * e a devolucao feita — que so e disputa quando nao foi este sistema que a
+ * pediu, e quem sabe disso e a liquidacao, nao o adapter.
+ *
+ * Exportada porque o cliente de cartao le o MESMO vocabulario: no Mercado Pago
+ * pagamento e uma entidade so, e dois mapeamentos para a mesma pergunta seriam
+ * a garantia de um deles envelhecer errado.
+ */
+const DISPUTA_POR_STATUS: Readonly<Record<string, ProviderDisputeSignal>> =
+  Object.freeze({
+    in_mediation: 'MEDIATION',
+    charged_back: 'CHARGEBACK',
+    refunded: 'REFUNDED',
+  });
+
+export function disputaDoStatus(status: string): ProviderDisputeSignal | null {
+  return DISPUTA_POR_STATUS[status] ?? null;
+}
 
 export function objeto(valor: unknown): Record<string, unknown> | null {
   return valor && typeof valor === 'object' && !Array.isArray(valor)
@@ -289,6 +315,70 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       paidCents: pago ? reaisParaCentavos(corpo.transaction_amount) : null,
       feeCents: pago ? somaDasTaxas(corpo) : null,
       settlementDateIso: pago ? texto(corpo.money_release_date) : null,
+      dispute: disputaDoStatus(status),
+    };
+  }
+
+  /**
+   * O CHARGEBACK APONTA PARA OS PAGAMENTOS — `GET /v1/chargebacks/{id}`.
+   *
+   * O topico de chargebacks do webhook entrega o id do CHARGEBACK, e a
+   * cobranca so e encontravel pelo id do PAGAMENTO. Esta consulta faz a
+   * traducao e nada mais: o estado da cobranca continua sendo decidido pela
+   * reconsulta do pagamento, o mesmo caminho do topico `payment`.
+   *
+   * O UNICO CAMPO LIDO e `payments` (lista de ids, que o provedor manda como
+   * numero). Valor, cobertura, prazo de documentacao e o resto sao tratados
+   * como opcionais e ignorados: nao ha formato medido para eles em 02/09/2026,
+   * e inventar uma leitura de "prazo" que estivesse errada seria pior do que
+   * mandar o dono ler o painel do provedor — que e o que o runbook faz.
+   *
+   * 404 E RESPOSTA BOA (o provedor nao conhece o id) e vira `null`: o webhook
+   * responde 200 e nao entra em reentrega perpetua por um id que nunca vai
+   * existir. Falha de transporte e corpo fora do contrato LANCAM, para a
+   * reentrega acontecer em vez de o aviso morrer em silencio.
+   */
+  async findChargeback(
+    chargebackId: string,
+  ): Promise<ProviderChargebackNotice | null> {
+    const response = await this.http.request({
+      method: 'GET',
+      url: `${BASE_URL}/v1/chargebacks/${encodeURIComponent(chargebackId)}`,
+      // Sem X-Idempotency-Key, pelo mesmo motivo da consulta do pagamento: a
+      // chave pertence a CRIACAO, e aqui queremos o estado de agora.
+      headers: {
+        Authorization: `Bearer ${this.credential.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (response.status === 404) return null;
+    if (response.status < 200 || response.status >= 300) {
+      throw this.recusa('MERCADOPAGO_CHARGEBACK_CONSULT_FAILED', response);
+    }
+    const corpo = objeto(response.body);
+    const pagamentos =
+      corpo && Array.isArray(corpo.payments) ? corpo.payments : null;
+    if (!pagamentos) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CHARGEBACK_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
+    const paymentIds = pagamentos
+      .map((item) =>
+        typeof item === 'number' || typeof item === 'string'
+          ? String(item).trim()
+          : '',
+      )
+      .filter((id) => id.length > 0);
+    const idDoProvedor = corpo?.id;
+    return {
+      chargebackId:
+        typeof idDoProvedor === 'string' || typeof idDoProvedor === 'number'
+          ? String(idDoProvedor)
+          : chargebackId,
+      paymentIds,
     };
   }
 

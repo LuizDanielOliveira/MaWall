@@ -50,6 +50,13 @@ export type ReleaseOrderItemsScope = {
   tenantId: string;
   branchId: string;
   orderId: string;
+  /**
+   * Quem mandou devolver — vai para `StockMovement.createdBy`. Ausente ou nulo
+   * quando nao ha humano do nosso lado (o CAN do parceiro). Ate 02/09/2026 o
+   * cancelamento pelo painel gravava `null` mesmo tendo `user.sub` em maos: a
+   * auditoria `order.cancelled` sabia quem foi, o razao de estoque nao.
+   */
+  actorId?: string | null;
 };
 
 export type ReleasedStockLine = {
@@ -84,8 +91,14 @@ export type ReleaseOrderItemsOutcome =
  * repositorio TODA comanda nasce `IN_PREPARATION` com `startedAt` (o envio
  * auto-inicia o preparo: `orders.service.ts`, `integration-sync.service.ts`
  * e `channel-order-review.service.ts` criam assim), entao "comanda em
- * preparo" nao e evidencia de que alguem tocou no ingrediente — o item e que
- * muda de SENT para IN_PREPARATION quando o KDS da o start.
+ * preparo" nao e evidencia de que alguem tocou no ingrediente — o ITEM e a
+ * evidencia. E repare no alcance real disto: `OrdersService.send` grava o
+ * item de cozinha IN_PREPARATION com `startedAt` no proprio envio (e o
+ * balcao de `DirectOrderService` nasce IN_PREPARATION/DELIVERED), entao um
+ * pedido enviado por esses caminhos nunca chega a esta devolucao — a guarda
+ * de status de `OrdersService.cancel` o barra antes. Quem chega sao itens
+ * SENT: os materializados de canal (`channel-order-materializer.ts`, sem
+ * vinculo com o parceiro) e fluxos futuros em que o KDS e quem da o start.
  */
 export async function preparationStartedItemIds(
   tx: Prisma.TransactionClient,
@@ -228,7 +241,7 @@ export async function releaseOrderItemsWithin(
           reason,
           referenceType: ORDER_ITEM_RELEASE_REFERENCE,
           referenceId: item.id,
-          createdBy: null,
+          createdBy: scope.actorId ?? null,
         },
         select: { id: true },
       });
