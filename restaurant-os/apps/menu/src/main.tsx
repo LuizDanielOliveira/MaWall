@@ -76,8 +76,7 @@ if (root) {
         da tela. A classe entra pelo evento, que dispara sempre.
       */}
       <a
-        className="shop-skip"
-        href="#conteudo-principal"
+        className="shop-skip" href="#conteudo-principal"
         onFocus={(event) => event.currentTarget.classList.add("is-focused")}
         onBlur={(event) => {
           // A JANELA perdendo o foco de sistema dispara blur com o elemento

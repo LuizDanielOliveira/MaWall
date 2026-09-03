@@ -403,7 +403,11 @@ export type OnlineCharge = {
  * dizer que o dinheiro esta voltando.
  */
 export type PaymentStatus =
-  "PENDING" | "PAID" | "REFUND_PENDING" | "EXPIRED" | "REFUNDED";
+  | "PENDING"
+  | "PAID"
+  | "REFUND_PENDING"
+  | "EXPIRED"
+  | "REFUNDED";
 
 export type OrderStatus =
   | "PENDING_REVIEW"
@@ -1234,16 +1238,10 @@ export function sealCardIntoSnapshot(
  * vez de virar dois pedidos na cozinha.
  */
 export function newClientRequestId() {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  if (
-    typeof crypto === "undefined" ||
-    typeof crypto.getRandomValues !== "function"
-  ) {
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
     throw new Error("secure random UUID unavailable");
   }
   const bytes = crypto.getRandomValues(new Uint8Array(16));
