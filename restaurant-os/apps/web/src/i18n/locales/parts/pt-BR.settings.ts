@@ -906,6 +906,58 @@ const ptBRSettings = {
     personalSecurityTab: "Minha segurança",
     subscriptionTab: "Plano e uso",
     applied: "Configuração aplicada à operação.",
+    /*
+     * O freio da casca (varredura de 03/09/2026). A tela salvava sem dizer o
+     * que ia acontecer e perdia trabalho sem avisar; estas chaves são o que
+     * ela passou a dizer antes de gravar, ao descartar e quando o servidor
+     * recusaria o lote.
+     */
+    readOnly:
+      "Você pode ver estas configurações, mas não alterá-las: falta a permissão de gerenciar configurações.",
+    unknownGroup: "Esta seção não existe. Escolha uma aba ao lado.",
+    unsavedInTab: "Alterações não salvas nesta aba",
+    saveBlocked: "Corrija os campos marcados antes de salvar.",
+    conflict_one:
+      "Outra pessoa alterou {{count}} destas configurações enquanto você editava. Salvar substitui o valor dela pelo seu.",
+    conflict_other:
+      "Outra pessoa alterou {{count}} destas configurações enquanto você editava. Salvar substitui os valores dela pelos seus.",
+    discard: {
+      title: "Descartar as alterações?",
+      consequence_one: "{{count}} alteração ainda não salva deixa de existir.",
+      consequence_other:
+        "{{count}} alterações ainda não salvas deixam de existir.",
+      keep: "A configuração em vigor continua a mesma.",
+      confirm: "Descartar",
+    },
+    currencyConfirm: {
+      title: "Trocar a moeda da filial?",
+      from: "A moeda muda de {{from}} para {{to}}.",
+      noConversion:
+        "Nenhum preço é convertido: cada produto continua com o mesmo número, exibido na moeda nova.",
+      everywhere:
+        "Cardápio, loja online, contas e relatórios passam a mostrar {{to}} na hora.",
+      footnote:
+        "Para voltar, troque a moeda de novo aqui — os números também não serão convertidos.",
+      confirm: "Trocar a moeda",
+    },
+    rules: {
+      title: "O servidor vai recusar este conjunto:",
+      criticalBelowLate:
+        "O tempo de pedido crítico precisa ser maior ou igual ao tempo de atraso.",
+      noShowBelowTolerance:
+        "O prazo de no-show precisa ser maior ou igual à tolerância de chegada.",
+      negativeStockVsBlock:
+        "Permitir estoque negativo e bloquear venda sem estoque são regras incompatíveis: escolha uma.",
+      autoPrintKitchenWithoutPrint:
+        "Ative a impressão da cozinha antes da auto-impressão da cozinha.",
+      autoPrintBarWithoutPrint:
+        "Ative a impressão do bar antes da auto-impressão do bar.",
+    },
+    fieldErrors: {
+      empty: "Informe um número.",
+      belowMin: "O mínimo é {{min}}.",
+      aboveMax: "O máximo é {{max}}.",
+    },
     mfa: {
       title: "Autenticação em dois fatores",
       subtitle:
@@ -963,6 +1015,7 @@ const ptBRSettings = {
         admin: "Ação administrativa sensível.",
         recipes: "Requer fichas técnicas completas.",
         privacy: "Privacidade: avalie antes de ativar.",
+        currency: "Trocar a moeda não converte nenhum preço.",
       },
       fields: {
         timezone: {

@@ -42,6 +42,10 @@
 }
 
 .set-nav button {
+  /* 44px: a tela e mexida no celular (`mobile: "allow"`), e as abas mediam
+     ~38px. */
+  min-height: 44px;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -209,22 +213,36 @@
   flex: 0 0 auto;
 }
 
-/* toggle */
+/* toggle
+   O alvo de toque e o botao inteiro (56x44); o trilho de 46x27 e desenhado
+   pelo ::before, centrado. O desenho nao mudou — so o que o dedo alcanca. */
 .set-toggle {
+  width: 56px;
+  min-height: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  position: relative;
+  padding: 0;
+}
+
+.set-toggle::before {
+  content: "";
+  position: absolute;
+  top: 8.5px;
+  left: 5px;
   width: 46px;
   height: 27px;
   border-radius: 999px;
-  border: none;
   background: var(--ros-color-ivory-300);
-  position: relative;
   transition: background 0.2s ease;
-  padding: 0;
 }
 
 .set-toggle i {
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 11.5px;
+  left: 8px;
   width: 21px;
   height: 21px;
   border-radius: 50%;
@@ -233,8 +251,13 @@
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.set-toggle.is-on {
+.set-toggle.is-on::before {
   background: var(--ros-brand-action);
+}
+
+.set-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
 }
 
 .set-toggle.is-on i {
@@ -266,13 +289,89 @@
 
 .set-row-control input,
 .set-row-control select {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: 0.84375rem;
+  /* 16px: abaixo disso o iOS da zoom ao focar e a pessoa perde a linha. */
+  font-size: 1rem;
+}
+
+.set-row.is-invalid .set-row-control input,
+.set-row.is-invalid .set-row-control select {
+  border-color: var(--ros-danger);
+}
+
+.set-field-error {
+  display: block;
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--ros-danger);
+}
+
+/* O que o servidor vai recusar, dito ANTES do Salvar. */
+.set-rules {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-danger) 7%, var(--ros-surface));
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+}
+
+.set-rules strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ros-danger);
+}
+
+.set-rules ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.set-rules li + li {
+  margin-top: 3px;
+}
+
+.set-conflict,
+.set-readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.set-readonly {
+  margin: 0 0 12px;
+}
+
+.set-conflict {
+  color: var(--ros-warning-strong, var(--ros-text));
+}
+
+/* O ponto na aba que tem rascunho: a alteracao sobrevive a troca de aba, e
+   a pessoa precisa saber onde ela ficou. */
+.set-nav-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ros-warning-strong, var(--ros-brand-action));
 }
 
 .set-row-control select {

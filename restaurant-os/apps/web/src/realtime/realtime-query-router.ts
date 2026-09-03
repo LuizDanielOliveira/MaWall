@@ -229,7 +229,12 @@ export function invalidateOperationalQueries(
     }
 
     if (settingsEvent) {
-      ["branch-settings", "settings"].forEach((key) => keys.add(key));
+      // `branch-regionalization` alimenta a formatacao e o idioma de TODAS as
+      // telas; sem ela aqui, fuso/moeda/idioma salvos em outro aparelho
+      // ficavam velhos ate o proximo login.
+      ["branch-settings", "settings", "branch-regionalization"].forEach((key) =>
+        keys.add(key),
+      );
     }
 
     if (accessEvent) {

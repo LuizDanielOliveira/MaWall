@@ -867,6 +867,51 @@ const enUSSettings = {
     personalSecurityTab: "My security",
     subscriptionTab: "Plan and usage",
     applied: "Setting applied to the operation.",
+    readOnly:
+      "You can see these settings but not change them: the manage-settings permission is missing.",
+    unknownGroup: "This section does not exist. Pick a tab on the side.",
+    unsavedInTab: "Unsaved changes in this tab",
+    saveBlocked: "Fix the highlighted fields before saving.",
+    conflict_one:
+      "Someone else changed {{count}} of these settings while you were editing. Saving replaces their value with yours.",
+    conflict_other:
+      "Someone else changed {{count}} of these settings while you were editing. Saving replaces their values with yours.",
+    discard: {
+      title: "Discard the changes?",
+      consequence_one: "{{count}} unsaved change will be lost.",
+      consequence_other: "{{count}} unsaved changes will be lost.",
+      keep: "The settings in effect stay the same.",
+      confirm: "Discard",
+    },
+    currencyConfirm: {
+      title: "Change the branch currency?",
+      from: "The currency changes from {{from}} to {{to}}.",
+      noConversion:
+        "No price is converted: every product keeps the same number, shown in the new currency.",
+      everywhere:
+        "Menu, online store, bills and reports start showing {{to}} right away.",
+      footnote:
+        "To go back, change the currency again here — the numbers will not be converted either.",
+      confirm: "Change currency",
+    },
+    rules: {
+      title: "The server will reject this combination:",
+      criticalBelowLate:
+        "The critical order time must be greater than or equal to the late time.",
+      noShowBelowTolerance:
+        "The no-show deadline must be greater than or equal to the arrival tolerance.",
+      negativeStockVsBlock:
+        "Allowing negative stock and blocking sales without stock are incompatible: pick one.",
+      autoPrintKitchenWithoutPrint:
+        "Turn on kitchen printing before kitchen auto-printing.",
+      autoPrintBarWithoutPrint:
+        "Turn on bar printing before bar auto-printing.",
+    },
+    fieldErrors: {
+      empty: "Enter a number.",
+      belowMin: "The minimum is {{min}}.",
+      aboveMax: "The maximum is {{max}}.",
+    },
     mfa: {
       title: "Two-factor authentication",
       subtitle:
@@ -923,6 +968,7 @@ const enUSSettings = {
         admin: "Sensitive administrative action.",
         recipes: "Requires complete recipe sheets.",
         privacy: "Privacy: review before enabling.",
+        currency: "Changing the currency converts no price.",
       },
       fields: {
         timezone: {

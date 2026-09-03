@@ -181,9 +181,11 @@ test("batch B mutations and financial output fail closed outside known authority
     settings,
     /disabled=\{!canManage \|\| !settingsAuthorityKnown\}/,
   );
+  // `blocked` (regras cruzadas e numero fora do limite, 03/09/2026) so
+  // aperta o botao: a autoridade do servidor continua obrigatoria.
   assert.match(
     settings,
-    /disabled=\{save\.isPending \|\| !settingsAuthorityKnown\}/,
+    /disabled=\{save\.isPending \|\| !settingsAuthorityKnown \|\| blocked\}/,
   );
 });
 

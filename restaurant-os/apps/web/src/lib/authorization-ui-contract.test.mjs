@@ -340,14 +340,11 @@ test("papel customizado separa Personalizacao de Aviso de alerta em menu, render
     true,
   );
 
-  assert.match(
-    settings,
-    /\{canView && \(\s*<button\s+className=\{active === "personalization"/,
-  );
-  assert.match(
-    settings,
-    /\{canViewAlerts && \(\s*<button\s+className=\{active === "alert-delivery"/,
-  );
+  // As abas passam por `navButton(panel, ...)` desde 03/09/2026 (o botao
+  // ganhou o ponto de rascunho); a permissao que abre cada uma continua
+  // sendo a mesma, e e ela que este contrato prende.
+  assert.match(settings, /\{canView &&\s*navButton\(\s*"personalization",/);
+  assert.match(settings, /\{canViewAlerts &&\s*navButton\(\s*"alert-delivery",/);
   assert.match(
     settings,
     /active === "personalization" && canView \? \([\s\S]*<PersonalizationPanel/,
