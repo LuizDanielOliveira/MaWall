@@ -53,6 +53,7 @@ import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
 import { PaymentAccountPanel } from "./PaymentAccountPanel";
 import { PointTerminalPanel } from "./PointTerminalPanel";
+import { PrinterRoutesPanel } from "./PrinterRoutesPanel";
 import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
@@ -537,6 +538,14 @@ function SettingsPanel({
               />
             ))}
           </div>
+
+          {/* As chaves acima dizem QUAIS documentos a filial imprime; este
+              painel diz em QUAL impressora deste terminal cada papel sai — e e
+              o unico lugar onde um pareamento errado pode ser desfeito sem ter
+              um documento aberto na tela. Fica sem gate de permissao de
+              propósito: a autorizacao de porta serial e do navegador deste
+              aparelho, nao da filial, e nao ha nada para salvar no servidor. */}
+          {group.id === "print" && <PrinterRoutesPanel />}
 
           {dirty && canManage && (
             <div className="set-savebar">

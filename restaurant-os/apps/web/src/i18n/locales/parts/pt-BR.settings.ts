@@ -44,6 +44,30 @@ const ptBRSettings = {
       paymentAccount: "Recebimento",
     },
 
+    /*
+     * Aba "Impressão" — segunda metade. As chaves da filial dizem QUAIS
+     * documentos a casa imprime; este bloco fala da OUTRA pergunta, que não
+     * tinha tela nenhuma: em qual impressora deste terminal cada papel sai, e
+     * como desfazer um vínculo errado.
+     */
+    printers: {
+      title: "Impressoras deste terminal",
+      description:
+        "Cada tipo de documento sai na impressora que você escolheu aqui neste aparelho. O vínculo é do navegador deste terminal: não vale para os outros terminais da filial e não é enviado ao servidor.",
+      unpaired: "Não pareado — a próxima impressão vai perguntar",
+      forget: "Esquecer",
+      forgetHint:
+        "Esquecer não imprime nada e não apaga documento: apenas desfaz o vínculo. Na próxima impressão desse tipo o navegador pergunta de novo qual é a impressora, e a sua escolha passa a valer daí em diante.",
+      ambiguous_one: "Impressora única com este modelo.",
+      ambiguous_other:
+        "{{count}} impressoras do mesmo modelo estão autorizadas aqui, e o navegador não sabe diferenciá-las: a escolha será pedida a cada vez que o terminal for recarregado.",
+      unsupported:
+        "Este navegador não fala com impressoras térmicas por USB. Use o Chrome ou o Edge no terminal para parear as impressoras.",
+      roleKitchen: "Cozinha (comandas de preparo)",
+      roleBar: "Bar (comandas de bebida)",
+      roleCashier: "Caixa (pré-conta, conta, recibo e resumo)",
+    },
+
 
     /*
      * Aba "Recebimento". A conta que recebe o dinheiro das vendas DESTA filial.

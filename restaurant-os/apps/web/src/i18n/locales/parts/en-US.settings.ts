@@ -42,6 +42,28 @@ const enUSSettings = {
     },
 
     /*
+     * "Print" tab, second half: which printer on THIS terminal each document
+     * role goes to, and how to undo a wrong pairing.
+     */
+    printers: {
+      title: "Printers on this terminal",
+      description:
+        "Each kind of document prints on the printer you picked here, on this device. The pairing belongs to this terminal's browser: it does not apply to the branch's other terminals and is never sent to the server.",
+      unpaired: "Not paired — the next print will ask",
+      forget: "Forget",
+      forgetHint:
+        "Forgetting prints nothing and deletes no document: it only undoes the pairing. On the next print of that kind the browser asks again which printer to use, and your new choice applies from then on.",
+      ambiguous_one: "Only printer of this model.",
+      ambiguous_other:
+        "{{count}} printers of the same model are authorised here and the browser can't tell them apart: the choice will be asked again every time this terminal reloads.",
+      unsupported:
+        "This browser can't talk to USB thermal printers. Use Chrome or Edge on the terminal to pair them.",
+      roleKitchen: "Kitchen (prep tickets)",
+      roleBar: "Bar (drink tickets)",
+      roleCashier: "Register (pre-bill, bill, receipt and summary)",
+    },
+
+    /*
      * "Payouts" tab. The account that receives the money from THIS branch.
      *
      * Every state carries its own explanation because every state has a

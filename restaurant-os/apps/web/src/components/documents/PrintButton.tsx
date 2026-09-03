@@ -6,7 +6,15 @@ import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/auth-context";
 import { usePermissions } from "../../auth/permissions";
 import {
+  nextPrintStage,
+  paperConfirmed,
+  shouldAskForPaper,
+  type PrintStage,
+} from "../../lib/print-paper-confirmation";
+import {
+  forgetPrinterRoute,
   printEscPosBase64,
+  printerRoleForDocument,
   thermalPrintingSupported,
 } from "../../lib/thermal-printer";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
@@ -78,10 +86,23 @@ export function PrintButton({
   const [envelope, setEnvelope] = useState<DocumentEnvelope | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [printedOnce, setPrintedOnce] = useState(false);
+  const [printStage, setPrintStage] = useState<PrintStage>("idle");
   const [thermalState, setThermalState] = useState<
     "idle" | "printing" | "done" | "error"
   >("idle");
+  /** O papel deste documento foi desemparelhado nesta previa. */
+  const [printerForgotten, setPrinterForgotten] = useState(false);
+  /**
+   * Quantas termicas do MESMO modelo o transporte encontrou autorizadas
+   * quando precisou perguntar. `0` = nao houve ambiguidade. A identidade que
+   * o WebSerial expoe (`usbVendorId`/`usbProductId`) e de MODELO: com duas
+   * impressoras iguais ela nao distingue nada, e o operador merece saber que
+   * e por isso que o seletor abriu — e por que vai abrir de novo amanha.
+   */
+  const [printerAmbiguity, setPrinterAmbiguity] = useState(0);
   const autoOpenedRef = useRef(false);
+  /** Papel (cozinha, bar, caixa) derivado do proprio caminho do documento. */
+  const printerRole = printerRoleForDocument(escposPath);
 
   const allowed = enabled && (!permission || can(permission));
 
@@ -123,6 +144,9 @@ export function PrintButton({
     setLoading(true);
     setError(null);
     setPrintedOnce(false);
+    setPrintStage("idle");
+    setPrinterForgotten(false);
+    setPrinterAmbiguity(0);
     try {
       const env = await load(token);
       setEnvelope(env);
@@ -139,6 +163,15 @@ export function PrintButton({
     }
   }
 
+  /**
+   * CAMINHO TERMICO. Aqui a promessa do transporte E a confirmacao possivel:
+   * `printEscPosBase64` so resolve depois de a escrita na porta serial
+   * resolver, e ela lanca quando a porta nao abre, quando o papel nao e a
+   * impressora escolhida para o papel do documento ou quando o operador
+   * cancela o seletor de porta. Nao e prova de papel (ESC/POS DLE EOT seria, e
+   * esta em ownerActions), mas e um desfecho de VERDADE — ao contrario do
+   * `window.print()`, que nao devolve nada.
+   */
   async function handlePrintThermal() {
     if (!token || !escposPath || !envelope || thermalState === "printing") {
       return;
@@ -146,7 +179,14 @@ export function PrintButton({
     setThermalState("printing");
     try {
       const payload = await api.documents.escpos(token, escposPath);
-      await printEscPosBase64(payload.base64);
+      // Cada documento vai para a impressora do SEU papel (cozinha, bar,
+      // caixa) — nunca mais para "a primeira porta autorizada".
+      await printEscPosBase64(payload.base64, printerRole, {
+        // Duas termicas do mesmo modelo: o transporte NAO chuta qual e a do
+        // papel. Ele avisa, e a previa explica ao operador em vez de abrir um
+        // seletor sem motivo aparente.
+        onRouteNotice: (notice) => setPrinterAmbiguity(notice.matches),
+      });
       logPrint(
         printedOnce ? "document.reprinted" : "document.printed",
         envelope,
@@ -158,18 +198,70 @@ export function PrintButton({
     }
   }
 
+  /**
+   * CAMINHO DO NAVEGADOR. `window.print()` nao devolve se saiu papel, nao
+   * distingue "Cancelar" no dialogo do SO, nao ve impressora offline nem papel
+   * acabado. Ate 02/09/2026 a auditoria `document.printed` e o `printedOnce`
+   * eram gravados AQUI, antes do dialogo — e `printedOnce` e o que autoriza o
+   * carimbo PERMANENTE de "ja saiu neste aparelho" em `podeCarimbarImpressao`.
+   * Cancelar apagava o pedido da fila de auto-print para sempre.
+   *
+   * Agora este handler so PEDE a impressao. Quem carimba e o "sim" do operador
+   * depois do `afterprint` (ver `print-paper-confirmation.ts`).
+   */
   function handlePrint() {
     if (!envelope) return;
-    logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
-    setPrintedOnce(true);
+    setPrintStage((stage) => nextPrintStage(stage, "print-requested"));
     // Marca o body para isolar o documento na impressao (ver documents.print.css).
-    const cleanup = () => document.body.classList.remove("printing-document");
+    const cleanup = () => {
+      document.body.classList.remove("printing-document");
+      // `afterprint` dispara TAMBEM no cancelamento: ele abre a pergunta, e
+      // nunca responde por ela.
+      setPrintStage((stage) => nextPrintStage(stage, "afterprint"));
+    };
     window.addEventListener("afterprint", cleanup, { once: true });
     // deixa o React aplicar o banner de reimpressao antes do dialogo do SO
     window.setTimeout(() => {
       document.body.classList.add("printing-document");
       window.print();
     }, 60);
+  }
+
+  /** O operador viu o papel. E o unico caminho que grava carimbo permanente. */
+  function handleConfirmPaper() {
+    const stage = nextPrintStage(printStage, "paper-confirmed");
+    setPrintStage(stage);
+    if (!paperConfirmed(stage) || !envelope) return;
+    logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
+    setPrintedOnce(true);
+  }
+
+  /**
+   * Nao saiu. NADA e gravado: sem auditoria de impressao, sem `printedOnce` e,
+   * portanto, sem `done` no consumidor — o claim expira e o pedido volta a
+   * fila sozinho, que e o caminho de recuperacao ja desenhado.
+   */
+  function handleDenyPaper() {
+    setPrintStage((stage) => nextPrintStage(stage, "paper-denied"));
+  }
+
+  /**
+   * TROCAR A IMPRESSORA DESTE PAPEL — a saida do pareamento errado.
+   *
+   * `forgetPrinterRoute` existia, estava testada e NAO TINHA CHAMADOR de tela.
+   * Como uma porta pareada-mas-errada sempre casa com a identidade guardada,
+   * quem escolhesse errado uma vez nunca mais era perguntado: a unica
+   * recuperacao era desplugar a impressora. O gesto mora aqui porque este e o
+   * momento em que o operador DESCOBRE o problema — a folha nao saiu onde
+   * devia. Esquecer o par nao imprime nada: a proxima impressao deste papel
+   * volta a abrir o seletor do navegador.
+   */
+  function handleForgetPrinter() {
+    if (!printerRole) return;
+    forgetPrinterRoute(printerRole);
+    setPrinterForgotten(true);
+    setPrinterAmbiguity(0);
+    setThermalState("idle");
   }
 
   const buttonClass = [
@@ -206,12 +298,28 @@ export function PrintButton({
               : undefined
           }
           thermalState={thermalState}
+          askingForPaper={shouldAskForPaper(printStage)}
+          onConfirmPaper={handleConfirmPaper}
+          onDenyPaper={handleDenyPaper}
+          onForgetPrinter={
+            printerRole && thermalPrintingSupported()
+              ? handleForgetPrinter
+              : undefined
+          }
+          printerForgotten={printerForgotten}
+          printerAmbiguity={printerAmbiguity}
           onClose={() => {
+            const proximo = nextPrintStage(printStage, "preview-closed");
+            setPrintStage(proximo);
+            // A pergunta SEGURA a previa: fechar sem responder apagava a
+            // pergunta e o claim reoferecia a mesma comanda depois.
+            if (shouldAskForPaper(proximo)) return;
             document.body.classList.remove("printing-document");
             setThermalState("idle");
             setOpen(false);
-            // `printedOnce` so vira true depois de um envio que NAO lancou —
-            // no caminho termico, depois de o `write` na porta resolver.
+            // `printedOnce` so vira true depois de um desfecho REAL: no caminho
+            // termico, o `write` na porta resolvido; no do navegador, o "sim"
+            // do operador. Fechar sem responder deixa o pedido na fila.
             onClosed?.({ impresso: printedOnce });
           }}
         />
