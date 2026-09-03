@@ -16,7 +16,9 @@ import type {
   AutopilotGovernance,
   InitiativeState,
 } from "../../lib/api";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { Button, Toggle } from "../../ui/components";
 import { formatDateTime } from "../../ui/formatters";
