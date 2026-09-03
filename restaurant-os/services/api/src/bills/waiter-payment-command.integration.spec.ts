@@ -187,6 +187,77 @@ describe('waiter payment through the real HTTP command boundary', () => {
     },
   );
 
+  /**
+   * A MESMA TRAVA, COM O VOCABULARIO INTEIRO (02/09/2026).
+   *
+   * As duas guardas irmas (`registerPaymentInternal` e `applyDiscount`)
+   * nasceram lendo `['PENDING','PAID']`, quando esses eram todos os estados
+   * vivos de uma cobranca. O cluster do chargeback acrescentou DISPUTED — que
+   * vem de PAID: o cliente contestou, o dinheiro entrou e o razao NAO mudou
+   * (reverter na mediacao seria devolver duas vezes se a casa ganhar), entao a
+   * conta segue com `paidCents: 0`. E exatamente o caso que a guarda existe
+   * para pegar, e era o unico que ela deixava passar: o gerente registrava um
+   * SEGUNDO pagamento do mesmo saldo enquanto o primeiro estava em disputa, e
+   * se a casa ganhasse a conta teria recebido duas vezes.
+   *
+   * CHARGED_BACK fica de fora de proposito: ali o dinheiro ja saiu e o razao ja
+   * recebeu o estorno forcado — o saldo devido voltou a existir de verdade, e
+   * receber de novo e o comportamento certo.
+   */
+  ti(
+    'cobranca em DISPUTA (DISPUTED) tambem bloqueia o pagamento manual do mesmo saldo',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      await seedDisputedCharge(prismaControl, fixture);
+
+      await expect(
+        controller.registerPayment(
+          user,
+          fixture.billId,
+          { method: PaymentMethod.CASH, amountCents: BILL_TOTAL_CENTS },
+          `waiter-${randomUUID()}`,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PIX_CHARGE_ACTIVE' },
+      });
+
+      await expect(
+        prismaControl.externalPaymentRecord.count({
+          where: { tenantId, billId: fixture.billId },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'cobranca em DISPUTA (DISPUTED) tambem bloqueia o desconto que derruba o total',
+    async () => {
+      const fixture = await seedRequestedBill(prismaControl, tenantId);
+      const user = actor(fixture.tenantId, fixture.branchId);
+      await seedDisputedCharge(prismaControl, fixture);
+
+      // Reduzir o total de uma conta cujo dinheiro esta contestado e decidir o
+      // desfecho da disputa por um botao: se a casa ganhar, o valor cobrado no
+      // provedor deixa de existir deste lado.
+      await expect(
+        controller.applyDiscount(user, fixture.billId, {
+          discountCents: 500,
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          message: expect.stringContaining('cobranca online ativa') as unknown,
+        },
+      });
+
+      const bill = await prismaControl.bill.findUniqueOrThrow({
+        where: { id: fixture.billId },
+      });
+      expect(bill.totalCents).toBe(BILL_TOTAL_CENTS);
+      expect(bill.discountCents).toBe(0);
+    },
+  );
+
   ti(
     'uma tentativa que falhou SEM efeito nao envenena a chave: o operador tenta de novo e recebe',
     async () => {
@@ -420,6 +491,30 @@ async function eligibleForPurge(
       ),
   );
   return rows.map((row) => row.id);
+}
+
+/** Cobranca que o cliente PAGOU e depois contestou: o razao nao mudou. */
+async function seedDisputedCharge(
+  prisma: PrismaService,
+  fixture: { tenantId: string; branchId: string; billId: string },
+) {
+  await prisma.paymentCharge.create({
+    data: {
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      billId: fixture.billId,
+      provider: 'mercadopago',
+      providerChargeId: `MP-${randomUUID()}`,
+      environment: 'production',
+      amountCents: BILL_TOTAL_CENTS,
+      status: 'DISPUTED',
+      paidAt: new Date(),
+      disputedAt: new Date(),
+      disputeDetail: 'in_mediation/pending_review_manual',
+      createdBy: 'integration-actor',
+      expiresAt: new Date(Date.now() - 15 * 60_000),
+    },
+  });
 }
 
 async function seedRequestedBill(prisma: PrismaService, tenantId: string) {

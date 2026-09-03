@@ -103,6 +103,25 @@ export const PRINT_FEED_UNATTENDED = 'PRINT_FEED_UNATTENDED';
  */
 export const PAYMENT_REFUND_DEAD_LETTER = 'PAYMENT_REFUND_DEAD_LETTER';
 
+/**
+ * DISPUTA OU CHARGEBACK SOBRE DINHEIRO QUE JA TINHA ENTRADO (02/09/2026).
+ *
+ * Um tipo so para as tres formas (`in_mediation`, `charged_back` e `refunded`
+ * feito no provedor sem estorno nosso), pela mesma razao de
+ * `PAYMENT_CHARGE_STUCK`: `createOrUpdate` reconhece o alerta ativo pelo trio
+ * (tipo, entidade, id), e a MESMA cobranca costuma atravessar as tres formas
+ * em sequencia — disputa aberta, depois consumada. Com um tipo por forma, cada
+ * passo abriria um segundo cartao sobre o mesmo dinheiro e o primeiro ficaria
+ * apontando um estado que ja nao existe. A forma vai em `metadata.dispute`.
+ *
+ * Quem escreve e `PaymentChargesService.avisarDisputa`; quem le e `inspect`,
+ * que confere a linha REAL da cobranca. E o tipo entra no atalho de
+ * "encerrar como revisado" (ao lado de `CASH_REGISTER_DIFFERENCE`), porque um
+ * chargeback consumado e causa PERMANENTE: nenhum clique aqui dentro traz o
+ * dinheiro de volta, e um alerta que nao pode ser encerrado ensina a ignorar.
+ */
+export const PAYMENT_CHARGE_DISPUTED = 'PAYMENT_CHARGE_DISPUTED';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'

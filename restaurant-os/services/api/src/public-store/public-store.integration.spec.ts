@@ -248,6 +248,12 @@ describe('storefront publico', () => {
       routing,
       undefined,
       config,
+      undefined,
+      undefined,
+      // O MESMO servico de cupom da cotacao: o aceite debita o cupom dentro da
+      // transacao dele, e sem o servico o aceite de pedido com cupom falha
+      // fechado.
+      coupons,
     );
     // O aceite automatico do link chama o MESMO caminho do aceite humano, entao
     // o servico de pedido publico recebe o inbox REAL. Um duble aqui esconderia

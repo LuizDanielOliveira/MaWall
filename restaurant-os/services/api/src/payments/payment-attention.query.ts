@@ -44,8 +44,8 @@ export const REFUND_ATTEMPT_PREFIX = 'REFUND_ATTEMPT:';
 export const REFUND_UNSETTLED_PREFIX = 'REFUND_UNSETTLED:';
 
 /**
- * AS QUATRO CLASSES DE DINHEIRO PRESO. Cada uma é uma pergunta diferente para
- * um humano, e é por isso que são quatro e não um balde só:
+ * AS CINCO CLASSES DE DINHEIRO PRESO. Cada uma é uma pergunta diferente para
+ * um humano, e é por isso que são cinco e não um balde só:
  *
  *  - `SETTLE_BLOCKED`: o provedor confirmou o pagamento e o domínio recusou
  *    registrá-lo. O dinheiro está na conta e NÃO está no razão;
@@ -54,13 +54,18 @@ export const REFUND_UNSETTLED_PREFIX = 'REFUND_UNSETTLED:';
  *  - `REFUND_IN_FLIGHT`: estorno com desfecho desconhecido no provedor, ou
  *    confirmado lá e ainda não compensado aqui;
  *  - `REFUND_DEAD_LETTER`: a devolução esgotou as tentativas. O cliente pediu o
- *    dinheiro de volta e ele não voltou — a classe mais cara da lista.
+ *    dinheiro de volta e ele não voltou — a classe mais cara da lista;
+ *  - `DISPUTE` (02/09/2026): o cliente contestou no provedor (DISPUTED) ou o
+ *    chargeback já foi consumado (CHARGED_BACK). É a única classe decidida
+ *    pelo STATUS e não por um marcador nosso: é um fato do provedor sobre o
+ *    dinheiro, e o prazo para responder corre do lado de lá.
  */
 export const ATTENTION_KINDS = [
   'SETTLE_BLOCKED',
   'AMOUNT_UNVERIFIED',
   'REFUND_IN_FLIGHT',
   'REFUND_DEAD_LETTER',
+  'DISPUTE',
 ] as const;
 
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
@@ -97,6 +102,14 @@ function whereOfKind(kind: AttentionKind): Prisma.PaymentChargeWhereInput {
       // uma cobrança em qualquer estado, e o que prende o dinheiro é o
       // `deadLetteredAt` do lado do estorno.
       return { refundIntent: { is: { deadLetteredAt: { not: null } } } };
+    case 'DISPUTE':
+      // Os dois estados, e não só o consumado: a disputa aberta é o momento
+      // em que ainda há o que fazer (responder no provedor dentro do prazo).
+      return {
+        status: {
+          in: [PaymentChargeStatus.DISPUTED, PaymentChargeStatus.CHARGED_BACK],
+        },
+      };
   }
 }
 
@@ -142,6 +155,14 @@ const ROW_SELECT = {
   createdAt: true,
   paidAt: true,
   settledAt: true,
+  /*
+   * A DISPUTA, com datas e o status cru do provedor: é o que o operador lê
+   * para saber se ainda dá para responder (aberta) ou se o dinheiro já saiu
+   * (consumada), e o que ele cita ao suporte do provedor.
+   */
+  disputedAt: true,
+  chargedBackAt: true,
+  disputeDetail: true,
   updatedAt: true,
   refundIntent: {
     select: {
@@ -166,6 +187,18 @@ type ChargeRow = Prisma.PaymentChargeGetPayload<{ select: typeof ROW_SELECT }>;
  * é a que já esgotou as tentativas automáticas.
  */
 export function attentionOf(charge: ChargeRow): AttentionKind {
+  /*
+   * O STATUS decide primeiro. DISPUTED/CHARGED_BACK é o provedor afirmando
+   * algo sobre o dinheiro; os marcadores abaixo são afirmações NOSSAS sobre
+   * o registro. Uma cobrança cujo dinheiro saiu por força é, antes de
+   * qualquer marcador velho, uma cobrança com chargeback.
+   */
+  if (
+    charge.status === PaymentChargeStatus.DISPUTED ||
+    charge.status === PaymentChargeStatus.CHARGED_BACK
+  ) {
+    return 'DISPUTE';
+  }
   if (charge.refundIntent?.deadLetteredAt != null) return 'REFUND_DEAD_LETTER';
   const marker = charge.settleError ?? '';
   if (
@@ -255,8 +288,8 @@ export async function listChargesNeedingAttention(
    * havia mais nada preso — exatamente a leitura que esta rota existe para
    * impedir.
    *
-   * As quatro contagens NÃO SE SOMAM: uma cobrança com estorno interrompido
-   * cuja devolução também morreu aparece em duas. Por isso o resumo não traz
+   * As contagens NÃO SE SOMAM: uma cobrança com estorno interrompido cuja
+   * devolução também morreu aparece em duas. Por isso o resumo não traz
    * um "total" próprio — o total do conjunto pedido é `total`, e ele vem de
    * uma contagem única sobre o mesmo `where` da página.
    */

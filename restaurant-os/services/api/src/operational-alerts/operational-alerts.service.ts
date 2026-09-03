@@ -9,6 +9,7 @@ import {
   AlertStatus,
   KitchenTicketStatus,
   type OperationalAlert as OperationalAlertRecord,
+  PaymentChargeStatus,
   Prisma,
   ReservationStatus,
   TableSessionStatus,
@@ -29,6 +30,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   MODULES,
+  PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
   PRINT_FEED_UNATTENDED,
   SEVERITY_ORDER,
@@ -417,7 +419,19 @@ export class OperationalAlertsService {
   async resolve(user: JwtPayload, id: string) {
     const alert = await this.findVisibleAlert(user, id);
     const inspection = await this.inspect(user, alert);
-    const canCloseAsReviewed = alert.type === 'CASH_REGISTER_DIFFERENCE';
+    /*
+     * A DISPUTA ENTRA NO MESMO ATALHO DA DIFERENCA DE CAIXA (02/09/2026).
+     *
+     * Um chargeback consumado e causa PERMANENTE: o dinheiro saiu e nenhum
+     * clique aqui dentro o traz de volta. Exigir "condicao inativa" para
+     * encerrar deixaria o cartao critico imortal — e a licao do estorno morto
+     * e que alerta que nao fecha ensina a apertar "Ignorar". O que encerra a
+     * ocorrencia e um humano que conferiu o painel do provedor e o razao, e
+     * o encerramento fica auditado como revisao financeira.
+     */
+    const canCloseAsReviewed =
+      alert.type === 'CASH_REGISTER_DIFFERENCE' ||
+      alert.type === PAYMENT_CHARGE_DISPUTED;
 
     if (inspection.conditionActive && !canCloseAsReviewed) {
       return {
@@ -968,6 +982,61 @@ export class OperationalAlertsService {
       message = conditionActive
         ? 'A devolucao continua parada. Escolha na ocorrencia: tentar de novo, ou encerrar sem devolver quando a cobranca nunca foi paga.'
         : 'Esta devolucao ja saiu da fila de dinheiro preso.';
+    } else if (alert.type === PAYMENT_CHARGE_DISPUTED) {
+      /*
+       * A CAUSA E LIDA DA COBRANCA REAL, agora — e nao do metadata congelado
+       * no dia em que o alerta nasceu. Entre a criacao e o clique a disputa
+       * pode ter sido ganha (a cobranca volta a SETTLED) ou consumada (vira
+       * CHARGED_BACK), e a tela precisa dizer qual das duas.
+       *
+       * `status`, e nao um marcador, e a coluna que decide: e a MESMA leitura
+       * que `attentionOf` (`payments/payment-attention.query.ts`) faz para
+       * listar a cobranca como DISPUTE. Duas telas discordando sobre "isto
+       * ainda esta em disputa?" seria pior do que uma delas estar errada.
+       */
+      const charge = alert.entityId
+        ? await this.prisma.paymentCharge.findFirst({
+            where: {
+              id: alert.entityId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: {
+              status: true,
+              amountCents: true,
+              provider: true,
+              providerChargeId: true,
+              rail: true,
+              billId: true,
+              publicOrderTicketId: true,
+              disputedAt: true,
+              chargedBackAt: true,
+              disputeDetail: true,
+              settleError: true,
+            },
+          })
+        : null;
+      const emDisputa = charge?.status === PaymentChargeStatus.DISPUTED;
+      const consumado = charge?.status === PaymentChargeStatus.CHARGED_BACK;
+      conditionActive = emDisputa || consumado;
+      details = {
+        status: charge?.status ?? null,
+        amountCents: charge?.amountCents ?? null,
+        provider: charge?.provider ?? null,
+        providerChargeId: charge?.providerChargeId ?? null,
+        rail: charge?.rail ?? null,
+        billId: charge?.billId ?? null,
+        publicOrderTicketId: charge?.publicOrderTicketId ?? null,
+        disputedAt: charge?.disputedAt ?? null,
+        chargedBackAt: charge?.chargedBackAt ?? null,
+        disputeDetail: charge?.disputeDetail ?? null,
+        settleError: charge?.settleError ?? null,
+      };
+      message = consumado
+        ? 'O chargeback foi consumado e o valor saiu da conta da filial. Confira o lançamento de estorno na conta e, no painel do Mercado Pago, se ainda cabe recurso. Ao encerrar, a ocorrência fica registrada como revisada.'
+        : emDisputa
+          ? 'A contestação continua aberta no Mercado Pago. Responda lá, dentro do prazo, com os comprovantes do pedido; a cobrança volta ao normal sozinha se a disputa for ganha.'
+          : 'A cobrança não está mais em disputa: ou a contestação foi ganha, ou já foi encerrada.';
     } else if (alert.type === PRINT_FEED_UNATTENDED) {
       // A condicao e VERIFICADA AGORA, e nao lida do alerta: entre a varredura
       // e o clique do operador o aparelho pode ter voltado, e o padrao do

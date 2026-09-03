@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import {
   OrderChannel,
   PublicOrderPaymentIntent,
@@ -106,21 +107,31 @@ function harness(
   paidOnlineChargeCount = 0,
   migratedOnlineChargeCount = paidOnlineChargeCount,
   refundIntentCount = 0,
+  /**
+   * As cobrancas online que o SELECT ... FOR UPDATE do aceite devolve, quando
+   * o caso precisa de um estado que nao e PAID (disputa, chargeback).
+   */
+  onlineChargeRows?: Array<{ id: string; status: string }>,
 ) {
   const store = { row };
   const entregas: Array<Record<string, unknown>> = [];
   const eventos: Array<Record<string, unknown>> = [];
+  /** O texto de cada consulta crua, para afirmar O QUE o aceite tranca. */
+  const consultasCruas: string[] = [];
 
   const paymentChargeUpdateMany = jest
     .fn()
     .mockResolvedValue({ count: migratedOnlineChargeCount });
   const prisma = {
-    $queryRaw: () =>
-      Promise.resolve(
-        paidOnlineChargeCount > 0
-          ? [{ id: 'charge-online-1', status: 'PAID' }]
-          : [],
-      ),
+    $queryRaw: (consulta: { strings?: readonly string[] }) => {
+      consultasCruas.push((consulta.strings ?? []).join('?'));
+      return Promise.resolve(
+        onlineChargeRows ??
+          (paidOnlineChargeCount > 0
+            ? [{ id: 'charge-online-1', status: 'PAID' }]
+            : []),
+      );
+    },
     deferAfterCommitIfActive: () => false,
     publicOrderTicket: {
       findFirst: () => Promise.resolve({ ...store.row }),
@@ -170,13 +181,19 @@ function harness(
     create: jest.fn(
       async (
         _user: JwtPayload,
-        _input: unknown,
+        input: { extraFeeCents?: number; discountCents?: number },
         extend?: (tx: unknown, created: unknown) => Promise<unknown>,
       ) => {
         await extend?.(prisma, {
           orderId: 'pedido-1',
           code: 'P-001',
-          totalCents: 3200,
+          // A MESMA ARITMETICA DO `DirectOrderService`: comida (R$ 25,00 do
+          // prato) + taxa que o aceite mandou cobrar - desconto que ele mandou
+          // aplicar. Um numero fixo aqui esconderia exatamente o que o aceite
+          // confere agora — que a conta fecha no total que o cliente viu, com
+          // a unica diferenca tolerada sendo a taxa da corrida que nao nasceu.
+          totalCents:
+            2500 + (input.extraFeeCents ?? 0) - (input.discountCents ?? 0),
           billId: null,
           lines: [{ name: 'Prato', quantity: 1 }],
         });
@@ -248,6 +265,7 @@ function harness(
     eventos,
     directOrders,
     paymentChargeUpdateMany,
+    consultasCruas,
   };
 }
 
@@ -512,7 +530,14 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
 
   it('retirada tambem devolve false, e ali isso nao significa nada', async () => {
     const { service, entregas } = harness(
-      ticketDeEntrega({ channel: OrderChannel.TAKEAWAY, deliveryFeeCents: 0 }),
+      // Retirada de um prato de R$ 25 fecha em R$ 25: sem taxa nao ha o que
+      // somar, e a fixture da entrega (R$ 32 com a corrida) nao serve aqui —
+      // o aceite confere que a conta fecha no total que o cliente viu.
+      ticketDeEntrega({
+        channel: OrderChannel.TAKEAWAY,
+        deliveryFeeCents: 0,
+        totalCents: 2500,
+      }),
     );
 
     const resultado = await service.accept(USER, 'ticket-1');
@@ -564,4 +589,48 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
     });
     expect(directOrders.create).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('dinheiro contestado nao vira comida (02/09/2026)', () => {
+  /*
+   * ATE AQUI a trava e a migracao do aceite so olhavam PENDING/PAID/SETTLED.
+   * No Pix com liberacao ligada `requiresPaidOnlineClaim` e falso, entao um
+   * pre-pagamento que virou DISPUTED (`in_mediation`) ou CHARGED_BACK
+   * (`refunded`/`charged_back` no painel do provedor) antes do aceite era
+   * ignorado: o pedido nascia com comanda e conta SEM pagamento, e a cobranca
+   * contestada ficava apontando para um ticket ACCEPTED. Se a casa ganhasse a
+   * disputa, a cobranca voltava a PAID sem caminho para a conta — cobranca
+   * dupla na porta. Se era chargeback, comida para quem ja foi reembolsado.
+   * Para o cartao a recusa ja existia; agora vale para os dois trilhos.
+   */
+  it.each(['DISPUTED', 'CHARGED_BACK'])(
+    'Pix pre-pago %s: o aceite e recusado com 409 e nada migra para a conta',
+    async (status) => {
+      const { service, paymentChargeUpdateMany, consultasCruas } = harness(
+        ticketDeEntrega({
+          channel: OrderChannel.TAKEAWAY,
+          paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+        }),
+        1,
+        'test',
+        { PUBLIC_PIX_ONLINE: 'true' },
+        0,
+        0,
+        0,
+        [{ id: 'charge-online-1', status }],
+      );
+
+      const aceite = service.accept(USER, 'ticket-1');
+      await expect(aceite).rejects.toBeInstanceOf(ConflictException);
+      await expect(aceite).rejects.toThrow(/disputa ou com chargeback/);
+      expect(paymentChargeUpdateMany).not.toHaveBeenCalled();
+      // A trava so vale se a consulta que TRANCA as cobrancas pedir por esse
+      // estado: uma cobranca que o SELECT nao devolve nao e recusada.
+      expect(
+        consultasCruas.some((sql) =>
+          sql.includes(`'${status}'::"PaymentChargeStatus"`),
+        ),
+      ).toBe(true);
+    },
+  );
 });

@@ -1,0 +1,42 @@
+-- O AVISO DO PEDIDO PAGO NAO SE PERDE ENTRE O COMMIT E O EFEITO.
+--
+-- O QUE ESTAVA ERRADO (auditoria de 01/09/2026, achado CACE-DL-02).
+-- `releaseAfterPayment` gravava a liberacao do ticket retido num `updateMany`
+-- isolado (`releasedToStoreAt: null -> agora`) e SO DEPOIS, em awaits
+-- separados, escrevia a auditoria, emitia `public_order.received` e tentava o
+-- aceite automatico. O guard de reentrada era o proprio CAS: quem casava zero
+-- linhas saia em silencio. Entao qualquer interrupcao entre o commit e o
+-- aviso — timeout de conexao, pool esgotado no rush, pod reiniciado no deploy
+-- — era definitiva: o webhook reentregue batia no CAS e saia; a varredura de
+-- reparo (`releaseStrandedPaid`) procurava APENAS `releasedToStoreAt IS NULL`
+-- e nao via o ticket. O cliente pagou, o pedido estava na fila, e ninguem foi
+-- avisado ate alguem recarregar a caixa de entrada — ou ate o ticket vencer e
+-- virar estorno de comida que nunca foi feita.
+--
+-- A CORRECAO E UM MARCADOR ESCRITO JUNTO COM A LIBERACAO. A coluna abaixo e
+-- preenchida NO MESMO statement do CAS (portanto no mesmo commit) e limpada
+-- somente depois de o aviso ter saido e o aceite automatico ter sido tentado.
+-- Um crash em qualquer ponto entre os dois deixa um estado DETECTAVEL:
+-- `releasedToStoreAt` preenchido e este marcador preenchido. A varredura
+-- passa a procurar por ele (com carencia de um minuto, para nao brigar com a
+-- entrega sincrona em voo) e reexecuta os efeitos pelo mesmo
+-- `releaseAfterPayment`, que agora e reentrante.
+--
+-- POR QUE UMA COLUNA NOVA, e nao reaproveitar `releasedToStoreAt`. Sao duas
+-- perguntas: "a loja ja recebeu?" (aquela) e "a loja ja foi AVISADA?" (esta).
+-- Juntar as duas obrigaria a escolher entre "commitar depois de avisar" (aviso
+-- de pedido que nao esta na fila — o defeito que a ordem atual existe para
+-- evitar) e "avisar depois de commitar sem rastro" (o defeito que esta
+-- migration fecha).
+--
+-- SEM BACKFILL, DE PROPOSITO. Nulo significa "nada pendente", que e a verdade
+-- para todo ticket ja existente: os que nunca foram retidos tiveram o aviso na
+-- propria criacao, e os retidos que ja foram liberados ate aqui ou receberam o
+-- aviso ou ja venceram. Preencher retroativamente faria a primeira varredura
+-- reemitir "PEDIDO NOVO" para pedidos de ontem.
+--
+-- SEM INDICE, pelo mesmo motivo de `releasedToStoreAt`: a varredura le um
+-- conjunto que nao passa de algumas linhas por filial e ja filtra por
+-- `status`, e um indice global custaria escrita em todo ticket para poupar
+-- nada na leitura.
+ALTER TABLE "PublicOrderTicket" ADD COLUMN "releaseEffectsPendingAt" TIMESTAMP(3);
