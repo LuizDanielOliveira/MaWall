@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, Lock, ToggleLeft, ToggleRight } from "lucide-react";
 import { useState } from "react";
@@ -79,7 +80,8 @@ export function FeatureFlagsPanel({ token, canManage, onNotify }: Props) {
         }),
       );
     },
-    onError: (erro: Error) => onNotify(erro.message),
+    onError: (erro: Error) =>
+      onNotify(operatorErrorMessage(erro, t, t("admin.flags.saveFailed"))),
     onSettled: () => {
       setPendente(null);
       setConfirmando(null);
@@ -131,10 +133,11 @@ export function FeatureFlagsPanel({ token, canManage, onNotify }: Props) {
     flagsQuery.isSuccess && typeof flagsMap === "object" && flagsMap !== null;
 
   if (flagsQuery.isError || !leituraConfirmada) {
-    const detail =
-      flagsQuery.error instanceof Error && flagsQuery.error.message
-        ? flagsQuery.error.message
-        : t("admin.flags.loadFailedHint");
+    const detail = operatorErrorMessage(
+      flagsQuery.error,
+      t,
+      t("admin.flags.loadFailedHint"),
+    );
     return (
       <div className="cc-empty-card adm-flags-error" role="alert">
         <AlertTriangle size={26} />

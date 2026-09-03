@@ -63,6 +63,10 @@ function isAuthFlowPath(path: string) {
   return (
     path.startsWith("/auth/login") ||
     path.startsWith("/auth/mfa/login/complete") ||
+    // 401 aqui e veredito sobre o FATOR, nao access token vencido: repetir
+    // depois do refresh nao ajuda e gasta o contador do bloqueio da conta.
+    path.startsWith("/auth/mfa/step-up") ||
+    path.startsWith("/auth/mfa/enrollment/confirm") ||
     path.startsWith("/auth/refresh") ||
     path.startsWith("/auth/logout") ||
     path.startsWith("/auth/support/stop")

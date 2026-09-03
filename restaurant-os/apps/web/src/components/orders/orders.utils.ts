@@ -1,3 +1,5 @@
+import { ApiError } from "../../lib/api-error";
+import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 import type {
   KitchenTicket,
   Order,
@@ -315,27 +317,17 @@ export function shortOrderId(value: string) {
 }
 
 export function getOrderErrorMessage(t: Translator, error: unknown) {
-  const message =
-    error instanceof Error ? error.message : t("orders.errors.update");
-  // Normaliza sem diacriticos para casar com as mensagens do backend.
-  const normalized = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
-
-  if (normalized.includes("nao encontrado")) {
-    return t("orders.errors.notFound");
-  }
-
-  if (normalized.includes("somente pedidos em rascunho")) {
+  // Por codigo e por status, nao por substring da frase do servidor.
+  if (serverErrorCode(error) === "ORDER_DRAFT_ONLY") {
     return t("orders.errors.draftOnly");
   }
-
-  if (normalized.includes("permiss")) {
+  if (error instanceof ApiError && error.status === 404) {
+    return t("orders.errors.notFound");
+  }
+  if (error instanceof ApiError && error.status === 403) {
     return t("orders.errors.permission");
   }
-
-  return message;
+  return operatorErrorMessage(error, t, t("orders.errors.update"));
 }
 
 /**

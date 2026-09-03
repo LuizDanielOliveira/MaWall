@@ -6,11 +6,15 @@ const CODE_COPY_KEYS = Object.freeze({
   ACCOUNT_ACTION_ALREADY_USED: "passwordResetInvalidLink",
   ACCOUNT_ACTION_TOKEN_EXPIRED: "passwordResetInvalidLink",
   ACCOUNT_ACTION_TOKEN_INVALID: "passwordResetInvalidLink",
+  ACCOUNT_TEMPORARILY_LOCKED: "accountTemporarilyLocked",
   AUTH_SESSION_EXPIRED: "sessionExpired",
   AUTH_SESSION_REVOKED: "sessionRevoked",
   IMPERSONATION_ACCOUNT_SECURITY_FORBIDDEN: "impersonationSecurityForbidden",
   INVALID_CREDENTIALS: "invalidCredentials",
+  MFA_ENROLLMENT_EXPIRED: "mfaEnrollmentExpired",
   MFA_ENROLLMENT_REQUIRED: "mfaEnrollmentRequired",
+  MFA_FACTOR_INVALID: "mfaFactorInvalid",
+  MFA_RECOVERY_CODE_INVALID: "mfaRecoveryCodeInvalid",
   MFA_STEP_UP_CANCELLED: "mfaStepUpCancelled",
   MFA_STEP_UP_REQUIRED: "mfaStepUpRequired",
   PASSWORD_RESET_EMAIL_UNAVAILABLE: "passwordResetEmailUnavailable",
@@ -153,6 +157,19 @@ function copyKeyForStatus(status, surface) {
   return null;
 }
 
+/**
+ * So o numero de segundos, se vier inteiro e positivo. E o unico campo do
+ * payload alem de `code`/referencia que a copy usa — em minutos, arredondado
+ * para cima, porque "bloqueada por 0 minutos" nao e frase.
+ */
+function retryAfterValues(payload) {
+  const seconds = payload?.retryAfterSeconds;
+  if (!Number.isInteger(seconds) || seconds <= 0 || seconds > 86_400) {
+    return undefined;
+  }
+  return { retryAfterMinutes: Math.max(1, Math.ceil(seconds / 60)) };
+}
+
 function translatedCopy(options, key, values) {
   if (!key) return null;
   try {
@@ -184,7 +201,9 @@ export function safeAuthErrorMessage(error, options) {
     (normalizedCode ? ownValue(CODE_COPY_KEYS, normalizedCode) : null) ??
     (transportCode ? ownValue(TRANSPORT_COPY_KEYS, transportCode) : null) ??
     copyKeyForStatus(descriptor.status, options.surface);
-  const message = translatedCopy(options, copyKey) ?? options.fallback;
+  const message =
+    translatedCopy(options, copyKey, retryAfterValues(descriptor.payload)) ??
+    options.fallback;
 
   return appendReference(
     message,

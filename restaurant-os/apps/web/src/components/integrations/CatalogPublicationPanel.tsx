@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -292,9 +293,11 @@ export function CatalogPublicationPanel({
       ) : plan.isError ? (
         <>
           <p role="alert">
-            {plan.error instanceof ApiError
-              ? plan.error.message
-              : t("integrations.center.publication.planError")}
+            {operatorErrorMessage(
+              plan.error,
+              t,
+              t("integrations.center.publication.planError"),
+            )}
           </p>
           <div className="catalog-publication__actions">
             <button
@@ -926,9 +929,11 @@ export function CatalogPublicationPanel({
                   mensagem aqui so somaria ruido ao aviso que importa. */}
               {publish.isError && !staleConflict && (
                 <p role="alert">
-                  {publish.error instanceof ApiError
-                    ? publish.error.message
-                    : t("integrations.center.publication.publishError")}
+                  {operatorErrorMessage(
+                    publish.error,
+                    t,
+                    t("integrations.center.publication.publishError"),
+                  )}
                 </p>
               )}
               <button

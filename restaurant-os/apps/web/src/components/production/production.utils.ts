@@ -1,4 +1,5 @@
-import type { ApiError, KitchenTicket } from "../../lib/api";
+import { operatorErrorMessage } from "../../lib/operator-error";
+import { ApiError, type KitchenTicket } from "../../lib/api";
 import i18n from "../../i18n";
 import type {
   ActiveProductionStatus,
@@ -344,36 +345,12 @@ export function shortProductionId(value: string) {
 }
 
 export function getProductionErrorMessage(t: Translator, error: unknown) {
-  const message =
-    error instanceof Error ? error.message : t("kds.errors.update");
-  // Normaliza sem diacriticos para casar com as mensagens do backend.
-  const normalized = message.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-  if (normalized.includes("ticket") && normalized.includes("encontrado")) {
-    return t("kds.errors.notFound");
+  // Por status e transporte, nao por substring da frase do servidor.
+  if (error instanceof ApiError) {
+    if (error.status === 401) return t("kds.board.sessionExpired");
+    if (error.status === 403) return t("kds.errors.permission");
+    if (error.status === 404) return t("kds.errors.notFound");
+    if (error.status === 409) return t("kds.errors.stateChanged");
   }
-
-  if (
-    normalized.includes("apenas tickets") ||
-    normalized.includes("ja foi entregue")
-  ) {
-    return t("kds.errors.stateChanged");
-  }
-
-  if (normalized.includes("token") || normalized.includes("401")) {
-    return t("kds.board.sessionExpired");
-  }
-
-  if (normalized.includes("permiss")) {
-    return t("kds.errors.permission");
-  }
-
-  if (
-    (error as ApiError | undefined)?.status &&
-    (error as ApiError).status >= 500
-  ) {
-    return t("kds.errors.unavailable");
-  }
-
-  return message;
+  return operatorErrorMessage(error, t, t("kds.errors.update"));
 }
