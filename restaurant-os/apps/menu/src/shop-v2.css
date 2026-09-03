@@ -1104,7 +1104,55 @@
   box-shadow: var(--store-shadow-md);
   padding: var(--store-space-5);
   max-height: calc(100dvh - 6rem);
+  /*
+   * O ROLO E DA LISTA, NAO DO PAINEL (E4, 02/09/2026).
+   *
+   * Com `overflow-y: auto` aqui, quem rolava era o painel INTEIRO: a conta e o
+   * "Continuar" ficavam no fim de um rolo interno e o gate mediu o CTA
+   * nascendo a 1.729px numa janela de 800 — o botao que decide a compra atras
+   * de tudo o que o cliente teria de passar. Passando o rolo para a lista, o
+   * rodape do pedido pousa na borda do cartao e nao anda mais.
+   */
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-aside__panel .shop-order {
+  flex: 1 1 auto;
+  /* Sem isto o item de flex nao encolhe abaixo do conteudo e a lista nunca
+     rola: `min-height: auto` e o padrao de quem vive num flex. */
+  min-block-size: 0;
+}
+
+/* A lista e a unica parte que rola; o piso de 5rem impede que ela seja
+   espremida a nada quando a conta e o CTA ja ocupam o painel inteiro. */
+.shop-aside__panel .shop-order__list {
+  flex: 1 1 auto;
+  min-block-size: 5rem;
   overflow-y: auto;
+}
+
+/*
+ * O rodape do pedido (conta + CTA) POUSA no rodape do painel e nao anda mais:
+ * quem rola e a lista. Antes, com oito itens, o "Continuar" nascia a 1.729px
+ * numa janela de 800 — dentro do rolo do painel, atras de tudo o que o cliente
+ * teria de passar. Agora nasce a ~1.109px, na borda do cartao, e um unico rolo
+ * de pagina o traz.
+ *
+ * POR QUE NAO `position: sticky` NA JANELA (medido em 02/09/2026): grudar o
+ * rodape na dobra da janela POE o total e o CTA por cima da propria lista
+ * enquanto a pagina esta no topo — a coluna da sacola comeca em y=425 e sobram
+ * 375px de janela para um rodape de 233px. O gate mediu o preco:
+ * `coveredControls` subiu de 0 para 2/3 em tres percursos do desktop, com
+ * "Editar" e "Remover" cobertos pelo bloco do subtotal. Trocar um numero por
+ * outro nao e conserto.
+ */
+.shop-aside__panel .shop-order__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  background: var(--shop-elev-1);
+  padding-block-start: 0.75rem;
 }
 
 .shop-aside__title {
@@ -1119,6 +1167,16 @@
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
+}
+
+/*
+ * O RODAPE DO PEDIDO e um wrapper que, por padrao, NAO EXISTE no layout:
+ * `display: contents` deixa conta e CTA como filhos diretos de `.shop-order`
+ * em toda superficie (camada do celular, resumo somente-leitura). So o painel
+ * lateral do desktop o materializa, para poder gruda-lo na dobra.
+ */
+.shop-order__foot {
+  display: contents;
 }
 
 .shop-order--empty {
