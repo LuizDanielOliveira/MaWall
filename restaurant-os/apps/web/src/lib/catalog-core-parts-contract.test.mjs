@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, relative, sep } from "node:path";
 import test from "node:test";
 
 import ptBRCore from "../i18n/locales/pt-BR.ts";
@@ -107,13 +108,16 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
 test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
   // A prova le o codigo, nao o i18next: uma chave `cash.` fora de
   // components/cash/ seria renderizada crua por quem nunca abriu o Caixa.
-  const out = execSync(
-    'grep -rl \'"cash\\.\\|"customers\\.\\|"admin\\.\' src --include=*.tsx --include=*.ts || true',
-    { cwd: new URL("../../", import.meta.url), encoding: "utf8" },
-  );
+  // Varredura em Node puro (sem shell: o Semgrep do CI reprova `execSync`).
+  const srcDir = fileURLToPath(new URL("../../src", import.meta.url));
+  const chave = /"(cash|customers|admin)\./;
+  const out = readdirSync(srcDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+    .filter((file) => chave.test(readFileSync(file, "utf8")))
+    .map((file) => `src/${relative(srcDir, file).split(sep).join("/")}`)
+    .sort();
   const offenders = out
-    .split("\n")
-    .filter(Boolean)
     .filter(
       (file) => !file.startsWith("src/i18n/") && !file.endsWith(".test.mjs"),
     )
