@@ -11,8 +11,11 @@ release, sem segredo nenhum, validado por
 onde; o validador diz o que precisa sobrar escrito e recusa o resto.
 
 Tudo o que este documento cita — rotas, telas, estados, textos — existe no
-código de hoje. Onde o código não cobre algo (chargeback/disputa, por exemplo),
-o documento diz que não cobre, em vez de fingir.
+código de hoje. Onde falta cobertura, o documento diz que falta, em vez de
+fingir — e distingue as duas ausências, porque elas pedem coisas diferentes:
+**não implementado** (nada a observar) e **implementado e não medido em campo**
+(há o que observar, e ninguém observou ainda). Chargeback/disputa saiu da
+primeira e entrou na segunda em 02/09/2026; ver a seção 4.
 
 ---
 
@@ -423,10 +426,23 @@ se for o que aconteceu de verdade.
 
 ## 4. O que fica fora desta prova (e por quê)
 
-- **Chargeback/disputa**: o código de hoje só reconhece `charged_back` na
+- **Chargeback/disputa**: ~~o código de hoje só reconhece `charged_back` na
   consulta do provedor como "estornado" (`mercadopago.client.ts`); não há
-  estado, alerta, tela nem runbook de disputa. É item próprio de E1 — não entra
-  no pack para não fingir cobertura.
+  estado, alerta, tela nem runbook de disputa~~ — **desatualizado desde
+  02/09/2026.** Os quatro passaram a existir e este parágrafo não acompanhou:
+
+  | o que este texto negava | onde está hoje |
+  |---|---|
+  | estado | `DISPUTED` em `PaymentChargeStatus` (`public-order-inbox.service.ts:1474`), e as guardas de cobrança viva já o consideram (`bills.service.ts:1020` e `:1581`) |
+  | alerta | `PAYMENT_CHARGE_DISPUTED` (`operational-alerts/alert.constants.ts:123`), tratado em `operational-alerts.service.ts:434` e `:985` |
+  | tela | roteamento em `apps/web/src/lib/stuck-charge-link.ts:32-42` e o texto do relatório do gateway em `i18n/locales/parts/pt-BR.reports.ts:428-444` — inclusive a distinção entre "disputa aberta" e "dinheiro já saiu" |
+  | runbook | `docs/runbooks/chargeback.md` |
+
+  **O que continua verdade e é o ponto que importa:** nada disso foi medido
+  contra uma disputa real de conta real. Existir código, alerta e tela não é
+  evidência de campo — e o pack de prova ao vivo segue sem o caso de
+  chargeback, que é o que precisa entrar. A cobertura que faltava mudou de
+  lugar: era ausência de implementação, hoje é ausência de prova.
 - **Estorno parcial**: o piloto recusa ("somente estorno total").
 - **Entrega paga** (`createForPaidDeliveryWithin`): o cancelamento de entrega
   com cobrança viva exige estorno — a regra existe, mas a prova de campo da
