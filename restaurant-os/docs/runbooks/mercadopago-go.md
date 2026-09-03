@@ -57,7 +57,33 @@ credencial — mas não entra no pack.
 | `MERCADOPAGO_WEBHOOK_SECRET` | segredo da assinatura `x-signature`, gerado no painel do Mercado Pago; obrigatório junto com a URL | a rota do webhook responde **404** (default-off na superfície) |
 | `PUBLIC_PIX_ONLINE=true` | libera o Pix no link público | `onlinePayment.pix = "disabled"` e o pedido `PIX_ONLINE` é recusado |
 | `PUBLIC_CARD_ONLINE=true` | libera o cartão no link público | `onlinePayment.card = null` |
-| `TERMINAL_PAYMENTS=true` (literal) | libera a maquininha (`/payments/terminals/*` responde 404 sem isso) | painel mostra "Cobrança na maquininha ainda não está liberada nesta versão." |
+| ~~`TERMINAL_PAYMENTS=true`~~ **NÃO LIGUE EM PRODUÇÃO — ver aviso abaixo** | fora de produção libera a maquininha (`/payments/terminals/*` responde 404 sem isso) | painel mostra "Cobrança na maquininha ainda não está liberada nesta versão." |
+
+> ### ⚠️ `TERMINAL_PAYMENTS=true` DERRUBA A PRODUÇÃO. Não é figura de linguagem.
+>
+> Esta linha esteve ERRADA neste runbook até 03/09/2026, e o erro era nosso.
+> Ela mandava ligar a variável em produção. O que acontece de verdade:
+>
+> 1. `TERMINAL_PAYMENTS` está em `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`
+>    (`services/api/src/config/release-capabilities.ts:233`), com o código
+>    `BLK_TEF_001_NOT_CERTIFIED`.
+> 2. Em produção, capacidade dessa lista **pedida como verdadeira** vira um
+>    problema de preflight — `release-capabilities.ts:454-459`. Note: o problema
+>    nasce do valor PEDIDO, não do resolvido; forçar `false` depois não apaga o
+>    registro.
+> 3. O preflight sai com código 1 (`production-deploy-preflight.ts:556-560`).
+> 4. `deploy/railway/api/railway.json` encadeia
+>    `deploy:preflight:api && ... start:prod`.
+>
+> Resultado: **a API não sobe.** Não é a maquininha que fica indisponível — é a
+> loja inteira que sai do ar, incluindo Pix e cartão, que estavam funcionando.
+>
+> A ordem correta, quando a maquininha for homologada, é o inverso do que
+> parece: **primeiro o código, depois a variável.** Remover a entrada de
+> `release-capabilities.ts:233`, virar o manifesto em
+> `scripts/lib/release-candidate.mjs:152`, inverter as asserções nos testes que
+> AFIRMAM a parede, publicar, e só então a variável passa a significar alguma
+> coisa. Isso é trabalho de código — não é configuração que o dono liga sozinho.
 | `PAYMENT_RECONCILE_ENABLED` (padrão `auto` = ligado), `PAYMENT_RECONCILE_INTERVAL_MS` (padrão 5 min) | varredura `payment.reconcile` do worker: converge PAID no provedor e pendente aqui, expira QR vencido, lista dinheiro preso | webhook perdido nunca converge sozinho |
 
 Configuração da filial (painel): **Configurações → Loja → "Pagamento pelo
