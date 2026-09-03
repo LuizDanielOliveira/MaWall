@@ -49,7 +49,11 @@ import {
   webhookReceiptRetryDelayMs,
   withTimeout,
 } from './integration-sync.service';
-import { PARTNER_COMMITTED_STATUSES } from './channel-order-materializer';
+import {
+  CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+  PARTNER_COMMITTED_STATUSES,
+  PARTNER_CONCLUDED_STATUSES,
+} from './channel-order-materializer';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
 
 describe('IntegrationSyncService primitives', () => {
@@ -1980,7 +1984,150 @@ describe('sweepPartnerConfirmedDraftOrders — a rede de seguranca do F12', () =
     // Derivado do STATUS_MAP, nunca de uma segunda lista escrita a mao.
     expect(args.where.externalStatus.in).toEqual([
       ...PARTNER_COMMITTED_STATUSES,
+      ...PARTNER_CONCLUDED_STATUSES,
     ]);
+  });
+
+  it('alcanca tambem o pedido que NASCEU CONCLUIDO (CON/CONCLUDED)', async () => {
+    // `PARTNER_COMMITTED_STATUSES` so junta os codigos que viram SENT, entao
+    // CON ficava de fora POR CONSTRUCAO: o pedido nascia DELIVERED, nunca
+    // esteve DRAFT nem vivo, e nenhuma varredura o reencontrava — o insumo
+    // ficava no inventario para sempre.
+    const findMany = jest.fn(() => Promise.resolve([{ orderId: 'order-9' }]));
+    const prisma = { channelOrderLink: { findMany } };
+
+    await sweepPartnerConfirmedDraftOrders(prisma as never, {
+      id: 'conn-1',
+      tenantId: 'tenant-1',
+    });
+
+    const args = findMany.mock.calls[0][0] as unknown as {
+      where: {
+        externalStatus: { in: string[] };
+        order: { OR: Array<Record<string, unknown>> };
+      };
+    };
+    expect(args.where.externalStatus.in).toEqual(
+      expect.arrayContaining(['CON', 'CONCLUDED']),
+    );
+    // Rota nao se cria para pedido entregue; o que falta e a baixa de estoque.
+    expect(args.where.order.OR).toEqual(
+      expect.arrayContaining([
+        {
+          status: OrderStatus.DELIVERED,
+          items: { some: { stockConsumedAt: null } },
+        },
+      ]),
+    );
+  });
+});
+
+/**
+ * =====================================================================
+ * INT-IFOOD-002 — o pedido que chega JA CONCLUIDO.
+ * =====================================================================
+ *
+ * Com PLC+CFM+CON na mesma pagina de eventos o `pull` deduplica com "o ultimo
+ * evento vence" e o detalhe chega CON. O `STATUS_MAP` o materializa DELIVERED
+ * e `plan.awaitingAcceptance` — o UNICO portao antes da comanda — e falso,
+ * porque CON nao aguarda aceite. Ate 02/09/2026 o resultado era uma comanda
+ * IN_PREPARATION de um prato que o cliente ja tinha comido.
+ */
+describe('linkChannelOrders — pedido que nasce CONCLUIDO', () => {
+  const CONCLUIDO_A_RECEBER = {
+    status: 'CON',
+    totalCents: 4_000,
+    // `pendingCents > 0`: dinheiro que so seria recebido NA PORTA de uma
+    // entrega que ja aconteceu — ninguem vai busca-lo.
+    pendingCents: 4_000,
+    deliveryFeeCents: 1_000,
+    items: [
+      {
+        externalRef: 'SKU-1',
+        name: 'Prato',
+        quantity: 1,
+        unitPriceCents: 3_000,
+      },
+    ],
+  };
+
+  const MAPPINGS = [
+    { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+  ];
+
+  it('NAO abre comanda de um prato que o cliente ja comeu', async () => {
+    // `SOR_POLICY_ROW` concede `ownsKitchenTickets`: a comanda so nao nasce
+    // porque o pedido nasceu entregue, e nao por falta de autoridade.
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(CONCLUIDO_A_RECEBER)] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.orderCreates[0].data.status).toBe(OrderStatus.DELIVERED);
+    expect(h.ticketCreates).toHaveLength(0);
+  });
+
+  it('abre pendencia de reconciliacao CRITICA para o dinheiro a receber', async () => {
+    // Liquidar a conta sozinho seria dar por recebido um valor que talvez o
+    // marketplace nunca repasse. O codigo abre a pendencia e para.
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(CONCLUIDO_A_RECEBER)] as never,
+      1,
+    );
+
+    const issue = h.issueUpserts.find(
+      (entry) => entry.create.issueType === CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+    );
+    expect(issue).toBeDefined();
+    expect(issue?.create.severity).toBe('CRITICAL');
+    expect(issue?.create.localEntityId).toBe('order-new-1');
+  });
+
+  it('pre-pago abre a MESMA pendencia como WARNING (so conferir)', async () => {
+    // `pendingCents === 0`: o marketplace ja recebeu do cliente e a conta
+    // nasce PAID. Ha o que conferir, nao ha dinheiro perdido na porta.
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ ...CONCLUIDO_A_RECEBER, pendingCents: 0 })] as never,
+      1,
+    );
+
+    const issue = h.issueUpserts.find(
+      (entry) => entry.create.issueType === CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+    );
+    expect(issue?.create.severity).toBe('WARNING');
+  });
+
+  it('pedido que NAO nasce concluido segue abrindo comanda e sem pendencia', async () => {
+    // A guarda e do caso CON, e so dele: um CFM continua exatamente como era.
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ ...CONCLUIDO_A_RECEBER, status: 'CFM' })] as never,
+      1,
+    );
+
+    expect(h.ticketCreates.length).toBeGreaterThan(0);
+    expect(
+      h.issueUpserts.some(
+        (entry) =>
+          entry.create.issueType === CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+      ),
+    ).toBe(false);
   });
 });
 

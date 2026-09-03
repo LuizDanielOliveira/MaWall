@@ -284,6 +284,37 @@ export const PARTNER_COMMITTED_STATUSES: readonly string[] = Object.entries(
   .filter(([, status]) => status === OrderStatus.SENT)
   .map(([code]) => code);
 
+/**
+ * Status do parceiro que ja significam "CONCLUIDO la" — o pedido nasce
+ * DELIVERED.
+ *
+ * DERIVADO do `STATUS_MAP` pelo mesmo motivo (e com a mesma disciplina) de
+ * `PARTNER_COMMITTED_STATUSES`, e existe porque aquela lista, por construcao,
+ * EXCLUI o pedido que ja chegou concluido: ela so junta os codigos que viram
+ * SENT. Com PLC+CFM+CON na mesma pagina de eventos, o pedido nascia DELIVERED
+ * e a varredura de recuperacao — que so olhava a lista de SENT — nunca mais o
+ * reencontrava: estoque intacto, conta em aberto, e uma comanda
+ * IN_PREPARATION de um prato que o cliente ja comeu.
+ */
+export const PARTNER_CONCLUDED_STATUSES: readonly string[] = Object.entries(
+  STATUS_MAP,
+)
+  .filter(([, status]) => status === OrderStatus.DELIVERED)
+  .map(([code]) => code);
+
+/**
+ * Pendencia de reconciliacao do pedido que NASCEU CONCLUIDO.
+ *
+ * Ela existe porque o dinheiro desse pedido nao tem saida automatica honesta:
+ * a conta "a receber" nasce esperando uma baixa na porta que nunca vai
+ * acontecer (ninguem entrega um pedido ja entregue), e fecha-la sozinho seria
+ * dar por recebido um valor que talvez o marketplace nunca repasse. Estoque e
+ * comanda o codigo resolve; o dinheiro fica com um humano, com o pedido
+ * apontado pelo nome.
+ */
+export const CHANNEL_ORDER_BORN_CONCLUDED_ISSUE =
+  'CHANNEL_ORDER_BORN_CONCLUDED';
+
 /** Status em que o pedido ja nasceu morto: espelha, nao materializa. */
 const TERMINAL_WITHOUT_EFFECT = new Set(['CANCELLED', 'CAN']);
 
