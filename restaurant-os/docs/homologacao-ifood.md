@@ -65,27 +65,35 @@ conexão durante o wizard.
 ## 2. Catalog — chamado + reunião com analista
 
 **O que a homologação testa.** Publicação do cardápio pela **UI final** (curl
-isolado cancela a reunião), limites do parceiro respeitados antes do PUT, e o
-reflexo de pausar/reabrir item **em até 2 s**.
+isolado cancela a reunião), limites do parceiro respeitados antes do PUT, o
+reflexo de pausar/reabrir item **em até 2 s** — e, no mesmo módulo, os dois
+critérios do **complemento**: alterar o *status* e o *preço* de uma opção sem
+republicar o cardápio.
 
 **Onde está no código.**
 
 | Item | Âncora |
 | --- | --- |
 | Publicação | `services/api/src/integrations/catalog-publication.controller.ts:70` (preview) e `:86` (publish) |
-| O "86" que atravessa a porta | `services/api/src/integrations/channel-availability.service.ts` — `propagate` (228) escreve `PAUSE_CATALOG_ITEM`/`RESUME_CATALOG_ITEM` **na mesma transação** da causa; `drainNow` (532) escoa **depois do commit** |
+| O "86" que atravessa a porta | `services/api/src/integrations/channel-availability.service.ts` — `propagate` (269) escreve `PAUSE_CATALOG_ITEM`/`RESUME_CATALOG_ITEM` **na mesma transação** da causa; `drainNow` (907) escoa **depois do commit** |
 | A exigência dos 2 s | `services/api/src/integrations/integration-sync.service.ts:253-260` (registro do dreno imediato) — a varredura roda a cada 5 s, então quem muda disponibilidade tem de chamar `drainNow` |
 | Gatilho MANUAL (cardápio) | `services/api/src/products/products.service.ts:455-493` |
 | Gatilho AUTOMÁTICO (estoque) | `services/api/src/inventory/stock.service.ts:597-651` — **corrigido em 29/08/2026**: propagava na transação e nunca escoava; o 86 do estoque saía até 3× mais devagar que o da tela |
 | Preço sem republicar | `ProviderCommandType.UPDATE_CATALOG_ITEM_PRICE` (migration `20260822113000_catalog_item_price_command`) |
+| **O "86" do COMPLEMENTO** (03/09/2026) | `PATCH .../options/status` e `.../options/price` no adapter — `OPTION_STATUS_PATH` (`ifood.adapter.ts:832`), `OPTION_PRICE_PATH` (`:834`), `patchOptionStatus` (`:3059`), `patchOptionPrice` (`:3141`). Comandos `PAUSE_CATALOG_OPTION`/`RESUME_CATALOG_OPTION`/`UPDATE_CATALOG_OPTION_PRICE` (migration `20260903120000_o_86_do_complemento`) |
+| Gatilho do complemento | `services/api/src/modifier-groups/modifier-groups.service.ts:228` (`updateModifier`) chama `propagateOption` (`channel-availability.service.ts:580`) e `propagateOptionPrice` (`:709`), e escoa com `drainNow`. Na tela: botão de pausar/retomar da opção em `apps/web/src/components/modifiers/ModifierGroupsCenter.tsx` |
+| **O lote é assíncrono** (03/09/2026) | `settleCatalogBatch` (`ifood.adapter.ts:2905`) consulta `GET /catalog/v2.0/merchants/{merchantId}/batch/{batchId}` (`CATALOG_BATCH_PATH`, `:840`) até `COMPLETED`. O 2xx do PATCH/PUT é **aceite**, não aplicação: lote recusado vira `PERMANENT`, lote não confirmado vira `UNKNOWN` — e sem `SUCCESS` a publicação **não grava `publishedAt`** |
 
 **O que é do dono.** Abrir chamado (Suporte > Chamados > Homologação) e
 demonstrar **pela tela**: publicar, pausar um item e mostrar o reflexo na loja
-do parceiro, alterar preço.
+do parceiro, alterar preço, **pausar um complemento** (a opção some de todos os
+itens que a carregam, sem republicar) e **alterar o preço de um complemento**.
 
 **Evidências.** Vídeo/print da publicação; o relatório de publicação; o diário
 com `PAUSE_CATALOG_ITEM SUCCEEDED` e o carimbo de tempo entre a ação na tela e
-o `respondedAt` (é o número dos 2 s).
+o `respondedAt` (é o número dos 2 s); a linha `PAUSE_CATALOG_OPTION SUCCEEDED`
+com o `providerRef` terminando no `batchId` do lote confirmado — é ele que
+prova que o parceiro **aplicou**, e não apenas recebeu.
 
 ---
 

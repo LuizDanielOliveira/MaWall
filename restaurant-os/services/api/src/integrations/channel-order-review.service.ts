@@ -52,8 +52,10 @@ import {
   resolveConsumerCancellation,
 } from './channel-consumer-cancellation';
 import {
+  disputeAcceptReasonsOf,
   disputeAlternativesOf,
   disputeProposalViolation,
+  disputeTimeoutActionOf,
 } from './channel-dispute-alternatives';
 import {
   CANCELLATION_REFUSED_ISSUE_TYPE,
@@ -79,6 +81,14 @@ import {
   type AdapterContext,
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  cancellationCodeOf,
+  cancellationQuotaFor,
+  IFOOD_CANCELLATION_QUOTA,
+  summarizeCancellationQuota,
+  type CancellationAttempt,
+  type CancellationCodeQuota,
+} from './ifood-cancellation-quota';
 import {
   loadKillSwitchInput,
   resolveKillSwitch,
@@ -1304,6 +1314,25 @@ export class ChannelOrderReviewService {
           'codigo de cancelamento (GET /channel-orders/:id/cancellation-reasons).',
       });
     }
+    // A COTA DO PARCEIRO ANTES DE QUALQUER EFEITO LOCAL. Recusa com um codigo
+    // ja esgotado seria ignorada pelo iFood: o rascunho ficaria recusado aqui
+    // e vivo la, com o cliente esperando. So vale quando o comando de fato
+    // vai sair (adapter que suporta o cancelamento) e ha codigo escolhido.
+    if (codigo && supportsCancellation && order.channelLink) {
+      const nowMs = Date.now();
+      this.assertCancellationQuota(
+        await this.cancellationAttempts(
+          {
+            tenantId: user.tenantId,
+            branchId,
+            connectionId: order.channelLink.connectionId,
+          },
+          nowMs,
+        ),
+        codigo,
+        nowMs,
+      );
+    }
 
     const rejected = await this.prisma.$transaction(async (tx) => {
       const cancelled = await tx.order.updateMany({
@@ -1483,6 +1512,26 @@ export class ChannelOrderReviewService {
           'codigo de cancelamento (GET /channel-orders/:id/cancellation-reasons).',
       });
     }
+    // A COTA DO PARCEIRO ANTES DE PARAR A COZINHA. Passar do teto com o mesmo
+    // codigo faz o iFood IGNORAR a tentativa: o pedido ficaria CANCELLED aqui,
+    // vivo la, o cliente esperando comida que ninguem vai fazer, e a loja
+    // ainda levaria a punicao do cancelamento tardio. A saida e barata — a
+    // cota e POR codigo, entao outro motivo do catalogo passa na hora.
+    if (codigo && supportsCancellation) {
+      const nowMs = Date.now();
+      this.assertCancellationQuota(
+        await this.cancellationAttempts(
+          {
+            tenantId: user.tenantId,
+            branchId,
+            connectionId: order.channelLink.connectionId,
+          },
+          nowMs,
+        ),
+        codigo,
+        nowMs,
+      );
+    }
 
     const previousStatus = order.status;
     const link = order.channelLink;
@@ -1656,12 +1705,91 @@ export class ChannelOrderReviewService {
   }
 
   /**
+   * ONDE A LOJA ESTA NA COTA DE CANCELAMENTOS DO IFOOD.
+   *
+   * A doc do parceiro: no maximo 5 eventos por usuario e por CODIGO de
+   * cancelamento a cada 12 h (`CANCELLATION_REQUESTED` e
+   * `CANCELLATION_REQUEST_FAILED`). Da sexta em diante a tentativa e
+   * IGNORADA — nao gera evento nenhum, nao volta erro util, simplesmente
+   * some. Sem esta contagem o sistema cancelava localmente, o iFood ignorava
+   * o pedido, e o pedido seguia VIVO la com o cliente esperando.
+   *
+   * A janela e por CONEXAO (a credencial que fala com o parceiro) e conta as
+   * tentativas que chegaram (ou vao chegar) ao iFood: linha ABANDONED nunca
+   * virou requisicao — o adapter nao suportava o comando — e por isso nao
+   * gastou cota.
+   */
+  private async cancellationAttempts(
+    scope: { tenantId: string; branchId: string; connectionId: string },
+    nowMs: number,
+  ): Promise<CancellationAttempt[]> {
+    const rows = await this.prisma.providerCommandJournal.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId: scope.connectionId,
+        type: ProviderCommandType.REQUEST_CANCELLATION,
+        createdAt: {
+          gte: new Date(nowMs - IFOOD_CANCELLATION_QUOTA.windowMs),
+        },
+        status: { not: ProviderCommandStatus.ABANDONED },
+      },
+      select: { payload: true, createdAt: true },
+    });
+    return rows.map((row) => ({
+      code: cancellationCodeOf(row.payload),
+      atMs: row.createdAt.getTime(),
+    }));
+  }
+
+  /**
+   * TRAVA ANTES DE CANCELAR LOCALMENTE quando o codigo escolhido ja bateu o
+   * teto. Deixar passar seria o pior desfecho possivel: aqui o pedido fica
+   * CANCELLED, no iFood ele continua vivo, o cliente espera comida que
+   * ninguem vai fazer, e a loja ainda leva a punicao do cancelamento tardio.
+   *
+   * A saida existe e e barata: a cota e POR CODIGO, entao outro motivo do
+   * catalogo do parceiro passa na hora. O erro carrega o que a tela precisa
+   * dizer — quanto foi usado e quando a cota volta a subir.
+   */
+  private assertCancellationQuota(
+    attempts: readonly CancellationAttempt[],
+    code: string,
+    nowMs: number,
+  ): void {
+    const quota = cancellationQuotaFor(attempts, code, nowMs);
+    if (!quota.exhausted) return;
+    throw new ConflictException({
+      code: 'CHANNEL_CANCELLATION_QUOTA_EXHAUSTED',
+      message:
+        'O iFood aceita no maximo ' +
+        `${IFOOD_CANCELLATION_QUOTA.maxPerCode} cancelamentos com o mesmo ` +
+        'motivo a cada 12 horas, e este motivo ja bateu o limite: uma nova ' +
+        'tentativa seria IGNORADA pelo parceiro e o pedido seguiria vivo la. ' +
+        'Escolha outro motivo do catalogo.',
+      cancellationCode: quota.code,
+      used: quota.used,
+      maxPerCode: IFOOD_CANCELLATION_QUOTA.maxPerCode,
+      resetsAt:
+        quota.resetsAtMs === null
+          ? null
+          : new Date(quota.resetsAtMs).toISOString(),
+    });
+  }
+
+  /**
    * Motivos de cancelamento do CATALOGO DO PARCEIRO, ao vivo.
    *
    * A lista exibida vem SEMPRE da API (os codigos sao dinamicos por pedido e
    * hardcode reprova homologacao). Sem cache alem do request: o modal abre,
    * pergunta, mostra. Adapter sem o metodo => lista vazia — e o mesmo criterio
    * que dispensa o codigo na recusa, entao a UI continua coerente.
+   *
+   * CADA MOTIVO VEM COM A COTA (03/09/2026). O iFood ignora a partir do sexto
+   * cancelamento com o MESMO codigo em 12 h; ate aqui o operador escolhia no
+   * escuro e descobria o teto quando o pedido ficava vivo no parceiro. Agora
+   * o motivo esgotado chega marcado, e o que esta na faixa de aviso
+   * (4 de 5) tambem — da para trocar de motivo ANTES, nao depois.
    */
   async cancellationReasons(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
@@ -1682,17 +1810,31 @@ export class ChannelOrderReviewService {
         partner.context,
         link.externalId,
       );
+      const nowMs = Date.now();
+      const attempts = await this.cancellationAttempts(
+        {
+          tenantId: user.tenantId,
+          branchId,
+          connectionId: link.connectionId,
+        },
+        nowMs,
+      );
       return (Array.isArray(reasons) ? reasons : []).flatMap((entry) => {
         const code =
           typeof entry?.code === 'string' && entry.code.trim()
             ? entry.code.trim()
             : null;
         if (!code) return [];
+        // Codigo sem tentativa nenhuma nasce com a cota INTEIRA — a funcao ja
+        // devolve isso, e por isso a lista de tentativas atravessa daqui em
+        // vez de um resumo que so contem os codigos ja usados.
+        const quota = cancellationQuotaFor(attempts, code, nowMs);
         return [
           {
             code,
             description:
               typeof entry.description === 'string' ? entry.description : code,
+            quota: this.publicQuota(quota),
           },
         ];
       });
@@ -2028,10 +2170,49 @@ export class ChannelOrderReviewService {
       body?: Record<string, unknown>;
     },
   ):
-    | { kind: 'ACCEPT' }
+    | { kind: 'ACCEPT'; body?: { reason: string; detailReason?: string } }
     | { kind: 'REJECT'; body: Record<string, unknown> }
     | { kind: 'ALTERNATIVE'; body: Record<string, unknown> } {
-    if (input.kind === 'ACCEPT') return { kind: 'ACCEPT' };
+    if (input.kind === 'ACCEPT') {
+      // ACEITAR TAMBEM TEM MOTIVO quando o evento oferece a lista
+      // (`metadata.acceptCancellationReasons`). A doc do accept: o corpo so e
+      // enviado nesse caso, e o `reason` tem de ser um dos codigos que AQUELA
+      // disputa publicou. Sem lista, aceite sem corpo — como sempre foi.
+      const offered = disputeAcceptReasonsOf(disputePayload);
+      if (offered.length === 0) return { kind: 'ACCEPT' };
+      const reason =
+        typeof input.body?.reason === 'string'
+          ? input.body.reason.trim().toUpperCase()
+          : '';
+      if (!reason) {
+        throw new BadRequestException({
+          code: 'CHANNEL_DISPUTE_ACCEPT_REASON_REQUIRED',
+          message:
+            'Esta disputa exige o motivo do aceite; escolha um dos que o ' +
+            'iFood ofereceu no evento.',
+          acceptReasons: offered,
+        });
+      }
+      if (!offered.includes(reason)) {
+        // Falhar aqui e melhor que gastar a chamada: o parceiro so aceita os
+        // codigos que ELE listou para esta disputa, e o prazo esta correndo.
+        throw new BadRequestException({
+          code: 'CHANNEL_DISPUTE_ACCEPT_REASON_NOT_ALLOWED',
+          message:
+            'O iFood nao ofereceu este motivo para esta disputa; use um dos ' +
+            'motivos do proprio evento.',
+          acceptReasons: offered,
+        });
+      }
+      const detail =
+        typeof input.body?.detailReason === 'string'
+          ? input.body.detailReason.trim().slice(0, 200)
+          : '';
+      return {
+        kind: 'ACCEPT',
+        body: detail ? { reason, detailReason: detail } : { reason },
+      };
+    }
 
     if (input.kind === 'REJECT') {
       // A sonda provou: reject sem {reason} e 400
@@ -2521,6 +2702,23 @@ export class ChannelOrderReviewService {
         payload: true,
       },
     });
+    // A COTA DE CANCELAMENTO QUE JA ESTA NO VERMELHO (03/09/2026). O iFood
+    // ignora a partir do sexto cancelamento com o MESMO codigo em 12 h. So
+    // viajam os codigos na faixa de aviso ou esgotados: num dia normal a
+    // lista e vazia e o painel nao mostra nada — o alerta so aparece quando
+    // ha o que alertar, e ANTES de o operador abrir o formulario.
+    const nowMs = Date.now();
+    const cancellationQuota = summarizeCancellationQuota(
+      await this.cancellationAttempts(
+        {
+          tenantId: user.tenantId,
+          branchId,
+          connectionId: link.connectionId,
+        },
+        nowMs,
+      ),
+      nowMs,
+    ).filter((quota) => quota.warning || quota.exhausted);
     // O pedido de cancelamento do CLIENTE e a resposta da loja a ele: o card
     // com os dois botoes le daqui, e a rota de decisao le a MESMA funcao.
     const consumerCancellation = resolveConsumerCancellation({
@@ -2572,10 +2770,36 @@ export class ChannelOrderReviewService {
             scenario: dispute.scenario,
             expiresAt: dispute.expiresAt,
             alternatives: disputeAlternativesOf(dispute.payload),
+            // Os MOTIVOS DE ACEITE sao do evento, nunca uma lista local: a
+            // tela mostra um seletor quando ela existe e o botao solto
+            // quando nao existe. E `timeoutAction` diz o que o silencio
+            // decide — aceitar (reembolsar) ou rejeitar sao desfechos
+            // opostos, e sem isso o prazo na tela nao informava nada.
+            acceptReasons: disputeAcceptReasonsOf(dispute.payload),
+            timeoutAction: disputeTimeoutActionOf(dispute.payload),
           }
         : null,
       cancellation: cancellation.cancellation,
       consumerCancellation,
+      cancellationQuota: cancellationQuota.map((quota) =>
+        this.publicQuota(quota),
+      ),
+    };
+  }
+
+  /** A cota de um codigo do jeito que a tela e a rota a leem (data ISO). */
+  private publicQuota(quota: CancellationCodeQuota) {
+    return {
+      code: quota.code,
+      used: quota.used,
+      remaining: quota.remaining,
+      exhausted: quota.exhausted,
+      warning: quota.warning,
+      maxPerCode: IFOOD_CANCELLATION_QUOTA.maxPerCode,
+      resetsAt:
+        quota.resetsAtMs === null
+          ? null
+          : new Date(quota.resetsAtMs).toISOString(),
     };
   }
 
@@ -3189,8 +3413,10 @@ export class ChannelOrderReviewService {
    *   geocodificaria o mesmo pedido a cada ciclo;
    * - o estoque so e tocado quando algum item ainda esta sem
    *   `stockConsumedAt`, e a propria baixa ja e idempotente;
-   * - pedido terminal (entregue/cancelado) nao ganha rota: criar uma agora
-   *   colocaria na fila do entregador algo que ninguem vai levar.
+   * - pedido terminal nao ganha rota: criar uma agora colocaria na fila do
+   *   entregador algo que ninguem vai levar. CANCELADO sai inteiro (nao ha
+   *   efeito a completar numa venda que nao aconteceu); ENTREGUE sai apenas da
+   *   ROTA e segue para a baixa de estoque, porque a comida saiu de verdade.
    */
   private async backfillPartnerConfirmedEffects(
     tenantId: string,
@@ -3224,19 +3450,36 @@ export class ChannelOrderReviewService {
     // Sem vinculo de canal nao ha o que completar: pedido interno ou de link
     // publico segue o proprio caminho.
     if (!order.channelLink) return;
-    if (
-      order.status === OrderStatus.CANCELLED ||
-      order.status === OrderStatus.DELIVERED
-    ) {
-      return;
-    }
+    // CANCELADO nao ganha efeito nenhum: baixar insumo de uma venda que nunca
+    // aconteceu inverteria o erro em vez de corrigi-lo.
+    if (order.status === OrderStatus.CANCELLED) return;
+
+    /*
+     * ENTREGUE — o pedido que NASCEU CONCLUIDO (INT-IFOOD-002).
+     *
+     * Ate 02/09/2026 DELIVERED saia daqui junto com CANCELLED, e o comentario
+     * de cima explicava por que: "pedido terminal nao ganha rota". A razao e
+     * boa para a ROTA e so para ela — criar corrida de um pedido entregue
+     * poria na fila do entregador algo que ninguem vai levar. So que o mesmo
+     * `return` levava embora a BAIXA DE ESTOQUE, e essa e a metade que
+     * importa: a comida saiu da casa de verdade. Com PLC+CFM+CON na mesma
+     * pagina de eventos o pedido nascia DELIVERED, nunca esteve DRAFT, e
+     * nenhum dos tres `accept*` o alcancava — o insumo ficava no inventario
+     * para sempre e o fechamento do mes dava errado longe da causa.
+     *
+     * O estoque continua gated pela MESMA matriz de autoridade
+     * (`mayApplyStockEffects`) de todos os outros caminhos: nao ha poder novo
+     * aqui, so o fim de uma exclusao por status. O dinheiro NAO entra: ele sai
+     * como pendencia de reconciliacao na materializacao, para um humano.
+     */
+    const alreadyDelivered = order.status === OrderStatus.DELIVERED;
 
     const pendingStockItemIds = this.mayApplyStockEffects(order)
       ? order.items
           .filter((item) => item.stockConsumedAt === null)
           .map((item) => item.id)
       : [];
-    const needsDelivery = order.delivery === null;
+    const needsDelivery = !alreadyDelivered && order.delivery === null;
     if (!needsDelivery && pendingStockItemIds.length === 0) return;
 
     // Rede FORA da transacao, como no aceite: geocodificar dentro seguraria

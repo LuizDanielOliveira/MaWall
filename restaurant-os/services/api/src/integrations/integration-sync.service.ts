@@ -108,7 +108,9 @@ import {
   preparationStartsInFuture,
   groupLogisticsEventsByOrder,
   mergeLogisticsTimeline,
+  CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
   PARTNER_COMMITTED_STATUSES,
+  PARTNER_CONCLUDED_STATUSES,
   planChannelOrderMaterialization,
   readChannelFinanceRates,
   resolveScheduledPreparationStart,
@@ -4514,20 +4516,26 @@ export async function sweepAutoAcceptDraftOrders(
 /**
  * Pedidos confirmados NO PARCEIRO que ainda precisam do pipeline de aceite.
  *
- * DOIS casos, nao um:
+ * TRES casos, nao um:
  *
  * 1. o pedido local ainda esta DRAFT (o CFM chegou depois da materializacao) —
- *    falta a promocao inteira; e
+ *    falta a promocao inteira;
  * 2. o pedido NASCEU confirmado (o lojista confirmou no app antes do nosso
  *    polling, o detalhe veio com CFM e a materializacao o criou ja em SENT) e
  *    por isso NUNCA passou por aceite nenhum: a comanda abriu, mas a entrega
  *    na Central de Rotas e a baixa de estoque — que so existem dentro dos
  *    `accept*` — nunca aconteceram. Filtrar so DRAFT deixava esse pedido de
- *    fora para sempre.
+ *    fora para sempre; e
+ * 3. o pedido NASCEU CONCLUIDO (PLC+CFM+CON na mesma pagina de eventos, o
+ *    detalhe chega CON e a materializacao o cria DELIVERED). Ele nunca esteve
+ *    DRAFT nem vivo, entao nem o filtro (1) nem o (2) o alcancavam — e como o
+ *    ack impede a reentrega do evento, NENHUMA varredura posterior o
+ *    reencontrava: o inventario fechava errado para sempre.
  *
  * O segundo caso se reconhece pela AUSENCIA de rota (`delivery: { is: null }`)
- * num pedido de canal ainda vivo. `acceptFromPartner` e idempotente nos dois:
- * ele completa o que falta e nao refaz o que ja existe.
+ * num pedido de canal ainda vivo; o terceiro, pela baixa de estoque que ainda
+ * falta num pedido entregue. `acceptFromPartner` e idempotente nos tres: ele
+ * completa o que falta e nao refaz o que ja existe.
  *
  * O FILTRO E `PARTNER_COMMITTED_STATUSES`, nao CFM/CONFIRMED. Filtrar so o
  * codigo do "confirmar" deixava de fora o pedido que o operador destravou
@@ -4546,7 +4554,9 @@ export async function sweepPartnerConfirmedDraftOrders(
     where: {
       tenantId: connection.tenantId,
       connectionId: connection.id,
-      externalStatus: { in: [...PARTNER_COMMITTED_STATUSES] },
+      externalStatus: {
+        in: [...PARTNER_COMMITTED_STATUSES, ...PARTNER_CONCLUDED_STATUSES],
+      },
       orderId: { not: null },
       order: {
         origin: { not: OrderOrigin.INTERNAL },
@@ -4564,6 +4574,16 @@ export async function sweepPartnerConfirmedDraftOrders(
             },
             channel: OrderChannel.DELIVERY,
             delivery: { is: null },
+          },
+          {
+            // TERCEIRO caso: nascido JA CONCLUIDO (CON/CONCLUDED na mesma
+            // pagina do PLC). Ele nunca esteve DRAFT nem vivo, entao os dois
+            // ramos acima passam ao largo dele — e nenhuma varredura o
+            // reencontrava. Rota nao se cria para pedido entregue; o que falta
+            // e a BAIXA DE ESTOQUE, e e ela que este ramo procura. Quando nao
+            // ha item pendente, o pedido some do resultado sozinho.
+            status: OrderStatus.DELIVERED,
+            items: { some: { stockConsumedAt: null } },
           },
         ],
       },
@@ -5004,6 +5024,7 @@ export async function linkChannelOrders(
             decision,
             externalId: record.externalId,
             merchantRef,
+            executionRevision,
             // Agendado que chega ja confirmado NAO abre cozinha antes da
             // hora: quem abre e o tick do scheduler quando o relogio chegar.
             // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
@@ -5246,7 +5267,7 @@ export async function linkChannelOrders(
     materialized += await materializePendingLinks(
       tx,
       connection,
-      { merchantRef, decision, productMappings, rates },
+      { merchantRef, decision, productMappings, rates, executionRevision },
       materializedSink,
       partnerConfirmedSink,
     );
@@ -5271,6 +5292,8 @@ async function materializePendingLinks(
     productMappings: ReadonlyMap<string, string>;
     /** Taxas configuradas da conexao — congeladas no link ao materializar. */
     rates: ChannelFinanceRates;
+    /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
+    executionRevision: number;
   },
   materializedSink?: string[],
   // Mesmo coletor do caminho principal, pelo mesmo motivo — e aqui ele importa
@@ -5337,6 +5360,7 @@ async function materializePendingLinks(
       decision: input.decision,
       externalId: link.externalId,
       merchantRef: input.merchantRef,
+      executionRevision: input.executionRevision,
       // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
       preparationStartAt: resolvedPreparationStart,
     });
@@ -6290,6 +6314,8 @@ async function writeChannelOrder(
     decision: AuthorityDecision;
     externalId: string;
     merchantRef: string;
+    /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
+    executionRevision: number;
     /**
      * Momento de COMECAR o preparo (pedido agendado). No futuro => a comanda
      * NAO abre agora: o tick de channel-scheduled-orders abre na hora certa.
@@ -6299,6 +6325,21 @@ async function writeChannelOrder(
   },
 ) {
   const { plan, decision } = input;
+  /*
+   * ===== O PEDIDO QUE NASCE JA CONCLUIDO (INT-IFOOD-002) =====
+   *
+   * TERCEIRO caso, ao lado de "aguarda aceite" e "nasce confirmado". Com
+   * PLC+CFM+CON na mesma pagina de eventos o `pull` deduplica com "o ultimo
+   * evento vence", o detalhe chega CON e o `STATUS_MAP` o materializa
+   * DELIVERED — um pedido que o cliente ja comeu.
+   *
+   * `plan.awaitingAcceptance` era o UNICO portao antes de abrir a comanda, e
+   * CON nao aguarda aceite: a cozinha recebia um KitchenTicket
+   * IN_PREPARATION de um prato entregue e produzia o insumo pela SEGUNDA vez.
+   * Ler tambem `plan.order.status` fecha isso sem lista paralela nenhuma — o
+   * status ja vem do mesmo `STATUS_MAP`.
+   */
+  const bornConcluded = plan.order.status === OrderStatus.DELIVERED;
   // A estacao vem do PRODUTO local, nao do parceiro: e o cardapio daqui que
   // sabe se um item sai da cozinha ou do bar. Uma leitura so para todos os
   // produtos do pedido.
@@ -6434,7 +6475,7 @@ async function writeChannelOrder(
     });
   }
 
-  if (decision.mayCreateKitchenTickets && !deferKitchen) {
+  if (decision.mayCreateKitchenTickets && !deferKitchen && !bornConcluded) {
     // Uma comanda POR ESTACAO, como no envio manual: comanda pertence a uma
     // estacao, e juntar bar e cozinha num ticket so faria o item aparecer na
     // tela errada. Item sem estacao (venda pura, taxa) nao gera comanda.
@@ -6510,6 +6551,47 @@ async function writeChannelOrder(
       // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que
       // o parceiro ja aceitou.
       update: {},
+    });
+  }
+
+  /*
+   * ===== O DINHEIRO DO PEDIDO QUE NASCEU CONCLUIDO =====
+   *
+   * O que o codigo resolve sozinho: nao abre comanda (acima) e, pela varredura
+   * de recuperacao, deixa a baixa de ESTOQUE acontecer — o insumo saiu de
+   * verdade, e nao baixa-lo faz o inventario fechar errado todo mes, longe da
+   * causa. O estoque continua sob a MESMA autoridade de sempre
+   * (`mayApplyStockEffects`): nada de poder novo, so o fim de uma exclusao por
+   * status.
+   *
+   * O que o codigo NAO faz sozinho: mexer no dinheiro. A conta ja nasceu
+   * acima, e num pedido "a receber" ela nasce PAYMENT_REQUESTED esperando uma
+   * baixa na porta que nunca vai existir — ninguem entrega um pedido ja
+   * entregue. Fecha-la aqui seria dar por recebido um valor que talvez o
+   * marketplace nunca repasse, e liquidar dinheiro sem humano e a decisao mais
+   * cara que este arquivo poderia tomar sozinho. Por isso a saida e uma
+   * PENDENCIA por pedido, no mesmo motor de alerta que a Central de
+   * Integracoes ja mostra, com a severidade dizendo se ha valor em risco.
+   */
+  if (bornConcluded) {
+    const prepaid = channelOrderPrepaid(plan.delivery.pendingCents);
+    await raiseChannelOrderIssue(tx, connection, {
+      issueType: CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+      // Pre-pago, o marketplace ja recebeu do cliente e a conta nasceu PAID: a
+      // pendencia e para CONFERIR. A receber (ou sem informacao de pagamento)
+      // ha dinheiro que ninguem vai buscar na porta.
+      severity: prepaid === true ? 'WARNING' : 'CRITICAL',
+      externalId: input.externalId,
+      orderId: order.id,
+      executionRevision: input.executionRevision,
+      expected: { kitchenTickets: false, humanReview: true },
+      actual: {
+        reason: CHANNEL_ORDER_BORN_CONCLUDED_ISSUE,
+        localStatus: plan.order.status,
+        prepaid,
+        totalCents: plan.order.totalCents,
+        billOpened: decision.mayCreateBilling,
+      },
     });
   }
 

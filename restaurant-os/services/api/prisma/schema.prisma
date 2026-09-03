@@ -5619,6 +5619,30 @@ enum ProviderCommandType {
   PAUSE_CATALOG_ITEM
   /// Volta a oferecer o item no parceiro (repos estoque).
   RESUME_CATALOG_ITEM
+  /// ===== O "86" do COMPLEMENTO (03/09/2026) =====
+  ///
+  /// A homologação do módulo Catálogo nomeia dois critérios que o item sozinho
+  /// não cobre: `PATCH /catalog/v2.0/merchants/{merchantId}/options/status` e
+  /// `.../options/price`. Sem eles, acabar o bacon pausa o "X-Bacon" e deixa o
+  /// complemento "Adicionar bacon" vendável dentro de todos os outros lanches —
+  /// o pedido entra com um adicional que a cozinha não tem.
+  ///
+  /// São TRÊS valores para DOIS endpoints porque o par pausa/retoma é o que
+  /// carrega o estado publicado: `decideCatalogAvailabilityCommand` lê o TIPO
+  /// do último comando para saber se a opção já está pausada, e a época da
+  /// chave de idempotência conta comandos POR TIPO. Um único
+  /// `SET_CATALOG_OPTION_STATUS` com o estado no payload perderia as duas
+  /// coisas.
+  ///
+  /// `externalId` carrega o NOSSO id de `Modifier`, que a publicação grava como
+  /// `id`/`externalCode` da opção no parceiro.
+  /// Pausa o complemento no catálogo do parceiro (o insumo dele acabou).
+  PAUSE_CATALOG_OPTION
+  /// Volta a oferecer o complemento no parceiro.
+  RESUME_CATALOG_OPTION
+  /// Preço do complemento alterado no cadastro (valor ABSOLUTO: reaplicar
+  /// converge). Carrega `{ priceCents }` no payload, como o do item.
+  UPDATE_CATALOG_OPTION_PRICE
   /// ===== Logistica reversa (entrega PROPRIA reportada ao parceiro) =====
   ///
   /// A escada COMPLETA que a homologacao do modulo Logistics cobra e

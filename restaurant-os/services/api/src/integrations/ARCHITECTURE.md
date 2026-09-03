@@ -72,16 +72,21 @@ Decisoes de desenho que importam:
   passam pelo guard: sao a CONCLUSAO de uma entrega ja em curso — barrar a
   verificacao do codigo deixaria o entregador parado no balcao de uma loja
   pausada. Sao escrita no provedor, entao a decisao e revisitavel; hoje e
-  deliberada e esta na lacuna (4) abaixo.
+  deliberada e esta na lacuna (3) abaixo.
 - CONEXAO MIGRADA (runbook): a escrita da matriz nasceu com o kernel, entao
   conexao antiga NAO tem linha de politica — e ausencia e restritiva. Ate
   alguem gravar ASSISTED_WRITE/SOR, o drain segura TODO comando (inclusive o
   "86" de catalogo) como PENDING; o sinal e o warn "comandos represados por
   autoridade" do `ProviderCommandDrain` + a metrica de idade de comando devido
   (`IntegrationObservabilityService`).
-- `catalog-publication.service.ts` mantem um gate proprio de status
-  (`assertConnectionPublishable`) anterior ao kernel — funciona, mas nao
-  consulta a matriz; migra-lo para o guard unico e followup.
+- `catalog-publication.service.ts` consulta o guard desde 03/09/2026
+  (INT-IFOOD-003). Ele mantem o gate proprio de status
+  (`assertConnectionPublishable`, anterior ao kernel) porque a mensagem de
+  "reative a conexao" e mais util que a generica, e SOMA a ele o
+  `COMMAND_PROVIDER` do kernel — publicar cardapio e escrita no provedor.
+  `preview` faz a mesma pergunta sem recusar: o impedimento sai em
+  `connectionBlockers` e derruba `publishable`, para o operador ver antes de
+  percorrer o ritual de confirmacao.
 
 ## Transporte: as tres camadas
 
@@ -126,18 +131,17 @@ adapter -> RateLimitedHttpTransport -> CircuitBreakerHttpTransport -> FetchHttpT
 ## Lacunas conhecidas (followups, nao feitos aqui)
 
 1. `OAuthTokenCache` compartilhado (desduplicar iFood/Nuvem Fiscal).
-2. `catalog-publication` consultar o guard unico (hoje: so status).
-3. Lane do rate limit por capability mais fina que read/write exige o chamador
+2. Lane do rate limit por capability mais fina que read/write exige o chamador
    anotar a requisicao (`HttpRequest` ganhar um hint) — decidir se vale.
-4. `validatePickupCode`/`verifyDeliveryCode` (channel-order-review) escrevem
+3. `validatePickupCode`/`verifyDeliveryCode` (channel-order-review) escrevem
    no provedor SEM guard e SEM filtro de status na resolucao da conexao
    (`partnerAdapter` usa `findFirst` cru). Hoje deliberado (conclusao de
    entrega em curso — ver decisao acima), mas a resolucao sem status merece
    revisao: conexao DISCONNECTED ainda tenta o parceiro e degrada por erro de
    credencial, nao por decisao.
-5. `runCommand` do adapter iFood mapeia QUALQUER `IntegrationAdapterError`
+4. `runCommand` do adapter iFood mapeia QUALQUER `IntegrationAdapterError`
    retryable para TRANSIENT — inclusive timeout de transporte em voo, que o
    proprio doc do metodo promete como UNKNOWN. Decidir se o mid-flight
    `INTEGRATION_HTTP_DEADLINE_EXCEEDED` deve preservar a duvida ali tambem
    (REQUEST_DRIVER repete com a mesma chave, entao o custo hoje e baixo).
-6. Evidence pack same-SHA (depende de PGM-EVIDENCE-001).
+5. Evidence pack same-SHA (depende de PGM-EVIDENCE-001).

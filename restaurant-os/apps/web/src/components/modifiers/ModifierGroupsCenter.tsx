@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CirclePlus,
+  Pause,
   Pencil,
+  Play,
   Search,
   Settings2,
   SlidersHorizontal,
@@ -45,6 +47,10 @@ export function ModifierGroupsCenter({
     modifier: Modifier | null;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Qual complemento esta virando agora: desabilita SO o botao clicado, para
+  // que o operador nao dispare a mesma virada duas vezes enquanto a resposta
+  // nao volta — e para que os outros continuem clicaveis.
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
   const deferredSearch = useDeferredValue(search.trim());
@@ -131,6 +137,38 @@ export function ModifierGroupsCenter({
       return false;
     } finally {
       setSaving(false);
+    }
+  }
+
+  /**
+   * O "86" do COMPLEMENTO na tela (03/09/2026).
+   *
+   * Pausar aqui e o mesmo gesto que pausar o produto: a API escreve
+   * PAUSE_CATALOG_OPTION / RESUME_CATALOG_OPTION no diario de comandos, na
+   * mesma transacao da mudanca, e o escoamento leva o PATCH
+   * `/options/status` ao canal que publicou o complemento. Sem este botao, a
+   * unica saida para "acabou o bacon" era republicar o cardapio inteiro.
+   *
+   * A mensagem fala dos canais no plural sem prometer quantos: quem sabe
+   * quais conexoes receberam comando e o diario, nao a tela.
+   */
+  async function toggleModifier(group: ModifierGroup, modifier: Modifier) {
+    setTogglingId(modifier.id);
+    setMessage(null);
+    try {
+      await api.updateModifier(token, group.id, modifier.id, {
+        isActive: !modifier.isActive,
+      });
+      setMessage(
+        modifier.isActive
+          ? t("modifiers.center.toasts.optionPaused")
+          : t("modifiers.center.toasts.optionResumed"),
+      );
+      await refresh();
+    } catch (error) {
+      setMessage(getMenuErrorMessage(error));
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -277,30 +315,67 @@ export function ModifierGroupsCenter({
                   </span>
                 )}
                 {group.modifiers.map((modifier) => (
-                  <button
+                  <div
                     key={modifier.id}
-                    type="button"
-                    className={modifier.isActive ? "" : "is-inactive"}
-                    disabled={!canManage}
-                    onClick={() => setEditingModifier({ group, modifier })}
+                    className={
+                      modifier.isActive
+                        ? "modifier-option-cell"
+                        : "modifier-option-cell is-inactive"
+                    }
                   >
-                    <span>
-                      <strong>{modifier.name}</strong>
-                      <small>
-                        {modifier.isActive
-                          ? t("modifiers.center.optionAvailable")
-                          : t("modifiers.center.optionInactive")}
-                        {modifier.description
-                          ? ` · ${modifier.description}`
-                          : ""}
-                      </small>
-                    </span>
-                    <b>
-                      {modifier.priceCents > 0
-                        ? `+ ${formatMenuMoney(modifier.priceCents)}`
-                        : t("modifiers.center.noSurcharge")}
-                    </b>
-                  </button>
+                    <button
+                      type="button"
+                      className="modifier-option-open"
+                      disabled={!canManage}
+                      onClick={() => setEditingModifier({ group, modifier })}
+                    >
+                      <span>
+                        <strong>{modifier.name}</strong>
+                        <small>
+                          {modifier.isActive
+                            ? t("modifiers.center.optionAvailable")
+                            : t("modifiers.center.optionInactive")}
+                          {modifier.description
+                            ? ` · ${modifier.description}`
+                            : ""}
+                        </small>
+                      </span>
+                      <b>
+                        {modifier.priceCents > 0
+                          ? `+ ${formatMenuMoney(modifier.priceCents)}`
+                          : t("modifiers.center.noSurcharge")}
+                      </b>
+                    </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="modifier-option-pause"
+                        aria-pressed={!modifier.isActive}
+                        disabled={togglingId === modifier.id}
+                        title={t(
+                          modifier.isActive
+                            ? "modifiers.center.pauseOption"
+                            : "modifiers.center.resumeOption",
+                          { name: modifier.name },
+                        )}
+                        onClick={() => void toggleModifier(group, modifier)}
+                      >
+                        {modifier.isActive ? (
+                          <Pause size={14} aria-hidden="true" />
+                        ) : (
+                          <Play size={14} aria-hidden="true" />
+                        )}
+                        <span className="ros-sr-only">
+                          {t(
+                            modifier.isActive
+                              ? "modifiers.center.pauseOption"
+                              : "modifiers.center.resumeOption",
+                            { name: modifier.name },
+                          )}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
 

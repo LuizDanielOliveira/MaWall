@@ -96,8 +96,11 @@ export class IfoodPartnerWebhookService {
    * `publicId` presente = forma antiga, uma URL por conexao (compat).
    * `publicId` nulo = URL UNICA por app (P1-3), a que o Portal do parceiro
    * aceita: a conexao dona e resolvida pelo `merchantId` do corpo, e a
-   * assinatura e conferida contra o clientSecret de cada conexao candidata
-   * (o segredo e por conexao, selado; normalmente ha UMA candidata).
+   * assinatura e conferida contra o clientSecret dela (o segredo e por
+   * conexao, selado). Ha no maximo UMA candidata por merchant — duas conexoes
+   * vivas reivindicando o mesmo merchant fazem `resolveConnectionsForMerchant`
+   * RECUSAR o evento, porque o clientSecret do app fecha em qualquer uma das
+   * duas e "a primeira que fecha" era, na pratica, "a editada por ultimo".
    *
    * Ordem das defesas, da mais barata para a mais cara: flag do ambiente,
    * allowlist de IP (P2-6), teto de tamanho, forma do corpo, HMAC. O
