@@ -94,6 +94,7 @@ const requiredAlerts = [
   "MaWallPostgresStorageCritical",
   "MaWallPostgresConnectionsHigh",
   "MaWallPostgresConnectionsCritical",
+  "MaWallPostgresPoolUsageHigh",
   "MaWallPostgresPoolWaiting",
   "MaWallTelemetryTargetMissing",
   "MaWallIntegrationCommandBacklogOld",
@@ -136,7 +137,7 @@ const SLA_BY_SEVERITY_LEVEL = Object.freeze({
  *
  * `last_over_time(...[6h])` e o ponto inteiro: o alerta que mais precisa nomear
  * a versao e justamente o que dispara QUANDO A API PAROU DE SER COLETADA, e sem
- * a janela a serie sumiria junto com o scrape. Exigida byte a byte igual nas 43
+ * a janela a serie sumiria junto com o scrape. Exigida byte a byte igual nas 44
  * regras porque grupos do Prometheus avaliam concorrentemente — uma regra de
  * gravacao compartilhada poderia nao ter rodado quando um alerta sem `for:`
  * dispara. Com a igualdade exigida, mudar a janela continua sendo uma edicao so.
@@ -802,6 +803,9 @@ function checkAlertRules(rules) {
       "MaWallPostgresConnectionsCritical",
       "restaurant_os_postgres_connection_usage_ratio",
     ],
+    // Ocupacao e fila sao DUAS series de proposito: a fila so aparece quando
+    // ja e tarde para a prontidao da replica; a ocupacao e o aviso antes dela.
+    ["MaWallPostgresPoolUsageHigh", "restaurant_os_postgres_pool_usage_ratio"],
     [
       "MaWallPostgresPoolWaiting",
       "restaurant_os_postgres_pool_waiting_requests",
@@ -927,7 +931,7 @@ function checkAlertOwnership(content) {
 
   const blocks = alertBlocks(rules);
   invariant(
-    blocks.size === 43,
+    blocks.size === 44,
     `ALERT_RULE_COUNT_CHANGED:${blocks.size}`,
     paths.alertRules,
   );
@@ -983,7 +987,7 @@ function checkAlertOwnership(content) {
   }
 
   // A anotacao `release` e uma promessa sobre uma serie que alguem precisa
-  // publicar. Sem ela, as 43 regras renderizam `unknown` para sempre e o campo
+  // publicar. Sem ela, as 44 regras renderizam `unknown` para sempre e o campo
   // vira decoracao — o defeito que este contrato existe para nao repetir.
   invariant(
     (metrics ?? "").includes("restaurant_os_build_info"),
@@ -1037,6 +1041,7 @@ function checkAlertTests(tests, rules) {
     "MaWallPostgresStorageCritical",
     "MaWallPostgresConnectionsHigh",
     "MaWallPostgresConnectionsCritical",
+    "MaWallPostgresPoolUsageHigh",
     "MaWallPostgresPoolWaiting",
     // O pedido do marketplace parando de chegar e o unico modo de falha que
     // custa dinheiro sem produzir um unico erro: exigir teste promtool aqui

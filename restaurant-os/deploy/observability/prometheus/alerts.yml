@@ -12,10 +12,10 @@
 #     identidade no Alertmanager, entao um SHA ali faria todo alerta aberto
 #     resolver e disparar de novo a cada deploy. A versao viraria o ruido.
 #
-# O `release` e byte a byte identico nas 43 regras porque grupos do Prometheus
+# O `release` e byte a byte identico nas 44 regras porque grupos do Prometheus
 # avaliam concorrentemente: uma regra de gravacao compartilhada poderia nao ter
 # rodado ainda quando um alerta sem `for:` dispara. check-operations-contract.mjs
-# exige as 43 copias identicas, entao mudar a janela continua sendo uma edicao so.
+# exige as 44 copias identicas, entao mudar a janela continua sendo uma edicao so.
 #
 # A justificativa de cada corte esta em docs/resposta-a-incidentes.md, secao
 # "Dono e prazo dentro do alerta".
@@ -450,6 +450,26 @@ groups:
           summary: MaWall PostgreSQL connections are above ninety percent
           description: PostgreSQL is close to refusing new sessions; reduce concurrency or expand the connection budget immediately.
           runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionscritical
+          release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
+
+      # OCUPACAO E FILA SAO DOIS SINAIS, e o aviso precede o critico por
+      # construcao. `pool_usage_ratio` mede busy/limite do pool de CADA
+      # replica da API — o pool que /health/ready compartilha. Acima de 80% por
+      # cinco minutos ainda nao ha fila, mas o proximo pico (rush, rollout com
+      # duas versoes, job com transacao longa) transforma ocupacao em espera, e
+      # espera derruba a prontidao da MESMA replica. O aviso e a janela em que
+      # ainda da para achar a query patologica sem restart em cascata.
+      - alert: MaWallPostgresPoolUsageHigh
+        expr: max(restaurant_os_postgres_pool_usage_ratio) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          owner: operations-owner
+          sla: 30m
+        annotations:
+          summary: MaWall API PostgreSQL pool is above eighty percent busy
+          description: The API connection pool has stayed above eighty percent of DATABASE_POOL_SIZE for five minutes; the next traffic peak turns occupancy into queued requests and readiness failures.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolusagehigh
           release: '{{ with query "topk(1, last_over_time(restaurant_os_build_info[6h]))" }}{{ . | first | label "commit" }}{{ else }}unknown{{ end }}'
 
       - alert: MaWallPostgresPoolWaiting

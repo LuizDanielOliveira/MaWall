@@ -419,9 +419,13 @@ expõe URL, nome de banco, tenant ou query:
 `DATABASE_STORAGE_LIMIT_BYTES` é obrigatório e positivo em produção; ele deve
 ser reconciliado com o limite efetivo do plano após qualquer expansão. O gate
 exige painéis para tamanho/ratio de storage, ratio de conexões e espera do pool,
-além das seis regras testadas: cegueira, bandas de 80%/90% para storage e
-conexões e espera do pool. Resposta e critérios de encerramento ficam em
-[resposta a incidentes](./resposta-a-incidentes.md#mawallpostgresobservabilityblind).
+além das sete regras testadas: cegueira, bandas de 80%/90% para storage e
+conexões, ocupação do pool acima de 80% e espera do pool. As três gauges do pool
+são séries obrigatórias do `remote_write` de produção, porque `/health/ready`
+usa o mesmo pool e a saturação é o único sinal que chega antes da prontidão
+cair. Resposta e critérios de encerramento ficam em
+[resposta a incidentes](./resposta-a-incidentes.md#mawallpostgresobservabilityblind)
+e no runbook [pool do Postgres saturado](./runbooks/postgres-pool-saturado.md).
 
 ##### Caminho recomendado para o item 3: Grafana Cloud (plano grátis)
 
