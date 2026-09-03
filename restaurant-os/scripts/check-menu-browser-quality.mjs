@@ -294,6 +294,48 @@ const PUB03_SCENARIOS = [
     slowNetwork: true,
     keyboard: true,
   },
+  /*
+   * CPU LENTA (cluster D). Ate 03/09/2026 nenhum cenario emulava processador
+   * fraco: a rede era estrangulada, a CPU nunca — e a loja roda em telefone
+   * de entrada. `Emulation.setCPUThrottlingRate` 4x e o que o Lighthouse usa
+   * para "mobile". Os tetos deste cenario sao a fronteira do "ruim" do Web
+   * Vitals (LCP 4 s, INP 500 ms): num telefone barato a loja pode nao ser
+   * "boa", mas nao pode cair no vermelho. Os outros cenarios continuam no
+   * teto "bom" (2,5 s / 200 ms).
+   */
+  {
+    id: "mobile-360-android-slow-cpu",
+    viewport: PUB03_VIEWPORTS.find(
+      (viewport) => viewport.name === "mobile-360",
+    ),
+    colorScheme: "light",
+    android: true,
+    slowNetwork: true,
+    cpuThrottling: 4,
+    keyboard: true,
+    budgets: {
+      largestContentfulPaintMs: 4_000,
+      interactionToNextPaintMs: 500,
+      cumulativeLayoutShift: 0.1,
+    },
+  },
+  /*
+   * COM ANIMACAO (cluster B). Todos os outros cenarios emulam
+   * `prefers-reduced-motion: reduce` — e por isso uma correcao de -344 ms na
+   * transicao da sacola foi invisivel para o gate em 02/09/2026: ele nunca
+   * mediu a loja animando. Este cenario mede com a animacao LIGADA, como a
+   * maioria dos telefones vem de fabrica; INP e CLS aqui sao os que o cliente
+   * comum sente.
+   */
+  {
+    id: "mobile-390-motion",
+    viewport: PUB03_VIEWPORTS.find(
+      (viewport) => viewport.name === "mobile-390",
+    ),
+    colorScheme: "light",
+    reducedMotion: false,
+    keyboard: true,
+  },
   ...PUB03_VIEWPORTS.filter((viewport) =>
     ["mobile-320", "desktop"].includes(viewport.name),
   ).map((viewport) => ({
@@ -568,10 +610,19 @@ async function main() {
             },
           };
 
+    // A BASELINE DOS VITAIS (cluster C). Cada cenario grava LCP, INP e CLS.
+    // CLS e catraca (piora reprova); LCP e INP sao informacao ao lado do teto
+    // absoluto do cenario — ver `pub03PerformanceVerdict` para o porque,
+    // medido no primeiro CI em que isto rodou.
+    const vitals = await auditPub03PerformanceRatchet(pub03.scenarios, {
+      update: updateBaseline,
+      scoped: requestedPub03Scenarios.length > 0,
+    });
     const failures = [
       ...hardFailures,
       ...baseline.failures,
       ...pub03.failures.map((failure) => `PUB-03: ${failure}`),
+      ...vitals.failures.map((failure) => `PUB-03 catraca: ${failure}`),
     ];
     if (failures.length > 0) {
       const evidence = {
@@ -591,6 +642,7 @@ async function main() {
         artifact: relative(root, distribution).replaceAll("\\", "/"),
         artifactFreshness: await artifactFreshness(),
         baseline: baseline.summary,
+        performanceRatchet: vitals.summary,
         failures,
         evidence,
       });
@@ -614,6 +666,9 @@ async function main() {
       server: "apps/menu/serve.mjs (createSpaServer) — o mesmo de producao",
       baseline: baseline.summary,
       improvements: baseline.improvements,
+      performanceRatchet: vitals.summary,
+      performanceImprovements: vitals.improvements,
+      performanceDrift: vitals.drift,
       betaCertification: pub03,
       capabilityProfiles: {
         beta: {
@@ -646,7 +701,7 @@ async function main() {
         longTimers:
           "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
         network:
-          "fetch de /public/v1/* dublado no documento. Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente, e uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade. RESSALVA MEDIDA: nos doze percursos historicos NAO ha interceptacao, e o `security.js` que apps/menu/serve.mjs injeta no <head> de toda resposta HTML (serve.mjs:696,754) e buscado na internet de verdade — buraco de hermetismo herdado, deixado de fora desta onda porque fecha-lo mexeria no transporte das doze entradas ja congeladas",
+          "fetch de /public/v1/* dublado no documento. Em TODOS os percursos E em todos os cenarios do PUB-03 o `security.js` que apps/menu/serve.mjs injeta no <head> (serve.mjs:696,754) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos e nos cenarios do PUB-03 (cada um registra o que o dublê serviu em `hermeticity`). Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
         screenshots:
           "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
       },
@@ -793,20 +848,24 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
       })});`,
     });
 
-    // O DUBLÊ DO PROVEDOR SO EXISTE ONDE HA PAGAMENTO ONLINE.
+    // O DUBLÊ DO PROVEDOR, EM DUAS LARGURAS.
     //
-    // Ele nao e instalado nos doze percursos historicos de proposito: a
-    // interceptacao muda o caminho de rede da aba, e uma baseline de doze
-    // entradas medida com o transporte de ontem nao pode ser comparada com uma
-    // medida com o transporte de hoje. O que ISSO deixa em aberto esta escrito
-    // no relatorio, em `determinism.network`: naqueles percursos o
-    // `security.js` que `serve.mjs` injeta no `<head>` continua sendo buscado de
-    // verdade na internet.
-    const providerDouble = journey.onlinePayment
-      ? await installProviderDouble(cdp, {
-          fullDevice: Boolean(journey.onlinePayment.card),
-        })
-      : null;
+    // Nos percursos de pagamento online ele cobre as seis origens do provedor.
+    // Nos doze percursos historicos (e nos cenarios do PUB-03, em
+    // `auditPub03Scenario`) ele cobre UMA: `www.mercadopago.com`, de
+    // onde `apps/menu/serve.mjs` injeta o `security.js` no `<head>` de toda
+    // resposta HTML. Ate 03/09/2026 aquele script era buscado na internet de
+    // verdade dentro de uma rodada que se dizia hermetica — 13 s de espera e
+    // reprovacao intermitente quando a rede engasgava (cluster A). O argumento
+    // para nao dublar era o transporte das doze entradas congeladas; mas a
+    // baseline delas guarda passos, campos e pontos de abandono, e nenhum
+    // desses numeros depende de um script externo carregar. O que dependia era
+    // o LCP, que so agora entra na baseline (`pub03Performance`) — e entra ja
+    // com o transporte hermetico.
+    const providerDouble = await installProviderDouble(cdp, {
+      fullDevice: Boolean(journey.onlinePayment?.card),
+      onlyDeviceProfile: !journey.onlinePayment,
+    });
 
     await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
     await waitForCondition(
@@ -978,7 +1037,12 @@ async function auditPub03Matrix({ browserHttpUrl, previewUrl }) {
           await auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }),
         );
       }
-      results.push(pub03InpVerdict(runs));
+      results.push(
+        pub03InpVerdict(
+          runs,
+          (scenario.budgets ?? PUB03_BUDGET).interactionToNextPaintMs,
+        ),
+      );
     } else {
       results.push(runs[0]);
     }
@@ -1031,6 +1095,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
   const sheetAudits = [];
   const failures = [];
   let skipLinkAudit = null;
+  let providerDouble = null;
 
   try {
     await Promise.all([
@@ -1053,6 +1118,11 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         connectionType: "cellular4g",
       });
     }
+    if (scenario.cpuThrottling) {
+      await cdp.send("Emulation.setCPUThrottlingRate", {
+        rate: scenario.cpuThrottling,
+      });
+    }
     if (scenario.android) {
       await cdp.send("Network.setUserAgentOverride", {
         userAgent:
@@ -1062,7 +1132,10 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
     }
 
     const mediaFeatures = [
-      { name: "prefers-reduced-motion", value: "reduce" },
+      {
+        name: "prefers-reduced-motion",
+        value: scenario.reducedMotion === false ? "no-preference" : "reduce",
+      },
       { name: "prefers-color-scheme", value: scenario.colorScheme },
     ];
     if (scenario.forcedColors) {
@@ -1094,6 +1167,18 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         quote: QUOTE_FIXTURE,
         textScale: scenario.textScale ?? 1,
       })});`,
+    });
+    // O MESMO DUBLÊ ESTREITO DOS PERCURSOS (cluster A). Cada cenario abre a
+    // loja pelo mesmo `serve.mjs`, que injeta o `security.js` de
+    // www.mercadopago.com no <head>. Ate 03/09/2026 os cenarios do PUB-03 nao
+    // instalavam dublê nenhum, e e justamente deles que sai o LCP que a
+    // catraca dos vitais congela (cluster C): um numero que dependia de um CDN
+    // de terceiro responder nao pode ser comparado entre duas rodadas. Uma URL
+    // dessa origem que o dublê nao reconheca reprova o cenario, como reprova o
+    // percurso.
+    providerDouble = await installProviderDouble(cdp, {
+      fullDevice: false,
+      onlyDeviceProfile: true,
     });
     await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
     await waitForCondition(
@@ -1134,6 +1219,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
           forcedColors: Boolean(scenario.forcedColors),
           textScale: scenario.textScale ?? 1,
           android: Boolean(scenario.android),
+          reducedMotion: scenario.reducedMotion !== false,
         },
       });
       surfaceAudits.push(audit);
@@ -1237,6 +1323,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
     }
 
     await delay(650);
+    const budget = scenario.budgets ?? PUB03_BUDGET;
     const performance = await evaluate(cdp, pub03PerformanceAudit);
     if (
       !performance.lcpSupported ||
@@ -1244,11 +1331,10 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
     ) {
       failures.push("LCP nao foi mensurado pelo PerformanceObserver");
     } else if (
-      performance.largestContentfulPaintMs >
-      PUB03_BUDGET.largestContentfulPaintMs
+      performance.largestContentfulPaintMs > budget.largestContentfulPaintMs
     ) {
       failures.push(
-        `LCP ${performance.largestContentfulPaintMs}ms excede ${PUB03_BUDGET.largestContentfulPaintMs}ms`,
+        `LCP ${performance.largestContentfulPaintMs}ms excede ${budget.largestContentfulPaintMs}ms`,
       );
     }
     if (!performance.eventTimingSupported) {
@@ -1257,17 +1343,22 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       );
     } else if (
       performance.interactionToNextPaintUpperBoundMs >
-      PUB03_BUDGET.interactionToNextPaintMs
+      budget.interactionToNextPaintMs
     ) {
       failures.push(
-        `INP ${performance.interactionToNextPaintUpperBoundMs}ms excede ${PUB03_BUDGET.interactionToNextPaintMs}ms`,
+        `INP ${performance.interactionToNextPaintUpperBoundMs}ms excede ${budget.interactionToNextPaintMs}ms`,
       );
     }
-    if (
-      performance.cumulativeLayoutShift > PUB03_BUDGET.cumulativeLayoutShift
-    ) {
+    if (performance.cumulativeLayoutShift > budget.cumulativeLayoutShift) {
       failures.push(
-        `CLS ${performance.cumulativeLayoutShift} excede ${PUB03_BUDGET.cumulativeLayoutShift}`,
+        `CLS ${performance.cumulativeLayoutShift} excede ${budget.cumulativeLayoutShift}`,
+      );
+    }
+    if (providerDouble.unmapped.length > 0) {
+      failures.push(
+        `o dublê do provedor nao reconheceu ${providerDouble.unmapped.length} requisicao(oes): ${JSON.stringify(
+          providerDouble.unmapped.slice(0, 4),
+        )}`,
       );
     }
     const runtimeErrors = await evaluate(
@@ -1295,9 +1386,18 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         network: scenario.slowNetwork
           ? "150ms RTT, 1.6Mbps down, 600Kbps up"
           : "local sem throttling",
+        cpuThrottling: scenario.cpuThrottling ?? 1,
+        reducedMotion: scenario.reducedMotion !== false,
+        budgets: scenario.budgets ?? PUB03_BUDGET,
         content: scenario.extremeContent
           ? "100 itens sem foto, nomes longos, sacola com oito itens"
           : "fixture representativo",
+      },
+      hermeticity: {
+        securityScript:
+          "www.mercadopago.com/v2/security.js respondido localmente pelo dublê estreito; nada desta origem sai da maquina",
+        servedByDouble: providerDouble.served,
+        unmapped: providerDouble.unmapped,
       },
       performance,
       surfaceAudits,
@@ -1791,8 +1891,12 @@ function pub03RuntimeAudit({ label, expected }) {
   if (theme.forcedColors !== expected.forcedColors) {
     failures.push("emulacao de alto contraste nao corresponde ao perfil");
   }
-  if (!theme.reducedMotion)
+  if (expected.reducedMotion && !theme.reducedMotion)
     failures.push("prefers-reduced-motion nao esta ativo");
+  if (!expected.reducedMotion && theme.reducedMotion)
+    failures.push(
+      "prefers-reduced-motion esta ativo num cenario que mede a loja animando",
+    );
   if (expected.textScale === 2 && theme.rootFontPx < 31.9) {
     failures.push(`texto 200% nao foi aplicado (raiz ${theme.rootFontPx}px)`);
   }
@@ -4337,7 +4441,10 @@ function providerReplyFor(request, { fullDevice }) {
  * segundo `addEventListener("message")` no mesmo socket nao atrapalha o
  * primeiro — o dele so olha `Network.*` e respostas com `id`.
  */
-async function installProviderDouble(cdp, { fullDevice }) {
+async function installProviderDouble(
+  cdp,
+  { fullDevice, onlyDeviceProfile = false },
+) {
   const served = [];
   const unmapped = [];
 
@@ -4369,8 +4476,18 @@ async function installProviderDouble(cdp, { fullDevice }) {
       });
   });
 
-  await cdp.send("Fetch.enable", { patterns: PROVIDER_FETCH_PATTERNS });
-  return { served, unmapped };
+  // `onlyDeviceProfile`: so a origem do `security.js`. Qualquer outra URL
+  // dessa origem continua sendo falha DURA (`unmapped`), e as demais origens
+  // do provedor nem sao interceptadas — nos percursos sem pagamento online
+  // elas nao deveriam ser chamadas, e se forem, a CSP e quem responde.
+  await cdp.send("Fetch.enable", {
+    patterns: onlyDeviceProfile
+      ? PROVIDER_FETCH_PATTERNS.filter((pattern) =>
+          pattern.urlPattern.startsWith(PROVIDER_ORIGINS.device),
+        )
+      : PROVIDER_FETCH_PATTERNS,
+  });
+  return { served, unmapped, onlyDeviceProfile };
 }
 
 /* ── Os dados do dublê ──────────────────────────────────────────────────── */
@@ -4660,9 +4777,11 @@ async function auditRatchet(results, { update, scoped }) {
     const existingDocument = existsSync(baselinePath)
       ? JSON.parse(await readFile(baselinePath, "utf8"))
       : {};
-    const existing = existingDocument.entries ?? {};
-    const entries = scoped ? { ...existing } : {};
-    for (const [key, value] of measured) entries[key] = value;
+    const entries = mergeBaselineEntries(
+      existingDocument.entries ?? {},
+      measured,
+      { scoped, isRequested: journeyIsRequested },
+    );
     await mkdir(resolve(baselinePath, ".."), { recursive: true });
     await writeFile(
       baselinePath,
@@ -4676,6 +4795,9 @@ async function auditRatchet(results, { update, scoped }) {
           updateCommand: "pnpm check:menu:browser:update",
           safetyDecisions: existingDocument.safetyDecisions ?? [],
           entries: sortedEntries(entries),
+          // Escrita por `auditPub03PerformanceRatchet`, logo depois; preservada
+          // aqui para uma reescrita das entradas nao apagar os vitais.
+          pub03Performance: existingDocument.pub03Performance ?? {},
         },
         null,
         2,
@@ -4775,6 +4897,209 @@ async function auditRatchet(results, { update, scoped }) {
       entries: measured.size,
     },
   };
+}
+
+/**
+ * O QUE A BASELINE DOS VITAIS REPROVA — e o que ela so INFORMA.
+ *
+ * A primeira versao desta catraca (03/09/2026, mesma manha) tratava LCP e
+ * INP como catraca com tolerancia (25% E 100 ms) e reprovou o CI no primeiro
+ * PR em que rodou: a baseline foi gravada num container em que os cenarios
+ * sem throttling medem LCP de 136 a 232 ms, e o runner do GitHub mediu os
+ * MESMOS cenarios, no MESMO commit, entre 272 e 488 ms — o dobro, em todos
+ * os doze, nas duas rodadas do job. Os dois cenarios com rede/CPU emuladas
+ * (1316 e 1664 ms) passaram com diferenca de 2%, porque neles a latencia
+ * emulada domina e a maquina nao. Ou seja: o valor absoluto de LCP/INP num
+ * cenario sem throttling e uma propriedade da MAQUINA, e uma tolerancia
+ * pensada para o ruido de uma maquina so nao atravessa duas. O portao local
+ * nao pega isso porque a baseline nasce na mesma maquina que a compara.
+ *
+ * A regra, decidida pelo dono no PR #195:
+ *
+ *   - CLS e catraca: piora acima de 0,02 (um quinto do teto "bom") reprova;
+ *     ele mede geometria de layout, e nao velocidade da maquina;
+ *   - LCP e INP NAO reprovam contra a baseline. Quem reprova e o TETO
+ *     ABSOLUTO do cenario (`budgets`: a fronteira "bom" do Web Vitals, ou a
+ *     do "ruim" no cenario de CPU 4x), conferido em `auditPub03Scenario`. O
+ *     valor gravado na baseline e INFORMACAO: quando o medido se afasta dele
+ *     mais de 25% E mais de 100 ms, para qualquer lado, o relatorio diz
+ *     (`performanceDrift`), e ninguem le "dobrou" sem saber em que maquina;
+ *   - melhora NUNCA reprova, em nenhuma metrica;
+ *   - cenario sem vitais na baseline, ou baseline com cenario que nao existe
+ *     mais, continua pedindo `pnpm check:menu:browser:update` — isso e
+ *     contabilidade, e contabilidade e deterministica.
+ *
+ * O que se perde, dito com todas as letras: uma tela que dobrasse de 900
+ * para 1800 ms dentro do teto de 2500 ms so aparece no relatorio, nao no
+ * vermelho. O que se ganha: um vermelho que significa produto, e nao runner.
+ *
+ * Pura e exportada: `scripts/tests/menu-browser-quality-performance.test.mjs`.
+ */
+const VITALS_TOLERANCE = Object.freeze({
+  ratio: 0.25,
+  absoluteMs: 100,
+  cls: 0.02,
+});
+
+function pub03PerformanceVerdict(scenarioId, measured, previous) {
+  const failures = [];
+  const improvements = [];
+  const drift = [];
+  if (!previous) {
+    return {
+      failures: [
+        `baseline nao tem vitais para ${scenarioId}; rode pnpm check:menu:browser:update depois de revisar`,
+      ],
+      improvements,
+      drift,
+    };
+  }
+  for (const metric of ["lcpMs", "inpMs"]) {
+    const actual = measured[metric];
+    const before = previous[metric];
+    if (typeof before !== "number" || typeof actual !== "number") {
+      failures.push(`baseline de ${scenarioId} nao tem ${metric}`);
+      continue;
+    }
+    const delta = actual - before;
+    if (
+      Math.abs(delta) > before * VITALS_TOLERANCE.ratio &&
+      Math.abs(delta) > VITALS_TOLERANCE.absoluteMs
+    ) {
+      const percent = Math.round((delta / before) * 100);
+      drift.push(
+        `${scenarioId}: ${metric} ${before} na baseline, ${actual} medido (${
+          delta > 0 ? "+" : ""
+        }${percent}%) — informativo: LCP/INP dependem da maquina; quem reprova e o teto absoluto do cenario`,
+      );
+    }
+  }
+  if (typeof previous.cls === "number" && typeof measured.cls === "number") {
+    if (measured.cls > previous.cls + VITALS_TOLERANCE.cls) {
+      failures.push(
+        `${scenarioId}: cls piorou de ${previous.cls} para ${measured.cls}`,
+      );
+    } else if (measured.cls < previous.cls - VITALS_TOLERANCE.cls) {
+      improvements.push(
+        `${scenarioId}: cls caiu de ${previous.cls} para ${measured.cls} — congele com pnpm check:menu:browser:update`,
+      );
+    }
+  } else {
+    failures.push(`baseline de ${scenarioId} nao tem cls`);
+  }
+  return { failures, improvements, drift };
+}
+
+function vitalsOf(scenario) {
+  const performance = scenario.performance;
+  if (!performance) return null;
+  return {
+    lcpMs: performance.largestContentfulPaintMs,
+    inpMs: performance.interactionToNextPaintUpperBoundMs,
+    cls: performance.cumulativeLayoutShift,
+  };
+}
+
+async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
+  const label = relative(root, baselinePath).replaceAll("\\", "/");
+  const measured = new Map(
+    scenarios
+      .filter((scenario) => vitalsOf(scenario))
+      .map((scenario) => [scenario.id, vitalsOf(scenario)]),
+  );
+
+  if (update) {
+    const document = existsSync(baselinePath)
+      ? JSON.parse(await readFile(baselinePath, "utf8"))
+      : {};
+    const existing = document.pub03Performance ?? {};
+    const next = scoped ? { ...existing } : {};
+    for (const [id, value] of measured) next[id] = value;
+    document.pub03Performance = sortedEntries(next);
+    await writeFile(
+      baselinePath,
+      `${JSON.stringify(document, null, 2)}\n`,
+      "utf8",
+    );
+    return {
+      failures: [],
+      improvements: [],
+      drift: [],
+      summary: { mode: "updated", path: label, scenarios: measured.size },
+    };
+  }
+
+  if (!existsSync(baselinePath)) {
+    return {
+      failures: [`baseline ausente em ${label}`],
+      improvements: [],
+      drift: [],
+      summary: { mode: "missing", path: label, scenarios: 0 },
+    };
+  }
+  const document = JSON.parse(await readFile(baselinePath, "utf8"));
+  const previous = document.pub03Performance ?? {};
+  const failures = [];
+  const improvements = [];
+  const drift = [];
+  for (const [id, value] of measured) {
+    const verdict = pub03PerformanceVerdict(id, value, previous[id]);
+    failures.push(...verdict.failures);
+    improvements.push(...verdict.improvements);
+    drift.push(...verdict.drift);
+  }
+  if (!scoped) {
+    for (const id of Object.keys(previous)) {
+      if (!measured.has(id)) {
+        failures.push(
+          `baseline contem vitais de cenario obsoleto ${id}; rode pnpm check:menu:browser:update`,
+        );
+      }
+    }
+  }
+  return {
+    failures,
+    improvements,
+    drift,
+    summary: {
+      mode: scoped ? "compared-scoped" : "compared",
+      path: label,
+      scenarios: measured.size,
+      // O medido desta rodada, ao lado do gravado: e o que o CI vai mostrar
+      // quando o runner for outra maquina.
+      measured: Object.fromEntries(measured),
+    },
+  };
+}
+
+/**
+ * O QUE UMA REGRAVACAO PRESERVA — a mesma regra da comparacao.
+ *
+ * Achado de 03/09/2026, ao regravar a baseline para os vitais: uma rodada
+ * `--update-baseline` sem escopo reescrevia `entries` SO com o que ela mediu,
+ * e a rodada do perfil beta apagou as oito entradas condicionais (entrega,
+ * Pix e cartao no link) que ela nunca mede — o passo do CI do perfil de
+ * pagamento online cairia no PR seguinte com "baseline nao tem entrada". A
+ * comparacao ja sabia que um percurso condicional nao pedido e
+ * "intencionalmente externo" (`journeyIsRequested`); a regravacao nao. As
+ * duas passam a concordar:
+ *
+ *   - percurso PEDIDO nesta rodada: a entrada e substituida pelo medido, e
+ *     uma entrada obsoleta dele (viewport que saiu) e apagada;
+ *   - percurso condicional NAO pedido: a entrada fica exatamente como esta;
+ *   - rodada com filtro (`--journey`/`--viewport`): tudo o que nao foi medido
+ *     fica, porque o que falta e o filtro e nao a tela.
+ *
+ * Pura e exportada: `scripts/tests/menu-browser-quality-baseline.test.mjs`.
+ */
+function mergeBaselineEntries(existing, measured, { scoped, isRequested }) {
+  const entries = {};
+  for (const [key, value] of Object.entries(existing)) {
+    const journeyId = key.slice(key.indexOf(":") + 1);
+    if (scoped || !isRequested(journeyId)) entries[key] = value;
+  }
+  for (const [key, value] of measured) entries[key] = value;
+  return entries;
 }
 
 function sortedEntries(entries) {
@@ -5133,6 +5458,8 @@ export {
   PUB03_BUDGET,
   PUB03_INP_RUNS,
   STORE_FIXTURE,
+  mergeBaselineEntries,
   pub03InpVerdict,
+  pub03PerformanceVerdict,
   surfaceProbe,
 };

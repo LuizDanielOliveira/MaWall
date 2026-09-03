@@ -608,5 +608,77 @@
         ]
       }
     }
+  },
+  "pub03Performance": {
+    "desktop-dark": {
+      "lcpMs": 156,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "desktop-extreme-100-items-cart-8": {
+      "lcpMs": 232,
+      "inpMs": 96,
+      "cls": 0
+    },
+    "desktop-forced-colors": {
+      "lcpMs": 144,
+      "inpMs": 56,
+      "cls": 0
+    },
+    "desktop-light": {
+      "lcpMs": 168,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "mobile-320-extreme-100-items-cart-8": {
+      "lcpMs": 200,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "mobile-320-light": {
+      "lcpMs": 168,
+      "inpMs": 56,
+      "cls": 0
+    },
+    "mobile-360-android-slow": {
+      "lcpMs": 1316,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-360-android-slow-cpu": {
+      "lcpMs": 1664,
+      "inpMs": 104,
+      "cls": 0
+    },
+    "mobile-360-light": {
+      "lcpMs": 148,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-dark": {
+      "lcpMs": 160,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-forced-colors": {
+      "lcpMs": 152,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-390-light": {
+      "lcpMs": 148,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-motion": {
+      "lcpMs": 164,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-390-text-200": {
+      "lcpMs": 152,
+      "inpMs": 40,
+      "cls": 0
+    }
   }
 }
