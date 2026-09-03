@@ -78,8 +78,17 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/releases/full-capability-sandbox.json",
   "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
 ]);
-const recoveryContractSkipPattern =
-  "^a baseline gravada esta na unidade normalizada em LF$";
+// O teste da baseline LF (scripts/tests/token-adoption-eol.test.mjs) so e
+// isolado no Windows, onde o checkout em CRLF o derruba. No Linux — a maquina
+// do CI — ele roda aqui tambem: ate 03/09/2026 era isolado em toda parte, e
+// um PR passou 39/39 no portao e reprovou no CI exatamente nele.
+const recoveryContractSkipArgs =
+  process.platform === "win32"
+    ? [
+        "--test-skip-pattern",
+        "^a baseline gravada esta na unidade normalizada em LF$",
+      ]
+    : [];
 // Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
 // de linha). Assim o ratchet prova o conjunto exato sem duplicar no proprio
 // gate as URLs com senha que o scanner deve encontrar.
@@ -1151,14 +1160,9 @@ const etapas = [
     args: ["test:external-watchdog"],
   },
   {
-    nome: "contratos de recovery/release (167 verdes; 1 baseline LF isolada)",
+    nome: "contratos de recovery/release (baseline LF isolada so no Windows)",
     comando: "node",
-    args: [
-      "--test",
-      "--test-skip-pattern",
-      recoveryContractSkipPattern,
-      "scripts/tests/*.test.mjs",
-    ],
+    args: ["--test", ...recoveryContractSkipArgs, "scripts/tests/*.test.mjs"],
   },
   {
     nome: "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
