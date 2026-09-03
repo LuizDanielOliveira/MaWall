@@ -75,7 +75,9 @@ test("desvincular: aria-expanded/controls, foco no motivo, maquininha invalidada
 test("pendente nao e vinculo: cancelar em vez de desvincular, e o servidor apaga a linha que nunca ativou", () => {
   assert.match(panel, /status\.state === "PENDING_AUTHORIZATION" \? \(/);
   assert.match(panel, /actions\.cancelPending/);
-  assert.match(service, /paymentProviderAccount\.deleteMany\(\{\s*where: \{\s*\.\.\.where,\s*status: 'PENDING_AUTHORIZATION',\s*authorizedAt: null,\s*externalAccountRef: null,/);
+  // O `where` e literal (tenantId, branchId, provider) e nao um spread: o
+  // portao de escopo por tenant so enxerga a chave escrita no proprio objeto.
+  assert.match(service, /paymentProviderAccount\.deleteMany\(\{\s*where: \{\s*tenantId: input\.tenantId,\s*branchId: input\.branchId,\s*provider: MERCADOPAGO_PROVIDER,\s*status: 'PENDING_AUTHORIZATION',\s*authorizedAt: null,\s*externalAccountRef: null,/);
 });
 
 test("vence hoje tem frase propria; plural pelo i18next; frescor e cadencia iguais ao painel vizinho", () => {
