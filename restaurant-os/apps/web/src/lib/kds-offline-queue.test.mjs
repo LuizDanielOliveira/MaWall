@@ -24,20 +24,19 @@ import test from "node:test";
  *     adulterado no localStorage nao vira um PATCH arbitrario com a sessao
  *     ativa.
  *
- * O QUE A CHAVE DE IDEMPOTENCIA NAO FAZ, e a primeira versao deste arquivo
- * afirmava que fazia: nas QUATRO rotas do passe ela nao protege nada, porque
- * elas carregam `@SkipHttpIdempotency` (kitchen.controller.ts / bar.controller.ts)
- * — o interceptor nem olha o cabecalho. Foi uma decisao deliberada: o 4xx do
- * passe e o resultado NORMAL de dois cozinheiros disputando o mesmo cartao, e
- * cada um deixava uma chave ambigua permanente contando para o teto de 10.000
- * que trava o registro de pagamento da conta inteira.
+ * O QUE A CHAVE DE IDEMPOTENCIA FAZ, dito com exatidao porque as duas versoes
+ * anteriores deste texto erraram em sentidos opostos. Medido em 02/09/2026: as
+ * QUATRO rotas do passe NAO carregam `@SkipHttpIdempotency`; `KitchenController`
+ * e `BarController` tem `@RequireTransactionalMutations` na classe, entao cada
+ * batida passa pelo kernel HTTP de idempotencia (`execution: 'http'`), que exige
+ * o cabecalho e devolve o recibo da primeira resposta em todo replay com a mesma
+ * chave. O contrato que trava isso e
+ * `services/api/src/kitchen/kds-pass-replay-policy.spec.ts`.
  *
- * Quem torna o replay seguro e o SERVIDOR: trava por ticket dentro da transacao
- * mais `jaCumprido` (kitchen.service.ts), que responde sucesso vazio quando o
- * ticket ja esta no estado pedido. A chave continua sendo reenviada porque e o
- * contrato do kernel e porque vale para qualquer rota que volte a honra-la —
- * mas ela nao e a protecao aqui, e chamar ela de protecao esconderia onde a
- * protecao realmente mora.
+ * Duas camadas, e as duas importam: a CHAVE faz o replay do mesmo toque
+ * convergir para a resposta ja dada; o SERVIDOR (trava por ticket dentro da
+ * transacao mais `jaCumprido`, kitchen.service.ts) faz dois cozinheiros no mesmo
+ * cartao convergirem sem evento de dominio duplicado.
  */
 
 function createLocalStorageFake() {

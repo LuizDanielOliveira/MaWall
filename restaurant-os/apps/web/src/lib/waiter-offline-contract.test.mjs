@@ -27,6 +27,8 @@ const api = await read("./api.ts");
 const boundary = await read("../components/errors/SafeErrorBoundary.tsx");
 const staleBundle = await read("./stale-bundle-recovery.ts");
 const kdsQueue = await read("../kds/offline-queue.ts");
+const kdsQueueSchema = await read("../kds/offline-queue-schema.ts");
+const kdsQueueTest = await read("./kds-offline-queue.test.mjs");
 const printButton = await read("../components/documents/PrintButton.tsx");
 const modal = await read("../components/documents/DocumentPreviewModal.tsx");
 const thermal = await read("./thermal-printer.ts");
@@ -39,7 +41,7 @@ test("fila offline reusa a MESMA chave de idempotencia no replay", () => {
   );
   assert.match(
     core,
-    /enqueue\(normalizedScope, labelKey, spec, idempotencyKey\)/,
+    /await enqueue\(normalizedScope, labelKey, spec, idempotencyKey, options\)/,
     "a falha de rede persiste a MESMA chave usada na primeira tentativa",
   );
   assert.match(
@@ -176,8 +178,13 @@ test("408/425/429 sao transitorios: re-tentam com backoff e nunca viram dead-let
   );
   assert.match(
     core,
-    /const context = onlineFlushContext;[\s\S]*?if \(!context \|\| !sameScope\(context\.scope, scope\)\) return;[\s\S]*?void flush\(context\.token, context\.scope\)/,
+    /const context = onlineFlushContext;[\s\S]*?if \(!context \|\| !sameScope\(context\.scope, scope\)\) return;[\s\S]*?flushInBackground\(context\.token, context\.scope\)/,
     "o retry agendado so dispara sob a identidade ainda registrada, com o token registrado no disparo — nunca com credencial/identidade capturada no agendamento",
+  );
+  assert.match(
+    core,
+    /function flushInBackground\([\s\S]*?void flush\(token, scope\)\.catch\(\(\) => \{[\s\S]*?notify\(\);/,
+    "passada em segundo plano nao vira unhandledrejection: a rejeicao morre onde ha contexto e o snapshot e repintado",
   );
   assert.doesNotMatch(
     core,
@@ -424,7 +431,7 @@ test("payload reprovado nao e apagado do disco e o descarte aparece no mesmo sna
 test("aplicacao e contada pelo servidor, e o aparelho que nao grava tem estado proprio", () => {
   assert.match(
     core,
-    /await transport\.replay\(token, head\.spec, head\.idempotencyKey\);[\s\S]{0,600}?recordAppliedMutation\(normalizedScope\);\s*\n\s*queue = dropHead/,
+    /await transport\.replay\(token, head\.spec, head\.idempotencyKey\);[\s\S]{0,600}?recordAppliedMutation\(normalizedScope\);\s*\n\s*queue = await dropHead/,
     "o contador sobe com a confirmacao do SERVIDOR, nao com a escrita local",
   );
   assert.match(core, /storageBlocked: boolean/);
@@ -557,5 +564,165 @@ test("impressao termica: bytes do API + WebSerial com fallback HTML", () => {
     printButton,
     /api\.documents\.escpos\(token, escposPath\)/,
     "os bytes vem do endpoint /escpos do documento (encoder unico no API)",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// E5 (02/09/2026) — fila honesta: ordem, trava entre abas, item recusado
+// visivel, e a justificativa do KDS batendo com o servidor.
+
+test("execute() nao fura a fila: com pendencia, a acao nova entra ATRAS", () => {
+  // A DECISAO E O ENFILEIRAMENTO SOB A MESMA TRAVA (03/09/2026). Ler "fila
+  // vazia" fora da trava deixava caber um enqueue de outra aba entre a decisao
+  // e a ida ao servidor: a acao nova passava na frente de um item que ja
+  // existia — o furo de FIFO que a trava existe para fechar.
+  assert.match(
+    core,
+    /await withOfflineScopeLock\(\s*\n?\s*storageLockName\(normalizedScope\),[\s\S]*?readPendingQueue\(normalizedScope\)\.length > 0[\s\S]*?appendUnderLock\(/,
+    "com item pendente no escopo, a acao nova e enfileirada — e a decisao mora dentro da trava do escopo",
+  );
+  assert.match(
+    core,
+    /flushInBackground\(token, normalizedScope\)/,
+    "e a fila e drenada em ordem logo em seguida, sem esperar o proximo online",
+  );
+});
+
+test("fila offline serializa entre abas com Web Locks, como a loja ja faz", () => {
+  assert.match(core, /navigator as Navigator & \{[\s\S]*?locks\?:/);
+  assert.match(
+    core,
+    /function storageLockName\(scope: OfflineSyncScope\): string \{[\s\S]*?:lock:/,
+    "o read-modify-write do storage tem trava propria por escopo",
+  );
+  assert.match(
+    core,
+    /function flushLockName\(scope: OfflineSyncScope\): string \{[\s\S]*?:flush:/,
+    "a passada de replay tem trava propria: uma aba drena por vez",
+  );
+  assert.match(
+    core,
+    /return withOfflineScopeLock\(storageLockName\(normalizedScope\), async \(\) =>\s*\n?\s*appendUnderLock\(normalizedScope, entry\),/,
+    "enqueue roda sob a trava do escopo",
+  );
+  assert.match(
+    core,
+    /await withOfflineScopeLock\(flushLockName\(normalizedScope\), \(\) =>\s*\n?\s*drainInOrder\(/,
+    "flush roda sob a trava de flush do escopo",
+  );
+});
+
+test("item recusado chega ao garcom com nome, nao so como contador", () => {
+  assert.match(core, /dropped: DroppedMutation\[\]/);
+  assert.match(
+    core,
+    /summary: isSafeSummary\(entry\.summary\) \? entry\.summary : undefined/,
+    "o resumo do enfileiramento sobrevive no dead-letter",
+  );
+  assert.match(
+    core,
+    /export const MAX_SUMMARY_LENGTH = 120/,
+    "resumo e rotulo de uma linha; corpo e ID continuam fora",
+  );
+  assert.match(
+    shell,
+    /offline\.dropped\s*\n?\s*\.filter\(\(entry\) => entry\.reason === "server_rejected"\)/,
+    "a faixa lista o que o SERVIDOR recusou, item a item",
+  );
+  assert.match(shell, /waiter\.shell\.rejectedItem/);
+  assert.match(
+    order,
+    /summary: t\("waiter\.offline\.summary\.addItem"/,
+    "a tela do pedido nomeia o item no momento do enfileiramento",
+  );
+  assert.match(order, /summary: t\("waiter\.offline\.summary\.sendOrder"/);
+});
+
+test("justificativa do KDS bate com a politica REAL das rotas do passe", () => {
+  const kdsSchema = kdsQueueSchema;
+  for (const [nome, fonte] of [
+    ["kds/offline-queue.ts", kdsQueue],
+    ["kds/offline-queue-schema.ts", kdsSchema],
+    ["kds-offline-queue.test.mjs", kdsQueueTest],
+  ]) {
+    assert.doesNotMatch(
+      fonte,
+      /rotas ganharam `@SkipHttpIdempotency`|elas carregam `@SkipHttpIdempotency`|interceptor nem (?:le|olha) o cabecalho/,
+      `${nome} nao pode justificar a fila com um decorator que as rotas nao tem`,
+    );
+    assert.match(
+      fonte,
+      /kds-pass-replay-policy\.spec\.ts|kernel HTTP de idempotencia/,
+      `${nome} precisa apontar para a politica que o servidor de fato aplica`,
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// E5 (02/09/2026) — o papel e a prova: roteamento por documento e carimbo
+// so depois de alguem ver a folha.
+
+test("o carimbo de impressa nao nasce do clique em Imprimir", () => {
+  const handler = printButton.slice(
+    printButton.indexOf("function handlePrint()"),
+    printButton.indexOf("/** O operador viu o papel"),
+  );
+  assert.doesNotMatch(
+    handler,
+    /logPrint\(/,
+    "auditoria de impressao antes do dialogo do SO carimba cancelamento como papel",
+  );
+  assert.doesNotMatch(
+    handler,
+    /setPrintedOnce\(true\)/,
+    "printedOnce e a entrada de podeCarimbarImpressao — nao pode preceder o papel",
+  );
+  assert.match(
+    handler,
+    /nextPrintStage\(stage, "afterprint"\)/,
+    "afterprint abre a PERGUNTA (ele dispara tambem no cancelamento)",
+  );
+  assert.match(
+    printButton,
+    /function handleConfirmPaper\(\)[\s\S]*?paperConfirmed\(stage\)[\s\S]*?setPrintedOnce\(true\)/,
+    "so a confirmacao humana grava o carimbo permanente",
+  );
+  assert.match(
+    printButton,
+    /function handleDenyPaper\(\)[\s\S]*?"paper-denied"/,
+  );
+  assert.match(modal, /askingForPaper/);
+  assert.match(modal, /documents\.preview\.paperQuestion/);
+});
+
+test("cada documento vai para a impressora do SEU papel", () => {
+  assert.doesNotMatch(
+    thermal,
+    /granted\[0\]/,
+    "a primeira porta autorizada nao pode servir de impressora para tudo",
+  );
+  assert.match(thermal, /export function printerRoleForDocument\(/);
+  assert.match(
+    thermal,
+    /info\?\.usbVendorId === identity\.usbVendorId &&\s*\n?\s*info\?\.usbProductId === identity\.usbProductId/,
+    "a porta e reencontrada pela identidade USB, nao pela ordem de getPorts()",
+  );
+  // Uma candidata e uma escolha; duas sao um chute (03/09/2026). Com duas
+  // termicas do mesmo modelo a identidade nao distingue nada, e devolver a
+  // primeira era o defeito original de volta.
+  assert.match(
+    thermal,
+    /return candidatas\.length === 1 \? candidatas\[0\] : null;/,
+    "identidade ambigua nao elege porta nenhuma",
+  );
+  assert.match(
+    thermal,
+    /const chosen = await serial\.requestPort\(\);\s*\n\s*sessionPortByRole\.set\(role, chosen\);/,
+    "papel sem pareamento pergunta ao operador e guarda a escolha desta sessao",
+  );
+  assert.match(
+    printButton,
+    /printEscPosBase64\(payload\.base64, printerRole, \{/,
+    "o botao entrega o papel do documento ao transporte",
   );
 });

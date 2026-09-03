@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   createOfflineQueue,
   normalizeOfflineScope,
+  type OfflineEnqueueOptions,
   type OfflineMutationResult as SharedOfflineMutationResult,
   type OfflineQueueSnapshot,
   type OfflineSyncScope,
@@ -38,10 +39,10 @@ import { kdsOfflineAllowlist } from "./offline-queue-schema";
  * saturar cedo e a tela dizer isso do que acumular em silencio.
  *
  * SO TRANSICAO DE TICKET EXISTENTE entra aqui (ver `offline-queue-schema.ts`).
- * O backend foi preparado ANTES para aguentar o replay: trava por ticket,
- * guarda de estado dentro da transacao, e `@SkipHttpIdempotency` nas rotas do
- * passe. Sem essa ordem, a fila teria publicado evento de dominio duplicado
- * para fora e enchido a conta de chaves ambiguas.
+ * O backend foi preparado ANTES para aguentar o replay: trava por ticket e
+ * guarda de estado dentro da transacao; as rotas do passe seguem sob o kernel
+ * HTTP de idempotencia (recibo por chave), como o resto das mutacoes
+ * operacionais — ver a nota em `executeKdsMutation`.
  */
 
 export type KdsOfflineScope = OfflineSyncScope;
@@ -101,34 +102,38 @@ export function enqueueKdsMutation(
   labelKey: string,
   spec: QueuedMutationSpec,
   idempotencyKey?: string,
-): KdsQueuedMutation {
+): Promise<KdsQueuedMutation> {
   return kdsQueue.enqueue(scope, labelKey, spec, idempotencyKey);
 }
 
 /**
  * Primeira tentativa e replay com a MESMA chave de idempotencia.
  *
- * MAS A CHAVE NAO E O QUE PROTEGE ESTAS QUATRO ROTAS, e vale ser exato porque a
- * primeira versao deste comentario dizia que era. `start`, `ready`,
- * `items/:id/ready` e `deliver` carregam `@SkipHttpIdempotency`, entao o
- * interceptor nem le o cabecalho — foi escolha deliberada, porque o 4xx do
- * passe e o resultado NORMAL de dois cozinheiros no mesmo cartao e cada um
- * deixava uma chave ambigua permanente contando para o teto de 10.000 que trava
- * o registro de pagamento da conta.
+ * O QUE PROTEGE ESTAS QUATRO ROTAS, dito com exatidao porque as duas versoes
+ * anteriores deste comentario erraram em sentidos opostos. Medido em
+ * 02/09/2026: `KitchenController` e `BarController` carregam
+ * `@RequireTransactionalMutations` na classe e NENHUM dos metodos do passe tem
+ * `@SkipHttpIdempotency` — as rotas `start`, `ready`, `items/:id/ready` e
+ * `deliver` passam pelo kernel HTTP de idempotencia (`execution: 'http'`), que
+ * EXIGE o cabecalho e devolve o recibo da primeira resposta em todo replay com
+ * a mesma chave. A afirmacao antiga — a de que o interceptor ignorava o
+ * cabecalho nestas rotas — nao correspondia ao codigo; o contrato
+ * `services/api/src/kitchen/kds-pass-replay-policy.spec.ts` agora falha se a
+ * politica das rotas divergir do que este arquivo afirma.
  *
- * Quem sustenta o replay e o SERVIDOR: trava por ticket dentro da transacao e
- * `jaCumprido` (kitchen.service.ts), que devolve sucesso vazio quando o ticket
- * ja esta no estado pedido — sem escrita, sem evento, sem trilha. A chave segue
- * sendo reenviada porque e o contrato do kernel e porque vale para qualquer
- * rota que ainda honre o cabecalho.
+ * Duas camadas, entao, e as duas importam: a CHAVE faz o replay convergir para
+ * a resposta ja dada (o mesmo toque nunca aplica duas vezes), e o SERVIDOR
+ * (trava por ticket dentro da transacao e `jaCumprido` em kitchen.service.ts)
+ * faz dois cozinheiros no mesmo cartao convergirem sem evento duplicado.
  */
 export function executeKdsMutation<T>(
   token: string,
   scope: KdsOfflineScope | null,
   labelKey: string,
   spec: QueuedMutationSpec,
+  options?: OfflineEnqueueOptions,
 ): Promise<KdsOfflineResult<T>> {
-  return kdsQueue.execute<T>(token, scope, labelKey, spec);
+  return kdsQueue.execute<T>(token, scope, labelKey, spec, options);
 }
 
 /** Reenvia em ordem. Politica de retry (408/425/429 transitorios) e do kernel. */

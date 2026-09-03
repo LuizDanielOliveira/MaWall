@@ -1776,6 +1776,14 @@ const enUS: TranslationResource = {
       customerLinked: "Customer linked to the table.",
       customerRemoved: "Customer removed from the table.",
       roundSent: "Order {{number}} sent · {{routing}}",
+      sendBlockedByFailedItems_one:
+        "1 item did not go through. Retry or discard it before sending the round.",
+      sendBlockedByFailedItems_other:
+        "{{count}} items did not go through. Retry or discard them before sending the round.",
+      sendWithoutDraft:
+        "There is no open order to send yet. Add an item and try again.",
+      sendDraftUnknown:
+        "We could not confirm the current order. Check the connection and try again.",
       attendanceClosed: "Service ended · table sent to cleaning",
     },
     reasons: {
@@ -3401,6 +3409,30 @@ const enUS: TranslationResource = {
       openTitle: "Shift open",
       closeShift: "Close shift",
       closeCashFirst: "Close the linked register before ending the shift.",
+      blockedTitle: "This shift can't be closed yet",
+      blockerCashRegisters_one: "{{count}} register still open",
+      blockerCashRegisters_other: "{{count}} registers still open",
+      blockerTableSessions_one: "{{count}} table still open",
+      blockerTableSessions_other: "{{count}} tables still open",
+      blockerBills_one: "{{count}} unsettled bill in this shift",
+      blockerBills_other: "{{count}} unsettled bills in this shift",
+      blockerTickets_one: "{{count}} ticket still in preparation in this shift",
+      blockerTickets_other:
+        "{{count}} tickets still in preparation in this shift",
+      forceReasonLabel: "Reason to close anyway",
+      forceReasonPlaceholder: "E.g.: power outage; dining room evacuated.",
+      forceReasonTooShort: "Write the reason with at least {{count}} characters.",
+      forceClose: "Close anyway",
+      forceHint:
+        "The reason is kept in the audit log and in the shift note. Use it only when the pending items can't be resolved.",
+      forceConfirm_one:
+        "I confirm this 1 pending item will be recorded on the closed shift.",
+      forceConfirm_other:
+        "I confirm these {{count}} pending items will be recorded on the closed shift.",
+      cashNotForceable_one:
+        "An open register can't be forced through: count the money and close the register on the Register tab before ending the shift.",
+      cashNotForceable_other:
+        "{{count}} open registers can't be forced through: count the money and close them on the Register tab before ending the shift.",
       payments: "Payments",
       closedBills: "Closed bills",
       orders: "Orders",
@@ -6661,6 +6693,17 @@ const enUS: TranslationResource = {
       thermalPrinting: "Printing…",
       thermalDone: "Sent to thermal printer",
       thermalError: "Thermal print failed — try again",
+      paperQuestion: "Did the ticket come out on paper?",
+      paperYes: "Yes, it printed",
+      paperNo: "No, it didn't",
+      paperHint:
+        "We only mark it as printed after you confirm. If it didn't print, it stays in the auto-print queue.",
+      forgetPrinter: "Change the printer for this role",
+      forgetPrinterDone: "Printer unpaired — the next print will ask",
+      printerAmbiguous_one:
+        "Only one authorised printer of this model on this terminal.",
+      printerAmbiguous_other:
+        "{{count}} printers of the same model are authorised on this terminal and the browser can't tell them apart. Pick the one for this role: the choice lasts while this tab stays open and will be asked again after a reload.",
     },
     print: {
       defaultLabel: "Print",

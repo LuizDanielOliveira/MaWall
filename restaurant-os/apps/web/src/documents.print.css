@@ -124,6 +124,35 @@
   text-align: center;
 }
 
+/*
+ * "Saiu papel?" — a pergunta que separa TENTAR de IMPRIMIR.
+ *
+ * `window.print()` nao diz se saiu papel e `afterprint` dispara igual no
+ * cancelamento; o unico que sabe e o operador. Esta faixa aparece entre a
+ * previa e a barra de acoes DEPOIS do dialogo do sistema, e so o "Sim" grava o
+ * carimbo permanente de comanda impressa.
+ */
+.doc-modal-paper-check {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--ros-border, #e6e8f2);
+  background: var(--ros-surface-2, #f6f7fb);
+}
+
+.doc-modal-paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.doc-modal-paper-hint {
+  font-size: 12px;
+  color: var(--ros-text-muted, #6b7280);
+}
+
 .doc-modal-toolbar {
   flex: 0 0 auto;
   display: flex;
@@ -163,6 +192,31 @@
 
 .doc-btn-ghost:hover {
   background: var(--ros-color-ivory-200, #f1f2f8);
+}
+
+/* Duas termicas do mesmo modelo: o aviso explica POR QUE o seletor do
+   navegador abriu sozinho. Sem ele, o operador ve um dialogo do nada e conclui
+   que o sistema quebrou. */
+.doc-modal-printer-ambiguous {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 18px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-color-amber-300, #f0c86a);
+  border-radius: 8px;
+  background: var(--ros-color-amber-50, #fdf6e3);
+  color: var(--ros-color-ink-700, #3f3a2f);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Trocar a impressora do papel e a saida do pareamento errado — util, mas
+   nunca a acao principal: fica com peso menor que "Sim, saiu". */
+.doc-btn-forget-printer {
+  margin-inline-start: auto;
+  font-weight: 650;
+  color: var(--ros-text-muted, #6b7280);
 }
 
 /* ----- documento (preview em tela) --------------------------------------- */

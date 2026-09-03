@@ -1841,6 +1841,14 @@ const ptBR = {
       customerLinked: "Cliente vinculado à mesa.",
       customerRemoved: "Cliente removido da mesa.",
       roundSent: "Pedido {{number}} enviado · {{routing}}",
+      sendBlockedByFailedItems_one:
+        "1 item não subiu. Repita ou descarte antes de enviar a rodada.",
+      sendBlockedByFailedItems_other:
+        "{{count}} itens não subiram. Repita ou descarte antes de enviar a rodada.",
+      sendWithoutDraft:
+        "Ainda não há pedido aberto para enviar. Lance um item e tente de novo.",
+      sendDraftUnknown:
+        "Não deu para confirmar o pedido atual. Verifique a conexão e tente de novo.",
       attendanceClosed: "Atendimento encerrado · mesa enviada para limpeza",
     },
     reasons: {
@@ -3489,6 +3497,30 @@ const ptBR = {
       openTitle: "Turno aberto",
       closeShift: "Fechar turno",
       closeCashFirst: "Feche o caixa vinculado antes de encerrar o turno.",
+      blockedTitle: "O turno ainda não pode ser encerrado",
+      blockerCashRegisters_one: "{{count}} caixa aberto",
+      blockerCashRegisters_other: "{{count}} caixas abertos",
+      blockerTableSessions_one: "{{count}} mesa aberta",
+      blockerTableSessions_other: "{{count}} mesas abertas",
+      blockerBills_one: "{{count}} conta em aberto neste turno",
+      blockerBills_other: "{{count}} contas em aberto neste turno",
+      blockerTickets_one: "{{count}} comanda em produção neste turno",
+      blockerTickets_other: "{{count}} comandas em produção neste turno",
+      forceReasonLabel: "Motivo para encerrar mesmo assim",
+      forceReasonPlaceholder: "Ex.: queda de energia; salão evacuado.",
+      forceReasonTooShort:
+        "Escreva o motivo com pelo menos {{count}} caracteres.",
+      forceClose: "Encerrar mesmo assim",
+      forceHint:
+        "O motivo fica na auditoria e na observação do turno. Use apenas quando não for possível resolver as pendências.",
+      forceConfirm_one:
+        "Confirmo que esta 1 pendência ficará registrada no turno encerrado.",
+      forceConfirm_other:
+        "Confirmo que estas {{count}} pendências ficarão registradas no turno encerrado.",
+      cashNotForceable_one:
+        "O caixa aberto não pode ser encerrado à força: o dinheiro precisa ser conferido e o caixa fechado na aba Caixa antes de encerrar o turno.",
+      cashNotForceable_other:
+        "Os {{count}} caixas abertos não podem ser encerrados à força: o dinheiro precisa ser conferido e os caixas fechados na aba Caixa antes de encerrar o turno.",
       payments: "Pagamentos",
       closedBills: "Contas fechadas",
       orders: "Pedidos",
@@ -6841,6 +6873,17 @@ const ptBR = {
       thermalPrinting: "Imprimindo…",
       thermalDone: "Enviado à térmica",
       thermalError: "Falha na térmica — tente de novo",
+      paperQuestion: "A comanda saiu no papel?",
+      paperYes: "Sim, saiu",
+      paperNo: "Não saiu",
+      paperHint:
+        "Só marcamos como impressa depois da sua confirmação. Se não saiu, ela continua na fila de impressão automática.",
+      forgetPrinter: "Trocar impressora deste papel",
+      forgetPrinterDone: "Impressora esquecida — a próxima vai perguntar",
+      printerAmbiguous_one:
+        "Só há uma impressora autorizada com este modelo neste terminal.",
+      printerAmbiguous_other:
+        "Há {{count}} impressoras do mesmo modelo autorizadas neste terminal, e o navegador não sabe diferenciá-las. Escolha a deste papel: a escolha vale enquanto esta aba estiver aberta e será pedida de novo depois de recarregar.",
     },
     print: {
       defaultLabel: "Imprimir",

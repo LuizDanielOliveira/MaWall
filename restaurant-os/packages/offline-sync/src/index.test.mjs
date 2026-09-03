@@ -123,8 +123,13 @@ let queueCounter = 0;
 
 function makeQueue(options = {}) {
   queueCounter += 1;
-  const queueStorageKey = `test-offline-queue-${queueCounter}`;
-  const deadLetterStorageKey = `${queueStorageKey}-dead`;
+  // `storageKeys` reusa as chaves de outra instancia: e assim que o teste
+  // simula DUAS ABAS do mesmo garcom sobre o mesmo localStorage.
+  const queueStorageKey =
+    options.storageKeys?.queueStorageKey ??
+    `test-offline-queue-${queueCounter}`;
+  const deadLetterStorageKey =
+    options.storageKeys?.deadLetterStorageKey ?? `${queueStorageKey}-dead`;
   const calls = [];
   let implementation = async () => ({});
   let idCounter = 0;
@@ -142,8 +147,11 @@ function makeQueue(options = {}) {
         return implementation({ token, spec, idempotencyKey });
       },
       isNetworkError: (error) => error instanceof NetworkError,
-      errorStatus: (error) =>
-        error instanceof HttpError ? error.status : null,
+      // `errorStatus` sobrescrevivel para reproduzir o transporte que LANCA
+      // dentro da passada — o unico jeito de a `flush` rejeitar de verdade.
+      errorStatus:
+        options.errorStatus ??
+        ((error) => (error instanceof HttpError ? error.status : null)),
       retryAfterMs: (error) =>
         error instanceof HttpError ? error.retryAfterMs : null,
     },
@@ -156,6 +164,7 @@ function makeQueue(options = {}) {
     setImplementation: (fn) => {
       implementation = fn;
     },
+    storageKeys: { queueStorageKey, deadLetterStorageKey },
     queueKey: `${queueStorageKey}:${scopeId}`,
     deadLetterKey: `${deadLetterStorageKey}:${scopeId}`,
     quarantineKey: `${queueStorageKey}:quarantine:${scopeId}`,
@@ -177,9 +186,9 @@ async function settleMicrotasks() {
 
 test("replay preserva a ordem FIFO, inclusive apos falha no meio da fila", async () => {
   const { queue, calls, setImplementation, queueKey } = makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("c"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("c"));
 
   // Primeira passada: "a" aplica, "b" cai por rede — "c" nao pode passar na
   // frente de "b".
@@ -210,7 +219,7 @@ test("replay preserva a ordem FIFO, inclusive apos falha no meio da fila", async
 
 test("dedupe: duplicata persistida e quarentenada e nao replica", async () => {
   const { queue, calls, queueKey, deadLetterKey } = makeQueue();
-  const entry = queue.enqueue(
+  const entry = await queue.enqueue(
     scope,
     "test.offline.noteUpdate",
     updateSpec("a"),
@@ -259,8 +268,8 @@ test("execute() reusa a MESMA chave de idempotencia entre tentativa e replay", a
 
 test("dead-letter SOMENTE para 4xx permanente; conflito e contado a parte", async () => {
   const { queue, setImplementation, queueKey, deadLetterKey } = makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
 
   setImplementation(({ spec }) => {
     if (spec.path === "/notes/a") throw new HttpError(422);
@@ -287,7 +296,7 @@ for (const status of [408, 425, 429]) {
   test(`${status} e transitorio: permanece na fila, sem dead-letter`, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const { queue, setImplementation, queueKey, deadLetterKey } = makeQueue();
-    queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+    await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
     setImplementation(() => {
       throw new HttpError(status);
     });
@@ -301,7 +310,7 @@ for (const status of [408, 425, 429]) {
 
 test("5xx nao descarta: fila permanece para a proxima janela", async () => {
   const { queue, setImplementation, queueKey, deadLetterKey } = makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(503);
   });
@@ -318,7 +327,7 @@ test("backoff exponencial: retries automaticos respeitam base * 2^(n-1)", async 
     retry: { baseDelayMs: 1_000, maxDelayMs: 8_000 },
   });
   queue.registerFlushContext("token-1", scope);
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(429);
   });
@@ -349,7 +358,7 @@ test("Retry-After do servidor tem prioridade sobre o backoff calculado", async (
     retry: { baseDelayMs: 1_000, maxDelayMs: 60_000 },
   });
   queue.registerFlushContext("token-1", scope);
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(429, 5_000);
   });
@@ -370,7 +379,7 @@ test("retry agendado morre com o logout: zero replays e o item fica na fila", as
   const { queue, calls, setImplementation, queueKey, deadLetterKey } =
     makeQueue();
   queue.registerFlushContext("token-a", scope);
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(429);
   });
@@ -407,7 +416,7 @@ test("retry agendado nao cruza troca de usuario: fila de A nunca replica sob B",
     userId: "user-2",
   };
   queue.registerFlushContext("token-a", scope);
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(429);
   });
@@ -438,7 +447,7 @@ test("retry usa o token registrado NO DISPARO, nao o capturado no agendamento", 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { queue, calls, setImplementation, queueKey } = makeQueue();
   queue.registerFlushContext("token-old", scope);
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(429);
   });
@@ -496,7 +505,7 @@ test("retomada pos-reconexao: evento online drena a fila registrada", async () =
 
 test("identity mismatch: item de outra identidade nunca e reenviado", async () => {
   const { queue, calls, queueKey, deadLetterKey } = makeQueue();
-  const entry = queue.enqueue(
+  const entry = await queue.enqueue(
     scope,
     "test.offline.noteUpdate",
     updateSpec("a"),
@@ -527,7 +536,7 @@ test("identity mismatch: item de outra identidade nunca e reenviado", async () =
 test("mutacao enfileirada DURANTE o replay sobrevive ao flush", async () => {
   const { queue, calls, setImplementation, queueKey, deadLetterKey } =
     makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
 
   // O garcom volta para a area de wifi, o flush comeca e o replay de "a" fica
   // em voo. Nesse intervalo ele toca em mais um produto e a rede ainda oscila:
@@ -543,7 +552,7 @@ test("mutacao enfileirada DURANTE o replay sobrevive ao flush", async () => {
 
   const flushing = queue.flush("token-1", scope);
   await settleMicrotasks();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
   releaseHead();
   await flushing;
 
@@ -568,9 +577,9 @@ test("mutacao enfileirada DURANTE o replay sobrevive ao flush", async () => {
 test("401 no meio do flush mantem a fila INTEIRA e ela e entregue apos re-login", async () => {
   const { queue, calls, setImplementation, queueKey, deadLetterKey } =
     makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("c"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("b"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("c"));
 
   // Aparelho ficou idle, o cookie de acesso expirou. A rede volta e o flush
   // dispara: 401 no primeiro item.
@@ -609,7 +618,7 @@ test("401 no meio do flush mantem a fila INTEIRA e ela e entregue apos re-login"
 
 test("403 tambem preserva a fila (CSRF/permissao transitoria nao descarta pedido)", async () => {
   const { queue, setImplementation, queueKey, deadLetterKey } = makeQueue();
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   setImplementation(() => {
     throw new HttpError(403);
   });
@@ -623,7 +632,7 @@ test("403 tambem preserva a fila (CSRF/permissao transitoria nao descarta pedido
 test("storage que recusa escrita: aplicado conta, pendente zera, nada vira 'nao aplicada'", async () => {
   const { queue, calls, queueKey, deadLetterKey } = makeQueue();
   for (const note of ["a", "b", "c", "d", "e"]) {
-    queue.enqueue(scope, "test.offline.noteUpdate", updateSpec(note));
+    await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec(note));
   }
 
   // A partir daqui o aparelho aceita ler e recusa gravar.
@@ -671,12 +680,12 @@ test("intencao velha nao e reenviada como se fosse de agora, e nao trava a fila"
   const { queue, calls, queueKey, deadLetterKey } = makeQueue({
     maxAgeMs: 60_000,
   });
-  const stale = queue.enqueue(
+  const stale = await queue.enqueue(
     scope,
     "test.offline.noteUpdate",
     updateSpec("sabado"),
   );
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("segunda"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("segunda"));
 
   // Sabado 22h presa na fila; ninguem abriu o app no domingo.
   const persisted = JSON.parse(localStorageFake.getItem(queueKey));
@@ -712,7 +721,7 @@ test("createdAt no futuro (relogio adiantado) conta como velho: fail-closed", as
   const { queue, calls, queueKey, deadLetterKey } = makeQueue({
     maxAgeMs: 60_000,
   });
-  queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
   const persisted = JSON.parse(localStorageFake.getItem(queueKey));
   persisted[0] = {
     ...persisted[0],
@@ -788,4 +797,275 @@ test("dinheiro fora por construcao: operacao fora da allowlist nunca enfileira",
     /offline_queue_operation_not_allowed/,
   );
   assert.equal(persistedQueue(queueKey).length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// E5 (02/09/2026) — fila honesta: ordem, trava entre abas e item recusado
+
+async function waitUntil(predicate, description, attempts = 50) {
+  for (let index = 0; index < attempts; index += 1) {
+    if (predicate()) return;
+    await settleMicrotasks();
+  }
+  assert.fail(`tempo esgotado esperando: ${description}`);
+}
+
+test("execute() nao fura a fila: com pendencia, a acao nova entra ATRAS e drena em ordem", async () => {
+  const { queue, calls, setImplementation, queueKey } = makeQueue();
+  // "antiga" cai por rede e fica pendente.
+  setImplementation(() => {
+    throw new NetworkError("down");
+  });
+  const first = await queue.execute(
+    "token-1",
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("antiga"),
+  );
+  assert.equal(first.queued, true);
+
+  // A rede volta. Antes da correcao, "nova" ia DIRETO ao servidor e chegava
+  // antes de "antiga" — o send da comanda na frente do add-item.
+  setImplementation(() => ({}));
+  const second = await queue.execute(
+    "token-1",
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("nova"),
+  );
+  assert.equal(
+    second.queued,
+    true,
+    "com item pendente no escopo, a acao nova nunca passa na frente",
+  );
+  await waitUntil(
+    () => persistedQueue(queueKey).length === 0,
+    "a fila drenar em ordem",
+  );
+  assert.deepEqual(
+    calls.map((call) => call.path),
+    ["/notes/antiga", "/notes/antiga", "/notes/nova"],
+    "o servidor recebe as acoes na ordem em que o garcom as fez",
+  );
+});
+
+test("duas abas: a trava do escopo impede o replay concorrente da mesma cabeca", async () => {
+  const tabA = makeQueue();
+  const tabB = makeQueue({ storageKeys: tabA.storageKeys });
+  await tabA.queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+
+  // Replay LENTO: a aba B acorda no meio da passada da aba A.
+  let releaseReplay;
+  const replayGate = new Promise((resolve) => {
+    releaseReplay = resolve;
+  });
+  const slow = async () => {
+    await replayGate;
+    return {};
+  };
+  tabA.setImplementation(slow);
+  tabB.setImplementation(slow);
+
+  const flushA = tabA.queue.flush("token-1", scope);
+  await settleMicrotasks();
+  const flushB = tabB.queue.flush("token-1", scope);
+  await settleMicrotasks();
+  releaseReplay();
+  await Promise.all([flushA, flushB]);
+
+  const replays = [...tabA.calls, ...tabB.calls];
+  assert.equal(
+    replays.length,
+    1,
+    "a cabeca ja aplicada pela aba A nunca e replayada pela aba B",
+  );
+  assert.equal(persistedQueue(tabA.queueKey).length, 0);
+});
+
+test("com Web Locks disponivel, enqueue e flush pedem a trava do escopo pelo nome", async () => {
+  const requested = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const chains = new Map();
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      locks: {
+        request: async (name, callback) => {
+          requested.push(name);
+          const previous = chains.get(name) ?? Promise.resolve();
+          const run = previous.then(() => callback());
+          chains.set(
+            name,
+            run.catch(() => undefined),
+          );
+          return run;
+        },
+      },
+    },
+  });
+  try {
+    const { queue, storageKeys } = makeQueue();
+    await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+    await queue.flush("token-1", scope);
+    const scopeId = "v1:tenant=tenant-1:branch=branch-1:user=user-1";
+    assert.ok(
+      requested.includes(`${storageKeys.queueStorageKey}:lock:${scopeId}`),
+      "o read-modify-write do storage roda sob a trava do escopo",
+    );
+    assert.ok(
+      requested.includes(`${storageKeys.queueStorageKey}:flush:${scopeId}`),
+      "a passada de replay roda sob a trava de flush do escopo",
+    );
+  } finally {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else delete globalThis.navigator;
+  }
+});
+
+test("item recusado pelo servidor carrega o resumo para o garcom reconhecer o que caiu", async () => {
+  const { queue, setImplementation, deadLetterKey } = makeQueue();
+  await queue.enqueue(
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("picanha"),
+    undefined,
+    { summary: "  2x Picanha  — Mesa 12 " },
+  );
+  setImplementation(() => {
+    throw new HttpError(400);
+  });
+  await queue.flush("token-1", scope);
+
+  const [dropped] = persistedDeadLetters(deadLetterKey);
+  assert.equal(dropped.reason, "server_rejected");
+  assert.equal(dropped.status, 400);
+  assert.equal(
+    dropped.summary,
+    "2x Picanha — Mesa 12",
+    "o resumo normalizado sobrevive no dead-letter",
+  );
+  const snapshot = queue.getSnapshot(scope);
+  assert.equal(
+    snapshot.dropped.length,
+    1,
+    "a tela recebe a LISTA, nao so o total",
+  );
+  assert.equal(snapshot.dropped[0].summary, "2x Picanha — Mesa 12");
+  assert.equal(
+    "body" in dropped || "spec" in dropped,
+    false,
+    "corpo e IDs continuam fora do dead-letter",
+  );
+});
+
+test("resumo adulterado (caractere de controle) invalida a entrada persistida: nunca vira fetch", async () => {
+  const { queue, setImplementation, queueKey, deadLetterKey, calls } =
+    makeQueue();
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  const raw = JSON.parse(localStorageFake.getItem(queueKey));
+  raw[0].summary = "ruim \u0007";
+  localStorageFake.setItem(queueKey, JSON.stringify(raw));
+
+  setImplementation(() => {
+    throw new HttpError(400);
+  });
+  await queue.flush("token-1", scope);
+  assert.equal(calls.length, 0, "entrada adulterada nunca vira fetch");
+  assert.equal(
+    persistedDeadLetters(deadLetterKey).some(
+      (dead) => dead.reason === "invalid_payload",
+    ),
+    true,
+  );
+});
+
+test("a comanda segue com os itens aceitos: recusa do add-item nao segura o send atras dela", async () => {
+  const { queue, calls, setImplementation, queueKey, deadLetterKey } =
+    makeQueue();
+  await queue.enqueue(
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("add-a"),
+    undefined,
+    { summary: "1x Item indisponivel — Mesa 3" },
+  );
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("add-b"));
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("send"));
+  setImplementation(({ spec }) => {
+    if (spec.path === "/notes/add-a") throw new HttpError(400);
+    return {};
+  });
+  await queue.flush("token-1", scope);
+
+  assert.deepEqual(
+    calls.map((call) => call.path),
+    ["/notes/add-a", "/notes/add-b", "/notes/send"],
+  );
+  assert.equal(persistedQueue(queueKey).length, 0);
+  const rejected = persistedDeadLetters(deadLetterKey);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].summary, "1x Item indisponivel — Mesa 3");
+});
+
+test("a decisao do FIFO acontece SOB a trava: enqueue de outra aba nao e furado", async () => {
+  const { queue, calls, queueKey } = makeQueue();
+
+  // A outra aba ja pediu o enfileiramento de "/notes/a" e ainda esta com a
+  // trava de storage na mao quando esta aba chama `execute`. Ate 03/09/2026 a
+  // decisao do FIFO (`readPendingQueue`) ficava FORA da trava: esta aba lia
+  // "fila vazia", ia direto ao servidor e "/notes/b" chegava ANTES de
+  // "/notes/a" — o furo exato que a trava existe para fechar.
+  const outraAba = queue.enqueue(
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("a"),
+  );
+  const resultado = await queue.execute(
+    "token-1",
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("b"),
+  );
+  await outraAba;
+  // A passada que o proprio `execute` dispara em segundo plano ja esta em voo:
+  // deixa ela terminar antes de pedir outra (uma segunda sai pelo guarda de
+  // `flushingScopes` sem replayar nada).
+  await settleMicrotasks();
+  await queue.flush("token-1", scope);
+
+  assert.equal(resultado.queued, true, "com fila viva, a acao entra atras");
+  assert.deepEqual(
+    calls.map((call) => call.path),
+    ["/notes/a", "/notes/b"],
+  );
+  assert.deepEqual(persistedQueue(queueKey), []);
+});
+
+test("passada em segundo plano que rejeita nao vira rejeicao nao tratada", async () => {
+  const { queue, setImplementation, queueKey } = makeQueue({
+    errorStatus: () => {
+      throw new Error("transporte quebrou ao classificar o erro");
+    },
+  });
+  await queue.enqueue(scope, "test.offline.noteUpdate", updateSpec("a"));
+  setImplementation(() => {
+    throw new NetworkError("down");
+  });
+
+  // Com fila viva, `execute` enfileira e dispara a passada em SEGUNDO PLANO.
+  // Ate 03/09/2026 era `void flush(...)` sem `.catch`: a rejeicao subia como
+  // `unhandledrejection` — no navegador, para o relatorio de erro do painel,
+  // como se fosse defeito de tela — em vez de ficar no estado da fila.
+  const resultado = await queue.execute(
+    "token-1",
+    scope,
+    "test.offline.noteUpdate",
+    updateSpec("b"),
+  );
+  assert.equal(resultado.queued, true);
+  await settleMicrotasks();
+  await settleMicrotasks();
+
+  // Nada foi perdido pela falha da passada: os dois itens continuam na fila.
+  assert.equal(persistedQueue(queueKey).length, 2);
 });

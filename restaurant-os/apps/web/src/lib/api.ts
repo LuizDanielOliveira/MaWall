@@ -11229,7 +11229,20 @@ export const api = {
     id: string,
     body: {
       note?: string;
+      /**
+       * Atropela os bloqueios OPERACIONAIS do fechamento (mesa aberta, conta
+       * em aberto, comanda em producao). Desde 02/09/2026 o servidor EXIGE
+       * `forceReason` junto: sem ele a resposta e 400 com
+       * `code: "SHIFT_FORCE_REASON_REQUIRED"`.
+       *
+       * NAO atropela caixa aberto: desde 03/09/2026 o servidor recusa esse
+       * caso com `code: "SHIFT_CLOSE_CASH_OPEN"` antes de olhar o motivo —
+       * dinheiro nao conferido nao sai por um clique, e a saida dele e fechar
+       * o caixa.
+       */
       force?: boolean;
+      /** Motivo do fechamento forcado (>= 10 caracteres). Vai para a auditoria. */
+      forceReason?: string;
     } = {},
   ) {
     return apiFetch<ShiftSummary>(`/shifts/${id}/close`, {

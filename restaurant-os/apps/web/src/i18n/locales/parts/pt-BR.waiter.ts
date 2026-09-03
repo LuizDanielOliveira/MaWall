@@ -87,9 +87,15 @@ const ptBRWaiter = {
           "A internet está disponível, mas as atualizações em tempo real estão reconectando.",
         syncingBody: "Confirmando suas últimas ações.",
         retry: "Tentar novamente",
+        rejectedItem: "Recusado: {{item}}",
         dismiss: "Entendi",
       },
       offline: {
+        summary: {
+          addItem: "1× {{product}} · Mesa {{table}}",
+          sendOrder: "Enviar pedido · Mesa {{table}}",
+          unknownProduct: "Item do cardápio",
+        },
         sendOrder: "Enviar pedido",
         addItem: "Adicionar item",
         updateItem: "Alterar item",

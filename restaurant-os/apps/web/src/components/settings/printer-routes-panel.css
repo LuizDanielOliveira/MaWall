@@ -1,0 +1,98 @@
+/*
+ * Impressoras deste terminal (aba Impressão).
+ *
+ * Fica abaixo das chaves da filial de proposito: primeiro QUAIS documentos a
+ * casa imprime (regra da filial, viaja entre aparelhos), depois EM QUAL
+ * impressora este terminal imprime cada papel (autorizacao do navegador, nao
+ * viaja). Sao coisas diferentes e a ordem visual ensina isso.
+ */
+.printer-routes {
+  margin-block-start: 20px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+}
+
+.printer-routes-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text);
+}
+
+.printer-routes-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.printer-routes-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.printer-routes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.printer-routes-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.printer-routes-role {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+/* A identidade e monoespacada porque o operador COMPARA com a etiqueta do
+   aparelho: 04b8:0202 tem de alinhar caractere a caractere. */
+.printer-routes-identity {
+  color: var(--muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.printer-routes-ambiguous {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning, #a86b12);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.printer-routes-forget {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.printer-routes-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
