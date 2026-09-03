@@ -29,7 +29,10 @@
  *  - `CHALLENGE` como desfecho de primeira classe. Ver `CardOnlineOutcome`.
  */
 
-import type { PixOnlineEnvironment } from './pix-online-provider.port';
+import type {
+  PixOnlineEnvironment,
+  ProviderDisputeSignal,
+} from './pix-online-provider.port';
 
 /** Mesma forma do escopo do Pix: conta bancaria e por FILIAL, sempre. */
 export interface CardOnlineScope {
@@ -307,6 +310,18 @@ export interface CardOnlineChargeStatus {
   /** Status cru do provedor, para auditoria. Nunca vai para o cliente. */
   providerStatus: string;
   providerStatusDetail: string | null;
+  /**
+   * Disputa em curso ou consumada — ver `ProviderDisputeSignal` na porta do
+   * Pix. E no cartao que ela quase sempre acontece, e ate 02/09/2026 o cartao
+   * era justamente o trilho que a colapsava em `paid: false`.
+   */
+  dispute?: ProviderDisputeSignal | null;
+  /**
+   * Centavos que o provedor afirma JA ter devolvido (ou tirado por
+   * chargeback). E o valor que o razao reverte quando a disputa se consuma;
+   * null = nao informou, e ai a reversao assume o valor inteiro da cobranca.
+   */
+  refundedCents?: number | null;
 }
 
 /**

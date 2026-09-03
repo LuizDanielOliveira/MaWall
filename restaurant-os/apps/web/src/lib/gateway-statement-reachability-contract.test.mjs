@@ -41,11 +41,14 @@ const consulta = leia(`${raizServidor}/payments/payment-attention.query.ts`);
 const cobrancas = leia(`${raizServidor}/payments/payment-charges.service.ts`);
 const relatorios = leia(`${raizServidor}/reports/reports.service.ts`);
 
-const AS_QUATRO = [
+// Cinco desde 02/09/2026: a disputa/chargeback e a unica classe decidida pelo
+// STATUS da cobranca, e nao por um marcador nosso.
+const AS_CINCO = [
   "SETTLE_BLOCKED",
   "AMOUNT_UNVERIFIED",
   "REFUND_IN_FLIGHT",
   "REFUND_DEAD_LETTER",
+  "DISPUTE",
 ];
 
 /* -------------------------------------------------- 1. o extrato tem tela */
@@ -176,12 +179,16 @@ test("quem tem a chave da rota alcanca a fila, mesmo sem ler relatorios", () => 
   );
 });
 
-test("as quatro classes de dinheiro preso sao as MESMAS nos dois lados", () => {
-  const doServidor = /export const ATTENTION_KINDS = \[([\s\S]*?)\] as const;/
-    .exec(consulta)?.[1];
+test("as cinco classes de dinheiro preso sao as MESMAS nos dois lados", () => {
+  const doServidor =
+    /export const ATTENTION_KINDS = \[([\s\S]*?)\] as const;/.exec(
+      consulta,
+    )?.[1];
   assert.ok(doServidor, "ATTENTION_KINDS sumiu do servidor");
-  const doCliente = /export const CHARGE_ATTENTION_KINDS = \[([\s\S]*?)\] as const;/
-    .exec(cliente)?.[1];
+  const doCliente =
+    /export const CHARGE_ATTENTION_KINDS = \[([\s\S]*?)\] as const;/.exec(
+      cliente,
+    )?.[1];
   assert.ok(doCliente, "CHARGE_ATTENTION_KINDS sumiu do cliente");
 
   const nomes = (fonte) =>
@@ -194,7 +201,7 @@ test("as quatro classes de dinheiro preso sao as MESMAS nos dois lados", () => {
     nomes(doServidor),
     "cliente e servidor discordam sobre as classes: um filtro invalido responde 400, e a tela mostraria erro de rede para quem so clicou num alerta",
   );
-  assert.deepEqual(nomes(doServidor), [...AS_QUATRO].sort());
+  assert.deepEqual(nomes(doServidor), [...AS_CINCO].sort());
 });
 
 test("cada classe diz o que houve, por que e o que fazer — nos dois idiomas", () => {
@@ -203,7 +210,7 @@ test("cada classe diz o que houve, por que e o que fazer — nos dois idiomas", 
     ["en-US", enUSReports],
   ]) {
     const preso = catalogo.reports.stuck;
-    for (const classe of AS_QUATRO) {
+    for (const classe of AS_CINCO) {
       for (const parte of ["kind", "why", "action"]) {
         assert.equal(
           typeof preso[parte][classe],

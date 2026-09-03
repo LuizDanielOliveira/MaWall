@@ -339,6 +339,10 @@ export class BackgroundJobProcessor {
           chargesReconciled: reconciledResult.reconciled,
           chargeReconcileFailed: reconciledResult.failed,
           released: releasedResult.released,
+          // Liberacoes que commitaram sem avisar e foram reentregues. Diferente
+          // de zero = houve crash entre o commit e o efeito; ver
+          // `releaseEffectsPendingAt`.
+          releaseRedelivered: releasedResult.redelivered,
           releaseFailed: releasedResult.failed,
         };
       }
