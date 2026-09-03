@@ -45,6 +45,14 @@ test('negociacao de encoding: brotli primeiro, gzip depois, nada por ultimo', ()
   assert.equal(negotiateEncoding(''), null);
   // "brotli" nao e "br": o token da RFC e exato.
   assert.equal(negotiateEncoding('brotli'), null);
+  // q=0 e recusa explicita (RFC 9110 §12.4.2): quem recusa br recebe gzip; quem
+  // recusa os dois recebe cru. `*` cobre o nao listado, e `*;q=0` fecha o resto.
+  assert.equal(negotiateEncoding('br;q=0, gzip'), 'gzip');
+  assert.equal(negotiateEncoding('br;q=0, gzip;q=0'), null);
+  assert.equal(negotiateEncoding('br; q=0.0, gzip; q=0.5'), 'gzip');
+  assert.equal(negotiateEncoding('*'), 'br');
+  assert.equal(negotiateEncoding('gzip, *;q=0'), 'gzip');
+  assert.equal(negotiateEncoding('BR;Q=1'), 'br');
 });
 
 test('o mesmo asset imutavel e comprimido UMA vez por encoding, nunca por requisicao', async () => {

@@ -390,3 +390,39 @@ assert(canonicalDate === "08/10/2026", "caller overrode the branch time zone");
     );
   }
 }
+
+/*
+ * O CACHE DEGRADA, NAO ESVAZIA. Ate 03/09/2026 chegar ao limite (64 pares)
+ * apagava o mapa inteiro, e a taxa de acerto ia a zero num servidor que gira
+ * mais pares do que isso. A prova aqui e de correcao sob pressao: depois de
+ * aquecer bem mais pares do que o limite, o primeiro continua formatando certo
+ * (foi despejado e reconstruido, nunca reaproveitado errado) e os ultimos
+ * tambem (nao foram levados junto por um esvaziamento).
+ */
+{
+  const primeiro = { locale: "pt-BR", currency: "BRL" };
+  const antes = formatMoney(9_999, primeiro);
+  const codigos = [
+    "AED", "ARS", "AUD", "BGN", "BOB", "CAD", "CHF", "CLP", "CNY", "COP", "CZK",
+    "DKK", "EGP", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "KRW", "KWD",
+    "MXN", "MYR", "NOK", "NZD", "PEN", "PHP", "PLN", "QAR", "RON", "RSD", "SAR",
+    "SEK", "SGD", "THB", "TRY", "TWD", "UAH", "UYU", "VND", "ZAR", "BHD", "BND",
+    "CRC", "DOP", "GTQ", "HNL", "JMD", "JOD", "KES", "KZT", "LKR", "MAD", "NGN",
+    "OMR", "PKR", "PYG", "TND", "TZS", "UGX", "XAF", "XOF", "ZMW", "GEL", "AZN",
+    "AMD", "BAM", "MKD", "MDL",
+  ];
+  const ultimos: Array<[string, string]> = [];
+  for (const currency of codigos) {
+    ultimos.push([currency, formatMoney(1_234, { locale: "en-US", currency })]);
+  }
+  assert(
+    formatMoney(9_999, primeiro) === antes,
+    "o primeiro par continua certo depois de passar do limite",
+  );
+  for (const [currency, esperado] of ultimos.slice(-5)) {
+    assert(
+      formatMoney(1_234, { locale: "en-US", currency }) === esperado,
+      `${currency} continua igual depois do despejo`,
+    );
+  }
+}

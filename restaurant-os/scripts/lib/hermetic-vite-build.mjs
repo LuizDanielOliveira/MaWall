@@ -228,6 +228,7 @@ const WEB_BETA_PROFILE = applicationProfile({
     VITE_REALTIME_URL: "",
     VITE_SOCKET_URL: "",
     VITE_STOREFRONT_ORIGIN: "",
+    VITE_RUM_SAMPLE_RATE: "",
   },
   keys: WEB_PUBLIC_CONFIG_KEYS,
   contentSecurityPolicy: webContentSecurityPolicy,
@@ -239,6 +240,7 @@ const MENU_BETA_PROFILE = applicationProfile({
     VITE_API_URL: "",
     // External Mapbox activation is deliberately outside the beta artifact.
     VITE_MAPBOX_PUBLIC_TOKEN: "",
+    VITE_RUM_SAMPLE_RATE: "",
   },
   keys: MENU_PUBLIC_CONFIG_KEYS,
   contentSecurityPolicy: menuContentSecurityPolicy,

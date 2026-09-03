@@ -42,6 +42,7 @@
     "check:spec-emit": "node ./scripts/check-spec-emit.mjs",
     "check:fixture-credentials": "node ./scripts/check-fixture-credentials.mjs",
     "check:program-truth": "node ./scripts/check-program-truth.mjs",
+    "check:workflow-lint": "node ./scripts/check-workflow-lint.mjs",
     "check:wall-blocker-registry": "node ./scripts/check-wall-blocker-registry.mjs",
     "project:program-truth": "node ./scripts/project-program-truth.mjs",
     "check:tenant-isolation": "node ./scripts/check-tenant-isolation.mjs",
