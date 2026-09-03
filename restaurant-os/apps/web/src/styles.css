@@ -11815,6 +11815,98 @@ textarea:focus-visible {
   margin: 0 18px 16px;
 }
 
+/* O QUE SEGURA O TURNO + a saida com motivo obrigatorio. Ate 03/09/2026 a
+   recusa do servidor virava uma faixa de texto e o gerente nao tinha gesto
+   nenhum: `force` so existia na API. */
+.shift-close-blockers {
+  margin: 0 18px 16px;
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid rgba(163, 58, 49, 0.2);
+  border-radius: 10px;
+  background: var(--danger-soft);
+}
+
+.shift-close-blockers-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+}
+
+.shift-close-blockers-list {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 3px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.shift-force-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.shift-force-input {
+  min-block-size: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+}
+
+.shift-force-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.shift-force-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* O SEGUNDO gesto do fechamento a forca. Alvo de 44px porque o painel roda em
+   tablet no balcao, e a caixa e o que separa "digitei" de "decidi". */
+.shift-force-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shift-force-confirm input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--danger);
+}
+
+.shift-force-button {
+  min-block-size: 44px;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.shift-force-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .shift-current .shift-metrics {
   border-width: 1px 0 0;
   border-radius: 0;

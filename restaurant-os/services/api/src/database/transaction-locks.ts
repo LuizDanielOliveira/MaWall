@@ -133,3 +133,30 @@ export async function lockOpenCashRegisterForPayment(
 
   return rows[0] ?? null;
 }
+
+/**
+ * O turno e o agregador ACIMA do caixa: fecha-lo transiciona a linha e congela
+ * o periodo que os relatorios somam. Ate 02/09/2026 o fechamento lia o status
+ * fora da transacao e gravava com um `update` cru — dois fechamentos
+ * simultaneos passavam os dois pela guarda, gravavam os dois e o ultimo
+ * sobrescrevia `closedBy`/`closedAt`, deixando DUAS linhas de auditoria
+ * `shift.closed` para um turno so. A trava aqui e a metade do conserto; a
+ * outra e o `updateMany` com `status: OPEN` no WHERE (compare-and-set).
+ */
+export async function lockShiftForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  shiftId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "Shift"
+    WHERE "id" = ${shiftId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}

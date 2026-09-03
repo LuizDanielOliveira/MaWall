@@ -86,6 +86,7 @@
     "<rootDir>/public-store/public-store.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/settings/money01-regionalization.integration.spec.ts",
+    "<rootDir>/shifts/shift-close-cas.integration.spec.ts",
     "<rootDir>/table-sessions/table-session-state.projection.spec.ts",
     "<rootDir>/tenants/tenant-lifecycle.integration.spec.ts",
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
