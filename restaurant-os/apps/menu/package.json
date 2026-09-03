@@ -15,9 +15,7 @@
     "dev": "vite --host 127.0.0.1 --port 5176",
     "prebuild": "pnpm --filter @restaurant-os/money-core build",
     "build": "tsc -b && vite build",
-    "pretypecheck": "pnpm --filter @restaurant-os/money-core build",
     "typecheck": "tsc --noEmit",
-    "pretest": "pnpm --filter @restaurant-os/money-core build",
     "test": "node --test ./src/*.test.ts ./src/state/*.test.ts ./*.test.mjs",
     "preview": "vite preview --port 4174",
     "start": "node ./serve.mjs"
