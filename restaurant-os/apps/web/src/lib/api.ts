@@ -12368,4 +12368,13 @@ export type MercadoPagoAccountStatus = {
   lastErrorCode: string | null;
   /** Dias ate o token vencer. Negativo = vencido. Null = nao ha token. */
   renewalDueInDays: number | null;
+  /**
+   * O que a loja desta filial oferece DE FATO, pela regua da vitrine. "Conta
+   * vinculada" e "Pix oferecido" sao perguntas diferentes. `null` so na sessao
+   * sem filial.
+   */
+  storefront: {
+    pixMode: "disabled" | "offered" | "required";
+    cardOffered: boolean;
+  } | null;
 };

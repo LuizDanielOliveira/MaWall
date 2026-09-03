@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -105,6 +105,11 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   const [falha, setFalha] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [confirmandoDesvinculo, setConfirmandoDesvinculo] = useState(false);
+  // Trocar a conta que recebe e a acao mais consequente da tela: pede a mesma
+  // confirmacao que o desvinculo ja pedia, mostrando QUAL conta recebe hoje.
+  const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  const [notaLocal, setNotaLocal] = useState<string | null>(null);
+  const motivoRef = useRef<HTMLInputElement | null>(null);
   const [retornoDoProvedor, setRetornoDoProvedor] = useState<string | null>(
     null,
   );
@@ -113,6 +118,10 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     queryKey: ["payment-account", "mercadopago"],
     queryFn: () => api.paymentAccount.mercadoPagoStatus(token as string),
     enabled: Boolean(token),
+    // O vinculo e o estado que mais muda POR FORA (revogacao no painel do
+    // provedor, renovacao que falha): mesma cadencia do painel vizinho.
+    refetchInterval: 150_000,
+    refetchIntervalInBackground: false,
   });
 
   /*
@@ -130,12 +139,23 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     void queryClient.invalidateQueries({
       queryKey: ["payment-account", "mercadopago"],
     });
+    // A maquininha depende da mesma linha ACTIVE + credencial.
+    void queryClient.invalidateQueries({ queryKey: ["payment-terminals"] });
   }, [queryClient]);
+
+  // Abrir a confirmacao de desvinculo leva o foco ao campo de motivo: sem isto
+  // o leitor de tela nao recebe retorno nenhum do clique.
+  useEffect(() => {
+    if (!confirmandoDesvinculo) return;
+    motivoRef.current?.focus();
+    motivoRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [confirmandoDesvinculo]);
 
   const vincular = useMutation({
     mutationFn: () => api.paymentAccount.linkMercadoPago(token as string),
     onSuccess: ({ authorizationUrl }) => {
       setFalha(null);
+      setConfirmandoTroca(false);
       /*
        * NAVEGACAO NA MESMA ABA, de proposito.
        *
@@ -158,10 +178,14 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
       ),
     onSuccess: (atualizado) => {
       queryClient.setQueryData(["payment-account", "mercadopago"], atualizado);
+      // O painel da maquininha, logo abaixo, le a mesma linha que acabou de
+      // perder a credencial: sem invalidar, ele continuaria dizendo "pareada".
+      void queryClient.invalidateQueries({ queryKey: ["payment-terminals"] });
       setFalha(null);
       setMotivo("");
       setConfirmandoDesvinculo(false);
       setRetornoDoProvedor(null);
+      setNotaLocal(t("settings.paymentAccount.unlink.done"));
     },
     onError: (erro) => setFalha(mensagemDe(erro)),
   });
@@ -170,6 +194,12 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     const code = serverErrorCode(erro);
     if (code === "MERCADOPAGO_OAUTH_NOT_CONFIGURED") {
       return t("settings.paymentAccount.errors.notConfigured");
+    }
+    // Conta SUSPENSA no provedor: o vinculo e recusado antes de qualquer
+    // escrita (03/09), e a frase manda para o painel do Mercado Pago, nao
+    // para o suporte do MaWall.
+    if (code === "MERCADOPAGO_ACCOUNT_SUSPENDED") {
+      return t("settings.paymentAccount.errors.suspended");
     }
     if (code === "MERCADOPAGO_BRANCH_REQUIRED") {
       return t("settings.paymentAccount.errors.branchRequired");
@@ -185,10 +215,51 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     return <p className="pac__loading">{t("settings.paymentAccount.loading")}</p>;
   }
 
+  /*
+   * O retorno do provedor e a falha de acao aparecem ANTES de qualquer ramo:
+   * ate 03/09 o ramo de "nao consegui carregar" engolia os dois, e quem
+   * voltava do Mercado Pago com a consulta falhando lia so "nao foi possivel
+   * carregar" — sem saber se a autorizacao valeu.
+   */
+  const avisos = (
+    <>
+      {retornoDoProvedor ? (
+        <p
+          className={
+            retornoDoProvedor === "vinculado" && consulta.data?.linked
+              ? "pac__callback pac__callback--ok"
+              : "pac__callback pac__callback--warn"
+          }
+          role="status"
+        >
+          {retornoDoProvedor === "vinculado"
+            ? consulta.data?.linked
+              ? t("settings.paymentAccount.callback.linked")
+              : t("settings.paymentAccount.callback.linkedUnverified")
+            : t(
+                `settings.paymentAccount.callback.${retornoDoProvedor}`,
+                t("settings.paymentAccount.callback.refused"),
+              )}
+        </p>
+      ) : null}
+      {notaLocal ? (
+        <p className="pac__callback pac__callback--ok" role="status">
+          {notaLocal}
+        </p>
+      ) : null}
+      {falha ? (
+        <p className="pac__failure" role="alert">
+          {falha}
+        </p>
+      ) : null}
+    </>
+  );
+
   if (consulta.isError || !consulta.data) {
     return (
       <div className="pac">
         <Cabecalho />
+        {avisos}
         <p className="pac__failure" role="alert">
           {t("settings.paymentAccount.loadFailed")}
         </p>
@@ -210,6 +281,27 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   const renovacaoProxima =
     status.renewalDueInDays !== null &&
     status.renewalDueInDays <= AVISO_DE_RENOVACAO_EM_DIAS;
+  const autorizacaoVencida =
+    situacao === "VINCULADA" &&
+    status.renewalDueInDays !== null &&
+    status.renewalDueInDays < 0;
+  const emSandbox = status.environment === "sandbox";
+  /*
+   * O cracha diz a verdade que o dono le num relance. "Recebendo" em verde ao
+   * lado de "a autorizacao venceu", ou sobre uma conta de teste, era duas
+   * afirmacoes opostas na mesma linha — e a que se le e a verde.
+   */
+  const cracha: { classe: string; chave: string; ok: boolean } =
+    situacao === "VINCULADA" && emSandbox
+      ? { classe: "sandbox_linked", chave: "VINCULADA_SANDBOX", ok: false }
+      : autorizacaoVencida
+        ? { classe: "vencida", chave: "VINCULADA_VENCIDA", ok: false }
+        : {
+            classe: situacao.toLowerCase(),
+            chave: situacao,
+            ok: situacao === "VINCULADA",
+          };
+  const storefront = status.storefront;
 
   function Cabecalho() {
     return (
@@ -228,41 +320,19 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     <div className="pac" data-pac-state={situacao}>
       <Cabecalho />
 
-      {retornoDoProvedor ? (
-        <p
-          className={
-            retornoDoProvedor === "vinculado"
-              ? "pac__callback pac__callback--ok"
-              : "pac__callback pac__callback--warn"
-          }
-          role="status"
-        >
-          {retornoDoProvedor === "vinculado"
-            ? t("settings.paymentAccount.callback.linked")
-            : t(
-                `settings.paymentAccount.callback.${retornoDoProvedor}`,
-                t("settings.paymentAccount.callback.refused"),
-              )}
-        </p>
-      ) : null}
-
-      {falha ? (
-        <p className="pac__failure" role="alert">
-          {falha}
-        </p>
-      ) : null}
+      {avisos}
 
       <section className="pac__card">
         <div className="pac__status">
-          <span className={`pac__badge pac__badge--${situacao.toLowerCase()}`}>
-            {situacao === "VINCULADA" ? (
+          <span className={`pac__badge pac__badge--${cracha.classe}`}>
+            {cracha.ok ? (
               <CheckCircle2 size={15} aria-hidden="true" />
             ) : (
               <AlertTriangle size={15} aria-hidden="true" />
             )}
-            {t(`settings.paymentAccount.state.${situacao}`)}
+            {t(`settings.paymentAccount.state.${cracha.chave}`)}
           </span>
-          {status.environment === "sandbox" ? (
+          {emSandbox && situacao !== "VINCULADA" ? (
             /*
              * FILIAL EM SANDBOX DENTRO DE PRODUCAO E UM ERRO SILENCIOSO.
              *
@@ -278,11 +348,39 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
         </div>
 
         <p className="pac__explain">
-          {t(`settings.paymentAccount.explain.${situacao}`)}
+          {situacao === "VINCULADA" && emSandbox
+            ? t("settings.paymentAccount.explain.VINCULADA_SANDBOX")
+            : t(`settings.paymentAccount.explain.${situacao}`)}
         </p>
+
+        {situacao === "VINCULADA" && storefront?.pixMode === "disabled" ? (
+          /*
+           * VINCULADA MAS A LOJA NAO OFERECE PIX. `linked` responde "existe
+           * credencial"; a vitrine pergunta tambem pela capability global e
+           * pela politica da filial. Sem esta linha o painel dizia "o Pix
+           * credita a conta abaixo" para uma loja que nao mostra Pix a ninguem.
+           */
+          <p className="pac__warn" role="status">
+            {t("settings.paymentAccount.storefront.pixOff")}
+          </p>
+        ) : null}
+        {situacao === "VINCULADA" &&
+        status.cardReady &&
+        storefront &&
+        !storefront.cardOffered ? (
+          <p className="pac__warn" role="status">
+            {t("settings.paymentAccount.storefront.cardOff")}
+          </p>
+        ) : null}
 
         {status.accountRef ? (
           <dl className="pac__facts">
+            {status.displayName ? (
+              <div>
+                <dt>{t("settings.paymentAccount.facts.name")}</dt>
+                <dd>{status.displayName}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>{t("settings.paymentAccount.facts.account")}</dt>
               <dd>
@@ -308,9 +406,11 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           <p className="pac__warn" role="status">
             {status.renewalDueInDays !== null && status.renewalDueInDays < 0
               ? t("settings.paymentAccount.renewal.expired")
-              : t("settings.paymentAccount.renewal.soon", {
-                  days: status.renewalDueInDays,
-                })}
+              : status.renewalDueInDays === 0
+                ? t("settings.paymentAccount.renewal.today")
+                : t("settings.paymentAccount.renewal.soon", {
+                    count: status.renewalDueInDays ?? 0,
+                  })}
           </p>
         ) : null}
 
@@ -335,31 +435,94 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           </p>
         ) : null}
 
-        {canManage && situacao !== "SEM_OAUTH" && situacao !== "SEM_FILIAL" ? (
+        {canManage &&
+        situacao !== "SEM_OAUTH" &&
+        situacao !== "SEM_FILIAL" &&
+        // Suspensa e decisao do MaWall: o botao nao aparece, e o servidor
+        // recusa (`MERCADOPAGO_ACCOUNT_SUSPENDED`) se alguem tentar por fora.
+        situacao !== "SUSPENSA" ? (
           <div className="pac__actions">
             <button
               type="button"
               className="pac__btn pac__btn--primary"
               disabled={emTrabalho}
-              onClick={() => vincular.mutate()}
+              aria-expanded={situacao === "VINCULADA" ? confirmandoTroca : undefined}
+              aria-controls={situacao === "VINCULADA" ? "pac-relink-confirm" : undefined}
+              onClick={() =>
+                situacao === "VINCULADA"
+                  ? setConfirmandoTroca((v) => !v)
+                  : vincular.mutate()
+              }
             >
               <ExternalLink size={15} aria-hidden="true" />
-              {situacao === "VINCULADA"
-                ? t("settings.paymentAccount.actions.relink")
-                : t("settings.paymentAccount.actions.link")}
+              {vincular.isPending
+                ? t("settings.paymentAccount.actions.opening")
+                : situacao === "VINCULADA"
+                  ? t("settings.paymentAccount.actions.relink")
+                  : t("settings.paymentAccount.actions.link")}
             </button>
 
-            {status.state !== "NEVER_LINKED" && status.state !== "REVOKED" ? (
+            {status.state === "ACTIVE" || status.state === "SUSPENDED" ? (
               <button
                 type="button"
                 className="pac__btn"
                 disabled={emTrabalho}
+                aria-expanded={confirmandoDesvinculo}
+                aria-controls="pac-unlink-confirm"
                 onClick={() => setConfirmandoDesvinculo((v) => !v)}
               >
                 <Link2Off size={15} aria-hidden="true" />
                 {t("settings.paymentAccount.actions.unlink")}
               </button>
             ) : null}
+            {status.state === "PENDING_AUTHORIZATION" ? (
+              /*
+               * Pendente nao e vinculo: o rotulo honesto e "cancelar a
+               * autorizacao em andamento", e o servidor devolve a filial a
+               * "sem conta" em vez de gravar uma revogacao que nao houve.
+               */
+              <button
+                type="button"
+                className="pac__btn"
+                disabled={emTrabalho}
+                onClick={() => desvincular.mutate()}
+              >
+                <Link2Off size={15} aria-hidden="true" />
+                {desvincular.isPending
+                  ? t("settings.paymentAccount.unlink.working")
+                  : t("settings.paymentAccount.actions.cancelPending")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {confirmandoTroca && situacao === "VINCULADA" ? (
+          <div className="pac__confirm" id="pac-relink-confirm">
+            <p className="pac__hint">
+              {t("settings.paymentAccount.relink.body", {
+                account: status.accountRef ?? "—",
+              })}
+            </p>
+            <div className="pac__actions">
+              <button
+                type="button"
+                className="pac__btn pac__btn--primary"
+                disabled={emTrabalho}
+                onClick={() => vincular.mutate()}
+              >
+                {vincular.isPending
+                  ? t("settings.paymentAccount.actions.opening")
+                  : t("settings.paymentAccount.relink.confirm")}
+              </button>
+              <button
+                type="button"
+                className="pac__btn"
+                disabled={emTrabalho}
+                onClick={() => setConfirmandoTroca(false)}
+              >
+                {t("settings.paymentAccount.relink.cancel")}
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -373,12 +536,13 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
            * ruido fingindo ser trilha. A prova de quem desligou vem da sessao e
            * do segundo fator, nao deste campo.
            */
-          <div className="pac__confirm">
+          <div className="pac__confirm" id="pac-unlink-confirm">
             <label className="pac__field">
               <span className="pac__label">
                 {t("settings.paymentAccount.unlink.reasonLabel")}
               </span>
               <input
+                ref={motivoRef}
                 type="text"
                 maxLength={100}
                 value={motivo}
@@ -398,7 +562,9 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
                 disabled={emTrabalho}
                 onClick={() => desvincular.mutate()}
               >
-                {t("settings.paymentAccount.unlink.confirm")}
+                {desvincular.isPending
+                  ? t("settings.paymentAccount.unlink.working")
+                  : t("settings.paymentAccount.unlink.confirm")}
               </button>
               <button
                 type="button"
@@ -413,6 +579,14 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
               </button>
             </div>
           </div>
+        ) : null}
+
+        {consulta.dataUpdatedAt ? (
+          <p className="pac__hint pac__updated">
+            {t("settings.paymentAccount.updatedAt", {
+              at: formatDateTime(new Date(consulta.dataUpdatedAt).toISOString()),
+            })}
+          </p>
         ) : null}
       </section>
     </div>
