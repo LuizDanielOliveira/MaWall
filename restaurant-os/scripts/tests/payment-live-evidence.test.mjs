@@ -202,6 +202,21 @@ function validPack() {
         finishedAt: at(58),
         receipts: [receipt(14)],
       },
+      {
+        id: "disputa-real",
+        rail: "card",
+        outcome: "dispute-won",
+        amountCents: 100,
+        internalChargeId: cardChallenge,
+        providerPaymentId: "323456789012",
+        attentionKind: "DISPUTE",
+        alertType: "PAYMENT_CHARGE_DISPUTED",
+        notes:
+          "Mediacao aberta pelo portador; respondida no provedor; approved de novo.",
+        startedAt: at(57),
+        finishedAt: at(58),
+        receipts: [receipt(15), receipt(16, "log-excerpt")],
+      },
     ],
   };
 }
@@ -228,7 +243,7 @@ test("um pack completo e sanitizado e aceito, com e sem amarra ao SHA e a filial
     }),
     [],
   );
-  assert.equal(REQUIRED_CASES.length, 12);
+  assert.equal(REQUIRED_CASES.length, 13);
 });
 
 test("o pack e preso ao SHA e a filial esperados", () => {
@@ -452,7 +467,7 @@ test("heuristicas de CPF e cartao", () => {
     null,
   );
   assert.equal(
-    sensitiveContentProblem("Pix pago as 18:03, estorno as 18:12"),
+    sensitiveContentProblem("Pix pago as 18:03, estorno as 18:13"),
     null,
   );
 });
@@ -491,7 +506,8 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   await writeFile(invalidPath, JSON.stringify(invalidPack));
   const invalid = await run(`--file=${invalidPath}`);
   assert.equal(invalid.code, 1);
-  assert.match(invalid.stderr, /falta o caso obrigatorio "dlq-controlada"/u);
+  // `pop()` tira o ULTIMO caso da matriz; desde 03/09/2026 ele e `disputa-real`.
+  assert.match(invalid.stderr, /falta o caso obrigatorio "disputa-real"/u);
 
   const validPath = join(directory, "valido.json");
   await writeFile(validPath, JSON.stringify(validPack()));
@@ -511,5 +527,5 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   const summary = JSON.parse(accepted.stdout);
   assert.equal(summary.status, "accepted");
   assert.equal(summary.candidateSha, SHA);
-  assert.equal(summary.cases.length, 12);
+  assert.equal(summary.cases.length, 13);
 });

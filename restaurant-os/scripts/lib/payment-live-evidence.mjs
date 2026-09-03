@@ -14,7 +14,7 @@
  *  1. O pack e PRESO AO SHA: `candidateSha` com 40 hex, e `--expect-sha` na
  *     CLI para amarrar ao commit publicado. Um pack sem SHA prova um sistema
  *     que ninguem sabe qual e.
- *  2. Os DOZE casos obrigatorios existem, cada um com o trilho, o desfecho e
+ *  2. Os TREZE casos obrigatorios existem, cada um com o trilho, o desfecho e
  *     os identificadores que aquele caso exige. Caso a menos e prova parcial;
  *     caso a mais com id desconhecido e alguem inventando matriz por conta.
  *  3. Os ids tem o FORMATO do sistema real: `PaymentCharge.id`,
@@ -57,18 +57,29 @@ export const RECEIPT_KINDS = Object.freeze([
   "bank-statement",
 ]);
 
-/** As quatro classes de `payment-attention.query.ts` (`ATTENTION_KINDS`). */
+/**
+ * As cinco classes de `payment-attention.query.ts` (`ATTENTION_KINDS`).
+ * `DISPUTE` cobre DISPUTED e CHARGED_BACK — a disputa aberta e o momento em
+ * que ainda ha o que fazer. Espelho manual: se a lista de la mudar, esta
+ * precisa mudar junto, e o pack antigo reprova ate o operador ler o porque.
+ */
 export const ATTENTION_KINDS = Object.freeze([
   "SETTLE_BLOCKED",
   "AMOUNT_UNVERIFIED",
   "REFUND_IN_FLIGHT",
   "REFUND_DEAD_LETTER",
+  "DISPUTE",
 ]);
 
-/** Os dois alertas operacionais do dinheiro preso (`alert.constants.ts`, `payment-charges.service.ts`). */
+/**
+ * Os tres alertas operacionais do dinheiro preso (`operational-alerts/alert.constants.ts`,
+ * `payment-charges.service.ts`). O de disputa existe desde 02/09/2026 e ficou
+ * fora desta lista ate 03/09 — o pack nao tinha como provar chargeback.
+ */
 export const PAYMENT_ALERT_TYPES = Object.freeze([
   "PAYMENT_CHARGE_STUCK",
   "PAYMENT_REFUND_DEAD_LETTER",
+  "PAYMENT_CHARGE_DISPUTED",
 ]);
 
 /** Categorias de recusa do classificador de `mercadopago-card.client.ts`. */
@@ -183,6 +194,23 @@ export const REQUIRED_CASES = Object.freeze([
     outcomes: ["dead-letter-redriven", "dead-letter-closed"],
     requires: ["refundIntentId", "alertType"],
     alertType: "PAYMENT_REFUND_DEAD_LETTER",
+  },
+  /*
+   * A DISPUTA E A UNICA COISA QUE O CLIENTE FAZ SEM A LOJA. Os dois desfechos
+   * do codigo (`chargeback-e-disputa.spec.ts`): a casa vence e a cobranca volta
+   * a SETTLED com o alerta resolvido (`dispute-won`), ou vira chargeback com
+   * estorno forcado no razao (`charged-back`). Aponta para uma cobranca de
+   * cartao ja paga — a que NAO foi usada em `card-refund`, porque uma cobranca
+   * nao e devolvida e disputada ao mesmo tempo. Cartao apenas: e o trilho em
+   * que o provedor abre mediacao; Pix contesta por outro caminho.
+   */
+  {
+    id: "disputa-real",
+    rails: ["card"],
+    outcomes: ["dispute-won", "charged-back"],
+    requires: ["providerPaymentId", "attentionKind", "alertType"],
+    sameChargeAs: ["card-frictionless", "card-challenge-3ds"],
+    alertType: "PAYMENT_CHARGE_DISPUTED",
   },
 ]);
 
