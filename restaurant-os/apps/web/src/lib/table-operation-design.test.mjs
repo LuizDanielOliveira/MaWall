@@ -226,9 +226,14 @@ test("the order pad answers the finger, not the network", () => {
   // Enviar e limpar esperam a fila drenar — item em voo depois do envio
   // ficaria orfao num pedido ja fechado.
   assert.match(component, /async function aguardarFila\(\)/);
+  // CONTRATO ATUALIZADO EM 02/09/2026: entre a guarda de autoridade e a espera
+  // da fila entrou a trava de envio em voo (dois toques nao fecham duas
+  // rodadas) e o `try`, porque a releitura do rascunho pode falhar e o antigo
+  // `return` mudo era o defeito. O que este assert protege continua igual: o
+  // envio NAO acontece antes de a fila de itens drenar.
   assert.match(
     component,
-    /async function sendDraft\(\) \{\s*if \(!hasCurrentAuthority\("order\.send_to_kitchen"\)\) return;\s*await aguardarFila\(\);/,
+    /async function sendDraft\(\) \{\s*if \(!hasCurrentAuthority\("order\.send_to_kitchen"\)\) return;\s*if \(enviandoRef\.current\) return;[\s\S]{0,400}?await aguardarFila\(\);/,
   );
   assert.match(
     component,

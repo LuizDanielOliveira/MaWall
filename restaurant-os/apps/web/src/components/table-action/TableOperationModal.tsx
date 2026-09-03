@@ -67,6 +67,7 @@ import {
 } from "../modifiers/modifiers.utils";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
+import { decideRoundSend } from "../../lib/table-round-send";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useToast } from "../../ui/components";
 import { ConfirmDialog } from "../../ui/components/ConfirmDialog";
@@ -849,6 +850,15 @@ export function TableOperationModal({
    * uma escrita.
    */
   const ultimaDescargaRef = useRef(0);
+  /**
+   * Chaves das linhas otimistas que a fila NAO conseguiu gravar. Vive num ref,
+   * e nao no estado, porque quem pergunta e o `sendDraft` DEPOIS de um `await`:
+   * a essa altura o `pendentes` capturado no render pode ser de antes da falha,
+   * e ler o valor velho e como nao ter a guarda.
+   */
+  const falhasRef = useRef(new Set<string>());
+  /** Um envio de rodada por vez: dois toques nao fecham duas rodadas. */
+  const enviandoRef = useRef(false);
   const [pendentes, setPendentes] = useState<LinhaPendente[]>([]);
 
   useEffect(
@@ -880,6 +890,7 @@ export function TableOperationModal({
       descargaRef.current = null;
     }
     bufferRef.current.clear();
+    falhasRef.current.clear();
     setPendentes([]);
   }, [table.id]);
 
@@ -925,6 +936,7 @@ export function TableOperationModal({
           notes: entrada.notes,
           modifiers: entrada.modifiers,
         });
+        falhasRef.current.delete(entrada.key);
         setPendentes((lista) =>
           lista.filter((item) => item.key !== entrada.key),
         );
@@ -932,7 +944,11 @@ export function TableOperationModal({
       } catch {
         // Falhou: a linha CONTINUA na tela, marcada. Some-la faria o item
         // desaparecer da comanda sem ninguem perceber — o pior desfecho
-        // possivel num lancamento otimista.
+        // possivel num lancamento otimista. E a partir de 02/09/2026 ela
+        // tambem SEGURA o envio da rodada: mandar a comanda sem ela e mandar
+        // a cozinha preparar menos do que o cliente pediu, com toast de
+        // sucesso por cima.
+        falhasRef.current.add(entrada.key);
         setPendentes((lista) =>
           lista.map((item) =>
             item.key === entrada.key ? { ...item, failed: true } : item,
@@ -1052,6 +1068,7 @@ export function TableOperationModal({
     if (!canAddItems || !canNow("order.item.add")) return;
     const alvo = pendentes.find((item) => item.key === key);
     if (!alvo) return;
+    falhasRef.current.delete(key);
     setPendentes((lista) =>
       lista.map((item) =>
         item.key === key ? { ...item, failed: false } : item,
@@ -1061,6 +1078,7 @@ export function TableOperationModal({
   }
 
   function descartarPendente(key: string) {
+    falhasRef.current.delete(key);
     setPendentes((lista) => lista.filter((item) => item.key !== key));
   }
 
@@ -1136,6 +1154,7 @@ export function TableOperationModal({
   async function clearDraft() {
     if (!hasCurrentAuthority("order.item.cancel")) return;
     await aguardarFila();
+    falhasRef.current.clear();
     setPendentes([]);
     if (!draftOrder) return;
     const naoEnviados = (draftOrder.items ?? []).filter(
@@ -1179,16 +1198,69 @@ export function TableOperationModal({
     }
   }
 
+  /**
+   * RELE O RASCUNHO DA FONTE DA VERDADE.
+   *
+   * O `draftOrder` do render vem de `sessionQuery`, refeito por um `refreshAll`
+   * agendado com 420 ms MAIS a ida e volta da rede. Decidir por ele e decidir
+   * pelo passado — e era assim que o toque em "Enviar" caia num `return` mudo
+   * mesmo com o item ja gravado no servidor. `fetchQuery` espera a resposta de
+   * agora e ainda alimenta o cache que a tela usa.
+   */
+  async function relerRascunho() {
+    if (!token || !tableSessionId) return null;
+    const atual = await queryClient.fetchQuery({
+      queryKey: ["table-session-detail", tableSessionId],
+      queryFn: () => api.tableSession(token, tableSessionId),
+    });
+    const abertos = (atual.orders ?? []).filter(
+      (order) => order.status !== "CANCELLED",
+    );
+    return abertos.find((order) => order.status === "DRAFT") ?? null;
+  }
+
   async function sendDraft() {
     if (!hasCurrentAuthority("order.send_to_kitchen")) return;
-    await aguardarFila();
-    if (!draftOrder || (draftOrder.items ?? []).length === 0) return;
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
+    let rascunhoAtual: Awaited<ReturnType<typeof relerRascunho>>;
+    try {
+      await aguardarFila();
+      rascunhoAtual = await relerRascunho();
+    } catch {
+      // A releitura falhou (rede, sessao). Nao da para afirmar que nao ha
+      // rascunho — entao a tela diz que NAO SABE, em vez de calar ou de
+      // enviar no escuro.
+      toast.danger(t("tableOp.toasts.sendDraftUnknown"));
+      return;
+    } finally {
+      enviandoRef.current = false;
+    }
+
+    const decisao = decideRoundSend({
+      falhas: falhasRef.current.size,
+      rascunho: rascunhoAtual,
+    });
+    if (decisao.acao === "bloqueado-por-falha") {
+      // Item que o dedo lancou e a rede recusou. A tela ja mostra "repetir" e
+      // "descartar" em cada linha falha; a decisao e do operador.
+      toast.danger(
+        t("tableOp.toasts.sendBlockedByFailedItems", {
+          count: decisao.falhas,
+        }),
+      );
+      return;
+    }
+    if (decisao.acao === "sem-rascunho") {
+      toast.danger(t("tableOp.toasts.sendWithoutDraft"));
+      return;
+    }
     const roundNumber = String(sentOrders.length + 1).padStart(2, "0");
     const sentRoutingLabel = routingLabel;
     const sent = await runAction(() =>
       api.sendOrder(
         token as string,
-        draftOrder.id,
+        decisao.orderId,
         t("tableOp.reasons.orderSent"),
       ),
     );
