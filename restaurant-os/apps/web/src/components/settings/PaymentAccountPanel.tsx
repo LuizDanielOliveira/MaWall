@@ -11,7 +11,8 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
-import { ApiError, api, type MercadoPagoAccountStatus } from "../../lib/api";
+import { api, type MercadoPagoAccountStatus } from "../../lib/api";
+import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`.
  *
@@ -190,20 +191,22 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   });
 
   function mensagemDe(erro: unknown): string {
-    if (erro instanceof ApiError) {
-      const payload = erro.payload as { code?: string; message?: string } | null;
-      if (payload?.code === "MERCADOPAGO_OAUTH_NOT_CONFIGURED") {
-        return t("settings.paymentAccount.errors.notConfigured");
-      }
-      if (payload?.code === "MERCADOPAGO_BRANCH_REQUIRED") {
-        return t("settings.paymentAccount.errors.branchRequired");
-      }
-      if (payload?.code === "MERCADOPAGO_ACCOUNT_SUSPENDED") {
-        return t("settings.paymentAccount.errors.suspended");
-      }
-      return payload?.message ?? erro.message;
+    const code = serverErrorCode(erro);
+    if (code === "MERCADOPAGO_OAUTH_NOT_CONFIGURED") {
+      return t("settings.paymentAccount.errors.notConfigured");
     }
-    return t("settings.paymentAccount.errors.generic");
+    // Conta SUSPENSA no provedor: o vinculo e recusado antes de qualquer
+    // escrita (03/09), e a frase manda para o painel do Mercado Pago, nao
+    // para o suporte do MaWall.
+    if (code === "MERCADOPAGO_ACCOUNT_SUSPENDED") {
+      return t("settings.paymentAccount.errors.suspended");
+    }
+    if (code === "MERCADOPAGO_BRANCH_REQUIRED") {
+      return t("settings.paymentAccount.errors.branchRequired");
+    }
+    // Sem codigo conhecido: o tradutor unico (5xx → "nada foi alterado", 429,
+    // frase de operador do servidor), nunca "Erro HTTP ... em /path".
+    return operatorErrorMessage(erro, t, t("settings.paymentAccount.errors.generic"));
   }
 
   if (!token) return null;

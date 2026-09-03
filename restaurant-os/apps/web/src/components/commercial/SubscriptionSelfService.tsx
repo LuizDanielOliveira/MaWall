@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
@@ -9,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import type { SubscriptionGate } from "../../lib/subscription-gate";
 import {
   CANCELLATION_CONSEQUENCE_KEYS,
@@ -95,9 +96,11 @@ export function SubscriptionSelfService({
     setFailure(
       key
         ? t(key)
-        : error instanceof ApiError
-          ? error.message
-          : t("commercial.selfService.errors.unexpected"),
+        : operatorErrorMessage(
+            error,
+            t,
+            t("commercial.selfService.errors.unexpected"),
+          ),
     );
   };
 

@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -138,9 +139,7 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
           mandava o operador reescrever um endereco que estava certo. */}
       {save.isError && (
         <p className="dloc-err" role="alert">
-          {save.error instanceof Error && save.error.message
-            ? save.error.message
-            : t("delivery.location.notFound")}
+          {operatorErrorMessage(save.error, t, t("delivery.location.notFound"))}
         </p>
       )}
 
@@ -215,9 +214,11 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
             "Salvo!". */}
         {saveZones.isError && (
           <p className="dloc-err" role="alert">
-            {saveZones.error instanceof Error && saveZones.error.message
-              ? saveZones.error.message
-              : t("delivery.location.zonesSaveError")}
+            {operatorErrorMessage(
+              saveZones.error,
+              t,
+              t("delivery.location.zonesSaveError"),
+            )}
           </p>
         )}
       </div>

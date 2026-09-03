@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import i18n from "../../i18n";
+import { i18nTranslate, operatorErrorMessage } from "../../lib/operator-error";
 import {
   addCalendarDays,
   branchDateInputValue,
@@ -35,7 +37,6 @@ import {
 import { Modal } from "../../ui/components";
 import { Skeleton } from "../../ui/components/Skeleton";
 import {
-  ApiError,
   api,
   type OperationalAlertTarget,
   type Reservation,
@@ -2325,9 +2326,9 @@ function normalize(value?: string | null) {
 }
 
 function errorMessage(error: unknown) {
-  if (error instanceof ApiError) {
-    const payload = error.payload as { message?: string } | undefined;
-    return payload?.message ?? error.message;
-  }
-  return error instanceof Error ? error.message : "Erro inesperado.";
+  return operatorErrorMessage(
+    error,
+    i18nTranslate(i18n),
+    i18n.t("reservations.errors.unexpected"),
+  );
 }

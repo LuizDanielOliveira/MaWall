@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -15,7 +16,6 @@ import {
 } from "@restaurant-os/money-core";
 import {
   api,
-  ApiError,
   type BackgroundDeadLetterClassification,
   type BackgroundDeadLetterResolutionPreview,
   type BackgroundDeadLetterDiscardCategory,
@@ -173,9 +173,7 @@ function dateTime(t: Translator, locale: string, value: string): string {
 }
 
 function errorMessage(t: Translator, error: unknown): string {
-  return error instanceof ApiError
-    ? error.message
-    : t("platformPage.dlq.resolutionError");
+  return operatorErrorMessage(error, t, t("platformPage.dlq.resolutionError"));
 }
 
 function ResolutionPreview({
