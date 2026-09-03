@@ -136,6 +136,25 @@
   border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
 }
 
+/* Autorizacao vencida: a conta existe, mas nao cobra ate refazer — tom de
+   atencao no proprio cracha, em vez de verde desmentido no paragrafo. */
+.pac__badge--vencida {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 26%, transparent);
+}
+
+/* Conta de teste vinculada: nunca verde. */
+.pac__badge--sandbox_linked {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.pac__updated {
+  font-size: 0.75rem;
+}
+
 .pac__explain {
   margin: 0;
   color: var(--ros-ink-muted);

@@ -86,6 +86,8 @@ const enUSSettings = {
         "This account receives by Pix but not yet by card: it was authorized before card existed here. Re-link to enable it — Pix keeps working the whole time.",
       state: {
         VINCULADA: "Receiving",
+        VINCULADA_SANDBOX: "Test account receiving",
+        VINCULADA_VENCIDA: "Authorization expired",
         PENDENTE: "Authorization not finished",
         REVOGADA: "Link revoked",
         SUSPENSA: "Link suspended",
@@ -96,6 +98,8 @@ const enUSSettings = {
       explain: {
         VINCULADA:
           "Online Pix for this branch credits the account below. Re-linking changes the receiving account from the next sale on; charges already issued still point at the previous account.",
+        VINCULADA_SANDBOX:
+          "This is a Mercado Pago TEST account. QR Codes are generated normally and no payment really arrives — re-link with the production account before selling.",
         PENDENTE:
           "You started the link but did not finish authorizing on Mercado Pago. Until then this branch cannot charge by online Pix. Click again to resume.",
         REVOGADA:
@@ -110,17 +114,25 @@ const enUSSettings = {
           "You are in a session that spans the whole account, and the receiving account is per branch. Enter the branch to see its state.",
       },
       facts: {
+        name: "Account name",
         account: "Mercado Pago account",
         authorizedAt: "Authorized at",
         revokedAt: "Revoked at",
       },
       renewal: {
-        soon: "This account's authorization expires in {{days}} day(s). Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        soon_one:
+          "This account's authorization expires in {{count}} day. Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        soon_other:
+          "This account's authorization expires in {{count}} days. Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        today:
+          "This account's authorization expires today. If automatic renewal fails, this branch's Pix stops — re-linking now costs one click.",
         expired:
           "This account's authorization expired. Online Pix for this branch will not charge until the link is redone.",
       },
       callback: {
         linked: "Account linked. The next online sales from this branch land in it.",
+        linkedUnverified:
+          "Mercado Pago says it authorized, but we do not see the account active here yet. Reload shortly; if it stays like this, re-link.",
         refused:
           "Authorization was not completed. Nothing changed — the account that was receiving before is still the same.",
         account_already_linked_elsewhere:
@@ -138,12 +150,16 @@ const enUSSettings = {
         link: "Link Mercado Pago account",
         relink: "Change the receiving account",
         unlink: "Unlink",
+        opening: "Opening Mercado Pago…",
+        cancelPending: "Cancel the pending authorization",
       },
       unlink: {
         reasonLabel: "Reason (optional)",
         reasonPlaceholder: "e.g. I authorized with my personal account",
         warning:
-          "After unlinking, this branch stops offering online Pix until a new link. Charges already paid and the record of which account received what stay intact.",
+          "After unlinking, this branch stops receiving through the three methods that use this account: Pix in the link, card in the link and the Point terminal. Until a new link, none of them charges. Payments already made and the history of which account received what stay intact.",
+        working: "Unlinking…",
+        done: "Account unlinked. This branch does not receive online until a new link.",
         confirm: "Unlink this account",
         cancel: "Keep it as is",
       },
@@ -153,7 +169,21 @@ const enUSSettings = {
         branchRequired:
           "Enter the branch that will receive the payments to link the account.",
         generic: "Could not complete. Nothing here was changed.",
+        suspended:
+          "This branch's link is suspended by MaWall. Talk to support before re-linking.",
       },
+      relink: {
+        body: "Today this branch's online sales land in account {{account}}. If you continue, you pick another account at Mercado Pago; the change applies from the next sale.",
+        confirm: "Continue and pick another account",
+        cancel: "Keep this account",
+      },
+      storefront: {
+        pixOff:
+          "The account is linked, but this branch's store does not offer online Pix right now — Pix is off in the store settings or closed in this environment. No customer sees Pix until that changes.",
+        cardOff:
+          "The account accepts cards, but this branch's store does not offer online card right now — it is off in the store settings or closed in this environment.",
+      },
+      updatedAt: "State read at {{at}}. Refreshes on its own every two and a half minutes.",
     },
 
     /*

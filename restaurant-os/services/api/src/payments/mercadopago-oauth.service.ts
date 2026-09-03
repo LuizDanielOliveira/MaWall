@@ -28,6 +28,12 @@ import {
   type MasterKeyProvider,
 } from '../secrets/master-key.provider';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { resolveOnlineCardPolicy } from '../public-store/online-card-policy';
+import {
+  resolveOnlinePixMode,
+  type PublicOnlinePixMode,
+} from '../public-store/online-pix-policy';
 import {
   INTEGRATION_HTTP_TRANSPORT,
   type IntegrationHttpTransport,
@@ -62,7 +68,8 @@ export type LinkFailureReason =
   | 'STATE_INVALID'
   | 'ACCOUNT_NOT_PENDING'
   | 'EXCHANGE_REFUSED'
-  | 'ACCOUNT_ALREADY_LINKED_ELSEWHERE';
+  | 'ACCOUNT_ALREADY_LINKED_ELSEWHERE'
+  | 'ACCOUNT_SUSPENDED';
 
 export class MercadoPagoLinkError extends Error {
   readonly name = 'MercadoPagoLinkError';
@@ -143,6 +150,17 @@ export interface MercadoPagoAccountStatus {
    * vinculou uma conta" — e o oposto da verdade. Negativo significa vencido.
    */
   renewalDueInDays: number | null;
+  /**
+   * O que a LOJA desta filial oferece de fato ao cliente, pela mesma regua
+   * que a vitrine usa (`online-pix-policy`, `online-card-policy`): capability
+   * global + politica da filial + conta pronta. Existe porque "conta
+   * vinculada" e "Pix oferecido" sao perguntas diferentes, e o painel dizia a
+   * primeira como se fosse a segunda. `null` so na sessao sem filial.
+   */
+  storefront: {
+    pixMode: PublicOnlinePixMode;
+    cardOffered: boolean;
+  } | null;
 }
 
 function diasAte(quando: Date | null): number | null {
@@ -199,6 +217,29 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       throw new MercadoPagoLinkError(
         'OAUTH_NOT_CONFIGURED',
         'Vinculo de conta de recebimento nao esta configurado neste ambiente.',
+      );
+    }
+
+    /*
+     * SUSPENSA NAO SE REFAZ POR AQUI. O estado existe para o MaWall desligar
+     * uma conta (inadimplencia, suspeita, pedido do dono), e a tela dizia
+     * "fale com o suporte antes de refazer" — mas o botao de vincular
+     * continuava la e o servidor deixava passar: o upsert mantinha `status`,
+     * e o callback trocaria a credencial de uma linha suspensa. Agora a recusa
+     * vem antes de qualquer escrita, com codigo que a tela traduz.
+     */
+    const existente = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+      },
+      select: { status: true },
+    });
+    if (existente?.status === 'SUSPENDED') {
+      throw new MercadoPagoLinkError(
+        'ACCOUNT_SUSPENDED',
+        'O vinculo desta filial esta suspenso pelo MaWall. Fale com o suporte antes de refazer.',
       );
     }
 
@@ -587,6 +628,10 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         revokedAt: null,
         lastErrorCode: null,
         renewalDueInDays: null,
+        storefront: await this.storefrontOffer(input, {
+          linked: false,
+          publicKey: null,
+        }),
       };
     }
 
@@ -618,7 +663,53 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
       revokedAt: conta.revokedAt?.toISOString() ?? null,
       lastErrorCode: conta.lastErrorCode,
       renewalDueInDays: diasAte(conta.credentialExpiresAt),
+      storefront: await this.storefrontOffer(input, {
+        linked,
+        publicKey: conta.publicKey,
+      }),
     };
+  }
+
+  /**
+   * A mesma regua da vitrine, nas mesmas tres pecas: capability global, a
+   * politica da filial e a conta. O painel deixa de afirmar "o Pix credita a
+   * conta abaixo" quando a filial desligou o Pix ou a capability esta fechada.
+   */
+  private async storefrontOffer(
+    input: { tenantId: string; branchId: string },
+    conta: { linked: boolean; publicKey: string | null },
+  ): Promise<{ pixMode: PublicOnlinePixMode; cardOffered: boolean }> {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: input.tenantId, branchId: input.branchId },
+      select: {
+        publicOrderOnlinePixMode: true,
+        publicOrderAcceptsOnlineCard: true,
+        publicOrderCardMaxInstallments: true,
+        publicOrderCardMinInstallmentCents: true,
+      },
+    });
+    const pixMode = resolveOnlinePixMode({
+      releaseEnabled: release.PUBLIC_PIX_ONLINE,
+      branchMode: settings?.publicOrderOnlinePixMode ?? null,
+      accountReady: conta.linked,
+    });
+    const card = resolveOnlineCardPolicy({
+      releaseEnabled: release.PUBLIC_CARD_ONLINE,
+      branch: settings
+        ? {
+            acceptsOnlineCard: settings.publicOrderAcceptsOnlineCard,
+            maxInstallments: settings.publicOrderCardMaxInstallments,
+            minInstallmentCents: settings.publicOrderCardMinInstallmentCents,
+          }
+        : null,
+      account: conta.linked
+        ? { provider: MERCADOPAGO_PROVIDER, publicKey: conta.publicKey }
+        : null,
+    });
+    return { pixMode, cardOffered: card?.mode === 'offered' };
   }
 
   /**
@@ -631,6 +722,26 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
     branchId: string;
     reason: string;
   }): Promise<void> {
+    /*
+     * Uma autorizacao que NUNCA terminou nao e um vinculo revogado. O lojista
+     * comecou, fechou a aba do Mercado Pago e clicou em desvincular para
+     * limpar: gravar REVOKED com data faria a tela contar uma historia que nao
+     * aconteceu ("o vinculo desta filial foi desfeito"). A linha pendente
+     * nunca teve credencial nem conta — apaga-la devolve a filial a "sem
+     * conta vinculada", que e a verdade.
+     */
+    const apagadas = await this.prisma.paymentProviderAccount.deleteMany({
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        status: 'PENDING_AUTHORIZATION',
+        authorizedAt: null,
+        externalAccountRef: null,
+      },
+    });
+    if (apagadas.count > 0) return;
+
     await this.prisma.paymentProviderAccount.updateMany({
       where: {
         tenantId: input.tenantId,

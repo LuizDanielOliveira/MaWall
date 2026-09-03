@@ -100,6 +100,8 @@ const ptBRSettings = {
         "Esta conta recebe por Pix, mas ainda não recebe por cartão: a autorização foi feita antes de o cartão existir aqui. Refaça o vínculo para habilitar — o Pix continua funcionando durante todo o processo.",
       state: {
         VINCULADA: "Recebendo",
+        VINCULADA_SANDBOX: "Conta de teste recebendo",
+        VINCULADA_VENCIDA: "Autorização vencida",
         PENDENTE: "Autorização não concluída",
         REVOGADA: "Vínculo revogado",
         SUSPENSA: "Vínculo suspenso",
@@ -110,6 +112,8 @@ const ptBRSettings = {
       explain: {
         VINCULADA:
           "O Pix online desta filial credita a conta abaixo. Refazer o vínculo troca a conta que recebe a partir da próxima venda; as cobranças já emitidas continuam apontando para a conta anterior.",
+        VINCULADA_SANDBOX:
+          "Esta é uma conta de TESTE do Mercado Pago. Os QR Codes nascem normalmente e nenhum pagamento chega de verdade — refaça o vínculo com a conta de produção antes de vender.",
         PENDENTE:
           "Você começou o vínculo mas não terminou a autorização no Mercado Pago. Enquanto isso, esta filial não consegue cobrar por Pix online. Clique de novo para retomar.",
         REVOGADA:
@@ -124,17 +128,25 @@ const ptBRSettings = {
           "Você está em uma sessão que enxerga a conta inteira, e a conta que recebe é por filial. Entre na filial para ver o estado dela.",
       },
       facts: {
+        name: "Nome da conta",
         account: "Conta no Mercado Pago",
         authorizedAt: "Autorizada em",
         revokedAt: "Revogada em",
       },
       renewal: {
-        soon: "A autorização desta conta vence em {{days}} dia(s). A renovação é automática, mas se ela falhar o Pix desta filial para. Refazer o vínculo agora custa um clique.",
+        soon_one:
+          "A autorização desta conta vence em {{count}} dia. A renovação é automática, mas se ela falhar o Pix desta filial para. Refazer o vínculo agora custa um clique.",
+        soon_other:
+          "A autorização desta conta vence em {{count}} dias. A renovação é automática, mas se ela falhar o Pix desta filial para. Refazer o vínculo agora custa um clique.",
+        today:
+          "A autorização desta conta vence hoje. Se a renovação automática falhar, o Pix desta filial para — refazer o vínculo agora custa um clique.",
         expired:
           "A autorização desta conta venceu. O Pix online desta filial não cobra até o vínculo ser refeito.",
       },
       callback: {
         linked: "Conta vinculada. As próximas vendas online desta filial caem nela.",
+        linkedUnverified:
+          "O Mercado Pago disse que autorizou, mas ainda não vemos a conta ativa aqui. Recarregue em instantes; se continuar assim, refaça o vínculo.",
         refused:
           "A autorização não foi concluída. Nada mudou — a conta que recebia antes continua a mesma.",
         account_already_linked_elsewhere:
@@ -152,12 +164,16 @@ const ptBRSettings = {
         link: "Vincular conta do Mercado Pago",
         relink: "Trocar a conta que recebe",
         unlink: "Desvincular",
+        opening: "Abrindo o Mercado Pago…",
+        cancelPending: "Cancelar autorização em andamento",
       },
       unlink: {
         reasonLabel: "Motivo (opcional)",
         reasonPlaceholder: "Ex.: autorizei com a conta pessoal",
         warning:
-          "Depois de desvincular, esta filial para de oferecer Pix online até um novo vínculo. As cobranças já pagas e o histórico de qual conta recebeu o quê continuam intactos.",
+          "Depois de desvincular, esta filial para de receber pelas três formas que usam esta conta: Pix no link, cartão no link e a maquininha Point. Até um novo vínculo, nenhuma delas cobra. As cobranças já pagas e o histórico de qual conta recebeu o quê continuam intactos.",
+        working: "Desvinculando…",
+        done: "Conta desvinculada. Esta filial não recebe online até um novo vínculo.",
         confirm: "Desvincular esta conta",
         cancel: "Manter como está",
       },
@@ -167,7 +183,21 @@ const ptBRSettings = {
         branchRequired:
           "Entre na filial que vai receber os pagamentos para vincular a conta.",
         generic: "Não foi possível concluir. Nada aqui foi alterado.",
+        suspended:
+          "O vínculo desta filial está suspenso pelo MaWall. Fale com o suporte antes de refazer.",
       },
+      relink: {
+        body: "Hoje as vendas online desta filial caem na conta {{account}}. Ao continuar, você escolhe outra conta no Mercado Pago; a troca vale a partir da próxima venda.",
+        confirm: "Continuar e escolher outra conta",
+        cancel: "Manter esta conta",
+      },
+      storefront: {
+        pixOff:
+          "A conta está vinculada, mas a loja desta filial não oferece Pix online agora — o Pix está desligado nas configurações da loja ou fechado neste ambiente. Nenhum cliente vê Pix até isso mudar.",
+        cardOff:
+          "A conta aceita cartão, mas a loja desta filial não oferece cartão online agora — está desligado nas configurações da loja ou fechado neste ambiente.",
+      },
+      updatedAt: "Estado lido às {{at}}. Atualiza sozinho a cada dois minutos e meio.",
     },
     /*
      * A MAQUININHA PAREADA COM A FILIAL.

@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   BadRequestException,
   Body,
   Controller,
@@ -96,6 +97,15 @@ export class MercadoPagoLinkController {
           message: error.message,
         });
       }
+      if (
+        error instanceof MercadoPagoLinkError &&
+        error.reason === 'ACCOUNT_SUSPENDED'
+      ) {
+        throw new ConflictException({
+          code: 'MERCADOPAGO_ACCOUNT_SUSPENDED',
+          message: error.message,
+        });
+      }
       throw error;
     }
   }
@@ -136,6 +146,7 @@ export class MercadoPagoLinkController {
         revokedAt: null,
         lastErrorCode: 'BRANCH_REQUIRED',
         renewalDueInDays: null,
+        storefront: null,
       };
     }
 
