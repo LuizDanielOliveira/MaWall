@@ -3828,6 +3828,13 @@ const enUS: TranslationResource = {
       sessionRevoked: "Your session was ended. Sign in again to continue.",
       stepUpConflict: "The confirmation state changed. Start it again.",
       stepUpExpired: "The security confirmation expired. Try again.",
+      accountTemporarilyLocked:
+        "Your account is locked for {{retryAfterMinutes}} min after several attempts. Wait and try again — the password did not change.",
+      mfaEnrollmentExpired: "The activation key expired. Start the activation again.",
+      mfaFactorInvalid:
+        "Incorrect code. Check the authenticator app; the code changes every 30 seconds.",
+      mfaRecoveryCodeInvalid:
+        "Invalid or already used recovery code. Each code works once.",
       stepUpForbidden:
         "The security confirmation did not authorize this action.",
       supportActionForbidden:
@@ -4283,6 +4290,8 @@ const enUS: TranslationResource = {
     },
     errors: {
       generic: "The change could not be completed.",
+      stationCreate: "The station could not be created.",
+      stationUpdate: "The station could not be updated.",
     },
     // Sale state resolved by `lib/menu-product-state.js`. Each `label` is the
     // short name of the issue; each `explain` is the sentence that replaces the
@@ -5379,6 +5388,39 @@ const enUS: TranslationResource = {
         "The service is temporarily unavailable. Your on-screen data was preserved.",
       malformed: "The server response does not match this application version.",
       http: "HTTP error {{status}} at {{path}}",
+      sessionExpired: "Your session expired. Sign in again to continue.",
+      forbidden: "You do not have permission for this action in this branch.",
+      notFound: "This no longer exists. Reload the screen.",
+      conflict:
+        "Someone changed this before you. Reload and check before trying again.",
+      tooManyRequests: "Too many attempts in a row. Wait a moment.",
+    },
+  },
+  operatorErrors: {
+    codes: {
+      BILL_ALREADY_CLOSED: "This bill is already closed.",
+      BILL_CANCELLED: "This bill was cancelled.",
+      BILL_PENDING_PRODUCTION:
+        "There are items in production or awaiting delivery. Finish production before requesting the bill.",
+      BILL_DRAFT_ORDER:
+        "There is a draft order. Send or resolve the order before requesting the bill.",
+      BILL_OVER_REMAINING: "Payment is larger than the remaining amount of the bill.",
+      BILL_DISCOUNTS_DISABLED: "Discounts are disabled in the branch settings.",
+      BILL_DISCOUNT_OVER_LIMIT: "Discount above the limit allowed in the branch settings.",
+      BILL_SPLIT_BEFORE_REQUEST: "Request the bill before setting the split.",
+      BILL_SPLIT_AFTER_PAYMENT: "The split cannot be changed after the first payment.",
+      BILL_NO_BALANCE_TO_SPLIT: "The bill has no balance to split.",
+      ACCOUNT_TEMPORARILY_LOCKED:
+        "Your account is locked for {{retryAfterMinutes}} min after several attempts. Wait and try again — the password did not change.",
+      MFA_FACTOR_INVALID:
+        "Incorrect code. Check the authenticator app; the code changes every 30 seconds.",
+      MFA_ENROLLMENT_EXPIRED: "The activation key expired. Start the activation again.",
+      MFA_ENROLLMENT_REQUIRED:
+        "This action requires two-step verification. Set it up in Settings → My security.",
+      IMPERSONATION_ACCOUNT_SECURITY_FORBIDDEN:
+        "Account security cannot be changed during a support session.",
+      IDEMPOTENCY_RECONCILED_NO_RETRY:
+        "This payment was reconciled without re-execution. Check the current state of the bill before repeating.",
     },
   },
   delivery: {
@@ -5709,6 +5751,7 @@ const enUS: TranslationResource = {
       confirm: "Confirm departure on this route",
     },
     settlement: {
+      error: "The delivery could not be settled.",
       kicker: "Arrival confirmed · payment settlement",
       closeAria: "Close",
       total: "Total to settle",
@@ -6168,6 +6211,9 @@ const enUS: TranslationResource = {
     },
   },
   reservations: {
+    errors: {
+      unexpected: "Unexpected error.",
+    },
     seatDialog: {
       subtitle_one: "Compatible tables for {{count}} person",
       subtitle_other: "Compatible tables for {{count}} people",
@@ -6865,6 +6911,7 @@ const enUS: TranslationResource = {
       needsTenantManage:
         "Only who manages the company can turn features on and off.",
       loadFailed: "Could not read this account's features",
+      saveFailed: "The flag could not be saved.",
       loadFailedHint:
         "Without that read there is no way to show what is on — and showing everything as off would be made up. Try again.",
       items: {

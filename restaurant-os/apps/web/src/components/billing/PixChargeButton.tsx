@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Copy, QrCode, X } from "lucide-react";
@@ -60,9 +61,7 @@ export function PixChargeButton({
       toast.danger(
         isPixOnlineUnavailableError(err)
           ? t("billing.pix.disabled")
-          : err instanceof Error
-            ? err.message
-            : t("billing.pix.createError"),
+          : operatorErrorMessage(err, t, t("billing.pix.createError")),
       );
     } finally {
       setCreating(false);

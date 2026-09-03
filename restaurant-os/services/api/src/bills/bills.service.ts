@@ -196,6 +196,16 @@ const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
   ],
 };
 
+/**
+ * Recusa de regra de negocio COM codigo. A tela traduz pelo `code`; a frase
+ * continua em `message` para log e spec. Antes, o painel casava a frase por
+ * SUBSTRING ("ja fechada", "producao") e qualquer mudanca de texto aqui
+ * derrubava a traducao sem aviso.
+ */
+function recusa(code: string, message: string) {
+  return new BadRequestException({ statusCode: 400, code, message });
+}
+
 @Injectable()
 export class BillsService {
   constructor(
@@ -476,11 +486,11 @@ export class BillsService {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (bill.status === BillStatus.CANCELLED) {
-      throw new BadRequestException('Conta cancelada');
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta já fechada');
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
     if (bill.status !== BillStatus.OPEN) {
@@ -509,7 +519,8 @@ export class BillsService {
     });
 
     if (draftOrder) {
-      throw new BadRequestException(
+      throw recusa(
+        'BILL_DRAFT_ORDER',
         'Existe um pedido em rascunho. Envie ou resolva o pedido antes de solicitar a conta.',
       );
     }
@@ -541,7 +552,8 @@ export class BillsService {
       });
 
       if (pendingProduction) {
-        throw new BadRequestException(
+        throw recusa(
+          'BILL_PENDING_PRODUCTION',
           'Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.',
         );
       }
@@ -785,11 +797,11 @@ export class BillsService {
     const tableSessionId = bill.tableSessionId;
 
     if (bill.status === BillStatus.CANCELLED) {
-      throw new BadRequestException('Conta cancelada');
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta ja fechada');
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -945,18 +957,19 @@ export class BillsService {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (bill.status === BillStatus.CANCELLED) {
-      throw new BadRequestException('Conta cancelada');
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta já fechada');
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
     // Config da filial: desconto só vale se habilitado, com motivo (se exigido)
     // e dentro do limite percentual configurado.
     const settings = await this.settingsService.getBranchSettings(user);
     if (!settings.allowDiscounts) {
-      throw new BadRequestException(
+      throw recusa(
+        'BILL_DISCOUNTS_DISABLED',
         'Descontos estão desabilitados nas configurações da filial.',
       );
     }
@@ -1033,7 +1046,8 @@ export class BillsService {
       const discountPercent =
         subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
       if (discountPercent > settings.defaultDiscountLimitPercent) {
-        throw new BadRequestException(
+        throw recusa(
+          'BILL_DISCOUNT_OVER_LIMIT',
           `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
         );
       }
@@ -1137,17 +1151,19 @@ export class BillsService {
       bill.status !== BillStatus.PAYMENT_REQUESTED &&
       bill.status !== BillStatus.PARTIALLY_PAID
     ) {
-      throw new BadRequestException(
-        'Solicite a conta antes de definir a divisao.',
+      throw recusa(
+        'BILL_SPLIT_BEFORE_REQUEST',
+        'Solicite a conta antes de definir a divisão.',
       );
     }
     if (bill.payments.length > 0 || bill.paidCents > 0) {
-      throw new BadRequestException(
-        'A divisao nao pode ser alterada depois do primeiro pagamento.',
+      throw recusa(
+        'BILL_SPLIT_AFTER_PAYMENT',
+        'A divisão não pode ser alterada depois do primeiro pagamento.',
       );
     }
     if (bill.totalCents <= 0) {
-      throw new BadRequestException('Conta sem saldo para dividir.');
+      throw recusa('BILL_NO_BALANCE_TO_SPLIT', 'Conta sem saldo para dividir.');
     }
 
     const splitOutcome = await this.prisma.$transaction(async (tx) => {
@@ -1177,7 +1193,7 @@ export class BillsService {
         );
       }
       if (current.totalCents <= 0) {
-        throw new BadRequestException('Conta sem saldo para dividir.');
+        throw recusa('BILL_NO_BALANCE_TO_SPLIT', 'Conta sem saldo para dividir.');
       }
 
       // O plano nasce somente depois do lock e do reload autoritativo. Assim
@@ -1432,11 +1448,11 @@ export class BillsService {
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
     if (bill.status === BillStatus.CANCELLED) {
-      throw new BadRequestException('Conta cancelada');
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta já fechada');
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
     if (
@@ -1747,7 +1763,8 @@ export class BillsService {
         dto.amountCents > targetRemainingCents &&
         !settings.allowOverpayment
       ) {
-        throw new BadRequestException(
+        throw recusa(
+          'BILL_OVER_REMAINING',
           `Pagamento maior que o valor restante. Restante: ${formatMoney(targetRemainingCents, settings)}.`,
         );
       }
@@ -2293,11 +2310,11 @@ export class BillsService {
     ]);
 
     if (bill.status === BillStatus.CANCELLED) {
-      throw new BadRequestException('Conta cancelada');
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta já fechada');
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
     if (

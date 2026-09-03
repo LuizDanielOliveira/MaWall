@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -155,7 +156,7 @@ export function PrintButton({
     } catch (err) {
       setEnvelope(null);
       setError(
-        err instanceof Error ? err.message : t("documents.print.openError"),
+        operatorErrorMessage(err, t, t("documents.print.openError")),
       );
       setOpen(true);
     } finally {

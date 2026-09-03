@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -112,9 +113,13 @@ function percentErrorKey(code: PercentErrorCode): string {
   return "delivery.couriers.pay.percentFormat";
 }
 
-/** Motivo real da falha de carga; nunca uma frase generica quando ha uma. */
-function loadFailureText(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
+/** Motivo real da falha de carga (por codigo/frase do servidor); nunca "Erro HTTP ... em /path". */
+function loadFailureText(
+  t: (key: string, values?: Record<string, unknown>) => string,
+  error: unknown,
+  fallback: string,
+): string {
+  return operatorErrorMessage(error, t, fallback);
 }
 
 const centavosParaTexto = (cents: number | null | undefined) =>
@@ -226,9 +231,7 @@ export function CourierOperationsModal({
     },
     onError: (error) =>
       setMessage(
-        error instanceof Error
-          ? error.message
-          : t("delivery.couriers.messages.saveError"),
+        operatorErrorMessage(error, t, t("delivery.couriers.messages.saveError")),
       ),
   });
   const updateMut = useMutation({
@@ -237,9 +240,7 @@ export function CourierOperationsModal({
     onSuccess: invalidate,
     onError: (error) =>
       setMessage(
-        error instanceof Error
-          ? error.message
-          : t("delivery.couriers.messages.updateError"),
+        operatorErrorMessage(error, t, t("delivery.couriers.messages.updateError")),
       ),
   });
   const statusMut = useMutation({
@@ -253,9 +254,7 @@ export function CourierOperationsModal({
     onSuccess: invalidate,
     onError: (error) =>
       setMessage(
-        error instanceof Error
-          ? error.message
-          : t("delivery.couriers.messages.statusError"),
+        operatorErrorMessage(error, t, t("delivery.couriers.messages.statusError")),
       ),
   });
 
@@ -738,6 +737,7 @@ export function CourierOperationsModal({
                     <TriangleAlert size={15} aria-hidden="true" />
                     <span>
                       {loadFailureText(
+                        t,
                         couriersQuery.error,
                         t("delivery.couriers.team.loadError"),
                       )}
@@ -871,6 +871,7 @@ export function CourierOperationsModal({
                   <TriangleAlert size={15} aria-hidden="true" />
                   <span>
                     {loadFailureText(
+                      t,
                       summaryQuery.error,
                       t("delivery.couriers.summary.loadError"),
                     )}

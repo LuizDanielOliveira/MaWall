@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1747,7 +1748,13 @@ export function RoutesDeliveries({
           delivery={settlementDelivery}
           busy={deliverMut.isPending}
           error={
-            deliverMut.error instanceof Error ? deliverMut.error.message : null
+            deliverMut.error
+              ? operatorErrorMessage(
+                  deliverMut.error,
+                  t,
+                  t("delivery.settlement.error"),
+                )
+              : null
           }
           onClose={() => setSettlementId(null)}
           onConfirm={(body) =>

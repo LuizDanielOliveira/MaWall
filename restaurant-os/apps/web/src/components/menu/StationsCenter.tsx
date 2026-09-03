@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChefHat, PackageCheck, Route, Wine } from 'lucide-react';
 import { useState } from 'react';
-import { api, ApiError, type KitchenStationType } from '../../lib/api';
+import { api, type KitchenStationType } from '../../lib/api';
+import i18n from '../../i18n';
+import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
 import {
   Button,
   EmptyState,
@@ -60,7 +62,11 @@ export function StationsCenter({ token, canManage }: Props) {
     },
     onError: (err) =>
       setError(
-        err instanceof ApiError ? err.message : 'Nao foi possivel criar a estacao.',
+        operatorErrorMessage(
+          err,
+          i18nTranslate(i18n),
+          i18n.t('menu.errors.stationCreate'),
+        ),
       ),
   });
 
@@ -70,7 +76,11 @@ export function StationsCenter({ token, canManage }: Props) {
     onSuccess: invalidate,
     onError: (err) =>
       setError(
-        err instanceof ApiError ? err.message : 'Nao foi possivel atualizar.',
+        operatorErrorMessage(
+          err,
+          i18nTranslate(i18n),
+          i18n.t('menu.errors.stationUpdate'),
+        ),
       ),
   });
 

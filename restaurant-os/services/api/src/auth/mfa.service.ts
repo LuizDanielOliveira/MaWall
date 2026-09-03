@@ -102,6 +102,26 @@ type PreparedFactor =
     }
   | { kind: 'recovery'; recoveryCodeId: string };
 
+/**
+ * Recusas de fator COM codigo. A tela traduz pelo `code` (a frase e a mesma
+ * para log e spec). Sem codigo, todo 401 do step-up virava "a confirmacao
+ * expirou" no cliente.
+ */
+function fatorInvalido(message: string) {
+  return new UnauthorizedException({
+    statusCode: 401,
+    code: 'MFA_FACTOR_INVALID',
+    message,
+  });
+}
+function recuperacaoInvalida(message: string) {
+  return new UnauthorizedException({
+    statusCode: 401,
+    code: 'MFA_RECOVERY_CODE_INVALID',
+    message,
+  });
+}
+
 @Injectable()
 export class MfaService {
   constructor(
@@ -245,9 +265,11 @@ export class MfaService {
       enrollment.expiresAt <= new Date() ||
       enrollment.user.status !== UserStatus.ACTIVE
     ) {
-      throw new BadRequestException(
-        'Inscrição MFA inexistente ou expirada. Inicie novamente.',
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'MFA_ENROLLMENT_EXPIRED',
+        message: 'Inscrição MFA inexistente ou expirada. Inicie novamente.',
+      });
     }
 
     const secret = this.crypto.decrypt(userId, enrollment);
@@ -257,7 +279,7 @@ export class MfaService {
       epochTolerance: TOTP_EPOCH_TOLERANCE,
     });
     if (!verification.valid) {
-      throw new UnauthorizedException('Código MFA inválido.');
+      throw fatorInvalido('Código MFA inválido.');
     }
 
     const recoveryCodes = this.generateRecoveryCodes();
@@ -607,9 +629,21 @@ export class MfaService {
         reason: 'account_locked',
         ipRef: null,
       });
-      throw new UnauthorizedException(
-        'Conta temporariamente bloqueada por excesso de tentativas. Tente novamente mais tarde.',
-      );
+      // No step-up a sessao ja provou identidade: dizer ao titular que a conta
+      // esta trancada, e por quanto tempo, e o comportamento certo (nao ha
+      // oraculo aqui — o oraculo e o login, que continua generico). Sem o
+      // codigo, a tela caia em "a confirmacao expirou, tente de novo" — falso,
+      // e a repeticao gastava o contador do bloqueio.
+      throw new UnauthorizedException({
+        statusCode: 401,
+        code: 'ACCOUNT_TEMPORARILY_LOCKED',
+        message:
+          'Conta temporariamente bloqueada por excesso de tentativas. Tente novamente mais tarde.',
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((account.loginLockedUntil.getTime() - Date.now()) / 1000),
+        ),
+      });
     }
 
     let prepared: PreparedFactor;
@@ -663,7 +697,7 @@ export class MfaService {
 
     if (factor.type === MfaFactorType.TOTP) {
       if (!/^\d{6}$/.test(factor.code)) {
-        throw new UnauthorizedException('Código MFA inválido.');
+        throw fatorInvalido('Código MFA inválido.');
       }
       const secret = this.crypto.decrypt(userId, credential);
       const verification = await this.totp.verify({
@@ -675,7 +709,7 @@ export class MfaService {
           : { afterTimeStep: Number(credential.lastUsedTimeStep) }),
       });
       if (!verification.valid) {
-        throw new UnauthorizedException('Código MFA inválido ou já utilizado.');
+        throw fatorInvalido('Código MFA inválido ou já utilizado.');
       }
       return {
         kind: 'totp',
@@ -688,12 +722,12 @@ export class MfaService {
     }
 
     if (factor.type !== MfaFactorType.RECOVERY) {
-      throw new UnauthorizedException('Fator MFA inválido.');
+      throw fatorInvalido('Fator MFA inválido.');
     }
 
     const normalized = this.normalizeRecoveryCode(factor.code);
     if (!/^[A-F0-9]{20}$/.test(normalized)) {
-      throw new UnauthorizedException('Código de recuperação inválido.');
+      throw recuperacaoInvalida('Código de recuperação inválido.');
     }
     const candidates = await this.prisma.mfaRecoveryCode.findMany({
       where: { userId, usedAt: null },
@@ -709,7 +743,7 @@ export class MfaService {
         // Hash corrompido não reduz a validação a um caminho inseguro.
       }
     }
-    throw new UnauthorizedException('Código de recuperação inválido.');
+    throw recuperacaoInvalida('Código de recuperação inválido.');
   }
 
   private async consumePreparedFactor(

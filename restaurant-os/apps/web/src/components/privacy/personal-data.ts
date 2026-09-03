@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { ApiError } from "../../lib/api";
 
 /**
@@ -84,11 +85,7 @@ export function personalDataRefusalMessage(
         countOf(payload?.awaitingReturn),
     });
   }
-  if (typeof payload?.message === "string" && payload.message.trim()) {
-    return payload.message;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return t("privacy.refusal.unknown");
+  return operatorErrorMessage(error, t, t("privacy.refusal.unknown"));
 }
 
 /**
