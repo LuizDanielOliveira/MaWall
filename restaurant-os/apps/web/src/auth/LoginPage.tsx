@@ -27,7 +27,7 @@ import {
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import { api, type LoginMfaChallenge, type MfaFactorType } from "../lib/api";
 import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./use-auth";
 
 export function LoginPage() {
   const { login, completeMfaLogin, clearAuthMessages, loading, error, notice } =

@@ -4,7 +4,7 @@ import "../../documents.print.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type DocumentEnvelope } from "../../lib/api";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import { usePermissions } from "../../auth/permissions";
 import {
   nextPrintStage,

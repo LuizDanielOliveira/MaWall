@@ -6,7 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "pnpm --filter @restaurant-os/help-catalog build && pnpm --filter @restaurant-os/contracts build && pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build && nest build",
+    "build": "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog @restaurant-os/contracts @restaurant-os/money-core @restaurant-os/offline-sync && nest build",
     "ifood:map-sandbox": "node ./scripts/map-sandbox-channel-products.mjs",
     "seed:demo": "tsx prisma/seed.ts",
     "seed:delivery": "tsx prisma/seed-delivery.ts",
@@ -35,7 +35,7 @@
     "deploy:preflight:api": "node dist/config/production-deploy-preflight.js api",
     "deploy:preflight:worker": "node dist/config/production-deploy-preflight.js worker",
     "deploy:preflight:consumer": "node dist/config/production-deploy-preflight.js consumer",
-    "lint": "node ./scripts/lint-budget.mjs",
+    "lint": "node --max-old-space-size=4096 ./scripts/lint-budget.mjs",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "check:mfa-runtime": "node ./scripts/check-mfa-runtime.mjs",

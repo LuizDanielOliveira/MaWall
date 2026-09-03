@@ -57,7 +57,7 @@ import {
   formatTimeWithSeconds,
   minutesSince,
 } from "../../ui/formatters";
-import { useRealtime } from "../../realtime/RealtimeProvider";
+import { useRealtime } from "../../realtime/use-realtime";
 import { ModifierSelector } from "../modifiers/ModifierSelector";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type { ModifierSelection } from "../modifiers/modifiers.types";

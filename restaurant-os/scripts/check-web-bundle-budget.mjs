@@ -56,14 +56,21 @@ const RESPONSE_HEADER_BYTES = 300;
  */
 const SECTION_LOCALE_PART = Object.freeze({
   ai: "brain",
-  // `cash` tambem carrega `reports`: o caixa monta `StuckChargesSection`, que
-  // mora no modulo de relatorios e fala com o catalogo de la. Sem esta linha o
-  // modelo cobraria da rota do caixa menos bytes do que o navegador baixa.
-  cash: "reports",
+  // `cash` carrega DUAS partes: `reports`, porque o caixa monta
+  // `StuckChargesSection` (modulo de relatorios, catalogo de la), e `cash`,
+  // que saiu do nucleo em 03/09/2026 quando o chunk base passou do teto. Sem
+  // as duas o modelo cobraria da rota do caixa menos bytes do que o
+  // navegador baixa.
+  cash: ["reports", "cash"],
+  customers: "customers",
   integrations: "integrations",
   reports: "reports",
   settings: "settings",
 });
+const partsOf = (section) => {
+  const part = SECTION_LOCALE_PART[section];
+  return part ? (Array.isArray(part) ? part : [part]) : [];
+};
 const budgets = [
   { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
   /*
@@ -197,9 +204,8 @@ async function routeScriptTransfers() {
     );
     assertPresent(moduleMatch, `loader import() da secao ${id}`);
     const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
-    const part = SECTION_LOCALE_PART[id];
     const roots = [...alwaysLoaded, chunk];
-    if (part) roots.push(graph.byPrefix(`pt-BR.${part}-`));
+    for (const part of partsOf(id)) roots.push(graph.byPrefix(`pt-BR.${part}-`));
 
     const reached = graph.staticClosure(roots);
     let transferBytes = 0;
@@ -221,12 +227,20 @@ function assertLocalePartMapIsCurrent() {
     join(process.cwd(), "apps", "web", "src", "pages", "OperationalDashboard.tsx"),
     "utf8",
   );
+  // `withLocalePart("x", ...)` ou `withLocalePart(["x", "y"], ...)`: uma rota
+  // pode carregar mais de uma parte (o caixa le `reports` e `cash`).
   const declared = new Set(
-    [...source.matchAll(/withLocalePart\(\s*["']([^"']+)["']/g)].map(
-      (match) => match[1],
+    [
+      ...source.matchAll(
+        /withLocalePart\(\s*(?:["']([^"']+)["']|\[([^\]]*)\])/g,
+      ),
+    ].flatMap((match) =>
+      match[1]
+        ? [match[1]]
+        : [...match[2].matchAll(/["']([^"']+)["']/g)].map((inner) => inner[1]),
     ),
   );
-  const mapped = new Set(Object.values(SECTION_LOCALE_PART));
+  const mapped = new Set(Object.values(SECTION_LOCALE_PART).flat());
   const missing = [...declared].filter((part) => !mapped.has(part));
   const stale = [...mapped].filter((part) => !declared.has(part));
   if (missing.length > 0 || stale.length > 0) {

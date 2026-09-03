@@ -13,8 +13,8 @@
   "scripts": {
     "predev": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "prebuild": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
-    "build": "pnpm --filter @restaurant-os/help-catalog build && tsc -b && vite build",
+    "prebuild": "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync",
+    "build": "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && tsc -b && vite build",
     "lint": "node ./scripts/lint-budget.mjs",
     "test": "node --test ./src/lib/*.test.mjs",
     "preview": "vite preview --port 4173",
@@ -38,6 +38,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "motion": "^12.40.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^17.0.8",

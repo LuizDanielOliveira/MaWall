@@ -1,6 +1,6 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBranchSettingsContext } from "../../app/settings-context";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
 import { formatCurrency } from "../../ui/formatters";
 import i18n from "../../i18n";
 import {
@@ -116,10 +116,8 @@ import {
   type FloorCamera,
 } from "./floor-camera";
 import { SalonLiveScene, type SalonTableTelemetry } from "./SalonLiveScene";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import "../../features/floor/editor-v2.css";
 import "../../features/floor/editor-shell.css";
 

@@ -43,7 +43,7 @@ import {
 } from "./menu.panel";
 import { emptyFilters, filterProducts, sortProducts } from "./menu.filters";
 import { getMenuErrorMessage } from "./menu.utils";
-import { useOnlineStatus } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import "./menu-workspace.css";
 

@@ -86,6 +86,8 @@ const enUSSettings = {
         "This account receives by Pix but not yet by card: it was authorized before card existed here. Re-link to enable it — Pix keeps working the whole time.",
       state: {
         VINCULADA: "Receiving",
+        VINCULADA_SANDBOX: "Test account receiving",
+        VINCULADA_VENCIDA: "Authorization expired",
         PENDENTE: "Authorization not finished",
         REVOGADA: "Link revoked",
         SUSPENSA: "Link suspended",
@@ -96,6 +98,8 @@ const enUSSettings = {
       explain: {
         VINCULADA:
           "Online Pix for this branch credits the account below. Re-linking changes the receiving account from the next sale on; charges already issued still point at the previous account.",
+        VINCULADA_SANDBOX:
+          "This is a Mercado Pago TEST account. QR Codes are generated normally and no payment really arrives — re-link with the production account before selling.",
         PENDENTE:
           "You started the link but did not finish authorizing on Mercado Pago. Until then this branch cannot charge by online Pix. Click again to resume.",
         REVOGADA:
@@ -110,17 +114,25 @@ const enUSSettings = {
           "You are in a session that spans the whole account, and the receiving account is per branch. Enter the branch to see its state.",
       },
       facts: {
+        name: "Account name",
         account: "Mercado Pago account",
         authorizedAt: "Authorized at",
         revokedAt: "Revoked at",
       },
       renewal: {
-        soon: "This account's authorization expires in {{days}} day(s). Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        soon_one:
+          "This account's authorization expires in {{count}} day. Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        soon_other:
+          "This account's authorization expires in {{count}} days. Renewal is automatic, but if it fails this branch's Pix stops. Re-linking now costs one click.",
+        today:
+          "This account's authorization expires today. If automatic renewal fails, this branch's Pix stops — re-linking now costs one click.",
         expired:
           "This account's authorization expired. Online Pix for this branch will not charge until the link is redone.",
       },
       callback: {
         linked: "Account linked. The next online sales from this branch land in it.",
+        linkedUnverified:
+          "Mercado Pago says it authorized, but we do not see the account active here yet. Reload shortly; if it stays like this, re-link.",
         refused:
           "Authorization was not completed. Nothing changed — the account that was receiving before is still the same.",
         account_already_linked_elsewhere:
@@ -138,12 +150,16 @@ const enUSSettings = {
         link: "Link Mercado Pago account",
         relink: "Change the receiving account",
         unlink: "Unlink",
+        opening: "Opening Mercado Pago…",
+        cancelPending: "Cancel the pending authorization",
       },
       unlink: {
         reasonLabel: "Reason (optional)",
         reasonPlaceholder: "e.g. I authorized with my personal account",
         warning:
-          "After unlinking, this branch stops offering online Pix until a new link. Charges already paid and the record of which account received what stay intact.",
+          "After unlinking, this branch stops receiving through the three methods that use this account: Pix in the link, card in the link and the Point terminal. Until a new link, none of them charges. Payments already made and the history of which account received what stay intact.",
+        working: "Unlinking…",
+        done: "Account unlinked. This branch does not receive online until a new link.",
         confirm: "Unlink this account",
         cancel: "Keep it as is",
       },
@@ -153,7 +169,21 @@ const enUSSettings = {
         branchRequired:
           "Enter the branch that will receive the payments to link the account.",
         generic: "Could not complete. Nothing here was changed.",
+        suspended:
+          "This branch's link is suspended by MaWall. Talk to support before re-linking.",
       },
+      relink: {
+        body: "Today this branch's online sales land in account {{account}}. If you continue, you pick another account at Mercado Pago; the change applies from the next sale.",
+        confirm: "Continue and pick another account",
+        cancel: "Keep this account",
+      },
+      storefront: {
+        pixOff:
+          "The account is linked, but this branch's store does not offer online Pix right now — Pix is off in the store settings or closed in this environment. No customer sees Pix until that changes.",
+        cardOff:
+          "The account accepts cards, but this branch's store does not offer online card right now — it is off in the store settings or closed in this environment.",
+      },
+      updatedAt: "State read at {{at}}. Refreshes on its own every two and a half minutes.",
     },
 
     /*
@@ -242,7 +272,11 @@ const enUSSettings = {
       unpair: {
         confirm: "Unpair this card machine",
         warning:
-          "Unpairing erases nothing that was already charged: this device's payments stay on the bill, with authorization code and receipt. What stops is sending new charges to it.",
+          "Unpairing erases nothing that was already charged: this device's payments stay on the bill, with authorization code and receipt. What stops is sending new charges to it — and the device goes back to standalone mode, where the amount is typed on it.",
+        restored:
+          "{{label}} was unpaired and is back in standalone mode: it accepts amounts typed on the device again.",
+        notRestored:
+          "{{label}} was unpaired, but the device did NOT go back to standalone mode: the provider refused the change. Until someone switches the mode in the card machine's own menu (Settings → Operating mode → Standalone), it accepts neither typed amounts nor charges from the system.",
       },
       /*
        * THE SERVER'S SIX REFUSAL REASONS, from the administrator's side. They
@@ -886,6 +920,38 @@ const enUSSettings = {
       disableConfirmTitle: "Disable two-factor authentication?",
       disableConfirmDescription:
         "Your account will lose the extra protection and all recovery codes will be invalidated. An MFA confirmation will be required before the change.",
+      supportSessionNotice:
+        "You are in a support session. Two-factor authentication and the recovery codes of this account can only be changed by the account holder.",
+      noCodesWarning:
+        "No recovery codes are left. If you lose the authenticator there is no way into this account. Generate a new set now.",
+      regenerateConfirmTitle: "Generate new recovery codes?",
+      regenerateConfirmDescription:
+        "The codes are shown only once, right after generating. Have somewhere to keep them before you continue.",
+      regenerateConsequenceOld:
+        "The {{count}} current codes stop working immediately, including the ones you stored.",
+      regenerateConsequenceNew: "A new set of 10 codes replaces the previous one.",
+      regenerateFootnote:
+        "Once the screen is closed, the codes cannot be viewed again.",
+      regenerateConfirm: "Generate and replace",
+      disableConsequenceProtection: "The account signs in with the password alone.",
+      disableConsequenceCodes: "All recovery codes stop working.",
+      disableConsequenceDevices:
+        "Every device signed in to this account is disconnected, including this one.",
+      disableConsequenceReauth: "You sign in again with your password right after.",
+      disableFootnote:
+        "An MFA confirmation is requested before the change. Enabling it again later requires registering the account in the authenticator anew.",
+      resumeTitle: "An activation key was already generated",
+      resumeBody:
+        "It is valid until {{expiresAt}}. If you already added the account to your authenticator, confirm the code below — no need to generate another key.",
+      resumeNewKeySummary: "Did not add it to the authenticator? Generate a new key",
+      resumeNewKeyBody:
+        "The previous key stops working and a new one appears with a QR code. Confirm your password to generate it.",
+      resumeNewKey: "Generate new key",
+      qrLabel: "Scan the QR code with your authenticator",
+      qrHint:
+        "Point the authenticator app camera at the code. The manual key below is the same one, for those who prefer typing.",
+      qrAlt: "QR code with the authenticator activation key",
+      qrLoading: "Generating QR code…",
     },
     config: {
       warnings: {
@@ -1169,6 +1235,215 @@ const enUSSettings = {
             "Automatically signs out after this idle time. 0 = never expires.",
         },
       },
+    },
+  },
+  /*
+   * `admin` mora na parte de Configuracoes desde 03/09/2026: o unico lugar
+   * que o renderiza e `AdminCenter`, importado estaticamente por
+   * `SettingsCenter` - a mesma fronteira lazy. Saiu do nucleo (~3,5 KiB
+   * gzip) quando o chunk base passou dos 70 KiB gzip do gate de bundle.
+   */
+  admin: {
+    restrictedBody: "You do not have permission to access administration.",
+    kicker: "Security",
+    title: "Users and roles",
+    subtitle: "Control who accesses the system and what each person can do.",
+    tabs: {
+      users: "Users",
+      roles: "Roles and permissions",
+      flags: "Features",
+    },
+    flags: {
+      title: "Account features",
+      subtitle:
+        "Turn features on and off for the whole company. The change applies immediately, for every user.",
+      on: "On",
+      off: "Off",
+      confirm: "Turn it on?",
+      confirmYes: "Turn on",
+      turnedOn: "{{feature}} turned on.",
+      turnedOff: "{{feature}} turned off.",
+      needsTenantManage:
+        "Only who manages the company can turn features on and off.",
+      loadFailed: "Could not read this account's features",
+      saveFailed: "The flag could not be saved.",
+      loadFailedHint:
+        "Without that read there is no way to show what is on — and showing everything as off would be made up. Try again.",
+      items: {
+        AI_OPENAI_ENABLED: {
+          title: "AI with a language model",
+          what: "Sinapse starts reading the operation with the language model. Off, it keeps working deterministically — fixed rules, no wording of its own.",
+          warn: "Spends the paid provider key on every read. The server daily cap still applies and cuts spending before it overruns.",
+        },
+        AI_CONVERSATIONS_V2_ENABLED: {
+          title: "Sinapse conversations",
+          what: "Enables conversation history with the AI instead of loose, independent questions.",
+          warn: "Requires the language model AI to be on.",
+        },
+        AI_CONTEXTUAL_DRAWER_ENABLED: {
+          title: "AI panel in context",
+          what: "Opens Sinapse beside the screen you are on, with that screen's context, instead of taking you to another page.",
+        },
+        INTEGRATION_HUB_V2_ENABLED: {
+          title: "New integrations center",
+          what: "Replaces the integrations screen with the cursor-paginated version and the webhook portal.",
+        },
+        HELP_CENTER_ENABLED: {
+          title: "Help Center",
+          what: "Shows the help button in the header and the search by screen, surface and action.",
+        },
+      },
+    },
+    common: {
+      new: "New",
+      cancel: "Cancel",
+    },
+    modules: {
+      system: "System",
+      dashboard: "Dashboard",
+      table: "Floor and tables",
+      floorMap: "Floor map",
+      tableSession: "Table sessions",
+      order: "Orders",
+      kitchen: "Kitchen",
+      bar: "Bar",
+      bill: "Bill",
+      cashRegister: "Cash register",
+      shift: "Shifts",
+      category: "Menu",
+      product: "Menu",
+      modifier: "Menu",
+      inventory: "Inventory",
+      ingredient: "Inventory",
+      stock: "Inventory",
+      stockMovement: "Inventory",
+      recipe: "Recipes",
+      supplier: "Suppliers",
+      purchaseOrder: "Purchasing",
+      customer: "Customers",
+      reservation: "Reservations",
+      waitlist: "Waitlist",
+      report: "Reports",
+      settings: "Settings",
+      branch: "Branch",
+      tenant: "Company",
+      user: "Users",
+      role: "Roles",
+      permission: "Permissions",
+      ai: "Intelligence",
+      audit: "Audit",
+    },
+    status: {
+      active: "Active",
+      blocked: "Blocked",
+      inactive: "Inactive",
+    },
+    users: {
+      count_one: "{{count}} user",
+      count_other: "{{count}} users",
+      countUnknown: "Users",
+      loadError: "Could not load the users",
+      detailLoadError: "Could not load this user",
+      unexpectedEmpty:
+        "The read went through but returned no user — and every account has at least its owner. Try again; if it keeps happening, contact support.",
+      noRoles: "This user has no role.",
+      rolesNeedRoleView:
+        "Editing roles requires the permission to view roles (role.view). Below are the roles this person has today.",
+      rolesLoadError:
+        "Could not load the role list. Below are the roles this person has today.",
+      createNeedsRoles:
+        "Creating a user requires the role list, and it is not available right now. Reload the roles before creating.",
+      createNeedsRoleView:
+        "Creating a user requires at least one role, and picking a role requires the permission to view roles (role.view). Ask an administrator for it.",
+      selfRoleLocked:
+        "Changing your own role requires another authorized administrator.",
+      selfNotice:
+        "This is your own user: you cannot change your own role or block yourself. Ask another administrator for those changes.",
+      rolesFloor:
+        "A user needs at least one role. To remove access without deleting the account, use Deactivate or Block — the roles stay saved and come back when you reactivate.",
+      blockSelf:
+        "Blocking yourself removes your access immediately and only another administrator can undo it.",
+      revokeSessionsSelf: "End my sessions",
+      revokeSessionsSelfConfirmTitle: "This ends this session too",
+      revokeSessionsSelfConfirmBody:
+        "The system deletes all of your sessions, including the one open here. You are signed out now and sign back in with the same password.",
+      revokeSessionsSelfConfirmYes: "End and sign out",
+      selectTitle: "Select a user",
+      selectBody: "Pick a user to see details and roles.",
+      created: "User created.",
+      lastLogin: "Last sign-in: {{date}}",
+      password: "Password",
+      block: "Block",
+      blockHint:
+        "Suspends access for security. Different from deactivating: it is recorded as a block in the audit trail. To restore, use Activate.",
+      revokeSessions: "End sessions",
+      streetViewOn: "Enable street view",
+      streetViewOff: "Disable street view",
+      deactivate: "Deactivate",
+      activate: "Activate",
+      newPasswordPlaceholder: "New password (min. 8 characters)",
+      passwordSaved: "Password reset.",
+      savePassword: "Save password",
+      rolesKicker: "Roles",
+      rolesSaved: "Roles updated.",
+      saveRoles: "Save roles",
+      effectivePermissions: "Effective permissions ({{count}})",
+    },
+    userForm: {
+      title: "New user",
+      subtitle: "Create the access and set the initial roles",
+      creating: "Creating…",
+      create: "Create user",
+      selectRole: "Select at least one role.",
+      name: "Name*",
+      email: "Email*",
+      initialPassword: "Initial password* (min. 8)",
+      roles: "Roles",
+    },
+    roles: {
+      count_one: "{{count}} role",
+      count_other: "{{count}} roles",
+      countUnknown: "Roles",
+      loadError: "Could not load the roles",
+      detailLoadError: "Could not load this role",
+      permissionsLoadError: "Could not load the permissions",
+      unexpectedEmpty:
+        "The read went through but returned no role — and every account is created with the template roles. Try again; if it keeps happening, contact support.",
+      selfRoleConfirmTitle: "You are editing the role you wear yourself",
+      selfRoleConfirmBody:
+        "Saving ends your session and applies these permissions to you as well. If you remove administration here, you may not be able to give it back on your own.",
+      selfRoleConfirmYes: "Save anyway",
+      usersCount_one: "{{count}} user",
+      usersCount_other: "{{count}} users",
+      permissionsCount_one: "{{count}} permission",
+      permissionsCount_other: "{{count}} permissions",
+      noDescription: "No description",
+      selectTitle: "Select a role",
+      selectBody: "View and edit the role's permissions.",
+      created: "Role created.",
+      protected: "Protected",
+      markPermissions: "Check the permissions for this role.",
+      saving: "Saving…",
+      savePermissions: "Save permissions",
+      savePermissionsDone: "Permissions updated.",
+      protectedNote:
+        "This role is maintained by the system and cannot be edited here. The checkboxes below show what it actually holds today; if any key is missing, the system update restores the role — nothing for you to do.",
+      sensitiveTitle: "Sensitive financial or administrative action",
+      cashSegregationTitle: "This role both counts and rewrites the drawer",
+      cashSegregationBody:
+        "Whoever closes the drawer can also adjust its expected balance — an adjustment moves no money, it only rewrites what the system expects to find, so a closing difference can be silenced without a trace. Unchecking “Adjust expected cash balance” keeps opening, closing, counting and cash withdrawals. Roles in new accounts already ship this way.",
+    },
+    roleForm: {
+      title: "New role",
+      subtitle: "Create the role and configure its permissions in the matrix",
+      creating: "Creating…",
+      create: "Create role",
+      name: "Role name*",
+      description: "Description",
+      afterCreate: "After creating it, check the permissions in the matrix.",
+    },
+    errors: {
+      unexpected: "Unexpected error.",
     },
   },
 } as const;

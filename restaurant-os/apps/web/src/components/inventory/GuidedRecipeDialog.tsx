@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 
 /**
@@ -35,6 +36,7 @@ export function GuidedRecipeDialog({
   product: { productId: string; name: string; channels: string[] };
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [consumes, setConsumes] = useState<boolean | null>(null);
   const [lines, setLines] = useState<
@@ -75,8 +77,7 @@ export function GuidedRecipeDialog({
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       onClose();
     },
-    onError: () =>
-      setError("Não consegui salvar a ficha técnica. Tente de novo."),
+    onError: () => setError(t("inventory.guidedRecipe.saveFailed")),
   });
 
   return (
@@ -84,30 +85,31 @@ export function GuidedRecipeDialog({
       <div className="grd__card">
         <header className="grd__head">
           <div>
-            <span>Cadastro guiado</span>
+            <span>{t("inventory.guidedRecipe.kicker")}</span>
             <h3 id="grd-title">{product.name}</h3>
           </div>
-          <button onClick={onClose} aria-label="Fechar">
+          <button onClick={onClose} aria-label={t("inventory.guidedRecipe.close")}>
             <X size={18} />
           </button>
         </header>
 
         {product.channels.length > 0 ? (
           <p className="grd__channel-warn">
-            Este produto está publicado em {product.channels.join(", ")}. Sem
-            ficha técnica, cada venda pelo canal deixa o estoque intacto.
+            {t("inventory.guidedRecipe.channelWarn", {
+              channels: product.channels.join(", "),
+            })}
           </p>
         ) : null}
 
         {consumes === null ? (
           <section className="grd__step">
-            <p className="grd__question">Este produto consome insumo do estoque?</p>
+            <p className="grd__question">{t("inventory.guidedRecipe.question")}</p>
             <div className="grd__choices">
               <button className="grd__btn is-primary" onClick={() => setConsumes(true)}>
-                Sim, tem receita
+                {t("inventory.guidedRecipe.yes")}
               </button>
               <button className="grd__btn" onClick={() => setConsumes(false)}>
-                Não, é comprado pronto
+                {t("inventory.guidedRecipe.no")}
               </button>
             </div>
           </section>
@@ -117,25 +119,21 @@ export function GuidedRecipeDialog({
                 propósito", e inventar uma ficha vazia para calar o aviso
                 deixaria o dado pior do que está. Dizer isso é mais honesto que
                 fingir que salvou. */}
-            <p className="grd__question">Nada a cadastrar, então.</p>
-            <p className="grd__note">
-              Produto comprado pronto não tem receita. Ele vai continuar
-              aparecendo no diagnóstico como “sem ficha técnica”, porque hoje o
-              sistema não tem como distinguir isso de um cadastro esquecido.
-            </p>
+            <p className="grd__question">{t("inventory.guidedRecipe.nothingTitle")}</p>
+            <p className="grd__note">{t("inventory.guidedRecipe.nothingBody")}</p>
             <div className="grd__choices">
               <button className="grd__btn" onClick={() => setConsumes(null)}>
-                Voltar
+                {t("inventory.guidedRecipe.back")}
               </button>
               <button className="grd__btn is-primary" onClick={onClose}>
-                Entendi
+                {t("inventory.guidedRecipe.understood")}
               </button>
             </div>
           </section>
         ) : (
           <section className="grd__step">
             <p className="grd__question">
-              Quanto de cada insumo sai numa unidade vendida?
+              {t("inventory.guidedRecipe.quantityQuestion")}
             </p>
 
             <ul className="grd__lines">
@@ -154,9 +152,13 @@ export function GuidedRecipeDialog({
                           ),
                         )
                       }
-                      aria-label={`Insumo ${index + 1}`}
+                      aria-label={t("inventory.guidedRecipe.ingredientAria", {
+                        index: index + 1,
+                      })}
                     >
-                      <option value="">Escolha o insumo…</option>
+                      <option value="">
+                        {t("inventory.guidedRecipe.pickIngredient")}
+                      </option>
                       {ingredients.map((option) => (
                         <option key={option.id} value={option.id}>
                           {option.name}
@@ -179,7 +181,9 @@ export function GuidedRecipeDialog({
                           ),
                         )
                       }
-                      aria-label={`Quantidade ${index + 1}`}
+                      aria-label={t("inventory.guidedRecipe.quantityAria", {
+                        index: index + 1,
+                      })}
                     />
                     {/* A unidade vem do insumo, não é escolhida aqui: deixar o
                         operador digitar "g" para um insumo cadastrado em "kg"
@@ -193,7 +197,9 @@ export function GuidedRecipeDialog({
                             previous.filter((_, at) => at !== index),
                           )
                         }
-                        aria-label={`Remover insumo ${index + 1}`}
+                        aria-label={t("inventory.guidedRecipe.removeAria", {
+                          index: index + 1,
+                        })}
                       >
                         <X size={14} />
                       </button>
@@ -212,12 +218,12 @@ export function GuidedRecipeDialog({
                 ])
               }
             >
-              <Plus size={14} /> Outro insumo
+              <Plus size={14} /> {t("inventory.guidedRecipe.addLine")}
             </button>
 
             {duplicated ? (
               <p className="grd__error" role="alert">
-                O mesmo insumo aparece duas vezes. Some as quantidades numa linha.
+                {t("inventory.guidedRecipe.duplicated")}
               </p>
             ) : null}
             {error ? (
@@ -228,7 +234,7 @@ export function GuidedRecipeDialog({
 
             <div className="grd__choices">
               <button className="grd__btn" onClick={() => setConsumes(null)}>
-                Voltar
+                {t("inventory.guidedRecipe.back")}
               </button>
               <button
                 className="grd__btn is-primary"
@@ -243,10 +249,10 @@ export function GuidedRecipeDialog({
                 }}
               >
                 {save.isPending ? (
-                  "Salvando…"
+                  t("inventory.guidedRecipe.saving")
                 ) : (
                   <>
-                    <Check size={15} /> Salvar ficha
+                    <Check size={15} /> {t("inventory.guidedRecipe.save")}
                   </>
                 )}
               </button>
