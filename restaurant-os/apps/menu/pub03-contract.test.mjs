@@ -47,7 +47,20 @@ test("movimento reduzido governa CSS e chamadas JS", () => {
 
 test("alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes", () => {
   const css = read("./src/shop-accessibility.css");
-  assert.match(css, /min-(?:inline-size|block-size): 2\.75rem/g);
+  /*
+   * O ALVO DE 44px E PISO, E SO PISO (E4, 02/09/2026). A camada `a11y` e a
+   * ULTIMA da cascata declarada: um `min-block-size: 2.75rem` escrito aqui
+   * vence toda folha de componente mesmo quando ela pedia MAIS — era piso E
+   * teto, e encolheu seis controles ("bigbtn") de 60/58/54/52/48px para 44px.
+   * A forma que resta piso e `max(2.75rem, var(--store-target-*, 0px))`: quem
+   * quer um alvo maior declara o token. css-cascade.test.mjs cobra que TODA
+   * declaracao de 2.75rem nesta folha tenha essa forma.
+   */
+  assert.match(
+    css,
+    /min-(?:inline-size|block-size): max\(2\.75rem, var\(--store-target-(?:inline|block), 0px\)\)/,
+    "o piso de 44px da camada a11y precisa ser max() com o token, ou vira teto",
+  );
   /*
    * TIPOGRAFIA E PAPEL, NAO NUMERO (E4, 02/09/2026). O corpo e os campos de
    * formulario apontam para o degrau body dos tokens (16px — o piso do zoom do
@@ -76,7 +89,10 @@ test("alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes"
   assert.match(css, /overflow-wrap: anywhere/);
   assert.match(css, /@media \(forced-colors: active\)/);
   assert.match(css, /\.shop-co__main[\s\S]*safe-area-inset-bottom/);
-  assert.match(css, /\.shop-co__privacy-link[\s\S]*min-block-size: 2\.75rem/);
+  assert.match(
+    css,
+    /\.shop-co__privacy-link[\s\S]*min-block-size: max\(2\.75rem,/,
+  );
   assert.match(css, /\.shop \.shop-state-dot[\s\S]*var\(--store-text-label\)/);
   assert.match(css, /\.shop-cats__list[\s\S]*inline-size: 100%/);
   assert.match(css, /\.shop-layout[\s\S]*overflow-x: clip/);
