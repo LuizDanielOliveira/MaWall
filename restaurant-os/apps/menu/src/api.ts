@@ -403,11 +403,7 @@ export type OnlineCharge = {
  * dizer que o dinheiro esta voltando.
  */
 export type PaymentStatus =
-  | "PENDING"
-  | "PAID"
-  | "REFUND_PENDING"
-  | "EXPIRED"
-  | "REFUNDED";
+  "PENDING" | "PAID" | "REFUND_PENDING" | "EXPIRED" | "REFUNDED";
 
 export type OrderStatus =
   | "PENDING_REVIEW"
@@ -1032,8 +1028,43 @@ function beacon(slug: string, body: unknown): void {
   }
 }
 
+/**
+ * A MEDIDA DE CAMPO, pela mesma porta e com as mesmas quatro regras do
+ * `beacon` acima — sem retry, sem schema, sem throw, com `keepalive`.
+ *
+ * DUAS DIFERENÇAS, e as duas têm motivo escrito:
+ *
+ * `/rum` NÃO leva slug. A rota do servidor mede também o painel, que não tem
+ * loja nenhuma, e por isso ela não fica sob o `PublicStoreGuard`. Aqui isso é
+ * uma vantagem: a medida sai mesmo fora de `/pedir/:slug` — a página de erro,
+ * o link errado, a raiz — que é exatamente onde o cliente tem a pior
+ * experiência e onde o beacon de funil, escopado por loja, não alcança.
+ *
+ * `fetch` COM `keepalive`, e não `navigator.sendBeacon`. O sendBeacon envia
+ * SEMPRE com credenciais (é o que a especificação manda) e não deixa
+ * acrescentar cabeçalho. Se houver cookie de sessão para a origem da API — o
+ * caso normal de quem também opera o painel —, o `CsrfOriginGuard` do servidor
+ * passa a exigir `x-csrf-token` e responde 403 em silêncio, e a medida some
+ * sem ninguém perceber. `credentials: "omit"` fecha essa porta; `keepalive` dá
+ * a mesma garantia de entrega no descarregamento que o sendBeacon daria.
+ */
+function rum(sample: unknown): void {
+  try {
+    void fetch(`${BASE}/rum`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(sample),
+      credentials: "omit",
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* idem `beacon`. */
+  }
+}
+
 export const api = {
   beacon,
+  rum,
 
   store: (
     slug: string,
@@ -1203,10 +1234,16 @@ export function sealCardIntoSnapshot(
  * vez de virar dois pedidos na cozinha.
  */
 export function newClientRequestId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return crypto.randomUUID();
   }
-  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+  if (
+    typeof crypto === "undefined" ||
+    typeof crypto.getRandomValues !== "function"
+  ) {
     throw new Error("secure random UUID unavailable");
   }
   const bytes = crypto.getRandomValues(new Uint8Array(16));

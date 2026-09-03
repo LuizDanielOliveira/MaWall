@@ -4,6 +4,7 @@ import { App } from "./App";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { api } from "./api";
 import { slugFromPath } from "./state/steps";
+import { armRum } from "./rum";
 import { armStorefrontTelemetry } from "./telemetry";
 
 // Apenas os dois pesos realmente usados. O admin carrega tres familias
@@ -50,6 +51,20 @@ armStorefrontTelemetry((sinal) => {
   if (storeSlug) api.beacon(storeSlug, sinal);
 });
 
+/*
+ * A MEDIDA DE CAMPO ARMA AQUI PELO MESMO MOTIVO DA TELEMETRIA ACIMA, e por um
+ * a mais: `PerformanceObserver` com `buffered: true` recupera o que aconteceu
+ * ANTES de ele existir, mas so enquanto o navegador ainda guarda o buffer.
+ * Armar depois do primeiro render arriscaria perder justamente o LCP da
+ * primeira tela — a unica medida que responde "a vitrine abriu rapido?".
+ *
+ * SEM SLUG TAMBEM MEDE, ao contrario do beacon logo acima: a rota do servidor
+ * nao e escopada por loja, e a pagina de erro e o link errado sao onde o
+ * cliente tem a pior experiencia. `armRum` nao faz nada quando a amostragem
+ * esta em zero, que e o padrao.
+ */
+armRum((amostra) => api.rum(amostra));
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -61,7 +76,8 @@ if (root) {
         da tela. A classe entra pelo evento, que dispara sempre.
       */}
       <a
-        className="shop-skip" href="#conteudo-principal"
+        className="shop-skip"
+        href="#conteudo-principal"
         onFocus={(event) => event.currentTarget.classList.add("is-focused")}
         onBlur={(event) => {
           // A JANELA perdendo o foco de sistema dispara blur com o elemento
