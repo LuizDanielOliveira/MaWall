@@ -25,7 +25,7 @@ const detail = await read("../waiter/routes/WaiterTableDetail.tsx");
 const priorities = await read("../waiter/routes/WaiterOrders.tsx");
 const order = await read("../waiter/routes/WaiterOrder.tsx");
 const checkout = await read("../waiter/routes/WaiterCheckout.tsx");
-const demo = await read("../waiter/waiter-demo.tsx");
+const demo = await read("../waiter/waiter-demo-data.ts");
 const realtimeRouter = await read("../realtime/realtime-query-router.ts");
 const browserGate = await read(
   "../../../../scripts/check-web-browser-quality.mjs",
@@ -65,7 +65,7 @@ test("shell mobile expoe exatamente Mesas e Agora e usa o realtime real", () => 
   );
   assert.match(
     shell,
-    /import\s*\{\s*useRealtime\s*\}\s*from\s*"\.\.\/realtime\/RealtimeProvider"/,
+    /import\s*\{\s*useRealtime\s*\}\s*from\s*"\.\.\/realtime\/use-realtime"/,
     "o status do shell deve vir do RealtimeProvider",
   );
   assert.match(shell, /useRealtime\(\)/);

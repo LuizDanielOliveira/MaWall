@@ -189,6 +189,17 @@ export interface PointTerminalProvider {
    */
   enableRemoteOrders(deviceId: string): Promise<void>;
 
+  /**
+   * Devolve o aparelho ao modo autonomo — o desfazer de `enableRemoteOrders`.
+   *
+   * Parear troca o modo de uma maquininha FISICA para "recebe ordem pela
+   * rede", e nesse modo ela para de aceitar valor digitado. Desparear so
+   * apagando a linha deixava o garcom com um aparelho que nem recebe pedido
+   * do sistema nem aceita valor: o pior dos dois modos. Este verbo existe para
+   * que a saida seja tao remota quanto a entrada.
+   */
+  disableRemoteOrders(deviceId: string): Promise<void>;
+
   createIntent(input: PointIntentInput): Promise<PointIntentSnapshot>;
 
   /** Consulta AUTORITATIVA. O webhook nunca decide "pago". */

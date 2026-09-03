@@ -61,8 +61,8 @@ import { ImpactCockpit } from "../impact/ImpactCockpit";
 import { PrintButton } from "../documents/PrintButton";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 
 type Props = {
   token: string | null;

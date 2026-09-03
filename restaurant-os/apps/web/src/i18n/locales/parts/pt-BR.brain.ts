@@ -1027,6 +1027,13 @@ const ptBRBrain = {
       inFlight: "{{count}} ação em execução neste momento.",
       readOnly:
         "Você pode ver estas regras, mas só quem administra a unidade pode alterá-las.",
+      ceiling: {
+        off: "A IA está desligada neste ambiente por decisão de release: nada aqui age, mesmo com a chave ligada. Não é uma permissão sua que falta.",
+        shadow:
+          "A IA está em modo sombra neste ambiente: ela observa e registra, mas não age nem recomenda. Estas chaves só passam a valer quando o modo subir.",
+        readOnly:
+          "A IA está em modo só-leitura neste ambiente: ela observa e recomenda, mas nenhuma ação segue sozinha, mesmo com a chave ligada. É o teto de release, não uma permissão sua.",
+      },
       toggleLabel: "Deixar seguir sozinha",
       heldBySwitch:
         "Esta ação já tem histórico para seguir sozinha, mas a chave está desligada — ela vai continuar esperando aprovação.",

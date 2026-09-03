@@ -19,6 +19,7 @@ import type { TFunction } from "i18next";
 import type {
   CashRegisterSummary,
   DeliveryOverview,
+  PaymentMethod,
   RestaurantTable,
 } from "../../lib/api";
 import {
@@ -1014,6 +1015,35 @@ function OverviewNowPanel({
   );
 }
 
+/**
+ * TODA forma de pagamento que entra no faturamento, na ordem em que o dono
+ * confere: o que esta no balcao, o que caiu na conta da filial, o que o
+ * marketplace ja recebeu, e o que nao e dinheiro (voucher, cortesia).
+ *
+ * E o enum inteiro menos `PENDING` — e precisa ser, porque o total logo acima
+ * (`totals.grossPaymentsCents`) e a soma de TODOS os metodos menos `PENDING`,
+ * com estornos abatidos, e esta lista e a unica explicacao dele na tela. Ate
+ * 03/09/2026 ela tinha 7 metodos fixos: credito e debito na maquininha do
+ * sistema, o pre-pago do marketplace e a cortesia entravam no total e sumiam
+ * da lista, e "Faturamento R$ X" nao fechava com o que estava embaixo.
+ * `overview-payment-methods-contract.test.mjs` prende a lista ao enum.
+ */
+const OVERVIEW_PAYMENT_METHODS: ReadonlyArray<
+  readonly [Exclude<PaymentMethod, "PENDING">, string]
+> = [
+  ["CASH", "overview.payments.cash"],
+  ["CREDIT_MACHINE", "overview.payments.credit"],
+  ["DEBIT_MACHINE", "overview.payments.debit"],
+  ["CARD_TERMINAL_CREDIT", "overview.payments.terminalCredit"],
+  ["CARD_TERMINAL_DEBIT", "overview.payments.terminalDebit"],
+  ["PIX_EXTERNAL", "overview.payments.pix"],
+  ["PIX_ONLINE", "overview.payments.pixOnline"],
+  ["CARD_ONLINE", "overview.payments.cardOnline"],
+  ["CHANNEL_PREPAID", "overview.payments.channelPrepaid"],
+  ["VOUCHER", "overview.payments.voucher"],
+  ["COURTESY", "overview.payments.courtesy"],
+];
+
 function OverviewShiftPanel({
   cashSummary,
   deliveryOverview,
@@ -1037,23 +1067,11 @@ function OverviewShiftPanel({
 }) {
   const { t } = useTranslation();
   const paymentRows = cashSummary
-    ? (
-        [
-          ["CASH", t("overview.payments.cash")],
-          ["CREDIT_MACHINE", t("overview.payments.credit")],
-          ["DEBIT_MACHINE", t("overview.payments.debit")],
-          ["PIX_EXTERNAL", t("overview.payments.pix")],
-          ["PIX_ONLINE", t("overview.payments.pixOnline")],
-          ["CARD_ONLINE", t("overview.payments.cardOnline")],
-          ["VOUCHER", t("overview.payments.voucher")],
-        ] as const
-      )
-        .map(([key, label]) => ({
-          label,
-          amount: cashSummary.payments[key]?.amountCents ?? 0,
-          count: cashSummary.payments[key]?.count ?? 0,
-        }))
-        .filter((row) => row.amount > 0 || row.count > 0)
+    ? OVERVIEW_PAYMENT_METHODS.map(([key, labelKey]) => ({
+        label: t(labelKey),
+        amount: cashSummary.payments[key]?.amountCents ?? 0,
+        count: cashSummary.payments[key]?.count ?? 0,
+      })).filter((row) => row.amount > 0 || row.count > 0)
     : [];
 
   const deliveryActive =

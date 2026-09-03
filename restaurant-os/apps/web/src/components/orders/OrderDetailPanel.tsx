@@ -33,8 +33,8 @@ import {
 } from "../../ui/formatters";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";

@@ -1,13 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  type ReactNode,
-} from "react";
-import { useAuth } from "../auth/auth-context";
+import { useCallback, useMemo, type ReactNode } from "react";
+import { useAuth } from "../auth/use-auth";
 import { api } from "../lib/api";
+import { EffectiveFeatureFlagsContext } from "./use-effective-feature-flags";
 import {
   effectiveFeatureFlagsQueryKey,
   normalizeEffectiveFeatureFlagsResponse,
@@ -32,9 +27,6 @@ export type EffectiveFeatureFlagsContextValue = Readonly<{
   releaseCapabilities: ReleaseCapabilities;
   isEnabled: (key: EffectiveFeatureFlagKey) => boolean;
 }>;
-
-const EffectiveFeatureFlagsContext =
-  createContext<EffectiveFeatureFlagsContextValue | null>(null);
 
 const ANONYMOUS_QUERY_KEY = [
   "feature-flags",
@@ -96,14 +88,4 @@ export function EffectiveFeatureFlagsProvider({
       {children}
     </EffectiveFeatureFlagsContext.Provider>
   );
-}
-
-export function useEffectiveFeatureFlags(): EffectiveFeatureFlagsContextValue {
-  const context = useContext(EffectiveFeatureFlagsContext);
-  if (!context) {
-    throw new Error(
-      "useEffectiveFeatureFlags must be used within EffectiveFeatureFlagsProvider",
-    );
-  }
-  return context;
 }

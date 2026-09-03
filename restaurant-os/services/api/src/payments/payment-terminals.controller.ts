@@ -70,8 +70,9 @@ export class PaymentTerminalsController {
    * dispositivo: ele troca o modo de operacao de uma maquininha FISICA para
    * "recebe ordem pela rede". Com a capacidade desligada, o efeito e uma
    * maquininha que parou de funcionar do jeito normal para o lojista e que o
-   * nosso sistema tambem nao pode usar. Ninguem no repositorio consegue
-   * desfazer isso remotamente: quem desfaz e alguem indo ate o balcao.
+   * nosso sistema tambem nao pode usar. O desfazer remoto e o `unpair`, que
+   * devolve o aparelho ao modo autonomo (`disableRemoteOrders`) antes de
+   * apagar a linha — e por isso ele fica FORA desta parede, logo abaixo.
    *
    * A regra que isto viola ja estava escrita, sobre o INT-01: "mesmo com
    * credencial e sync configurados, producao deve continuar sem efeito

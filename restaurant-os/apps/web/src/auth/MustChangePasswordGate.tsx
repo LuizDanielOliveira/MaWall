@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../lib/api";
 import { Button } from "../ui/components";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./use-auth";
 import "./must-change-password.css";
 
 /**

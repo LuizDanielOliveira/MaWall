@@ -35,8 +35,8 @@ import {
 } from "../../lib/remote-data-state";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import { CustomerPrivacyActions } from "./CustomerPrivacyActions";
 

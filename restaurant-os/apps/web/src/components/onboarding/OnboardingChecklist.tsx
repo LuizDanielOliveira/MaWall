@@ -35,8 +35,8 @@ import "../../customers.css";
 import "../commercial/commercial.css";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import "./onboarding.css";
 
 type Props = {

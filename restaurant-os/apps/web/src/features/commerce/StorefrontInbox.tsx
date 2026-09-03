@@ -15,8 +15,10 @@ import {
   whatsAppNoticeHref,
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
-import { useOnlineStatus } from "../../components/remote-data/RemoteDataBoundary";
-import { useAuth } from "../../auth/auth-context";
+import {
+  useOnlineStatus,
+} from "../../components/remote-data/use-online-status";
+import { useAuth } from "../../auth/use-auth";
 import { sectionAllowsAction } from "../../lib/section-access.js";
 import {
   formatAge,
@@ -613,7 +615,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         {rejecting === ticket.id ? (
           <div className="sfi__reject">
             <label className="sfi__field">
-              <span>Motivo da recusa</span>
+              <span>{t("orders.storefrontInbox.rejectReason")}</span>
               <input
                 type="text"
                 value={reason}
@@ -639,7 +641,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                 disabled={reason.trim().length < 3 || reject.isPending}
                 onClick={() => submitRejection(ticket.id)}
               >
-                Confirmar recusa
+                {t("orders.storefrontInbox.confirmReject")}
               </button>
             </div>
           </div>
@@ -823,7 +825,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   return (
     <section className="sfi">
       <header className="sfi__head">
-        <h3 className="sfi__title">Pedidos do link</h3>
+        <h3 className="sfi__title">{t("orders.storefrontInbox.title")}</h3>
         {tickets.length > 0 ? (
           <span className="sfi__badge">{tickets.length}</span>
         ) : null}

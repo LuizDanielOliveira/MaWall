@@ -398,6 +398,11 @@ export type PaymentMethod =
   // nenhuma lista de "registrar pagamento".
   | "CARD_TERMINAL_CREDIT"
   | "CARD_TERMINAL_DEBIT"
+  // Dinheiro que o MARKETPLACE ja recebeu (pedido pre-pago do parceiro): entra
+  // no faturamento do dia, mas nunca na maquininha nem no Pix da casa. O
+  // servidor sempre o contou no resumo do caixa, mas o tipo do painel nao o
+  // conhecia, e a visao geral somava um total que a lista nao explicava.
+  | "CHANNEL_PREPAID"
   | "VOUCHER"
   | "COURTESY"
   | "PENDING";
@@ -6858,6 +6863,18 @@ export type PaymentTerminalsView = {
   terminals: PaymentTerminal[];
 };
 
+/**
+ * O que aconteceu com o APARELHO ao desparear. `failed` = a linha saiu, mas a
+ * maquininha continua no modo integrado (nem recebe ordem, nem aceita valor
+ * digitado) e alguem precisa mudar o modo no menu do proprio aparelho.
+ */
+export type PaymentTerminalUnpaired = {
+  deviceId: string;
+  label: string;
+  modeRestored: "restored" | "failed";
+  reason: string | null;
+};
+
 /** Um aparelho como o PROVEDOR o descreve — ainda nao pareado com a filial. */
 export type PaymentTerminalDevice = {
   id: string;
@@ -11693,10 +11710,13 @@ export const api = {
     /**
      * Desparear NAO apaga historico: as cobrancas que aquele aparelho capturou
      * continuam na comanda, com NSU e comprovante. O que some e a permissao de
-     * mandar ordem nova para ele.
+     * mandar ordem nova para ele — e o aparelho volta ao modo autonomo, o que
+     * `unpaired.modeRestored` confirma (ou nega, com o motivo).
      */
     unpair(token: string, publicId: string) {
-      return apiFetch<PaymentTerminalsView>(`/payments/terminals/${publicId}`, {
+      return apiFetch<
+        PaymentTerminalsView & { unpaired: PaymentTerminalUnpaired }
+      >(`/payments/terminals/${publicId}`, {
         method: "DELETE",
         token,
       });

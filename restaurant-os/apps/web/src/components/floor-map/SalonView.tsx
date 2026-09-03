@@ -48,7 +48,7 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { usePermissions } from "../../auth/permissions";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
   buildFloorCockpit,
@@ -73,8 +73,8 @@ import {
   minutesSince,
 } from "../../ui/formatters";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
-import { useBranchSettingsContext } from "../../app/settings-context";
-import { useRealtime } from "../../realtime/RealtimeProvider";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
+import { useRealtime } from "../../realtime/use-realtime";
 import { trapTabKey } from "../../lib/focus-trap";
 import {
   floorMapRemoteState,
@@ -87,10 +87,8 @@ import {
   oldestRemoteUpdate,
   type RemoteDataSourceState,
 } from "../../lib/remote-data-state";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import { SalonActionAlert } from "./SalonActionAlert";
 import { ASSISTANT_AUTHORITY_UNCONFIRMED } from "./salon-action-error";

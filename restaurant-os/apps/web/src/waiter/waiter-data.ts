@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import {
   api,
   type AuthUser,
@@ -15,7 +15,7 @@ import {
 } from "../ui/formatters";
 import i18n from "../i18n";
 import { isActiveProductionTicket } from "../lib/kitchen-production-status";
-import { demoSessionById, useWaiterDemo } from "./waiter-demo";
+import { demoSessionById, useWaiterDemo } from "./waiter-demo-data";
 
 /** Garcom "puro": tem o papel de garcom e nao e dono/gerente. */
 export function isWaiterOnly(user: AuthUser | null): boolean {

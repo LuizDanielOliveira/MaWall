@@ -16,15 +16,22 @@ test("all menu entrypoints build the canonical Money Core dependency first", () 
     "workspace:*",
   );
 
-  // `dev` e `build` sao invocados direto (fora do grafo do turbo), entao
-  // continuam construindo o Money Core antes de resolver o dist.
-  for (const lifecycle of ["predev", "prebuild"]) {
-    assert.equal(
-      packageJson.scripts[lifecycle],
-      "pnpm --filter @restaurant-os/money-core build",
-      `${lifecycle} must compile Money Core before the menu resolves its dist exports`,
-    );
-  }
+  // `dev` e invocado direto (fora do grafo do turbo), entao continua
+  // construindo o Money Core antes de resolver o dist.
+  assert.equal(
+    packageJson.scripts.predev,
+    "pnpm --filter @restaurant-os/money-core build",
+    "predev must compile Money Core before the menu resolves its dist exports",
+  );
+  // `build` e invocado direto pelo Railway E pelo turbo. No turbo, `^build` ja
+  // construiu o Money Core, e reconstrui-lo em paralelo com os outros
+  // consumidores e a corrida de #184; o construtor guardado por TURBO_HASH
+  // constroi fora do turbo e pula dentro dele.
+  assert.equal(
+    packageJson.scripts.prebuild,
+    "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core",
+    "prebuild must compile Money Core through the TURBO_HASH-guarded builder",
+  );
 
   // `typecheck` e `test` rodam dentro do turbo, que ja constroi as dependencias
   // (`dependsOn: ["^build"]`). Um hook aqui reconstruiria o mesmo pacote em

@@ -54,7 +54,7 @@ import {
   type ThemePreference,
 } from "../../design-system/v2/theme";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import { api } from "../../lib/api";
 import { useIdleLogout } from "../../lib/use-idle-logout";
 import {
