@@ -291,6 +291,14 @@ export function CloseCashDialog({
   );
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Conferencia CEGA: o esperado e a diferenca so aparecem depois que o
+   * contado foi confirmado, e a partir dai o contado nao muda. Antes, o
+   * esperado ficava acima do campo e a diferenca caia a zero conforme se
+   * digitava — uma contagem que "batia" nao provava nada, e a nota obrigatoria
+   * na divergencia era o incentivo exato para digitar o numero que a dispensa.
+   */
+  const [revealed, setRevealed] = useState(false);
   const countedCents = parseCashMoney(counted);
   const difference = useMemo(
     () =>
@@ -300,8 +308,23 @@ export function CloseCashDialog({
     [countedCents, summary.cash.expectedCashCents],
   );
 
+  function confirmCount() {
+    if (countedCents === null) {
+      setError(t("cash.dialogs.close.errorCounted"));
+      return;
+    }
+    setError(null);
+    setRevealed(true);
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    // Enter no campo do contado, antes de revelar, confirma a contagem — nao
+    // fecha o caixa.
+    if (!revealed) {
+      confirmCount();
+      return;
+    }
     if (countedCents === null) {
       setError(t("cash.dialogs.close.errorCounted"));
       return;
@@ -358,10 +381,12 @@ export function CloseCashDialog({
             <span>{t("cash.dialogs.close.physicalNoticeBody")}</span>
           </div>
         </div>
-        <div className="cash-close-summary">
-          <span>{t("cash.dialogs.close.expectedCash")}</span>
-          <strong>{formatCashMoney(summary.cash.expectedCashCents)}</strong>
-        </div>
+        {revealed && (
+          <div className="cash-close-summary">
+            <span>{t("cash.dialogs.close.expectedCash")}</span>
+            <strong>{formatCashMoney(summary.cash.expectedCashCents)}</strong>
+          </div>
+        )}
         <label>
           {t("cash.dialogs.close.countedCash")}
           <input
@@ -370,10 +395,35 @@ export function CloseCashDialog({
             inputMode="decimal"
             placeholder={cashMoneyInput()}
             aria-invalid={countedCents === null}
+            aria-describedby="cash-close-count-hint"
+            readOnly={revealed}
             autoFocus
           />
         </label>
-        <DifferencePreview difference={difference} />
+        {revealed ? (
+          <>
+            <DifferencePreview difference={difference} />
+            <small className="cash-close-locked" id="cash-close-count-hint">
+              {t("cash.dialogs.close.countedLocked")}
+            </small>
+          </>
+        ) : (
+          <div
+            className="cash-difference-preview is-blind"
+            id="cash-close-count-hint"
+          >
+            <span>{t("cash.dialogs.close.blindTitle")}</span>
+            <button
+              type="button"
+              className="is-primary"
+              onClick={confirmCount}
+              disabled={countedCents === null}
+            >
+              {t("cash.dialogs.close.confirmCount")}
+            </button>
+            <small>{t("cash.dialogs.close.blindHint")}</small>
+          </div>
+        )}
 
         <section className="cash-close-methods">
           <header>
@@ -487,7 +537,9 @@ export function CloseCashDialog({
           <button
             type="submit"
             className="is-primary"
-            disabled={saving || summary.totals.pendingBillsCount > 0}
+            disabled={
+              saving || !revealed || summary.totals.pendingBillsCount > 0
+            }
           >
             <Save size={15} />
             {saving

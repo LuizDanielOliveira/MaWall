@@ -55,6 +55,13 @@ export class BillsController {
     return this.billsService.findAll(user, query);
   }
 
+  // Antes de `:id`: sem isto "outstanding" seria lido como id de conta.
+  @RequirePermissions('bill.view')
+  @Get('outstanding')
+  outstanding(@CurrentUser() user: JwtPayload) {
+    return this.billsService.outstanding(user);
+  }
+
   @RequirePermissions('bill.view')
   @Get('session/:tableSessionId')
   findBySession(

@@ -329,6 +329,13 @@
   background: var(--ros-brand-soft);
 }
 
+/* "A devolver": pago acima do total, separado do saldo em vez de zerado. */
+.commerce-v2 .billing-metric.is-money small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+
 /* Shared two-pane workspace ---------------------------------------------- */
 
 .commerce-v2 :where(.orders-workspace, .billing-workspace) {
