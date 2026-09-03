@@ -37,6 +37,35 @@ describe('BrowserOriginPolicy', () => {
     );
   });
 
+  /*
+   * A medida de campo (`POST /public/v1/rum`) e a UNICA rota que os DOIS
+   * navegadores chamam: a loja pelo prefixo publico, o painel por ser origem
+   * administrativa. Se um dos dois nao passasse aqui, o coletor daquele lado
+   * morreria em 403 de CORS sem nenhum sinal — e a serie ficaria pela metade
+   * parecendo "so o outro app esta lento".
+   */
+  it('deixa loja e painel alcancarem a medida de campo, e so a loja sem credencial', () => {
+    expect(
+      policy().corsDecision('/api/public/v1/rum', 'https://menu.example.com'),
+    ).toEqual(
+      expect.objectContaining({
+        origin: 'https://menu.example.com',
+        credentials: false,
+      }),
+    );
+    expect(
+      policy().corsDecision('/api/public/v1/rum', 'https://admin.example.com'),
+    ).toEqual(
+      expect.objectContaining({
+        origin: 'https://admin.example.com',
+        credentials: true,
+      }),
+    );
+    expect(
+      policy().corsDecision('/api/public/v1/rum', 'https://qualquer.example'),
+    ).toEqual(expect.objectContaining({ origin: false }));
+  });
+
   it('never grants the public storefront CORS on authenticated routes', () => {
     expect(
       policy().corsDecision('/api/auth/me', 'https://menu.example.com'),
