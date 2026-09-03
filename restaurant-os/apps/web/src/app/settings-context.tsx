@@ -133,16 +133,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         return (
           <main className="ros-boot-screen" role="alert">
             <section className="ros-boot-stage">
-              <h1>Regionalizacao da filial indisponivel</h1>
-              <p>
-                Valores financeiros nao serao exibidos com moeda ou fuso
-                presumidos. Verifique a conexao e tente novamente.
-              </p>
+              <h1>{i18n.t("boot.regionalization.title")}</h1>
+              <p>{i18n.t("boot.regionalization.body")}</p>
               <button
                 type="button"
                 onClick={() => void regionalizationQuery.refetch()}
               >
-                Tentar novamente
+                {i18n.t("boot.regionalization.retry")}
               </button>
             </section>
           </main>
