@@ -27,12 +27,10 @@ describe('PaymentTerminalsService: reconciliacao e traducao das recusas', () => 
   function build(provedor: Record<string, jest.Mock>) {
     const prisma = {
       paymentProviderAccount: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({
-            credentialRef: 'ref',
-            externalAccountRef: 'acc',
-          }),
+        findFirst: jest.fn().mockResolvedValue({
+          credentialRef: 'ref',
+          externalAccountRef: 'acc',
+        }),
       },
       paymentTerminal: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -74,19 +72,23 @@ describe('PaymentTerminalsService: reconciliacao e traducao das recusas', () => 
     // Um updateMany por aparelho listado, escopado em tenant + filial, com o
     // modo REAL e a hora em que o provedor respondeu.
     expect(prisma.paymentTerminal.updateMany).toHaveBeenCalledTimes(2);
-    expect(prisma.paymentTerminal.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          tenantId: 't1',
-          branchId: 'b1',
-          deviceId: 'DEV_1',
-        }),
-        data: expect.objectContaining({
-          acceptsRemoteOrders: false,
-          lastSeenAt: expect.any(Date),
-        }),
-      }),
-    );
+    const chamadas = prisma.paymentTerminal.updateMany.mock
+      .calls as unknown as Array<
+      [
+        {
+          where: Record<string, unknown>;
+          data: { acceptsRemoteOrders: boolean; lastSeenAt: unknown };
+        },
+      ]
+    >;
+    const primeira = chamadas[0][0];
+    expect(primeira.where).toMatchObject({
+      tenantId: 't1',
+      branchId: 'b1',
+      deviceId: 'DEV_1',
+    });
+    expect(primeira.data.acceptsRemoteOrders).toBe(false);
+    expect(primeira.data.lastSeenAt).toBeInstanceOf(Date);
   });
 
   it('provedor fora do ar em discover vira 503 com o setimo motivo, nunca 500 em ingles', async () => {
