@@ -5939,6 +5939,15 @@ const enUS: TranslationResource = {
       remaindersTitle: "What remains, and why",
       remainderCount: "{{resource}} — {{count}} record(s)",
       remainderClearsAt: "Clears automatically by {{date}}.",
+      elsewhereTitle: "Outside this branch",
+      elsewhereCustomers:
+        "Profiles for the same person at other branches: {{count}}.",
+      elsewhereRecords:
+        "Other records linked to this phone outside this branch: {{count}}.",
+      exportWarningTitle: "File with personal data, no password",
+      exportWarning:
+        "The downloaded file is plain text and holds everything the system keeps about this person. Deliver it to the data subject through a channel you trust and delete the copy from this computer afterwards.",
+      exportExpiresAt: "Valid until {{date}} — generate a new one after that.",
     },
     notes: {
       kicker: "Notes and preferences",

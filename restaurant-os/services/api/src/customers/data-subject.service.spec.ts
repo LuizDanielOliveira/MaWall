@@ -57,11 +57,37 @@ function montar(
     deliveries?: Array<Record<string, unknown>>;
     tickets?: Array<Record<string, unknown>>;
     customer?: Record<string, unknown> | null;
+    /** Pedidos ligados pelo telefone que o EXPORT encontra nesta filial. */
+    exportedOrders?: Array<Record<string, unknown>>;
+    /** Pedidos AINDA ACONTECENDO nesta filial. Bloqueiam a eliminacao. */
+    ordersInFlight?: number;
+    /** Quantos `Order` a eliminacao redige por telefone. */
+    orders?: number;
+    /** Cadastros e registros da mesma pessoa em OUTRAS filiais do tenant. */
+    elsewhere?: {
+      customers?: number;
+      orders?: number;
+      deliveries?: number;
+      tickets?: number;
+    };
   } = {},
 ) {
   const chamadas: Chamada[] = [];
   const auditoria: Array<Record<string, unknown>> = [];
   let sessionCall = 0;
+  let orderCount = 0;
+
+  /*
+   * A CONTAGEM DE `Order` RESPONDE DUAS PERGUNTAS DIFERENTES, na ordem em que o
+   * servico as faz: primeiro "ha pedido em andamento nesta filial?" (a recusa),
+   * depois "quantos existem nas OUTRAS filiais?" (o aviso de escopo). Um falso
+   * unico devolvendo o mesmo numero para as duas nao provaria nenhuma.
+   */
+  const contagemDePedidos = () => {
+    orderCount += 1;
+    if (orderCount === 1) return overrides.ordersInFlight ?? 0;
+    return overrides.elsewhere?.orders ?? 0;
+  };
 
   const registrar = (model: string, op: string, args: unknown) => {
     chamadas.push({ model, op, args });
@@ -80,6 +106,10 @@ function montar(
       deleteMany: (args: unknown) => {
         registrar('customer', 'deleteMany', args);
         return Promise.resolve({ count: 1 });
+      },
+      count: (args: unknown) => {
+        registrar('customer', 'count', args);
+        return Promise.resolve(overrides.elsewhere?.customers ?? 0);
       },
     },
     customerNote: {
@@ -141,11 +171,33 @@ function montar(
         registrar('deliveryOrder', 'findMany', args);
         return Promise.resolve(overrides.deliveries ?? []);
       },
+      count: (args: unknown) => {
+        registrar('deliveryOrder', 'count', args);
+        return Promise.resolve(overrides.elsewhere?.deliveries ?? 0);
+      },
     },
     publicOrderTicket: {
       findMany: (args: unknown) => {
         registrar('publicOrderTicket', 'findMany', args);
         return Promise.resolve(overrides.tickets ?? []);
+      },
+      count: (args: unknown) => {
+        registrar('publicOrderTicket', 'count', args);
+        return Promise.resolve(overrides.elsewhere?.tickets ?? 0);
+      },
+    },
+    order: {
+      findMany: (args: unknown) => {
+        registrar('order', 'findMany', args);
+        return Promise.resolve(overrides.exportedOrders ?? []);
+      },
+      count: (args: unknown) => {
+        registrar('order', 'count', args);
+        return Promise.resolve(contagemDePedidos());
+      },
+      updateMany: (args: unknown) => {
+        registrar('order', 'updateMany', args);
+        return Promise.resolve({ count: overrides.orders ?? 4 });
       },
     },
     dataRetentionHold: {
