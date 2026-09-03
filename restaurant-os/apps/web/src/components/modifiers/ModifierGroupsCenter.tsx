@@ -144,13 +144,13 @@ export function ModifierGroupsCenter({
    * O "86" do COMPLEMENTO na tela (03/09/2026).
    *
    * Pausar aqui e o mesmo gesto que pausar o produto: a API escreve
-   * PAUSE_CATALOG_OPTION / RESUME_CATALOG_OPTION no diário de comandos, na
-   * mesma transação da mudança, e o escoamento leva o PATCH
-   * `/options/status` ao canal que publicou o complemento. Sem este botão, a
-   * única saída para "acabou o bacon" era republicar o cardápio inteiro.
+   * PAUSE_CATALOG_OPTION / RESUME_CATALOG_OPTION no diario de comandos, na
+   * mesma transacao da mudanca, e o escoamento leva o PATCH
+   * `/options/status` ao canal que publicou o complemento. Sem este botao, a
+   * unica saida para "acabou o bacon" era republicar o cardapio inteiro.
    *
    * A mensagem fala dos canais no plural sem prometer quantos: quem sabe
-   * quais conexões receberam comando é o diário, não a tela.
+   * quais conexoes receberam comando e o diario, nao a tela.
    */
   async function toggleModifier(group: ModifierGroup, modifier: Modifier) {
     setTogglingId(modifier.id);

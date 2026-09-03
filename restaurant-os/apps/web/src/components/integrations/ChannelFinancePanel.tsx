@@ -1045,7 +1045,7 @@ function SettlementSplitSummary({
  * A mesma tabela serve repasses e antecipacoes, mas so a antecipacao tem
  * valor original, taxa e data original — e era justamente o que a loja pagou
  * para receber antes que nunca chegava a tela. As tres colunas extras entram
- * so quando `showAnticipation`; na tabela de repasses seriam tres traços por
+ * so quando `showAnticipation`; na tabela de repasses seriam tres tracos por
  * linha, porque a liquidacao comum nao traz nenhum dos tres.
  */
 function SettlementTable({
