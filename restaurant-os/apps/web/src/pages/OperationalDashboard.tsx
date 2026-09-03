@@ -9,7 +9,7 @@ import {
 } from "react";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import {
   AppShell,
   type AppSection,
@@ -24,8 +24,8 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
-import { useBranchSettingsContext } from "../app/settings-context";
-import { useRealtime } from "../realtime/RealtimeProvider";
+import { useBranchSettingsContext } from "../app/use-branch-settings-context";
+import { useRealtime } from "../realtime/use-realtime";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
@@ -35,7 +35,7 @@ import {
   type IntegrationTab,
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
-import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import {
   deriveRemoteDataState,

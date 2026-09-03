@@ -2,15 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../auth/auth-context";
-import { useRealtime } from "../realtime/RealtimeProvider";
+import { useAuth } from "../auth/use-auth";
+import { useRealtime } from "../realtime/use-realtime";
 import { dashboardSectionPath } from "../lib/dashboard-route";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import { kdsQueueApi, kdsQueueKey, kdsQueuePermissions } from "./kds-api";
 import type { KdsKind } from "./kds-model";
 import { KdsBoard } from "./KdsBoard";
 import "./kds.css";
-import { useOnlineStatus } from "../components/remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../components/remote-data/use-online-status";
 import { deriveRemoteDataState } from "../lib/remote-data-state";
 
 /**

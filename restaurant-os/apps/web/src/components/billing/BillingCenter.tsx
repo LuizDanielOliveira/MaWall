@@ -12,10 +12,8 @@ import { BillingToolbar } from "./BillingToolbar";
 import { BillsList } from "./BillsList";
 import type { BillingFilters } from "./billing.types";
 import { getBillErrorMessage, getBillingPeriodRange } from "./billing.utils";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   aggregateRemoteDataSources,
   deriveRemoteDataState,

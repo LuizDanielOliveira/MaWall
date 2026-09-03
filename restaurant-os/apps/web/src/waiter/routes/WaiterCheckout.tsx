@@ -16,7 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import {
   api,
   ApiError,
@@ -29,7 +29,9 @@ import {
   type TerminalChargeKind,
   type TerminalChargeView,
 } from "../../lib/api";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import {
   canOfferPixOnline,
   isPixOnlineUnavailableError,
@@ -73,7 +75,7 @@ import {
   useSessionDetail,
   useWaiterTables,
 } from "../waiter-data";
-import { useWaiterDemo } from "../waiter-demo";
+import { useWaiterDemo } from "../waiter-demo-data";
 
 /*
  * OS METODOS QUE O GARCOM REGISTRA A MAO.

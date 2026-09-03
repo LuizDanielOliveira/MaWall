@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import { api, ApiError, type MfaEnrollment } from "../../lib/api";
 import { safeAuthErrorMessage } from "../../lib/auth-error-message.js";
 import { serverErrorCode } from "../../lib/operator-error";

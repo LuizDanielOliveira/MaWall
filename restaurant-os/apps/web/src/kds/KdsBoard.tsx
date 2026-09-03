@@ -27,11 +27,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useBranchSettingsContext } from "../app/settings-context";
-import { useAuth } from "../auth/auth-context";
+import { useBranchSettingsContext } from "../app/use-branch-settings-context";
+import { useAuth } from "../auth/use-auth";
 import { getProductionErrorMessage } from "../components/production/production.utils";
 import { api, type KitchenTicket } from "../lib/api";
-import { useRealtime } from "../realtime/RealtimeProvider";
+import { useRealtime } from "../realtime/use-realtime";
 import { formatTime, getActiveFormatting } from "../ui/formatters";
 import { kdsPassMutation, kdsQueueApi, type KdsPassAction } from "./kds-api";
 import {

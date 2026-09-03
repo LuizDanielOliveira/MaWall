@@ -1,7 +1,7 @@
 import { BellOff, BellRing, Loader2, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import {
   consultarEstado,
   desligarAviso,

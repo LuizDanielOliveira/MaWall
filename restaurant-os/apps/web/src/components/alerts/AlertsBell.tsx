@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useBranchSettingsContext } from "../../app/settings-context";
-import { useAuth } from "../../auth/auth-context";
+import {
+  useBranchSettingsContext,
+} from "../../app/use-branch-settings-context";
+import { useAuth } from "../../auth/use-auth";
 import { api, type OperationalAlert } from "../../lib/api";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { elapsedLabel, moduleLabel, severityTone } from "./alerts.utils";

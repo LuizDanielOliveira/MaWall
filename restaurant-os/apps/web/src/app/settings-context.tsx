@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
 import i18n, { setAppLanguage } from "../i18n";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
+import { BranchSettingsContext } from "./use-branch-settings-context";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import {
   api,
@@ -21,7 +20,7 @@ import {
 } from "../ui/formatters";
 import { applyAccentColor } from "../design-system/v2/accent-runtime";
 
-type BranchSettingsContextValue = {
+export type BranchSettingsContextValue = {
   /** Minimo nao sensivel, disponivel a todo usuario autenticado com filial. */
   regionalization: BranchRegionalization | null;
   /** Configuracoes protegidas por settings.view. */
@@ -29,13 +28,6 @@ type BranchSettingsContextValue = {
   isLoading: boolean;
   isRegionalizationLoading: boolean;
 };
-
-const BranchSettingsContext = createContext<BranchSettingsContextValue>({
-  regionalization: null,
-  settings: null,
-  isLoading: false,
-  isRegionalizationLoading: false,
-});
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
@@ -168,9 +160,4 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       </div>
     </BranchSettingsContext.Provider>
   );
-}
-
-/** Regionalizacao minima e configuracoes protegidas da filial ativa. */
-export function useBranchSettingsContext(): BranchSettingsContextValue {
-  return useContext(BranchSettingsContext);
 }

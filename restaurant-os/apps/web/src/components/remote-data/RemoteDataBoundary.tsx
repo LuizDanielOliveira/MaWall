@@ -6,7 +6,7 @@ import {
   RefreshCw,
   WifiOff,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   createRetryGate,
@@ -14,25 +14,6 @@ import {
 } from "../../lib/remote-data-state";
 import { formatDateTime } from "../../ui/formatters";
 import "./remote-data-boundary.css";
-
-export function useOnlineStatus(): boolean {
-  const [online, setOnline] = useState(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine,
-  );
-
-  useEffect(() => {
-    const markOnline = () => setOnline(true);
-    const markOffline = () => setOnline(false);
-    window.addEventListener("online", markOnline);
-    window.addEventListener("offline", markOffline);
-    return () => {
-      window.removeEventListener("online", markOnline);
-      window.removeEventListener("offline", markOffline);
-    };
-  }, []);
-
-  return online;
-}
 
 function formatUpdatedAt(value: number): string | null {
   if (!value || !Number.isFinite(value)) return null;

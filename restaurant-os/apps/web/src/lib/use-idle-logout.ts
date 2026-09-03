@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useBranchSettingsContext } from "../app/settings-context";
-import { useAuth } from "../auth/auth-context";
+import { useBranchSettingsContext } from "../app/use-branch-settings-context";
+import { useAuth } from "../auth/use-auth";
 
 /**
  * Auto-logout por inatividade. Le "Tempo de sessao" (sessionTimeoutMinutes) das

@@ -46,8 +46,8 @@ import {
 import { AdminCenter } from "../admin/AdminCenter";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";

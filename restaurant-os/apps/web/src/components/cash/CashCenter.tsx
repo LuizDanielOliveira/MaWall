@@ -65,10 +65,8 @@ import {
   paymentMethodLabel,
   type Translator,
 } from "./cash.utils";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   aggregateRemoteDataSources,
   deriveRemoteDataState,

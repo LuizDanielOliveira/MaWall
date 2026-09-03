@@ -1,5 +1,5 @@
 import type { AuthUser } from "../lib/api";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./use-auth";
 
 export function hasPermission(
   user: AuthUser | null,

@@ -189,10 +189,15 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "ff1d5a023de7221a4df355d4c4e2c3406214264da1d7c6aaeb6af5e55c01f767"
+          expected_sha256 = "56759f5912dc99369b9ec275064dcf8625ef0bdd09e3c7abcb420f52a2315375"
           expected_message = (
               f"Syntax error at line {expected_path}:66:\n `,` was unexpected"
           )
+          # Re-fixado em 03/09/2026 (SO o sha). Os hooks de contexto sairam dos
+          # arquivos de componente (react-refresh/only-export-components virou
+          # erro): quatro imports desta tela trocaram de caminho, sem linha a
+          # mais nem a menos. Spans derivados do arquivo: identicos.
+          #
           # Re-fixado em 30/08/2026 (sha + TODAS as 16 posicoes, +1 linha cada).
           # Duas frentes editaram este arquivo: o aquecimento por temporizador
           # virou primeiro-gesto (70.145 bytes que toda rota /app pagava), e o
