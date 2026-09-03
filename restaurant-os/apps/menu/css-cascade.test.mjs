@@ -475,13 +475,16 @@ test("cursor de acao so em elemento que o TSX renderiza como controle", () => {
     const css = stripComments(readFileSync(join(SRC, sheet), "utf8"));
     for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!/cursor:\s*(?:pointer|grab)\s*[;}]/.test(rule[2])) continue;
+      // A linha do "{" e a linha do seletor; `rule.index` pode comecar bem
+      // antes, logo depois do "}" da regra anterior.
+      const at = rule.index + rule[1].length;
       for (const selector of rule[1].split(",")) {
         if (!selector.trim()) continue;
         const key = affordanceKey(selector);
         if (key.kind === "tag") {
           if (!CONTROL_TAGS.has(key.name)) {
             offenders.push(
-              `${sheet}:${lineOf(css, rule.index)} ${selector.trim()} — <${key.name}> nao e controle`,
+              `${sheet}:${lineOf(css, at)} ${selector.trim()} — <${key.name}> nao e controle`,
             );
           }
           continue;
@@ -490,7 +493,7 @@ test("cursor de acao so em elemento que o TSX renderiza como controle", () => {
         for (const tag of tagsRendering(key.name)) {
           if (CONTROL_TAGS.has(tag)) continue;
           offenders.push(
-            `${sheet}:${lineOf(css, rule.index)} ${selector.trim()} — o TSX aplica .${key.name} em <${tag}>`,
+            `${sheet}:${lineOf(css, at)} ${selector.trim()} — o TSX aplica .${key.name} em <${tag}>`,
           );
         }
       }
@@ -500,5 +503,103 @@ test("cursor de acao so em elemento que o TSX renderiza como controle", () => {
     offenders,
     [],
     `cursor de acao em quem nao responde ao toque (o gate conta isso como controle morto):\n${offenders.join("\n")}`,
+  );
+});
+
+/* ── 5. O piso de alvo e piso, nunca teto ──────────────────────────────── */
+
+/**
+ * `a11y` e a ULTIMA camada: o que ela declara vence toda folha de componente
+ * e de tela, independente de especificidade. Isso e o ponto — e tambem a
+ * armadilha. Um piso escrito como `min-block-size: 2.75rem` na ultima camada
+ * nao e piso: e PISO E TETO ao mesmo tempo, exatamente como era o
+ * `font-size: 0.875rem !important` que esta etapa removeu.
+ *
+ * Medido em Chromium (02/09/2026, mesma pagina com o CSS de `origin/main` e
+ * com o desta etapa), altura minima do controle, ANTES -> DEPOIS das camadas:
+ *   barra de envio do checkout ......... 60px -> 44px
+ *   "Informe o endereco" (bloqueado) ... 60px -> 44px
+ *   barra "Ver sacola" do celular ...... 58px -> 44px
+ *   CTA do painel lateral .............. 54px -> 44px
+ *   acao da confirmacao ................ 52px -> 44px
+ *   textarea do formulario ............. 48px -> 44px
+ * Os "bigbtn" do mockup perderam um quarto da altura sem ninguem pedir.
+ *
+ * A saida e a mesma do `max(1em, ...)` da tipografia: o piso le o PEDIDO do
+ * componente. A camada a11y escreve `max(2.75rem, var(--store-target-block,
+ * 0px))` e quem quer mais alto declara `--store-target-block`. O piso continua
+ * inegociavel; o teto deixa de existir.
+ */
+test("todo piso de alvo da camada a11y le o pedido do componente", () => {
+  const css = stripComments(
+    readFileSync(join(SRC, "shop-accessibility.css"), "utf8"),
+  );
+  const offenders = [];
+  for (const match of css.matchAll(/min-(block|inline)-size\s*:\s*([^;]+);/g)) {
+    const value = match[2].trim();
+    if (!value.includes("2.75rem")) continue;
+    const expected = `max(2.75rem, var(--store-target-${match[1]}, 0px))`;
+    if (value !== expected) {
+      offenders.push(
+        `${lineOf(css, match.index)}: "${value}" (esperado ${expected})`,
+      );
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `piso de alvo escrito como valor fixo na ULTIMA camada e teto disfarcado:\n${offenders.join("\n")}`,
+  );
+});
+
+/**
+ * PEDIDOS ARQUIVADOS: alvos maiores que o piso que a cascata por ordem de
+ * import JA engolia antes das camadas — ninguem nunca os viu na tela. Eles
+ * ficam como estao de proposito: dar-lhes `--store-target-block` agora seria
+ * ESTREAR um tamanho, e nao restaurar um. Cada um traz o que o navegador
+ * media com o CSS de `origin/main` em 02/09/2026.
+ */
+const ARCHIVED_TARGET_REQUESTS = {
+  ".shop-btn--primary":
+    "44px na main (o `.shop button` do invariante ja vencia)",
+  ".shop-co__toggle": "44px na main, nas duas folhas que o pedem",
+  ".shop-card__hit": "44px na main; a altura real vem da foto de 104px",
+  ".shop-field textarea":
+    "44px na main; quem decidia era o pedido de 3rem da paridade",
+};
+
+test("pedido de alvo maior que o piso viaja em --store-target-block", () => {
+  const offenders = [];
+  for (const sheet of sheets) {
+    if (sheet === "shop-accessibility.css") continue;
+    const css = stripComments(readFileSync(join(SRC, sheet), "utf8"));
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const ask = rule[2].match(/min-(?:height|block-size)\s*:\s*([\d.]+)rem/);
+      if (!ask || Number.parseFloat(ask[1]) <= 2.75) continue;
+      if (/--store-target-block/.test(rule[2])) continue;
+      const at = rule.index + rule[1].length;
+      for (const selector of rule[1].split(",")) {
+        const trimmed = selector.trim();
+        if (!trimmed) continue;
+        if (ARCHIVED_TARGET_REQUESTS[trimmed]) continue;
+        const key = affordanceKey(trimmed);
+        const tags =
+          key.kind === "tag" ? new Set([key.name]) : tagsRendering(key.name);
+        // So os alvos que a camada a11y realmente pisa: botao e campo. `<a>`,
+        // `<label>` e `<div>` nao tem piso la e continuam mandando sozinhos.
+        const floored = ["button", "input", "textarea", "select"].some((tag) =>
+          tags.has(tag),
+        );
+        if (!floored) continue;
+        offenders.push(
+          `${sheet}:${lineOf(css, at)} ${trimmed} pede ${ask[1]}rem com min-height — a camada a11y engole`,
+        );
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `alvo pedido de um jeito que a ultima camada anula:\n${offenders.join("\n")}`,
   );
 });

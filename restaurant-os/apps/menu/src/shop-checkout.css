@@ -969,6 +969,11 @@
 }
 
 .shop-done2__actions .shop-btn {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.25rem;
   min-height: 3.25rem;
 }
 

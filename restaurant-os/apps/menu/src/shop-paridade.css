@@ -31,6 +31,11 @@
    min-block-size com (0,1,1) e venceria o min-height simples — e a pilula
    ficaria no piso em vez dos 58px da Tela 01. */
 .shop .shop-orderbar__btn {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.625rem;
   gap: 0.75rem;
   min-height: 3.625rem; /* 58px — a reserva --shop-bar-height acompanha */
   padding: 0 0.625rem 0 0.5rem; /* 10px dir · 8px esq, mockup literal */
@@ -1035,6 +1040,11 @@
 @media (min-width: 62rem) {
   .shop .shop-field input,
   .shop .shop-field textarea {
+    /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA, e um
+       `min-block-size` dela vence qualquer `min-height` daqui — o campo do
+       desktop voltava aos 44px do piso (ver css-cascade.test.mjs). O
+       `min-height` fica para quem nao tem piso na camada a11y. */
+    --store-target-block: 3rem;
     min-height: 3rem;
   }
 }
@@ -1166,6 +1176,11 @@
    do gancho (barra mobile e painel do desktop — Tela 05 usa o mesmo botao
    dentro do rail). Sombra com o anel da marca. */
 .shop-co .shop-bar .shop-btn--primary {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-radius: 1.125rem;
   justify-content: center;
@@ -1544,6 +1559,11 @@ a.shop-skip {
    de texto com um ">" no rodape. Vale em TODA barra fixa (checkout e
    endereco — o "Informe o CEP" da captura era o do endereco). */
 .shop .shop-bar .shop-btn--blocked {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-color: transparent;
   border-radius: 1.125rem;
@@ -1854,6 +1874,11 @@ a.shop-skip {
 
 /* ── Tela 03: o CTA do rodape veste o MESMO paybtn do checkout. */
 .shop-trkfooter .shop-btn--primary {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-radius: 1.125rem;
   gap: 0.625rem;
@@ -2169,6 +2194,11 @@ a.shop-skip {
    ao painel lateral para NAO engordar a barra fixa do checkout, cujo
    orcamento vertical e medido pelo gate. */
 .shop .shop-aside__panel .shop-order__cta {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.375rem;
   min-block-size: 3.375rem;
   border-radius: 1rem;
   font-weight: 800;

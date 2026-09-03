@@ -37,8 +37,8 @@
 
 .shop button,
 .shop [role="button"] {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: max(2.75rem, var(--store-target-inline, 0px));
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 /* Campo em 16px e invariante de verdade: abaixo disso o iOS da zoom no foco
@@ -63,12 +63,12 @@
 .shop input:not([type="radio"]):not([type="checkbox"]),
 .shop textarea,
 .shop select {
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop label:has(> input[type="radio"]),
 .shop label:has(> input[type="checkbox"]) {
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop a:focus-visible,
@@ -86,7 +86,7 @@
   z-index: 10000;
   inset-block-start: 0.5rem;
   inset-inline-start: 0.5rem;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   padding: 0.625rem 1rem;
   border-radius: 0.5rem;
   background: #fff;
@@ -176,8 +176,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: max(2.75rem, var(--store-target-inline, 0px));
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   cursor: pointer;
 }
 
@@ -209,7 +209,7 @@
 }
 
 .shop-sheet__grab {
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   touch-action: none;
 }
 
@@ -233,7 +233,7 @@
 .shop-co__privacy-link {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop-cats,
