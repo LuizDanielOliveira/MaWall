@@ -4,6 +4,7 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
@@ -53,6 +54,8 @@ export const MAX_WEBHOOK_CONNECTION_CANDIDATES = 200;
 
 @Injectable()
 export class IntegrationProviderWebhookService {
+  private readonly logger = new Logger(IntegrationProviderWebhookService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -204,20 +207,35 @@ export class IntegrationProviderWebhookService {
   }
 
   /**
-   * As conexoes vivas de `provider` cujo `config.merchantId` e o do corpo do
+   * A conexao viva de `provider` cujo `config.merchantId` e o do corpo do
    * evento — a resolucao da URL UNICA por app (P1-3), onde o evento chega sem
-   * publicId. Normalmente UMA; mais de uma so se o mesmo merchant foi
-   * cadastrado duas vezes (o chamador tenta a assinatura em cada uma e fica
-   * com a primeira que fecha). Lista vazia = merchant sem conexao: o chamador
-   * descarta com 202 e log, porque o parceiro manda para a URL do app os
-   * eventos de TODOS os merchants dele, inclusive os ainda nao cadastrados
-   * aqui.
+   * publicId. Lista vazia = merchant sem conexao: o chamador descarta com 202
+   * e log, porque o parceiro manda para a URL do app os eventos de TODOS os
+   * merchants dele, inclusive os ainda nao cadastrados aqui.
    *
    * Cross-tenant pelo mesmo motivo e com o mesmo allowlist do lookup por
    * publicId: esta linha e o que descobre o tenant.
+   *
+   * ===== MAIS DE UMA CANDIDATA E RECUSA, NAO ESCOLHA (INT-IFOOD-001) =====
+   *
+   * Ate 02/09/2026 esta consulta ordenava por `updatedAt desc` e devolvia
+   * todas; o chamador conferia a assinatura candidata a candidata e ficava com
+   * a PRIMEIRA que fechasse. Como o clientSecret do app e o MESMO para todas
+   * as lojas dele (premissa de `ifood-application-identity.ts`), a assinatura
+   * fecha em qualquer uma — ou seja, o desempate real era "quem editou por
+   * ultimo", em silencio, com os pedidos de uma loja indo para o tenant
+   * vizinho: nome, telefone e endereco do consumidor final incluidos.
+   *
+   * Duas conexoes vivas reivindicando o mesmo merchant e um cadastro
+   * QUEBRADO, e nao um empate a resolver. `assertMerchantClaimAvailableWithin`
+   * impede que ele nasca; esta recusa cobre as linhas que ja existiam antes
+   * daquela regra. O `throw` vira 503 no chamador (a mesma resposta de falha
+   * de banco), e 503 e o desfecho certo: o iFood REENTREGA, entao o evento
+   * sobrevive ate alguem desconectar a conexao errada — enquanto 202 o
+   * descartaria para sempre e 401 contaria contra o ACK ratio do app.
    */
-  resolveConnectionsForMerchant(provider: string, merchantId: string) {
-    return this.tenantContext.runWithSystemScope(
+  async resolveConnectionsForMerchant(provider: string, merchantId: string) {
+    const candidates = await this.tenantContext.runWithSystemScope(
       {
         name: 'integration-webhook-lookup',
         owner:
@@ -238,6 +256,20 @@ export class IntegrationProviderWebhookService {
           select: { tenantId: true, ...WEBHOOK_CONNECTION_SELECT },
         }),
     );
+    if (candidates.length > 1) {
+      // ALERTA OPERACIONAL, nao um debug. Sem publicId no log nao ha como
+      // achar as conexoes; com ele, o runbook e "desconecte a que nao e dona
+      // daquele merchant". Nada do corpo do evento entra aqui.
+      this.logger.error(
+        `Merchant ${merchantId} do provider ${provider} reivindicado por ${candidates.length} conexoes vivas ` +
+          `(${candidates.map((row) => row.publicId).join(', ')}): evento recusado ate o cadastro ficar sem ambiguidade.`,
+      );
+      throw new ConflictException({
+        code: 'INTEGRATION_MERCHANT_AMBIGUOUS',
+        message: 'Merchant reivindicado por mais de uma conexao ativa.',
+      });
+    }
+    return candidates;
   }
 
   /**

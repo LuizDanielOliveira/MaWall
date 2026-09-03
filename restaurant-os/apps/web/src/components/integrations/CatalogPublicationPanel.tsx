@@ -163,6 +163,16 @@ export function CatalogPublicationPanel({
   const changes = detail !== null && hasCatalogChanges(detail.items);
   const blockers = detail?.blockers ?? [];
   const warnings = detail?.warnings ?? [];
+  /**
+   * Impedimentos da CONEXAO (status inativo, matriz de autoridade sem
+   * `COMMAND_PROVIDER`), decididos pelo servidor no mesmo preview.
+   *
+   * Eles nao aparecem em `plan.blockers`, que fala do cardapio. Sem le-los
+   * aqui, uma conexao que a matriz nao deixa comandar oferecia o ritual
+   * inteiro — reconhecimentos, justificativa, confirmacao do ID — para parar
+   * num botao desabilitado sem explicacao nenhuma.
+   */
+  const connectionBlockers = data?.connectionBlockers ?? [];
 
   const rows = useMemo(
     () =>
@@ -189,6 +199,20 @@ export function CatalogPublicationPanel({
   const staleConflict =
     publish.error instanceof ApiError && publish.error.status === 409;
   const planUnusable = planExpired || staleConflict;
+  /**
+   * O ritual de confirmacao so e OFERECIDO quando ele pode terminar em
+   * publicacao. Oferece-lo sabendo que o servidor vai recusar ensina que
+   * confirmar nao significa nada.
+   *
+   * Sao TRES nomes porque as duas saidas do mesmo plano precisam ser
+   * exaustivas: com a conexao impedida a tela explica o impedimento, sem ele
+   * oferece o ritual. Enquanto a condicao vivia repetida em cada controle,
+   * acrescentar um termo — o impedimento de conexao foi o quarto — exigia
+   * lembrar de editar as quatro copias.
+   */
+  const planActionable = changes && blockers.length === 0 && !planUnusable;
+  const connectionBlocked = planActionable && connectionBlockers.length > 0;
+  const ritualOffered = planActionable && connectionBlockers.length === 0;
   const canPublish = canPublishCatalog({
     plan: data,
     publicId: connection.publicId,
@@ -481,7 +505,7 @@ export function CatalogPublicationPanel({
                   {t("integrations.center.publication.housePrice.fixInMenu")}
                   <ArrowRight size={13} aria-hidden="true" />
                 </a>
-                {changes && blockers.length === 0 && !planUnusable && canPublishMenu && (
+                {ritualOffered && canPublishMenu && (
                   <label className="catalog-publication__ack">
                     <input
                       type="checkbox"
@@ -511,7 +535,7 @@ export function CatalogPublicationPanel({
                 <span>
                   {t("integrations.center.publication.priceRisk.body")}
                 </span>
-                {changes && blockers.length === 0 && !planUnusable && canPublishMenu && (
+                {ritualOffered && canPublishMenu && (
                   <label className="catalog-publication__ack">
                     <input
                       type="checkbox"
@@ -803,10 +827,27 @@ export function CatalogPublicationPanel({
             </div>
           )}
 
+          {/* Impedimento da CONEXAO antes de tudo: e o unico que some sem
+              ninguem mexer no cardapio, e o texto vem do servidor porque e ele
+              quem sabe se travou o status ou a matriz de autoridade. */}
+          {connectionBlocked && (
+            <div className="catalog-publication__band is-locked">
+              <Lock size={15} />
+              <div>
+                <strong>
+                  {t("integrations.center.publication.connectionBlockedTitle")}
+                </strong>
+                {connectionBlockers.map((blocker) => (
+                  <span key={blocker}>{blocker}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Sem a permissao de cardapio o formulario NEM aparece: oferecer o
               ritual e recusar no clique final ensinaria que o gate de
               confirmacao nao significa nada. */}
-          {changes && blockers.length === 0 && !planUnusable && !canPublishMenu && (
+          {ritualOffered && !canPublishMenu && (
             <div className="catalog-publication__band is-locked">
               <Lock size={15} />
               <div>
@@ -823,7 +864,7 @@ export function CatalogPublicationPanel({
           {/* Gate visivel sobre operacao impossivel ensina o operador que
               confirmar nao significa nada. Sem mudanca ou com bloqueio, o campo
               de confirmacao nao aparece. */}
-          {changes && blockers.length === 0 && !planUnusable && canPublishMenu && (
+          {ritualOffered && canPublishMenu && (
             <div className="catalog-publication__confirm">
               {/* O valor esperado SELECIONAVEL, com botao de copiar.
                   Placeholder nao se copia: sem esta linha o operador digita um

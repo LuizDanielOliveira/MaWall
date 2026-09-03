@@ -16,6 +16,7 @@ import {
   type ChannelFinanceReconciliationSummary,
   type ChannelFinanceResult,
   type ChannelFinanceSaleRow,
+  type ChannelFinanceSettlementSplit,
   type ChannelFinanceUnavailable,
   type IntegrationConnection,
 } from "../../lib/api";
@@ -37,6 +38,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  formatPercent,
   formatTime,
 } from "../../ui/formatters";
 
@@ -582,6 +584,7 @@ export function ChannelFinancePanel({
                 items={report.settlements}
                 balanceCents={report.balanceCents}
                 emptyKey="integrations.center.finance.settlements.empty"
+                split={report.split}
                 t={t}
               />
             )}
@@ -605,6 +608,8 @@ export function ChannelFinancePanel({
                 items={report.settlements}
                 balanceCents={report.balanceCents}
                 emptyKey="integrations.center.finance.anticipations.empty"
+                showAnticipation
+                split={report.split}
                 t={t}
               />
             )}
@@ -976,10 +981,79 @@ function SaleRow({ row, t }: { row: ChannelFinanceSaleRow; t: Translator }) {
   );
 }
 
+/**
+ * REPASSE NORMAL x REPASSE ANTECIPADO, somados a parte (03/09/2026).
+ *
+ * O parceiro entrega os dois no MESMO envelope; ate aqui a tela mostrava uma
+ * lista unica e o dono nao sabia quanto do dinheiro dele foi antecipado nem
+ * quanto isso lhe custou. O resumo so aparece quando ha antecipacao no
+ * periodo — num periodo sem nenhuma ele repetiria o saldo com outro nome.
+ *
+ * Quando os TRES numeros de uma antecipacao nao fecham (`original - taxa !=
+ * antecipado`) o aviso e VERMELHO e diz para conferir antes de conciliar: ou
+ * o parceiro publicou numero errado, ou nos lemos campo errado, e nos dois
+ * casos e o dinheiro do dono.
+ */
+function SettlementSplitSummary({
+  split,
+  t,
+}: {
+  split?: ChannelFinanceSettlementSplit;
+  t: Translator;
+}) {
+  if (!split || split.anticipated.count === 0) return null;
+  const unreadable = split.regular.unreadable + split.anticipated.unreadable;
+  return (
+    <div className="channel-finance__split">
+      <p className="channel-finance__muted">
+        {t("integrations.center.finance.anticipations.split.anticipated", {
+          count: split.anticipated.count,
+          value: signed(split.anticipated.amountCents),
+          original: signed(split.anticipated.originalAmountCents),
+          fee: signed(split.anticipated.feeCents),
+        })}
+      </p>
+      {split.regular.count > 0 && (
+        <p className="channel-finance__muted">
+          {t("integrations.center.finance.anticipations.split.regular", {
+            count: split.regular.count,
+            value: signed(split.regular.amountCents),
+          })}
+        </p>
+      )}
+      {unreadable > 0 && (
+        <p className="channel-finance__muted">
+          {t("integrations.center.finance.anticipations.split.unreadable", {
+            count: unreadable,
+          })}
+        </p>
+      )}
+      {split.mismatches.length > 0 && (
+        <p className="channel-finance__alert" role="status">
+          {t("integrations.center.finance.anticipations.split.mismatch", {
+            count: split.mismatches.length,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/*
+ * A TAXA DA ANTECIPACAO PRECISA APARECER (03/09/2026).
+ *
+ * A mesma tabela serve repasses e antecipacoes, mas so a antecipacao tem
+ * valor original, taxa e data original — e era justamente o que a loja pagou
+ * para receber antes que nunca chegava a tela. As tres colunas extras entram
+ * so quando `showAnticipation`; na tabela de repasses seriam tres tracos por
+ * linha, porque a liquidacao comum nao traz nenhum dos tres.
+ */
 function SettlementTable({
   items,
   balanceCents,
   emptyKey,
+  showAnticipation = false,
+  split,
   t,
 }: {
   items: Array<{
@@ -989,9 +1063,15 @@ function SettlementTable({
     amountCents: number | null;
     paymentDate: string | null;
     account: { bank: string | null; suffix: string | null } | null;
+    originalAmountCents?: number | null;
+    feeCents?: number | null;
+    feePercentage?: number | null;
+    originalPaymentDate?: string | null;
   }>;
   balanceCents: number | null;
   emptyKey: string;
+  showAnticipation?: boolean;
+  split?: ChannelFinanceSettlementSplit;
   t: Translator;
 }) {
   return (
@@ -1001,6 +1081,7 @@ function SettlementTable({
           value: signed(balanceCents),
         })}
       </p>
+      <SettlementSplitSummary split={split} t={t} />
       {items.length === 0 ? (
         <p>{t(emptyKey)}</p>
       ) : (
@@ -1012,6 +1093,13 @@ function SettlementTable({
                 <th>{t("integrations.center.finance.settlements.columns.type")}</th>
                 <th>{t("integrations.center.finance.settlements.columns.status")}</th>
                 <th>{t("integrations.center.finance.settlements.columns.amount")}</th>
+                {showAnticipation && (
+                  <>
+                    <th>{t("integrations.center.finance.anticipations.columns.original")}</th>
+                    <th>{t("integrations.center.finance.anticipations.columns.fee")}</th>
+                    <th>{t("integrations.center.finance.anticipations.columns.originalDate")}</th>
+                  </>
+                )}
                 <th>{t("integrations.center.finance.settlements.columns.account")}</th>
               </tr>
             </thead>
@@ -1022,6 +1110,26 @@ function SettlementTable({
                   <td>{item.type ?? "—"}</td>
                   <td>{item.status ?? "—"}</td>
                   <td className="is-money">{signed(item.amountCents)}</td>
+                  {showAnticipation && (
+                    <>
+                      <td className="is-money">{signed(item.originalAmountCents ?? null)}</td>
+                      {/* Valor E percentual juntos ("R$ 115,93 (1,49%)"): diz
+                          quanto a antecipacao custou e a que taxa. Campo que o
+                          parceiro nao mandou fica "—", nunca R$ 0,00. */}
+                      <td className="is-money">
+                        {signed(item.feeCents ?? null)}
+                        {/* DUAS casas: meio ponto de taxa e dinheiro, e o
+                            parceiro publica 1.49 — arredondar para 1,5%
+                            mudaria o numero que o dono confere. */}
+                        {typeof item.feePercentage === "number"
+                          ? ` (${formatPercent(item.feePercentage, 2)})`
+                          : ""}
+                      </td>
+                      <td>
+                        {item.originalPaymentDate ? formatDate(item.originalPaymentDate) : "—"}
+                      </td>
+                    </>
+                  )}
                   <td>
                     {item.account
                       ? `${item.account.bank ?? "—"} ····${item.account.suffix ?? ""}`

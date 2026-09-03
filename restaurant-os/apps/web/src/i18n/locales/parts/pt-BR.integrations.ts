@@ -168,6 +168,20 @@ const ptBRIntegrations = {
           title: "Antecipações",
           hint: "Só aparecem para lojas com plano de antecipação de repasse (D+1/D+7).",
           empty: "Nenhuma antecipação no período.",
+          columns: {
+            original: "Valor original",
+            fee: "Taxa da antecipação",
+            originalDate: "Pagamento original",
+          },
+          split: {
+            regular: "Repasse normal: {{count}} linha(s), {{value}}.",
+            anticipated:
+              "Repasse antecipado: {{count}} linha(s), {{value}} recebido — valor original {{original}}, taxa paga {{fee}}.",
+            unreadable:
+              "{{count}} linha(s) sem valor legível: o iFood não publicou o número e a tabela mostra “—”.",
+            mismatch:
+              "{{count}} antecipação(ões) não fecham: valor original menos a taxa não bate com o valor recebido. Confira com o iFood antes de conciliar.",
+          },
         },
         reconciliation: {
           title: "Conciliação mensal",
@@ -1484,6 +1498,7 @@ const ptBRIntegrations = {
             "Nada será apagado. Publicar não remove item nenhum da loja: se algum destes não deve mais vender, pause pelo portal do parceiro.",
         },
         confirmPublicId: "Confirme o ID público desta conexão",
+        connectionBlockedTitle: "Esta conexão não pode publicar agora",
         permissionTitle: "Publicar exige autoridade de cardápio",
         permissionBody:
           "Rever o plano é permitido, mas publicar muda preço e disponibilidade na loja do cliente. Peça a um administrador a permissão de gerenciar cardápio.",

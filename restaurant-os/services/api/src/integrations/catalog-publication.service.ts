@@ -45,6 +45,11 @@ import {
 import { canonicalChecksum } from './fiscal-projection';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
+  loadKillSwitchInput,
+  resolveKillSwitch,
+} from './integration-kill-switch';
+import { integrationEffectBlocked } from './integration-kill-switch.service';
+import {
   catalogCategoryReceiptDecision,
   CREATE_CATALOG_CATEGORY_COMMAND,
   deriveCatalogCategoryReceiptKey,
@@ -376,9 +381,29 @@ export class CatalogPublicationService {
       resolved.context,
     );
 
-    const connectionBlockers = connectionPublicationBlockers(
+    // O impedimento de AUTORIDADE entra na pre-visualizacao pelo mesmo motivo
+    // que o de status: o operador precisa ver "isto nao vai publicar" ANTES de
+    // confirmar o plano, e nao descobrir depois de a publicacao ser recusada.
+    // Ler nao e efeito — o preview em si continua permitido.
+    const commandGate = resolveKillSwitch(
+      await loadKillSwitchInput(this.prisma, {
+        tenantId: user.tenantId,
+        connectionId: resolved.connection.id,
+      }),
+      'COMMAND_PROVIDER',
+    );
+    const statusBlockers = connectionPublicationBlockers(
       resolved.connection.status,
     );
+    // A linha da MATRIZ so aparece quando o status ja esta bom: numa conexao
+    // pausada o kill switch tambem nega, mas por causa do status — e dizer
+    // "a matriz nao permite" mandaria o operador editar a politica errada.
+    const connectionBlockers =
+      statusBlockers.length > 0 || commandGate.allowed
+        ? statusBlockers
+        : [
+            'A matriz de autoridade nao permite escrever no provedor por esta conexao.',
+          ];
     const changing =
       derived.plan.preview.itemsToCreate + derived.plan.preview.itemsToUpdate;
 
@@ -422,6 +447,40 @@ export class CatalogPublicationService {
 
     const resolved = await this.resolve(user, publicId);
     assertConnectionPublishable(resolved.connection.status);
+
+    /*
+     * ===== KILL SWITCH, LOGO DEPOIS DO STATUS (INT-IFOOD-003) =====
+     *
+     * Publicar cardapio e ESCRITA NO PROVEDOR — o proprio
+     * `integration-kill-switch.ts` diz isso com todas as letras ao definir
+     * COMMAND_PROVIDER como "aceitar pedido, pausar loja, publicar catalogo".
+     * Ate 02/09/2026 este arquivo era o unico caminho de escrita que nunca
+     * perguntava: o drain de comandos, fechar/reabrir loja, merchant, shipping
+     * e disputas todos consultavam, e a publicacao passava direto.
+     *
+     * O buraco pratico nao era teorico. Numa conexao SEM linha na matriz de
+     * autoridade (o default restritivo, que e o estado de toda conexao
+     * migrada) o "86" de catalogo — o PAUSE_CATALOG_ITEM que o estoque
+     * enfileira quando um produto esgota — ficava REPRESADO no diario, porque
+     * o drain consulta o kill switch. Ou seja: o produto esgotado continuava
+     * vendendo no marketplace enquanto alguem, pela mesma conexao, publicava
+     * preco e disponibilidade do cardapio INTEIRO. As duas escritas iam para o
+     * mesmo provedor com regras opostas.
+     *
+     * `assertConnectionPublishable` (acima) cobre o STATUS; ele nunca cobriu a
+     * matriz. Leitura FRESCA, como no drain: o `resolve` acima trouxe a
+     * conexao, mas um rebaixamento entre uma coisa e outra precisa vencer.
+     */
+    const commandGate = resolveKillSwitch(
+      await loadKillSwitchInput(this.prisma, {
+        tenantId: user.tenantId,
+        connectionId: resolved.connection.id,
+      }),
+      'COMMAND_PROVIDER',
+    );
+    if (!commandGate.allowed) {
+      throw integrationEffectBlocked('COMMAND_PROVIDER', commandGate.reason);
+    }
 
     const startedAt = new Date();
     const deadlineAt = startedAt.getTime() + PUBLICATION_DEADLINE_MS;

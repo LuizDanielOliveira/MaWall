@@ -1704,12 +1704,48 @@ export type ChannelFinanceSettlementItem = {
   type: string | null;
   product: string | null;
   status: string | null;
+  /** Recebido: `amount` na liquidacao, valor ANTECIPADO na antecipacao. */
   amountCents: number | null;
   paymentDate: string | null;
   account: { bank: string | null; suffix: string | null } | null;
   /** Janela de calculo do repasse (antecipacoes a trazem). */
   calculationStartDate: string | null;
   calculationEndDate: string | null;
+  /**
+   * So a ANTECIPACAO traz: valor original, o que a antecipacao custou (valor
+   * e percentual) e a data em que o repasse cairia sem ela. `null` e
+   * ILEGIVEL — a tabela imprime "—", nunca R$ 0,00.
+   */
+  originalAmountCents: number | null;
+  feeCents: number | null;
+  feePercentage: number | null;
+  originalPaymentDate: string | null;
+};
+
+/**
+ * A separacao REPASSE NORMAL x REPASSE ANTECIPADO do mesmo envelope, com a
+ * TAXA somada a parte. Opcional: backend anterior ao campo nao o devolve e a
+ * tela degrada para a tabela sem o resumo.
+ */
+export type ChannelFinanceSettlementSplit = {
+  regular: { count: number; amountCents: number | null; unreadable: number };
+  anticipated: {
+    count: number;
+    amountCents: number | null;
+    unreadable: number;
+    originalAmountCents: number | null;
+    feeCents: number | null;
+  };
+  /** Linhas antecipadas cujos tres numeros nao fecham (`original - taxa != antecipado`). */
+  mismatches: Array<{
+    reason: "INCOMPLETE" | "DOES_NOT_ADD_UP";
+    type: string | null;
+    paymentDate: string | null;
+    originalAmountCents: number | null;
+    feeCents: number | null;
+    amountCents: number | null;
+    differenceCents: number | null;
+  }>;
 };
 
 export type ChannelFinanceSettlementsReport = {
@@ -1720,6 +1756,7 @@ export type ChannelFinanceSettlementsReport = {
   balanceCents: number | null;
   merchantId: string | null;
   settlements: ChannelFinanceSettlementItem[];
+  split?: ChannelFinanceSettlementSplit;
 };
 
 export type ChannelFinanceReconciliationSummary = {
@@ -4114,7 +4151,25 @@ export type ChannelOrderLogistics = {
     scenario: string | null;
     expiresAt: string | null;
     alternatives?: ChannelDisputeAlternative[];
+    /**
+     * Motivos que o PROPRIO evento ofereceu para aceitar o cancelamento
+     * (`metadata.acceptCancellationReasons`). Lista vazia = o aceite vai sem
+     * motivo. Nunca uma lista local: hardcode reprova a homologacao.
+     */
+    acceptReasons?: string[];
+    /**
+     * O que o iFood faz sozinho se ninguem responder ate o prazo
+     * (`REJECT_CANCELLATION`, `ACCEPT_CANCELLATION`...). `null` = o evento
+     * nao disse, e a tela nao inventa.
+     */
+    timeoutAction?: string | null;
   } | null;
+  /**
+   * Codigos de cancelamento desta conexao que ja estao na faixa de aviso ou
+   * ESGOTADOS nas ultimas 12 h. Lista vazia num dia normal — o alerta so
+   * aparece quando ha o que alertar, e antes de abrir o formulario.
+   */
+  cancellationQuota?: ChannelCancellationQuota[];
   /**
    * O estado HONESTO do cancelamento pedido daqui (POST :id/cancel): o
    * pedido cancela localmente na hora e o veredito do iFood chega depois.
@@ -4187,6 +4242,25 @@ export type ChannelOrderCancellation = {
 };
 
 /**
+ * A COTA DO PARCEIRO para um codigo de cancelamento: o iFood aceita no
+ * maximo 5 cancelamentos com o MESMO codigo a cada 12 h e IGNORA a partir do
+ * sexto — sem erro util, o pedido simplesmente segue vivo la. Opcional:
+ * backend anterior ao campo nao o devolve e a tela degrada para a lista sem
+ * numero nenhum.
+ */
+export type ChannelCancellationQuota = {
+  code: string;
+  used: number;
+  remaining: number;
+  exhausted: boolean;
+  /** Faixa de aviso (4 de 5): ainda cabe uma tentativa. */
+  warning: boolean;
+  maxPerCode: number;
+  /** Quando a cota volta a subir. `null` quando nao houve tentativa. */
+  resetsAt: string | null;
+};
+
+/**
  * Motivo de cancelamento vindo DIRETO do iFood. A lista e dinamica por pedido
  * — hardcode de codigos/textos REPROVA a homologacao, entao este tipo nunca
  * vira enum e a tela nunca inventa um item que a API nao devolveu.
@@ -4194,6 +4268,7 @@ export type ChannelOrderCancellation = {
 export type ChannelCancellationReason = {
   code: string;
   description: string;
+  quota?: ChannelCancellationQuota;
 };
 
 /** Disputa da Plataforma de Negociacao (HANDSHAKE_DISPUTE) vista da central. */
@@ -4217,7 +4292,12 @@ export type ChannelDisputeSummary = {
  * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele — provado por sonda).
  */
 export type ChannelDisputeResponse =
-  | { kind: "ACCEPT" }
+  /**
+   * ACCEPT com `reason` quando o evento trouxe `acceptCancellationReasons`:
+   * a doc do accept exige um dos codigos DAQUELA disputa, e o backend recusa
+   * antes da rede o que estiver fora da lista. Sem lista, aceite sem corpo.
+   */
+  | { kind: "ACCEPT"; body?: { reason: string; detailReason?: string } }
   | { kind: "REJECT"; body: { reason: string } }
   | {
       kind: "ALTERNATIVE";

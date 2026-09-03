@@ -20,6 +20,10 @@ import {
   IFOOD_FINANCIAL_EVENTS_MAX_WINDOW_DAYS,
   IFOOD_SALES_MAX_WINDOW_DAYS,
 } from './adapters/ifood.adapter';
+import {
+  splitSettlements,
+  type SettlementSplit,
+} from './channel-settlement-split';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 
@@ -148,6 +152,14 @@ export type FinanceEventsReport = {
 export type FinanceSettlementsReport = IfoodSettlementsPage & {
   range: FinanceRange;
   fetchedAt: string;
+  /**
+   * REPASSE NORMAL x REPASSE ANTECIPADO no mesmo envelope, com a TAXA da
+   * antecipacao somada a parte e as linhas cujos tres numeros nao fecham
+   * nomeadas uma a uma (ver `channel-settlement-split.ts`). Sem isto o dono
+   * lia uma soma unica e nao sabia quanto do dinheiro dele foi antecipado
+   * nem quanto isso lhe custou.
+   */
+  split: SettlementSplit;
 };
 
 export type ReconciliationRow = Record<string, string>;
@@ -621,7 +633,15 @@ export class ChannelFinanceService {
             : adapter.fetchAnticipations;
         if (typeof fetcher !== 'function') return unsupported();
         const page = await fetcher.call(adapter, context, range);
-        return { ...page, range, fetchedAt: new Date().toISOString() };
+        return {
+          ...page,
+          range,
+          fetchedAt: new Date().toISOString(),
+          // A separacao vale para os DOIS relatorios: o de liquidacao porque
+          // um repasse antecipado pode aparecer ali, e o de antecipacao
+          // porque e onde a taxa mora.
+          split: splitSettlements(page.settlements ?? []),
+        };
       },
     );
   }

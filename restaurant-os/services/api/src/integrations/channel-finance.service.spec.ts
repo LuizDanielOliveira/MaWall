@@ -12,6 +12,7 @@ import {
   isInflateTooLarge,
   summarizeReconciliation,
 } from './channel-finance.service';
+import type { JwtPayload } from '../auth/auth.types';
 import type { IfoodSale } from './adapters/ifood.adapter';
 
 /**
@@ -187,7 +188,7 @@ const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
-} as any;
+} as unknown as JwtPayload;
 
 function buildHarness(
   options: {
@@ -596,6 +597,81 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
       endDate: '2025-09-30',
     });
     expect(fetchAnticipations).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * A CONCILIACAO SEPARA REPASSE NORMAL DE REPASSE ANTECIPADO — 03/09/2026.
+   *
+   * O parceiro entrega os dois no MESMO envelope. Ate aqui o relatorio saia
+   * como uma lista unica: o dono via "entrou X" e nao sabia quanto daquilo
+   * era dinheiro antecipado nem quanto a antecipacao lhe custou. A carga
+   * deste teste tem OS DOIS casos, com os numeros do exemplo da doc
+   * "API Antecipation" (7780.48 original, 1.49%, 115.93 de taxa,
+   * 7664.55 antecipado).
+   */
+  it('o relatorio separa repasse normal de ANTECIPADO e mostra a taxa', async () => {
+    const page = {
+      beginDate: '2025-01-01',
+      endDate: '2025-01-16',
+      balanceCents: 2318590,
+      merchantId: 'merchant-1',
+      settlements: [
+        {
+          id: null,
+          type: 'REPASSE_SEMANAL',
+          product: 'IFOOD',
+          status: 'SUCCEED',
+          amountCents: 8464009,
+          paymentDate: '2024-07-10',
+          account: null,
+          calculationStartDate: null,
+          calculationEndDate: null,
+          originalAmountCents: null,
+          feeCents: null,
+          feePercentage: null,
+          originalPaymentDate: null,
+        },
+        {
+          id: null,
+          type: 'REPASSE_ANTECIPADO_SEMANAL',
+          product: 'IFOOD',
+          status: 'SUCCEED',
+          amountCents: 766455,
+          paymentDate: '2025-01-08',
+          account: null,
+          calculationStartDate: null,
+          calculationEndDate: null,
+          originalAmountCents: 778048,
+          feeCents: 11593,
+          feePercentage: 1.49,
+          originalPaymentDate: '2025-01-29',
+        },
+      ],
+    };
+    const h = buildHarness({
+      adapter: { fetchAnticipations: jest.fn(() => Promise.resolve(page)) },
+    });
+
+    const report = await h.service.anticipations(USER, 'pub-1', {
+      beginDate: '2025-01-01',
+      endDate: '2025-01-16',
+    });
+    if ('unavailable' in report) throw new Error('indisponivel');
+
+    expect(report.split.regular).toEqual({
+      count: 1,
+      amountCents: 8464009,
+      unreadable: 0,
+    });
+    expect(report.split.anticipated).toEqual({
+      count: 1,
+      amountCents: 766455,
+      unreadable: 0,
+      originalAmountCents: 778048,
+      feeCents: 11593,
+    });
+    // Os tres numeros fecham (778048 - 11593 = 766455): nada a reclamar.
+    expect(report.split.mismatches).toEqual([]);
   });
 
   it('conciliacao mensal: competencia invalida e 400; mes sem arquivo degrada com o codigo do adapter', async () => {

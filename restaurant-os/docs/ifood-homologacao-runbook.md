@@ -105,9 +105,34 @@ Critérios adicionais que o avaliador (ou a análise final) olha:
   (CFM promove sem re-confirmar; CAN cancela pedido, comanda e itens; diário
   reconciliado pelo evento — 22/08).
 - **Plataforma de Negociação**: HANDSHAKE_DISPUTE → card com prazo regressivo,
-  aceitar/recusar (motivo)/contraproposta (REFUND, ADDITIONAL_TIME);
-  HANDSHAKE_SETTLEMENT fecha. **A PROVAR**: o sandbox pode não disparar
-  disputa — mostrar a tela e o código se o avaliador perguntar.
+  aceitar (com motivo)/recusar (motivo)/contraproposta (REFUND,
+  ADDITIONAL_TIME); HANDSHAKE_SETTLEMENT fecha. **A PROVAR**: o sandbox pode
+  não disparar disputa — mostrar a tela e o código se o avaliador perguntar.
+  - **Corrigido em 03/09/2026 — o ACEITE ia com corpo vazio**. O adapter
+    serializava literalmente `'{}'` em todo `POST /disputes/{id}/accept`. O
+    comentário do código dizia que a sonda de 31/07 havia validado esse corpo;
+    **não havia**: a sonda usou um `disputeId` inexistente, e o
+    `DISPUTE_NOT_FOUND` vem ANTES de o parceiro olhar o corpo — só o roteamento
+    foi provado. A doc da Plataforma de Negociação é explícita: o payload só é
+    enviado quando o evento traz `metadata.acceptCancellationReasons`, e aí
+    `reason` é **obrigatório** (um dos códigos daquela lista) com
+    `detailReason` opcional. Numa disputa real isso era 400
+    `DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT` com o prazo correndo. Agora a tela
+    mostra os motivos DO EVENTO (nunca uma lista local), o backend recusa antes
+    da rede o motivo fora da lista, e o `metadata.timeoutAction` aparece no
+    card dizendo o que o silêncio decide — aceitar (reembolsar) ou rejeitar.
+- **Cota de cancelamento (novo em 03/09/2026)**. A doc do parceiro: no máximo
+  **5 eventos por usuário e por código de cancelamento a cada 12 h**
+  (`CANCELLATION_REQUESTED` e `CANCELLATION_REQUEST_FAILED`); da sexta em
+  diante a tentativa é **ignorada** — não gera evento e não devolve erro útil.
+  O sistema não contava nada: numa noite ruim a loja batia o teto com o mesmo
+  código, o pedido ficava CANCELLED aqui e **vivo no iFood**, com o cliente
+  esperando. Agora cada motivo do catálogo chega com a cota (usado, restante,
+  quando volta a subir), a faixa de aviso é 4 de 5, o motivo esgotado não é
+  selecionável, e `reject`/`cancelAccepted` recusam com 409
+  `CHANNEL_CANCELLATION_QUOTA_EXHAUSTED` **antes** de qualquer efeito local —
+  a saída é trocar de código, porque a cota é por código. Linha `ABANDONED` do
+  diário não gasta cota (nunca virou requisição).
 - **Duplicados/fora de ordem**: at-least-once, sem ordem; dedupe por efeito
   (vínculo único por pedido; terminal não regride).
 - **Token**: renovado só perto de expirar (cache com 30 s de folga; 401 força
@@ -265,6 +290,26 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
   que falta é a parte do dono (formulário + CNPJ + reunião). Liquidações e
   antecipações só foram vistas VAZIAS no sandbox — o shape dos itens vem da
   doc (`closingItems`) e é tolerante, mas nunca foi lido com dados.
+  - **Corrigido em 03/09/2026**: o parser lia só `amount`/`paymentDate` (os
+    nomes da doc de *Settlement*), então numa loja com plano de antecipação
+    contratado a tabela "Antecipações" mostrava Valor "—", Pagamento "—" e
+    nunca a TAXA. A doc "API Antecipation" publica
+    `anticipatedPaymentAmount`, `anticipatedPaymentDate`,
+    `originalPaymentAmount`, `originalPaymentDate`, `feeAmount` e
+    `feePercentage` dentro de `closingItems`, e a janela de apuração
+    (`startDateCalculation`/`endDateCalculation`) — lida agora nos dois níveis
+    (settlement e item), porque lê-la só no item era o defeito anterior.
+    Todos com os nomes de Settlement no fallback (é o mesmo envelope). Campo
+    ausente sai **ilegível** (`null` → "—" na tela), nunca zero. Continua
+    valendo o aviso acima: nenhum item de antecipação foi lido com dados
+    reais; a prova é a doc, não a sonda.
+  - **Conciliação separa os dois repasses** (mesma tabela): o relatório traz um
+    `split` com repasse normal e repasse antecipado somados **à parte**, com a
+    TAXA total da antecipação visível, e confere os três números de cada
+    antecipação (`original - taxa = antecipado`). Linha que não fecha aparece
+    nomeada, com a diferença, e o painel mostra o aviso em vermelho: ou o
+    parceiro publicou número errado, ou lemos campo errado, e nos dois casos é
+    dinheiro do dono.
 - **Catalog** (22/08): limites do parceiro conferidos antes do PUT, recusa
   classificada, `PATCH /items/price` por comando e reflexo ≤2 s do 86 estão
   FEITOS; o corpo do PATCH de preço segue a doc e só será provado na primeira
@@ -293,6 +338,13 @@ header de assinatura (hex vs base64) e o corpo do KEEPALIVE (se traz
   segue **A PROVAR com tráfego real** está listado nos itens acima.
 - Evidências no REJECT da disputa: o DTO não expõe `evidences` (não
   inventado). Recusa de rascunho (`reject`) não guarda estado para reabrir.
+- `billing.feeAmount` no **Financial Events**: **A CONFIRMAR na sessão**. A doc
+  pública define no `billing` apenas `baseValue` e `feePercentage`, e o valor
+  em reais da comissão já vem em `amount.value` (com sinal, do parceiro) — que
+  é o que esta casa usa. Nada aqui recalcula comissão a partir do percentual,
+  então **não há divergência de arredondamento** a corrigir; o campo não foi
+  inventado no shape saneado. Se a resposta real trouxer `billing.feeAmount`,
+  ele entra com sonda.
 - `goingToDestination` (logística reversa) respondeu 202 na sonda de 31/07 mas
   não está na doc (os passos documentados são goingToOrigin/arrivedAtOrigin/
   dispatch/arrivedAtDestination). Só importa para a homologação Logistics.

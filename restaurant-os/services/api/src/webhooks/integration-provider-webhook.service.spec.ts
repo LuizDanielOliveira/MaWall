@@ -420,3 +420,88 @@ describe('IntegrationProviderWebhookService secret scope', () => {
     };
   }
 });
+
+/**
+ * INT-IFOOD-001 — a URL UNICA por app resolve a conexao dona pelo
+ * `config.merchantId`, e ate 02/09/2026 duas conexoes vivas reivindicando o
+ * mesmo merchant eram DESEMPATADAS por `updatedAt desc`. Como o clientSecret
+ * do app e o mesmo para todas as lojas dele, a assinatura fechava na primeira
+ * candidata e os pedidos de uma loja iam para o tenant que editou por ultimo.
+ */
+describe('IntegrationProviderWebhookService resolveConnectionsForMerchant', () => {
+  const config = new ConfigService({
+    NODE_ENV: 'test',
+    WEBHOOKS_ENABLED: 'true',
+    INTEGRATION_WRITES_ENABLED: 'true',
+    INTEGRATION_SYNC_ENABLED: 'true',
+  });
+
+  function build(rows: Array<Record<string, unknown>>) {
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const service = new IntegrationProviderWebhookService(
+      { integrationConnection: { findMany } } as never,
+      config,
+      {} as never,
+      { receiveWebhook: jest.fn() } as never,
+      {} as never,
+    );
+    return { service, findMany };
+  }
+
+  function connectionRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'conn-1',
+      publicId: 'public-1',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      provider: 'ifood',
+      mode: 'READ_ONLY',
+      adapterVersion: 1,
+      executionRevision: 1,
+      secretRef: 'sealed:1',
+      config: { merchantId: 'merchant-x' },
+      webhookSecretRef: null,
+      webhookSignatureVersion: 1,
+      webhookSecretRevision: 0,
+      ...overrides,
+    };
+  }
+
+  it('devolve a unica conexao viva que reivindica o merchant', async () => {
+    const { service } = build([connectionRow()]);
+
+    await expect(
+      service.resolveConnectionsForMerchant('ifood', 'merchant-x'),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('RECUSA o evento quando duas conexoes vivas reivindicam o mesmo merchant', async () => {
+    // Duas linhas = cadastro quebrado, nao empate: escolher a mais recente
+    // entrega os pedidos (nome, telefone e endereco do consumidor) a quem
+    // editou por ultimo. A recusa vira 503 no chamador, e 503 preserva o
+    // evento porque o iFood reentrega.
+    const { service } = build([
+      connectionRow({ id: 'conn-1', publicId: 'public-1' }),
+      connectionRow({
+        id: 'conn-2',
+        publicId: 'public-2',
+        tenantId: 'tenant-b',
+        branchId: 'branch-b',
+      }),
+    ]);
+
+    await expect(
+      service.resolveConnectionsForMerchant('ifood', 'merchant-x'),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_MERCHANT_AMBIGUOUS' },
+    });
+  });
+
+  it('lista vazia continua sendo lista vazia (merchant sem conexao aqui)', async () => {
+    const { service } = build([]);
+
+    await expect(
+      service.resolveConnectionsForMerchant('ifood', 'merchant-x'),
+    ).resolves.toEqual([]);
+  });
+});

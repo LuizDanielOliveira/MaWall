@@ -2742,45 +2742,81 @@ textarea:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-.modifier-options-list > button {
+/* A celula da opcao deixou de ser o proprio botao quando o "86" do
+   complemento (03/09/2026) ganhou um segundo botao ao lado: botao dentro de
+   botao nao existe em HTML, e o leitor de tela anunciaria um controle so. */
+.modifier-option-cell {
   min-width: 0;
   min-height: 52px;
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.modifier-option-cell:nth-child(even) {
+  border-right: 0;
+}
+
+.modifier-option-cell.is-inactive {
+  opacity: 0.55;
+}
+
+.modifier-option-open {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 9px 12px;
   border: 0;
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-soft);
+  background: transparent;
   color: var(--text);
   text-align: left;
 }
 
-.modifier-options-list > button:nth-child(even) {
-  border-right: 0;
+.modifier-option-pause {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
 }
 
-.modifier-options-list > button.is-inactive {
-  opacity: 0.55;
+.modifier-option-pause:hover:not(:disabled) {
+  color: var(--text);
 }
 
-.modifier-options-list > button span,
-.modifier-options-list > button strong,
-.modifier-options-list > button small {
+.modifier-option-pause[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.modifier-option-pause:disabled {
+  opacity: 0.5;
+}
+
+.modifier-option-open span,
+.modifier-option-open strong,
+.modifier-option-open small {
   min-width: 0;
   display: block;
 }
 
-.modifier-options-list > button strong {
+.modifier-option-open strong {
   overflow: hidden;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.modifier-options-list > button small {
+.modifier-option-open small {
   margin-top: 2px;
   overflow: hidden;
   color: var(--muted);
@@ -2789,7 +2825,7 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.modifier-options-list > button b {
+.modifier-option-open b {
   flex: 0 0 auto;
   color: var(--accent);
   font-size: 9px;
@@ -4534,7 +4570,7 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .modifier-options-list > button {
+  .modifier-option-cell {
     border-right: 0;
   }
 

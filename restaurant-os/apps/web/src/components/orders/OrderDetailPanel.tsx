@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
+  type ChannelCancellationQuota,
   type ChannelDisputeAlternative,
   type ChannelDisputeResponse,
   type Order,
@@ -151,6 +152,82 @@ function disputeScenarioLabel(t: Translator, scenario: string | null) {
   if (!scenario) return t("orders.channelDispute.scenario.unknown");
   const key = disputeScenarioKeys[scenario];
   return key ? t(key) : scenario.replaceAll("_", " ");
+}
+
+/*
+ * O QUE O SILENCIO DECIDE (`metadata.timeoutAction`).
+ *
+ * A tela mostrava o relogio correndo e nada mais: deixar vencer podia
+ * significar aceitar o cancelamento (e reembolsar) ou rejeita-lo — desfechos
+ * financeiros OPOSTOS. Os dois codigos conhecidos ganham frase; qualquer
+ * outro aparece CRU, como o cenario desconhecido ja faz, porque inventar
+ * texto para um codigo novo do iFood seria pior que mostrar o codigo.
+ */
+const disputeTimeoutKeys: Record<string, string> = {
+  ACCEPT_CANCELLATION: "orders.channelDispute.timeoutAccept",
+  REJECT_CANCELLATION: "orders.channelDispute.timeoutReject",
+};
+
+function disputeTimeoutLabel(t: Translator, action: string | null | undefined) {
+  if (!action) return null;
+  const key = disputeTimeoutKeys[action];
+  return key
+    ? t(key)
+    : t("orders.channelDispute.timeoutUnknown", {
+        action: action.replaceAll("_", " "),
+      });
+}
+
+/**
+ * A COTA DO MOTIVO, ao lado do proprio motivo (03/09/2026).
+ *
+ * O iFood aceita no maximo 5 cancelamentos com o MESMO codigo a cada 12 h e
+ * IGNORA a partir do sexto — sem erro util, o pedido simplesmente segue vivo
+ * la com o cliente esperando. A tela nao dizia nada disso: o operador
+ * escolhia no escuro e descobria o teto pelo pior caminho. Agora o numero
+ * anda junto do motivo, o aviso aparece na quarta (quando ainda da para
+ * trocar de codigo) e o esgotado fica visivelmente fora de jogo.
+ *
+ * Cota ausente (backend antigo) nao imprime nada: silencio e melhor que um
+ * numero inventado sobre o limite de outra pessoa.
+ */
+function CancellationQuotaNote({
+  quota,
+  t,
+}: {
+  quota?: ChannelCancellationQuota;
+  t: Translator;
+}) {
+  if (!quota) return null;
+  if (quota.exhausted) {
+    return (
+      <em className="order-reject-reason__quota is-blocked">
+        {quota.resetsAt
+          ? t("orders.review.quotaExhausted", {
+              at: formatOrderTime(quota.resetsAt),
+            })
+          : t("orders.review.quotaExhaustedNoDate")}
+      </em>
+    );
+  }
+  if (quota.warning) {
+    return (
+      <em className="order-reject-reason__quota is-warning">
+        {t("orders.review.quotaWarning")}
+      </em>
+    );
+  }
+  // Cota intocada nao merece ruido: so quem ja gastou alguma tentativa
+  // precisa saber quantas sobraram.
+  if (quota.used === 0) return null;
+  return (
+    <em className="order-reject-reason__quota">
+      {t("orders.review.quotaRemaining", {
+        remaining: quota.remaining,
+        max: quota.maxPerCode,
+      })}
+    </em>
+  );
 }
 
 const paymentMethodKeys: Record<string, string> = {
@@ -291,13 +368,20 @@ export function OrderDetailPanel({
   const [dropInput, setDropInput] = useState("");
   const [trackingRequested, setTrackingRequested] = useState(false);
   const [disputeMode, setDisputeMode] = useState<
-    "REFUND" | "ADDITIONAL_TIME" | "REJECT" | null
+    "REFUND" | "ADDITIONAL_TIME" | "REJECT" | "ACCEPT" | null
   >(null);
   const [refundInput, setRefundInput] = useState("");
   const [minutesInput, setMinutesInput] = useState("");
   // Motivo da REJEICAO da disputa: o parceiro EXIGE {reason} no reject (400
   // sem ele), entao rejeitar sem coletar motivo nunca chegaria valido la.
   const [disputeRejectInput, setDisputeRejectInput] = useState("");
+  // Motivo do ACEITE: quando o HANDSHAKE_DISPUTE traz
+  // `acceptCancellationReasons`, a doc EXIGE `reason` entre os codigos DAQUELA
+  // disputa — aceitar sem escolher voltaria 400 com o prazo correndo.
+  const [disputeAcceptCode, setDisputeAcceptCode] = useState<string | null>(
+    null,
+  );
+  const [disputeAcceptDetail, setDisputeAcceptDetail] = useState("");
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   const orderId = order?.id ?? null;
@@ -415,6 +499,13 @@ export function OrderDetailPanel({
     Date.parse(schedule.preparationStartAt) > nowTs,
   );
 
+  // Os codigos de cancelamento que ja bateram (ou quase) o teto do iFood nas
+  // ultimas 12 h. Lista vazia num dia normal — o aviso so existe quando ha o
+  // que avisar, e ele aparece ANTES de o operador abrir o formulario.
+  const cancellationQuotaBlocked = (logistics?.cancellationQuota ?? []).filter(
+    (quota) => quota.exhausted,
+  );
+
   const dispute = logistics?.dispute ?? null;
   const disputeExpiresMs = dispute?.expiresAt
     ? Date.parse(dispute.expiresAt)
@@ -425,6 +516,9 @@ export function OrderDetailPanel({
   // antigo com outra oferta, mostrava botao que so devolvia 400 ou escondia
   // a contraproposta que existia. Aceitar e rejeitar existem sempre.
   const disputeAlternatives = dispute?.alternatives ?? [];
+  // A lista de motivos do ACEITE e SEMPRE a do evento. Vazia => aceite direto.
+  const disputeAcceptReasons = dispute?.acceptReasons ?? [];
+  const disputeTimeoutText = disputeTimeoutLabel(t, dispute?.timeoutAction);
   const refundAlternative = disputeAlternativeOf(
     disputeAlternatives,
     DISPUTE_REFUND_TYPE,
@@ -671,6 +765,8 @@ export function OrderDetailPanel({
     setRefundInput("");
     setMinutesInput("");
     setDisputeRejectInput("");
+    setDisputeAcceptCode(null);
+    setDisputeAcceptDetail("");
     resetPickupCheck();
     resetDropVerify();
     resetDisputeRespond();
@@ -867,6 +963,15 @@ export function OrderDetailPanel({
   const ifoodReasonPicker = (
     <>
       <span className="order-reject-pick">{t("orders.review.reasonPick")}</span>
+      {/* O teto do parceiro dito de uma vez, antes da lista: cancelar com um
+          motivo esgotado nao chega ao iFood e o pedido continuaria vivo la. */}
+      {cancellationQuotaBlocked.length > 0 && (
+        <p className="channel-code-result is-unavailable" role="status">
+          {t("orders.review.quotaAlert", {
+            count: cancellationQuotaBlocked.length,
+          })}
+        </p>
+      )}
       {reasonsQuery.isLoading ? (
         <p className="channel-logistics-hint">
           {t("orders.review.reasonsLoading")}
@@ -897,9 +1002,16 @@ export function OrderDetailPanel({
                 name="channel-reject-reason-code"
                 value={reasonOption.code}
                 checked={rejectCode === reasonOption.code}
+                // MOTIVO ESGOTADO NAO E ESCOLHIVEL: o iFood ignoraria a
+                // tentativa e o backend recusa com 409 antes de parar a
+                // cozinha. Bloquear aqui poupa o operador da viagem.
+                disabled={reasonOption.quota?.exhausted === true}
                 onChange={() => setRejectCode(reasonOption.code)}
               />
-              <span>{reasonOption.description}</span>
+              <span>
+                {reasonOption.description}
+                <CancellationQuotaNote quota={reasonOption.quota} t={t} />
+              </span>
             </label>
           ))}
           {cancellationReasons.length === 0 && (
@@ -993,6 +1105,14 @@ export function OrderDetailPanel({
           <p className="channel-dispute-scenario">
             {disputeScenarioLabel(t, dispute.scenario)}
           </p>
+          {/* O prazo sozinho nao informa nada: o que decide e o que acontece
+              QUANDO ele vence. Some depois de respondido ou vencido — ai o
+              desfecho ja e passado. */}
+          {disputeTimeoutText && !disputeAnswered && !disputeExpired && (
+            <p className="channel-dispute-limits" role="status">
+              {disputeTimeoutText}
+            </p>
+          )}
           {disputeAnswered ? (
             <p className="channel-code-result is-valid" role="status">
               {t("orders.channelDispute.responded")}
@@ -1024,7 +1144,14 @@ export function OrderDetailPanel({
                   <button
                     className="ros-button is-primary"
                     disabled={disputeRespond.isPending}
-                    onClick={() => respondDispute({ kind: "ACCEPT" })}
+                    // Com lista de motivos no evento, o clique ABRE o
+                    // formulario: aceitar sem `reason` volta 400
+                    // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT e gasta o prazo.
+                    onClick={() =>
+                      disputeAcceptReasons.length > 0
+                        ? setDisputeMode("ACCEPT")
+                        : respondDispute({ kind: "ACCEPT" })
+                    }
                   >
                     {disputeRespond.isPending
                       ? t("orders.channelDispute.responding")
@@ -1069,6 +1196,72 @@ export function OrderDetailPanel({
                       })}
                     </p>
                   )}
+                </div>
+              ) : disputeMode === "ACCEPT" ? (
+                <div className="channel-dispute-form">
+                  <span className="order-reject-pick">
+                    {t("orders.channelDispute.acceptReasonLabel")}
+                  </span>
+                  {/* Os codigos sao do PARCEIRO e mudam por disputa: a tela
+                      humaniza o texto (underscore -> espaco) e nunca traduz
+                      por tabela fixa — hardcode reprova a homologacao. */}
+                  <div
+                    className="order-reject-reasons"
+                    role="radiogroup"
+                    aria-label={t("orders.channelDispute.acceptReasonLabel")}
+                  >
+                    {disputeAcceptReasons.map((code) => (
+                      <label key={code} className="order-reject-reason">
+                        <input
+                          type="radio"
+                          name="channel-dispute-accept-reason"
+                          value={code}
+                          checked={disputeAcceptCode === code}
+                          onChange={() => setDisputeAcceptCode(code)}
+                        />
+                        <span>{code.replaceAll("_", " ")}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <label htmlFor="channel-dispute-accept-detail">
+                    {t("orders.channelDispute.acceptDetailLabel")}
+                  </label>
+                  <div className="channel-code-check-row">
+                    <input
+                      id="channel-dispute-accept-detail"
+                      value={disputeAcceptDetail}
+                      maxLength={200}
+                      onChange={(event) =>
+                        setDisputeAcceptDetail(event.target.value)
+                      }
+                    />
+                    <button
+                      className="ros-button is-primary"
+                      disabled={!disputeAcceptCode || disputeRespond.isPending}
+                      onClick={() =>
+                        disputeAcceptCode &&
+                        respondDispute({
+                          kind: "ACCEPT",
+                          body: {
+                            reason: disputeAcceptCode,
+                            ...(disputeAcceptDetail.trim()
+                              ? { detailReason: disputeAcceptDetail.trim() }
+                              : {}),
+                          },
+                        })
+                      }
+                    >
+                      {disputeRespond.isPending
+                        ? t("orders.channelDispute.responding")
+                        : t("orders.channelDispute.acceptSend")}
+                    </button>
+                    <button
+                      className="ros-button is-ghost"
+                      onClick={() => setDisputeMode(null)}
+                    >
+                      {t("common.back")}
+                    </button>
+                  </div>
                 </div>
               ) : disputeMode === "REJECT" ? (
                 <div className="channel-dispute-form">

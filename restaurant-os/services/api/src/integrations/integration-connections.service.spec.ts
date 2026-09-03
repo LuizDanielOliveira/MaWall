@@ -31,9 +31,21 @@ describe('IntegrationConnectionsService activation policy', () => {
       status: input.status,
       updatedAt,
     };
-    const findFirst = jest
-      .fn<(input?: unknown) => Promise<unknown>>()
-      .mockResolvedValue(connection);
+    /**
+     * A reivindicacao do merchant (INT-IFOOD-001) e a UNICA consulta deste
+     * servico com `config.path` no where, e ela pergunta por OUTRA conexao —
+     * devolver a propria linha aqui faria toda conexao com merchantId se
+     * recusar a si mesma. O dublê separa pela forma do where, como o do
+     * `describe` de reivindicacao mais abaixo.
+     */
+    const findFirst = jest.fn<(input?: unknown) => Promise<unknown>>(
+      (args?: unknown) => {
+        const where =
+          (args as { where?: Record<string, unknown> })?.where ?? {};
+        if ('config' in where) return Promise.resolve(null);
+        return Promise.resolve(connection);
+      },
+    );
     const captured: {
       transactionalUpdate: unknown;
       outsideUpdate: unknown;
@@ -485,6 +497,201 @@ describe('espelho SQL das chaves operacionais do config', () => {
         widgetUrl: 'https://widget.ifood.com.br/abc',
       }),
     ).toEqual({ merchantId: 'merchant-1' });
+  });
+});
+
+/**
+ * INT-IFOOD-001 — POSSE DA LOJA DO PARCEIRO.
+ *
+ * `config.merchantId` decide sozinho de qual loja e o evento na URL unica do
+ * app, e nao ha coluna nem unicidade nenhuma que o proteja. Ate 02/09/2026
+ * qualquer tenant com permissao de configurar escrevia o merchantId do
+ * vizinho e passava a receber os pedidos dele.
+ */
+describe('IntegrationConnectionsService merchant claim', () => {
+  const CLAIMED = {
+    id: 'connection-vizinha',
+    tenantId: 'tenant-2',
+  };
+
+  function setupClaim(input: {
+    claimedBy?: { id: string; tenantId: string } | null;
+    connectionConfig?: Record<string, unknown>;
+    status?: IntegrationConnectionStatus;
+  }) {
+    const updatedAt = new Date('2026-09-02T12:00:00.000Z');
+    const connection = {
+      id: 'connection-1',
+      publicId: 'public-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'ifood',
+      adapterVersion: 1,
+      executionRevision: 3,
+      mode: IntegrationMode.READ_ONLY,
+      secretRef: null,
+      externalAccountRef: null,
+      config: input.connectionConfig ?? { merchantId: 'merchant-vizinho' },
+      status: input.status ?? IntegrationConnectionStatus.DRAFT,
+      updatedAt,
+    };
+    const locks: string[] = [];
+    const claimQueries: unknown[] = [];
+    const claimFindFirst = jest.fn((args: unknown) => {
+      claimQueries.push(args);
+      return Promise.resolve(input.claimedBy ?? null);
+    });
+    /**
+     * `findFirst` serve DUAS perguntas neste servico: a conexao escopada
+     * (where com tenantId + branchId) e a reivindicacao cross-tenant (where
+     * com `config.path`). O dublê separa pela FORMA do where — sem isso a
+     * segunda pergunta receberia a resposta da primeira e o teste passaria por
+     * um motivo que a producao nao tem.
+     */
+    const findFirst = jest.fn((args: unknown) => {
+      const where = (args as { where?: Record<string, unknown> }).where ?? {};
+      if ('config' in where) return claimFindFirst(args);
+      return Promise.resolve(connection);
+    });
+    const tx = {
+      $queryRaw: jest.fn((query: unknown) => {
+        const values = (query as { values?: unknown[] }).values ?? [];
+        for (const value of values) {
+          if (typeof value === 'string') locks.push(value);
+        }
+        return Promise.resolve([]);
+      }),
+      integrationConnection: {
+        findFirst,
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn().mockResolvedValue({ publicId: 'public-1' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(connection),
+      },
+      integrationExternalRecord: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      branch: { findUnique: jest.fn().mockResolvedValue({ id: 'branch-1' }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      integrationConnection: {
+        findFirst: jest.fn().mockResolvedValue(connection),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>
+        operation(tx),
+      ),
+    };
+    const adapter = {
+      contractVersion: 1,
+      mode: 'READ_ONLY' as const,
+      testConnection: jest.fn().mockResolvedValue({ ok: true, code: 'OK' }),
+    };
+    const service = new IntegrationConnectionsService(
+      prisma as never,
+      { get: jest.fn().mockReturnValue(adapter) } as never,
+      {
+        resolveWithin: jest
+          .fn()
+          .mockResolvedValue({ enabled: true, limit: null }),
+      } as never,
+      { isScopedFor: jest.fn().mockReturnValue(true) } as never,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
+    );
+    return { service, tx, locks, claimQueries, claimFindFirst, adapter };
+  }
+
+  it('recusa criar conexao com merchantId ja reivindicado por outro tenant', async () => {
+    const { service, tx } = setupClaim({ claimedBy: CLAIMED });
+
+    await expectResponseCode(
+      service.create({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        provider: 'ifood',
+        displayName: 'iFood Centro',
+        config: { merchantId: 'merchant-vizinho' },
+      }),
+      'INTEGRATION_MERCHANT_CLAIMED',
+    );
+    expect(tx.integrationConnection.create).not.toHaveBeenCalled();
+  });
+
+  it('recusa o PATCH que aponta a conexao para o merchant do vizinho', async () => {
+    const { service, tx } = setupClaim({ claimedBy: CLAIMED });
+
+    await expectResponseCode(
+      service.update('tenant-1', 'branch-1', 'public-1', {
+        config: { merchantId: 'merchant-vizinho' },
+      }),
+      'INTEGRATION_MERCHANT_CLAIMED',
+    );
+    expect(tx.integrationConnection.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('recusa ATIVAR conexao cujo merchant foi reivindicado no meio do caminho', async () => {
+    // O merchant pode ter sido tomado entre o cadastro (DRAFT) e o teste de
+    // conexao; ficar VIVA e o instante em que o evento passa a chegar aqui.
+    const { service, adapter } = setupClaim({ claimedBy: CLAIMED });
+
+    await expectResponseCode(
+      service.test('tenant-1', 'branch-1', 'public-1'),
+      'INTEGRATION_MERCHANT_CLAIMED',
+    );
+    expect(adapter.testConnection).not.toHaveBeenCalled();
+  });
+
+  it('serializa a reivindicacao com advisory lock pela chave do MERCHANT', async () => {
+    // O lock por tenant que create/update ja tomam nao serializa DOIS tenants
+    // disputando o mesmo merchant — sem o lock do merchant a checagem e um
+    // read-then-write que duas requisicoes simultaneas atravessam juntas.
+    const { service, locks } = setupClaim({ claimedBy: null });
+
+    await service.create({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'ifood',
+      displayName: 'iFood Centro',
+      config: { merchantId: 'merchant-novo' },
+    });
+
+    expect(locks).toContain('integration:merchant-claim:ifood:merchant-novo');
+  });
+
+  it('so pergunta por conexoes VIVAS: desconectar libera o merchant', async () => {
+    const { service, claimQueries } = setupClaim({ claimedBy: null });
+
+    await service.create({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'ifood',
+      displayName: 'iFood Centro',
+      config: { merchantId: 'merchant-novo' },
+    });
+
+    const where = requireRecord(
+      requireRecord(claimQueries[0], 'consulta de reivindicacao').where,
+      'where',
+    );
+    expect(requireRecord(where.status, 'status').in).toEqual([
+      'ACTIVE',
+      'DEGRADED',
+    ]);
+  });
+
+  it('conexao sem merchantId no config nao reivindica nada', async () => {
+    const { service, claimFindFirst } = setupClaim({ claimedBy: null });
+
+    await service.create({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      provider: 'fixture-br-pos',
+      displayName: 'PDV de teste',
+      config: { commissionBps: 1200 },
+    });
+
+    expect(claimFindFirst).not.toHaveBeenCalled();
   });
 });
 

@@ -74,9 +74,16 @@ test("api.ts declares the five homologation routes exactly as the backend serves
 });
 
 test("the api types keep the pinned homologation shapes (money in integer cents)", () => {
+  // 03/09/2026: o motivo passa a carregar a COTA do parceiro (5 por codigo a
+  // cada 12 h). `quota` e opcional de proposito — backend anterior ao campo
+  // nao o devolve e a tela degrada para a lista sem numero nenhum.
   assert.match(
     apiSource,
-    /export type ChannelCancellationReason = \{\s*code: string;\s*description: string;\s*\};/,
+    /export type ChannelCancellationReason = \{\s*code: string;\s*description: string;\s*quota\?: ChannelCancellationQuota;\s*\};/,
+  );
+  assert.match(
+    apiSource,
+    /export type ChannelCancellationQuota = \{[\s\S]*?used: number;[\s\S]*?remaining: number;[\s\S]*?exhausted: boolean;[\s\S]*?maxPerCode: number;[\s\S]*?resetsAt: string \| null;\s*\};/,
   );
   // Resposta de disputa: reembolso em CENTAVOS inteiros, tempo em minutos.
   assert.match(
@@ -100,9 +107,15 @@ test("the api types keep the pinned homologation shapes (money in integer cents)
   }
   // A-02: a disputa carrega as ALTERNATIVAS do parceiro (opcional: backend
   // anterior ao campo nao o devolve, e a tela degrada para aceitar/rejeitar).
+  //
+  // 03/09/2026: mais os MOTIVOS DE ACEITE e o `timeoutAction` do mesmo evento
+  // — o aceite exige `reason` da lista do parceiro quando ela vem, e o prazo
+  // sozinho nao dizia se o silencio aceita (reembolsa) ou rejeita. Os
+  // comentarios de campo entram no meio do tipo, por isso o corpo e casado
+  // com `[\s\S]*?` em vez de `\s*`.
   assert.match(
     apiSource,
-    /dispute: \{\s*disputeId: string;\s*action: string \| null;\s*scenario: string \| null;\s*expiresAt: string \| null;\s*alternatives\?: ChannelDisputeAlternative\[\];\s*\} \| null;/,
+    /dispute: \{\s*disputeId: string;\s*action: string \| null;\s*scenario: string \| null;\s*expiresAt: string \| null;\s*alternatives\?: ChannelDisputeAlternative\[\];[\s\S]*?acceptReasons\?: string\[\];[\s\S]*?timeoutAction\?: string \| null;\s*\} \| null;/,
   );
 });
 
@@ -133,6 +146,70 @@ test("rejection reasons are ALWAYS the partner's dynamic list — no hardcoded c
   assert.match(detailPanel, /reasonsQuery\.isError/);
   assert.match(detailPanel, /reasonsRetry/);
   assert.match(detailPanel, /reasonsEmpty/);
+});
+
+test("the cancellation quota reaches the operator BEFORE the attempt is wasted", () => {
+  // A COTA DO IFOOD (5 por codigo a cada 12 h) chega da API junto de cada
+  // motivo: o numero e do backend, nunca uma constante do cliente — o teto e
+  // do parceiro e pode mudar sem nos avisar.
+  assert.match(detailPanel, /quota\.maxPerCode/);
+  assert.doesNotMatch(
+    detailPanel,
+    /maxPerCode\s*[:=]\s*\d/,
+    "teto da cota hardcoded no cliente",
+  );
+  // Motivo ESGOTADO nao e escolhivel: o iFood ignoraria a tentativa e o
+  // pedido continuaria vivo la.
+  assert.match(
+    detailPanel,
+    /disabled=\{reasonOption\.quota\?\.exhausted === true\}/,
+  );
+  // E o aviso da faixa (4 de 5) existe antes do bloqueio.
+  for (const catalogue of [ptBR, enUS]) {
+    for (const key of [
+      "quotaRemaining",
+      "quotaWarning",
+      "quotaExhausted",
+      "quotaAlert",
+    ]) {
+      assert.ok(
+        catalogue.includes(`${key}:`),
+        `catalogo sem orders.review.${key}`,
+      );
+    }
+  }
+});
+
+test("dispute ACCEPT reasons are the partner's list too — never a table in the client", () => {
+  // Mesma regra dos motivos de cancelamento, agora no ACEITE da disputa: a
+  // lista vem de `metadata.acceptCancellationReasons` do proprio evento e a
+  // tela so a itera. Com lista, o clique ABRE o formulario (aceitar sem
+  // `reason` volta 400 e gasta o prazo); sem lista, aceita direto.
+  assert.match(detailPanel, /disputeAcceptReasons\.map\(\(code\)/);
+  assert.match(
+    detailPanel,
+    /disputeAcceptReasons\.length > 0\s*\?\s*setDisputeMode\("ACCEPT"\)\s*:\s*respondDispute\(\{ kind: "ACCEPT" \}\)/,
+  );
+  // Nenhum codigo de motivo de aceite pode virar literal no cliente nem no
+  // catalogo: a lista de hoje nao e a lista de amanha.
+  for (const source of [detailPanel, apiSource, ptBR, enUS]) {
+    assert.doesNotMatch(
+      source,
+      /HIGH_STORE_DEMAND|STORE_SYSTEM_ISSUES|LACK_OF_DRIVERS|STORE_INTERNAL_DIFFICULTIES|OTHER_REASONS/,
+      "motivo de aceite do parceiro hardcoded no cliente",
+    );
+  }
+  // O `timeoutAction` chega a tela: o prazo sozinho nao dizia se o silencio
+  // aceita (e reembolsa) ou rejeita.
+  assert.match(detailPanel, /disputeTimeoutLabel\(t, dispute\?\.timeoutAction\)/);
+  for (const catalogue of [ptBR, enUS]) {
+    for (const key of ["timeoutAccept", "timeoutReject", "timeoutUnknown"]) {
+      assert.ok(
+        catalogue.includes(`${key}:`),
+        `catalogo sem orders.channelDispute.${key}`,
+      );
+    }
+  }
 });
 
 test("an iFood rejection requires a partner code; the public link keeps free text", () => {
