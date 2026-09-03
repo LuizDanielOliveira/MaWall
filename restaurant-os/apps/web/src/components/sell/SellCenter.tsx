@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -292,7 +293,7 @@ export function SellCenter({
 
       {sale.isError && (
         <p className="sell-error" role="alert">
-          {sale.error instanceof Error ? sale.error.message : t("sell.failed")}
+          {operatorErrorMessage(sale.error, t, t("sell.failed"))}
         </p>
       )}
 

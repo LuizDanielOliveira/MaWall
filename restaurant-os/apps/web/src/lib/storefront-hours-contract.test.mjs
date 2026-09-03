@@ -158,7 +158,7 @@ test("carga que falhou aparece como falha, com retry — nunca como tela vazia",
     "sem botao de repetir, a falha e um beco sem saida",
   );
   assert.ok(
-    block.includes("query.error instanceof Error ? query.error.message : null"),
+    block.includes('query.error ? operatorErrorMessage(query.error, t, "") : null'),
     "o motivo que o servidor deu precisa chegar a tela",
   );
 });
