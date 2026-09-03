@@ -808,6 +808,149 @@ const ITEM_STATUS_PATH = (merchantId: string) =>
  */
 const ITEM_PRICE_PATH = (merchantId: string) =>
   `/catalog/v2.0/merchants/${merchantId}/items/price`;
+/**
+ * O "86" do COMPLEMENTO (03/09/2026). Dois criterios NOMEADOS da homologacao
+ * do modulo Catalogo — "alterar o status do complemento" e "alterar o preco do
+ * complemento" — que o PATCH de item nao cobre: pausar o "X-Bacon" nao pausa o
+ * complemento "Adicionar bacon" dentro dos OUTROS lanches.
+ *
+ * O alvo e o `optionId`, e ele e o NOSSO id de `Modifier`: a publicacao envia
+ * `options[].id = localModifierId` no PUT do item e o parceiro guarda esse id
+ * (e a mesma premissa que `sameOptionGroups` ja usava para comparar grupos
+ * "casando por id — os ids la sao os nossos").
+ *
+ * LEITURA ESCOLHIDA (a doc publica lista mais campos do que enviamos): o corpo
+ * documentado tem tambem `parentCustomizationOptionId` e `statusByCatalog` /
+ * `priceByCatalog`. Nenhum dos dois e enviado aqui, e a omissao e deliberada:
+ * `parentCustomizationOptionId` so existe para opcao de PIZZA/customizacao,
+ * que o MaWall nao publica (todo item sobe como DEFAULT), e o par
+ * `*ByCatalog` e o catalogo por CONTEXTO (Indoor / Cardapio Digital), que a
+ * publicacao tambem nao alcanca — mandar um campo por contexto que nao
+ * gerenciamos escreveria numa vitrine que ninguem aqui le. Sem eles, o efeito
+ * e GLOBAL, que e exatamente o que a pausa por falta de insumo quer.
+ */
+const OPTION_STATUS_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/options/status`;
+const OPTION_PRICE_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/options/price`;
+/**
+ * Estado do LOTE devolvido pelos PATCH de catalogo. Ver `settleCatalogBatch`:
+ * o 2xx do PATCH significa ACEITO PARA PROCESSAR, e so este GET diz aplicado.
+ */
+const CATALOG_BATCH_PATH = (merchantId: string, batchId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/batch/${encodeURIComponent(batchId)}`;
+/**
+ * Esperas entre as consultas ao lote, em ms. Quatro consultas no total (a
+ * primeira e imediata) e ate 1,7 s de espera por comando.
+ *
+ * O teto e curto de proposito: o escoamento leva ate 20 comandos por rodada, e
+ * um orcamento generoso aqui viraria um drain de minutos quando o parceiro
+ * estivesse lento. Lote que nao fecha dentro disto nao vira sucesso nem
+ * fracasso — vira UNKNOWN, e o diario reagenda (o comando e REPLAY_SAFE).
+ */
+export const CATALOG_BATCH_POLL_BACKOFF_MS: readonly number[] = [
+  200, 500, 1000,
+];
+export const CATALOG_BATCH_POLL_MAX_WAIT_MS =
+  CATALOG_BATCH_POLL_BACKOFF_MS.reduce((total, ms) => total + ms, 0);
+/** O lote existe e RECUSOU o nosso recurso: repetir daria a mesma recusa. */
+export const IFOOD_CATALOG_BATCH_FAILED_CODE = 'IFOOD_CATALOG_BATCH_FAILED';
+/** O lote saiu e o desfecho e DESCONHECIDO — nunca "aplicado". */
+export const IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE =
+  'IFOOD_CATALOG_BATCH_UNCONFIRMED';
+
+/** O que o PATCH devolveu como identificador do lote, ou null. */
+function readCatalogBatchId(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const value = (body as Record<string, unknown>).batchId;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+type CatalogBatchResult = {
+  resourceId: string;
+  ok: boolean;
+  detail: string;
+};
+
+type CatalogBatchView = {
+  state: 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  rawStatus: string;
+  failureCount: number;
+  results: CatalogBatchResult[];
+};
+
+/**
+ * O primeiro campo que veio como TEXTO, ou string vazia.
+ *
+ * `String(x ?? y ?? '')` daria "[object Object]" quando o parceiro mandasse um
+ * objeto onde esperamos texto — e "[OBJECT OBJECT]" nao casa com status nenhum
+ * do vocabulario, entao a duvida viraria PROCESSING sem ninguem entender por
+ * que. Campo que nao e texto e campo AUSENTE.
+ */
+function readBatchText(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === 'string') return value;
+  }
+  return '';
+}
+
+/**
+ * Le o corpo do GET do lote sem inventar nada.
+ *
+ * Status desconhecido cai em PROCESSING (e nao em COMPLETED) porque a duvida
+ * tem de custar uma espera, nunca um sucesso: um valor novo no vocabulario do
+ * parceiro nao pode carimbar SUCCEEDED num item que ninguem confirmou.
+ *
+ * O sucesso de cada linha e afirmativo: so `SUCCESS`/`SUCCEEDED`/`OK` contam
+ * como aplicado. Campo ausente vira falha, pelo mesmo motivo.
+ */
+function readCatalogBatchView(body: unknown): CatalogBatchView {
+  const source = (body ?? {}) as Record<string, unknown>;
+  const rawStatus = readBatchText(source.status, source.batchStatus)
+    .trim()
+    .toUpperCase();
+  const state: CatalogBatchView['state'] =
+    rawStatus === 'COMPLETED' ||
+    rawStatus === 'FINISHED' ||
+    rawStatus === 'DONE'
+      ? 'COMPLETED'
+      : rawStatus === 'FAILED' || rawStatus === 'ERROR'
+        ? 'FAILED'
+        : 'PROCESSING';
+  const rawResults = Array.isArray(source.results)
+    ? (source.results as Array<Record<string, unknown>>)
+    : [];
+  const results = rawResults.map((entry) => {
+    const verdict = readBatchText(entry.result, entry.status)
+      .trim()
+      .toUpperCase();
+    return {
+      resourceId: readBatchText(entry.resourceId, entry.id),
+      ok: verdict === 'SUCCESS' || verdict === 'SUCCEEDED' || verdict === 'OK',
+      detail: verdict
+        ? `${verdict}: ${describeProviderError(entry.error ?? entry.message ?? entry)}`
+        : describeProviderError(entry),
+    };
+  });
+  const failureCount = Number(source.failureCount);
+  return {
+    state,
+    rawStatus: rawStatus || 'SEM STATUS',
+    failureCount: Number.isFinite(failureCount) ? failureCount : 0,
+    results,
+  };
+}
+
+/** O que a consulta ao lote concluiu sobre o NOSSO recurso. */
+type CatalogBatchSettlement =
+  /** O PATCH nao devolveu lote: vale a leitura antiga (2xx = aplicado). */
+  | { kind: 'NO_BATCH' }
+  /** O lote fechou e aplicou o nosso recurso. */
+  | { kind: 'CONFIRMED'; batchId: string }
+  /** O lote fechou e recusou o nosso recurso. */
+  | { kind: 'REFUSED'; error: string }
+  /** O lote nao respondeu a tempo, ou nao falou do nosso recurso. */
+  | { kind: 'UNCONFIRMED'; error: string };
 /** Upload de imagem de catalogo. Devolve o caminho relativo do arquivo. */
 const IMAGE_UPLOAD_PATH = (merchantId: string) =>
   `/catalog/v2.0/merchants/${merchantId}/image/upload`;
@@ -1610,6 +1753,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     'RESUME_CATALOG_ITEM',
     // Entra no enum pela migration `catalog_item_price_command`.
     'UPDATE_CATALOG_ITEM_PRICE',
+    // O "86" do COMPLEMENTO (migration `o_86_do_complemento`, 03/09/2026):
+    // os dois criterios nomeados da homologacao do Catalogo que o PATCH de
+    // item nao cobre. Mesmo cast duplo dos demais.
+    'PAUSE_CATALOG_OPTION',
+    'RESUME_CATALOG_OPTION',
+    'UPDATE_CATALOG_OPTION_PRICE',
     'REPORT_DRIVER_ASSIGNED',
     // Os dois degraus da ORIGEM entram no enum pela migration
     // `logistica_reversa_ate_a_origem` (29/08/2026) — mesmo cast duplo. Sao
@@ -2458,7 +2607,34 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         body: JSON.stringify(payload),
       });
       if (response.status >= 200 && response.status < 300) {
-        return { kind: 'SUCCESS', providerRef: `item:${response.status}` };
+        // O `PUT /items` TAMBEM e assincrono (03/09/2026): ele responde com
+        // `batchId` e processa depois. Ate aqui o 2xx sozinho virava SUCCESS,
+        // e e desse SUCCESS que `catalog-publication.service` deriva o
+        // `publishedAt` do vinculo — ou seja, o sistema afirmava ao dono que o
+        // cardapio estava no ar com base num "recebi". Lote nao confirmado
+        // vira UNKNOWN, o item fica com desfecho UNKNOWN no relatorio e
+        // NENHUM vinculo e gravado: nao ha `publishedAt` sem prova.
+        const settlement = await this.settleCatalogBatch(
+          context,
+          merchantId,
+          response.body,
+          // O lote inteiro e nosso: um PUT por item, com os grupos e as opcoes
+          // dele dentro. Ver o parametro `resourceId` de `settleCatalogBatch`.
+          null,
+        );
+        if (settlement.kind === 'REFUSED') {
+          return { kind: 'PERMANENT', error: settlement.error };
+        }
+        if (settlement.kind === 'UNCONFIRMED') {
+          return { kind: 'UNKNOWN', error: settlement.error };
+        }
+        return {
+          kind: 'SUCCESS',
+          providerRef:
+            settlement.kind === 'CONFIRMED'
+              ? `item:${response.status}:${settlement.batchId}`
+              : `item:${response.status}`,
+        };
       }
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
@@ -2540,10 +2716,32 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
-        // O instantaneo passa a refletir o PATCH: o proximo comando sobre o
-        // mesmo item (na mesma janela) nao le o estado de antes.
+        // 2xx e ACEITE, nao aplicacao: quem diz aplicado e o lote
+        // (`settleCatalogBatch`). Ate 03/09/2026 esta linha carimbava SUCCESS
+        // e mutava o instantaneo aqui — um lote que falhasse do lado do iFood
+        // deixava o item vendendo esgotado sem rastro nenhum.
+        const settlement = await this.settleCatalogBatch(
+          context,
+          merchantId,
+          response.body,
+          item.id,
+        );
+        if (settlement.kind === 'REFUSED') {
+          return { kind: 'PERMANENT', error: settlement.error };
+        }
+        if (settlement.kind === 'UNCONFIRMED') {
+          return { kind: 'UNKNOWN', error: settlement.error };
+        }
+        // O instantaneo passa a refletir o PATCH CONFIRMADO: o proximo comando
+        // sobre o mesmo item (na mesma janela) nao le o estado de antes.
         item.status = status;
-        return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
+        return {
+          kind: 'SUCCESS',
+          providerRef:
+            settlement.kind === 'CONFIRMED'
+              ? `${status}:${item.id}:${settlement.batchId}`
+              : `${status}:${item.id}`,
+        };
       }
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
@@ -2625,11 +2823,26 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
-        // Ver o PATCH de status: o instantaneo reflete o preco novo.
+        // Ver o PATCH de status: 2xx e aceite, o lote e quem confirma.
+        const settlement = await this.settleCatalogBatch(
+          context,
+          merchantId,
+          response.body,
+          item.id,
+        );
+        if (settlement.kind === 'REFUSED') {
+          return { kind: 'PERMANENT', error: settlement.error };
+        }
+        if (settlement.kind === 'UNCONFIRMED') {
+          return { kind: 'UNKNOWN', error: settlement.error };
+        }
         item.priceCents = targetCents;
         return {
           kind: 'SUCCESS',
-          providerRef: `PRICE:${targetCents}:${item.id}`,
+          providerRef:
+            settlement.kind === 'CONFIRMED'
+              ? `PRICE:${targetCents}:${item.id}:${settlement.batchId}`
+              : `PRICE:${targetCents}:${item.id}`,
         };
       }
       if (response.status >= 500 || response.status === 429) {
@@ -2641,6 +2854,363 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       };
     } catch (error) {
       return commandOutcomeFromError(error, 'ifood item price falhou');
+    }
+  }
+
+  /**
+   * ===========================================================================
+   * O PATCH DE CATALOGO E ASSINCRONO (03/09/2026)
+   * ===========================================================================
+   *
+   * O DEFEITO. Ate aqui qualquer 2xx do PATCH virava SUCCESS: o comando ficava
+   * SUCCEEDED no diario e o instantaneo local de 30 s passava a AFIRMAR que o
+   * item ja estava no estado pedido — entao o comando seguinte nem tentava o
+   * PATCH ("ja esta como pedido"). Se o lote falhasse do lado do iFood, o item
+   * continuava vendendo esgotado e nada acusava ate alguem rodar a
+   * reconciliacao de catalogo. E o pior tipo de falha: silenciosa, e ela apaga
+   * o rastro que permitiria descobri-la.
+   *
+   * O QUE O PARCEIRO FAZ. As CINCO escritas de catalogo — os quatro PATCH
+   * (items/status, items/price, options/status, options/price) e o
+   * `PUT /items` da publicacao — respondem com um `batchId` e processam
+   * DEPOIS. A doc publica e literal: consulte o
+   * `GET /catalog/v2.0/merchants/{merchantId}/batch/{batchId}` ate o status
+   * COMPLETED antes de considerar as mudancas aplicadas, e registre as falhas
+   * individuais de `results[]` (`resourceId` + `result`). O 2xx significa
+   * ACEITO PARA PROCESSAR, nunca APLICADO.
+   *
+   * A LEITURA ESCOLHIDA, conservadora em cada bifurcacao:
+   *
+   * - Corpo 2xx SEM `batchId` -> `NO_BATCH`, e o chamador mantem a leitura
+   *   antiga (aplicado). Nao ha lote a consultar, e transformar isso em duvida
+   *   pararia o "86" em todo ambiente que responde 204 sem corpo.
+   * - Lote COMPLETED com o NOSSO recurso entre os sucessos -> CONFIRMED. So
+   *   AQUI o instantaneo local pode ser mutado.
+   * - Lote COMPLETED com o nosso recurso entre as falhas, ou `failureCount`
+   *   sem lista de resultados -> REFUSED: o lote processou e recusou.
+   * - Lote COMPLETED que NAO cita o nosso recurso -> UNCONFIRMED. Afirmar
+   *   "aplicado" aqui seria exatamente o defeito que este bloco fecha.
+   * - Lote ainda processando quando o orcamento acaba, ou GET do lote
+   *   recusado -> UNCONFIRMED: o PATCH saiu e o efeito e DESCONHECIDO.
+   *
+   * UNCONFIRMED vira `UNKNOWN` no chamador, e isso NAO perde a virada: os
+   * quatro comandos de catalogo sao REPLAY_SAFE (estado e preco ABSOLUTOS),
+   * entao `nextCommandState` reagenda com backoff e, esgotadas as tentativas,
+   * para em FAILED com `requiresReconciliation` — o oposto do sucesso
+   * silencioso de antes. Na PUBLICACAO o mesmo UNKNOWN vira o desfecho
+   * `UNKNOWN` do item no relatorio, e `linkPublishedItems` so grava vinculo
+   * (com o `publishedAt` dentro) para `PUBLISHED`/`UNCHANGED`: nenhuma data de
+   * publicacao nasce de um lote que ninguem confirmou.
+   */
+  private async settleCatalogBatch(
+    context: AdapterContext,
+    merchantId: string,
+    acceptedBody: unknown,
+    /**
+     * O recurso cuja LINHA decide, ou `null` quando o lote inteiro e nosso.
+     *
+     * Os quatro PATCH levam UM recurso e o lote do parceiro pode falar de
+     * outros: la a resposta esta na linha do nosso `resourceId`. O `PUT /items`
+     * e o oposto — um PUT por item, mas o payload leva o item, os grupos e
+     * TODAS as opcoes dele, e os ids que o lote devolve sao os que o parceiro
+     * escolheu nomear. Procurar um id ali recusaria toda publicacao por
+     * "lote fechou sem citar o recurso"; com `null` o veredito e do lote
+     * inteiro, que e exatamente o que aquele PUT enviou.
+     */
+    resourceId: string | null,
+  ): Promise<CatalogBatchSettlement> {
+    const batchId = readCatalogBatchId(acceptedBody);
+    if (!batchId) return { kind: 'NO_BATCH' };
+
+    let view: CatalogBatchView = {
+      state: 'PROCESSING',
+      rawStatus: 'SEM LEITURA',
+      failureCount: 0,
+      results: [],
+    };
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'GET',
+          url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+      if (response.status < 200 || response.status >= 300) {
+        // Inclui o 404 do lote que ainda nao apareceu na leitura: nao e prova
+        // de recusa, e chamar de sucesso seria inventar.
+        return {
+          kind: 'UNCONFIRMED',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} (GET do lote respondeu HTTP ${response.status})`,
+        };
+      }
+      view = readCatalogBatchView(response.body);
+      if (view.state !== 'PROCESSING') break;
+      if (attempt >= CATALOG_BATCH_POLL_BACKOFF_MS.length) break;
+      await sleep(CATALOG_BATCH_POLL_BACKOFF_MS[attempt]);
+    }
+
+    if (view.state === 'PROCESSING') {
+      return {
+        kind: 'UNCONFIRMED',
+        error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} (lote ainda ${view.rawStatus} apos ${CATALOG_BATCH_POLL_MAX_WAIT_MS} ms de espera)`,
+      };
+    }
+    if (view.state === 'FAILED') {
+      return {
+        kind: 'REFUSED',
+        error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} (lote ${view.rawStatus})`,
+      };
+    }
+
+    if (resourceId === null) {
+      // O lote inteiro e nosso: QUALQUER linha recusada e recusa da
+      // publicacao. E o erro parcial que a homologacao descreve — item aceito,
+      // complemento recusado —, e chamar isso de publicado gravaria
+      // `publishedAt` num cardapio que o parceiro so aceitou pela metade.
+      const failed = view.results.filter((entry) => !entry.ok);
+      if (failed.length > 0) {
+        return {
+          kind: 'REFUSED',
+          error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${failed
+            .map((entry) => `${entry.resourceId || 'sem id'} ${entry.detail}`)
+            .join(' | ')}`,
+        };
+      }
+      if (view.failureCount > 0) {
+        return {
+          kind: 'REFUSED',
+          error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} (${view.failureCount} falha(s) no lote)`,
+        };
+      }
+      return { kind: 'CONFIRMED', batchId };
+    }
+
+    const mine = view.results.find((entry) => entry.resourceId === resourceId);
+    if (mine) {
+      return mine.ok
+        ? { kind: 'CONFIRMED', batchId }
+        : {
+            kind: 'REFUSED',
+            error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${mine.detail}`,
+          };
+    }
+    if (view.results.length > 0) {
+      return {
+        kind: 'UNCONFIRMED',
+        error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} (o lote fechou sem citar o recurso ${resourceId})`,
+      };
+    }
+    // Sem lista de resultados o contador e o unico sinal, e o lote tem UM
+    // recurso: uma falha nele e a falha do nosso.
+    if (view.failureCount > 0) {
+      return {
+        kind: 'REFUSED',
+        error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} (${view.failureCount} falha(s) no lote)`,
+      };
+    }
+    return { kind: 'CONFIRMED', batchId };
+  }
+
+  /**
+   * Todas as aparicoes de UMA opcao no instantaneo do catalogo.
+   *
+   * O MESMO complemento ("Adicionar bacon") aparece dentro de todo item que
+   * carrega o grupo dele, e o `optionId` no parceiro e o NOSSO id de
+   * `Modifier` — entao um unico PATCH alcanca todas as aparicoes. A lista
+   * existe para que a mutacao otimista do instantaneo corrija TODAS elas: com
+   * uma so, o comando seguinte na mesma janela de 30 s leria o estado velho
+   * pelo outro item e concluiria "ja esta como pedido" sobre um complemento
+   * que ninguem pausou.
+   */
+  private partnerOptionsById(
+    partner: Awaited<ReturnType<IfoodAdapter['fetchPartnerCatalog']>>,
+    optionId: string,
+  ) {
+    const found: Array<{
+      id: string;
+      name: string;
+      priceCents: number;
+      status: 'AVAILABLE' | 'UNAVAILABLE';
+    }> = [];
+    for (const item of partner.items) {
+      for (const group of item.optionGroups ?? []) {
+        for (const option of group.options ?? []) {
+          if (option.id === optionId) found.push(option);
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Pausa ou retoma um COMPLEMENTO no catalogo do parceiro.
+   *
+   * Criterio nomeado da homologacao do Catalogo, e o buraco operacional que o
+   * "86" do item deixava aberto: acabou o bacon, o "X-Bacon" pausa certo e
+   * "Adicionar bacon" continua vendavel dentro de todos os outros lanches.
+   *
+   * Mesma mecanica de `patchItemStatus`, com uma diferenca de identidade: o
+   * comando carrega o nosso id de `Modifier` e ele JA E o `optionId` do
+   * parceiro (a publicacao envia `options[].id = localModifierId`), entao a
+   * traducao e uma busca no instantaneo — que existe para provar que a opcao
+   * esta publicada la e para nao gastar cota com um PATCH ja aplicado.
+   */
+  private async patchOptionStatus(
+    context: AdapterContext,
+    optionId: string,
+    status: 'AVAILABLE' | 'UNAVAILABLE',
+  ): Promise<CommandOutcome> {
+    try {
+      const merchantId = this.merchantId(context);
+      const partner = await this.cachedPartnerCatalog(context);
+      const options = this.partnerOptionsById(partner, optionId);
+      if (options.length === 0) {
+        // Pode ser opcao nunca publicada OU item cujo parceiro nao devolveu
+        // `optionGroups`. Nos dois casos o PATCH nao teria alvo conhecido e
+        // repetir daria o mesmo resultado — recusa definitiva, com o id no
+        // erro para a tela nomear o complemento.
+        return {
+          kind: 'PERMANENT',
+          error: `IFOOD_OPTION_NOT_IN_CATALOG:${optionId}`,
+        };
+      }
+      if (options.every((option) => option.status === status)) {
+        // Ja esta como pedido em toda aparicao: repetir gastaria cota e um
+        // retry ficaria em loop sobre um estado ja correto.
+        return { kind: 'SUCCESS', providerRef: `OPTION:${status}:${optionId}` };
+      }
+
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${OPTION_STATUS_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ optionId, status }),
+        }),
+      );
+      if (response.status >= 200 && response.status < 300) {
+        // Mesmo lote assincrono do item: 2xx e aceite, nao aplicacao.
+        const settlement = await this.settleCatalogBatch(
+          context,
+          merchantId,
+          response.body,
+          optionId,
+        );
+        if (settlement.kind === 'REFUSED') {
+          return { kind: 'PERMANENT', error: settlement.error };
+        }
+        if (settlement.kind === 'UNCONFIRMED') {
+          return { kind: 'UNKNOWN', error: settlement.error };
+        }
+        for (const option of options) option.status = status;
+        return {
+          kind: 'SUCCESS',
+          providerRef:
+            settlement.kind === 'CONFIRMED'
+              ? `OPTION:${status}:${optionId}:${settlement.batchId}`
+              : `OPTION:${status}:${optionId}`,
+        };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return {
+        kind: 'PERMANENT',
+        error: describePartnerRejection(response.status, response.body),
+      };
+    } catch (error) {
+      return commandOutcomeFromError(
+        error,
+        `ifood option status ${status} falhou`,
+      );
+    }
+  }
+
+  /**
+   * Preco de UM complemento no parceiro (o segundo criterio nomeado).
+   *
+   * Mesma mecanica do preco do item: valor ABSOLUTO em unidade monetaria,
+   * convertido de centavos so aqui; preco ja aplicado e SUCCESS sem PATCH;
+   * payload sem centavo inteiro e recusa definitiva, porque repetir nao o
+   * inventa.
+   */
+  private async patchOptionPrice(
+    context: AdapterContext,
+    optionId: string,
+    priceCents: unknown,
+  ): Promise<CommandOutcome> {
+    if (!Number.isSafeInteger(priceCents) || (priceCents as number) < 0) {
+      return {
+        kind: 'PERMANENT',
+        error: `IFOOD_OPTION_PRICE_INVALID:${String(priceCents)}`,
+      };
+    }
+    const targetCents = priceCents as number;
+    try {
+      const merchantId = this.merchantId(context);
+      const partner = await this.cachedPartnerCatalog(context);
+      const options = this.partnerOptionsById(partner, optionId);
+      if (options.length === 0) {
+        return {
+          kind: 'PERMANENT',
+          error: `IFOOD_OPTION_NOT_IN_CATALOG:${optionId}`,
+        };
+      }
+      if (options.every((option) => option.priceCents === targetCents)) {
+        return {
+          kind: 'SUCCESS',
+          providerRef: `OPTION_PRICE:${targetCents}:${optionId}`,
+        };
+      }
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${OPTION_PRICE_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            optionId,
+            price: { value: targetCents / 100 },
+          }),
+        }),
+      );
+      if (response.status >= 200 && response.status < 300) {
+        const settlement = await this.settleCatalogBatch(
+          context,
+          merchantId,
+          response.body,
+          optionId,
+        );
+        if (settlement.kind === 'REFUSED') {
+          return { kind: 'PERMANENT', error: settlement.error };
+        }
+        if (settlement.kind === 'UNCONFIRMED') {
+          return { kind: 'UNKNOWN', error: settlement.error };
+        }
+        for (const option of options) option.priceCents = targetCents;
+        return {
+          kind: 'SUCCESS',
+          providerRef:
+            settlement.kind === 'CONFIRMED'
+              ? `OPTION_PRICE:${targetCents}:${optionId}:${settlement.batchId}`
+              : `OPTION_PRICE:${targetCents}:${optionId}`,
+        };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return {
+        kind: 'PERMANENT',
+        error: describePartnerRejection(response.status, response.body),
+      };
+    } catch (error) {
+      return commandOutcomeFromError(error, 'ifood option price falhou');
     }
   }
 
@@ -2860,6 +3430,27 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     // pela migration `catalog_item_price_command` (mesmo padrao dos REPORT_*).
     if ((command.type as string) === 'UPDATE_CATALOG_ITEM_PRICE') {
       return this.patchItemPrice(
+        context,
+        command.externalId,
+        command.payload?.priceCents,
+      );
+    }
+    // O "86" do COMPLEMENTO. Lookup por string pelo mesmo motivo: os literais
+    // so pertencem ao enum depois da migration `o_86_do_complemento`.
+    if (
+      (command.type as string) === 'PAUSE_CATALOG_OPTION' ||
+      (command.type as string) === 'RESUME_CATALOG_OPTION'
+    ) {
+      return this.patchOptionStatus(
+        context,
+        command.externalId,
+        (command.type as string) === 'PAUSE_CATALOG_OPTION'
+          ? 'UNAVAILABLE'
+          : 'AVAILABLE',
+      );
+    }
+    if ((command.type as string) === 'UPDATE_CATALOG_OPTION_PRICE') {
+      return this.patchOptionPrice(
         context,
         command.externalId,
         command.payload?.priceCents,
