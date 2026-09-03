@@ -12218,6 +12218,32 @@ textarea:focus-visible {
   grid-column: 1 / -1;
 }
 
+.cash-difference-preview.is-blind {
+  border-style: dashed;
+}
+
+.cash-difference-preview.is-blind button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--ros-on-brand, #fff);
+  font-size: 0.6875rem;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.cash-difference-preview.is-blind button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cash-close-locked {
+  color: var(--muted);
+  font-size: 0.625rem;
+}
+
 .cash-difference-preview.is-ok {
   border-color: rgba(38, 114, 74, 0.2);
   background: var(--success-soft);
