@@ -30,9 +30,17 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
-const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const ROOT = new URL("..", import.meta.url).pathname.replace(
+  /^\/([A-Za-z]:)/,
+  "$1",
+);
 export const WEB_SRC = join(ROOT, "apps", "web", "src");
-export const BASELINE_PATH = join(ROOT, "scripts", "baselines", "token-adoption.json");
+export const BASELINE_PATH = join(
+  ROOT,
+  "scripts",
+  "baselines",
+  "token-adoption.json",
+);
 
 const UPDATE_BASELINE = process.argv.includes("--update-baseline");
 const ALLOW_REGRESSION = process.argv.includes("--allow-regression");
@@ -88,7 +96,10 @@ const BYTE_TOLERANCE = 1024;
  * worktree recém-criada e container — e a baseline volta a significar CSS.
  */
 export function normalizedByteLength(file) {
-  return Buffer.byteLength(canonicalSubstrateText(readFileSync(file, "utf8")), "utf8");
+  return Buffer.byteLength(
+    canonicalSubstrateText(readFileSync(file, "utf8")),
+    "utf8",
+  );
 }
 
 /**
@@ -133,8 +144,7 @@ export function canonicalSubstrateText(text) {
         cabeca +
         valor.replace(
           /(?<![\w.#-])(\d*\.?\d+)rem/g,
-          (_unidade, numero) =>
-            `${Number((Number(numero) * 16).toFixed(5))}px`,
+          (_unidade, numero) => `${Number((Number(numero) * 16).toFixed(5))}px`,
         ),
     );
 }
@@ -175,7 +185,8 @@ function extractLegacyVocabulary() {
   return vocab;
 }
 
-const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z])/g;
+const HEX_RE =
+  /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z])/g;
 const VAR_RE = /var\(\s*--([a-z0-9-]+)/gi;
 
 function countMatches(text, re) {
@@ -215,7 +226,10 @@ function main() {
     const rel = relative(WEB_SRC, full);
     if (excludeSet.has(rel) || substrateSet.has(rel)) continue;
     const isCss = rel.endsWith(".css");
-    const isTsx = /\.(tsx|ts)$/.test(rel) && !/\.(test|spec)\./.test(rel) && !rel.endsWith(".d.ts");
+    const isTsx =
+      /\.(tsx|ts)$/.test(rel) &&
+      !/\.(test|spec)\./.test(rel) &&
+      !rel.endsWith(".d.ts");
     if (!isCss && !isTsx) continue;
 
     const text = readFileSync(full, "utf8");
@@ -251,10 +265,13 @@ function main() {
   const report = [...areas.entries()]
     .map(([area, m]) => {
       const denom = m.v2VarRefs + m.legacyVarRefs;
-      const adoption = denom === 0 ? 100 : Math.round((m.v2VarRefs / denom) * 100);
+      const adoption =
+        denom === 0 ? 100 : Math.round((m.v2VarRefs / denom) * 100);
       return { area, ...m, adoption };
     })
-    .sort((a, b) => a.adoption - b.adoption || b.legacyVarRefs - a.legacyVarRefs);
+    .sort(
+      (a, b) => a.adoption - b.adoption || b.legacyVarRefs - a.legacyVarRefs,
+    );
 
   const totals = report.reduce(
     (acc, r) => {
@@ -266,12 +283,21 @@ function main() {
     { v2: 0, legacy: 0, tsxHex: 0 },
   );
   const globalAdoption =
-    totals.v2 + totals.legacy === 0 ? 100 : Math.round((totals.v2 / (totals.v2 + totals.legacy)) * 100);
+    totals.v2 + totals.legacy === 0
+      ? 100
+      : Math.round((totals.v2 / (totals.v2 + totals.legacy)) * 100);
 
   // ---------- Saída ----------
   console.log("");
   console.log("Placar de adoção V2 (var --ros-* vs. legado) — pior primeiro");
-  console.log("area".padEnd(34) + "adoção".padStart(7) + "v2".padStart(7) + "legado".padStart(8) + "hexTSX".padStart(8) + "hexCSS".padStart(8));
+  console.log(
+    "area".padEnd(34) +
+      "adoção".padStart(7) +
+      "v2".padStart(7) +
+      "legado".padStart(8) +
+      "hexTSX".padStart(8) +
+      "hexCSS".padStart(8),
+  );
   for (const r of report) {
     console.log(
       r.area.padEnd(34) +
@@ -289,9 +315,13 @@ function main() {
 
   const worst = report.filter((r) => r.adoption < 100).slice(0, 5);
   for (const r of worst) {
-    const top = [...r.legacyNames.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const top = [...r.legacyNames.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
     if (top.length > 0) {
-      console.log(`  ${r.area}: top legado → ${top.map(([n, c]) => `--${n}×${c}`).join(", ")}`);
+      console.log(
+        `  ${r.area}: top legado → ${top.map(([n, c]) => `--${n}×${c}`).join(", ")}`,
+      );
     }
   }
 
@@ -303,13 +333,18 @@ function main() {
     substrateBytesUnit: "lf-normalized",
     substrateBytes,
     areas: Object.fromEntries(
-      report.map((r) => [r.area, { legacyVarRefs: r.legacyVarRefs, tsxHexLiterals: r.tsxHexLiterals }]),
+      report.map((r) => [
+        r.area,
+        { legacyVarRefs: r.legacyVarRefs, tsxHexLiterals: r.tsxHexLiterals },
+      ]),
     ),
   };
 
   if (!existsSync(BASELINE_PATH)) {
     writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2) + "\n");
-    console.log(`\n[token-adoption] baseline inicial gravada em ${relative(ROOT, BASELINE_PATH)}.`);
+    console.log(
+      `\n[token-adoption] baseline inicial gravada em ${relative(ROOT, BASELINE_PATH)}.`,
+    );
     return;
   }
 
@@ -321,8 +356,17 @@ function main() {
     failures.push(
       `substrato legado cresceu: ${substrateBytes} bytes (normalizados em LF) > baseline ${baseline.substrateBytes} (+${BYTE_TOLERANCE} tolerância). O CSS legado só pode encolher — novo estilo pertence ao V2.`,
     );
-  } else if (substrateBytes < (baseline.substrateBytes ?? 0)) {
-    improvements.push(`substrato: ${baseline.substrateBytes} → ${substrateBytes} bytes`);
+  } else if (substrateBytes !== (baseline.substrateBytes ?? 0)) {
+    // O CI (scripts/tests/token-adoption-eol.test.mjs) exige a baseline EXATA
+    // na unidade LF. Ate 03/09/2026 este portao aceitava crescimento dentro da
+    // tolerancia e tratava encolhimento como "melhoria" opcional — e o portao
+    // local isolava o teste. Resultado: 39/39 verdes aqui, vermelho no CI.
+    // Agora a regra e a mesma nos dois lugares: mudou o CSS, regrave a
+    // baseline no mesmo commit (a regravacao continua recusando piora acima
+    // da tolerancia sem --allow-regression).
+    failures.push(
+      `substrato ${substrateBytes < baseline.substrateBytes ? "encolheu" : "mudou"}: ${baseline.substrateBytes} → ${substrateBytes} bytes (LF). O CI exige a baseline exata — rode \`pnpm check:web:tokens:update\` e inclua scripts/baselines/token-adoption.json no commit.`,
+    );
   }
 
   for (const [area, m] of Object.entries(current.areas)) {
@@ -336,30 +380,44 @@ function main() {
       continue;
     }
     if (m.legacyVarRefs > base.legacyVarRefs) {
-      failures.push(`"${area}": refs legadas subiram ${base.legacyVarRefs} → ${m.legacyVarRefs}.`);
+      failures.push(
+        `"${area}": refs legadas subiram ${base.legacyVarRefs} → ${m.legacyVarRefs}.`,
+      );
     } else if (m.legacyVarRefs < base.legacyVarRefs) {
-      improvements.push(`"${area}": refs legadas ${base.legacyVarRefs} → ${m.legacyVarRefs}`);
+      improvements.push(
+        `"${area}": refs legadas ${base.legacyVarRefs} → ${m.legacyVarRefs}`,
+      );
     }
     if (m.tsxHexLiterals > base.tsxHexLiterals) {
-      failures.push(`"${area}": hex literais em TSX subiram ${base.tsxHexLiterals} → ${m.tsxHexLiterals}.`);
+      failures.push(
+        `"${area}": hex literais em TSX subiram ${base.tsxHexLiterals} → ${m.tsxHexLiterals}.`,
+      );
     } else if (m.tsxHexLiterals < base.tsxHexLiterals) {
-      improvements.push(`"${area}": hex TSX ${base.tsxHexLiterals} → ${m.tsxHexLiterals}`);
+      improvements.push(
+        `"${area}": hex TSX ${base.tsxHexLiterals} → ${m.tsxHexLiterals}`,
+      );
     }
   }
 
   if (UPDATE_BASELINE) {
     if (failures.length > 0 && !ALLOW_REGRESSION) {
-      console.error("\n[token-adoption] recuso apertar a catraca com regressões pendentes (use --allow-regression se for intencional):");
+      console.error(
+        "\n[token-adoption] recuso apertar a catraca com regressões pendentes (use --allow-regression se for intencional):",
+      );
       for (const f of failures) console.error(`  ✗ ${f}`);
       process.exit(1);
     }
     writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2) + "\n");
-    console.log(`\n[token-adoption] baseline atualizada (${improvements.length} melhorias consolidadas).`);
+    console.log(
+      `\n[token-adoption] baseline atualizada (${improvements.length} melhorias consolidadas).`,
+    );
     return;
   }
 
   if (improvements.length > 0) {
-    console.log(`\n[token-adoption] ${improvements.length} melhorias vs. baseline — rode com --update-baseline para apertar a catraca:`);
+    console.log(
+      `\n[token-adoption] ${improvements.length} melhorias vs. baseline — rode com --update-baseline para apertar a catraca:`,
+    );
     for (const i of improvements.slice(0, 10)) console.log(`  ✓ ${i}`);
   }
 
@@ -374,6 +432,9 @@ function main() {
 
 // Executa só como CLI. Importado (pelo contrato em scripts/tests) o módulo
 // expõe a medição sem rodar o gate nem reescrever a baseline.
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   main();
 }
