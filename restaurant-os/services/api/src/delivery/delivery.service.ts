@@ -3128,6 +3128,9 @@ export class DeliveryService {
           // cliente ouvir um preço no telefone e ver outro na comanda.
           feeCents: priced?.feeCents ?? null,
           outOfRange: priced?.outOfRange ?? false,
+          // Linha reta, ANTES de escolher: a taxa final do ponto escolhido e
+          // cotada por rota (`measureToPoint`), a mesma regua do link publico.
+          feeEstimated: true as const,
         };
       }),
     };
