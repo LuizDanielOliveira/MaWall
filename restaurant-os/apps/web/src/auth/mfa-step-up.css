@@ -30,7 +30,8 @@
 }
 
 .mfa-factor-switch button {
-  min-height: 38px;
+  /* 44px: piso de toque; o .ds-btn nao alcanca este seletor. */
+  min-height: 44px;
   padding: 0 10px;
   border: 0;
   border-radius: 7px;
@@ -133,7 +134,8 @@
   background: transparent;
   color: var(--ros-text);
   font: inherit;
-  font-size: 0.9375rem;
+  /* 16px: abaixo disso o iOS da zoom ao focar, e o modal sai do lugar. */
+  font-size: 1rem;
   letter-spacing: 0.08em;
 }
 
