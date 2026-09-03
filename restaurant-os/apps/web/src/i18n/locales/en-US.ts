@@ -3086,8 +3086,12 @@ const enUS: TranslationResource = {
       waiting: "Waiting",
       partial: "Partial",
       paid: "Paid",
-      closedToday: "Closed today",
+      closedInPeriod: "Closed in period",
       outstanding: "Outstanding",
+      outstandingHint:
+        "Balance of every open, requested or partial bill of the branch, with no period cut.",
+      outstandingUnavailable: "Balance unavailable right now",
+      overpaid: "To refund",
     },
     list: {
       loading: "Loading bills...",
@@ -3500,6 +3504,12 @@ const enUS: TranslationResource = {
         physicalNoticeTitle: "Count only the physical cash in the drawer",
         physicalNoticeBody:
           "Pix, cards, vouchers and courtesy do not enter the counted amount.",
+        blindTitle: "Blind count",
+        blindHint:
+          "The expected amount and the difference only show after you confirm the count. Check before confirming: once confirmed, the counted amount does not change.",
+        confirmCount: "Confirm count",
+        countedLocked:
+          "Count confirmed. To correct it, cancel and open the closing again.",
         expectedCash: "Physical cash expected in the drawer",
         countedCash: "Physical cash counted in the drawer",
         countedPlaceholder: "$0.00",

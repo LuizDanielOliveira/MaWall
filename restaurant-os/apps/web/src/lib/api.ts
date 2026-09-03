@@ -4806,6 +4806,22 @@ export type PaginatedBills = {
   limit: number;
 };
 
+/**
+ * Saldo devido a filial AGORA, vindo inteiro do servidor: toda conta aberta,
+ * solicitada ou parcialmente paga, sem janela de data e sem teto de pagina.
+ * `overpaidCents` e dinheiro a devolver (pago acima do total), nao "resta zero".
+ */
+export type BillsOutstanding = {
+  owedCents: number;
+  overpaidCents: number;
+  counts: {
+    open: number;
+    paymentRequested: number;
+    partiallyPaid: number;
+  };
+  measuredAt: string;
+};
+
 export type KitchenTicketItem = {
   id: string;
   kitchenTicketId: string;
@@ -9264,6 +9280,9 @@ export const api = {
 
   bills(token: string, query?: BillsQuery) {
     return apiFetch<PaginatedBills>("/bills", { token, query });
+  },
+  billsOutstanding(token: string) {
+    return apiFetch<BillsOutstanding>("/bills/outstanding", { token });
   },
 
   billBySession(token: string, tableSessionId: string) {
