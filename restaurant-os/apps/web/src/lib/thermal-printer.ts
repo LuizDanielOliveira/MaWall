@@ -169,7 +169,7 @@ export function printerRoleForDocument(
  * A identidade de modelo como o operador consegue conferir na etiqueta do
  * aparelho: `vendor:product` em hexadecimal, o mesmo formato que o Chrome
  * mostra em `chrome://device-log`. `null` quando nao ha identidade legivel —
- * a tela diz "não pareado" em vez de exibir um par pela metade.
+ * a tela diz "nao pareado" em vez de exibir um par pela metade.
  */
 export function formatPrinterIdentity(
   identity: PrinterIdentity | undefined,
@@ -185,7 +185,7 @@ export function formatPrinterIdentity(
  * As identidades das portas que ESTE navegador ja autorizou, para a tela poder
  * dizer quantas respondem pela mesma identidade de modelo (duas termicas
  * iguais) e se a impressora pareada esta ligada agora. Devolve `[]` sem
- * WebSerial ou se a consulta falhar: a tela degrada para "não sei", nunca para
+ * WebSerial ou se a consulta falhar: a tela degrada para "nao sei", nunca para
  * uma afirmacao inventada.
  */
 export async function readGrantedPrinterIdentities(): Promise<

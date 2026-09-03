@@ -788,7 +788,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ros-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 760;
 }
 
@@ -833,7 +833,7 @@
   background: var(--kds-card-bg);
   color: var(--ros-text);
   font-family: var(--kds-font);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 760;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -846,7 +846,7 @@
 
 .mode-kiosk .kds-ticket-undo-text,
 .mode-kiosk .kds-ticket-undo-button {
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .kds-ticket-head {

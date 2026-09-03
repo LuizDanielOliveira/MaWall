@@ -4814,7 +4814,7 @@
 .channel-finance__alert {
   margin: 0;
   color: var(--ros-danger);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 .channel-finance__block {

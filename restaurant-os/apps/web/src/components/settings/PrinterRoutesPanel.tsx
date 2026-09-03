@@ -12,7 +12,7 @@ import {
 } from "../../lib/thermal-printer";
 import "./printer-routes-panel.css";
 
-/** O rótulo de cada papel, estático: chave de i18n não se monta em runtime. */
+/** O rotulo de cada papel, estatico: chave de i18n nao se monta em runtime. */
 const ROLE_LABEL_KEY: Record<PrinterRole, string> = {
   kitchen: "settings.printers.roleKitchen",
   bar: "settings.printers.roleBar",
@@ -45,7 +45,7 @@ const ROLE_LABEL_KEY: Record<PrinterRole, string> = {
  */
 export function PrinterRoutesPanel() {
   const { t } = useTranslation();
-  /** {papel -> identidade formatada}; papel ausente = não pareado. */
+  /** {papel -> identidade formatada}; papel ausente = nao pareado. */
   const [routes, setRoutes] = useState<Partial<Record<PrinterRole, string>>>(
     {},
   );

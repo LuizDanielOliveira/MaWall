@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "./shift-close.css";
 import "../../features/commerce/commerce-v2.css";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
@@ -1874,7 +1875,7 @@ function ShiftView({
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [forceReason, setForceReason] = useState("");
-  /** O segundo gesto do fechamento a força: motivo escrito E confirmado. */
+  /** O segundo gesto do fechamento a forca: motivo escrito E confirmado. */
   const [forceConfirmado, setForceConfirmado] = useState(false);
   const motivoServe = forceReasonIsUsable(forceReason);
 

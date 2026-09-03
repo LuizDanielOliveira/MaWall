@@ -9,7 +9,7 @@
 .printer-routes {
   margin-block-start: 20px;
   padding-block-start: 18px;
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--ros-border);
   display: grid;
   gap: 12px;
 }
@@ -18,18 +18,18 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  color: var(--text);
+  color: var(--ros-text);
 }
 
 .printer-routes-head strong {
   display: block;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .printer-routes-head p {
   margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
   line-height: 1.45;
 }
 
@@ -47,31 +47,31 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 
 .printer-routes-role {
   display: grid;
   gap: 2px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* A identidade e monoespacada porque o operador COMPARA com a etiqueta do
    aparelho: 04b8:0202 tem de alinhar caractere a caractere. */
 .printer-routes-identity {
-  color: var(--muted);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
 }
 
 .printer-routes-ambiguous {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--warning, #a86b12);
-  font-size: 11px;
+  color: var(--ros-warning, #a86b12);
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
@@ -81,18 +81,18 @@
   align-items: center;
   gap: 6px;
   padding: 0 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
   background: transparent;
-  color: var(--text);
-  font-size: 12px;
+  color: var(--ros-text);
+  font-size: 0.75rem;
   font-weight: 650;
   cursor: pointer;
 }
 
 .printer-routes-note {
   margin: 0;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
   line-height: 1.5;
 }

@@ -149,7 +149,7 @@
 }
 
 .doc-modal-paper-hint {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted, #6b7280);
 }
 
@@ -207,7 +207,7 @@
   border-radius: 8px;
   background: var(--ros-color-amber-50, #fdf6e3);
   color: var(--ros-color-ink-700, #3f3a2f);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.45;
 }
 

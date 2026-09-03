@@ -543,7 +543,7 @@ function SettingsPanel({
               painel diz em QUAL impressora deste terminal cada papel sai — e e
               o unico lugar onde um pareamento errado pode ser desfeito sem ter
               um documento aberto na tela. Fica sem gate de permissao de
-              propósito: a autorizacao de porta serial e do navegador deste
+              proposito: a autorizacao de porta serial e do navegador deste
               aparelho, nao da filial, e nao ha nada para salvar no servidor. */}
           {group.id === "print" && <PrinterRoutesPanel />}
 
