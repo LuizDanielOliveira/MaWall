@@ -7,6 +7,13 @@
  * texto hardcoded. A contagem por arquivo nunca pode SUBIR (baseline em
  * scripts/baselines/i18n-adoption.json); migrou uma tela → rode
  * check:web:i18n:update para apertar.
+ *
+ * SEGUNDA HEURÍSTICA (03/09/2026): contar acento premia quem tira o acento.
+ * A varredura de telas achou 14 textos crus em um só componente, todos
+ * escritos sem acento ("Operacao sob controle", "recepcao", "salao") — e o
+ * portão dizia zero. `jsxText` conta nós de texto JSX (o que fica entre `>`
+ * e `<` na mesma linha, fora de `{}`) com pelo menos duas palavras. Mesma
+ * catraca, baseline própria dentro do mesmo arquivo.
  */
 
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
@@ -36,19 +43,48 @@ function walk(dir, out = []) {
   return out;
 }
 
+// Nó de texto JSX na mesma linha: `>` texto `<`, sem `{}` no meio, e com ao
+// menos duas palavras de duas letras. Só TSX: em .ts não há JSX.
+const JSX_TEXT = />\s*([^<>{}\n]*?)\s*</g;
+const TWO_WORDS = /[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ]{2,}/;
+
+function countJsxText(source) {
+  let n = 0;
+  for (const match of source.matchAll(JSX_TEXT)) {
+    if (TWO_WORDS.test(match[1])) n += 1;
+  }
+  return n;
+}
+
 const files = {};
 let total = 0;
+const jsxFiles = {};
+let jsxTotal = 0;
 for (const f of walk(WEB_SRC)) {
-  const n = (readFileSync(f, "utf8").match(ACCENTS) ?? []).length;
+  const source = readFileSync(f, "utf8");
+  const rel = relative(WEB_SRC, f).replaceAll("\\", "/");
+  const n = (source.match(ACCENTS) ?? []).length;
   if (n > 0) {
-    const rel = relative(WEB_SRC, f).replaceAll("\\", "/");
     files[rel] = n;
     total += n;
   }
+  if (f.endsWith(".tsx")) {
+    const j = countJsxText(source);
+    if (j > 0) {
+      jsxFiles[rel] = j;
+      jsxTotal += j;
+    }
+  }
 }
 
-const current = { generatedBy: "scripts/check-i18n-adoption.mjs", total, files };
+const current = {
+  generatedBy: "scripts/check-i18n-adoption.mjs",
+  total,
+  files,
+  jsxText: { total: jsxTotal, files: jsxFiles },
+};
 console.log(`[i18n] ${total} caracteres acentuados hardcoded em ${Object.keys(files).length} arquivos TSX.`);
+console.log(`[i18n] ${jsxTotal} nós de texto JSX com duas palavras ou mais em ${Object.keys(jsxFiles).length} arquivos TSX.`);
 
 if (!existsSync(BASELINE_PATH)) {
   writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2) + "\n");
@@ -65,6 +101,21 @@ for (const [file, n] of Object.entries(files)) {
     failures.push(`arquivo novo com texto pt-BR hardcoded: ${file} (${n}). Strings novas nascem em t().`);
   } else if (n > base) {
     failures.push(`${file}: acentos hardcoded subiram ${base} → ${n}.`);
+  } else if (n < base) {
+    improvements += 1;
+  }
+}
+
+if (!baseline.jsxText && !UPDATE) {
+  failures.push("baseline sem `jsxText`: rode check:web:i18n:update para registrar o estoque de texto JSX.");
+}
+for (const [file, n] of Object.entries(jsxFiles)) {
+  const base = baseline.jsxText?.files?.[file];
+  if (!baseline.jsxText) break;
+  if (base === undefined) {
+    failures.push(`arquivo novo com texto JSX cru: ${file} (${n}). Texto novo nasce em t().`);
+  } else if (n > base) {
+    failures.push(`${file}: nós de texto JSX cru subiram ${base} → ${n}.`);
   } else if (n < base) {
     improvements += 1;
   }
