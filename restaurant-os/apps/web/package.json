@@ -13,8 +13,8 @@
   "scripts": {
     "predev": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "prebuild": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
-    "build": "pnpm --filter @restaurant-os/help-catalog build && tsc -b && vite build",
+    "prebuild": "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync",
+    "build": "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && tsc -b && vite build",
     "lint": "node ./scripts/lint-budget.mjs",
     "test": "node --test ./src/lib/*.test.mjs",
     "preview": "vite preview --port 4173",
