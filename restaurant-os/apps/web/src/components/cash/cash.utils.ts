@@ -1,4 +1,5 @@
-import { ApiError, type CashMovementType, type PaymentMethod } from "../../lib/api";
+import type { CashMovementType, PaymentMethod } from "../../lib/api";
+import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   formatCurrency,
   formatDateTime,
@@ -62,7 +63,5 @@ export function formatCashDate(t: Translator, value?: string | null) {
 }
 
 export function getCashErrorMessage(t: Translator, error: unknown) {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return t("cash.common.operationError");
+  return operatorErrorMessage(error, t, t("cash.common.operationError"));
 }

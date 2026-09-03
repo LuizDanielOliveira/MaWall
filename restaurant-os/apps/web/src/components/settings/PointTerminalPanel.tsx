@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,6 @@ import {
   Smartphone,
 } from "lucide-react";
 import {
-  ApiError,
   api,
   type PaymentTerminal,
   type PaymentTerminalDevice,
@@ -126,11 +126,11 @@ export function PointTerminalPanel({ token, canManage }: Props) {
     const reason = pointUnavailableReason(erro);
     const chave = pointUnavailableTextKey("settings", reason);
     if (chave) return t(chave);
-    if (erro instanceof ApiError) {
-      const payload = erro.payload as { message?: string } | null;
-      return payload?.message ?? erro.message;
-    }
-    return t("settings.pointTerminal.errors.generic");
+    return operatorErrorMessage(
+      erro,
+      t,
+      t("settings.pointTerminal.errors.generic"),
+    );
   }
 
   /** Toda resposta traz o retrato inteiro; a tela apenas o adota. */

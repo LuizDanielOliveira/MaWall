@@ -1,9 +1,9 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Download, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ApiError,
   api,
   type CustomerErasureReport,
   type CustomerPersonalDataExport,
@@ -413,10 +413,5 @@ function mensagemDeErro(
   error: unknown,
   t: (key: string) => string,
 ): string {
-  if (error instanceof ApiError) {
-    const payload = error.payload as { message?: string } | undefined;
-    if (payload?.message) return payload.message;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return t("customers.errors.save");
+  return operatorErrorMessage(error, t, t("customers.errors.save"));
 }

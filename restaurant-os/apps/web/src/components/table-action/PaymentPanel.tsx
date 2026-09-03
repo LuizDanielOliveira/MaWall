@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   AlertTriangle,
   Banknote,
@@ -24,7 +25,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
-  ApiError,
   type Bill,
   type BillItem,
   type BillSplit,
@@ -469,8 +469,7 @@ export function PaymentPanel({
   }
 
   function errorMessage(error: unknown): string {
-    if (error instanceof ApiError && error.message) return error.message;
-    return t("tableOps.paypanel.errorGeneric");
+    return operatorErrorMessage(error, t, t("tableOps.paypanel.errorGeneric"));
   }
 
   /** Volta o alvo para o caminho normal: a conta inteira que ainda falta. */

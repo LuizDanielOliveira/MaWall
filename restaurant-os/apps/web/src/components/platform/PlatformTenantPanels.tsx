@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -38,7 +39,6 @@ import { UsageMeter } from "../commercial/SubscriptionPanel";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
-  ApiError,
   api,
   type CommercialEntitlement,
   type CommercialSubscriptionReactivation,
@@ -253,9 +253,7 @@ export function PlatformTenantPlanPanel({
 
   function showActionError(error: unknown) {
     setActionError(
-      error instanceof ApiError
-        ? error.message
-        : t("platformPage.tenant.plan.actionError"),
+      operatorErrorMessage(error, t, t("platformPage.tenant.plan.actionError")),
     );
   }
   function openAssign() {

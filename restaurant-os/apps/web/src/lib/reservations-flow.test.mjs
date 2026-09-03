@@ -197,8 +197,9 @@ test("submitNote trata a falha e preserva o rascunho", () => {
   assert.ok(submitNote, "submitNote nao encontrada em CustomersCenter.tsx");
   assert.match(submitNote[0], /\} catch \(error\) \{/);
   assert.match(submitNote[0], /setNoteError\(/);
-  // Mensagem real do servidor quando houver; nunca so um generico.
-  assert.match(submitNote[0], /payload\?\.message/);
+  // Motivo real do servidor (por codigo/frase, via tradutor unico); nunca so
+  // um generico — e nunca "Erro HTTP ... em /path".
+  assert.match(submitNote[0], /operatorErrorMessage\(error, t,/);
 
   const catchBlock = submitNote[0].match(
     /\} catch \(error\) \{([\s\S]*?)\n    \} finally \{/,

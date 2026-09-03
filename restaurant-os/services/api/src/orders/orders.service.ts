@@ -2217,9 +2217,11 @@ export class OrdersService {
       // Cancelar pedido JÁ ENVIADO só se a filial permitir e nada entrou em
       // preparo (Configurações → Pedidos e conta).
       if (!settings.allowCancelSentOrderBeforePreparation) {
-        throw new BadRequestException(
-          'Somente pedidos em rascunho podem ser cancelados por aqui.',
-        );
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'ORDER_DRAFT_ONLY',
+          message: 'Somente pedidos em rascunho podem ser cancelados por aqui.',
+        });
       }
       const startedStatuses: OrderItemStatus[] = [
         OrderItemStatus.IN_PREPARATION,

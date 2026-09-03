@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   BarChart3,
   Bike,
@@ -527,7 +528,7 @@ export function AppShell({
       await stopSupportSession();
     } catch (error) {
       setSupportStopError(
-        error instanceof Error ? error.message : t("supportSession.stopError"),
+        operatorErrorMessage(error, t, t("supportSession.stopError")),
       );
     } finally {
       setSupportStopPending(false);

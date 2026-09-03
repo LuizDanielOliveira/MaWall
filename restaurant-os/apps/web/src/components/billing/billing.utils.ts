@@ -1,3 +1,5 @@
+import { ApiError } from '../../lib/api-error';
+import { operatorErrorMessage, serverErrorCode } from '../../lib/operator-error';
 import type {
   Bill,
   BillStatus,
@@ -294,30 +296,23 @@ export function getBillTimeline(t: Translator, bill: Bill): BillTimelineEntry[] 
   );
 }
 
-export function getBillErrorMessage(t: Translator, error: unknown) {
-  const message =
-    error instanceof Error ? error.message : t('billing.errors.update');
-  // Normaliza sem diacriticos para casar com as mensagens do backend.
-  const normalized = message
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
+/**
+ * Por CODIGO, nao por substring. O servidor recusa com `code` estruturado
+ * (bills.service `recusa()`); a frase dele muda sem derrubar esta traducao.
+ * O que nao tem codigo passa pelo tradutor unico: frase de operador do
+ * servidor, copy por status, e nunca "Erro HTTP ... em /path".
+ */
+const BILL_ERROR_COPY: Record<string, string> = {
+  BILL_PENDING_PRODUCTION: 'billing.errors.production',
+  BILL_OVER_REMAINING: 'billing.errors.overRemaining',
+  BILL_ALREADY_CLOSED: 'billing.errors.alreadyClosed',
+};
 
-  if (normalized.includes('producao')) {
-    return t('billing.errors.production');
-  }
-  if (normalized.includes('maior que o valor restante')) {
-    return t('billing.errors.overRemaining');
-  }
-  if (normalized.includes('ainda nao esta paga')) {
-    return t('billing.errors.notPaid');
-  }
-  if (normalized.includes('ja fechada')) {
-    return t('billing.errors.alreadyClosed');
-  }
-  if (normalized.includes('permiss')) {
+export function getBillErrorMessage(t: Translator, error: unknown) {
+  const code = serverErrorCode(error);
+  if (code && BILL_ERROR_COPY[code]) return t(BILL_ERROR_COPY[code]);
+  if (error instanceof ApiError && error.status === 403) {
     return t('billing.errors.permission');
   }
-
-  return message;
+  return operatorErrorMessage(error, t, t('billing.errors.update'));
 }

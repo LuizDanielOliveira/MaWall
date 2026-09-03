@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMemo, useState } from "react";
 import {
   useMutation,
@@ -114,7 +115,9 @@ function HoursFallback({
     );
   }
 
-  const detail = query.error instanceof Error ? query.error.message : null;
+  // O motivo do servidor (por codigo/frase), nunca "Erro HTTP ... em /path";
+  // sem motivo util, o paragrafo de dica nao aparece.
+  const detail = query.error ? operatorErrorMessage(query.error, t, "") : null;
   return (
     <section className="sfp__block">
       <div className="sfp__section-head">
@@ -195,9 +198,7 @@ export function StorefrontHoursBlock({ token, canManage }: BlockProps) {
     },
     onError: (error: unknown) =>
       toast.danger(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.saveFailed"),
+        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
       ),
   });
 
@@ -478,9 +479,7 @@ function ExceptionsSection({
     },
     onError: (error: unknown) =>
       toast.danger(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.saveFailed"),
+        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
       ),
   });
 
@@ -493,9 +492,7 @@ function ExceptionsSection({
     },
     onError: (error: unknown) =>
       toast.danger(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.saveFailed"),
+        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
       ),
   });
 
@@ -760,9 +757,7 @@ export function StorefrontPauseBlock({ token, canManage }: BlockProps) {
     },
     onError: (error: unknown) =>
       toast.danger(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.pause.failed"),
+        operatorErrorMessage(error, t, t("settings.storefront.pause.failed")),
       ),
   });
 
