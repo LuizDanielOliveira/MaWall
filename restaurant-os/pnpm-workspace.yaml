@@ -53,6 +53,12 @@ overrides:
   # (vite-plugin-pwa > workbox-build e prisma > @prisma/dev); todos os
   # consumidores aceitam a linha 3.x.
   fast-uri: 3.1.7
+  # GHSA-px8p-9vwx-vf98 (MODERATE): unzipSync entra em laco infinito com um
+  # ZIP64 malformado. Publicado em 03/09/2026 contra o lockfile parado; patch
+  # em 0.6.11, unico da propria linha 0.6.x. Caminho: apps/web >
+  # @react-three/drei > three-stdlib (aceita ^0.6.9). A copia 0.8.3 que o
+  # three@0.184 traz nao esta na faixa vulneravel e nao muda.
+  fflate@0.6: 0.6.11
   hono: 4.12.34
   # 5.2.1 e o TETO vulneravel de GHSA-pm4m-ph32-ghv5 (parsing exponencial).
   js-yaml: 5.2.2
