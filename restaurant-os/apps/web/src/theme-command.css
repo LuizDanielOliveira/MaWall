@@ -23,7 +23,7 @@
   align-items: center;
   gap: 6px;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -135,7 +135,7 @@
 }
 .floor-map-shell.is-command .floor-table-search input,
 .floor-map-shell.is-command .floor-status-filter select {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .floor-map-shell.is-command .floor-operation-strip {
@@ -157,12 +157,12 @@
 
 /* ===== Hierarquia da mesa: número em destaque, status/métrica de apoio ==== */
 .floor-map-shell.is-command .gmap-top strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 850;
   letter-spacing: -0.02em;
 }
 .floor-map-shell.is-command .gmap-top small {
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -216,7 +216,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   gap: 6px;
 }
 .gmap-intel-group-label {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 850;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -264,7 +264,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   background: transparent;
   color: var(--muted);
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   transition:
     background 0.18s ease,
     color 0.18s ease,
@@ -297,7 +297,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   background: transparent;
   color: var(--muted);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
   transition:
     background 0.16s ease,
@@ -391,7 +391,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
@@ -405,7 +405,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .gmap-intel-kicker {
   display: block;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -416,7 +416,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   display: block;
   margin-top: 3px;
   font-family: var(--font-display);
-  font-size: 15.5px;
+  font-size: 0.96875rem;
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -460,7 +460,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .gmap-intel-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--muted);
 }
@@ -486,7 +486,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .gmap-priority-summary b {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -495,7 +495,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 .gmap-priority-summary strong {
   margin-top: 2px;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 1.125rem;
   color: var(--text);
 }
 
@@ -598,20 +598,20 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 }
 
 .gmap-intel-alert-copy strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
 .gmap-intel-alert-copy small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
 }
 
 .gmap-intel-alert-copy em {
   margin-top: 3px;
   color: var(--accent-strong);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-style: normal;
   font-weight: 850;
 }
@@ -623,7 +623,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 850;
 }
 
@@ -706,7 +706,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 }
 
 .gmap-intel-row-main strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -714,7 +714,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 }
 
 .gmap-intel-row-main small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted);
 }
 
@@ -722,7 +722,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 .gmap-intel-value {
   flex: 0 0 auto;
   font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
   color: var(--accent-strong);
 }
@@ -740,11 +740,11 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .gmap-intel-calm strong {
   color: var(--text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gmap-intel-calm span {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .gmap-area-pulse {
@@ -770,7 +770,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .gmap-area-pulse article span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 850;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -779,14 +779,14 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 .gmap-area-pulse article strong {
   margin-top: 2px;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 1.0625rem;
   color: var(--text);
 }
 
 .gmap-area-pulse article small {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.25;
 }
 
@@ -808,7 +808,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   color: #fff;
   border: 2px solid var(--surface);
@@ -834,7 +834,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   padding: 2px 9px;
   border-radius: 999px;
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   color: #fff;
   background: #c96a3f;
@@ -886,7 +886,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   box-shadow: var(--shadow-sm);
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1;
 }
 .gmap-xray-data b {
@@ -986,7 +986,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 
 .table-service-modal .table-party-control label,
 .table-reserve-form label {
-  font-size: 11px;
+  font-size: 0.6875rem;
   letter-spacing: 0.04em;
   color: var(--muted);
   gap: 6px;
@@ -995,7 +995,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 .table-service-modal .table-party-control input,
 .table-reserve-form input {
   min-height: 44px;
-  font-size: 14px;
+  font-size: 0.875rem;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
   padding: 0 13px;
@@ -1037,7 +1037,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
 .table-reserve-grid label {
   display: grid;
   gap: 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1050,7 +1050,7 @@ html.floor-focus-mode .floor-map-shell.is-command .gmap-intel {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   padding: 0 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--text);
 }
 

@@ -1498,7 +1498,7 @@
   border-radius: 7px;
   background: var(--ros-surface-soft);
   color: var(--ros-ink-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   line-height: 1.45;
 }
@@ -1523,7 +1523,7 @@
 
 .menu-image-note__text strong {
   color: var(--ros-ink);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-variant-numeric: tabular-nums;
 }
 

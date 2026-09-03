@@ -89,11 +89,11 @@
   min-width: 0;
 }
 .atw-state-copy strong {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 760;
 }
 .atw-state-copy span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text-soft);
 }
 
@@ -104,7 +104,7 @@
   padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid var(--ros-border);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 700;
   color: var(--ros-text-muted);
 }
@@ -124,12 +124,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 640;
   color: var(--ros-text-soft);
 }
 .atw-metric b {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 780;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
@@ -197,7 +197,7 @@
   gap: 4px;
 }
 .atw-filter-label {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 780;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -216,7 +216,7 @@
   background: transparent;
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
   text-align: left;
 }
@@ -235,7 +235,7 @@
 }
 .atw-filter em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 720;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
@@ -303,7 +303,7 @@
 }
 .atw-tag {
   font-style: normal;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 740;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -335,15 +335,15 @@
 .atw-card-age {
   margin-left: auto;
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ros-text-muted);
 }
 .atw-card-title {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 700;
 }
 .atw-card-msg {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-soft);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -355,7 +355,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ros-text-muted);
 }
 .atw-card-snooze {
@@ -380,7 +380,7 @@
   font-family: inherit;
 }
 .atw-card-head strong {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 700;
 }
 .atw-card-expand {
@@ -408,7 +408,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   cursor: pointer;
   text-align: left;
 }
@@ -422,7 +422,7 @@
 .atw-group-item em {
   font-style: normal;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 /* ---- Coluna contexto ---- */
@@ -439,7 +439,7 @@
   gap: 8px;
   height: 100%;
   color: var(--ros-text-muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .atw-ctx {
   display: grid;
@@ -460,14 +460,14 @@
 }
 .atw-ctx-head h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 760;
 }
 .atw-ctx-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 .atw-ctx-meta span {
@@ -491,7 +491,7 @@
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
   font-family: var(--ros-font-ui);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -510,10 +510,10 @@
   gap: 1px;
 }
 .atw-ctx-auto strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .atw-ctx-auto span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-soft);
 }
 
@@ -522,7 +522,7 @@
   gap: 5px;
 }
 .atw-section-title {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 780;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -530,7 +530,7 @@
 }
 .atw-section p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.5;
   color: var(--ros-text-soft);
 }
@@ -543,7 +543,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .atw-evidence dt {
   color: var(--ros-text-muted);
@@ -569,19 +569,19 @@
   gap: 3px;
 }
 .atw-reco span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.45;
   color: var(--ros-text);
 }
 .atw-reco em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ros-text-muted);
 }
 
 .atw-note {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 8px 10px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--ros-text) 5%, transparent);
@@ -596,7 +596,7 @@
   border-radius: 9px;
   background: transparent;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   padding: 7px 10px;
   cursor: pointer;
 }
@@ -613,7 +613,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 8px 10px;
 }
 
@@ -628,7 +628,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-soft);
 }
 .atw-hist-dot {
@@ -642,7 +642,7 @@
   margin-left: auto;
   font-style: normal;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 /* Ações secundárias */
@@ -667,7 +667,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   padding: 0 8px;
 }
 .atw-snooze,
@@ -693,7 +693,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   padding: 7px 9px;
   text-align: left;
   cursor: pointer;
@@ -708,7 +708,7 @@
   border: 0;
   background: transparent;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   cursor: pointer;
 }
 .atw-ignore-trigger:hover {
@@ -742,7 +742,7 @@
 }
 .atw-refund-what {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.45;
   color: var(--ros-text);
 }
@@ -760,7 +760,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 .atw-refund-choices {
@@ -796,7 +796,7 @@
 }
 .atw-refund-help {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
   color: var(--ros-text-muted);
 }
@@ -817,13 +817,13 @@
   border-radius: 9px;
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 650;
 }
 .atw-refund-label {
   display: grid;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-soft);
 }
 .atw-refund-label textarea {
@@ -834,7 +834,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
 .atw-refund-label textarea:focus-visible {
@@ -855,7 +855,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 
@@ -890,18 +890,18 @@
   color: var(--ros-text-muted);
 }
 .atw-empty strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--ros-text);
 }
 .atw-empty span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   max-width: 320px;
 }
 .atw-empty-meta {
   display: flex;
   gap: 12px;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

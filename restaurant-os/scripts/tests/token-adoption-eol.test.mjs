@@ -41,6 +41,53 @@ test("a medicao de bytes ignora o fim de linha", () => {
   }
 });
 
+test("a medicao de bytes ignora a grafia da unidade de tipografia", () => {
+  // px -> rem e migracao MECANICA: `11px` e `0.6875rem` pintam o mesmo pixel
+  // no padrao de 16px, mas a grafia custa 5 bytes a mais. Sem esta
+  // normalizacao a catraca do substrato reprovaria a migracao inteira do
+  // painel (+3.527 bytes) sem uma regra de CSS ter sido acrescentada.
+  const dir = mkdtempSync(join(tmpdir(), "token-adoption-unit-"));
+  try {
+    const px = join(dir, "px.css");
+    const rem = join(dir, "rem.css");
+    writeFileSync(
+      px,
+      ".a{font-size:11px}.b{font:700 12.5px/1 serif}.c{padding:11px}\n",
+    );
+    writeFileSync(
+      rem,
+      ".a{font-size:0.6875rem}.b{font:700 0.78125rem/1 serif}.c{padding:11px}\n",
+    );
+
+    // Precondicao: em bytes crus os dois arquivos SAO diferentes.
+    assert.ok(
+      readFileSync(rem).length > readFileSync(px).length,
+      "o fixture em rem precisa ser maior em disco, senao o teste nao prova nada",
+    );
+    assert.equal(normalizedByteLength(rem), normalizedByteLength(px));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a normalizacao so alcanca tipografia — o resto conta byte a byte", () => {
+  // A catraca continua exata para tudo que nao e `font-size`/`font`: um raio
+  // ou um espacamento escrito em rem NAO ganha desconto de grafia.
+  const dir = mkdtempSync(join(tmpdir(), "token-adoption-unit-scope-"));
+  try {
+    const antes = join(dir, "antes.css");
+    const depois = join(dir, "depois.css");
+    writeFileSync(antes, ".a{border-radius:8px}\n");
+    writeFileSync(depois, ".a{border-radius:0.5rem}\n");
+    assert.ok(
+      normalizedByteLength(depois) > normalizedByteLength(antes),
+      "so a tipografia e normalizada; outras propriedades contam a grafia real",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a baseline gravada esta na unidade normalizada em LF", () => {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
   assert.equal(baseline.substrateBytesUnit, "lf-normalized");

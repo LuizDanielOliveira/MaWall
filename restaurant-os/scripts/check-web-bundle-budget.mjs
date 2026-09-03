@@ -66,7 +66,23 @@ const SECTION_LOCALE_PART = Object.freeze({
 });
 const budgets = [
   { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
-  { label: "global CSS", value: globalCss.gzip, max: 100 * KIB, file: globalCss.name },
+  /*
+   * CSS GLOBAL: teto apertado de 100 para 80 KiB em 02/09/2026 e de 80 para 70
+   * KiB em 03/09/2026, sempre atras da medicao — e todos os numeros abaixo sao
+   * do MESMO compressor que este gate usa (gzip do zlib, nivel padrao), para
+   * que teto e medida possam ser comparados sem conversao. Em 02/09 a folha do
+   * entry do painel dava 75.059 bytes (73,3 KiB) e os 100 KiB anteriores eram
+   * ~26 KiB de folga que nunca reprovariam nada; em 03/09 as telas de
+   * identidade (login, MFA, troca obrigatoria de senha) e a Ajuda sairam do
+   * grafo estatico do `main.tsx` e a folha caiu para 66.690 bytes (65,1 KiB) —
+   * manter 80 KiB devolveria a folga recem-conquistada, e e por isso que o
+   * teto acompanha. A meta do plano e 40 KiB, e o caminho para la e
+   * continuar tirando folha do grafo estatico; o contrato
+   * `apps/web/src/lib/panel-entry-css-contract.test.mjs` congela quais podem
+   * chegar la, o motivo de cada uma e uma catraca mais fina (68 KiB). Este
+   * teto so desce.
+   */
+  { label: "global CSS", value: globalCss.gzip, max: 70 * KIB, file: globalCss.name },
   { label: "largest lazy route", value: route.gzip, max: 70 * KIB, file: route.name },
   {
     label: "platform 3D route",

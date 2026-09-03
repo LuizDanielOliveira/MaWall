@@ -1,4 +1,12 @@
-import { Printer, ReceiptText, RotateCcw, X } from "lucide-react";
+import {
+  Check,
+  Printer,
+  ReceiptText,
+  Replace,
+  RotateCcw,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -14,6 +22,31 @@ type DocumentPreviewModalProps = {
   /** M4: impressao termica direta (WebSerial); ausente = sem suporte. */
   onPrintThermal?: () => void;
   thermalState?: "idle" | "printing" | "done" | "error";
+  /**
+   * O dialogo do sistema fechou e ninguem sabe se saiu papel. Enquanto isto e
+   * verdade a previa PERGUNTA, porque `afterprint` dispara igual em impressao
+   * e em cancelamento (ver `print-paper-confirmation.ts`).
+   */
+  askingForPaper?: boolean;
+  onConfirmPaper?: () => void;
+  onDenyPaper?: () => void;
+  /**
+   * Esquece o pareamento da impressora DESTE papel; ausente = documento sem
+   * papel classificado ou aparelho sem WebSerial. E a unica saida do
+   * pareamento errado: uma porta pareada-mas-errada sempre casa, e sem este
+   * gesto quem escolheu errado uma vez nunca mais era perguntado.
+   */
+  onForgetPrinter?: () => void;
+  /** O pareamento acabou de ser esquecido nesta previa. */
+  printerForgotten?: boolean;
+  /**
+   * Quantas impressoras do MESMO modelo estavam autorizadas quando o
+   * transporte precisou perguntar qual era a deste papel; `0` = nao houve
+   * ambiguidade. Aparece como aviso porque um seletor que abre sozinho, sem
+   * explicacao, parece defeito — e porque o operador precisa saber que essa
+   * escolha vale so enquanto o terminal estiver aberto.
+   */
+  printerAmbiguity?: number;
   onClose: () => void;
 };
 
@@ -25,6 +58,12 @@ export function DocumentPreviewModal({
   onPrint,
   onPrintThermal,
   thermalState = "idle",
+  askingForPaper = false,
+  onConfirmPaper,
+  onDenyPaper,
+  onForgetPrinter,
+  printerForgotten = false,
+  printerAmbiguity = 0,
   onClose,
 }: DocumentPreviewModalProps) {
   const { t } = useTranslation();
@@ -32,6 +71,21 @@ export function DocumentPreviewModal({
   const titleId = useId();
   const descriptionId = useId();
   useDialogLifecycle(dialogRef, onClose);
+
+  // O gesto de trocar a impressora do papel aparece onde o operador descobre
+  // o problema: junto do "Nao saiu" e junto da falha da termica.
+  const trocarImpressora = onForgetPrinter ? (
+    <button
+      type="button"
+      className="doc-btn doc-btn-ghost doc-btn-forget-printer"
+      onClick={onForgetPrinter}
+    >
+      <Replace size={16} />
+      {printerForgotten
+        ? t("documents.preview.forgetPrinterDone")
+        : t("documents.preview.forgetPrinter")}
+    </button>
+  ) : null;
 
   return createPortal(
     <div
@@ -78,6 +132,43 @@ export function DocumentPreviewModal({
           ) : null}
         </div>
 
+        {printerAmbiguity > 1 && (
+          <p className="doc-modal-printer-ambiguous no-print" role="status">
+            <TriangleAlert size={15} />
+            {t("documents.preview.printerAmbiguous", {
+              count: printerAmbiguity,
+            })}
+          </p>
+        )}
+
+        {askingForPaper && (
+          <div className="doc-modal-paper-check no-print" role="status">
+            <strong>{t("documents.preview.paperQuestion")}</strong>
+            <div className="doc-modal-paper-actions">
+              <button
+                type="button"
+                className="doc-btn doc-btn-primary"
+                onClick={onConfirmPaper}
+                data-autofocus
+              >
+                <Check size={16} />
+                {t("documents.preview.paperYes")}
+              </button>
+              <button
+                type="button"
+                className="doc-btn doc-btn-ghost"
+                onClick={onDenyPaper}
+              >
+                {t("documents.preview.paperNo")}
+              </button>
+              {trocarImpressora}
+            </div>
+            <span className="doc-modal-paper-hint">
+              {t("documents.preview.paperHint")}
+            </span>
+          </div>
+        )}
+
         <footer className="doc-modal-toolbar no-print">
           {envelope && (
             <button
@@ -110,6 +201,7 @@ export function DocumentPreviewModal({
                     : t("documents.preview.thermal")}
             </button>
           )}
+          {thermalState === "error" && !askingForPaper && trocarImpressora}
           <button type="button" className="doc-btn doc-btn-ghost" onClick={onClose}>
             {t("documents.preview.close")}
           </button>

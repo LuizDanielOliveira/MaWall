@@ -1,0 +1,191 @@
+/*
+ * O MODAL DE STEP-UP — e so ele — mora no CSS do entry.
+ *
+ * `MfaStepUpProvider` e montado em `app/providers.tsx`, acima do `App`: ele
+ * pausa qualquer chamada privilegiada e abre o modal na hora, em QUALQUER
+ * rota autenticada. Nao ha clique anterior para pendurar um `import()`, entao
+ * a folha dele nao pode viajar num chunk — sem ela o operador veria a caixa
+ * de codigo com o estilo cru do navegador no exato momento em que precisa
+ * digitar o segundo fator.
+ *
+ * O resto de `mfa.css` (cartao de seguranca do ajuste, codigos de recuperacao,
+ * politica de senha das telas de identidade) saiu do entry em 03/09/2026 e
+ * viaja com o chunk de cada tela: medido no painel construido, sao 11.258
+ * bytes crus que o operador autenticado deixou de baixar em toda rota por
+ * telas que ele so ve ao trocar de sessao ou ao abrir o centro de ajustes.
+ *
+ * `.login-spinner` veio de `login.css` pela mesma razao: o estado "checking"
+ * deste modal e o painel de seguranca do ajuste o usam, e `login.css` inteiro
+ * agora viaja com o chunk da tela de entrada.
+ */
+
+.mfa-factor-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-color-ivory-200);
+}
+
+.mfa-factor-switch button {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.mfa-factor-switch button.is-active {
+  background: var(--ros-surface);
+  color: var(--ros-brand-strong);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.mfa-factor-switch button:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.mfa-step-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 112px;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.mfa-step-state .login-spinner {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 25%, transparent);
+  border-top-color: var(--ros-brand-action);
+}
+
+.mfa-step-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mfa-step-unavailable > svg {
+  color: var(--ros-warning, #b7791f);
+}
+
+.mfa-step-unavailable strong {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+}
+
+.mfa-step-unavailable p {
+  margin: 0 0 4px;
+  color: var(--ros-text-muted);
+  font-size: 0.78125rem;
+  line-height: 1.55;
+}
+
+.mfa-step-form {
+  display: grid;
+  gap: 18px;
+}
+
+.mfa-code-field {
+  display: grid;
+  gap: 7px;
+}
+
+.mfa-code-field > span:first-child {
+  color: var(--ros-text);
+  font-size: 0.78125rem;
+  font-weight: 750;
+}
+
+.mfa-code-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.mfa-code-control:focus-within {
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.mfa-code-control input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  letter-spacing: 0.08em;
+}
+
+.mfa-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.mfa-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
+  border-radius: 9px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.login-spinner {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: login-spin 700ms linear infinite;
+}
+
+@keyframes login-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .mfa-step-actions {
+    flex-direction: column-reverse;
+  }
+
+  .mfa-step-actions .ds-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-spinner {
+    animation: none;
+  }
+}

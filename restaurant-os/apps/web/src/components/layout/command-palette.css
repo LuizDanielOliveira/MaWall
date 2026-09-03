@@ -87,7 +87,7 @@
   outline: none;
   color: var(--ros-text);
   font: inherit;
-  font-size: var(--ros-text-md, 15px);
+  font-size: var(--ros-text-md, 0.9375rem);
 }
 
 .cmdp-input::placeholder {
@@ -104,7 +104,7 @@
 }
 
 .cmdp-group-title {
-  font-size: var(--ros-text-xs, 11px);
+  font-size: var(--ros-text-xs, 0.6875rem);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -148,7 +148,7 @@
 }
 
 .cmdp-item-label {
-  font-size: var(--ros-text-sm, 14px);
+  font-size: var(--ros-text-sm, 0.875rem);
   font-weight: 550;
   color: inherit;
   white-space: nowrap;
@@ -157,7 +157,7 @@
 }
 
 .cmdp-item-meta {
-  font-size: var(--ros-text-xs, 12px);
+  font-size: var(--ros-text-xs, 0.75rem);
   color: var(--ros-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -166,7 +166,7 @@
 
 .cmdp-item-hint {
   flex: none;
-  font-size: var(--ros-text-xs, 11px);
+  font-size: var(--ros-text-xs, 0.6875rem);
   color: var(--ros-text-muted);
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-xs, 6px);
@@ -182,7 +182,7 @@
   gap: var(--ros-space-3, 10px);
   padding: var(--ros-space-5, 18px) var(--ros-space-4, 14px);
   color: var(--ros-text-muted);
-  font-size: var(--ros-text-sm, 13px);
+  font-size: var(--ros-text-sm, 0.8125rem);
 }
 
 /* ── Região aria-live (visualmente oculta) ──────────────────────── */

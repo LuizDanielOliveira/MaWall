@@ -13,6 +13,9 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
 import { api, type MfaEnrollment } from "../../lib/api";
 import { safeAuthErrorMessage } from "../../lib/auth-error-message.js";
+// `.mfa-settings-*` saiu do entry em 03/09/2026 e agora viaja com o chunk do
+// centro de ajustes, que e a unica tela que monta este painel.
+import "../../mfa.css";
 import { Button, ConfirmDialog, Input } from "../../ui/components";
 import { formatDateTime } from "../../ui/formatters";
 

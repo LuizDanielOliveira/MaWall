@@ -119,7 +119,7 @@
   border-radius: 9px;
   background: transparent;
   color: #59635e;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   cursor: pointer;
   transition:
@@ -164,7 +164,7 @@
   justify-content: center;
   gap: 10px;
   color: var(--floor-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 
@@ -217,7 +217,7 @@
   border-radius: 11px;
   background: var(--floor-surface);
   color: var(--floor-ink);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 760;
   cursor: pointer;
 }
@@ -287,7 +287,7 @@
 .ros-floor-v2 .salon-floor-kicker strong {
   overflow: hidden;
   color: var(--floor-ink);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -296,7 +296,7 @@
 .ros-floor-v2 .salon-floor-kicker small {
   margin-top: 3px;
   color: var(--floor-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .ros-floor-v2 .salon-blip {
@@ -332,12 +332,12 @@
 }
 
 .ros-floor-v2 .salon-forecast strong {
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .ros-floor-v2 .salon-forecast small {
   margin-top: 2px;
   color: #7d8494;
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-occ {
@@ -354,12 +354,12 @@
 }
 
 .ros-floor-v2 .salon-occ-copy strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .ros-floor-v2 .salon-occ-copy span {
   margin-top: 2px;
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-occ-bar {
@@ -408,7 +408,7 @@
   gap: 8px;
   background: var(--floor-canvas);
   color: var(--floor-accent-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 780;
 }
 
@@ -490,7 +490,7 @@
   max-width: calc(100% - 26px);
   overflow: hidden;
   color: #4f685d;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 850;
   letter-spacing: 0.08em;
   text-overflow: ellipsis;
@@ -549,7 +549,7 @@
 
 .ros-floor-v2 .salon-plan-object-copy strong {
   overflow: hidden;
-  font-size: 10px;
+  font-size: 0.625rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -558,7 +558,7 @@
   margin-top: 2px;
   overflow: hidden;
   color: #53645b;
-  font-size: 8px;
+  font-size: 0.5rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -650,7 +650,7 @@
   max-width: 100%;
   overflow: hidden;
   color: #69716d;
-  font-size: 9px;
+  font-size: 0.5625rem;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -674,7 +674,7 @@
   display: block;
   width: 100%;
   overflow: hidden;
-  font: 790 12px/1.05 var(--ros-font-display, sans-serif);
+  font: 790 0.75rem/1.05 var(--ros-font-display, sans-serif);
   letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -702,7 +702,7 @@
 }
 .ros-floor-v2 .salon-plan-table-metric b {
   color: #28312d;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-variant-numeric: tabular-nums;
 }
 .ros-floor-v2 .salon-plan-table-customer {
@@ -750,7 +750,7 @@
   border-radius: 9px;
   background: #f8e9e7;
   color: #a23d34;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 850;
 }
 
@@ -768,7 +768,7 @@
   border-radius: 7px;
   background: var(--ros-surface-raised);
   color: #657068;
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-overflow: ellipsis;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -841,7 +841,7 @@
 
 .ros-floor-v2 .salon-plan-empty span {
   color: var(--floor-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .ros-floor-v2 .salon-plan-empty button {
   display: inline-flex;
@@ -853,7 +853,7 @@
   border-radius: 10px;
   background: var(--floor-accent);
   color: var(--ros-on-brand, #fff);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
 }
 
@@ -894,7 +894,7 @@
   /* --floor-subtle (#89918d claro / #75847b escuro) reprovava AA a 9px
      (3.06:1 / 4.21:1). --floor-muted passa nos dois temas sobre a lista. */
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -943,7 +943,7 @@
   border-radius: 12px;
   background: var(--ros-surface-raised);
   color: #34423b;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-style: normal;
   font-weight: 850;
 }
@@ -962,7 +962,7 @@
 .ros-floor-v2 .salon-table-list-identity strong,
 .ros-floor-v2 .salon-table-list-service strong,
 .ros-floor-v2 .salon-table-list-bill strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v2 .salon-table-list-identity small,
@@ -970,13 +970,13 @@
 .ros-floor-v2 .salon-table-list-bill small {
   margin-top: 3px;
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-table-list-status {
   gap: 7px;
   color: #4e5953;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 760;
 }
 
@@ -993,7 +993,7 @@
   gap: 8px;
   min-height: 260px;
   color: var(--floor-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v2 .salon-rail {
@@ -1063,12 +1063,12 @@
   display: block;
 }
 .ros-floor-v2 .salon-context-empty strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .ros-floor-v2 .salon-context-empty small {
   margin-top: 4px;
   color: var(--floor-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.45;
 }
 
@@ -1089,7 +1089,7 @@
   border: 1px solid color-mix(in srgb, var(--tone) 54%, #d3dad6);
   border-radius: 12px;
   color: #2f3934;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 850;
 }
 
@@ -1102,7 +1102,7 @@
 }
 .ros-floor-v2 .salon-context-title small {
   color: var(--floor-accent);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1110,7 +1110,7 @@
 .ros-floor-v2 .salon-context-title strong {
   margin-top: 3px;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1118,7 +1118,7 @@
   margin-top: 2px;
   overflow: hidden;
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1158,13 +1158,13 @@
 }
 .ros-floor-v2 .salon-context-metrics small {
   color: var(--floor-muted);
-  font-size: 8px;
+  font-size: 0.5rem;
   text-transform: uppercase;
 }
 .ros-floor-v2 .salon-context-metrics strong {
   margin-top: 4px;
   overflow: hidden;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1177,7 +1177,7 @@
   gap: 8px;
   padding: 10px 12px;
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-context-signal > span {
@@ -1200,7 +1200,7 @@
   border-radius: 10px;
   background: var(--floor-accent);
   color: var(--ros-on-brand, #fff);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 780;
   cursor: pointer;
 }
@@ -1253,7 +1253,7 @@
 .ros-floor-v2 .salon-hero-kicker {
   gap: 7px;
   color: #b9cec6;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1278,7 +1278,7 @@
   border-radius: 8px;
   background: rgb(255 255 255 / 6%);
   color: #c2d1cc;
-  font-size: 8px;
+  font-size: 0.5rem;
 }
 
 .ros-floor-v2 .salon-hero-insight {
@@ -1301,7 +1301,7 @@
 .ros-floor-v2 .salon-hero-insight p {
   margin: 0;
   color: #f5faf7;
-  font: 720 14px/1.4 var(--ros-font-display, sans-serif);
+  font: 720 0.875rem/1.4 var(--ros-font-display, sans-serif);
   letter-spacing: -0.015em;
 }
 
@@ -1324,7 +1324,7 @@
   /* Botão de acento AA-safe: fundo brand-strong + tinta on-brand (inverte no dark). */
   background: var(--ros-brand-strong);
   color: var(--ros-on-brand);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 780;
   cursor: pointer;
 }
@@ -1350,7 +1350,7 @@
   border-radius: 10px;
   background: rgb(255 255 255 / 7%);
   color: #d9e7e2;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 740;
   cursor: pointer;
 }
@@ -1359,7 +1359,7 @@
   gap: 5px;
   min-height: 40px;
   color: #bcd7cd;
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-hero-divider {
@@ -1388,7 +1388,7 @@
 .ros-floor-v2 .salon-hero-kpis span {
   overflow: hidden;
   color: #9fb8af;
-  font-size: 8px;
+  font-size: 0.5rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1396,7 +1396,7 @@
   margin-top: 4px;
   overflow: hidden;
   font-family: var(--ros-font-display);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1407,7 +1407,7 @@
   padding: 10px 14px 13px;
   border-top: 1px solid rgb(255 255 255 / 10%);
   color: #9fb8af;
-  font-size: 8px;
+  font-size: 0.5rem;
   line-height: 1.45;
 }
 
@@ -1433,7 +1433,7 @@
 .ros-floor-v2 .salon-card-kicker {
   gap: 6px;
   color: #59645e;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 830;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1446,7 +1446,7 @@
 .ros-floor-v2 .salon-actions-hint {
   gap: 6px;
   color: var(--floor-muted);
-  font-size: 8px;
+  font-size: 0.5rem;
 }
 
 .ros-floor-v2 .salon-card-rows {
@@ -1494,17 +1494,17 @@
 }
 .ros-floor-v2 .salon-row-copy strong,
 .ros-floor-v2 .salon-action-copy strong {
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .ros-floor-v2 .salon-row-copy small,
 .ros-floor-v2 .salon-action-copy small {
   margin-top: 3px;
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 .ros-floor-v2 .salon-row em {
   color: var(--floor-accent-strong);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 780;
 }
@@ -1527,7 +1527,7 @@
 .ros-floor-v2 .salon-card-calm {
   padding: 16px;
   color: var(--floor-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   text-align: center;
 }
 
@@ -1542,7 +1542,7 @@
   min-width: 0;
   gap: 5px;
   color: var(--floor-muted);
-  font-size: 8px;
+  font-size: 0.5rem;
 }
 .ros-floor-v2 .salon-stream-foot i {
   width: 6px;
@@ -1588,7 +1588,7 @@
   border-radius: 999px;
   background: var(--ros-surface-raised);
   color: var(--floor-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .ros-floor-v2 .salon-legend-item i {
@@ -2028,7 +2028,7 @@
   :is(.ds-tab, .salon-surface-switch button, .ds-btn) {
   gap: 6px;
   padding-inline: 11px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 /* Foco: dropdown compacto. */
@@ -2050,7 +2050,7 @@
   outline: 0;
   background: transparent;
   color: var(--ros-ink);
-  font: 650 12.5px/1 var(--ros-font-ui, sans-serif);
+  font: 650 0.78125rem/1 var(--ros-font-ui, sans-serif);
   cursor: pointer;
 }
 
@@ -2142,7 +2142,7 @@
 .ros-floor-v3 .salon-live-area text {
   fill: #517064;
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2176,13 +2176,13 @@
 
 .ros-floor-v3 .salon-live-object-title {
   fill: #25483c;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
 }
 
 .ros-floor-v3 .salon-live-object-signal {
   fill: #648076;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 600;
 }
 
@@ -2265,7 +2265,7 @@
 
 .ros-floor-v3 .salon-live-table-status {
   fill: #63736d;
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 780;
   letter-spacing: 0.08em;
 }
@@ -2273,19 +2273,19 @@
 .ros-floor-v3 .salon-live-table-name {
   fill: #10231d;
   font-family: var(--ros-font-display);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 
 .ros-floor-v3 .salon-live-table-detail {
   fill: #376254;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 650;
 }
 
 .ros-floor-v3 .salon-live-table-capacity {
   fill: #526a61;
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 720;
 }
 
@@ -2298,7 +2298,7 @@
 .ros-floor-v3 .salon-live-table-badge text {
   fill: #fff;
   font-family: var(--ros-font-ui);
-  font-size: 5px;
+  font-size: 0.3125rem;
   font-weight: 800;
 }
 
@@ -2311,7 +2311,7 @@
 .ros-floor-v3 .salon-live-risk text {
   fill: #fff;
   font-family: var(--ros-font-ui);
-  font-size: 6px;
+  font-size: 0.375rem;
   font-weight: 800;
 }
 
@@ -2386,7 +2386,7 @@
   height: 34px;
   padding: 0 10px;
   color: var(--floor-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   border-right: 1px solid rgba(22, 55, 44, 0.1);
 }
@@ -2395,7 +2395,7 @@
   min-width: 44px;
   color: var(--ros-ink);
   font-family: var(--ros-font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   background: var(
@@ -2410,7 +2410,7 @@
   gap: 7px;
   min-width: auto;
   color: var(--floor-accent);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 
@@ -2512,7 +2512,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--ros-accent) 16%, transparent);
   color: var(--ros-accent);
-  font: 700 10px/1 var(--ros-font-mono, monospace);
+  font: 700 0.625rem/1 var(--ros-font-mono, monospace);
   font-style: normal;
   font-variant-numeric: tabular-nums;
 }
@@ -2544,7 +2544,7 @@
   outline: 0;
   background: transparent;
   color: var(--ros-ink);
-  font: 550 13px/1 var(--ros-font-ui, sans-serif);
+  font: 550 0.8125rem/1 var(--ros-font-ui, sans-serif);
 }
 
 .ros-floor-v2 .salon-search-input::placeholder {
@@ -2583,7 +2583,7 @@
   border-radius: 13px;
   color: color-mix(in srgb, var(--table-tone) 78%, #10231d);
   font-family: var(--ros-font-display);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 820;
   background: color-mix(in srgb, var(--table-tone) 7%, #fff);
 }
@@ -2598,7 +2598,7 @@
 
 .ros-floor-v3 .salon-live-inspector-title small {
   color: var(--ros-brand-strong);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -2609,7 +2609,7 @@
   margin-top: 2px;
   overflow: hidden;
   font-family: var(--ros-font-display);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2619,7 +2619,7 @@
   margin-top: 3px;
   overflow: hidden;
   color: #65766f;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2663,7 +2663,7 @@
 
 .ros-floor-v3 .salon-live-inspector-metrics small {
   color: #718079;
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2671,7 +2671,7 @@
 
 .ros-floor-v3 .salon-live-inspector-metrics strong {
   overflow: hidden;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2686,7 +2686,7 @@
 
 .ros-floor-v3 .salon-live-inspector-customer {
   color: #60736b;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v3 .salon-live-inspector-signal {
@@ -2694,7 +2694,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .ros-floor-v3 .salon-live-inspector-signal > span {
@@ -2722,7 +2722,7 @@
   border-radius: 12px;
   /* Ação primária: botão de acento AA-safe (brand-strong + on-brand). */
   color: var(--ros-on-brand);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 780;
   background: var(--ros-brand-strong);
   box-shadow: 0 10px 22px
@@ -2749,7 +2749,7 @@
   border-radius: 12px;
   background: var(--ros-surface);
   color: var(--ros-ink);
-  font: 780 12.5px/1 var(--ros-font-ui, sans-serif);
+  font: 780 0.78125rem/1 var(--ros-font-ui, sans-serif);
   cursor: pointer;
   transition:
     transform 140ms ease,
@@ -2830,7 +2830,7 @@
 
 .ros-floor-v3 .salon-live-dock-label small {
   color: rgba(255, 255, 255, 0.66);
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2838,7 +2838,7 @@
 
 .ros-floor-v3 .salon-live-dock-label strong {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v3 .salon-live-dock-items {
@@ -2884,7 +2884,7 @@
 
 .ros-floor-v3 .salon-live-dock-item small {
   color: var(--floor-accent);
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 820;
 }
 
@@ -2897,13 +2897,13 @@
 
 .ros-floor-v3 .salon-live-dock-item strong {
   margin-top: 1px;
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .ros-floor-v3 .salon-live-dock-item em {
   margin-top: 2px;
   color: var(--floor-muted);
-  font-size: 8px;
+  font-size: 0.5rem;
   font-style: normal;
 }
 
@@ -2915,7 +2915,7 @@
   gap: 8px;
   /* "Tudo calmo" é sinal positivo → verde success. */
   color: var(--ros-success-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 720;
 }
 
@@ -2927,7 +2927,7 @@
   min-width: 80px;
   padding: 0 13px;
   color: color-mix(in srgb, var(--ros-brand-strong) 75%, var(--ros-ink) 25%);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   background: var(--ros-brand-soft);
   cursor: pointer;
@@ -2952,7 +2952,7 @@
   justify-items: center;
   gap: 9px;
   color: #2c5f4f;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 720;
   background: #f1f5f3;
 }
@@ -3036,7 +3036,7 @@
 
 .ros-floor-v3 .salon-live-drawer-head small {
   color: #6c7e77;
-  font-size: 8px;
+  font-size: 0.5rem;
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -3044,7 +3044,7 @@
 
 .ros-floor-v3 .salon-live-drawer-head strong {
   color: #10231d;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 @keyframes salon-live-inspector-enter {
@@ -3342,14 +3342,14 @@
 
 .ros-floor-v2 .salon-command-strip > span small {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .ros-floor-v2 .salon-command-strip > span b {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3401,19 +3401,19 @@
 
 .ros-floor-v2 .salon-table-drawer-title small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .ros-floor-v2 .salon-table-drawer-title strong {
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .ros-floor-v2 .salon-table-drawer-title > span {
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .ros-floor-v2 .salon-table-drawer-head .salon-context-close {
@@ -3429,7 +3429,7 @@
   border: 1px solid var(--ros-border);
   border-radius: 10px;
   background: var(--ros-surface-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .ros-floor-v2 .salon-table-drawer-orders span {
@@ -3454,7 +3454,7 @@
   border-radius: 9px;
   background: var(--ros-surface, #fff);
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -3481,7 +3481,7 @@
   background: var(--ros-surface-raised, #fff);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -3609,7 +3609,7 @@
   background: transparent;
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 680;
   cursor: pointer;
 }
@@ -3619,7 +3619,7 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ros-text) 9%, transparent);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -3657,7 +3657,7 @@
 .ros-floor-v2 .salon-extra-filters label {
   display: grid;
   gap: 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   color: var(--ros-text-muted);
 }
@@ -3670,7 +3670,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .ros-floor-v2 .salon-extra-filters-foot {
@@ -3686,7 +3686,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -3707,7 +3707,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, #8b5cf6 8%, var(--ros-surface));
   color: var(--ros-text);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 750;
 }
 
@@ -3729,7 +3729,7 @@
 }
 
 .ros-floor-v2 .salon-mode-panel > strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 780;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3739,7 +3739,7 @@
 .ros-floor-v2 .salon-mode-panel p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .ros-floor-v2 .salon-mode-panel ul {
@@ -3763,12 +3763,12 @@
 }
 
 .ros-floor-v2 .salon-mode-panel li b {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .ros-floor-v2 .salon-mode-panel li small {
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v2 .salon-mode-panel li button {
@@ -3779,7 +3779,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -3802,7 +3802,7 @@
     var(--ros-surface)
   );
   color: var(--ros-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
 }
 
@@ -3814,7 +3814,7 @@
   border-radius: 999px;
   background: var(--ros-surface-raised);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -3831,7 +3831,7 @@
 }
 
 .ros-floor-v2 .salon-quick-open > strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 780;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3845,7 +3845,7 @@
 }
 
 .ros-floor-v2 .salon-quick-open-party span {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   color: var(--ros-text-soft);
 }
@@ -3870,7 +3870,7 @@
 
 .ros-floor-v2 .salon-quick-open-party b {
   min-width: 26px;
-  font-size: 17px;
+  font-size: 1.0625rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -3878,7 +3878,7 @@
 .ros-floor-v2 .salon-quick-open-party small {
   margin-left: auto;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .ros-floor-v2 .salon-quick-open input {
@@ -3889,7 +3889,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .ros-floor-v2 .salon-quick-open-alt {
@@ -3898,7 +3898,7 @@
   border: 0;
   background: transparent;
   color: var(--ros-brand-strong);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   cursor: pointer;
   text-decoration: underline;
@@ -3918,7 +3918,7 @@
   align-items: center;
   gap: 7px;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -3930,7 +3930,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .ros-floor-v2 .salon-table-list-head,
@@ -3941,14 +3941,14 @@
 }
 
 .ros-floor-v2 .salon-table-list-people {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .ros-floor-v2 .salon-table-list-next {
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 680;
 }
 
@@ -3989,7 +3989,7 @@
 
 .salon-fs-topbar > strong {
   font-family: var(--ros-font-display);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 780;
 }
 
@@ -4003,7 +4003,7 @@
   align-items: baseline;
   gap: 6px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -4011,7 +4011,7 @@
 
 .salon-fs-counts b {
   font-family: var(--ros-font-mono);
-  font-size: 20px;
+  font-size: 1.25rem;
   color: var(--ros-text);
   font-variant-numeric: tabular-nums;
 }
@@ -4027,14 +4027,14 @@
 .salon-fs-clock {
   margin-left: auto;
   font-family: var(--ros-font-mono);
-  font-size: 21px;
+  font-size: 1.3125rem;
   font-weight: 740;
   font-variant-numeric: tabular-nums;
 }
 
 .salon-fs-live {
   color: var(--ros-danger);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
 }
 
@@ -4053,7 +4053,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -4071,16 +4071,16 @@
 
 /* Leitura à distância: mesas e textos maiores no fullscreen. */
 .salon-fs-scene .salon-live-table-name {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .salon-fs-scene .salon-live-table-status {
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .salon-fs-scene .salon-live-table-detail,
 .salon-fs-scene .salon-live-table-capacity {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 /* ---- Correções da revisão adversarial ------------------------------------- */
@@ -4334,7 +4334,7 @@
   background: transparent;
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
   cursor: pointer;
   text-align: left;
@@ -4367,7 +4367,7 @@
   background: var(--ros-brand-strong);
   color: var(--ros-on-brand, #fff);
   font-family: var(--ros-font-ui);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 780;
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -4395,7 +4395,7 @@
 .ros-floor-v2 .salon-inspector-denied {
   margin: -4px 0 0;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
@@ -4449,7 +4449,7 @@
   background: transparent;
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
   cursor: pointer;
   text-align: left;
@@ -4499,13 +4499,13 @@
 }
 
 .ros-floor-v2 .salon-pick-banner strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 780;
 }
 
 .ros-floor-v2 .salon-pick-banner small {
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.4;
 }
 
@@ -4526,7 +4526,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 720;
   cursor: pointer;
 }
@@ -4571,7 +4571,7 @@
   border-radius: 11px;
   background: var(--ros-surface-soft);
   color: var(--ros-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
 }
 
@@ -4584,7 +4584,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-brand-strong);
   font-family: var(--ros-font-ui);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -4637,7 +4637,7 @@
 
 .floor-modal-card header strong {
   font-family: var(--ros-font-display);
-  font-size: 15.5px;
+  font-size: 0.96875rem;
   font-weight: 760;
 }
 
@@ -4658,7 +4658,7 @@
 .floor-modal-card p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -4674,7 +4674,7 @@
   background: var(--ros-surface-soft);
   list-style: none;
   color: var(--ros-text);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -4696,7 +4696,7 @@
 
 .floor-modal-card .floor-modal-footnote {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .floor-modal-card footer {
@@ -4714,7 +4714,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -4763,13 +4763,13 @@
 
 .floor-editor-preview-bar strong {
   font-family: var(--ros-font-display);
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   font-weight: 760;
 }
 
 .floor-editor-preview-bar span {
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 650;
 }
 
@@ -4785,7 +4785,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -4858,7 +4858,7 @@
 }
 
 .ros-floor-v2 .salon-live-inspector.is-mini strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 760;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -4866,7 +4866,7 @@
 
 .ros-floor-v2 .salon-live-inspector.is-mini small {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 /* Arquitetura mais leve: paredes finas, portas com símbolo, sem tracejado
@@ -4904,7 +4904,7 @@
 }
 
 .ros-floor-v3 .salon-live-object-title {
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   opacity: 0.75;
 }
 
@@ -4969,13 +4969,13 @@
   gap: 4px 8px;
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 620;
 }
 
 .ros-floor-v2 .salon-command-sentence b {
   color: var(--ros-text);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-variant-numeric: tabular-nums;
   font-weight: 760;
 }
@@ -5005,7 +5005,7 @@
 
 .ros-floor-v2 .salon-focus-chips.is-inline .salon-focus-chip {
   min-height: 28px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ros-floor-v2 .salon-extra-filters.is-right {
@@ -5110,7 +5110,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .ros-floor-v2 .salon-filters-extras button {
@@ -5121,7 +5121,7 @@
   background: transparent;
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -5178,7 +5178,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--ros-table-dirty) 14%, transparent);
   color: var(--ros-text-soft);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 760;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -5273,7 +5273,7 @@
 .salon-page.ros-floor-v3 .salon-more-menu kbd {
   margin-left: auto;
   color: var(--map-text-secondary);
-  font: 650 10px/1 var(--ros-font-mono);
+  font: 650 0.625rem/1 var(--ros-font-mono);
 }
 
 .salon-page.ros-floor-v3 .salon-filters-row {
@@ -5519,7 +5519,7 @@
 }
 
 .salon-locator > header strong {
-  font: 760 14px/1.2 var(--ros-font-display);
+  font: 760 0.875rem/1.2 var(--ros-font-display);
 }
 
 .salon-locator > header button {
@@ -5560,7 +5560,7 @@
   outline: 0;
   background: transparent;
   color: var(--ros-text);
-  font: 650 14px/1 var(--ros-font-ui);
+  font: 650 0.875rem/1 var(--ros-font-ui);
 }
 
 .salon-locator kbd {
@@ -5569,7 +5569,7 @@
   border-radius: 5px;
   background: var(--ros-surface-soft);
   color: var(--ros-text-muted);
-  font: 650 9px/1 var(--ros-font-mono);
+  font: 650 0.5625rem/1 var(--ros-font-mono);
 }
 
 .salon-locator-results {
@@ -5607,7 +5607,7 @@
   border: 1px solid var(--ros-border);
   border-radius: 9px;
   background: var(--ros-surface);
-  font: 780 12px/1 var(--ros-font-mono);
+  font: 780 0.75rem/1 var(--ros-font-mono);
 }
 
 .salon-locator-results > button > span:nth-child(2) {
@@ -5624,12 +5624,12 @@
 }
 
 .salon-locator-results strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .salon-locator-results small {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .salon-locator-status {
@@ -5637,7 +5637,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 680;
 }
 
@@ -5651,7 +5651,7 @@
   margin: 0;
   padding: 28px 12px;
   color: var(--ros-text-muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   text-align: center;
 }
 
@@ -5660,7 +5660,7 @@
   gap: 16px;
   padding: 2px 3px 0;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .salon-locator > footer > span {

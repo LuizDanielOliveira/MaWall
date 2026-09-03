@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   createOfflineQueue,
   normalizeOfflineScope,
+  type OfflineEnqueueOptions,
   type OfflineMutationResult as SharedOfflineMutationResult,
   type OfflineQueueSnapshot,
   type OfflineSyncScope,
@@ -94,22 +95,37 @@ export function enqueueOfflineMutation(
   labelKey: string,
   spec: QueuedMutationSpec,
   idempotencyKey?: string,
-): QueuedMutation {
-  return waiterOfflineQueue.enqueue(scope, labelKey, spec, idempotencyKey);
+  options?: OfflineEnqueueOptions,
+): Promise<QueuedMutation> {
+  return waiterOfflineQueue.enqueue(
+    scope,
+    labelKey,
+    spec,
+    idempotencyKey,
+    options,
+  );
 }
 
 /**
  * Executa a primeira tentativa e o replay com a MESMA chave. Assim, se o
  * servidor tiver concluido a operacao mas a resposta cair, a reconexao recebe
  * o resultado idempotente em vez de repetir o efeito.
+ *
+ * `options.summary` e o rotulo que o garcom reconhece se o servidor recusar
+ * o item no replay ("2x Picanha · Mesa 12"): sem ele, o dead-letter e so um
+ * contador e ninguem descobre QUAL item nao foi para a cozinha.
+ *
+ * Com item pendente no escopo, o kernel enfileira ATRAS e drena em ordem
+ * (FIFO) em vez de mandar direto — ver o cabecalho do kernel.
  */
 export function executeOfflineMutation<T>(
   token: string,
   scope: OfflineQueueScope | null,
   labelKey: string,
   spec: QueuedMutationSpec,
+  options?: OfflineEnqueueOptions,
 ): Promise<OfflineMutationResult<T>> {
-  return waiterOfflineQueue.execute<T>(token, scope, labelKey, spec);
+  return waiterOfflineQueue.execute<T>(token, scope, labelKey, spec, options);
 }
 
 /** Reenvia em ordem; ver politica de retry do kernel no cabecalho. */

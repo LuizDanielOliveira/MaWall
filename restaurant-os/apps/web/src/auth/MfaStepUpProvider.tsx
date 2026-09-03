@@ -17,6 +17,10 @@ import {
 } from "../lib/api";
 import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 import { Button, Modal } from "../ui/components";
+// O modal abre sem clique anterior em qualquer rota autenticada, entao esta
+// folha tem de estar no CSS do entry — o resto de `mfa.css` viaja com o chunk
+// de cada tela de identidade desde 03/09/2026.
+import "./mfa-step-up.css";
 
 type Deferred = {
   promise: Promise<void>;

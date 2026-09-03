@@ -29,6 +29,27 @@
  * futuro/ilegivel — fail-closed) nunca e reenviada como se fosse de agora.
  * Ela sai de `pending` para o balde de revisao humana com motivo "stale", em
  * vez de virar cabeca eterna bloqueando as acoes novas atras dela.
+ *
+ * ORDEM (02/09/2026): `execute()` NUNCA fura a fila. Ate entao ele tentava a
+ * rede primeiro e so enfileirava sem resposta; com item pendente e rede de
+ * volta, uma acao NOVA chegava ao servidor ANTES das antigas — o `send` da
+ * comanda passava na frente do `add-item` que ainda esperava replay. Agora,
+ * havendo pendencia no escopo, a acao nova entra ATRAS e a fila e drenada em
+ * ordem logo em seguida (`queued: true`; o resultado chega pelo snapshot).
+ *
+ * TRAVA ENTRE ABAS (02/09/2026): `enqueue`, `dropHead` e a passada de `flush`
+ * rodam sob `navigator.locks` por escopo, o mesmo recurso que a loja usa em
+ * `withOrderSubmissionLock`. Sem isto duas abas do mesmo garcom faziam
+ * read-modify-write sobre a mesma chave de localStorage (lost update) e
+ * replayavam a mesma cabeca em paralelo. Sem Web Locks (Node dos testes), a
+ * serializacao e em processo — suficiente para uma aba, e e o que os testes
+ * exercitam.
+ *
+ * RESUMO DO ITEM (02/09/2026): quem enfileira pode anexar um `summary` curto
+ * (produto x quantidade, mesa) — sem corpo, sem IDs, sem dado de cliente. Ele
+ * viaja com a intencao e sobrevive no dead-letter, para que "1 acao nao foi
+ * aplicada" vire "2x Picanha — Mesa 12 recusada": e a diferenca entre o
+ * garcom saber o que dizer ao cliente e descobrir na cozinha.
  */
 
 // ---------------------------------------------------------------------------
@@ -61,6 +82,8 @@ export type PersistedQueuedMutation = {
   spec: OfflineMutationSpec;
   idempotencyKey: string;
   scope: OfflineSyncScope;
+  /** Resumo curto e legivel da intencao (ver `isSafeSummary`). Opcional. */
+  summary?: string;
 };
 
 export type InvalidPersistedMutationCode =
@@ -92,6 +115,13 @@ export type ParsedPersistedQueue<
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const MAX_TEXT_LENGTH = 500;
+/**
+ * Teto do resumo legivel: uma linha de aviso na tela do garcom. Curto de
+ * proposito — e rotulo, nao corpo; corpo e ID continuam fora do dead-letter.
+ */
+export const MAX_SUMMARY_LENGTH = 120;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 const DEFAULT_MAX_QUEUE_ITEMS = 60;
 const DEFAULT_MAX_DEAD_LETTERS = 60;
 const DEFAULT_MAX_PERSISTED_BYTES = 512_000;
@@ -133,6 +163,31 @@ export function isSafeText(
 
 export function isPositiveQuantity(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) > 0;
+}
+
+/**
+ * Resumo aceitavel: texto de uma linha, ja aparado, sem caractere de controle
+ * e dentro do teto. Fail-closed como todo o resto do storage: um resumo
+ * adulterado nao invalida a intencao — ele simplesmente nao e exibido.
+ */
+export function isSafeSummary(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() === value &&
+    value.length > 0 &&
+    value.length <= MAX_SUMMARY_LENGTH &&
+    !CONTROL_CHARACTERS.test(value)
+  );
+}
+
+/** Normaliza o resumo dado pelo app; descarta (undefined) o que nao serve. */
+function normalizeSummary(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_SUMMARY_LENGTH);
+  return isSafeSummary(trimmed) ? trimmed : undefined;
 }
 
 function isValidScope(value: unknown): value is OfflineSyncScope {
@@ -276,11 +331,13 @@ export function createOfflineAllowlist<
         "spec",
         "idempotencyKey",
         "scope",
+        "summary",
       ]) ||
       !isSafeId(value.id) ||
       !isSafeId(value.idempotencyKey) ||
       !isValidScope(value.scope) ||
-      typeof value.labelKey !== "string"
+      typeof value.labelKey !== "string" ||
+      (value.summary !== undefined && !isSafeSummary(value.summary))
     ) {
       return false;
     }
@@ -433,6 +490,76 @@ function sameScope(a: OfflineSyncScope, b: OfflineSyncScope): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Trava entre abas
+//
+// Web Locks (`navigator.locks`) serializa abas do MESMO navegador pelo nome da
+// trava — e a garantia que o read-modify-write do localStorage precisa e que o
+// listener `storage` nunca deu. Sem a API, cai numa cadeia de promessas em
+// processo: correta para uma aba, honesta sobre o que nao cobre. E o mesmo
+// desenho de `withOrderSubmissionLock` na loja, sem o lease de localStorage: a
+// espera com timer daquele lease nao convive com os relogios simulados dos
+// testes de retry desta fila.
+//
+// QUANDO O FALLBACK E O QUE RODA DE VERDADE. Nao e so "Node dos testes" nem
+// "navegador antigo": `navigator.locks` mora atras de CONTEXTO SEGURO. O
+// painel servido em HTTP puro num tablet da rede local da casa — o jeito mais
+// comum de um restaurante subir isto sem certificado — nao tem `navigator.locks`
+// nenhum, mesmo em Chrome atual. Ali o fallback em processo e o unico que
+// existe, e ele NAO serializa entre abas: duas abas do mesmo garcom no mesmo
+// tablet voltam a competir pelo read-modify-write do localStorage. Servir o
+// painel por HTTPS (ou por `localhost`) e o que devolve a trava de verdade.
+
+type LockRequester = <T>(
+  name: string,
+  callback: () => Promise<T>,
+) => Promise<T>;
+
+function browserLockRequester(): LockRequester | null {
+  if (typeof navigator === "undefined") return null;
+  const locks = (
+    navigator as Navigator & {
+      locks?: {
+        request<R>(name: string, callback: () => Promise<R>): Promise<R>;
+      };
+    }
+  ).locks;
+  if (!locks || typeof locks.request !== "function") return null;
+  return <T>(name: string, callback: () => Promise<T>): Promise<T> =>
+    locks.request<T>(name, callback);
+}
+
+const inProcessLocks = new Map<string, Promise<void>>();
+
+async function withInProcessLock<T>(
+  name: string,
+  callback: () => Promise<T>,
+): Promise<T> {
+  const previous = inProcessLocks.get(name) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const queued = previous.then(() => current);
+  inProcessLocks.set(name, queued);
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+    if (inProcessLocks.get(name) === queued) inProcessLocks.delete(name);
+  }
+}
+
+export async function withOfflineScopeLock<T>(
+  name: string,
+  callback: () => Promise<T>,
+): Promise<T> {
+  const browser = browserLockRequester();
+  if (browser) return browser(name, callback);
+  return withInProcessLock(name, callback);
+}
+
+// ---------------------------------------------------------------------------
 // Fila offline
 
 export interface QueuedMutation {
@@ -444,6 +571,8 @@ export interface QueuedMutation {
   idempotencyKey: string;
   /** Identidade que criou a operacao. Nunca e inferida do login seguinte. */
   scope: OfflineSyncScope;
+  /** Resumo legivel dado pelo app no enfileiramento (sem corpo nem IDs). */
+  summary?: string;
 }
 
 export type DroppedMutationReason =
@@ -468,6 +597,12 @@ export type DroppedMutation = {
   /** Contexto deliberadamente sem corpo, IDs ou dados do cliente. */
   context?: SafeOperationContext;
   invalidCode?: InvalidPersistedMutationCode;
+  /**
+   * O que o operador reconhece: "2x Picanha — Mesa 12". Copiado da intencao
+   * no momento do descarte; e o unico texto livre que o dead-letter carrega e
+   * ele ja nasceu sem dado de cliente (ver `isSafeSummary`).
+   */
+  summary?: string;
 };
 
 export type OfflineQueueSnapshot = {
@@ -491,6 +626,17 @@ export type OfflineQueueSnapshot = {
    * porque "aguardando confirmacao" seria mentira e "nao aplicada" seria pior.
    */
   storageBlocked: boolean;
+  /**
+   * Os descartes em si, para a tela LISTAR o que nao foi aplicado em vez de
+   * so contar. Cada entrada carrega rotulo, motivo, status e o `summary` dado
+   * no enfileiramento — nunca corpo, ID ou dado de cliente.
+   */
+  dropped: DroppedMutation[];
+};
+
+export type OfflineEnqueueOptions = {
+  /** Resumo legivel da intencao (produto x quantidade, mesa). */
+  summary?: string;
 };
 
 export type OfflineMutationResult<T> =
@@ -557,17 +703,23 @@ export type OfflineQueueConfig<
 };
 
 export type OfflineQueue = {
+  /**
+   * Assincrono desde 02/09/2026: o read-modify-write do storage roda sob a
+   * trava de aba do escopo (Web Locks), e trava e assincrona por natureza.
+   */
   enqueue(
     scope: OfflineSyncScope,
     labelKey: string,
     spec: OfflineMutationSpec,
     idempotencyKey?: string,
-  ): QueuedMutation;
+    options?: OfflineEnqueueOptions,
+  ): Promise<QueuedMutation>;
   execute<T>(
     token: string,
     scope: OfflineSyncScope | null,
     labelKey: string,
     spec: OfflineMutationSpec,
+    options?: OfflineEnqueueOptions,
   ): Promise<OfflineMutationResult<T>>;
   flush(token: string, scope: OfflineSyncScope): Promise<void>;
   clearDropped(scope: OfflineSyncScope): void;
@@ -781,18 +933,30 @@ export function createOfflineQueue<
   function dropHead(
     scope: OfflineSyncScope,
     head: QueuedMutation,
-  ): QueuedMutation[] {
+  ): Promise<QueuedMutation[]> {
     const id = scopeId(requireScope(scope));
-    const remaining = readPendingQueue(scope).filter(
-      (entry) => entry.id !== head.id,
-    );
-    if (!writeQueue(scope, remaining)) {
-      const removed = unpersistedRemovals.get(id) ?? new Set<string>();
-      removed.add(head.id);
-      unpersistedRemovals.set(id, removed);
-      notify();
-    }
-    return remaining;
+    return withOfflineScopeLock(storageLockName(scope), async () => {
+      const remaining = readPendingQueue(scope).filter(
+        (entry) => entry.id !== head.id,
+      );
+      if (!writeQueue(scope, remaining)) {
+        const removed = unpersistedRemovals.get(id) ?? new Set<string>();
+        removed.add(head.id);
+        unpersistedRemovals.set(id, removed);
+        notify();
+      }
+      return remaining;
+    });
+  }
+
+  /** Trava curta do read-modify-write da chave de fila do escopo. */
+  function storageLockName(scope: OfflineSyncScope): string {
+    return `${queueStorageKey}:lock:${scopeId(scope)}`;
+  }
+
+  /** Trava da PASSADA de replay: uma aba drena por vez, nunca duas. */
+  function flushLockName(scope: OfflineSyncScope): string {
+    return `${queueStorageKey}:flush:${scopeId(scope)}`;
   }
 
   function isDroppedMutation(value: unknown): value is DroppedMutation {
@@ -828,7 +992,8 @@ export function createOfflineQueue<
       (candidate.context === undefined ||
         allowlist.isSafeContext(candidate.context)) &&
       (candidate.invalidCode === undefined ||
-        VALID_INVALID_CODES.includes(candidate.invalidCode))
+        VALID_INVALID_CODES.includes(candidate.invalidCode)) &&
+      (candidate.summary === undefined || isSafeSummary(candidate.summary))
     );
   }
 
@@ -927,6 +1092,7 @@ export function createOfflineQueue<
       reason,
       status,
       context: allowlist.safeContext(entry.spec) ?? undefined,
+      summary: isSafeSummary(entry.summary) ? entry.summary : undefined,
     };
     appendDeadLetters(normalizedStorageScope, [dropped]);
   }
@@ -975,27 +1141,39 @@ export function createOfflineQueue<
       retryTimers.delete(id);
       const context = onlineFlushContext;
       if (!context || !sameScope(context.scope, scope)) return;
-      void flush(context.token, context.scope);
+      flushInBackground(context.token, context.scope);
     }, delay);
     retryTimers.set(id, timer);
   }
 
-  function enqueue(
-    scope: OfflineSyncScope,
+  function buildEntry(
+    normalizedScope: OfflineSyncScope,
     labelKey: string,
     spec: OfflineMutationSpec,
-    idempotencyKey = newId(),
+    idempotencyKey: string,
+    options: OfflineEnqueueOptions,
   ): QueuedMutation {
-    const normalizedScope = requireScope(scope);
-    allowlist.validateInput(labelKey, spec);
-    const entry: QueuedMutation = {
+    const summary = normalizeSummary(options.summary);
+    return {
       id: newId(),
       createdAt: new Date().toISOString(),
       labelKey,
       spec,
       idempotencyKey,
       scope: normalizedScope,
+      ...(summary === undefined ? {} : { summary }),
     };
+  }
+
+  /**
+   * O ler-e-gravar propriamente dito. PRESSUPOE a trava de storage do escopo
+   * ja tomada pelo chamador — e o `readPendingQueue` daqui que decide o teto
+   * da fila e a ordem final.
+   */
+  function appendUnderLock(
+    normalizedScope: OfflineSyncScope,
+    entry: QueuedMutation,
+  ): QueuedMutation {
     const queue = readPendingQueue(normalizedScope);
     if (queue.length >= maxQueue) {
       recordDroppedMutation(normalizedScope, entry, "queue_full");
@@ -1009,21 +1187,95 @@ export function createOfflineQueue<
     return entry;
   }
 
+  function enqueue(
+    scope: OfflineSyncScope,
+    labelKey: string,
+    spec: OfflineMutationSpec,
+    idempotencyKey = newId(),
+    options: OfflineEnqueueOptions = {},
+  ): Promise<QueuedMutation> {
+    const normalizedScope = requireScope(scope);
+    allowlist.validateInput(labelKey, spec);
+    const entry = buildEntry(
+      normalizedScope,
+      labelKey,
+      spec,
+      idempotencyKey,
+      options,
+    );
+    // Ler-e-gravar sob a trava do escopo: outra aba que enfileira no mesmo
+    // instante nao apaga esta intencao nem tem a sua apagada por esta.
+    return withOfflineScopeLock(storageLockName(normalizedScope), async () =>
+      appendUnderLock(normalizedScope, entry),
+    );
+  }
+
+  /**
+   * Uma passada disparada em SEGUNDO PLANO (ninguem aguarda o resultado).
+   *
+   * Ate 03/09/2026 estes disparos eram `void flush(...)` sem `.catch`: uma
+   * rejeicao — `errorStatus`/`retryAfterMs` do transporte lancando, storage
+   * caindo no meio — virava `unhandledrejection` no navegador, que sobe para
+   * o relatorio de erro do painel como se fosse defeito de tela, em vez de
+   * ficar no estado da fila. A fila NAO some por causa disto: os itens
+   * continuam no storage e o proximo `online`/enqueue tenta de novo. O que
+   * este `catch` garante e que o snapshot seja repintado e a rejeicao morra
+   * aqui, onde ha contexto para ela.
+   */
+  function flushInBackground(token: string, scope: OfflineSyncScope): void {
+    void flush(token, scope).catch(() => {
+      notify();
+    });
+  }
+
   /**
    * Executa a primeira tentativa e o replay com a MESMA chave. Assim, se o
    * servidor tiver concluido a operacao mas a resposta cair, a reconexao
    * recebe o resultado idempotente em vez de repetir o efeito.
+   *
+   * FIFO: com item pendente no escopo, a acao nova NAO vai direto — entra
+   * atras e a fila e drenada em ordem. Era o unico jeito de o `send` da
+   * comanda nunca chegar ao servidor antes do `add-item` que o precede; a
+   * garantia morava num `disabled` de uma tela e as outras telas nao a tinham.
    */
   async function execute<T>(
     token: string,
     scope: OfflineSyncScope | null,
     labelKey: string,
     spec: OfflineMutationSpec,
+    options: OfflineEnqueueOptions = {},
   ): Promise<OfflineMutationResult<T>> {
     const normalizedScope = scope ? requireScope(scope) : null;
     if (!normalizedScope) throw new Error("offline_queue_scope_required");
     allowlist.validateInput(labelKey, spec);
     const idempotencyKey = newId();
+    // A DECISAO DO FIFO E O ENFILEIRAMENTO SOB A MESMA TRAVA. Ate 03/09/2026
+    // o `readPendingQueue` da decisao ficava FORA da trava de storage: entre
+    // ler "fila vazia" e sair para o servidor cabia um enqueue de outra aba, e
+    // esta acao passava na frente de um item que ja existia — exatamente o
+    // furo de FIFO que a trava existe para fechar.
+    const enfileirado = await withOfflineScopeLock(
+      storageLockName(normalizedScope),
+      async () =>
+        readPendingQueue(normalizedScope).length > 0
+          ? appendUnderLock(
+              normalizedScope,
+              buildEntry(
+                normalizedScope,
+                labelKey,
+                spec,
+                idempotencyKey,
+                options,
+              ),
+            )
+          : null,
+    );
+    if (enfileirado) {
+      // Drena em ordem agora mesmo: a rede pode estar de volta e, se nao
+      // estiver, a passada para na cabeca como sempre parou.
+      flushInBackground(token, normalizedScope);
+      return { queued: true, value: null };
+    }
     try {
       return {
         queued: false,
@@ -1031,7 +1283,7 @@ export function createOfflineQueue<
       };
     } catch (error) {
       if (!transport.isNetworkError(error)) throw error;
-      enqueue(normalizedScope, labelKey, spec, idempotencyKey);
+      await enqueue(normalizedScope, labelKey, spec, idempotencyKey, options);
       return { queued: true, value: null };
     }
   }
@@ -1050,83 +1302,105 @@ export function createOfflineQueue<
     flushingScopes.add(id);
     notify();
     try {
-      let queue = readPendingQueue(normalizedScope);
-      if (unpersistedRemovals.has(id)) {
-        // O aparelho pode ter voltado a aceitar escrita. Reconcilia o disco
-        // com o que ja saiu do mundo ANTES de replayar qualquer coisa: sem
-        // isto, a remocao viveria so nesta aba e um reload ressuscitaria
-        // itens que o servidor ja aplicou.
-        writeQueue(normalizedScope, queue);
-      }
-      while (queue.length > 0) {
-        const [head] = queue;
-        const entryScope = head.scope
-          ? normalizeOfflineScope(head.scope)
-          : null;
-        if (!entryScope || !sameScope(entryScope, normalizedScope)) {
-          // Defesa contra dados legados/adulterados: nunca executa uma
-          // operacao sob o cookie de uma identidade diferente da que a criou.
-          recordDroppedMutation(normalizedScope, head, "identity_mismatch");
-          queue = dropHead(normalizedScope, head);
-          continue;
-        }
-        // Prazo de validade, fail-closed: `createdAt` e escrito pelo proprio
-        // aparelho e mora num storage que este pacote ja trata como
-        // adulteravel, entao idade ilegivel ou NEGATIVA (relogio no futuro)
-        // conta como velha. Sai da fila para revisao humana com motivo
-        // proprio — segurar como cabeca eterna travaria as acoes novas atras.
-        const age = Date.now() - Date.parse(head.createdAt);
-        if (!Number.isFinite(age) || age < 0 || age > maxAgeMs) {
-          recordDroppedMutation(normalizedScope, head, "stale");
-          queue = dropHead(normalizedScope, head);
-          continue;
-        }
-        try {
-          await transport.replay(token, head.spec, head.idempotencyKey);
-          retryAttempts.delete(id);
-          // A aplicacao aconteceu no SERVIDOR. Contar so quando o disco local
-          // aceita gravar era a inversao que produzia a mentira "nada foi
-          // enviado" sobre itens que o servidor ja tinha.
-          recordAppliedMutation(normalizedScope);
-          queue = dropHead(normalizedScope, head);
-        } catch (error) {
-          const status = transport.errorStatus(error);
-          if (status !== null && authStatuses.has(status)) {
-            // Sessao expirada nao e recusa do pedido: o item FICA e a passada
-            // para. Descartar aqui drenava a fila inteira num 401 e o pedido
-            // do cliente virava dead-letter sem corpo, irrecuperavel.
-            break;
-          }
-          const isPermanentRejection =
-            status !== null &&
-            status >= 400 &&
-            status < 500 &&
-            !transientStatuses.has(status);
-          if (isPermanentRejection) {
-            // O servidor respondeu e recusou: o mundo mudou; descarta e segue.
-            recordDroppedMutation(
-              normalizedScope,
-              head,
-              "server_rejected",
-              status,
-            );
-            queue = dropHead(normalizedScope, head);
-            continue;
-          }
-          if (status !== null && transientStatuses.has(status)) {
-            // Transitorio: o item permanece na fila; re-tenta com backoff.
-            scheduleTransientRetry(normalizedScope, error);
-          }
-          // Sem rede (ou 5xx): mantem a fila e tenta de novo depois.
-          break;
-        }
-      }
-      if (queue.length === 0) {
-        retryAttempts.delete(id);
-      }
+      // A passada INTEIRA fica sob a trava de flush do escopo: outra aba que
+      // tambem acordou no `online` espera esta terminar e, ao entrar, ja
+      // encontra a fila sem as cabecas aplicadas — em vez de replaya-las em
+      // paralelo com a mesma chave.
+      await withOfflineScopeLock(flushLockName(normalizedScope), () =>
+        drainInOrder(token, normalizedScope, id),
+      );
     } finally {
       flushingScopes.delete(id);
       notify();
+    }
+  }
+
+  async function drainInOrder(
+    token: string,
+    normalizedScope: OfflineSyncScope,
+    id: string,
+  ): Promise<void> {
+    let queue = await withOfflineScopeLock(
+      storageLockName(normalizedScope),
+      async () => {
+        const pending = readPendingQueue(normalizedScope);
+        if (unpersistedRemovals.has(id)) {
+          // O aparelho pode ter voltado a aceitar escrita. Reconcilia o disco
+          // com o que ja saiu do mundo ANTES de replayar qualquer coisa: sem
+          // isto, a remocao viveria so nesta aba e um reload ressuscitaria
+          // itens que o servidor ja aplicou.
+          writeQueue(normalizedScope, pending);
+        }
+        return pending;
+      },
+    );
+    while (queue.length > 0) {
+      const [head] = queue;
+      const entryScope = head.scope ? normalizeOfflineScope(head.scope) : null;
+      if (!entryScope || !sameScope(entryScope, normalizedScope)) {
+        // Defesa contra dados legados/adulterados: nunca executa uma
+        // operacao sob o cookie de uma identidade diferente da que a criou.
+        recordDroppedMutation(normalizedScope, head, "identity_mismatch");
+        queue = await dropHead(normalizedScope, head);
+        continue;
+      }
+      // Prazo de validade, fail-closed: `createdAt` e escrito pelo proprio
+      // aparelho e mora num storage que este pacote ja trata como
+      // adulteravel, entao idade ilegivel ou NEGATIVA (relogio no futuro)
+      // conta como velha. Sai da fila para revisao humana com motivo
+      // proprio — segurar como cabeca eterna travaria as acoes novas atras.
+      const age = Date.now() - Date.parse(head.createdAt);
+      if (!Number.isFinite(age) || age < 0 || age > maxAgeMs) {
+        recordDroppedMutation(normalizedScope, head, "stale");
+        queue = await dropHead(normalizedScope, head);
+        continue;
+      }
+      try {
+        await transport.replay(token, head.spec, head.idempotencyKey);
+        retryAttempts.delete(id);
+        // A aplicacao aconteceu no SERVIDOR. Contar so quando o disco local
+        // aceita gravar era a inversao que produzia a mentira "nada foi
+        // enviado" sobre itens que o servidor ja tinha.
+        recordAppliedMutation(normalizedScope);
+        queue = await dropHead(normalizedScope, head);
+      } catch (error) {
+        const status = transport.errorStatus(error);
+        if (status !== null && authStatuses.has(status)) {
+          // Sessao expirada nao e recusa do pedido: o item FICA e a passada
+          // para. Descartar aqui drenava a fila inteira num 401 e o pedido
+          // do cliente virava dead-letter sem corpo, irrecuperavel.
+          break;
+        }
+        const isPermanentRejection =
+          status !== null &&
+          status >= 400 &&
+          status < 500 &&
+          !transientStatuses.has(status);
+        if (isPermanentRejection) {
+          // O servidor respondeu e recusou: o mundo mudou. O item vai para o
+          // dead-letter COM o resumo que o app deu (para o garcom ver o que
+          // caiu) e a fila SEGUE: a comanda continua com os itens aceitos —
+          // segurar o resto atras de um item recusado deixaria o cliente
+          // sem o que a cozinha ja podia fazer.
+          recordDroppedMutation(
+            normalizedScope,
+            head,
+            "server_rejected",
+            status,
+          );
+          queue = await dropHead(normalizedScope, head);
+          continue;
+        }
+        if (status !== null && transientStatuses.has(status)) {
+          // Transitorio: o item permanece na fila; re-tenta com backoff.
+          scheduleTransientRetry(normalizedScope, error);
+        }
+        // Sem rede (ou 5xx): mantem a fila e tenta de novo depois.
+        break;
+      }
+    }
+    if (queue.length === 0) {
+      retryAttempts.delete(id);
     }
   }
 
@@ -1157,7 +1431,7 @@ export function createOfflineQueue<
 
   function handleOnline(): void {
     if (onlineFlushContext) {
-      void flush(onlineFlushContext.token, onlineFlushContext.scope);
+      flushInBackground(onlineFlushContext.token, onlineFlushContext.scope);
     }
   }
 
@@ -1194,6 +1468,7 @@ export function createOfflineQueue<
     rejectedCount: 0,
     staleCount: 0,
     storageBlocked: false,
+    dropped: [],
   };
 
   function getSnapshot(scope: OfflineSyncScope | null): OfflineQueueSnapshot {
@@ -1225,6 +1500,7 @@ export function createOfflineQueue<
         staleCount: deadLetters.filter((entry) => entry.reason === "stale")
           .length,
         storageBlocked: storageBlockedScopes.has(id),
+        dropped: deadLetters,
       };
       cachedSnapshots.set(id, snapshot);
     }

@@ -1,13 +1,18 @@
-/* MFA: login, step-up e segurança pessoal. Nenhum valor sensível é ocultado
-   por CSS para depois ser persistido; segredos existem somente durante o fluxo. */
+/* MFA: desafio do login, segurança pessoal e as telas de identidade. Nenhum
+   valor sensível é ocultado por CSS para depois ser persistido; segredos
+   existem somente durante o fluxo.
+
+   O modal de step-up saiu daqui em 03/09/2026 para `auth/mfa-step-up.css`:
+   ele é montado pelo shell (`app/providers.tsx`) e abre sem clique anterior,
+   então precisa continuar no CSS do entry. Esta folha, não — ela viaja com o
+   chunk de cada tela que a usa. */
 
 .login-mfa-challenge {
   display: grid;
   gap: 18px;
 }
 
-.login-factor-switch,
-.mfa-factor-switch {
+.login-factor-switch {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
@@ -17,8 +22,7 @@
   background: var(--ros-color-ivory-200);
 }
 
-.login-factor-switch button,
-.mfa-factor-switch button {
+.login-factor-switch button {
   min-height: 38px;
   padding: 0 10px;
   border: 0;
@@ -26,19 +30,17 @@
   background: transparent;
   color: var(--ros-text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
 }
 
-.login-factor-switch button.is-active,
-.mfa-factor-switch button.is-active {
+.login-factor-switch button.is-active {
   background: var(--ros-surface);
   color: var(--ros-brand-strong);
   box-shadow: var(--ros-shadow-xs);
 }
 
-.login-factor-switch button:focus-visible,
-.mfa-factor-switch button:focus-visible {
+.login-factor-switch button:focus-visible {
   outline: 0;
   box-shadow: var(--ros-focus-ring);
 }
@@ -46,7 +48,7 @@
 .login-challenge-expiry {
   margin: -8px 0 0;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
@@ -57,111 +59,11 @@
   width: fit-content;
 }
 
-.mfa-step-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 112px;
-  color: var(--ros-text-muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.mfa-step-state .login-spinner {
-  border-color: color-mix(in srgb, var(--ros-brand-action) 25%, transparent);
-  border-top-color: var(--ros-brand-action);
-}
-
-.mfa-step-unavailable {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.mfa-step-unavailable > svg {
-  color: var(--ros-warning, #b7791f);
-}
-
-.mfa-step-unavailable strong {
-  color: var(--ros-text);
-  font-size: 15px;
-}
-
-.mfa-step-unavailable p {
-  margin: 0 0 4px;
-  color: var(--ros-text-muted);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.mfa-step-form {
-  display: grid;
-  gap: 18px;
-}
-
-.mfa-code-field {
-  display: grid;
-  gap: 7px;
-}
-
-.mfa-code-field > span:first-child {
-  color: var(--ros-text);
-  font-size: 12.5px;
-  font-weight: 750;
-}
-
-.mfa-code-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 13px;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 9px;
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-}
-
-.mfa-code-control:focus-within {
-  border-color: var(--ros-brand-action);
-  color: var(--ros-brand-action);
-  box-shadow: var(--ros-focus-ring);
-}
-
-.mfa-code-control input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ros-text);
-  font: inherit;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-}
-
-.mfa-step-actions,
 .mfa-settings-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
-}
-
-.mfa-inline-error {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--ros-danger) 30%, var(--ros-border));
-  border-radius: 9px;
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.45;
 }
 
 .mfa-settings-card {
@@ -194,7 +96,7 @@
 .mfa-settings-head h2 {
   margin: 0;
   color: var(--ros-text);
-  font-size: 18px;
+  font-size: 1.125rem;
   letter-spacing: -0.025em;
 }
 
@@ -202,7 +104,7 @@
   max-width: 58ch;
   margin: 5px 0 0;
   color: var(--ros-text-muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.5;
 }
 
@@ -212,7 +114,7 @@
   border-radius: 999px;
   background: var(--ros-color-ivory-300);
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 850;
   text-transform: uppercase;
 }
@@ -233,7 +135,7 @@
 .mfa-start-form > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
@@ -259,14 +161,14 @@
 
 .mfa-security-stats span {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .mfa-security-stats strong {
   color: var(--ros-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .mfa-settings-warning {
@@ -279,7 +181,7 @@
   border-radius: 9px;
   background: var(--ros-warning-soft);
   color: #8a5a12;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.45;
 }
@@ -303,19 +205,19 @@
   border-radius: 50%;
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 850;
 }
 
 .mfa-enrollment-step strong {
   color: var(--ros-text);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .mfa-enrollment-step p {
   margin: 4px 0 0;
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -332,7 +234,7 @@
 .mfa-secret-box > span {
   grid-column: 1 / -1;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -343,7 +245,7 @@
   overflow-wrap: anywhere;
   color: var(--ros-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -361,7 +263,7 @@
 
 .mfa-uri-details summary {
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -413,7 +315,7 @@
 
 .mfa-recovery-card header > span {
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 850;
   text-transform: uppercase;
 }
@@ -421,14 +323,14 @@
 .mfa-recovery-card h1 {
   margin: 6px 0 8px;
   color: var(--ros-text);
-  font-size: clamp(24px, 4vw, 34px);
+  font-size: clamp(1.5rem, 4vw, 2.125rem);
   letter-spacing: -0.04em;
 }
 
 .mfa-recovery-card header p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
@@ -442,7 +344,7 @@
   border-radius: 10px;
   background: var(--ros-warning-soft);
   color: #80540f;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.5;
 }
@@ -474,7 +376,7 @@
 .mfa-recovery-grid code {
   color: var(--ros-text);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
 }
 
@@ -489,7 +391,7 @@
   padding: 0 15px;
   border-radius: 9px;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 
@@ -505,7 +407,7 @@
   gap: 10px;
   margin-top: 22px;
   color: var(--ros-text-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.45;
   cursor: pointer;
 }
@@ -553,12 +455,10 @@
     width: 100%;
   }
 
-  .mfa-step-actions,
   .mfa-settings-actions {
     flex-direction: column-reverse;
   }
 
-  .mfa-step-actions .ds-btn,
   .mfa-settings-actions .ds-btn {
     width: 100%;
   }
@@ -619,7 +519,7 @@
 .identity-policy__intro {
   margin: 0 0 9px;
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.45;
 }
@@ -630,7 +530,7 @@
   gap: 9px;
   margin: 0 0 9px;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .identity-policy__level strong {
@@ -677,7 +577,7 @@
   gap: 8px;
   align-items: start;
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
@@ -699,7 +599,7 @@
 .identity-policy__note {
   margin: 9px 0 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -742,7 +642,7 @@
   color: var(--login-text);
   caret-color: var(--login-action);
   font-family: var(--login-font);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 520;
   letter-spacing: -0.01em;
   appearance: none;
@@ -782,7 +682,7 @@
 .signup-field-hint {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -794,7 +694,7 @@
 .signup-legal {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -825,12 +725,12 @@
 }
 
 .identity-action-finish > svg { color: var(--ros-success); }
-.identity-action-finish strong { font-size: 16px; letter-spacing: -0.02em; }
-.identity-action-finish p { margin: 0; font-size: 13px; line-height: 1.55; }
+.identity-action-finish strong { font-size: 1rem; letter-spacing: -0.02em; }
+.identity-action-finish p { margin: 0; font-size: 0.8125rem; line-height: 1.55; }
 
 .signup-sent-note {
   color: var(--ros-text-muted);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 /*

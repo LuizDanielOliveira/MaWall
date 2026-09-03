@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "./shift-close.css";
 import "../../features/commerce/commerce-v2.css";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
@@ -25,7 +26,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -49,6 +50,13 @@ import {
   dashboardSectionPath,
   dashboardTablePath,
 } from "../../lib/dashboard-route";
+import {
+  SHIFT_FORCE_REASON_MIN_LENGTH,
+  forceIsPossible,
+  forceReasonIsUsable,
+  readShiftCloseBlockers,
+  type ShiftCloseBlockers,
+} from "../../lib/shift-close-blockers";
 import {
   cashMovementLabel,
   formatCashDate,
@@ -142,6 +150,14 @@ export function CashCenter({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /**
+   * A LISTA do que segura o turno, vinda do proprio corpo da recusa
+   * (`SHIFT_CLOSE_BLOCKED`). Enquanto ela existe, a tela abre o caminho de
+   * `force` com motivo obrigatorio — o unico que o servidor aceita.
+   */
+  const [shiftBlockers, setShiftBlockers] = useState<ShiftCloseBlockers | null>(
+    null,
+  );
   const [reviewOpen, setReviewOpen] = useState(false);
   const [linkingBusy, setLinkingBusy] = useState(false);
 
@@ -640,16 +656,33 @@ export function CashCenter({
     }
   }
 
-  async function closeShift() {
+  /**
+   * FECHAR O TURNO, COM A SAIDA QUE O SERVIDOR OFERECE.
+   *
+   * Ate 03/09/2026 esta funcao chamava `api.closeShift(token, id)` e mais
+   * nada: sem `force`, sem campo de motivo e jogando fora o corpo da recusa.
+   * O servidor recusa com `SHIFT_CLOSE_BLOCKED` + a lista do que falta e
+   * aceita `{ force: true, forceReason }` como unica saida — que nao existia
+   * na tela. Uma pendencia herdada travava o fechamento e, com ele, o
+   * congelamento do relatorio do dia.
+   */
+  async function closeShift(
+    input: { force?: boolean; forceReason?: string } = {},
+  ) {
     if (!token || !currentShift || !requireCashAuthority(shiftsAuthorityKnown))
-      return;
+      return false;
     setSaving(true);
     try {
-      await api.closeShift(token, currentShift.shift.id);
+      await api.closeShift(token, currentShift.shift.id, input);
+      setShiftBlockers(null);
       await refresh();
       setMessage(t("cash.center.shiftCloseSuccess"));
+      return true;
     } catch (error) {
+      // Bloqueio nao e falha opaca: e a lista que o gerente precisa LER.
+      setShiftBlockers(readShiftCloseBlockers(error));
       setMessage(getCashErrorMessage(t, error));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -944,8 +977,9 @@ export function CashCenter({
             cashOpen={Boolean(current)}
             canManage={canManageShifts && shiftsAuthorityKnown}
             saving={saving}
+            blockers={shiftBlockers}
             onOpen={openShift}
-            onClose={() => void closeShift()}
+            onClose={closeShift}
           />
         </RemoteDataBoundary>
       )}
@@ -1676,12 +1710,151 @@ function CashMovementsList({ movements }: { movements: CashMovement[] }) {
   );
 }
 
+/**
+ * O QUE FALTA, E A SAIDA — o painel que a recusa do fechamento abre.
+ *
+ * A recusa do servidor traz um contador por tipo. Mostra-los um a um e o que
+ * transforma "resolva antes de encerrar" em uma lista acionavel; e o motivo
+ * obrigatorio e o preco de atropelar a guarda, cobrado aqui com o mesmo
+ * minimo que a API cobra (`SHIFT_FORCE_REASON_MIN_LENGTH`) para nao gastar
+ * uma ida ao servidor so para ouvir "curto demais". Quem decide continua
+ * sendo a API: a tela nunca fecha o turno por conta propria.
+ *
+ * O QUE NAO SE FORCA. Caixa aberto e dinheiro que ninguem contou: o servidor
+ * recusa com `SHIFT_CLOSE_CASH_OPEN` e motivo nenhum derruba essa recusa
+ * (`forceIsPossible`). Com caixa aberto o painel mostra a lista e diz onde
+ * esta a saida — a tela do caixa —, sem oferecer campo de motivo nem botao de
+ * forcar. Sugerir que dez caracteres de texto resolvem a gaveta aberta seria
+ * pior do que nao ter saida nenhuma.
+ *
+ * DOIS GESTOS PARA FORCAR, NAO UM. Motivo utilizavel E confirmacao marcada:
+ * encerrar o turno congela o relatorio do dia e nao existe reabrir neste
+ * dominio, entao o botao nao pode acordar so porque alguem digitou.
+ */
+function ShiftCloseBlockersPanel({
+  blockers,
+  saving,
+  forceReason,
+  motivoServe,
+  confirmado,
+  onForceReasonChange,
+  onConfirmadoChange,
+  onForce,
+}: {
+  blockers: ShiftCloseBlockers;
+  saving: boolean;
+  forceReason: string;
+  motivoServe: boolean;
+  /** A caixa de confirmacao marcada — o segundo gesto, alem do motivo. */
+  confirmado: boolean;
+  onForceReasonChange: (value: string) => void;
+  onConfirmadoChange: (value: boolean) => void;
+  onForce: () => void;
+}) {
+  const { t } = useTranslation();
+  const reasonId = useId();
+  const hintId = useId();
+  const confirmId = useId();
+  const podeForcar = forceIsPossible(blockers);
+  const linhas: string[] = [];
+  if (blockers.openCashRegisters > 0) {
+    linhas.push(
+      t("cash.shift.blockerCashRegisters", {
+        count: blockers.openCashRegisters,
+      }),
+    );
+  }
+  if (blockers.openTableSessions > 0) {
+    linhas.push(
+      t("cash.shift.blockerTableSessions", {
+        count: blockers.openTableSessions,
+      }),
+    );
+  }
+  if (blockers.unsettledBills > 0) {
+    linhas.push(
+      t("cash.shift.blockerBills", { count: blockers.unsettledBills }),
+    );
+  }
+  if (blockers.pendingKitchenTickets > 0) {
+    linhas.push(
+      t("cash.shift.blockerTickets", { count: blockers.pendingKitchenTickets }),
+    );
+  }
+
+  return (
+    <section
+      className="shift-close-blockers"
+      aria-label={t("cash.shift.blockedTitle")}
+    >
+      <div className="shift-close-blockers-head">
+        <ShieldAlert size={16} />
+        <strong>{t("cash.shift.blockedTitle")}</strong>
+      </div>
+      <ul className="shift-close-blockers-list">
+        {linhas.map((linha) => (
+          <li key={linha}>{linha}</li>
+        ))}
+      </ul>
+      {podeForcar ? (
+        <>
+          <label className="shift-force-label" htmlFor={reasonId}>
+            {t("cash.shift.forceReasonLabel")}
+          </label>
+          <input
+            id={reasonId}
+            className="shift-force-input"
+            value={forceReason}
+            onChange={(event) => onForceReasonChange(event.target.value)}
+            placeholder={t("cash.shift.forceReasonPlaceholder")}
+            minLength={SHIFT_FORCE_REASON_MIN_LENGTH}
+            aria-describedby={hintId}
+            aria-invalid={forceReason.length > 0 && !motivoServe}
+          />
+          <p id={hintId} className="shift-force-hint">
+            {motivoServe
+              ? t("cash.shift.forceHint")
+              : t("cash.shift.forceReasonTooShort", {
+                  count: SHIFT_FORCE_REASON_MIN_LENGTH,
+                })}
+          </p>
+          <label className="shift-force-confirm" htmlFor={confirmId}>
+            <input
+              id={confirmId}
+              type="checkbox"
+              checked={confirmado}
+              onChange={(event) => onConfirmadoChange(event.target.checked)}
+            />
+            {t("cash.shift.forceConfirm", { count: blockers.total })}
+          </label>
+          <button
+            type="button"
+            className="shift-force-button"
+            disabled={saving || !motivoServe || !confirmado}
+            onClick={onForce}
+          >
+            <LockKeyhole size={15} />
+            {t("cash.shift.forceClose")}
+          </button>
+        </>
+      ) : (
+        <p className="shift-force-hint">
+          {t("cash.shift.cashNotForceable", {
+            count: blockers.openCashRegisters,
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function ShiftView({
   current,
   shifts,
   cashOpen,
   canManage,
   saving,
+  blockers,
   onOpen,
   onClose,
 }: {
@@ -1690,12 +1863,21 @@ function ShiftView({
   cashOpen: boolean;
   canManage: boolean;
   saving: boolean;
+  /** O que o servidor disse que segura o turno; `null` = nada pendente. */
+  blockers: ShiftCloseBlockers | null;
   onOpen: (input: { name?: string; note?: string }) => Promise<boolean>;
-  onClose: () => void;
+  onClose: (input?: {
+    force?: boolean;
+    forceReason?: string;
+  }) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const [forceReason, setForceReason] = useState("");
+  /** O segundo gesto do fechamento a forca: motivo escrito E confirmado. */
+  const [forceConfirmado, setForceConfirmado] = useState(false);
+  const motivoServe = forceReasonIsUsable(forceReason);
 
   if (current) {
     return (
@@ -1718,7 +1900,7 @@ function ShiftView({
               <button
                 type="button"
                 disabled={saving || cashOpen}
-                onClick={onClose}
+                onClick={() => void onClose()}
               >
                 <LockKeyhole size={15} />
                 {t("cash.shift.closeShift")}
@@ -1730,6 +1912,27 @@ function ShiftView({
               <ShieldAlert size={16} />
               {t("cash.shift.closeCashFirst")}
             </div>
+          )}
+          {canManage && blockers && blockers.total > 0 && (
+            <ShiftCloseBlockersPanel
+              blockers={blockers}
+              saving={saving}
+              forceReason={forceReason}
+              motivoServe={motivoServe}
+              confirmado={forceConfirmado}
+              onForceReasonChange={setForceReason}
+              onConfirmadoChange={setForceConfirmado}
+              onForce={() => {
+                void onClose({
+                  force: true,
+                  forceReason: forceReason.trim(),
+                }).then((fechou) => {
+                  if (!fechou) return;
+                  setForceReason("");
+                  setForceConfirmado(false);
+                });
+              }}
+            />
           )}
           <div className="shift-metrics">
             <CashMetric
