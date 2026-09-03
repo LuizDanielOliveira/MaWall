@@ -126,8 +126,12 @@ function folhasDoGrafoEstatico(entrada = join(src, "main.tsx"), raiz = app) {
     /*
      * DUAS ARESTAS, NAO UMA. `import ... from` e a obvia; `export ... from`
      * (o barril) e a que faltava — e o barril e exatamente como este
-     * repositorio importa componente. Medido em 03/09/2026: sem o segundo
-     * padrao o caminhador via 55 modulos e 16 folhas; com ele ve 79 e 17.
+     * repositorio importa componente. Medido em 03/09/2026, no grafo de ENTAO
+     * (telas de identidade ainda estaticas): sem o segundo padrao o caminhador
+     * via 55 modulos e 16 folhas; com ele, 79 e 17. Na arvore de hoje, com as
+     * telas de identidade e a Ajuda ja em chunk, os mesmos dois numeros sao 44
+     * modulos / 13 folhas contra 65 / 14 — a folha de diferenca e a mesma, e e
+     * uma so.
      * A folha que faltava era `ui/components/toast.css`, alcancada por
      * `ui/components/index.ts:15` (`export { ToastProvider } from "./Toast"`)
      * + `Toast.tsx:5` (`import "./toast.css"`) — a classe `ros-toast` ESTAVA
