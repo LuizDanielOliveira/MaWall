@@ -66,6 +66,7 @@
     "<rootDir>/mail/mail-journal.integration.spec.ts",
     "<rootDir>/onboarding/onboarding-branch-facts.integration.spec.ts",
     "<rootDir>/onboarding/self-signup.integration.spec.ts",
+    "<rootDir>/observability/postgres-pool-saturation.integration.spec.ts",
     "<rootDir>/operational-alerts/alerts-engine.integration.spec.ts",
     "<rootDir>/operational-load/load-monitor.integration.spec.ts",
     "<rootDir>/orders/order-cancel-active-charge.integration.spec.ts",
