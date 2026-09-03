@@ -242,7 +242,9 @@ export function StockActionDialog({
       setError(t("inventory.dialogs.stock.errors.quantityInvalid"));
       return;
     }
-    if (mode !== "in" && mode !== "waste" && reason.trim().length < 3) {
+    // Perda tambem exige motivo: e o modo pelo qual mercadoria some sem rastro,
+    // e "deu perda" sem por que e dinheiro saindo sem assinatura.
+    if (mode !== "in" && reason.trim().length < 3) {
       setError(t("inventory.dialogs.stock.errors.reasonRequired"));
       return;
     }
@@ -329,9 +331,7 @@ export function StockActionDialog({
           </label>
         )}
         <label className="is-wide">
-          {mode === "waste"
-            ? t("inventory.dialogs.stock.note")
-            : t("inventory.dialogs.stock.reason")}
+          {t("inventory.dialogs.stock.reason")}
           <textarea
             rows={3}
             value={reason}

@@ -1587,6 +1587,53 @@ describe('BillsService workflow guards', () => {
    * generica passaria a significar um trilho so. Quem precisa separar digita
    * "point" ou "mercado pago", e ai sim a busca estreita.
    */
+  it('saldo em aberto soma o restante de toda conta viva, sem janela, e separa o pago a mais', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      { status: BillStatus.OPEN, totalCents: 10_000, paidCents: 0 },
+      { status: BillStatus.PAYMENT_REQUESTED, totalCents: 5_000, paidCents: 0 },
+      {
+        status: BillStatus.PARTIALLY_PAID,
+        totalCents: 8_000,
+        paidCents: 3_000,
+      },
+      // Pago acima do total: nao e "resta zero", e dinheiro a devolver.
+      {
+        status: BillStatus.PARTIALLY_PAID,
+        totalCents: 2_000,
+        paidCents: 2_500,
+      },
+    ]);
+    const { service } = createService({ bill: { findMany } });
+
+    const saldo = await service.outstanding(user as never);
+
+    expect(saldo.owedCents).toBe(10_000 + 5_000 + 5_000);
+    expect(saldo.overpaidCents).toBe(500);
+    expect(saldo.counts).toEqual({
+      open: 1,
+      paymentRequested: 1,
+      partiallyPaid: 2,
+    });
+    expect(typeof saldo.measuredAt).toBe('string');
+
+    const [{ where }] = findMany.mock.calls[0] as [
+      { where: Record<string, unknown> },
+    ];
+    // Escopo de tenant e filial, os tres estados vivos, e NENHUM recorte de data.
+    expect(where).toEqual({
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      status: {
+        in: [
+          BillStatus.OPEN,
+          BillStatus.PAYMENT_REQUESTED,
+          BillStatus.PARTIALLY_PAID,
+        ],
+      },
+    });
+    expect('createdAt' in where).toBe(false);
+  });
+
   it('busca por "maquininha" alcanca os quatro metodos de aparelho', async () => {
     const { prisma, service } = createService({
       bill: {

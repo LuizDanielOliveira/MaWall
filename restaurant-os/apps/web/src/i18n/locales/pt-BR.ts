@@ -3175,8 +3175,12 @@ const ptBR = {
       waiting: "Aguardando",
       partial: "Parciais",
       paid: "Pagas",
-      closedToday: "Fechadas hoje",
+      closedInPeriod: "Fechadas no período",
       outstanding: "Em aberto",
+      outstandingHint:
+        "Saldo de toda conta aberta, solicitada ou parcial da filial, sem recorte de período.",
+      outstandingUnavailable: "Saldo indisponível agora",
+      overpaid: "A devolver",
     },
     list: {
       loading: "Carregando contas...",
@@ -3588,6 +3592,12 @@ const ptBR = {
         physicalNoticeTitle: "Conte somente o dinheiro físico da gaveta",
         physicalNoticeBody:
           "Pix, cartão, voucher e cortesia não entram no valor contado.",
+        blindTitle: "Conferência cega",
+        blindHint:
+          "O valor esperado e a diferença só aparecem depois de confirmar a contagem. Confira antes: depois de confirmado, o valor contado não muda.",
+        confirmCount: "Confirmar contagem",
+        countedLocked:
+          "Contagem confirmada. Para corrigir, cancele e abra o fechamento de novo.",
         expectedCash: "Dinheiro físico esperado na gaveta",
         countedCash: "Dinheiro físico contado na gaveta",
         countedPlaceholder: "Valor contado",
@@ -6067,6 +6077,9 @@ const ptBR = {
         "Filial sem endereço: a busca não sabe o que é perto. Configure em Rotas & Entregas.",
       km: "{{value}} km",
       outBadge: "fora do raio",
+      feeEstimated: "≈ {{fee}}",
+      feeEstimatedHint:
+        "Estimativa em linha reta. A taxa final é cotada por rota quando o endereço é escolhido.",
       chosenDistance: "{{km}} km da loja · taxa {{fee}}",
       chosenNoDistance: "Ponto confirmado. Distância indisponível.",
       pinned: "ponto marcado no mapa",
@@ -6334,6 +6347,28 @@ const ptBR = {
       noCompatibleTable: "Nenhuma mesa livre compatível agora.",
       noTablesRegistered:
         "Nenhuma mesa cadastrada nesta filial. Crie as mesas no mapa do salão antes de sentar.",
+      freeTablesFor_one: "Mesas livres e sem conflito para {{count}} pessoa.",
+      freeTablesFor_other: "Mesas livres e sem conflito para {{count}} pessoas.",
+      searching: "Buscando mesas...",
+    },
+    actions: {
+      overdueTitle_one: "{{count}} reserva atrasada",
+      overdueTitle_other: "{{count}} reservas atrasadas",
+      overdueDescription: "Confirme chegada, sente a mesa ou marque no-show.",
+      waitlistFreeTitle_one: "{{count}} grupo na fila com mesa livre",
+      waitlistFreeTitle_other: "{{count}} grupos na fila com mesa livre",
+      waitlistFreeDescription: "Use Sentar para abrir a mesa e limpar a fila.",
+      arrivingTitle_one: "{{count}} chegada no radar",
+      arrivingTitle_other: "{{count}} chegadas no radar",
+      arrivingDescription: "Prepare a recepção e confira a mesa sugerida.",
+      waitingTooLongTitle_one: "{{count}} espera acima do previsto",
+      waitingTooLongTitle_other: "{{count}} esperas acima do previsto",
+      waitingTooLongDescription: "Chame, atualize a previsão ou marque no-show.",
+      pendingTitle_one: "{{count}} reserva pendente",
+      pendingTitle_other: "{{count}} reservas pendentes",
+      pendingDescription: "Confirme para estabilizar a agenda do salão.",
+      allClearTitle: "Operação sob controle",
+      allClearDescription: "Sem atrasos, fila crítica ou conflito aparente agora.",
     },
     form: {
       subtitle: "Horário, tamanho do grupo e mesa sugerida",

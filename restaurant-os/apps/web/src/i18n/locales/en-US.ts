@@ -3086,8 +3086,12 @@ const enUS: TranslationResource = {
       waiting: "Waiting",
       partial: "Partial",
       paid: "Paid",
-      closedToday: "Closed today",
+      closedInPeriod: "Closed in period",
       outstanding: "Outstanding",
+      outstandingHint:
+        "Balance of every open, requested or partial bill of the branch, with no period cut.",
+      outstandingUnavailable: "Balance unavailable right now",
+      overpaid: "To refund",
     },
     list: {
       loading: "Loading bills...",
@@ -3500,6 +3504,12 @@ const enUS: TranslationResource = {
         physicalNoticeTitle: "Count only the physical cash in the drawer",
         physicalNoticeBody:
           "Pix, cards, vouchers and courtesy do not enter the counted amount.",
+        blindTitle: "Blind count",
+        blindHint:
+          "The expected amount and the difference only show after you confirm the count. Check before confirming: once confirmed, the counted amount does not change.",
+        confirmCount: "Confirm count",
+        countedLocked:
+          "Count confirmed. To correct it, cancel and open the closing again.",
         expectedCash: "Physical cash expected in the drawer",
         countedCash: "Physical cash counted in the drawer",
         countedPlaceholder: "$0.00",
@@ -5937,6 +5947,9 @@ const enUS: TranslationResource = {
         "Branch has no address: the search cannot tell what is nearby. Set it in Routes & Deliveries.",
       km: "{{value}} km",
       outBadge: "out of range",
+      feeEstimated: "≈ {{fee}}",
+      feeEstimatedHint:
+        "Straight-line estimate. The final fee is quoted by route once the address is chosen.",
       chosenDistance: "{{km}} km from the store · fee {{fee}}",
       chosenNoDistance: "Point confirmed. Distance unavailable.",
       pinned: "pin dropped on the map",
@@ -6179,6 +6192,28 @@ const enUS: TranslationResource = {
       noCompatibleTable: "No free compatible table right now.",
       noTablesRegistered:
         "No tables registered in this branch. Create the tables in the floor map before seating.",
+      freeTablesFor_one: "Free tables without conflict for {{count}} person.",
+      freeTablesFor_other: "Free tables without conflict for {{count}} people.",
+      searching: "Searching tables...",
+    },
+    actions: {
+      overdueTitle_one: "{{count}} overdue reservation",
+      overdueTitle_other: "{{count}} overdue reservations",
+      overdueDescription: "Confirm arrival, seat the table or mark no-show.",
+      waitlistFreeTitle_one: "{{count}} party waiting with a free table",
+      waitlistFreeTitle_other: "{{count}} parties waiting with a free table",
+      waitlistFreeDescription: "Use Seat to open the table and clear the queue.",
+      arrivingTitle_one: "{{count}} arrival on the radar",
+      arrivingTitle_other: "{{count}} arrivals on the radar",
+      arrivingDescription: "Prepare the front desk and check the suggested table.",
+      waitingTooLongTitle_one: "{{count}} wait over the estimate",
+      waitingTooLongTitle_other: "{{count}} waits over the estimate",
+      waitingTooLongDescription: "Call, update the estimate or mark no-show.",
+      pendingTitle_one: "{{count}} pending reservation",
+      pendingTitle_other: "{{count}} pending reservations",
+      pendingDescription: "Confirm to stabilize the floor schedule.",
+      allClearTitle: "Operation under control",
+      allClearDescription: "No delays, critical queue or apparent conflict right now.",
     },
     form: {
       subtitle: "Time, party size and suggested table",
