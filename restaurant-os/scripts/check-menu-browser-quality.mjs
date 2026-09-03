@@ -700,7 +700,7 @@ async function main() {
         longTimers:
           "todo setTimeout/setInterval com prazo >= 1000ms e registrado e NUNCA agendado (status 60s, acompanhamento 15s, desfazer 6s, aviso de lentidao 6s)",
         network:
-          "fetch de /public/v1/* dublado no documento. Em TODOS os percursos o `security.js` que apps/menu/serve.mjs injeta no <head> (serve.mjs:696,754) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos. Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
+          "fetch de /public/v1/* dublado no documento. Em TODOS os percursos E em todos os cenarios do PUB-03 o `security.js` que apps/menu/serve.mjs injeta no <head> (serve.mjs:696,754) e respondido localmente por um dublê ESTREITO, que so conhece a origem www.mercadopago.com — ate 03/09/2026 ele era buscado na internet de verdade nos doze percursos historicos e nos cenarios do PUB-03 (cada um registra o que o dublê serviu em `hermeticity`). Nos percursos de pagamento online, as seis origens do provedor (sdk/api/secure-fields/api-static/www.mercadopago/www.mercadolibre) sao interceptadas por CDP e respondidas localmente. Nos dois casos uma URL nao mapeada e falha DURA — o dublê e chamado DEPOIS da CSP, entao a politica continua sendo medida de verdade",
         screenshots:
           "nenhum — a captura trava nesta maquina; toda evidencia e medicao de DOM/CSS",
       },
@@ -850,7 +850,8 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
     // O DUBLÊ DO PROVEDOR, EM DUAS LARGURAS.
     //
     // Nos percursos de pagamento online ele cobre as seis origens do provedor.
-    // Nos doze percursos historicos ele cobre UMA: `www.mercadopago.com`, de
+    // Nos doze percursos historicos (e nos cenarios do PUB-03, em
+    // `auditPub03Scenario`) ele cobre UMA: `www.mercadopago.com`, de
     // onde `apps/menu/serve.mjs` injeta o `security.js` no `<head>` de toda
     // resposta HTML. Ate 03/09/2026 aquele script era buscado na internet de
     // verdade dentro de uma rodada que se dizia hermetica — 13 s de espera e
@@ -1093,6 +1094,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
   const sheetAudits = [];
   const failures = [];
   let skipLinkAudit = null;
+  let providerDouble = null;
 
   try {
     await Promise.all([
@@ -1164,6 +1166,18 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         quote: QUOTE_FIXTURE,
         textScale: scenario.textScale ?? 1,
       })});`,
+    });
+    // O MESMO DUBLÊ ESTREITO DOS PERCURSOS (cluster A). Cada cenario abre a
+    // loja pelo mesmo `serve.mjs`, que injeta o `security.js` de
+    // www.mercadopago.com no <head>. Ate 03/09/2026 os cenarios do PUB-03 nao
+    // instalavam dublê nenhum, e e justamente deles que sai o LCP que a
+    // catraca dos vitais congela (cluster C): um numero que dependia de um CDN
+    // de terceiro responder nao pode ser comparado entre duas rodadas. Uma URL
+    // dessa origem que o dublê nao reconheca reprova o cenario, como reprova o
+    // percurso.
+    providerDouble = await installProviderDouble(cdp, {
+      fullDevice: false,
+      onlyDeviceProfile: true,
     });
     await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
     await waitForCondition(
@@ -1316,8 +1330,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
     ) {
       failures.push("LCP nao foi mensurado pelo PerformanceObserver");
     } else if (
-      performance.largestContentfulPaintMs >
-      budget.largestContentfulPaintMs
+      performance.largestContentfulPaintMs > budget.largestContentfulPaintMs
     ) {
       failures.push(
         `LCP ${performance.largestContentfulPaintMs}ms excede ${budget.largestContentfulPaintMs}ms`,
@@ -1335,11 +1348,16 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         `INP ${performance.interactionToNextPaintUpperBoundMs}ms excede ${budget.interactionToNextPaintMs}ms`,
       );
     }
-    if (
-      performance.cumulativeLayoutShift > budget.cumulativeLayoutShift
-    ) {
+    if (performance.cumulativeLayoutShift > budget.cumulativeLayoutShift) {
       failures.push(
         `CLS ${performance.cumulativeLayoutShift} excede ${budget.cumulativeLayoutShift}`,
+      );
+    }
+    if (providerDouble.unmapped.length > 0) {
+      failures.push(
+        `o dublê do provedor nao reconheceu ${providerDouble.unmapped.length} requisicao(oes): ${JSON.stringify(
+          providerDouble.unmapped.slice(0, 4),
+        )}`,
       );
     }
     const runtimeErrors = await evaluate(
@@ -1373,6 +1391,12 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         content: scenario.extremeContent
           ? "100 itens sem foto, nomes longos, sacola com oito itens"
           : "fixture representativo",
+      },
+      hermeticity: {
+        securityScript:
+          "www.mercadopago.com/v2/security.js respondido localmente pelo dublê estreito; nada desta origem sai da maquina",
+        servedByDouble: providerDouble.served,
+        unmapped: providerDouble.unmapped,
       },
       performance,
       surfaceAudits,
@@ -4752,9 +4776,11 @@ async function auditRatchet(results, { update, scoped }) {
     const existingDocument = existsSync(baselinePath)
       ? JSON.parse(await readFile(baselinePath, "utf8"))
       : {};
-    const existing = existingDocument.entries ?? {};
-    const entries = scoped ? { ...existing } : {};
-    for (const [key, value] of measured) entries[key] = value;
+    const entries = mergeBaselineEntries(
+      existingDocument.entries ?? {},
+      measured,
+      { scoped, isRequested: journeyIsRequested },
+    );
     await mkdir(resolve(baselinePath, ".."), { recursive: true });
     await writeFile(
       baselinePath,
@@ -4917,7 +4943,9 @@ function pub03PerformanceVerdict(scenarioId, measured, previous) {
       actual > before * (1 + VITALS_TOLERANCE.ratio) &&
       actual - before > VITALS_TOLERANCE.absoluteMs
     ) {
-      failures.push(`${scenarioId}: ${metric} piorou de ${before} para ${actual}`);
+      failures.push(
+        `${scenarioId}: ${metric} piorou de ${before} para ${actual}`,
+      );
     } else if (
       actual < before * (1 - VITALS_TOLERANCE.improvementRatio) &&
       before - actual > VITALS_TOLERANCE.absoluteMs
@@ -5015,6 +5043,36 @@ async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
       scenarios: measured.size,
     },
   };
+}
+
+/**
+ * O QUE UMA REGRAVACAO PRESERVA — a mesma regra da comparacao.
+ *
+ * Achado de 03/09/2026, ao regravar a baseline para os vitais: uma rodada
+ * `--update-baseline` sem escopo reescrevia `entries` SO com o que ela mediu,
+ * e a rodada do perfil beta apagou as oito entradas condicionais (entrega,
+ * Pix e cartao no link) que ela nunca mede — o passo do CI do perfil de
+ * pagamento online cairia no PR seguinte com "baseline nao tem entrada". A
+ * comparacao ja sabia que um percurso condicional nao pedido e
+ * "intencionalmente externo" (`journeyIsRequested`); a regravacao nao. As
+ * duas passam a concordar:
+ *
+ *   - percurso PEDIDO nesta rodada: a entrada e substituida pelo medido, e
+ *     uma entrada obsoleta dele (viewport que saiu) e apagada;
+ *   - percurso condicional NAO pedido: a entrada fica exatamente como esta;
+ *   - rodada com filtro (`--journey`/`--viewport`): tudo o que nao foi medido
+ *     fica, porque o que falta e o filtro e nao a tela.
+ *
+ * Pura e exportada: `scripts/tests/menu-browser-quality-baseline.test.mjs`.
+ */
+function mergeBaselineEntries(existing, measured, { scoped, isRequested }) {
+  const entries = {};
+  for (const [key, value] of Object.entries(existing)) {
+    const journeyId = key.slice(key.indexOf(":") + 1);
+    if (scoped || !isRequested(journeyId)) entries[key] = value;
+  }
+  for (const [key, value] of measured) entries[key] = value;
+  return entries;
 }
 
 function sortedEntries(entries) {
@@ -5373,6 +5431,7 @@ export {
   PUB03_BUDGET,
   PUB03_INP_RUNS,
   STORE_FIXTURE,
+  mergeBaselineEntries,
   pub03InpVerdict,
   pub03PerformanceVerdict,
   surfaceProbe,
