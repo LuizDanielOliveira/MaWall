@@ -7,8 +7,38 @@ import * as zxcvbnPtBr from '@zxcvbn-ts/language-pt-br';
  * Cargos cujas contas exigem senha forte SEMPRE (independente do toggle
  * "Exigir senha forte" da filial): quem pode gerir usuários, dinheiro e
  * configurações não pode ter senha adivinhável.
+ *
+ * DESDE 02/09/2026 A CHAVE E O PISO, NAO O TETO. Achado AUTH-03: esta lista
+ * era a unica porta para o estimador, e cargo criado pelo cliente recebe uma
+ * chave derivada do nome ("lider-de-loja") — nunca cairia aqui, mesmo com
+ * `user.manage` ou `cash_register.adjust`. A decisao passou a olhar as
+ * PERMISSOES efetivas (`PRIVILEGED_PERMISSION_KEYS`); a chave continua valendo
+ * para que um `owner` que perdeu permissao por engano nao perca tambem o piso.
  */
 export const PRIVILEGED_ROLE_KEYS = ['owner', 'admin', 'manager'];
+
+/**
+ * O QUE TORNA UMA CONTA PRIVILEGIADA, por PERMISSAO — o mesmo movimento que
+ * `roles.service.ts` ja defende para a invariante do ultimo administrador
+ * ("por PERMISSAO, nunca por chave de cargo").
+ *
+ * O criterio e o da doc acima: gerir GENTE (`user.manage`, `role.manage`),
+ * gerir a EMPRESA e as CONFIGURACOES (`tenant.manage`, `branch.manage`,
+ * `settings.manage`) e reescrever DINHEIRO (`cash_register.adjust` — a chave
+ * que cala a diferenca de fechamento; `bill.payment.reverse` — desfaz um
+ * recebimento). Operar a gaveta (`cash_register.manage`, `withdraw`), fechar
+ * conta e registrar pagamento sao OPERACAO: o caixa de fabrica tem essas
+ * chaves e continua com o piso comum, como antes.
+ */
+export const PRIVILEGED_PERMISSION_KEYS: readonly string[] = [
+  'tenant.manage',
+  'branch.manage',
+  'user.manage',
+  'role.manage',
+  'settings.manage',
+  'cash_register.adjust',
+  'bill.payment.reverse',
+];
 
 /** Score mínimo zxcvbn (0-4) para contas privilegiadas. 3 = "safely unguessable". */
 export const MIN_PRIVILEGED_SCORE = 3;
@@ -65,6 +95,30 @@ function getEstimator(): ZxcvbnFactory {
 
 export function isPrivilegedRoleKey(key: string): boolean {
   return PRIVILEGED_ROLE_KEYS.includes(key);
+}
+
+export function hasPrivilegedPermission(
+  permissionKeys: Iterable<string>,
+): boolean {
+  for (const key of permissionKeys) {
+    if (PRIVILEGED_PERMISSION_KEYS.includes(key)) return true;
+  }
+  return false;
+}
+
+/**
+ * Chave OU permissao: a uniao das duas portas. Nunca mais fraca do que a
+ * regra anterior (que so olhava a chave), e fechada para o cargo personalizado
+ * que carrega poder sem carregar o nome.
+ */
+export function isPrivilegedProfile(profile: {
+  roleKeys?: Iterable<string>;
+  permissionKeys?: Iterable<string>;
+}): boolean {
+  for (const key of profile.roleKeys ?? []) {
+    if (isPrivilegedRoleKey(key)) return true;
+  }
+  return hasPrivilegedPermission(profile.permissionKeys ?? []);
 }
 
 /**

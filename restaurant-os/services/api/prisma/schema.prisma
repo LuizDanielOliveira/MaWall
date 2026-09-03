@@ -2131,6 +2131,11 @@ model MfaLoginChallenge {
   remember    Boolean   @default(false)
   /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
   ipRef       String?   @db.VarChar(64)
+  /// Segundos fatores ERRADOS apresentados contra este desafio. No teto
+  /// (`MFA_CHALLENGE_MAX_ATTEMPTS`, em `mfa.service.ts`) o desafio e apagado e
+  /// o atacante volta ao primeiro fator. Cada falha tambem conta em
+  /// `User.failedLoginAttempts` — mesmo lockout da senha (AUTH-04, 02/09/2026).
+  attempts    Int       @default(0)
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime  @default(now())

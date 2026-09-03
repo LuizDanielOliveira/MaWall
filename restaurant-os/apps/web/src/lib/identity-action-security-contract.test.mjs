@@ -98,13 +98,29 @@ test("one-time invite and recovery links stay outside React Query caches", () =>
 
 test("concurrent issuers serialize revoke plus create for each user and action", () => {
   assert.match(identityServiceSource, /pg_advisory_xact_lock/);
-  assert.match(
-    identityServiceSource,
-    /identity-action-issue:\$\{input\.userId\}:\$\{input\.type\}/,
+  // A CHAVE do lock e por usuario E por tipo de acao: um lock global
+  // serializaria clientes distintos, e um lock so por usuario deixaria convite
+  // e recuperacao correrem juntos sobre o mesmo indice parcial.
+  //
+  // Comparacao por texto literal, e nao por regex: o valor e um template
+  // string e escapar `${}` numa regex so esconde o que esta sendo afirmado.
+  // Em 02/09/2026 o `$queryRaw` saiu para o metodo `lockIssuance` (a
+  // recuperacao publica precisava tomar o MESMO lock antes de ler o link
+  // vigente da vitima), e os parametros deixaram de se chamar `input.*` — a
+  // assercao antiga prendia o NOME da variavel, nao a chave.
+  assert.ok(
+    identityServiceSource.includes("identity-action-issue:${userId}:${type}"),
+    "a chave do lock de emissao precisa continuar sendo por usuario e tipo",
   );
-  assert.match(
+  // E o lock precisa ser tomado ANTES do par revoke+create, dentro da mesma
+  // transacao — extraido para `lockIssuance`, o que se prende e a chamada.
+  const emissao = /async issueWithin\([\s\S]*?\n  \}\n/.exec(
     identityServiceSource,
-    /pg_advisory_xact_lock[\s\S]*?accountActionToken\.updateMany[\s\S]*?accountActionToken\.create/,
+  )?.[0];
+  assert.ok(emissao, "identity-action.service.ts precisa manter issueWithin");
+  assert.match(
+    emissao,
+    /this\.lockIssuance\([\s\S]*?accountActionToken\.updateMany[\s\S]*?accountActionToken\.create/,
   );
   assert.match(
     identityMigrationSource,

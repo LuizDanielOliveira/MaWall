@@ -97,7 +97,9 @@ describe('AuthService account lockout', () => {
 
     expect(prisma.user.update).toHaveBeenCalledTimes(1);
     expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: baseUser.id },
+      // Chave COMPOSTA: `User` e tenant-scoped, e o contador passou a viver em
+      // `account-lockout.ts`, compartilhado com o segundo fator (02/09/2026).
+      where: { tenantId_id: { tenantId: baseUser.tenantId, id: baseUser.id } },
       data: { failedLoginAttempts: { increment: 1 } },
       select: { failedLoginAttempts: true },
     });
@@ -118,11 +120,13 @@ describe('AuthService account lockout', () => {
     expect(prisma.user.update).toHaveBeenCalledTimes(2);
     const lockCall = prisma.user.update.mock.calls[1] as unknown as [
       {
-        where: { id: string };
+        where: { tenantId_id: { tenantId: string; id: string } };
         data: { failedLoginAttempts: number; loginLockedUntil: Date };
       },
     ];
-    expect(lockCall[0].where).toEqual({ id: baseUser.id });
+    expect(lockCall[0].where).toEqual({
+      tenantId_id: { tenantId: baseUser.tenantId, id: baseUser.id },
+    });
     expect(lockCall[0].data.failedLoginAttempts).toBe(0);
     expect(lockCall[0].data.loginLockedUntil).toBeInstanceOf(Date);
     expect(lockCall[0].data.loginLockedUntil.getTime()).toBeGreaterThan(

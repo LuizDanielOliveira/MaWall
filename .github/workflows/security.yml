@@ -446,7 +446,7 @@ jobs:
             echo "- Semgrep: \`${{ steps.plan.outputs.semgrep || 'planner-failed' }}\`"
             echo "- dependency review/audit: \`${{ steps.plan.outputs.dependencies || 'planner-failed' }}\`"
             echo "- changed-history secret scan: \`${{ steps.plan.outputs.secret_scan || 'planner-failed' }}\`"
-            echo "- CodeQL/audit/SBOM: workflow_dispatch, schedule ou PR com marcador mawall-full-ci; ZAP permanece manual contra o deploy"
+            echo "- CodeQL/Semgrep registry/audit/SBOM: workflow_dispatch, schedule ou PR com marcador mawall-full-ci; ZAP permanece manual contra o deploy"
           } >> "$GITHUB_STEP_SUMMARY"
 
   codeql:
@@ -482,6 +482,167 @@ jobs:
         uses: github/codeql-action/analyze@f52b05f4acaaa234e44466e66d29050e135ea9ef # v4.36.0
         with:
           category: "/language:javascript-typescript"
+
+  # GO-TOOL-07 — A ANALISE ESTATICA QUE DE FATO RODA, ENQUANTO O CODEQL NAO RODA.
+  #
+  # POR QUE ESTA LANE EXISTE. O job `codeql` acima esta correto e continua
+  # `skipped` em toda execucao: repositorio PRIVADO sem GitHub Advanced Security
+  # nao inicializa CodeQL, e o `if` dele reconhece isso
+  # (`vars.GH_CODE_SECURITY_ENABLED`). O efeito pratico e que a coluna "SAST
+  # profundo" do programa vinha sendo satisfeita por um job que nunca executou —
+  # prova que nao prova, exatamente o padrao que este repositorio persegue.
+  #
+  # O job `semgrep` obrigatorio roda com `--network none` e SOMENTE as regras
+  # locais de `.github/security/semgrep.yml`. Isso e deliberado: o contexto
+  # requerido de todo PR nao pode depender de rede nem de um terceiro mudar
+  # regra debaixo do merge. O preco e que ele so encontra o que nos ja sabiamos
+  # escrever.
+  #
+  # Esta lane paga o outro lado: os rulesets publicos do registry
+  # (`p/security-audit`, `p/nodejs`, `p/typescript`, `p/react`), COM rede, uma
+  # vez por dia e no dispatch — nunca no caminho obrigatorio de PR. Ela e a
+  # equivalente formal declarada de GO-TOOL-07 ate haver CodeQL, e o documento
+  # que a descreve como tal e `docs/runbooks/go-promotion.md`.
+  #
+  # NAO BLOQUEIA POR ACHADO, BLOQUEIA POR NAO TER MEDIDO. Regra de terceiro
+  # muda sem aviso: um achado novo nao pode travar a ronda inteira, entao o
+  # exit 1 do Semgrep (existem achados) e registrado e tolerado. Ja exit >= 2 —
+  # registry fora do ar, imagem indisponivel, regra invalida — e falha de
+  # EXECUCAO e reprova o job, assim como SARIF ausente. Lane de seguranca que fica verde sem ter varrido nada e
+  # precisamente o defeito que ela veio corrigir.
+  #
+  # `continue-on-error` esta PROIBIDO neste arquivo (o verificador de promocao
+  # o trata como contrato inseguro), e e por isso que a tolerancia mora dentro
+  # do shell, explicita e com o codigo de saida escrito no resumo.
+  #
+  # A action oficial do Semgrep NAO pode ser usada: a policy de Actions deste
+  # repositorio permite apenas actions do GitHub mais quatro padroes
+  # (`pnpm/action-setup`, `trufflesecurity/trufflehog`, `anchore/sbom-action`,
+  # `zaproxy/action-baseline`). A varredura roda na MESMA imagem pinada por
+  # digest do job obrigatorio.
+  semgrep-registry:
+    name: Semgrep registry rulesets (informational)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+
+      - name: Set up pinned Node.js for the registry lane summary
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.1
+
+      - name: Scan with the public registry rulesets and retain SARIF plus summary
+        id: registry
+        shell: bash
+        env:
+          REGISTRY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
+        run: |
+          set -Eeuo pipefail
+
+          readonly SEMGREP_IMAGE="semgrep/semgrep:1.162.0@sha256:9349edbadf90c3f3c0c3f55867625354e89680e6fa10d9034042af52fdb0e0d0"
+          readonly OUT_DIR="restaurant-os/go-artifacts/semgrep-registry"
+          install -d -m 0755 "$OUT_DIR"
+
+          # A varredura escreve SO dentro de /out; o codigo entra somente-leitura.
+          # Rede LIGADA de proposito — e a diferenca desta lane para a obrigatoria.
+          set +e
+          docker run --rm \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --read-only \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --env XDG_CACHE_HOME=/tmp \
+            --env SEMGREP_SEND_METRICS=off \
+            --tmpfs /tmp:rw,nosuid,nodev,size=512m,mode=1777 \
+            --volume "$GITHUB_WORKSPACE:/src:ro" \
+            --volume "$GITHUB_WORKSPACE/$OUT_DIR:/out:rw" \
+            --workdir /src \
+            --entrypoint semgrep \
+            "$SEMGREP_IMAGE" \
+            scan \
+            --config p/security-audit \
+            --config p/nodejs \
+            --config p/typescript \
+            --config p/react \
+            --metrics=off \
+            --disable-version-check \
+            --exclude node_modules \
+            --exclude dist \
+            --exclude .pnpm-store \
+            --sarif \
+            --output /out/semgrep-registry.sarif
+          scan_status=$?
+          set -e
+
+          # 0 = nada encontrado, 1 = achados. Qualquer outro codigo e falha de
+          # EXECUCAO e precisa reprovar: ver o cabecalho deste job.
+          if [ "$scan_status" -gt 1 ]; then
+            echo "::error::Semgrep registry lane nao conseguiu varrer (exit $scan_status)"
+            exit "$scan_status"
+          fi
+          test -s "$OUT_DIR/semgrep-registry.sarif"
+
+          SEMGREP_SARIF_PATH="$OUT_DIR/semgrep-registry.sarif" \
+          SEMGREP_SCAN_STATUS="$scan_status" \
+          SEMGREP_SUMMARY_PATH="$OUT_DIR/semgrep-registry-summary.json" \
+          node --input-type=module -e '
+          import { readFileSync, writeFileSync } from "node:fs";
+          const sarif = JSON.parse(
+            readFileSync(process.env.SEMGREP_SARIF_PATH, "utf8"),
+          );
+          const results = sarif.runs?.flatMap((run) => run.results ?? []) ?? [];
+          const bySeverity = {};
+          const byRule = {};
+          for (const result of results) {
+            const severity = result.level ?? "none";
+            bySeverity[severity] = (bySeverity[severity] ?? 0) + 1;
+            const rule = result.ruleId ?? "sem-regra";
+            byRule[rule] = (byRule[rule] ?? 0) + 1;
+          }
+          const summary = {
+            blocking: false,
+            candidateSha: process.env.REGISTRY_SOURCE_SHA,
+            equivalentTo: "codeql-javascript-typescript",
+            findingCount: results.length,
+            findingsByRule: byRule,
+            findingsBySeverity: bySeverity,
+            rulesets: ["p/security-audit", "p/nodejs", "p/typescript", "p/react"],
+            scanExitStatus: Number(process.env.SEMGREP_SCAN_STATUS),
+            schemaVersion: 1,
+          };
+          writeFileSync(
+            process.env.SEMGREP_SUMMARY_PATH,
+            `${JSON.stringify(summary, null, 2)}\n`,
+            "utf8",
+          );
+          console.log(
+            `[semgrep-registry] ${results.length} achados; severidades ${JSON.stringify(bySeverity)}`,
+          );
+          '
+
+          {
+            echo "### Semgrep registry rulesets (GO-TOOL-07, informativo)"
+            echo "- SHA candidato: \`$REGISTRY_SOURCE_SHA\`"
+            echo "- rulesets: p/security-audit, p/nodejs, p/typescript, p/react"
+            echo "- exit da varredura: \`$scan_status\` (0 sem achado, 1 com achado; ambos NAO bloqueiam)"
+            echo "- resumo: \`semgrep-registry-summary.json\` no artifact desta execucao"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain the registry lane evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: restaurant-os-semgrep-registry-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/go-artifacts/semgrep-registry
+          if-no-files-found: error
+          retention-days: 30
 
   # A ronda diaria pega o CVE divulgado contra um lockfile PARADO, que o passo
   # equivalente do job `semgrep` nao ve por so rodar quando dependencia muda.
@@ -639,6 +800,28 @@ jobs:
           fail_action: false
           allow_issue_writing: false
           artifact_name: restaurant-os-zap-raw-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # A CATRACA QUE FALTAVA — 02/09/2026.
+      #
+      # `fail_action: false` acima nao e frouxidao: a action sai com 2 para
+      # QUALQUER warn, inclusive a regra informativa "Modern Web Application",
+      # entao o codigo de saida dela nunca pode ser o portao. O produtor
+      # semantico logo abaixo ja reprovava Critical/High. O que ninguem media
+      # era o MEIO: o baseline de 02/09/2026 (run 33600973930, SHA ccfe0f7a)
+      # trouxe C0/H0/M4/L2/I6 e os quatro Medium nunca tinham sido nomeados.
+      #
+      # Este passo exige que TODO Medium tenha linha em `.zap/rules.tsv` com
+      # decisao, dono, prazo e secao de `docs/security/zap-triage.md` — e que o
+      # prazo ainda esteja de pe no instante da varredura. Critical/High
+      # reprovam aqui tambem, antes de qualquer artefato ser cunhado dizendo
+      # PASS.
+      - name: Enforce the named ZAP triage before minting any artifact
+        run: |
+          set -Eeuo pipefail
+          test -s report_json.json
+          node restaurant-os/scripts/check-zap-triage.mjs \
+            --report=report_json.json \
+            --rules=.zap/rules.tsv
 
       - name: Stage, bind and enforce the ZAP severity policy
         run: |

@@ -88,6 +88,14 @@ invalidado atomicamente.
   cookies de sessão.
 - `POST /api/auth/mfa/login/complete` recebe challenge, tipo de fator e código.
   Somente depois da validação são emitidos access/refresh tokens.
+- Segundo fator errado **conta** (desde 02/09/2026, achado AUTH-04): cada
+  código recusado incrementa `MfaLoginChallenge.attempts` e, na quinta falha
+  (`MFA_CHALLENGE_MAX_ATTEMPTS`), o desafio é apagado — quem está adivinhando
+  volta ao primeiro fator. A mesma falha incrementa `User.failedLoginAttempts`
+  e arma `loginLockedUntil` em `LOGIN_LOCKOUT_MAX_ATTEMPTS`, exatamente como a
+  senha errada; conta bloqueada recusa o desafio sem avaliar o código. Cada
+  recusa grava `auth.mfa_failed` na trilha (`factor`, `context`, `reason`,
+  `challengeAttempts`, `challengeInvalidated`, `lockedNow`, `ipRef`).
 
 ### Step-up
 
@@ -114,6 +122,6 @@ Leituras, login e refresh não exigem step-up.
 - Perda simultânea do autenticador e dos recovery codes ainda não possui bypass
   administrativo. Trate como recuperação de conta com verificação humana e
   procedimento específico antes de criar qualquer endpoint de reset.
-- Alertas recomendados: múltiplos challenges por conta, falhas de TOTP,
-  recovery code usado, regeneração, desativação e falha ao resolver uma versão
-  de chave.
+- Alertas recomendados: múltiplos challenges por conta, falhas de TOTP
+  (`auth.mfa_failed`, em especial `reason=invalid_factor_lockout`), recovery
+  code usado, regeneração, desativação e falha ao resolver uma versão de chave.

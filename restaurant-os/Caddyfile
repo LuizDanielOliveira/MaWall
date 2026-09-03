@@ -71,10 +71,19 @@
 		X-Frame-Options "DENY"
 		# `frame-ancestors` e IGNORADO quando entregue por <meta>, entao a CSP do
 		# build nao cobre clickjacking de jeito nenhum — so o cabecalho cobre.
-		# Aqui vai SOMENTE esta diretiva: a CSP estrita completa vem do <meta> do
-		# index.html, e duas CSPs se somam por INTERSECAO. Declarar uma politica
-		# completa aqui arriscaria estreitar ou afrouxar a outra sem querer.
-		Content-Security-Policy "frame-ancestors 'none'"
+		# Aqui vao SOMENTE as diretivas SEM fallback para `default-src`: a CSP
+		# estrita completa vem do <meta> do index.html, e duas CSPs se somam por
+		# INTERSECAO. Declarar uma politica completa aqui arriscaria estreitar ou
+		# afrouxar a outra sem querer — `default-src 'self'` no cabecalho, por
+		# exemplo, cortaria o `https://api.mapbox.com` que o <meta> libera em
+		# `script-src`.
+		#
+		# `form-action` entrou em 02/09/2026 pelo alerta ZAP `10055-13` (Medium,
+		# 2 ocorrencias no baseline do run 33600973930). Nao declarar equivale a
+		# permitir qualquer destino de <form>, e o <meta> — que ja o declara — so
+		# existe no HTML: `/robots.txt`, `/version.json` e todo 404 saiam sem
+		# nada. Ver `docs/security/zap-triage.md`.
+		Content-Security-Policy "frame-ancestors 'none'; form-action 'self'"
 		X-Content-Type-Options "nosniff"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# Entrega apenas a ORIGEM em requisicao cross-origin e nada em rebaixamento
@@ -112,6 +121,14 @@
 	header /version.json Cache-Control "no-store"
 	header /version Cache-Control "no-store"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	# O robots.txt nao tem hash no nome e nao cai no @spa: sem politica explicita
+	# o ZAP mediu (alerta 10049-3, baseline de 02/09/2026) que um intermediario
+	# pode assumir a heuristica liberal de UM ANO. Uma hora e o bastante para a
+	# proxima mudanca de politica de indexacao chegar.
+	header /robots.txt Cache-Control "public, max-age=3600"
+	# Mesma heuristica de um ano pegava o manifesto do PWA, que tambem nao tem
+	# hash no nome — o `serve.mjs` ja o marcava `no-cache` e a producao nao.
+	header /manifest.webmanifest Cache-Control "no-cache"
 
 	encode {
 		gzip
@@ -229,12 +246,51 @@
 		# trabalho do app, entao isto continua valendo se a imagem mudar o prefixo.
 		root * apps/web/dist
 
-		# SPA: qualquer rota desconhecida cai no index.html.
-		try_files {path} {path}.html {path}/index.html /index.html
+		# `route` e nao diretivas soltas: o Caddy REORDENA diretivas soltas por uma
+		# tabela fixa, e nela `try_files` roda ANTES de qualquer `handle`. Solto, o
+		# bloco abaixo receberia o caminho ja reescrito para /index.html e nunca
+		# faria efeito. Dentro de `route` a ordem e a escrita.
+		route {
+			# ARQUIVO COM EXTENSAO QUE NAO EXISTE: 404, nunca o HTML do painel.
+			#
+			# O `serve.mjs` (servidor local e de preview) ja fazia isto desde
+			# sempre, com o motivo escrito nele: "Assets ausentes NAO caem aqui —
+			# devolver HTML com content-type de JS quebraria o carregamento de
+			# chunk em silencio". O Caddy, que e quem serve em PRODUCAO, nao fazia:
+			# `try_files` terminava em `/index.html` para QUALQUER caminho.
+			#
+			# O baseline ZAP de 02/09/2026 (run 33600973930) mediu o efeito na
+			# origem publicada: `/robots.txt` e `/sitemap.xml` — dois arquivos que
+			# nunca existiram — responderam 200 com o HTML do painel (evidencia
+			# `<script src="/theme-boot.js">` e a `<meta>` de CSP nos alertas
+			# 10109, 10027 e 10055-12 nesses dois URIs), e sem Cache-Control
+			# nenhum, porque o matcher @spa e por FORMA do caminho e nao alcanca
+			# quem tem extensao (alerta 10049-3: "liberal lifetime heuristic of 1
+			# year was assumed"). Dois danos: metade das ocorrencias de CSP do
+			# relatorio e eco do mesmo HTML servido onde nao devia, e o chunk
+			# velho pedido por um HTML em cache voltava HTML em vez de 404 — o
+			# erro de sintaxe no console em vez do recarregamento limpo.
+			#
+			# Rota de SPA nao tem ponto: o proprio @spa acima ja depende disso, e
+			# o roteador do painel so conhece prefixos (/app, /kds, /waiter,
+			# /platform, /signup, /auth/set-password).
+			@arquivo_ausente {
+				path_regexp \.[^./]+$
+				not file {path}
+			}
+			# 404 tambem nao pode congelar: o proximo build pode publicar este
+			# caminho, e um intermediario com a heuristica liberal continuaria
+			# respondendo "nao existe" por um ano.
+			header @arquivo_ausente Cache-Control "no-store"
+			respond @arquivo_ausente 404
 
-		file_server {
-			hide .git
-			hide .env*
+			# SPA: qualquer rota desconhecida cai no index.html.
+			try_files {path} {path}.html {path}/index.html /index.html
+
+			file_server {
+				hide .git
+				hide .env*
+			}
 		}
 	}
 
@@ -243,7 +299,7 @@
 	handle_errors 503 {
 		header {
 			X-Frame-Options "DENY"
-			Content-Security-Policy "frame-ancestors 'none'"
+			Content-Security-Policy "frame-ancestors 'none'; form-action 'self'"
 			X-Content-Type-Options "nosniff"
 			Strict-Transport-Security "max-age=31536000; includeSubDomains"
 			Referrer-Policy "strict-origin-when-cross-origin"
