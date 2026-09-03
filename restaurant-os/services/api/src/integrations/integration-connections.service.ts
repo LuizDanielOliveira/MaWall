@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import {
   IntegrationConnectionStatus,
@@ -11,12 +12,14 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { NUVEM_FISCAL_MAX_DOCUMENT_IDS } from './adapters/nuvem-fiscal.adapter';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
+import { LIVE_CONNECTION_STATUSES } from './integration-kill-switch';
 
 export interface CreateConnectionInput {
   tenantId: string;
@@ -30,6 +33,18 @@ export interface CreateConnectionInput {
   createdBy?: string | null;
 }
 
+/**
+ * Codigos de teste de conexao que significam "a credencial NAO prova que esta
+ * loja e desta conta" — e nao "o parceiro esta instavel".
+ *
+ * A distincao decide o status: instabilidade vira DEGRADED (que segue VIVO,
+ * para nao derrubar uma loja provada por causa de um 500 do parceiro), e
+ * falta de posse volta para DRAFT, que nao recebe evento nenhum.
+ */
+export const CONNECTION_UNPROVEN_OWNERSHIP_CODES = new Set<string>([
+  'IFOOD_MERCHANT_NOT_OWNED',
+]);
+
 @Injectable()
 export class IntegrationConnectionsService {
   constructor(
@@ -38,6 +53,14 @@ export class IntegrationConnectionsService {
     private readonly entitlements: EntitlementsService,
     private readonly secrets: SecretResolverService,
     private readonly audit: AuditLogService,
+    /**
+     * Opcional pelo mesmo motivo que em `IntegrationProviderWebhookService`:
+     * um spec que constroi o servico sem ele continua valido, e o escopo de
+     * sistema padrao ja e o correto para a unica pergunta cross-tenant deste
+     * arquivo (a posse do merchant).
+     */
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   providers() {
@@ -326,6 +349,15 @@ export class IntegrationConnectionsService {
       if (!branch) {
         throw new BadRequestException('Filial nao encontrada no tenant.');
       }
+      // A loja do parceiro nao pode nascer reivindicada por duas conexoes
+      // vivas: e o merchantId, e nao o publicId, que decide de quem e o
+      // evento na URL unica do app.
+      await this.assertMerchantClaimAvailableWithin(tx, {
+        tenantId: input.tenantId,
+        provider: input.provider,
+        connectionId: null,
+        config,
+      });
       return tx.integrationConnection.create({
         data: {
           tenantId: input.tenantId,
@@ -426,6 +458,18 @@ export class IntegrationConnectionsService {
             );
       assertNoInlineSecrets(config);
       assertConnectionTransition(connection.status, input.status);
+      // O PATCH e o caminho mais curto para o roubo: trocar so o merchantId
+      // aponta uma conexao ja viva para a loja do vizinho sem passar por
+      // nenhuma prova de posse. `config` aqui ja e o FINAL (mesclado), que e o
+      // que vai para o banco.
+      if (input.config !== undefined) {
+        await this.assertMerchantClaimAvailableWithin(tx, {
+          tenantId,
+          provider: connection.provider,
+          connectionId: connection.id,
+          config,
+        });
+      }
       const sourceChanged = integrationSourceChanged(connection, {
         externalAccountRef,
         externalAccountRefProvided: input.externalAccountRef !== undefined,
@@ -581,6 +625,18 @@ export class IntegrationConnectionsService {
       return health;
     } catch (error) {
       const code = errorCode(error);
+      /*
+       * DEGRADED e o desfecho de INSTABILIDADE — e DEGRADED continua VIVO
+       * (`LIVE_CONNECTION_STATUSES`), de proposito: uma loja que ja provou
+       * quem e nao pode parar de receber pedido porque o parceiro deu 500.
+       *
+       * FALTA DE POSSE nao e instabilidade. Se a credencial nao declara a loja
+       * escrita no config, esta conexao NUNCA pode ficar viva — deixa-la em
+       * DEGRADED a manteria roteavel no webhook da URL unica, que e
+       * exatamente o defeito. Volta para DRAFT: o cadastro precisa de um
+       * humano antes de valer.
+       */
+      const proven = !CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code);
       await this.prisma.integrationConnection.updateMany({
         where: {
           id: connection.id,
@@ -594,7 +650,9 @@ export class IntegrationConnectionsService {
           updatedAt: connection.updatedAt,
         },
         data: {
-          status: IntegrationConnectionStatus.DEGRADED,
+          status: proven
+            ? IntegrationConnectionStatus.DEGRADED
+            : IntegrationConnectionStatus.DRAFT,
           lastHealthAt: new Date(),
           lastErrorCode: code,
         },
@@ -762,7 +820,10 @@ export class IntegrationConnectionsService {
         tenantId: connection.tenantId,
         branchId: connection.branchId,
       },
-      select: { status: true, updatedAt: true },
+      // `config` entra no select por causa da posse do merchant: ativar e o
+      // instante em que a conexao passa a receber evento, e e nele que a
+      // reivindicacao precisa estar livre.
+      select: { status: true, updatedAt: true, config: true },
     });
     if (
       !current ||
@@ -804,7 +865,109 @@ export class IntegrationConnectionsService {
         consumed: otherConnections,
       });
     }
+    // Terceiro portao da reivindicacao (depois de create e do PATCH): entre o
+    // cadastro e a ativacao o merchant pode ter sido reivindicado por outra
+    // conexao, e ficar VIVA e exatamente o que faz o evento chegar aqui.
+    await this.assertMerchantClaimAvailableWithin(tx, {
+      tenantId: connection.tenantId,
+      provider: connection.provider,
+      connectionId: connection.id,
+      config: current.config,
+    });
     return current;
+  }
+
+  /**
+   * A LOJA DO PARCEIRO JA E DE ALGUEM? — a unica pergunta cross-tenant deste
+   * arquivo (INT-IFOOD-001).
+   *
+   * ===== O DEFEITO QUE ELA FECHA =====
+   *
+   * A conexao do iFood diz de qual loja ela e por `config.merchantId`, dentro
+   * de um Json sem coluna, sem indice e sem unicidade nenhuma — o unico
+   * `@unique` de `IntegrationConnection` e o `publicId`. Do outro lado, a URL
+   * UNICA por app entrega o evento sem `publicId` e o roteamento
+   * (`IntegrationProviderWebhookService.resolveConnectionsForMerchant`) escolhe
+   * a conexao VIVA que reivindica aquele merchantId, conferindo a assinatura
+   * com o clientSecret de cada candidata — e o mesmo clientSecret serve todas
+   * as lojas do app, que e a premissa de `ifood-application-identity.ts`.
+   *
+   * Somando as duas pontas: qualquer tenant com permissao de configurar
+   * escrevia o merchantId do vizinho no proprio config e passava a receber os
+   * pedidos dele, com nome, telefone e endereco do consumidor final — e, pelo
+   * polling, chegava a drenar a fila alheia, que o iFood nao reentrega. Sem
+   * ma-fe o estrago e o mesmo de menor calibre: dois cadastros do mesmo
+   * merchant roteavam para quem editou por ultimo, em silencio.
+   *
+   * ===== POR QUE SERVICO, E NAO COLUNA COM UNICIDADE =====
+   *
+   * Ver a justificativa longa em `docs/` do commit; em resumo: a unicidade que
+   * o defeito exige e "no maximo uma conexao VIVA por merchant", e uma
+   * `@@unique` de Prisma nao e parcial — ela impediria uma loja de recadastrar
+   * o proprio merchant depois de desconectar, e uma base que ja tenha
+   * duplicatas (produzidas por este mesmo defeito) faria a migration FALHAR no
+   * deploy, que e o pior lugar para descobrir o problema. O que a coluna
+   * daria de verdade — atomicidade — este metodo obtem com um advisory lock
+   * pela chave do MERCHANT, que serializa a reivindicacao ATRAVES de tenants
+   * (o lock por tenant que create/update ja tomam nao serializa dois tenants
+   * disputando o mesmo merchant). E o roteamento do webhook recusa o evento
+   * ambiguo, o que cobre tambem as linhas que ja existiam antes desta regra.
+   *
+   * Ordem dos locks: SEMPRE o do tenant primeiro (quem chama ja o tomou) e o
+   * do merchant depois. Uma transacao toma no maximo um de cada, na mesma
+   * ordem, entao nao ha ciclo.
+   */
+  private async assertMerchantClaimAvailableWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      provider: string;
+      /** Null na criacao: ainda nao ha linha para excluir da busca. */
+      connectionId: string | null;
+      config: Prisma.InputJsonValue | Prisma.JsonValue | null | undefined;
+    },
+  ) {
+    const merchantId = readConnectionMerchantId(input.config);
+    if (!merchantId) return;
+
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration:merchant-claim:${input.provider}:${merchantId}`}, 0)) IS NULL AS "locked"`,
+    );
+
+    const claimed = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'integration-merchant-claim',
+        owner:
+          'IntegrationConnectionsService.assertMerchantClaimAvailableWithin',
+        reason:
+          'Descobrir se a loja do parceiro ja pertence a uma conexao viva',
+      },
+      () =>
+        tx.integrationConnection.findFirst({
+          where: {
+            provider: input.provider,
+            // VIVA e a definicao do kill switch, a MESMA que o roteamento do
+            // webhook usa: uma conexao DRAFT/PAUSED/DISCONNECTED nao recebe
+            // evento nenhum e por isso nao reserva merchant. E o que permite
+            // desconectar e recadastrar a mesma loja sem ficar preso.
+            status: { in: [...LIVE_CONNECTION_STATUSES] },
+            config: { path: ['merchantId'], equals: merchantId },
+            ...(input.connectionId ? { id: { not: input.connectionId } } : {}),
+          },
+          // `tenantId` explicito: a resposta diz SE ha outro dono e se ele e
+          // desta casa — nunca o nome dele nem o que ele tem.
+          select: { id: true, tenantId: true },
+        }),
+    );
+    if (!claimed) return;
+
+    throw new ConflictException({
+      code: 'INTEGRATION_MERCHANT_CLAIMED',
+      message:
+        claimed.tenantId === input.tenantId
+          ? 'Esta loja do parceiro já está em uma conexão ativa desta conta. Desconecte a outra antes de reaproveitar o mesmo merchantId.'
+          : 'Esta loja do parceiro já está vinculada a uma conexão ativa. Confirme o merchantId com o parceiro antes de cadastrá-la aqui.',
+    });
   }
 
   assertConnectionSecretScope(connection: {
@@ -953,6 +1116,27 @@ export function jsonObject(
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value
     : {};
+}
+
+/**
+ * O merchantId que o config reivindica, ou null quando nao ha nenhum.
+ *
+ * PURO e exportado: e a mesma leitura que o adapter faz
+ * (`IfoodAdapter.merchantId`) e que o roteamento do webhook consulta, e ela
+ * precisa ser testavel sem banco. Trim porque " 123 " e "123" sao a MESMA
+ * loja para o parceiro — sem normalizar, o espaco a mais viraria uma segunda
+ * reivindicacao valida do mesmo merchant.
+ */
+export function readConnectionMerchantId(
+  config: Prisma.InputJsonValue | Prisma.JsonValue | null | undefined,
+): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return null;
+  }
+  const raw = (config as Record<string, unknown>).merchantId;
+  if (typeof raw !== 'string') return null;
+  const merchantId = raw.trim();
+  return merchantId.length > 0 ? merchantId : null;
 }
 
 /**
