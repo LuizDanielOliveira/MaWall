@@ -1237,6 +1237,215 @@ const enUSSettings = {
       },
     },
   },
+  /*
+   * `admin` mora na parte de Configuracoes desde 03/09/2026: o unico lugar
+   * que o renderiza e `AdminCenter`, importado estaticamente por
+   * `SettingsCenter` - a mesma fronteira lazy. Saiu do nucleo (~3,5 KiB
+   * gzip) quando o chunk base passou dos 70 KiB gzip do gate de bundle.
+   */
+  admin: {
+    restrictedBody: "You do not have permission to access administration.",
+    kicker: "Security",
+    title: "Users and roles",
+    subtitle: "Control who accesses the system and what each person can do.",
+    tabs: {
+      users: "Users",
+      roles: "Roles and permissions",
+      flags: "Features",
+    },
+    flags: {
+      title: "Account features",
+      subtitle:
+        "Turn features on and off for the whole company. The change applies immediately, for every user.",
+      on: "On",
+      off: "Off",
+      confirm: "Turn it on?",
+      confirmYes: "Turn on",
+      turnedOn: "{{feature}} turned on.",
+      turnedOff: "{{feature}} turned off.",
+      needsTenantManage:
+        "Only who manages the company can turn features on and off.",
+      loadFailed: "Could not read this account's features",
+      saveFailed: "The flag could not be saved.",
+      loadFailedHint:
+        "Without that read there is no way to show what is on — and showing everything as off would be made up. Try again.",
+      items: {
+        AI_OPENAI_ENABLED: {
+          title: "AI with a language model",
+          what: "Sinapse starts reading the operation with the language model. Off, it keeps working deterministically — fixed rules, no wording of its own.",
+          warn: "Spends the paid provider key on every read. The server daily cap still applies and cuts spending before it overruns.",
+        },
+        AI_CONVERSATIONS_V2_ENABLED: {
+          title: "Sinapse conversations",
+          what: "Enables conversation history with the AI instead of loose, independent questions.",
+          warn: "Requires the language model AI to be on.",
+        },
+        AI_CONTEXTUAL_DRAWER_ENABLED: {
+          title: "AI panel in context",
+          what: "Opens Sinapse beside the screen you are on, with that screen's context, instead of taking you to another page.",
+        },
+        INTEGRATION_HUB_V2_ENABLED: {
+          title: "New integrations center",
+          what: "Replaces the integrations screen with the cursor-paginated version and the webhook portal.",
+        },
+        HELP_CENTER_ENABLED: {
+          title: "Help Center",
+          what: "Shows the help button in the header and the search by screen, surface and action.",
+        },
+      },
+    },
+    common: {
+      new: "New",
+      cancel: "Cancel",
+    },
+    modules: {
+      system: "System",
+      dashboard: "Dashboard",
+      table: "Floor and tables",
+      floorMap: "Floor map",
+      tableSession: "Table sessions",
+      order: "Orders",
+      kitchen: "Kitchen",
+      bar: "Bar",
+      bill: "Bill",
+      cashRegister: "Cash register",
+      shift: "Shifts",
+      category: "Menu",
+      product: "Menu",
+      modifier: "Menu",
+      inventory: "Inventory",
+      ingredient: "Inventory",
+      stock: "Inventory",
+      stockMovement: "Inventory",
+      recipe: "Recipes",
+      supplier: "Suppliers",
+      purchaseOrder: "Purchasing",
+      customer: "Customers",
+      reservation: "Reservations",
+      waitlist: "Waitlist",
+      report: "Reports",
+      settings: "Settings",
+      branch: "Branch",
+      tenant: "Company",
+      user: "Users",
+      role: "Roles",
+      permission: "Permissions",
+      ai: "Intelligence",
+      audit: "Audit",
+    },
+    status: {
+      active: "Active",
+      blocked: "Blocked",
+      inactive: "Inactive",
+    },
+    users: {
+      count_one: "{{count}} user",
+      count_other: "{{count}} users",
+      countUnknown: "Users",
+      loadError: "Could not load the users",
+      detailLoadError: "Could not load this user",
+      unexpectedEmpty:
+        "The read went through but returned no user — and every account has at least its owner. Try again; if it keeps happening, contact support.",
+      noRoles: "This user has no role.",
+      rolesNeedRoleView:
+        "Editing roles requires the permission to view roles (role.view). Below are the roles this person has today.",
+      rolesLoadError:
+        "Could not load the role list. Below are the roles this person has today.",
+      createNeedsRoles:
+        "Creating a user requires the role list, and it is not available right now. Reload the roles before creating.",
+      createNeedsRoleView:
+        "Creating a user requires at least one role, and picking a role requires the permission to view roles (role.view). Ask an administrator for it.",
+      selfRoleLocked:
+        "Changing your own role requires another authorized administrator.",
+      selfNotice:
+        "This is your own user: you cannot change your own role or block yourself. Ask another administrator for those changes.",
+      rolesFloor:
+        "A user needs at least one role. To remove access without deleting the account, use Deactivate or Block — the roles stay saved and come back when you reactivate.",
+      blockSelf:
+        "Blocking yourself removes your access immediately and only another administrator can undo it.",
+      revokeSessionsSelf: "End my sessions",
+      revokeSessionsSelfConfirmTitle: "This ends this session too",
+      revokeSessionsSelfConfirmBody:
+        "The system deletes all of your sessions, including the one open here. You are signed out now and sign back in with the same password.",
+      revokeSessionsSelfConfirmYes: "End and sign out",
+      selectTitle: "Select a user",
+      selectBody: "Pick a user to see details and roles.",
+      created: "User created.",
+      lastLogin: "Last sign-in: {{date}}",
+      password: "Password",
+      block: "Block",
+      blockHint:
+        "Suspends access for security. Different from deactivating: it is recorded as a block in the audit trail. To restore, use Activate.",
+      revokeSessions: "End sessions",
+      streetViewOn: "Enable street view",
+      streetViewOff: "Disable street view",
+      deactivate: "Deactivate",
+      activate: "Activate",
+      newPasswordPlaceholder: "New password (min. 8 characters)",
+      passwordSaved: "Password reset.",
+      savePassword: "Save password",
+      rolesKicker: "Roles",
+      rolesSaved: "Roles updated.",
+      saveRoles: "Save roles",
+      effectivePermissions: "Effective permissions ({{count}})",
+    },
+    userForm: {
+      title: "New user",
+      subtitle: "Create the access and set the initial roles",
+      creating: "Creating…",
+      create: "Create user",
+      selectRole: "Select at least one role.",
+      name: "Name*",
+      email: "Email*",
+      initialPassword: "Initial password* (min. 8)",
+      roles: "Roles",
+    },
+    roles: {
+      count_one: "{{count}} role",
+      count_other: "{{count}} roles",
+      countUnknown: "Roles",
+      loadError: "Could not load the roles",
+      detailLoadError: "Could not load this role",
+      permissionsLoadError: "Could not load the permissions",
+      unexpectedEmpty:
+        "The read went through but returned no role — and every account is created with the template roles. Try again; if it keeps happening, contact support.",
+      selfRoleConfirmTitle: "You are editing the role you wear yourself",
+      selfRoleConfirmBody:
+        "Saving ends your session and applies these permissions to you as well. If you remove administration here, you may not be able to give it back on your own.",
+      selfRoleConfirmYes: "Save anyway",
+      usersCount_one: "{{count}} user",
+      usersCount_other: "{{count}} users",
+      permissionsCount_one: "{{count}} permission",
+      permissionsCount_other: "{{count}} permissions",
+      noDescription: "No description",
+      selectTitle: "Select a role",
+      selectBody: "View and edit the role's permissions.",
+      created: "Role created.",
+      protected: "Protected",
+      markPermissions: "Check the permissions for this role.",
+      saving: "Saving…",
+      savePermissions: "Save permissions",
+      savePermissionsDone: "Permissions updated.",
+      protectedNote:
+        "This role is maintained by the system and cannot be edited here. The checkboxes below show what it actually holds today; if any key is missing, the system update restores the role — nothing for you to do.",
+      sensitiveTitle: "Sensitive financial or administrative action",
+      cashSegregationTitle: "This role both counts and rewrites the drawer",
+      cashSegregationBody:
+        "Whoever closes the drawer can also adjust its expected balance — an adjustment moves no money, it only rewrites what the system expects to find, so a closing difference can be silenced without a trace. Unchecking “Adjust expected cash balance” keeps opening, closing, counting and cash withdrawals. Roles in new accounts already ship this way.",
+    },
+    roleForm: {
+      title: "New role",
+      subtitle: "Create the role and configure its permissions in the matrix",
+      creating: "Creating…",
+      create: "Create role",
+      name: "Role name*",
+      description: "Description",
+      afterCreate: "After creating it, check the permissions in the matrix.",
+    },
+    errors: {
+      unexpected: "Unexpected error.",
+    },
+  },
 } as const;
 
 export default enUSSettings;
