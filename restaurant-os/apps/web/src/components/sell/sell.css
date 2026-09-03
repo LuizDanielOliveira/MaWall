@@ -234,7 +234,8 @@
    DEFEITO MEDIDO, e era fatal para a feature. `.sell-bar` era
    `position: fixed; inset-block-end: 0; z-index: 4`. A barra de navegacao do
    shell (`.ros-bottom-bar`, operations-shell-v2.css:2444) e
-   `position: fixed; bottom: 0; z-index: 60` e aparece em telas ate 700px.
+   `position: fixed; bottom: 0; z-index: 60` e aparece em telas ate 760px —
+   e o AppShell que decide (`matchMedia("(max-width: 760px)")`), nao o CSS.
 
    Mesmo canto, mesma camada, e a navegacao ganhava por 56 pontos de z-index.
    No celular — o aparelho para o qual esta tela existe — o botao "Registrar
@@ -246,10 +247,11 @@
    sobe para DESCANSAR EM CIMA da navegacao, e o respiro do fim da pagina cresce
    para os dois somados — assim o ultimo produto da lista continua alcancavel.
 
-   O mesmo breakpoint de 700px do shell, de proposito: se um dia ele mudar, os
-   dois precisam mudar juntos, e o comentario diz onde.
+   O mesmo breakpoint de 760px do AppShell, de proposito: se um dia ele mudar,
+   os dois precisam mudar juntos, e o comentario diz onde. (Ficou 700 por um
+   tempo: entre 701 e 760px a navegacao existia e cobria o botao de vender.)
    ========================================================================== */
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .sell-bar {
     inset-block-end: calc(64px + env(safe-area-inset-bottom, 0px));
     /* Abaixo da navegacao (60) de proposito: se por algum motivo se tocarem,
