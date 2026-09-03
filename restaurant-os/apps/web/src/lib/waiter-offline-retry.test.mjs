@@ -89,7 +89,7 @@ for (const status of [408, 425, 429]) {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const { scope, queueKey, deadLetterKey } = makeScope(`transient-${status}`);
     apiStub.resetReplayCalls();
-    offlineQueue.enqueueOfflineMutation(
+    await offlineQueue.enqueueOfflineMutation(
       scope,
       "waiter.offline.sendOrder",
       sendOrderSpec,
@@ -119,7 +119,7 @@ test("retry automatico com backoff reenvia com a MESMA chave de idempotencia", a
   apiStub.resetReplayCalls();
   // O retry agendado so dispara sob a identidade REGISTRADA (como no shell).
   offlineQueue.registerOfflineFlushToken("token-1", scope);
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,
@@ -168,7 +168,7 @@ test("retry agendado morre com o logout: fila do usuario antigo nunca replica", 
   const { scope, queueKey, deadLetterKey } = makeScope("logout-guard");
   apiStub.resetReplayCalls();
   offlineQueue.registerOfflineFlushToken("token-a", scope);
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,
@@ -205,7 +205,7 @@ test("4xx permanente (422) vira dead-letter com status preservado", async (t) =>
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { scope, queueKey, deadLetterKey } = makeScope("permanent");
   apiStub.resetReplayCalls();
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,
@@ -227,7 +227,7 @@ test("conflito (409) segue permanente: dead-letter com status para reconciliacao
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { scope, queueKey, deadLetterKey } = makeScope("conflict");
   apiStub.resetReplayCalls();
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,
@@ -249,7 +249,7 @@ test("sem rede (status 0) para a passada sem descartar nada", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { scope, queueKey, deadLetterKey } = makeScope("offline");
   apiStub.resetReplayCalls();
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,
@@ -269,10 +269,14 @@ test("sessao expirada (401) no adapter do garcom: 3 mutacoes sobrevivem e chegam
   const { scope, queueKey, deadLetterKey } = makeScope("sessao-expirada");
   apiStub.resetReplayCalls();
   for (const orderId of ["order-1", "order-2", "order-3"]) {
-    offlineQueue.enqueueOfflineMutation(scope, "waiter.offline.sendOrder", {
-      ...sendOrderSpec,
-      path: `/orders/${orderId}/send`,
-    });
+    await offlineQueue.enqueueOfflineMutation(
+      scope,
+      "waiter.offline.sendOrder",
+      {
+        ...sendOrderSpec,
+        path: `/orders/${orderId}/send`,
+      },
+    );
   }
   // Aparelho idle: o cookie de acesso expirou e o refresh tambem falhou, entao
   // o ApiError 401 ORIGINAL chega ao flush.
@@ -304,14 +308,14 @@ test("sessao expirada (401) no adapter do garcom: 3 mutacoes sobrevivem e chegam
   );
 });
 
-test("fila presa na chave de outro operador e VISIVEL para quem entra depois", () => {
+test("fila presa na chave de outro operador e VISIVEL para quem entra depois", async () => {
   const turnoAnterior = makeScope("orfa-anterior");
   const turnoNovo = {
     tenantId: turnoAnterior.scope.tenantId,
     branchId: turnoAnterior.scope.branchId,
     userId: "waiter-orfa-novo",
   };
-  offlineQueue.enqueueOfflineMutation(
+  await offlineQueue.enqueueOfflineMutation(
     turnoAnterior.scope,
     "waiter.offline.sendOrder",
     sendOrderSpec,

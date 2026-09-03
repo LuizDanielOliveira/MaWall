@@ -35,10 +35,12 @@ import {
  *  - `readyItem` ganhou a guarda que faltava: item ja pronto nao reemite
  *    `order.item.ready`. Sem ela, cada replay virava um EventStoreEntry e um
  *    OutboxEvent que PUBLICA para fora;
- *  - as quatro rotas ganharam `@SkipHttpIdempotency`, porque o 4xx do passe e o
- *    resultado NORMAL de dois cozinheiros disputando o mesmo cartao — e cada um
- *    deles deixava uma chave ambigua permanente, contando para o teto de 10.000
- *    que faz a conta inteira parar de registrar pagamento.
+ *  - as quatro rotas continuam sob o kernel HTTP de idempotencia (herdado do
+ *    `@RequireTransactionalMutations` dos controllers de cozinha e bar): o
+ *    replay com a MESMA chave recebe o recibo da primeira resposta. Uma versao
+ *    anterior deste texto afirmava que elas tinham `@SkipHttpIdempotency`; nao
+ *    tinham (medido em 02/09/2026, contrato em
+ *    `services/api/src/kitchen/kds-pass-replay-policy.spec.ts`).
  *
  * Ou seja: a ordem foi tornar o servidor capaz de aguentar repeticao, e SO
  * ENTAO mandar repeticao nele.

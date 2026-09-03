@@ -351,6 +351,11 @@ export function WaiterShell() {
           state={connectivityState}
           pending={offline.pending.length}
           dropped={offline.droppedCount}
+          // Item a item, e nao so o total: "2 acoes nao foram aplicadas" nao
+          // diz ao garcom QUAL prato ficou de fora da comanda que ja subiu.
+          droppedItems={offline.dropped
+            .filter((entry) => entry.reason === "server_rejected")
+            .map((entry) => entry.summary ?? t(entry.labelKey))}
           conflicts={offline.conflictCount}
           stale={offline.staleCount}
           onRetry={retryConnection}
@@ -465,6 +470,7 @@ function ConnectionNotice({
   state,
   pending,
   dropped,
+  droppedItems,
   conflicts,
   stale,
   onRetry,
@@ -473,6 +479,8 @@ function ConnectionNotice({
   state: ConnectionState;
   pending: number;
   dropped: number;
+  /** Resumos legiveis das acoes que o servidor RECUSOU (sem corpo nem IDs). */
+  droppedItems: string[];
   conflicts: number;
   stale: number;
   onRetry: () => void;
@@ -527,7 +535,19 @@ function ConnectionNotice({
       ) : (
         <RefreshCw size={17} />
       )}
-      <span>{body}</span>
+      <span>
+        {body}
+        {(state === "failed" || state === "conflict") &&
+          droppedItems.length > 0 && (
+            <ul className="wt-connection-notice-items">
+              {droppedItems.slice(0, 8).map((item, index) => (
+                <li key={`${index}-${item}`}>
+                  {t("waiter.shell.rejectedItem", { item })}
+                </li>
+              ))}
+            </ul>
+          )}
+      </span>
       {canRetry && (
         <button type="button" onClick={onRetry}>
           {t("waiter.shell.retry")}

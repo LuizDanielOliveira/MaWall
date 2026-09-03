@@ -83,9 +83,15 @@ const enUSWaiter: WaiterResource = {
           "Internet is available, but realtime updates are reconnecting.",
         syncingBody: "Confirming your latest actions.",
         retry: "Try again",
+        rejectedItem: "Rejected: {{item}}",
         dismiss: "Acknowledge",
       },
       offline: {
+        summary: {
+          addItem: "1× {{product}} · Table {{table}}",
+          sendOrder: "Send order · Table {{table}}",
+          unknownProduct: "Menu item",
+        },
         sendOrder: "Send order",
         addItem: "Add item",
         updateItem: "Update item",

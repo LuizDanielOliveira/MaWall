@@ -381,6 +381,17 @@ export function WaiterOrder() {
         }
       }
 
+      // O resumo e o que o garcom LE se o servidor recusar o item no replay
+      // (produto esgotado enquanto a fila esperava rede): "1x Picanha · Mesa
+      // 12", em vez de um contador anonimo. Nunca leva observacao do cliente.
+      //
+      // E NUNCA LEVA IDENTIFICADOR CRU. Ate 03/09/2026 o fallback era
+      // `input.productId`: com o cardapio local ainda nao carregado, um UUID
+      // ia para a faixa do garcom — contra o invariante do proprio kernel, que
+      // recusa dado bruto no resumo. Rotulo generico diz menos e nao mente.
+      const produto = (products ?? []).find(
+        (candidate) => candidate.id === input.productId,
+      );
       return executeOfflineMutation<Order>(
         token ?? "",
         offlineScope,
@@ -394,6 +405,13 @@ export function WaiterOrder() {
             modifiers: input.modifiers,
             notes: input.notes,
           },
+        },
+        {
+          summary: t("waiter.offline.summary.addItem", {
+            product:
+              produto?.name ?? t("waiter.offline.summary.unknownProduct"),
+            table: table?.name ?? table?.code ?? "",
+          }),
         },
       );
     },
@@ -486,6 +504,11 @@ export function WaiterOrder() {
           path: `/orders/${orderId}/send`,
           method: "PATCH",
           body: { note: t("waiter.reasons.orderSent") },
+        },
+        {
+          summary: t("waiter.offline.summary.sendOrder", {
+            table: table?.name ?? table?.code ?? "",
+          }),
         },
       );
     },
