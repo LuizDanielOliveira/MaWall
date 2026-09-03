@@ -463,3 +463,69 @@ function quoteWithToken(quoteToken: string): Quote {
     quoteToken,
   };
 }
+
+/* ── A sessao nasce SO quando vai cotar (02/09/2026) ───────────────────────
+ *
+ * Ate aqui a sessao viajava dentro do cabecalho da loja, que por isso nao
+ * podia ser cacheado (PUB-02): token assinado novo a cada chamada e resposta
+ * cacheavel sao incompativeis. Agora o cabecalho e cacheavel e a sessao vem
+ * de `GET /s/:slug/session`, buscada pela memoria na primeira cotacao (ou
+ * antes, por `ensureSession`, quando o cliente entra no endereco). Quem abre o
+ * link, olha o preco e fecha a aba — a maioria — nunca a busca.
+ */
+
+test('sem sessao adotada, a primeira cotacao busca a sessao e a leva junto', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+
+  await memory.quote(loja.quote, NUMERO_1578);
+  await memory.quote(loja.quote, NUMERO_1580);
+
+  assert.equal(loja.seen.recargas, 1, 'UMA busca para as duas cotacoes');
+  assert.deepEqual(loja.seen.sessoes, ['sess-1', 'sess-1']);
+  assert.equal(memory.cartSession(), 'sess-1');
+});
+
+test('ensureSession busca UMA vez, e cotacoes em paralelo esperam a mesma busca', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+
+  await Promise.all([
+    memory.ensureSession(),
+    memory.ensureSession(),
+    memory.quote(loja.quote, NUMERO_1578),
+  ]);
+
+  assert.equal(loja.seen.recargas, 1);
+  assert.deepEqual(loja.seen.sessoes, ['sess-1']);
+});
+
+test('busca inicial que falha: a cotacao sai SEM sessao e nao insiste', async () => {
+  const loja = lojaComSessao('sess-1');
+  let tentativas = 0;
+  const memory = createQuoteMemory({
+    refreshSession: () => {
+      tentativas += 1;
+      return Promise.reject(new Error('API antiga: 404'));
+    },
+  });
+
+  const quote = await memory.quote(loja.quote, NUMERO_1578);
+  await memory.quote(loja.quote, NUMERO_1580);
+
+  assert.ok(quote.quoteToken, 'a cotacao acontece — o servidor tolera a ausencia');
+  assert.deepEqual(loja.seen.sessoes, [undefined, undefined]);
+  assert.equal(tentativas, 1, 'a falha nao vira laco de busca');
+});
+
+test('sessao adotada pelo cabecalho (API anterior) dispensa a busca', async () => {
+  const loja = lojaComSessao('sess-cabecalho');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+  memory.adoptSession('sess-cabecalho');
+
+  await memory.ensureSession();
+  await memory.quote(loja.quote, NUMERO_1578);
+
+  assert.equal(loja.seen.recargas, 0);
+  assert.deepEqual(loja.seen.sessoes, ['sess-cabecalho']);
+});

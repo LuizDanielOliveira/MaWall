@@ -1,3 +1,6 @@
+/* Camada `components` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer components {
 .shop-error-boundary {
   min-height: 100dvh;
   display: grid;
@@ -28,6 +31,7 @@
 .shop-error-boundary__reference {
   margin-top: 1.25rem;
   color: var(--ros-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--store-text-label);
   overflow-wrap: anywhere;
+}
 }

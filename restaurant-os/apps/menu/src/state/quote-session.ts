@@ -27,8 +27,22 @@ export type QuoteMemory = {
   quote: (call: QuoteCall, ask: QuoteAsk) => Promise<Quote>;
   /** So leitura — o que viajaria agora. Existe para os testes e para depurar. */
   replayToken: () => string | undefined;
-  /** A sessao que o cabecalho da loja emitiu nesta abertura. */
+  /** A sessao desta abertura da loja, se ja existe. */
   cartSession: () => string | undefined;
+  /**
+   * Garante que existe uma sessao ANTES de precisar dela.
+   *
+   * Desde 02/09/2026 a sessao nao vem mais no cabecalho da loja (ela e o que
+   * tornava aquele corpo incacheavel — PUB-02), e sim de `GET /s/:slug/session`.
+   * Buscar por demanda e o ponto: quem abre o link, olha o preco e fecha a aba
+   * — a maioria — nunca gasta essa ida. Chamada quando o cliente entra no
+   * endereco, ela tira a busca do caminho critico da primeira cotacao.
+   *
+   * Busca UMA vez por carga de pagina, e uma so: chamadas concorrentes esperam
+   * a mesma busca, e falha nao vira laco de retentativa. Sem sessao a cotacao
+   * sai assim mesmo — o servidor tolera a ausencia e a conta.
+   */
+  ensureSession: () => Promise<string | undefined>;
   /**
    * Guarda a sessao que veio no cabecalho da loja.
    *
@@ -116,12 +130,58 @@ export function createQuoteMemory(options?: {
   const tokens: Partial<Record<'PICKUP' | 'DELIVERY', string>> = {};
   let lastMode: 'PICKUP' | 'DELIVERY' = 'DELIVERY';
   let session: string | undefined;
+  /**
+   * O cabecalho da loja ja respondeu sobre a sessao?
+   *
+   * `adoptSession(undefined)` conta: e a resposta de uma API que NAO emite o
+   * campo, e insistir numa busca depois dela seria transformar "o servidor
+   * disse que nao ha" em uma requisicao por cotacao. E por isso que a bandeira
+   * e "foi chamado", e nao "tem valor".
+   */
+  let adopted = false;
+  /** Ja buscamos a sessao por conta propria — com ou sem sucesso. */
+  let sought = false;
+  /** A busca em voo, para chamadas concorrentes esperarem a MESMA. */
+  let seeking: Promise<string | undefined> | null = null;
   let acceptedAt = 0;
   let issued = 0;
+
+  /**
+   * Devolve a busca pendente, ou `null` quando nao ha nada a fazer.
+   *
+   * `null` (e nao uma promessa ja resolvida) e deliberado: sem ele, TODA
+   * cotacao passaria a esperar um microtask antes de sair, o que muda a ordem
+   * em que duas cotacoes disparadas no mesmo tick chegam a rede — e essa ordem
+   * e justamente o que a memoria de token existe para respeitar.
+   */
+  const sessionSearch = (): Promise<string | undefined> | null => {
+    if (adopted || sought || !options?.refreshSession) return null;
+    if (seeking) return seeking;
+    seeking = options
+      .refreshSession()
+      // Falha (API anterior sem a rota, rede) nao e falha de checkout: a
+      // cotacao sai SEM sessao, que e o caminho que o servidor tolera e conta.
+      .catch(() => undefined)
+      .then((next) => {
+        // UMA busca por carga de pagina. Marcado mesmo na falha: um cliente
+        // com a rota indisponivel nao pode virar um cliente que pede sessao a
+        // cada endereco digitado.
+        sought = true;
+        seeking = null;
+        if (next) session = next;
+        return session;
+      });
+    return seeking;
+  };
 
   return {
     async quote(call, ask) {
       const mine = ++issued;
+      // A sessao e buscada ANTES da primeira tentativa para viajar junto dela.
+      // Sem isto a primeira cotacao de toda visita sairia sem sessao — e a
+      // defesa que a sessao existe para habilitar ficaria teorica para sempre.
+      const search = sessionSearch();
+      if (search) await search;
       const mode = ask.fulfillment === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
       lastMode = mode;
       // Le `session` na HORA da chamada, e nao uma vez: e o que faz a segunda
@@ -160,8 +220,13 @@ export function createQuoteMemory(options?: {
     },
     replayToken: () => tokens[lastMode],
     cartSession: () => session,
+    ensureSession: async () => {
+      const search = sessionSearch();
+      return search ? await search : session;
+    },
     adoptSession: (next) => {
       session = next ?? undefined;
+      adopted = true;
     },
   };
 }

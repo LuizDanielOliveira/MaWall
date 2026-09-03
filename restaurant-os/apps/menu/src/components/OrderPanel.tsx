@@ -267,51 +267,64 @@ export function OrderPanel({
         ))}
       </ul>
 
-      {showTotals ? (
-        <div className="shop-order__totals">
-          <div className="shop-order__row">
-            <span>{t.cart.subtotal}</span>
-            {/* O total da sacola no papel de preço e com TICKER: quando um
-                stepper mexe na conta, os dígitos que mudaram rolam — e os que
-                não mudaram ficam parados, que é o que faz a mudança se ler. */}
-            <strong className="shop-price">
-              <PriceTicker value={money(subtotalCents, { currency, locale })} />
-            </strong>
-          </div>
-          {/* As duas linhas do rail-total (Tela 04) — so quando sao VERDADE
-              (retirada): "Taxa de retirada — Gratis" e o Total em voz de
-              destaque. Ver o comentario da prop. */}
-          {fulfillment === 'PICKUP' ? (
-            <>
-              <div className="shop-order__row">
-                <span>{t.cart.pickupFee}</span>
-                <strong className="shop-order__free">{t.cart.free}</strong>
-              </div>
-              <div className="shop-order__row is-total">
-                <span>{t.cart.total}</span>
-                <strong className="shop-price is-lg">
-                  <PriceTicker
-                    value={money(subtotalCents, { currency, locale })}
-                  />
-                </strong>
-              </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
+      {/*
+        O RODAPÉ DO PEDIDO — conta e CTA como uma peça só.
 
-      {onCheckout ? (
-        <OrderFooter
-          minimum={minimum}
-          maximum={maximum}
-          fillers={fillers}
-          onAddFiller={onAddFiller}
-          currency={currency}
-          locale={locale}
-          disabled={disabled}
-          onCheckout={onCheckout}
-        />
-      ) : null}
+        `display: contents` por padrão: em toda superfície (a camada do
+        celular, o resumo somente-leitura) o wrapper some e o layout é
+        exatamente o de antes. No painel lateral do desktop ele vira um bloco
+        GRUDADO na dobra da janela (`position: sticky`, shop-v2.css): o gate
+        media o "Continuar" nascendo a 1.729px numa janela de 800px com oito
+        itens — o botão que decide a compra existia abaixo de tudo o que o
+        cliente teria de rolar para achar.
+      */}
+      <div className="shop-order__foot">
+        {showTotals ? (
+          <div className="shop-order__totals">
+            <div className="shop-order__row">
+              <span>{t.cart.subtotal}</span>
+              {/* O total da sacola no papel de preço e com TICKER: quando um
+                  stepper mexe na conta, os dígitos que mudaram rolam — e os que
+                  não mudaram ficam parados, que é o que faz a mudança se ler. */}
+              <strong className="shop-price">
+                <PriceTicker value={money(subtotalCents, { currency, locale })} />
+              </strong>
+            </div>
+            {/* As duas linhas do rail-total (Tela 04) — so quando sao VERDADE
+                (retirada): "Taxa de retirada — Gratis" e o Total em voz de
+                destaque. Ver o comentario da prop. */}
+            {fulfillment === 'PICKUP' ? (
+              <>
+                <div className="shop-order__row">
+                  <span>{t.cart.pickupFee}</span>
+                  <strong className="shop-order__free">{t.cart.free}</strong>
+                </div>
+                <div className="shop-order__row is-total">
+                  <span>{t.cart.total}</span>
+                  <strong className="shop-price is-lg">
+                    <PriceTicker
+                      value={money(subtotalCents, { currency, locale })}
+                    />
+                  </strong>
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        {onCheckout ? (
+          <OrderFooter
+            minimum={minimum}
+            maximum={maximum}
+            fillers={fillers}
+            onAddFiller={onAddFiller}
+            currency={currency}
+            locale={locale}
+            disabled={disabled}
+            onCheckout={onCheckout}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

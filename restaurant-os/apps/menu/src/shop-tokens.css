@@ -1,3 +1,30 @@
+/*
+ * A CASCATA DECLARADA (E4, 02/09/2026).
+ *
+ * Sete folhas empilhadas por ordem de import produziam 214 conflitos reais
+ * (mesmo seletor, mesma condicao, mesma propriedade, valores diferentes) e
+ * 62 seletores `.shop .shop-*` que so existiam para escalar especificidade.
+ * Quem editava shop-checkout.css nao via efeito e concluia que "o CSS nao
+ * funciona".
+ *
+ * A ordem entre as folhas passa a ser ESTA frase, e cada folha inteira mora
+ * na sua camada: camada posterior vence camada anterior independente de
+ * especificidade, e a ordem de import deixa de decidir qualquer coisa.
+ *
+ *   tokens ....... este arquivo
+ *   base ......... shop.css (geracao v1)
+ *   components ... shop-v2.css, shop-checkout.css, error-boundary.css
+ *   screens ...... shop-rodada2.css, shop-paridade.css (o mockup literal)
+ *   a11y ......... shop-accessibility.css — continua com a ultima palavra
+ *
+ * `reset` e `primitives` ficam reservadas para as proximas ondas. Regra FORA
+ * de camada vence todas as camadas: e assim que a folha de accent injetada
+ * em runtime (state/accent.ts) continua vencendo os tokens sem depender de
+ * especificidade. O teste css-cascade.test.mjs prende este mapa.
+ */
+@layer reset, tokens, base, primitives, components, screens, a11y;
+
+@layer tokens {
 /**
  * O SISTEMA DE DESIGN DA LOJA PÚBLICA.
  *
@@ -52,33 +79,61 @@
     -apple-system, sans-serif;
 
   /*
-   * Escala com HIERARQUIA DE VERDADE. A anterior andava de 0,875 a 1,25rem —
-   * sete tamanhos quase iguais, e o olho não sabia onde pousar. Os saltos aqui
-   * se distinguem a um metro de distância, que é como alguém lê um cardápio no
-   * celular enquanto anda.
+   * A ESCALA: CINCO DEGRAUS, e nenhum tamanho fora deles (E4, 02/09/2026).
    *
-   * `clamp` no maior: 1,75rem num 320px e 2,25rem no desktop, sem media query.
+   * A escala RENDERIZADA media 31 / 19 / 16,5 / 15,5 / 14 / 14 / 14 px — seis
+   * de sete níveis entre 14 e 19 — porque 198 declarações nas folhas de tela
+   * escolhiam o próprio número e o piso de acessibilidade carimbava 14px em
+   * p/li/label com `!important`. Agora nenhuma folha escreve tamanho: escreve
+   * o PAPEL (display, title, item, body, support), e css-cascade.test.mjs
+   * reprova `font-size` literal fora deste arquivo.
+   *
+   * Em 390px (o celular de referência do gate): 32 / 24 / 18 / 16 / 15.
+   * `clamp` nos dois maiores: display vai de 28px (320px) a 40px no desktop,
+   * title de 22 a 28 — sem media query. Os três menores são fixos em rem, então
+   * quem aumenta a fonte do sistema é atendido em todos os degraus.
    */
-  --store-text-hero: clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem);
-  --store-text-section: 1.375rem;
-  --store-text-item: 1.0625rem;
+  --store-text-display: clamp(1.75rem, 1rem + 4vw, 2.5rem);
+  --store-text-title: clamp(1.375rem, 1.1rem + 1.6vw, 1.75rem);
+  --store-text-item: 1.125rem;
   --store-text-body: 1rem;
-  --store-text-small: 0.875rem;
-  /* Etiqueta: só em caixa alta e com entreletra — abaixo disto vira ilegível. */
-  --store-text-label: 0.75rem;
+  --store-text-support: 0.9375rem;
+  /*
+   * PAPÉIS derivados — nomes que as folhas já consomem, apontando para o
+   * degrau certo. Nenhum deles introduz um sexto tamanho.
+   */
+  --store-text-hero: var(--store-text-display);
+  --store-text-section: var(--store-text-title);
+  --store-text-small: var(--store-text-support);
+  /*
+   * ETIQUETA: o único papel ABAIXO do suporte, e só em caixa alta com a
+   * entreletra --store-track-label (selo "Destaque", "Esgotado", rótulo de
+   * campo). 14px é o PISO da loja — não um degrau de leitura: texto corrido
+   * nunca usa este token. Era 0,75rem (12px) e nenhuma folha o consumia.
+   */
+  --store-text-label: 0.875rem;
   /*
    * PREÇO é papel tipográfico próprio, e não "corpo em negrito": ele é a
    * segunda voz da marca depois do accent — sempre na display, sempre 700,
    * sempre com dígito tabular (coluna de preços alinha sozinha). Dois
-   * tamanhos: o corrente e o de destaque (total do pedido, CTA).
+   * tamanhos: o corrente (preço do card) e o de destaque (total, ETA).
    */
-  --store-text-price: 1rem;
-  --store-text-price-lg: 1.25rem;
+  --store-text-price: var(--store-text-item);
+  --store-text-price-lg: var(--store-text-title);
+  /*
+   * GRAFISMO — letras que não são texto: a inicial-fantasma do card, as
+   * iniciais da capa sem foto, o relógio do ETA, o hero do configurador. Fora
+   * da escala de leitura de propósito, e por isso com prefixo próprio.
+   */
+  --store-glyph-ghost: 5.25rem;
+  --store-glyph-cover: clamp(2rem, 8vw, 5rem);
+  --store-glyph-clock: clamp(3.5rem, 19.5vw, 4.75rem);
+  --store-glyph-hero: 2.5rem;
 
   /*
    * ── Ritmo vertical e entreletra (Rodada 2) ──────────────────────────
-   * O "sussurro" desta loja NUNCA vem de fonte menor (o piso invariante de
-   * shop-accessibility.css nao deixa) — vem de CAIXA ALTA + entreletra +
+   * O "sussurro" desta loja NUNCA vem de fonte menor (support e o menor papel
+   * de leitura; a etiqueta e o piso) — vem de CAIXA ALTA + entreletra +
    * peso + cor. Estes tokens sao a gramatica unica disso:
    *   track-label  toda etiqueta uppercase usa ESTA entreletra, nenhuma outra;
    *   track-tight  titulos display fecham com ESTA, adeus -0.01/-0.015/-0.02
@@ -476,3 +531,4 @@
  * `--store-brand` puro serve para ícone, borda e preenchimento — não para texto
  * pequeno sobre o suave.
  */
+}

@@ -1,6 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+// @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
+// do config para poderem ser testadas (ver head-hints.test.mjs).
+import { injectHeadHints } from './html-head-hints.mjs';
 import react from '@vitejs/plugin-react';
 import {
   MENU_PUBLIC_CONFIG_KEYS,
@@ -222,6 +225,30 @@ function buildIdentityStamp(configFingerprint: string): {
   return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 
+/**
+ * PRECONNECT DA API E PRELOAD DAS DUAS FONTES LATIN (PERF-004/PERF-010).
+ *
+ * As regras moram em `./html-head-hints.mjs` — modulo proprio porque cada uma
+ * tem caso de borda (asset renomeado, API relativa, injecao duplicada) que
+ * merece teste, e `vite.config.ts` nao e testavel por si. Ver o cabecalho de la
+ * para o porque de cada dica.
+ *
+ * `apply: 'build'` como os irmaos: no dev o Vite serve fonte da mesma origem e
+ * o `<head>` nao passa por aqui.
+ */
+function headHintsPlugin(apiUrl: string): Plugin {
+  return {
+    name: 'menu-head-hints',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      return injectHeadHints(html, {
+        bundleFileNames: Object.keys(ctx.bundle ?? {}),
+        apiUrl,
+      });
+    },
+  };
+}
+
 function buildIdentityPlugin(
   service: string,
   stamp: ReturnType<typeof buildIdentityStamp>,
@@ -437,10 +464,30 @@ export default defineConfig(({ mode }) => {
         },
       },
       buildIdentityPlugin('restaurant-os-menu', stamp),
+      headHintsPlugin(env.VITE_API_URL ?? ''),
     ],
     build: {
       target: 'es2022',
-      cssCodeSplit: false,
+      /*
+       * CSS DIVIDIDO POR CHUNK (PERF-003, auditoria de 02/09/2026).
+       *
+       * `false` juntava TODA folha num arquivo unico e render-blocking. Hoje o
+       * efeito imediato e nenhum — as oito folhas da loja sao importadas pelo
+       * `main.tsx`, entao todas pertencem ao grafo da ENTRADA e saem no mesmo
+       * arquivo de qualquer jeito. O que muda e o futuro: com `false`, uma
+       * folha importada de dentro de uma tela lazy (checkout, endereco,
+       * confirmacao) voltava calada para o caminho critico do primeiro
+       * render; com `true`, ela viaja com o chunk dela.
+       *
+       * O passo que de fato tira ~40 KB do caminho critico — mover
+       * `shop-checkout.css` para dentro do `CheckoutScreen` — depende de a
+       * cascata das folhas da loja deixar de ser por ORDEM DE IMPORT (hoje
+       * `shop-paridade.css` vence `shop-checkout.css` so por vir depois no
+       * `main.tsx`) e passar a ser explicita por `@layer`. Enquanto for por
+       * ordem, carregar a folha tarde inverte quem vence — e inverter cascata
+       * sem `@layer` e trocar 40 KB por regressao visual no checkout.
+       */
+      cssCodeSplit: true,
       // O workspace e injetado fora de node_modules e publica CommonJS para o
       // Nest/API. Sem este include, o plugin CommonJS do Rollup nao o visita e
       // o browser tenta tratar `exports.*` como ESM, perdendo named exports.

@@ -47,22 +47,94 @@ test("movimento reduzido governa CSS e chamadas JS", () => {
 
 test("alvos, tipografia, foco, reflow estreito e alto contraste sao invariantes", () => {
   const css = read("./src/shop-accessibility.css");
-  assert.match(css, /min-(?:inline-size|block-size): 2\.75rem/g);
-  assert.match(css, /font-size: 1rem/);
-  assert.match(css, /font-size: max\(0\.875rem, 1em\)/);
+  /*
+   * O ALVO DE 44px E PISO, E SO PISO (E4, 02/09/2026). A camada `a11y` e a
+   * ULTIMA da cascata declarada: um `min-block-size: 2.75rem` escrito aqui
+   * vence toda folha de componente mesmo quando ela pedia MAIS — era piso E
+   * teto, e encolheu seis controles ("bigbtn") de 60/58/54/52/48px para 44px.
+   * A forma que resta piso e `max(2.75rem, var(--store-target-*, 0px))`: quem
+   * quer um alvo maior declara o token. css-cascade.test.mjs cobra que TODA
+   * declaracao de 2.75rem nesta folha tenha essa forma.
+   */
+  assert.match(
+    css,
+    /min-(?:inline-size|block-size): max\(2\.75rem, var\(--store-target-(?:inline|block), 0px\)\)/,
+    "o piso de 44px da camada a11y precisa ser max() com o token, ou vira teto",
+  );
+  /*
+   * TIPOGRAFIA E PAPEL, NAO NUMERO (E4, 02/09/2026). O corpo e os campos de
+   * formulario apontam para o degrau body dos tokens (16px — o piso do zoom do
+   * iOS); o piso de 14px por TAG com `!important` saiu daqui, porque dentro da
+   * ultima camada ele era piso e teto ao mesmo tempo e matava a escala. O piso
+   * agora e garantido pelos tokens e pelo teste css-cascade.test.mjs.
+   */
+  assert.match(css, /\.shop \{[^}]*font-size: var\(--store-text-body\)/);
+  assert.match(
+    css,
+    /\.shop select \{[^}]*font-size: var\(--store-text-body\)/,
+    "campo de formulario em body: abaixo de 16px o iOS da zoom no foco",
+  );
+  assert.doesNotMatch(
+    css,
+    /font-size:[^;]*!important/,
+    "tamanho de fonte com !important e piso E teto — o piso vive nos tokens",
+  );
+  assert.doesNotMatch(
+    css,
+    /:where\(p, li[^)]*\)\s*\{[^}]*font-size/,
+    "piso por tag mata qualquer tamanho declarado em p/li/label pelas folhas de componente",
+  );
   assert.match(css, /outline: 3px solid/);
   assert.match(css, /@media \(max-width: 22rem\)/);
   assert.match(css, /overflow-wrap: anywhere/);
   assert.match(css, /@media \(forced-colors: active\)/);
+  assert.match(css, /\.shop-co__main[\s\S]*safe-area-inset-bottom/);
   assert.match(
     css,
-    /:where\(p, li, dt, dd, label, em, small\)[\s\S]*0\.875rem !important/,
+    /\.shop-co__privacy-link[\s\S]*min-block-size: max\(2\.75rem,/,
   );
-  assert.match(css, /\.shop-co__main[\s\S]*safe-area-inset-bottom/);
-  assert.match(css, /\.shop-co__privacy-link[\s\S]*min-block-size: 2\.75rem/);
-  assert.match(css, /\.shop \.shop-state-dot[\s\S]*0\.875rem !important/);
+  assert.match(css, /\.shop \.shop-state-dot[\s\S]*var\(--store-text-label\)/);
   assert.match(css, /\.shop-cats__list[\s\S]*inline-size: 100%/);
   assert.match(css, /\.shop-layout[\s\S]*overflow-x: clip/);
+});
+
+/**
+ * O PISO DE 16px DOS CAMPOS ALCANCA TODO TIPO DE `input`.
+ *
+ * Ate 02/09/2026 quem garantia isso era uma regra por TAG
+ * (`.shop :where(p, li, ..., input, textarea, select) { font-size: 1rem }`).
+ * Ela saiu junto com o piso tipografico que matava a escala — e levou o piso
+ * dos campos consigo para radio e checkbox, que a regra sobrevivente excluia
+ * com `:not([type="radio"]):not([type="checkbox"])`. Sem regra nenhuma, os
+ * dois voltam aos 13,3px do agente do usuario, e a varredura PUB-03 mede
+ * `input:not([type="hidden"])` SEM excecao
+ * (`scripts/check-menu-browser-quality.mjs:1756`): o gate reprovou o checkout
+ * nas quatro janelas com "campos abaixo de 16px".
+ *
+ * A exclusao continua valendo para o ALVO de 44px — o radio do troco e o
+ * checkbox de "lembrar meus dados" tem caixa propria de 20/24px e delegam o
+ * toque ao `<label>` de 44px que os envolve (shop-paridade.css:1193,1202).
+ * O que nao pode ter excecao e o TAMANHO.
+ */
+test("o piso de 16px dos campos alcanca radio e checkbox tambem", () => {
+  const css = read("./src/shop-accessibility.css").replace(
+    /\/\*[\s\S]*?\*\//g,
+    " ",
+  );
+  const fieldRule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    (rule) =>
+      /(?:^|,)\s*\.shop input/.test(rule[1]) &&
+      /font-size:\s*var\(--store-text-body\)/.test(rule[2]),
+  );
+  assert.ok(
+    fieldRule,
+    "nenhuma regra da camada a11y da tamanho de fonte a `.shop input`",
+  );
+  assert.doesNotMatch(
+    fieldRule[1],
+    /:not\(/,
+    "excluir radio/checkbox do piso os devolve aos 13,3px do agente do usuario — a varredura PUB-03 mede `input` sem excecao",
+  );
 });
 
 test("identidade domina, capa reserva espaco e Sobre existe sem esconder MaWall", () => {

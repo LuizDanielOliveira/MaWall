@@ -1,3 +1,6 @@
+/* Camada `screens` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer screens {
 /**
  * ONDA PARIDADE — o mockup e a espec LITERAL (28/08/2026).
  *
@@ -28,6 +31,11 @@
    min-block-size com (0,1,1) e venceria o min-height simples — e a pilula
    ficaria no piso em vez dos 58px da Tela 01. */
 .shop .shop-orderbar__btn {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.625rem;
   gap: 0.75rem;
   min-height: 3.625rem; /* 58px — a reserva --shop-bar-height acompanha */
   padding: 0 0.625rem 0 0.5rem; /* 10px dir · 8px esq, mockup literal */
@@ -64,7 +72,7 @@
   background: var(--store-surface);
   color: var(--ros-brand);
   font-family: var(--store-font-display);
-  font-size: 1.0625rem;
+  font-size: var(--store-text-item);
   font-weight: 700;
 }
 
@@ -75,7 +83,7 @@
 
 /* O valor na ponta, em voz de preco (17px display) com o respiro de 12px. */
 .shop-orderbar__btn strong {
-  font-size: 1.0625rem;
+  font-size: var(--store-text-price);
   padding-inline-end: 0.375rem;
 }
 
@@ -180,7 +188,7 @@
    ao outro. (0,3,0)+ para vencer o h1 do invariante, o padrao da casa. */
 .shop .shop-identity h1 {
   margin-top: 0.1875rem;
-  font-size: clamp(1.6875rem, 1.55rem + 0.6vw, 1.9375rem);
+  font-size: var(--store-text-display);
   line-height: 1.08;
   letter-spacing: -0.025em;
 }
@@ -263,7 +271,7 @@
   }
 
   .shop .shop-identity h1 {
-    font-size: 1.9375rem; /* 31px */
+    font-size: var(--store-text-display); /* 31px */
   }
 
   .shop-identity__side {
@@ -354,7 +362,7 @@
 .shop .shop-segment .shop-choice {
   min-block-size: var(--store-tap-min);
   border-radius: 0.6875rem;
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
 }
 
 /* A nota sob o segmented ganha o pino do mockup (seg-note) — inclusive na
@@ -400,27 +408,28 @@
   padding: min(0.875rem, 3.6vw);
 }
 
-/* Nome 15.5px/700 e descricao no piso de 14px (mockup pede 13; o piso vence).
-   (0,2,0) para passar por cima do piso de span (0,1,1), sem descer dele. */
+/* Nome do prato no papel ITEM (18px): o degrau acima do corpo, para o nome
+   se ler a um metro. A paridade pedia 15,5px e a descricao 13px — a escala
+   de cinco degraus (E4) manda; a descricao fica no suporte. */
 .shop .shop-card__name {
-  font-size: 0.96875rem;
+  font-size: var(--store-text-item);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .shop .shop-card__desc {
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   line-height: 1.4;
 }
 
-/* Preco 16.5px display; o "R$" desce para o piso de 14px em 600/muted
+/* Preco no papel PRICE (item); o "R$" desce para o suporte em 600/muted
    (mockup pede 11.5 — o piso vence; o sussurro vem do peso e da cor). */
 .shop .shop-card__price {
-  font-size: 1.03125rem;
+  font-size: var(--store-text-price);
 }
 
 .shop .shop-price__cur {
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 600;
   color: var(--store-text-muted);
   margin-right: -0.25rem; /* devolve o respiro que o gap de 0.5rem soma */
@@ -480,7 +489,7 @@
   background: var(--ros-brand);
   color: var(--ros-on-brand);
   font-family: var(--store-font-display);
-  font-size: 1.1875rem;
+  font-size: var(--store-text-item);
   font-weight: 700;
   font-style: normal;
   letter-spacing: 0.02em;
@@ -560,7 +569,7 @@
   border-color: transparent;
   background: transparent;
   color: var(--store-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 600;
 }
 
@@ -699,7 +708,7 @@
 /* span com (0,2,0) para escolher o proprio tamanho acima do piso. */
 .shop .shop-eta__kicker {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--store-text-label);
   font-weight: 800;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -721,7 +730,7 @@
 /* Quando o hero e um RELOGIO curto ("20:05"), ele cresce para os ~76px do
    mockup; frases longas ficam no hero padrao para nao quebrar em serrilha. */
 .shop-eta__hero.is-clock {
-  font-size: clamp(3.5rem, 3rem + 4vw, 4.75rem);
+  font-size: var(--store-glyph-clock);
   letter-spacing: -0.045em;
 }
 
@@ -729,7 +738,7 @@
 .shop .shop-eta__small {
   margin-left: 0.375rem;
   font-family: var(--store-font-display);
-  font-size: 1.375rem;
+  font-size: var(--store-text-title);
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--store-text-muted);
@@ -868,7 +877,7 @@
   border: 0;
   background: none;
   color: var(--store-text-faint);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 600;
   cursor: pointer;
   text-align: center;
@@ -916,7 +925,7 @@
 }
 
 .shop .shop-co__head h1 {
-  font-size: 1.25rem;
+  font-size: var(--store-text-title);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -926,7 +935,7 @@
    O ::before nao e ancestral de texto. */
 .shop-co__blocktitle {
   display: block;
-  font-size: 1rem;
+  font-size: var(--store-text-body);
   letter-spacing: -0.015em;
 }
 
@@ -987,7 +996,7 @@
   border: 0;
   background: none;
   color: var(--ros-brand-strong);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 700;
   cursor: pointer;
 }
@@ -1010,7 +1019,7 @@
    corpo; no escuro o proprio token de inset carrega o anel). Texto do campo:
    ink sobre field = 13,04:1 claro / 12,1:1 escuro. */
 .shop .shop-field__label {
-  font-size: 0.875rem;
+  font-size: var(--store-text-label);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1031,6 +1040,11 @@
 @media (min-width: 62rem) {
   .shop .shop-field input,
   .shop .shop-field textarea {
+    /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA, e um
+       `min-block-size` dela vence qualquer `min-height` daqui — o campo do
+       desktop voltava aos 44px do piso (ver css-cascade.test.mjs). O
+       `min-height` fica para quem nao tem piso na camada a11y. */
+    --store-target-block: 3rem;
     min-height: 3rem;
   }
 }
@@ -1097,7 +1111,7 @@
 
 /* Titulo 800; o radio custom cresce para 22px. */
 .shop-pay__text strong {
-  font-size: 0.90625rem;
+  font-size: var(--store-text-support);
   font-weight: 800;
   letter-spacing: -0.01em;
 }
@@ -1162,18 +1176,23 @@
    do gancho (barra mobile e painel do desktop — Tela 05 usa o mesmo botao
    dentro do rail). Sombra com o anel da marca. */
 .shop-co .shop-bar .shop-btn--primary {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-radius: 1.125rem;
   justify-content: center;
   gap: 0.625rem;
-  font-size: 1.03125rem;
+  font-size: var(--store-text-body);
   font-weight: 800;
   letter-spacing: -0.01em;
   box-shadow: 0 14px 32px var(--store-brand-ring);
 }
 
 .shop-co .shop-bar .shop-btn--primary .shop-price {
-  font-size: 1.09375rem;
+  font-size: var(--store-text-price);
 }
 
 .shop-bar__sep {
@@ -1340,7 +1359,7 @@ a.shop-skip {
 
 .shop-aside__title {
   display: block;
-  font-size: 1.25rem;
+  font-size: var(--store-text-title);
   letter-spacing: -0.02em;
 }
 
@@ -1540,6 +1559,11 @@ a.shop-skip {
    de texto com um ">" no rodape. Vale em TODA barra fixa (checkout e
    endereco — o "Informe o CEP" da captura era o do endereco). */
 .shop .shop-bar .shop-btn--blocked {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-color: transparent;
   border-radius: 1.125rem;
@@ -1604,7 +1628,7 @@ a.shop-skip {
 
 .shop-co__toggle > span {
   font-family: var(--store-font-display);
-  font-size: 1rem;
+  font-size: var(--store-text-body);
   font-weight: 700;
   letter-spacing: -0.015em;
 }
@@ -1677,7 +1701,7 @@ a.shop-skip {
   min-height: 2.75rem;
   display: flex;
   align-items: center;
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 700;
   color: var(--ros-brand-strong);
   text-decoration: underline;
@@ -1719,11 +1743,11 @@ a.shop-skip {
    desktop). O piso em rem protege o zoom de texto; frases longas continuam
    no hero padrao. */
 .shop-eta__hero.is-clock {
-  font-size: clamp(3.5rem, 19.5vw, 4.75rem);
+  font-size: var(--store-glyph-clock);
 }
 
 .shop .shop-eta__small {
-  font-size: 1.625rem;
+  font-size: var(--store-text-title);
 }
 
 /* ── Tela 03: a fileira do cabecalho (ck-head) — circulo de voltar, titulo
@@ -1744,14 +1768,14 @@ a.shop-skip {
 
 .shop-done2__head .shop-done2__title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--store-text-title);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
 
 .shop-done2__sub {
   margin: 0.125rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 600;
   color: var(--store-text-muted);
 }
@@ -1850,10 +1874,15 @@ a.shop-skip {
 
 /* ── Tela 03: o CTA do rodape veste o MESMO paybtn do checkout. */
 .shop-trkfooter .shop-btn--primary {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.75rem;
   min-height: 3.75rem;
   border-radius: 1.125rem;
   gap: 0.625rem;
-  font-size: 1.03125rem;
+  font-size: var(--store-text-body);
   font-weight: 800;
   letter-spacing: -0.01em;
   box-shadow: 0 14px 32px var(--store-brand-ring);
@@ -1908,7 +1937,7 @@ a.shop-skip {
   transform: rotate(45deg);
   font-family: var(--store-font-display);
   font-weight: 700;
-  font-size: 1.0625rem;
+  font-size: var(--store-text-item);
   color: var(--ros-on-brand);
 }
 
@@ -1926,7 +1955,7 @@ a.shop-skip {
   background: var(--store-surface);
   color: var(--ros-ink);
   box-shadow: var(--store-shadow-md);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 700;
   text-decoration: none;
   max-width: calc(100% - 1.5rem);
@@ -1951,7 +1980,7 @@ a.shop-skip {
    carregado por ultimo) vencia o 0.875 da v2 por ordem — aqui (0,2,0)
    decide por especificidade. */
 .shop .shop-order__link {
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
 }
 
 /* Opcoes de complemento na lingua dos radio-cards: papel sobre o cartao,
@@ -1995,7 +2024,7 @@ a.shop-skip {
 
 /* O titulo de toda sheet na voz de painel (rail-head h3): display 20/700. */
 .shop-sheet__head h2 {
-  font-size: 1.25rem;
+  font-size: var(--store-text-title);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -2023,7 +2052,7 @@ a.shop-skip {
 
 /* O contador da pill nos 17px do mockup (display ja vem da v2). */
 .shop .shop-orderbar__count {
-  font-size: 1.0625rem;
+  font-size: var(--store-text-item);
 }
 
 /* O rail de categorias so desce quando a barra compacta esta DE FATO
@@ -2040,7 +2069,7 @@ a.shop-skip {
 /* As abas nos 14px/600 do mockup (o minimo absoluto permitido; o invariante
    de botao empurrava para 16px por ordem — (0,2,0) decide). */
 .shop .shop-cats__item {
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
 }
 
 /* A aba do mockup e SO o nome: a contagem dentro do chip ("Bebidas2",
@@ -2077,7 +2106,9 @@ a.shop-skip {
   display: flex;
   align-items: center;
   gap: 0.5625rem;
-  font-size: 1.1875rem;
+  /* Titulo de secao e TITLE (24px em 390px), nao os 19px do mockup: a
+     fronteira de categoria precisa se ler a um metro (E4). */
+  font-size: var(--store-text-title);
 }
 
 .shop-section__title::before {
@@ -2107,7 +2138,7 @@ a.shop-skip {
 .shop-section__hint {
   margin-left: auto;
   font-family: var(--store-font-ui);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
@@ -2163,6 +2194,11 @@ a.shop-skip {
    ao painel lateral para NAO engordar a barra fixa do checkout, cujo
    orcamento vertical e medido pelo gate. */
 .shop .shop-aside__panel .shop-order__cta {
+  /* O pedido de alvo viaja em token: a camada a11y e a ULTIMA e um
+     `min-block-size` dela venceria este `min-height` (ver css-cascade.test.mjs).
+     O `min-height` fica para quem nao e botao nem campo — o <a> desta mesma
+     classe, por exemplo — e o token para quem tem piso la. */
+  --store-target-block: 3.375rem;
   min-block-size: 3.375rem;
   border-radius: 1rem;
   font-weight: 800;
@@ -2197,7 +2233,7 @@ a.shop-skip {
    generico da v2 (0,1,1) pintava a linha de ink no tamanho de destaque. */
 .shop-order__row .shop-order__free {
   color: var(--store-success);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 800;
 }
 
@@ -2285,7 +2321,7 @@ a.shop-skip {
   font-family: var(--store-font-display);
   font-style: normal;
   font-weight: 700;
-  font-size: 5.25rem;
+  font-size: var(--store-glyph-ghost);
   line-height: 1;
   letter-spacing: -0.06em;
   color: var(--ros-brand);
@@ -2373,7 +2409,7 @@ a.shop-skip {
 }
 
 .shop-identity__closed-text strong {
-  font-size: 0.9375rem;
+  font-size: var(--store-text-support);
   font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--store-text);
@@ -2381,7 +2417,7 @@ a.shop-skip {
 
 /* Piso de 0.875rem do invariante: a voz baixa vem da cor, nunca do corpo. */
 .shop-identity__closed-text small {
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   color: var(--store-text-muted);
 }
 
@@ -2392,7 +2428,7 @@ a.shop-skip {
   border-radius: 999px;
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -2588,4 +2624,5 @@ a.shop-skip {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
 }

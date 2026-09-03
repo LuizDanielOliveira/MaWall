@@ -43,11 +43,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import {
-  brotliCompressSync,
-  constants as zlibConstants,
-  gzipSync,
-} from 'node:zlib';
+import { createAssetEncoder } from './serve-assets.mjs';
 
 const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
@@ -798,16 +794,6 @@ const CONTENT_TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ]);
 
-const COMPRESSIBLE = new Set([
-  '.css',
-  '.html',
-  '.js',
-  '.json',
-  '.svg',
-  '.txt',
-  '.webmanifest',
-]);
-
 /**
  * Cabeçalhos de segurança da ORIGEM. A CSP continua vindo do `<meta>` do build
  * (ela precisa refletir as origens de API resolvidas em tempo de build);
@@ -983,26 +969,15 @@ function respondJson(request, response, statusCode, payload) {
   else response.end(body);
 }
 
-function encodeBody(raw, extension, acceptEncoding = '') {
-  if (!COMPRESSIBLE.has(extension) || raw.byteLength < 1024) {
-    return { body: raw, encoding: null };
-  }
-  if (/(?:^|,)\s*br\s*(?:;|,|$)/i.test(acceptEncoding)) {
-    return {
-      body: brotliCompressSync(raw, {
-        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
-      }),
-      encoding: 'br',
-    };
-  }
-  if (/(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(acceptEncoding)) {
-    return { body: gzipSync(raw), encoding: 'gzip' };
-  }
-  return { body: raw, encoding: null };
-}
-
+/**
+ * O CACHE DE COMPRESSAO DO PROCESSO (PERF-002, 02/09/2026).
+ *
+ * Um por servidor: cada `createSpaServer` recebe o seu, para um teste que sobe
+ * dois servidores nao medir o aquecimento do outro. Ver `serve-assets.mjs`.
+ */
 export function createSpaServer(distribution = DIST) {
-  return createServer(async (request, response) => {
+  const encoder = createAssetEncoder();
+  const server = createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response
         .writeHead(405, { Allow: 'GET, HEAD', ...SECURITY_HEADERS })
@@ -1060,7 +1035,21 @@ export function createSpaServer(distribution = DIST) {
       }
 
       const extension = extname(file).toLowerCase();
-      let raw = await readFile(file);
+      /*
+       * A CHAVE DO CACHE DE COMPRESSAO — nula para HTML, de proposito.
+       *
+       * O HTML e reescrito por resposta (identidade do slug pedido, nonce de
+       * CSP novo): memoiza-lo por caminho serviria o nonce de um visitante a
+       * outro, que e falha de seguranca e nao economia. Os demais assets tem
+       * hash no nome e a chave reusa o `stat` que a busca do arquivo ja fez —
+       * sem uma segunda ida ao disco por requisicao.
+       */
+      const cacheKey =
+        extension === '.html' || !metadata?.isFile()
+          ? null
+          : `${file}:${Math.trunc(metadata.mtimeMs)}:${metadata.size}`;
+      // Asset ja aquecido nao volta ao disco: o cru fica ao lado do comprimido.
+      let raw = (cacheKey && encoder.rawOf(cacheKey)) || (await readFile(file));
       // A identidade da loja entra ANTES da compressão e do `Content-Length`:
       // injetar depois entregaria um corpo com tamanho declarado errado. O
       // endurecimento do tracking vem DEPOIS da identidade, para valer também
@@ -1081,11 +1070,15 @@ export function createSpaServer(distribution = DIST) {
           'utf8',
         );
       }
-      const { body, encoding } = encodeBody(
+      const { body, encoding } = await encoder.encode({
+        // HTML NUNCA entra no cache: ele carrega a identidade do slug pedido e
+        // um nonce de CSP proprio de cada resposta. Memoizar por caminho
+        // serviria o nonce de outro visitante.
+        key: cacheKey,
         raw,
         extension,
-        request.headers['accept-encoding'] ?? '',
-      );
+        acceptEncoding: request.headers['accept-encoding'] ?? '',
+      });
 
       response.writeHead(200, {
         ...responseSecurityHeaders,
@@ -1108,6 +1101,14 @@ export function createSpaServer(distribution = DIST) {
         .end('internal error');
     }
   });
+  /**
+   * Aquece o cache com o `dist` inteiro. Exposto no servidor (e nao chamado
+   * aqui dentro) porque aquecer e decisao de QUEM SOBE o processo: o entrypoint
+   * aquece depois de comecar a escutar; um teste que mede compressao a frio
+   * simplesmente nao chama.
+   */
+  server.warmAssets = () => encoder.warm(distribution);
+  return server;
 }
 
 const isEntrypoint =
@@ -1126,6 +1127,28 @@ if (isEntrypoint) {
         dir: DIST,
       }),
     );
+    /*
+     * AQUECIMENTO DEPOIS DE ESCUTAR, e nao antes: comprimir o `dist` inteiro
+     * na qualidade maxima leva alguns segundos, e prender a prontidao do
+     * processo nisso derrubaria o healthcheck do deploy por causa de uma
+     * melhoria de resposta. Enquanto aquece, quem chegar recebe a compressao
+     * rapida — ninguem espera.
+     */
+    server
+      .warmAssets()
+      .then((warmed) => {
+        console.info(
+          JSON.stringify({ event: 'spa.assets.warmed', assets: warmed.length }),
+        );
+      })
+      .catch((error) => {
+        console.warn(
+          JSON.stringify({
+            event: 'spa.assets.warm_failed',
+            reason: error instanceof Error ? error.message : 'unknown',
+          }),
+        );
+      });
   });
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.once(signal, () => server.close(() => process.exit(0)));

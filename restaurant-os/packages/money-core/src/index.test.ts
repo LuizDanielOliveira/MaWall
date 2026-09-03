@@ -311,3 +311,82 @@ const canonicalDate = formatDateTime(
   },
 );
 assert(canonicalDate === "08/10/2026", "caller overrode the branch time zone");
+
+/*
+ * formatMoney nao instancia formatador por chamada (PERF-006, 02/09/2026).
+ *
+ * O defeito: cada `formatMoney` construia DOIS `Intl.NumberFormat` — um so
+ * para descobrir quantas casas a moeda tem, outro para formatar. Cada
+ * `ProductCard` do cardapio publico chama `money()` no preco, e a lista
+ * inteira re-renderiza a cada mudanca de estado do App: numa vitrine de 40
+ * itens sao 80 construcoes por render de algo que so depende de dois textos.
+ *
+ * A medicao e feita DEPOIS de aquecer o par, e nao a partir do zero: o que se
+ * afirma aqui e "chamada repetida nao constroi nada", que e a afirmacao util
+ * (a primeira construcao e inevitavel e acontece uma vez por par no processo).
+ * No codigo anterior este bloco media 8 construcoes; hoje mede 0.
+ */
+{
+  const RealNumberFormat = Intl.NumberFormat;
+  const regionalization = { locale: "en-NZ", currency: "NZD" };
+  // Aquece: e aqui que o processo paga o preco, uma unica vez por par.
+  assert(
+    formatMoney(1_234, regionalization) === "$12.34",
+    "NZD formata com as casas da moeda resolvidas",
+  );
+  parseMoney("$12.34", regionalization);
+
+  let constructed = 0;
+  class CountingNumberFormat extends RealNumberFormat {
+    constructor(
+      locales?: string | string[],
+      options?: Intl.NumberFormatOptions,
+    ) {
+      constructed += 1;
+      super(locales, options);
+    }
+  }
+  Intl.NumberFormat = CountingNumberFormat as typeof Intl.NumberFormat;
+  try {
+    assert(formatMoney(99, regionalization) === "$0.99", "centavos ok");
+    assert(formatMoney(5, regionalization) === "$0.05", "centavos ok");
+    assert(
+      formatMoney(-1_234, regionalization) === "-$12.34",
+      "negativo mantem o sinal do locale",
+    );
+    const parsed = parseMoney("$12.34", regionalization);
+    assert(parsed.ok && parsed.cents === 1234, "parse continua exato");
+    assert(
+      constructed === 0,
+      `3 formatMoney + 1 parseMoney do par ja aquecido construiram ${constructed} Intl.NumberFormat; esperado 0`,
+    );
+  } finally {
+    Intl.NumberFormat = RealNumberFormat;
+  }
+}
+
+/*
+ * A MEMORIA NAO PODE VAZAR ENTRE PARES: cada (locale, moeda) tem a sua.
+ *
+ * Um cache errado aqui seria pior que nenhum — a loja brasileira mostrando
+ * preco em dolar, ou com as casas da moeda de outra. A prova e formatar o
+ * MESMO valor em pares diferentes, alternando, depois de todos aquecidos.
+ */
+{
+  const brl = { locale: "pt-BR", currency: "BRL" };
+  const usd = { locale: "en-US", currency: "USD" };
+  const jpy = { locale: "en-US", currency: "JPY" };
+  for (let round = 0; round < 3; round += 1) {
+    assert(
+      formatMoney(1_234, brl).replace(/\u00a0/g, " ") === "R$ 12,34",
+      "BRL continua BRL depois do cache",
+    );
+    assert(formatMoney(1_234, usd) === "$12.34", "USD continua USD");
+    // Zero casas decimais: o iene prova que as casas vem do PAR e nao de um
+    // padrao guardado do par anterior.
+    assert(
+      formatMoney(1_234, jpy) === "\u00a51,234",
+      `JPY sem casas decimais, achei ${formatMoney(1_234, jpy)}`,
+    );
+  }
+}

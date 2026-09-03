@@ -1,31 +1,33 @@
+/* Camada `a11y` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer a11y {
 /*
- * Invariantes PUB-03. Este arquivo e carregado por ultimo para que tamanho de
- * toque, tipografia legivel, foco e reflow nao dependam do componente que veio
- * antes. A malha continua em multiplos de 4 px: 8, 12, 16, 24, 32 e 44.
+ * Invariantes PUB-03. Esta folha e a camada `a11y`, a ultima da cascata
+ * declarada (ver o topo de shop-tokens.css): tamanho de toque, foco e reflow
+ * nao dependem do componente que veio antes. A malha continua em multiplos
+ * de 4 px: 8, 12, 16, 24, 32 e 44.
+ *
+ * O QUE SAIU DAQUI (E4, 02/09/2026): o piso de 14px com `!important` em
+ * p/li/dt/dd/label/em/small e o `max(0.875rem, 1em)` em span. Dentro da
+ * ultima camada, qualquer tamanho declarado aqui vence TODA folha de
+ * componente — o piso era ao mesmo tempo piso e teto, e matava a escala. O
+ * piso agora e dos TOKENS: nenhum papel de --store-text-* mede menos que 14px
+ * e nenhuma folha escreve font-size literal (css-cascade.test.mjs).
  */
 
 .shop {
-  font-size: 1rem;
+  font-size: var(--store-text-body);
   line-height: 1.5;
 }
 
-.shop :where(p, li, dt, dd, label, button, input, textarea, select) {
-  font-size: 1rem;
-}
-
-.shop span,
-.shop em,
-.shop small {
-  font-size: max(0.875rem, 1em);
-}
-
 .shop .shop-state-dot {
-  font-size: 0.875rem !important;
+  font-size: var(--store-text-label);
 }
 
+/* O tamanho do h1 e papel de componente (display no hero, title nas telas);
+   aqui so a altura de linha. */
 .shop h1,
 .shop .shop-identity__name {
-  font-size: clamp(1.5rem, 4vw, 2rem);
   line-height: 1.2;
 }
 
@@ -35,20 +37,38 @@
 
 .shop button,
 .shop [role="button"] {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: max(2.75rem, var(--store-target-inline, 0px));
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
+/* Campo em 16px e invariante de verdade: abaixo disso o iOS da zoom no foco
+   e o teclado "pula". Fica aqui, na ultima camada, de proposito.
+
+   TODO campo, radio e checkbox INCLUSIVE. Ate 02/09/2026 quem os alcancava
+   era a regra por TAG que saiu daqui (`:where(..., input, textarea, select)`);
+   sem ela, e com a excecao abaixo, os dois voltaram aos 13,3px do agente do
+   usuario e o gate reprovou o checkout nas quatro janelas ("campos abaixo de
+   16px"). Eles nao mostram texto — mas a varredura PUB-03 mede `input` sem
+   excecao, e um campo que nasce menor que 16px e o zoom do iOS de volta. */
+.shop input,
+.shop textarea,
+.shop select {
+  font-size: var(--store-text-body);
+}
+
+/* O ALVO de 44px continua excluindo radio e checkbox: a caixa deles tem
+   tamanho proprio (20px no troco, 24px no "lembrar meus dados") e quem recebe
+   o toque e o <label> de 44px que os envolve — esticar a caixinha para 44
+   desenharia um retangulo onde o mockup pede um quadrado. */
 .shop input:not([type="radio"]):not([type="checkbox"]),
 .shop textarea,
 .shop select {
-  min-block-size: 2.75rem;
-  font-size: 1rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop label:has(> input[type="radio"]),
 .shop label:has(> input[type="checkbox"]) {
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop a:focus-visible,
@@ -66,7 +86,7 @@
   z-index: 10000;
   inset-block-start: 0.5rem;
   inset-inline-start: 0.5rem;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   padding: 0.625rem 1rem;
   border-radius: 0.5rem;
   background: #fff;
@@ -101,7 +121,7 @@
   background: var(--ros-brand-soft, #eef2ff);
   color: var(--ros-brand-action);
   font-family: var(--shop-display, inherit);
-  font-size: clamp(2rem, 8vw, 5rem);
+  font-size: var(--store-glyph-cover);
   font-weight: 700;
 }
 
@@ -122,7 +142,7 @@
 
 .shop-platform-credit {
   color: var(--ros-ink-muted);
-  font-size: 0.875rem !important;
+  font-size: var(--store-text-support);
 }
 
 .shop-platform-credit--solo {
@@ -156,8 +176,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: max(2.75rem, var(--store-target-inline, 0px));
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   cursor: pointer;
 }
 
@@ -189,7 +209,7 @@
 }
 
 .shop-sheet__grab {
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
   touch-action: none;
 }
 
@@ -204,15 +224,6 @@
   overflow-wrap: anywhere;
 }
 
-/*
- * Alguns componentes antigos usam seletores mais especificos para microcopy.
- * O tamanho minimo continua sendo parte da interface, inclusive em resumo,
- * pedido minimo e acompanhamento; nao e um detalhe que pode cair para 11-13px.
- */
-.shop :where(p, li, dt, dd, label, em, small) {
-  font-size: 0.875rem !important;
-}
-
 /* A barra de envio e fixa no celular; o ultimo campo precisa conseguir rolar
  * por inteiro para cima dela, inclusive com teclado virtual e texto ampliado. */
 .shop-co__main {
@@ -222,7 +233,7 @@
 .shop-co__privacy-link {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--store-target-block, 0px));
 }
 
 .shop-cats,
@@ -315,4 +326,5 @@
   .shop [tabindex]:focus-visible {
     outline-color: Highlight;
   }
+}
 }

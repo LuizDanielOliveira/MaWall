@@ -1,3 +1,6 @@
+/* Camada `screens` da cascata declarada — a ordem entre as folhas e a frase
+   no topo de shop-tokens.css, nao a ordem de import. */
+@layer screens {
 /**
  * RODADA 2 — a camada dos itens de TSX (B-01 a B-15 + mockup Tela 05).
  *
@@ -51,7 +54,7 @@
   border-bottom: 1px solid
     color-mix(in srgb, var(--store-warning) 45%, transparent);
   color: var(--ros-ink);
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-weight: 650;
   text-align: center;
 }
@@ -200,7 +203,7 @@
     display: flex;
     align-items: center;
     gap: 0.375rem;
-    font-size: 0.875rem;
+    font-size: var(--store-text-support);
     font-weight: 650;
     color: var(--ros-ink-muted);
   }
@@ -235,7 +238,7 @@
     border-radius: 50%;
     background: var(--ros-brand-action);
     color: var(--ros-on-brand);
-    font-size: 0.875rem;
+    font-size: var(--store-text-support);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -370,7 +373,7 @@
 }
 
 .shop-done2[data-arrival] .shop-done2__title {
-  font-size: 1.75rem;
+  font-size: var(--store-text-title);
 }
 
 @media (min-width: 62rem) {
@@ -402,12 +405,12 @@
   background: var(--shop-elev-2);
   box-shadow: var(--store-shadow-sm);
   text-align: left;
-  font-size: 0.9375rem;
+  font-size: var(--store-text-support);
 }
 
 .shop-pix > strong {
   font-family: var(--ros-font-display);
-  font-size: 1rem;
+  font-size: var(--store-text-body);
   color: var(--ros-ink);
 }
 
@@ -473,7 +476,7 @@
 .shop-track__time {
   margin-left: auto;
   padding-left: 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--store-text-support);
   font-variant-numeric: tabular-nums;
   color: var(--ros-ink-muted);
   white-space: nowrap;
@@ -569,4 +572,5 @@
 
 .shop-mt-4 {
   margin-top: 1rem;
+}
 }
