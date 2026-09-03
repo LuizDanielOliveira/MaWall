@@ -16,6 +16,8 @@ import type {
   AutopilotGovernance,
   InitiativeState,
 } from "../../lib/api";
+import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import { Button, Toggle } from "../../ui/components";
 import { formatDateTime } from "../../ui/formatters";
 import { Initiative } from "./Initiative";
@@ -122,6 +124,23 @@ export function ShiftAutonomy({
   const stopped = autopilot?.emergencyStopped ?? false;
 
   /*
+   * O TETO DE RELEASE, DITO A QUEM TEM PERMISSAO.
+   *
+   * `AI_MODE` em producao para em `read-only` (BLK-AI-MODES-001): a IA observa
+   * e recomenda, mas nenhuma acao segue sozinha — e quem segura e o servidor.
+   * Ate 03/09/2026 a unica frase de "so leitura" desta tela era disparada por
+   * PERMISSAO (`!canManage`); o gerente com permissao via as chaves como se
+   * pudessem agir e descobria o teto pela recusa. A resposta antiga da API,
+   * sem o mapa de capacidades, NUNCA vira aviso: so o servidor afirma o modo.
+   */
+  const flags = useEffectiveFeatureFlags();
+  const aiModeCeiling =
+    releaseCapabilityQueryPolicy(flags, "AI_MODE", ["autonomous"]) ===
+    "unavailable"
+      ? flags.releaseCapabilities.AI_MODE
+      : null;
+
+  /*
    * A LISTA E A UNIAO DAS DUAS FONTES.
    *
    * A escada por merito conhece acoes que ainda nao chegaram ao piloto
@@ -216,6 +235,17 @@ export function ShiftAutonomy({
         <p className="cmd-auto-readonly">
           <ShieldCheck size={15} aria-hidden="true" />
           {t("shift.autonomy.readOnly")}
+        </p>
+      )}
+
+      {canManage && aiModeCeiling && (
+        <p className="cmd-auto-readonly" role="status" data-ai-mode={aiModeCeiling}>
+          <ShieldCheck size={15} aria-hidden="true" />
+          {aiModeCeiling === "off"
+            ? t("shift.autonomy.ceiling.off")
+            : aiModeCeiling === "shadow"
+              ? t("shift.autonomy.ceiling.shadow")
+              : t("shift.autonomy.ceiling.readOnly")}
         </p>
       )}
 

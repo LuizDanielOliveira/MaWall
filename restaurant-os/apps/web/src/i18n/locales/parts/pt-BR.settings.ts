@@ -285,7 +285,11 @@ const ptBRSettings = {
       unpair: {
         confirm: "Desemparelhar esta maquininha",
         warning:
-          "Desemparelhar não apaga nada do que já foi cobrado: os pagamentos deste aparelho continuam na comanda, com NSU e comprovante. O que para é o envio de novas cobranças para ele.",
+          "Desemparelhar não apaga nada do que já foi cobrado: os pagamentos deste aparelho continuam na comanda, com NSU e comprovante. O que para é o envio de novas cobranças para ele — e o aparelho volta ao modo autônomo, em que o valor é digitado nele mesmo.",
+        restored:
+          "{{label}} foi desemparelhada e voltou ao modo autônomo: já aceita valor digitado no próprio aparelho.",
+        notRestored:
+          "{{label}} foi desemparelhada, mas o aparelho NÃO voltou ao modo autônomo: o provedor não aceitou a troca. Até alguém mudar o modo no menu da própria maquininha (Configurações → Modo de operação → Autônomo), ela não aceita valor digitado nem recebe cobrança do sistema.",
       },
       /*
        * OS SEIS MOTIVOS DE RECUSA DO SERVIDOR, do ponto de vista de quem

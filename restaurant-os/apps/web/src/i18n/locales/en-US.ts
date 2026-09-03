@@ -2287,6 +2287,10 @@ const enUS: TranslationResource = {
       pixOnline: "Online Pix",
       cardOnline: "Online card",
       voucher: "Voucher",
+      terminalCredit: "Terminal credit (via the system)",
+      terminalDebit: "Terminal debit (via the system)",
+      channelPrepaid: "Marketplace prepaid",
+      courtesy: "Courtesy",
     },
     trend: {
       kicker: "Trend · comparable",
@@ -2968,6 +2972,7 @@ const enUS: TranslationResource = {
       cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
+      channelPrepaid: "Marketplace prepaid",
       pending: "Pending",
     },
     labels: {
@@ -3278,6 +3283,7 @@ const enUS: TranslationResource = {
       cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
+      channelPrepaid: "Marketplace prepaid",
       pending: "Pending",
     },
     movement: {
@@ -5371,6 +5377,7 @@ const enUS: TranslationResource = {
         cardTerminalDebit: "Debit on the system card machine",
         voucher: "Voucher",
         courtesy: "Courtesy",
+        channelPrepaid: "Marketplace prepaid",
         pending: "Pending",
       },
       cashMovement: {
@@ -6725,6 +6732,7 @@ const enUS: TranslationResource = {
       cardTerminalDebit: "Debit on the system card machine",
       voucher: "Voucher",
       courtesy: "Courtesy",
+      channelPrepaid: "Marketplace prepaid",
       pending: "Pending",
     },
     billStatus: {

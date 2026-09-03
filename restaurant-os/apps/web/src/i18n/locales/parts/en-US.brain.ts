@@ -1023,6 +1023,13 @@ const enUSBrain: BrainResource = {
       inFlight: "{{count}} action running right now.",
       readOnly:
         "You can see these rules, but only a location administrator can change them.",
+      ceiling: {
+        off: "The AI is switched off in this environment by release decision: nothing here acts, even with the switch on. It is not a permission you are missing.",
+        shadow:
+          "The AI is in shadow mode in this environment: it watches and records, but neither acts nor recommends. These switches only take effect once the mode is raised.",
+        readOnly:
+          "The AI is in read-only mode in this environment: it watches and recommends, but no action runs on its own, even with the switch on. It is the release ceiling, not one of your permissions.",
+      },
       toggleLabel: "Let it run on its own",
       heldBySwitch:
         "This action already has the history to run on its own, but the switch is off — it will keep waiting for approval.",
