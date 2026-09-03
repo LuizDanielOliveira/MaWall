@@ -315,7 +315,20 @@ export type IfoodCancellationReason = {
 
 /** Resposta a uma disputa da Plataforma de Negociacao. */
 export type IfoodDisputeResponse =
-  | { kind: 'ACCEPT' }
+  /**
+   * ACEITE. O corpo so vai quando o HANDSHAKE_DISPUTE trouxe
+   * `metadata.acceptCancellationReasons` — e ai a doc EXIGE `reason` entre os
+   * codigos daquela lista (`detailReason` e o texto livre opcional). Ate
+   * 03/09/2026 o aceite serializava literalmente `'{}'` sempre, entao toda
+   * disputa com lista de motivos voltava 400
+   * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT — o mesmo erro que o reject ja
+   * conhecia — com prazo correndo e reembolso na ponta.
+   *
+   * O corpo e TIPADO (nao `Record<string, unknown>` como o do reject e o da
+   * contraproposta) justamente porque a doc fecha a lista de campos: mandar
+   * um aceite com corpo e sem `reason` nao pode nem compilar.
+   */
+  | { kind: 'ACCEPT'; body?: { reason: string; detailReason?: string } }
   /**
    * A sonda provou que o parceiro EXIGE `reason` no reject (400
    * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele) — o body carrega
@@ -887,7 +900,15 @@ const CONSUMER_CANCELLATION_DECISION_PATH = (
  * Caminhos CONFIRMADOS por sonda no sandbox em 2026-07-31 (disputeId
  * inexistente distingue rota de entidade: rota errada responde 404 "no Route
  * matched"; rota certa responde 400 DISPUTE_NOT_FOUND):
- * - POST .../disputes/{id}/accept {} -> valida e busca a disputa;
+ * - POST .../disputes/{id}/accept -> a rota EXISTE e busca a disputa. So
+ *   isso. ATE 03/09/2026 ESTE COMENTARIO DIZIA QUE A SONDA VALIDOU O CORPO
+ *   `{}` DO ACCEPT, E ISSO ERA FALSO: com disputeId inexistente o parceiro
+ *   responde DISPUTE_NOT_FOUND ANTES de olhar o corpo, entao o corpo do
+ *   aceite NUNCA foi exercitado. Quem manda no corpo e a doc da Plataforma
+ *   de Negociacao: o payload so vai quando o HANDSHAKE_DISPUTE traz
+ *   `metadata.acceptCancellationReasons`, e ai `reason` e OBRIGATORIO (um
+ *   dos codigos daquela lista) com `detailReason` opcional. Numa disputa de
+ *   verdade um 400 aqui e prazo escoando e reembolso na ponta;
  * - POST .../disputes/{id}/reject exige body {reason} (400
  *   DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele);
  * - contraproposta NAO e /alternative (404): e POST
@@ -4186,10 +4207,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         encodeURIComponent(disputeId),
         response.kind === 'ACCEPT' ? 'accept' : 'reject',
       );
-      body =
-        response.kind === 'REJECT' && response.body
-          ? JSON.stringify(response.body)
-          : '{}';
+      // ACCEPT e REJECT levam o corpo do chamador quando ele existe; sem
+      // corpo, `'{}'` (o accept sem lista de motivos e assim mesmo).
+      body = response.body ? JSON.stringify(response.body) : '{}';
     }
     const accessToken = await this.accessToken(context);
     const result = await this.http(context).request({

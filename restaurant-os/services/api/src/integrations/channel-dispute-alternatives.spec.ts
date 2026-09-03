@@ -1,6 +1,8 @@
 import {
+  disputeAcceptReasonsOf,
   disputeAlternativesOf,
   disputeProposalViolation,
+  disputeTimeoutActionOf,
   partnerMoneyToCents,
   SUPPORTED_DISPUTE_ALTERNATIVE_TYPES,
 } from './channel-dispute-alternatives';
@@ -143,5 +145,65 @@ describe('disputeProposalViolation', () => {
         { minutes: 7 },
       ),
     ).toBeNull();
+  });
+});
+
+/**
+ * O ACEITE DA DISPUTA TAMBEM TEM MOTIVO — 03/09/2026.
+ *
+ * A doc do accept e explicita: "o payload so precisa ser enviado no corpo da
+ * requisicao quando o evento recebe o metadata `acceptCancellationReasons`",
+ * e o motivo tem de ser UM DOS que aquele evento listou. A lista e do
+ * parceiro e muda por disputa — hardcode reprova homologacao, exatamente
+ * como nos motivos de cancelamento.
+ */
+describe('disputeAcceptReasonsOf', () => {
+  it('le a lista do metadata, normaliza e remove repetidos', () => {
+    expect(
+      disputeAcceptReasonsOf({
+        metadata: {
+          acceptCancellationReasons: [
+            'HIGH_STORE_DEMAND',
+            '  store_system_issues ',
+            'HIGH_STORE_DEMAND',
+            '',
+            42,
+          ],
+        },
+      }),
+    ).toEqual(['HIGH_STORE_DEMAND', 'STORE_SYSTEM_ISSUES']);
+  });
+
+  it('degrada para lista vazia em shape inesperado (o aceite segue sem corpo)', () => {
+    expect(disputeAcceptReasonsOf(null)).toEqual([]);
+    expect(disputeAcceptReasonsOf({ metadata: {} })).toEqual([]);
+    expect(
+      disputeAcceptReasonsOf({ metadata: { acceptCancellationReasons: {} } }),
+    ).toEqual([]);
+  });
+});
+
+/**
+ * O QUE O SILENCIO DECIDE. `timeoutAction` diz o que o iFood faz sozinho se
+ * ninguem responder ate o `expiresAt` — aceitar o cancelamento (reembolsar) ou
+ * rejeita-lo. Sao desfechos financeiros OPOSTOS, e sem isso na tela o
+ * operador escolhe entre "responder agora" e "deixar passar" sem a unica
+ * informacao que torna a escolha racional.
+ */
+describe('disputeTimeoutActionOf', () => {
+  it('le o codigo do parceiro como veio, so aparado e em caixa alta', () => {
+    expect(
+      disputeTimeoutActionOf({
+        metadata: { timeoutAction: ' reject_cancellation ' },
+      }),
+    ).toBe('REJECT_CANCELLATION');
+  });
+
+  it('ausente ou de shape inesperado e null — a tela nao inventa desfecho', () => {
+    expect(disputeTimeoutActionOf({ metadata: {} })).toBeNull();
+    expect(
+      disputeTimeoutActionOf({ metadata: { timeoutAction: 7 } }),
+    ).toBeNull();
+    expect(disputeTimeoutActionOf(undefined)).toBeNull();
   });
 });

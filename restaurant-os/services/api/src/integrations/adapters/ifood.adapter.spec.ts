@@ -3952,6 +3952,39 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
 
     /**
+     * ACEITE COM MOTIVO — 03/09/2026.
+     *
+     * A doc do accept: o corpo so e enviado quando o HANDSHAKE_DISPUTE trouxe
+     * `metadata.acceptCancellationReasons`, e ai o `reason` tem de ser um dos
+     * codigos daquela lista (`detailReason` e o texto livre opcional). Ate
+     * aqui o adapter serializava literalmente `'{}'` no ACCEPT, entao toda
+     * disputa que exigisse motivo voltava 400
+     * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT — o mesmo erro que o REJECT ja
+     * tinha aprendido — com o prazo correndo e reembolso na ponta.
+     */
+    it('ACCEPT com motivo do parceiro leva {reason, detailReason} no corpo', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [{ status: 202 }],
+      });
+
+      await adapter.respondDispute(context, 'disp-1', {
+        kind: 'ACCEPT',
+        body: {
+          reason: 'STORE_SYSTEM_ISSUES',
+          detailReason: 'Sistema da loja fora do ar',
+        },
+      });
+
+      const call = calls.find((entry) => entry.url.includes('/disputes/'));
+      expect(call?.url).toContain('/order/v1.0/disputes/disp-1/accept');
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        reason: 'STORE_SYSTEM_ISSUES',
+        detailReason: 'Sistema da loja fora do ar',
+      });
+    });
+
+    /**
      * A sonda provou que o reject EXIGE `reason` (400
      * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele) — o body do chamador
      * segue integro ate o parceiro.

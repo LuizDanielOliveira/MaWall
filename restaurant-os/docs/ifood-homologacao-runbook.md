@@ -105,9 +105,34 @@ Critérios adicionais que o avaliador (ou a análise final) olha:
   (CFM promove sem re-confirmar; CAN cancela pedido, comanda e itens; diário
   reconciliado pelo evento — 22/08).
 - **Plataforma de Negociação**: HANDSHAKE_DISPUTE → card com prazo regressivo,
-  aceitar/recusar (motivo)/contraproposta (REFUND, ADDITIONAL_TIME);
-  HANDSHAKE_SETTLEMENT fecha. **A PROVAR**: o sandbox pode não disparar
-  disputa — mostrar a tela e o código se o avaliador perguntar.
+  aceitar (com motivo)/recusar (motivo)/contraproposta (REFUND,
+  ADDITIONAL_TIME); HANDSHAKE_SETTLEMENT fecha. **A PROVAR**: o sandbox pode
+  não disparar disputa — mostrar a tela e o código se o avaliador perguntar.
+  - **Corrigido em 03/09/2026 — o ACEITE ia com corpo vazio**. O adapter
+    serializava literalmente `'{}'` em todo `POST /disputes/{id}/accept`. O
+    comentário do código dizia que a sonda de 31/07 havia validado esse corpo;
+    **não havia**: a sonda usou um `disputeId` inexistente, e o
+    `DISPUTE_NOT_FOUND` vem ANTES de o parceiro olhar o corpo — só o roteamento
+    foi provado. A doc da Plataforma de Negociação é explícita: o payload só é
+    enviado quando o evento traz `metadata.acceptCancellationReasons`, e aí
+    `reason` é **obrigatório** (um dos códigos daquela lista) com
+    `detailReason` opcional. Numa disputa real isso era 400
+    `DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT` com o prazo correndo. Agora a tela
+    mostra os motivos DO EVENTO (nunca uma lista local), o backend recusa antes
+    da rede o motivo fora da lista, e o `metadata.timeoutAction` aparece no
+    card dizendo o que o silêncio decide — aceitar (reembolsar) ou rejeitar.
+- **Cota de cancelamento (novo em 03/09/2026)**. A doc do parceiro: no máximo
+  **5 eventos por usuário e por código de cancelamento a cada 12 h**
+  (`CANCELLATION_REQUESTED` e `CANCELLATION_REQUEST_FAILED`); da sexta em
+  diante a tentativa é **ignorada** — não gera evento e não devolve erro útil.
+  O sistema não contava nada: numa noite ruim a loja batia o teto com o mesmo
+  código, o pedido ficava CANCELLED aqui e **vivo no iFood**, com o cliente
+  esperando. Agora cada motivo do catálogo chega com a cota (usado, restante,
+  quando volta a subir), a faixa de aviso é 4 de 5, o motivo esgotado não é
+  selecionável, e `reject`/`cancelAccepted` recusam com 409
+  `CHANNEL_CANCELLATION_QUOTA_EXHAUSTED` **antes** de qualquer efeito local —
+  a saída é trocar de código, porque a cota é por código. Linha `ABANDONED` do
+  diário não gasta cota (nunca virou requisição).
 - **Duplicados/fora de ordem**: at-least-once, sem ordem; dedupe por efeito
   (vínculo único por pedido; terminal não regride).
 - **Token**: renovado só perto de expirar (cache com 30 s de folga; 401 força
