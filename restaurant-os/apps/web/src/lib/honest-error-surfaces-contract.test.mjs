@@ -56,6 +56,19 @@ test("kernel + boundary: forbidden existe, e no boundary nao tem retry", () => {
   assert.doesNotMatch(forbiddenBranch, /retryButton/);
   assert.match(forbiddenBranch, /remoteData\.forbiddenBody/);
   assert.match(strip, /forbidden: t\("shell\.signals\.dataForbidden"\)/);
+  /*
+   * O CHIP TAMBEM PRECISA DE TOM PROPRIO, E NAO SO DE ROTULO.
+   *
+   * ShellSignalStrip monta `shell-signal is-${state}` e vive no `.app-topbar`,
+   * FORA de qualquer RemoteDataBoundary: nada o substitui quando a leitura
+   * falha. Ate 03/09/2026 este contrato afirmava so o rotulo no TSX, e a folha
+   * do chip nao tinha regra para `is-forbidden` — a lasquinha ficava com a
+   * borda neutra, byte a byte igual a de "Dados confirmados", no lugar exato
+   * onde o operador olha para saber se o numero vale. Antes do estado novo, um
+   * 403 caia em `failed` e pintava vermelho: era perda estrita.
+   */
+  const stripCss = read("../components/layout/shell-signal-strip.css");
+  assert.match(stripCss, /\.shell-signal\.is-forbidden\b/);
 });
 
 test("catalogos pt-BR e en-US carregam as chaves novas", () => {
