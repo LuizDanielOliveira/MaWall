@@ -130,12 +130,22 @@ test("all 21 canonical sections are explicitly honest, hard-off, or local-only",
 
     if (contract.kind === "honest") {
       if (section === "overview") {
-        assert.match(contract.source, /sourceStates=/);
+        // A Visao geral deriva seis fontes por `overviewSourceState` e, desde
+        // 03/09/2026, reporta o agregado delas ao sinal "Dados" da barra
+        // como as outras secoes — antes era a unica honesta que nao
+        // reportava, e o sinal ficava em "Nao observados" na tela inicial.
+        assert.match(contract.source, /sourceStates=\{overviewSourceStates\}/);
         assert.match(
-          contract.source,
+          dashboard,
+          /reportRemoteState\("overview", overviewRemoteState, overviewRemoteUpdatedAt\)/,
+        );
+        assert.match(dashboard, /aggregateRemoteDataSources\(\[\s*toRemoteDataSource\(overviewSourceStates\.floor/);
+        const overview = read("../features/overview/OverviewSection.tsx");
+        assert.match(
+          overview,
           /sourceStates\.floor === "ready" && tables\.length === 0/,
         );
-        assert.match(contract.source, /sourceStates\.floor === "error"/);
+        assert.match(overview, /sourceStates\.floor === "error"/);
       } else {
         assert.match(contract.source, /deriveRemoteDataState\s*\(/, section);
         assert.match(
