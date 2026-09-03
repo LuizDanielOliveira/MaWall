@@ -37,6 +37,9 @@ import { createHash } from "node:crypto";
 export const MENU_PUBLIC_CONFIG_KEYS = Object.freeze([
   "VITE_API_URL",
   "VITE_MAPBOX_PUBLIC_TOKEN",
+  // Amostragem da medicao de campo (LCP/INP/CLS). Nasce vazia = desligada; e
+  // configuracao publica que muda o artefato, entao entra no carimbo.
+  "VITE_RUM_SAMPLE_RATE",
 ]);
 
 /** Nome da entrada derivada que carrega a politica resolvida. */

@@ -29,10 +29,12 @@ test("perfil beta publico e versionado, sem ativar paredes externas", () => {
     VITE_REALTIME_URL: "",
     VITE_SOCKET_URL: "",
     VITE_STOREFRONT_ORIGIN: "",
+    VITE_RUM_SAMPLE_RATE: "",
   });
   assert.deepEqual(RELEASE_BETA_VITE_PROFILE.applications.menu.publicEnv, {
     VITE_API_URL: "",
     VITE_MAPBOX_PUBLIC_TOKEN: "",
+    VITE_RUM_SAMPLE_RATE: "",
   });
   for (const fingerprint of Object.values(expectedHermeticViteFingerprints())) {
     assert.match(fingerprint, /^sha256:[0-9a-f]{16}$/u);
