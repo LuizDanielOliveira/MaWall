@@ -21,13 +21,23 @@ const identityServiceSource = await readFile(
   ),
   "utf8",
 );
-const onboardingSource = await readFile(
-  new URL(
-    "../../../../services/api/src/onboarding/onboarding.service.ts",
-    import.meta.url,
-  ),
-  "utf8",
-);
+// Os passos moram em `onboarding-steps.ts` desde 03/09/2026 (para o portao de
+// deriva do catalogo de ajuda le-los); o servico reexporta. O contrato le os dois.
+const onboardingSource =
+  (await readFile(
+    new URL(
+      "../../../../services/api/src/onboarding/onboarding.service.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  )) +
+  (await readFile(
+    new URL(
+      "../../../../services/api/src/onboarding/onboarding-steps.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  ));
 const identityMigrationSource = await readFile(
   new URL(
     "../../../../services/api/prisma/migrations/20260721090000_identity_action_tokens/migration.sql",

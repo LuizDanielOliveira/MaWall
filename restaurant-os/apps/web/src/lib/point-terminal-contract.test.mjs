@@ -67,10 +67,12 @@ const read = (caminho) =>
 const semComentarios = (fonte) =>
   fonte.replaceAll(/\/\*[\s\S]*?\*\//g, "").replaceAll(/\/\/[^\n]*/g, "");
 
-test("os seis motivos de recusa tem frase PROPRIA nos dois catalogos", () => {
+test("os sete motivos de recusa tem frase PROPRIA nos dois catalogos", () => {
+  // Seis desde o inicio; o setimo (PROVIDER_UNREACHABLE) entrou em 03/09/2026,
+  // quando a recusa do aparelho deixou de escapar como 500 em ingles.
   assert.equal(
     POINT_UNAVAILABLE_REASONS.length,
-    6,
+    7,
     "a lista de motivos deixou de espelhar `PointUnavailableReason` do servidor",
   );
 
@@ -127,10 +129,12 @@ test("cada motivo aponta para uma acao, e so o transitorio oferece retentativa",
    * outros cinco convida o garcom ao mesmo toque inutil com o cliente
    * esperando, ate ele desistir do app — e nenhum deles muda por insistir.
    */
+  // ...e o provedor que nao respondeu AGORA (setimo motivo, 03/09/2026 —
+  // antes escapava como 500 em ingles): transitorio como a credencial.
   const retentaveis = POINT_UNAVAILABLE_REASONS.filter(
     (reason) => POINT_UNAVAILABLE_ACTION[reason] === "RETRY",
   );
-  assert.deepEqual(retentaveis, ["CREDENTIAL_UNREADABLE"]);
+  assert.deepEqual(retentaveis, ["CREDENTIAL_UNREADABLE", "PROVIDER_UNREACHABLE"]);
 
   /*
    * "Pareie uma maquininha" e "a maquininha esta em modo autonomo" levam a
@@ -492,8 +496,15 @@ test("o painel de pareamento tambem espera a autoridade do servidor", () => {
     painel,
     /releaseCapabilityQueryPolicy\(\s*useEffectiveFeatureFlags\(\),\s*"TERMINAL_PAYMENTS",\s*\)/,
   );
-  assert.match(painel, /enabled: Boolean\(token\) && releasePolicy === "mount"/);
-  assert.match(painel, /if \(releasePolicy === "unavailable"\)/);
+  /*
+   * A consulta do retrato monta com a parede FECHADA tambem (03/09/2026): o
+   * servidor deixa `panel` e `unpair` fora da parede de proposito, para quem
+   * pareou antes conseguir ver e desfazer — e o painel escondia tudo. So
+   * `hold` (mapa de flags ainda nao chegou) segura a consulta.
+   */
+  assert.match(painel, /enabled: Boolean\(token\) && releasePolicy !== "hold"/);
+  assert.match(painel, /const paredeFechada = releasePolicy === "unavailable";/);
+  assert.match(painel, /\{paredeFechada \? \(\s*<div className="ptp__notice" role="status">/);
   /*
    * `hold` junto do carregamento, e nao junto do desligado: enquanto o mapa de
    * flags nao chegou, o painel nao pode AFIRMAR que a maquininha esta fora.
@@ -583,5 +594,5 @@ test("o painel de pareamento grita o modo autonomo em vez de sussurrar", () => {
 
   // Sem conta vinculada nao ha botao de procurar: seria um toque que so pode
   // terminar em recusa, sobre um problema que se resolve no painel de cima.
-  assert.match(painel, /canManage && situacao !== "SEM_CONTA"/);
+  assert.match(painel, /canManage && !paredeFechada && situacao !== "SEM_CONTA"/);
 });

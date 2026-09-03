@@ -43,10 +43,18 @@ export const REMOTE_WRITE_REQUIRED_SERIES = Object.freeze([
   "probe_success",
   "restaurant_os_http_requests_total",
   "restaurant_os_inbox_deliveries_total",
-  // A anotacao `release` das 43 regras le esta serie. Derruba-la do allowlist
+  // A anotacao `release` das 44 regras le esta serie. Derruba-la do allowlist
   // nao apaga nenhum painel: apaga o SHA de DENTRO de todo alerta de producao,
   // que e o unico lugar onde ele e lido as 3 da manha.
   "restaurant_os_build_info",
+  // As tres gauges do pool da API. `/health/ready` usa o MESMO pool que
+  // atende trafego, entao a saturacao e o unico sinal que chega ANTES da
+  // prontidao cair; MaWallPostgresPoolUsageHigh e MaWallPostgresPoolWaiting
+  // leem as duas ultimas, e o painel de conexoes por estado le a primeira.
+  // Sem elas no remote_write o incidente so aparece como restart em cascata.
+  "restaurant_os_postgres_pool_connections",
+  "restaurant_os_postgres_pool_waiting_requests",
+  "restaurant_os_postgres_pool_usage_ratio",
   "mawall_external_check_healthy",
   "mawall_external_check_age_seconds",
   "mawall_backup_age_seconds",

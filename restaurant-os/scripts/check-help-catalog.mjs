@@ -16,6 +16,7 @@ const {
   DASHBOARD_SECTIONS,
   HELP_CATALOG,
   INTEGRATION_TABS,
+  ONBOARDING_SURFACES,
   REPORT_IDS,
   buildHelpCoverageArtifact,
   canonicalJson,
@@ -36,12 +37,22 @@ const {
   DASHBOARD_REPORT_IDS,
   DASHBOARD_SECTION_IDS,
 } = await import("../apps/web/src/lib/dashboard-route.js");
+// A lista de passos do onboarding mora num modulo sem dependencia
+// (`onboarding-steps.ts`) justamente para o portao le-la: o Node 22 le
+// TypeScript sem tipos em runtime (type stripping), e o arquivo so tem uma
+// constante `as const`. As nove superficies de onboarding batiam com o
+// catalogo so porque alguem comparava a mao.
+const { STANDARD_ONBOARDING_STEPS } = await import(
+  "../services/api/src/onboarding/onboarding-steps.ts"
+);
+const ONBOARDING_STEP_KEYS = STANDARD_ONBOARDING_STEPS.map((step) => step.key);
 
 const inventoryDrift = [];
 for (const [label, catalogList, panelList] of [
   ["DASHBOARD_SECTIONS", DASHBOARD_SECTIONS, DASHBOARD_SECTION_IDS],
   ["REPORT_IDS", REPORT_IDS, DASHBOARD_REPORT_IDS],
   ["INTEGRATION_TABS", INTEGRATION_TABS, DASHBOARD_INTEGRATION_TABS],
+  ["ONBOARDING_SURFACES", ONBOARDING_SURFACES, ONBOARDING_STEP_KEYS],
 ]) {
   for (const id of panelList) {
     if (!catalogList.includes(id))
@@ -221,7 +232,7 @@ if (inventoryDrift.length > 0) {
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    "help inventory: secoes, relatorios e abas de integracao conferem com o painel\n",
+    "help inventory: secoes, relatorios, abas de integracao e passos de onboarding conferem com o painel\n",
   );
 }
 

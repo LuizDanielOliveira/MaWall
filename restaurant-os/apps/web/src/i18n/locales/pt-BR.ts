@@ -2049,6 +2049,8 @@ const ptBR = {
   },
   overview: {
     common: {
+      noAccess: "Seu perfil não abre esta tela",
+      retrying: "Atualizando…",
       tableFallback: "Mesa {{code}}",
       open: "Abrir",
       retry: "Tentar novamente",
@@ -2109,6 +2111,23 @@ const ptBR = {
       },
       openFloorMap: "Abrir mapa do salão",
       seeProduction: "Ver produção",
+      /*
+       * Sem leitura do salão o herói não pode dizer "prepare a operação":
+       * com a consulta em falha `tables` é `[]`, e zero mesa parecia
+       * salão vazio. Cada estado da fonte tem frase própria.
+       */
+      noFloorState: {
+        loading: "Lendo o salão",
+        error: "Salão sem leitura",
+        forbidden: "Salão sem acesso",
+        unavailable: "Salão fora do seu perfil",
+      },
+      noFloorTitle: {
+        loading: "Buscando a leitura do salão…",
+        error: "A leitura do salão falhou; os números do salão não são confiáveis agora.",
+        forbidden: "O servidor recusou a leitura do salão para este perfil.",
+        unavailable: "Seu perfil não acessa o salão; esta tela mostra o resto.",
+      },
       shiftState: "Estado do turno",
       occupancyNow: "ocupação agora",
       occupancyAria: "Ocupação do salão",
@@ -2121,12 +2140,15 @@ const ptBR = {
       floor: "Salão",
       production: "Produção",
       cash: "Caixa",
+      cashHistory: "Histórico do caixa",
+      sessions: "Sessões",
       delivery: "Delivery",
       state: {
         loading: "Atualizando",
         error: "Com falha",
         ready: "Ao vivo",
-        unavailable: "Restrita",
+        forbidden: "Sem acesso",
+        unavailable: "Acesso restrito",
       },
     },
     errorBanner: {
@@ -2184,10 +2206,12 @@ const ptBR = {
       deliverySource: "Malha de delivery",
       updating: "Atualizando",
       unavailable: "Indisponível",
-      restricted: "Restrito",
+      restricted: "Acesso restrito",
+      forbidden: "Sem acesso",
       loadingDetail: "Buscando a fonte desta leitura",
       errorDetail: "A fonte não respondeu",
       restrictedDetail: "Seu perfil não acessa esta fonte",
+      forbiddenDetail: "O servidor recusou o acesso a esta fonte",
       errorSource: "Fonte temporariamente indisponível",
     },
     severity: {
@@ -2201,6 +2225,9 @@ const ptBR = {
       title: "Próximas decisões",
       calmTitle: "Nenhuma decisão urgente.",
       calmBody: "A fila volta a aparecer quando uma fonte confirmar uma ação.",
+      shownOf: "{{shown}} de {{total}}",
+      seeRemaining_one: "Ver a {{count}} restante na central de alertas",
+      seeRemaining_other: "Ver as {{count}} restantes na central de alertas",
       impact: "Impacto",
       origin: "Origem",
       sourceService: "Salão · status e tempo da mesa",
@@ -2245,14 +2272,22 @@ const ptBR = {
       confidence: "Confiança",
       origin: "Origem",
       evidenceToggle: "Ver evidências usadas",
-      humanNote:
-        "A Sinapse recomenda; a decisão e a execução continuam sob controle humano.",
+      humanNote: "Recomendação da Sinapse. Quem decide e executa é você.",
+      noBasisTitle: "Sem base para recomendar.",
+      noBasis: {
+        loading: "A leitura do salão ainda não chegou; sem ela não há o que recomendar.",
+        error: "A leitura do salão falhou; sem ela a Sinapse não recomenda nada.",
+        forbidden: "O servidor recusou a leitura do salão; sem ela não há recomendação.",
+        unavailable: "Seu perfil não acessa o salão; a Sinapse não tem base aqui.",
+      },
+      confidenceNone: "Nenhuma · sem fonte",
+      noBasisSource: "Salão · fonte necessária",
       prioritizeTable: "Priorize {{table}} antes do próximo giro.",
       combinedSignals:
         "Sinais operacionais combinados colocaram esta mesa no topo da fila.",
       auditableSource: "Mesas, sessões e tickets · regras auditáveis",
       currentStatus: "Status atual: {{status}}.",
-      deterministicScore: "Score determinístico: {{score}}/100.",
+      deterministicScore: "Prioridade pelas regras do salão: {{score}} de 100.",
       openTable: "Abrir mesa",
       reorderRoutes: "Reordene as rotas com atraso confirmado.",
       lateConfirmed_one:
@@ -2318,11 +2353,18 @@ const ptBR = {
       needAction: "Precisam de ação",
       openFloorMap: "Abrir mapa do salão",
     },
+    /* Uma fonte que nao respondeu, em uma palavra, onde antes saia um zero. */
+    state: {
+      loading: "atualizando",
+      error: "sem leitura",
+      forbidden: "sem acesso",
+      unavailable: "fora do perfil",
+    },
     horizons: {
-      kicker: "Horizontes separados",
-      title: "Agora, turno e tendência não são a mesma leitura",
+      kicker: "Três leituras",
+      title: "Agora, o turno e os fechamentos anteriores",
       subtitle:
-        "A interface mantém dados vivos, acumulados e comparáveis em contextos distintos.",
+        "O que está acontecendo neste instante, o que o turno acumulou e o que o último fechamento mostrou.",
     },
     shiftPanel: {
       kicker: "Turno · acumulado",
@@ -2338,6 +2380,7 @@ const ptBR = {
       delivery: "Delivery",
       inProgress: "{{count}} em curso",
       waiting: "Aguardando",
+      assigned: "Atribuídas",
       enRoute: "Em rota",
       completed: "Concluídas",
       lateRoutes_one: "{{count}} rota com atraso confirmado.",
@@ -2365,6 +2408,12 @@ const ptBR = {
       lastClose: "Último fechamento",
       baseForming: "Base em formação",
       noComparableClose: "Ainda não há um fechamento comparável válido.",
+      history: {
+        loading: "Buscando o último fechamento",
+        error: "Histórico indisponível agora",
+        forbidden: "O servidor recusou o histórico do caixa",
+        unavailable: "Seu perfil não acessa o histórico do caixa",
+      },
       closeDifference:
         "Diferença entre o caixa esperado e o realizado no último fechamento.",
       currentReference: "Referência atual, fora da tendência",
@@ -2712,7 +2761,7 @@ const ptBR = {
       filterTable: "Filtrar por mesa",
       allTables: "Todas as mesas",
       filterPeriod: "Filtrar por período",
-      periodToday: "Hoje",
+      periodToday: "Hoje (dia da filial)",
       period24h: "Últimas 24h",
       period7d: "Últimos 7 dias",
       lateOnly: "Só atrasados",
@@ -3170,7 +3219,7 @@ const ptBR = {
       tableAria: "Mesa",
       allTables: "Todas as mesas",
       periodAria: "Período",
-      periodToday: "Hoje",
+      periodToday: "Hoje (dia da filial)",
       period24h: "Últimas 24h",
       period7d: "Últimos 7 dias",
       sortAria: "Ordenação",
@@ -5996,6 +6045,23 @@ const ptBR = {
   reservations: {
     errors: {
       unexpected: "Erro inesperado.",
+    },
+    /* Texto que vivia em props (`label=`, `hint=`), invisivel as duas
+       heuristicas do portao de i18n — e por isso a terceira nasceu. */
+    stats: {
+      reservationsToday: "Reservas no dia",
+      activeCount_one: "{{count}} ativa",
+      activeCount_other: "{{count}} ativas",
+      arrivingNow: "Chegando agora",
+      operationalWindow: "Janela operacional",
+      activeQueue: "Fila ativa",
+      longestWait: "Maior espera {{minutes}} min",
+      noWait: "Sem espera",
+      freeTables: "Mesas livres",
+      registeredTables_one: "{{count}} mesa cadastrada",
+      registeredTables_other: "{{count}} mesas cadastradas",
+      noTableAccess: "Sem acesso ao mapa de mesas",
+      forecast: "Previsão",
     },
     seatDialog: {
       subtitle_one: "Mesas compatíveis para {{count}} pessoa",

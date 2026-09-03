@@ -13,6 +13,8 @@ export type SettingField = {
   unit?: string;
   options?: { value: string; labelKey: string }[];
   warningKey?: string;
+  /** Salvar este campo abre uma confirmacao com a consequencia escrita. */
+  confirm?: "currency";
 };
 
 export type SettingGroupId =
@@ -66,6 +68,12 @@ export const settingGroups: SettingGroup[] = [
       }),
       field("currency", {
         type: "select",
+        // Trocar a moeda nao converte preco nenhum no servidor
+        // (`settings.service.ts` so grava a moeda na Branch). O aviso na linha
+        // e a confirmacao antes de salvar (`confirm: "currency"`) existem
+        // porque o campo era um <select> e um clique.
+        warningKey: `${WARNINGS}.currency`,
+        confirm: "currency",
         options: [
           option("currency", "BRL", "brl"),
           option("currency", "USD", "usd"),

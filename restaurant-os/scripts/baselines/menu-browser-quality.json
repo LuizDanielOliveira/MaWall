@@ -115,6 +115,74 @@
         ]
       }
     },
+    "desktop:coupon-applied": {
+      "numbers": {
+        "steps": 10,
+        "typedFields": 3,
+        "quoteCalls": 2,
+        "deadControls": 0,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Tenho um cupom",
+          "type: Codigo do cupom",
+          "tap: Aplicar cupom",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "desktop:coupon-refused": {
+      "numbers": {
+        "steps": 10,
+        "typedFields": 3,
+        "quoteCalls": 2,
+        "deadControls": 0,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Tenho um cupom",
+          "type: Codigo do cupom",
+          "tap: Aplicar cupom",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
     "desktop:delivery-pin-adjust": {
       "numbers": {
         "steps": 12,
@@ -318,6 +386,41 @@
         ]
       }
     },
+    "desktop:voucher-on-delivery": {
+      "numbers": {
+        "steps": 11,
+        "typedFields": 4,
+        "quoteCalls": 3,
+        "deadControls": 0,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Usar este endereco",
+          "tap: Pagar com vale-refeicao na entrega",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
     "mobile:card-online": {
       "numbers": {
         "steps": 14,
@@ -385,6 +488,80 @@
         "interactions": [
           "tap: Ver pedido (barra do celular)",
           "tap: Remover item (para testar o Desfazer)"
+        ]
+      }
+    },
+    "mobile:coupon-applied": {
+      "numbers": {
+        "steps": 11,
+        "typedFields": 3,
+        "quoteCalls": 2,
+        "deadControls": 1,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Tenho um cupom",
+          "type: Codigo do cupom",
+          "tap: Aplicar cupom",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
+        ]
+      }
+    },
+    "mobile:coupon-refused": {
+      "numbers": {
+        "steps": 11,
+        "typedFields": 3,
+        "quoteCalls": 2,
+        "deadControls": 1,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Tenho um cupom",
+          "type: Codigo do cupom",
+          "tap: Aplicar cupom",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
         ]
       }
     },
@@ -607,6 +784,116 @@
           "tap: Enviar pedido"
         ]
       }
+    },
+    "mobile:voucher-on-delivery": {
+      "numbers": {
+        "steps": 12,
+        "typedFields": 4,
+        "quoteCalls": 3,
+        "deadControls": 1,
+        "coveredControls": 0,
+        "undersizedDestructive": 0,
+        "ctaBelowFold": 0,
+        "lowContrastText": 0,
+        "unmeasurableContrast": 0,
+        "runtimeErrors": 0
+      },
+      "evidence": {
+        "deadControls": [
+          "sacola (camada): <div.shop-sheet__grab>"
+        ],
+        "coveredControls": [],
+        "undersizedDestructive": [],
+        "ctaBelowFold": [],
+        "lowContrastText": [],
+        "runtimeErrors": [],
+        "interactions": [
+          "tap: Adicionar item ao pedido (+ do card)",
+          "tap: Ver pedido (barra do celular)",
+          "tap: Continuar",
+          "tap: Entrega no endereco",
+          "type: CEP",
+          "type: Numero",
+          "tap: Usar este endereco",
+          "tap: Pagar com vale-refeicao na entrega",
+          "type: Telefone com DDD",
+          "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
+          "tap: Enviar pedido"
+        ]
+      }
+    }
+  },
+  "pub03Performance": {
+    "desktop-dark": {
+      "lcpMs": 156,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "desktop-extreme-100-items-cart-8": {
+      "lcpMs": 232,
+      "inpMs": 96,
+      "cls": 0
+    },
+    "desktop-forced-colors": {
+      "lcpMs": 144,
+      "inpMs": 56,
+      "cls": 0
+    },
+    "desktop-light": {
+      "lcpMs": 168,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "mobile-320-extreme-100-items-cart-8": {
+      "lcpMs": 200,
+      "inpMs": 64,
+      "cls": 0
+    },
+    "mobile-320-light": {
+      "lcpMs": 168,
+      "inpMs": 56,
+      "cls": 0
+    },
+    "mobile-360-android-slow": {
+      "lcpMs": 1316,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-360-android-slow-cpu": {
+      "lcpMs": 1664,
+      "inpMs": 104,
+      "cls": 0
+    },
+    "mobile-360-light": {
+      "lcpMs": 148,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-dark": {
+      "lcpMs": 160,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-forced-colors": {
+      "lcpMs": 152,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-390-light": {
+      "lcpMs": 148,
+      "inpMs": 40,
+      "cls": 0
+    },
+    "mobile-390-motion": {
+      "lcpMs": 164,
+      "inpMs": 32,
+      "cls": 0
+    },
+    "mobile-390-text-200": {
+      "lcpMs": 152,
+      "inpMs": 40,
+      "cls": 0
     }
   },
   "pub03Performance": {

@@ -535,33 +535,33 @@ export function ReservationsCenter({
 
       <section className="rsv-kpi-grid">
         <Stat
-          label="Reservas no dia"
+          label={t("reservations.stats.reservationsToday")}
           value={resMetrics.total}
-          hint={`${resMetrics.active} ativas`}
+          hint={t("reservations.stats.activeCount", { count: resMetrics.active })}
         />
         <Stat
-          label="Chegando agora"
+          label={t("reservations.stats.arrivingNow")}
           value={resMetrics.now}
-          hint="Janela operacional"
+          hint={t("reservations.stats.operationalWindow")}
           tone={resMetrics.now > 0 ? "amber" : undefined}
         />
         <Stat
-          label="Fila ativa"
+          label={t("reservations.stats.activeQueue")}
           value={waitMetrics.active}
           hint={
             waitMetrics.oldest > 0
-              ? `Maior espera ${waitMetrics.oldest} min`
-              : "Sem espera"
+              ? t("reservations.stats.longestWait", { minutes: waitMetrics.oldest })
+              : t("reservations.stats.noWait")
           }
           tone={waitMetrics.active > 0 ? "info" : undefined}
         />
         <Stat
-          label="Mesas livres"
+          label={t("reservations.stats.freeTables")}
           value={canViewTables ? tableMetrics.free : "-"}
           hint={
             canViewTables
-              ? `${tableMetrics.total} mesas cadastradas`
-              : "Sem acesso ao mapa de mesas"
+              ? t("reservations.stats.registeredTables", { count: tableMetrics.total })
+              : t("reservations.stats.noTableAccess")
           }
           tone={
             canViewTables
@@ -1355,7 +1355,7 @@ function DetailPanel({
           <dd>{entry.partySize}</dd>
         </div>
         <div>
-          <dt>Previsao</dt>
+          <dt>{t("reservations.stats.forecast")}</dt>
           <dd>{entry.quotedWaitMinutes ?? "-"} min</dd>
         </div>
         <div>

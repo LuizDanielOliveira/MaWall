@@ -58,12 +58,36 @@ export const DASHBOARD_INTEGRATION_TABS: readonly [
 
 export type IntegrationTab = (typeof DASHBOARD_INTEGRATION_TABS)[number];
 
+export const DASHBOARD_SETTINGS_PANEL_IDS: readonly [
+  "general",
+  "financial",
+  "cash",
+  "stock",
+  "orders",
+  "production",
+  "reservations",
+  "tables",
+  "map",
+  "print",
+  "security",
+  "personal-security",
+  "personalization",
+  "alert-delivery",
+  "storefront",
+  "payment-account",
+  "users",
+  "subscription",
+];
+
+export type DashboardSettingsPanel =
+  (typeof DASHBOARD_SETTINGS_PANEL_IDS)[number];
+
 export type DashboardRoute = {
   section: DashboardSection;
   entity:
     | { type: "table"; id: string }
     | { type: "report"; id: DashboardReport }
-    | { type: "settings"; id: "subscription" }
+    | { type: "settings"; id: DashboardSettingsPanel }
     | { type: "integration"; id: string; tab: IntegrationTab }
     | null;
 };
@@ -75,7 +99,7 @@ export function dashboardTablePath(
   tableId: string,
 ): string;
 export function dashboardReportPath(reportId: DashboardReport): string;
-export function dashboardSettingsPath(panelId: "subscription"): string;
+export function dashboardSettingsPath(panelId: string): string;
 export function dashboardIntegrationPath(
   publicId: string,
   tab?: IntegrationTab,

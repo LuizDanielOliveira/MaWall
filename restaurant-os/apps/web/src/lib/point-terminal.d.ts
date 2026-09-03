@@ -12,7 +12,8 @@ export type PointUnavailableReason =
   | "CREDENTIAL_UNREADABLE"
   | "NO_TERMINAL_PAIRED"
   | "TERMINAL_NOT_ACCEPTING"
-  | "DISABLED_FOR_BRANCH";
+  | "DISABLED_FOR_BRANCH"
+  | "PROVIDER_UNREACHABLE";
 
 export type PointUnavailableAction =
   | "LINK_ACCOUNT"

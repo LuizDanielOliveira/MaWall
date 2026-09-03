@@ -67,10 +67,13 @@ test("dashboard gates delivery and channel queries at the origin", () => {
     /const canQueryDelivery =\s*\n\s*deliveryReleasePolicy === "mount" &&/,
   );
 
-  // A fonte "delivery" do overview reporta unavailable, nunca erro.
+  // A fonte "delivery" do overview reporta unavailable, nunca erro: a
+  // capability desligada entra como `allowed: false` em `overviewSourceState`
+  // (que devolve "unavailable" antes de olhar qualquer observer), e `hold`
+  // vira "loading".
   assert.match(
     dashboard,
-    /deliveryReleasePolicy === "unavailable" \|\|[\s\S]{0,220}\? "unavailable"/,
+    /delivery: overviewSourceState\(\{[\s\S]{0,400}allowed:\s*deliveryReleasePolicy !== "unavailable" &&[\s\S]{0,200}hold: deliveryReleasePolicy === "hold",/,
   );
 
   // /channel-orders/awaiting da campainha: sem INTEGRATION_WRITES_ENABLED a

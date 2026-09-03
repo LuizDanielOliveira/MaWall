@@ -346,3 +346,45 @@
      de digitar o apelido. */
   font-size: 1rem;
 }
+
+/* A decisao de release nao e uma falha: faixa informativa propria, em vez da
+   mesma pintura vermelha do erro de carregamento (varredura de 03/09/2026). */
+.ptp__notice {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.84375rem;
+  line-height: 1.5;
+}
+
+.ptp__notice strong {
+  font-weight: 750;
+}
+
+.ptp__notice p {
+  margin: 0;
+  color: var(--ros-text-muted);
+}
+
+.ptp__counter {
+  display: block;
+  margin-top: 4px;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+/* A confirmacao destrutiva e anunciada e recebe o foco: um leitor de tela
+   nao percebia o bloco que abria abaixo do botao. */
+.ptp__confirm:focus-within,
+.ptp__confirm[tabindex]:focus {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.ptp__found > li {
+  list-style: none;
+}

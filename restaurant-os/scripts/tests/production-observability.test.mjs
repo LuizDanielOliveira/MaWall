@@ -8,6 +8,7 @@ import {
   PRODUCTION_OBSERVABILITY_ENV,
   PRODUCTION_OBSERVABILITY_TEMPLATE,
   ProductionObservabilityContractError,
+  REMOTE_WRITE_REQUIRED_SERIES,
   activeYaml,
   productionObservabilityValuesFromEnv,
   renderProductionObservability,
@@ -83,14 +84,41 @@ test("remote write allowlist must keep every panel-backing series", () => {
     errorCode("REMOTE_WRITE_SERIES_NOT_KEPT:restaurant_os_http_requests_total"),
   );
 
-  const watchdogDropped = canonical.replace(
-    "mawall_.*|",
-    "mawall_.*_seconds|",
-  );
+  const watchdogDropped = canonical.replace("mawall_.*|", "mawall_.*_seconds|");
   assert.throws(
     () => validateProductionObservabilityTemplate(watchdogDropped),
     errorCode("REMOTE_WRITE_SERIES_NOT_KEPT:mawall_external_check_healthy"),
   );
+});
+
+test("remote write allowlist must keep the API pool gauges the pool alerts read", () => {
+  // Um regex que ainda contem o literal "restaurant_os_.*" (e por isso passa
+  // na checagem textual) e continua deixando passar HTTP, Inbox e build_info —
+  // mas apaga, em silencio, as tres gauges do pool que
+  // MaWallPostgresPoolUsageHigh e MaWallPostgresPoolWaiting consultam. O
+  // contrato precisa nomear cada uma delas, nao so o prefixo.
+  const poolDropped = canonical.replace(
+    "restaurant_os_.*|",
+    "restaurant_os_.*_total|restaurant_os_build_info|",
+  );
+  assert.throws(
+    () => validateProductionObservabilityTemplate(poolDropped),
+    errorCode(
+      "REMOTE_WRITE_SERIES_NOT_KEPT:restaurant_os_postgres_pool_connections",
+    ),
+  );
+  for (const series of [
+    "restaurant_os_postgres_pool_connections",
+    "restaurant_os_postgres_pool_waiting_requests",
+    "restaurant_os_postgres_pool_usage_ratio",
+  ]) {
+    assert.ok(
+      REMOTE_WRITE_REQUIRED_SERIES.includes(series),
+      `${series} precisa ser serie obrigatoria do remote_write`,
+    );
+  }
+  // O template canonico continua mantendo as tres.
+  validateProductionObservabilityTemplate(canonical);
 });
 
 test("renderer resolves only validated values and never embeds secret contents", () => {

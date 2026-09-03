@@ -214,12 +214,21 @@
   gap: 8px;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  /* 44px em todos: metade dos botoes tinha o piso, a outra metade 40 ou 34. */
+  min-height: 44px;
   border: 1px solid transparent;
   border-radius: 11px;
   cursor: pointer;
   font-weight: 720;
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+/* Um botao cujo destino o perfil nao abre: desabilitado e dito, em vez de um
+   clique que nao faz nada. */
+.ros-overview-root button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
 }
 
 .ros-overview-button {
@@ -447,11 +456,18 @@
 
 .ros-overview-flow li > div > span,
 .ros-overview-flow li > div > small {
+  /* Duas linhas em vez de reticencias: "sessoes ativas" nao cabia em 4
+     colunas entre 720 e 980px. */
+  display: -webkit-box;
   overflow: hidden;
   color: var(--ros-overview-text-soft);
   font-size: 0.67rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ros-overview-flow li.is-unknown > div > strong {
+  color: var(--ros-overview-text-soft);
 }
 
 .ros-overview-flow li > div > strong {
@@ -595,15 +611,15 @@
 }
 
 .ros-overview-fact-value {
-  overflow: hidden;
   margin-top: 16px;
   color: var(--ros-overview-text);
   font-family: var(--ros-font-display, var(--ros-font-display, inherit));
   font-size: clamp(1.55rem, 2.35vw, 2.35rem);
   letter-spacing: -0.05em;
   line-height: 1.05;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Dinheiro quebra de linha; nunca e cortado com reticencias. */
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 .ros-overview-fact h3 {
@@ -901,6 +917,7 @@
 }
 
 .ros-overview-evidence summary {
+  min-height: 44px;
   padding: 13px 2px;
   cursor: pointer;
   color: rgba(255, 255, 255, 0.9);
@@ -1034,7 +1051,7 @@
 
 .ros-overview-inline-action {
   align-self: flex-start;
-  min-height: 34px;
+  min-height: 44px;
   margin-top: auto;
   padding: 7px 0;
   color: var(--ros-overview-accent-strong);
@@ -1141,7 +1158,7 @@
 }
 
 .ros-overview-inline-empty strong { color: var(--ros-overview-text); }
-.ros-overview-inline-state button { justify-self: center; border: 0; cursor: pointer; color: var(--ros-overview-accent-strong); background: transparent; font-weight: 740; }
+.ros-overview-inline-state button { justify-self: center; min-height: 44px; padding: 8px 12px; border: 0; cursor: pointer; color: var(--ros-overview-accent-strong); background: transparent; font-weight: 740; }
 .ros-overview-inline-state.is-error { color: var(--ros-overview-critical); }
 
 .ros-overview-trend-primary {
@@ -1154,6 +1171,16 @@
 
 .ros-overview-trend-primary > span { color: var(--ros-overview-text-soft); font-size: 0.74rem; }
 .ros-overview-trend-primary > strong { font-family: var(--ros-font-display, var(--ros-font-display, inherit)); font-size: clamp(1.5rem, 2.5vw, 2.15rem); letter-spacing: -0.045em; }
+/* A diferenca do fechamento com cor: falta e vermelha, sobra e atencao, zero
+   e positivo. Antes +R$ 40 e -R$ 40 saiam na mesma cor de texto. */
+.ros-overview-trend-primary > strong.is-critical { color: var(--ros-overview-critical); }
+.ros-overview-trend-primary > strong.is-attention { color: var(--ros-overview-attention); }
+.ros-overview-trend-primary > strong.is-positive { color: var(--ros-overview-positive); }
+.ros-overview-trend-primary > strong.is-unknown { color: var(--ros-overview-text-soft); font-size: 1.05rem; letter-spacing: 0; }
+.ros-overview-shift-signals dd.is-state,
+.ros-overview-horizon-stats dd.is-state { color: var(--ros-overview-text-soft); font-size: 0.78rem; font-weight: 640; }
+.ros-overview-count small { display: block; margin-top: 2px; color: var(--ros-overview-text-soft); font-size: 0.64rem; font-weight: 640; letter-spacing: 0; }
+.ros-overview-decisions-more { margin-top: 12px; }
 .ros-overview-trend-primary > p { margin: 0; color: var(--ros-overview-text-soft); font-size: 0.75rem; line-height: 1.5; }
 
 .ros-overview-trend-context {
@@ -1215,6 +1242,9 @@
 
 @media (max-width: 980px) {
   .ros-overview-opening { grid-template-columns: 1fr; }
+  .ros-overview-flow ol { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+  .ros-overview-flow li:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .ros-overview-flow li:nth-child(even) { padding-right: 0; }
   .ros-overview-opening h2 { max-width: 18ch; }
   .ros-overview-shift-state { grid-template-columns: minmax(140px, 0.75fr) minmax(0, 1fr); align-items: center; }
   .ros-overview-shift-state-head { grid-column: 1 / -1; }
@@ -1243,6 +1273,9 @@
   .ros-overview-fact { min-height: 148px; grid-column: auto; }
   .ros-overview-horizon.is-shift { grid-column: auto; grid-row: auto; }
   .ros-overview-horizon { min-height: auto; }
+  /* No celular a pagina ja rola; um rolamento interno de 312px virava uma
+     janelinha dentro da pagina. A lista tem no maximo quatro itens. */
+  .ros-overview-decision-list { max-height: none; overflow-y: visible; }
   .ros-overview-decision-list > li { grid-template-columns: 34px minmax(0, 1fr); }
   .ros-overview-decision-list > li > button { grid-column: 2; justify-self: start; min-width: 0; }
   .ros-overview-error,

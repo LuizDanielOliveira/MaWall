@@ -8,7 +8,12 @@ const [floorSection, canvas, salon, shell, dashboard, remoteGroup] =
   await Promise.all([
     read("../features/floor/FloorSection.tsx"),
     read("../components/floor-map/FloorMapCanvas.tsx"),
-    read("../components/floor-map/SalonView.tsx"),
+    // O plano espacial saiu do componente em 03/09/2026 (`salon-spatial-plan.ts`);
+    // o contrato le os dois, porque a propriedade e a mesma.
+    Promise.all([
+      read("../components/floor-map/SalonView.tsx"),
+      read("../components/floor-map/salon-spatial-plan.ts"),
+    ]).then((parts) => parts.join("\n")),
     read("../components/layout/AppShell.tsx"),
     read("../pages/OperationalDashboard.tsx"),
     read("../components/remote-data/RemoteDataGroup.tsx"),

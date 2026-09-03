@@ -19,8 +19,12 @@ const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
   "sha256:92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28";
+// Re-fixado em 03/09/2026 (#200): o security.yml mudou so no pin da divida
+// de parser do Semgrep em OperationalDashboard.tsx (sha e 15 posicoes, +6
+// linhas pelos imports das seis fontes da Visao geral). Hash do arquivo
+// commitado, LF: `git show HEAD:.github/workflows/security.yml | sha256sum`.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:abc00f1c7574adde89a8e1a06dc981ae448460a3aa484d0da4d6c51d4c962422";
+  "sha256:db46cffaae4e2ef01aaf7f3bf2c31d580a93bc72ee5d1a9d7f7a220a5b483c7d";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {
