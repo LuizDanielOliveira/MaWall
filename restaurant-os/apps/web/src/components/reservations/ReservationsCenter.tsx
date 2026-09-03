@@ -129,6 +129,7 @@ export function ReservationsCenter({
   focusedEntity,
   onRemoteStateChange,
 }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const [tab, setTab] = useState<Tab>(() =>
@@ -391,8 +392,9 @@ export function ReservationsCenter({
       : null;
 
   const operationalActions = useMemo(
-    () => buildOperationalActions(reservations, waitlist, tableMetrics.free),
-    [reservations, waitlist, tableMetrics.free],
+    () =>
+      buildOperationalActions(reservations, waitlist, tableMetrics.free, t),
+    [reservations, waitlist, tableMetrics.free, t],
   );
 
   const isLoading =
@@ -1526,10 +1528,12 @@ function SeatDialog({
       >
         <div className="rsv-seat-body">
         <p className="cust-muted" style={{ padding: 0, textAlign: "left" }}>
-          Mesas livres e sem conflito para {partySize} pessoa(s).
+          {t("reservations.seatDialog.freeTablesFor", { count: partySize })}
         </p>
         {suggestionsOverride === undefined && suggestionsQuery.isLoading ? (
-          <div className="cust-muted">Buscando mesas...</div>
+          <div className="cust-muted">
+            {t("reservations.seatDialog.searching")}
+          </div>
         ) : suggestions.length === 0 ? (
           <div className="cust-muted">
             {tablesKnownEmpty
@@ -2028,6 +2032,7 @@ function buildOperationalActions(
   reservations: Reservation[],
   waitlist: WaitlistEntry[],
   freeTables: number,
+  t: (key: string, values?: Record<string, unknown>) => string,
 ) {
   const actions: Array<{
     key: string;
@@ -2063,8 +2068,8 @@ function buildOperationalActions(
     actions.push({
       key: "overdue-reservations",
       priority: "high",
-      title: `${overdue.length} reserva(s) atrasada(s)`,
-      description: "Confirme chegada, sente a mesa ou marque no-show.",
+      title: t("reservations.actions.overdueTitle", { count: overdue.length }),
+      description: t("reservations.actions.overdueDescription"),
       target: { kind: "reservation", id: overdue[0].id },
     });
   }
@@ -2072,8 +2077,10 @@ function buildOperationalActions(
     actions.push({
       key: "waitlist-can-seat",
       priority: "high",
-      title: `${activeWaitlist.length} grupo(s) na fila com mesa livre`,
-      description: "Use Sentar para abrir a mesa e limpar a fila.",
+      title: t("reservations.actions.waitlistFreeTitle", {
+        count: activeWaitlist.length,
+      }),
+      description: t("reservations.actions.waitlistFreeDescription"),
       target: { kind: "waitlist", id: activeWaitlist[0].id },
     });
   }
@@ -2081,8 +2088,8 @@ function buildOperationalActions(
     actions.push({
       key: "arriving-now",
       priority: "medium",
-      title: `${arriving.length} chegada(s) no radar`,
-      description: "Prepare a recepcao e confira mesa sugerida.",
+      title: t("reservations.actions.arrivingTitle", { count: arriving.length }),
+      description: t("reservations.actions.arrivingDescription"),
       target: { kind: "reservation", id: arriving[0].id },
     });
   }
@@ -2090,8 +2097,10 @@ function buildOperationalActions(
     actions.push({
       key: "waitlist-late",
       priority: "medium",
-      title: `${waitingTooLong.length} espera(s) acima do previsto`,
-      description: "Chame, atualize previsao ou marque no-show.",
+      title: t("reservations.actions.waitingTooLongTitle", {
+        count: waitingTooLong.length,
+      }),
+      description: t("reservations.actions.waitingTooLongDescription"),
       target: { kind: "waitlist", id: waitingTooLong[0].id },
     });
   }
@@ -2099,8 +2108,8 @@ function buildOperationalActions(
     actions.push({
       key: "pending-confirm",
       priority: "low",
-      title: `${pending.length} reserva(s) pendente(s)`,
-      description: "Confirme para estabilizar a agenda do salao.",
+      title: t("reservations.actions.pendingTitle", { count: pending.length }),
+      description: t("reservations.actions.pendingDescription"),
       target: { kind: "reservation", id: pending[0].id },
     });
   }
@@ -2109,8 +2118,8 @@ function buildOperationalActions(
     actions.push({
       key: "all-clear",
       priority: "low",
-      title: "Operacao sob controle",
-      description: "Sem atrasos, fila critica ou conflito aparente agora.",
+      title: t("reservations.actions.allClearTitle"),
+      description: t("reservations.actions.allClearDescription"),
     });
   }
 
