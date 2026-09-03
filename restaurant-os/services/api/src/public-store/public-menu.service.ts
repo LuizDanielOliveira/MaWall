@@ -268,7 +268,16 @@ export class PublicMenuService {
      */
     const soldRecently = this.soldRecently(store);
 
-    const categories = await this.prisma.category.findMany({
+    /*
+     * CATEGORIAS E PRODUTOS PARTEM JUNTOS; VINCULOS E GRUPOS TAMBEM.
+     *
+     * Ate 02/09/2026 as cinco consultas eram `await` em SEQUENCIA (PERF-013):
+     * cinco idas ao Postgres somadas no caminho critico de quem esta com fome,
+     * apesar de so as opcoes dependerem de uma resposta anterior (o `in` dos
+     * grupos). Tres rodadas em vez de cinco; nenhuma consulta mudou de forma
+     * — o guard de isolamento continua vendo cada uma como linha de topo.
+     */
+    const categoriesQuery = this.prisma.category.findMany({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
@@ -289,7 +298,7 @@ export class PublicMenuService {
       orderBy: [{ isFeatured: 'desc' }, { sortOrder: 'asc' }, { name: 'asc' }],
     });
 
-    const products = await this.prisma.product.findMany({
+    const productsQuery = this.prisma.product.findMany({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
@@ -340,6 +349,10 @@ export class PublicMenuService {
        */
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
+    const [categories, products] = await Promise.all([
+      categoriesQuery,
+      productsQuery,
+    ]);
 
     /**
      * COMPLEMENTOS.
@@ -356,12 +369,12 @@ export class PublicMenuService {
      * só inspeciona linhas de TOPO, e uma opção trazida como neta de `Product`
      * passaria sem verificação de tenant.
      */
-    const links = await this.prisma.productModifierGroup.findMany({
+    const linksQuery = this.prisma.productModifierGroup.findMany({
       where: { tenantId: store.tenantId, branchId: store.branchId },
       select: { productId: true, modifierGroupId: true, sortOrder: true },
       orderBy: { sortOrder: 'asc' },
     });
-    const groups = await this.prisma.modifierGroup.findMany({
+    const groupsQuery = this.prisma.modifierGroup.findMany({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
@@ -378,6 +391,7 @@ export class PublicMenuService {
       },
       orderBy: { sortOrder: 'asc' },
     });
+    const [links, groups] = await Promise.all([linksQuery, groupsQuery]);
     const groupById = new Map(groups.map((group) => [group.id, group]));
 
     const options = groups.length

@@ -283,3 +283,17 @@ test("retry de pedido cancelado tem estado publico explicito", () => {
   };
   assert.equal(orderResponseV1.parse(response), response);
 });
+
+test("a sessao de carrinho vem de rota propria, com exatamente um campo", async () => {
+  const { sessionResponseV1 } = await import("./src/public-response-schemas.ts");
+  const ok = { cartSession: "assinada" };
+  assert.equal(sessionResponseV1.parse(ok), ok);
+  // Nulo e legitimo: o servidor pode deixar de emitir e a loja cota sem ela.
+  assert.equal(sessionResponseV1.parse({ cartSession: null }).cartSession, null);
+  assert.throws(() => sessionResponseV1.parse({}), /session:keys/);
+  assert.throws(
+    () => sessionResponseV1.parse({ cartSession: "x", extra: 1 }),
+    /session:keys/,
+  );
+  assert.throws(() => sessionResponseV1.parse({ cartSession: 42 }), /string/);
+});

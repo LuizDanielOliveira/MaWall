@@ -144,3 +144,41 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", () => {
     );
   }
 });
+
+/*
+ * DIVIDIR CSS NAO PODE VIRAR FOUC.
+ *
+ * `cssCodeSplit` passou a `true` em 02/09/2026 (PERF-003). Com ele ligado, o
+ * Vite emite uma folha por chunk — e o modo de falhar e mudo: uma folha
+ * emitida que NINGUEM carrega nao quebra teste nenhum, nao aparece no
+ * orcamento (ela conta bytes de arquivo, nao de rede) e so se manifesta como
+ * meio segundo de tela sem estilo na cara do cliente.
+ *
+ * A regra: toda folha do `dist` tem de ser referenciada por alguem — pelo
+ * `<link>` do HTML (a da entrada) ou pelo nome dentro de um chunk de JS (as
+ * das telas lazy, que o `__vitePreload` do Vite carrega junto do chunk).
+ */
+test("toda folha emitida tem quem a carregue", (context) => {
+  if (!existsSync(DIST)) {
+    if (process.env.MENU_ARTIFACT_REQUIRED === "1") {
+      assert.fail("dist ausente depois da fase build-storefront");
+    }
+    context.skip("dist ausente; o gate de build mede o artefato gerado");
+    return;
+  }
+  const files = filesUnder(DIST);
+  const sheets = files.filter((file) => extname(file) === ".css");
+  assert.ok(sheets.length > 0, "nenhuma folha no dist — o build mudou de forma");
+
+  const carriers = files
+    .filter((file) => extname(file) === ".js" || file.endsWith("index.html"))
+    .map((file) => readFileSync(file, "utf8"));
+
+  for (const sheet of sheets) {
+    const name = basename(sheet);
+    assert.ok(
+      carriers.some((source) => source.includes(name)),
+      `${name} nao e carregada por HTML nem por chunk — meio segundo de tela sem estilo`,
+    );
+  }
+});

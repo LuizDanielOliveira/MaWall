@@ -115,6 +115,10 @@ const EXPECTED_PUBLIC_ROUTES = [
   // materializa o pedido é o aceite autenticado do operador.
   'GET /public/v1/s/:storeSlug',
   'GET /public/v1/s/:storeSlug/menu',
+  // A sessão de carrinho, separada do cabeçalho em 02/09/2026: token assinado
+  // por chamada não pode viver num corpo cacheável (PUB-02). Mesmo guard e
+  // mesmo teto por IP do cabeçalho; não lê nem grava dado de domínio.
+  'GET /public/v1/s/:storeSlug/session',
   'GET /public/v1/s/:storeSlug/status',
   'GET /public/v1/s/:storeSlug/t/:trackingToken',
   // Telemetria anônima da loja — a rota por onde um erro no celular do cliente

@@ -251,6 +251,32 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
   return value as MenuCategory;
 }
 
+/**
+ * A SESSAO DE CARRINHO, agora numa rota propria.
+ *
+ * Ate 02/09/2026 ela viajava dentro do cabecalho da loja, e era ela que
+ * tornava aquele corpo incacheavel (PUB-02): token assinado novo a cada
+ * chamada e resposta cacheavel sao incompativeis por construcao. Corpo de UM
+ * campo — `exactKeys`, e nao `allowedKeys`, porque aqui nao ha compatibilidade
+ * a preservar: a rota nasce hoje, e campo novo numa resposta que so carrega
+ * segredo de sessao merece falhar alto em vez de passar em silencio.
+ *
+ * `null` e legitimo: o servidor pode deixar de emitir (chave ausente,
+ * modalidade desligada) e a loja cota sem sessao — o caminho que ele tolera e
+ * conta.
+ */
+export const sessionResponseV1: RuntimeSchema<{
+  cartSession: string | null;
+}> = Object.freeze({
+  id: "public.session.response.v1",
+  parse(value: unknown) {
+    const session = record(value, "session");
+    exactKeys(session, ["cartSession"], "session");
+    nullableString(session.cartSession, "session.cartSession");
+    return session as { cartSession: string | null };
+  },
+});
+
 export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
   id: "public.store.response.v1",
   parse(value: unknown): Store {
@@ -317,6 +343,12 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     const capabilities = record(store.capabilities, "store.capabilities");
     boolean(capabilities.coupon, "store.capabilities.coupon");
     boolean(capabilities.addressMap, "store.capabilities.addressMap");
+    /*
+     * SO VALIDADO SE VIER. Desde 02/09/2026 a sessao mora em
+     * `GET /s/:slug/session` e este corpo nao a traz mais; a linha continua
+     * aqui porque a loja publicada pode estar falando com uma API anterior
+     * (rollback, deploy pela metade), e ali o campo ainda chega.
+     */
     nullableString(store.cartSession, "store.cartSession");
     if (store.onlinePayment !== null && store.onlinePayment !== undefined) {
       const payment = record(store.onlinePayment, "store.onlinePayment");

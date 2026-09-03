@@ -409,13 +409,24 @@ export function App() {
    */
   const quoteMemoryRef = useRef<QuoteMemory | null>(null);
   const quoteMemory = (quoteMemoryRef.current ??= createQuoteMemory({
-    // Sessao recusada = a tela ficou velha (aba aberta desde ontem, chave
-    // trocada no servidor). O caminho honesto e buscar o cabecalho da loja de
-    // novo e refazer a cotacao UMA vez, sem nada disso aparecer para o cliente
-    // — que nao fez nada errado e nao tem o que consertar.
+    /*
+     * DE ONDE A SESSAO VEM — a rota `/session`, e nao mais o cabecalho.
+     *
+     * Ela e usada em dois momentos: a PRIMEIRA vez que a loja precisa de uma
+     * (nao ha mais sessao vindo de graca no cabecalho — desde 02/09/2026 ela
+     * saiu de la, porque um token assinado novo por chamada e o que impedia
+     * aquele corpo de ser cacheavel) e quando o servidor RECUSA a atual: a
+     * tela ficou velha (aba aberta desde ontem, chave trocada no servidor), e o
+     * caminho honesto e buscar outra e refazer a cotacao UMA vez, sem nada
+     * disso aparecer para o cliente, que nao fez nada errado.
+     *
+     * Buscar o cabecalho INTEIRO para isso, como era antes, tambem deixou de
+     * fazer sentido: aquele corpo hoje e cacheavel e pode voltar do cache do
+     * navegador — sem sessao nenhuma dentro.
+     */
     refreshSession: () =>
       slug
-        ? api.store(slug).then((fresh) => fresh.cartSession)
+        ? api.session(slug).then((fresh) => fresh.cartSession)
         : Promise.resolve(null),
   }));
 
@@ -530,6 +541,21 @@ export function App() {
        * também de propósito, pelo mesmo motivo do `menu`.
        */
       if (next === "checkout" || next === "address") reachedFunnelRung(next);
+      /*
+       * A SESSAO DE CARRINHO NASCE AQUI, e nao na primeira cotacao.
+       *
+       * Ela e buscada por demanda desde 02/09/2026 (ver `refreshSession`), e
+       * este e o instante certo: o cliente acabou de escolher entrega e vai
+       * digitar CEP e numero — segundos de folga em que a ida a rede corre
+       * sozinha, fora do caminho critico da cotacao. Buscar so na cotacao
+       * funcionaria igual, mas somaria uma ida ao tempo que o cliente PASSA
+       * esperando a taxa.
+       *
+       * Sem `await` e sem tratamento: a memoria busca UMA vez por carga de
+       * pagina e engole a falha sozinha — sem sessao, a cotacao sai assim
+       * mesmo, que e o caminho que o servidor tolera e conta.
+       */
+      if (next === "address") void quoteMemory.ensureSession();
       setStep(next);
       if (!slug) return;
       // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
@@ -547,7 +573,7 @@ export function App() {
         window.history.replaceState({ step: next, fulfillment }, "", url);
       else window.history.pushState({ step: next, fulfillment }, "", url);
     },
-    [slug, fulfillment],
+    [quoteMemory, slug, fulfillment],
   );
 
   /**
@@ -693,6 +719,19 @@ export function App() {
     [store, cart],
   );
 
+  /**
+   * ABRIR O PRODUTO — estavel entre renders (PERF-007, 02/09/2026).
+   *
+   * Era uma seta escrita direto no JSX do `onPick` do MenuScreen, ou seja,
+   * uma funcao NOVA a cada render do `App`. Com o `ProductCard` memoizado isso
+   * seria o pior dos mundos: a comparacao rasa falharia sempre por causa desta
+   * prop, os quarenta cards re-renderizariam do mesmo jeito e o `memo` so
+   * acrescentaria o custo da comparacao.
+   */
+  const openItem = useCallback((item: MenuItem) => {
+    setSheet({ item, editingIndex: null });
+  }, []);
+
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
 
@@ -808,11 +847,23 @@ export function App() {
         if (cancelled) return;
         setStore(loadedStore);
         setCategories(loadedMenu.categories);
-        // A sessao de carrinho viaja em toda cotacao a partir daqui. Enquanto
-        // o cliente nao a mandar, o contador de "cotacao sem sessao" do
-        // servidor nunca zera — e ele e a condicao para o campo virar
-        // obrigatorio. Nao mandar deixa a defesa teorica para sempre.
-        quoteMemory.adoptSession(loadedStore.cartSession);
+        /*
+         * SO ADOTA SE O CABECALHO AINDA TROUXER — e ele deixou de trazer.
+         *
+         * Desde 02/09/2026 a sessao vem de `/session`, buscada por demanda. A
+         * linha continua aqui para o caso de a loja publicada estar falando
+         * com uma API ANTERIOR (rollback, deploy pela metade): ali o campo
+         * chega e adota-lo poupa uma ida a rede.
+         *
+         * A condicao e o ponto: `adoptSession(undefined)` significa "o
+         * servidor respondeu que nao ha sessao" e DESARMA a busca por demanda
+         * — chamar isso com a ausencia do campo novo faria a loja nunca mais
+         * pedir sessao nenhuma, e a defesa que ela habilita ficaria teorica
+         * para sempre.
+         */
+        if (loadedStore.cartSession) {
+          quoteMemory.adoptSession(loadedStore.cartSession);
+        }
         const pickupAvailable = loadedStore.fulfillment?.pickup === true;
         const deliveryAvailable = loadedStore.fulfillment?.delivery === true;
         if (!pickupAvailable && !deliveryAvailable) {
@@ -2075,7 +2126,7 @@ export function App() {
             onFulfillmentChange={changeFulfillment}
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
-            onPick={(item) => setSheet({ item, editingIndex: null })}
+            onPick={openItem}
             onQuickAdd={quickAdd}
             onOpenOrder={() => setOrderOpen(true)}
             onEditLine={editLine}

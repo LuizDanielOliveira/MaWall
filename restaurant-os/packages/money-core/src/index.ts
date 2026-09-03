@@ -65,12 +65,59 @@ const ISO_INSTANT_WITH_OFFSET =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 const MAX_MONEY_TEXT_LENGTH = 128;
 
+/**
+ * MEMORIA DOS FORMATADORES POR (locale, currency).
+ *
+ * O achado (PERF-006, 02/09/2026): cada `formatMoney` construia DOIS
+ * `Intl.NumberFormat` — um so para descobrir quantas casas a moeda tem, outro
+ * para formatar. Construir um `Intl.NumberFormat` e caro (o motor resolve
+ * locale, carrega dados do ICU e monta o padrao) e a lista publica chama
+ * `money()` no preco de cada card, a cada render. Numa vitrine de 40 itens que
+ * re-renderiza a cada toque, sao 80 construcoes por render de algo que so
+ * depende de dois textos.
+ *
+ * Um `Intl.NumberFormat` e IMUTAVEL — nao carrega estado entre chamadas —,
+ * entao guardar por par e seguro por construcao. O teto existe para o caso do
+ * servidor multi-inquilino: o mapa nao pode crescer com o numero de lojas.
+ */
+const FORMATTER_CACHE_LIMIT = 64;
+const currencyFormatters = new Map<string, Intl.NumberFormat>();
+const moneySyntaxCache = new Map<string, MoneySyntax>();
+
+function cached<T>(store: Map<string, T>, key: string, build: () => T): T {
+  const hit = store.get(key);
+  if (hit !== undefined) return hit;
+  const value = build();
+  if (store.size >= FORMATTER_CACHE_LIMIT) store.clear();
+  store.set(key, value);
+  return value;
+}
+
+/**
+ * O formatador de moeda do par, construido UMA vez.
+ *
+ * Sem `minimumFractionDigits`/`maximumFractionDigits` explicitos de proposito:
+ * para `style: "currency"` o padrao de ambos JA e o numero de casas da moeda —
+ * que e exatamente o que `currencyMinorUnits` le deste mesmo objeto. Declarar
+ * o que ja e o padrao obrigaria a construir um segundo formatador so para
+ * saber qual valor declarar, que era o defeito.
+ */
+function currencyFormatter(locale: string, currency: string): Intl.NumberFormat {
+  return cached(
+    currencyFormatters,
+    `${locale}\u0000${currency}`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+      }),
+  );
+}
+
 export function currencyMinorUnits(locale: string, currency: string): number {
   return (
-    new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency,
-    }).resolvedOptions().maximumFractionDigits ?? 2
+    currencyFormatter(locale, currency).resolvedOptions()
+      .maximumFractionDigits ?? 2
   );
 }
 
@@ -173,16 +220,13 @@ export function formatMoney(
   options: MoneyFormatOptions = {},
 ): string {
   assertCents(cents, { allowNegative: true });
-  const minorUnits = currencyMinorUnits(
+  const formatter = currencyFormatter(
     regionalization.locale,
     regionalization.currency,
   );
-  const formatter = new Intl.NumberFormat(regionalization.locale, {
-    style: "currency",
-    currency: regionalization.currency,
-    minimumFractionDigits: minorUnits,
-    maximumFractionDigits: minorUnits,
-  });
+  // Do mesmo objeto: as casas da moeda sao o padrao resolvido do formatador,
+  // e nao uma segunda pergunta ao ICU.
+  const minorUnits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
   const factor = 10n ** BigInt(minorUnits);
   const absolute = cents < 0 ? -BigInt(cents) : BigInt(cents);
   const major = absolute / factor;
@@ -362,7 +406,31 @@ function resolveMoneyLimits(limits: MoneyLimits): {
   return { minCents, maxCents };
 }
 
-function moneySyntax(locale: string, currency: string) {
+type MoneySyntax = {
+  group: string;
+  decimal: string;
+  currency: string;
+  minusSign: string;
+  groupSizes: number[];
+  minorUnits: number;
+};
+
+/**
+ * A sintaxe monetaria do par, tambem memoizada (PERF-006).
+ *
+ * Formatador PROPRIO, e nao o de `currencyFormatter`: aqui `useGrouping: true`
+ * e deliberado — a leitura precisa ver os separadores de milhar mesmo em
+ * locale cujo padrao "auto" os omitiria —, e trocar isso por um objeto
+ * compartilhado mudaria o que `parseMoney` ACEITA. Uma construcao a mais por
+ * par, uma unica vez, nao e o defeito; o defeito era construir por chamada.
+ */
+function moneySyntax(locale: string, currency: string): MoneySyntax {
+  return cached(moneySyntaxCache, `${locale}\u0000${currency}`, () =>
+    buildMoneySyntax(locale, currency),
+  );
+}
+
+function buildMoneySyntax(locale: string, currency: string): MoneySyntax {
   const formatter = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
