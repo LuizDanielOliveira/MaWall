@@ -956,6 +956,42 @@ const ptBRSettings = {
       disableConfirmTitle: "Desativar autenticação em dois fatores?",
       disableConfirmDescription:
         "Sua conta perderá a proteção adicional e todos os códigos de recuperação serão invalidados. Uma confirmação MFA será solicitada antes da alteração.",
+      supportSessionNotice:
+        "Você está numa sessão de suporte. A autenticação em dois fatores e os códigos de recuperação desta conta só podem ser alterados pelo próprio titular.",
+      noCodesWarning:
+        "Não resta nenhum código de recuperação. Se perder o autenticador, não há como entrar nesta conta. Gere um novo conjunto agora.",
+      regenerateConfirmTitle: "Gerar novos códigos de recuperação?",
+      regenerateConfirmDescription:
+        "Os códigos aparecem uma única vez, logo depois de gerar. Tenha onde guardá-los antes de continuar.",
+      regenerateConsequenceOld:
+        "Os {{count}} códigos atuais deixam de valer na hora, inclusive os que você guardou.",
+      regenerateConsequenceNew:
+        "Um conjunto novo de 10 códigos substitui o anterior.",
+      regenerateFootnote:
+        "Depois de fechar a tela, os códigos não podem ser consultados de novo.",
+      regenerateConfirm: "Gerar e substituir",
+      disableConsequenceProtection:
+        "A conta volta a entrar só com a senha.",
+      disableConsequenceCodes:
+        "Todos os códigos de recuperação deixam de valer.",
+      disableConsequenceDevices:
+        "Todos os aparelhos conectados a esta conta são desconectados, inclusive este.",
+      disableConsequenceReauth:
+        "Você entra de novo com a senha logo em seguida.",
+      disableFootnote:
+        "Uma confirmação MFA é pedida antes da alteração. Para reativar depois, é preciso cadastrar a conta no autenticador de novo.",
+      resumeTitle: "Uma chave de ativação já foi gerada",
+      resumeBody:
+        "Ela vale até {{expiresAt}}. Se você já adicionou a conta ao autenticador, confirme o código abaixo — não precisa gerar outra chave.",
+      resumeNewKeySummary: "Não adicionou ao autenticador? Gere uma chave nova",
+      resumeNewKeyBody:
+        "A chave anterior deixa de valer e uma nova aparece com QR code. Confirme sua senha para gerar.",
+      resumeNewKey: "Gerar chave nova",
+      qrLabel: "Leia o QR code com o autenticador",
+      qrHint:
+        "Aponte a câmera do aplicativo autenticador para o código. A chave manual abaixo é a mesma, para quem prefere digitar.",
+      qrAlt: "QR code com a chave de ativação do autenticador",
+      qrLoading: "Gerando QR code…",
     },
     config: {
       warnings: {

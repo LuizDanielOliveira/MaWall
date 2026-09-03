@@ -38,6 +38,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "motion": "^12.40.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^17.0.8",

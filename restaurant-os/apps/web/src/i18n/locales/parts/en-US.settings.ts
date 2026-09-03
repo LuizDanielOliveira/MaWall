@@ -916,6 +916,38 @@ const enUSSettings = {
       disableConfirmTitle: "Disable two-factor authentication?",
       disableConfirmDescription:
         "Your account will lose the extra protection and all recovery codes will be invalidated. An MFA confirmation will be required before the change.",
+      supportSessionNotice:
+        "You are in a support session. Two-factor authentication and the recovery codes of this account can only be changed by the account holder.",
+      noCodesWarning:
+        "No recovery codes are left. If you lose the authenticator there is no way into this account. Generate a new set now.",
+      regenerateConfirmTitle: "Generate new recovery codes?",
+      regenerateConfirmDescription:
+        "The codes are shown only once, right after generating. Have somewhere to keep them before you continue.",
+      regenerateConsequenceOld:
+        "The {{count}} current codes stop working immediately, including the ones you stored.",
+      regenerateConsequenceNew: "A new set of 10 codes replaces the previous one.",
+      regenerateFootnote:
+        "Once the screen is closed, the codes cannot be viewed again.",
+      regenerateConfirm: "Generate and replace",
+      disableConsequenceProtection: "The account signs in with the password alone.",
+      disableConsequenceCodes: "All recovery codes stop working.",
+      disableConsequenceDevices:
+        "Every device signed in to this account is disconnected, including this one.",
+      disableConsequenceReauth: "You sign in again with your password right after.",
+      disableFootnote:
+        "An MFA confirmation is requested before the change. Enabling it again later requires registering the account in the authenticator anew.",
+      resumeTitle: "An activation key was already generated",
+      resumeBody:
+        "It is valid until {{expiresAt}}. If you already added the account to your authenticator, confirm the code below — no need to generate another key.",
+      resumeNewKeySummary: "Did not add it to the authenticator? Generate a new key",
+      resumeNewKeyBody:
+        "The previous key stops working and a new one appears with a QR code. Confirm your password to generate it.",
+      resumeNewKey: "Generate new key",
+      qrLabel: "Scan the QR code with your authenticator",
+      qrHint:
+        "Point the authenticator app camera at the code. The manual key below is the same one, for those who prefer typing.",
+      qrAlt: "QR code with the authenticator activation key",
+      qrLoading: "Generating QR code…",
     },
     config: {
       warnings: {

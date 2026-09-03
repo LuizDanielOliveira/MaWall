@@ -281,6 +281,88 @@
   border-top: 1px solid var(--ros-border);
 }
 
+/* ---- familia 6 (03/09/2026): aviso grave, QR code e retomada do passo 2 ---- */
+
+/* Zero codigos nao e "poucos": e a conta a um autenticador perdido de ficar
+   trancada. O tom sobe junto com a frase. */
+.mfa-settings-warning.is-danger {
+  border-color: color-mix(in srgb, var(--ros-danger) 32%, var(--ros-border));
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+}
+
+.mfa-settings-warning > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mfa-settings-warning > div p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.mfa-qr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 10px;
+  background: var(--ros-color-ivory-200);
+}
+
+/* O SVG e preto sobre branco DE PROPOSITO, nos dois temas: leitor de QR le
+   contraste, nao token de cor. O fundo do cartao e que segue o tema. */
+.mfa-qr-code {
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: white;
+}
+
+.mfa-qr-code rect {
+  fill: white;
+}
+
+.mfa-qr-code path {
+  fill: black;
+}
+
+.mfa-qr-code.is-loading {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.mfa-qr strong {
+  color: var(--ros-text);
+  font-size: 0.84375rem;
+}
+
+.mfa-qr p {
+  margin: 4px 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.mfa-uri-details .mfa-start-form {
+  margin-top: 10px;
+}
+
+@media (max-width: 480px) {
+  .mfa-qr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}
+
 .mfa-recovery-shell {
   position: fixed;
   inset: 0;
