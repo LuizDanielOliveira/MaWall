@@ -40,8 +40,8 @@ import {
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
 import { io, type Socket } from "socket.io-client";
-import { useAuth } from "../auth/auth-context";
-import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { useAuth } from "../auth/use-auth";
+import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";

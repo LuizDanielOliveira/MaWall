@@ -36,7 +36,9 @@ import {
 } from "../../ui/components";
 import type { StatusInfo, Tone } from "../../ui/status";
 import { UsageMeter } from "../commercial/SubscriptionPanel";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
   api,

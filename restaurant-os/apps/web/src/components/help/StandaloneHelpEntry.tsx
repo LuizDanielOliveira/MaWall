@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useState } from "react";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
-import { useAuth } from "../../auth/auth-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
+import { useAuth } from "../../auth/use-auth";
 import type { HelpAudience } from "../../../../../packages/help-catalog/dist/index.js";
 import { enabledHelpFlags } from "./help-feature";
 import { HelpButton } from "./HelpButton";

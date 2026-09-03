@@ -15,8 +15,10 @@ import {
   whatsAppNoticeHref,
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
-import { useOnlineStatus } from "../../components/remote-data/RemoteDataBoundary";
-import { useAuth } from "../../auth/auth-context";
+import {
+  useOnlineStatus,
+} from "../../components/remote-data/use-online-status";
+import { useAuth } from "../../auth/use-auth";
 import { sectionAllowsAction } from "../../lib/section-access.js";
 import {
   formatAge,

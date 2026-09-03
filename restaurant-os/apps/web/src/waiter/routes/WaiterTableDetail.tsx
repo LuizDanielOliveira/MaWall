@@ -33,7 +33,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import {
   api,
   ApiError,
@@ -62,7 +62,7 @@ import {
   useWaiterClock,
   useWaiterTables,
 } from "../waiter-data";
-import { useWaiterDemo } from "../waiter-demo";
+import { useWaiterDemo } from "../waiter-demo-data";
 
 const PAYMENT_STATUSES = new Set([
   "PAYMENT_REQUESTED",

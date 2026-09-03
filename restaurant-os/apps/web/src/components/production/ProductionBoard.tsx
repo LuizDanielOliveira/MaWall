@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useBranchSettingsContext } from "../../app/settings-context";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { api, type KitchenTicket } from "../../lib/api";
 import { ProductionColumn } from "./ProductionColumn";

@@ -21,7 +21,9 @@ import {
   pointUnavailableTextKey,
   terminalPanelSituation,
 } from "../../lib/point-terminal.js";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`, pelo mesmo motivo do painel

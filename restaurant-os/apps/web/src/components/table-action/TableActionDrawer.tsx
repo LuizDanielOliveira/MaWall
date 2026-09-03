@@ -49,7 +49,7 @@ import { ModifierSummary } from "../modifiers/ModifierSummary";
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { OrderComposer } from "./OrderComposer";
-import { useRealtime } from "../../realtime/RealtimeProvider";
+import { useRealtime } from "../../realtime/use-realtime";
 import {
   getProductionSummary,
   getProductionTickets,
