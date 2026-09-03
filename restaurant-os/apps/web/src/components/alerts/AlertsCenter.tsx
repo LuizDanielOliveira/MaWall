@@ -33,13 +33,13 @@ import {
   type OperationalAlert,
   type OperationalAlertTarget,
 } from "../../lib/api";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import {
   apontaParaCobranca,
   stuckChargeHref,
   stuckKindOfAlert,
 } from "../../lib/stuck-charge-link";
-import { useRealtime } from "../../realtime/RealtimeProvider";
+import { useRealtime } from "../../realtime/use-realtime";
 import { useToast } from "../../ui/components";
 import {
   formatDateTime,
@@ -60,10 +60,8 @@ import {
 } from "./alerts-control";
 import { moduleLabel, severityLabel } from "./alerts.utils";
 import "./alerts-control.css";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,

@@ -6,13 +6,13 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
 import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
-import { useEffectiveFeatureFlags } from "./feature-flags-context";
+import { useEffectiveFeatureFlags } from "./use-effective-feature-flags";
 import { parseDashboardRoute } from "../lib/dashboard-route";
 import {
   authorizedMobileSections,

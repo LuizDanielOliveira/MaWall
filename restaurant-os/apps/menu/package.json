@@ -13,7 +13,7 @@
   "scripts": {
     "predev": "pnpm --filter @restaurant-os/money-core build",
     "dev": "vite --host 127.0.0.1 --port 5176",
-    "prebuild": "pnpm --filter @restaurant-os/money-core build",
+    "prebuild": "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test ./src/*.test.ts ./src/state/*.test.ts ./*.test.mjs",

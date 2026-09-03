@@ -49,6 +49,7 @@ const paymentMethodKey: Record<PaymentMethod, string> = {
   CARD_ONLINE: 'billing.paymentMethod.cardOnline',
   CARD_TERMINAL_CREDIT: 'billing.paymentMethod.cardTerminalCredit',
   CARD_TERMINAL_DEBIT: 'billing.paymentMethod.cardTerminalDebit',
+  CHANNEL_PREPAID: 'billing.paymentMethod.channelPrepaid',
   VOUCHER: 'billing.paymentMethod.voucher',
   COURTESY: 'billing.paymentMethod.courtesy',
   PENDING: 'billing.paymentMethod.pending',

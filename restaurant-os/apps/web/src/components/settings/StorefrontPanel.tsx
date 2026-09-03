@@ -8,7 +8,7 @@ import {
   type StorefrontConfig,
   type StorefrontConfigInput,
 } from "../../lib/api";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import { CouponsBlock } from "./CouponsBlock";
 import { StorefrontDefenseBlock } from "./StorefrontDefenseBlock";
 import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";

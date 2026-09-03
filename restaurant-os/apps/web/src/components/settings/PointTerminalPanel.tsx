@@ -15,13 +15,16 @@ import {
   api,
   type PaymentTerminal,
   type PaymentTerminalDevice,
+  type PaymentTerminalUnpaired,
 } from "../../lib/api";
 import {
   pointUnavailableReason,
   pointUnavailableTextKey,
   terminalPanelSituation,
 } from "../../lib/point-terminal.js";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`, pelo mesmo motivo do painel
@@ -77,6 +80,13 @@ export function PointTerminalPanel({ token, canManage }: Props) {
   const [confirmandoRemocao, setConfirmandoRemocao] = useState<string | null>(
     null,
   );
+  /*
+   * O DESFECHO DO ULTIMO DESPAREAMENTO fica na tela ate o proximo toque: a
+   * linha some da lista, e sem isto o lojista nao teria como saber se o
+   * aparelho voltou a aceitar valor digitado ou se continua mudo no balcao.
+   */
+  const [ultimaRemocao, setUltimaRemocao] =
+    useState<PaymentTerminalUnpaired | null>(null);
 
   /*
    * A PAREDE DE RELEASE, LIDA AQUI E NAO SO NO SERVIDOR.
@@ -164,9 +174,10 @@ export function PointTerminalPanel({ token, canManage }: Props) {
   const remover = useMutation({
     mutationFn: (publicId: string) =>
       api.paymentTerminals.unpair(token as string, publicId),
-    onSuccess: (retrato) => {
+    onSuccess: ({ unpaired, ...retrato }) => {
       adotarRetrato(retrato);
       setConfirmandoRemocao(null);
+      setUltimaRemocao(unpaired);
     },
     onError: (erro) => setFalha(mensagemDe(erro)),
   });
@@ -351,6 +362,24 @@ export function PointTerminalPanel({ token, canManage }: Props) {
         <p className="ptp__failure" role="alert">
           {falha}
         </p>
+      ) : null}
+
+      {ultimaRemocao ? (
+        ultimaRemocao.modeRestored === "restored" ? (
+          <p className="ptp__hint" role="status" data-ptp-unpaired="restored">
+            <CheckCircle2 size={15} aria-hidden="true" />
+            {t("settings.pointTerminal.unpair.restored", {
+              label: ultimaRemocao.label,
+            })}
+          </p>
+        ) : (
+          <p className="ptp__alarm" role="alert" data-ptp-unpaired="failed">
+            <AlertTriangle size={16} aria-hidden="true" />
+            {t("settings.pointTerminal.unpair.notRestored", {
+              label: ultimaRemocao.label,
+            })}
+          </p>
+        )
       ) : null}
 
       <section className="ptp__card">

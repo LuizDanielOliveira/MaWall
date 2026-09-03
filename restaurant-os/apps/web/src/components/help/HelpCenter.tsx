@@ -8,7 +8,9 @@ import {
   type HelpPage,
   type HelpSearchHit,
 } from "../../../../../packages/help-catalog/dist/index.js";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import {
+  useEffectiveFeatureFlags,
+} from "../../app/use-effective-feature-flags";
 import { DialogState } from "../ui";
 import { HelpArticle } from "./HelpArticle";
 import { enabledHelpFlags } from "./help-feature";

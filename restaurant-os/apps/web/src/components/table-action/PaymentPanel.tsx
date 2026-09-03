@@ -31,8 +31,8 @@ import {
   type PaymentCharge,
   type PaymentMethod,
 } from "../../lib/api";
-import { useAuth } from "../../auth/auth-context";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { useAuth } from "../../auth/use-auth";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import {
   canOfferPixOnline,
   isPixOnlineUnavailableError,

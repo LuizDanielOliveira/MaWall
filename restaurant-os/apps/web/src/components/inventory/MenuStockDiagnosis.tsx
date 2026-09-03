@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageX, ShieldCheck, Store } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   api,
   type MenuStockDiagnosis as Diagnosis,
@@ -28,11 +29,11 @@ const COVERAGE_TONE: Record<StockCoverage, string> = {
   OK: "is-ok",
 };
 
-const COVERAGE_LABEL: Record<StockCoverage, string> = {
-  OUT: "Sem estoque",
-  AT_RISK: "Acabando",
-  UNTRACKED: "Sem ficha técnica",
-  OK: "Com lastro",
+const COVERAGE_LABEL_KEY: Record<StockCoverage, string> = {
+  OUT: "inventory.stockDiagnosis.coverage.out",
+  AT_RISK: "inventory.stockDiagnosis.coverage.atRisk",
+  UNTRACKED: "inventory.stockDiagnosis.coverage.untracked",
+  OK: "inventory.stockDiagnosis.coverage.ok",
 };
 
 function quantity(value: number, unit: string) {
@@ -51,6 +52,7 @@ export function MenuStockDiagnosis({
   canView: boolean;
   onOpenProduct?: (productId: string) => void;
 }) {
+  const { t } = useTranslation();
   const [filter, setFilter] = useState<"ATTENTION" | "ALL">("ATTENTION");
   const [guiding, setGuiding] = useState<{
     productId: string;
@@ -67,10 +69,8 @@ export function MenuStockDiagnosis({
   if (!canView) {
     return (
       <section className="msd msd--state">
-        <strong>Sem permissão</strong>
-        <span>
-          Este diagnóstico cruza cardápio e estoque, e exige as duas permissões.
-        </span>
+        <strong>{t("inventory.stockDiagnosis.noPermission")}</strong>
+        <span>{t("inventory.stockDiagnosis.noPermissionBody")}</span>
       </section>
     );
   }
@@ -78,7 +78,7 @@ export function MenuStockDiagnosis({
   if (query.isLoading) {
     return (
       <section className="msd msd--state" role="status">
-        Cruzando cardápio, ficha técnica e estoque…
+        {t("inventory.stockDiagnosis.loading")}
       </section>
     );
   }
@@ -86,9 +86,9 @@ export function MenuStockDiagnosis({
   if (query.isError) {
     return (
       <section className="msd msd--state">
-        <strong>Não consegui montar o diagnóstico</strong>
+        <strong>{t("inventory.stockDiagnosis.loadFailed")}</strong>
         <button className="msd__retry" onClick={() => void query.refetch()}>
-          Tentar de novo
+          {t("inventory.stockDiagnosis.retry")}
         </button>
       </section>
     );
@@ -110,21 +110,25 @@ export function MenuStockDiagnosis({
     <section className="msd">
       <header className="msd__head">
         <div>
-          <span>Estoque e cardápio</span>
-          <h2>O que não pode ser vendido hoje</h2>
+          <span>{t("inventory.stockDiagnosis.kicker")}</span>
+          <h2>{t("inventory.stockDiagnosis.title")}</h2>
         </div>
-        <div className="msd__filter" role="group" aria-label="Filtrar produtos">
+        <div
+          className="msd__filter"
+          role="group"
+          aria-label={t("inventory.stockDiagnosis.filterAria")}
+        >
           <button
             className={filter === "ATTENTION" ? "is-on" : ""}
             onClick={() => setFilter("ATTENTION")}
           >
-            Precisa de atenção
+            {t("inventory.stockDiagnosis.attention")}
           </button>
           <button
             className={filter === "ALL" ? "is-on" : ""}
             onClick={() => setFilter("ALL")}
           >
-            Todos ({summary.products})
+            {t("inventory.stockDiagnosis.all", { count: summary.products })}
           </button>
         </div>
       </header>
@@ -136,22 +140,22 @@ export function MenuStockDiagnosis({
         >
           <Store size={16} />
           <strong>{summary.publishedWithoutStock}</strong>
-          <span>publicados em canal sem lastro</span>
+          <span>{t("inventory.stockDiagnosis.kpiPublishedWithoutStock")}</span>
         </article>
         <article className={summary.out > 0 ? "is-critical" : ""}>
           <PackageX size={16} />
           <strong>{summary.out}</strong>
-          <span>sem estoque</span>
+          <span>{t("inventory.stockDiagnosis.kpiOut")}</span>
         </article>
         <article className={summary.untracked > 0 ? "is-warning" : ""}>
           <AlertTriangle size={16} />
           <strong>{summary.untracked}</strong>
-          <span>vendem sem baixar estoque</span>
+          <span>{t("inventory.stockDiagnosis.kpiUntracked")}</span>
         </article>
         <article className={summary.atRisk > 0 ? "is-warning" : ""}>
           <AlertTriangle size={16} />
           <strong>{summary.atRisk}</strong>
-          <span>acabando</span>
+          <span>{t("inventory.stockDiagnosis.kpiAtRisk")}</span>
         </article>
       </div>
 
@@ -159,8 +163,8 @@ export function MenuStockDiagnosis({
         <div className="msd__clear">
           <ShieldCheck size={20} />
           <span>
-            <strong>Nada exige ação agora.</strong>
-            Todo produto ativo tem ficha técnica e insumo acima do mínimo.
+            <strong>{t("inventory.stockDiagnosis.allClearTitle")}</strong>
+            {t("inventory.stockDiagnosis.allClearBody")}
           </span>
         </div>
       ) : (
@@ -179,7 +183,7 @@ export function MenuStockDiagnosis({
                   {product.name}
                 </button>
                 <span className="msd__badge">
-                  {COVERAGE_LABEL[product.coverage]}
+                  {t(COVERAGE_LABEL_KEY[product.coverage])}
                 </span>
                 {product.channels.map((channel) => (
                   <span key={channel} className="msd__channel">
@@ -189,15 +193,16 @@ export function MenuStockDiagnosis({
                 {/* Já pausado aqui: informação que muda a decisão, porque o
                     produto não está mais sendo vendido no salão. */}
                 {!product.isAvailable ? (
-                  <span className="msd__paused">pausado</span>
+                  <span className="msd__paused">
+                    {t("inventory.stockDiagnosis.paused")}
+                  </span>
                 ) : null}
               </div>
 
               {product.coverage === "UNTRACKED" ? (
                 <div className="msd__untracked">
                   <p className="msd__why">
-                    Sem ficha técnica: cada venda deixa o estoque intacto, então
-                    o saldo dos insumos não reflete o que saiu.
+                    {t("inventory.stockDiagnosis.untrackedWhy")}
                   </p>
                   {/* A ação fica ao lado do diagnóstico de propósito: mandar o
                       operador procurar o produto noutra tela é o que faz a
@@ -212,7 +217,7 @@ export function MenuStockDiagnosis({
                       })
                     }
                   >
-                    Cadastrar ficha
+                    {t("inventory.stockDiagnosis.registerRecipe")}
                   </button>
                 </div>
               ) : product.limitingIngredients.length > 0 ? (
@@ -221,8 +226,9 @@ export function MenuStockDiagnosis({
                     <li key={ingredient.ingredientId}>
                       {ingredient.name}
                       <em>
-                        {quantity(ingredient.currentStock, ingredient.unit)} ·
-                        mín {quantity(ingredient.minimumStock, ingredient.unit)}
+                        {quantity(ingredient.currentStock, ingredient.unit)} ·{" "}
+                        {t("inventory.stockDiagnosis.min")}{" "}
+                        {quantity(ingredient.minimumStock, ingredient.unit)}
                       </em>
                     </li>
                   ))}
@@ -235,31 +241,33 @@ export function MenuStockDiagnosis({
 
       {data.ingredients.length > 0 ? (
         <section className="msd__ingredients">
-          <h3>Comprar isto destrava mais venda</h3>
+          <h3>{t("inventory.stockDiagnosis.buyUnlocks")}</h3>
           <ul>
             {data.ingredients.map((ingredient) => (
               <li key={ingredient.ingredientId}>
                 <div>
                   <strong>{ingredient.name}</strong>
                   <em>
-                    {quantity(ingredient.currentStock, ingredient.unit)} · mín{" "}
+                    {quantity(ingredient.currentStock, ingredient.unit)} ·{" "}
+                    {t("inventory.stockDiagnosis.min")}{" "}
                     {quantity(ingredient.minimumStock, ingredient.unit)}
                   </em>
                 </div>
                 <p>
                   {ingredient.supports.length === 0
-                    ? "Nenhum produto do cardápio depende dele."
-                    : `Sustenta ${ingredient.supports.length} produto${
-                        ingredient.supports.length === 1 ? "" : "s"
-                      }: ${ingredient.supports
-                        .map(
-                          (item) =>
-                            item.name +
-                            (item.publishedOn.length > 0
-                              ? ` (${item.publishedOn.join(", ")})`
-                              : ""),
-                        )
-                        .join(", ")}`}
+                    ? t("inventory.stockDiagnosis.noDependents")
+                    : t("inventory.stockDiagnosis.supports", {
+                        count: ingredient.supports.length,
+                        list: ingredient.supports
+                          .map(
+                            (item) =>
+                              item.name +
+                              (item.publishedOn.length > 0
+                                ? ` (${item.publishedOn.join(", ")})`
+                                : ""),
+                          )
+                          .join(", "),
+                      })}
                 </p>
               </li>
             ))}

@@ -18,7 +18,7 @@ import {
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import {
   api,
   type AdminRole,

@@ -14,7 +14,7 @@ import {
 registerTsxHooks({
   stubs: {
     // Contextos pesados trocados por valores fixos; o card nao e o que muda.
-    "/app/settings-context.tsx":
+    "/app/use-branch-settings-context.ts":
       'export function useBranchSettingsContext() { return { regionalization: { locale: "pt-BR", timeZone: "America/Sao_Paulo" }, settings: null, isLoading: false, isRegionalizationLoading: false }; }',
     "/lib/api.ts":
       "export const api = {}; export class ApiError extends Error {}",

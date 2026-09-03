@@ -4,8 +4,8 @@ import { createPortal } from "react-dom";
 import { CheckCircle2, Copy, QrCode, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "../../auth/auth-context";
-import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
+import { useAuth } from "../../auth/use-auth";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { api, type PaymentCharge } from "../../lib/api";
 import {
   canOfferPixOnline,

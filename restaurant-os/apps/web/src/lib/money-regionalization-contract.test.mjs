@@ -82,20 +82,31 @@ const [
 test("every branch session obtains minimal regionalization independently of settings.view", () => {
   assert.match(packageJson, /"@restaurant-os\/money-core": "workspace:\*"/);
   const scripts = JSON.parse(packageJson).scripts;
-  // `dev` e `build` sao invocados DIRETO (Railway constroi o app sozinho):
-  // eles mesmos garantem Money Core e Offline Sync construidos antes.
-  for (const lifecycle of ["predev", "prebuild"]) {
-    assert.match(
-      scripts[lifecycle],
-      /^pnpm --filter @restaurant-os\/money-core build(?: &&|$)/,
-      `${lifecycle} must build Money Core first`,
-    );
-    assert.match(
-      scripts[lifecycle],
-      /(?:^| && )pnpm --filter @restaurant-os\/offline-sync build(?: &&|$)/,
-      `${lifecycle} must also build Offline Sync`,
-    );
-  }
+  // `dev` e invocado DIRETO e fora do turbo: ele mesmo garante Money Core e
+  // Offline Sync construidos antes.
+  assert.match(
+    scripts.predev,
+    /^pnpm --filter @restaurant-os\/money-core build(?: &&|$)/,
+    "predev must build Money Core first",
+  );
+  assert.match(
+    scripts.predev,
+    /(?:^| && )pnpm --filter @restaurant-os\/offline-sync build(?: &&|$)/,
+    "predev must also build Offline Sync",
+  );
+  // `build` e invocado direto pelo Railway (que constroi o app sozinho) E pelo
+  // turbo (`pnpm build`), onde `^build` ja construiu os pacotes e reconstruir
+  // e a corrida de #184. O construtor guardado por TURBO_HASH atende os dois.
+  assert.equal(
+    scripts.prebuild,
+    "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync",
+    "prebuild must build Money Core and Offline Sync through the TURBO_HASH-guarded builder",
+  );
+  assert.match(
+    scripts.build,
+    /^node \.\.\/\.\.\/scripts\/build-injected-deps\.mjs @restaurant-os\/help-catalog && /,
+    "build must obtain the help catalog through the same guarded builder",
+  );
   // typecheck/lint/test NAO reconstroem os pacotes: ate 03/09/2026 os hooks
   // pretypecheck/prelint/pretest de quatro consumidores reconstruiam os mesmos
   // pacotes injetados em paralelo dentro do turbo, e o clean-dist de um

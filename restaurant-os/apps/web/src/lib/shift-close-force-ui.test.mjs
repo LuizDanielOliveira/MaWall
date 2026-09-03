@@ -116,9 +116,10 @@ test("o painel envia force com motivo e lista os bloqueios ao operador", () => {
 });
 
 test("as chaves do fechamento à força existem nos DOIS catálogos", async () => {
+  // `cash` e uma PARTE lazy desde 03/09/2026 (LOCALE_PARTS em i18n/index.ts).
   for (const relativo of [
-    "../i18n/locales/pt-BR.ts",
-    "../i18n/locales/en-US.ts",
+    "../i18n/locales/parts/pt-BR.cash.ts",
+    "../i18n/locales/parts/en-US.cash.ts",
   ]) {
     const catalogo = await readFile(new URL(relativo, import.meta.url), "utf8");
     for (const chave of [

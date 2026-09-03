@@ -28,8 +28,10 @@ import {
 } from "../../lib/remote-data-state";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../../components/remote-data/RemoteDataBoundary";
+import {
+  useOnlineStatus,
+} from "../../components/remote-data/use-online-status";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 // SalonView e estatico DE PROPOSITO: FloorSection sem SalonView e um frame de
 // esqueleto — os dois sempre carregavam juntos, mas como chunks separados eram

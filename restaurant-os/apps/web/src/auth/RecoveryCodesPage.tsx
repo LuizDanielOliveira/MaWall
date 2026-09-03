@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "./auth-context";
+import { useAuth } from "./use-auth";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 // `.mfa-recovery-*` saiu do entry em 03/09/2026: esta tela e o unico lugar do
 // produto onde os codigos de recuperacao aparecem.

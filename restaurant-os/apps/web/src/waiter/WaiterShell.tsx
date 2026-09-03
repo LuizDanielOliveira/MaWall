@@ -15,11 +15,11 @@ import {
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
 import { watchKeyboardInset } from "../lib/keyboard-inset";
-import { useRealtime } from "../realtime/RealtimeProvider";
+import { useRealtime } from "../realtime/use-realtime";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
   clearDroppedCount,
@@ -30,7 +30,7 @@ import {
   registerOfflineFlushToken,
   useOfflineQueue,
 } from "./offline-queue";
-import { useWaiterDemo } from "./waiter-demo";
+import { useWaiterDemo } from "./waiter-demo-data";
 import {
   isWaiterOnly,
   prioritiesFromTables,

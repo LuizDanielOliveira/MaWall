@@ -8,7 +8,7 @@ import { usePermissions } from "../auth/permissions";
  * Mora aqui, e nao dentro de `IntegrationReadinessPanel.tsx`, porque dois
  * lugares consomem o mesmo dado — o painel e o badge do cabecalho — e um
  * arquivo de componente que exporta funcao quebra o fast refresh do Vite
- * (`react-refresh/only-export-components`, que o gate de lint mantem no teto).
+ * (`react-refresh/only-export-components`, erro no lint, sem orcamento).
  */
 
 /**

@@ -53,10 +53,8 @@ import {
   type NumberFieldProblem,
 } from "../../lib/settings-cross-rules";
 import { AdminCenter } from "../admin/AdminCenter";
-import {
-  RemoteDataBoundary,
-  useOnlineStatus,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import { ConfirmDialog } from "../../ui/components/ConfirmDialog";
 import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";

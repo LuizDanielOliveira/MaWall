@@ -11,8 +11,8 @@ import {
 import { formatCurrency } from "../../ui/formatters";
 import {
   RemoteDataBoundary,
-  useOnlineStatus,
 } from "../remote-data/RemoteDataBoundary";
+import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   addCartLine,
   cartItemCount,
