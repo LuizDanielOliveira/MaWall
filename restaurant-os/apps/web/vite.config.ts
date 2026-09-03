@@ -541,6 +541,24 @@ export default defineConfig(({ mode }) => {
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {
       modulePreload: { polyfill: false },
+      /*
+       * CSS POR ROTA, DECLARADO — nao herdado.
+       *
+       * `cssCodeSplit` e `true` por padrao no Vite, e e por isso que hoje
+       * `/app/floor` baixa `FloorSection-*.css` so quando abre o salao. Mas
+       * "vale porque ninguem desligou" nao e garantia: `apps/menu` desligou
+       * (`cssCodeSplit: false`, medido em 02/09/2026) e o resultado la foi
+       * 292 KB de folha unica bloqueando a primeira pintura de quem so queria
+       * ver o preco de uma pizza. Declarar aqui torna a decisao visivel na
+       * revisao, e `panel-entry-css-contract.test.mjs` reprova quem a inverter.
+       *
+       * O que o split NAO resolve sozinho: a folha do entry carrega o que o
+       * GRAFO ESTATICO do `main.tsx` alcanca. Por isso o contrato ao lado
+       * congela a lista das 16 folhas que podem chegar la, com o motivo de
+       * cada uma — uma folha de rota que entre por `import` estatico volta a
+       * pesar em TODA rota, e nenhum orcamento por rota acusaria isso.
+       */
+      cssCodeSplit: true,
       // O workspace e injetado fora de node_modules e publica CommonJS para o
       // Nest/API. Inclui-lo explicitamente mantem named exports no bundle web.
       commonjsOptions: {
