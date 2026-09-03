@@ -46,6 +46,31 @@ export const DASHBOARD_REPORT_IDS = Object.freeze([
   "reservations",
 ]);
 
+// Paineis de Configuracoes com URL propria (`/app/settings/<id>`). Os onze
+// primeiros sao os grupos de `settings.config.ts`; os demais sao os paineis
+// que a casca monta fora do formulario generico.
+export const DASHBOARD_SETTINGS_PANEL_IDS = Object.freeze([
+  "general",
+  "financial",
+  "cash",
+  "stock",
+  "orders",
+  "production",
+  "reservations",
+  "tables",
+  "map",
+  "print",
+  "security",
+  "personal-security",
+  "personalization",
+  "alert-delivery",
+  "storefront",
+  "payment-account",
+  "users",
+  "subscription",
+]);
+const DASHBOARD_SETTINGS_PANELS = new Set(DASHBOARD_SETTINGS_PANEL_IDS);
+
 export const DASHBOARD_INTEGRATION_TABS = Object.freeze([
   "overview",
   "orders",
@@ -101,12 +126,14 @@ export function parseDashboardRoute(pathname) {
       : null;
   }
 
-  if (
-    segments.length === 3 &&
-    section === "settings" &&
-    segments[2] === "subscription"
-  ) {
-    return { section, entity: { type: "settings", id: "subscription" } };
+  // Qualquer painel de Configuracoes e refresh-safe, nao so "subscription":
+  // a aba escolhida ia para a URL apenas nesse caso, e recarregar em
+  // "Estoque" voltava para "Geral" (o botao voltar do celular saia da tela).
+  if (segments.length === 3 && section === "settings") {
+    const id = decodePathSegment(segments[2]);
+    return id && DASHBOARD_SETTINGS_PANELS.has(id)
+      ? { section, entity: { type: "settings", id } }
+      : null;
   }
 
   if (

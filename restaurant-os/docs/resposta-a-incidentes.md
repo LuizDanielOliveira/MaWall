@@ -61,7 +61,7 @@ quem é isto**, **em quanto tempo alguém precisa assumir** e **de qual versão 
 código estamos falando**. Enquanto qualquer uma delas mora só em comentário ou
 só em prosa, quem foi acordado tem de ir caçar a resposta em outro lugar — que
 é exatamente o momento em que ninguém tem paciência para caçar. As três são
-campo nas 43 regras de `deploy/observability/prometheus/alerts.yml`.
+campo nas 44 regras de `deploy/observability/prometheus/alerts.yml`.
 
 ### `owner` — de quem é (rótulo)
 
@@ -128,11 +128,11 @@ SHA sumiria no instante em que ele é mais necessário.
 Durante um rolling deploy convivem dois SHAs e `topk(1, ...)` escolhe um; quem
 denuncia a divergência entre réplicas é `MaWallFleetUnhealthy`, não este campo.
 
-A consulta é repetida idêntica nas 43 regras em vez de sair de uma regra de
+A consulta é repetida idêntica nas 44 regras em vez de sair de uma regra de
 gravação compartilhada: grupos do Prometheus avaliam concorrentemente, e um
 alerta sem `for:` (`Watchdog`, `MaWallTenantIsolationViolation`) poderia disparar
 antes de a regra de gravação ter rodado e nomear `unknown` sem motivo. O
-contrato de operações exige que as 43 cópias sejam idênticas, então mudar a
+contrato de operações exige que as 44 cópias sejam idênticas, então mudar a
 janela continua sendo uma edição só.
 
 ## Cadência de comunicação
@@ -421,6 +421,20 @@ tempo. Se o teto do plano for insuficiente, expansão do provedor é parede
 externa e o incidente continua aberto. Resolva após a razão ficar abaixo de 80%
 por duas janelas e o tráfego crítico completar sem recusa de conexão.
 
+### MaWallPostgresPoolUsageHigh
+
+Trate como **SEV2**. O pool da API de alguma réplica permaneceu acima de 80% de
+`DATABASE_POOL_SIZE` por cinco minutos (`restaurant_os_postgres_pool_usage_ratio`),
+ainda sem fila. É o antecedente de `MaWallPostgresPoolWaiting`: o próximo pico
+(rush, rollout com duas versões, job com transação longa) transforma ocupação em
+espera, e espera derruba `/health/ready` da mesma réplica — o pool é um só.
+Siga o runbook [pool do Postgres saturado](./runbooks/postgres-pool-saturado.md):
+confirme que é o pool e não `max_connections`, encontre a query ou transação que
+segura slots em `pg_stat_activity` e contenha com a menor mudança reversível.
+Não suba `DATABASE_POOL_SIZE` por réplica sem recalcular o orçamento global de
+conexões. Resolva após duas janelas abaixo de 80% sem fila; se a fila aparecer,
+o crítico assume.
+
 ### MaWallPostgresPoolWaiting
 
 Trate como **SEV1**. Há requisições aguardando slot do pool da API por pelo
@@ -428,7 +442,9 @@ menos dois minutos; latência, timeouts e reinícios de readiness podem formar u
 cascata mesmo quando o servidor ainda aceita conexões. Correlacione
 `restaurant_os_postgres_pool_waiting_requests`, conexões `busy`, p95 HTTP,
 transações longas e o release atual. Procure vazamento de client/transaction e
-consulta lenta antes de aumentar capacidade.
+consulta lenta antes de aumentar capacidade — o passo a passo, com a consulta
+de `pg_stat_activity` e o orçamento de `DATABASE_POOL_SIZE`, está no runbook
+[pool do Postgres saturado](./runbooks/postgres-pool-saturado.md).
 
 Não eleve o pool além do orçamento global e não desabilite readiness. Contenha
 reduzindo concorrência não crítica ou revertendo o release causador, preserve

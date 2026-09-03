@@ -772,6 +772,8 @@ const enUSWaiter: WaiterResource = {
               "This branch's card machine is in standalone mode: it ignores charges sent by the system. Type the amount on the device itself and record it by hand; the owner turns integrated mode on in Settings → Payouts.",
             DISABLED_FOR_BRANCH:
               "Charging on the card machine is turned off for this branch. This is not a failure — collect by another method and talk to your manager if it needs turning on.",
+            PROVIDER_UNREACHABLE:
+              "The card machine provider did not respond right now. Nothing was changed: try again in a moment; if it persists, collect by another method.",
           },
         },
         errors: {

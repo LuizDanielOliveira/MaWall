@@ -13,7 +13,7 @@ import {
   Landmark,
   Link2,
   Lock,
-  Map,
+  Map as MapIcon,
   Package,
   Palette,
   Printer,
@@ -27,9 +27,11 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
+  useId,
   useState,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BranchSettings } from "../../lib/api";
@@ -43,11 +45,17 @@ import {
   dashboardSettingsPath,
   parseDashboardRoute,
 } from "../../lib/dashboard-route";
-import { AdminCenter } from "../admin/AdminCenter";
 import {
-  RemoteDataBoundary,
-} from "../remote-data/RemoteDataBoundary";
+  changedSettingKeys,
+  numberFieldProblem,
+  settingKeysChangedElsewhere,
+  settingsRuleViolations,
+  type NumberFieldProblem,
+} from "../../lib/settings-cross-rules";
+import { AdminCenter } from "../admin/AdminCenter";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
+import { ConfirmDialog } from "../../ui/components/ConfirmDialog";
 import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
@@ -79,6 +87,22 @@ type Props = {
   onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 };
 
+/**
+ * O rascunho de edicao. `baseline` e o retrato do servidor no instante em que
+ * o dono tocou no PRIMEIRO campo; `draft` e o que ele mudou desde entao.
+ *
+ * Ele mora na casca, e nao no painel do grupo, porque o painel desmonta ao
+ * trocar de aba: ate 03/09/2026 clicar em outra aba com a barra "Alteracoes
+ * nao salvas" na tela apagava tudo, em silencio. E o `dirty` compara contra
+ * o BASELINE, nao contra o retrato mais recente — a consulta refaz a cada
+ * 150 s, e se outro gerente gravasse o mesmo valor a barra de salvar sumia
+ * sozinha com a alteracao ainda na tela.
+ */
+type SettingsDraft = {
+  [K in keyof BranchSettings]?: BranchSettings[K] | null;
+};
+type EditSession = { baseline: BranchSettings; draft: SettingsDraft };
+
 const groupIcons: Record<string, ReactNode> = {
   general: <Settings2 size={16} />,
   financial: <Banknote size={16} />,
@@ -88,10 +112,22 @@ const groupIcons: Record<string, ReactNode> = {
   production: <ChefHat size={16} />,
   reservations: <CalendarClock size={16} />,
   tables: <Table2 size={16} />,
-  map: <Map size={16} />,
+  map: <MapIcon size={16} />,
   print: <Printer size={16} />,
   security: <Shield size={16} />,
 };
+
+const fieldByKey = new Map<keyof BranchSettings, SettingField>();
+const groupByKey = new Map<keyof BranchSettings, string>();
+for (const group of settingGroups) {
+  for (const field of group.rows) {
+    fieldByKey.set(field.key, field);
+    groupByKey.set(field.key, group.id);
+  }
+}
+
+/** Quanto tempo "Configuracao aplicada" fica na tela antes de sumir sozinha. */
+const APPLIED_NOTICE_MS = 6_000;
 
 export function SettingsCenter({
   token,
@@ -110,6 +146,14 @@ export function SettingsCenter({
 }: Props) {
   const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
+  /*
+   * `delivery.config.manage` abre a secao (section-access.js) mas, sem
+   * `delivery.view`, o cartao de entregas nunca montava: o cargo entrava em
+   * Configuracoes e so encontrava "Minha seguranca". O cartao agora monta
+   * para quem GERE a localizacao tambem; se a leitura for recusada, ele
+   * mesmo diz por que — o que e melhor do que uma tela sem nada.
+   */
+  const canReachDelivery = canViewDelivery || canManageDelivery;
   const defaultPanel = canView
     ? "general"
     : canViewAlerts
@@ -118,7 +162,7 @@ export function SettingsCenter({
         ? "users"
         : canManageStorefront
           ? "storefront"
-          : canViewDelivery
+          : canReachDelivery
             ? "general"
             : "personal-security";
   const panelAllowed = useCallback(
@@ -138,34 +182,38 @@ export function SettingsCenter({
       if (panel === "users") return showAdmin;
       /*
        * "general" e o unico grupo que hospeda algo ALEM de `BranchSettings`: o
-       * cartao de localizacao de entregas, que renderiza atras de
-       * `canViewDelivery` (delivery.view). Sem esta linha, quem tem so a
+       * cartao de localizacao de entregas. Sem esta linha, quem tem so a
        * permissao de delivery entrava na secao e ficava trancado em "Minha
        * seguranca" — o painel que a permissao dele autoriza nunca abria,
        * porque a regra generica dos grupos exige `settings.view`.
        */
-      if (panel === "general") return canView || canViewDelivery;
+      if (panel === "general") return canView || canReachDelivery;
       return canView && settingGroups.some((group) => group.id === panel);
     },
     [
       canManage,
       canManageStorefront,
+      canReachDelivery,
       canView,
       canViewAlerts,
-      canViewDelivery,
       showAdmin,
     ],
   );
   const [active, setActive] = useState<string>(() =>
-    initialSettingsPanel(canManage, canView, defaultPanel),
+    initialSettingsPanel(canView, defaultPanel),
   );
+  const [session, setSession] = useState<EditSession | null>(null);
+  const changedKeys = session
+    ? changedSettingKeys(session.draft, session.baseline)
+    : [];
+  const dirty = changedKeys.length > 0;
+  const dirtyGroups = new Set(changedKeys.map((key) => groupByKey.get(key)));
 
   useEffect(() => {
-    const sync = () =>
-      setActive(initialSettingsPanel(canManage, canView, defaultPanel));
+    const sync = () => setActive(initialSettingsPanel(canView, defaultPanel));
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, [canManage, canView, defaultPanel]);
+  }, [canView, defaultPanel]);
 
   // Uma permissao pode mudar com a tela aberta. O painel protegido desmonta
   // no mesmo render (guards abaixo) e a navegacao volta para uma opcao ainda
@@ -176,12 +224,27 @@ export function SettingsCenter({
     }
   }, [active, defaultPanel, panelAllowed]);
 
+  // Recarregar ou usar o "voltar" do celular com rascunho na tela pergunta
+  // antes de perder — o KDS ja fazia isso; Configuracoes nao.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   function selectPanel(panel: string) {
     if (!panelAllowed(panel)) return;
+    // Toda aba vai para a URL: recarregar volta para a mesma aba, e o botao
+    // voltar percorre as abas em vez de sair da tela. "Geral" continua no
+    // caminho canonico da secao.
     const nextPath =
-      panel === "subscription"
-        ? dashboardSettingsPath("subscription")
-        : dashboardSectionPath("settings");
+      panel === "general"
+        ? dashboardSectionPath("settings")
+        : dashboardSettingsPath(panel);
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, "", nextPath);
     }
@@ -202,8 +265,7 @@ export function SettingsCenter({
     !canView &&
     !canViewAlerts &&
     !showAdmin &&
-    !canViewDelivery &&
-    !canManageDelivery &&
+    !canReachDelivery &&
     !canManageStorefront
   ) {
     return (
@@ -212,6 +274,24 @@ export function SettingsCenter({
         <strong>{t("common.accessRestricted")}</strong>
         <span>{t("settings.noPermission")}</span>
       </div>
+    );
+  }
+
+  function navButton(panel: string, icon: ReactNode, label: string) {
+    return (
+      <button
+        key={panel}
+        className={active === panel ? "is-active" : ""}
+        onClick={() => selectPanel(panel)}
+      >
+        {icon}
+        {label}
+        {dirtyGroups.has(panel) && (
+          <span className="set-nav-dot">
+            <span className="sr-only">{t("settings.unsavedInTab")}</span>
+          </span>
+        )}
+      </button>
     );
   }
 
@@ -228,98 +308,64 @@ export function SettingsCenter({
 
       <div className="set-shell">
         <nav className="set-nav">
-          <button
-            className={active === "personal-security" ? "is-active" : ""}
-            onClick={() => selectPanel("personal-security")}
-          >
-            <ShieldCheck size={16} />
-            {t("settings.personalSecurityTab")}
-          </button>
+          {navButton(
+            "personal-security",
+            <ShieldCheck size={16} />,
+            t("settings.personalSecurityTab"),
+          )}
           {canView &&
-            settingGroups.map((group) => (
-              <button
-                key={group.id}
-                className={active === group.id ? "is-active" : ""}
-                onClick={() => selectPanel(group.id)}
-              >
-                {groupIcons[group.id]}
-                {t(`settings.tabs.${group.id}`)}
-              </button>
-            ))}
-          {/* So a aba "Geral", e nao a lista inteira: delivery.view autoriza o
-              cartao de entregas que mora nela, e nenhum outro grupo. Sem este
-              botao o painel padrao ate abriria, mas nao haveria como VOLTAR a
-              ele depois de visitar "Minha seguranca". */}
-          {!canView && canViewDelivery && (
-            <button
-              className={active === "general" ? "is-active" : ""}
-              onClick={() => selectPanel("general")}
-            >
-              {groupIcons.general}
-              {t("settings.tabs.general")}
-            </button>
-          )}
-          {canView && (
-            <button
-              className={active === "personalization" ? "is-active" : ""}
-              onClick={() => selectPanel("personalization")}
-            >
-              <Palette size={16} />
-              {t("settings.tabs.personalization", "Personalização")}
-            </button>
-          )}
+            settingGroups.map((group) =>
+              navButton(
+                group.id,
+                groupIcons[group.id],
+                t(`settings.tabs.${group.id}`),
+              ),
+            )}
+          {/* So a aba "Geral", e nao a lista inteira: a permissao de delivery
+              autoriza o cartao de entregas que mora nela, e nenhum outro grupo.
+              Sem este botao o painel padrao ate abriria, mas nao haveria como
+              VOLTAR a ele depois de visitar "Minha seguranca". */}
+          {!canView &&
+            canReachDelivery &&
+            navButton("general", groupIcons.general, t("settings.tabs.general"))}
+          {canView &&
+            navButton(
+              "personalization",
+              <Palette size={16} />,
+              t("settings.tabs.personalization", "Personalização"),
+            )}
           {/*
             Fica atras de `canViewAlerts` (alert.view), e nao de `canManage`:
-            ligar o
-            aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de quem
-            administra a filial. Quem de fato e avisado continua sendo decidido
-            no servidor pela permissao de gerenciar alertas.
+            ligar o aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de
+            quem administra a filial. Quem de fato e avisado continua sendo
+            decidido no servidor pela permissao de gerenciar alertas.
           */}
-          {canViewAlerts && (
-            <button
-              className={active === "alert-delivery" ? "is-active" : ""}
-              onClick={() => selectPanel("alert-delivery")}
-            >
-              <BellRing size={16} />
-              {t("settings.tabs.alertDelivery", "Aviso de alerta")}
-            </button>
-          )}
-          {canManageStorefront && (
-            <button
-              className={active === "storefront" ? "is-active" : ""}
-              onClick={() => selectPanel("storefront")}
-            >
-              <Link2 size={16} />
-              {t("settings.tabs.storefront", "Loja online")}
-            </button>
-          )}
-          {canView && (
-            <button
-              className={active === "payment-account" ? "is-active" : ""}
-              onClick={() => selectPanel("payment-account")}
-            >
-              <Landmark size={16} />
-              {t("settings.tabs.paymentAccount", "Recebimento")}
-            </button>
-          )}
-          {showAdmin && (
-            <button
-              className={active === "users" ? "is-active" : ""}
-              onClick={() => selectPanel("users")}
-            >
-              <ShieldAlert size={16} />
-              {t("settings.usersTab")}
-            </button>
-          )}
-          {canManage && (
-            <button
-              className={active === "subscription" ? "is-active" : ""}
-              onClick={() => selectPanel("subscription")}
-            >
-              <CreditCard size={16} />
-              {t("settings.subscriptionTab")}
-            </button>
-          )}
+          {canViewAlerts &&
+            navButton(
+              "alert-delivery",
+              <BellRing size={16} />,
+              t("settings.tabs.alertDelivery", "Aviso de alerta"),
+            )}
+          {canManageStorefront &&
+            navButton(
+              "storefront",
+              <Link2 size={16} />,
+              t("settings.tabs.storefront", "Loja online"),
+            )}
+          {canView &&
+            navButton(
+              "payment-account",
+              <Landmark size={16} />,
+              t("settings.tabs.paymentAccount", "Recebimento"),
+            )}
+          {showAdmin &&
+            navButton("users", <ShieldAlert size={16} />, t("settings.usersTab"))}
+          {canManage &&
+            navButton(
+              "subscription",
+              <CreditCard size={16} />,
+              t("settings.subscriptionTab"),
+            )}
         </nav>
 
         <div className="set-body">
@@ -372,7 +418,7 @@ export function SettingsCenter({
             />
           ) : (
             <>
-              {active === "general" && canViewDelivery && (
+              {active === "general" && canReachDelivery && (
                 <DeliveryLocationCard
                   token={token as string}
                   canManage={canManageDelivery}
@@ -380,13 +426,24 @@ export function SettingsCenter({
               )}
               {canView && (
                 <SettingsPanel
-                  key={active}
                   token={token as string}
                   groupId={active}
                   canManage={canManage}
+                  session={session}
+                  onSessionChange={setSession}
                   onRemoteStateChange={onRemoteStateChange}
                 />
               )}
+              {/* As chaves do grupo "print" dizem QUAIS documentos a filial
+                  imprime; este painel diz em QUAL impressora deste terminal
+                  cada papel sai — e e o unico lugar onde um pareamento errado
+                  pode ser desfeito sem ter um documento aberto na tela. A aba
+                  so existe com `settings.view`, mas o painel fica FORA da
+                  consulta das configuracoes de proposito: a autorizacao de
+                  porta serial e do navegador deste aparelho, nao da filial,
+                  nao ha nada para salvar no servidor, e ele precisa abrir
+                  mesmo quando a consulta das configuracoes falhou. */}
+              {active === "print" && canView && <PrinterRoutesPanel />}
             </>
           )}
         </div>
@@ -395,11 +452,7 @@ export function SettingsCenter({
   );
 }
 
-function initialSettingsPanel(
-  canManage: boolean,
-  canView: boolean,
-  fallback: string,
-): string {
+function initialSettingsPanel(canView: boolean, fallback: string): string {
   /*
    * QUEM VOLTA DO MERCADO PAGO CAI NA TELA QUE EXPLICA O RESULTADO.
    *
@@ -417,10 +470,10 @@ function initialSettingsPanel(
   if (canView && new URLSearchParams(window.location.search).has("mercadopago")) {
     return "payment-account";
   }
+  // A aba da URL vale para qualquer painel; `panelAllowed` devolve ao padrao
+  // o que a permissao nao cobre, no mesmo render.
   const route = parseDashboardRoute(window.location.pathname);
-  return canManage &&
-    route?.section === "settings" &&
-    route.entity?.type === "settings"
+  return route?.section === "settings" && route.entity?.type === "settings"
     ? route.entity.id
     : fallback;
 }
@@ -429,19 +482,25 @@ function SettingsPanel({
   token,
   groupId,
   canManage,
+  session,
+  onSessionChange,
   onRemoteStateChange,
 }: {
   token: string;
   groupId: string;
   canManage: boolean;
+  session: EditSession | null;
+  onSessionChange: Dispatch<SetStateAction<EditSession | null>>;
   onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
-  const [draft, setDraft] = useState<Partial<BranchSettings>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirming, setConfirming] = useState<"currency" | "discard" | null>(
+    null,
+  );
 
   const settingsQuery = useQuery({
     queryKey: ["branch-settings"],
@@ -468,49 +527,97 @@ function SettingsPanel({
     onRemoteStateChange?.(settingsState, settingsQuery.dataUpdatedAt);
   }, [onRemoteStateChange, settingsQuery.dataUpdatedAt, settingsState]);
 
-  const merged = useMemo(
-    () => ({ ...(settings ?? {}), ...draft }) as BranchSettings,
-    [settings, draft],
-  );
+  // "Configuracao aplicada" some sozinha: um aviso que nunca muda de estado
+  // deixa de informar depois do primeiro minuto.
+  useEffect(() => {
+    if (!saved) return undefined;
+    const timer = window.setTimeout(() => setSaved(false), APPLIED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
 
-  const changedKeys = Object.keys(draft) as (keyof BranchSettings)[];
-  const dirty = changedKeys.some((k) => settings && draft[k] !== settings[k]);
+  const draft = session?.draft ?? {};
+  const merged = settings ? { ...settings, ...draft } : undefined;
+  const changedKeys = session
+    ? changedSettingKeys(session.draft, session.baseline)
+    : [];
+  const dirty = changedKeys.length > 0;
+  const changedElsewhere =
+    session && settings
+      ? settingKeysChangedElsewhere(session.draft, session.baseline, settings)
+      : [];
+
+  // O que sairia da tela ja recusado: regras cruzadas do servidor e campos
+  // numericos vazios ou fora do limite. Nada disso chega ao PATCH.
+  const violations = merged ? settingsRuleViolations(merged) : [];
+  const fieldProblems = new Map<keyof BranchSettings, NumberFieldProblem>();
+  for (const key of changedKeys) {
+    const field = fieldByKey.get(key);
+    if (field?.type !== "number") continue;
+    const problem = numberFieldProblem(draft[key], field);
+    if (problem) fieldProblems.set(key, problem);
+  }
+  const violatedFields = new Set(
+    violations.flatMap((violation) => violation.fields),
+  );
+  const blocked = violations.length > 0 || fieldProblems.size > 0;
 
   const save = useMutation({
-    mutationFn: () => {
-      if (!settingsAuthorityKnown) {
-        throw new Error(t("settings.loadError"));
-      }
-      const payload: Partial<BranchSettings> = {};
-      for (const key of changedKeys) {
-        if (settings && draft[key] !== settings[key]) {
-          (payload as Record<string, unknown>)[key] = draft[key];
-        }
-      }
-      return api.updateBranchSettings(token, payload);
-    },
+    mutationFn: (payload: Partial<BranchSettings>) =>
+      api.updateBranchSettings(token, payload),
     onSuccess: (updated) => {
       queryClient.setQueryData(["branch-settings"], updated);
+      // `branch-regionalization` e a consulta que formata dinheiro, data e
+      // idioma em TODAS as telas. Ate 03/09/2026 a invalidacao apontava para
+      // `["settings"]`, chave que nenhuma consulta usa: o dono lia
+      // "Configuracao aplicada" numa tela que continuava em real e em
+      // portugues.
+      void queryClient.invalidateQueries({ queryKey: ["branch-regionalization"] });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      setDraft({});
+      onSessionChange(null);
       setError(null);
       setSaved(true);
     },
     onError: (e) =>
-      setError(
-        operatorErrorMessage(e, t, t("settings.saveError")),
-      ),
+      setError(operatorErrorMessage(e, t, t("settings.saveError"))),
   });
+
+  function buildPayload(): Partial<BranchSettings> {
+    const payload: Partial<BranchSettings> = {};
+    if (!session) return payload;
+    for (const key of changedKeys) {
+      (payload as Record<string, unknown>)[key] = session.draft[key];
+    }
+    return payload;
+  }
+
+  function requestSave() {
+    if (!settingsAuthorityKnown || blocked || !dirty) return;
+    const needsConfirm = changedKeys.some(
+      (key) => fieldByKey.get(key)?.confirm === "currency",
+    );
+    if (needsConfirm) {
+      setConfirming("currency");
+      return;
+    }
+    save.mutate(buildPayload());
+  }
 
   function setField(key: keyof BranchSettings, value: unknown) {
     if (!settingsAuthorityKnown) return;
+    if (!settings) return;
     setSaved(false);
-    setDraft((d) => ({ ...d, [key]: value }));
+    onSessionChange((current) => ({
+      baseline: current?.baseline ?? settings,
+      draft: { ...(current?.draft ?? {}), [key]: value },
+    }));
   }
 
   if (!group) {
-    return <div className="cust-muted">{t("settings.loadError")}</div>;
+    return <div className="cust-muted">{t("settings.unknownGroup")}</div>;
   }
+
+  const currencyFrom = session?.baseline.currency ?? settings?.currency ?? "";
+  const currencyTo = String(draft.currency ?? currencyFrom);
 
   return (
     <RemoteDataBoundary
@@ -520,11 +627,18 @@ function SettingsPanel({
       onRetry={() => settingsQuery.refetch()}
       blockInteractionWhenStale
     >
-      {settings ? (
+      {settings && merged ? (
         <div className="set-panel">
           <div className="set-panel-head">
             <h2>{t(`settings.tabs.${group.id}`)}</h2>
           </div>
+
+          {!canManage && (
+            <p className="set-readonly" role="note">
+              <Lock size={14} aria-hidden="true" />
+              {t("settings.readOnly")}
+            </p>
+          )}
 
           <div className="set-rows">
             {group.rows.map((field) => (
@@ -533,33 +647,53 @@ function SettingsPanel({
                 field={field}
                 value={merged[field.key]}
                 disabled={!canManage || !settingsAuthorityKnown}
+                problem={fieldProblems.get(field.key) ?? null}
+                violated={violatedFields.has(field.key)}
                 onChange={(v) => setField(field.key, v)}
               />
             ))}
           </div>
 
-          {/* As chaves acima dizem QUAIS documentos a filial imprime; este
-              painel diz em QUAL impressora deste terminal cada papel sai — e e
-              o unico lugar onde um pareamento errado pode ser desfeito sem ter
-              um documento aberto na tela. Fica sem gate de permissao de
-              proposito: a autorizacao de porta serial e do navegador deste
-              aparelho, nao da filial, e nao ha nada para salvar no servidor. */}
-          {group.id === "print" && <PrinterRoutesPanel />}
+          {violations.length > 0 && (
+            <div className="set-rules" role="alert">
+              <strong>{t("settings.rules.title")}</strong>
+              <ul>
+                {violations.map((violation) => (
+                  <li key={violation.id}>
+                    {violation.group !== group.id && (
+                      <b>{t(`settings.tabs.${violation.group}`)} · </b>
+                    )}
+                    {t(`settings.rules.${violation.id}`)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {changedElsewhere.length > 0 && (
+            <p className="set-conflict" role="status">
+              <AlertTriangle size={14} aria-hidden="true" />
+              {t("settings.conflict", { count: changedElsewhere.length })}
+            </p>
+          )}
 
           {dirty && canManage && (
             <div className="set-savebar">
               <span>
                 <AlertTriangle size={15} />
-                {t("common.unsavedChanges")}
+                {blocked ? t("settings.saveBlocked") : t("common.unsavedChanges")}
               </span>
               <div>
-                <button className="cust-ghost" onClick={() => setDraft({})}>
+                <button
+                  className="cust-ghost"
+                  onClick={() => setConfirming("discard")}
+                >
                   {t("common.discard")}
                 </button>
                 <button
                   className="cust-primary"
-                  disabled={save.isPending || !settingsAuthorityKnown}
-                  onClick={() => save.mutate()}
+                  disabled={save.isPending || !settingsAuthorityKnown || blocked}
+                  onClick={requestSave}
                 >
                   {save.isPending ? t("common.saving") : t("common.save")}
                 </button>
@@ -577,6 +711,46 @@ function SettingsPanel({
               {error}
             </div>
           )}
+
+          {confirming === "discard" && (
+            <ConfirmDialog
+              title={t("settings.discard.title")}
+              consequences={[
+                t("settings.discard.consequence", { count: changedKeys.length }),
+                t("settings.discard.keep"),
+              ]}
+              confirmLabel={t("settings.discard.confirm")}
+              tone="danger"
+              onConfirm={() => {
+                onSessionChange(null);
+                setConfirming(null);
+              }}
+              onClose={() => setConfirming(null)}
+            />
+          )}
+          {confirming === "currency" && (
+            <ConfirmDialog
+              title={t("settings.currencyConfirm.title")}
+              icon={<Banknote size={18} />}
+              consequences={[
+                t("settings.currencyConfirm.from", {
+                  from: currencyFrom,
+                  to: currencyTo,
+                }),
+                t("settings.currencyConfirm.noConversion"),
+                t("settings.currencyConfirm.everywhere", { to: currencyTo }),
+              ]}
+              footnote={t("settings.currencyConfirm.footnote")}
+              confirmLabel={t("settings.currencyConfirm.confirm")}
+              tone="danger"
+              busy={save.isPending}
+              onConfirm={() => {
+                setConfirming(null);
+                save.mutate(buildPayload());
+              }}
+              onClose={() => setConfirming(null)}
+            />
+          )}
         </div>
       ) : (
         <div className="cust-muted">{t("settings.loadError")}</div>
@@ -589,29 +763,65 @@ function SettingRow({
   field,
   value,
   disabled,
+  problem,
+  violated,
   onChange,
 }: {
   field: SettingField;
   value: unknown;
   disabled: boolean;
+  problem: NumberFieldProblem;
+  violated: boolean;
   onChange: (value: unknown) => void;
 }) {
   const { t } = useTranslation();
+  const baseId = useId();
+  const descriptionId = `${baseId}-description`;
+  const warningId = `${baseId}-warning`;
+  const errorId = `${baseId}-error`;
+  const problemText =
+    problem === "empty"
+      ? t("settings.fieldErrors.empty")
+      : problem === "belowMin"
+        ? t("settings.fieldErrors.belowMin", { min: field.min })
+        : problem === "aboveMax"
+          ? t("settings.fieldErrors.aboveMax", { max: field.max })
+          : null;
+  // A descricao e o aviso "Sensivel" existem para frear; ate 03/09/2026 nada
+  // ligava os dois ao controle, e o leitor de tela pulava justamente eles.
+  const describedBy = [
+    descriptionId,
+    field.warningKey ? warningId : null,
+    problemText ? errorId : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const invalid = problemText !== null || violated;
   return (
-    <div className="set-row">
+    <div
+      className={`set-row${invalid ? " is-invalid" : ""}`}
+      data-setting-key={field.key}
+    >
       <div className="set-row-copy">
         <strong>
           {t(field.labelKey)}
           {field.warningKey && (
-            <span className="set-warn-badge" title={t(field.warningKey)}>
-              <ShieldAlert size={12} />
+            <span className="set-warn-badge">
+              <ShieldAlert size={12} aria-hidden="true" />
               {t("settings.sensitive")}
             </span>
           )}
         </strong>
-        <span>{t(field.descriptionKey)}</span>
+        <span id={descriptionId}>{t(field.descriptionKey)}</span>
         {field.warningKey && (
-          <em className="set-warn">{t(field.warningKey)}</em>
+          <em className="set-warn" id={warningId}>
+            {t(field.warningKey)}
+          </em>
+        )}
+        {problemText && (
+          <em className="set-field-error" id={errorId} role="alert">
+            {problemText}
+          </em>
         )}
       </div>
       <div className="set-row-control">
@@ -623,12 +833,15 @@ function SettingRow({
             onClick={() => onChange(!value)}
             aria-pressed={Boolean(value)}
             aria-label={t(field.labelKey)}
+            aria-describedby={describedBy}
+            aria-invalid={violated || undefined}
           >
             <i />
           </button>
         ) : field.type === "select" ? (
           <select
             aria-label={t(field.labelKey)}
+            aria-describedby={describedBy}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
@@ -643,12 +856,22 @@ function SettingRow({
           <div className="set-number">
             <input
               aria-label={t(field.labelKey)}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
               type="number"
+              inputMode="numeric"
               min={field.min}
               max={field.max}
-              value={Number(value ?? 0)}
+              // Campo apagado e `null`, nunca 0: `Number("")` era o 0 que a
+              // tela gravava quando o dono limpava o campo para digitar outro
+              // numero — e para "minutos de atraso" (minimo 1) isso e um 400.
+              value={value === null || value === undefined ? "" : String(value)}
               disabled={disabled}
-              onChange={(e) => onChange(Number(e.target.value))}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const parsed = raw === "" ? null : Number(raw);
+                onChange(parsed === null || Number.isNaN(parsed) ? null : parsed);
+              }}
             />
             {field.unit && <span>{field.unit}</span>}
           </div>
@@ -656,6 +879,7 @@ function SettingRow({
           <input
             type="text"
             aria-label={t(field.labelKey)}
+            aria-describedby={describedBy}
             value={String(value ?? "")}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}

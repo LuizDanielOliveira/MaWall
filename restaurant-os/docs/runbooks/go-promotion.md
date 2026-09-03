@@ -279,7 +279,7 @@ com skew máximo de cinco minutos.
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
   `92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28` e
-  `abc00f1c7574adde89a8e1a06dc981ae448460a3aa484d0da4d6c51d4c962422`;
+  `db46cffaae4e2ef01aaf7f3bf2c31d580a93bc72ee5d1a9d7f7a220a5b483c7d`;
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
   antes de aceitar a fonte;

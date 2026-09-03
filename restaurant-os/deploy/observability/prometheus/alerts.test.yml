@@ -15,6 +15,8 @@ tests:
         values: "0.91x10"
       - series: restaurant_os_postgres_pool_waiting_requests
         values: "2x10"
+      - series: restaurant_os_postgres_pool_usage_ratio
+        values: "1x10"
     alert_rule_test:
       - eval_time: 6m
         alertname: MaWallPostgresObservabilityBlind
@@ -64,6 +66,22 @@ tests:
               description: The API pool has queued requests for two minutes; latency and readiness can cascade into restarts.
               runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolwaiting
               release: unknown
+      # Ocupacao e fila NAO sao bandas exclusivas como storage/conexoes: um pool
+      # com fila esta, por definicao, 100% ocupado. O aviso continua aceso ao
+      # lado do critico de proposito — ele e o antecedente do mesmo incidente,
+      # e some sozinho quando a ocupacao cai, o que e o sinal de encerramento.
+      - eval_time: 6m
+        alertname: MaWallPostgresPoolUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: operations-owner
+              sla: 30m
+            exp_annotations:
+              summary: MaWall API PostgreSQL pool is above eighty percent busy
+              description: The API connection pool has stayed above eighty percent of DATABASE_POOL_SIZE for five minutes; the next traffic peak turns occupancy into queued requests and readiness failures.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolusagehigh
+              release: unknown
       - eval_time: 6m
         alertname: MaWallPostgresStorageHigh
         exp_alerts: []
@@ -82,6 +100,8 @@ tests:
         values: "0.82x20"
       - series: restaurant_os_postgres_pool_waiting_requests
         values: "0x20"
+      - series: restaurant_os_postgres_pool_usage_ratio
+        values: "0.85x20"
     alert_rule_test:
       - eval_time: 16m
         alertname: MaWallPostgresStorageHigh
@@ -107,6 +127,39 @@ tests:
               description: Server connections have remained above eighty percent of max_connections and may exhaust during traffic or rollout overlap.
               runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionshigh
               release: unknown
+      - eval_time: 16m
+        alertname: MaWallPostgresPoolUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              owner: operations-owner
+              sla: 30m
+            exp_annotations:
+              summary: MaWall API PostgreSQL pool is above eighty percent busy
+              description: The API connection pool has stayed above eighty percent of DATABASE_POOL_SIZE for five minutes; the next traffic peak turns occupancy into queued requests and readiness failures.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolusagehigh
+              release: unknown
+      - eval_time: 16m
+        alertname: MaWallPostgresPoolWaiting
+        exp_alerts: []
+
+  # O limiar e ESTRITO (> 0.80): um pool de 10 com 8 conexoes ocupadas e o
+  # regime normal de um rush, nao um aviso. A regra so acorda alguem quando a
+  # ocupacao passa do que o orcamento de DATABASE_POOL_SIZE reservou como folga.
+  - name: postgres pool at exactly eighty percent without queue stays silent
+    interval: 1m
+    input_series:
+      - series: restaurant_os_postgres_pool_usage_ratio
+        values: "0.8x20"
+      - series: restaurant_os_postgres_pool_waiting_requests
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: MaWallPostgresPoolUsageHigh
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: MaWallPostgresPoolWaiting
+        exp_alerts: []
 
   # O dead-man switch e o unico alerta cujo teste precisa provar que ele
   # DISPARA — e que continua disparando. Um Watchdog quebrado nao produz erro:

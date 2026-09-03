@@ -84,6 +84,10 @@ export const POINT_UNAVAILABLE_REASONS = Object.freeze([
   "NO_TERMINAL_PAIRED",
   "TERMINAL_NOT_ACCEPTING",
   "DISABLED_FOR_BRANCH",
+  // O provedor nao respondeu ao listar aparelhos ou trocar o modo de um
+  // (03/09/2026): saia como 500 em ingles; agora e o setimo motivo, com a
+  // mesma saida do CREDENTIAL_UNREADABLE — esperar e tentar de novo.
+  "PROVIDER_UNREACHABLE",
 ]);
 
 /**
@@ -107,6 +111,7 @@ export const POINT_UNAVAILABLE_ACTION = Object.freeze({
   NO_TERMINAL_PAIRED: "PAIR_TERMINAL",
   TERMINAL_NOT_ACCEPTING: "ENABLE_REMOTE",
   DISABLED_FOR_BRANCH: "CALL_MANAGER",
+  PROVIDER_UNREACHABLE: "RETRY",
 });
 
 /**

@@ -52,6 +52,25 @@ import {
 } from './mercadopago-oauth-state';
 
 const OAUTH_BASE = 'https://api.mercadopago.com';
+
+/**
+ * O nome que o painel mostra ao lado do numero da conta, a partir do corpo de
+ * `GET /users/me`. Apelido primeiro (e o que aparece no app do Mercado Pago),
+ * nome e sobrenome depois; nada dos dois, nulo. Cortado em 80 para caber na
+ * coluna, e nunca um objeto ou numero — o corpo e do provedor.
+ */
+export function apelidoDoUsuario(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const corpo = body as Record<string, unknown>;
+  const texto = (valor: unknown) =>
+    typeof valor === 'string' && valor.trim().length > 0 ? valor.trim() : null;
+  const apelido = texto(corpo.nickname);
+  if (apelido) return apelido.slice(0, 80);
+  const nome = [texto(corpo.first_name), texto(corpo.last_name)]
+    .filter(Boolean)
+    .join(' ');
+  return nome.length > 0 ? nome.slice(0, 80) : null;
+}
 const AUTHORIZATION_BASE = 'https://auth.mercadopago.com.br/authorization';
 
 /**
@@ -374,6 +393,17 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
 
       await this.assertAccountNotClaimedElsewhere(tokens.collectorId, tenantId);
 
+      /*
+       * O NOME DA CONTA, para o painel deixar de mostrar so o numero.
+       *
+       * O painel ja renderizava `displayName` e o servidor ja o expunha — mas
+       * nenhum caminho de produto o gravava: `beginLink` so o aceitava como
+       * input opcional e o controller nunca o passava. E uma pergunta a mais
+       * ao provedor, com o token que acabou de nascer; se ela falhar, o
+       * vinculo continua valendo e o nome fica nulo, como era.
+       */
+      const displayName = await this.apelidoDaConta(tokens.accessToken);
+
       const credentialRef = this.secrets.sealScoped(
         JSON.stringify({
           accessToken: tokens.accessToken,
@@ -403,6 +433,7 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
            * aconteceu.
            */
           publicKey: tokens.publicKey,
+          displayName,
           authorizedAt: new Date(),
           revokedAt: null,
           lastErrorCode: null,
@@ -756,6 +787,27 @@ export class MercadoPagoOAuthService implements MercadoPagoTokenRefresher {
         lastErrorCode: input.reason.slice(0, 120),
       },
     });
+  }
+
+  /**
+   * `GET /users/me` com o token da conta: o apelido que o lojista reconhece.
+   * Nunca lanca — o nome e cortesia, o vinculo nao depende dele.
+   */
+  private async apelidoDaConta(accessToken: string): Promise<string | null> {
+    try {
+      const response = await this.http.request({
+        method: 'GET',
+        url: `${OAUTH_BASE}/users/me`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/json',
+        },
+      });
+      if (response.status < 200 || response.status >= 300) return null;
+      return apelidoDoUsuario(response.body);
+    } catch {
+      return null;
+    }
   }
 
   /**

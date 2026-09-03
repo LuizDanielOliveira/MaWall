@@ -184,6 +184,8 @@ const enUSSettings = {
           "The account accepts cards, but this branch's store does not offer online card right now — it is off in the store settings or closed in this environment.",
       },
       updatedAt: "State read at {{at}}. Refreshes on its own every two and a half minutes.",
+      mfaRequired:
+        "Linking or switching the account requires two-factor authentication. Set it up under My security and come back here.",
     },
 
     /*
@@ -201,10 +203,14 @@ const enUSSettings = {
       title: "Branch card machine",
       subtitle:
         "Pair this branch's Mercado Pago Point machine and the waiter starts charging debit and credit from the screen: the device wakes up asking for the card, and the receipt carries an authorization code like any card-present sale.",
+      subtitleReleaseOff:
+        "Once charging on the card machine is enabled, the waiter starts charging debit and credit from the screen. Until then, this tab is for seeing and unpairing devices that are already paired.",
       loading: "Loading…",
       releaseOff: "Charging on the card reader is not enabled in this release.",
       releaseOffBody:
         "Pairing is built and ready, but it stays behind a block only a real device can clear: a sale, a cancellation, a dropout and a recovery on the terminal itself. Until then, staff charge on the reader by hand and record the payment on the bill — Pix and card on the public link do not depend on this.",
+      releaseOffExit:
+        "Devices paired before this block stay listed below and can be unpaired: the wall does not lock the exit.",
       loadFailed:
         "Could not read this branch's card machine state. Nothing here was changed — try again.",
       state: {
@@ -237,8 +243,8 @@ const enUSSettings = {
         "Nothing lights up on the card machine when the waiter charges. The device is in the mode where the amount is typed on it, and charges coming from the system are dropped with no error — neither the waiter's screen nor this one could notice.",
       facts: {
         device: "Serial number",
-        lastSeen: "Last seen",
-        never: "The provider has not seen this device yet.",
+        lastSeen: "Confirmed by the provider at",
+        never: "Not checked with the provider yet: tap Find card machines.",
       },
       badges: {
         autonomous: "Standalone mode",
@@ -248,14 +254,26 @@ const enUSSettings = {
       actions: {
         discover: "Find card machines",
         discovering: "Searching…",
-        rediscover: "Find another card machine",
+        rediscover: "Search again and check the mode",
         pair: "Pair",
         pairing: "Pairing…",
         activate: "Reactivate",
+        activating: "Reactivating…",
+        enableRemote: "Turn integrated mode on",
+        enablingRemote: "Turning integrated mode on…",
         unpair: "Unpair",
+        unpairing: "Unpairing…",
         cancel: "Close",
-        retry: "Try again",
+        keepPaired: "Keep it paired",
+        keepCurrent: "Keep the current one",
       },
+      switchActive: {
+        title: "Switch the active card machine?",
+        body:
+          "The branch charges through one card machine at a time. If you continue, {{next}} starts receiving the charges and {{current}} stops right away — a waiter charging on it right now gets no answer.",
+        confirm: "Switch to {{next}}",
+      },
+      labelCounter: "{{used}} of {{max}} characters",
       discover: {
         title: "Devices Mercado Pago sees on this account",
         empty:
@@ -268,6 +286,8 @@ const enUSSettings = {
           "This is the name the waiter sees on screen when charging. Use the place, not the model.",
         autonomous:
           "This device is in standalone mode and will ignore charges from the system until integrated mode is turned on for it.",
+        reconciled:
+          "The mode of every card machine already paired was just checked with the provider.",
       },
       unpair: {
         confirm: "Unpair this card machine",
@@ -293,9 +313,11 @@ const enUSSettings = {
         NO_TERMINAL_PAIRED:
           "No card machine is paired with this branch. Tap Find card machines to list the devices on the account.",
         TERMINAL_NOT_ACCEPTING:
-          "The device is in standalone mode and refuses orders coming over the network. Turn integrated mode on for it — in the Mercado Pago app or in the machine's own menu — and try again.",
+          "The device is in standalone mode and refuses orders coming over the network. Tap Turn integrated mode on next to it on this screen — the same thing the system does when pairing — and try again.",
         DISABLED_FOR_BRANCH:
           "Charging on the card machine is turned off for this branch. That is a configuration decision, not a device failure.",
+        PROVIDER_UNREACHABLE:
+          "The card machine provider did not respond right now. Nothing here was changed — try again in a moment.",
       },
       errors: {
         generic: "Could not finish. Nothing here was changed.",
@@ -871,6 +893,51 @@ const enUSSettings = {
     personalSecurityTab: "My security",
     subscriptionTab: "Plan and usage",
     applied: "Setting applied to the operation.",
+    readOnly:
+      "You can see these settings but not change them: the manage-settings permission is missing.",
+    unknownGroup: "This section does not exist. Pick a tab on the side.",
+    unsavedInTab: "Unsaved changes in this tab",
+    saveBlocked: "Fix the highlighted fields before saving.",
+    conflict_one:
+      "Someone else changed {{count}} of these settings while you were editing. Saving replaces their value with yours.",
+    conflict_other:
+      "Someone else changed {{count}} of these settings while you were editing. Saving replaces their values with yours.",
+    discard: {
+      title: "Discard the changes?",
+      consequence_one: "{{count}} unsaved change will be lost.",
+      consequence_other: "{{count}} unsaved changes will be lost.",
+      keep: "The settings in effect stay the same.",
+      confirm: "Discard",
+    },
+    currencyConfirm: {
+      title: "Change the branch currency?",
+      from: "The currency changes from {{from}} to {{to}}.",
+      noConversion:
+        "No price is converted: every product keeps the same number, shown in the new currency.",
+      everywhere:
+        "Menu, online store, bills and reports start showing {{to}} right away.",
+      footnote:
+        "To go back, change the currency again here — the numbers will not be converted either.",
+      confirm: "Change currency",
+    },
+    rules: {
+      title: "The server will reject this combination:",
+      criticalBelowLate:
+        "The critical order time must be greater than or equal to the late time.",
+      noShowBelowTolerance:
+        "The no-show deadline must be greater than or equal to the arrival tolerance.",
+      negativeStockVsBlock:
+        "Allowing negative stock and blocking sales without stock are incompatible: pick one.",
+      autoPrintKitchenWithoutPrint:
+        "Turn on kitchen printing before kitchen auto-printing.",
+      autoPrintBarWithoutPrint:
+        "Turn on bar printing before bar auto-printing.",
+    },
+    fieldErrors: {
+      empty: "Enter a number.",
+      belowMin: "The minimum is {{min}}.",
+      aboveMax: "The maximum is {{max}}.",
+    },
     mfa: {
       title: "Two-factor authentication",
       subtitle:
@@ -959,6 +1026,7 @@ const enUSSettings = {
         admin: "Sensitive administrative action.",
         recipes: "Requires complete recipe sheets.",
         privacy: "Privacy: review before enabling.",
+        currency: "Changing the currency converts no price.",
       },
       fields: {
         timezone: {

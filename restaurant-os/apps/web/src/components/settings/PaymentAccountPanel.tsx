@@ -110,6 +110,7 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   const [confirmandoTroca, setConfirmandoTroca] = useState(false);
   const [notaLocal, setNotaLocal] = useState<string | null>(null);
   const motivoRef = useRef<HTMLInputElement | null>(null);
+  const trocaRef = useRef<HTMLDivElement | null>(null);
   const [retornoDoProvedor, setRetornoDoProvedor] = useState<string | null>(
     null,
   );
@@ -150,6 +151,29 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
     motivoRef.current?.focus();
     motivoRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [confirmandoDesvinculo]);
+  // A confirmacao de TROCA (que redireciona dinheiro) tambem move o foco: ela
+  // nasceu em #187 com aria-expanded/aria-controls, mas sem foco.
+  useEffect(() => {
+    if (!confirmandoTroca) return;
+    trocaRef.current?.focus();
+    trocaRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [confirmandoTroca]);
+
+  /*
+   * O SEGUNDO FATOR, PERGUNTADO ANTES DO CLIQUE.
+   *
+   * Vincular e trocar a conta passam pelo step-up financeiro, que recusa quem
+   * nao tem MFA cadastrado (`MFA_ENROLLMENT_REQUIRED`). A frase da recusa ja
+   * era traduzida (#185); o que faltava era nao oferecer o botao a quem so
+   * pode ser recusado. Consulta barata, so para quem pode gerir.
+   */
+  const mfa = useQuery({
+    queryKey: ["mfa", "status"],
+    queryFn: () => api.mfaStatus(token as string),
+    enabled: Boolean(token) && canManage,
+    staleTime: 60_000,
+  });
+  const semSegundoFator = mfa.data ? !mfa.data.enabled : false;
 
   const vincular = useMutation({
     mutationFn: () => api.paymentAccount.linkMercadoPago(token as string),
@@ -445,7 +469,8 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
             <button
               type="button"
               className="pac__btn pac__btn--primary"
-              disabled={emTrabalho}
+              disabled={emTrabalho || semSegundoFator}
+              aria-describedby={semSegundoFator ? "pac-mfa-required" : undefined}
               aria-expanded={situacao === "VINCULADA" ? confirmandoTroca : undefined}
               aria-controls={situacao === "VINCULADA" ? "pac-relink-confirm" : undefined}
               onClick={() =>
@@ -496,9 +521,22 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           </div>
         ) : null}
 
+        {semSegundoFator ? (
+          <p className="pac__hint" id="pac-mfa-required" role="status">
+            {t("settings.paymentAccount.mfaRequired")}
+          </p>
+        ) : null}
+
         {confirmandoTroca && situacao === "VINCULADA" ? (
-          <div className="pac__confirm" id="pac-relink-confirm">
-            <p className="pac__hint">
+          <div
+            className="pac__confirm"
+            id="pac-relink-confirm"
+            ref={trocaRef}
+            role="alertdialog"
+            aria-labelledby="pac-relink-confirm-text"
+            tabIndex={-1}
+          >
+            <p className="pac__hint" id="pac-relink-confirm-text">
               {t("settings.paymentAccount.relink.body", {
                 account: status.accountRef ?? "—",
               })}

@@ -42,6 +42,15 @@ test("gives every report a canonical, refresh-safe URL", () => {
   assert.equal(dashboardReportPath("impact"), "/app/reports/impact");
 });
 
+test("every settings panel is refresh-safe, not only subscription", () => {
+  for (const panel of ["general", "stock", "print", "payment-account", "users"]) {
+    assert.deepEqual(parseDashboardRoute(dashboardSettingsPath(panel)), {
+      section: "settings",
+      entity: { type: "settings", id: panel },
+    });
+  }
+});
+
 test("keeps the subscription settings panel refresh-safe", () => {
   const pathname = dashboardSettingsPath("subscription");
   assert.equal(pathname, "/app/settings/subscription");

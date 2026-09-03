@@ -38,10 +38,16 @@ import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import {
+  aggregateRemoteDataSources,
   deriveRemoteDataState,
+  isRemoteForbiddenError,
   type RemoteDataSourceState,
   type RemoteDataState,
 } from "../lib/remote-data-state";
+import {
+  overviewSourceState,
+  toRemoteDataSource,
+} from "../lib/overview-source-state";
 import {
   authorizedDashboardSections,
   loadSectionModule,
@@ -1067,6 +1073,100 @@ export function OperationalDashboard() {
     tableStats.payment,
   ]);
 
+  /*
+   * AS FONTES DA VISAO GERAL, CADA UMA COM O SEU ESTADO.
+   *
+   * Seis fontes, e nao quatro: sessoes abertas e historico de caixa
+   * alimentavam numeros da tela sem nenhum estado — falha e permissao
+   * negada viravam "0" e "Base em formacao". E um 403 chegado com a tela
+   * aberta virava "a fonte nao respondeu" com um botao de repetir eterno:
+   * `forbidden` e o quinto estado. O agregado abaixo e o que a barra
+   * superior le como sinal "Dados" quando a Visao geral esta ativa — ate
+   * 03/09/2026 ela era a unica secao honesta que nao reportava nada, e o
+   * sinal ficava em "Nao observados" justamente na tela inicial.
+   */
+  const overviewSourceStates = {
+    floor: overviewSourceState({
+      allowed: sectionAllowsQuery("overview", "tables", sectionAccessContext),
+      isLoading: tablesQuery.isLoading,
+      isError: tablesQuery.isError,
+      forbidden: isRemoteForbiddenError(tablesQuery.error),
+    }),
+    production: overviewSourceState({
+      allowed:
+        sectionAllowsQuery("overview", "kitchen-tickets", sectionAccessContext) ||
+        sectionAllowsQuery("overview", "bar-tickets", sectionAccessContext),
+      isLoading: kitchenQuery.isLoading || barQuery.isLoading,
+      isError: kitchenQuery.isError || barQuery.isError,
+      forbidden:
+        isRemoteForbiddenError(kitchenQuery.error) ||
+        isRemoteForbiddenError(barQuery.error),
+    }),
+    cash: overviewSourceState({
+      allowed: sectionAllowsQuery("overview", "cash-current", sectionAccessContext),
+      isLoading: cashCurrentQuery.isLoading,
+      isError: cashCurrentQuery.isError,
+      forbidden: isRemoteForbiddenError(cashCurrentQuery.error),
+    }),
+    cashHistory: overviewSourceState({
+      allowed: sectionAllowsQuery("overview", "cash-history", sectionAccessContext),
+      isLoading: cashHistoryQuery.isLoading,
+      isError: cashHistoryQuery.isError,
+      forbidden: isRemoteForbiddenError(cashHistoryQuery.error),
+    }),
+    sessions: overviewSourceState({
+      allowed: sectionAllowsQuery("overview", "sessions", sectionAccessContext),
+      isLoading: sessionsQuery.isLoading,
+      isError: sessionsQuery.isError,
+      forbidden: isRemoteForbiddenError(sessionsQuery.error),
+    }),
+    delivery: overviewSourceState({
+      // Capability off e um estado deliberado do release, nunca uma falha;
+      // sem ela a consulta nem montou, entao isLoading/isError do observer
+      // nao dizem nada aqui.
+      allowed:
+        deliveryReleasePolicy !== "unavailable" &&
+        sectionAllowsQuery("overview", "delivery-overview", sectionAccessContext),
+      hold: deliveryReleasePolicy === "hold",
+      isLoading: deliveryQuery.isLoading,
+      isError: deliveryQuery.isError,
+      forbidden: isRemoteForbiddenError(deliveryQuery.error),
+    }),
+  };
+  const overviewRemote = aggregateRemoteDataSources([
+    toRemoteDataSource(overviewSourceStates.floor, tablesQuery.dataUpdatedAt),
+    toRemoteDataSource(
+      overviewSourceStates.production,
+      Math.min(kitchenQuery.dataUpdatedAt, barQuery.dataUpdatedAt),
+    ),
+    toRemoteDataSource(overviewSourceStates.cash, cashCurrentQuery.dataUpdatedAt),
+    toRemoteDataSource(
+      overviewSourceStates.cashHistory,
+      cashHistoryQuery.dataUpdatedAt,
+    ),
+    toRemoteDataSource(overviewSourceStates.sessions, sessionsQuery.dataUpdatedAt),
+    toRemoteDataSource(overviewSourceStates.delivery, deliveryQuery.dataUpdatedAt),
+  ]);
+  const overviewRemoteState = overviewRemote?.state ?? "unavailable";
+  const overviewRemoteUpdatedAt = overviewRemote?.updatedAt ?? 0;
+  useEffect(() => {
+    if (activeSection !== "overview") return;
+    reportRemoteState("overview", overviewRemoteState, overviewRemoteUpdatedAt);
+  }, [activeSection, overviewRemoteState, overviewRemoteUpdatedAt, reportRemoteState]);
+
+  // As secoes que um botao de navegacao da Visao geral consegue abrir de
+  // fato. `navigateDashboard` recusa em silencio o que nao esta aqui — e um
+  // botao que nao faz absolutamente nada e pior do que um desabilitado.
+  const reachableSections = useMemo(() => {
+    const reachable = new Set<string>();
+    for (const section of visibleSections) {
+      if (sectionAccessDecision(section, sectionAccessContext).allowed) {
+        reachable.add(section);
+      }
+    }
+    return reachable;
+  }, [sectionAccessContext, visibleSections]);
+
   async function refreshOperationalData() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
@@ -1213,71 +1313,15 @@ export function OperationalDashboard() {
             operationalHealth={operationalHealth}
             cashSummary={cashCurrent ?? null}
             deliveryOverview={deliveryOverview ?? null}
-            sourceStates={{
-              floor: !sectionAllowsQuery(
-                "overview",
-                "tables",
-                sectionAccessContext,
-              )
-                ? "unavailable"
-                : tablesQuery.isLoading
-                  ? "loading"
-                  : tablesQuery.isError
-                    ? "error"
-                    : "ready",
-              production:
-                !sectionAllowsQuery(
-                  "overview",
-                  "kitchen-tickets",
-                  sectionAccessContext,
-                ) &&
-                !sectionAllowsQuery(
-                  "overview",
-                  "bar-tickets",
-                  sectionAccessContext,
-                )
-                  ? "unavailable"
-                  : kitchenQuery.isLoading || barQuery.isLoading
-                    ? "loading"
-                    : kitchenQuery.isError || barQuery.isError
-                      ? "error"
-                      : "ready",
-              cash: !sectionAllowsQuery(
-                "overview",
-                "cash-current",
-                sectionAccessContext,
-              )
-                ? "unavailable"
-                : cashCurrentQuery.isLoading
-                  ? "loading"
-                  : cashCurrentQuery.isError
-                    ? "error"
-                    : "ready",
-              delivery:
-                // Capability off e um estado deliberado do release, nunca uma
-                // falha; sem ela a consulta nem montou, entao isLoading/isError
-                // do observer nao dizem nada aqui.
-                deliveryReleasePolicy === "unavailable" ||
-                !sectionAllowsQuery(
-                  "overview",
-                  "delivery-overview",
-                  sectionAccessContext,
-                )
-                  ? "unavailable"
-                  : deliveryReleasePolicy === "hold" || deliveryQuery.isLoading
-                    ? "loading"
-                    : deliveryQuery.isError
-                      ? "error"
-                      : "ready",
-            }}
-            onRetry={() => {
-              void refreshOperationalData();
-            }}
+            sourceStates={overviewSourceStates}
+            reachableSections={reachableSections}
+            onRetry={() => refreshOperationalData()}
             onGoToFloor={() => setActiveSection("floor")}
             onGoToKitchen={() => setActiveSection("kitchen")}
             onGoToBilling={() => setActiveSection("billing")}
             onGoToCash={() => setActiveSection("cash")}
             onGoToDelivery={() => setActiveSection("delivery")}
+            onGoToAlerts={() => setActiveSection("alerts")}
             onFocusTable={(tableId) => {
               setSelectedTableId(tableId);
               setActiveSection("floor");

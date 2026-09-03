@@ -792,6 +792,8 @@ const ptBRWaiter = {
               "A maquininha desta filial está em modo autônomo: ela ignora cobranças enviadas pelo sistema. Digite o valor no próprio aparelho e registre à mão; o dono liga o modo integrado em Configurações → Recebimento.",
             DISABLED_FOR_BRANCH:
               "Cobrar pela maquininha está desligado para esta filial. Não é falha — receba por outro meio e fale com o gerente se precisar ligar.",
+            PROVIDER_UNREACHABLE:
+              "O provedor da maquininha não respondeu agora. Nada foi alterado: tente de novo em instantes; se insistir, receba por outro meio.",
           },
         },
         errors: {

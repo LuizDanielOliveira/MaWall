@@ -219,7 +219,16 @@ export type PointUnavailableReason =
   | 'NO_TERMINAL_PAIRED'
   /** Pareada, mas em modo que ignora ordens da rede. */
   | 'TERMINAL_NOT_ACCEPTING'
-  | 'DISABLED_FOR_BRANCH';
+  | 'DISABLED_FOR_BRANCH'
+  /**
+   * O provedor nao respondeu, ou respondeu fora do contrato, na hora de
+   * listar aparelhos ou trocar o modo de um. Ate 03/09/2026 isso escapava de
+   * `discover`/`pair`/`activate` como `IntegrationAdapterError` puro — 500,
+   * "Internal server error" em ingles na faixa vermelha do dono. E o setimo
+   * motivo porque tem saida propria: esperar e tentar de novo, sem mexer em
+   * conta nem em aparelho.
+   */
+  | 'PROVIDER_UNREACHABLE';
 
 export class PointTerminalUnavailableError extends Error {
   readonly name = 'PointTerminalUnavailableError';
@@ -247,6 +256,8 @@ export const POINT_UNAVAILABLE_MESSAGES: Readonly<
   TERMINAL_NOT_ACCEPTING:
     'A maquininha desta filial esta em modo autonomo e ignora cobrancas enviadas pelo sistema. Habilite o modo integrado em Configuracoes.',
   DISABLED_FOR_BRANCH: 'Maquininha desabilitada para esta filial.',
+  PROVIDER_UNREACHABLE:
+    'O provedor da maquininha nao respondeu agora. Nada foi alterado; tente de novo em instantes.',
 });
 
 export function pointUnavailable(
