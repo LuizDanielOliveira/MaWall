@@ -1245,7 +1245,10 @@ export class BillsService {
         );
       }
       if (current.totalCents <= 0) {
-        throw recusa('BILL_NO_BALANCE_TO_SPLIT', 'Conta sem saldo para dividir.');
+        throw recusa(
+          'BILL_NO_BALANCE_TO_SPLIT',
+          'Conta sem saldo para dividir.',
+        );
       }
 
       // O plano nasce somente depois do lock e do reload autoritativo. Assim
