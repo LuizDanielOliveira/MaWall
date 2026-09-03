@@ -262,8 +262,16 @@ export function attachWebVitals(reporter: RumReporter): () => void {
  */
 export function armRum(send: RumSender, env?: ImportMetaEnv): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
+  // Leitura EXPLICITA da chave, e nao do objeto inteiro: o contrato do carimbo
+  // publico (`public-config-fingerprint.test.mjs`) so reconhece uma chave como
+  // consumida quando ela aparece como `import.meta.env.VITE_*` no fonte. Um
+  // `env` injetado (testes) continua tendo precedencia.
   const rate = rumSampleRate(
-    (env ?? import.meta.env) as unknown as { VITE_RUM_SAMPLE_RATE?: unknown },
+    env ?? {
+      VITE_RUM_SAMPLE_RATE: import.meta.env.VITE_RUM_SAMPLE_RATE,
+      MODE: import.meta.env.MODE,
+      DEV: import.meta.env.DEV,
+    },
   );
   if (rate <= 0) return;
 
