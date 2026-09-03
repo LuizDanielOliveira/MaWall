@@ -167,6 +167,7 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'addressReference',
       'latitude',
       'longitude',
+      'paymentIntentNote',
       'sourceIpHash',
     ],
     rationale:
@@ -185,6 +186,7 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'arrivedLatitude',
       'arrivedLongitude',
       'routeGeometry',
+      'deliveryProofNote',
     ],
     rationale:
       'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa.',
@@ -220,9 +222,9 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
     model: 'Order',
     disposition: 'REDACT',
-    fields: ['customerName', 'customerPhone'],
+    fields: ['customerName', 'customerPhone', 'fulfillmentNote'],
     rationale:
-      'O pedido e a base da NOTA FISCAL e do fechamento de caixa: a linha NAO pode sair, e apagar Order arrastaria itens, conta e pagamento. As duas colunas de identificacao do cliente, porem, nao sao parte do documento fiscal — sao conveniencia de balcao. Elas saem; o pedido fica inteiro.',
+      'O pedido e a base da NOTA FISCAL e do fechamento de caixa: a linha NAO pode sair, e apagar Order arrastaria itens, conta e pagamento. As tres colunas de identificacao do cliente, porem, nao sao parte do documento fiscal — sao conveniencia de balcao e endereco de entrega. Elas saem; o pedido fica inteiro. `fulfillmentNote` entrou em 02/09/2026 (achado LGPD-04): ela recebe o `addressLabel` do ticket no aceite do link publico e a rua/complemento/referencia no canal de marketplace, e ficava de fora do plano enquanto as duas vizinhas saiam — uma conta encerrada continuava carregando o endereco de porta de quem pediu.',
   },
   {
     model: 'CouponRedemption',

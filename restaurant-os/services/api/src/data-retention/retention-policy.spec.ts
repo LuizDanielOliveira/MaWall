@@ -362,6 +362,175 @@ describe('retention policy', () => {
     }
   });
 
+  /*
+   * ===================================================================
+   * A VARREDURA DO SCHEMA (02/09/2026, achado LGPD-04)
+   * ===================================================================
+   *
+   * O BURACO QUE ESTE CASO FECHA. Todos os guardas acima conferem o que JA foi
+   * declarado: o prazo existe, a coluna de corte existe, o documento cita o
+   * modelo. Nenhum deles olha para o SCHEMA atras de coluna pessoal que ninguem
+   * declarou — e foi exatamente assim que `Order.fulfillmentNote` atravessou
+   * quatro meses. Ela recebe o endereco no aceite do link publico e a
+   * rua/complemento/referencia no canal de marketplace, e nao existia no
+   * inventario, nem no plano de anonimizacao, nem na eliminacao do titular, nem
+   * no documento de acesso. A suite inteira ficava verde.
+   *
+   * O SENTIDO E O INVERSO DOS OUTROS: aqui o schema acusa o codigo. Toda coluna
+   * de TEXTO ou COORDENADA, num modelo JA classificado como portador de dado
+   * pessoal, cujo nome carrega um radical de dado pessoal, precisa estar
+   * declarada — ou ter excecao ESCRITA aqui, com o motivo.
+   *
+   * POR QUE SO NOS MODELOS JA CLASSIFICADOS. Varrer o schema inteiro por
+   * radical produziria dezenas de falsos (`Product.name`, `Category.name`,
+   * `Branch.name`) e um teste que grita sempre e um teste que ninguem le. O
+   * recorte e a fronteira que interessa: a tabela ja e sabidamente de gente, e
+   * o defeito e a coluna esquecida DENTRO dela.
+   */
+  it('nao deixa coluna pessoal NAO DECLARADA dentro de modelo ja classificado', () => {
+    /** Radicais de dado pessoal em nome de coluna. */
+    const RADICAIS =
+      /(address|phone|email|document|cpf|cnpj|name|note|latitude|longitude|birth)/i;
+    /** Tipos que podem CARREGAR o dado. Um `Int` de contagem nunca carrega. */
+    const TIPOS = new Set(['String', 'Json', 'Float', 'Decimal', 'Bytes']);
+
+    /**
+     * AS EXCECOES, com o motivo escrito. Uma linha aqui e uma DECISAO, e nao um
+     * silenciamento: quem acrescentar uma sem motivo esta escrevendo a proxima
+     * `fulfillmentNote`.
+     */
+    const EXCECOES: Record<string, string> = {
+      // Ja e limpa pela eliminacao individual do entregador —
+      // `COURIER_EXTRA_CLEARED_FIELDS` em courier-data-subject.service.ts:85 a
+      // zera de proposito FORA da comparacao com o plano, para que a rota
+      // individual limpe mais do que a anonimizacao de conta.
+      'Courier.notes':
+        'zerada por COURIER_EXTRA_CLEARED_FIELDS na eliminacao do proprio entregador',
+      // `Supplier` e pessoa JURIDICA: a nota e sobre a relacao comercial
+      // ("entrega as tercas", "pedir nota com IE"), nao sobre um titular.
+      'Supplier.notes': 'fornecedor e pessoa juridica, nao titular de dado',
+      // O motivo OPERACIONAL da supressao ("bounce permanente em 12/07"). O
+      // dado pessoal desta tabela e o e-mail, que ja esta declarado.
+      'EmailSuppression.notes':
+        'motivo operacional da supressao; o dado pessoal da tabela e o e-mail, ja declarado',
+    };
+
+    const naoDeclaradas: string[] = [];
+    for (const declaracao of PERSONAL_DATA_MODELS) {
+      const bloco = blocoDoModelo(declaracao.model);
+      const declaradas = new Set<string>(declaracao.fields);
+      for (const linha of bloco.split('\n')) {
+        const campo = /^\s+(\w+)\s+(\w+)/.exec(linha);
+        if (!campo) continue;
+        const [, coluna, tipo] = campo;
+        if (!TIPOS.has(tipo.replace('?', ''))) continue;
+        if (!RADICAIS.test(coluna)) continue;
+        if (declaradas.has(coluna)) continue;
+        const chave = `${declaracao.model}.${coluna}`;
+        if (EXCECOES[chave]) continue;
+        naoDeclaradas.push(chave);
+      }
+    }
+
+    expect(naoDeclaradas).toEqual([]);
+  });
+
+  /*
+   * ===================================================================
+   * A OUTRA METADE DA VARREDURA (03/09/2026) — A TABELA QUE NINGUEM CLASSIFICOU
+   * ===================================================================
+   *
+   * O QUE A METADE ACIMA NAO ALCANCA. Ela varre DENTRO dos modelos que ja estao
+   * em `PERSONAL_DATA_MODELS`, e por isso e cega para o caso mais comum de
+   * amanha: uma tabela NOVA. Quem acrescentar `model ClienteVip { phone String
+   * }` sem escrever uma linha de declaracao nao aparece na varredura de cima —
+   * o laco dela comeca em `PERSONAL_DATA_MODELS`, e o modelo novo nao esta la.
+   * O resultado seria exatamente a historia de `Order.fulfillmentNote` outra
+   * vez, so que num nivel acima: dado pessoal no banco, prazo nenhum declarado,
+   * suite inteira verde.
+   *
+   * O QUE ESTE CASO EXIGE. Toda coluna de texto ou coordenada, em QUALQUER
+   * modelo do schema, cujo nome carregue um radical de dado pessoal, obriga o
+   * modelo a estar declarado em `PERSONAL_DATA_MODELS` — e declarar ali nao e
+   * de graca: `assertPersonalDataInventory` exige `retentionKey` valido,
+   * `coveredByResourceKey` que aponte para uma purga que REALMENTE apaga, ou
+   * uma `note` escrita dizendo por que nao ha relogio. Ou seja: a coluna nova
+   * so entra acompanhada da resposta "por quanto tempo ela fica".
+   *
+   * POR QUE O RADICAL AQUI E MAIS ESTREITO QUE O DE CIMA, e a diferenca e
+   * medida e nao gosto. Rodar o radical largo (com `name` e `note`) contra os
+   * 139 modelos nao classificados devolve dezenas de `Product.name`,
+   * `Category.name`, `Printer.name` — um teste que grita sempre e um teste que
+   * alguem desliga. O radical estreito devolve QUATRO linhas no schema de hoje,
+   * as quatro do `Branch`, e as quatro sao a mesma decisao escrita abaixo. Um
+   * teto de quatro excecoes e um teste que continua sendo lido.
+   *
+   * A SEGUNDA REDE, para o que o radical estreito perderia: uma coluna cujo
+   * nome COMECA com o ator ("customerName", "recipientNotes") tambem obriga a
+   * declaracao, porque ali o ambiguo `name` deixa de ser ambiguo — ninguem
+   * chama a coluna de nome de um produto de `customerName`. Hoje ela devolve
+   * zero, e e assim que uma rede preventiva deve nascer.
+   */
+  it('nao deixa MODELO NAO CLASSIFICADO carregar coluna de dado pessoal', () => {
+    /**
+     * Radicais que so nomeiam dado de GENTE, em qualquer tabela. `name` e
+     * `note` ficam de fora de proposito — ver o comentario acima.
+     */
+    const RADICAIS_DIRETOS =
+      /(phone|email|cpf|cnpj|birth|postal|latitude|longitude|address|document|taxid)/i;
+    /** O ator no comeco do nome desfaz a ambiguidade de `name`/`note`. */
+    const ATOR_NO_COMECO =
+      /^(customer|client|guest|courier|driver|supplier|employee|staff|subject|recipient|payer|holder|buyer|contact)[A-Z]/;
+    const NOME_OU_NOTA = /(Name|Note|Notes)$/;
+    /** Tipos que podem CARREGAR o dado. Um `Int` de contagem nunca carrega. */
+    const TIPOS = new Set(['String', 'Json', 'Float', 'Decimal', 'Bytes']);
+
+    /**
+     * AS EXCECOES, com o motivo escrito — mesma disciplina da varredura acima.
+     *
+     * As quatro de hoje sao a MESMA decisao: `Branch` e o CONTROLADOR, e nao um
+     * titular. O endereco, as coordenadas e o telefone dali sao os do
+     * restaurante, publicados de proposito no perfil publico da loja (o aviso
+     * de privacidade do checkout identifica o controlador justamente com eles).
+     * Dado de pessoa juridica que a propria empresa publica nao tem prazo de
+     * eliminacao a declarar.
+     */
+    const EXCECOES: Record<string, string> = {
+      'Branch.addressLabel': 'endereco do restaurante (controlador), publicado',
+      'Branch.latitude': 'coordenada do restaurante (controlador), publicada',
+      'Branch.longitude': 'coordenada do restaurante (controlador), publicada',
+      'Branch.publicStoreContactPhone':
+        'telefone do restaurante (controlador), publicado no perfil da loja',
+    };
+
+    const declarados = new Set(
+      PERSONAL_DATA_MODELS.map((declaracao) => declaracao.model),
+    );
+    const semPolitica: string[] = [];
+    for (const [, modelo, corpo] of SCHEMA.matchAll(
+      /\nmodel (\w+) \{([\s\S]*?)\n\}/g,
+    )) {
+      if (declarados.has(modelo)) continue;
+      for (const linha of corpo.split('\n')) {
+        const campo = /^\s+(\w+)\s+(\w+)/.exec(linha);
+        if (!campo) continue;
+        const [, coluna, tipo] = campo;
+        if (!TIPOS.has(tipo)) continue;
+        const pessoal =
+          RADICAIS_DIRETOS.test(coluna) ||
+          (ATOR_NO_COMECO.test(coluna) && NOME_OU_NOTA.test(coluna));
+        if (!pessoal) continue;
+        const chave = `${modelo}.${coluna}`;
+        if (EXCECOES[chave]) continue;
+        semPolitica.push(chave);
+      }
+    }
+
+    // Vazio, e nao "menor que N": um teto numerico aqui seria um orcamento de
+    // dado pessoal sem prazo, e isso e exatamente o que nao se orca.
+    expect(semPolitica).toEqual([]);
+  });
+
   it('mantem o documento do inventario em sincronia com o codigo', () => {
     // Um documento de inventario que pode divergir do codigo nao e inventario:
     // e uma foto antiga. `docs/lgpd-baseline-operacional.md` (13/07) descrevia
