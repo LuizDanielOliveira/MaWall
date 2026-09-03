@@ -15,12 +15,9 @@
     "dev": "vite --host 127.0.0.1 --port 5173",
     "prebuild": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "build": "pnpm --filter @restaurant-os/help-catalog build && tsc -b && vite build",
-    "prelint": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "lint": "node ./scripts/lint-budget.mjs",
-    "pretest": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "test": "node --test ./src/lib/*.test.mjs",
     "preview": "vite preview --port 4173",
-    "pretypecheck": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "typecheck": "tsc --noEmit",
     "start": "node ./serve.mjs"
   },
