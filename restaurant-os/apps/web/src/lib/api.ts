@@ -6838,7 +6838,11 @@ export type PaymentTerminal = {
    */
   acceptsRemoteOrders: boolean;
   active: boolean;
-  /** Quando o provedor viu o aparelho pela ultima vez. Null = nunca viu. */
+  /**
+   * Quando o provedor CONFIRMOU este aparelho pela ultima vez: no pareamento,
+   * na reativacao e a cada "Procurar maquininhas" (que reconcilia o modo).
+   * Null = nunca conferido. Nao e telemetria do aparelho.
+   */
   lastSeenAt: string | null;
 };
 
@@ -11662,10 +11666,13 @@ export const api = {
      * de chamadas) e nao pode ser repetida por um pre-fetch de navegador.
      */
     discover(token: string) {
-      return apiFetch<{ devices: PaymentTerminalDevice[] }>(
-        "/payments/terminals/discover",
-        { method: "POST", token },
-      );
+      // Traz o retrato junto: o servidor reconcilia o modo real dos aparelhos
+      // ja pareados com o que o provedor acabou de listar, e a tela adota o
+      // retrato novo em vez de continuar mostrando o do dia do pareamento.
+      return apiFetch<{
+        devices: PaymentTerminalDevice[];
+        panel: PaymentTerminalsView;
+      }>("/payments/terminals/discover", { method: "POST", token });
     },
 
     pair(token: string, deviceId: string, label: string) {

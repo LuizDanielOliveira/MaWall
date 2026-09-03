@@ -1,4 +1,5 @@
 import { ApiError } from "../../lib/api-error";
+import { periodRangeFrom } from "../../lib/business-day";
 import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 import type {
   KitchenTicket,
@@ -9,7 +10,12 @@ import type {
 } from "../../lib/api";
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
 import { orderItemTotalCents, resolveOrderTotal } from "./orders.money";
-import { formatCurrency, formatDate, formatTime } from "../../ui/formatters";
+import {
+  formatCurrency,
+  formatDate,
+  formatTime,
+  getActiveFormatting,
+} from "../../ui/formatters";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
 export type Translator = (
@@ -172,21 +178,9 @@ export function getOrderStations(order: Order) {
   return [...stations];
 }
 
+/** "Hoje" no fuso da filial — a mesma regua de `billing.utils.ts`. */
 export function getOrderPeriodRange(period: OrdersPeriod) {
-  const now = new Date();
-  const from = new Date(now);
-
-  if (period === "today") {
-    from.setHours(0, 0, 0, 0);
-  } else if (period === "24h") {
-    from.setTime(now.getTime() - 24 * 60 * 60 * 1000);
-  } else {
-    from.setTime(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  }
-
-  return {
-    from: from.toISOString(),
-  };
+  return periodRangeFrom(period, { timeZone: getActiveFormatting().timeZone });
 }
 
 export function getOrderTimeline(

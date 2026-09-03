@@ -2700,7 +2700,7 @@ const ptBR = {
       filterTable: "Filtrar por mesa",
       allTables: "Todas as mesas",
       filterPeriod: "Filtrar por período",
-      periodToday: "Hoje",
+      periodToday: "Hoje (dia da filial)",
       period24h: "Últimas 24h",
       period7d: "Últimos 7 dias",
       lateOnly: "Só atrasados",
@@ -3157,7 +3157,7 @@ const ptBR = {
       tableAria: "Mesa",
       allTables: "Todas as mesas",
       periodAria: "Período",
-      periodToday: "Hoje",
+      periodToday: "Hoje (dia da filial)",
       period24h: "Últimas 24h",
       period7d: "Últimos 7 dias",
       sortAria: "Ordenação",
@@ -6386,6 +6386,23 @@ const ptBR = {
   reservations: {
     errors: {
       unexpected: "Erro inesperado.",
+    },
+    /* Texto que vivia em props (`label=`, `hint=`), invisivel as duas
+       heuristicas do portao de i18n — e por isso a terceira nasceu. */
+    stats: {
+      reservationsToday: "Reservas no dia",
+      activeCount_one: "{{count}} ativa",
+      activeCount_other: "{{count}} ativas",
+      arrivingNow: "Chegando agora",
+      operationalWindow: "Janela operacional",
+      activeQueue: "Fila ativa",
+      longestWait: "Maior espera {{minutes}} min",
+      noWait: "Sem espera",
+      freeTables: "Mesas livres",
+      registeredTables_one: "{{count}} mesa cadastrada",
+      registeredTables_other: "{{count}} mesas cadastradas",
+      noTableAccess: "Sem acesso ao mapa de mesas",
+      forecast: "Previsão",
     },
     seatDialog: {
       subtitle_one: "Mesas compatíveis para {{count}} pessoa",

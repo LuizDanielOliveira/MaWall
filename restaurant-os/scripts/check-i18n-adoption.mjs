@@ -14,6 +14,14 @@
  * portão dizia zero. `jsxText` conta nós de texto JSX (o que fica entre `>`
  * e `<` na mesma linha, fora de `{}`) com pelo menos duas palavras. Mesma
  * catraca, baseline própria dentro do mesmo arquivo.
+ *
+ * TERCEIRA HEURÍSTICA (03/09/2026, rodada seguinte): texto cru em PROP.
+ * `label="Mesas livres"`, `hint={\`Maior espera ${n} min\`}` e
+ * `aria-label="Dia anterior"` não são nó de texto nem têm acento — as duas
+ * heurísticas anteriores diziam zero. `propText` conta literais com duas
+ * palavras ou mais nas props de texto (`label`, `hint`, `title`,
+ * `placeholder`, `aria-label`, `description`), string ou template. Mesma
+ * catraca, baseline própria.
  */
 
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
@@ -56,10 +64,26 @@ function countJsxText(source) {
   return n;
 }
 
+// Prop de texto com literal (string ou template) de duas palavras ou mais.
+// `${...}` sai antes da contagem: interpolação não é texto cru.
+const PROP_TEXT =
+  /\b(?:label|hint|title|placeholder|aria-label|description)=(?:"([^"\n]*)"|\{`([^`\n]*)`\})/g;
+
+function countPropText(source) {
+  let n = 0;
+  for (const match of source.matchAll(PROP_TEXT)) {
+    const literal = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
+    if (TWO_WORDS.test(literal)) n += 1;
+  }
+  return n;
+}
+
 const files = {};
 let total = 0;
 const jsxFiles = {};
 let jsxTotal = 0;
+const propFiles = {};
+let propTotal = 0;
 for (const f of walk(WEB_SRC)) {
   const source = readFileSync(f, "utf8");
   const rel = relative(WEB_SRC, f).replaceAll("\\", "/");
@@ -74,6 +98,11 @@ for (const f of walk(WEB_SRC)) {
       jsxFiles[rel] = j;
       jsxTotal += j;
     }
+    const p = countPropText(source);
+    if (p > 0) {
+      propFiles[rel] = p;
+      propTotal += p;
+    }
   }
 }
 
@@ -82,9 +111,11 @@ const current = {
   total,
   files,
   jsxText: { total: jsxTotal, files: jsxFiles },
+  propText: { total: propTotal, files: propFiles },
 };
 console.log(`[i18n] ${total} caracteres acentuados hardcoded em ${Object.keys(files).length} arquivos TSX.`);
 console.log(`[i18n] ${jsxTotal} nós de texto JSX com duas palavras ou mais em ${Object.keys(jsxFiles).length} arquivos TSX.`);
+console.log(`[i18n] ${propTotal} props de texto com literal cru em ${Object.keys(propFiles).length} arquivos TSX.`);
 
 if (!existsSync(BASELINE_PATH)) {
   writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2) + "\n");
@@ -116,6 +147,21 @@ for (const [file, n] of Object.entries(jsxFiles)) {
     failures.push(`arquivo novo com texto JSX cru: ${file} (${n}). Texto novo nasce em t().`);
   } else if (n > base) {
     failures.push(`${file}: nós de texto JSX cru subiram ${base} → ${n}.`);
+  } else if (n < base) {
+    improvements += 1;
+  }
+}
+
+if (!baseline.propText && !UPDATE) {
+  failures.push("baseline sem `propText`: rode check:web:i18n:update para registrar o estoque de texto cru em props.");
+}
+for (const [file, n] of Object.entries(propFiles)) {
+  const base = baseline.propText?.files?.[file];
+  if (!baseline.propText) break;
+  if (base === undefined) {
+    failures.push(`arquivo novo com texto cru em prop: ${file} (${n}). Texto novo nasce em t().`);
+  } else if (n > base) {
+    failures.push(`${file}: props de texto com literal cru subiram ${base} → ${n}.`);
   } else if (n < base) {
     improvements += 1;
   }

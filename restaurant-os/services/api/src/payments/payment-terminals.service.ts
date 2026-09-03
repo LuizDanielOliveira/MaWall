@@ -23,9 +23,11 @@ import { PrismaService } from '../database/prisma.service';
 import {
   POINT_TERMINAL_REGISTRY,
   PointTerminalUnavailableError,
+  pointUnavailable,
   type PointDevice,
   type PointTerminalRegistry,
 } from './point-terminal.port';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { TenantContextService } from '../database/tenant-context.service';
 
@@ -116,10 +118,44 @@ export class PaymentTerminalsService {
    * responder uma pergunta que so importa no dia em que alguem compra uma
    * maquininha nova.
    */
-  async discover(user: JwtPayload): Promise<{ devices: PointDevice[] }> {
+  async discover(
+    user: JwtPayload,
+  ): Promise<{ devices: PointDevice[]; panel: TerminalPanel }> {
     const branchId = this.requireBranch(user);
     const provedor = await this.provedor(user.tenantId, branchId);
-    return { devices: await provedor.listDevices() };
+    const devices = await this.noProvedor(() => provedor.listDevices());
+
+    /*
+     * A UNICA HORA EM QUE O PROVEDOR DIZ O MODO REAL DO APARELHO.
+     *
+     * `acceptsRemoteOrders` so era escrito como `true`, no parear e no
+     * reativar: o retrato do painel era o do dia do pareamento, e "Pronta
+     * para cobrar" nunca mais era conferido. Se alguem trocasse o modo na
+     * propria maquininha, o painel ficava verde para sempre e o estado que
+     * ele existe para gritar (MODO_AUTONOMO) era inalcancavel por dado nosso.
+     *
+     * A lista que acabou de chegar carrega o modo de cada aparelho; os que
+     * ja estao pareados nesta filial sao reconciliados aqui, e `lastSeenAt`
+     * passa a dizer o que o rotulo promete — quando o provedor confirmou o
+     * aparelho pela ultima vez.
+     */
+    const agora = new Date();
+    for (const device of devices) {
+      await this.prisma.paymentTerminal.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          provider: MERCADOPAGO_PROVIDER,
+          deviceId: device.id,
+        },
+        data: {
+          acceptsRemoteOrders: device.acceptsRemoteOrders,
+          lastSeenAt: agora,
+        },
+      });
+    }
+
+    return { devices, panel: await this.panel(user) };
   }
 
   /**
@@ -145,7 +181,7 @@ export class PaymentTerminalsService {
      * chega a quem esta na tela de configuracoes, que e quem pode resolver.
      */
     const provedor = await this.provedor(user.tenantId, branchId);
-    await provedor.enableRemoteOrders(input.deviceId);
+    await this.noProvedor(() => provedor.enableRemoteOrders(input.deviceId));
 
     await this.prisma.$transaction(async (tx) => {
       await tx.paymentTerminal.updateMany({
@@ -245,7 +281,7 @@ export class PaymentTerminalsService {
     // Mesma ordem do pareamento, e pela mesma razao: o indice parcial recusa
     // duas ativas, entao a antiga sai antes de a nova entrar.
     const provedor = await this.provedor(user.tenantId, branchId);
-    await provedor.enableRemoteOrders(alvo.deviceId);
+    await this.noProvedor(() => provedor.enableRemoteOrders(alvo.deviceId));
 
     await this.prisma.$transaction(async (tx) => {
       await tx.paymentTerminal.updateMany({
@@ -288,15 +324,45 @@ export class PaymentTerminalsService {
     try {
       return await this.registry.for({ tenantId, branchId });
     } catch (error) {
-      if (error instanceof PointTerminalUnavailableError) {
-        throw new ServiceUnavailableException({
-          code: error.code,
-          reason: error.reason,
-          message: error.message,
-        });
-      }
-      throw error;
+      throw this.traduzida(error);
     }
+  }
+
+  /**
+   * UMA CHAMADA AO APARELHO, com a recusa traduzida para a taxonomia da tela.
+   *
+   * `provedor()` traduzia so a abertura da credencial; o que o aparelho
+   * respondia depois (`listDevices`, `enableRemoteOrders`) escapava como
+   * `Error` puro — 500 e "Internal server error" em ingles —, inclusive a
+   * conta revogada no momento do pareamento, que ja tinha frase pronta no
+   * catalogo e nunca chegava a ela.
+   */
+  private async noProvedor<T>(chamada: () => Promise<T>): Promise<T> {
+    try {
+      return await chamada();
+    } catch (error) {
+      throw this.traduzida(error);
+    }
+  }
+
+  private traduzida(error: unknown): unknown {
+    if (error instanceof PointTerminalUnavailableError) {
+      return new ServiceUnavailableException({
+        code: error.code,
+        reason: error.reason,
+        message: error.message,
+      });
+    }
+    if (error instanceof IntegrationAdapterError) {
+      const motivo = pointUnavailable('PROVIDER_UNREACHABLE');
+      return new ServiceUnavailableException({
+        code: motivo.code,
+        reason: motivo.reason,
+        message: motivo.message,
+        providerCode: error.code,
+      });
+    }
+    return error;
   }
 
   /**

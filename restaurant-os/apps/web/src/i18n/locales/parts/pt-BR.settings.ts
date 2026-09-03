@@ -198,6 +198,10 @@ const ptBRSettings = {
           "A conta aceita cartão, mas a loja desta filial não oferece cartão online agora — está desligado nas configurações da loja ou fechado neste ambiente.",
       },
       updatedAt: "Estado lido às {{at}}. Atualiza sozinho a cada dois minutos e meio.",
+      /* O servidor recusa vincular sem segundo fator cadastrado
+         (MFA_ENROLLMENT_REQUIRED). Dizer isso ANTES do clique, e nao depois. */
+      mfaRequired:
+        "Vincular ou trocar a conta exige o segundo fator cadastrado. Cadastre em Minha segurança e volte aqui.",
     },
     /*
      * A MAQUININHA PAREADA COM A FILIAL.
@@ -214,10 +218,16 @@ const ptBRSettings = {
       title: "Maquininha da filial",
       subtitle:
         "Pareie a maquininha Mercado Pago Point desta filial e o garçom passa a cobrar débito e crédito pela tela: o aparelho acorda sozinho pedindo o cartão, e o comprovante sai com NSU como em qualquer venda no cartão.",
+      /* Com a parede de release fechada o subtítulo não pode prometer no
+         presente o que a linha seguinte diz que não está liberado. */
+      subtitleReleaseOff:
+        "Quando a cobrança pela maquininha for liberada, o garçom passa a cobrar débito e crédito pela tela. Até lá, esta aba serve para ver e desemparelhar aparelhos já pareados.",
       loading: "Carregando…",
       releaseOff: "Cobrança na maquininha ainda não está liberada nesta versão.",
       releaseOffBody:
         "O pareamento existe e está pronto, mas continua atrás de um bloqueio que só uma maquininha de verdade fecha: venda, cancelamento, queda e retomada no aparelho. Enquanto isso, o garçom cobra na maquininha à mão e anota o pagamento na comanda — o Pix e o cartão no link público não dependem disto.",
+      releaseOffExit:
+        "Aparelhos pareados antes deste bloqueio continuam listados abaixo e podem ser desemparelhados: a parede não tranca a porta de saída.",
       loadFailed:
         "Não foi possível ler o estado da maquininha desta filial. Nada aqui foi alterado — tente de novo.",
       state: {
@@ -250,8 +260,12 @@ const ptBRSettings = {
         "Nada acende na maquininha quando o garçom cobra. O aparelho está no modo em que o valor é digitado nele mesmo, e cobranças vindas do sistema são descartadas sem erro — nem a tela do garçom nem esta aqui teriam como perceber.",
       facts: {
         device: "Número de série",
-        lastSeen: "Vista pela última vez",
-        never: "O provedor ainda não viu este aparelho.",
+        /* O campo é escrito quando o provedor responde por este aparelho: no
+           pareamento, na reativação e a cada "Procurar maquininhas", que
+           reconcilia o modo real. Chamá-lo de "vista pela última vez" afirmava
+           uma telemetria que não existe. */
+        lastSeen: "Confirmada pelo provedor em",
+        never: "Ainda não conferida com o provedor: toque em Procurar maquininhas.",
       },
       badges: {
         autonomous: "Modo autônomo",
@@ -261,14 +275,32 @@ const ptBRSettings = {
       actions: {
         discover: "Procurar maquininhas",
         discovering: "Procurando…",
-        rediscover: "Procurar outra maquininha",
+        rediscover: "Procurar de novo e conferir o modo",
         pair: "Parear",
         pairing: "Pareando…",
         activate: "Reativar",
+        activating: "Reativando…",
+        enableRemote: "Ligar o modo integrado",
+        enablingRemote: "Ligando o modo integrado…",
         unpair: "Desemparelhar",
+        unpairing: "Desemparelhando…",
         cancel: "Fechar",
-        retry: "Tentar de novo",
+        keepPaired: "Manter pareada",
+        keepCurrent: "Manter a atual",
       },
+      /*
+       * TROCAR A MAQUININHA ATIVA DA FILIAL pede confirmação. Parear e reativar
+       * desativam a que está ativa no mesmo instante, e a tela não dizia qual
+       * saía do ar — enquanto a ação menos perigosa (desemparelhar) tinha
+       * confirmação.
+       */
+      switchActive: {
+        title: "Trocar a maquininha ativa?",
+        body:
+          "A filial cobra por uma maquininha de cada vez. Ao continuar, {{next}} passa a receber as cobranças e {{current}} para de receber na hora — o garçom que estiver cobrando nela agora fica sem resposta.",
+        confirm: "Trocar para {{next}}",
+      },
+      labelCounter: "{{used}} de {{max}} caracteres",
       discover: {
         title: "Aparelhos que o Mercado Pago vê nesta conta",
         empty:
@@ -281,6 +313,8 @@ const ptBRSettings = {
           "É este nome que o garçom vê na tela ao cobrar. Use o lugar, não o modelo.",
         autonomous:
           "Este aparelho está em modo autônomo e vai ignorar as cobranças do sistema até o modo integrado ser ligado nele.",
+        reconciled:
+          "O modo de cada maquininha já pareada foi conferido com o provedor agora.",
       },
       unpair: {
         confirm: "Desemparelhar esta maquininha",
@@ -302,9 +336,11 @@ const ptBRSettings = {
         NO_TERMINAL_PAIRED:
           "Nenhuma maquininha está pareada com esta filial. Toque em Procurar maquininhas para listar os aparelhos da conta.",
         TERMINAL_NOT_ACCEPTING:
-          "O aparelho está em modo autônomo e recusa ordens vindas da rede. Ligue o modo integrado nele — no aplicativo do Mercado Pago ou no menu da própria maquininha — e tente de novo.",
+          "O aparelho está em modo autônomo e recusa ordens vindas da rede. Toque em Ligar o modo integrado ao lado dele nesta tela — é o mesmo que o sistema faz ao parear — e tente de novo.",
         DISABLED_FOR_BRANCH:
           "Cobrar pela maquininha está desligado para esta filial. Isso é uma decisão de configuração, não uma falha do aparelho.",
+        PROVIDER_UNREACHABLE:
+          "O provedor da maquininha não respondeu agora. Nada aqui foi alterado — tente de novo em instantes.",
       },
       errors: {
         generic: "Não foi possível concluir. Nada aqui foi alterado.",
