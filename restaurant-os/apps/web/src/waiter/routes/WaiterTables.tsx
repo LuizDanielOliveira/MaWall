@@ -12,7 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../../auth/auth-context";
+import { useAuth } from "../../auth/use-auth";
 import type { AuthUser, RestaurantTable } from "../../lib/api";
 import { getActiveFormatting } from "../../ui/formatters";
 import {

@@ -48,6 +48,10 @@ describe('motivo do fallback da Sinapse', () => {
     // A frase manda o dono a um caminho de menu. Se a interface renomear a aba
     // ou o item, o caminho vira instrucao falsa — o mesmo defeito de novo, so
     // que mais dificil de achar. Entao o rotulo real e lido do catalogo.
+    //
+    // O namespace `admin` (abas e itens da Administracao) mora na PARTE
+    // `settings` do catalogo desde 03/09/2026, quando o nucleo passou do teto
+    // do gate de bundle (ver LOCALE_PARTS em apps/web/src/i18n/index.ts).
     const catalogo = readFileSync(
       join(
         __dirname,
@@ -61,7 +65,8 @@ describe('motivo do fallback da Sinapse', () => {
         'src',
         'i18n',
         'locales',
-        'pt-BR.ts',
+        'parts',
+        'pt-BR.settings.ts',
       ),
       'utf8',
     );

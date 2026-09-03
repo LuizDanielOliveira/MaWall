@@ -78,8 +78,17 @@ const gateDocumentPaths = new Set([
   "restaurant-os/docs/releases/full-capability-sandbox.json",
   "restaurant-os/docs/releases/rel-00-railway-inventory-2026-08-20.json",
 ]);
-const recoveryContractSkipPattern =
-  "^a baseline gravada esta na unidade normalizada em LF$";
+// O teste da baseline LF (scripts/tests/token-adoption-eol.test.mjs) so e
+// isolado no Windows, onde o checkout em CRLF o derruba. No Linux — a maquina
+// do CI — ele roda aqui tambem: ate 03/09/2026 era isolado em toda parte, e
+// um PR passou 39/39 no portao e reprovou no CI exatamente nele.
+const recoveryContractSkipArgs =
+  process.platform === "win32"
+    ? [
+        "--test-skip-pattern",
+        "^a baseline gravada esta na unidade normalizada em LF$",
+      ]
+    : [];
 // Hashes SHA-256 das sete linhas normalizadas (caminho + conteudo, sem numero
 // de linha). Assim o ratchet prova o conjunto exato sem duplicar no proprio
 // gate as URLs com senha que o scanner deve encontrar.
@@ -1173,14 +1182,9 @@ const etapas = [
     args: ["test:external-watchdog"],
   },
   {
-    nome: "contratos de recovery/release (167 verdes; 1 baseline LF isolada)",
+    nome: "contratos de recovery/release (baseline LF isolada so no Windows)",
     comando: "node",
-    args: [
-      "--test",
-      "--test-skip-pattern",
-      recoveryContractSkipPattern,
-      "scripts/tests/*.test.mjs",
-    ],
+    args: ["--test", ...recoveryContractSkipArgs, "scripts/tests/*.test.mjs"],
   },
   {
     nome: "cobertura financeira do recovery (ratchet de 1 coluna conhecida)",
@@ -1246,6 +1250,21 @@ const etapas = [
       "./test/jest-unit.json",
       "--runInBand",
     ],
+  },
+  /*
+   * O ORCAMENTO DE LINT DA API, que o CI roda (`turbo lint` → `api#lint` →
+   * `services/api/scripts/lint-budget.mjs`) e este portao nao rodava.
+   *
+   * Em 03/09/2026 #187 passou o portao inteiro verde e reprovou no CI por
+   * `no-unsafe-member-access 257 > 254` e `require-await 301 > 300` — tres
+   * `mock.calls[0][0]` sem tipo e um `async` sem `await` numa prova nova. O
+   * front ja tinha a etapa ("orcamento de lint do front"); a API so tinha o
+   * typecheck. Um portao que da verde onde o CI da vermelho nao e portao.
+   */
+  {
+    nome: "orcamento de lint da API",
+    comando: "pnpm",
+    args: ["--filter", "api", "lint"],
   },
   {
     nome: "typecheck do front",

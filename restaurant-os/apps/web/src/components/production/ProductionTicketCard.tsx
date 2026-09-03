@@ -9,7 +9,9 @@ import {
 import { memo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type KitchenTicket } from "../../lib/api";
-import { useBranchSettingsContext } from "../../app/settings-context";
+import {
+  useBranchSettingsContext,
+} from "../../app/use-branch-settings-context";
 import { formatTime } from "../../ui/formatters";
 import { PrintButton } from "../documents/PrintButton";
 import { ModifierSummary } from "../modifiers/ModifierSummary";

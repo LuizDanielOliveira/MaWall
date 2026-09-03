@@ -1,7 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  createContext,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -9,7 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import type { Socket } from "socket.io-client";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
+import { RealtimeContext } from "./use-realtime";
 import i18n from "../i18n";
 import { config } from "../lib/config";
 import { isQualityAuditMode } from "./quality-audit-mode";
@@ -28,7 +27,7 @@ export type RealtimeEvent = {
   data?: unknown;
 };
 
-type RealtimeContextValue = {
+export type RealtimeContextValue = {
   connected: boolean;
   connecting: boolean;
   status: RealtimeStatus;
@@ -39,8 +38,6 @@ type RealtimeContextValue = {
   /** Re-tenta a conexao do socket imediatamente (acao manual do operador). */
   reconnect: () => void;
 };
-
-const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -350,14 +347,4 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       {children}
     </RealtimeContext.Provider>
   );
-}
-
-export function useRealtime() {
-  const context = useContext(RealtimeContext);
-
-  if (!context) {
-    throw new Error("useRealtime precisa estar dentro de RealtimeProvider");
-  }
-
-  return context;
 }

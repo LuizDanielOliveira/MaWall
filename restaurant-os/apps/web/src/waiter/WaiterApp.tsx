@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./waiter-v3.css";
-import { useAuth } from "../auth/auth-context";
+import { useAuth } from "../auth/use-auth";
 import { resolveWaiterAppAccess } from "../lib/waiter-app-access";
 import { WaiterShell } from "./WaiterShell";
 import { WaiterDemoProvider } from "./waiter-demo";

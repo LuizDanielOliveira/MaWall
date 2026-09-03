@@ -285,7 +285,11 @@ const ptBRSettings = {
       unpair: {
         confirm: "Desemparelhar esta maquininha",
         warning:
-          "Desemparelhar não apaga nada do que já foi cobrado: os pagamentos deste aparelho continuam na comanda, com NSU e comprovante. O que para é o envio de novas cobranças para ele.",
+          "Desemparelhar não apaga nada do que já foi cobrado: os pagamentos deste aparelho continuam na comanda, com NSU e comprovante. O que para é o envio de novas cobranças para ele — e o aparelho volta ao modo autônomo, em que o valor é digitado nele mesmo.",
+        restored:
+          "{{label}} foi desemparelhada e voltou ao modo autônomo: já aceita valor digitado no próprio aparelho.",
+        notRestored:
+          "{{label}} foi desemparelhada, mas o aparelho NÃO voltou ao modo autônomo: o provedor não aceitou a troca. Até alguém mudar o modo no menu da própria maquininha (Configurações → Modo de operação → Autônomo), ela não aceita valor digitado nem recebe cobrança do sistema.",
       },
       /*
        * OS SEIS MOTIVOS DE RECUSA DO SERVIDOR, do ponto de vista de quem
@@ -956,6 +960,42 @@ const ptBRSettings = {
       disableConfirmTitle: "Desativar autenticação em dois fatores?",
       disableConfirmDescription:
         "Sua conta perderá a proteção adicional e todos os códigos de recuperação serão invalidados. Uma confirmação MFA será solicitada antes da alteração.",
+      supportSessionNotice:
+        "Você está numa sessão de suporte. A autenticação em dois fatores e os códigos de recuperação desta conta só podem ser alterados pelo próprio titular.",
+      noCodesWarning:
+        "Não resta nenhum código de recuperação. Se perder o autenticador, não há como entrar nesta conta. Gere um novo conjunto agora.",
+      regenerateConfirmTitle: "Gerar novos códigos de recuperação?",
+      regenerateConfirmDescription:
+        "Os códigos aparecem uma única vez, logo depois de gerar. Tenha onde guardá-los antes de continuar.",
+      regenerateConsequenceOld:
+        "Os {{count}} códigos atuais deixam de valer na hora, inclusive os que você guardou.",
+      regenerateConsequenceNew:
+        "Um conjunto novo de 10 códigos substitui o anterior.",
+      regenerateFootnote:
+        "Depois de fechar a tela, os códigos não podem ser consultados de novo.",
+      regenerateConfirm: "Gerar e substituir",
+      disableConsequenceProtection:
+        "A conta volta a entrar só com a senha.",
+      disableConsequenceCodes:
+        "Todos os códigos de recuperação deixam de valer.",
+      disableConsequenceDevices:
+        "Todos os aparelhos conectados a esta conta são desconectados, inclusive este.",
+      disableConsequenceReauth:
+        "Você entra de novo com a senha logo em seguida.",
+      disableFootnote:
+        "Uma confirmação MFA é pedida antes da alteração. Para reativar depois, é preciso cadastrar a conta no autenticador de novo.",
+      resumeTitle: "Uma chave de ativação já foi gerada",
+      resumeBody:
+        "Ela vale até {{expiresAt}}. Se você já adicionou a conta ao autenticador, confirme o código abaixo — não precisa gerar outra chave.",
+      resumeNewKeySummary: "Não adicionou ao autenticador? Gere uma chave nova",
+      resumeNewKeyBody:
+        "A chave anterior deixa de valer e uma nova aparece com QR code. Confirme sua senha para gerar.",
+      resumeNewKey: "Gerar chave nova",
+      qrLabel: "Leia o QR code com o autenticador",
+      qrHint:
+        "Aponte a câmera do aplicativo autenticador para o código. A chave manual abaixo é a mesma, para quem prefere digitar.",
+      qrAlt: "QR code com a chave de ativação do autenticador",
+      qrLoading: "Gerando QR code…",
     },
     config: {
       warnings: {
@@ -1230,6 +1270,224 @@ const ptBRSettings = {
             "Desconecta automaticamente após este tempo de inatividade. 0 = sem expiração.",
         },
       },
+    },
+  },
+  /*
+   * `admin` mora na parte de Configuracoes desde 03/09/2026: o unico lugar
+   * que o renderiza e `AdminCenter`, importado estaticamente por
+   * `SettingsCenter` - a mesma fronteira lazy. Saiu do nucleo (~3,5 KiB
+   * gzip) quando o chunk base passou dos 70 KiB gzip do gate de bundle.
+   */
+  admin: {
+    restrictedBody: "Você não tem permissão para acessar a administração.",
+    kicker: "Segurança",
+    title: "Usuários e cargos",
+    subtitle: "Controle quem acessa o sistema e o que cada um pode fazer.",
+    tabs: {
+      users: "Usuários",
+      roles: "Cargos e permissões",
+      flags: "Recursos",
+    },
+    flags: {
+      title: "Recursos da conta",
+      subtitle:
+        "Ligue e desligue recursos para toda a empresa. A mudança vale na hora, para todos os usuários.",
+      on: "Ligado",
+      off: "Desligado",
+      confirm: "Ligar mesmo?",
+      confirmYes: "Ligar",
+      turnedOn: "{{feature}} ligado.",
+      turnedOff: "{{feature}} desligado.",
+      needsTenantManage:
+        "Só quem gerencia a empresa pode ligar e desligar recursos.",
+      loadFailed: "Não foi possível ler os recursos da conta",
+      saveFailed: "Não foi possível salvar a chave.",
+      loadFailedHint:
+        "Sem essa leitura não dá para mostrar o que está ligado — e mostrar tudo desligado seria inventar. Tente de novo.",
+      items: {
+        AI_OPENAI_ENABLED: {
+          title: "IA com modelo de linguagem",
+          what: "A Sinapse passa a interpretar a operação com o modelo de linguagem. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
+          warn: "Consome a chave paga do provedor a cada leitura. O teto diário do servidor continua valendo e corta o gasto antes de estourar.",
+        },
+        AI_CONVERSATIONS_V2_ENABLED: {
+          title: "Conversas da Sinapse",
+          what: "Habilita o histórico de conversa com a IA em vez de perguntas soltas e independentes.",
+          warn: "Depende da IA com modelo de linguagem estar ligada.",
+        },
+        AI_CONTEXTUAL_DRAWER_ENABLED: {
+          title: "Painel da IA no contexto",
+          what: "Abre a Sinapse ao lado da tela em que você está, com o contexto daquela tela, em vez de levar para outra página.",
+        },
+        INTEGRATION_HUB_V2_ENABLED: {
+          title: "Central de integrações nova",
+          what: "Substitui a tela de integrações pela versão com paginação por cursor e portal de webhooks.",
+        },
+        HELP_CENTER_ENABLED: {
+          title: "Central de Ajuda",
+          what: "Mostra o botão de ajuda no cabeçalho e a busca por tela, superfície e ação.",
+        },
+      },
+    },
+    common: {
+      new: "Novo",
+      cancel: "Cancelar",
+    },
+    modules: {
+      system: "Sistema",
+      dashboard: "Painel",
+      table: "Salão e mesas",
+      floorMap: "Mapa do salão",
+      tableSession: "Sessões de mesa",
+      order: "Pedidos",
+      kitchen: "Cozinha",
+      bar: "Bar",
+      bill: "Conta",
+      cashRegister: "Caixa",
+      shift: "Turnos",
+      category: "Cardápio",
+      product: "Cardápio",
+      modifier: "Cardápio",
+      inventory: "Estoque",
+      ingredient: "Estoque",
+      stock: "Estoque",
+      stockMovement: "Estoque",
+      recipe: "Fichas técnicas",
+      supplier: "Fornecedores",
+      purchaseOrder: "Compras",
+      customer: "Clientes",
+      reservation: "Reservas",
+      waitlist: "Fila de espera",
+      report: "Relatórios",
+      settings: "Configurações",
+      branch: "Filial",
+      tenant: "Empresa",
+      user: "Usuários",
+      role: "Cargos",
+      permission: "Permissões",
+      ai: "Inteligência",
+      audit: "Auditoria",
+    },
+    status: {
+      active: "Ativo",
+      blocked: "Bloqueado",
+      inactive: "Inativo",
+    },
+    users: {
+      count_one: "{{count}} usuário",
+      count_other: "{{count}} usuários",
+      countUnknown: "Usuários",
+      loadError: "Não foi possível carregar os usuários",
+      detailLoadError: "Não foi possível carregar este usuário",
+      // Toda conta tem pelo menos o dono, então lista vazia com leitura OK não
+      // é "nenhum usuário cadastrado" — é uma leitura que não bate com o
+      // sistema. A tela precisa dizer isso em vez de inventar um fato.
+      unexpectedEmpty:
+        "A leitura funcionou, mas não veio nenhum usuário — e toda conta tem pelo menos o dono. Tente de novo; se continuar assim, fale com o suporte.",
+      noRoles: "Nenhum cargo neste usuário.",
+      rolesNeedRoleView:
+        "Editar cargos exige a permissão de ver cargos (role.view). Abaixo, os cargos que esta pessoa tem hoje.",
+      rolesLoadError:
+        "Não foi possível carregar a lista de cargos. Abaixo, os cargos que esta pessoa tem hoje.",
+      createNeedsRoles:
+        "Criar usuário exige a lista de cargos, e ela não está disponível agora. Recarregue os cargos antes de criar.",
+      createNeedsRoleView:
+        "Criar usuário exige ao menos um cargo, e escolher cargo exige a permissão de ver cargos (role.view). Peça a permissão a um administrador.",
+      selfRoleLocked:
+        "A alteração do próprio cargo exige outro administrador autorizado.",
+      selfNotice:
+        "Este é o seu usuário: você não pode trocar o próprio cargo nem se bloquear. Para essas mudanças, peça a outro administrador.",
+      rolesFloor:
+        "Um usuário precisa de pelo menos um cargo. Para tirar o acesso sem apagar a conta, use Desativar ou Bloquear — os cargos ficam salvos e voltam quando você reativar.",
+      blockSelf:
+        "Bloquear a si mesmo tira o seu acesso na hora e só outro administrador desfaz.",
+      revokeSessionsSelf: "Encerrar minhas sessões",
+      revokeSessionsSelfConfirmTitle: "Isto encerra também esta sessão",
+      revokeSessionsSelfConfirmBody:
+        "O sistema apaga todas as suas sessões, inclusive a que está aberta aqui. Você sai agora e entra de novo com a mesma senha.",
+      revokeSessionsSelfConfirmYes: "Encerrar e sair",
+      selectTitle: "Selecione um usuário",
+      selectBody: "Escolha um usuário para ver detalhes e cargos.",
+      created: "Usuário criado.",
+      lastLogin: "Último acesso: {{date}}",
+      password: "Senha",
+      block: "Bloquear",
+      blockHint:
+        "Suspende o acesso por segurança. Diferente de desativar: fica registrado como bloqueio na trilha. Para liberar, use Ativar.",
+      revokeSessions: "Encerrar sessões",
+      streetViewOn: "Ligar visão de rua",
+      streetViewOff: "Desligar visão de rua",
+      deactivate: "Desativar",
+      activate: "Ativar",
+      newPasswordPlaceholder: "Nova senha (mín. 8 caracteres)",
+      passwordSaved: "Senha redefinida.",
+      savePassword: "Salvar senha",
+      rolesKicker: "Cargos",
+      rolesSaved: "Cargos atualizados.",
+      saveRoles: "Salvar cargos",
+      effectivePermissions: "Permissões efetivas ({{count}})",
+    },
+    userForm: {
+      title: "Novo usuário",
+      subtitle: "Crie o acesso e defina os cargos iniciais",
+      creating: "Criando…",
+      create: "Criar usuário",
+      selectRole: "Selecione ao menos um cargo.",
+      name: "Nome*",
+      email: "Email*",
+      initialPassword: "Senha inicial* (mín. 8)",
+      roles: "Cargos",
+    },
+    roles: {
+      count_one: "{{count}} cargo",
+      count_other: "{{count}} cargos",
+      countUnknown: "Cargos",
+      loadError: "Não foi possível carregar os cargos",
+      detailLoadError: "Não foi possível carregar este cargo",
+      permissionsLoadError: "Não foi possível carregar as permissões",
+      // O provisionamento aborta sem conta-modelo COM cargos, então nenhum
+      // tenant nasce sem cargo: "0 cargos" com leitura OK é impossível.
+      unexpectedEmpty:
+        "A leitura funcionou, mas não veio nenhum cargo — e toda conta nasce com os cargos do modelo. Tente de novo; se continuar assim, fale com o suporte.",
+      selfRoleConfirmTitle: "Você está editando o cargo que você mesmo usa",
+      selfRoleConfirmBody:
+        "Salvar encerra a sua sessão e aplica estas permissões a você também. Se você remover a administração daqui, pode não conseguir devolvê-la sozinho.",
+      selfRoleConfirmYes: "Salvar mesmo assim",
+      usersCount_one: "{{count}} usuário",
+      usersCount_other: "{{count}} usuários",
+      permissionsCount_one: "{{count}} permissão",
+      permissionsCount_other: "{{count}} permissões",
+      noDescription: "Sem descrição",
+      selectTitle: "Selecione um cargo",
+      selectBody: "Veja e edite as permissões do cargo.",
+      created: "Cargo criado.",
+      protected: "Protegido",
+      markPermissions: "Marque as permissões deste cargo.",
+      saving: "Salvando…",
+      savePermissions: "Salvar permissões",
+      savePermissionsDone: "Permissões atualizadas.",
+      // A nota precisa cobrir o que a caixinha honesta agora deixa ver. Antes
+      // ela dizia "sempre tem acesso total" enquanto a tela desenhava tudo
+      // marcado sem ler o dado; com a leitura real, uma lacuna pode aparecer —
+      // e o dono precisa saber que não é ele quem fecha, e que o sistema fecha.
+      protectedNote:
+        "Este cargo é mantido pelo sistema e não pode ser editado aqui. As marcações abaixo mostram o que ele tem de verdade hoje; se faltar alguma, a atualização do sistema recompõe o cargo — não é preciso fazer nada.",
+      sensitiveTitle: "Ação financeira ou administrativa sensível",
+      cashSegregationTitle: "Este cargo confere e reescreve o caixa",
+      cashSegregationBody:
+        "Quem fecha a gaveta também pode ajustar o saldo esperado — o ajuste não move dinheiro, apenas reescreve o que o sistema espera encontrar, então uma diferença de fechamento pode ser calada sem deixar sinal. Desmarcar “Ajustar saldo esperado do caixa” mantém abrir, fechar, conferir e sangrar. Cargos de contas novas já nascem assim.",
+    },
+    roleForm: {
+      title: "Novo cargo",
+      subtitle: "Crie o cargo e configure as permissões na matriz",
+      creating: "Criando…",
+      create: "Criar cargo",
+      name: "Nome do cargo*",
+      description: "Descrição",
+      afterCreate: "Depois de criar, marque as permissões na matriz.",
+    },
+    errors: {
+      unexpected: "Erro inesperado.",
     },
   },
 } as const;

@@ -43,7 +43,7 @@ const panel = read("../components/integrations/IntegrationReadinessPanel.tsx");
 /**
  * A leitura do checklist (hook + escolha do proximo bloqueio) mora fora do
  * componente: arquivo de componente que exporta funcao quebra o fast refresh
- * e consome o teto de `react-refresh/only-export-components`.
+ * e reprova no lint (`react-refresh/only-export-components` e erro).
  */
 const readinessLib = read("./integration-readiness.ts");
 const widget = read("../components/integrations/ChannelWidgetSlot.tsx");
@@ -210,7 +210,7 @@ test("the widget only embeds an HTTPS url, sandboxed without allow-same-origin",
     /function isEmbeddableWidgetUrl\(value: string \| null \| undefined\)/,
   );
   // O modulo exporta SO o componente: cada export extra vira divida no gate de
-  // lint (react-refresh/only-export-components), que ja esta no teto.
+  // lint (react-refresh/only-export-components e erro, sem orcamento).
   assert.deepEqual(
     (widget.match(/^export /gm) ?? []).length,
     1,
