@@ -342,6 +342,40 @@ credencial vem junto da homologação.
    `IFOOD_ENABLED=true`. As três juntas — a resolução exige
    `INTEGRATION_SYNC_ENABLED` como dependência, e sem ela as duas capacidades
    continuam resolvendo desligadas.
+
+   > ### ⚠️ NÃO EXECUTE O PASSO 6 ANTES DO 6a. Hoje ele derruba a produção.
+   >
+   > **Aviso acrescentado em 03/09/2026.** Quando este documento foi escrito
+   > (16/08), o código estava destravado — é o que diz o parágrafo acima, e era
+   > verdade então. **Deixou de ser.** Hoje `IFOOD_ENABLED` e
+   > `INTEGRATION_WRITES_ENABLED` estão de volta em
+   > `BETA_BLOCKED_CONDITIONAL_CAPABILITIES`
+   > (`services/api/src/config/release-capabilities.ts:178-179`), com o código
+   > `INT_01_NOT_CERTIFIED`.
+   >
+   > Em produção, capacidade dessa lista **pedida como verdadeira** vira um
+   > problema de preflight (`release-capabilities.ts:454-459` — o problema nasce
+   > do valor PEDIDO, e forçar `false` depois não o apaga). O preflight sai com
+   > código 1 (`production-deploy-preflight.ts:556-560`), e
+   > `deploy/railway/api/railway.json` encadeia
+   > `deploy:preflight:api && ... start:prod`.
+   >
+   > Ou seja: ligar essas variáveis hoje **não liga o iFood. Impede a API de
+   > subir** — a loja inteira sai do ar, junto com Pix e cartão, que estavam
+   > funcionando.
+   >
+   > **6a. Antes disso, um PR de código** (trabalho nosso, não do dono): remover
+   > as duas entradas de `release-capabilities.ts:178-179`, decidir sobre
+   > `IFOOD_WEBHOOK_ENABLED`/`WEBHOOKS_ENABLED` em
+   > `production-deploy-preflight.ts:399-405`, ajustar os testes que **afirmam**
+   > a parede, e anexar o relatório da homologação em
+   > `docs/releases/int01-certification-<data>.md`. Só depois de publicado é que
+   > o passo 6 significa alguma coisa.
+   >
+   > **Mantenha `IFOOD_FINANCIAL_HOMOLOGATION_HEADER` desligado para sempre.**
+   > Ele é parede própria (`production-deploy-preflight.ts:406-414`), não cai com
+   > homologação nenhuma: faz o iFood responder extrato **sintético**, e em
+   > produção a tela financeira inteira mentiria.
 7. **No MESMO change**, atualizar `BETA_PROFILE` em
    `scripts/lib/release-candidate.mjs` e `betaProfile` em
    `docs/releases/rel-00-beta-candidate.json` para `"true"`. O ensaio de release
