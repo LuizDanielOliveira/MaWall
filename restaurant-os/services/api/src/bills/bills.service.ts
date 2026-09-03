@@ -229,6 +229,58 @@ export class BillsService {
     return user.branchId;
   }
 
+  /**
+   * Saldo devido a filial AGORA: soma do que resta em toda conta aberta,
+   * solicitada ou parcialmente paga — sem janela de data e sem teto de pagina.
+   *
+   * Existe porque o painel de contas derivava "Em aberto" da lista do periodo
+   * (`createdAt >= hoje`, `limit: 200`): uma comanda aberta anteontem e ainda
+   * nao paga ficava fora da soma, e o numero afirmava menos do que se devia.
+   * Saldo nao e recorte de periodo; ele vem inteiro, do servidor.
+   *
+   * `overpaidCents` separa o caso que o cliente antes zerava com `max(0, ·)`:
+   * conta com pago acima do total (estorno mal aplicado, correcao manual) e
+   * dinheiro A DEVOLVER, nao "resta zero".
+   */
+  async outstanding(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+    const bills = await this.prisma.bill.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [
+            BillStatus.OPEN,
+            BillStatus.PAYMENT_REQUESTED,
+            BillStatus.PARTIALLY_PAID,
+          ],
+        },
+      },
+      select: { status: true, totalCents: true, paidCents: true },
+    });
+
+    const counts = { open: 0, paymentRequested: 0, partiallyPaid: 0 };
+    let owedCents = 0;
+    let overpaidCents = 0;
+    for (const bill of bills) {
+      if (bill.status === BillStatus.OPEN) counts.open += 1;
+      else if (bill.status === BillStatus.PAYMENT_REQUESTED) {
+        counts.paymentRequested += 1;
+      } else counts.partiallyPaid += 1;
+
+      const remaining = bill.totalCents - bill.paidCents;
+      if (remaining >= 0) owedCents += remaining;
+      else overpaidCents += -remaining;
+    }
+
+    return {
+      owedCents,
+      overpaidCents,
+      counts,
+      measuredAt: new Date().toISOString(),
+    };
+  }
+
   async findAll(user: JwtPayload, query: BillQueryDto = new BillQueryDto()) {
     const branchId = this.getBranchId(user);
     const page = query.page ?? 1;

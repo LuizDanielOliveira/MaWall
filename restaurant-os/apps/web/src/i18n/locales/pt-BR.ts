@@ -3175,8 +3175,12 @@ const ptBR = {
       waiting: "Aguardando",
       partial: "Parciais",
       paid: "Pagas",
-      closedToday: "Fechadas hoje",
+      closedInPeriod: "Fechadas no período",
       outstanding: "Em aberto",
+      outstandingHint:
+        "Saldo de toda conta aberta, solicitada ou parcial da filial, sem recorte de período.",
+      outstandingUnavailable: "Saldo indisponível agora",
+      overpaid: "A devolver",
     },
     list: {
       loading: "Carregando contas...",
@@ -3588,6 +3592,12 @@ const ptBR = {
         physicalNoticeTitle: "Conte somente o dinheiro físico da gaveta",
         physicalNoticeBody:
           "Pix, cartão, voucher e cortesia não entram no valor contado.",
+        blindTitle: "Conferência cega",
+        blindHint:
+          "O valor esperado e a diferença só aparecem depois de confirmar a contagem. Confira antes: depois de confirmado, o valor contado não muda.",
+        confirmCount: "Confirmar contagem",
+        countedLocked:
+          "Contagem confirmada. Para corrigir, cancele e abra o fechamento de novo.",
         expectedCash: "Dinheiro físico esperado na gaveta",
         countedCash: "Dinheiro físico contado na gaveta",
         countedPlaceholder: "Valor contado",
