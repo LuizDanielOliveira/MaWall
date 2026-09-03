@@ -1106,6 +1106,11 @@ const etapas = [
     args: ["./scripts/check-help-catalog.mjs"],
   },
   {
+    nome: "lint de workflows (actionlint + shellcheck, sem pular)",
+    comando: "node",
+    args: ["./scripts/check-workflow-lint.mjs"],
+  },
+  {
     nome: "goldens de provedor de IA",
     comando: "node",
     args: ["./services/api/scripts/check-provider-goldens.mjs"],
@@ -1309,6 +1314,7 @@ if (comBanco) {
 
 const inicio = Date.now();
 const falhas = [];
+const indeterminadas = [];
 
 for (const [indice, etapa] of etapas.entries()) {
   const rotulo = `[${indice + 1}/${etapas.length}] ${etapa.nome}`;
@@ -1345,10 +1351,16 @@ for (const [indice, etapa] of etapas.entries()) {
   );
 
   if (resultado.status !== 0 && !knownFailureAccepted) {
-    const detalhe =
-      resultado.error?.code === "ETIMEDOUT"
-        ? "timeout"
-        : `codigo ${resultado.status ?? "nulo"}`;
+    // Timeout e sinal sao INDETERMINADO, nao reprovacao: a etapa nao chegou a
+    // dizer nada sobre o codigo. Em 03/09/2026 duas etapas "reprovaram" por
+    // contencao de maquina e passaram sozinhas minutos depois; um resumo que
+    // chama isso de "codigo 1" ensina a reexecutar em vez de ler.
+    const indeterminada =
+      resultado.error?.code === "ETIMEDOUT" || resultado.signal != null;
+    const detalhe = indeterminada
+      ? `INDETERMINADO (${resultado.error?.code === "ETIMEDOUT" ? "timeout" : resultado.signal})`
+      : `codigo ${resultado.status ?? "nulo"}`;
+    if (indeterminada) indeterminadas.push(etapa.nome);
     falhas.push(`${etapa.nome}: ${detalhe} apos ${segundos}s`);
     if (failFast) break;
   } else {
@@ -1365,6 +1377,12 @@ if (falhas.length > 0) {
     `\n[gate:local] FALHA em ${falhas.length} etapa(s) (${minutos} min):`,
   );
   for (const falha of falhas) console.error(`  x ${falha}`);
+  if (indeterminadas.length > 0) {
+    console.error(
+      `\n  ${indeterminadas.length} etapa(s) INDETERMINADA(S) — nao mediram o codigo. ` +
+        "Rode-as sozinhas, com a maquina livre, antes de acreditar num vermelho.",
+    );
+  }
   console.error(
     "\nCorrija antes do push. O check automatico nao substitui o gate manual integral.",
   );

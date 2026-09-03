@@ -94,9 +94,34 @@ const MAX_ENTRIES = 256;
  * O token da RFC 9110 e `br`, exato. `brotli` nao e `br`, e `gzip2` nao e
  * `gzip` — casar por substring mandaria um corpo que o cliente nao sabe abrir,
  * que e uma pagina em branco sem erro nenhum no console.
+ *
+ * E `br;q=0` NAO e aceite: em HTTP, `q=0` significa exatamente "nao me mande
+ * isso". Ate 03/09/2026 a regex casava o token e ignorava o peso, entao um
+ * cliente que RECUSAVA brotli recebia brotli. Cosmetico na pratica (todo
+ * navegador da browserslist fala br), mas e violacao de protocolo, e a
+ * violacao mora justamente no unico caso em que o cliente foi explicito.
+ *
+ * Por isso o cabecalho e lido token a token, com o `q` de cada um: aceito e
+ * o que tem peso maior que zero. `*` vale para qualquer token nao listado, com
+ * o peso que vier — `*;q=0` fecha a porta para todo o resto.
  */
-const BR_TOKEN = /(?:^|,)\s*br\s*(?:;|,|$)/i;
-const GZIP_TOKEN = /(?:^|,)\s*gzip\s*(?:;|,|$)/i;
+function acceptedEncodings(header) {
+  const accepted = new Map();
+  for (const part of header.split(',')) {
+    const [rawToken, ...params] = part.split(';');
+    const token = rawToken.trim().toLowerCase();
+    if (!token) continue;
+    let weight = 1;
+    for (const param of params) {
+      const [name, value] = param.split('=').map((piece) => piece.trim().toLowerCase());
+      if (name !== 'q') continue;
+      const parsed = Number(value);
+      weight = Number.isFinite(parsed) ? parsed : 0;
+    }
+    accepted.set(token, weight);
+  }
+  return accepted;
+}
 
 /**
  * A codificacao que este cliente aceita, na ordem em que queremos servir.
@@ -104,8 +129,11 @@ const GZIP_TOKEN = /(?:^|,)\s*gzip\s*(?:;|,|$)/i;
  */
 export function negotiateEncoding(acceptEncoding = '') {
   const header = typeof acceptEncoding === 'string' ? acceptEncoding : '';
-  if (BR_TOKEN.test(header)) return 'br';
-  if (GZIP_TOKEN.test(header)) return 'gzip';
+  const accepted = acceptedEncodings(header);
+  const weightOf = (token) =>
+    accepted.has(token) ? accepted.get(token) : (accepted.get('*') ?? 0);
+  if (weightOf('br') > 0) return 'br';
+  if (weightOf('gzip') > 0) return 'gzip';
   return null;
 }
 

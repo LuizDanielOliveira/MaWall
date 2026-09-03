@@ -424,6 +424,34 @@ se for o que aconteceu de verdade.
 
 ---
 
+
+### 3.13 `disputa-real` — o cliente contesta no banco, e a loja responde
+
+A disputa é a única coisa neste roteiro que **o cliente faz sem a loja**, e por
+isso é o caso mais difícil de provocar de propósito. Use uma cobrança de
+cartão já paga (3.5 ou 3.6) que **não** tenha sido usada no estorno de 3.8 —
+uma cobrança não é devolvida e disputada ao mesmo tempo.
+
+1. Peça ao portador do cartão de teste que abra uma **contestação** no banco
+   emissor (ou, em sandbox, dispare o aviso `in_mediation` do provedor).
+2. O webhook chega: a cobrança vai a **`DISPUTED`**, o razão fica intocado, e o
+   alerta **`PAYMENT_CHARGE_DISPUTED`** acende. A tela do gateway lista a
+   cobrança em "Atenção" com a classe `DISPUTE`, distinguindo "disputa aberta"
+   de "dinheiro já saiu".
+3. Responda à mediação no painel do provedor dentro do prazo. Dois desfechos,
+   e o pack aceita qualquer um dos dois:
+   - **`dispute-won`** — o provedor devolve `approved`: a cobrança volta a
+     `SETTLED` e o alerta se resolve sozinho;
+   - **`charged-back`** — o provedor confirma o chargeback: `CHARGED_BACK`,
+     estorno **forçado** no razão nomeando a disputa, alerta permanece até um
+     humano fechar.
+4. Registre `attentionKind: "DISPUTE"`, `alertType: "PAYMENT_CHARGE_DISPUTED"`
+   e o `providerPaymentId` da mesma cobrança do caso de origem.
+
+O que este caso **não** prova: o prazo real de resposta do emissor e o valor
+que ele efetivamente retira — os dois só existem com disputa de conta real, e
+é por isso que o pack exige o comprovante do provedor, não só o da loja.
+
 ## 4. O que fica fora desta prova (e por quê)
 
 - **Chargeback/disputa**: ~~o código de hoje só reconhece `charged_back` na
@@ -509,6 +537,7 @@ Campos por caso: `id`, `rail` (`pix|card|point`), `outcome`, `amountCents`,
 | `point-cancelamento` | point | `cancelled` | `providerIntentId` (outra intenção), `terminalPublicId`; **sem** `providerPaymentId` |
 | `reconcile-preso` | pix/card/point | `stuck-resolved` | `providerPaymentId`, `attentionKind`, `alertType: PAYMENT_CHARGE_STUCK` |
 | `dlq-controlada` | pix/card | `dead-letter-redriven` ou `dead-letter-closed` | `refundIntentId`, `alertType: PAYMENT_REFUND_DEAD_LETTER` |
+| `disputa-real` | card | `dispute-won` ou `charged-back` | mesma cobrança de `card-frictionless` ou `card-challenge-3ds` (a que não foi estornada); `attentionKind: DISPUTE`, `alertType: PAYMENT_CHARGE_DISPUTED` |
 
 Regras cruzadas que o validador aplica: os quatro casos de Pix apontam para a
 mesma cobrança e acontecem em ordem; `card-refund` estorna uma das duas
