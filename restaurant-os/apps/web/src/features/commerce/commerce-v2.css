@@ -2485,6 +2485,30 @@
   box-shadow: inset 0 0 0 1px var(--ros-danger-strong);
 }
 
+/* A COTA DO MOTIVO ao lado do texto do parceiro: numero pequeno, nao
+   competindo com a descricao, mas legivel antes da escolha. */
+.commerce-v2 .order-reject-reason__quota {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.commerce-v2 .order-reject-reason__quota.is-warning {
+  color: var(--ros-warning);
+}
+
+.commerce-v2 .order-reject-reason__quota.is-blocked {
+  color: var(--ros-danger);
+}
+
+/* Motivo esgotado sai de jogo: o iFood ignoraria a tentativa. */
+.commerce-v2 .order-reject-reason:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .commerce-v2 .order-reject-reasons-error {
   display: grid;
   gap: 0.4rem;

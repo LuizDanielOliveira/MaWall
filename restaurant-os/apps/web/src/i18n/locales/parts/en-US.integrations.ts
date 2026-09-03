@@ -162,6 +162,20 @@ const enUSIntegrations: IntegrationsResource = {
           title: "Anticipations",
           hint: "Only shown for stores with a payout anticipation plan (D+1/D+7).",
           empty: "No anticipations in the period.",
+          columns: {
+            original: "Original amount",
+            fee: "Anticipation fee",
+            originalDate: "Original payment",
+          },
+          split: {
+            regular: "Regular payout: {{count}} line(s), {{value}}.",
+            anticipated:
+              "Anticipated payout: {{count}} line(s), {{value}} received — original amount {{original}}, fee paid {{fee}}.",
+            unreadable:
+              "{{count}} line(s) with no readable amount: iFood did not publish the number and the table shows “—”.",
+            mismatch:
+              "{{count}} anticipation(s) do not add up: original amount minus fee does not match the amount received. Check with iFood before reconciling.",
+          },
         },
         reconciliation: {
           title: "Monthly reconciliation",

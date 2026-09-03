@@ -3370,6 +3370,142 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       );
     });
 
+    /**
+     * ANTECIPACAO COM O PAYLOAD DA DOC — 03/09/2026.
+     *
+     * POR QUE ESTE TESTE EXISTE. Ate aqui a unica fixture de `/anticipations`
+     * era `settlements: []` (envelope vazio) e a de `/settlements` usava
+     * `amount`/`paymentDate`, que sao MESMO os nomes da doc de Settlement.
+     * Resultado: nenhuma linha do repositorio jamais viu um item de
+     * ANTECIPACAO de verdade, e o parser — que lia so `amount ?? value` e
+     * `paymentDate ?? date` — passava verde enquanto, numa loja com plano de
+     * antecipacao contratado, a tabela "Antecipacoes" renderizava Valor "—" e
+     * Pagamento "—" em toda linha e a TAXA (o que a antecipacao custou a
+     * loja) nao era lida em lugar nenhum. Um teste que so confirma o que o
+     * parser ja faz nao prova nada; este confere contra a DOC.
+     *
+     * Os nomes e o exemplo numerico vem da doc oficial "API Antecipation"
+     * (developer.ifood.com.br/pt-BR/docs/guides/modules/financial/
+     * api-antecipation), confirmados em tres buscas independentes em
+     * 03/09/2026 (o site responde 403 a leitura direta):
+     * `originalPaymentAmount` 7780.48, `feePercentage` 1.49, `feeAmount`
+     * 115.93, `anticipatedPaymentAmount` 7664.55, `status` SUCCEED,
+     * `originalPaymentDate`/`anticipatedPaymentDate` e a janela de apuracao
+     * `startDateCalculation`/`endDateCalculation` no nivel do SETTLEMENT (um
+     * acima do item), nao no item.
+     */
+    it('antecipacao: valor, data e TAXA vem dos nomes da doc (nao de amount/paymentDate)', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/anticipations': [
+          {
+            status: 200,
+            body: {
+              beginDate: '2025-01-01',
+              endDate: '2025-01-16',
+              balance: 23185.9,
+              merchantId: 'merchant-1',
+              settlements: [
+                {
+                  startDateCalculation: '2024-12-30',
+                  endDateCalculation: '2025-01-05',
+                  closingItems: [
+                    {
+                      type: 'REPASSE_ANTECIPADO_SEMANAL',
+                      product: 'IFOOD',
+                      status: 'SUCCEED',
+                      originalPaymentAmount: 7780.48,
+                      feePercentage: 1.49,
+                      feeAmount: 115.93,
+                      anticipatedPaymentAmount: 7664.55,
+                      originalPaymentDate: '2025-01-29',
+                      anticipatedPaymentDate: '2025-01-08',
+                      accountDetails: {
+                        bankName: 'BANCO DO BRASIL',
+                        branchCode: '0001',
+                        accountNumber: '123456789',
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const page = await adapter.fetchAnticipations(context, {
+        beginDate: '2025-01-01',
+        endDate: '2025-01-16',
+      });
+      expect(page.balanceCents).toBe(2318590);
+      expect(page.settlements).toEqual([
+        {
+          id: null,
+          type: 'REPASSE_ANTECIPADO_SEMANAL',
+          product: 'IFOOD',
+          status: 'SUCCEED',
+          // O que a loja RECEBEU e o valor antecipado, nao o original.
+          amountCents: 766455,
+          paymentDate: '2025-01-08',
+          originalAmountCents: 778048,
+          feeCents: 11593,
+          feePercentage: 1.49,
+          originalPaymentDate: '2025-01-29',
+          account: { bank: 'BANCO DO BRASIL', suffix: '6789' },
+          // A janela vem do SETTLEMENT (um nivel acima do item): lida no
+          // item ela era sempre null nos dois relatorios.
+          calculationStartDate: '2024-12-30',
+          calculationEndDate: '2025-01-05',
+        },
+      ]);
+      // Conta nunca sai inteira nem com agencia, nem na antecipacao.
+      expect(JSON.stringify(page.settlements[0])).not.toContain('123456789');
+      expect(JSON.stringify(page.settlements[0])).not.toContain('0001');
+      // ALLOWLIST tambem aqui: campo novo do parceiro nao viaja de carona.
+      expect(Object.keys(page.settlements[0]).sort()).toEqual(
+        [...IFOOD_SETTLEMENT_ITEM_FIELDS].sort(),
+      );
+    });
+
+    /**
+     * Campo que a doc nao permite confirmar NAO vira zero na tela: item de
+     * antecipacao sem os nomes documentados sai ilegivel (null), e o painel
+     * imprime "—". Zero seria uma afirmacao sobre o dinheiro da loja —
+     * "a antecipacao nao custou nada" — que ninguem verificou.
+     */
+    it('antecipacao sem os campos documentados fica ILEGIVEL (null), nunca zero', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/anticipations': [
+          {
+            status: 200,
+            body: {
+              beginDate: '2025-01-01',
+              endDate: '2025-01-16',
+              balance: null,
+              merchantId: 'merchant-1',
+              settlements: [
+                { closingItems: [{ type: 'REPASSE_ANTECIPADO_DIARIO' }] },
+              ],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchAnticipations(context, {
+        beginDate: '2025-01-01',
+        endDate: '2025-01-16',
+      });
+      expect(page.settlements[0]).toMatchObject({
+        amountCents: null,
+        paymentDate: null,
+        originalAmountCents: null,
+        feeCents: null,
+        feePercentage: null,
+        originalPaymentDate: null,
+      });
+    });
+
     it('eventos financeiros: campos do sandbox (trigger, competencia, periodo, responsavel) chegam inteiros', async () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
@@ -3813,6 +3949,39 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(call?.method).toBe('POST');
       expect(call?.url).toContain('/order/v1.0/disputes/disp-1/accept');
       expect(call?.body).toBe('{}');
+    });
+
+    /**
+     * ACEITE COM MOTIVO — 03/09/2026.
+     *
+     * A doc do accept: o corpo so e enviado quando o HANDSHAKE_DISPUTE trouxe
+     * `metadata.acceptCancellationReasons`, e ai o `reason` tem de ser um dos
+     * codigos daquela lista (`detailReason` e o texto livre opcional). Ate
+     * aqui o adapter serializava literalmente `'{}'` no ACCEPT, entao toda
+     * disputa que exigisse motivo voltava 400
+     * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT — o mesmo erro que o REJECT ja
+     * tinha aprendido — com o prazo correndo e reembolso na ponta.
+     */
+    it('ACCEPT com motivo do parceiro leva {reason, detailReason} no corpo', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [{ status: 202 }],
+      });
+
+      await adapter.respondDispute(context, 'disp-1', {
+        kind: 'ACCEPT',
+        body: {
+          reason: 'STORE_SYSTEM_ISSUES',
+          detailReason: 'Sistema da loja fora do ar',
+        },
+      });
+
+      const call = calls.find((entry) => entry.url.includes('/disputes/'));
+      expect(call?.url).toContain('/order/v1.0/disputes/disp-1/accept');
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        reason: 'STORE_SYSTEM_ISSUES',
+        detailReason: 'Sistema da loja fora do ar',
+      });
     });
 
     /**

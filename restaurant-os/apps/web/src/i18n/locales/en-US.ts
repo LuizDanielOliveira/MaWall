@@ -2443,6 +2443,15 @@ const enUS: TranslationResource = {
       reasonsEmpty:
         "iFood returned no reasons for this order right now. Try again shortly.",
       reasonPick: "Rejection reason (iFood list)",
+      quotaRemaining: "{{remaining}} of {{max}} left in 12 h",
+      quotaWarning:
+        "last attempt with this reason for the next 12 h — after it iFood ignores them",
+      quotaExhausted:
+        "used up: iFood ignores new attempts with this reason until {{at}}",
+      quotaExhaustedNoDate:
+        "used up: iFood ignores new attempts with this reason for now",
+      quotaAlert:
+        "Heads up: {{count}} cancellation reason(s) hit the iFood limit in the last 12 h. Cancelling with a used-up reason never reaches iFood — the order would stay alive there.",
       reasonDetailLabel: "Detail for the record (optional)",
       reasonDetailPlaceholder: "e.g. the order's main item ran out",
       cancelOnPartner: "Cancel on iFood",
@@ -2768,6 +2777,15 @@ const enUS: TranslationResource = {
       locked:
         "You do not have permission to answer this negotiation. Call someone who can cancel order items before the deadline runs out.",
       accept: "Accept",
+      acceptReasonLabel: "Reason for accepting (pick one iFood offered)",
+      acceptDetailLabel: "Reason detail (optional)",
+      acceptSend: "Accept cancellation",
+      timeoutAccept:
+        "If nobody replies before the deadline, iFood ACCEPTS the cancellation — the customer is refunded.",
+      timeoutReject:
+        "If nobody replies before the deadline, iFood REJECTS the cancellation.",
+      timeoutUnknown:
+        "If nobody replies before the deadline, iFood decides on its own ({{action}}).",
       reject: "Reject",
       rejectReasonLabel: "Rejection reason (sent to iFood)",
       rejectSend: "Reject dispute",

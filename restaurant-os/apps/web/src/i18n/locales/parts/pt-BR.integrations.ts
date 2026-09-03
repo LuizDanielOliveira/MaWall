@@ -168,6 +168,20 @@ const ptBRIntegrations = {
           title: "Antecipações",
           hint: "Só aparecem para lojas com plano de antecipação de repasse (D+1/D+7).",
           empty: "Nenhuma antecipação no período.",
+          columns: {
+            original: "Valor original",
+            fee: "Taxa da antecipação",
+            originalDate: "Pagamento original",
+          },
+          split: {
+            regular: "Repasse normal: {{count}} linha(s), {{value}}.",
+            anticipated:
+              "Repasse antecipado: {{count}} linha(s), {{value}} recebido — valor original {{original}}, taxa paga {{fee}}.",
+            unreadable:
+              "{{count}} linha(s) sem valor legível: o iFood não publicou o número e a tabela mostra “—”.",
+            mismatch:
+              "{{count}} antecipação(ões) não fecham: valor original menos a taxa não bate com o valor recebido. Confira com o iFood antes de conciliar.",
+          },
         },
         reconciliation: {
           title: "Conciliação mensal",

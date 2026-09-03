@@ -2520,6 +2520,15 @@ const ptBR = {
       reasonsEmpty:
         "O iFood não devolveu motivos para este pedido agora. Tente de novo em instantes.",
       reasonPick: "Motivo da recusa (lista do iFood)",
+      quotaRemaining: "restam {{remaining}} de {{max}} em 12 h",
+      quotaWarning:
+        "última tentativa deste motivo nas próximas 12 h — depois dela o iFood ignora",
+      quotaExhausted:
+        "esgotado: o iFood ignora novas tentativas com este motivo até {{at}}",
+      quotaExhaustedNoDate:
+        "esgotado: o iFood ignora novas tentativas com este motivo por ora",
+      quotaAlert:
+        "Atenção: {{count}} motivo(s) de cancelamento chegaram ao limite do iFood nas últimas 12 h. Cancelar com um motivo esgotado não chega ao iFood — o pedido continuaria vivo lá.",
       reasonDetailLabel: "Detalhe para o registro (opcional)",
       reasonDetailPlaceholder: "Ex.: acabou o item principal do pedido",
       cancelOnPartner: "Cancelar no iFood",
@@ -2852,6 +2861,15 @@ const ptBR = {
       locked:
         "Você não tem permissão para responder esta negociação. Chame quem pode cancelar item de pedido antes do prazo acabar.",
       accept: "Aceitar",
+      acceptReasonLabel: "Motivo do aceite (escolha um dos que o iFood ofereceu)",
+      acceptDetailLabel: "Detalhe do motivo (opcional)",
+      acceptSend: "Aceitar cancelamento",
+      timeoutAccept:
+        "Se ninguém responder até o prazo, o iFood ACEITA o cancelamento — com reembolso ao cliente.",
+      timeoutReject:
+        "Se ninguém responder até o prazo, o iFood REJEITA o cancelamento.",
+      timeoutUnknown:
+        "Se ninguém responder até o prazo, o iFood decide sozinho ({{action}}).",
       reject: "Rejeitar",
       rejectReasonLabel: "Motivo da rejeição (enviado ao iFood)",
       rejectSend: "Rejeitar disputa",

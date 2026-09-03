@@ -3,7 +3,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderOrigin, OrderStatus, ProviderCommandType } from '@prisma/client';
+import {
+  OrderOrigin,
+  OrderStatus,
+  ProviderCommandStatus,
+  ProviderCommandType,
+} from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import type { PrismaService } from '../database/prisma.service';
@@ -311,6 +316,15 @@ function buildHarness(
      * primeiro), como `loadLatestCancellationCommands` as le.
      */
     cancellationCommands?: CancellationCommandRow[];
+    /**
+     * Tentativas de cancelamento da CONEXAO dentro da janela de 12 h, como a
+     * cota do parceiro as le (`{payload, createdAt}`, ja filtradas por janela
+     * e por status no Prisma real).
+     */
+    cancellationAttempts?: Array<{
+      payload: Record<string, unknown> | null;
+      createdAt: Date;
+    }>;
     /** Decisoes da loja ao cancelamento pedido pelo CLIENTE, no diario. */
     consumerDecisions?: ConsumerDecisionRow[];
     /**
@@ -525,19 +539,27 @@ function buildHarness(
       // Duas leituras compartilham o mock: REQUEST_CANCELLATION (estado do
       // cancelamento) e ACCEPT_/DENY_CONSUMER_CANCELLATION (decisao da loja).
       // O filtro por `type.in` e o que o Prisma real faria.
-      findMany: jest.fn((args?: { where?: { type?: unknown } }) => {
-        const type = args?.where?.type;
-        if (type && typeof type === 'object' && 'in' in type) {
-          return Promise.resolve(options.consumerDecisions ?? []);
-        }
-        return Promise.resolve(
-          (options.cancellationCommands ?? []).map((row) => ({
-            connectionId: 'conn-1',
-            externalId: 'ext-1',
-            ...row,
-          })),
-        );
-      }),
+      findMany: jest.fn(
+        (args?: { where?: { type?: unknown; createdAt?: unknown } }) => {
+          const type = args?.where?.type;
+          if (type && typeof type === 'object' && 'in' in type) {
+            return Promise.resolve(options.consumerDecisions ?? []);
+          }
+          // A COTA le a janela (`createdAt: {gte}`) da conexao inteira; o
+          // estado do cancelamento le a ultima linha POR PEDIDO. Sao consultas
+          // diferentes no mesmo modelo, e o duble as separa pelo filtro.
+          if (args?.where?.createdAt) {
+            return Promise.resolve(options.cancellationAttempts ?? []);
+          }
+          return Promise.resolve(
+            (options.cancellationCommands ?? []).map((row) => ({
+              connectionId: 'conn-1',
+              externalId: 'ext-1',
+              ...row,
+            })),
+          );
+        },
+      ),
     },
     branch: {
       findFirst: jest.fn(() =>
@@ -1816,6 +1838,29 @@ describe('recusa com codigo do catalogo do parceiro', () => {
     expect(h.commands).toHaveLength(0);
   });
 
+  /**
+   * A COTA VALE PARA A RECUSA TAMBEM: ela enfileira o MESMO
+   * REQUEST_CANCELLATION e gasta a mesma cota do parceiro. Recusar com um
+   * codigo esgotado deixaria o rascunho recusado aqui e vivo no iFood.
+   */
+  it('recusa com o codigo ESGOTADO: 409 antes de qualquer efeito local', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: Array.from({ length: 5 }, (_, index) => ({
+        payload: { code: '506', description: 'x' },
+        createdAt: new Date(Date.now() - (index + 1) * 60 * 60 * 1_000),
+      })),
+    });
+
+    await expect(
+      h.service.reject(USER, 'order-1', 'Fora da area', '506'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_CANCELLATION_QUOTA_EXHAUSTED' },
+    });
+    expect(h.updates).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+  });
+
   it('sem adapter disponivel, a recusa segue sem codigo (intencao no diario)', async () => {
     const h = buildHarness(channelOrder());
     await h.service.reject(USER, 'order-1', 'Sem ingrediente');
@@ -1834,9 +1879,75 @@ describe('recusa com codigo do catalogo do parceiro', () => {
       'ext-1',
     );
     expect(reasons).toEqual([
-      { code: '501', description: 'Problemas de sistema' },
-      { code: '506', description: 'Fora da area de entrega' },
+      {
+        code: '501',
+        description: 'Problemas de sistema',
+        quota: {
+          code: '501',
+          used: 0,
+          remaining: 5,
+          exhausted: false,
+          warning: false,
+          maxPerCode: 5,
+          resetsAt: null,
+        },
+      },
+      {
+        code: '506',
+        description: 'Fora da area de entrega',
+        quota: {
+          code: '506',
+          used: 0,
+          remaining: 5,
+          exhausted: false,
+          warning: false,
+          maxPerCode: 5,
+          resetsAt: null,
+        },
+      },
     ]);
+  });
+
+  /**
+   * O MOTIVO CHEGA COM A COTA (03/09/2026). O iFood ignora a partir do sexto
+   * cancelamento com o MESMO codigo em 12 h. Sem este numero na lista, o
+   * operador escolhia no escuro e descobria o teto quando o pedido continuava
+   * vivo no parceiro; com ele, da para trocar de motivo ANTES.
+   */
+  it('cada motivo vem com a cota do parceiro: quanto usou, quanto resta, quando volta', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: [
+        // Quatro no 501 (faixa de AVISO) e cinco no 506 (ESGOTADO).
+        ...Array.from({ length: 4 }, (_, index) => ({
+          payload: { code: '501', description: 'x' },
+          createdAt: new Date(Date.now() - (index + 1) * 60 * 60 * 1_000),
+        })),
+        ...Array.from({ length: 5 }, (_, index) => ({
+          payload: { code: '506', description: 'x' },
+          createdAt: new Date(Date.now() - (index + 1) * 60 * 60 * 1_000),
+        })),
+      ],
+    });
+
+    const reasons = await h.service.cancellationReasons(USER, 'order-1');
+
+    expect(reasons[0].quota).toMatchObject({
+      used: 4,
+      remaining: 1,
+      warning: true,
+      exhausted: false,
+    });
+    expect(reasons[1].quota).toMatchObject({
+      used: 5,
+      remaining: 0,
+      // Esgotado NAO e aviso: a tela troca o rotulo por bloqueio.
+      warning: false,
+      exhausted: true,
+    });
+    // A cota volta a subir 12 h depois da tentativa mais antiga que ainda
+    // conta — a tela precisa do horario para dizer ate quando.
+    expect(typeof reasons[1].quota.resetsAt).toBe('string');
   });
 
   it('adapter sem o metodo: lista vazia (mesmo criterio que dispensa o codigo)', async () => {
@@ -1893,6 +2004,117 @@ describe('cancelamento do pedido ACEITO com aviso ao parceiro (cancelAccepted)',
     expect(h.commands).toHaveLength(0);
     expect(h.ticketUpdates).toHaveLength(0);
     expect(h.status()).toBe(OrderStatus.IN_PREPARATION);
+  });
+
+  /**
+   * A COTA DE CANCELAMENTOS DO IFOOD — 03/09/2026.
+   *
+   * A doc do parceiro: no maximo 5 eventos por usuario e por CODIGO de
+   * cancelamento a cada 12 h (`CANCELLATION_REQUESTED` e
+   * `CANCELLATION_REQUEST_FAILED`). Da sexta em diante a tentativa e
+   * IGNORADA — nao volta erro util, simplesmente some. Ate aqui o sistema
+   * nao contava nada: numa noite ruim a loja batia o teto com o mesmo
+   * codigo, o pedido ficava CANCELLED aqui, VIVO no iFood, o cliente
+   * esperando, e a loja ainda levava a punicao do cancelamento tardio.
+   */
+  const tentativas = (quantas: number, code = '501') =>
+    Array.from({ length: quantas }, (_, index) => ({
+      payload: { code, description: 'Acabou o item' },
+      createdAt: new Date(Date.now() - (index + 1) * 60 * 60 * 1_000),
+    }));
+
+  it('codigo com a cota ESGOTADA: 409 e NADA muda — nem cozinha, nem diario', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: tentativas(5),
+    });
+
+    await expect(
+      h.service.cancelAccepted(USER, 'order-1', {
+        reason: 'Acabou o item',
+        cancellationCode: '501',
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_CANCELLATION_QUOTA_EXHAUSTED',
+        cancellationCode: '501',
+        used: 5,
+        maxPerCode: 5,
+      },
+    });
+    // O pedido continua em preparo: cancelar aqui e deixar vivo la e o pior
+    // dos mundos, e e exatamente o que a trava impede.
+    expect(h.status()).toBe(OrderStatus.IN_PREPARATION);
+    expect(h.updates).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+    expect(h.ticketUpdates).toHaveLength(0);
+  });
+
+  it('a cota e POR CODIGO: outro motivo do catalogo passa na hora', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: tentativas(5),
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+      cancellationCode: '502',
+    });
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands[0].create.payload).toMatchObject({ code: '502' });
+  });
+
+  it('a faixa de AVISO (4 de 5) nao bloqueia: ainda cabe uma tentativa', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: tentativas(4),
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+      cancellationCode: '501',
+    });
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+  });
+
+  it('a contagem le a JANELA de 12 h e ignora a linha ABANDONED (nunca virou requisicao)', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: cancellableAdapter(),
+      cancellationAttempts: tentativas(1),
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+      cancellationCode: '501',
+    });
+
+    const call = h.prisma.providerCommandJournal.findMany.mock.calls.find(
+      (args) => Boolean(args[0]?.where?.createdAt),
+    );
+    expect(call?.[0].where).toMatchObject({
+      connectionId: 'conn-1',
+      type: ProviderCommandType.REQUEST_CANCELLATION,
+      status: { not: ProviderCommandStatus.ABANDONED },
+    });
+    const gte = call?.[0].where?.createdAt?.gte as Date;
+    expect(Date.now() - gte.getTime()).toBeCloseTo(12 * 60 * 60 * 1_000, -3);
+  });
+
+  it('sem suporte do adapter ao comando, a cota nao se aplica (nada sai daqui)', async () => {
+    const h = buildHarness(acceptedOrder(), {
+      adapter: { supportedCommands: ['ACCEPT_ORDER'] },
+      cancellationAttempts: tentativas(5),
+    });
+
+    await h.service.cancelAccepted(USER, 'order-1', {
+      reason: 'Acabou o item',
+      cancellationCode: '501',
+    });
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands[0].create.status).toBe(ProviderCommandStatus.ABANDONED);
   });
 
   it('exige motivo, como a recusa', async () => {
@@ -2460,6 +2682,151 @@ describe('disputas (Plataforma de Negociacao)', () => {
     });
   });
 
+  /**
+   * O ACEITE COM MOTIVO — 03/09/2026.
+   *
+   * A doc do accept exige `reason` (um dos codigos de
+   * `metadata.acceptCancellationReasons`) quando o evento traz a lista. O
+   * servico serializava `{ kind: 'ACCEPT' }` sem corpo SEMPRE, entao nessas
+   * disputas o parceiro devolvia 400 DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT: o
+   * operador lia "o parceiro nao aceitou a resposta", tentava de novo, o
+   * prazo escoava e o `timeoutAction` decidia sozinho — com reembolso na
+   * ponta. Falhar AQUI, antes do claim e da rede, e a mesma regra que o
+   * REJECT ja cumpria.
+   */
+  const disputeWithAcceptReasons = () =>
+    openDispute({
+      payload: {
+        orderId: 'ext-1',
+        at: '2026-07-31T18:00:00Z',
+        metadata: {
+          timeoutAction: 'REJECT_CANCELLATION',
+          acceptCancellationReasons: ['HIGH_STORE_DEMAND', 'OTHER_REASONS'],
+        },
+      },
+    });
+
+  it('ACCEPT sem motivo, com a lista do parceiro no evento: 400 SEM gastar rede', async () => {
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: disputeWithAcceptReasons(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_DISPUTE_ACCEPT_REASON_REQUIRED' },
+    });
+    expect(respondDispute).not.toHaveBeenCalled();
+  });
+
+  it('ACCEPT com motivo FORA da lista do parceiro tambem para antes da rede', async () => {
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: disputeWithAcceptReasons(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', {
+        kind: 'ACCEPT',
+        body: { reason: 'MOTIVO_INVENTADO' },
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_DISPUTE_ACCEPT_REASON_NOT_ALLOWED' },
+    });
+    expect(respondDispute).not.toHaveBeenCalled();
+  });
+
+  it('ACCEPT com motivo da lista vai com {reason, detailReason} ao parceiro', async () => {
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: disputeWithAcceptReasons(),
+    });
+
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ACCEPT',
+      body: {
+        reason: ' high_store_demand ',
+        detailReason: 'Fila de 40 minutos na cozinha',
+      },
+    });
+
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ACCEPT',
+      body: {
+        reason: 'HIGH_STORE_DEMAND',
+        detailReason: 'Fila de 40 minutos na cozinha',
+      },
+    });
+  });
+
+  it('sem lista no evento o aceite segue SEM corpo (a doc so exige quando ha lista)', async () => {
+    const respondDispute = jest.fn(() => Promise.resolve({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ACCEPT',
+      body: { reason: 'QUALQUER_COISA' },
+    });
+
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ACCEPT',
+    });
+  });
+
+  /**
+   * O ALERTA DE COTA CHEGA ANTES DO FORMULARIO. A logistica e o que o painel
+   * do pedido le ao abrir: se algum codigo ja esta na faixa de aviso ou
+   * esgotado, o operador ve isso antes de clicar em "Cancelar" — e nao
+   * depois, quando o pedido ja ficou vivo no iFood.
+   */
+  it('a logistica avisa a cota no vermelho e cala sobre o que esta folgado', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.IN_PREPARATION }),
+      {
+        cancellationAttempts: [
+          ...Array.from({ length: 5 }, (_, index) => ({
+            payload: { code: '506', description: 'x' },
+            createdAt: new Date(Date.now() - (index + 1) * 60 * 60 * 1_000),
+          })),
+          // Um unico uso do 501: nao e assunto de alerta e nao viaja.
+          { payload: { code: '501' }, createdAt: new Date(Date.now() - 1_000) },
+        ],
+      },
+    );
+
+    const logistics = await h.service.logistics(USER, 'order-1');
+
+    expect(logistics.cancellationQuota).toEqual([
+      expect.objectContaining({
+        code: '506',
+        used: 5,
+        remaining: 0,
+        exhausted: true,
+      }),
+    ]);
+  });
+
+  it('a logistica expoe os MOTIVOS de aceite e o timeoutAction do evento', async () => {
+    const row = disputeWithAcceptReasons();
+    const h = buildHarness(channelOrder({ status: OrderStatus.DELIVERED }), {
+      dispute: row,
+    });
+
+    const logistics = await h.service.logistics(USER, 'order-1');
+
+    expect(logistics.dispute).toMatchObject({
+      acceptReasons: ['HIGH_STORE_DEMAND', 'OTHER_REASONS'],
+      timeoutAction: 'REJECT_CANCELLATION',
+    });
+  });
+
   it('A-02: a logistica expoe as ALTERNATIVAS da disputa com limites — a tela monta um botao por alternativa', async () => {
     const row = openDispute({
       payload: {
@@ -2492,6 +2859,8 @@ describe('disputas (Plataforma de Negociacao)', () => {
       action: 'ACCEPT_OR_REJECT',
       scenario: 'AFTER_DELIVERY',
       expiresAt: row.expiresAt,
+      acceptReasons: [],
+      timeoutAction: null,
       alternatives: [
         {
           id: 'alt-9',

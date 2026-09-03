@@ -157,3 +157,58 @@ export function disputeProposalViolation(
   }
   return null;
 }
+
+/**
+ * OS MOTIVOS DE ACEITE QUE O PROPRIO EVENTO OFERECEU
+ * (`metadata.acceptCancellationReasons` do HANDSHAKE_DISPUTE).
+ *
+ * A doc do `POST /disputes/{id}/accept` e explicita: o corpo so vai quando o
+ * evento trouxe esta lista, e o `reason` tem de ser UM dos codigos que ela
+ * publicou (`HIGH_STORE_DEMAND`, `STORE_SYSTEM_ISSUES`,
+ * `STORE_INTERNAL_DIFFICULTIES`, `LACK_OF_DRIVERS`, `OTHER_REASONS`... a
+ * lista muda por disputa). Por isso ela e LIDA do evento e nunca escrita
+ * aqui: hardcode de motivo reprova homologacao, e um codigo que aquela
+ * disputa nao ofereceu volta 400 com o prazo correndo.
+ *
+ * Tolerante como as alternativas: shape inesperado degrada para lista vazia,
+ * e lista vazia significa "esta disputa aceita sem corpo".
+ */
+export function disputeAcceptReasonsOf(
+  payload: Prisma.JsonValue | null | undefined,
+): string[] {
+  const raw = asRecord(asRecord(payload)?.metadata)?.acceptCancellationReasons;
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    // Codigo puro e o formato da doc; `{code}` cobre um dialeto mais rico sem
+    // custo nenhum — o que nao tiver codigo legivel simplesmente nao entra.
+    const code =
+      typeof entry === 'string'
+        ? entry
+        : typeof asRecord(entry)?.code === 'string'
+          ? (asRecord(entry)!.code as string)
+          : '';
+    const normalized = code.trim().toUpperCase();
+    if (normalized && !out.includes(normalized)) out.push(normalized);
+  }
+  return out;
+}
+
+/**
+ * O QUE O SILENCIO DECIDE: `metadata.timeoutAction` do HANDSHAKE_DISPUTE
+ * (`REJECT_CANCELLATION`, `ACCEPT_CANCELLATION`...).
+ *
+ * Sem isto a tela mostrava o relogio correndo mas nao dizia se deixar vencer
+ * significa aceitar o cancelamento (e reembolsar) ou rejeita-lo — desfechos
+ * financeiros OPOSTOS. Quem esta no balcao em pico escolhe entre "responder
+ * agora" e "deixar passar" sem a unica informacao que torna a escolha
+ * racional. O codigo sai como o parceiro publicou (so aparado e em caixa
+ * alta): a tela traduz o que conhece e mostra o cru quando nao conhece.
+ */
+export function disputeTimeoutActionOf(
+  payload: Prisma.JsonValue | null | undefined,
+): string | null {
+  const raw = asRecord(asRecord(payload)?.metadata)?.timeoutAction;
+  if (typeof raw !== 'string') return null;
+  return raw.trim().toUpperCase() || null;
+}

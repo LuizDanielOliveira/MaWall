@@ -4805,6 +4805,18 @@
 .channel-finance__limits {
   flex-basis: 100%;
 }
+/* Resumo repasse normal x antecipado: fica colado no saldo, acima da tabela. */
+.channel-finance__split {
+  display: grid;
+  gap: 2px;
+}
+/* O aviso de antecipacao que NAO FECHA e dinheiro do dono: cor de alerta. */
+.channel-finance__alert {
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 11px;
+  line-height: 1.5;
+}
 .channel-finance__block {
   display: grid;
   gap: 10px;
