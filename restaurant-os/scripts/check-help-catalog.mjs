@@ -12,8 +12,46 @@ const artifactPath = resolve(
   "artifacts",
   "help-coverage.json",
 );
-const { HELP_CATALOG, buildHelpCoverageArtifact, canonicalJson } =
-  await import("../packages/help-catalog/dist/index.js");
+const {
+  DASHBOARD_SECTIONS,
+  HELP_CATALOG,
+  INTEGRATION_TABS,
+  REPORT_IDS,
+  buildHelpCoverageArtifact,
+  canonicalJson,
+} = await import("../packages/help-catalog/dist/index.js");
+
+/*
+ * Deriva de inventario: o catalogo declara as telas que a ajuda cobre, e o
+ * painel declara as telas que existem. Enquanto ninguem comparava as duas
+ * listas, o relatorio `gateway` e a aba `finance` das integracoes nasceram no
+ * painel sem nenhuma pagina de ajuda — e o catalogo continuou dizendo 100% de
+ * cobertura de rotas. A ancora de release estava 473 commits atras, entao nem
+ * a data denunciava. Aqui a comparacao vira gate: a fonte da verdade e o
+ * modulo de rotas do painel, e qualquer tela nova sem entrada no catalogo
+ * reprova.
+ */
+const {
+  DASHBOARD_INTEGRATION_TABS,
+  DASHBOARD_REPORT_IDS,
+  DASHBOARD_SECTION_IDS,
+} = await import("../apps/web/src/lib/dashboard-route.js");
+
+const inventoryDrift = [];
+for (const [label, catalogList, panelList] of [
+  ["DASHBOARD_SECTIONS", DASHBOARD_SECTIONS, DASHBOARD_SECTION_IDS],
+  ["REPORT_IDS", REPORT_IDS, DASHBOARD_REPORT_IDS],
+  ["INTEGRATION_TABS", INTEGRATION_TABS, DASHBOARD_INTEGRATION_TABS],
+]) {
+  for (const id of panelList) {
+    if (!catalogList.includes(id))
+      inventoryDrift.push(`${label}:no_painel_sem_ajuda:${id}`);
+  }
+  for (const id of catalogList) {
+    if (!panelList.includes(id))
+      inventoryDrift.push(`${label}:na_ajuda_sem_tela:${id}`);
+  }
+}
 
 const args = new Set(process.argv.slice(2));
 const catalogCanonical = canonicalJson(HELP_CATALOG);
@@ -173,6 +211,17 @@ if (artifact.status === "INVALID") {
 } else {
   process.stdout.write(
     `help catalog: routes=${artifact.coverage.routes}% surfaces=${artifact.coverage.surfaces}% actions=${artifact.coverage.actions}% reviewed=${artifact.coverage.reviewedContent}% status=${artifact.status}\n`,
+  );
+}
+
+if (inventoryDrift.length > 0) {
+  process.stderr.write(
+    `help inventory drift (painel x catalogo):\n${inventoryDrift.join("\n")}\n`,
+  );
+  process.exitCode = 1;
+} else {
+  process.stdout.write(
+    "help inventory: secoes, relatorios e abas de integracao conferem com o painel\n",
   );
 }
 
