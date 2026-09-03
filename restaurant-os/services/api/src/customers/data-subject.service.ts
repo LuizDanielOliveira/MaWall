@@ -721,19 +721,28 @@ export class DataSubjectService {
     if (phones.length === 0) {
       return { customers: 0, recordsByPhone: 0, instruction };
     }
-    const foraDaFilial = { tenantId, branchId: { not: branchId } } as const;
+    /*
+     * O `tenantId` fica LITERAL em cada uma das quatro contagens, e nao
+     * escondido num spread. O escopo estava correto quando morava em
+     * `foraDaFilial`, mas escopo que so existe dentro de um spread e escopo
+     * que a analise estatica nao ve — e o portao de escopo de tenant
+     * reprovou por isso, com razao: bastaria alguem editar o objeto
+     * compartilhado para as quatro consultas vazarem entre redes de uma vez,
+     * sem nenhum teste ficando vermelho.
+     */
+    const outraFilial = { branchId: { not: branchId } } as const;
     const [customers, orders, deliveries, tickets] = await Promise.all([
       this.prisma.customer.count({
-        where: { ...foraDaFilial, phone: { in: phones } },
+        where: { tenantId, ...outraFilial, phone: { in: phones } },
       }),
       this.prisma.order.count({
-        where: { ...foraDaFilial, customerPhone: { in: phones } },
+        where: { tenantId, ...outraFilial, customerPhone: { in: phones } },
       }),
       this.prisma.deliveryOrder.count({
-        where: { ...foraDaFilial, phone: { in: phones } },
+        where: { tenantId, ...outraFilial, phone: { in: phones } },
       }),
       this.prisma.publicOrderTicket.count({
-        where: { ...foraDaFilial, customerPhone: { in: phones } },
+        where: { tenantId, ...outraFilial, customerPhone: { in: phones } },
       }),
     ]);
     return {

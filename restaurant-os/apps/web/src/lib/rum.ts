@@ -1,30 +1,30 @@
 import { routeClassOf } from "./client-error-telemetry.ts";
 
 /**
- * O TEMPO QUE O GARÇOM ESPERA, medido no aparelho dele.
+ * O TEMPO QUE O GARCOM ESPERA, medido no aparelho dele.
  *
- * O DEFEITO. Todo número de desempenho deste repositório vem do servidor, e o
- * servidor não espera nada. O painel roda a maior parte do turno num tablet
- * barato atrás do balcão, no wi-fi do salão; entre um handler de 40 ms e uma
- * tela de comandas que trava meio segundo a cada toque não existe nenhuma
- * relação que a API consiga observar. A única testemunha é o navegador de quem
- * está atendendo mesa.
+ * O DEFEITO. Todo numero de desempenho deste repositorio vem do servidor, e o
+ * servidor nao espera nada. O painel roda a maior parte do turno num tablet
+ * barato atras do balcao, no wi-fi do salao; entre um handler de 40 ms e uma
+ * tela de comandas que trava meio segundo a cada toque nao existe nenhuma
+ * relacao que a API consiga observar. A unica testemunha e o navegador de quem
+ * esta atendendo mesa.
  *
- * GÊMEO DE `apps/menu/src/rum.ts`, e a duplicação é deliberada — a mesma que o
- * repositório já aceita em `client-error-telemetry.ts`: são dois pacotes sem
- * dependência comum, e uma biblioteca compartilhada para oitenta linhas puras
- * custaria mais do que resolve. O que impede as duas cópias de divergirem em
- * silêncio é o servidor: `RumSampleDto` valida as duas contra a MESMA lista
- * fechada, e um vocabulário que só existir de um lado é recusado com 400.
+ * GEMEO DE `apps/menu/src/rum.ts`, e a duplicacao e deliberada — a mesma que o
+ * repositorio ja aceita em `client-error-telemetry.ts`: sao dois pacotes sem
+ * dependencia comum, e uma biblioteca compartilhada para oitenta linhas puras
+ * custaria mais do que resolve. O que impede as duas copias de divergirem em
+ * silencio e o servidor: `RumSampleDto` valida as duas contra a MESMA lista
+ * fechada, e um vocabulario que so existir de um lado e recusado com 400.
  *
- * NADA AQUI PODE QUEBRAR O PAINEL. Toda saída é `void`, todo envio é
- * fire-and-forget com `catch` vazio, e cada observador é montado dentro de um
- * `try` — `PerformanceObserver` lança quando o navegador não conhece o tipo
- * pedido, e um tablet antigo não pode ficar com a tela branca porque a gente
+ * NADA AQUI PODE QUEBRAR O PAINEL. Toda saida e `void`, todo envio e
+ * fire-and-forget com `catch` vazio, e cada observador e montado dentro de um
+ * `try` — `PerformanceObserver` lanca quando o navegador nao conhece o tipo
+ * pedido, e um tablet antigo nao pode ficar com a tela branca porque a gente
  * quis medir a velocidade dela.
  */
 
-/** As três medidas de campo, iguais às do `RumSampleDto` do servidor. */
+/** As tres medidas de campo, iguais as do `RumSampleDto` do servidor. */
 export type RumMetric = "lcp" | "inp" | "cls";
 
 export type RumConnection = "slow-2g" | "2g" | "3g" | "4g" | "unknown";
@@ -53,9 +53,9 @@ const CONNECTIONS: readonly RumConnection[] = ["slow-2g", "2g", "3g", "4g"];
 /**
  * A CLASSE DE REDE, e nunca a velocidade medida nem o operador.
  *
- * `unknown` quando o navegador não implementa a Network Information API (é o
- * caso do Safari) porque ausência não pode virar `4g`: chamar de rápido o
- * aparelho que não contou inflaria exatamente o número que isto existe para
+ * `unknown` quando o navegador nao implementa a Network Information API (e o
+ * caso do Safari) porque ausencia nao pode virar `4g`: chamar de rapido o
+ * aparelho que nao contou inflaria exatamente o numero que isto existe para
  * vigiar.
  */
 export function connectionClass(nav: NavigatorLike | undefined): RumConnection {
@@ -67,15 +67,15 @@ export function connectionClass(nav: NavigatorLike | undefined): RumConnection {
 }
 
 /**
- * A CLASSE DO APARELHO em três degraus — nunca o modelo, nunca o user agent.
+ * A CLASSE DO APARELHO em tres degraus — nunca o modelo, nunca o user agent.
  *
- * Dois sinais grossos e amplamente disponíveis: núcleos e memória. O degrau
- * `low` é o alvo do SLO (o tablet barato do salão), e é ele que precisa existir
- * para a pergunta certa poder ser feita: o aparelho que trava é fraco ou o
- * painel está lento para todo mundo?
+ * Dois sinais grossos e amplamente disponiveis: nucleos e memoria. O degrau
+ * `low` e o alvo do SLO (o tablet barato do salao), e e ele que precisa existir
+ * para a pergunta certa poder ser feita: o aparelho que trava e fraco ou o
+ * painel esta lento para todo mundo?
  *
- * Sem NENHUM dos dois sinais a resposta é `unknown`, e não `mid`: um palpite no
- * meio esconderia justamente a coorte que interessa dentro da média.
+ * Sem NENHUM dos dois sinais a resposta e `unknown`, e nao `mid`: um palpite no
+ * meio esconderia justamente a coorte que interessa dentro da media.
  */
 export function deviceClass(nav: NavigatorLike | undefined): RumDeviceClass {
   const cores =
@@ -88,18 +88,18 @@ export function deviceClass(nav: NavigatorLike | undefined): RumDeviceClass {
 }
 
 /**
- * QUANTOS CARREGAMENTOS MEDEM — e por que o padrão é ZERO.
+ * QUANTOS CARREGAMENTOS MEDEM — e por que o padrao e ZERO.
  *
- * Medir custa uma requisição por carregamento amostrado e uma série no coletor.
- * Enquanto não existe Prometheus coletando produção (o próprio repositório
- * registra isso como parede aberta), ligar a amostragem gastaria rede do salão
- * para alimentar um `/metrics` que ninguém lê. Então o padrão é não medir, e
- * ligar é uma decisão explícita de quem já tem para onde olhar:
+ * Medir custa uma requisicao por carregamento amostrado e uma serie no coletor.
+ * Enquanto nao existe Prometheus coletando producao (o proprio repositorio
+ * registra isso como parede aberta), ligar a amostragem gastaria rede do salao
+ * para alimentar um `/metrics` que ninguem le. Entao o padrao e nao medir, e
+ * ligar e uma decisao explicita de quem ja tem para onde olhar:
  * `VITE_RUM_SAMPLE_RATE=0.1` mede um em cada dez.
  *
- * DESLIGADO EM TESTE E EM DESENVOLVIMENTO sem exceção, mesmo com a variável
- * presente: um teste não pode disparar requisição de rede, e a máquina de quem
- * desenvolve não é campo — a medida dela contaminaria a série com um desktop
+ * DESLIGADO EM TESTE E EM DESENVOLVIMENTO sem excecao, mesmo com a variavel
+ * presente: um teste nao pode disparar requisicao de rede, e a maquina de quem
+ * desenvolve nao e campo — a medida dela contaminaria a serie com um desktop
  * ligado na tomada.
  */
 export function rumSampleRate(
@@ -114,23 +114,23 @@ export function rumSampleRate(
 }
 
 export type RumReporter = {
-  /** Guarda a melhor leitura conhecida da métrica nesta carga de página. */
+  /** Guarda a melhor leitura conhecida da metrica nesta carga de pagina. */
   record: (metric: RumMetric, value: number) => void;
-  /** Envia o que foi guardado. Idempotente: a segunda chamada não faz nada. */
+  /** Envia o que foi guardado. Idempotente: a segunda chamada nao faz nada. */
   flush: () => void;
 };
 
 /**
- * A POLÍTICA, com transporte e sorteio injetados.
+ * A POLITICA, com transporte e sorteio injetados.
  *
- * UMA amostra por métrica por carregamento, e ela vai embora no fim — não no
- * meio. LCP muda enquanto a página pinta e INP piora a cada toque; enviar cada
- * leitura mandaria a página inteira em pedaços e ainda contaria o mesmo
- * carregamento várias vezes na média. O que interessa é o valor FINAL.
+ * UMA amostra por metrica por carregamento, e ela vai embora no fim — nao no
+ * meio. LCP muda enquanto a pagina pinta e INP piora a cada toque; enviar cada
+ * leitura mandaria a pagina inteira em pedacos e ainda contaria o mesmo
+ * carregamento varias vezes na media. O que interessa e o valor FINAL.
  *
- * O sorteio acontece UMA vez, na criação: um carregamento amostrado mede as
- * três métricas ou nenhuma. Sortear por métrica produziria coortes diferentes
- * para LCP e INP e tornaria impossível dizer "destes carregamentos, tantos por
+ * O sorteio acontece UMA vez, na criacao: um carregamento amostrado mede as
+ * tres metricas ou nenhuma. Sortear por metrica produziria coortes diferentes
+ * para LCP e INP e tornaria impossivel dizer "destes carregamentos, tantos por
  * cento ficaram dentro do SLO".
  */
 export function createRumReporter(options: {
@@ -149,8 +149,8 @@ export function createRumReporter(options: {
   const record = (metric: RumMetric, value: number) => {
     if (!sampled || sent) return;
     if (!Number.isFinite(value) || value < 0) return;
-    // LCP e INP só pioram (elemento maior pinta depois, toque mais lento
-    // acontece depois) e CLS é acumulado: em todos os três o valor mais alto é
+    // LCP e INP so pioram (elemento maior pinta depois, toque mais lento
+    // acontece depois) e CLS e acumulado: em todos os tres o valor mais alto e
     // o mais recente e o mais verdadeiro.
     const previous = readings.get(metric);
     if (previous !== undefined && previous >= value) return;
@@ -187,20 +187,20 @@ type LayoutShiftEntry = PerformanceEntry & {
 type InteractionEntry = PerformanceEntry & { interactionId?: number };
 
 /**
- * OS TRÊS OBSERVADORES, e o que cada aproximação custa.
+ * OS TRES OBSERVADORES, e o que cada aproximacao custa.
  *
- *   LCP  a última entrada de `largest-contentful-paint` antes de a página sair.
- *   INP  o MAIOR `duration` entre eventos com `interactionId` — o padrão manda
- *        usar o p98 das interações, e o máximo é sempre igual ou PIOR que ele.
- *        A aproximação erra para o lado de acusar lentidão que talvez não seja
- *        típica, nunca para o lado de esconder.
- *   CLS  soma de todo deslocamento não causado por toque. O padrão soma apenas
- *        a maior janela de 5 s; a soma inteira é sempre igual ou MAIOR. Mesma
- *        direção de erro, e pelo mesmo motivo: um relatório que exagera o
- *        próprio defeito é seguro, um que o suaviza não é.
+ *   LCP  a ultima entrada de `largest-contentful-paint` antes de a pagina sair.
+ *   INP  o MAIOR `duration` entre eventos com `interactionId` — o padrao manda
+ *        usar o p98 das interacoes, e o maximo e sempre igual ou PIOR que ele.
+ *        A aproximacao erra para o lado de acusar lentidao que talvez nao seja
+ *        tipica, nunca para o lado de esconder.
+ *   CLS  soma de todo deslocamento nao causado por toque. O padrao soma apenas
+ *        a maior janela de 5 s; a soma inteira e sempre igual ou MAIOR. Mesma
+ *        direcao de erro, e pelo mesmo motivo: um relatorio que exagera o
+ *        proprio defeito e seguro, um que o suaviza nao e.
  *
- * `buffered: true` em todos: eles são montados depois do primeiro paint e sem
- * isso o LCP mais importante — o da primeira tela — já teria passado.
+ * `buffered: true` em todos: eles sao montados depois do primeiro paint e sem
+ * isso o LCP mais importante — o da primeira tela — ja teria passado.
  */
 export function attachWebVitals(reporter: RumReporter): () => void {
   if (typeof PerformanceObserver === "undefined") return () => undefined;
@@ -218,7 +218,7 @@ export function attachWebVitals(reporter: RumReporter): () => void {
       observer.observe({ type, buffered: true } as PerformanceObserverInit);
       observers.push(observer);
     } catch {
-      /* Navegador sem este tipo de entrada. Medir é opcional; abrir não é. */
+      /* Navegador sem este tipo de entrada. Medir e opcional; abrir nao e. */
     }
   };
 
@@ -253,11 +253,11 @@ export function attachWebVitals(reporter: RumReporter): () => void {
 /**
  * ARMAR — chamado uma vez por `main.tsx`, antes do primeiro render.
  *
- * `pagehide` e não `unload`: `unload` desabilita o bfcache do navegador (a
- * volta instantânea ao apertar "voltar"), e desligar o bfcache do painel para
- * medir a velocidade dele seria trocar velocidade real por número. O
+ * `pagehide` e nao `unload`: `unload` desabilita o bfcache do navegador (a
+ * volta instantanea ao apertar "voltar"), e desligar o bfcache do painel para
+ * medir a velocidade dele seria trocar velocidade real por numero. O
  * `visibilitychange` cobre o tablet que fica aberto o turno inteiro e nunca
- * dispara `pagehide`: quando o garçom troca de aplicativo, é ele quem manda a
+ * dispara `pagehide`: quando o garcom troca de aplicativo, e ele quem manda a
  * medida embora.
  */
 export function armRum(send: RumSender, env?: ImportMetaEnv): void {
