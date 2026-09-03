@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import type { ProviderCommandType } from '@prisma/client';
 import {
+  CATALOG_BATCH_POLL_BACKOFF_MS,
+  CATALOG_BATCH_POLL_MAX_WAIT_MS,
   CATALOG_SNAPSHOT_CACHE_TTL_MS,
   IFOOD_EXTERNAL_ORDER_EVIDENCE,
   IFOOD_REVIEW_PAGE_SIZE_MAX,
@@ -1824,6 +1826,648 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           )
         ).kind,
       ).toBe('TRANSIENT');
+    });
+  });
+
+  /**
+   * O "86" do COMPLEMENTO (03/09/2026). Dois criterios NOMEADOS da homologacao
+   * do modulo Catalogo que o PATCH de item nao cobre: acabou o bacon, o
+   * "X-Bacon" pausa certo e "Adicionar bacon" continua vendavel dentro de
+   * TODOS os outros lanches.
+   */
+  describe('PATCH /options/status e /options/price (o 86 do complemento)', () => {
+    // O `optionId` no parceiro e o NOSSO id de modificador: a publicacao envia
+    // `options[].id = localModifierId` e a listagem devolve esse id de volta.
+    const catalogStubs = (
+      option: { status?: string; price?: number } = {},
+    ) => ({
+      '/oauth/token': [TOKEN_OK],
+      'includeItems=true': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'c1',
+              name: 'Lanches',
+              status: 'AVAILABLE',
+              items: [
+                {
+                  id: 'i1',
+                  externalCode: 'produto-1',
+                  name: 'X-Bacon',
+                  price: { value: 25 },
+                  status: 'AVAILABLE',
+                  optionGroups: [
+                    {
+                      id: 'grupo-1',
+                      name: 'Adicionais',
+                      min: 0,
+                      max: 3,
+                      status: 'AVAILABLE',
+                      options: [
+                        {
+                          id: 'mod-1',
+                          name: 'Adicionar bacon',
+                          price: { value: option.price ?? 3.5 },
+                          status: option.status ?? 'AVAILABLE',
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  id: 'i2',
+                  externalCode: 'produto-2',
+                  name: 'X-Salada',
+                  price: { value: 20 },
+                  status: 'AVAILABLE',
+                  optionGroups: [
+                    {
+                      id: 'grupo-1',
+                      name: 'Adicionais',
+                      min: 0,
+                      max: 3,
+                      status: 'AVAILABLE',
+                      options: [
+                        {
+                          id: 'mod-1',
+                          name: 'Adicionar bacon',
+                          price: { value: option.price ?? 3.5 },
+                          status: option.status ?? 'AVAILABLE',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      '/catalogs': [
+        { status: 200, body: [{ catalogId: 'cat-1', context: ['DEFAULT'] }] },
+      ],
+    });
+
+    const pauseOption = {
+      type: commandType('PAUSE_CATALOG_OPTION'),
+      externalId: 'mod-1',
+      idempotencyKey: 'pause-mod-1',
+    };
+
+    it('os tres comandos do complemento sao declarados pelo adapter', () => {
+      expect(adapterCommands()).toContain('PAUSE_CATALOG_OPTION');
+      expect(adapterCommands()).toContain('RESUME_CATALOG_OPTION');
+      expect(adapterCommands()).toContain('UPDATE_CATALOG_OPTION_PRICE');
+    });
+
+    it('pausa o complemento por PATCH /options/status com o nosso id', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/options/status': [{ status: 200 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, pauseOption);
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'OPTION:UNAVAILABLE:mod-1',
+      });
+      const patch = calls.find((call) => call.url.endsWith('/options/status'));
+      expect(patch?.method).toBe('PATCH');
+      expect(patch?.url).toContain(
+        '/catalog/v2.0/merchants/merchant-1/options/status',
+      );
+      expect(JSON.parse(String(patch?.body))).toEqual({
+        optionId: 'mod-1',
+        status: 'UNAVAILABLE',
+      });
+    });
+
+    it('o PATCH corrige o instantaneo em TODOS os itens que carregam a opcao', async () => {
+      // Sem isso o RESUME seguinte, na mesma janela de 30 s, leria o estado
+      // velho pelo outro item e viraria "ja esta assim" sem PATCH — o
+      // complemento ficaria pausado na loja.
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/options/status': [{ status: 200 }],
+      });
+
+      await adapter.sendCommand(context, pauseOption);
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('RESUME_CATALOG_OPTION'),
+        externalId: 'mod-1',
+        idempotencyKey: 'resume-mod-1',
+      });
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'OPTION:AVAILABLE:mod-1',
+      });
+      expect(
+        calls.filter((call) => call.url.endsWith('/options/status')).length,
+      ).toBe(2);
+    });
+
+    it('complemento ja no estado pedido e sucesso SEM PATCH', async () => {
+      const { adapter, calls } = buildAdapter(
+        catalogStubs({ status: 'UNAVAILABLE' }),
+      );
+
+      const outcome = await adapter.sendCommand(context, pauseOption);
+
+      expect(outcome.kind).toBe('SUCCESS');
+      expect(calls.some((call) => call.url.endsWith('/options/status'))).toBe(
+        false,
+      );
+    });
+
+    it('complemento fora do catalogo do parceiro e recusa definitiva', async () => {
+      const { adapter } = buildAdapter(catalogStubs());
+
+      expect(
+        await adapter.sendCommand(context, {
+          ...pauseOption,
+          externalId: 'mod-inexistente',
+        }),
+      ).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_OPTION_NOT_IN_CATALOG:mod-inexistente',
+      });
+    });
+
+    it('preco do complemento vai em reais no PATCH /options/price', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/options/price': [{ status: 200 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('UPDATE_CATALOG_OPTION_PRICE'),
+        externalId: 'mod-1',
+        idempotencyKey: 'price-mod-1',
+        payload: { priceCents: 450 },
+      });
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'OPTION_PRICE:450:mod-1',
+      });
+      const patch = calls.find((call) => call.url.endsWith('/options/price'));
+      expect(patch?.method).toBe('PATCH');
+      expect(JSON.parse(String(patch?.body))).toEqual({
+        optionId: 'mod-1',
+        price: { value: 4.5 },
+      });
+    });
+
+    it('payload sem centavo inteiro e recusa definitiva sem tocar a rede', async () => {
+      const { adapter, calls } = buildAdapter(catalogStubs());
+
+      expect(
+        await adapter.sendCommand(context, {
+          type: commandType('UPDATE_CATALOG_OPTION_PRICE'),
+          externalId: 'mod-1',
+          idempotencyKey: 'price-mod-1',
+        }),
+      ).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_OPTION_PRICE_INVALID:undefined',
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('4xx e recusa classificada; 5xx e transitorio', async () => {
+      const rejected = buildAdapter({
+        ...catalogStubs(),
+        '/options/status': [
+          {
+            status: 400,
+            body: { error: { code: 'BadRequest', message: 'option invalid' } },
+          },
+        ],
+      });
+      const outcome = await rejected.adapter.sendCommand(context, pauseOption);
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        'option invalid',
+      );
+
+      const unavailable = buildAdapter({
+        ...catalogStubs(),
+        '/options/status': [{ status: 503 }],
+      });
+      expect(
+        (await unavailable.adapter.sendCommand(context, pauseOption)).kind,
+      ).toBe('TRANSIENT');
+    });
+  });
+
+  /**
+   * O LOTE DO PATCH DE CATALOGO (03/09/2026).
+   *
+   * DEFEITO REAL, e o pior tipo — silencioso. Ate aqui qualquer 2xx do PATCH
+   * virava SUCCESS: o comando ficava SUCCEEDED no diario e o instantaneo local
+   * de 30 s passava a AFIRMAR que o item ja estava no estado pedido, entao o
+   * comando seguinte nem tentava o PATCH. Se o lote falhasse do lado do iFood,
+   * o item continuava vendendo esgotado e nada acusava — e o proprio sucesso
+   * carimbado apagava o rastro que permitiria descobrir.
+   *
+   * O QUE A DOC DO PARCEIRO DIZ (developer.ifood.com.br, modulo Catalog,
+   * "Utilizando a API"): os PATCH de catalogo respondem com `batchId` e
+   * processam DEPOIS; consulte `GET /merchants/{merchantId}/batch/{batchId}`
+   * ate `COMPLETED` antes de considerar as mudancas aplicadas, e registre as
+   * falhas individuais de `results[]` (`resourceId` + `result`).
+   */
+  describe('lote assincrono do catalogo (GET /batch/{batchId})', () => {
+    // Um item e um complemento no MESMO instantaneo: o lote de erro parcial
+    // precisa dos dois para ser o que a homologacao descreve.
+    const catalogStubs = () => ({
+      '/oauth/token': [TOKEN_OK],
+      'includeItems=true': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'c1',
+              name: 'Lanches',
+              status: 'AVAILABLE',
+              items: [
+                {
+                  id: 'i1',
+                  externalCode: 'produto-1',
+                  name: 'X-Bacon',
+                  price: { value: 25 },
+                  status: 'AVAILABLE',
+                  optionGroups: [
+                    {
+                      id: 'grupo-1',
+                      name: 'Adicionais',
+                      min: 0,
+                      max: 3,
+                      status: 'AVAILABLE',
+                      options: [
+                        {
+                          id: 'mod-1',
+                          name: 'Adicionar bacon',
+                          price: { value: 3.5 },
+                          status: 'AVAILABLE',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      '/catalogs': [
+        { status: 200, body: [{ catalogId: 'cat-1', context: ['DEFAULT'] }] },
+      ],
+    });
+
+    const pauseItem = {
+      type: commandType('PAUSE_CATALOG_ITEM'),
+      externalId: 'produto-1',
+      idempotencyKey: 'pause-produto-1',
+    };
+    const pauseOption = {
+      type: commandType('PAUSE_CATALOG_OPTION'),
+      externalId: 'mod-1',
+      idempotencyKey: 'pause-mod-1',
+    };
+    /** O 202 documentado: aceito para processar, com o lote no corpo. */
+    const accepted = (batchId: string) => ({
+      status: 202,
+      body: { batchId },
+    });
+    const batchOf = (results: Array<{ resourceId: string; result: string }>) =>
+      // `batchStatus` e o nome que a doc usa no corpo do GET do lote.
+      ({ status: 200, body: { batchStatus: 'COMPLETED', results } });
+
+    it('so declara sucesso DEPOIS de o lote confirmar o recurso', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/batch/': [batchOf([{ resourceId: 'i1', result: 'SUCCESS' }])],
+      });
+
+      const outcome = await adapter.sendCommand(context, pauseItem);
+
+      // O `batchId` entra no `providerRef`: e ele que a doc manda guardar para
+      // abrir chamado no parceiro sobre esta mudanca.
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'UNAVAILABLE:i1:lote-1',
+      });
+      const read = calls.find((call) => call.url.includes('/batch/'));
+      expect(read?.method).toBe('GET');
+      expect(read?.url).toBe(
+        'https://merchant-api.ifood.com.br/catalog/v2.0/merchants/merchant-1/batch/lote-1',
+      );
+    });
+
+    it('lote que RECUSA o nosso item e recusa definitiva, e o instantaneo nao mente', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1'), accepted('lote-2')],
+        '/batch/': [
+          batchOf([{ resourceId: 'i1', result: 'FAILURE' }]),
+          batchOf([{ resourceId: 'i1', result: 'SUCCESS' }]),
+        ],
+      });
+
+      const refused = await adapter.sendCommand(context, pauseItem);
+      expect(refused.kind).toBe('PERMANENT');
+      expect(refused.kind === 'PERMANENT' && refused.error).toContain(
+        'IFOOD_CATALOG_BATCH_FAILED:lote-1',
+      );
+
+      // O ponto do defeito: como o lote recusou, o instantaneo NAO foi mutado
+      // e o comando seguinte na mesma janela de 30 s tenta o PATCH de novo em
+      // vez de responder "ja esta como pedido".
+      const retried = await adapter.sendCommand(context, {
+        ...pauseItem,
+        idempotencyKey: 'pause-produto-1-b',
+      });
+      expect(retried.kind).toBe('SUCCESS');
+      expect(
+        calls.filter((call) => call.url.endsWith('/items/status')).length,
+      ).toBe(2);
+    });
+
+    it('erro PARCIAL: o item passa e o complemento e recusado no mesmo lote', async () => {
+      // O caso que a homologacao descreve textualmente. Cada PATCH nosso leva
+      // um recurso so, mas o lote do parceiro fala de todos: a leitura tem de
+      // achar a LINHA do nosso recurso, e nao o veredito do lote inteiro.
+      const parcial = batchOf([
+        { resourceId: 'i1', result: 'SUCCESS' },
+        { resourceId: 'mod-1', result: 'FAILURE' },
+      ]);
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/options/status': [accepted('lote-1')],
+        '/batch/': [parcial],
+      });
+
+      expect((await adapter.sendCommand(context, pauseItem)).kind).toBe(
+        'SUCCESS',
+      );
+      const option = await adapter.sendCommand(context, pauseOption);
+      expect(option.kind).toBe('PERMANENT');
+      // Nomeia o lote E o recurso: sem os dois, quem investiga nao sabe qual
+      // complemento o parceiro recusou nem onde procurar do lado dele.
+      expect(option.kind === 'PERMANENT' && option.error).toContain(
+        'IFOOD_CATALOG_BATCH_FAILED:lote-1',
+      );
+      expect(option.kind === 'PERMANENT' && option.error).toContain('FAILURE');
+    });
+
+    it('lote que fecha SEM citar o nosso recurso nao vira sucesso', async () => {
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/batch/': [batchOf([{ resourceId: 'outro-item', result: 'SUCCESS' }])],
+      });
+
+      const outcome = await adapter.sendCommand(context, pauseItem);
+
+      expect(outcome.kind).toBe('UNKNOWN');
+      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain(
+        'IFOOD_CATALOG_BATCH_UNCONFIRMED:lote-1',
+      );
+    });
+
+    it('lote sem `results` mas com falha contada e recusa', async () => {
+      // O lote leva UM recurso: uma falha nele e a falha do nosso.
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              batchStatus: 'COMPLETED',
+              successCount: 0,
+              failureCount: 1,
+            },
+          },
+        ],
+      });
+
+      const outcome = await adapter.sendCommand(context, pauseItem);
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        '1 falha(s) no lote',
+      );
+    });
+
+    it('lote ainda processando quando o orcamento acaba vira UNKNOWN, nao sucesso', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/batch/': [{ status: 200, body: { batchStatus: 'PROCESSING' } }],
+      });
+
+      jest.useFakeTimers();
+      try {
+        const pending = adapter.sendCommand(context, pauseItem);
+        await jest.advanceTimersByTimeAsync(
+          CATALOG_BATCH_POLL_MAX_WAIT_MS + 1_000,
+        );
+        const outcome = await pending;
+        expect(outcome.kind).toBe('UNKNOWN');
+        expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain(
+          'lote ainda PROCESSING',
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+      // Uma consulta imediata + uma por espera do backoff.
+      expect(calls.filter((call) => call.url.includes('/batch/')).length).toBe(
+        CATALOG_BATCH_POLL_BACKOFF_MS.length + 1,
+      );
+    });
+
+    it('status desconhecido do lote nao e carimbado como aplicado', async () => {
+      // Vocabulario novo do parceiro custa uma espera, nunca um sucesso.
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [accepted('lote-1')],
+        '/batch/': [{ status: 200, body: { batchStatus: 'PARTIALLY_DONE' } }],
+      });
+
+      jest.useFakeTimers();
+      try {
+        const pending = adapter.sendCommand(context, pauseItem);
+        await jest.advanceTimersByTimeAsync(
+          CATALOG_BATCH_POLL_MAX_WAIT_MS + 1_000,
+        );
+        expect((await pending).kind).toBe('UNKNOWN');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('lote que responde FAILED e recusa definitiva', async () => {
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/items/price': [accepted('lote-1')],
+        '/batch/': [{ status: 200, body: { batchStatus: 'FAILED' } }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('UPDATE_CATALOG_ITEM_PRICE'),
+        externalId: 'produto-1',
+        idempotencyKey: 'price-produto-1',
+        payload: { priceCents: 3000 },
+      });
+
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        'IFOOD_CATALOG_BATCH_FAILED:lote-1',
+      );
+    });
+
+    it('GET do lote recusado nao vira sucesso — nem quando e 404', async () => {
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/options/price': [accepted('lote-1')],
+        '/batch/': [{ status: 404 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('UPDATE_CATALOG_OPTION_PRICE'),
+        externalId: 'mod-1',
+        idempotencyKey: 'price-mod-1',
+        payload: { priceCents: 500 },
+      });
+
+      expect(outcome.kind).toBe('UNKNOWN');
+      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain(
+        'GET do lote respondeu HTTP 404',
+      );
+    });
+
+    it('o complemento confirmado pelo lote carrega o batchId no recibo', async () => {
+      const { adapter } = buildAdapter({
+        ...catalogStubs(),
+        '/options/status': [accepted('lote-9')],
+        '/batch/': [batchOf([{ resourceId: 'mod-1', result: 'SUCCESS' }])],
+      });
+
+      expect(await adapter.sendCommand(context, pauseOption)).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'OPTION:UNAVAILABLE:mod-1:lote-9',
+      });
+    });
+
+    it('2xx SEM batchId mantem a leitura antiga e nao consulta lote nenhum', async () => {
+      // Ambiente que responde 204 sem corpo continua funcionando: transformar
+      // a ausencia de lote em duvida pararia o "86" onde ele ja funcionava.
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs(),
+        '/items/status': [{ status: 204 }],
+      });
+
+      expect(await adapter.sendCommand(context, pauseItem)).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'UNAVAILABLE:i1',
+      });
+      expect(calls.some((call) => call.url.includes('/batch/'))).toBe(false);
+    });
+
+    /**
+     * A PUBLICACAO TAMBEM E UM LOTE (03/09/2026).
+     *
+     * O `PUT /items` responde com `batchId` como os PATCH. O 2xx dele virava
+     * SUCCESS, e e desse SUCCESS que `catalog-publication.service` deriva o
+     * vinculo com `publishedAt` — o sistema carimbava "publicado em" com base
+     * num "recebi". Aqui o lote decide, e a diferenca para os PATCH e o alvo:
+     * o PUT manda o item, os grupos e TODAS as opcoes de uma vez, entao
+     * QUALQUER linha recusada e recusa da publicacao (o erro parcial que a
+     * homologacao descreve: item aceito, complemento recusado).
+     */
+    it('a publicacao so e sucesso quando o lote fecha sem falha', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              batchStatus: 'COMPLETED',
+              results: [
+                { resourceId: 'i1', result: 'SUCCESS' },
+                { resourceId: 'mod-1', result: 'SUCCESS' },
+              ],
+            },
+          },
+        ],
+        '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
+      });
+
+      expect(await adapter.publishPartnerItem(context, { item: {} })).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'item:202:lote-pub',
+      });
+      expect(calls.some((call) => call.url.includes('/batch/'))).toBe(true);
+    });
+
+    it('lote com erro PARCIAL recusa a publicacao inteira e nomeia o recurso', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              batchStatus: 'COMPLETED',
+              results: [
+                { resourceId: 'i1', result: 'SUCCESS' },
+                {
+                  resourceId: 'mod-1',
+                  result: 'FAILURE',
+                  error: { message: 'option price is required' },
+                },
+              ],
+            },
+          },
+        ],
+        '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
+      });
+
+      const outcome = await adapter.publishPartnerItem(context, { item: {} });
+
+      // PERMANENT, e nao SUCCESS: o item subiu, o complemento nao, e um
+      // cardapio com complemento faltando nao e um cardapio publicado.
+      expect(outcome.kind).toBe('PERMANENT');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain('mod-1');
+      expect(outcome.kind === 'PERMANENT' && outcome.error).toContain(
+        'option price is required',
+      );
+    });
+
+    it('lote da publicacao nao confirmado vira UNKNOWN — sem publishedAt', async () => {
+      // UNKNOWN vira o desfecho UNKNOWN do item no relatorio, e
+      // `linkPublishedItems` so grava vinculo para PUBLISHED/UNCHANGED: a data
+      // de publicacao nao nasce de um lote que ninguem confirmou.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/batch/': [{ status: 200, body: { batchStatus: 'PROCESSING' } }],
+        '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
+      });
+
+      jest.useFakeTimers();
+      try {
+        const pending = adapter.publishPartnerItem(context, { item: {} });
+        await jest.advanceTimersByTimeAsync(
+          CATALOG_BATCH_POLL_MAX_WAIT_MS + 1_000,
+        );
+        expect((await pending).kind).toBe('UNKNOWN');
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

@@ -3,11 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
 import { CreateModifierDto } from './dto/create-modifier.dto';
@@ -21,6 +23,11 @@ export class ModifierGroupsService {
     private readonly prisma: PrismaService,
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
+    // OPCIONAL pelo mesmo motivo do ProductsService: um spec que construa o
+    // servico sem a propagacao continua valido, e propagacao ausente e melhor
+    // que servico que nao sobe.
+    @Optional()
+    private readonly channelAvailability?: ChannelAvailabilityService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -273,6 +280,58 @@ export class ModifierGroupsService {
       before: this.toJson(current),
       after: this.toJson(modifier),
     });
+
+    // O "86" DO COMPLEMENTO ATRAVESSA A PORTA (03/09/2026).
+    //
+    // Ate aqui pausar "Adicionar bacon" na tela mudava so o cardapio daqui: o
+    // complemento seguia vendavel no iFood dentro de todos os lanches que o
+    // carregam, e o pedido entrava com um adicional que a cozinha nao tem. A
+    // homologacao do modulo Catalogo nomeia os dois criterios que fecham isto
+    // (PATCH /options/status e /options/price).
+    //
+    // So propaga o que MUDOU: salvar o formulario sem mexer em disponibilidade
+    // ou preco nao pode gastar cota do parceiro nem escrever comando.
+    const target = { optionId: modifierId, modifierGroupId: groupId };
+    if (
+      typeof data.isActive === 'boolean' &&
+      data.isActive !== current.isActive
+    ) {
+      const availabilityResult =
+        await this.channelAvailability?.propagateOption(
+          this.prisma,
+          { tenantId: user.tenantId, branchId },
+          target,
+          data.isActive,
+          {
+            reason: data.isActive
+              ? 'Complemento disponibilizado no cadastro'
+              : 'Complemento marcado como indisponivel no cadastro',
+            actorId: user.sub,
+            requestedBy: 'cardapio',
+          },
+        );
+      // Fora de transacao: o comando ja esta visivel, escoa agora (<= 2 s).
+      if (availabilityResult) {
+        this.channelAvailability?.drainNow(availabilityResult, user);
+      }
+    }
+    if (
+      typeof data.priceCents === 'number' &&
+      data.priceCents !== current.priceCents
+    ) {
+      const priceResult = await this.channelAvailability?.propagateOptionPrice(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        target,
+        data.priceCents,
+        {
+          reason: 'Preco do complemento alterado no cadastro',
+          actorId: user.sub,
+          requestedBy: 'cardapio',
+        },
+      );
+      if (priceResult) this.channelAvailability?.drainNow(priceResult, user);
+    }
 
     this.emit(user, branchId, 'modifier.updated', modifier);
     return modifier;

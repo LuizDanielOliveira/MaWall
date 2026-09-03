@@ -82,6 +82,12 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   // PATCH para um preco ABSOLUTO (`{priceCents}` no payload). Reaplicar
   // converge: o item fica com o ultimo preco pedido, nunca soma.
   UPDATE_CATALOG_ITEM_PRICE: 'REPLAY_SAFE',
+  // O "86" do COMPLEMENTO (03/09/2026). Mesma natureza dos tres acima: o
+  // PATCH de `options/status` leva um status ABSOLUTO e o de `options/price`
+  // um preco ABSOLUTO. Reaplicar converge para o mesmo estado, nunca soma.
+  PAUSE_CATALOG_OPTION: 'REPLAY_SAFE',
+  RESUME_CATALOG_OPTION: 'REPLAY_SAFE',
+  UPDATE_CATALOG_OPTION_PRICE: 'REPLAY_SAFE',
   // Relatos de logistica da frota PROPRIA: cada um afirma um estado absoluto
   // do pedido ("saiu", "chegou"), nao um incremento, e nenhum move dinheiro. O
   // proprio adapter ja registra a prova ao mapear o 409 destes POSTs: "o pedido

@@ -121,14 +121,26 @@ function buildHarness(
     emitted?: number;
     /** Conexoes com preco PROPRIO para o produto (ProductChannelPrice). */
     priceOverrides?: string[];
+    /** Produtos que carregam o grupo do complemento. */
+    groupProducts?: string[];
   } = {},
 ) {
   const upserts: AnyRecord[] = [];
   const audits: AnyRecord[] = [];
+  // Fora do `db` (que e `AnyRecord`) para que o teste afirme sobre o mock com
+  // tipo — ler `h.db.productModifierGroup.findMany` seria acesso a `any`.
+  const groupLinksFindMany = jest.fn(() =>
+    Promise.resolve(
+      (options.groupProducts ?? []).map((productId) => ({ productId })),
+    ),
+  );
   const db: AnyRecord = {
     integrationMapping: {
       findMany: jest.fn(async () => options.mappings ?? []),
     },
+    // O complemento nao tem vinculo proprio: ele sobe DENTRO do item, entao
+    // "quem publicou este complemento" atravessa ProductModifierGroup.
+    productModifierGroup: { findMany: groupLinksFindMany },
     productChannelPrice: {
       findMany: jest.fn(async () =>
         (options.priceOverrides ?? []).map((connectionId) => ({
@@ -152,7 +164,7 @@ function buildHarness(
     }),
   };
   const service = new ChannelAvailabilityService(db as never, audit as never);
-  return { service, db, audit, upserts, audits };
+  return { service, db, audit, upserts, audits, groupLinksFindMany };
 }
 
 const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1' };
@@ -501,5 +513,192 @@ describe('ChannelAvailabilityService.propagate', () => {
     expect(where.branchId).toBe('branch-1');
     expect(where.archivedAt).toBeNull();
     expect(where.connection.status.in).toEqual(['ACTIVE', 'DEGRADED']);
+  });
+});
+
+/**
+ * O "86" do COMPLEMENTO (03/09/2026).
+ *
+ * O que estes testes prendem: acabou o bacon, o complemento "Adicionar bacon"
+ * para de vender no parceiro — antes disto ele seguia vendavel dentro de todos
+ * os outros lanches, e o pedido entrava com um adicional que a cozinha nao
+ * tem. E prendem tambem o contrario: complemento cujo grupo nao esta em nenhum
+ * produto publicado nao gera comando nenhum, e a MESMA opcao em varios itens
+ * publicados na MESMA conexao gera UM comando, nao N.
+ */
+describe('ChannelAvailabilityService.propagateOption', () => {
+  const OPTION = { optionId: 'mod-1', modifierGroupId: 'grupo-1' };
+  const OPTION_CONTEXT = {
+    reason: 'Complemento marcado como indisponivel no cadastro',
+    actorId: 'user-1',
+    requestedBy: 'cardapio',
+  };
+
+  it('complemento sem produto publicado nao faz nada — nem auditoria', async () => {
+    const h = buildHarness({ groupProducts: [], mappings: [] });
+    const result = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      false,
+      OPTION_CONTEXT,
+    );
+    expect(result).toEqual({ enqueued: 0, outcomes: [] });
+    expect(h.upserts).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('pausar enfileira PAUSE_CATALOG_OPTION com o NOSSO id de modificador', async () => {
+    const h = buildHarness({
+      groupProducts: ['produto-1'],
+      mappings: [publishedMapping()],
+    });
+    const result = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      false,
+      OPTION_CONTEXT,
+    );
+
+    expect(result.enqueued).toBe(1);
+    expect(h.upserts[0]).toMatchObject({
+      create: {
+        connectionId: 'conn-1',
+        merchantRef: 'merchant-1',
+        externalId: 'mod-1',
+        type: 'PAUSE_CATALOG_OPTION',
+        requestedBy: 'cardapio',
+        idempotencyKey: deriveCommandIdempotencyKey({
+          connectionId: 'conn-1',
+          merchantRef: 'merchant-1',
+          externalId: 'mod-1',
+          type: ProviderCommandType.PAUSE_CATALOG_OPTION,
+          attemptEpoch: 0,
+        }),
+      },
+    });
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_catalog.option_paused',
+      entity: 'Modifier',
+      entityId: 'mod-1',
+    });
+  });
+
+  it('o MESMO complemento em varios itens da mesma conexao gera UM comando', async () => {
+    // O alvo do PATCH e a OPCAO, unica no catalogo do parceiro por mais itens
+    // que a carreguem: um comando por item pausaria o mesmo complemento N
+    // vezes e gastaria N vezes a cota.
+    const h = buildHarness({
+      groupProducts: ['produto-1', 'produto-2'],
+      mappings: [
+        publishedMapping(),
+        publishedMapping({
+          externalId: 'produto-2',
+          localEntityId: 'produto-2',
+        }),
+      ],
+    });
+    const result = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      false,
+      OPTION_CONTEXT,
+    );
+    expect(result.enqueued).toBe(1);
+    expect(h.upserts).toHaveLength(1);
+  });
+
+  it('complemento nasce DISPONIVEL: retomar sem pausa anterior nao enfileira', async () => {
+    const h = buildHarness({
+      groupProducts: ['produto-1'],
+      mappings: [publishedMapping()],
+      history: [],
+    });
+    const result = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      true,
+      OPTION_CONTEXT,
+    );
+    expect(result.enqueued).toBe(0);
+    expect(result.outcomes[0]).toMatchObject({
+      optionId: 'mod-1',
+      decision: 'ALREADY_IN_STATE',
+    });
+  });
+
+  it('vinculo que NAO e nosso (externalId do parceiro) nao recebe comando', async () => {
+    const h = buildHarness({
+      groupProducts: ['produto-1'],
+      mappings: [publishedMapping({ externalId: 'codigo-do-parceiro' })],
+    });
+    const result = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      false,
+      OPTION_CONTEXT,
+    );
+    expect(result).toEqual({ enqueued: 0, outcomes: [] });
+  });
+
+  it('preco do complemento vira UPDATE_CATALOG_OPTION_PRICE com o valor no payload', async () => {
+    const h = buildHarness({
+      groupProducts: ['produto-1'],
+      mappings: [publishedMapping()],
+      emitted: 2,
+    });
+    const result = await h.service.propagateOptionPrice(
+      h.db as never,
+      SCOPE,
+      OPTION,
+      350,
+      {
+        reason: 'Preco do complemento alterado no cadastro',
+        actorId: 'user-1',
+        requestedBy: 'cardapio',
+      },
+    );
+
+    expect(result.enqueued).toBe(1);
+    expect(h.upserts[0]).toMatchObject({
+      create: {
+        externalId: 'mod-1',
+        type: 'UPDATE_CATALOG_OPTION_PRICE',
+        payload: {
+          priceCents: 350,
+          reason: 'Preco do complemento alterado no cadastro',
+        },
+        // Epoca = quantos comandos de preco ja sairam para o par opcao x
+        // conexao.
+        idempotencyKey: deriveCommandIdempotencyKey({
+          connectionId: 'conn-1',
+          merchantRef: 'merchant-1',
+          externalId: 'mod-1',
+          type: ProviderCommandType.UPDATE_CATALOG_OPTION_PRICE,
+          attemptEpoch: 2,
+        }),
+      },
+    });
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_catalog.option_price_changed',
+      entity: 'Modifier',
+      after: { priceCents: 350 },
+    });
+  });
+
+  it('preco invalido nem consulta o banco', async () => {
+    const h = buildHarness({
+      groupProducts: ['produto-1'],
+      mappings: [publishedMapping()],
+    });
+    await h.service.propagateOptionPrice(h.db as never, SCOPE, OPTION, 12.5, {
+      reason: 'x',
+      requestedBy: 'cardapio',
+    });
+    expect(h.groupLinksFindMany).not.toHaveBeenCalled();
   });
 });

@@ -87,3 +87,114 @@ describe('ModifierGroupsService', () => {
     );
   });
 });
+
+/**
+ * O "86" DO COMPLEMENTO ATRAVESSA A PORTA (03/09/2026).
+ *
+ * DEFEITO REAL: pausar "Adicionar bacon" na tela mudava so o cardapio daqui.
+ * No iFood o complemento seguia vendavel dentro de todos os lanches que o
+ * carregam — o pedido entrava com um adicional que a cozinha nao tem. A
+ * homologacao do modulo Catalogo nomeia os dois criterios que fecham isto
+ * (PATCH /options/status e /options/price); aqui prendemos o GATILHO: salvar a
+ * opcao escreve o comando no diario e escoa depois.
+ */
+describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
+  const user = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' };
+  const current = {
+    id: 'mod-1',
+    modifierGroupId: 'grupo-1',
+    name: 'Adicionar bacon',
+    description: null,
+    priceCents: 350,
+    isActive: true,
+    sortOrder: 0,
+  };
+
+  function build() {
+    const prisma = {
+      modifier: {
+        findFirst: jest.fn().mockResolvedValue(current),
+        update: jest.fn((args: { data: Partial<typeof current> }) =>
+          Promise.resolve({ ...current, ...args.data }),
+        ),
+      },
+    };
+    const channelAvailability = {
+      propagateOption: jest.fn().mockResolvedValue({
+        enqueued: 1,
+        outcomes: [{ connectionId: 'conn-1', decision: 'ENQUEUED' }],
+      }),
+      propagateOptionPrice: jest.fn().mockResolvedValue({
+        enqueued: 1,
+        outcomes: [{ connectionId: 'conn-1', decision: 'ENQUEUED' }],
+      }),
+      drainNow: jest.fn(),
+    };
+    const service = new ModifierGroupsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn() } as never,
+      channelAvailability as never,
+    );
+    return { service, prisma, channelAvailability };
+  }
+
+  it('pausar a opcao propaga a indisponibilidade e escoa na hora', async () => {
+    const h = build();
+
+    await h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+      isActive: false,
+    });
+
+    expect(h.channelAvailability.propagateOption).toHaveBeenCalledWith(
+      h.prisma,
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      { optionId: 'mod-1', modifierGroupId: 'grupo-1' },
+      false,
+      expect.objectContaining({ actorId: 'user-1', requestedBy: 'cardapio' }),
+    );
+    // Sem o escoamento imediato a virada esperaria a varredura de 5 s — a
+    // homologacao do catalogo cobra reflexo em ate 2 s.
+    expect(h.channelAvailability.drainNow).toHaveBeenCalled();
+  });
+
+  it('preco novo do complemento propaga o preco', async () => {
+    const h = build();
+
+    await h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+      priceCents: 450,
+    });
+
+    expect(h.channelAvailability.propagateOptionPrice).toHaveBeenCalledWith(
+      h.prisma,
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      { optionId: 'mod-1', modifierGroupId: 'grupo-1' },
+      450,
+      expect.objectContaining({ requestedBy: 'cardapio' }),
+    );
+  });
+
+  it('salvar SEM mudar disponibilidade nem preco nao gasta cota do parceiro', async () => {
+    const h = build();
+
+    await h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+      description: 'fatia dupla',
+    });
+
+    expect(h.channelAvailability.propagateOption).not.toHaveBeenCalled();
+    expect(h.channelAvailability.propagateOptionPrice).not.toHaveBeenCalled();
+    expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
+  });
+
+  it('reescrever o MESMO valor tambem nao propaga', async () => {
+    const h = build();
+
+    await h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+      isActive: true,
+      priceCents: 350,
+    });
+
+    expect(h.channelAvailability.propagateOption).not.toHaveBeenCalled();
+    expect(h.channelAvailability.propagateOptionPrice).not.toHaveBeenCalled();
+  });
+});
