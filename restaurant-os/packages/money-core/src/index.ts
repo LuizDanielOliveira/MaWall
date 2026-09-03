@@ -88,7 +88,15 @@ function cached<T>(store: Map<string, T>, key: string, build: () => T): T {
   const hit = store.get(key);
   if (hit !== undefined) return hit;
   const value = build();
-  if (store.size >= FORMATTER_CACHE_LIMIT) store.clear();
+  // Cheio: sai o par mais ANTIGO, nao o cache inteiro. `Map` itera na ordem de
+  // insercao, entao a primeira chave e a mais velha. Esvaziar tudo ao chegar no
+  // limite levava a taxa de acerto a zero num servidor que gira mais de
+  // FORMATTER_CACHE_LIMIT pares (locale, moeda) — degradar devagar e o que um
+  // cache deve fazer.
+  if (store.size >= FORMATTER_CACHE_LIMIT) {
+    const oldest = store.keys().next().value;
+    if (oldest !== undefined) store.delete(oldest);
+  }
   store.set(key, value);
   return value;
 }
