@@ -735,6 +735,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // `PublicStoreGuard` resolve o slug e amarra o tenant. Nao le nem grava dado
   // de dominio, responde 204 sem corpo, e todo campo aceito e vocabulario
   // fechado ou preso por expressao regular.
+  // Medida de campo do navegador (LCP/INP/CLS). PUBLIC como as irmas, mas SEM
+  // `PublicStoreGuard` de proposito: metade do que ela mede e o painel, que nao
+  // tem slug de loja. A autoridade real e a origem declarada (CsrfOriginGuard
+  // global) mais o teto por IP; o corpo e vocabulario fechado com numero de
+  // teto e nao alcanca banco, fila nem Redis.
+  'POST /public/v1/rum | PUBLIC',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/orders | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/quote | PUBLIC | PublicStoreGuard',
