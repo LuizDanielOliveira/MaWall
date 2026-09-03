@@ -1,19 +1,19 @@
-# Paredes externas — 28 blockers: 21 abertos, 7 `RESOLVED_PROVEN`
+# Paredes externas — 29 blockers: 22 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 53bca6a447df9d2423bc1653394c7b81e9c5a76c
+baseline_sha: 7e4a569fd5882f5b4860ba36ce238253b1699643
 generated_at: 2026-09-03
-blockers_total: 28
+blockers_total: 29
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 474
+source_snapshot_drift: 475
 ```
 
-> **Projeção, não fonte.** Os 28 registros vieram do snapshot v3 e foram
+> **Projeção, não fonte.** Os 29 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 474 commits atrás de `53bca6a4`.
+> O snapshot está 475 commits atrás de `7e4a569f`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -42,9 +42,9 @@ capability que ela travava: as capabilities com prova legada continuam
 | Operação e infraestrutura             |      4 |       1 |                 3 |
 | Plataforma e integrações              |      6 |       4 |                 2 |
 | Pagamentos e regulação                |      5 |       5 |                 0 |
-| IA, Help e privacidade                |      5 |       5 |                 0 |
+| IA, Help e privacidade                |      6 |       6 |                 0 |
 | Negócio, hardware e segurança externa |      5 |       5 |                 0 |
-| **Total**                             | **28** |  **21** |             **7** |
+| **Total**                             | **29** |  **22** |             **7** |
 
 ---
 
@@ -352,6 +352,23 @@ capability que ela travava: as capabilities com prova legada continuam
   Help/AI e público aprovado.
 - **Trabalho independente:** implementação/testes locais sob flags desligadas e
   conteúdo sanitizado.
+
+### `BLK-AI-MODES-001` · Modos shadow e autonomous da IA
+
+- **Estado/dono:** `BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a
+  nomear**
+- **Destrava:** `AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual:
+  `read-only`).
+- **Ação humana:** aprovar AI-01 completo com provedor real e AI-02 — é o que a
+  própria trava declara esperar.
+- **Evidência que fecha:** **não definida.** Depende de `BLK-OPENAI-001`: sem
+  provedor real não existe AI-01 completo. `read-only` foi certificado em
+  14/08/2026 somente sobre o adapter determinístico
+  (`docs/releases/ai01-readonly-certification-2026-08-14.md`).
+- **Estado medido:** trava `AI_01_AI_02_NOT_CERTIFIED` em
+  `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional
+  (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de
+  03/09/2026 — sem registro aqui até a reanálise do mesmo dia.
 
 ## F — Negócio, hardware e segurança externa
 

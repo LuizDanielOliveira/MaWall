@@ -25,6 +25,15 @@
  * este portao cobra que ele seja completo nas duas pontas: todo codigo mapeado,
  * todo blocker citado existindo de verdade no Program Truth.
  *
+ * A REANALISE DO MESMO DIA ACHOU MAIS DUAS, EM OUTRO LUGAR. A primeira
+ * varredura leu so o mapa condicional — e a trava do modo de IA
+ * (`BETA_BLOCKED_AI_MODE_CODE`, no mesmo arquivo) e a recusa de credencial
+ * externa (`AI_EXTERNAL_PROVIDER_*_NOT_CERTIFIED`, em
+ * `production-deploy-preflight.ts`) sao mecanismos proprios, fora do mapa.
+ * Sete codigos vivos em dois arquivos, nao cinco em um. Por isso este portao
+ * le as TRES fontes, e um mecanismo novo de trava que nao passe por nenhuma
+ * delas e trabalho de portao, nao de comentario.
+ *
  * O QUE ESTE PORTAO NAO FAZ. Ele nao julga se a evidencia declarada no blocker
  * e suficiente, nem se o dono nomeado e o certo. Isso e decisao humana e esta
  * escrita la. Aqui a pergunta e mais estreita e mecanica: existe registro?
@@ -37,6 +46,7 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CAPABILITIES = "services/api/src/config/release-capabilities.ts";
+const PREFLIGHT = "services/api/src/config/production-deploy-preflight.ts";
 const BLOCKERS = "docs/program/blockers.md";
 
 /**
@@ -53,6 +63,12 @@ const REGISTRO = Object.freeze({
   PUBLIC_LINK_NOT_REVALIDATED: "BLK-PUBLIC-LINK-001",
   SELF_SERVICE_ONBOARDING_NOT_CERTIFIED: "BLK-SELF-SERVICE-001",
   SUP_01_NOT_CERTIFIED: "BLK-SUPPORT-ACCESS-001",
+  // Teto de AI_MODE: shadow e autonomous. Mecanismo proprio, mesmo arquivo.
+  AI_01_AI_02_NOT_CERTIFIED: "BLK-AI-MODES-001",
+  // Recusa de provider e de chave externa no preflight. O blocker do OpenAI
+  // e exatamente isso: "preflight sanitizado" e a chave no secret store.
+  AI_EXTERNAL_PROVIDER_NOT_CERTIFIED: "BLK-OPENAI-001",
+  AI_EXTERNAL_PROVIDER_KEY_NOT_CERTIFIED: "BLK-OPENAI-001",
 });
 
 const fonte = await readFile(resolve(ROOT, CAPABILITIES), "utf8");
@@ -77,6 +93,40 @@ if (paredes.length === 0) {
       "trate como falha de leitura, nao como ausencia de travas.\n",
   );
   process.exit(1);
+}
+
+/*
+ * Fonte 2: o teto de AI_MODE. Nao e uma capacidade, e um modo — mas e uma
+ * trava de producao com codigo proprio, e cai na mesma exigencia.
+ */
+const modoIa = fonte.match(
+  /BETA_BLOCKED_AI_MODE_CODE\s*=\s*"([A-Z0-9_]+)"|BETA_BLOCKED_AI_MODE_CODE\s*=\s*'([A-Z0-9_]+)'/u,
+);
+if (!modoIa) {
+  process.stderr.write(
+    `${CAPABILITIES}: nao achei BETA_BLOCKED_AI_MODE_CODE. ` +
+      "Se o teto de AI_MODE mudou de nome, atualize este portao — nao o remova.\n",
+  );
+  process.exit(1);
+}
+paredes.push({ capability: "AI_MODE", codigo: modoIa[1] ?? modoIa[2] });
+
+/*
+ * Fonte 3: o preflight recusa provider e chave externa com codigos proprios,
+ * sem passar por nenhum mapa. Sao lidos do `addIssue(issues, '<CODIGO>'`,
+ * limitados a familia *_NOT_CERTIFIED / *_NOT_APPROVED / *_NOT_REVALIDATED
+ * porque e essa a familia que significa "parede", e nao "config invalida".
+ */
+const preflight = await readFile(resolve(ROOT, PREFLIGHT), "utf8");
+for (const [, codigo, literal, variavel] of preflight.matchAll(
+  /addIssue\(\s*issues,\s*'([A-Z0-9_]+_(?:NOT_CERTIFIED|NOT_APPROVED|NOT_REVALIDATED))',\s*(?:'([A-Z][A-Z0-9_]+)'|([a-z][A-Za-z0-9_]*))?/gu,
+)) {
+  // O alvo pode ser literal ('AI_PROVIDER') ou a variavel de um laco (`name`,
+  // que percorre as chaves externas). A variavel nao e nome de alvo: o rotulo
+  // diz o que ela representa em vez de vazar o identificador do codigo-fonte.
+  const capability =
+    literal ?? (variavel ? "chave de provider externo" : codigo);
+  paredes.push({ capability, codigo });
 }
 
 const markdown = await readFile(resolve(ROOT, BLOCKERS), "utf8");
@@ -134,6 +184,6 @@ if (problemas.length > 0) {
 }
 
 process.stdout.write(
-  `travas de producao: ${paredes.length} capacidades sob ${porCodigo.size} paredes, ` +
-    `todas com blocker registrado em ${BLOCKERS}\n`,
+  `travas de producao: ${paredes.length} alvos sob ${porCodigo.size} paredes, em ` +
+    `${CAPABILITIES} e ${PREFLIGHT}, todas com blocker registrado em ${BLOCKERS}\n`,
 );

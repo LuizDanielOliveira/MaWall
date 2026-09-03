@@ -1052,6 +1052,32 @@
                 "implementação/testes locais sob flags desligadas e conteúdo sanitizado."
               ]
             ]
+          },
+          {
+            "id": "BLK-AI-MODES-001",
+            "title": "Modos shadow e autonomous da IA",
+            "bullets": [
+              [
+                "Estado/dono",
+                "`BLOCKED_DECISION` · Owner/AI Platform/Security — **dono a nomear**"
+              ],
+              [
+                "Destrava",
+                "`AI_MODE=shadow`, `AI_MODE=autonomous` (teto atual: `read-only`)."
+              ],
+              [
+                "Ação humana",
+                "aprovar AI-01 completo com provedor real e AI-02 — é o que a própria trava declara esperar."
+              ],
+              [
+                "Evidência que fecha",
+                "**não definida.** Depende de `BLK-OPENAI-001`: sem provedor real não existe AI-01 completo. `read-only` foi certificado em 14/08/2026 somente sobre o adapter determinístico (`docs/releases/ai01-readonly-certification-2026-08-14.md`)."
+              ],
+              [
+                "Estado medido",
+                "trava `AI_01_AI_02_NOT_CERTIFIED` em `release-capabilities.ts:256-260`. É um mecanismo separado do mapa condicional (`BETA_BLOCKED_AI_MODES`), por isso escapou da primeira varredura de 03/09/2026 — sem registro aqui até a reanálise do mesmo dia."
+              ]
+            ]
           }
         ]
       },
