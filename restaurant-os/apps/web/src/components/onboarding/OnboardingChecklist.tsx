@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -17,7 +18,6 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ApiError,
   api,
   type OnboardingRun,
   type OnboardingStepStatus,
@@ -151,7 +151,7 @@ export function OnboardingChecklist({
 
   function showError(error: unknown) {
     setActionError(
-      error instanceof ApiError ? error.message : t("onboarding.actionError"),
+      operatorErrorMessage(error, t, t("onboarding.actionError")),
     );
   }
 

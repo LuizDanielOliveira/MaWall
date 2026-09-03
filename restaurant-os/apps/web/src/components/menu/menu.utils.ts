@@ -1,4 +1,5 @@
-import { ApiError, type Product, type ProductType } from '../../lib/api';
+import type { Product, ProductType } from '../../lib/api';
+import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
 import {
   formatCurrency,
   parseMoneyInput,
@@ -44,15 +45,11 @@ export function parseMenuMoney(value: string) {
 // custo cadastrado", para os dois nao poderem discordar no mesmo card.
 
 export function getMenuErrorMessage(error: unknown) {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return i18n.t('menu.errors.generic');
+  return operatorErrorMessage(
+    error,
+    i18nTranslate(i18n),
+    i18n.t('menu.errors.generic'),
+  );
 }
 
 export function productCanBeSold(product: Product) {

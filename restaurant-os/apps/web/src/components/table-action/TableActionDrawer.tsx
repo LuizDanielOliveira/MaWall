@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   currentBranchDateKey,
@@ -1583,10 +1584,11 @@ function formatMoney(cents: number) {
  * de novo o beco sem saida que este codigo existe para eliminar.
  */
 function formatOperationalError(error: unknown, t: TFunction) {
-  const message =
-    error instanceof Error
-      ? error.message
-      : t("tableOp.toasts.operationalError");
+  const message = operatorErrorMessage(
+    error,
+    t,
+    t("tableOp.toasts.operationalError"),
+  );
   return message.replace(/Restante:\s*(\d+)(?![\d,.])/i, (_, cents) => {
     return `Restante: ${formatMoney(Number(cents))}`;
   });

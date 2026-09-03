@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -428,9 +429,11 @@ export function NewOrderIntakeModal({
             </footer>
             {create.isError && (
               <p className="ndl-err" role="alert">
-                {create.error instanceof Error
-                  ? create.error.message
-                  : t("orders.intake.createError")}
+                {operatorErrorMessage(
+                  create.error,
+                  t,
+                  t("orders.intake.createError"),
+                )}
               </p>
             )}
           </>

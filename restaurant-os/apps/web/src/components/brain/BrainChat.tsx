@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -301,9 +302,7 @@ export function BrainChat({
                     ...turn,
                     content: controller.signal.aborted
                       ? "Resposta interrompida."
-                      : error instanceof Error
-                        ? error.message
-                        : t("brain.chat.answerError"),
+                      : operatorErrorMessage(error, t, t("brain.chat.answerError")),
                     pending: false,
                     error: true,
                   }

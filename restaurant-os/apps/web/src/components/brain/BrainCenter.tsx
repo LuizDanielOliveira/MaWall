@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -426,13 +427,17 @@ export function BrainCenter({
         }
         autopilotError={
           autopilotEmergencyMutation.isError
-            ? autopilotEmergencyMutation.error instanceof Error
-              ? autopilotEmergencyMutation.error.message
-              : t("brain.center.autopilotError")
+            ? operatorErrorMessage(
+                autopilotEmergencyMutation.error,
+                t,
+                t("brain.center.autopilotError"),
+              )
             : autopilotMutation.isError
-              ? autopilotMutation.error instanceof Error
-                ? autopilotMutation.error.message
-                : t("brain.center.autopilotError")
+              ? operatorErrorMessage(
+                  autopilotMutation.error,
+                  t,
+                  t("brain.center.autopilotError"),
+                )
               : null
         }
         onToggleAutopilot={(actionKey, enabled) => {
@@ -451,9 +456,11 @@ export function BrainCenter({
         }
         actionError={
           applyActionMutation.isError
-            ? applyActionMutation.error instanceof Error
-              ? applyActionMutation.error.message
-              : t("brain.center.applyError")
+            ? operatorErrorMessage(
+                applyActionMutation.error,
+                t,
+                t("brain.center.applyError"),
+              )
             : null
         }
         onApplyAction={(id) => applyActionMutation.mutate(id)}
