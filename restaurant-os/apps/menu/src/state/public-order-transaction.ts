@@ -88,6 +88,34 @@ export type TransactionStorage = Pick<
 export const ORDER_PREPARED_TTL_MS = 30 * 60_000;
 /** Janela operacional publicada no envelope; tentativa/unknown nao auto-apaga. */
 export const ORDER_RECOVERY_TTL_MS = 7 * 24 * 60 * 60_000;
+/**
+ * O TETO DE PII DO SNAPSHOT (LGPD-06/PUB-05, 02/09/2026).
+ *
+ * `snapshot` e o corpo canonico do pedido: nome, telefone, endereco, itens e
+ * observacao, em JSON claro no `localStorage`. Ate esta data ele podia ficar
+ * ali PARA SEMPRE, e o codigo dizia isso por extenso: so um rascunho
+ * `prepared` com `attempts === 0` expirava; desde a primeira tentativa o
+ * envelope ficava de pe "ate uma resposta autoritativa", e `unknown` e
+ * exatamente o estado em que essa resposta nunca chegou. Um pedido que caiu
+ * numa rede ruim deixava o endereco da pessoa no aparelho indefinidamente.
+ *
+ * TRINTA DIAS CONTADOS DE `createdAt`, e nao do `expiresAt` renovavel: o que
+ * vence aqui e a IDADE do dado pessoal, e um envelope que se renova sozinho a
+ * cada leitura nunca venceria.
+ *
+ * POR QUE ISTO NAO ARRISCA DINHEIRO. O envelope existe para impedir um segundo
+ * POST do mesmo comando enquanto a primeira resposta e desconhecida. Essa
+ * janela e de minutos: o ticket publico do outro lado expira em horas
+ * (`PublicOrderTicket.expiresAt`) e a tela de acompanhamento resolve o estado
+ * na primeira reabertura. Aos trinta dias nao ha POST em voo para proteger —
+ * ha so o nome e o endereco de alguem. E o descarte nao "libera" um reenvio:
+ * sem snapshot nao existe corpo para reenviar, e a pessoa recomeca do
+ * cardapio, com `clientRequestId` novo.
+ *
+ * O TOMBSTONE CONFIRMADO NAO E TOCADO por este teto: ele nao tem PII (so
+ * token, status e total) e e o que sustenta a faixa de acompanhamento.
+ */
+export const ORDER_SNAPSHOT_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const MAX_SNAPSHOT_BYTES = 64 * 1024;
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -345,6 +373,14 @@ function validateStoredTransaction(
     replay.outcome.attempts === 0 &&
     replay.expiresAt <= now
   ) {
+    return null;
+  }
+  // O TETO DE PII vale para TODO replay, inclusive o que ja tentou e nunca
+  // soube o desfecho — ver `ORDER_SNAPSHOT_MAX_AGE_MS`. Este e o unico corte
+  // que alcanca `unknown`, e por isso ele vem depois do corte de rascunho e
+  // nao no lugar dele: os dois prazos medem coisas diferentes (a janela
+  // operacional e a idade do dado pessoal).
+  if (replay.createdAt + ORDER_SNAPSHOT_MAX_AGE_MS <= now) {
     return null;
   }
   return replay;
