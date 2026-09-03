@@ -207,11 +207,30 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    *      que existe, e era justamente "escopo PCI" que o bloqueio mandava
    *      aprovar.
    *
+   * UMA LINHA DESTE BLOCO FICOU FALSA, e o registro fica aqui porque o bloco
+   * justifica uma decisao de release do cartao. Ate 03/09/2026 estava escrito
+   * que "o POST do desafio 3DS continua NAO implementado" e que, quando o
+   * emissor pede confirmacao, "a loja diz isso e manda usar outra forma". Era
+   * verdade quando foi escrito (26/08). Deixou de ser no dia SEGUINTE, com
+   * `dba19bb9` — "o desafio 3DS chega ao navegador" — e o comentario nao
+   * acompanhou. Quem lesse concluiria que a loja perde a venda quando o banco
+   * pede confirmacao; ela nao perde, abre a tela do banco. O caminho inteiro:
+   *
+   *   mercadopago-card.client.ts:567   PEDE o desafio
+   *                                    (`three_d_secure_mode: 'optional'`,
+   *                                    literal e nao configuravel, pelo motivo
+   *                                    escrito ali).
+   *   :886-891                         `desafioDe()` monta o bloco com
+   *                                    `external_resource_url` e `creq`.
+   *   apps/menu/public/3ds.js:178-196  monta `<form method="POST"
+   *                                    action="<url do emissor>"
+   *                                    target="desafio">` com o campo `creq` e
+   *                                    submete.
+   *   apps/menu/public/3ds.html        CSP propria para isso
+   *                                    (`form-action https:`) e o iframe alvo.
+   *   3ds-challenge-origin.test.mjs    cobre o registro de origem.
+   *
    * O QUE NAO ANDOU JUNTO, e precisa continuar visivel:
-   *   - o POST do desafio 3DS continua NAO implementado. Quando o emissor pede
-   *     confirmacao, a loja diz isso e manda usar outra forma. E venda perdida
-   *     numa minoria de casos — nunca um desfecho errado, nunca dinheiro em
-   *     lugar errado. Sair da parede nao inventou esse caminho;
    *   - nada foi medido contra conta real com cartao habilitado. Os cabecalhos
    *     dos adapters distinguem, com todas as letras, o que foi medido do que
    *     veio do contrato publicado;
