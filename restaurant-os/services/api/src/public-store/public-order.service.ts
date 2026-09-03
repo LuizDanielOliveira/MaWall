@@ -1246,6 +1246,22 @@ export class PublicOrderService {
         // conceitos brigarem na primeira mudanca de TTL.
         scheduledFor,
         sourceIpHash,
+        /*
+         * O ACEITE DO AVISO DE PRIVACIDADE (LGPD-05, 02/09/2026).
+         *
+         * A VERSAO vem do corpo porque so o cliente sabe qual texto estava na
+         * tela dele; o INSTANTE e `agora`, o mesmo relogio que decidiu
+         * `expiresAt` e `releasedToStoreAt`. Um carimbo de aceite escolhido
+         * pelo proprio interessado nao prova nada, e dois instantes diferentes
+         * para o mesmo pedido sao um ticket com historia inventada.
+         *
+         * SEM AVISO, SEM CARIMBO. Pedido de um bundle anterior a esta frente
+         * (ou de um cliente de API) grava nulo nas duas colunas — e nulo aqui
+         * le-se "nao aceitou aviso nenhum", que e a verdade. Carimbar a data
+         * de qualquer jeito seria fabricar consentimento.
+         */
+        privacyNoticeVersion: dto.privacyNoticeVersion ?? null,
+        privacyConsentAt: dto.privacyNoticeVersion ? agora : null,
       });
 
       await this.audit.create({

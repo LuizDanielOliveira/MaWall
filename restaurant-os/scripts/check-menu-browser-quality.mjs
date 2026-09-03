@@ -1852,6 +1852,27 @@ async function fillIdentityAndSend(session) {
       label: "Levo o valor exato (decisao explicita de troco)",
     });
   }
+  /*
+   * O ACEITE DO AVISO DE PRIVACIDADE — passo novo do percurso (02/09/2026).
+   *
+   * A loja passou a exigir um ato afirmativo antes de enviar (achado LGPD-05):
+   * a caixa nasce desmarcada e `submitBlock` recusa o envio sem ela, por Enter
+   * inclusive. Marcar aqui NAO e contornar a trava: e o cliente fazendo o que
+   * a tela pede, e o percurso mede a partir dai o mesmo que sempre mediu.
+   *
+   * `visible` e nao `tap` direto para que este roteiro continue rodando contra
+   * um bundle anterior a esta frente — um gate que so passa na arvore de hoje
+   * nao serve para comparar com a baseline de ontem.
+   */
+  if (await session.visible(".shop-co__consent")) {
+    // O ALVO E O `<label>`, e nao o `<input>`: a caixa desta loja e desenhada
+    // com `appearance: none` e o teste de ponto do proprio harness devolve o
+    // `<span>` que a envolve. Tocar o rotulo e o que o cliente faz — e o que
+    // alterna a caixa, porque o input mora dentro do label.
+    await session.tap(".shop-co__consent", {
+      label: "Aceitar o aviso de privacidade",
+    });
+  }
   // O relogio anda AQUI, e nao no fim: o cliente leva tempo preenchendo, e e
   // esse tempo que a barreira antirrobo mede. Avancar depois do toque de envio
   // chegaria tarde — `elapsedMs` e calculado no momento do envio (`App.tsx:237`).

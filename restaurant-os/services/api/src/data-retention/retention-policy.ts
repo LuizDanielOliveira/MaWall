@@ -1159,6 +1159,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'addressReference',
       'latitude',
       'longitude',
+      'paymentIntentNote',
       'sourceIpHash',
     ],
     retentionKey: 'public-order-ticket',
@@ -1177,9 +1178,10 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'arrivedLatitude',
       'arrivedLongitude',
       'routeGeometry',
+      'deliveryProofNote',
     ],
     retentionKey: 'delivery-order',
-    note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal.',
+    note: 'Art. 7 V. 730 dias; entrega com estorno vinculado fica pela obrigacao fiscal. `deliveryProofNote` entrou em 02/09/2026 pela varredura de schema: a prova de entrega em texto livre nomeia quem recebeu — as vezes um terceiro que nunca comprou nada — e ficava fora do REDACT enquanto o endereco e a coordenada da mesma linha saiam.',
   },
   {
     model: 'DeliveryProofPhoto',
@@ -1212,9 +1214,9 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
   {
     model: 'Order',
     subject: 'CUSTOMER',
-    fields: ['customerName', 'customerPhone'],
+    fields: ['customerName', 'customerPhone', 'fulfillmentNote'],
     retentionKey: null,
-    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — a obrigacao fiscal vence a minimizacao, que e regra deste repositorio e nao opiniao (ver NO_MONEY_ATTACHED_TICKET). Tres medicoes sustentam a decisao. (1) O Order e a base da nota e do fechamento: OrderItem, KitchenTicket e Bill apontam para ele com onDelete Cascade, entao apagar o pedido apagaria itens, comanda e conta — e nao ha predicado que separe "nunca virou venda" sem arrastar tudo isso junto. (2) ChannelOrderLink e DeliveryOrder apontam para o pedido com onDelete SetNull: apagar um Order antigo nao levantaria erro — ele deixaria em silencio um vinculo de canal e uma entrega orfaos, com o financeiro congelado do repasse sem o pedido que o explica. Falha silenciosa e pior que falha barulhenta. (Medido em 30/08: o payload de order.created carrega orderId, sessao, canal e status, e NAO o nome ou o telefone — o event store, ao contrario do que se poderia supor, nao e o obstaculo aqui.) (3) As duas colunas pessoais ja tem as DUAS saidas que existem — a eliminacao por pedido do titular e o REDACT da anonimizacao de conta (tenant-offboarding-plan.ts). Declarar o Order como ARCHIVE_ONLY apenas para aparecer no dryRun exigiria inventar uma classe de dado nova para uma tabela que ninguem quer arquivar; o ganho seria uma contagem de linhas.',
+    note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026 — a obrigacao fiscal vence a minimizacao, que e regra deste repositorio e nao opiniao (ver NO_MONEY_ATTACHED_TICKET). Tres medicoes sustentam a decisao. (1) O Order e a base da nota e do fechamento: OrderItem, KitchenTicket e Bill apontam para ele com onDelete Cascade, entao apagar o pedido apagaria itens, comanda e conta — e nao ha predicado que separe "nunca virou venda" sem arrastar tudo isso junto. (2) ChannelOrderLink e DeliveryOrder apontam para o pedido com onDelete SetNull: apagar um Order antigo nao levantaria erro — ele deixaria em silencio um vinculo de canal e uma entrega orfaos, com o financeiro congelado do repasse sem o pedido que o explica. Falha silenciosa e pior que falha barulhenta. (Medido em 30/08: o payload de order.created carrega orderId, sessao, canal e status, e NAO o nome ou o telefone — o event store, ao contrario do que se poderia supor, nao e o obstaculo aqui.) (3) As tres colunas pessoais tem as DUAS saidas que existem — a eliminacao por pedido do titular e o REDACT da anonimizacao de conta (tenant-offboarding-plan.ts). CORRECAO DE 02/09/2026: esta linha AFIRMAVA a primeira saida desde 30/08 e ela nao existia — a transacao de erase tinha quatro escritas e nenhuma tocava `order`. A auditoria (LGPD-03) mediu a divergencia; a escrita foi acrescentada no mesmo dia, e o teste de integracao data-subject.integration.spec.ts le a linha no banco para que a afirmacao volte a ser verificavel. Declarar o Order como ARCHIVE_ONLY apenas para aparecer no dryRun exigiria inventar uma classe de dado nova para uma tabela que ninguem quer arquivar; o ganho seria uma contagem de linhas. (4) `fulfillmentNote` ENTROU NA DECLARACAO EM 02/09/2026 (achado LGPD-04), sob a MESMA decisao de nao ter relogio: a coluna recebe o `addressLabel` do ticket no aceite do link publico (public-order-inbox.service.ts) e a rua, o complemento e o ponto de referencia no canal de marketplace (buildChannelFulfillmentNote, integration-sync.service.ts), e ate aquela data nao existia para NENHUM mecanismo de LGPD — nem aqui, nem no plano de anonimizacao, nem na eliminacao por pedido do titular, nem no documento de acesso. Ela sai pelas mesmas duas saidas das outras duas: a eliminacao do titular redige as tres e o REDACT da anonimizacao de conta redige as tres.',
   },
   {
     model: 'CouponRedemption',

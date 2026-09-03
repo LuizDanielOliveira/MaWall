@@ -47,6 +47,28 @@ export type MemoryStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const KEY = 'shop:customer:v2';
 
+/**
+ * A IDENTIDADE TAMBEM VENCE (LGPD-06, 02/09/2026).
+ *
+ * Este era o UNICO armazenamento desta loja sem prazo — e o unico com dado
+ * pessoal de verdade (nome, telefone e o endereco confirmado). A sacola vence
+ * em 24 h (`cart.ts`), o historico em 90 dias (`order-history.ts`) e a
+ * transacao do pedido em 7 dias (`public-order-transaction.ts`); so o nome e o
+ * telefone ficavam para sempre no aparelho, inclusive no celular emprestado,
+ * vendido ou esquecido no balcao.
+ *
+ * TRINTA DIAS, contados da ULTIMA escrita: quem pede uma vez por mes renova o
+ * carimbo sem perceber, e o aparelho abandonado esquece sozinho. Prazo mais
+ * curto que o do historico (90 dias) de proposito — o historico guarda token
+ * de acompanhamento, que nao identifica ninguem; aqui esta o nome da pessoa.
+ *
+ * A EXPIRACAO ACONTECE NA LEITURA, como a da sacola e a do historico: o
+ * envelope carrega o proprio vencimento e nao existe varredura. Sem tarefa de
+ * fundo, sem relogio proprio, e o mesmo comportamento numa aba que nunca foi
+ * aberta durante o prazo.
+ */
+export const CUSTOMER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 export const EMPTY_CUSTOMER: CustomerMemory = {
   name: '',
   phone: '',
@@ -79,6 +101,28 @@ function deviceStorage(): MemoryStore | null {
   }
 }
 
+/**
+ * O envelope venceu?
+ *
+ * SEM CARIMBO NAO VENCE, e isso e deliberado: todo aparelho que gravou antes
+ * de 02/09/2026 tem envelope sem `expiresAt`, e apagar a identidade de todo
+ * mundo no dia do deploy faria o cliente recorrente redigitar tudo por causa
+ * de uma mudanca que ele nao pediu. A primeira escrita seguinte carimba, e a
+ * partir dali o prazo vale. Mesma promocao silenciosa que o historico faz com
+ * o formato antigo (`order-history.ts`).
+ *
+ * Carimbo ILEGIVEL (texto, NaN, negativo) tambem nao vence pelo mesmo motivo
+ * de sempre neste modulo: campo malformado nao pode virar tela quebrada. Quem
+ * o reescrever o conserta.
+ */
+function expired(record: Record<string, unknown>, now: number): boolean {
+  const expiresAt = record.expiresAt;
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) {
+    return false;
+  }
+  return now >= expiresAt;
+}
+
 function textOf(value: unknown, max: number): string {
   return typeof value === 'string' ? value.slice(0, max) : '';
 }
@@ -108,6 +152,7 @@ function addressOf(value: unknown): StoredAddress | null {
  */
 export function readCustomer(
   storage: MemoryStore | null = deviceStorage(),
+  now: number = Date.now(),
 ): CustomerMemory {
   if (!storage) return EMPTY_CUSTOMER;
   try {
@@ -119,6 +164,14 @@ export function readCustomer(
     }
     const record = parsed as Record<string, unknown>;
     if (record.version !== 2 || record.remembered !== true) {
+      return EMPTY_CUSTOMER;
+    }
+    if (expired(record, now)) {
+      // Vencido NAO e so "nao devolver": a chave sai do aparelho na mesma
+      // leitura. Devolver vazio e deixar o nome no disco seria trocar o
+      // sintoma pelo silencio — a PII continuaria la para o proximo dono do
+      // aparelho, so que invisivel para a tela.
+      storage.removeItem(KEY);
       return EMPTY_CUSTOMER;
     }
     return {
@@ -143,6 +196,7 @@ export function writeCustomer(
   patch: Partial<CustomerMemory>,
   storage: MemoryStore | null = deviceStorage(),
   remember = false,
+  now: number = Date.now(),
 ): void {
   if (!storage) return;
   try {
@@ -150,7 +204,10 @@ export function writeCustomer(
       storage.removeItem(KEY);
       return;
     }
-    const next: CustomerMemory = { ...readCustomer(storage), ...patch };
+    const next: CustomerMemory = { ...readCustomer(storage, now), ...patch };
+    // A escrita SEMPRE carimba, e e ela que promove o envelope sem prazo
+    // (escrito antes de 02/09/2026) e renova os trinta dias de quem continua
+    // pedindo. Mesmo padrao do `rememberOrder` do historico.
     storage.setItem(
       KEY,
       JSON.stringify({
@@ -159,6 +216,8 @@ export function writeCustomer(
         name: next.name.slice(0, LIMITS.name),
         phone: brazilPhoneDigits(next.phone).slice(0, LIMITS.phone),
         address: next.address ? addressOf(next.address) : null,
+        savedAt: now,
+        expiresAt: now + CUSTOMER_TTL_MS,
       }),
     );
   } catch {

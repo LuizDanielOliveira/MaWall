@@ -391,6 +391,10 @@ const REDACT_PUBLIC_ORDER_TICKET = {
   addressReference: null,
   latitude: null,
   longitude: null,
+  // "vou pagar com nota de 100": texto LIVRE que o cliente escreveu. Entrou em
+  // 02/09/2026 pela varredura de schema — a coluna estava no mesmo ticket cujo
+  // nome, telefone e endereco inteiro ja saiam, e ficava.
+  paymentIntentNote: null,
   sourceIpHash: M,
 } satisfies Prisma.PublicOrderTicketUpdateManyMutationInput;
 
@@ -404,6 +408,10 @@ const REDACT_DELIVERY_ORDER = {
   arrivedLatitude: null,
   arrivedLongitude: null,
   routeGeometry: Prisma.DbNull,
+  // "entregue ao porteiro Joao": a prova de entrega em texto livre nomeia quem
+  // recebeu — as vezes um terceiro que nunca comprou nada. Mesma varredura de
+  // 02/09/2026.
+  deliveryProofNote: null,
 } satisfies Prisma.DeliveryOrderUpdateManyMutationInput;
 
 const REDACT_RESERVATION = {
@@ -421,6 +429,16 @@ const REDACT_WAITLIST = {
 const REDACT_ORDER = {
   customerName: null,
   customerPhone: null,
+  /*
+   * `fulfillmentNote` ENTROU EM 02/09/2026 (achado LGPD-04).
+   *
+   * A coluna recebe o `addressLabel` do ticket no aceite do link publico e a
+   * rua, o complemento e o ponto de referencia no canal de marketplace. Ela
+   * ficava de fora enquanto as duas vizinhas saiam: uma conta ENCERRADA
+   * continuava carregando o endereco de porta de quem pediu, dentro da mesma
+   * linha cujo nome e telefone tinham acabado de ser apagados.
+   */
+  fulfillmentNote: null,
 } satisfies Prisma.OrderUpdateManyMutationInput;
 
 const REDACT_COUPON_REDEMPTION = {

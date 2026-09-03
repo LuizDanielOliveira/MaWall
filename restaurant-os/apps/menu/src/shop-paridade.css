@@ -1597,7 +1597,15 @@ a.shop-skip {
 
   /* A reserva de rodape do checkout volta ao total do mundo antigo (160px:
      72 que moravam em .shop + 88 daqui) — a barra subiu para ~94px e o
-     ultimo controle precisa rolar folgado para cima dela. */
+     ultimo controle precisa rolar folgado para cima dela.
+
+     ELA SUBIU PARA 7rem EM 02/09 E VOLTOU A 4rem EM 03/09/2026. A subida
+     tentava consertar, com reserva de rodape, um `<summary>` coberto pelo CTA
+     no TOPO da rolagem — e reserva de rodape nao alcanca o topo da rolagem:
+     ela so abre espaco depois do fim do conteudo. O defeito era de POSICAO, e
+     foi consertado onde estava (o bloco de privacidade virou o ultimo do
+     formulario, ver o comentario no CheckoutScreen). Com a causa correta
+     tratada, os 3rem extras seriam so um vazio no fim de todo checkout. */
   .shop-co {
     padding-bottom: calc(
       var(--shop-bar-height) + env(safe-area-inset-bottom, 0px) + 4rem
@@ -1684,10 +1692,22 @@ a.shop-skip {
     background-color 140ms var(--shop-ease);
 }
 
-/* A nota de rodape do cartao de dados: separada por um fio, e nao por um
-   cartao novo — o assunto e o mesmo, e cada cartao a mais empurra a coluna
-   para a faixa da barra fixa (ver o comentario no CheckoutScreen). */
-.shop-co__aside {
+/* A NOTA DE RODAPE DO FORMULARIO: separada por um fio, e nao por um cartao
+   novo — cada cartao a mais empurra a coluna inteira para dentro da faixa que a
+   barra fixa engole, e este bloco fecha a pagina em vez de abrir um assunto.
+
+   O SELETOR MUDOU EM 02/09/2026, e a mudanca conserta um bloco INVISIVEL. Esta
+   regra dizia `.shop-co__aside`, que e TAMBEM a classe do painel lateral do
+   desktop — e `shop-checkout.css:319` declara `display: none` nele fora de
+   62rem. O bloco de privacidade herdava esse `display: none` e, no celular,
+   simplesmente nao existia. Classe propria: o fio e o respiro continuam onde
+   sempre quiseram estar, e o painel lateral volta a ser so painel lateral.
+
+   EM 03/09/2026 O BLOCO MUDOU DE LUGAR (era o rodape do cartao de dados, virou
+   o ultimo bloco do formulario, ver o CheckoutScreen). O fio de cima continua
+   fazendo o mesmo trabalho: separar o aceite do cartao anterior sem inventar um
+   cartao para ele. */
+.shop-co__privacybox {
   margin-block-start: 1.25rem;
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--store-hairline);
@@ -1726,6 +1746,19 @@ a.shop-skip {
 
 .shop-co__privacy[open] > summary::after {
   transform: rotate(225deg);
+}
+
+/* O AVISO ABERTO, uma linha por fato (02/09/2026): quem trata, para que, por
+   quanto tempo, como falar e qual versao. Lista e nao paragrafo porque cada
+   linha e um fato separado — e porque prosa corrida dentro de um disclosure no
+   meio do checkout e exatamente o que ninguem le. Sem marcador: os itens ja
+   sao frases inteiras, e o ponto na margem so rouba largura no celular. */
+.shop-co__privacylist {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
 }
 
 /* O respiro entre radio-cards (mockup: 10px empilhados, 12px lado a lado). */

@@ -78,6 +78,8 @@ ou a ficha sem a nota.
 | `customerName`, `customerPhone`, `customerNote` | Art. 7, V | **180 dias** (DELETE automático) | escrita anônima pelo link; leitura sob `order.create` |
 | `addressLabel`, `addressStreet`, `addressNumber`, `addressComplement`, `addressDistrict`, `addressCity`, `addressState`, `addressPostalCode`, `addressReference` | Art. 7, V | 180 dias | idem |
 | `latitude`, `longitude` | Art. 7, V | 180 dias | idem |
+| `paymentIntentNote` — "vou pagar com nota de 100", texto livre do cliente | Art. 7, V | 180 dias | idem |
+| `privacyNoticeVersion`, `privacyConsentAt` — o aceite do aviso (**D-11**) | Art. 9 (informação ao titular) | 180 dias | idem |
 | `sourceIpHash` | Art. 7, IX (antifraude); IP **nunca** é gravado em claro | 180 dias | idem |
 
 **Exceção fiscal, escrita em SQL:** ticket com `PaymentCharge` ou `RefundIntent`
@@ -91,6 +93,7 @@ vinculado fica fora da purga. Evidência financeira vence minimização.
 | `addressLine`, `neighborhood` | Art. 7, V | 730 dias | idem |
 | `latitude`, `longitude`, `arrivedLatitude`, `arrivedLongitude` | Art. 7, V | 730 dias | idem |
 | `routeGeometry` (Json) — o traçado até a porta | Art. 7, V | 730 dias | idem |
+| `deliveryProofNote` — a prova de entrega em texto livre, que às vezes **nomeia quem recebeu** | Art. 7, IX | 730 dias | idem |
 
 A nota e a conta continuam no `Order`/`Bill`, que esta purga **não** toca:
 `DeliveryOrder` aponta para `Order`, e não o contrário. Entrega com estorno
@@ -124,6 +127,7 @@ reserva marcada com meses de antecedência, que fica no futuro e nunca é elegí
 | Campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
 | `Order.customerName`, `.customerPhone` | Art. 7, II (obrigação fiscal) | **sem prazo por relógio, decidido** — ver **D-7** | `order.view` |
+| `Order.fulfillmentNote` — recebe o **endereço** | Art. 7, II (obrigação fiscal) | **sem prazo por relógio, decidido** — ver **D-7** e **D-10** | `order.view` |
 | `CouponRedemption.customerPhone` | Art. 7, IX (teto por pessoa do cupom) | **cascata com o ticket público** (180 dias), declarada em código | `report.view` |
 
 Não existe "resgate de balcão sem prazo": `CouponRedemption.ticketId` é **NOT
@@ -490,6 +494,114 @@ e o dado guardado (um endereço) é menor que o dano de perdê-lo.
 
 ---
 
+### D-10 — `Order.fulfillmentNote` entra no inventário, e a eliminação do titular passa a existir (02/09/2026)
+
+A auditoria de 02/09 mediu dois defeitos que se sustentavam um ao outro
+(**LGPD-03** e **LGPD-04**).
+
+O primeiro é uma **afirmação falsa no próprio código**: a nota de `Order` em
+`retention-policy.ts` dizia, desde 30/08, que "as duas colunas pessoais já têm
+as DUAS saídas que existem — a eliminação por pedido do titular e o REDACT da
+anonimização de conta". A eliminação por pedido **não existia**: a transação de
+`DataSubjectService.erase` tinha quatro escritas (nota, reserva, fila, cadastro)
+e nenhuma tocava `order`. Uma eliminação respondia 200 e deixava nome e telefone
+no banco.
+
+O segundo é uma **coluna que nenhum mecanismo conhecia**. `Order.fulfillmentNote`
+recebe o `addressLabel` do ticket no aceite do link público
+(`public-order-inbox.service.ts`) e a rua, o complemento e o ponto de referência
+no canal de marketplace (`buildChannelFulfillmentNote`). Ela não estava no
+inventário, não estava no plano de anonimização, não saía no documento de acesso
+e não era tocada por eliminação nenhuma.
+
+**Decisão.** As três colunas — `customerName`, `customerPhone` e
+`fulfillmentNote` — continuam **sem relógio** (D-7 não muda: a obrigação fiscal
+vence a minimização e apagar `Order` arrastaria itens, comanda e conta), e
+passam a ter as duas saídas que a nota já prometia:
+
+1. a **eliminação por pedido do titular** redige as três, ligadas pelo telefone
+   (`Order` não tem `customerId` — não existe outra ponte). Redigir e não apagar,
+   porque a linha é a base da nota fiscal e do fechamento de caixa;
+2. o **REDACT da anonimização de conta** limpa as três (`REDACT_ORDER`).
+
+**Pedido em andamento recusa a eliminação**, com a mesma disciplina da sessão
+aberta: `fulfillmentNote` é o endereço da entrega, e apagá-la no meio do preparo
+manda o entregador para a rua sem saber onde é a porta.
+
+**O escopo por telefone é assumido e escrito.** Sob um número reaproveitado, a
+eliminação pode redigir o pedido de outra pessoa. Entre redigir demais (apaga um
+nome de um histórico operacional) e redigir de menos (deixa nome, telefone e
+endereço de quem pediu eliminação), a escolha é a que nunca expõe a mais.
+
+**A catraca que faltava**, e ela tem **duas metades**, porque o defeito tem duas
+formas. `retention-policy.spec.ts` ganhou uma varredura do `schema.prisma`:
+
+1. **a coluna esquecida dentro da tabela conhecida.** Toda coluna de texto ou
+   coordenada, dentro de um modelo já classificado como portador de dado
+   pessoal, cujo nome carregue um radical de dado pessoal, precisa estar
+   declarada — ou ter exceção **escrita** no teste, com o motivo. Foi ela que
+   encontrou, no mesmo dia, `PublicOrderTicket.paymentIntentNote` e
+   `DeliveryOrder.deliveryProofNote`, agora declarados e redigidos;
+2. **a tabela que ninguém classificou** (03/09/2026). A metade acima começa o
+   laço em `PERSONAL_DATA_MODELS` e por isso é cega para o caso mais comum de
+   amanhã: um `model` **novo** com uma coluna de gente. A segunda metade varre
+   o schema inteiro e exige que qualquer modelo com coluna de dado pessoal
+   esteja declarado — e declarar não é de graça: `assertPersonalDataInventory`
+   cobra `retentionKey` válido, `coveredByResourceKey` que aponte para uma purga
+   que **realmente apaga**, ou uma nota escrita dizendo por que não há relógio.
+   Ou seja: a coluna nova só entra acompanhada da resposta "por quanto tempo ela
+   fica". O radical aqui é mais estreito de propósito (sem `name` e sem `note`,
+   que devolveriam `Product.name` e `Printer.name` às dezenas), com uma segunda
+   rede para o nome que começa pelo ator — `customerName`, `recipientNotes` —,
+   onde o ambíguo deixa de ser ambíguo.
+
+As exceções das duas metades são **escritas com o motivo**, e as quatro de hoje
+são a mesma decisão: `Branch` é o **controlador**, e o endereço, as coordenadas e
+o telefone dali são os do restaurante, publicados de propósito no perfil público
+da loja.
+
+**O escopo por filial passa a ser dito.** Acesso e eliminação leem uma filial só
+(`Customer` é por filial). Os dois relatórios agora carregam a **contagem** de
+cadastros e registros da mesma pessoa em outras unidades do mesmo tenant, com a
+instrução de repetir o pedido lá. Contagem, e nunca conteúdo: o operador precisa
+saber que há mais; ele não precisa ver o que a outra filial guarda, e "em qual
+filial" já é um dado a mais sobre a rotina de alguém.
+
+### D-11 — O aceite do aviso de privacidade passa a existir no link público (02/09/2026)
+
+`Customer.privacyConsentAt` existia desde o esquema original, **saía** no
+documento de acesso do titular e tinha exatamente dois escritores no repositório
+inteiro: duas linhas do `seed.ts`. Nenhum serviço de aplicação o preenchia. O
+`PublicOrderTicket` — que é onde a pessoa de fato entrega nome, telefone e
+endereço para um restaurante que ela nunca viu — não tinha coluna alguma de
+consentimento (**LGPD-05**).
+
+**Decisão.** O checkout do link público mostra um aviso versionado que identifica
+o controlador, e o aceite é um ato afirmativo registrado no ticket:
+`privacyNoticeVersion` (do corpo, validado contra `AAAA-MM-DD`) e
+`privacyConsentAt` (do relógio do **servidor** — um carimbo de aceite escolhido
+pelo próprio interessado não prova nada). Sem aviso aceito, as duas colunas ficam
+**nulas**: não há default, porque um default fabricaria consentimento.
+
+**A base legal do tratamento continua sendo a execução do pedido (art. 7, V).**
+O que a tela colhe é o **aceite do aviso**, e não autorização para tratar — pedir
+uma autorização que a pessoa não pode negar sem perder o serviço é exatamente o
+consentimento que a lei não reconhece (art. 8, §§ 3º e 4º). O consentimento livre
+e reversível continua sendo o outro: "lembrar meus dados neste aparelho".
+
+**O controlador é identificado pelo perfil público da filial** (nome, endereço e
+telefone que a própria API já publica). **Não há campo de razão social nem de
+CNPJ** em `Tenant`, `Branch` ou `BranchSettings` — conferido em 02/09/2026.
+Enquanto não houver, o aviso identifica pelo nome de fantasia e pelo endereço,
+que é a identificação possível e verdadeira. **Preencher razão social, CNPJ e o
+canal do encarregado é ato do dono** (ver Lacunas abertas).
+
+**Prazo do dado pessoal no aparelho do cliente.** A loja pública passou a
+carimbar a identidade guardada no `localStorage` (nome, telefone e endereço) com
+30 dias renováveis na escrita, e a expirar o **snapshot do pedido** — o corpo
+canônico em JSON claro — aos 30 dias contados do nascimento, inclusive quando o
+desfecho nunca chegou. Antes, os dois ficavam para sempre.
+
 ## Lacunas abertas — pauta do dono
 
 | Modelo | O que falta | Por que não foi decidido aqui |
@@ -502,4 +614,6 @@ e o dado guardado (um endereço) é menor que o dano de perdê-lo.
 | `Supplier` | validação jurídica da guarda | Contraparte de compra com documento em nota fiscal de entrada. **Decisão do jurídico**, deliberadamente não tomada aqui. |
 | `ChannelReview.payload` | declarar (ou não) o eco do nome no JSON cru | Declará-lo obriga a anonimização de conta a tratá-lo, e ela vive em outra frente (`tenants/`). O `DELETE` de 365 dias já alcança o eco. |
 | Prazos fiscais de 5 anos | validação jurídica | **Nenhum prazo fiscal deste repositório foi validado juridicamente.** Onde aparecem cinco anos, o código os marca como hipótese. |
+| Identificação do controlador no aviso da loja | razão social, CNPJ e canal do encarregado | **Ato do dono.** Não existe campo para nenhum dos três no sistema (medido em 02/09/2026). O aviso versionado já identifica o controlador pelo nome de fantasia e pelo endereço publicados; a identificação registral e o canal do encarregado dependem de dados que só o dono tem. Ver **D-11**. |
+| Parecer jurídico sobre a base legal do link público | validação | O aviso declara execução de contrato (art. 7, V) para nome, telefone e endereço, e trata "lembrar neste aparelho" como consentimento separado. A leitura é conservadora e está escrita; **validá-la é do jurídico**. |
 | Ligar o relógio em produção | `RETENTION_SWEEP_ENABLED=true` + `RETENTION_PURGE_ENABLED=true` | Ato do dono. O preflight torna a omissão visível; ele não decide. Medido em 30/08 contra o banco de produção, **somente leitura**: os cinco prazos novos apagariam **zero** linha hoje. |

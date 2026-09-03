@@ -5763,6 +5763,20 @@ export type CustomerPersonalDataExport = {
     telefonesConsiderados: string[];
     entregas: Array<Record<string, unknown>>;
     pedidosDoLink: Array<Record<string, unknown>>;
+    /**
+     * Os PEDIDOS ligados pelo telefone — 02/09/2026 (LGPD-03).
+     *
+     * OPCIONAL porque o painel pode estar mais novo que a API: uma tela que
+     * exigisse o bloco quebraria a exportacao inteira contra um servidor
+     * anterior a esta frente, e o titular ficaria sem documento nenhum.
+     */
+    pedidos?: Array<Record<string, unknown>>;
+  };
+  /** O escopo por filial, dito em vez de assumido. Opcional pelo mesmo motivo. */
+  outrasFiliais?: {
+    aviso: string;
+    cadastros: number;
+    registrosPorTelefone: number;
   };
   [key: string]: unknown;
 };
@@ -5781,6 +5795,22 @@ export type CustomerErasureReport = {
     clearsAt: string | null;
     explanation: string;
   }>;
+  /**
+   * O QUE ESTA ELIMINACAO NAO ALCANCOU POR ESCOPO — 02/09/2026 (LGPD-09).
+   *
+   * `Customer` e por filial, e a rota le a filial ativa do operador. Sem isto,
+   * quem atendia o titular respondia "pronto, apagamos" sem saber que a unidade
+   * ao lado continuava com tudo.
+   *
+   * OPCIONAL: o painel pode estar mais novo que a API, e um campo exigido
+   * quebraria a tela de RESULTADO depois de a eliminacao ja ter acontecido —
+   * o pior momento possivel para uma tela quebrar.
+   */
+  elsewhere?: {
+    customers: number;
+    recordsByPhone: number;
+    instruction: string;
+  };
 };
 
 /**

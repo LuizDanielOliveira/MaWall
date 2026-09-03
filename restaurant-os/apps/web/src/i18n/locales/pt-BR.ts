@@ -6089,6 +6089,23 @@ const ptBR = {
       remaindersTitle: "O que permanece, e por quê",
       remainderCount: "{{resource}} — {{count}} registro(s)",
       remainderClearsAt: "Sai automaticamente até {{date}}.",
+      // O ESCOPO POR FILIAL, dito em vez de assumido (02/09/2026).
+      // Sem esta frase o operador respondia "pronto, apagamos" sem saber que a
+      // unidade ao lado continuava com tudo.
+      elsewhereTitle: "Fora desta filial",
+      elsewhereCustomers:
+        "Cadastros da mesma pessoa em outras filiais: {{count}}.",
+      elsewhereRecords:
+        "Outros registros ligados a este telefone fora desta filial: {{count}}.",
+      // O ARQUIVO DA EXPORTAÇÃO — 02/09/2026.
+      // Ele sai em texto claro para o disco do operador e contém tudo: nome,
+      // telefone, anotações internas da equipe, endereços e coordenadas. Não há
+      // cifragem porque não há primitiva pronta nesta base sem dependência nova;
+      // o que existe é o aviso e o prazo, escritos no arquivo e na tela.
+      exportWarningTitle: "Arquivo com dados pessoais, sem senha",
+      exportWarning:
+        "O arquivo baixado está em texto claro e contém tudo o que o sistema guarda sobre esta pessoa. Entregue-o ao titular por um canal que você confie e apague a cópia do computador depois.",
+      exportExpiresAt: "Válido até {{date}} — depois disso, gere um novo.",
     },
     notes: {
       kicker: "Notas e preferências",

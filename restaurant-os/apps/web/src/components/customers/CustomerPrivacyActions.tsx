@@ -51,12 +51,14 @@ export function CustomerPrivacyActions({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  /** O prazo do arquivo que acabou de sair. `null` = nenhum baixado nesta tela. */
+  const [expiraEm, setExpiraEm] = useState<string | null>(null);
 
   const exportMutation = useMutation({
     mutationFn: () => api.customerPersonalData(token, customerId),
     onSuccess: (documento) => {
       setExportError(null);
-      baixarComoArquivo(documento, customerId);
+      setExpiraEm(baixarComoArquivo(documento, customerId));
     },
     onError: (error) => setExportError(mensagemDeErro(error, t)),
   });
@@ -87,6 +89,27 @@ export function CustomerPrivacyActions({
       {exportError && (
         <p className="cust-form-error" role="alert">
           {exportError}
+        </p>
+      )}
+      {/*
+        O AVISO DE MANUSEIO — 02/09/2026 (achado LGPD-07).
+        O checklist do baseline exige "arquivo de exportacao criptografado e com
+        expiracao" e "exclusao do artefato temporario". A cifragem nao existe:
+        proteger o arquivo com senha exigiria uma dependencia de ZIP cifrado que
+        esta base nao tem, e adicionar uma so para isto foi recusado. O que
+        existe e o resto do checklist, e ele nao pode ficar implicito: o prazo
+        viaja DENTRO do arquivo e no nome dele, e a instrucao de apagar a copia
+        aparece na tela de quem baixou. Fica ate a pessoa sair da tela — um
+        aviso que some sozinho e um aviso que ninguem leu.
+      */}
+      {expiraEm && (
+        <p className="cust-form-hint" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />{" "}
+          <strong>{t("customers.privacy.exportWarningTitle")}</strong>{" "}
+          {t("customers.privacy.exportWarning")}{" "}
+          {t("customers.privacy.exportExpiresAt", {
+            date: formatDate(expiraEm),
+          })}
         </p>
       )}
       {open && (
@@ -175,6 +198,42 @@ function ErasureDialog({
               </li>
             ))}
           </ul>
+          {/*
+            O ESCOPO POR FILIAL, na tela de RESULTADO — 02/09/2026 (LGPD-09).
+            Este e o momento exato em que o operador vai dizer ao titular
+            "pronto, apagamos": se a outra unidade continua com tudo, e aqui que
+            ele precisa saber, e nao depois. Contagem e nunca conteudo — o nome
+            da filial ja seria um dado a mais sobre a rotina de alguem.
+          */}
+          {relatorio.elsewhere &&
+            (relatorio.elsewhere.customers > 0 ||
+              relatorio.elsewhere.recordsByPhone > 0) && (
+              <div role="status">
+                <strong>{t("customers.privacy.elsewhereTitle")}</strong>
+                <ul
+                  style={{
+                    display: "grid",
+                    gap: 6,
+                    paddingLeft: 18,
+                    marginTop: 6,
+                  }}
+                >
+                  <li>
+                    {t("customers.privacy.elsewhereCustomers", {
+                      count: relatorio.elsewhere.customers,
+                    })}
+                  </li>
+                  <li>
+                    {t("customers.privacy.elsewhereRecords", {
+                      count: relatorio.elsewhere.recordsByPhone,
+                    })}
+                  </li>
+                  <li>
+                    <small>{relatorio.elsewhere.instruction}</small>
+                  </li>
+                </ul>
+              </div>
+            )}
           {relatorio.remainders.length > 0 && (
             <div>
               <strong>{t("customers.privacy.remaindersTitle")}</strong>
@@ -281,23 +340,73 @@ function ErasureDialog({
 }
 
 /**
+ * QUANTO TEMPO O ARQUIVO DO TITULAR VALE.
+ *
+ * Sete dias, e o numero tem lado: um pedido de acesso e respondido em dias, nao
+ * em meses (a LGPD fala em 15 dias para a resposta completa), e o arquivo e uma
+ * copia INTEGRAL do que o sistema sabe sobre uma pessoa, em texto claro, no
+ * disco de um computador de restaurante. Prazo mais longo nao ajuda ninguem:
+ * quem precisar de novo gera de novo, em um toque.
+ */
+const EXPORT_TTL_DIAS = 7;
+
+/**
  * O download acontece aqui, e nao em `api.ts`: a camada de rede devolve o
  * documento e quem decide que ele vira arquivo e a apresentacao. Mesmo padrao
  * do CSV de vendas do iFood (`ChannelFinancePanel`).
+ *
+ * O ENVELOPE DE MANUSEIO — 02/09/2026 (achado LGPD-07). O arquivo saia como o
+ * JSON cru do servidor, sem senha, sem prazo e sem uma linha dizendo o que ele
+ * e. `docs/lgpd-baseline-operacional.md` exige "arquivo de exportacao
+ * criptografado e com expiracao" e "exclusao do artefato temporario" — e a
+ * implementacao nao cumpria nenhum dos tres.
+ *
+ * O QUE ESTE ENVELOPE NAO FAZ, dito por extenso para nao virar falsa
+ * seguranca: ele NAO CIFRA NADA. Proteger o conteudo com senha exigiria uma
+ * biblioteca de ZIP cifrado que esta base nao tem, e a alternativa correta —
+ * link assinado de curta duracao servido pela API — e outra frente. O que este
+ * envelope entrega e honestidade operacional: quem abrir o arquivo daqui a tres
+ * meses le, na primeira linha, que ele venceu e o que fazer com ele.
+ *
+ * O PRAZO TAMBEM VAI NO NOME DO ARQUIVO, e isso e o que sobrevive ao arquivo
+ * ser copiado para outro lugar: uma pasta de downloads mostra o vencimento sem
+ * ninguem precisar abrir nada.
+ *
+ * Devolve o ISO do vencimento para a tela poder dize-lo a quem baixou.
  */
 function baixarComoArquivo(
   documento: CustomerPersonalDataExport,
   customerId: string,
-) {
-  const blob = new Blob([JSON.stringify(documento, null, 2)], {
+): string {
+  const agora = new Date();
+  const validoAte = new Date(
+    agora.getTime() + EXPORT_TTL_DIAS * 24 * 60 * 60 * 1000,
+  );
+  const envelope = {
+    avisoDeManuseio: {
+      conteudo:
+        "Este arquivo contem TODOS os dados pessoais que o sistema guarda sobre uma pessoa, incluindo anotacoes internas da equipe, enderecos e coordenadas.",
+      protecao:
+        "NAO CIFRADO. O arquivo esta em texto claro: entregue-o ao titular por um canal confiavel e apague esta copia depois.",
+      geradoEm: agora.toISOString(),
+      validoAte: validoAte.toISOString(),
+      seVencido:
+        "Apague este arquivo e gere um novo pela tela do cliente. Um documento de acesso vencido pode nao refletir o que o sistema guarda hoje.",
+    },
+    documento,
+  };
+  const blob = new Blob([JSON.stringify(envelope, null, 2)], {
     type: "application/json;charset=utf-8",
   });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `dados-pessoais-${customerId}.json`;
+  anchor.download = `dados-pessoais-${customerId}-valido-ate-${validoAte
+    .toISOString()
+    .slice(0, 10)}.json`;
   anchor.click();
   URL.revokeObjectURL(url);
+  return validoAte.toISOString();
 }
 
 function mensagemDeErro(
