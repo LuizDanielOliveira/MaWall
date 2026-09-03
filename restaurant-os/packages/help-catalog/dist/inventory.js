@@ -1,4 +1,14 @@
-export const HELP_CATALOG_RELEASE_SHA = "2864e6a8d1e93f0aad27672c94d3366317cbda55";
+/*
+ * Release em que este catalogo foi projetado contra o painel. Nao e um
+ * carimbo decorativo: o artefato de cobertura sai com ele, e a evidencia que
+ * fecha BLK-HELP-CONTENT-001 exige artefato no mesmo SHA. Ficou 473 commits
+ * atras e, nesse intervalo, o relatorio `gateway` e a aba `finance` entraram
+ * no painel sem pagina de ajuda enquanto o catalogo seguia declarando 100%.
+ * Quem mexer nas telas do painel reancora aqui — e o gate
+ * `check-help-catalog.mjs` compara as duas listas a cada rodada, para que a
+ * ancora nunca mais seja a unica coisa segurando a verdade.
+ */
+export const HELP_CATALOG_RELEASE_SHA = "ea8082f9549803160d6e526798ff5d9cf86d7123";
 export const HELP_CENTER_FLAG = "HELP_CENTER_ENABLED";
 export const DASHBOARD_SECTIONS = [
     "overview",
@@ -30,6 +40,7 @@ export const REPORT_IDS = [
     "reconciliation",
     "consistency",
     "payments",
+    "gateway",
     "channels",
     "products",
     "cash",
@@ -45,6 +56,7 @@ export const INTEGRATION_TABS = [
     "store",
     "catalog",
     "reviews",
+    "finance",
     "activity",
     "health",
     "settings",

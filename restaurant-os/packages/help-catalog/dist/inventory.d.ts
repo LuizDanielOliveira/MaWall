@@ -1,8 +1,8 @@
-export declare const HELP_CATALOG_RELEASE_SHA = "2864e6a8d1e93f0aad27672c94d3366317cbda55";
+export declare const HELP_CATALOG_RELEASE_SHA = "ea8082f9549803160d6e526798ff5d9cf86d7123";
 export declare const HELP_CENTER_FLAG = "HELP_CENTER_ENABLED";
 export declare const DASHBOARD_SECTIONS: readonly ["overview", "sell", "floor", "tables", "kitchen", "bar", "orders", "billing", "cash", "menu", "inventory", "customers", "reservations", "alerts", "reports", "integrations", "onboarding", "delivery", "ai", "settings", "help"];
-export declare const REPORT_IDS: readonly ["overview", "full", "impact", "reconciliation", "consistency", "payments", "channels", "products", "cash", "tables", "production", "inventory", "customers", "reservations"];
-export declare const INTEGRATION_TABS: readonly ["overview", "orders", "store", "catalog", "reviews", "activity", "health", "settings"];
+export declare const REPORT_IDS: readonly ["overview", "full", "impact", "reconciliation", "consistency", "payments", "gateway", "channels", "products", "cash", "tables", "production", "inventory", "customers", "reservations"];
+export declare const INTEGRATION_TABS: readonly ["overview", "orders", "store", "catalog", "reviews", "finance", "activity", "health", "settings"];
 export declare const SETTINGS_SURFACES: readonly ["general", "financial", "cash", "stock", "orders", "production", "reservations", "tables", "map", "print", "security", "personal-security", "personalization", "alert-delivery", "storefront", "users", "subscription"];
 export declare const BRAIN_SURFACES: readonly ["now", "forecast", "memory", "autonomy", "health", "audit", "chat", "council", "menu", "stock", "daily", "benchmark", "metacognition", "discoveries", "initiative"];
 export declare const ONBOARDING_SURFACES: readonly ["business_profile", "branch_operations", "catalog", "team_access", "payments_setup", "fiscal_setup", "pos_integration", "impact_baseline", "go_live_review"];
