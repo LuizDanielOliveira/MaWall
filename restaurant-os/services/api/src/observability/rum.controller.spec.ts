@@ -2,7 +2,12 @@ import { ValidationPipe } from '@nestjs/common';
 import { MetricsService } from './metrics.service';
 import {
   normalizeRumRoute,
+  RUM_APPS,
+  RUM_CONNECTIONS,
+  RUM_DEVICE_CLASSES,
   RUM_MAX_VALUE,
+  RUM_METRICS,
+  RUM_ROUTES,
   RumSampleDto,
 } from './rum-sample.dto';
 import { RumController } from './rum.controller';
@@ -210,6 +215,73 @@ describe('RumController', () => {
     )?.value as unknown as object;
     expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(60);
     expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60_000);
+  });
+
+  /*
+   * O TESTE QUE VALE POR TODOS OS OUTROS DE PRIVACIDADE.
+   *
+   * Os testes acima provam casos: este slug nao vaza, aquele token nao vaza.
+   * Caso a caso envelhece mal — quem acrescentar um rotulo amanha nao vai
+   * pensar em escrever o caso dele. Este aqui vai pelo outro lado: renderiza o
+   * `/metrics` inteiro depois de alimentar corpos hostis, quebra CADA linha
+   * `restaurant_os_rum_*` em pares rotulo=valor e exige que todo valor
+   * pertenca a um vocabulario FECHADO declarado aqui. Rotulo novo, ou valor
+   * novo num rotulo velho, reprova sem que ninguem precise ter previsto o
+   * formato exato do vazamento.
+   *
+   * Os corpos abaixo passam pela FORMA do DTO de proposito — sao caminhos
+   * curtos e sem acento, como um telefone ou um nome colados na URL. A forma
+   * nunca foi a defesa; a lista fechada e.
+   */
+  it('nenhuma linha de RUM no /metrics carrega valor fora do vocabulario fechado', async () => {
+    const { controller, metrics } = build();
+    const hostis = [
+      { route: '/joao-silva-11999998888' },
+      { route: '/pedir/restaurante-do-ze/p/AbCdEfGhIj', app: 'menu' },
+      { route: '/app/tenant_9f3a2b', app: 'web' },
+      { route: '/waiter/mesa-12/garcom-maria', app: 'web' },
+      { route: '/', metric: 'inp', value: 320 },
+      { route: '/kds', metric: 'cls', value: 0.42, app: 'web' },
+      { route: '/login', connection: 'slow-2g', device: 'high' },
+    ];
+
+    for (const hostil of hostis) {
+      controller.observe(
+        (await pipe.transform(body(hostil), metadata)) as RumSampleDto,
+      );
+    }
+
+    const permitido: Record<string, readonly string[]> = {
+      app: RUM_APPS,
+      route: RUM_ROUTES,
+      metric: RUM_METRICS,
+      connection: RUM_CONNECTIONS,
+      device_class: RUM_DEVICE_CLASSES,
+      // `le` e o rotulo de bucket do proprio Prometheus: numero ou `+Inf`,
+      // nunca texto vindo do fio.
+      le: [] as readonly string[],
+    };
+
+    const linhas = metrics
+      .renderPrometheus()
+      .split('\n')
+      .filter((linha) => linha.startsWith('restaurant_os_rum_'));
+    expect(linhas.length).toBeGreaterThan(0);
+
+    for (const linha of linhas) {
+      const rotulos = /\{([^}]*)\}/.exec(linha)?.[1] ?? '';
+      if (!rotulos) continue;
+      for (const par of rotulos.split(',')) {
+        const [nome, cru] = par.split('=');
+        const valor = cru.replace(/^"|"$/g, '');
+        expect(Object.keys(permitido)).toContain(nome);
+        if (nome === 'le') {
+          expect(valor === '+Inf' || Number.isFinite(Number(valor))).toBe(true);
+          continue;
+        }
+        expect(permitido[nome]).toContain(valor);
+      }
+    }
   });
 
   it('colapsa rota desconhecida sem devolver a string recebida', () => {
