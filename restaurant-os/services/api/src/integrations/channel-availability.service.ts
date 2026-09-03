@@ -113,7 +113,37 @@ export type ChannelAvailabilityResult = {
   outcomes: ChannelAvailabilityOutcome[];
 };
 
+/**
+ * O mesmo desfecho, para o COMPLEMENTO (03/09/2026).
+ *
+ * Tipo proprio em vez de reusar `ChannelAvailabilityOutcome` porque o ALVO e
+ * outro: quem investiga pergunta "por que 'Adicionar bacon' continuou vendendo
+ * no iFood", e a resposta precisa nomear a OPCAO. Um campo `productId`
+ * carregando um id de `Modifier` mentiria para quem lesse a auditoria.
+ */
+export type ChannelOptionAvailabilityOutcome = {
+  optionId: string;
+  connectionId: string;
+  decision: ChannelAvailabilityDecision;
+  type: ProviderCommandType;
+};
+
+export type ChannelOptionAvailabilityResult = {
+  enqueued: number;
+  outcomes: ChannelOptionAvailabilityOutcome[];
+};
+
+/** O minimo que `drainNow` precisa de um desfecho: a conexao e a decisao. */
+type DrainableOutcome = {
+  connectionId: string;
+  decision: ChannelAvailabilityDecision;
+};
+
 const EMPTY_RESULT: ChannelAvailabilityResult = { enqueued: 0, outcomes: [] };
+const EMPTY_OPTION_RESULT: ChannelOptionAvailabilityResult = {
+  enqueued: 0,
+  outcomes: [],
+};
 
 type AvailabilityDb = PrismaService | Prisma.TransactionClient;
 
@@ -166,9 +196,20 @@ export function decideCatalogAvailabilityCommand(input: {
   /** Contagem TOTAL de comandos `desired` ja emitidos para este item. */
   emittedOfDesired: number;
   now: Date;
+  /**
+   * O que "sem historico" significa. Default `RESUME_CATALOG_ITEM` porque o
+   * item nasce DISPONIVEL na publicacao; o "86" do COMPLEMENTO (03/09/2026)
+   * precisa passar `RESUME_CATALOG_OPTION` aqui, senao um resume sem pausa
+   * anterior compararia contra o tipo do ITEM, nao bateria, e enfileiraria um
+   * comando para reabrir o que nunca foi fechado — cota gasta a cada
+   * salvamento de complemento ja disponivel.
+   */
+  resumedType?: ProviderCommandType;
 }): CatalogAvailabilityDecision {
   const current =
-    input.history[0]?.type ?? ProviderCommandType.RESUME_CATALOG_ITEM;
+    input.history[0]?.type ??
+    input.resumedType ??
+    ProviderCommandType.RESUME_CATALOG_ITEM;
   if (current === input.desired) {
     return { action: 'SKIP', reason: 'ALREADY_IN_STATE' };
   }
@@ -515,6 +556,340 @@ export class ChannelAvailabilityService {
   }
 
   /**
+   * O "86" que atravessa a porta, agora para o COMPLEMENTO (03/09/2026).
+   *
+   * O buraco que isto fecha e o mesmo do item, um nivel abaixo: acabou o
+   * bacon, o "X-Bacon" pausa certo e o complemento "Adicionar bacon" segue
+   * vendavel dentro de TODOS os outros lanches — o pedido entra com um
+   * adicional que a cozinha nao tem. Ate aqui a unica saida era republicar o
+   * cardapio inteiro, que exige confirmacao humana com justificativa.
+   *
+   * QUEM PUBLICOU O COMPLEMENTO. O complemento nao tem vinculo proprio
+   * (`IntegrationEntityType` nao tem MODIFIER): ele sobe DENTRO do item, no
+   * `optionGroups` do PUT. Entao "publicado no canal X" significa "algum
+   * produto que carrega o grupo dele esta publicado no canal X" — e a mesma
+   * leitura de vinculo do `propagate`, atravessando `ProductModifierGroup`.
+   *
+   * O comando carrega o NOSSO id de `Modifier`, que e o `optionId` do
+   * parceiro (a publicacao envia `options[].id = localModifierId`).
+   *
+   * Mesmo contrato de `propagate`: `db` e a transacao de quem mudou a opcao,
+   * complemento sem produto publicado nao faz NADA, e o chamador chama
+   * `drainNow` DEPOIS do commit.
+   */
+  async propagateOption(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    input: { optionId: string; modifierGroupId: string },
+    available: boolean,
+    context: {
+      reason: string;
+      actorId?: string | null;
+      requestedBy: string;
+    },
+  ): Promise<ChannelOptionAvailabilityResult> {
+    const optionId = input.optionId?.trim();
+    if (!optionId || !input.modifierGroupId) return EMPTY_OPTION_RESULT;
+
+    const desired = available
+      ? ('RESUME_CATALOG_OPTION' as ProviderCommandType)
+      : ('PAUSE_CATALOG_OPTION' as ProviderCommandType);
+
+    const connections = await this.connectionsPublishingGroup(
+      db,
+      scope,
+      input.modifierGroupId,
+    );
+    if (connections.length === 0) return EMPTY_OPTION_RESULT;
+
+    const now = new Date();
+    const outcomes: ChannelOptionAvailabilityOutcome[] = [];
+    let enqueued = 0;
+
+    for (const connection of connections) {
+      const base = {
+        optionId,
+        connectionId: connection.connectionId,
+        type: desired,
+      };
+      const [history, emittedOfDesired] = await Promise.all([
+        db.providerCommandJournal.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            connectionId: connection.connectionId,
+            externalId: optionId,
+            type: {
+              in: [
+                ProviderCommandType.PAUSE_CATALOG_OPTION,
+                ProviderCommandType.RESUME_CATALOG_OPTION,
+              ],
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: AVAILABILITY_HISTORY_TAKE,
+          select: { type: true, createdAt: true },
+        }),
+        db.providerCommandJournal.count({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            connectionId: connection.connectionId,
+            externalId: optionId,
+            type: desired,
+          },
+        }),
+      ]);
+
+      const decision = decideCatalogAvailabilityCommand({
+        history,
+        desired,
+        emittedOfDesired,
+        now,
+        // Sem historico o complemento esta DISPONIVEL: foi assim que ele subiu
+        // no PUT do item (`options[].status = 'AVAILABLE'`).
+        resumedType: ProviderCommandType.RESUME_CATALOG_OPTION,
+      });
+      if (decision.action === 'SKIP') {
+        outcomes.push({ ...base, decision: decision.reason });
+        continue;
+      }
+
+      const idempotencyKey = deriveCommandIdempotencyKey({
+        connectionId: connection.connectionId,
+        merchantRef: connection.merchantRef,
+        externalId: optionId,
+        type: desired,
+        attemptEpoch: decision.attemptEpoch,
+      });
+      await db.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: connection.connectionId,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: connection.connectionId,
+          merchantRef: connection.merchantRef,
+          externalId: optionId,
+          type: desired,
+          idempotencyKey,
+          payload: { reason: context.reason },
+          requestedBy: context.requestedBy,
+        },
+        update: {},
+      });
+      enqueued += 1;
+      outcomes.push({ ...base, decision: 'ENQUEUED' });
+    }
+
+    await this.auditOptionOutcomes(db, scope, optionId, outcomes, {
+      action: available
+        ? 'channel_catalog.option_resumed'
+        : 'channel_catalog.option_paused',
+      after: { available },
+      ...context,
+    });
+    return { enqueued, outcomes };
+  }
+
+  /**
+   * Preco do COMPLEMENTO propagado aos canais que o publicaram.
+   *
+   * Sem `ProductChannelPrice` equivalente: o preco do complemento nao tem
+   * sobrescrita por canal no cadastro, entao nao ha o desfecho
+   * `CHANNEL_PRICE_OVERRIDES` aqui. Cada mudanca e uma epoca nova na chave
+   * (contagem exata dos comandos ja emitidos para o par opcao x conexao):
+   * dois salvamentos seguidos viram dois comandos e o ultimo vence, porque o
+   * PATCH e absoluto.
+   */
+  async propagateOptionPrice(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    input: { optionId: string; modifierGroupId: string },
+    priceCents: number,
+    context: { reason: string; actorId?: string | null; requestedBy: string },
+  ): Promise<ChannelOptionAvailabilityResult> {
+    const optionId = input.optionId?.trim();
+    if (
+      !optionId ||
+      !input.modifierGroupId ||
+      !Number.isSafeInteger(priceCents) ||
+      priceCents < 0
+    ) {
+      return EMPTY_OPTION_RESULT;
+    }
+    const type = 'UPDATE_CATALOG_OPTION_PRICE' as ProviderCommandType;
+    const connections = await this.connectionsPublishingGroup(
+      db,
+      scope,
+      input.modifierGroupId,
+    );
+    if (connections.length === 0) return EMPTY_OPTION_RESULT;
+
+    const outcomes: ChannelOptionAvailabilityOutcome[] = [];
+    let enqueued = 0;
+    for (const connection of connections) {
+      const attemptEpoch = await db.providerCommandJournal.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: connection.connectionId,
+          externalId: optionId,
+          type,
+        },
+      });
+      const idempotencyKey = deriveCommandIdempotencyKey({
+        connectionId: connection.connectionId,
+        merchantRef: connection.merchantRef,
+        externalId: optionId,
+        type,
+        attemptEpoch,
+      });
+      await db.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: connection.connectionId,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: connection.connectionId,
+          merchantRef: connection.merchantRef,
+          externalId: optionId,
+          type,
+          idempotencyKey,
+          payload: { priceCents, reason: context.reason },
+          requestedBy: context.requestedBy,
+        },
+        update: {},
+      });
+      enqueued += 1;
+      outcomes.push({
+        optionId,
+        connectionId: connection.connectionId,
+        decision: 'ENQUEUED',
+        type,
+      });
+    }
+
+    await this.auditOptionOutcomes(db, scope, optionId, outcomes, {
+      action: 'channel_catalog.option_price_changed',
+      after: { priceCents },
+      ...context,
+    });
+    return { enqueued, outcomes };
+  }
+
+  /**
+   * Conexoes vivas onde ALGUM produto do grupo esta publicado POR NOS.
+   *
+   * O criterio de "publicado por nos" e o mesmo do item: `externalId` do
+   * vinculo igual ao nosso id de produto. Vinculo manual contra o codigo do
+   * parceiro nao carrega os nossos ids de opcao, e o PATCH nao teria como
+   * achar o complemento la — enfileirar produziria um comando condenado a
+   * `IFOOD_OPTION_NOT_IN_CATALOG` a cada 86.
+   *
+   * Uma linha POR CONEXAO, e nao por produto: o alvo do PATCH e a OPCAO, que
+   * e unica no catalogo do parceiro por mais itens que a carreguem. Mandar um
+   * comando por item pausaria o mesmo complemento N vezes.
+   */
+  private async connectionsPublishingGroup(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    modifierGroupId: string,
+  ): Promise<Array<{ connectionId: string; merchantRef: string }>> {
+    const links = await db.productModifierGroup.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        modifierGroupId,
+      },
+      select: { productId: true },
+    });
+    const productIds = [...new Set(links.map((link) => link.productId))];
+    if (productIds.length === 0) return [];
+
+    const mappings = await db.integrationMapping.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        externalEntityType: IntegrationEntityType.PRODUCT,
+        localEntityType: 'Product',
+        localEntityId: { in: productIds },
+        archivedAt: null,
+        connection: { status: { in: LIVE_CONNECTION_STATUSES } },
+      },
+      select: {
+        connectionId: true,
+        externalId: true,
+        localEntityId: true,
+        connection: { select: { config: true } },
+      },
+    });
+
+    const byConnection = new Map<string, string>();
+    for (const mapping of mappings) {
+      if (mapping.externalId !== mapping.localEntityId) continue;
+      if (byConnection.has(mapping.connectionId)) continue;
+      byConnection.set(
+        mapping.connectionId,
+        merchantRefFromConfig(mapping.connection.config, mapping.connectionId),
+      );
+    }
+    return [...byConnection].map(([connectionId, merchantRef]) => ({
+      connectionId,
+      merchantRef,
+    }));
+  }
+
+  /**
+   * Uma linha de auditoria por COMPLEMENTO com o desfecho em cada conexao.
+   *
+   * Mesmo formato do item (`auditOutcomes`) e pelo mesmo motivo: a resposta a
+   * "por que este complemento continuou vendendo" tem de caber numa linha so,
+   * incluindo as conexoes que NAO receberam comando e o motivo.
+   */
+  private async auditOptionOutcomes(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    optionId: string,
+    outcomes: ChannelOptionAvailabilityOutcome[],
+    context: {
+      action: string;
+      after: Record<string, unknown>;
+      reason: string;
+      actorId?: string | null;
+      requestedBy: string;
+    },
+  ) {
+    if (!this.audit || outcomes.length === 0) return;
+    await this.audit.createWithin(db, {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      userId: context.actorId ?? null,
+      action: context.action,
+      entity: 'Modifier',
+      entityId: optionId,
+      after: {
+        ...context.after,
+        reason: context.reason,
+        requestedBy: context.requestedBy,
+        channels: outcomes.map((outcome) => ({
+          connectionId: outcome.connectionId,
+          decision: outcome.decision,
+          command: outcome.type,
+        })),
+      },
+    });
+  }
+
+  /**
    * Escoa AGORA as conexoes que acabaram de receber comando.
    *
    * Chamado pelo dono da transacao DEPOIS do commit — nunca de dentro de
@@ -530,7 +905,10 @@ export class ChannelAvailabilityService {
    * nela: o drain de uma conexao ja leva todos os seus comandos devidos.
    */
   drainNow(
-    result: ChannelAvailabilityResult,
+    // Estrutural, e nao `ChannelAvailabilityResult`: o desfecho do COMPLEMENTO
+    // nomeia `optionId` no lugar de `productId` e o escoamento nao olha para
+    // o alvo — so para a conexao que ficou devendo comando.
+    result: { outcomes: ReadonlyArray<DrainableOutcome> },
     scope: Pick<ChannelAvailabilityScope, 'tenantId'>,
   ): void {
     const drain = immediateDrain;
