@@ -1106,6 +1106,11 @@ const etapas = [
     args: ["./scripts/check-help-catalog.mjs"],
   },
   {
+    nome: "toda trava de producao com blocker registrado",
+    comando: "node",
+    args: ["./scripts/check-wall-blocker-registry.mjs"],
+  },
+  {
     nome: "goldens de provedor de IA",
     comando: "node",
     args: ["./services/api/scripts/check-provider-goldens.mjs"],
