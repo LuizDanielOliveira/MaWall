@@ -13,7 +13,8 @@
   --kds-mono: var(--ros-font-mono, ui-monospace, monospace);
   --kds-display: var(--ros-font-display, var(--kds-font));
   --kds-ticket-min: 268px;
-  --kds-action-h: 42px;
+  /* 44px: piso de toque (WCAG 2.5.8 / orientacao de toque). Era 42. */
+  --kds-action-h: 44px;
   --kds-open: var(--ros-info, #4a7dad);
   --kds-preparing: var(--ros-warning, #b97f19);
   --kds-ready: var(--ros-success, #3d8f5f);
@@ -1062,34 +1063,67 @@
   text-transform: uppercase;
 }
 
+/*
+ * O bump de item e a acao mais repetida da praca. O ALVO e a altura de acao
+ * do modo (44px padrao, 48 tablet, 56 quiosque); o VISUAL continua o circulo
+ * compacto, desenhado por ::before com 8px de folga em cada lado (28px no
+ * padrao, 40 no quiosque). Antes o alvo era o proprio circulo de 28px.
+ */
 .kds-item-bump {
+  position: relative;
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--kds-action-h);
+  height: var(--kds-action-h);
   padding: 0;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 50%;
-  background: var(--ros-surface-raised, #fff);
+  border: 0;
+  background: transparent;
   color: var(--ros-text-muted);
   cursor: pointer;
 }
 
-.mode-kiosk .kds-item-bump {
-  width: 40px;
-  height: 40px;
+.kds-item-bump::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface-raised, #fff);
+}
+
+.kds-item-bump > * {
+  position: relative;
 }
 
 .kds-item-bump:hover:not(:disabled) {
-  border-color: var(--kds-ready);
   color: var(--kds-ready);
 }
 
+.kds-item-bump:hover:not(:disabled)::before {
+  border-color: var(--kds-ready);
+}
+
 .kds-item-bump.is-done {
+  color: var(--kds-ready);
+}
+
+.kds-item-bump.is-done::before {
   border-color: var(--kds-ready);
   background: color-mix(in srgb, var(--kds-ready) 14%, transparent);
-  color: var(--kds-ready);
+}
+
+/* Controles secundarios (visao, praca, chips, ferramentas): compactos no mouse,
+   piso de 44px onde o ponteiro e o dedo. */
+@media (pointer: coarse) {
+  .kds-chip,
+  .kds-station-select,
+  .kds-tool,
+  .kds-view-switch button,
+  .kds-kiosk-cta,
+  .kds-pressure-chip {
+    min-height: 44px;
+  }
 }
 
 .kds-ticket-mods {
