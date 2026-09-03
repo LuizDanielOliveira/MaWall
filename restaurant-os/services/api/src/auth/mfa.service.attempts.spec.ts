@@ -82,6 +82,12 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
       },
       user: {
         update: jest.fn().mockResolvedValue({ failedLoginAttempts: 1 }),
+        // O step-up passou a LER o lockout antes de avaliar o fator; o login
+        // ja o lia junto com o desafio.
+        findUnique: jest.fn().mockResolvedValue({
+          failedLoginAttempts: subject.failedLoginAttempts,
+          loginLockedUntil: subject.loginLockedUntil,
+        }),
       },
       auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-2' }) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
@@ -275,6 +281,82 @@ describe('MfaService — contador de tentativas e lockout do segundo fator', () 
       (entry) => entry.action === 'auth.mfa_failed',
     );
     expect(failure?.metadata).toMatchObject({ context: 'step_up' });
+  });
+
+  it('step-up de conta trancada e recusado sem avaliar o fator', async () => {
+    const { service, prisma } = setup({
+      loginLockedUntil: new Date(Date.now() + 15 * 60_000),
+    });
+    verifyMock.mockResolvedValue({ valid: true, timeStep: 60_000_000 });
+    const actor = {
+      sub: user.id,
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      email: user.email,
+      authVersion: user.authVersion,
+    };
+
+    await expect(
+      service.stepUp(actor, { type: MfaFactorType.TOTP, code: '123456' }),
+    ).rejects.toThrow(/bloqueada/i);
+
+    // A rota que guarda dinheiro nao pode ser a porta larga da adivinhacao:
+    // durante a janela nao ha avaliacao de codigo nem feedback de acerto.
+    expect(verifyMock).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    // E a recusa NAO re-arma o bloqueio: quem sequestrou a sessao nao consegue
+    // usar o step-up para manter o titular fora do login.
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    const failure = auditEntries(prisma.auditLog.create).find(
+      (entry) => entry.action === 'auth.mfa_failed',
+    );
+    expect(failure?.metadata).toMatchObject({
+      context: 'step_up',
+      reason: 'account_locked',
+    });
+  });
+
+  it('step-up correto zera o contador da conta dentro da transacao', async () => {
+    const { service, tx } = setup({ failedLoginAttempts: 4 });
+    verifyMock.mockResolvedValue({ valid: true, timeStep: 60_000_000 });
+    const actor = {
+      sub: user.id,
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      email: user.email,
+      authVersion: user.authVersion,
+    };
+
+    await service.stepUp(actor, { type: MfaFactorType.TOTP, code: '123456' });
+
+    // Sem isto o residuo do step-up migra para a porta de login: a pessoa
+    // acerta o segundo fator aqui e continua a quatro erros do bloqueio la.
+    expect(tx.user.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'user-1', tenantId: 'tenant-1' },
+        data: { failedLoginAttempts: 0, loginLockedUntil: null },
+      }),
+    );
+  });
+
+  it('a tolerancia de relogio tem um periodo para cada lado', async () => {
+    // O AUTH-04 deu CONSEQUENCIA DE CONTA ao segundo fator errado. Com
+    // `[30, 0]` (nenhum periodo para frente) o celular adiantado gera o codigo
+    // do periodo seguinte, erra, e agora arrasta a pessoa para 15 minutos sem
+    // login em TODOS os dispositivos — sem atacante e sem nada errado do lado
+    // dela. O replay continua fechado por `afterTimeStep`, nao pela
+    // tolerancia; ver `TOTP_EPOCH_TOLERANCE` em `mfa.service.ts`.
+    const { service } = setup();
+    verifyMock.mockResolvedValue({ valid: true, timeStep: 60_000_000 });
+
+    await service.completeLoginChallenge('challenge-token', {
+      type: MfaFactorType.TOTP,
+      code: '123456',
+    });
+
+    expect(verifyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ epochTolerance: [30, 30] }),
+    );
   });
 
   it('falha ao gravar o contador nunca transforma o 401 em 500', async () => {
