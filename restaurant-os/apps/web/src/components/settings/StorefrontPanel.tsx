@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -132,9 +133,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
     },
     onError: (error: unknown) =>
       setFailure(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.saveFailed"),
+        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
       ),
   });
 
@@ -156,9 +155,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
     },
     onError: (error: unknown) => {
       setFailure(
-        error instanceof Error
-          ? error.message
-          : t("settings.storefront.saveFailed"),
+        operatorErrorMessage(error, t, t("settings.storefront.saveFailed")),
       );
       /*
        * O CACHE OTIMISTA NAO PODE SOBREVIVER A UM PUT QUE FALHOU.

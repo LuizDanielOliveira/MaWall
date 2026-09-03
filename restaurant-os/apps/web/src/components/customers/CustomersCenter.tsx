@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatCurrency,
@@ -212,7 +213,7 @@ export function CustomersCenter({
         return;
       }
       setFormError(
-        error instanceof Error ? error.message : t("customers.errors.save"),
+        operatorErrorMessage(error, t, t("customers.errors.save")),
       );
     },
   });
@@ -510,15 +511,8 @@ function CustomerDetail({
       // Sem este catch a falha virava unhandled rejection: o botao reabilitava,
       // o campo esvaziava e o operador ia embora achando que a nota estava
       // salva. Agora o motivo aparece e o rascunho FICA no campo para reenvio.
-      const payload =
-        error instanceof ApiError
-          ? (error.payload as { message?: string } | undefined)
-          : undefined;
       setNoteError(
-        payload?.message ??
-          (error instanceof Error
-            ? error.message
-            : t("customers.notes.saveError")),
+        operatorErrorMessage(error, t, t("customers.notes.saveError")),
       );
     } finally {
       setSavingNote(false);

@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -272,9 +273,11 @@ export function CatalogImportPanel({
       ) : plan.isError ? (
         <>
           <p role="alert">
-            {plan.error instanceof ApiError
-              ? plan.error.message
-              : t("integrations.center.import.planError")}
+            {operatorErrorMessage(
+              plan.error,
+              t,
+              t("integrations.center.import.planError"),
+            )}
           </p>
           <div className="catalog-import__actions">
             <button
@@ -868,9 +871,11 @@ export function CatalogImportPanel({
               </label>
               {runImport.isError && !staleConflict && (
                 <p role="alert">
-                  {runImport.error instanceof ApiError
-                    ? runImport.error.message
-                    : t("integrations.center.import.importError")}
+                  {operatorErrorMessage(
+                    runImport.error,
+                    t,
+                    t("integrations.center.import.importError"),
+                  )}
                 </p>
               )}
               <button

@@ -8,6 +8,7 @@
 /* pagamento/documentos/cliente) — nada simulado.                              */
 /* -------------------------------------------------------------------------- */
 
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -719,9 +720,7 @@ export function TableOperationModal({
       return result;
     } catch (error) {
       toast.danger(
-        error instanceof Error
-          ? error.message
-          : t("tableOp.toasts.operationalError"),
+        operatorErrorMessage(error, t, t("tableOp.toasts.operationalError")),
       );
       return null;
     } finally {

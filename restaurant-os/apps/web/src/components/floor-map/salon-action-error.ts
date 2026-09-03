@@ -1,4 +1,7 @@
-import { ApiError } from "../../lib/api-error";
+import {
+  serverErrorCode,
+  serverOperatorPhrase,
+} from "../../lib/operator-error";
 
 /**
  * Falha de uma ESCRITA do salao (aplicar/descartar sugestao da Sinapse) —
@@ -25,8 +28,11 @@ export function salonActionErrorCopy(
   ) {
     return { key: "floor.brain.authorityUnconfirmed" };
   }
-  if (error instanceof ApiError && error.message.trim().length > 0) {
-    return { text: error.message };
-  }
+  // Codigo estruturado do servidor → copy do catalogo; frase de operador do
+  // servidor → texto; diagnostico ("Erro HTTP ... em /path") → fallback.
+  const code = serverErrorCode(error);
+  if (code) return { key: `operatorErrors.codes.${code}` };
+  const phrase = serverOperatorPhrase(error);
+  if (phrase) return { text: phrase };
   return { key: fallbackKey };
 }

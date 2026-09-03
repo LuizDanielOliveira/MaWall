@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import {
   Search,
   AlertTriangle,
 } from "lucide-react";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { formatCurrency } from "../../ui/formatters";
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
@@ -229,10 +230,11 @@ export function NewDeliveryModal({
                   <div className="ndl-quote is-out" role="alert">
                     <AlertTriangle size={14} />
                     <span>
-                      {productsQuery.error instanceof ApiError &&
-                      productsQuery.error.message
-                        ? productsQuery.error.message
-                        : t("delivery.new.menuLoadError")}
+                      {operatorErrorMessage(
+                        productsQuery.error,
+                        t,
+                        t("delivery.new.menuLoadError"),
+                      )}
                     </span>
                     <button
                       type="button"
@@ -322,9 +324,7 @@ export function NewDeliveryModal({
           <p className="ndl-err" role="alert">
             {/* O motivo REAL do servidor, nao uma frase generica: "fora do raio
                 de entrega (10 km)" diz o que fazer; "verifique o endereco" nao. */}
-            {create.error instanceof ApiError
-              ? create.error.message
-              : t("delivery.new.createError")}
+            {operatorErrorMessage(create.error, t, t("delivery.new.createError"))}
           </p>
         )}
       </div>

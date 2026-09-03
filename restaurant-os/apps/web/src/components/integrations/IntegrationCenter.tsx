@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -780,9 +781,11 @@ export function IntegrationCenter({
   function showError(value: unknown) {
     setNotice(null);
     setError(
-      value instanceof ApiError
-        ? value.message
-        : t("integrations.center.errors.operationFailed"),
+      operatorErrorMessage(
+        value,
+        t,
+        t("integrations.center.errors.operationFailed"),
+      ),
     );
   }
   function openWizard() {
@@ -3685,9 +3688,11 @@ function ChannelMerchantPanel({
               {t("integrations.center.merchant.profile.failed", {
                 reason: profileUnavailable
                   ? merchantProfileReasonLabel(t, profileUnavailable)
-                  : profile.error instanceof ApiError
-                    ? profile.error.message
-                    : t("integrations.center.merchant.unavailable"),
+                  : operatorErrorMessage(
+                      profile.error,
+                      t,
+                      t("integrations.center.merchant.unavailable"),
+                    ),
               })}
             </span>
             <button className="cust-ghost" onClick={refreshProfile}>
@@ -5573,9 +5578,11 @@ function IssueList({
                   )}
                   {mapIssue.isError && (
                     <p role="alert">
-                      {mapIssue.error instanceof ApiError
-                        ? mapIssue.error.message
-                        : t("integrations.center.issues.mapError")}
+                      {operatorErrorMessage(
+                        mapIssue.error,
+                        t,
+                        t("integrations.center.issues.mapError"),
+                      )}
                     </p>
                   )}
                   <div>

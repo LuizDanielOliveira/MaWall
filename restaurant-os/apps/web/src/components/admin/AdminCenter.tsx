@@ -1,3 +1,4 @@
+import { i18nTranslate, operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
@@ -19,7 +20,6 @@ import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 import { useAuth } from "../../auth/auth-context";
 import {
-  ApiError,
   api,
   type AdminRole,
   type AdminRoleDetail,
@@ -1338,10 +1338,10 @@ function formatDateTime(value: string) {
 }
 
 function errorMessage(error: unknown) {
-  if (error instanceof ApiError) {
-    const payload = error.payload as { message?: string } | undefined;
-    return payload?.message ?? error.message;
-  }
-  return error instanceof Error ? error.message : i18n.t("admin.errors.unexpected");
+  return operatorErrorMessage(
+    error,
+    i18nTranslate(i18n),
+    i18n.t("admin.errors.unexpected"),
+  );
 }
 import "../../customers.css";

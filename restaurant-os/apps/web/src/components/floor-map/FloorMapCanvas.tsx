@@ -1,3 +1,4 @@
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { formatCurrency } from "../../ui/formatters";
@@ -1629,9 +1630,7 @@ export function FloorMapCanvas({
       }
       if (await recoverFromLayoutConflict(err)) return;
       setMessage(
-        err instanceof Error
-          ? err.message
-          : t("floor.canvas.messages.createError"),
+        operatorErrorMessage(err, t, t("floor.canvas.messages.createError")),
       );
     } finally {
       setSaving(false);
@@ -1657,9 +1656,7 @@ export function FloorMapCanvas({
       setMessage(t("floor.canvas.messages.tableUpdated"));
     } catch (err) {
       setMessage(
-        err instanceof Error
-          ? err.message
-          : t("floor.canvas.messages.updateError"),
+        operatorErrorMessage(err, t, t("floor.canvas.messages.updateError")),
       );
     } finally {
       setSaving(false);
@@ -1694,9 +1691,7 @@ export function FloorMapCanvas({
       setMessage(t("floor.canvas.messages.tableDeleted"));
     } catch (err) {
       setMessage(
-        err instanceof Error
-          ? err.message
-          : t("floor.canvas.messages.deleteError"),
+        operatorErrorMessage(err, t, t("floor.canvas.messages.deleteError")),
       );
     } finally {
       setSaving(false);

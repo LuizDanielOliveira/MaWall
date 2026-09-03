@@ -3929,6 +3929,14 @@ const ptBR = {
         "Sua sessão foi encerrada. Entre novamente para continuar.",
       stepUpConflict: "O estado da confirmação mudou. Inicie-a novamente.",
       stepUpExpired: "A confirmação de segurança expirou. Tente novamente.",
+      accountTemporarilyLocked:
+        "Sua conta está bloqueada por {{retryAfterMinutes}} min após várias tentativas. Espere e tente de novo — a senha não mudou.",
+      mfaEnrollmentExpired:
+        "A chave de ativação expirou. Comece a ativação de novo.",
+      mfaFactorInvalid:
+        "Código incorreto. Confira o app autenticador; o código muda a cada 30 segundos.",
+      mfaRecoveryCodeInvalid:
+        "Código de recuperação inválido ou já usado. Cada código vale uma vez.",
       stepUpForbidden: "A confirmação de segurança não autorizou esta ação.",
       supportActionForbidden:
         "A sessão de suporte não pode concluir esta ação.",
@@ -4386,6 +4394,8 @@ const ptBR = {
     },
     errors: {
       generic: "Não foi possível concluir a alteração.",
+      stationCreate: "Não foi possível criar a estação.",
+      stationUpdate: "Não foi possível atualizar a estação.",
     },
     // Estado de venda resolvido por `lib/menu-product-state.js`. Cada `label` é
     // o rótulo curto da pendência; cada `explain` é a frase que aparece no lugar
@@ -5516,6 +5526,43 @@ const ptBR = {
       malformed:
         "A resposta do servidor não corresponde a esta versão do aplicativo.",
       http: "Erro HTTP {{status}} em {{path}}",
+      sessionExpired: "Sua sessão expirou. Entre de novo para continuar.",
+      forbidden: "Você não tem permissão para esta ação nesta filial.",
+      notFound: "Isto não existe mais. Recarregue a tela.",
+      conflict:
+        "Alguém alterou isto antes de você. Recarregue e confira antes de repetir.",
+      tooManyRequests: "Muitas tentativas seguidas. Espere um instante.",
+    },
+  },
+  operatorErrors: {
+    codes: {
+      BILL_ALREADY_CLOSED: "Esta conta já está fechada.",
+      BILL_CANCELLED: "Esta conta foi cancelada.",
+      BILL_PENDING_PRODUCTION:
+        "Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.",
+      BILL_DRAFT_ORDER:
+        "Existe um pedido em rascunho. Envie ou resolva o pedido antes de solicitar a conta.",
+      BILL_OVER_REMAINING: "Pagamento maior que o valor restante da conta.",
+      BILL_DISCOUNTS_DISABLED:
+        "Descontos estão desabilitados nas configurações da filial.",
+      BILL_DISCOUNT_OVER_LIMIT:
+        "Desconto acima do limite permitido nas configurações da filial.",
+      BILL_SPLIT_BEFORE_REQUEST: "Solicite a conta antes de definir a divisão.",
+      BILL_SPLIT_AFTER_PAYMENT:
+        "A divisão não pode ser alterada depois do primeiro pagamento.",
+      BILL_NO_BALANCE_TO_SPLIT: "Conta sem saldo para dividir.",
+      ACCOUNT_TEMPORARILY_LOCKED:
+        "Sua conta está bloqueada por {{retryAfterMinutes}} min após várias tentativas. Espere e tente de novo — a senha não mudou.",
+      MFA_FACTOR_INVALID:
+        "Código incorreto. Confira o app autenticador; o código muda a cada 30 segundos.",
+      MFA_ENROLLMENT_EXPIRED:
+        "A chave de ativação expirou. Comece a ativação de novo.",
+      MFA_ENROLLMENT_REQUIRED:
+        "Esta ação exige verificação em duas etapas. Cadastre em Configurações → Minha segurança.",
+      IMPERSONATION_ACCOUNT_SECURITY_FORBIDDEN:
+        "Segurança da conta não pode ser alterada durante uma sessão de suporte.",
+      IDEMPOTENCY_RECONCILED_NO_RETRY:
+        "Este pagamento foi reconciliado sem reexecução. Confira o estado atual da conta antes de repetir.",
     },
   },
   delivery: {
@@ -5849,6 +5896,7 @@ const ptBR = {
       confirm: "Confirmar saída nesta rota",
     },
     settlement: {
+      error: "Não foi possível dar baixa na entrega.",
       kicker: "Chegada confirmada · baixa financeira",
       closeAria: "Fechar",
       total: "Total a baixar",
@@ -6336,6 +6384,9 @@ const ptBR = {
     },
   },
   reservations: {
+    errors: {
+      unexpected: "Erro inesperado.",
+    },
     seatDialog: {
       subtitle_one: "Mesas compatíveis para {{count}} pessoa",
       subtitle_other: "Mesas compatíveis para {{count}} pessoas",
@@ -7080,6 +7131,7 @@ const ptBR = {
       needsTenantManage:
         "Só quem gerencia a empresa pode ligar e desligar recursos.",
       loadFailed: "Não foi possível ler os recursos da conta",
+      saveFailed: "Não foi possível salvar a chave.",
       loadFailedHint:
         "Sem essa leitura não dá para mostrar o que está ligado — e mostrar tudo desligado seria inventar. Tente de novo.",
       items: {
