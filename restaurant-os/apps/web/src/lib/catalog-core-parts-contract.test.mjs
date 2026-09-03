@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import ptBRCore from "../i18n/locales/pt-BR.ts";
+import enUSCore from "../i18n/locales/en-US.ts";
+import ptBRCash from "../i18n/locales/parts/pt-BR.cash.ts";
+import enUSCash from "../i18n/locales/parts/en-US.cash.ts";
+import ptBRCustomers from "../i18n/locales/parts/pt-BR.customers.ts";
+import enUSCustomers from "../i18n/locales/parts/en-US.customers.ts";
+import ptBRSettings from "../i18n/locales/parts/pt-BR.settings.ts";
+import enUSSettings from "../i18n/locales/parts/en-US.settings.ts";
+
+/*
+ * O NUCLEO DO CATALOGO E O CHUNK MAIS PERTO DO TETO DO GATE DE BUNDLE.
+ *
+ * Em 03/09/2026 ele passou dos 70 KiB gzip (71,12) quando #190 levou os 73
+ * textos JSX crus para o catalogo. `cash`, `customers` e `admin` sairam do
+ * nucleo: os dois primeiros viram partes lazy proprias, o terceiro foi para a
+ * parte de Configuracoes (AdminCenter e importado por SettingsCenter). Esta
+ * prova prende (1) que os tres nao voltam ao nucleo, (2) que cada parte
+ * existe nos dois idiomas com as MESMAS chaves, e (3) que as rotas que leem
+ * as partes as carregam junto com o chunk - senao o operador ve chave crua.
+ */
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+function keyPaths(node, prefix = "") {
+  if (typeof node !== "object" || node === null) return [prefix];
+  return Object.keys(node).flatMap((key) =>
+    keyPaths(node[key], prefix ? `${prefix}.${key}` : key),
+  );
+}
+
+test("cash, customers e admin nao moram mais no nucleo", () => {
+  for (const [name, core] of [
+    ["pt-BR", ptBRCore],
+    ["en-US", enUSCore],
+  ]) {
+    for (const ns of ["cash", "customers", "admin"]) {
+      assert.equal(ns in core, false, `${name}: ${ns} voltou ao nucleo`);
+    }
+  }
+});
+
+test("cada parte existe nos dois idiomas com as mesmas chaves", () => {
+  const pairs = [
+    ["cash", ptBRCash, enUSCash],
+    ["customers", ptBRCustomers, enUSCustomers],
+    [
+      "admin (na parte settings)",
+      { admin: ptBRSettings.admin },
+      { admin: enUSSettings.admin },
+    ],
+  ];
+  for (const [label, pt, en] of pairs) {
+    const ptKeys = keyPaths(pt).sort();
+    const enKeys = keyPaths(en).sort();
+    assert.ok(ptKeys.length > 20, `${label}: parte pt-BR vazia`);
+    assert.deepEqual(
+      enKeys,
+      ptKeys,
+      `${label}: chaves divergem entre os idiomas`,
+    );
+  }
+});
+
+test("as rotas que leem as partes as carregam junto com o chunk", () => {
+  const index = read("../i18n/index.ts");
+  for (const part of ["cash", "customers"]) {
+    assert.match(
+      index,
+      new RegExp(`^  "${part}",$`, "m"),
+      `${part} fora de LOCALE_PARTS`,
+    );
+    for (const locale of ["pt-BR", "en-US"]) {
+      assert.ok(
+        index.includes(
+          `${part}: () => import("./locales/parts/${locale}.${part}")`,
+        ),
+        `loader ${locale}.${part} nao registrado`,
+      );
+    }
+  }
+  const dashboard = read("../pages/OperationalDashboard.tsx");
+  assert.match(
+    dashboard,
+    /withLocalePart\(\["reports", "cash"\],\s*\(\) =>\s*loadSectionModule<typeof import\("\.\.\/components\/cash\/CashCenter"\)>/,
+  );
+  assert.match(
+    dashboard,
+    /withLocalePart\("customers",\s*\(\) =>\s*loadSectionModule<\s*typeof import\("\.\.\/components\/customers\/CustomersCenter"\)\s*>/,
+  );
+  // AdminCenter continua atras da fronteira de Configuracoes, que ja carrega
+  // a parte `settings` - onde `admin` mora agora.
+  const settingsCenter = read("../components/settings/SettingsCenter.tsx");
+  assert.match(
+    settingsCenter,
+    /import \{ AdminCenter \} from "\.\.\/admin\/AdminCenter";/,
+  );
+  assert.match(
+    dashboard,
+    /withLocalePart\("settings",\s*\(\) =>\s*loadSectionModule<typeof import\("\.\.\/components\/settings\/SettingsCenter"\)>/,
+  );
+});
+
+test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
+  // A prova le o codigo, nao o i18next: uma chave `cash.` fora de
+  // components/cash/ seria renderizada crua por quem nunca abriu o Caixa.
+  const out = execSync(
+    'grep -rl \'"cash\\.\\|"customers\\.\\|"admin\\.\' src --include=*.tsx --include=*.ts || true',
+    { cwd: new URL("../../", import.meta.url), encoding: "utf8" },
+  );
+  const offenders = out
+    .split("\n")
+    .filter(Boolean)
+    .filter(
+      (file) => !file.startsWith("src/i18n/") && !file.endsWith(".test.mjs"),
+    )
+    .filter((file) => !/^src\/components\/(cash|customers|admin)\//.test(file))
+    // prefixo de EVENTO realtime, nao chave de texto
+    .filter((file) => file !== "src/realtime/realtime-query-router.ts");
+  assert.deepEqual(offenders, [], "chave de parte lida fora da fronteira lazy");
+});

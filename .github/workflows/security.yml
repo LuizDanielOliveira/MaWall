@@ -189,10 +189,20 @@ jobs:
               raise SystemExit(0)
 
           expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "ff1d5a023de7221a4df355d4c4e2c3406214264da1d7c6aaeb6af5e55c01f767"
+          expected_sha256 = "d7b1c769c6cbeefcec398c859224f4848c21df190f01550eed261c43f8041132"
           expected_message = (
               f"Syntax error at line {expected_path}:66:\n `,` was unexpected"
           )
+          # Re-fixado em 03/09/2026 (sha + posicoes, e UMA A MENOS: 15). O nucleo
+          # do catalogo passou do teto do gate de bundle e `cash`/`customers`
+          # viraram partes lazy: `CashCenter` ganhou um comentario (+1 linha a
+          # partir da 121) e `CustomersCenter` ganhou `withLocalePart`, passando
+          # para a forma EMBUTIDA (`>("customers").then(`), a mesma das duas
+          # chamadas de cozinha/bar que nunca entraram na lista — a virgula que
+          # o parser tropecava (antiga linha 127) deixou de existir. Spans
+          # derivados do arquivo (virgula da linha seguinte a cada
+          # `loadSectionModule<...>(` que quebra a linha): 15, conferidos.
+          #
           # Re-fixado em 30/08/2026 (sha + TODAS as 16 posicoes, +1 linha cada).
           # Duas frentes editaram este arquivo: o aquecimento por temporizador
           # virou primeiro-gesto (70.145 bytes que toda rota /app pagava), e o
@@ -231,12 +241,12 @@ jobs:
           expected_spans = [
               (66, 15, 66, 16), (71, 11, 71, 12),
               (76, 12, 76, 13), (81, 13, 81, 14),
-              (99, 14, 99, 15), (121, 13, 121, 14),
-              (127, 16, 127, 17), (140, 17, 140, 18),
-              (148, 16, 148, 17), (170, 13, 170, 14),
-              (175, 16, 175, 17), (180, 11, 180, 12),
-              (188, 13, 188, 14), (194, 11, 194, 12),
-              (200, 15, 200, 16), (226, 11, 226, 12),
+              (99, 14, 99, 15), (122, 13, 122, 14),
+              (145, 17, 145, 18), (153, 16, 153, 17),
+              (175, 13, 175, 14), (180, 16, 180, 17),
+              (185, 11, 185, 12), (193, 13, 193, 14),
+              (199, 11, 199, 12), (205, 15, 205, 16),
+              (231, 11, 231, 12),
           ]
           actual_sha256 = hashlib.sha256(open(expected_path, "rb").read()).hexdigest()
 

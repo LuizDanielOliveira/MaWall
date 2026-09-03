@@ -116,16 +116,21 @@ const BillingCenter = retryableLazyComponent(() =>
  * caixa, que tem 106 KiB de folga sob o teto de script por rota.
  */
 const CashCenter = retryableLazyComponent(
-  withLocalePart("reports", () =>
+  // `cash` e parte desde 03/09/2026: so esta rota le o namespace.
+  withLocalePart(["reports", "cash"], () =>
     loadSectionModule<typeof import("../components/cash/CashCenter")>(
       "cash",
     ).then(({ CashCenter }) => ({ default: CashCenter })),
   ),
 );
-const CustomersCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
-    "customers",
-  ).then(({ CustomersCenter }) => ({ default: CustomersCenter })),
+const CustomersCenter = retryableLazyComponent(
+  withLocalePart("customers", () =>
+    loadSectionModule<
+      typeof import("../components/customers/CustomersCenter")
+    >("customers").then(({ CustomersCenter }) => ({
+      default: CustomersCenter,
+    })),
+  ),
 );
 const ReservationsCenter = retryableLazyComponent(() =>
   loadSectionModule<

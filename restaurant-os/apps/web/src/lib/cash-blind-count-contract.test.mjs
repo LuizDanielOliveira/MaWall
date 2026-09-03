@@ -15,12 +15,14 @@ const dialogs = readFileSync(
   "utf8",
 );
 const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+// `cash` e uma PARTE lazy desde 03/09/2026 (ver LOCALE_PARTS em i18n/index.ts):
+// o texto do caixa mora em `parts/*.cash.ts`, nao mais no nucleo.
 const ptBR = readFileSync(
-  new URL("../i18n/locales/pt-BR.ts", import.meta.url),
+  new URL("../i18n/locales/parts/pt-BR.cash.ts", import.meta.url),
   "utf8",
 );
 const enUS = readFileSync(
-  new URL("../i18n/locales/en-US.ts", import.meta.url),
+  new URL("../i18n/locales/parts/en-US.cash.ts", import.meta.url),
   "utf8",
 );
 

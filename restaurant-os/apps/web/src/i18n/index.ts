@@ -59,6 +59,15 @@ export const LOCALE_PARTS = [
    * fronteira lazy de `/signup` o custo fica com quem abre a porta.
    */
   "signup",
+  /*
+   * "cash" e "customers" sairam do nucleo em 03/09/2026, e "admin" foi para a
+   * parte "settings" (AdminCenter e importado por SettingsCenter, atras da
+   * mesma fronteira). O chunk base passou de 70 KiB gzip (71,12) quando #190
+   * levou os 73 textos JSX crus para o catalogo; os tres namespaces eram os
+   * maiores que so UMA rota le, ~10,7 KiB gzip somados.
+   */
+  "cash",
+  "customers",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -74,6 +83,8 @@ const partLoaders: Record<
     waiter: () => import("./locales/parts/pt-BR.waiter"),
     settings: () => import("./locales/parts/pt-BR.settings"),
     signup: () => import("./locales/parts/pt-BR.signup"),
+    cash: () => import("./locales/parts/pt-BR.cash"),
+    customers: () => import("./locales/parts/pt-BR.customers"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -83,6 +94,8 @@ const partLoaders: Record<
     waiter: () => import("./locales/parts/en-US.waiter"),
     settings: () => import("./locales/parts/en-US.settings"),
     signup: () => import("./locales/parts/en-US.signup"),
+    cash: () => import("./locales/parts/en-US.cash"),
+    customers: () => import("./locales/parts/en-US.customers"),
   },
 };
 
@@ -181,10 +194,16 @@ export async function initI18n(): Promise<void> {
  * falha estrutural no gate de navegador (ele mede h1 e volume de texto).
  */
 export function withLocalePart<T>(
-  part: LocalePart,
+  parts: LocalePart | readonly LocalePart[],
   load: () => Promise<T>,
 ): () => Promise<T> {
-  return () => Promise.all([load(), ensureLocalePart(part)]).then(([m]) => m);
+  // Uma rota pode ler mais de uma parte (o Caixa le `reports` e `cash`).
+  const lista: readonly LocalePart[] =
+    typeof parts === "string" ? [parts] : parts;
+  return () =>
+    Promise.all([load(), ...lista.map((part) => ensureLocalePart(part))]).then(
+      ([m]) => m,
+    );
 }
 
 export default i18n;
