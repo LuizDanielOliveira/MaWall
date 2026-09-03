@@ -1,6 +1,9 @@
 import {
+  hasPrivilegedPermission,
+  isPrivilegedProfile,
   isPrivilegedRoleKey,
   MIN_PRIVILEGED_SCORE,
+  PRIVILEGED_PERMISSION_KEYS,
   PRIVILEGED_COMFORT_LENGTH,
   PRIVILEGED_MIN_WORDS,
   PRIVILEGED_PASSWORD_CODE,
@@ -21,6 +24,59 @@ describe('password-policy', () => {
       expect(isPrivilegedRoleKey('waiter')).toBe(false);
       expect(isPrivilegedRoleKey('kitchen')).toBe(false);
       expect(isPrivilegedRoleKey('cashier')).toBe(false);
+    });
+  });
+
+  /**
+   * AUTH-03 (02/09/2026): a chave do cargo era a unica porta. Um cargo criado
+   * pelo cliente ("lider-de-loja") com `user.manage` nunca era privilegiado.
+   * A decisao passa a ser por PERMISSAO efetiva; a chave continua valendo
+   * como piso (uniao), nunca como teto.
+   */
+  describe('hasPrivilegedPermission / isPrivilegedProfile', () => {
+    it('gerir gente, dinheiro e configuracao e privilegiado por permissao', () => {
+      for (const key of [
+        'user.manage',
+        'role.manage',
+        'tenant.manage',
+        'settings.manage',
+        'cash_register.adjust',
+      ]) {
+        expect(PRIVILEGED_PERMISSION_KEYS).toContain(key);
+        expect(hasPrivilegedPermission(['system.access', key])).toBe(true);
+      }
+    });
+
+    it('operar salao, cozinha ou gaveta nao e', () => {
+      expect(
+        hasPrivilegedPermission([
+          'system.access',
+          'order.create',
+          'bill.close',
+          'bill.payment.register',
+          'cash_register.manage',
+          'cash_register.withdraw',
+        ]),
+      ).toBe(false);
+      expect(hasPrivilegedPermission([])).toBe(false);
+    });
+
+    it('o perfil e privilegiado pela chave OU pelas permissoes', () => {
+      expect(
+        isPrivilegedProfile({
+          roleKeys: ['lider-de-loja'],
+          permissionKeys: ['user.manage'],
+        }),
+      ).toBe(true);
+      expect(
+        isPrivilegedProfile({ roleKeys: ['manager'], permissionKeys: [] }),
+      ).toBe(true);
+      expect(
+        isPrivilegedProfile({
+          roleKeys: ['waiter'],
+          permissionKeys: ['order.create'],
+        }),
+      ).toBe(false);
     });
   });
 

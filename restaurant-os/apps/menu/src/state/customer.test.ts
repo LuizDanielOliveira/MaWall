@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CUSTOMER_TTL_MS,
   EMPTY_CUSTOMER,
   forgetCustomer,
   hasStoredCustomer,
@@ -212,4 +213,98 @@ test('PII so e persistida depois de opt-in explicito', () => {
   writeCustomer({ name: 'Ana', phone: '+55 11 98765-4321' }, store, true);
   assert.equal(readCustomer(store).phone, '11987654321');
   assert.equal(readCustomer(store).remembered, true);
+});
+
+/*
+ * ===========================================================================
+ * O PRAZO DA IDENTIDADE (LGPD-06, 02/09/2026)
+ * ===========================================================================
+ *
+ * Antes desta data este era o unico armazenamento da loja sem vencimento — e o
+ * unico com nome, telefone e endereco de uma pessoa. Sacola (24 h), historico
+ * (90 dias) e transacao do pedido (7 dias) ja carimbavam; a identidade nao.
+ *
+ * Os quatro casos abaixo cobrem as quatro respostas que o modulo precisa dar:
+ * dentro do prazo devolve, no vencimento apaga, a escrita renova, e o envelope
+ * antigo (sem carimbo) nao e apagado no dia do deploy.
+ */
+
+const T0 = 1_770_000_000_000;
+
+test('dentro do prazo, a identidade continua sendo devolvida', () => {
+  const store = fakeStore();
+  writeCustomer(
+    { name: 'Ana', phone: '11987654321', address: ENDERECO },
+    store,
+    true,
+    T0,
+  );
+
+  const quaseVencendo = readCustomer(store, T0 + CUSTOMER_TTL_MS - 1);
+
+  assert.equal(quaseVencendo.name, 'Ana');
+  assert.equal(quaseVencendo.phone, '11987654321');
+  assert.deepEqual(quaseVencendo.address, ENDERECO);
+});
+
+test('vencida, a identidade some da tela E do aparelho na mesma leitura', () => {
+  const store = fakeStore();
+  writeCustomer(
+    { name: 'Ana', phone: '11987654321', address: ENDERECO },
+    store,
+    true,
+    T0,
+  );
+
+  assert.deepEqual(readCustomer(store, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+  // A prova que importa: devolver vazio e deixar o nome no disco esconderia a
+  // PII da tela sem tira-la do aparelho do proximo dono.
+  assert.equal(store.dump(), null);
+});
+
+test('quem continua pedindo renova o prazo sem perceber', () => {
+  const store = fakeStore();
+  writeCustomer({ name: 'Ana', phone: '11987654321' }, store, true, T0);
+
+  const depois = T0 + CUSTOMER_TTL_MS - 1_000;
+  writeCustomer({ name: 'Ana' }, store, true, depois);
+
+  assert.equal(readCustomer(store, T0 + CUSTOMER_TTL_MS + 1).name, 'Ana');
+  assert.deepEqual(
+    readCustomer(store, depois + CUSTOMER_TTL_MS),
+    EMPTY_CUSTOMER,
+  );
+});
+
+test('envelope antigo (sem carimbo) nao e apagado no dia do deploy', () => {
+  const antigo = fakeStore(
+    JSON.stringify({
+      version: 2,
+      remembered: true,
+      name: 'Ana',
+      phone: '11987654321',
+      address: null,
+    }),
+  );
+
+  assert.equal(readCustomer(antigo, T0).name, 'Ana');
+
+  // A primeira escrita PROMOVE o envelope: dali em diante o prazo vale.
+  writeCustomer({ name: 'Ana' }, antigo, true, T0);
+  assert.deepEqual(readCustomer(antigo, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+});
+
+test('carimbo ilegivel nao vira tela quebrada nem apagamento surpresa', () => {
+  const store = fakeStore(
+    JSON.stringify({
+      version: 2,
+      remembered: true,
+      name: 'Ana',
+      phone: '11987654321',
+      address: null,
+      expiresAt: 'ontem',
+    }),
+  );
+
+  assert.equal(readCustomer(store, T0).name, 'Ana');
 });

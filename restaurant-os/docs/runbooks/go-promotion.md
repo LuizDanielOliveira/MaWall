@@ -279,7 +279,7 @@ com skew máximo de cinco minutos.
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
   `92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28` e
-  `8e6e9222e737b266eaf12f3c76dc6835f751aa8e290099799dc4429021c6f9fd`;
+  `b2f00fd4928869f1d41eb0ec28b74e6d47ec6c4c371e17e8f27a8255825d2c34`;
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
   antes de aceitar a fonte;
@@ -340,6 +340,59 @@ prende `requestRef` e `requestSha256` aos bytes exatos reabertos. Os
 campos `captureRef`/`captureSha256` e demais refs/hashes filhos só se tornam
 prova quando o executor/produtor autorizado reabrir os bytes correspondentes;
 até esse bootstrap, continuam especificação de contrato, não evidence GO.
+
+## Lanes de segurança do `security.yml` — o que cada uma prova (02/09/2026)
+
+O digest fixado acima cobre o arquivo inteiro; mudar qualquer uma destas lanes
+exige repinar `TRUSTED_SECURITY_WORKFLOW_SHA256` em
+`restaurant-os/scripts/lib/go-promotion-git.mjs` **e** este trecho, no mesmo
+commit.
+
+| Lane                                | Gatilho                                         | Bloqueia?                                            | Prova que produz                                                                                                                                                                                      |
+| ----------------------------------- | ----------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `semgrep` (`Portable Semgrep SAST`) | todo PR, merge queue, push, ronda diária        | sim (contexto obrigatório)                           | regras locais de `.github/security/semgrep.yml`, com `--network none` e fixtures positiva/negativa                                                                                                    |
+| `semgrep-registry`                  | ronda diária, dispatch, PR com `mawall-full-ci` | **não por achado; sim por não ter medido**           | rulesets públicos `p/security-audit`, `p/nodejs`, `p/typescript`, `p/react`, com rede; artifact `semgrep-registry.sarif` + `semgrep-registry-summary.json` (contagens, severidades e o SHA candidato) |
+| `codeql`                            | ronda diária, dispatch, PR com `mawall-full-ci` | sim quando executa                                   | **não executa**: repositório privado sem GitHub Advanced Security                                                                                                                                     |
+| `dependency-audit`                  | ronda diária, dispatch, PR com `mawall-full-ci` | sim                                                  | `pnpm audit --audit-level=moderate` no grafo travado                                                                                                                                                  |
+| `secret-scan`                       | ronda diária, dispatch, PR com `mawall-full-ci` | sim                                                  | TruffleHog no intervalo selecionado                                                                                                                                                                   |
+| `sbom`                              | ronda diária, dispatch, PR com `mawall-full-ci` | sim                                                  | SPDX 2.3 ligado ao SHA candidato                                                                                                                                                                      |
+| `dast-baseline`                     | dispatch manual                                 | sim para High/Critical **e para Medium sem triagem** | baseline passivo do ZAP contra a origem canônica de produção                                                                                                                                          |
+
+### GO-TOOL-07 — a equivalente formal enquanto não houver CodeQL
+
+O job `codeql` está correto e continua `skipped` em toda execução: repositório
+privado sem GitHub Advanced Security não inicializa CodeQL. Enquanto isso, a
+lane que **de fato roda** análise estática de terceiro é `semgrep-registry`, e é
+ela que responde por GO-TOOL-07. Ela não bloqueia por achado — regra de
+terceiro muda sem aviso, e um achado novo não pode travar a ronda inteira — mas
+**bloqueia quando não consegue varrer** (registry fora do ar, imagem
+indisponível, SARIF ausente): lane de segurança verde sem ter varrido nada é
+exatamente o defeito que ela veio corrigir. O dia em que
+`vars.GH_CODE_SECURITY_ENABLED` virar `true`, o CodeQL passa a rodar sozinho e
+esta lane vira redundância útil, não substituto.
+
+### ZAP — a triagem é parte do portão
+
+`fail_action: false` na action do ZAP não é frouxidão: ela sai com código 2 para
+**qualquer** WARN, inclusive a regra informativa "Modern Web Application", então
+seu código de saída nunca pôde ser o portão. Quem decide é o repositório, em
+dois passos dentro do próprio job:
+
+1. `restaurant-os/scripts/check-zap-triage.mjs` — exige que **todo** alerta
+   Medium tenha linha em `.zap/rules.tsv` com decisão, dono, prazo e seção de
+   `restaurant-os/docs/security/zap-triage.md`; reprova Critical/High sempre, e
+   reprova prazo vencido (inclusive o de uma correção prometida). O relógio é o
+   instante da varredura (`created` do relatório), não o da máquina que confere.
+2. `create-go-workflow-artifact-manifest.mjs` — reprova Critical/High e prende o
+   relatório ao run, ao attempt e ao SHA candidato.
+
+`.zap/rules.tsv` fica no formato de rules file do `zap-baseline.py`, mas **não**
+é entregue à action: o `zap_common.py` casa a primeira coluna somente por
+`pluginId`, e os quatro Medium de CSP dividem o pluginid `10055` — só o
+`alertRef` os distingue. Entregá-la decidiria pelos quatro de uma vez ou por
+nenhum. `IGNORE` é proibido na tabela pelo mesmo motivo de fundo: alerta apagado
+do relatório não pode ser conferido contra a triagem que o cita. Toda linha tem
+prazo — nada fica aceito para sempre.
 
 ## Fluxo operacional e preparação das aprovações
 

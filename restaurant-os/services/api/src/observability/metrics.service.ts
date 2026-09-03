@@ -12,10 +12,53 @@ import {
 } from '../database/tenant-guard.extension';
 import { readPagSeguroWebhookVerdicts } from '../payments/pagseguro-webhook-authenticity';
 import { readPublicPixExposure } from '../payments/public-pix-exposure';
+import {
+  RUM_APPS,
+  RUM_CONNECTIONS,
+  RUM_DEVICE_CLASSES,
+  RUM_METRICS,
+  RUM_ROUTES,
+  type RumApp,
+  type RumConnection,
+  type RumDeviceClass,
+  type RumMetric,
+  type RumRoute,
+} from './rum-sample.dto';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
 ];
+
+/**
+ * OS CORTES SAO OS LIMIARES DO CORE WEB VITALS, e nao uma escala bonita.
+ *
+ * `0.2` e `0.5` sao a fronteira bom/ruim do INP; `2.5` e `4` a do LCP. Um
+ * bucket exatamente no limiar e o que permite ler "que fracao dos clientes
+ * ficou dentro do SLO" com uma divisao simples, em vez de interpolar um
+ * quantil dentro de um bucket largo e chamar o palpite de medida.
+ *
+ * LCP e INP dividem a MESMA serie (`metric` e rotulo) porque as duas sao tempo
+ * em segundos e a faixa util de uma cabe na da outra. CLS nao entra: escore
+ * adimensional entre 0 e ~1 num histograma cujo primeiro corte e 50 ms sairia
+ * inteiro no bucket de baixo, o que e o mesmo que nao medir.
+ */
+const RUM_VITAL_BUCKETS_SECONDS = [
+  0.05, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 2.5, 3, 4, 6, 10,
+];
+
+/** `0.1` e `0.25` sao a fronteira bom/precisa-melhorar/ruim do CLS. */
+const RUM_LAYOUT_SHIFT_BUCKETS = [0.01, 0.05, 0.1, 0.15, 0.25, 0.5, 1];
+
+/**
+ * Teto por metrica, depois do teto de forma do DTO.
+ *
+ * Um `lcp` de dez minutos nao e uma pagina lenta: e uma aba que ficou em
+ * segundo plano por meia hora, ou um corpo forjado. Cortar em 60 s mantem a
+ * soma do histograma util (a media nao vira refem de um outlier) sem perder a
+ * amostra — ela continua contada no bucket `+Inf`, que e onde ela pertence.
+ */
+const RUM_MAX_VITAL_SECONDS = 60;
+const RUM_MAX_LAYOUT_SHIFT = 10;
 const MAX_INBOX_METRIC_CONSUMERS = 32;
 const WORKER_LANES: readonly BackgroundWorkerLane[] = [
   'legacy',
@@ -52,6 +95,31 @@ type HttpSeries = {
 type DependencySeries = {
   ready: 0 | 1;
   durationSeconds: number;
+};
+
+type RumHistogramSeries = {
+  count: number;
+  sum: number;
+  buckets: number[];
+};
+
+/**
+ * UMA AMOSTRA DE CAMPO — o que o navegador de quem estava com fome mediu.
+ *
+ * Sem tenant, sem filial, sem visitante e sem sessao, pela MESMA regra ja
+ * escrita em `PublicQuoteQuotaOutcome`: este `/metrics` e afirmado por teste
+ * como livre de identificador de cliente, e uma serie por loja cresceria com o
+ * numero de clientes da plataforma. O que separa "esta loja esta lenta" de "o
+ * produto esta lento" e o rotulo `route`, nao o nome de ninguem.
+ */
+export type RumObservation = {
+  app: RumApp;
+  route: RumRoute;
+  metric: RumMetric;
+  /** Milissegundos para `lcp`/`inp`; escore adimensional para `cls`. */
+  value: number;
+  connection: RumConnection;
+  device: RumDeviceClass;
 };
 
 export type InboxDeliveryOutcome =
@@ -481,6 +549,9 @@ export class MetricsService {
     number
   >();
   private readonly routingFailures = new Map<string, number>();
+  private readonly rumVitals = new Map<string, RumHistogramSeries>();
+  private readonly rumLayoutShifts = new Map<string, RumHistogramSeries>();
+  private readonly rumSamples = new Map<string, number>();
   private rateLimitDegraded = 0;
   private rateLimitDependencyDenied = 0;
   private quotesWithoutCartSession = 0;
@@ -705,6 +776,100 @@ export class MetricsService {
       : 'network';
     const key = `${safeProvider}:${safeReason}`;
     this.routingFailures.set(key, (this.routingFailures.get(key) ?? 0) + 1);
+  }
+
+  /**
+   * O QUE O CLIENTE SENTIU, e a unica medida do sistema que nao vem do nosso
+   * relogio.
+   *
+   * O DEFEITO QUE ELA FECHA (plano de 02/09/2026, secao 1.10: "RUM / SLO de
+   * campo: NAO EXISTE"). Todo numero de desempenho deste repositorio e medido
+   * DO LADO DE CA: `restaurant_os_http_request_duration_seconds` conta o tempo
+   * do handler, e o TTFB observado de producao fica em 0,27 s. Nada disso diz
+   * quanto tempo a foto do prato levou para pintar num Android basico em 4G —
+   * e e esse o numero que decide se o cliente espera ou fecha a aba.
+   *
+   * DUAS SERIES E NAO UMA, e a separacao e por UNIDADE, nao por gosto: `lcp` e
+   * `inp` sao tempo e dividem um histograma em segundos; `cls` e escore
+   * adimensional e tem o proprio, com os cortes do padrao.
+   *
+   * O CRUZAMENTO REDE x APARELHO x ROTA NAO EXISTE DE PROPOSITO. Ele seria a
+   * leitura mais rica e tambem a mais cara: cinco redes vezes quatro classes de
+   * aparelho vezes dez rotas vezes dois apps sao 400 series por metrica, para
+   * responder uma pergunta que ninguem faz antes de a primeira responder que
+   * ha problema. O histograma leva `app`+`route` (onde doi) e o contador leva
+   * `connection`+`device` (para quem doi); quem precisar do cruzamento decide
+   * isso com dado na mao, e nao antes.
+   *
+   * VALOR FORA DA LISTA NUNCA CRIA SERIE NOVA, pela mesma politica de
+   * `observeQuoteQuota`: cai no lado conservador e continua sendo contado.
+   */
+  observeRumSample(observation: RumObservation) {
+    const app = (RUM_APPS as readonly string[]).includes(observation.app)
+      ? observation.app
+      : 'menu';
+    const route = (RUM_ROUTES as readonly string[]).includes(observation.route)
+      ? observation.route
+      : 'other';
+    const metric = (RUM_METRICS as readonly string[]).includes(
+      observation.metric,
+    )
+      ? observation.metric
+      : 'lcp';
+    const connection = (RUM_CONNECTIONS as readonly string[]).includes(
+      observation.connection,
+    )
+      ? observation.connection
+      : 'unknown';
+    const device = (RUM_DEVICE_CLASSES as readonly string[]).includes(
+      observation.device,
+    )
+      ? observation.device
+      : 'unknown';
+    const raw = Number.isFinite(observation.value)
+      ? Math.max(0, observation.value)
+      : 0;
+
+    const sampleKey = `${app}\u0000${metric}\u0000${connection}\u0000${device}`;
+    this.rumSamples.set(sampleKey, (this.rumSamples.get(sampleKey) ?? 0) + 1);
+
+    if (metric === 'cls') {
+      this.recordRumHistogram(
+        this.rumLayoutShifts,
+        `${app}\u0000${route}`,
+        Math.min(raw, RUM_MAX_LAYOUT_SHIFT),
+        RUM_LAYOUT_SHIFT_BUCKETS,
+      );
+      return;
+    }
+
+    // O fio carrega milissegundos; a serie e em segundos, que e a unidade base
+    // do Prometheus e a que os buckets acima assumem.
+    this.recordRumHistogram(
+      this.rumVitals,
+      `${app}\u0000${route}\u0000${metric}`,
+      Math.min(raw / 1000, RUM_MAX_VITAL_SECONDS),
+      RUM_VITAL_BUCKETS_SECONDS,
+    );
+  }
+
+  private recordRumHistogram(
+    target: Map<string, RumHistogramSeries>,
+    key: string,
+    value: number,
+    bounds: readonly number[],
+  ) {
+    const series = target.get(key) ?? {
+      count: 0,
+      sum: 0,
+      buckets: bounds.map(() => 0),
+    };
+    series.count += 1;
+    series.sum += value;
+    bounds.forEach((upperBound, index) => {
+      if (value <= upperBound) series.buckets[index] += 1;
+    });
+    target.set(key, series);
   }
 
   observeRateLimitDegraded() {
@@ -936,6 +1101,7 @@ export class MetricsService {
     this.renderPublicOrder(lines);
     this.renderRouting(lines);
     this.renderRateLimit(lines);
+    this.renderRum(lines);
 
     return `${lines.join('\n')}\n`;
   }
@@ -1435,6 +1601,81 @@ export class MetricsService {
       '# TYPE restaurant_os_outbox_quarantined_publishers gauge',
       `restaurant_os_outbox_quarantined_publishers ${snapshot.quarantinedPublishers}`,
     );
+  }
+
+  /**
+   * SO SAI DEPOIS DA PRIMEIRA AMOSTRA, e a ausencia e deliberada.
+   *
+   * Mesma regra escrita em `readPublicPixExposure`: "nunca medido" nao pode ser
+   * lido como "todo mundo dentro do SLO". Uma serie zerada aqui diria que
+   * ninguem passou do limiar; a ausencia diz que ninguem mediu — e so a segunda
+   * e verdade enquanto o coletor do navegador estiver desligado por amostragem.
+   */
+  private renderRum(lines: string[]) {
+    if (
+      this.rumVitals.size === 0 &&
+      this.rumLayoutShifts.size === 0 &&
+      this.rumSamples.size === 0
+    ) {
+      return;
+    }
+
+    lines.push(
+      '# HELP restaurant_os_rum_web_vital_seconds Medida de campo do navegador do cliente (LCP e INP) em segundos, por app e classe de rota.',
+      '# TYPE restaurant_os_rum_web_vital_seconds histogram',
+    );
+    for (const [key, series] of [...this.rumVitals.entries()].sort()) {
+      const [app, route, metric] = key.split('\u0000');
+      const baseLabels = { app, route, metric };
+      RUM_VITAL_BUCKETS_SECONDS.forEach((upperBound, index) => {
+        lines.push(
+          `restaurant_os_rum_web_vital_seconds_bucket${labelSet({ ...baseLabels, le: String(upperBound) })} ${series.buckets[index]}`,
+        );
+      });
+      lines.push(
+        `restaurant_os_rum_web_vital_seconds_bucket${labelSet({ ...baseLabels, le: '+Inf' })} ${series.count}`,
+        `restaurant_os_rum_web_vital_seconds_sum${labelSet(baseLabels)} ${series.sum.toFixed(6)}`,
+        `restaurant_os_rum_web_vital_seconds_count${labelSet(baseLabels)} ${series.count}`,
+      );
+    }
+
+    lines.push(
+      '# HELP restaurant_os_rum_layout_shift_score Deslocamento cumulativo de layout (CLS) medido no navegador do cliente; adimensional.',
+      '# TYPE restaurant_os_rum_layout_shift_score histogram',
+    );
+    for (const [key, series] of [...this.rumLayoutShifts.entries()].sort()) {
+      const [app, route] = key.split('\u0000');
+      const baseLabels = { app, route };
+      RUM_LAYOUT_SHIFT_BUCKETS.forEach((upperBound, index) => {
+        lines.push(
+          `restaurant_os_rum_layout_shift_score_bucket${labelSet({ ...baseLabels, le: String(upperBound) })} ${series.buckets[index]}`,
+        );
+      });
+      lines.push(
+        `restaurant_os_rum_layout_shift_score_bucket${labelSet({ ...baseLabels, le: '+Inf' })} ${series.count}`,
+        `restaurant_os_rum_layout_shift_score_sum${labelSet(baseLabels)} ${series.sum.toFixed(6)}`,
+        `restaurant_os_rum_layout_shift_score_count${labelSet(baseLabels)} ${series.count}`,
+      );
+    }
+
+    // QUEM mediu, sem cruzar com a rota. E o denominador honesto do numero
+    // acima: um p75 excelente colhido so de aparelho bom em 4G nao descreve a
+    // clientela de um bairro, e sem esta serie nao ha como perceber isso.
+    lines.push(
+      '# HELP restaurant_os_rum_samples_total Amostras de campo recebidas, por app, metrica, classe de rede e classe de aparelho.',
+      '# TYPE restaurant_os_rum_samples_total counter',
+    );
+    for (const [key, count] of [...this.rumSamples.entries()].sort()) {
+      const [app, metric, connection, device] = key.split('\u0000');
+      lines.push(
+        `restaurant_os_rum_samples_total${labelSet({
+          app,
+          metric,
+          connection,
+          device_class: device,
+        })} ${count}`,
+      );
+    }
   }
 
   private renderBackgroundJobs(lines: string[]) {

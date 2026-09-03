@@ -1,0 +1,10 @@
+# Painel administrativo do MaWall. Não há conteúdo público aqui: toda rota
+# exige sessão, e as poucas que não exigem (/signup, /auth/set-password) são
+# fluxos de credencial, não páginas de conteúdo.
+#
+# Este arquivo existe porque o baseline ZAP de 02/09/2026 (run 33600973930)
+# mediu `/robots.txt` em produção e recebeu o HTML do painel com 200 — o
+# fallback do SPA respondia por um arquivo que nunca existiu. Ver
+# `docs/security/zap-triage.md`.
+User-agent: *
+Disallow: /

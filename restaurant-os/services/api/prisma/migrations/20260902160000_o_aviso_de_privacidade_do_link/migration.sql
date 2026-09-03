@@ -1,0 +1,31 @@
+-- O CONSENTIMENTO DO LINK PUBLICO DEIXA DE SER UMA COLUNA QUE NINGUEM ESCREVE.
+--
+-- O ESTADO ATE HOJE (auditoria LGPD-05, 02/09/2026). `Customer.privacyConsentAt`
+-- existe desde o esquema original, e LIDO pelo documento de acesso do titular
+-- (`data-subject.service.ts`) e tem exatamente DOIS escritores no repositorio
+-- inteiro: duas linhas do seed. Nenhum servico de aplicacao o preenche. O
+-- `PublicOrderTicket` — que e onde a pessoa realmente entrega nome, telefone e
+-- endereco para um restaurante que ela nunca viu — nao tinha coluna nenhuma de
+-- consentimento. O relatorio de acesso, portanto, sempre respondeu
+-- "consentimentoEm: null" para todo mundo, e a resposta era verdadeira.
+--
+-- AS DUAS COLUNAS, e por que sao duas.
+--
+-- `privacyNoticeVersion` guarda a VERSAO do aviso que estava na tela. Um
+-- booleano "aceitou" nao prova nada seis meses depois, quando o texto ja mudou:
+-- provar consentimento e provar QUE TEXTO foi aceito. A versao vem do corpo
+-- porque so o cliente sabe qual bundle da loja ele estava rodando.
+--
+-- `privacyConsentAt` guarda o INSTANTE, pelo relogio do servidor. Nao vem do
+-- corpo de proposito — um carimbo de tempo que o proprio interessado escolhe
+-- nao e prova de nada.
+--
+-- POR QUE NULAVEIS, E POR QUE NAO HA BACKFILL. Todo pedido anterior a esta
+-- migracao foi feito sem aviso nenhum, e essa e a verdade historica. Um default
+-- ou um UPDATE retroativo escreveria consentimento que nunca aconteceu, que e
+-- pior do que a lacuna: transformaria a coluna que existe para PROVAR num
+-- campo que MENTE. Nulo aqui le-se "esta pessoa nao aceitou aviso nenhum", e e
+-- exatamente isso que o relatorio do titular precisa poder dizer.
+ALTER TABLE "PublicOrderTicket"
+  ADD COLUMN "privacyNoticeVersion" TEXT,
+  ADD COLUMN "privacyConsentAt" TIMESTAMP(3);

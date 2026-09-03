@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BillStatus, TableSessionStatus } from '@prisma/client';
+import { BillStatus, OrderStatus, TableSessionStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import {
@@ -49,6 +49,24 @@ export const ERASED_SUBJECT_NAME = '<eliminado a pedido do titular>';
 /** Classes de retencao cujo legal hold bloqueia a eliminacao de uma pessoa. */
 const PERSONAL_HOLD_CLASSES = ['PERSONAL_REGISTRY', 'PERSONAL_INTAKE'];
 
+/**
+ * PEDIDOS QUE AINDA ESTAO ACONTECENDO — a mesma razao da sessao aberta.
+ *
+ * `Order.fulfillmentNote` carrega o ENDERECO da entrega (o aceite do link
+ * publico grava `ticket.addressLabel` ali, e o canal de marketplace grava a
+ * rua, o complemento e o ponto de referencia). Redigir isso num pedido que a
+ * cozinha esta preparando nao e um direito exercido: e o entregador saindo sem
+ * endereco. Terminado o pedido, a nota nao serve mais para nada operacional e
+ * continua sendo o endereco de alguem.
+ */
+const ORDERS_IN_FLIGHT = [
+  OrderStatus.DRAFT,
+  OrderStatus.SENT,
+  OrderStatus.IN_PREPARATION,
+  OrderStatus.PARTIALLY_READY,
+  OrderStatus.READY,
+];
+
 export type ErasureRemainder = {
   resource: string;
   count: number;
@@ -58,6 +76,29 @@ export type ErasureRemainder = {
   explanation: string;
 };
 
+/**
+ * O QUE ESTA ELIMINACAO NAO ALCANCA POR ESCOPO — 02/09/2026 (achado LGPD-09).
+ *
+ * `Customer` e por FILIAL (`@@index([tenantId, branchId])`), e as duas rotas do
+ * titular sao escopadas a filial ativa do operador. A mesma pessoa que compra
+ * em duas unidades da mesma rede tem duas linhas independentes, e nada aqui
+ * alcanca a outra — nem alcancava, nem DIZIA que existia. Quem atendia o
+ * titular respondia "pronto, apagamos" sem saber que nao tinha apagado.
+ *
+ * SO A CONTAGEM, e nunca o conteudo. O operador precisa saber que ha mais para
+ * pedir o mesmo na outra unidade; ele nao precisa (e nao deve) ver o que a
+ * outra filial guarda sobre esta pessoa. Nem o nome da filial: "existe" ja
+ * responde a pergunta operacional, e "onde" ja e um dado a mais sobre a rotina
+ * de alguem.
+ */
+export type ErasureElsewhere = {
+  /** Cadastros da mesma pessoa em OUTRAS filiais deste mesmo tenant. */
+  customers: number;
+  /** Registros ligados pelo telefone fora desta filial (pedido, entrega, link). */
+  recordsByPhone: number;
+  instruction: string;
+};
+
 export type ErasureReport = {
   customerId: string;
   erasedAt: string;
@@ -65,6 +106,7 @@ export type ErasureReport = {
   deletedRows: Record<string, number>;
   redactedRows: Record<string, number>;
   remainders: ErasureRemainder[];
+  elsewhere: ErasureElsewhere;
 };
 
 @Injectable()
@@ -127,11 +169,46 @@ export class DataSubjectService {
       }),
     ]);
 
-    const byPhone = await this.recordsLinkedByPhone(
-      user.tenantId,
-      branchId,
-      phones,
-    );
+    const [byPhone, orders, elsewhere] = await Promise.all([
+      this.recordsLinkedByPhone(user.tenantId, branchId, phones),
+      /*
+       * O PEDIDO ENTRA NO DOCUMENTO DE ACESSO — 02/09/2026 (LGPD-03).
+       *
+       * `Order.customerName`, `customerPhone` e `fulfillmentNote` sao dado
+       * pessoal do titular (a ultima carrega o ENDERECO da entrega vinda do
+       * link publico e do marketplace) e nao saiam em lugar nenhum: nem no
+       * documento de acesso, nem no relatorio de eliminacao. Um relatorio de
+       * portabilidade que omite a tabela mais escrita do sistema nao e
+       * incompleto por acaso — ele responde a pergunta errada.
+       *
+       * SAI SO O QUE E DA PESSOA. Nada de valor, item ou conta: dinheiro do
+       * restaurante nao e dado pessoal do cliente, e o teto de 500 e o mesmo
+       * dos outros blocos por telefone.
+       */
+      phones.length === 0
+        ? Promise.resolve([])
+        : this.prisma.order.findMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              customerPhone: { in: phones },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 500,
+            select: {
+              id: true,
+              code: true,
+              customerName: true,
+              customerPhone: true,
+              fulfillmentNote: true,
+              channel: true,
+              origin: true,
+              status: true,
+              createdAt: true,
+            },
+          }),
+      this.recordsInOtherBranches(user.tenantId, branchId, phones),
+    ]);
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -164,6 +241,9 @@ export class DataSubjectService {
         tableSessions: sessions.length,
         deliveryOrdersByPhone: byPhone.deliveries.length,
         publicOrderTicketsByPhone: byPhone.tickets.length,
+        ordersByPhone: orders.length,
+        customersInOtherBranches: elsewhere.customers,
+        recordsInOtherBranchesByPhone: elsewhere.recordsByPhone,
       },
     });
 
@@ -233,10 +313,35 @@ export class DataSubjectService {
           situacao: delivery.status,
           criadaEm: delivery.createdAt,
         })),
+        pedidos: orders.map((order) => ({
+          id: order.id,
+          codigo: order.code,
+          nome: order.customerName,
+          telefone: order.customerPhone,
+          // O ENDERECO mora aqui em texto livre: e `ticket.addressLabel` no
+          // aceite do link publico e a rua/complemento/referencia no canal de
+          // marketplace. Omiti-lo do documento de acesso escondia do titular o
+          // lugar onde o endereco dele mais aparece.
+          observacaoDeEntrega: order.fulfillmentNote,
+          canal: order.channel,
+          origem: order.origin,
+          situacao: order.status,
+          criadoEm: order.createdAt,
+        })),
         pedidosDoLink: byPhone.tickets.map((ticket) => ({
           id: ticket.id,
           nome: ticket.customerName,
           telefone: ticket.customerPhone,
+          // O ACEITE DO AVISO que esta pessoa deu naquele pedido, com a versao
+          // do texto. Ate 02/09/2026 o documento so tinha
+          // `Customer.privacyConsentAt`, que nenhum servico escrevia — o campo
+          // de consentimento saia no relatorio e era sempre nulo.
+          avisoDePrivacidade: ticket.privacyNoticeVersion
+            ? {
+                versao: ticket.privacyNoticeVersion,
+                aceitoEm: ticket.privacyConsentAt,
+              }
+            : null,
           endereco: [
             ticket.addressStreet,
             ticket.addressNumber,
@@ -253,6 +358,17 @@ export class DataSubjectService {
           situacao: ticket.status,
           criadoEm: ticket.createdAt,
         })),
+      },
+      /*
+       * O QUE ESTE DOCUMENTO NAO ALCANCA (LGPD-09). A mesma honestidade do
+       * bloco `vinculadosPorTelefone`, agora sobre o ESCOPO: este relatorio le
+       * uma filial so, e a mesma pessoa pode ter cadastro na unidade ao lado.
+       * Contagem, e nunca conteudo — ver `recordsInOtherBranches`.
+       */
+      outrasFiliais: {
+        aviso: elsewhere.instruction,
+        cadastros: elsewhere.customers,
+        registrosPorTelefone: elsewhere.recordsByPhone,
       },
     };
   }
@@ -334,6 +450,40 @@ export class DataSubjectService {
     }
 
     const phones = phoneVariants(customer.phone);
+
+    /*
+     * PEDIDO EM ANDAMENTO RECUSA, pelo mesmo motivo da sessao aberta.
+     *
+     * A eliminacao passou a redigir `Order.customerName`, `customerPhone` e
+     * `fulfillmentNote` (ver a transacao abaixo). A ultima coluna e o ENDERECO
+     * da entrega no pedido vindo do link publico e do marketplace: apaga-la no
+     * meio do preparo manda o entregador para a rua sem saber onde e a porta.
+     *
+     * A recusa e por TELEFONE, e nao por cadastro, porque e assim que o pedido
+     * se liga a esta pessoa — `Order` nao tem `customerId`. Sob o mesmo
+     * telefone reaproveitado isso pode segurar a eliminacao por causa do pedido
+     * de outra pessoa, e essa e a troca escolhida: adiar um direito por algumas
+     * horas e reversivel; entregar comida sem endereco, nao.
+     */
+    const ordersInFlight =
+      phones.length === 0
+        ? 0
+        : await this.prisma.order.count({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              customerPhone: { in: phones },
+              status: { in: ORDERS_IN_FLIGHT },
+            },
+          });
+    if (ordersInFlight > 0) {
+      throw new ConflictException({
+        code: 'CUSTOMER_ERASURE_ORDER_IN_FLIGHT',
+        message:
+          'Existe pedido em andamento com este telefone. Conclua ou cancele o pedido antes de eliminar o cadastro.',
+        orders: ordersInFlight,
+      });
+    }
     const [closedBills, byPhone] = await Promise.all([
       this.prisma.tableSession.count({
         where: {
@@ -345,6 +495,12 @@ export class DataSubjectService {
       }),
       this.recordsLinkedByPhone(user.tenantId, branchId, phones),
     ]);
+
+    const elsewhere = await this.recordsInOtherBranches(
+      user.tenantId,
+      branchId,
+      phones,
+    );
 
     const now = new Date();
     const erased = await this.prisma.$transaction(async (tx) => {
@@ -369,6 +525,50 @@ export class DataSubjectService {
         where: { tenantId: user.tenantId, customerId: customer.id },
         data: { name: ERASED_SUBJECT_NAME, phone: null, notes: null },
       });
+      /*
+       * O PEDIDO — 02/09/2026, achado LGPD-03/LGPD-04.
+       *
+       * O inventario executavel afirmava, sobre `Order.customerName` e
+       * `customerPhone`, que "as duas colunas ja tem as DUAS saidas que
+       * existem — a eliminacao por pedido do titular e o REDACT da
+       * anonimizacao de conta". A primeira nao existia: esta transacao tinha
+       * QUATRO escritas e nenhuma delas tocava `order`. E `fulfillmentNote`,
+       * que recebe o `addressLabel` do ticket no aceite do link publico
+       * (`public-order-inbox.service.ts`) e a rua/complemento/referencia no
+       * canal de marketplace (`integration-sync.service.ts`), nao estava
+       * declarada em lugar nenhum: nem no inventario, nem no plano de
+       * anonimizacao, nem aqui, nem no documento de acesso.
+       *
+       * REDIGIR E NAO APAGAR, e isto nao e preferencia. `OrderItem`,
+       * `KitchenTicket` e `Bill` apontam para o pedido com Cascade: apagar a
+       * linha levaria itens, comanda e conta — e com elas a base da nota
+       * fiscal e do fechamento de caixa. As tres colunas redigidas nao fazem
+       * parte de documento fiscal nenhum; sao conveniencia de balcao e
+       * endereco de entrega. O dinheiro fica inteiro; a pessoa sai.
+       *
+       * O VINCULO E O TELEFONE, porque `Order` nao tem `customerId` — nao
+       * existe outra ponte. Sob telefone reaproveitado isto pode redigir o
+       * pedido de outra pessoa, e a troca e deliberada: redigir demais apaga um
+       * nome de um historico operacional; redigir de menos deixa o nome, o
+       * telefone e o ENDERECO de quem pediu eliminacao dentro do sistema. Entre
+       * as duas, a que nunca expoe a mais.
+       */
+      const orders =
+        phones.length === 0
+          ? { count: 0 }
+          : await tx.order.updateMany({
+              where: {
+                tenantId: user.tenantId,
+                branchId,
+                customerPhone: { in: phones },
+              },
+              data: {
+                customerName: ERASED_SUBJECT_NAME,
+                customerPhone: null,
+                fulfillmentNote: null,
+              },
+            });
+
       const removed = await tx.customer.deleteMany({
         where: { id: customer.id, tenantId: user.tenantId, branchId },
       });
@@ -404,9 +604,16 @@ export class DataSubjectService {
           deletedNotes: notes.count,
           redactedReservations: reservations.count,
           redactedWaitlistEntries: waitlist.count,
+          redactedOrdersByPhone: orders.count,
           remainingClosedBills: closedBills,
           remainingDeliveriesByPhone: byPhone.deliveries.length,
           remainingTicketsByPhone: byPhone.tickets.length,
+          // O escopo por filial vira LINHA DE TRILHA, e nao so frase de tela:
+          // meses depois, "pedimos a eliminacao e continuou aparecendo na
+          // outra unidade" precisa de um registro que mostre que o sistema
+          // sabia e disse.
+          customersInOtherBranches: elsewhere.customers,
+          recordsInOtherBranchesByPhone: elsewhere.recordsByPhone,
         },
       });
 
@@ -414,6 +621,7 @@ export class DataSubjectService {
         notes: notes.count,
         reservations: reservations.count,
         waitlist: waitlist.count,
+        orders: orders.count,
       };
     });
 
@@ -432,8 +640,10 @@ export class DataSubjectService {
       redactedRows: {
         Reservation: erased.reservations,
         WaitlistEntry: erased.waitlist,
+        Order: erased.orders,
       },
       remainders: this.buildRemainders(closedBills, byPhone, now),
+      elsewhere,
     };
   }
 
@@ -487,6 +697,61 @@ export class DataSubjectService {
     return remainders;
   }
 
+  /**
+   * O QUE EXISTE FORA DESTA FILIAL — contagem, e so contagem (LGPD-09).
+   *
+   * `Customer` e por filial, e as duas rotas do titular sao escopadas a filial
+   * ativa do operador. Sem esta consulta o relatorio de eliminacao e o
+   * documento de acesso terminavam afirmando implicitamente que nao havia mais
+   * nada — e havia, na unidade ao lado, sem nenhum aviso.
+   *
+   * DEVOLVE NUMERO, e nunca linha nem nome de filial. O operador precisa saber
+   * que ha mais para repetir o pedido na outra unidade; ele nao precisa ver o
+   * que a outra guarda sobre esta pessoa, e "em qual filial" ja e um dado a
+   * mais sobre a rotina de alguem. Uma contagem responde a pergunta
+   * operacional sem abrir uma porta lateral de leitura.
+   */
+  private async recordsInOtherBranches(
+    tenantId: string,
+    branchId: string,
+    phones: string[],
+  ): Promise<ErasureElsewhere> {
+    const instruction =
+      'O cadastro e por filial. Registros contados aqui pertencem a outras unidades desta mesma rede e nao foram alcancados por este pedido: repita a solicitacao na filial correspondente.';
+    if (phones.length === 0) {
+      return { customers: 0, recordsByPhone: 0, instruction };
+    }
+    /*
+     * O `tenantId` fica LITERAL em cada uma das quatro contagens, e nao
+     * escondido num spread. O escopo estava correto quando morava em
+     * `foraDaFilial`, mas escopo que so existe dentro de um spread e escopo
+     * que a analise estatica nao ve — e o portao de escopo de tenant
+     * reprovou por isso, com razao: bastaria alguem editar o objeto
+     * compartilhado para as quatro consultas vazarem entre redes de uma vez,
+     * sem nenhum teste ficando vermelho.
+     */
+    const outraFilial = { branchId: { not: branchId } } as const;
+    const [customers, orders, deliveries, tickets] = await Promise.all([
+      this.prisma.customer.count({
+        where: { tenantId, ...outraFilial, phone: { in: phones } },
+      }),
+      this.prisma.order.count({
+        where: { tenantId, ...outraFilial, customerPhone: { in: phones } },
+      }),
+      this.prisma.deliveryOrder.count({
+        where: { tenantId, ...outraFilial, phone: { in: phones } },
+      }),
+      this.prisma.publicOrderTicket.count({
+        where: { tenantId, ...outraFilial, customerPhone: { in: phones } },
+      }),
+    ]);
+    return {
+      customers,
+      recordsByPhone: orders + deliveries + tickets,
+      instruction,
+    };
+  }
+
   private async recordsLinkedByPhone(
     tenantId: string,
     branchId: string,
@@ -530,6 +795,8 @@ export class DataSubjectService {
           longitude: true,
           status: true,
           createdAt: true,
+          privacyNoticeVersion: true,
+          privacyConsentAt: true,
         },
       }),
     ]);

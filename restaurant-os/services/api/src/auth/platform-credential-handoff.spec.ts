@@ -65,7 +65,12 @@ describe('definir a senha de um usuario de outro tenant', () => {
     name: string;
     status: UserStatus;
     passwordConfiguredAt: Date | null;
-    roles: Array<{ role: { key: string } }>;
+    roles: Array<{
+      role: {
+        key: string;
+        permissions: Array<{ permission: { key: string } }>;
+      };
+    }>;
   };
 
   function baseUser(overrides: Partial<UserRow> = {}): UserRow {
@@ -79,7 +84,8 @@ describe('definir a senha de um usuario de outro tenant', () => {
       passwordConfiguredAt: null,
       // Dono de restaurante: cargo PRIVILEGIADO, e por isso a politica forte de
       // senha (zxcvbn >= 3) vale nesta rota como vale no convite.
-      roles: [{ role: { key: 'owner' } }],
+      // Chave E permissoes: desde 02/09/2026 a politica de senha le as duas.
+      roles: [{ role: { key: 'owner', permissions: [] } }],
       ...overrides,
     };
   }
@@ -625,6 +631,9 @@ describe('recuperacao publica de senha com correio ligado', () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
       accountActionToken: {
+        // Sem link vivo: a emissao publica segue em frente. A supressao por
+        // link de operador vivo mora em `identity-action.public-reset.spec.ts`.
+        findFirst: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn().mockResolvedValue(undefined),
       },

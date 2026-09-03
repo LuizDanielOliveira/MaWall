@@ -65,6 +65,31 @@ query, tenant, usuário, request ID e trace ID nunca viram labels.
 Essas métricas vivem na memória de cada réplica; o Prometheus deve coletar
 todas as réplicas e seus counters reiniciam com o processo.
 
+## Métricas de campo (RUM)
+
+Todas as métricas acima são medidas **do lado do servidor**, e o servidor não
+espera nada: entre um handler de 40 ms e uma vitrine que demora 6 s para pintar
+no celular não há relação que a API consiga observar. As três séries abaixo são
+a única medida deste repositório que vem do navegador do cliente e do garçom,
+por `POST /api/public/v1/rum`.
+
+| Métrica                                | Tipo      | Rótulos                                       |
+| -------------------------------------- | --------- | --------------------------------------------- |
+| `restaurant_os_rum_web_vital_seconds`  | histogram | `app`, `route`, `metric` (`lcp`/`inp`)        |
+| `restaurant_os_rum_layout_shift_score` | histogram | `app`, `route`                                |
+| `restaurant_os_rum_samples_total`      | counter   | `app`, `metric`, `connection`, `device_class` |
+
+`route` é uma CLASSE de uma lista fechada de dez valores, e o servidor colapsa o
+que não casa em `other`: o destino do campo é um rótulo, e rótulo aceito de fora
+é cardinalidade aceita de fora. Não há tenant, filial, visitante, URL nem sessão.
+
+A coleta nasce **desligada** (`VITE_RUM_SAMPLE_RATE` ausente = amostragem zero) e
+as séries só existem depois da primeira amostra — ausência significa "ninguém
+mediu", nunca "todo mundo dentro do SLO". `RUM_ENABLED=false` cala a coleta no
+servidor sem rebuild. Como ler, os limites da aproximação de INP/CLS e as
+consultas prontas estão em
+[runbook de RUM](./runbooks/observability-rum.md).
+
 ## Métricas e readiness de background jobs
 
 | Métrica                                                      | Tipo           | Uso                                    |
@@ -133,6 +158,22 @@ Quando OTel está ativo, API e worker exportam spans com uma allowlist final
 antes da rede. Há spans HTTP/Express/PostgreSQL, jobs e publicação de outbox; o
 `traceparent` confiável segue HTTP → outbox → Kafka. BullMQ e WebSocket ainda
 não propagam contexto de uma origem externa.
+
+**Log de worker e de job carrega correlação desde 03/09/2026.** Antes disso o
+`SafeStructuredLogger` lia a correlação apenas do AsyncLocalStorage, e o único
+lugar que o populava era o interceptor HTTP — worker não passa por interceptor,
+então todo log de execução de job saía sem `requestId` e sem `traceId`. Agora
+são duas garantias independentes: o `BackgroundJobProcessor` abre uma correlação
+por execução dentro do span `background.<job>` (mesmo helper do caminho HTTP,
+`createRequestCorrelation`), e o logger cai para o span ativo quando não há
+escopo de requisição, emitindo `traceId`/`spanId`. Contexto de span inválido ou
+zerado é tratado como ausência: publicar um `traceId` de zeros casaria todos os
+logs de todos os processos num rastro inexistente.
+
+Duas execuções do mesmo job repetido nunca compartilham correlação, e o
+envelope do job **não** carrega `traceparent` de propósito: o job repetido é
+criado uma vez pelo JobScheduler do BullMQ, então um `traceparent` no template
+ficaria congelado e colaria milhares de execuções num rastro único.
 
 Os processos `critical`, `outbound`, `analytics` e `kafka-consumer` possuem
 entrypoints e readiness próprios. Essa separação é capacidade implementada, não

@@ -1259,6 +1259,29 @@ model PublicOrderTicket {
   /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
   /// guardar o endereco.
   sourceIpHash         String
+  /// A VERSAO DO AVISO DE PRIVACIDADE QUE A PESSOA ACEITOU — 02/09/2026.
+  ///
+  /// Ate esta data `Customer.privacyConsentAt` existia, SAIA no relatorio de
+  /// acesso do titular (data-subject.service.ts) e nao tinha um unico escritor
+  /// de aplicacao: a unica escrita no repositorio inteiro estava no seed. O
+  /// pedido do link, que e onde a pessoa de fato entrega nome, telefone e
+  /// endereco, nao tinha coluna alguma de consentimento.
+  ///
+  /// A VERSAO, e nao um booleano. "Aceitou" sem dizer o QUE aceitou nao prova
+  /// nada seis meses depois, quando o aviso ja mudou duas vezes; com a versao,
+  /// o operador sabe qual texto estava na tela naquele pedido.
+  ///
+  /// NULAVEL, e nulo e um estado legitimo e honesto: o pedido feito por um
+  /// bundle da loja anterior a esta frente (ou por um cliente de API) nao
+  /// aceitou aviso nenhum, e inventar um default aqui seria fabricar
+  /// consentimento — exatamente o oposto do que a coluna existe para provar.
+  privacyNoticeVersion String?
+  /// QUANDO o aviso foi aceito, pelo relogio do SERVIDOR.
+  ///
+  /// Nao vem do corpo da requisicao de proposito: o instante de um aceite e
+  /// prova, e prova que o proprio cliente escolhe nao e prova. O corpo diz
+  /// QUAL versao ele leu; o carimbo e nosso.
+  privacyConsentAt     DateTime?
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
 
@@ -2131,6 +2154,11 @@ model MfaLoginChallenge {
   remember    Boolean   @default(false)
   /// PSEUDONIMO do endereco. Ver `AccountActionToken.requestedIpRef`.
   ipRef       String?   @db.VarChar(64)
+  /// Segundos fatores ERRADOS apresentados contra este desafio. No teto
+  /// (`MFA_CHALLENGE_MAX_ATTEMPTS`, em `mfa.service.ts`) o desafio e apagado e
+  /// o atacante volta ao primeiro fator. Cada falha tambem conta em
+  /// `User.failedLoginAttempts` — mesmo lockout da senha (AUTH-04, 02/09/2026).
+  attempts    Int       @default(0)
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime  @default(now())

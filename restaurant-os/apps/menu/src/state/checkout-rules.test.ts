@@ -223,3 +223,51 @@ test('a ordem das travas e a da tela: loja antes de campo', () => {
     { title: t.errors.storeUnavailable },
   );
 });
+
+/*
+ * ===========================================================================
+ * O ACEITE DO AVISO DE PRIVACIDADE (LGPD-05, 02/09/2026)
+ * ===========================================================================
+ *
+ * Ate esta data a loja publica nao registrava nada: o unico texto de
+ * privacidade era uma frase dentro de um disclosure fechado, e
+ * `Customer.privacyConsentAt` era lido pelo relatorio do titular sem NUNCA ter
+ * sido escrito por um servico de aplicacao.
+ *
+ * A trava mora aqui, e nao so no `disabled` do botao, pelo mesmo motivo de
+ * todas as outras: Enter e submit programatico chegam ao handler direto.
+ */
+
+test('sem o aceite do aviso, o envio nao atravessa nem por Enter', () => {
+  assert.deepEqual(
+    submitBlock({ ...prontoParaEnviar(), privacyAccepted: false }),
+    { title: t.errors.privacyConsent, focus: 'privacy' },
+  );
+});
+
+test('com o aceite, o envio segue', () => {
+  assert.equal(
+    submitBlock({ ...prontoParaEnviar(), privacyAccepted: true }),
+    null,
+  );
+});
+
+test('chamador que nao conhece o campo continua vendendo', () => {
+  // `undefined` NAO e "nao aceitou". Ler a ausencia como recusa transformaria
+  // um bundle antigo (ou um chamador que esta funcao nao conhece) numa loja
+  // que nao vende — o pior desfecho possivel para uma frente de privacidade.
+  assert.equal(submitBlock(prontoParaEnviar()), null);
+});
+
+test('o aceite e a ULTIMA trava: campo errado e acusado antes', () => {
+  // Mandar "aceite o aviso" a quem digitou o telefone errado faria a pessoa
+  // marcar a caixa, tocar em enviar de novo e so entao descobrir o telefone.
+  assert.deepEqual(
+    submitBlock({
+      ...prontoParaEnviar(),
+      phoneValid: false,
+      privacyAccepted: false,
+    }),
+    { title: t.errors.phone, focus: 'phone' },
+  );
+});

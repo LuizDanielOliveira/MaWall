@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   ORDER_PREPARED_TTL_MS,
   ORDER_RECOVERY_TTL_MS,
+  ORDER_SNAPSHOT_MAX_AGE_MS,
   canonicalJson,
   createOrderTransaction,
   forgetOrderTransaction,
@@ -526,4 +527,61 @@ test('tombstone corrompido na lista e podado sem derrubar o comando ativo', asyn
   const rewritten = storage.getItem('shop:public-order:v3:cantina');
   assert.ok(rewritten);
   assert.equal(rewritten.includes('lixo'), false);
+});
+
+/*
+ * ===========================================================================
+ * O TETO DE PII DO SNAPSHOT (LGPD-06/PUB-05, 02/09/2026)
+ * ===========================================================================
+ *
+ * O snapshot e o corpo do pedido em JSON claro: nome, telefone e endereco.
+ * Ate esta data so um rascunho NUNCA enviado vencia; um envelope `unknown` —
+ * o pedido que caiu numa rede ruim e nunca soube o desfecho — ficava no
+ * aparelho para sempre. Estes dois casos fixam os dois lados do prazo.
+ */
+
+test('snapshot com PII nao fica para sempre quando o desfecho nunca chegou', async () => {
+  const storage = new MemoryStorage();
+  const nascimento = 5_000_000;
+  const transaction = markUnknown(
+    await createOrderTransaction(
+      (clientRequestId) => ({
+        clientRequestId,
+        customerName: 'Ana',
+        customerPhone: '11987654321',
+      }),
+      { id, now: nascimento },
+    ),
+    nascimento + 1_000,
+  );
+  writeOrderTransaction('cantina', transaction, storage);
+
+  const vencido = nascimento + ORDER_SNAPSHOT_MAX_AGE_MS;
+  assert.equal(readOrderTransaction('cantina', storage, vencido), null);
+  // A poda reescreve o conteiner: o nome nao pode continuar nos bytes.
+  assert.equal(
+    (storage.getItem('shop:public-order:v3:cantina') ?? '').includes('Ana'),
+    false,
+  );
+});
+
+test('o teto de PII nao encurta a janela operacional do reenvio', async () => {
+  const storage = new MemoryStorage();
+  const nascimento = 5_000_000;
+  const transaction = markUnknown(
+    await createOrderTransaction(
+      (clientRequestId) => ({ clientRequestId, customerName: 'Ana' }),
+      { id, now: nascimento },
+    ),
+    nascimento + 1_000,
+  );
+  writeOrderTransaction('cantina', transaction, storage);
+
+  // Um dia antes do teto — e muito depois dos sete dias da janela publicada —
+  // o mesmo comando continua de pe, protegendo o POST de um segundo envio.
+  const aindaVivo = nascimento + ORDER_SNAPSHOT_MAX_AGE_MS - 24 * 60 * 60_000;
+  assert.deepEqual(
+    readOrderTransaction('cantina', storage, aindaVivo),
+    transaction,
+  );
 });

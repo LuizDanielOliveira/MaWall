@@ -367,4 +367,34 @@ export class CreatePublicOrderDto {
   @ValidateNested()
   @Type(() => PublicOrderCardDto)
   card?: PublicOrderCardDto;
+
+  /**
+   * A VERSÃO DO AVISO DE PRIVACIDADE QUE A PESSOA LEU E ACEITOU.
+   *
+   * `@IsOptional` E NÃO OBRIGATÓRIO, e a escolha é deliberada. A vitrine pode
+   * subir depois da API ou ficar num rollback — é a mesma regra que governa
+   * cada campo novo desta rota. Exigir aqui transformaria "bundle antigo" em
+   * "loja que não recebe pedido", que é o pior desfecho possível para uma
+   * frente de privacidade: ninguém fica mais protegido, e o restaurante para
+   * de vender.
+   *
+   * AUSENTE SIGNIFICA "NÃO ACEITOU AVISO NENHUM", e o ticket registra isso
+   * como nulo. Não há default: um default fabricaria consentimento, que é o
+   * oposto exato do que a coluna existe para provar.
+   *
+   * O INSTANTE NÃO VEM DAQUI. O corpo diz QUAL versão foi mostrada; o carimbo
+   * `privacyConsentAt` é do relógio do servidor. Um horário de aceite que o
+   * próprio interessado escolhe não prova nada.
+   *
+   * O formato é fechado (`AAAA-MM-DD` mais um sufixo curto opcional) para que
+   * a coluna continue sendo uma VERSÃO e não um campo de texto livre anônimo
+   * escrevendo o que quiser num banco.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Matches(/^\d{4}-\d{2}-\d{2}(?:[.-][A-Za-z0-9]{1,12})?$/, {
+    message: 'privacyNoticeVersion invalido',
+  })
+  privacyNoticeVersion?: string;
 }

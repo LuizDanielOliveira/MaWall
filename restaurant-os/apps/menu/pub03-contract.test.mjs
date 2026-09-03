@@ -268,7 +268,11 @@ test("rota tem skip link, main unico por tela e ErrorBoundary preserva o pedido"
   const checkout = read("./src/screens/CheckoutScreen.tsx");
   const done = read("./src/screens/DoneScreen.tsx");
   const boundary = read("./src/components/PublicErrorBoundary.tsx");
-  assert.match(main, /className="shop-skip" href="#conteudo-principal"/);
+  // A afirmacao e o ELEMENTO, nao a formatacao dele: `\s+` porque o prettier
+  // quebra atributos em linhas assim que um terceiro entra no mesmo `<a>`, e
+  // um contrato de acessibilidade que morre por causa de uma quebra de linha
+  // afirma o formatador, e nao o skip link.
+  assert.match(main, /className="shop-skip"\s+href="#conteudo-principal"/);
   for (const source of [menu, address, checkout, done, boundary]) {
     assert.match(source, /id="conteudo-principal"/);
   }
@@ -409,7 +413,7 @@ test("midia arbitraria nao recebe srcset fabricado sem contrato de variantes", (
   assert.doesNotMatch(components, /replace\([^\n]+\.(?:avif|webp)/i);
 });
 
-test("catraca registra somente o passo financeiro explicitamente aprovado", () => {
+test("catraca registra somente os passos explicitamente aprovados", () => {
   const gate = read("../../scripts/check-menu-browser-quality.mjs");
   const baseline = JSON.parse(
     read("../../scripts/baselines/menu-browser-quality.json"),
@@ -426,10 +430,37 @@ test("catraca registra somente o passo financeiro explicitamente aprovado", () =
   assert.equal(decision?.metric, "steps");
   assert.equal(decision?.delta, 1);
   assert.match(decision?.rationale ?? "", /ticket financeiro ambiguo/);
-  assert.equal(baseline.entries["desktop:modifier-item"].numbers.steps, 8);
-  assert.equal(baseline.entries["desktop:pickup-simple"].numbers.steps, 6);
-  assert.equal(baseline.entries["mobile:modifier-item"].numbers.steps, 9);
-  assert.equal(baseline.entries["mobile:pickup-simple"].numbers.steps, 7);
+  /*
+   * O ACEITE DO AVISO DE PRIVACIDADE (03/09/2026) E O SEGUNDO PASSO APROVADO.
+   *
+   * Os quatro numeros abaixo subiram de 8/6/9/7 para 9/7/10/8 porque o
+   * checkout passou a recusar o envio sem o aceite: o passo existe para todo
+   * mundo que conclui um pedido. Ele e afirmado aqui junto do passo de troco
+   * porque excecao que ninguem guarda deixa de ser excecao e vira porta
+   * aberta — e todo percurso que paga o passo do troco paga tambem o do
+   * aceite, porque os dois moram no mesmo checkout.
+   */
+  const privacy = baseline.safetyDecisions?.find(
+    (entry) => entry.id === "privacy-notice-consent-2026-09-03",
+  );
+  assert.equal(privacy?.metric, "steps");
+  assert.equal(privacy?.delta, 1);
+  assert.match(privacy?.rationale ?? "", /exigencia legal/);
+  for (const key of decision.entries) {
+    assert.ok(
+      privacy?.entries.includes(key),
+      `${key} conclui o checkout, entao tambem paga o passo do aceite`,
+    );
+    assert.ok(
+      baseline.entries[key].evidence.interactions.includes(
+        privacy.interaction,
+      ),
+    );
+  }
+  assert.equal(baseline.entries["desktop:modifier-item"].numbers.steps, 9);
+  assert.equal(baseline.entries["desktop:pickup-simple"].numbers.steps, 7);
+  assert.equal(baseline.entries["mobile:modifier-item"].numbers.steps, 10);
+  assert.equal(baseline.entries["mobile:pickup-simple"].numbers.steps, 8);
   for (const key of decision.entries) {
     assert.ok(
       baseline.entries[key].evidence.interactions.includes(

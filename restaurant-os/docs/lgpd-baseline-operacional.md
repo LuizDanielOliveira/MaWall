@@ -75,6 +75,28 @@ Checklist por solicitação:
 - aprovação e data de resposta;
 - exclusão do artefato temporário.
 
+### Estado real do arquivo de exportação (02/09/2026)
+
+Duas das três linhas acima passaram a ser **cumpridas pelo produto**, e a
+terceira **não é**. Registrar isto por extenso é o ponto: um checklist que
+descreve o que se gostaria de ter vale menos que um que diz onde para.
+
+- **Expiração: existe.** O download da tela do cliente
+  (`apps/web/src/components/customers/CustomerPrivacyActions.tsx`) sai com um
+  envelope `avisoDeManuseio` que diz o que o arquivo contém, quando foi gerado,
+  até quando vale (7 dias) e o que fazer se estiver vencido. O vencimento também
+  vai **no nome do arquivo**, que é o que sobrevive ao arquivo ser copiado para
+  outro lugar.
+- **Exclusão do artefato temporário: instruída.** A mesma tela mostra, a quem
+  baixou, que o arquivo está em texto claro e que a cópia local deve ser apagada
+  depois da entrega ao titular.
+- **Criptografia: NÃO EXISTE.** O arquivo é JSON em texto claro. Protegê-lo com
+  senha exigiria uma biblioteca de ZIP cifrado que este repositório não tem, e a
+  alternativa correta — entregar por **link assinado de curta duração servido
+  pela API**, em vez de um `Blob` local — é uma frente própria, ainda não feita.
+  Até lá, a mitigação real continua sendo a permissão: a rota exige
+  `customer.manage`, e não `customer.view`.
+
 ## Subprocessadores a confirmar
 
 - hosting, banco, Redis e storage;

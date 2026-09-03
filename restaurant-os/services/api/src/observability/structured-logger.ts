@@ -1,4 +1,5 @@
 import type { LoggerService } from '@nestjs/common';
+import { trace } from '@opentelemetry/api';
 import { createHash } from 'node:crypto';
 import { resolveBuildIdentity } from '../config/build-identity';
 import { currentRequestCorrelation } from './request-context.service';
@@ -6,11 +7,54 @@ import { pseudonymousOperationalRef, safeErrorDescriptor } from './safe-log';
 
 type LogLevel = 'debug' | 'error' | 'fatal' | 'info' | 'verbose' | 'warn';
 
+/** O contexto cru de um span, antes de qualquer filtro de validade. */
+export type SpanCorrelation = { traceId?: string; spanId?: string };
+
 type StructuredLoggerOptions = {
   environment?: NodeJS.ProcessEnv;
   now?: () => Date;
   write?: (line: string, level: LogLevel) => void;
+  /**
+   * De onde sai o span ativo quando NAO ha escopo de requisicao. Injetavel
+   * so para teste: sem SDK OTel registrado, `context.with` do pacote `api` e
+   * um noop e nao existe outra forma de montar um span ativo de mentira.
+   *
+   * Devolve o contexto CRU: a validade e decidida por `safeSpanCorrelation`
+   * abaixo, para que o caminho injetado e o caminho real passem pelo mesmo
+   * filtro — um teste que pudesse burlar a validacao nao provaria nada.
+   */
+  activeSpan?: () => SpanCorrelation | undefined;
 };
+
+const ZERO_TRACE_ID = '00000000000000000000000000000000';
+const ZERO_SPAN_ID = '0000000000000000';
+
+/**
+ * O SPAN ATIVO COMO ULTIMA CORRELACAO POSSIVEL.
+ *
+ * Sem SDK carregado, `trace.getActiveSpan()` devolve `undefined` ou um span
+ * nao-gravante cujo contexto e todo zero — e um `traceId` de zeros publicado
+ * como se fosse trace real seria pior que nenhum: casaria TODOS os logs de
+ * todos os processos num unico rastro inexistente. Zero e ausencia, e ausencia
+ * nao vira campo.
+ */
+function safeSpanCorrelation(
+  raw: SpanCorrelation | undefined,
+): { traceId: string; spanId: string } | undefined {
+  const traceId = raw?.traceId?.toLowerCase() ?? '';
+  const spanId = raw?.spanId?.toLowerCase() ?? '';
+  if (!/^[0-9a-f]{32}$/.test(traceId) || traceId === ZERO_TRACE_ID) {
+    return undefined;
+  }
+  if (!/^[0-9a-f]{16}$/.test(spanId) || spanId === ZERO_SPAN_ID) {
+    return undefined;
+  }
+  return { traceId, spanId };
+}
+
+function otelSpanContext(): SpanCorrelation | undefined {
+  return trace.getActiveSpan()?.spanContext();
+}
 
 const SAFE_TEXT_FIELDS = new Set([
   'code',
@@ -67,12 +111,14 @@ export class SafeStructuredLogger implements LoggerService {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly now: () => Date;
   private readonly write: (line: string, level: LogLevel) => void;
+  private readonly activeSpan: () => SpanCorrelation | undefined;
   private readonly releaseSha: string | null;
 
   constructor(options: StructuredLoggerOptions = {}) {
     this.environment = options.environment ?? process.env;
     this.now = options.now ?? (() => new Date());
     this.write = options.write ?? defaultWrite;
+    this.activeSpan = options.activeSpan ?? otelSpanContext;
     this.releaseSha = resolveBuildIdentity({
       APP_GIT_SHA: this.environment.APP_GIT_SHA,
       RAILWAY_GIT_COMMIT_SHA: this.environment.RAILWAY_GIT_COMMIT_SHA,
@@ -112,6 +158,22 @@ export class SafeStructuredLogger implements LoggerService {
     optionalParams: readonly unknown[],
   ): void {
     const correlation = currentRequestCorrelation();
+    /*
+     * FORA DO CAMINHO HTTP, O SPAN E A UNICA CORRELACAO QUE EXISTE.
+     *
+     * Ate 02/09/2026 este logger lia SO o AsyncLocalStorage, e o unico lugar
+     * que o populava era o interceptor HTTP. Worker nao passa por interceptor:
+     * todo log de execucao de job saia com `timestamp`, `level` e `releaseSha`
+     * e nada que ligasse a falha ao pedido que a causou (CACE-09). O consumidor
+     * Kafka e a publicacao do outbox tem span e nao tinham escopo, pela mesma
+     * razao.
+     *
+     * A ordem importa: escopo de requisicao VENCE o span, porque ele carrega
+     * tambem o `requestId` que o operador tem em maos (cabecalho da resposta).
+     */
+    const span = correlation
+      ? undefined
+      : safeSpanCorrelation(this.activeSpan());
     const context = [...optionalParams]
       .reverse()
       .find(
@@ -129,7 +191,9 @@ export class SafeStructuredLogger implements LoggerService {
             requestId: correlation.requestId,
             traceId: correlation.traceId,
           }
-        : {}),
+        : span
+          ? { traceId: span.traceId, spanId: span.spanId }
+          : {}),
       ...this.safePayload(message),
     };
     this.write(JSON.stringify(record), level);

@@ -1051,6 +1051,16 @@ export const envSchema = z
 
     HTTP_ACCESS_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_ENABLED: z.enum(['true', 'false']).default('true'),
+    /**
+     * Chave de desligar a medida de campo do navegador (`POST /public/v1/rum`).
+     *
+     * Nasce ligada porque a amostragem que de fato economiza requisicao mora no
+     * NAVEGADOR (`VITE_RUM_SAMPLE_RATE`, default zero nos dois apps): sem
+     * alguem publicar a loja com amostragem, esta rota nao recebe nada. Ela
+     * existe para o caminho inverso — desligar a coleta em minutos, sem
+     * esperar uma esteira, se a serie virar custo ou ruido.
+     */
+    RUM_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_TOKEN: z
       .string()
       .refine(

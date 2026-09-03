@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/auth/mfa-step-up-lockout.integration.spec.ts",
     "<rootDir>/background-jobs/background-dead-letter-resolution.integration.spec.ts",
     "<rootDir>/background-jobs/background-job-lease.integration.spec.ts",
     "<rootDir>/background-jobs/dead-letter-drain.integration.spec.ts",
@@ -25,6 +26,7 @@
     "<rootDir>/core-ai/chat/chat-conversation.integration.spec.ts",
     "<rootDir>/core-ai/outcomes/outcome-feedback.integration.spec.ts",
     "<rootDir>/coupons/coupon-redemption.integration.spec.ts",
+    "<rootDir>/customers/data-subject.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/cash-duty-segregation-cli.integration.spec.ts",
     "<rootDir>/database/cash-register-duty-segregation.integration.spec.ts",

@@ -709,6 +709,22 @@ export type PlaceOrderPayload = {
   scheduledFor?: string;
   /** Sinal antifraude congelado junto do restante do comando. */
   elapsedMs: number;
+  /**
+   * A VERSAO DO AVISO DE PRIVACIDADE QUE A PESSOA ACEITOU (02/09/2026).
+   *
+   * `AAAA-MM-DD` — o servidor recusa outro formato. Sai de
+   * `privacy-notice.ts`, que e o unico lugar onde o texto e a versao vivem
+   * juntos: se um mudar sem o outro, o ticket aponta para o aviso errado.
+   *
+   * OPCIONAL NO TIPO porque a API pode ser mais antiga que este bundle e
+   * ignorar o campo; ausente ou nulo significa "nao aceitou aviso nenhum", e o
+   * ticket grava nulo. Nao ha default de nenhum lado: um default fabricaria
+   * consentimento.
+   *
+   * O INSTANTE NAO VIAJA DAQUI. O carimbo e do relogio do servidor — um
+   * horario de aceite escolhido pelo proprio interessado nao prova nada.
+   */
+  privacyNoticeVersion?: string | null;
 };
 
 export type PlaceOrderResult = {
@@ -1070,8 +1086,43 @@ function beacon(slug: string, body: unknown): void {
   }
 }
 
+/**
+ * A MEDIDA DE CAMPO, pela mesma porta e com as mesmas quatro regras do
+ * `beacon` acima — sem retry, sem schema, sem throw, com `keepalive`.
+ *
+ * DUAS DIFERENÇAS, e as duas têm motivo escrito:
+ *
+ * `/rum` NÃO leva slug. A rota do servidor mede também o painel, que não tem
+ * loja nenhuma, e por isso ela não fica sob o `PublicStoreGuard`. Aqui isso é
+ * uma vantagem: a medida sai mesmo fora de `/pedir/:slug` — a página de erro,
+ * o link errado, a raiz — que é exatamente onde o cliente tem a pior
+ * experiência e onde o beacon de funil, escopado por loja, não alcança.
+ *
+ * `fetch` COM `keepalive`, e não `navigator.sendBeacon`. O sendBeacon envia
+ * SEMPRE com credenciais (é o que a especificação manda) e não deixa
+ * acrescentar cabeçalho. Se houver cookie de sessão para a origem da API — o
+ * caso normal de quem também opera o painel —, o `CsrfOriginGuard` do servidor
+ * passa a exigir `x-csrf-token` e responde 403 em silêncio, e a medida some
+ * sem ninguém perceber. `credentials: "omit"` fecha essa porta; `keepalive` dá
+ * a mesma garantia de entrega no descarregamento que o sendBeacon daria.
+ */
+function rum(sample: unknown): void {
+  try {
+    void fetch(`${BASE}/rum`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(sample),
+      credentials: "omit",
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* idem `beacon`. */
+  }
+}
+
 export const api = {
   beacon,
+  rum,
 
   store: (
     slug: string,

@@ -148,6 +148,16 @@ const EXPECTED_PUBLIC_ROUTES = [
   // loja e válido por 30 minutos — é ele, e não o corpo da requisição, que
   // informa o preço da entrega ao POST de pedido.
   'POST /public/v1/s/:storeSlug/quote',
+  // Medida de campo do navegador (RUM): LCP, INP e CLS do celular do cliente e
+  // do aparelho do garçom. NÃO é escopada por loja de propósito — metade do que
+  // ela mede é o painel, que não tem slug; por isso não fica sob o
+  // `PublicStoreGuard` como o beacon acima. Quem a guarda é o `CsrfOriginGuard`
+  // global (a origem precisa estar declarada em `PUBLIC_STORE_ORIGIN` ou em
+  // `CORS_ORIGIN`/`FRONTEND_URL`) mais o teto por IP do throttler. O corpo é
+  // vocabulário fechado com número de teto: app, classe de rota colapsada
+  // contra lista fixa, métrica, valor, classe de rede e classe de aparelho.
+  // Não lê nem grava nada — soma 1 num histograma em memória e responde 204.
+  'POST /public/v1/rum',
   // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
   // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
   // 404 indistinguível de rota inexistente enquanto a flag não for true, e o

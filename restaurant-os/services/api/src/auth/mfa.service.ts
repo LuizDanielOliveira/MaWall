@@ -18,6 +18,61 @@ import {
 } from './mfa-crypto.service';
 import { TotpProviderService } from './totp-provider.service';
 import { persistedIpPseudonym } from '../observability/persisted-pseudonym';
+import {
+  accountLockoutPolicy,
+  registerFailedAuthAttempt,
+} from './account-lockout';
+
+/**
+ * TETO DE FATORES ERRADOS POR DESAFIO DE LOGIN.
+ *
+ * Achado AUTH-04 (auditoria de 02/09/2026): o desafio nao contava tentativas
+ * e o segundo fator errado nao armava o lockout da conta. Duas barreiras
+ * passaram a existir, e as duas sao necessarias:
+ *
+ *   1. POR DESAFIO (esta constante): no teto o desafio e APAGADO e quem esta
+ *      adivinhando volta ao primeiro fator — precisa da senha de novo, que tem
+ *      o seu proprio contador. Cinco e o bastante para quem digitou errado
+ *      duas vezes e pegou o codigo seguinte; e pouco para quem esta varrendo
+ *      10^6 codigos.
+ *   2. POR CONTA (`account-lockout.ts`): cada falha tambem incrementa
+ *      `User.failedLoginAttempts` e, em `LOGIN_LOCKOUT_MAX_ATTEMPTS`, arma
+ *      `loginLockedUntil` exatamente como a senha errada faz. E o que fecha a
+ *      rotacao de IPs: o throttle de `POST /auth/mfa/login/complete` e por
+ *      endereco, e endereco troca.
+ *
+ * Constante, e nao variavel de ambiente: uma env nova precisaria entrar em
+ * `config/env.schema.ts` (o zod descarta chave desconhecida em silencio), e o
+ * numero fica melhor ao lado da razao dele — mesmo argumento de
+ * `provisional-credential.ts`.
+ */
+export const MFA_CHALLENGE_MAX_ATTEMPTS = 5;
+
+/**
+ * TOLERANCIA DE RELOGIO DO TOTP — `[passado, futuro]` em segundos, um periodo
+ * para cada lado.
+ *
+ * Era `[30, 0]`: um periodo para tras e NENHUM para frente. Celular adiantado
+ * gera o codigo do periodo SEGUINTE, e o servidor o recusava — ate 02/09/2026
+ * isso custava uma nova digitacao, e so. Foi o AUTH-04 que mudou o preco: agora
+ * todo segundo fator errado incrementa `User.failedLoginAttempts` e, no teto,
+ * arma `loginLockedUntil`. Quem tem o relogio adiantado passou a perder o login
+ * em TODOS os dispositivos por 15 minutos, sem atacante nenhum e sem nada
+ * errado do lado dele. Quando a falha ganhou consequencia de conta, a
+ * tolerancia teve de ganhar o lado que faltava.
+ *
+ * O QUE ISSO CUSTA EM SEGURANCA: o conjunto aceito por tentativa vai de dois
+ * codigos para tres em 10^6 — de 2e-6 para 3e-6. Diante das barreiras que o
+ * AUTH-04 instalou (5 erros por desafio, 10 por conta a cada 15 minutos) a
+ * diferenca e ruido. E o replay continua fechado pelo outro mecanismo, que nao
+ * e a tolerancia: `afterTimeStep`/`lastUsedTimeStep` exige passo ESTRITAMENTE
+ * crescente, entao um codigo aceito no futuro queima aquele passo em vez de
+ * abrir uma janela.
+ *
+ * E a recomendacao do proprio otplib para 2FA ("Standard, most 2FA
+ * implementations": `epochTolerance: 30`) e o que a RFC 6238 secao 6 admite.
+ */
+const TOTP_EPOCH_TOLERANCE: [number, number] = [30, 30];
 
 const RECOVERY_CODE_COUNT = 10;
 const RECOVERY_CODE_BYTES = 10;
@@ -199,7 +254,7 @@ export class MfaService {
     const verification = await this.totp.verify({
       secret,
       token,
-      epochTolerance: [30, 0],
+      epochTolerance: TOTP_EPOCH_TOLERANCE,
     });
     if (!verification.valid) {
       throw new UnauthorizedException('Código MFA inválido.');
@@ -381,6 +436,8 @@ export class MfaService {
             name: true,
             authVersion: true,
             status: true,
+            failedLoginAttempts: true,
+            loginLockedUntil: true,
           },
         },
       },
@@ -396,7 +453,39 @@ export class MfaService {
       throw new UnauthorizedException('Challenge MFA inválido ou expirado.');
     }
 
-    const prepared = await this.prepareFactor(challenge.userId, factor);
+    // Lockout por conta, checado ANTES de avaliar o fator — mesma regra do
+    // login por senha: durante a janela de bloqueio o atacante nao recebe
+    // feedback de acerto ou erro. O bloqueio pode ter sido armado pela senha
+    // ou pelo proprio segundo fator; para o desafio, tanto faz.
+    if (
+      challenge.user.loginLockedUntil &&
+      challenge.user.loginLockedUntil.getTime() > Date.now()
+    ) {
+      await this.auditSecondFactorFailure(challenge.user, {
+        factor: factor.type,
+        context: 'login',
+        reason: 'account_locked',
+        ipRef: challenge.ipRef,
+      });
+      throw new UnauthorizedException(
+        'Conta temporariamente bloqueada por excesso de tentativas. Tente novamente mais tarde.',
+      );
+    }
+
+    let prepared: PreparedFactor;
+    try {
+      prepared = await this.prepareFactor(challenge.userId, factor);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        await this.registerFailedSecondFactor({
+          user: challenge.user,
+          factor: factor.type,
+          context: 'login',
+          challenge: { id: challenge.id, ipRef: challenge.ipRef },
+        });
+      }
+      throw error;
+    }
     const consumedAt = new Date();
 
     await this.prisma.$transaction(async (tx) => {
@@ -424,6 +513,17 @@ export class MfaService {
         prepared,
         challenge.user,
       );
+      // Segundo fator correto zera o contador, como a senha correta zera o
+      // dela: as falhas que sobraram eram desta mesma pessoa errando o dedo.
+      if (
+        challenge.user.failedLoginAttempts > 0 ||
+        challenge.user.loginLockedUntil
+      ) {
+        await tx.user.updateMany({
+          where: { id: challenge.user.id, tenantId: challenge.user.tenantId },
+          data: { failedLoginAttempts: 0, loginLockedUntil: null },
+        });
+      }
       await tx.auditLog.create({
         data: {
           tenantId: challenge.user.tenantId,
@@ -458,11 +558,90 @@ export class MfaService {
   }
 
   async stepUp(actor: JwtPayload, factor: VerifyMfaFactorDto) {
-    const prepared = await this.prepareFactor(actor.sub, factor);
+    const subject = {
+      id: actor.sub,
+      tenantId: actor.tenantId,
+      branchId: actor.branchId,
+    };
+    /*
+     * O LOCKOUT E LIDO ANTES DE AVALIAR O FATOR — espelho do que
+     * `completeLoginChallenge` ja faz.
+     *
+     * Ate 03/09/2026 esta rota so ALIMENTAVA o contador da conta e nunca o
+     * CONSULTAVA: com `loginLockedUntil` 15 minutos no futuro, o step-up
+     * seguia avaliando o codigo e devolvendo `verifiedAt`. Nem aqui nem em
+     * `AuthService.stepUp` (que confere `requireDirectAccountSession` e
+     * `findAuthUserById`, e este so filtra `status !== ACTIVE`) alguem lia a
+     * coluna. Tres danos vinham dai, todos na rota que guarda dinheiro:
+     *
+     *   1. a adivinhacao de TOTP que o AUTH-04 fechou no login continuava
+     *      aberta aqui — so restava o throttle de 5/min por IP, o mesmo que
+     *      rotacao de endereco derrota (ver `MFA_CHALLENGE_MAX_ATTEMPTS`);
+     *   2. o lockout virava alavanca de NEGACAO DE SERVICO: quem sequestrou
+     *      uma sessao errava dez codigos de step-up, re-armava 15 minutos de
+     *      bloqueio do LOGIN e repetia — o titular nao entrava para revogar a
+     *      sessao do atacante. Antes do AUTH-04 um step-up errado nao
+     *      encostava na conta; foi a ligacao nova que criou a alavanca, e
+     *      recusar durante a janela e o que a desarma;
+     *   3. o step-up CERTO nao zerava nada, entao o residuo de falhas migrava
+     *      para a porta de login.
+     *
+     * A chave e a COMPOSTA `tenantId_id`, a mesma de `account-lockout.ts`:
+     * `User` e tenant-scoped e uma leitura por id puro dependeria de o uuid
+     * nunca colidir entre inquilinos.
+     */
+    const account = await this.prisma.user.findUnique({
+      where: { tenantId_id: { tenantId: actor.tenantId, id: actor.sub } },
+      select: { failedLoginAttempts: true, loginLockedUntil: true },
+    });
+    if (!account) {
+      throw new UnauthorizedException('Sessão revogada.');
+    }
+    if (
+      account.loginLockedUntil &&
+      account.loginLockedUntil.getTime() > Date.now()
+    ) {
+      await this.auditSecondFactorFailure(subject, {
+        factor: factor.type,
+        context: 'step_up',
+        reason: 'account_locked',
+        ipRef: null,
+      });
+      throw new UnauthorizedException(
+        'Conta temporariamente bloqueada por excesso de tentativas. Tente novamente mais tarde.',
+      );
+    }
+
+    let prepared: PreparedFactor;
+    try {
+      prepared = await this.prepareFactor(actor.sub, factor);
+    } catch (error) {
+      // O step-up e a mesma superficie de adivinhacao do login (throttle por
+      // IP, 5/min): quem tem uma sessao sequestrada e tenta escalar para o
+      // dinheiro tambem gasta o contador da conta.
+      if (error instanceof UnauthorizedException) {
+        await this.registerFailedSecondFactor({
+          user: subject,
+          factor: factor.type,
+          context: 'step_up',
+        });
+      }
+      throw error;
+    }
     const verifiedAt = Math.floor(Date.now() / 1000);
 
     await this.prisma.$transaction(async (tx) => {
       await this.consumePreparedFactor(tx, actor.sub, prepared, actor);
+      // Segundo fator correto zera o contador, aqui como no login por senha e
+      // no `completeLoginChallenge`: as falhas que sobraram eram desta mesma
+      // pessoa errando o dedo, e deixa-las de pe faria o residuo do step-up
+      // vencer o titular na porta de login.
+      if (account.failedLoginAttempts > 0 || account.loginLockedUntil) {
+        await tx.user.updateMany({
+          where: { id: actor.sub, tenantId: actor.tenantId },
+          data: { failedLoginAttempts: 0, loginLockedUntil: null },
+        });
+      }
       await this.createAudit(tx, actor, 'auth.mfa_step_up', {
         factor: prepared.kind,
       });
@@ -490,7 +669,7 @@ export class MfaService {
       const verification = await this.totp.verify({
         secret,
         token: factor.code,
-        epochTolerance: [30, 0],
+        epochTolerance: TOTP_EPOCH_TOLERANCE,
         ...(credential.lastUsedTimeStep === null
           ? {}
           : { afterTimeStep: Number(credential.lastUsedTimeStep) }),
@@ -585,6 +764,110 @@ export class MfaService {
         entityId: userId,
       },
     });
+  }
+
+  /**
+   * O SEGUNDO FATOR ERRADO CUSTA TRES COISAS: uma tentativa no desafio, uma
+   * falha na conta e uma linha na trilha. Ver `MFA_CHALLENGE_MAX_ATTEMPTS`.
+   *
+   * Tudo aqui e best-effort: a resposta ja e um 401, e falha de banco no
+   * contador nao pode promove-la a 500 — a mesma regra de
+   * `registerFailedPasswordAttempt`. Falhar ABERTO no contador do desafio,
+   * porem, nao existe: se o incremento nao pode ser lido, o desafio e tratado
+   * como esgotado, nunca como ilimitado.
+   */
+  private async registerFailedSecondFactor(input: {
+    user: { id: string; tenantId: string; branchId: string | null };
+    factor: MfaFactorType;
+    context: 'login' | 'step_up';
+    challenge?: { id: string; ipRef: string | null };
+  }) {
+    let challengeAttempts: number | null = null;
+    let challengeInvalidated = false;
+    if (input.challenge) {
+      try {
+        const updated = await this.prisma.mfaLoginChallenge.update({
+          where: { id: input.challenge.id },
+          data: { attempts: { increment: 1 } },
+          select: { attempts: true },
+        });
+        challengeAttempts = updated.attempts;
+      } catch {
+        // Desafio ja sumiu (consumido ou apagado em paralelo) ou banco fora:
+        // esgotado, nunca ilimitado.
+        challengeAttempts = MFA_CHALLENGE_MAX_ATTEMPTS;
+      }
+      if (challengeAttempts >= MFA_CHALLENGE_MAX_ATTEMPTS) {
+        try {
+          const removed = await this.prisma.mfaLoginChallenge.deleteMany({
+            where: { id: input.challenge.id, consumedAt: null },
+          });
+          challengeInvalidated = removed.count > 0;
+        } catch {
+          challengeInvalidated = false;
+        }
+      }
+    }
+
+    const outcome = await registerFailedAuthAttempt(
+      this.prisma,
+      accountLockoutPolicy(this.configService),
+      input.user,
+    );
+
+    await this.auditSecondFactorFailure(input.user, {
+      factor: input.factor,
+      context: input.context,
+      reason: outcome.lockedNow ? 'invalid_factor_lockout' : 'invalid_factor',
+      challengeAttempts,
+      challengeInvalidated,
+      accountAttempts: outcome.attempts,
+      lockedNow: outcome.lockedNow,
+      ipRef: input.challenge?.ipRef ?? null,
+    });
+  }
+
+  /**
+   * `auth.mfa_failed` — a linha que nao existia. Fora de transacao e sem
+   * lancar: e trilha de uma recusa, e a recusa ja esta decidida.
+   */
+  private async auditSecondFactorFailure(
+    user: { id: string; tenantId: string; branchId: string | null },
+    metadata: {
+      factor: MfaFactorType;
+      context: 'login' | 'step_up';
+      reason: 'invalid_factor' | 'invalid_factor_lockout' | 'account_locked';
+      challengeAttempts?: number | null;
+      challengeInvalidated?: boolean;
+      accountAttempts?: number;
+      lockedNow?: boolean;
+      ipRef: string | null;
+    },
+  ) {
+    await this.prisma.auditLog
+      .create({
+        data: {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          userId: user.id,
+          action: 'auth.mfa_failed',
+          entity: 'auth',
+          entityId: user.id,
+          metadata: {
+            factor: metadata.factor,
+            context: metadata.context,
+            reason: metadata.reason,
+            challengeAttempts: metadata.challengeAttempts ?? null,
+            challengeInvalidated: metadata.challengeInvalidated ?? false,
+            accountAttempts: metadata.accountAttempts ?? null,
+            lockedNow: metadata.lockedNow ?? false,
+            ipRef: metadata.ipRef,
+          },
+        },
+      })
+      .catch(() => {
+        /* trilha e best-effort — a recusa ja aconteceu */
+      });
   }
 
   private generateRecoveryCodes() {

@@ -12,6 +12,8 @@ import {
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { createRequestCorrelation } from '../observability/correlation';
+import { runWithRequestCorrelation } from '../observability/request-context.service';
 import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.runner';
 import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
@@ -112,21 +114,52 @@ export class BackgroundJobProcessor {
       `background.${jobName}`,
       { kind: SpanKind.CONSUMER },
       async (span) => {
-        try {
-          const result = await this.executeKnownJob(
-            jobName,
-            this.scheduledAt(job),
-            job.attemptsStarted ?? 0,
-          );
-          span.setStatus({ code: SpanStatusCode.OK });
-          return result;
-        } catch (error) {
-          // Não registra exception: mensagens e stacks podem conter dados.
-          span.setStatus({ code: SpanStatusCode.ERROR });
-          throw error;
-        } finally {
-          span.end();
-        }
+        /*
+         * UMA CORRELACAO POR EXECUCAO, e ela abre ANTES do primeiro efeito.
+         *
+         * O DEFEITO (CACE-09, medido em 02/09/2026): `SafeStructuredLogger` lia
+         * a correlacao so do AsyncLocalStorage, e o unico lugar que o populava
+         * era o interceptor HTTP. Worker nao passa por interceptor — entao todo
+         * log emitido de dentro de um job saia sem `requestId` e sem `traceId`.
+         * Um pedido que falha ao gerar cobranca deixava duas pontas soltas: o
+         * log da API com o requestId e o log do job sem nada, em dois servicos
+         * Railway diferentes, ligados so por timestamp a olho.
+         *
+         * `createRequestCorrelation` e o MESMO helper do caminho HTTP, e nao
+         * uma segunda politica: com SDK OTel ativo ele adota o span que acabou
+         * de ser aberto acima (o log e o trace passam a falar do mesmo id); sem
+         * SDK o contexto do span e todo zero e ele sorteia um traceId local.
+         * Nos dois casos a execucao ganha identidade propria — duas passadas do
+         * mesmo job nunca compartilham `requestId`.
+         *
+         * NAO ha traceparent vindo do envelope de proposito: o job repetido e
+         * criado UMA vez pelo JobScheduler do BullMQ e reexecutado por
+         * cronograma. Um traceparent gravado no template ficaria congelado e
+         * colaria milhares de execucoes num rastro unico — pior que rastro
+         * nenhum, porque pareceria correlacao.
+         */
+        const correlation = createRequestCorrelation(
+          undefined,
+          undefined,
+          span.spanContext(),
+        );
+        return runWithRequestCorrelation(correlation, async () => {
+          try {
+            const result = await this.executeKnownJob(
+              jobName,
+              this.scheduledAt(job),
+              job.attemptsStarted ?? 0,
+            );
+            span.setStatus({ code: SpanStatusCode.OK });
+            return result;
+          } catch (error) {
+            // Não registra exception: mensagens e stacks podem conter dados.
+            span.setStatus({ code: SpanStatusCode.ERROR });
+            throw error;
+          } finally {
+            span.end();
+          }
+        });
       },
     );
   }

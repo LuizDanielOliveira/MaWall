@@ -919,12 +919,17 @@ const selfTestPlanner = () => {
     );
   }
 
+  // `semgrep-registry` entrou em 02/09/2026 (GO-TOOL-07). Ele nao pode escapar
+  // para o caminho obrigatorio de PR: usa REDE contra o registry publico, e um
+  // required check que depende de terceiro muda de resultado sem o repositorio
+  // mudar de linha.
   for (const manualJob of [
     "codeql",
     "dependency-audit",
     "secret-scan",
     "sbom",
     "dast-baseline",
+    "semgrep-registry",
   ]) {
     const block = workflowJobBlock(securityWorkflow, manualJob);
     if (!block.includes("github.event_name == 'workflow_dispatch'")) {
