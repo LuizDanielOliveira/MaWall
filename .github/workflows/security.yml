@@ -620,11 +620,14 @@ jobs:
           };
           writeFileSync(
             process.env.SEMGREP_SUMMARY_PATH,
-            `${JSON.stringify(summary, null, 2)}\n`,
+            JSON.stringify(summary, null, 2) + "\n",
             "utf8",
           );
           console.log(
-            `[semgrep-registry] ${results.length} achados; severidades ${JSON.stringify(bySeverity)}`,
+            "[semgrep-registry] " +
+              results.length +
+              " achados; severidades " +
+              JSON.stringify(bySeverity),
           );
           '
 
