@@ -29,12 +29,29 @@
       "delta": 1,
       "interaction": "tap: Levo o valor exato (decisao explicita de troco)",
       "rationale": "O MESMO passo de troco ja aprovado em explicit-cash-change-2026-08-13: os percursos de entrega tambem fecham em dinheiro e sempre mostraram a pergunta, mas sao condicionais (--include-conditional-delivery) e nao foram re-medidos naquele dia — as entradas ficaram congeladas em e56fa1ae sem o toque. Re-medidos em 27/08/2026, quando PUBLIC_DELIVERY caiu e a entrega virou protagonista (Onda 4); nenhum outro numero destas entradas foi alterado."
+    },
+    {
+      "id": "privacy-notice-consent-2026-09-03",
+      "entries": [
+        "desktop:card-online",
+        "desktop:modifier-item",
+        "desktop:pickup-simple",
+        "desktop:pix-online",
+        "mobile:card-online",
+        "mobile:modifier-item",
+        "mobile:pickup-simple",
+        "mobile:pix-online"
+      ],
+      "metric": "steps",
+      "delta": 1,
+      "interaction": "tap: Aceitar o aviso de privacidade",
+      "rationale": "O aceite do aviso de privacidade e exigencia legal (LGPD), nao custo de UX gratuito: o checkout passou a recusar o envio sem ele, entao o passo existe para todo mundo que conclui um pedido e precisa aparecer na contagem. Re-medido com os DOIS perfis que o CI roda (beta e --include-conditional-online-payment); os quatro percursos de entrega ficam CONGELADOS sem o passo porque dependem de VITE_MAPBOX_PUBLIC_TOKEN e o CI nao os mede — quem rodar --include-conditional-delivery vai ver +1 neles tambem, e ai a entrada deles entra aqui, como ja aconteceu em explicit-cash-change-delivery-2026-08-27."
     }
   ],
   "entries": {
     "desktop:card-online": {
       "numbers": {
-        "steps": 12,
+        "steps": 13,
         "typedFields": 8,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -66,6 +83,7 @@
           "type: E-mail do pagador",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -205,7 +223,7 @@
     },
     "desktop:modifier-item": {
       "numbers": {
-        "steps": 8,
+        "steps": 9,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -231,13 +249,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:pickup-simple": {
       "numbers": {
-        "steps": 6,
+        "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -261,13 +280,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:pix-online": {
       "numbers": {
-        "steps": 6,
+        "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -293,13 +313,14 @@
           "tap: Pagar com Pix agora",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:card-online": {
       "numbers": {
-        "steps": 13,
+        "steps": 14,
         "typedFields": 8,
         "quoteCalls": 0,
         "deadControls": 1,
@@ -334,6 +355,7 @@
           "type: E-mail do pagador",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
@@ -482,7 +504,7 @@
     },
     "mobile:modifier-item": {
       "numbers": {
-        "steps": 9,
+        "steps": 10,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 1,
@@ -511,13 +533,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:pickup-simple": {
       "numbers": {
-        "steps": 7,
+        "steps": 8,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 1,
@@ -544,13 +567,14 @@
           "type: Telefone com DDD",
           "type: Nome",
           "tap: Levo o valor exato (decisao explicita de troco)",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:pix-online": {
       "numbers": {
-        "steps": 7,
+        "steps": 8,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 1,
@@ -579,6 +603,7 @@
           "tap: Pagar com Pix agora",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Aceitar o aviso de privacidade",
           "tap: Enviar pedido"
         ]
       }
