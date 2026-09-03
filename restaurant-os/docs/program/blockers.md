@@ -231,10 +231,14 @@ capability que ela travava: as capabilities com prova legada continuam
 - **Ação humana:** definir o que conta como revalidação do link público —
   catálogo, cupom, modifiers e horário são tratados como uma superfície única —
   e aprovar o rollout.
-- **Evidência que fecha:** **não definida.** Proposta a aprovar: prova same-SHA
-  do gate de navegador da loja (`check-menu-browser-quality.mjs`, contrato
-  PUB-03) cobrindo cupom aplicado, cupom expirado e vale na entrega, mais aceite
-  escrito do dono.
+- **Evidência que fecha:** prova same-SHA do gate de navegador da loja —
+  `node scripts/check-menu-browser-quality.mjs --include-conditional-public-link --report=artifacts/menu-browser-quality/public-link-<sha>.json`
+  no SHA candidato, com os percursos `coupon-applied`, `coupon-refused` e
+  `voucher-on-delivery` verdes nos dois viewports e a evidência em
+  `capabilityProfiles.publicLink` do relatório (`sourceSha` = o SHA candidato) —
+  **mais o aceite escrito do dono.** A parte de código existe desde 03/09/2026;
+  o que falta é o aceite, e só depois dele a trava `PUBLIC_LINK_NOT_REVALIDATED`
+  sai de `release-capabilities.ts`.
 - **Estado medido:** implementação presente e testada; a trava é
   `PUBLIC_LINK_NOT_REVALIDATED` em `release-capabilities.ts`. Registrado em
   03/09/2026 depois de medir que a trava existia no código sem nenhum registro

@@ -383,6 +383,137 @@ const includeConditionalOnlinePayment = process.argv.includes(
 );
 
 /**
+ * OS PERCURSOS DO LINK PUBLICO — a parte de codigo da prova que a parede
+ * `BLK-PUBLIC-LINK-001` pede.
+ *
+ * `PUBLIC_COUPON` e `PUBLIC_VOUCHER_ON_DELIVERY` estao trancadas em
+ * `services/api/src/config/release-capabilities.ts` por
+ * `PUBLIC_LINK_NOT_REVALIDATED`, e `docs/program/blockers.md` diz o que fecha
+ * a parede: prova same-SHA deste gate cobrindo cupom aplicado, cupom recusado
+ * e vale na entrega, MAIS o aceite escrito do dono. Estes tres percursos sao
+ * a prova; a virada da trava nao mora aqui e nao e deste gate.
+ *
+ * CONDICIONAIS PELO MESMO MOTIVO DOS OUTROS DOIS PERFIS: o fixture beta tem
+ * `capabilities.coupon: false` e nenhuma forma de vale na porta. Liga-los por
+ * padrao faria o PASS beta afirmar capacidades que a loja beta nao tem. E por
+ * isso a checagem "checkout beta expos capacidade hard-off" do PUB-03 NAO se
+ * aplica a eles: ela mede o perfil beta (`STORE_FIXTURE`), e estes percursos
+ * medem OUTRO perfil de filial, com cupom ligado de proposito
+ * (`storeFixtureForJourney`).
+ */
+const PUBLIC_LINK_JOURNEY_IDS = new Set([
+  "coupon-applied",
+  "coupon-refused",
+  "voucher-on-delivery",
+]);
+const includeConditionalPublicLink = process.argv.includes(
+  "--include-conditional-public-link",
+);
+
+/**
+ * O UNICO CUPOM QUE O DUBLÊ CONHECE, e a regra dele copiada do servidor.
+ *
+ * `QUALIDADE10` tira 10% do subtotal, arredondado PARA BAIXO, sem piso —
+ * `coupons/coupon-rules.ts`, espelhado em `apps/menu/src/state/coupon.ts`
+ * (`discountFor`). Qualquer outro codigo e recusado com a resposta UNICA do
+ * contrato (`applied: false`, `code: null`, `rule: null`): o servidor real
+ * nao diz por que recusou, e o dublê tambem nao — diferenciar ajudaria so
+ * quem enumera promocoes. O codigo digitado e normalizado (espacos e caixa)
+ * como o servidor faz ("cru — o servidor normaliza", `api.ts`).
+ */
+const PUBLIC_LINK_COUPON = Object.freeze({
+  code: "QUALIDADE10",
+  percentOff: 10,
+});
+
+/**
+ * AS REGRAS PURAS DO LINK PUBLICO — e por que sao uma FABRICA.
+ *
+ * `deterministicEnvironment` viaja para dentro da pagina por `toString()` e
+ * roda antes do primeiro script da loja: nada de fora do corpo dele existe la.
+ * Esta fabrica viaja do mesmo jeito (`deterministicEnvironmentSource`), entao
+ * a regra que `scripts/tests/menu-browser-quality-public-link.test.mjs` prova
+ * e LITERALMENTE a que o navegador executa, e nao uma copia que diverge na
+ * primeira edicao. Por isso ela nao fecha sobre nada alem do proprio
+ * argumento, e as funcoes que devolve so se conhecem por dentro.
+ *
+ * O CUPOM VIAJA DENTRO DO `quoteToken`, NUNCA NO CORPO DO PEDIDO — e a
+ * primeira medicao provou isso: o chip apareceu, a cotacao aplicou 10%, e o
+ * pedido saiu sem desconto porque o dublê procurava `body.couponCode`, um
+ * campo que `PlaceOrderPayload` nao tem. O contrato real (`api.ts`, `Quote`):
+ * "o pedido manda so ele [o token]: taxa, distancia e CUPOM gravados no
+ * ticket saem daqui, nunca do corpo da requisicao"; e o servidor le
+ * `couponId` de dentro do token assinado (`public-order.service.ts`). O dublê
+ * faz o mesmo com um token legivel: `quality-quote-token-<modalidade>` mais
+ * `+coupon:<codigo>` quando o cupom pegou. Um pedido que mandasse
+ * `couponCode` solto continuaria sem desconto — como no servidor.
+ *
+ *   quoteCoupon(couponCode, subtotalCents) — o `coupon` da cotacao;
+ *   quoteToken(fulfillment, coupon) — o token que congela essa cotacao;
+ *   couponFromToken(quoteToken) — o codigo gravado no token, ou null;
+ *   orderOutcome(body, subtotalCents, feeCents) — o livro do pedido: forma
+ *     de pagamento pedida, token recebido, cupom que valeu, desconto e
+ *     total. E a evidencia de `voucher-on-delivery` (`paymentIntent`) e de
+ *     `coupon-*` (total).
+ */
+function publicLinkRules(coupon) {
+  const TOKEN_PREFIX = "quality-quote-token-";
+  const TOKEN_COUPON = "+coupon:";
+  const quoteCoupon = (couponCode, subtotalCents) => {
+    const refused = {
+      applied: false,
+      code: null,
+      discountCents: 0,
+      rule: null,
+    };
+    const subtotal = Number(subtotalCents);
+    if (!Number.isInteger(subtotal) || subtotal <= 0) return refused;
+    const code =
+      typeof couponCode === "string" ? couponCode.trim().toUpperCase() : "";
+    if (!code || code !== coupon.code) return refused;
+    return {
+      applied: true,
+      code: coupon.code,
+      discountCents: Math.floor((subtotal * coupon.percentOff) / 100),
+      rule: {
+        type: "PERCENT",
+        percentOff: coupon.percentOff,
+        minSubtotalCents: 0,
+        amountOffCents: null,
+      },
+    };
+  };
+  const quoteToken = (fulfillment, quoted) =>
+    `${TOKEN_PREFIX}${fulfillment}${quoted.applied ? `${TOKEN_COUPON}${quoted.code}` : ""}`;
+  const couponFromToken = (token) => {
+    if (typeof token !== "string" || !token.startsWith(TOKEN_PREFIX)) {
+      return null;
+    }
+    const at = token.indexOf(TOKEN_COUPON);
+    return at === -1 ? null : token.slice(at + TOKEN_COUPON.length) || null;
+  };
+  const orderOutcome = (body, subtotalCents, feeCents) => {
+    const applied = quoteCoupon(
+      couponFromToken(body.quoteToken),
+      subtotalCents,
+    );
+    return {
+      paymentIntent:
+        typeof body.paymentIntent === "string" && body.paymentIntent
+          ? body.paymentIntent
+          : null,
+      quoteToken: typeof body.quoteToken === "string" ? body.quoteToken : null,
+      couponCode: applied.applied ? applied.code : null,
+      subtotalCents,
+      feeCents,
+      discountCents: applied.discountCents,
+      totalCents: subtotalCents + feeCents - applied.discountCents,
+    };
+  };
+  return { quoteCoupon, quoteToken, couponFromToken, orderOutcome };
+}
+
+/**
  * O NOME DO PERFIL MEDIDO, no relatorio e no artifact. Dois passos do CI rodam
  * este gate (beta e pagamento online); um vermelho precisa dizer QUAL dos dois
  * caiu sem ninguem abrir o JSON inteiro.
@@ -391,6 +522,7 @@ const PROFILE_LABEL = [
   "beta",
   ...(includeConditionalDelivery ? ["delivery"] : []),
   ...(includeConditionalOnlinePayment ? ["online-payment"] : []),
+  ...(includeConditionalPublicLink ? ["public-link"] : []),
 ].join("+");
 
 /**
@@ -405,6 +537,10 @@ const CONDITIONAL_JOURNEYS = new Map([
   ...[...ONLINE_PAYMENT_JOURNEY_IDS].map((id) => [
     id,
     includeConditionalOnlinePayment,
+  ]),
+  ...[...PUBLIC_LINK_JOURNEY_IDS].map((id) => [
+    id,
+    includeConditionalPublicLink,
   ]),
 ]);
 
@@ -695,6 +831,29 @@ async function main() {
           measures:
             "o script do provedor CARREGOU ou a CSP o barrou (securitypolicyviolation com host), os tres campos seguros subiram e ACEITAM tecla (eco por postMessage do documento do provedor), a bandeira e o token sairam pela API, o perfil antifraude viajou na cobranca, e o desfecho chegou a tela (copia-e-cola do Pix / selo de pago do cartao)",
         },
+        publicLink: {
+          status: includeConditionalPublicLink ? "requested" : "not-run",
+          blocker: "BLK-PUBLIC-LINK-001 (docs/program/blockers.md)",
+          command:
+            "node scripts/check-menu-browser-quality.mjs --include-conditional-public-link --report=artifacts/menu-browser-quality/public-link-<sha>.json",
+          journeys: [...PUBLIC_LINK_JOURNEY_IDS],
+          profile:
+            "filial com cupom ligado (capabilities.coupon) e, no percurso do vale, entrega ligada com vale-refeicao na porta; o perfil beta nao tem nenhuma das duas coisas, por isso estes percursos nao entram no PASS beta e a checagem 'checkout beta expos capacidade hard-off' do PUB-03 nao se aplica a eles",
+          measures:
+            "cupom valido: chip com codigo e valor na tela, pedido enviado com o cupom, total da confirmacao igual ao total com desconto fechado pelo servidor (dublado); cupom recusado: a frase unica de recusa, nenhum chip, pedido sem cupom e total cheio; vale na entrega: paymentIntent VOUCHER_ON_DELIVERY no corpo do pedido e 'Vale-refeição' na confirmacao",
+          closes:
+            "a parte de CODIGO da evidencia que fecha a parede, presa ao sourceSha deste relatorio; o que falta e o aceite escrito do dono, e so depois dele a trava PUBLIC_LINK_NOT_REVALIDATED sai de release-capabilities.ts — nada disso e feito por este gate",
+          evidence: results
+            .filter((result) => PUBLIC_LINK_JOURNEY_IDS.has(result.journey))
+            .map((result) => ({
+              journey: result.journey,
+              viewport: result.viewport,
+              steps: result.measurement.steps,
+              typedFields: result.measurement.typedFields,
+              quoteCalls: result.measurement.quoteCalls,
+              ...result.measurement.publicLink,
+            })),
+        },
       },
       determinism: {
         clock: `controlado pelo harness a partir de ${CLOCK_EPOCH}; avancado ${FILL_TIME_MS}ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)`,
@@ -837,7 +996,7 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
       maxTouchPoints: 1,
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(${deterministicEnvironment.toString()})(${JSON.stringify({
+      source: deterministicEnvironmentSource({
         epoch: CLOCK_EPOCH,
         slug: SLUG,
         seededCart: journey.seededCart ?? null,
@@ -845,7 +1004,11 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
         store: storeFixtureForJourney(journey),
         quote: QUOTE_FIXTURE,
         tracking: journey.tracking ?? null,
-      })});`,
+        // So os percursos do link publico recebem cotacao com cupom e conta
+        // fechada; nos outros o dublê devolve `config.quote` como sempre, e o
+        // transporte das entradas ja congeladas nao muda.
+        publicLink: PUBLIC_LINK_JOURNEY_IDS.has(journey.id),
+      }),
     });
 
     // O DUBLÊ DO PROVEDOR, EM DUAS LARGURAS.
@@ -1158,7 +1321,7 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
       maxTouchPoints: scenario.android ? 5 : 1,
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(${deterministicEnvironment.toString()})(${JSON.stringify({
+      source: deterministicEnvironmentSource({
         epoch: CLOCK_EPOCH,
         slug: SLUG,
         seededCart: scenario.seededCart ?? null,
@@ -1166,7 +1329,8 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
         store: STORE_FIXTURE,
         quote: QUOTE_FIXTURE,
         textScale: scenario.textScale ?? 1,
-      })});`,
+        publicLink: false,
+      }),
     });
     // O MESMO DUBLÊ ESTREITO DOS PERCURSOS (cluster A). Cada cenario abre a
     // loja pelo mesmo `serve.mjs`, que injeta o `security.js` de
@@ -1296,6 +1460,11 @@ async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
           .toLocaleLowerCase()
           .includes("retir"),
       }));
+      // ESTA CHECAGEM E DO PERFIL BETA, e so dele: o cenario carrega
+      // `STORE_FIXTURE`, onde cupom, entrega e mapa estao desligados, e um
+      // checkout que os mostre esta expondo o que a filial nao tem. Os
+      // percursos do link publico (`PUBLIC_LINK_JOURNEY_IDS`) ligam cupom e
+      // vale de proposito, em outro fixture, e por isso nao passam por aqui.
       if (betaState.deliveryChoice || betaState.coupon || betaState.map) {
         failures.push(
           `checkout beta expos capacidade hard-off: ${JSON.stringify(betaState)}`,
@@ -1937,17 +2106,24 @@ async function openOrderSurface(session) {
   return ".shop-layout__aside";
 }
 
-async function fillIdentityAndSend(session) {
+/**
+ * `nameSelector` existe por causa de UM percurso: em `coupon-refused` o campo
+ * do cupom continua aberto (nao ha chip para substitui-lo) e ele tambem e um
+ * `input[type='text']` dentro de um `.shop-co__block`, ANTES do nome. O
+ * seletor historico continua sendo o padrao para que os doze percursos
+ * congelados nao mudem de transporte; o percurso que precisa aponta para o
+ * campo pelo `autocomplete` que so o nome tem.
+ */
+async function fillIdentityAndSend(
+  session,
+  { nameSelector = ".shop-co__block input[type='text']" } = {},
+) {
   await session.fill(".shop-co__block input[type='tel']", "11987654321", {
     label: "Telefone com DDD",
   });
-  await session.fill(
-    ".shop-co__block input[type='text']",
-    "Cliente Qualidade",
-    {
-      label: "Nome",
-    },
-  );
+  await session.fill(nameSelector, "Cliente Qualidade", {
+    label: "Nome",
+  });
   // Dinheiro exige uma decisão explícita sobre troco. O fixture da jornada
   // representa cliente com valor exato; deixá-lo em `null` mede apenas a
   // validação incompleta do próprio roteiro e não chega ao POST.
@@ -1988,6 +2164,102 @@ async function fillIdentityAndSend(session) {
   await session.probe("confirmacao");
 }
 
+/**
+ * O CAMINHO ATE O CHECKOUT DE ENTREGA, compartilhado.
+ *
+ * `delivery-simple`, `delivery-pin-adjust` e `voucher-on-delivery` percorrem
+ * o MESMO endereco com os MESMOS toques ate o checkout; o que muda e o que
+ * cada um faz la. Duplicar o roteiro faria a diferenca entre eles medir a
+ * divergencia dos roteiros em vez do custo do pino ou do vale.
+ */
+async function driveDeliveryToCheckout(session, { adjustPin }) {
+  await session.waitFor(".shop-card__add");
+  await session.probe("cardapio");
+  await session.tap(".shop-card__add", {
+    label: "Adicionar item ao pedido (+ do card)",
+  });
+  const scope = await openOrderSurface(session);
+  await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+  await session.waitFor(".shop-co");
+  await session.tapByText(".shop-choice", "Entrega", {
+    label: "Entrega no endereco",
+  });
+  await session.waitFor(".shop-field input[autocomplete='postal-code']");
+  await session.probe("endereco");
+  await session.fill(
+    ".shop-field input[autocomplete='postal-code']",
+    "01001000",
+    { label: "CEP" },
+  );
+  // A cotacao dispara sozinha 420ms depois da ultima tecla
+  // (`AddressStep.tsx:192-201`). Esperar a PRIMEIRA resolver antes de
+  // digitar o numero e o que separa "duas consultas" de "uma": sem a espera
+  // as duas pausas se fundem e o gate mediria MENOS chamadas do que o
+  // cliente real gasta — um numero otimista que ninguem consegue reproduzir
+  // no celular.
+  await session.waitForQuote(1);
+  await session.waitFor(".shop-resolved");
+  await session.fill(
+    ".shop-field input[inputmode='numeric']:not([autocomplete])",
+    "1024",
+    { label: "Numero" },
+  );
+  // Esperar a SEGUNDA cotacao e o botao sair de "Calculando…": ele e
+  // `disabled={loading}` (`AddressStep.tsx:450`) e um toque no meio da
+  // janela de 420ms cairia num controle desabilitado. Esperar pelo estado, e
+  // nao por um tempo fixo, e o que impede o gate de reprovar por sorteio
+  // numa maquina mais lenta.
+  await session.waitForQuote(2, { requireCta: true });
+  await session.waitFor(".shop-quote");
+  const pin = await session.recordPinAvailability();
+  if (adjustPin) {
+    assert(
+      pin.adjustable,
+      "MENU_PIN_UNAVAILABLE: este percurso mede o custo de ajustar o pino, e o artefato foi construido sem VITE_MAPBOX_PUBLIC_TOKEN — nao ha pino para ajustar. Meça apenas `delivery-simple` neste artefato.",
+    );
+    session.mark("pino");
+    await session.tapByText(".shop-pin button", "Ajustar ponto", {
+      label: "Ajustar ponto",
+    });
+    // O arrasto em si NAO e contado nem executado: mover o mapa e um gesto
+    // continuo, e a quantidade de pixels arrastados nao e um passo — e a
+    // precisao que o cliente quiser. O que custa passo e ENTRAR e SAIR do
+    // modo de ajuste, e e isso que esta medido.
+    await session.tapByText(".shop-pin button", "Confirmar ponto", {
+      label: "Confirmar ponto",
+    });
+    session.measureFrom("pino", "stepsToAdjustPin");
+    // Confirmar o pino muda `autoKey` (`AddressStep.tsx:185-190,368`) e
+    // dispara MAIS uma cotacao. O custo do pino nao e so de dedo: e uma
+    // consulta paga a mais no teto da loja, e o gate conta as duas coisas.
+    await session.waitForQuote(3, { requireCta: true });
+  }
+  await session.tap(".shop-bar button[type='submit']", {
+    label: "Usar este endereco",
+  });
+  await session.waitFor(".shop-co");
+  await session.probe("checkout (entrega)");
+}
+
+/**
+ * ABRIR O CUPOM E APLICAR UM CODIGO — o gesto dos dois percursos de cupom.
+ *
+ * O bloco do cupom so nasce depois que a cotacao inicial de retirada devolve
+ * o ECO do subtotal (`App.tsx`, o `useEffect` de cotacao no checkout;
+ * `serverUnderstandsCoupons`): esperar por `.shop-co__couponopen` e esperar
+ * por essa cotacao. Tres passos: abrir ("Tenho um cupom"), digitar, aplicar.
+ */
+async function openCouponAndApply(session, code) {
+  await session.waitFor(".shop-co__couponopen");
+  await session.tap(".shop-co__couponopen", { label: "Tenho um cupom" });
+  await session.fill(".shop-co__coupon input[type='text']", code, {
+    label: "Codigo do cupom",
+  });
+  await session.tapByText(".shop-co__coupon button", "Aplicar", {
+    label: "Aplicar cupom",
+  });
+}
+
 const JOURNEYS = [
   {
     id: "pickup-simple",
@@ -2014,72 +2286,7 @@ const JOURNEYS = [
       "Sem ajustar o pino. O passo do pino so EXISTE quando o artefato foi construido com VITE_MAPBOX_PUBLIC_TOKEN — sem token o mapa nao renderiza e o botao 'Ajustar ponto' nao e emitido (AddressStep.tsx:544-546,661). `pinAdjust` no relatorio diz qual dos dois artefatos foi medido, para ninguem ler 'zero passos de pino' como 'ajustar o pino e de graca'.",
     adjustPin: false,
     async drive(session) {
-      await session.waitFor(".shop-card__add");
-      await session.probe("cardapio");
-      await session.tap(".shop-card__add", {
-        label: "Adicionar item ao pedido (+ do card)",
-      });
-      const scope = await openOrderSurface(session);
-      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
-      await session.waitFor(".shop-co");
-      await session.tapByText(".shop-choice", "Entrega", {
-        label: "Entrega no endereco",
-      });
-      await session.waitFor(".shop-field input[autocomplete='postal-code']");
-      await session.probe("endereco");
-      await session.fill(
-        ".shop-field input[autocomplete='postal-code']",
-        "01001000",
-        { label: "CEP" },
-      );
-      // A cotacao dispara sozinha 420ms depois da ultima tecla
-      // (`AddressStep.tsx:192-201`). Esperar a PRIMEIRA resolver antes de
-      // digitar o numero e o que separa "duas consultas" de "uma": sem a espera
-      // as duas pausas se fundem e o gate mediria MENOS chamadas do que o
-      // cliente real gasta — um numero otimista que ninguem consegue reproduzir
-      // no celular.
-      await session.waitForQuote(1);
-      await session.waitFor(".shop-resolved");
-      await session.fill(
-        ".shop-field input[inputmode='numeric']:not([autocomplete])",
-        "1024",
-        { label: "Numero" },
-      );
-      // Esperar a SEGUNDA cotacao e o botao sair de "Calculando…": ele e
-      // `disabled={loading}` (`AddressStep.tsx:450`) e um toque no meio da
-      // janela de 420ms cairia num controle desabilitado. Esperar pelo estado, e
-      // nao por um tempo fixo, e o que impede o gate de reprovar por sorteio
-      // numa maquina mais lenta.
-      await session.waitForQuote(2, { requireCta: true });
-      await session.waitFor(".shop-quote");
-      const pin = await session.recordPinAvailability();
-      if (this.adjustPin) {
-        assert(
-          pin.adjustable,
-          "MENU_PIN_UNAVAILABLE: este percurso mede o custo de ajustar o pino, e o artefato foi construido sem VITE_MAPBOX_PUBLIC_TOKEN — nao ha pino para ajustar. Meça apenas `delivery-simple` neste artefato.",
-        );
-        session.mark("pino");
-        await session.tapByText(".shop-pin button", "Ajustar ponto", {
-          label: "Ajustar ponto",
-        });
-        // O arrasto em si NAO e contado nem executado: mover o mapa e um gesto
-        // continuo, e a quantidade de pixels arrastados nao e um passo — e a
-        // precisao que o cliente quiser. O que custa passo e ENTRAR e SAIR do
-        // modo de ajuste, e e isso que esta medido.
-        await session.tapByText(".shop-pin button", "Confirmar ponto", {
-          label: "Confirmar ponto",
-        });
-        session.measureFrom("pino", "stepsToAdjustPin");
-        // Confirmar o pino muda `autoKey` (`AddressStep.tsx:185-190,368`) e
-        // dispara MAIS uma cotacao. O custo do pino nao e so de dedo: e uma
-        // consulta paga a mais no teto da loja, e o gate conta as duas coisas.
-        await session.waitForQuote(3, { requireCta: true });
-      }
-      await session.tap(".shop-bar button[type='submit']", {
-        label: "Usar este endereco",
-      });
-      await session.waitFor(".shop-co");
-      await session.probe("checkout (entrega)");
+      await driveDeliveryToCheckout(session, { adjustPin: this.adjustPin });
       await fillIdentityAndSend(session);
     },
   },
@@ -2290,6 +2497,115 @@ const JOURNEYS = [
       await session.recordCspEvidence();
     },
   },
+  {
+    id: "coupon-applied",
+    title: "Retirada com cupom aplicado (link publico)",
+    notes:
+      "Prova da parede BLK-PUBLIC-LINK-001, 1 de 3. Mesmo destino de `pickup-simple`: a diferenca de passos E o custo do cupom (abrir, digitar, aplicar). A evidencia e o chip com o codigo e o valor, o corpo do pedido levando o cupom, e o total da confirmacao igual ao total com desconto que o servidor (dublado) fechou.",
+    async drive(session) {
+      await session.waitFor(".shop-card__add");
+      await session.probe("cardapio");
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item ao pedido (+ do card)",
+      });
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await openCouponAndApply(session, PUBLIC_LINK_COUPON.code);
+      // O CHIP E A PROVA VISUAL de que o codigo pegou (CheckoutScreen, D1):
+      // a UI so o mostra quando a cotacao voltou com `coupon.applied`.
+      await session.waitFor(".shop-coupon-chip");
+      session.attest("couponChip", await session.textOf(".shop-coupon-chip"));
+      await session.probe("checkout (cupom aplicado)");
+      await fillIdentityAndSend(session);
+      const outcome = await session.attestOrderOutcome();
+      // O que prova que o cupom VIAJOU e o token da cotacao no corpo do
+      // pedido, com o codigo dentro — e nao um campo solto que o contrato
+      // nao tem.
+      assert(
+        outcome.order?.couponCode === PUBLIC_LINK_COUPON.code &&
+          outcome.order.discountCents > 0,
+        `MENU_PUBLIC_LINK_COUPON_NOT_SENT: o pedido saiu sem o token da cotacao com cupom (${JSON.stringify(outcome.order)})`,
+      );
+      assert(
+        outcome.confirmationTotalDigits === String(outcome.order.totalCents),
+        `MENU_PUBLIC_LINK_TOTAL_MISMATCH: a confirmacao mostra ${JSON.stringify(outcome.confirmationTotal)} e o servidor fechou ${outcome.order.totalCents} centavos`,
+      );
+    },
+  },
+  {
+    id: "coupon-refused",
+    title: "Retirada com cupom recusado (link publico)",
+    notes:
+      "Prova da parede BLK-PUBLIC-LINK-001, 2 de 3. O mesmo caminho com um codigo que o servidor recusa (EXPIRADO): a frase unica de recusa aparece, nenhum chip nasce, o pedido sai SEM cupom e o total da confirmacao e o subtotal cheio. O campo do cupom fica aberto ate o fim — por isso o nome e preenchido pelo seletor de autocomplete.",
+    async drive(session) {
+      await session.waitFor(".shop-card__add");
+      await session.probe("cardapio");
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item ao pedido (+ do card)",
+      });
+      const scope = await openOrderSurface(session);
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      await openCouponAndApply(session, "EXPIRADO");
+      // A recusa e um `<p role="alert">` no bloco do cupom, com a frase unica
+      // do contrato (`t.coupon.refused`). O `<span role="alert">` do telefone
+      // e outro elemento e outra tag; `p` desambigua.
+      await session.waitFor(".shop-co__block p.shop-field__hint[role='alert']");
+      const refusal = await session.textOf(
+        ".shop-co__block p.shop-field__hint[role='alert']",
+      );
+      assert(
+        typeof refusal === "string" &&
+          refusal.includes("Não foi possível aplicar este cupom."),
+        `MENU_PUBLIC_LINK_REFUSAL_MISSING: a recusa nao trouxe a frase do contrato (${JSON.stringify(refusal)})`,
+      );
+      session.attest("refusal", refusal);
+      assert(
+        !(await session.visible(".shop-coupon-chip")),
+        "MENU_PUBLIC_LINK_CHIP_ON_REFUSAL: a UI marcou um cupom que o servidor recusou",
+      );
+      await session.probe("checkout (cupom recusado)");
+      await fillIdentityAndSend(session, {
+        nameSelector: ".shop-co__block input[autocomplete='name']",
+      });
+      const outcome = await session.attestOrderOutcome();
+      assert(
+        outcome.order &&
+          outcome.order.couponCode === null &&
+          outcome.order.discountCents === 0,
+        `MENU_PUBLIC_LINK_REFUSED_COUPON_SENT: o pedido levou um cupom recusado (${JSON.stringify(outcome.order)})`,
+      );
+      assert(
+        outcome.confirmationTotalDigits === String(outcome.order.totalCents),
+        `MENU_PUBLIC_LINK_TOTAL_MISMATCH: a confirmacao mostra ${JSON.stringify(outcome.confirmationTotal)} e o servidor fechou ${outcome.order.totalCents} centavos`,
+      );
+    },
+  },
+  {
+    id: "voucher-on-delivery",
+    title: "Entrega paga com vale-refeicao na porta (link publico)",
+    adjustPin: false,
+    notes:
+      "Prova da parede BLK-PUBLIC-LINK-001, 3 de 3. O mesmo endereco de `delivery-simple`; no checkout o cliente escolhe o vale. A evidencia e o corpo do pedido com `paymentIntent: VOUCHER_ON_DELIVERY` e a confirmacao dizendo 'Vale-refeição' (`t.payment.voucherPlaced`).",
+    async drive(session) {
+      await driveDeliveryToCheckout(session, { adjustPin: this.adjustPin });
+      await session.tapByText(".shop-pay__card", "Vale-refeição", {
+        label: "Pagar com vale-refeicao na entrega",
+      });
+      await session.probe("checkout (vale na entrega)");
+      await fillIdentityAndSend(session);
+      const outcome = await session.attestOrderOutcome();
+      assert(
+        outcome.order?.paymentIntent === "VOUCHER_ON_DELIVERY",
+        `MENU_PUBLIC_LINK_VOUCHER_NOT_SENT: o pedido saiu com paymentIntent ${JSON.stringify(outcome.order?.paymentIntent)}`,
+      );
+      assert(
+        outcome.confirmationFacts.includes("Vale-refeição"),
+        `MENU_PUBLIC_LINK_VOUCHER_NOT_CONFIRMED: a confirmacao nao diz a forma de pagamento (${JSON.stringify(outcome.confirmationFacts)})`,
+      );
+    },
+  },
 ];
 
 /* ── A sessao: quem conta os passos e roda as sondas ─────────────────────── */
@@ -2301,6 +2617,10 @@ function createSession({ cdp, viewport, journey }) {
   const derived = {};
   const foldChecks = [];
   const reachChecks = [];
+  // O que um percurso do link publico ATESTA (texto do chip, frase da recusa,
+  // livro do pedido). Nao e comparado pela catraca: e a evidencia que a parede
+  // BLK-PUBLIC-LINK-001 pede para alguem ler.
+  const attested = {};
   let pinAdjust = null;
 
   const record = (kind, label, detail) => {
@@ -2745,6 +3065,41 @@ function createSession({ cdp, viewport, journey }) {
       derived[key] = value;
     },
 
+    /** Evidencia em texto, para o relatorio — nunca para a catraca. */
+    attest(key, value) {
+      attested[key] = value;
+    },
+
+    /**
+     * O LIVRO DO PEDIDO CONTRA A TELA DE CONFIRMACAO.
+     *
+     * `gate.order` e o que o dublê do backend anotou ao receber o POST
+     * (forma de pagamento, cupom que valeu, desconto, total); a confirmacao
+     * e o que o cliente le. Comparar os dois por DIGITOS (e nao por texto
+     * formatado) evita amarrar a prova ao separador de milhar ou ao espaco
+     * fino entre "R$" e o numero.
+     */
+    async attestOrderOutcome() {
+      const outcome = await evaluate(cdp, () => {
+        const done = document.querySelector(".shop-done2");
+        const facts = done
+          ? [...done.querySelectorAll("dd")].map((node) =>
+              (node.textContent ?? "").replace(/\s+/g, " ").trim(),
+            )
+          : [];
+        const total = facts.find((text) => text.startsWith("R$")) ?? null;
+        return {
+          order: globalThis.__menuGate?.order ?? null,
+          quotes: globalThis.__menuGate?.publicLinkQuotes ?? [],
+          confirmationFacts: facts,
+          confirmationTotal: total,
+          confirmationTotalDigits: total ? total.replace(/\D/g, "") : null,
+        };
+      });
+      Object.assign(attested, outcome);
+      return outcome;
+    },
+
     /** Marca o inicio de uma contagem parcial (usada pela metrica da UX2). */
     mark(name) {
       marks.set(name, interactions.length);
@@ -3067,6 +3422,9 @@ function createSession({ cdp, viewport, journey }) {
         provider: providerDouble
           ? { ...runtime.provider, servedByDouble: providerDouble.served }
           : null,
+        ...(PUBLIC_LINK_JOURNEY_IDS.has(journey.id)
+          ? { publicLink: attested }
+          : {}),
         abandonment,
         hardFailures,
       };
@@ -3549,13 +3907,33 @@ function surfaceProbe({ surface, destructiveTargetPx }) {
  * (`openedAt`, linha 122) e a sacola le `localStorage` na inicializacao do
  * estado (`cart.ts:81`). Instalar depois seria instalar tarde.
  */
-function deterministicEnvironment(config) {
+/**
+ * A FONTE INJETADA NA PAGINA: o ambiente e as regras do link publico juntos.
+ * Uma funcao so para os dois lugares que injetam (`auditJourney` e
+ * `auditPub03Scenario`), para que nenhum deles esqueca as regras.
+ */
+function deterministicEnvironmentSource(config) {
+  return `(${deterministicEnvironment.toString()})(${JSON.stringify(
+    config,
+  )}, (${publicLinkRules.toString()})(${JSON.stringify(PUBLIC_LINK_COUPON)}));`;
+}
+
+function deterministicEnvironment(config, rules) {
   const epoch = Date.parse(config.epoch);
   const gate = {
     clockOffsetMs: 0,
     runtimeErrors: [],
     longTimers: [],
     calls: {},
+    /**
+     * O LIVRO DO PEDIDO: o que o dublê do backend anotou ao receber o POST —
+     * forma de pagamento pedida, cupom que valeu, desconto e total. E a
+     * evidencia dos percursos do link publico (`attestOrderOutcome`), e fica
+     * anotado em todo percurso porque anotar nao muda numero nenhum.
+     */
+    order: null,
+    /** As cotacoes do link publico, com o cupom pedido e a decisao. */
+    publicLinkQuotes: [],
     /**
      * A CSP RECUSOU ALGUMA COISA? Esta lista e o instrumento que faltava.
      *
@@ -3924,7 +4302,64 @@ function deterministicEnvironment(config) {
     }
     if (method === "POST" && path.endsWith("/quote")) {
       count("quote");
-      return json(config.quote);
+      if (!config.publicLink) return json(config.quote);
+      /*
+       * A COTACAO DO LINK PUBLICO — com a conta fechada e o cupom decidido.
+       *
+       * O contrato (`public-response-schemas.ts`, `quoteResponseV1`) e o do
+       * servidor real (`delivery-quote.service.ts`): na retirada o endereco
+       * vem com strings VAZIAS e coordenada nula, e nos dois casos `totals`
+       * ecoa o `subtotalCents` que a tela mandou — e esse eco que acende o
+       * campo de cupom (`serverUnderstandsCoupons` exige > 0). O desconto e
+       * decidido por `rules.quoteCoupon`, a mesma regra pura que o teste
+       * unitario prova.
+       */
+      const body = JSON.parse(String(init.body ?? "{}"));
+      const pickup = body.fulfillment === "PICKUP";
+      const subtotalCents = Number(body.subtotalCents) || 0;
+      const feeCents = pickup ? 0 : config.quote.delivery.feeCents;
+      const coupon = rules.quoteCoupon(body.couponCode, subtotalCents);
+      gate.publicLinkQuotes.push({
+        fulfillment: pickup ? "PICKUP" : "DELIVERY",
+        couponCode: body.couponCode ?? null,
+        applied: coupon.applied,
+        discountCents: coupon.discountCents,
+      });
+      const base = pickup
+        ? {
+            address: {
+              street: "",
+              district: "",
+              city: "",
+              state: "",
+              postalCode: "",
+            },
+            coordinate: null,
+            precision: {
+              source: "CEP_CENTROID",
+              meters: 0,
+              preciseEnough: false,
+            },
+            delivery: {
+              withinRange: true,
+              feeCents: 0,
+              distanceMeters: 0,
+              etaMinutes: null,
+              estimated: false,
+            },
+          }
+        : config.quote;
+      return json({
+        ...base,
+        coupon,
+        quoteToken: rules.quoteToken(pickup ? "PICKUP" : "DELIVERY", coupon),
+        totals: {
+          subtotalCents,
+          feeCents,
+          discountCents: coupon.discountCents,
+          totalCents: subtotalCents + feeCents - coupon.discountCents,
+        },
+      });
     }
     if (method === "GET" && path.includes("/t/")) {
       count("track");
@@ -3987,7 +4422,7 @@ function deterministicEnvironment(config) {
       // O TOTAL e do servidor, sempre: e ele que a tela de confirmacao mostra
       // (`App.tsx:253`). Calcular aqui a partir do cardapio e do token de
       // cotacao e o que faz o numero medido significar alguma coisa.
-      let totalCents = 0;
+      let subtotalCents = 0;
       for (const item of body.items ?? []) {
         const product = priceOf(item.productId);
         if (!product) continue;
@@ -4000,11 +4435,19 @@ function deterministicEnvironment(config) {
             if (option) unit += option.priceCents * (choice.quantity || 1);
           }
         }
-        totalCents += unit * item.quantity;
+        subtotalCents += unit * item.quantity;
       }
-      if (body.fulfillment === "DELIVERY" && body.quoteToken) {
-        totalCents += config.quote.delivery.feeCents;
-      }
+      const feeCents =
+        body.fulfillment === "DELIVERY" && body.quoteToken
+          ? config.quote.delivery.feeCents
+          : 0;
+      // O CUPOM E DESCONTADO AQUI, como no servidor real: contra o cardapio,
+      // item a item, nunca pelo numero que a tela mandou, e lido de DENTRO do
+      // `quoteToken` (`rules.couponFromToken`) — o corpo do pedido nao leva
+      // codigo de cupom (`PlaceOrderPayload`). O livro registra o token que
+      // chegou, o cupom que valeu e o total.
+      gate.order = rules.orderOutcome(body, subtotalCents, feeCents);
+      const totalCents = gate.order.totalCents;
       gate.lastTotalCents = totalCents;
 
       /*
@@ -4535,6 +4978,27 @@ function storeFixtureForJourney(journey) {
       ...STORE_FIXTURE,
       onlinePayment: journey.onlinePayment,
       onDeliveryPayment: ONLY_CASH_AT_THE_DOOR,
+    };
+  }
+  if (PUBLIC_LINK_JOURNEY_IDS.has(journey.id)) {
+    // A FILIAL DO LINK PUBLICO: cupom ligado nos tres percursos; entrega e
+    // vale na porta so no percurso do vale, porque o vale e "na entrega" por
+    // definicao. Mapa continua desligado — o pino e outra parede.
+    const voucher = journey.id === "voucher-on-delivery";
+    return {
+      ...STORE_FIXTURE,
+      fulfillment: { pickup: true, delivery: voucher },
+      capabilities: { coupon: true, addressMap: false },
+      ...(voucher
+        ? {
+            onDeliveryPayment: {
+              cash: true,
+              card: false,
+              pix: false,
+              voucher: true,
+            },
+          }
+        : {}),
     };
   }
   if (!CONDITIONAL_JOURNEY_IDS.has(journey.id)) return STORE_FIXTURE;
@@ -5457,9 +5921,12 @@ export {
   MENU_FIXTURE,
   PUB03_BUDGET,
   PUB03_INP_RUNS,
+  PUBLIC_LINK_COUPON,
+  PUBLIC_LINK_JOURNEY_IDS,
   STORE_FIXTURE,
   mergeBaselineEntries,
   pub03InpVerdict,
+  publicLinkRules,
   pub03PerformanceVerdict,
   surfaceProbe,
 };
