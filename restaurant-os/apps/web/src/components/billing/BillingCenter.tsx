@@ -119,6 +119,18 @@ export function BillingCenter({
     placeholderData: (previous) => previous,
   });
 
+  // Saldo devido, inteiro e sem janela: "Em aberto" nao e recorte de periodo.
+  // Fica fora de `billingSignals` de proposito — se esta leitura falhar, a
+  // tela continua conhecida e o cartao diz que o saldo nao veio.
+  const outstandingQuery = useQuery({
+    queryKey: ["bills", "outstanding"],
+    queryFn: () => api.billsOutstanding(token as string),
+    enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+
   const detailQuery = useQuery({
     queryKey: ["bills", "detail", selectedBillId],
     queryFn: () => api.bill(token as string, selectedBillId as string),
@@ -301,7 +313,11 @@ export function BillingCenter({
         updatedAt={billingUpdatedAt}
         surface="billing"
         onRetry={() =>
-          Promise.all([listQuery.refetch(), metricsQuery.refetch()])
+          Promise.all([
+            listQuery.refetch(),
+            metricsQuery.refetch(),
+            outstandingQuery.refetch(),
+          ])
         }
       >
         {/* Aviso do caixa: fonte propria. Enquanto nunca respondeu nao afirma
@@ -340,7 +356,10 @@ export function BillingCenter({
           onRefresh={() => void refresh()}
         />
 
-        <BillingMetrics bills={metricsQuery.data?.data ?? []} />
+        <BillingMetrics
+          bills={metricsQuery.data?.data ?? []}
+          outstanding={outstandingQuery.data ?? null}
+        />
 
         <div className="billing-workspace">
           <div className="billing-list-panel">
