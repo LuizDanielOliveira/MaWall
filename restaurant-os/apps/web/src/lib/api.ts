@@ -5441,6 +5441,8 @@ export type AddressCandidate = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
+  /** Preco previo em linha reta; o ponto escolhido e cotado por rota. */
+  feeEstimated?: boolean;
 };
 
 export type AddressSearchResult = {

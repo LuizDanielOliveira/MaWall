@@ -243,11 +243,21 @@ export function AddressPicker({
                       })}
                     </b>
                   )}
-                  <em>
+                  <em
+                    title={
+                      candidate.feeEstimated && candidate.feeCents != null
+                        ? t("delivery.address.feeEstimatedHint")
+                        : undefined
+                    }
+                  >
                     {candidate.outOfRange
                       ? t("delivery.address.outBadge")
                       : candidate.feeCents != null
-                        ? formatCurrency(candidate.feeCents)
+                        ? candidate.feeEstimated
+                          ? t("delivery.address.feeEstimated", {
+                              fee: formatCurrency(candidate.feeCents),
+                            })
+                          : formatCurrency(candidate.feeCents)
                         : "—"}
                   </em>
                 </span>
