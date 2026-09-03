@@ -610,10 +610,10 @@ async function main() {
             },
           };
 
-    // A CATRACA DOS VITAIS (cluster C). Ate 03/09/2026 a baseline guardava
-    // passos e pontos de abandono; LCP, INP e CLS so tinham teto fixo, entao
-    // uma tela que dobrasse de 900 para 1800 ms continuava "boa". Agora cada
-    // cenario congela os tres numeros e regressao acima da tolerancia reprova.
+    // A BASELINE DOS VITAIS (cluster C). Cada cenario grava LCP, INP e CLS.
+    // CLS e catraca (piora reprova); LCP e INP sao informacao ao lado do teto
+    // absoluto do cenario — ver `pub03PerformanceVerdict` para o porque,
+    // medido no primeiro CI em que isto rodou.
     const vitals = await auditPub03PerformanceRatchet(pub03.scenarios, {
       update: updateBaseline,
       scoped: requestedPub03Scenarios.length > 0,
@@ -668,6 +668,7 @@ async function main() {
       improvements: baseline.improvements,
       performanceRatchet: vitals.summary,
       performanceImprovements: vitals.improvements,
+      performanceDrift: vitals.drift,
       betaCertification: pub03,
       capabilityProfiles: {
         beta: {
@@ -4899,18 +4900,38 @@ async function auditRatchet(results, { update, scoped }) {
 }
 
 /**
- * A TOLERANCIA DOS VITAIS, e por que nao e zero.
+ * O QUE A BASELINE DOS VITAIS REPROVA — e o que ela so INFORMA.
  *
- * Passos e campos sao inteiros deterministicos; LCP, INP e CLS nao. Mesmo
- * cenario, mesma maquina, mesmo Chromium: o INP ja reprovou por sorteio duas
- * vezes (ver `pub03InpVerdict`). Uma catraca exata sobre esses numeros seria
- * uma catraca que reprova por ruido e que ninguem mais leria. A regra:
+ * A primeira versao desta catraca (03/09/2026, mesma manha) tratava LCP e
+ * INP como catraca com tolerancia (25% E 100 ms) e reprovou o CI no primeiro
+ * PR em que rodou: a baseline foi gravada num container em que os cenarios
+ * sem throttling medem LCP de 136 a 232 ms, e o runner do GitHub mediu os
+ * MESMOS cenarios, no MESMO commit, entre 272 e 488 ms — o dobro, em todos
+ * os doze, nas duas rodadas do job. Os dois cenarios com rede/CPU emuladas
+ * (1316 e 1664 ms) passaram com diferenca de 2%, porque neles a latencia
+ * emulada domina e a maquina nao. Ou seja: o valor absoluto de LCP/INP num
+ * cenario sem throttling e uma propriedade da MAQUINA, e uma tolerancia
+ * pensada para o ruido de uma maquina so nao atravessa duas. O portao local
+ * nao pega isso porque a baseline nasce na mesma maquina que a compara.
  *
- *   - LCP e INP pioram quando sobem MAIS DE 25% E mais de 100 ms ao mesmo
- *     tempo (as duas condicoes: +30% de 60 ms e ruido; +300 ms de 900 nao e);
- *   - CLS piora quando sobe mais de 0,02 (um quinto do teto "bom");
- *   - melhora e relatada quando o numero cai mais de 10% e mais de 100 ms
- *     (ou 0,02), com a instrucao de congelar.
+ * A regra, decidida pelo dono no PR #195:
+ *
+ *   - CLS e catraca: piora acima de 0,02 (um quinto do teto "bom") reprova;
+ *     ele mede geometria de layout, e nao velocidade da maquina;
+ *   - LCP e INP NAO reprovam contra a baseline. Quem reprova e o TETO
+ *     ABSOLUTO do cenario (`budgets`: a fronteira "bom" do Web Vitals, ou a
+ *     do "ruim" no cenario de CPU 4x), conferido em `auditPub03Scenario`. O
+ *     valor gravado na baseline e INFORMACAO: quando o medido se afasta dele
+ *     mais de 25% E mais de 100 ms, para qualquer lado, o relatorio diz
+ *     (`performanceDrift`), e ninguem le "dobrou" sem saber em que maquina;
+ *   - melhora NUNCA reprova, em nenhuma metrica;
+ *   - cenario sem vitais na baseline, ou baseline com cenario que nao existe
+ *     mais, continua pedindo `pnpm check:menu:browser:update` — isso e
+ *     contabilidade, e contabilidade e deterministica.
+ *
+ * O que se perde, dito com todas as letras: uma tela que dobrasse de 900
+ * para 1800 ms dentro do teto de 2500 ms so aparece no relatorio, nao no
+ * vermelho. O que se ganha: um vermelho que significa produto, e nao runner.
  *
  * Pura e exportada: `scripts/tests/menu-browser-quality-performance.test.mjs`.
  */
@@ -4918,18 +4939,19 @@ const VITALS_TOLERANCE = Object.freeze({
   ratio: 0.25,
   absoluteMs: 100,
   cls: 0.02,
-  improvementRatio: 0.1,
 });
 
 function pub03PerformanceVerdict(scenarioId, measured, previous) {
   const failures = [];
   const improvements = [];
+  const drift = [];
   if (!previous) {
     return {
       failures: [
         `baseline nao tem vitais para ${scenarioId}; rode pnpm check:menu:browser:update depois de revisar`,
       ],
       improvements,
+      drift,
     };
   }
   for (const metric of ["lcpMs", "inpMs"]) {
@@ -4939,19 +4961,16 @@ function pub03PerformanceVerdict(scenarioId, measured, previous) {
       failures.push(`baseline de ${scenarioId} nao tem ${metric}`);
       continue;
     }
+    const delta = actual - before;
     if (
-      actual > before * (1 + VITALS_TOLERANCE.ratio) &&
-      actual - before > VITALS_TOLERANCE.absoluteMs
+      Math.abs(delta) > before * VITALS_TOLERANCE.ratio &&
+      Math.abs(delta) > VITALS_TOLERANCE.absoluteMs
     ) {
-      failures.push(
-        `${scenarioId}: ${metric} piorou de ${before} para ${actual}`,
-      );
-    } else if (
-      actual < before * (1 - VITALS_TOLERANCE.improvementRatio) &&
-      before - actual > VITALS_TOLERANCE.absoluteMs
-    ) {
-      improvements.push(
-        `${scenarioId}: ${metric} caiu de ${before} para ${actual} — congele com pnpm check:menu:browser:update`,
+      const percent = Math.round((delta / before) * 100);
+      drift.push(
+        `${scenarioId}: ${metric} ${before} na baseline, ${actual} medido (${
+          delta > 0 ? "+" : ""
+        }${percent}%) — informativo: LCP/INP dependem da maquina; quem reprova e o teto absoluto do cenario`,
       );
     }
   }
@@ -4968,7 +4987,7 @@ function pub03PerformanceVerdict(scenarioId, measured, previous) {
   } else {
     failures.push(`baseline de ${scenarioId} nao tem cls`);
   }
-  return { failures, improvements };
+  return { failures, improvements, drift };
 }
 
 function vitalsOf(scenario) {
@@ -5005,6 +5024,7 @@ async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
     return {
       failures: [],
       improvements: [],
+      drift: [],
       summary: { mode: "updated", path: label, scenarios: measured.size },
     };
   }
@@ -5013,6 +5033,7 @@ async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
     return {
       failures: [`baseline ausente em ${label}`],
       improvements: [],
+      drift: [],
       summary: { mode: "missing", path: label, scenarios: 0 },
     };
   }
@@ -5020,10 +5041,12 @@ async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
   const previous = document.pub03Performance ?? {};
   const failures = [];
   const improvements = [];
+  const drift = [];
   for (const [id, value] of measured) {
     const verdict = pub03PerformanceVerdict(id, value, previous[id]);
     failures.push(...verdict.failures);
     improvements.push(...verdict.improvements);
+    drift.push(...verdict.drift);
   }
   if (!scoped) {
     for (const id of Object.keys(previous)) {
@@ -5037,10 +5060,14 @@ async function auditPub03PerformanceRatchet(scenarios, { update, scoped }) {
   return {
     failures,
     improvements,
+    drift,
     summary: {
       mode: scoped ? "compared-scoped" : "compared",
       path: label,
       scenarios: measured.size,
+      // O medido desta rodada, ao lado do gravado: e o que o CI vai mostrar
+      // quando o runner for outra maquina.
+      measured: Object.fromEntries(measured),
     },
   };
 }
