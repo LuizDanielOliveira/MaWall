@@ -13,19 +13,21 @@ Legenda de estado:
 - **não é defeito** — com o argumento.
 - **do dono / de terceiro** — depende de credencial, hardware ou contrato; não vira PR.
 
-PRs desta rodada: **PR 1** = casca de Configurações (+ este arquivo);
-**PR 2** = Visão geral; **PR 3** = maquininha Point e sobras das outras telas.
+PRs desta rodada: **PR 1 = #197** (casca de Configurações + este arquivo);
+**PR 2 = #200** (Visão geral); **PR 3 = #201** (maquininha Point, resíduos do
+painel da conta e sobras das outras telas). Os três estão em rascunho, cada um
+com o portão local `--required` verde (42 etapas).
 
 ## Placar
 
 | família | achados | fechados antes | fechados nesta rodada | não é defeito / do dono | ficam abertos |
 |---|---:|---:|---:|---:|---:|
-| Configurações (casca) | 18 | 0 | 18 (PR 1) | 0 | 0 |
-| Visão geral | 22 | 1 (#189, aberto) | 21 (PR 2) | 0 | 0 |
-| Maquininha Point | 16 | 1 (#189, aberto) | 15 (PR 3) | 0 | 0 |
-| Conta de recebimento | 17 | 17 (#187, #185) | 2 resíduos (PR 3) | 0 | 0 |
+| Configurações (casca) | 18 | 0 | 18 (PR 1, #197) | 0 | 0 |
+| Visão geral | 22 | 1 (#189, aberto) | 21 (PR 2, #200) | 0 | 0 |
+| Maquininha Point | 16 | 1 (#189, aberto) | 15 (PR 3, #201) | 0 | 0 |
+| Conta de recebimento | 17 | 17 (#187, #185) | 2 resíduos (PR 3, #201) | 0 | 0 |
 | Entrada, MFA e segurança | 11 | 11 (#185, #182, #188 aberto) | 0 | 0 | 0 |
-| Telas escritas à mão (17 notas) | 22 | 17 | 5 (PR 2/3) | 3 do dono | 0 |
+| Telas escritas à mão (17 notas) | 22 | 17 | 5 (PR 3, #201) | 3 do dono | 2 parciais (dia no turno; SalonView inteiro) |
 
 ## /app/settings — Centro de Configurações, a casca (`agente-centro-de-configura-es-a-casca-apps.md`)
 
@@ -162,7 +164,7 @@ Nenhum achado de código. A pendência é de varredura (o painel "Entrega de ale
 | achado | gravidade | estado | evidência / o que muda |
 |---|---|---|---|
 | "Em aberto" mostra menos dinheiro do que o cliente deve | sério | fechado em #181 | `GET /bills/outstanding` (`bills.controller.ts:60-62`, `bills.service.ts:250-282`, sem janela e sem teto); `BillingMetrics.tsx:54-69` consome o saldo do servidor e mostra "—" quando não veio. |
-| Três definições de "hoje", nenhuma é o turno | sério | aberto → PR 3 (parcial) | A duplicação em `BillingMetrics` sumiu (#181), mas `billing.utils.ts:128` e `orders.utils.ts:180` seguem com `setHours(0,0,0,0)` no fuso do **aparelho**; o caixa conta por turno. Nesta rodada as duas passam a calcular o dia no **fuso da filial** (uma função só, `lib/business-day.js`), e o rótulo do período diz o fuso. **Fica aberto** ancorar o dia comercial no turno ou num "dia comercial da filial": é decisão de produto (que hora começa o dia?) e muda contratos de relatório — registrado, não feito. |
+| Três definições de "hoje", nenhuma é o turno | sério | aberto → PR 3 (parcial) | A duplicação em `BillingMetrics` sumiu (#181), mas `billing.utils.ts:128` e `orders.utils.ts:180` seguem com `setHours(0,0,0,0)` no fuso do **aparelho**; o caixa conta por turno. No #201 as duas passam a calcular o dia no **fuso da filial** (uma função só, `lib/business-day.js`, com prova de virada de horário de verão), e o rótulo do período vira "Hoje (dia da filial)". **Fica aberto** ancorar o dia comercial no turno ou num "dia comercial da filial": é decisão de produto (que hora começa o dia?) e muda contratos de relatório — registrado, não feito. |
 | Erro do servidor chega cru | menor | fechado em #185 | `billing.utils.ts:298-318` traduz por código (`BILL_*`). |
 | Pagamento acima do total ficaria invisível | melhoria | fechado em #181 | `overpaidCents` (`bills.service.ts:264-282`), "A devolver" em `BillingMetrics.tsx:58-63`. |
 
@@ -190,7 +192,7 @@ Nenhum achado de código. Telefone e e-mail sem máscara sob `customer.view` é 
 
 | achado | gravidade | estado | evidência / o que muda |
 |---|---|---|---|
-| Um arquivo de 4.703 linhas segura o salão inteiro | melhoria | aberto → PR 3 (parcial) | `SalonView.tsx` continua com 4.703 linhas; o que já saiu (`SalonLiveScene`, `FloorModal`, `SalonActionAlert`) não é o inspector. Nesta rodada sai o bloco mais autocontido que dá para extrair sem mexer em `runPrimaryAction`; o resto **fica aberto**: extrair inspector/lista de espera/ações de IA inteiros é refatoração de dias, sem defeito de comportamento por trás, e não cabe numa rodada de correção. |
+| Um arquivo de 4.703 linhas segura o salão inteiro | melhoria | aberto → PR 3 (parcial) | `SalonView.tsx` continua com 4.703 linhas; o que já saiu (`SalonLiveScene`, `FloorModal`, `SalonActionAlert`) não é o inspector. No #201 sai o bloco mais autocontido que dá para extrair sem mexer em `runPrimaryAction`: o plano espacial (498 linhas de funções puras) vai para `salon-spatial-plan.ts`, e o componente fica com 4.210. O resto **fica aberto**: extrair inspector/lista de espera/ações de IA inteiros é refatoração de dias, sem defeito de comportamento por trás, e não cabe numa rodada de correção. |
 
 ### /app/help — `tela-help.md`
 
