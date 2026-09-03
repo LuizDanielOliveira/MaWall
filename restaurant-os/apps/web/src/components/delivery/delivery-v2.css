@@ -746,7 +746,7 @@
   margin-block-start: 2px;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -803,20 +803,20 @@
 .rd-ifood-driver > header span {
   display: block;
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   text-transform: uppercase;
 }
 
 .rd-ifood-driver > header h2 {
   margin: 2px 0 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .rd-ifood-driver > header p {
   margin: 2px 0 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .rd-ifood-driver > header > button {
@@ -850,13 +850,13 @@
 
 .rd-ifood-state strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .rd-ifood-state p {
   margin: 2px 0 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
@@ -897,14 +897,14 @@
 
 .rd-ifood-facts dt {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   text-transform: uppercase;
 }
 
 .rd-ifood-facts dd {
   margin: 2px 0 0;
   color: var(--ros-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -928,7 +928,7 @@
 
 .rd-ifood-tracking > span {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -939,7 +939,7 @@
   background: var(--ros-canvas-soft);
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -955,14 +955,14 @@
   border-radius: 8px;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .rd-ifood-tracking > small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .rd-ifood-quote {
@@ -973,14 +973,14 @@
 .rd-ifood-quote > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
 .rd-ifood-validity {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .rd-ifood-actions {
@@ -999,7 +999,7 @@
   border-radius: 10px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .rd-ifood-alert > svg {
@@ -1018,7 +1018,7 @@
   border-radius: 8px;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1026,7 +1026,7 @@
 .rd-ifood-error {
   margin: 0;
   color: var(--ros-danger-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* FALHA DE CARGA COM SAIDA. Usada onde uma consulta que alimenta um painel
@@ -1042,7 +1042,7 @@
   border-radius: 10px;
   background: var(--ros-danger-soft);
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .rd-load-alert > svg {
@@ -1061,7 +1061,7 @@
   border-radius: 8px;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1076,7 +1076,7 @@
 .rd-ifood-cancel > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
@@ -1104,13 +1104,13 @@
 
 .rd-ifood-external > header > strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .rd-ifood-external > header > p {
   margin: 2px 0 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
@@ -1123,7 +1123,7 @@
   background: var(--ros-canvas-soft);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   overflow-wrap: anywhere;
 }
 
@@ -1143,7 +1143,7 @@
   align-items: flex-start;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -1171,7 +1171,7 @@
 
 .rd-ifood-form > label > span {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -1183,7 +1183,7 @@
   border-radius: 8px;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .rd-ifood-form input:focus-visible {
@@ -1215,7 +1215,7 @@
   gap: 5px;
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .rd-ifood-external-ready > p > svg {
@@ -1230,7 +1230,7 @@
   border-radius: 8px;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1515,7 +1515,7 @@
   justify-content: center;
   min-block-size: 40px;
   padding-inline: 12px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 /* Mesma altura dos botões ao lado: um seletor de 28px encostado num botão de
@@ -1523,7 +1523,7 @@
 [data-ui-version="2"] .rd-row-actions select {
   min-block-size: 40px;
   padding-inline: 8px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 /*

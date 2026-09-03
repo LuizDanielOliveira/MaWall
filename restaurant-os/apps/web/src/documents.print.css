@@ -12,7 +12,7 @@
   border: 1px solid var(--ros-border, #d9dceb);
   background: var(--ros-surface, #fff);
   color: var(--ros-text, #1b2030);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   padding: 7px 12px;
   white-space: nowrap;
@@ -47,7 +47,7 @@
 .doc-print-btn-chip {
   padding: 5px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 /* ----- modal de pré-visualização ----------------------------------------- */
@@ -82,7 +82,7 @@
   justify-content: space-between;
   padding: 14px 18px;
   border-bottom: 1px solid var(--ros-border, #e6e8f2);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .doc-modal-close {
@@ -169,7 +169,7 @@
   border-radius: 11px;
   min-height: 44px;
   padding: 9px 16px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 750;
   cursor: pointer;
   border: 1px solid transparent;
@@ -559,7 +559,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text-muted, #6b7280);
 }
 
@@ -575,7 +575,7 @@
 }
 
 .table-payment-docs-label {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -603,7 +603,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted, #6b7280);
 }
 

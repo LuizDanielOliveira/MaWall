@@ -1,0 +1,68 @@
+/*
+ * O GATILHO DA AJUDA — e so ele — viaja com `HelpButton`.
+ *
+ * `HelpButton.tsx` e montado pelo shell autenticado (`AppShell`) e por
+ * `StandaloneHelpEntry` em quatro telas, entao quase toda sessao baixa esta
+ * folha. O resto de `help.css` — gaveta, centro, artigo, busca — so aparece
+ * DEPOIS do clique, e o clique carrega `HelpDrawer`/`HelpCenter` por
+ * `import()`. Enquanto os dois moravam no mesmo arquivo, o botao arrastava as
+ * telas inteiras da Ajuda para todo lugar onde ele aparece.
+ *
+ * Medido em 03/09/2026, com o painel construido: este recorte sai em 858 bytes
+ * crus (437 em gzip) no chunk de `HelpButton`, contra os 9.301 crus que a
+ * folha inteira ocupava; a Ajuda em si desceu para `help-*.css`, pedido so
+ * quando a gaveta abre.
+ *
+ * O IMPORT MORA NO `HelpButton.tsx` de proposito: assim o Vite emite esta
+ * folha como CSS do chunk que contem o botao e a carrega ANTES de montar o
+ * componente. Era esse o defeito de 02/09/2026 — o gatilho renderizava com o
+ * estilo cru do navegador ate alguem abrir a Ajuda, e o gate de navegador
+ * pegou. Continua consertado, agora sem cobrar a folha de quem nunca clica.
+ */
+
+.help-trigger {
+  min-height: 40px;
+  border: 1px solid color-mix(in srgb, var(--ros-border) 84%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ros-surface) 92%, transparent);
+  color: var(--ros-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-trigger:hover,
+.help-trigger:focus-visible {
+  border-color: var(--ros-brand);
+  color: var(--ros-brand);
+}
+
+.help-trigger:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ros-brand) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.help-trigger.is-compact {
+  width: 40px;
+  padding: 0;
+}
+
+.auth-help-entry,
+.kds-help-entry {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 1200;
+  box-shadow: 0 8px 26px rgb(20 16 17 / 16%);
+}
+
+.kds-help-entry {
+  top: auto;
+  /* Mantem o gatilho acima da dica de fullscreen fixa do kiosk. */
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 72px));
+}

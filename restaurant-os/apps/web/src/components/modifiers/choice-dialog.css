@@ -19,12 +19,12 @@
   gap: 10px;
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .choice-dialog-price strong {
   color: var(--ros-text);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .choice-dialog-state {
@@ -33,7 +33,7 @@
   justify-items: start;
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .choice-dialog-foot {
@@ -52,7 +52,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -75,7 +75,7 @@
   order: -1;
   margin: 0;
   color: var(--ros-danger);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   line-height: 1.45;
 }

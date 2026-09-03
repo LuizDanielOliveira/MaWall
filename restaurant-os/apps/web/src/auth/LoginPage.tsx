@@ -4,6 +4,9 @@ import {
   useReducedMotion,
 } from "../design-system/v2/motion-elements";
 import "../login.css";
+// O desafio de segundo fator do login (`.login-mfa-challenge`,
+// `.login-factor-switch`) vive em `mfa.css`, que saiu do entry em 03/09/2026.
+import "../mfa.css";
 import {
   ArrowRight,
   Check,

@@ -11,14 +11,14 @@
 
 .adm-head h1 {
   margin: 6px 0 4px;
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
   letter-spacing: -0.04em;
 }
 
 .adm-head p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .adm-body {
@@ -46,13 +46,13 @@
 }
 
 .adm-list-head strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ros-text-soft);
 }
 
 .adm-sm {
   padding: 7px 12px !important;
-  font-size: 12.5px !important;
+  font-size: 0.78125rem !important;
   box-shadow: none !important;
 }
 
@@ -95,7 +95,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .adm-role-row-main strong svg {
@@ -104,7 +104,7 @@
 
 .adm-role-row-main small {
   display: block;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 
@@ -117,7 +117,7 @@
 }
 
 .adm-role-row-meta span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 
@@ -149,7 +149,7 @@
   background: var(--ros-danger-soft);
   color: var(--ros-danger);
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .adm-pw-row {
@@ -181,7 +181,7 @@
   border-radius: 999px;
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 650;
   cursor: pointer;
 }
@@ -203,7 +203,7 @@
   border-radius: 7px;
   background: var(--ros-color-ivory-200);
   border: 1px solid var(--ros-border);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   color: var(--ros-text-soft);
 }
@@ -221,7 +221,7 @@
   align-items: center;
   gap: 10px;
   margin: 0 0 4px;
-  font-size: 21px;
+  font-size: 1.3125rem;
   letter-spacing: -0.03em;
 }
 
@@ -234,7 +234,7 @@
 .adm-matrix-head p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .adm-matrix {
@@ -254,7 +254,7 @@
   padding: 9px 13px;
   background: var(--ros-color-ivory-200);
   border-bottom: 1px solid var(--ros-border);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -289,7 +289,7 @@
 .adm-perm-name {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text);
 }
 
@@ -311,7 +311,7 @@
 }
 
 .adm-modal-section > span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   color: var(--ros-text-soft);
 }

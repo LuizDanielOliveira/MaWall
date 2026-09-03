@@ -11,7 +11,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 850;
   letter-spacing: .09em;
   text-transform: uppercase;
@@ -48,7 +48,7 @@
 .onboarding-head h2,
 .onboarding-intro h2 {
   margin: 5px 0 4px;
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(1.5rem, 3vw, 2.125rem);
   letter-spacing: -.04em;
 }
 
@@ -70,9 +70,9 @@
 }
 
 .commerce-plan > div:first-child { display: grid; gap: 2px; }
-.commerce-plan > div:first-child span { color: var(--ros-text-muted); font-size: 11px; font-weight: 750; text-transform: uppercase; }
-.commerce-plan > div:first-child strong { font-size: 24px; letter-spacing: -.03em; }
-.commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 11px; font-weight: 800; }
+.commerce-plan > div:first-child span { color: var(--ros-text-muted); font-size: 0.6875rem; font-weight: 750; text-transform: uppercase; }
+.commerce-plan > div:first-child strong { font-size: 1.5rem; letter-spacing: -.03em; }
+.commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 0.6875rem; font-weight: 800; }
 .commerce-plan.is-past_due .commerce-plan-status,
 /* D+15: atraso com consequencia. Amarelo, porque a loja ainda vende. */
 .commerce-plan.is-limited .commerce-plan-status { background: var(--ros-warning-soft); color: var(--ros-warning); }
@@ -81,12 +81,12 @@
 .commerce-plan.is-suspension_scheduled .commerce-plan-status { background: var(--ros-danger-soft); color: var(--ros-danger); }
 .commerce-plan.is-suspended .commerce-plan-status,
 .commerce-plan.is-cancelled .commerce-plan-status { background: var(--ros-danger-soft); color: var(--ros-danger); }
-.commerce-period { display: flex; align-items: center; gap: 7px; color: var(--ros-text-soft); font-size: 12px; }
+.commerce-period { display: flex; align-items: center; gap: 7px; color: var(--ros-text-soft); font-size: 0.75rem; }
 /* Portao fechado: o cartao do plano nao pode continuar vestido de conta sadia. */
 .commerce-plan.is-gate-closed { border-color: color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border)); background: var(--ros-danger-soft); box-shadow: inset 4px 0 var(--ros-danger); }
-.commerce-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 12px; font-weight: 700; line-height: 1.45; }
+.commerce-gate-reason { grid-column: 1 / -1; margin: 0; color: var(--ros-danger); font-size: 0.75rem; font-weight: 700; line-height: 1.45; }
 /* Prazo que desliga a conta: aviso, nao alarme — so aparece quando existe. */
-.commerce-deadline { display: flex; grid-column: 1 / -1; align-items: center; gap: 7px; margin: 0; color: var(--ros-warning); font-size: 12px; font-weight: 700; }
+.commerce-deadline { display: flex; grid-column: 1 / -1; align-items: center; gap: 7px; margin: 0; color: var(--ros-warning); font-size: 0.75rem; font-weight: 700; }
 .commerce-deadline.is-urgent { color: var(--ros-danger); }
 .commerce-deadline svg { flex: 0 0 auto; }
 
@@ -112,8 +112,8 @@
 }
 
 .commerce-self-service > header { margin-bottom: 12px; }
-.commerce-self-service h3 { margin: 0 0 3px; font-size: 15px; letter-spacing: -.01em; }
-.commerce-self-service > header p { margin: 0; color: var(--ros-text-soft); font-size: 12px; line-height: 1.5; }
+.commerce-self-service h3 { margin: 0 0 3px; font-size: 0.9375rem; letter-spacing: -.01em; }
+.commerce-self-service > header p { margin: 0; color: var(--ros-text-soft); font-size: 0.75rem; line-height: 1.5; }
 
 .commerce-self-service-actions {
   display: flex;
@@ -142,7 +142,7 @@
   align-items: flex-start;
   gap: 8px;
   margin: 10px 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.5;
 }
@@ -166,8 +166,8 @@
   background: var(--ros-color-ivory-200);
 }
 
-.commerce-plan-change p { margin: 0; color: var(--ros-text-soft); font-size: 12px; line-height: 1.5; }
-.commerce-plan-change label { color: var(--ros-text); font-size: 12px; font-weight: 750; }
+.commerce-plan-change p { margin: 0; color: var(--ros-text-soft); font-size: 0.75rem; line-height: 1.5; }
+.commerce-plan-change label { color: var(--ros-text); font-size: 0.75rem; font-weight: 750; }
 
 .commerce-plan-change select {
   width: 100%;
@@ -178,7 +178,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .commerce-plan-change-note { display: flex; align-items: flex-start; gap: 7px; }
@@ -195,10 +195,10 @@
 .usage-meter { padding: 15px; border: 1px solid var(--ros-border); border-radius: 13px; background: var(--ros-surface); }
 .usage-meter header,
 .usage-meter footer { display: flex; justify-content: space-between; gap: 10px; }
-.usage-meter header { align-items: center; color: var(--ros-text-soft); font-size: 12px; font-weight: 720; }
+.usage-meter header { align-items: center; color: var(--ros-text-soft); font-size: 0.75rem; font-weight: 720; }
 .usage-meter header svg { color: var(--ros-success); }
-.usage-meter > strong { display: block; margin: 12px 0 9px; font-size: 16px; }
-.usage-meter footer { margin-top: 7px; color: var(--ros-text-muted); font-size: 10px; }
+.usage-meter > strong { display: block; margin: 12px 0 9px; font-size: 1rem; }
+.usage-meter footer { margin-top: 7px; color: var(--ros-text-muted); font-size: 0.625rem; }
 .usage-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--ros-color-ivory-300); }
 .usage-track > span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--ros-success); transition: width .3s ease; }
 .usage-meter.is-warning .usage-track > span { background: var(--ros-warning); }
@@ -217,7 +217,7 @@
   border-radius: 12px;
   background: var(--ros-color-ivory-200);
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .commerce-empty { grid-column: 1 / -1; }
@@ -225,12 +225,12 @@
 .commerce-notice { border-color: color-mix(in srgb, var(--ros-success) 35%, var(--ros-border)); color: var(--ros-success); }
 .commerce-stale { margin-bottom: 10px; border-color: color-mix(in srgb, var(--ros-warning) 30%, var(--ros-border)); color: var(--ros-warning); }
 .commerce-overrides { margin-top: 12px; padding: 13px 15px; border: 1px solid var(--ros-border); border-radius: 12px; background: var(--ros-surface); }
-.commerce-overrides summary { cursor: pointer; font-size: 12px; font-weight: 760; }
+.commerce-overrides summary { cursor: pointer; font-size: 0.75rem; font-weight: 760; }
 .commerce-overrides ul { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
-.commerce-overrides li { display: flex; gap: 8px; color: var(--ros-text-soft); font-size: 11px; }
+.commerce-overrides li { display: flex; gap: 8px; color: var(--ros-text-soft); font-size: 0.6875rem; }
 .commerce-overrides li svg { flex: 0 0 auto; color: var(--ros-brand-strong); }
 .commerce-overrides li strong { display: block; color: var(--ros-text); }
-.commerce-updated { display: flex; align-items: center; gap: 7px; margin-top: 12px; color: var(--ros-text-muted); font-size: 10px; }
+.commerce-updated { display: flex; align-items: center; gap: 7px; margin-top: 12px; color: var(--ros-text-muted); font-size: 0.625rem; }
 
 .is-spinning { animation: commerce-spin .8s linear infinite; }
 @keyframes commerce-spin { to { transform: rotate(360deg); } }
@@ -249,7 +249,7 @@
   .onboarding-page,
   .integration-page { width: 100%; }
   .commerce-plan { padding: 15px; }
-  .commerce-plan > div:first-child strong { font-size: 20px; }
+  .commerce-plan > div:first-child strong { font-size: 1.25rem; }
 
   /*
    * NO TELEFONE OS TRES BOTOES VIRAM UMA COLUNA DE ALVOS INTEIROS.

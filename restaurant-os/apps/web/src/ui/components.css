@@ -11,7 +11,7 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   line-height: 1.5;
   letter-spacing: 0.01em;
@@ -88,17 +88,17 @@
 .ds-btn-sm {
   min-height: 32px;
   padding: 0 12px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .ds-btn-md {
   min-height: 40px;
   padding: 0 16px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 .ds-btn-lg {
   min-height: 48px;
   padding: 0 20px;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 /* variantes */
@@ -174,7 +174,7 @@
 }
 
 .ds-metric-label {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -192,7 +192,7 @@
 }
 
 .ds-metric-value {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--ros-text);
@@ -200,7 +200,7 @@
 }
 
 .ds-metric-sub {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
 }
 
@@ -269,7 +269,7 @@ button.ds-metric-clickable {
 }
 
 .ds-empty-title {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ros-text);
@@ -277,7 +277,7 @@ button.ds-metric-clickable {
 
 .ds-empty-desc {
   max-width: 380px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ros-text-muted);
 }
@@ -302,7 +302,7 @@ button.ds-metric-clickable {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -311,14 +311,14 @@ button.ds-metric-clickable {
 
 .ds-page-header h1 {
   margin: 6px 0 4px;
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
   letter-spacing: -0.04em;
   color: var(--ros-text);
 }
 
 .ds-page-sub {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ros-text-muted);
 }
 
@@ -390,13 +390,13 @@ button.ds-metric-clickable {
 
 .ds-modal-titles strong {
   display: block;
-  font-size: 15.5px;
+  font-size: 0.96875rem;
   letter-spacing: -0.02em;
   color: var(--ros-text);
 }
 
 .ds-modal-titles span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text-muted);
 }
 
@@ -435,7 +435,7 @@ button.ds-metric-clickable {
 
 .ds-confirm-desc {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   line-height: 1.5;
   color: var(--ros-text-soft);
 }
@@ -449,7 +449,7 @@ button.ds-metric-clickable {
 }
 
 .ds-field-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   color: var(--ros-text-soft);
 }
@@ -462,12 +462,12 @@ button.ds-metric-clickable {
 }
 
 .ds-field-hint {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 
 .ds-field-error {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 600;
   color: var(--ros-danger);
 }
@@ -504,12 +504,12 @@ button.ds-metric-clickable {
   background: transparent;
   outline: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ros-text);
 }
 
 .ds-input-prefix {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   color: var(--ros-text-muted);
 }
@@ -527,7 +527,7 @@ button.ds-metric-clickable {
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ros-text);
 }
 
@@ -606,11 +606,11 @@ button.ds-metric-clickable {
   flex-direction: column;
 }
 .ds-toggle-text strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ros-text);
 }
 .ds-toggle-text small {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 
@@ -635,7 +635,7 @@ button.ds-metric-clickable {
   border-radius: 9px;
   background: transparent;
   color: var(--ros-text-muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -654,15 +654,17 @@ button.ds-metric-clickable {
 }
 
 .ds-tab-badge {
-  min-width: 18px;
-  height: 18px;
+  /* Caixa em rem pelo mesmo motivo do circulo de `.ds-confirm-footnote`: o
+     contador cresce junto com o numero quando a fonte do sistema sobe. */
+  min-width: 1.125rem;
+  height: 1.125rem;
   padding: 0 5px;
   display: grid;
   place-items: center;
   border-radius: 999px;
   background: var(--ros-brand-action);
   color: var(--ros-on-brand, #fff);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 
@@ -674,7 +676,7 @@ button.ds-metric-clickable {
   gap: 7px;
   padding: 5px 11px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   border: 1px solid var(--ros-border);
 }
@@ -757,13 +759,13 @@ button.ds-metric-clickable {
 .ds-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .ds-table thead th {
   padding: 9px 12px;
   text-align: left;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -816,7 +818,7 @@ button.ds-metric-clickable {
   .ds-input input,
   .ds-select,
   .ds-textarea {
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
 
@@ -931,14 +933,22 @@ button.ds-metric-clickable {
 .ds-confirm-footnote::before {
   content: "!";
   display: grid;
-  inline-size: 17px;
-  block-size: 17px;
+  /* A CAIXA ACOMPANHA A LETRA. Ate 03/09/2026 este circulo era 17px fixos e a
+     letra ficava em px "porque a caixa e fixa" — a unica excecao desse tipo em
+     sete caixas identicas do painel (ds-tab-badge, onboarding-step-index,
+     salon-modal-code, salon-prod-tile, salon-cart-line-tile, pad-line-tile).
+     A regra estava invertida: o que prende o texto nao e a caixa ser px, e a
+     caixa nao PODER virar rem. Esta pode. Em raiz de 16px a geometria e
+     bit-identica; com a fonte do sistema ampliada, circulo e glifo crescem
+     juntos, que era exatamente o que a excecao nao entregava. */
+  inline-size: 1.0625rem;
+  block-size: 1.0625rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
   background: currentColor;
   color: var(--ros-warning-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 900;
 }
 

@@ -18,6 +18,10 @@ import {
   SIGNUP_EMAIL_MAX,
   type SelfSignupFieldError,
 } from "../lib/self-signup-request";
+// Mesmas duas folhas de identidade da tela de ativacao: sairam do entry em
+// 03/09/2026 e viajam com o chunk desta tela.
+import "../login.css";
+import "../mfa.css";
 
 /**
  * A PORTA DE ENTRADA QUE NAO EXISTIA.

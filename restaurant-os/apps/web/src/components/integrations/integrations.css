@@ -19,7 +19,7 @@
   border-radius: 12px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .integration-uncertified > svg {
   flex: 0 0 auto;
@@ -29,7 +29,7 @@
   display: block;
   margin-bottom: 4px;
   color: var(--ros-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .integration-uncertified p {
   margin: 0;
@@ -45,7 +45,7 @@
   margin-top: 8px;
   color: var(--ros-text-muted);
   font-family: var(--ros-font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-head-actions,
 .integration-actions {
@@ -78,11 +78,11 @@
   display: grid;
   gap: 3px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .health-fact strong {
   color: var(--ros-text);
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 .health-fact.is-warning > svg {
   color: var(--ros-warning);
@@ -173,7 +173,7 @@
 }
 .integration-list button small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-list-open {
   display: inline-flex;
@@ -182,7 +182,7 @@
   justify-self: end;
   gap: 5px;
   color: var(--ros-brand-strong);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 .integration-dot {
@@ -217,12 +217,12 @@
 }
 .integration-detail h2 {
   margin: 0 0 4px;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .integration-detail header p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-back-link {
   display: inline-flex;
@@ -234,7 +234,7 @@
   background: transparent;
   color: var(--ros-brand-strong);
   font: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -261,7 +261,7 @@
   background: transparent;
   color: var(--ros-text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   cursor: pointer;
   text-decoration: none;
@@ -287,7 +287,7 @@
 }
 .integration-cursor-pager > span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-cursor-pager > div {
   display: flex;
@@ -304,7 +304,7 @@
   border-radius: 999px;
   background: var(--ros-color-ivory-300);
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 .integration-status.is-active {
@@ -351,7 +351,7 @@
   border-radius: 10px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .integration-operation-lock svg {
   flex: 0 0 auto;
@@ -422,7 +422,7 @@
 .data-health-card h3,
 .integration-subpanel h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .data-health-card.is-good {
   border-color: color-mix(in srgb, var(--ros-success) 30%, var(--ros-border));
@@ -440,12 +440,12 @@
   display: grid;
   gap: 3px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
 }
 .data-health-card > div strong {
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .data-health-card > p {
   display: flex;
@@ -453,7 +453,7 @@
   gap: 6px;
   margin: 9px 0 0;
   color: var(--ros-warning);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 /* Uso da API do iFood (aba Saude): mesma casca do data-health-card, mais a
@@ -465,12 +465,12 @@
   display: block;
   margin-top: 8px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.4;
 }
 .ifood-usage-card .ifood-usage-heading {
   margin: 12px 0 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--ros-text-muted);
@@ -519,7 +519,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--ros-danger) 8%, transparent);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 .ifood-usage-violations li svg {
@@ -545,7 +545,7 @@
 .ifood-usage-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .ifood-usage-table th,
 .ifood-usage-table td {
@@ -562,7 +562,7 @@
 .ifood-usage-table th {
   border-top: 0;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -614,11 +614,11 @@
 .sync-timeline small,
 .integration-subpanel p {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .sync-timeline li > em {
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
 }
 .sync-timeline li > p,
@@ -629,7 +629,7 @@
 }
 .sync-timeline li > code {
   color: var(--ros-danger);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 .issue-list li {
   display: grid;
@@ -645,11 +645,11 @@
 }
 .issue-list li strong {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .issue-list li span {
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .issue-list li small {
   display: block;
@@ -658,7 +658,7 @@
 }
 .issue-list li em {
   color: var(--ros-warning);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
 }
 .issue-list li > button {
@@ -684,7 +684,7 @@
 .integration-suggestion-batch label,
 .integration-suggestion-batch li {
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-suggestion-batch ul {
   display: grid;
@@ -717,7 +717,7 @@
   display: grid;
   gap: 5px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-mapping-form input,
 .integration-mapping-form select,
@@ -749,7 +749,7 @@
 }
 .integration-all-clear span span {
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-wizard {
@@ -767,7 +767,7 @@
 }
 .integration-wizard h2 {
   margin: 3px 0 0;
-  font-size: 19px;
+  font-size: 1.1875rem;
 }
 .wizard-progress {
   height: 5px;
@@ -810,18 +810,18 @@
   color: var(--ros-brand-strong);
 }
 .provider-grid button strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .provider-grid button span {
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.4;
 }
 .provider-grid button span em {
   display: block;
   margin-top: 3px;
   color: var(--ros-brand-strong);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 760;
   text-transform: uppercase;
@@ -829,13 +829,13 @@
 .provider-grid button p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.4;
 }
 .provider-grid button small {
   align-self: end;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 760;
   text-transform: uppercase;
 }
@@ -848,7 +848,7 @@
   display: grid;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 .wizard-fields label:first-of-type,
@@ -876,7 +876,7 @@
   border-radius: 10px;
   background: var(--ros-brand-soft);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .wizard-provider-note strong {
   display: block;
@@ -897,7 +897,7 @@
 .wizard-review > div p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .wizard-review dl {
   display: grid;
@@ -915,12 +915,12 @@
 }
 .wizard-review dt {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
 }
 .wizard-review dd {
   margin: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   overflow-wrap: anywhere;
 }
@@ -934,7 +934,7 @@
   border-radius: 9px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.45;
 }
 .wizard-review aside svg {
@@ -1026,7 +1026,7 @@
    o operador compara digito a digito. */
 .issue-list .issue-evidence {
   font-family: var(--ros-font-mono);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 /* A severidade deixou de ser a palavra crua `CRITICAL`. Critico e aviso
    precisam de COR diferente e nao so de texto diferente: a fila e lida de
@@ -1063,7 +1063,7 @@
 }
 .catalog-publication > header span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .catalog-publication__brand {
   flex: 0 0 auto;
@@ -1071,7 +1071,7 @@
   border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
   border-radius: 999px;
   color: var(--ros-text);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 .catalog-publication > p {
@@ -1096,12 +1096,12 @@
   display: grid;
   gap: 3px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
 }
 .catalog-publication__preview strong {
   color: var(--ros-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .catalog-publication__stamp {
   margin: 0 0 11px;
@@ -1128,11 +1128,11 @@
 }
 .catalog-publication__band strong {
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-publication__band span {
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 .catalog-publication__band ul {
@@ -1141,7 +1141,7 @@
   margin: 0;
   padding-left: 17px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .catalog-publication__band > div > button {
   justify-self: start;
@@ -1201,7 +1201,7 @@
   justify-self: start;
   min-height: 44px;
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 
@@ -1227,7 +1227,7 @@
 }
 .catalog-publication__ack span {
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -1244,7 +1244,7 @@
   gap: 8px;
 }
 .catalog-publication__itemsHead strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-publication__tableWrap {
   overflow-x: auto;
@@ -1267,7 +1267,7 @@
   padding: 0 8px 7px;
   border-bottom: 1px solid var(--ros-border);
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 760;
   text-align: left;
   text-transform: uppercase;
@@ -1277,19 +1277,19 @@
   padding: 9px 8px;
   border-bottom: 1px solid var(--ros-border);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   vertical-align: top;
 }
 .catalog-publication__table td strong {
   display: block;
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .catalog-publication__table td small {
   display: block;
   margin-top: 2px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 .catalog-publication__table td small em {
   color: var(--ros-brand-strong);
@@ -1321,7 +1321,7 @@
      reprova AA no tema claro (4,33:1) — e este selo e o que distingue preco
      de canal de preco de salao, linha a linha. */
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
 }
 /* Preco da casa e a origem que precisa ser notada linha a linha; preco de canal
@@ -1353,7 +1353,7 @@
   /* `text-soft` pelo mesmo motivo do selo de origem: a 9px sobre o ivory-300,
      o muted reprova AA no tema claro. */
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -1361,7 +1361,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -1395,7 +1395,7 @@
   display: grid;
   gap: 5px;
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-publication__confirm input,
@@ -1416,7 +1416,7 @@
 .catalog-publication__confirm p {
   margin: 0;
   color: var(--ros-danger);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .catalog-publication__confirm > button {
   justify-self: end;
@@ -1439,17 +1439,17 @@
   border-color: color-mix(in srgb, var(--ros-warning) 40%, var(--ros-border));
 }
 .catalog-publication__result > strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-publication__result > span {
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-publication__result > p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.45;
 }
 .catalog-publication__result ul {
@@ -1484,11 +1484,11 @@
   border-left-color: var(--ros-danger);
 }
 .catalog-publication__result li strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .catalog-publication__result li em {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 760;
   text-transform: uppercase;
@@ -1500,7 +1500,7 @@
 .catalog-publication__result li small {
   grid-column: 1 / -1;
   color: var(--ros-danger-strong);
-  font-size: 10px;
+  font-size: 0.625rem;
   overflow-wrap: anywhere;
 }
 /* Aviso de foto: o ITEM subiu — preco e disponibilidade estao na loja — e so a
@@ -1580,7 +1580,7 @@
     grid-row: 1;
     grid-column: 1;
     color: var(--ros-text-muted);
-    font-size: 9px;
+    font-size: 0.5625rem;
     font-weight: 760;
     text-transform: uppercase;
   }
@@ -1699,7 +1699,7 @@
 }
 .catalog-import > header span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .catalog-import__brand {
   flex: 0 0 auto;
@@ -1707,7 +1707,7 @@
   border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
   border-radius: 999px;
   color: var(--ros-text);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 .catalog-import > p {
@@ -1733,12 +1733,12 @@
   display: grid;
   gap: 3px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
 }
 .catalog-import__preview strong {
   color: var(--ros-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .catalog-import__stamp {
   margin: 0 0 11px;
@@ -1763,11 +1763,11 @@
 }
 .catalog-import__band strong {
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-import__band span {
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 .catalog-import__band ul {
@@ -1776,7 +1776,7 @@
   margin: 0;
   padding-left: 17px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .catalog-import__band > div > button {
   justify-self: start;
@@ -1853,7 +1853,7 @@
   justify-self: start;
   min-height: 44px;
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-import__ack {
@@ -1876,7 +1876,7 @@
 }
 .catalog-import__ack span {
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -1893,7 +1893,7 @@
   gap: 8px;
 }
 .catalog-import__itemsHead strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-import__tableWrap {
   overflow-x: auto;
@@ -1915,7 +1915,7 @@
   padding: 0 8px 7px;
   border-bottom: 1px solid var(--ros-border);
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 760;
   text-align: left;
   text-transform: uppercase;
@@ -1925,19 +1925,19 @@
   padding: 9px 8px;
   border-bottom: 1px solid var(--ros-border);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   vertical-align: top;
 }
 .catalog-import__table td strong {
   display: block;
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .catalog-import__table td small {
   display: block;
   margin-top: 2px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 /* Trilho a esquerda por tipo de acao. `is-create` verde (nasce produto),
    `is-complete` na cor de acao (produto existente ganha campo), `is-link`
@@ -1969,7 +1969,7 @@
   /* `text-soft`, nao `text-muted`: a 9px sobre o ivory-300 o muted reprova AA
      no tema claro — mesma medida do selo de origem de preco da publicacao. */
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
 }
 .catalog-import__match.is-name {
@@ -1993,7 +1993,7 @@
   border-radius: 999px;
   background: var(--ros-color-ivory-300);
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -2031,7 +2031,7 @@
   display: grid;
   gap: 5px;
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-import__station select {
@@ -2047,7 +2047,7 @@
 }
 .catalog-import__station > span {
   color: var(--ros-text-soft);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.45;
 }
 
@@ -2065,7 +2065,7 @@
   display: grid;
   gap: 5px;
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-import__confirm input,
@@ -2086,7 +2086,7 @@
 .catalog-import__confirm p {
   margin: 0;
   color: var(--ros-danger);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .catalog-import__confirm > button {
   justify-self: end;
@@ -2134,17 +2134,17 @@
   border-color: color-mix(in srgb, var(--ros-success) 34%, var(--ros-border));
 }
 .catalog-import__result > strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .catalog-import__result > span {
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 .catalog-import__result > p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.45;
 }
 .catalog-import__result ul {
@@ -2177,11 +2177,11 @@
   border-left-color: var(--ros-warning);
 }
 .catalog-import__result li strong {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .catalog-import__result li em {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 760;
   text-transform: uppercase;
@@ -2210,11 +2210,11 @@
 }
 .catalog-import__claim strong {
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .catalog-import__claim span {
   color: var(--ros-text-soft);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.45;
 }
 
@@ -2274,7 +2274,7 @@
     grid-row: 1;
     grid-column: 1;
     color: var(--ros-text-muted);
-    font-size: 9px;
+    font-size: 0.5625rem;
     font-weight: 760;
     text-transform: uppercase;
   }
@@ -2344,7 +2344,7 @@
 .integration-commission > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -2359,7 +2359,7 @@
     color-mix(in srgb, var(--ros-warning) 32%, var(--ros-border));
   border-radius: 9px;
   background: var(--ros-warning-soft);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .integration-commission-unset svg {
@@ -2377,7 +2377,7 @@
   display: grid;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 
@@ -2400,7 +2400,7 @@
   display: grid;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 
@@ -2428,7 +2428,7 @@
   align-items: start;
   gap: 6px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 
@@ -2438,7 +2438,7 @@
 
 .integration-commission-row.is-fee-field small {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 500;
   line-height: 1.45;
 }
@@ -2452,7 +2452,7 @@
   border-radius: 6px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.5;
 }
 
@@ -2533,7 +2533,7 @@
    marca com a cor do subtitulo. */
 .integration-merchant > header > div > span {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.4;
 }
 
@@ -2543,7 +2543,7 @@
   border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
   border-radius: 999px;
   color: var(--ros-text);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 
@@ -2582,7 +2582,7 @@
 .integration-merchant-blockhead > strong {
   flex: 1 1 auto;
   color: var(--ros-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
   letter-spacing: -0.01em;
 }
@@ -2601,7 +2601,7 @@
 .integration-merchant .integration-merchant-hours > p:not([class]) {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
@@ -2617,7 +2617,7 @@
   border-radius: 9px;
   background: var(--ros-danger-soft);
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
@@ -2658,14 +2658,14 @@
 }
 
 .integration-merchant-profile-fields > div:first-child dd {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 800;
   letter-spacing: -0.015em;
 }
 
 .integration-merchant-profile-fields dt {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2675,7 +2675,7 @@
   margin: 0;
   min-width: 0;
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.45;
   /* O ID do merchant e um uuid: sem isto ele estoura a coluna no celular. */
@@ -2685,14 +2685,14 @@
 .integration-merchant-profile-fields dd code {
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
 }
 
 .integration-merchant-profile-addressline {
   display: block;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 500;
 }
 
@@ -2713,7 +2713,7 @@
 
 .integration-merchant-profile-operations small {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 /* Lista de lojas visiveis para a credencial (o criterio `?page=&size=`). */
@@ -2728,19 +2728,19 @@
 
 .integration-merchant-profile-listing > strong {
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 800;
 }
 
 .integration-merchant-profile-listing > small {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .integration-merchant .integration-merchant-profile-listing > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .integration-merchant .integration-merchant-profile-listing > p[role="alert"] {
@@ -2781,7 +2781,7 @@
   order: 1;
   min-width: 0;
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -2793,7 +2793,7 @@
   border-radius: 999px;
   background: var(--ros-success-soft);
   color: var(--ros-success-strong);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -2806,7 +2806,7 @@
   grid-column: 1 / -1;
   color: var(--ros-text-muted);
   font-family: var(--ros-font-mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   overflow-wrap: anywhere;
 }
 
@@ -2814,7 +2814,7 @@
   order: 3;
   grid-column: 1 / -1;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-merchant-pagesize {
@@ -2826,7 +2826,7 @@
 
 .integration-merchant-pagesize > span {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2834,7 +2834,7 @@
 
 .integration-merchant-profile-fetchedat {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 /* -------------------------------------------- estado por operacao --- */
@@ -2873,14 +2873,14 @@
 
 .integration-merchant-opline > strong {
   color: var(--ros-text);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 800;
   letter-spacing: -0.015em;
 }
 
 .integration-merchant-opline > small {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2900,7 +2900,7 @@
   padding: 2px 9px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -2966,7 +2966,7 @@
   margin: 0;
   padding: 6px 10px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   line-height: 1.35;
 }
@@ -3006,7 +3006,7 @@
   align-items: flex-start;
   gap: 6px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
@@ -3043,7 +3043,7 @@
 
 .integration-merchant-pause-form > span {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -3053,7 +3053,7 @@
   display: grid;
   gap: 5px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 750;
 }
 
@@ -3067,7 +3067,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 500;
 }
 
@@ -3089,7 +3089,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
 }
 
@@ -3135,7 +3135,7 @@
   border-radius: var(--radius-control, 11px);
   background: var(--ros-danger);
   color: var(--ros-text-inverse);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
 }
 
@@ -3151,7 +3151,7 @@
   margin: 0;
   padding: 9px 11px;
   border-radius: 9px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   line-height: 1.4;
 }
@@ -3184,7 +3184,7 @@
   gap: 6px;
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .integration-merchant-interruptions {
@@ -3216,14 +3216,14 @@
 
 .integration-merchant-interruptions > li strong {
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 750;
   overflow-wrap: anywhere;
 }
 
 .integration-merchant-interruptions > li small {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .integration-merchant-interruptions > li > button {
@@ -3243,7 +3243,7 @@
   border-radius: 6px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -3286,7 +3286,7 @@
   flex: 0 0 auto;
   min-width: 5.5rem;
   color: var(--ros-text);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
 }
 
@@ -3295,7 +3295,7 @@
   border-radius: 999px;
   background: var(--ros-canvas-soft);
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-style: normal;
   font-weight: 750;
   letter-spacing: 0.04em;
@@ -3322,7 +3322,7 @@
   gap: 4px;
   min-width: 0;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -3346,7 +3346,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -3384,7 +3384,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 750;
 }
 
@@ -3406,7 +3406,7 @@
 .integration-merchant .integration-merchant-autoaccept > p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -3428,7 +3428,7 @@
     flex: 1 1 100%;
   }
   .integration-merchant-profile-fields > div:first-child dd {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .integration-merchant-dayline > strong {
     min-width: 0;
@@ -3526,7 +3526,7 @@
   border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-summary.is-unavailable > svg {
@@ -3542,13 +3542,13 @@
 
 .channel-review-average strong {
   color: var(--ros-text);
-  font-size: 26px;
+  font-size: 1.625rem;
   line-height: 1.05;
 }
 
 .channel-review-average span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .channel-review-distribution {
@@ -3567,7 +3567,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .channel-review-distribution svg {
@@ -3598,7 +3598,7 @@
   flex: 1 1 auto;
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 .channel-review-filters {
@@ -3615,7 +3615,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 650;
   cursor: pointer;
 }
@@ -3638,7 +3638,7 @@
   gap: 5px;
   margin-inline-start: auto;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .channel-review-minrating select {
@@ -3648,7 +3648,7 @@
   border-radius: 8px;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-list {
@@ -3697,25 +3697,25 @@
 .channel-review-stars strong {
   margin-inline-start: 4px;
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* Sem nota nao ha estrela nenhuma: cinco vazias afirmariam um zero. */
 .channel-review-stars.is-empty {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-style: italic;
 }
 
 .channel-review-who {
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
 }
 
 .channel-review-head small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .channel-review-order {
@@ -3725,20 +3725,20 @@
   background: var(--ros-canvas-soft);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-mono);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   user-select: all;
 }
 
 .channel-review-noorder {
   margin-inline-start: auto;
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 .channel-review-comment {
   margin: 0;
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -3763,20 +3763,20 @@
 .channel-review-answer strong {
   display: block;
   color: var(--ros-success-strong);
-  font-size: 10px;
+  font-size: 0.625rem;
   text-transform: uppercase;
 }
 
 .channel-review-answer p {
   margin: 2px 0 0;
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
 }
 
 .channel-review-answer small {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 /*
@@ -3819,7 +3819,7 @@
   align-items: center;
   gap: 4px;
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-decoration: none;
 }
@@ -3831,7 +3831,7 @@
 .channel-review-rules {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* Prazo de resposta (publicacao + 5 dias) numa avaliacao ABERTA. */
@@ -3862,11 +3862,11 @@
 }
 
 .channel-review-partner-check {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-partner-state {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ros-text-soft);
 }
 
@@ -3885,7 +3885,7 @@
   border-radius: 8px;
   background: var(--ros-info-soft);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-open {
@@ -3899,7 +3899,7 @@
 
 .channel-review-form label {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   text-transform: uppercase;
 }
 
@@ -3910,7 +3910,7 @@
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   resize: vertical;
 }
 
@@ -3924,7 +3924,7 @@
   margin-inline-end: auto;
   color: var(--ros-text-muted);
   font-family: var(--ros-font-mono);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .channel-review-formfoot > span.is-over {
@@ -3940,14 +3940,14 @@
   border-radius: 8px;
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-locked,
 .channel-review-empty {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .channel-review-pager {
@@ -3956,7 +3956,7 @@
   justify-content: center;
   gap: 10px;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 /* -------------------------------------------------------- prontidao ----- */
@@ -3980,7 +3980,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
 }
 
@@ -4062,7 +4062,7 @@
   gap: 8px;
   border-inline-start-color: var(--ros-success-strong);
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .integration-readiness-next.is-ready > svg {
@@ -4071,7 +4071,7 @@
 
 .integration-readiness-next-label {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -4080,7 +4080,7 @@
 .integration-readiness-next p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
@@ -4100,7 +4100,7 @@
 
 .integration-readiness-next-hint {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 /* Os 14 continuam inteiros, so que fechados: auditoria sob demanda. */
@@ -4108,7 +4108,7 @@
   cursor: pointer;
   padding-block: 4px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -4129,13 +4129,13 @@
 
 .integration-readiness-line strong {
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .integration-readiness-chip {
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -4168,7 +4168,7 @@
   border: 1px solid var(--ros-border);
   border-radius: 999px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -4182,7 +4182,7 @@
 .integration-readiness-item p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -4197,7 +4197,7 @@
   background: var(--ros-canvas-soft);
   color: var(--ros-text-muted);
   font-family: var(--ros-font-mono);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   overflow-wrap: anywhere;
 }
 
@@ -4209,13 +4209,13 @@
   border-radius: 8px;
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .integration-readiness-empty {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* ------------------------------------------------------------ widget ---- */
@@ -4243,7 +4243,7 @@
   gap: 5px;
   justify-self: start;
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -4260,13 +4260,13 @@
 .integration-widget-empty p {
   margin: 0;
   color: var(--ros-text-soft);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.5;
 }
 
 .integration-widget-step {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 
 /* A URL vem do Portal e e colada AQUI: sem este campo o slot acima nunca sai
@@ -4280,7 +4280,7 @@
   display: grid;
   gap: 4px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -4292,13 +4292,13 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font-family: var(--ros-font-mono);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 500;
 }
 
 .integration-widget-form small {
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.5;
 }
 
@@ -4323,7 +4323,7 @@
 }
 .integration-authority > header > div > span {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-authority > header > svg {
   color: var(--ros-text-soft);
@@ -4344,18 +4344,18 @@
 }
 .integration-authority-default strong {
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-authority-default p {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-authority-meta {
   margin: 0 0 10px;
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-authority-modes {
@@ -4369,7 +4369,7 @@
   padding: 0;
   margin-bottom: 6px;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -4398,11 +4398,11 @@
 }
 .integration-authority-mode strong {
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-authority-mode small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-authority-caps {
@@ -4412,7 +4412,7 @@
 }
 .integration-authority-caps > strong {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -4446,11 +4446,11 @@
 }
 .integration-authority-cap strong {
   color: var(--ros-text);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-authority-cap small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-authority-blocked {
@@ -4463,7 +4463,7 @@
   border-radius: 10px;
   background: var(--ros-danger-soft);
   color: var(--ros-text);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-authority-blocked > svg {
   flex: none;
@@ -4476,7 +4476,7 @@
 .integration-authority-inert {
   margin: 0 0 10px;
   color: var(--ros-warning);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .integration-authority-effects {
@@ -4490,7 +4490,7 @@
 }
 .integration-authority-effects > strong {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -4506,7 +4506,7 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 7px;
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-authority-effects li.is-on {
   color: var(--ros-text);
@@ -4519,13 +4519,13 @@
 }
 .integration-authority-effects li > em {
   font-style: normal;
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .integration-authority-effects > small {
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 .integration-authority-reason {
@@ -4533,7 +4533,7 @@
   gap: 4px;
   margin-bottom: 10px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-authority-reason textarea {
   width: 100%;
@@ -4543,7 +4543,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   resize: vertical;
 }
 
@@ -4555,7 +4555,7 @@
 }
 .integration-authority-actions > small {
   color: var(--ros-text-soft);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 
 @media (max-width: 720px) {
@@ -4585,7 +4585,7 @@
   background: transparent;
   color: var(--ros-text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -4610,7 +4610,7 @@
 .integration-orders-panel > header span {
   margin-top: 2px;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .integration-orders-summary {
   display: grid;
@@ -4627,7 +4627,7 @@
 .integration-orders-summary dt,
 .integration-order-detail dt {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -4635,7 +4635,7 @@
 .integration-orders-summary dd {
   margin: 3px 0 0;
   color: var(--ros-text);
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 800;
 }
 .integration-orders-workspace {
@@ -4678,12 +4678,12 @@
 .integration-order-list small,
 .integration-journal-list small {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .integration-order-list em,
 .integration-journal-list em {
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-style: normal;
   font-weight: 700;
 }
@@ -4722,7 +4722,7 @@
 }
 .integration-journal-list time {
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 @media (max-width: 820px) {
@@ -4763,7 +4763,7 @@
 }
 .channel-finance > header span {
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .channel-finance__range {
   display: flex;
@@ -4776,7 +4776,7 @@
   display: grid;
   gap: 4px;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -4789,7 +4789,7 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-finance__quick {
   display: flex;
@@ -4799,7 +4799,7 @@
 .channel-finance__muted {
   margin: 0;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 .channel-finance__limits {
@@ -4833,12 +4833,12 @@
   margin: 0;
 }
 .channel-finance__block > header strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-finance__readAt {
   margin-left: auto;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-variant-numeric: tabular-nums;
 }
 .channel-finance__summary {
@@ -4853,14 +4853,14 @@
   border-radius: 8px;
   background: var(--ros-surface-soft);
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .channel-finance__summary > span > strong {
   color: var(--ros-text);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   text-transform: none;
   letter-spacing: 0;
@@ -4876,7 +4876,7 @@
 .channel-finance__table td small {
   display: block;
   color: var(--ros-text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .channel-finance__table tr.is-cancelled td {
   color: var(--ros-text-muted);
@@ -4891,7 +4891,7 @@
 .channel-finance__warn {
   margin: 0;
   color: var(--ros-danger);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .channel-finance__unavailable {
   margin: 0;
@@ -4899,7 +4899,7 @@
   border-radius: 8px;
   background: var(--ros-surface-soft);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 .channel-finance__byName {
@@ -4917,7 +4917,7 @@
   padding: 6px 8px;
   border: 1px solid var(--ros-border);
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .channel-finance__byName li span {
   flex: 1;
@@ -4935,12 +4935,12 @@
 .channel-finance__byName li small {
   flex-basis: 100%;
   color: var(--ros-text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
 }
 .channel-finance__details > summary {
   cursor: pointer;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .channel-finance__pair {
   display: grid;
@@ -4954,11 +4954,11 @@
   border-top: 1px dashed var(--ros-border);
 }
 .channel-finance__onDemand > strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-finance__onDemandStatus p {
   margin: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 /* Regra de repasse do parceiro, fixa sob o bloco de liquidacoes. */
 .channel-finance__schedule {
@@ -4972,7 +4972,7 @@
   border-top: 1px dashed var(--ros-border);
 }
 .channel-finance__onDemandList > strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-finance__onDemandList li.is-active {
   outline: 1px solid var(--ros-brand-strong);
@@ -4980,7 +4980,7 @@
 }
 .channel-finance__onDemandList li a {
   color: var(--ros-brand-strong);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 
@@ -4992,11 +4992,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .channel-price__head p {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-top: 2px;
 }
 /* A frase das duas acoes. Tratada como aviso e nao como legenda: e o unico
@@ -5007,14 +5007,14 @@
   border-left: 3px solid var(--ros-info);
   background: var(--ros-info-soft);
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   border-radius: 0 6px 6px 0;
 }
 .channel-price__band {
   margin-top: 10px;
   padding: 8px 10px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-price__band.is-locked {
   background: var(--ros-surface-soft);
@@ -5033,7 +5033,7 @@
   flex-wrap: wrap;
   gap: 14px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
 }
 .channel-price__summary .is-attention {
@@ -5050,7 +5050,7 @@
 .channel-price__filters label {
   display: grid;
   gap: 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 .channel-price__tabs {
@@ -5063,7 +5063,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   cursor: pointer;
 }
 .channel-price__tabs button.is-active {
@@ -5082,20 +5082,20 @@
 .channel-price__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .channel-price__caption {
   text-align: left;
   padding-bottom: 6px;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .channel-price__table th {
   text-align: left;
   padding: 6px 8px;
   border-bottom: 1px solid var(--ros-border-strong);
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 .channel-price__table td {
@@ -5167,6 +5167,6 @@
     align-items: center;
     gap: 4px;
     color: var(--ros-text-muted);
-    font-size: 11px;
+    font-size: 0.6875rem;
   }
 }

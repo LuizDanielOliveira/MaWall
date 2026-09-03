@@ -30,7 +30,7 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 

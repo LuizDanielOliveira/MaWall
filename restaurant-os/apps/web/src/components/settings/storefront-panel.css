@@ -1208,7 +1208,7 @@
   border-left: 3px solid var(--ros-warning);
   background: var(--ros-warning-soft);
   color: var(--ros-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   border-radius: 0 6px 6px 0;
 }
 .coupons__wall strong {
@@ -1220,7 +1220,7 @@
   border-radius: 6px;
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .coupons__filters {
   display: flex;
@@ -1235,7 +1235,7 @@
   border-radius: 999px;
   background: var(--ros-surface);
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   cursor: pointer;
 }
 .coupons__filters button.is-active {
@@ -1263,12 +1263,12 @@
 .coupons__form label {
   display: grid;
   gap: 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 .coupons__form label small {
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .coupons__toggles,
 .coupons__formActions {
@@ -1324,11 +1324,11 @@
 .coupons__state small {
   display: block;
   color: var(--ros-text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .coupons__state em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 .coupons__exhausted {
@@ -1348,7 +1348,7 @@
   margin-top: 6px;
   padding-top: 8px;
   border-top: 1px dashed var(--ros-border);
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 /* Contador != livro. Vermelho porque e a unica coisa nesta tela que indica que

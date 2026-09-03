@@ -266,13 +266,13 @@
 }
 .salon-controlbar-id strong {
   display: block;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 750;
   letter-spacing: -0.02em;
   color: var(--ros-text);
 }
 .salon-controlbar-id span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
 }
 .salon-controlbar-actions {
@@ -337,7 +337,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -361,12 +361,12 @@
 }
 .salon-occ-copy strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   color: var(--ros-text);
 }
 .salon-occ-copy span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 .salon-occ-bar {
@@ -399,7 +399,7 @@
   background: var(--ros-warning-soft);
   border: 1px solid color-mix(in srgb, var(--ros-warning) 25%, transparent);
   color: var(--ros-warning);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .salon-forecast strong {
   font-weight: 800;
@@ -493,7 +493,7 @@
 }
 .salon-tcard-name {
   display: block;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   font-weight: 750;
   letter-spacing: -0.02em;
   color: var(--ros-text);
@@ -504,7 +504,7 @@
   align-items: center;
   gap: 5px;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -525,7 +525,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   white-space: nowrap;
@@ -534,7 +534,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   padding: 2px 7px;
@@ -544,7 +544,7 @@
   white-space: nowrap;
 }
 .salon-tcard-customer {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 650;
   color: var(--ros-text-soft);
   overflow: hidden;
@@ -561,12 +561,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 650;
   color: var(--ros-text-soft);
 }
 .salon-tcard-meta b {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
@@ -575,7 +575,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   color: var(--ros-color-graphite-300);
   text-transform: uppercase;
@@ -585,7 +585,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   color: var(--ros-table-available);
 }
@@ -593,7 +593,7 @@
   position: absolute;
   right: 10px;
   bottom: 10px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 999px;
@@ -685,12 +685,12 @@
 }
 .salon-zone-head strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 750;
   color: var(--ros-text);
 }
 .salon-zone-head span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
 }
 .salon-zone-metric {
@@ -700,14 +700,14 @@
   gap: 6px;
 }
 .salon-zone-metric strong {
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
 }
 .salon-zone-metric span {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   text-transform: uppercase;
@@ -735,12 +735,12 @@
 }
 .salon-zone-cash span {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
   font-weight: 700;
 }
 .salon-zone-cash strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
@@ -769,12 +769,12 @@
 }
 .salon-entrance strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   color: var(--ros-text);
 }
 .salon-entrance span {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-success);
 }
 
@@ -815,7 +815,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -834,7 +834,7 @@
   gap: 6px;
 }
 .salon-hero-pill {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   background: rgba(255, 255, 255, 0.18);
   padding: 3px 9px;
@@ -845,7 +845,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -874,7 +874,7 @@
 }
 .salon-hero-insight p {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -904,7 +904,7 @@
   border: 1px solid rgba(255, 255, 255, 0.4);
   background: transparent;
   color: #fff;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -919,7 +919,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   opacity: 0.88;
 }
@@ -928,7 +928,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 11px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 700;
   opacity: 0.8;
 }
@@ -942,7 +942,7 @@
   border: none;
   background: var(--ros-surface-raised);
   color: var(--ros-brand-strong);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -967,7 +967,7 @@
 }
 .salon-hero-kpis span {
   display: block;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -975,7 +975,7 @@
 }
 .salon-hero-kpis strong {
   display: block;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 800;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
@@ -1000,7 +1000,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1027,7 +1027,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -1078,17 +1078,17 @@
 }
 .salon-row-copy strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 750;
   color: var(--ros-text);
 }
 .salon-row-copy small {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 .salon-row em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   color: var(--ros-brand-strong);
   white-space: nowrap;
@@ -1105,7 +1105,7 @@
     var(--ros-shadow-xs);
 }
 .salon-actions-hint {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   text-transform: uppercase;
@@ -1132,13 +1132,13 @@
 }
 .salon-action-copy strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   color: var(--ros-brand-strong);
 }
 .salon-action-copy small {
   display: block;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
   overflow: hidden;
   display: -webkit-box;
@@ -1175,11 +1175,11 @@
   border-radius: 13px;
   background: var(--ros-success-soft);
   color: var(--ros-success);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
 }
 .salon-card-empty {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ros-text-muted);
   padding: 8px 2px;
 }
@@ -1230,14 +1230,14 @@
 .salon-feed-text {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .salon-feed-row b {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 800;
   color: var(--ros-success);
   font-variant-numeric: tabular-nums;
@@ -1255,7 +1255,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   color: var(--ros-text-soft);
 }
@@ -1311,8 +1311,10 @@
   min-width: 0;
 }
 .salon-modal-code {
-  width: 52px;
-  height: 52px;
+  /* Caixa em rem: o codigo da mesa cresce junto com a fonte do sistema (ver
+     `.ds-confirm-footnote::before` em ui/components.css). */
+  width: 3.25rem;
+  height: 3.25rem;
   flex: 0 0 auto;
   border-radius: 15px;
   background: var(--tone, var(--ros-table-available));
@@ -1321,7 +1323,7 @@
   place-items: center;
   font-family: var(--ros-font-display);
   font-weight: 800;
-  font-size: 19px;
+  font-size: 1.1875rem;
   letter-spacing: -0.03em;
   box-shadow: var(--ros-shadow-sm);
 }
@@ -1330,7 +1332,7 @@
   min-width: 0;
 }
 .salon-modal-kicker {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -1345,7 +1347,7 @@
   flex-wrap: wrap;
 }
 .salon-modal-title-row > strong {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   letter-spacing: -0.03em;
@@ -1363,7 +1365,7 @@
     var(--ros-surface)
   );
   color: var(--tone, var(--ros-text-muted));
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1375,7 +1377,7 @@
   background: var(--tone, var(--ros-text-muted));
 }
 .salon-modal-area {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
   white-space: nowrap;
 }
@@ -1398,7 +1400,7 @@
 }
 .salon-stat-trio span {
   display: block;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1406,7 +1408,7 @@
 }
 .salon-stat-trio strong {
   display: block;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
@@ -1443,7 +1445,7 @@
   border-radius: 11px;
   background: var(--ros-brand-soft);
   color: var(--ros-brand-strong);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
 }
 
@@ -1467,7 +1469,7 @@
   margin-bottom: 16px;
 }
 .salon-abrir-kicker {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -1475,7 +1477,7 @@
 }
 .salon-abrir h3 {
   margin: 4px 0 0;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   letter-spacing: -0.03em;
@@ -1483,7 +1485,7 @@
 }
 .salon-abrir p {
   margin: 6px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ros-text-muted);
   max-width: 340px;
 }
@@ -1494,7 +1496,7 @@
   margin: 26px 0 22px;
 }
 .salon-stepper-row > span {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1527,7 +1529,7 @@
 .salon-stepper strong {
   width: 64px;
   text-align: center;
-  font-size: 30px;
+  font-size: 1.875rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
@@ -1577,7 +1579,7 @@
 }
 .salon-simple h3 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   letter-spacing: -0.03em;
@@ -1585,7 +1587,7 @@
 }
 .salon-simple p {
   margin: 6px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ros-text-muted);
   max-width: 340px;
 }
@@ -1610,7 +1612,7 @@
   align-items: center;
   gap: 7px;
   margin-left: auto;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
@@ -1624,7 +1626,7 @@
   border-radius: 12px;
   background: var(--ros-success-soft);
   color: var(--ros-success);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 750;
 }
 .salon-ready-strip button {
@@ -1664,7 +1666,7 @@
   border: 1px solid var(--ros-border-strong);
   background: var(--ros-surface);
   color: var(--ros-text-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 750;
   cursor: pointer;
 }
@@ -1713,13 +1715,13 @@
   cursor: wait;
 }
 .salon-prod-tile {
-  width: 44px;
-  height: 44px;
+  width: 2.75rem;
+  height: 2.75rem;
   flex: 0 0 auto;
   border-radius: 11px;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
 }
@@ -1730,14 +1732,14 @@
 }
 .salon-prod-copy strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 750;
   letter-spacing: -0.01em;
   color: var(--ros-text);
 }
 .salon-prod-copy small {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
   margin-top: 2px;
   overflow: hidden;
@@ -1751,7 +1753,7 @@
   margin-top: 8px;
 }
 .salon-prod-price-row b {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   color: var(--ros-text);
 }
@@ -1786,7 +1788,7 @@
   text-align: center;
   padding: 40px 20px;
   color: var(--ros-text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Personalização (modificadores) — sobrepõe o painel do cardápio */
@@ -1807,13 +1809,13 @@
   border-bottom: 1px solid var(--ros-border);
 }
 .salon-customizer-head strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
   color: var(--ros-text);
 }
 .salon-customizer-head small {
   color: var(--ros-text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .salon-customizer-body {
   flex: 1;
@@ -1867,17 +1869,17 @@
 }
 .salon-cart-head-id strong {
   display: block;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
   white-space: nowrap;
   color: var(--ros-text);
 }
 .salon-cart-head-id span {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
 }
 .salon-cart-clear {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   background: none;
@@ -1917,12 +1919,12 @@
   color: var(--ros-color-graphite-300);
 }
 .salon-cart-empty strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 750;
   color: var(--ros-text-soft);
 }
 .salon-cart-empty small {
-  font-size: 12px;
+  font-size: 0.75rem;
   max-width: 200px;
   line-height: 1.5;
 }
@@ -1937,13 +1939,13 @@
   box-shadow: var(--ros-shadow-xs);
 }
 .salon-cart-line-tile {
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   flex: 0 0 auto;
   border-radius: 10px;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
 }
@@ -1954,7 +1956,7 @@
 }
 .salon-cart-line-copy strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1963,7 +1965,7 @@
 }
 .salon-cart-line-copy small {
   display: block;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ros-text-muted);
   margin-top: 2px;
 }
@@ -1994,7 +1996,7 @@
 .salon-qty strong {
   width: 26px;
   text-align: center;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
@@ -2003,7 +2005,7 @@
 .salon-cart-line > b {
   width: 64px;
   text-align: right;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
@@ -2020,14 +2022,14 @@
   margin-bottom: 12px;
 }
 .salon-cart-total span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .salon-cart-total strong {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
@@ -2039,7 +2041,7 @@
   width: 100%;
   background: none;
   border: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--ros-text-muted);
   cursor: pointer;
@@ -2064,7 +2066,7 @@
   width: 9px;
 }
 .salon-pane-kicker {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2075,7 +2077,7 @@
   text-align: center;
   padding: 50px 20px;
   color: var(--ros-text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .salon-sent-list {
   display: flex;
@@ -2094,7 +2096,7 @@
 .salon-sent-line .salon-sent-qty {
   min-width: 26px;
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
@@ -2103,18 +2105,18 @@
 .salon-sent-line .salon-sent-name {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 650;
   color: var(--ros-text);
 }
 .salon-sent-line .salon-sent-name small {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ros-text-muted);
   font-weight: 600;
 }
 .salon-sent-line > b {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
@@ -2143,7 +2145,7 @@
 .salon-resumo-line {
   display: flex;
   justify-content: space-between;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 .salon-resumo-line span {
   color: var(--ros-text-soft);
@@ -2164,12 +2166,12 @@
   align-items: baseline;
 }
 .salon-resumo-total span {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
   color: var(--ros-text);
 }
 .salon-resumo-total strong {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 800;
   font-family: var(--ros-font-display);
   font-variant-numeric: tabular-nums;
@@ -2189,7 +2191,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 750;
   color: var(--ros-text-soft);
 }
@@ -2205,7 +2207,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
 }
 .salon-customer-block {
@@ -2214,7 +2216,7 @@
 }
 .salon-customer-block > span {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;

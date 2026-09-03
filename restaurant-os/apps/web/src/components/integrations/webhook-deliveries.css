@@ -54,7 +54,7 @@
   border-radius: 10px;
   background: var(--ros-warning-soft);
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .webhook-inline-warning svg { flex: 0 0 auto; color: var(--ros-warning); }
 
@@ -72,13 +72,13 @@
 .webhook-create .is-wide,
 .webhook-events { grid-column: 1 / -1; }
 .webhook-create > header { align-items: flex-start; }
-.webhook-create > header span { color: var(--ros-text-soft); font-size: 12px; }
+.webhook-create > header span { color: var(--ros-text-soft); font-size: 0.75rem; }
 .webhook-create label,
 .webhook-deliveries > header label {
   display: grid;
   gap: 5px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 .webhook-create input:not([type="checkbox"]),
@@ -105,7 +105,7 @@
   border: 1px solid var(--ros-border);
   border-radius: 11px;
 }
-.webhook-events legend { padding: 0 5px; color: var(--ros-text); font-size: 12px; font-weight: 800; }
+.webhook-events legend { padding: 0 5px; color: var(--ros-text); font-size: 0.75rem; font-weight: 800; }
 .webhook-events label {
   display: flex;
   grid-template-columns: none;
@@ -121,7 +121,7 @@
 .webhook-events strong,
 .webhook-events code { display: block; }
 .webhook-events strong { color: var(--ros-text); }
-.webhook-events code { overflow: hidden; color: var(--ros-text-muted); font-size: 10px; text-overflow: ellipsis; }
+.webhook-events code { overflow: hidden; color: var(--ros-text-muted); font-size: 0.625rem; text-overflow: ellipsis; }
 
 .webhook-workspace {
   display: grid;
@@ -148,8 +148,8 @@
 .webhook-endpoints span { min-width: 0; }
 .webhook-endpoints strong,
 .webhook-endpoints small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.webhook-endpoints small { margin-top: 2px; color: var(--ros-text-muted); font-size: 10px; }
-.webhook-endpoints em { color: var(--ros-text-soft); font-size: 10px; font-style: normal; }
+.webhook-endpoints small { margin-top: 2px; color: var(--ros-text-muted); font-size: 0.625rem; }
+.webhook-endpoints em { color: var(--ros-text-soft); font-size: 0.625rem; font-style: normal; }
 .webhook-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ros-text-muted); }
 .webhook-dot.is-active { background: var(--ros-success); }
 .webhook-dot.is-paused { background: var(--ros-warning); }
@@ -165,7 +165,7 @@
 .webhook-detail > header { align-items: flex-start; }
 .webhook-detail > header > div { min-width: 0; }
 .webhook-detail > header h3 { overflow-wrap: anywhere; }
-.webhook-detail > header span:first-child { color: var(--ros-text-muted); font-size: 10px; }
+.webhook-detail > header span:first-child { color: var(--ros-text-muted); font-size: 0.625rem; }
 .webhook-status,
 .webhook-delivery-status {
   flex: 0 0 auto;
@@ -173,7 +173,7 @@
   border-radius: 999px;
   background: var(--ros-color-ivory-100);
   color: var(--ros-text-soft);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
 }
 .webhook-status.is-active,
@@ -199,12 +199,12 @@
   background: var(--ros-color-ivory-100);
 }
 .webhook-facts > div:last-child { grid-column: 1 / -1; }
-.webhook-facts dt { color: var(--ros-text-muted); font-size: 9px; text-transform: uppercase; }
-.webhook-facts dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--ros-text); font-size: 11px; }
+.webhook-facts dt { color: var(--ros-text-muted); font-size: 0.5625rem; text-transform: uppercase; }
+.webhook-facts dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--ros-text); font-size: 0.6875rem; }
 
 .webhook-deliveries { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ros-border); }
 .webhook-deliveries > header { align-items: flex-end; }
-.webhook-deliveries > header h4 { font-size: 14px; }
+.webhook-deliveries > header h4 { font-size: 0.875rem; }
 .webhook-journal-state { min-height: 80px; margin-top: 10px; }
 .webhook-delivery-list { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
 .webhook-delivery-list > li {
@@ -219,12 +219,12 @@
 .webhook-delivery-list > li > div { min-width: 0; }
 .webhook-delivery-list strong,
 .webhook-delivery-list small { display: block; }
-.webhook-delivery-list small { margin-top: 2px; color: var(--ros-text-muted); font-size: 9px; }
+.webhook-delivery-list small { margin-top: 2px; color: var(--ros-text-muted); font-size: 0.5625rem; }
 .webhook-delivery-list dl { display: flex; gap: 9px; margin: 0; }
 .webhook-delivery-list dl div { min-width: 44px; }
-.webhook-delivery-list dt { color: var(--ros-text-muted); font-size: 8px; text-transform: uppercase; }
-.webhook-delivery-list dd { margin: 2px 0 0; font-size: 10px; overflow-wrap: anywhere; }
-.webhook-deliveries > footer { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; color: var(--ros-text-muted); font-size: 10px; }
+.webhook-delivery-list dt { color: var(--ros-text-muted); font-size: 0.5rem; text-transform: uppercase; }
+.webhook-delivery-list dd { margin: 2px 0 0; font-size: 0.625rem; overflow-wrap: anywhere; }
+.webhook-deliveries > footer { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; color: var(--ros-text-muted); font-size: 0.625rem; }
 
 .webhook-secret-backdrop {
   position: fixed;
@@ -253,10 +253,10 @@
 .webhook-secret-value code { display: block; padding: 9px; overflow-wrap: anywhere; border-radius: 8px; background: var(--ros-color-ivory-100); color: var(--ros-text); user-select: all; }
 .webhook-secret-dialog dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; }
 .webhook-secret-dialog dl div { padding: 8px; border-radius: 8px; background: var(--ros-color-ivory-100); }
-.webhook-secret-dialog dt { color: var(--ros-text-muted); font-size: 9px; text-transform: uppercase; }
-.webhook-secret-dialog dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 11px; }
+.webhook-secret-dialog dt { color: var(--ros-text-muted); font-size: 0.5625rem; text-transform: uppercase; }
+.webhook-secret-dialog dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 0.6875rem; }
 .webhook-secret-notice { padding: 8px 10px; border-radius: 8px; background: var(--ros-success-soft); color: var(--ros-success) !important; }
-.webhook-secret-confirm { display: flex; align-items: flex-start; gap: 8px; color: var(--ros-text-soft); font-size: 12px; }
+.webhook-secret-confirm { display: flex; align-items: flex-start; gap: 8px; color: var(--ros-text-soft); font-size: 0.75rem; }
 .webhook-secret-confirm input { margin-top: 2px; accent-color: var(--ros-brand-strong); }
 
 @media (max-width: 900px) {

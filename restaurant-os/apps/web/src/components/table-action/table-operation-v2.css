@@ -755,7 +755,7 @@
 .table-operation-v2 .salon-modal-title-row > strong {
   color: var(--to-ink);
   font-family: var(--ros-font-display, var(--ros-font-display));
-  font-size: clamp(21px, 2vw, 27px);
+  font-size: clamp(1.3125rem, 2vw, 1.6875rem);
   font-weight: 780;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -908,7 +908,7 @@
   z-index: -1;
   color: color-mix(in srgb, var(--ros-brand-strong) 6%, transparent);
   font-family: var(--ros-font-display, var(--ros-font-display));
-  font-size: clamp(54px, 9vw, 88px);
+  font-size: clamp(3.375rem, 9vw, 5.5rem);
   font-weight: 850;
   letter-spacing: -0.07em;
   line-height: 0.8;
@@ -940,7 +940,7 @@
   margin-block-start: 7px;
   color: var(--to-ink);
   font-family: var(--ros-font-display, var(--ros-font-display));
-  font-size: clamp(27px, 4vw, 36px);
+  font-size: clamp(1.6875rem, 4vw, 2.25rem);
   font-weight: 760;
   letter-spacing: -0.05em;
   line-height: 1.04;
@@ -999,7 +999,7 @@
 .table-operation-v2 .salon-stepper strong {
   inline-size: 60px;
   color: var(--to-ink);
-  font-size: 30px;
+  font-size: 1.875rem;
 }
 
 .table-operation-v2-primary-action {
@@ -1483,7 +1483,7 @@
   color: var(--to-forest-700);
   /* 28px fixos eram o maior numero de uma tela onde tudo ja estava grande.
      Como agora ele e o UNICO grande, 24 bastam para mandar na hierarquia. */
-  font-size: 24px;
+  font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -1682,7 +1682,7 @@
   }
 
   .table-operation-v2 .salon-modal-title-row > strong {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 
   .table-operation-v2 .salon-modal-area {
@@ -1711,7 +1711,7 @@
   .table-operation-v2 .salon-abrir::before {
     inset-block-start: 20px;
     inset-inline-end: 14px;
-    font-size: 58px;
+    font-size: 3.625rem;
   }
 
   .table-operation-v2 .salon-abrir-icon,
@@ -1821,7 +1821,7 @@
   /* O total continua sendo o maior numero da coluna — so para de gastar
      altura de tela que a conta inteira precisa. */
   .table-operation-v2 .salon-resumo-total strong {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 
   /* ======================================================================

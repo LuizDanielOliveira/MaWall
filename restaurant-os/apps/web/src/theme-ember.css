@@ -238,7 +238,7 @@ a {
 
 .app-page-title span {
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 800;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -437,7 +437,7 @@ a {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -481,7 +481,7 @@ a {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 750;
   color: var(--text-soft);
 }
@@ -502,7 +502,7 @@ a {
 
 .gmap-object-copy small {
   color: var(--muted);
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 750;
 }
 
@@ -530,14 +530,14 @@ a {
 
 .gmap-object-metric b {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--text);
 }
 
 .gmap-object-metric small {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 7.5px;
+  font-size: 0.46875rem;
   font-weight: 850;
   text-transform: uppercase;
 }
@@ -549,7 +549,7 @@ a {
   border-color: var(--border);
 }
 .gmap-object.is-slim .gmap-object-body {
-  font-size: 9px;
+  font-size: 0.5625rem;
   color: var(--muted);
 }
 
@@ -606,7 +606,7 @@ a {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 .gmap-object.object-type-text {
@@ -800,7 +800,7 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -812,7 +812,7 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 8.5px;
+  font-size: 0.53125rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -828,7 +828,7 @@ a {
   border-radius: 999px;
   background: color-mix(in srgb, var(--glow) 16%, var(--surface-2));
   color: color-mix(in srgb, var(--glow) 60%, var(--text));
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 800;
   font-style: normal;
   white-space: nowrap;
@@ -885,7 +885,7 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 600;
   opacity: 0.85;
 }
@@ -935,7 +935,7 @@ a {
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 800;
   border: 1.5px solid var(--surface);
   box-shadow: var(--shadow-sm);

@@ -658,7 +658,7 @@
 
 .floor-editor-v2 .editor-shell-hundred {
   font-family: var(--ros-font-mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 760;
 }
 

@@ -77,7 +77,7 @@
   z-index: -1;
   color: var(--gate-ghost);
   content: "OS";
-  font: 800 clamp(150px, 44vw, 340px) / 1 var(--ros-font-display, sans-serif);
+  font: 800 clamp(9.375rem, 44vw, 21.25rem) / 1 var(--ros-font-display, sans-serif);
   letter-spacing: -0.12em;
   pointer-events: none;
 }
@@ -103,14 +103,14 @@
 }
 
 .ros-screen-gate-brand strong {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .ros-screen-gate-brand small {
   color: var(--gate-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   letter-spacing: 0.02em;
 }
 
@@ -129,7 +129,7 @@
   gap: 6px;
   margin: 0;
   color: var(--gate-accent-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -137,7 +137,7 @@
 
 .ros-screen-gate-title {
   margin: 0;
-  font-size: clamp(26px, 8vw, 34px);
+  font-size: clamp(1.625rem, 8vw, 2.125rem);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -147,7 +147,7 @@
   margin: 0;
   max-width: 30rem;
   color: var(--gate-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 
@@ -178,7 +178,7 @@
 }
 
 .ros-screen-gate-cta strong {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -187,7 +187,7 @@
   /* Hierarquia sem perder contraste: opacidade sobre a cor já validada, em vez
      de um branco translúcido que reprova no tema escuro. */
   color: var(--gate-on-accent);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
   opacity: 0.82;
 }
@@ -216,7 +216,7 @@
 .ros-screen-gate-consultation-label {
   margin: 0;
   color: var(--gate-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -241,7 +241,7 @@
   border-radius: 12px;
   background: var(--gate-surface);
   color: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   transition:
@@ -271,7 +271,7 @@
 
 .ros-screen-gate-foot {
   color: var(--gate-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
