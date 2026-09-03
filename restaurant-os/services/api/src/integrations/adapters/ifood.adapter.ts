@@ -1801,7 +1801,40 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         response.status >= 500 || response.status === 429,
       );
     }
+    const owned = ownedMerchantIds(response.body);
     const merchants = Array.isArray(response.body) ? response.body.length : 0;
+
+    /*
+     * ===== A POSSE DA LOJA, PROVADA PELO PARCEIRO (INT-IFOOD-001) =====
+     *
+     * Ate 02/09/2026 esta lista so era CONTADA. Autenticar prova que a
+     * credencial existe; nao prova que ela e da loja escrita em
+     * `config.merchantId` — e e o merchantId, sozinho, que decide de quem e o
+     * evento no roteamento da URL unica do app. Sem esta linha, um
+     * `config.merchantId` apontando para a loja do vizinho passava no teste de
+     * conexao, a conexao ficava VIVA e comecava a receber os pedidos alheios.
+     *
+     * Recusa de POSSE, e nao de disponibilidade: o `GET /merchants` respondeu
+     * 2xx (falha de rede/5xx ja lancou acima com IFOOD_MERCHANT_PROBE_FAILED),
+     * e a loja pedida nao esta entre as que a credencial declara. Nao e
+     * repetivel — repetir da a mesma resposta ate alguem corrigir o cadastro
+     * ou a credencial.
+     *
+     * LIMITE CONHECIDO: `GET /merchants` sem paginacao devolve a PRIMEIRA
+     * pagina (a doc fala em ate 100 por pagina). Uma credencial com mais lojas
+     * que isso veria a propria loja recusada; o desenho da URL unica pressupoe
+     * "algumas dezenas" de merchants por app (ver
+     * MAX_WEBHOOK_CONNECTION_CANDIDATES), e o codigo abaixo diz exatamente o
+     * que aconteceu para quem for investigar.
+     */
+    const merchantId = this.merchantId(context);
+    if (!owned.includes(merchantId)) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_NOT_OWNED',
+        `A credencial nao declara a loja ${merchantId} entre as suas (${owned.length} lojas na resposta do parceiro).`,
+      );
+    }
+
     // Sonda de CATALOGO separada: autenticar prova que a credencial vale, nao
     // que ela alcanca o modulo de cardapio. Sem medir isso, a unica forma de
     // descobrir que falta permissao seria uma publicacao falhando no meio.
@@ -1811,6 +1844,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       code: 'IFOOD_AUTHENTICATED_READ_ONLY',
       details: {
         merchants,
+        merchantOwned: true,
         adapterVersion: this.contractVersion,
         catalogAccess: catalog.access,
         catalogStatus: catalog.status,
@@ -6360,6 +6394,23 @@ export const IFOOD_SETTLEMENT_ITEM_FIELDS = Object.freeze([
 /** Texto do provedor: vazio e ausencia, nao string vazia. */
 function nullableText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Os ids de loja que a CREDENCIAL declara como seus, lidos da resposta de
+ * `GET /merchant/v1.0/merchants` (a mesma que o `testConnection` ja fazia
+ * para contar).
+ *
+ * PURA e sem excecao: resposta que nao e lista, ou entrada sem `id` legivel,
+ * simplesmente nao contribui id nenhum — quem chama trata a lista vazia como
+ * "a credencial nao declara esta loja", que e a leitura conservadora.
+ */
+export function ownedMerchantIds(body: unknown): string[] {
+  if (!Array.isArray(body)) return [];
+  return body.flatMap((entry) => {
+    const id = nullableText((entry as Record<string, unknown> | null)?.id);
+    return id ? [id] : [];
+  });
 }
 
 /**

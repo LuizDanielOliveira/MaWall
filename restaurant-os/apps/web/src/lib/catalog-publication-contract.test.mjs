@@ -442,6 +442,42 @@ test("leitura nova apaga a confirmacao e os reconhecimentos", () => {
   assert.match(panel, /const readAt = data \? plan\.dataUpdatedAt : 0;/);
 });
 
+test("impedimento da CONEXAO fecha o ritual e diz o motivo do servidor", () => {
+  // INT-IFOOD-003. `publish` passou a consultar o kill switch (status VIVO +
+  // `COMMAND_PROVIDER` na matriz de autoridade) e `preview` anuncia o mesmo
+  // impedimento em `connectionBlockers`. Sem ler esse campo, a tela oferecia o
+  // ritual inteiro — reconhecimentos, justificativa, confirmacao do ID — para
+  // parar num botao desabilitado sem explicacao nenhuma.
+  assert.match(
+    panel,
+    /const connectionBlockers = data\?\.connectionBlockers \?\? \[\];/,
+  );
+  assert.match(
+    panel,
+    /const connectionBlocked = planActionable && connectionBlockers\.length > 0;/,
+  );
+  assert.match(
+    panel,
+    /const ritualOffered = planActionable && connectionBlockers\.length === 0;/,
+  );
+  // A faixa mostra o texto DO SERVIDOR: so ele sabe se travou o status da
+  // conexao ou a matriz de autoridade, e um titulo generico mandaria o
+  // operador editar a politica errada.
+  assert.match(
+    panel,
+    /\{connectionBlocked && \([\s\S]{0,320}catalog-publication__band is-locked/,
+    "o impedimento de conexao precisa aparecer numa faixa",
+  );
+  assert.match(
+    panel,
+    /\{connectionBlockers\.map\(\(blocker\) => \(\s*<span key=\{blocker\}>\{blocker\}<\/span>\s*\)\)\}/,
+    "o motivo vem do servidor, nao de uma frase adivinhada na tela",
+  );
+  // E o veredito do servidor tambem fecha o gate do modulo puro: esconder a
+  // faixa nao basta se `canPublishCatalog` liberar por outro caminho.
+  assert.match(rules, /if \(plan\.publishable !== true\) return false;/);
+});
+
 test("blockers fecham o gate e aparecem com o motivo", () => {
   // Um plano com blocker e um plano que o servidor recusa. Oferecer o
   // formulario ensina que confirmar nao significa nada, e a recusa chegaria
@@ -477,14 +513,22 @@ test("blockers fecham o gate e aparecem com o motivo", () => {
   }
   // Os quatro controles que levam a publicar somem sob a mesma condicao: os
   // dois reconhecimentos, a faixa de permissao e o formulario de confirmacao.
+  // A condicao mora num NOME desde 03/09/2026: enquanto ela vivia repetida em
+  // cada controle, acrescentar um termo — o impedimento de CONEXAO foi o
+  // quarto — dependia de lembrar de editar as quatro copias, e uma copia
+  // esquecida oferece o ritual que o servidor vai recusar.
+  assert.match(
+    panel,
+    /const planActionable = changes && blockers\.length === 0 && !planUnusable;/,
+  );
   assert.equal(
-    occurrences(panel, /changes && blockers\.length === 0 && !planUnusable/g),
+    occurrences(panel, /ritualOffered &&/g),
     4,
     "reconhecimentos, permissao e formulario precisam decidir juntos",
   );
   assert.match(
     panel,
-    /\{changes && blockers\.length === 0 && !planUnusable && canPublishMenu && \(\s*<div className="catalog-publication__confirm">/,
+    /\{ritualOffered && canPublishMenu && \(\s*<div className="catalog-publication__confirm">/,
   );
   // E a regra tambem vive no modulo puro: esconder o formulario nao basta se o
   // gate liberar quando alguem reintroduzir o campo em outro lugar.

@@ -7137,3 +7137,75 @@ describe('29/08 - duracao de chamada instrumentada (criterio Shipping: endpoint 
     expect(report.slowCalls).toBe(1);
   });
 });
+
+/**
+ * INT-IFOOD-001 — o teste de conexao precisa provar a POSSE da loja, e nao
+ * so que a credencial autentica.
+ *
+ * `config.merchantId` e o unico dado que decide de quem e o evento no
+ * roteamento da URL unica do app. Ate 02/09/2026 esta lista era apenas
+ * CONTADA (`details.merchants`), entao um merchantId apontando para a loja do
+ * vizinho passava no teste, a conexao ficava VIVA e comecava a receber os
+ * pedidos alheios.
+ */
+describe('testConnection — posse da loja', () => {
+  const MERCHANTS_KEY = '/merchant/v1.0/merchants';
+  const CATALOGS_KEY = '/catalog/v2.0/merchants';
+
+  it('aprova quando a credencial declara a loja da conexao', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      [MERCHANTS_KEY]: [
+        { status: 200, body: [{ id: 'outra-loja' }, { id: 'merchant-1' }] },
+      ],
+      [CATALOGS_KEY]: [{ status: 200, body: [{ catalogId: 'cat-1' }] }],
+    });
+
+    await expect(adapter.testConnection(context)).resolves.toMatchObject({
+      ok: true,
+      details: { merchantOwned: true, merchants: 2 },
+    });
+  });
+
+  it('RECUSA quando a loja da conexao nao esta entre as da credencial', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      [MERCHANTS_KEY]: [{ status: 200, body: [{ id: 'loja-do-vizinho' }] }],
+      [CATALOGS_KEY]: [{ status: 200, body: [] }],
+    });
+
+    await expect(adapter.testConnection(context)).rejects.toMatchObject({
+      code: 'IFOOD_MERCHANT_NOT_OWNED',
+      retryable: false,
+    });
+  });
+
+  it('credencial sem loja nenhuma tambem nao prova posse', async () => {
+    // Lista vazia e resposta legitima de credencial recem-criada — e e
+    // exatamente por isso que ela nao pode autorizar um merchantId qualquer.
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      [MERCHANTS_KEY]: [{ status: 200, body: [] }],
+      [CATALOGS_KEY]: [{ status: 200, body: [] }],
+    });
+
+    await expect(adapter.testConnection(context)).rejects.toMatchObject({
+      code: 'IFOOD_MERCHANT_NOT_OWNED',
+    });
+  });
+
+  it('nem sonda o catalogo quando a posse nao fecha', async () => {
+    // Recusa de posse acontece ANTES da sonda de catalogo: gastar cota do
+    // parceiro para diagnosticar uma conexao que nao pode existir e desperdicio.
+    const { adapter, calls } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      [MERCHANTS_KEY]: [{ status: 200, body: [{ id: 'loja-do-vizinho' }] }],
+      [CATALOGS_KEY]: [{ status: 200, body: [] }],
+    });
+
+    await expect(adapter.testConnection(context)).rejects.toBeInstanceOf(
+      IntegrationAdapterError,
+    );
+    expect(calls.some((call) => call.url.includes('/catalogs'))).toBe(false);
+  });
+});

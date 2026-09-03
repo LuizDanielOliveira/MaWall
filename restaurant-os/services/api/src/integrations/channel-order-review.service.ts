@@ -3189,8 +3189,10 @@ export class ChannelOrderReviewService {
    *   geocodificaria o mesmo pedido a cada ciclo;
    * - o estoque so e tocado quando algum item ainda esta sem
    *   `stockConsumedAt`, e a propria baixa ja e idempotente;
-   * - pedido terminal (entregue/cancelado) nao ganha rota: criar uma agora
-   *   colocaria na fila do entregador algo que ninguem vai levar.
+   * - pedido terminal nao ganha rota: criar uma agora colocaria na fila do
+   *   entregador algo que ninguem vai levar. CANCELADO sai inteiro (nao ha
+   *   efeito a completar numa venda que nao aconteceu); ENTREGUE sai apenas da
+   *   ROTA e segue para a baixa de estoque, porque a comida saiu de verdade.
    */
   private async backfillPartnerConfirmedEffects(
     tenantId: string,
@@ -3224,19 +3226,36 @@ export class ChannelOrderReviewService {
     // Sem vinculo de canal nao ha o que completar: pedido interno ou de link
     // publico segue o proprio caminho.
     if (!order.channelLink) return;
-    if (
-      order.status === OrderStatus.CANCELLED ||
-      order.status === OrderStatus.DELIVERED
-    ) {
-      return;
-    }
+    // CANCELADO nao ganha efeito nenhum: baixar insumo de uma venda que nunca
+    // aconteceu inverteria o erro em vez de corrigi-lo.
+    if (order.status === OrderStatus.CANCELLED) return;
+
+    /*
+     * ENTREGUE — o pedido que NASCEU CONCLUIDO (INT-IFOOD-002).
+     *
+     * Ate 02/09/2026 DELIVERED saia daqui junto com CANCELLED, e o comentario
+     * de cima explicava por que: "pedido terminal nao ganha rota". A razao e
+     * boa para a ROTA e so para ela — criar corrida de um pedido entregue
+     * poria na fila do entregador algo que ninguem vai levar. So que o mesmo
+     * `return` levava embora a BAIXA DE ESTOQUE, e essa e a metade que
+     * importa: a comida saiu da casa de verdade. Com PLC+CFM+CON na mesma
+     * pagina de eventos o pedido nascia DELIVERED, nunca esteve DRAFT, e
+     * nenhum dos tres `accept*` o alcancava — o insumo ficava no inventario
+     * para sempre e o fechamento do mes dava errado longe da causa.
+     *
+     * O estoque continua gated pela MESMA matriz de autoridade
+     * (`mayApplyStockEffects`) de todos os outros caminhos: nao ha poder novo
+     * aqui, so o fim de uma exclusao por status. O dinheiro NAO entra: ele sai
+     * como pendencia de reconciliacao na materializacao, para um humano.
+     */
+    const alreadyDelivered = order.status === OrderStatus.DELIVERED;
 
     const pendingStockItemIds = this.mayApplyStockEffects(order)
       ? order.items
           .filter((item) => item.stockConsumedAt === null)
           .map((item) => item.id)
       : [];
-    const needsDelivery = order.delivery === null;
+    const needsDelivery = !alreadyDelivered && order.delivery === null;
     if (!needsDelivery && pendingStockItemIds.length === 0) return;
 
     // Rede FORA da transacao, como no aceite: geocodificar dentro seguraria

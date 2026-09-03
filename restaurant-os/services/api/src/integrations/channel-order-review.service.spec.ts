@@ -1222,6 +1222,87 @@ describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT
 
     expect(h.deliveries).toHaveLength(0);
   });
+
+  it('pedido CANCELADO tambem nao baixa estoque', async () => {
+    // Insumo de uma venda que nao aconteceu: baixar aqui inverteria o erro.
+    const h = buildHarness(bornConfirmed({ status: OrderStatus.CANCELLED }));
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+  });
+
+  /**
+   * INT-IFOOD-002 — o pedido que nasceu ENTREGUE (CON/CONCLUDED na mesma
+   * pagina do PLC). Ate 02/09/2026 DELIVERED saia deste backfill junto com
+   * CANCELLED; a razao ("terminal nao ganha rota") vale para a ROTA e so para
+   * ela, e o mesmo `return` levava embora a baixa de estoque do insumo que
+   * saiu da casa de verdade.
+   */
+  it('pedido ENTREGUE baixa o estoque, porque a comida saiu de verdade', async () => {
+    const h = buildHarness(bornConfirmed({ status: OrderStatus.DELIVERED }));
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      ['item-1'],
+      'ON_ORDER_SENT',
+    );
+  });
+
+  it('pedido ENTREGUE nao ganha rota: ninguem vai levar o que ja foi levado', async () => {
+    const h = buildHarness(bornConfirmed({ status: OrderStatus.DELIVERED }));
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.deliveries).toHaveLength(0);
+    // Nem gasta a leitura do espelho que so serve para geocodificar.
+    expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('pedido ENTREGUE com estoque ja baixado nao escreve nada', async () => {
+    const h = buildHarness(
+      bornConfirmed({
+        status: OrderStatus.DELIVERED,
+        items: [
+          {
+            id: 'item-1',
+            kitchenStationId: 'station-kitchen',
+            quantity: 1,
+            stockConsumedAt: new Date('2026-09-02T10:00:00.000Z'),
+            product: { name: 'Prato' },
+          },
+        ],
+      }),
+    );
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+    expect(h.audits).toHaveLength(0);
+  });
 });
 
 describe('rota de entrega no aceite', () => {

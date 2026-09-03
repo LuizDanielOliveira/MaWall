@@ -60,6 +60,24 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     // para conferir a assinatura e responder os merchantIds da credencial.
     'IntegrationProviderWebhookService.listLiveConnectionsForProvider',
   ],
+  /*
+   * POSSE DA LOJA DO PARCEIRO. A pergunta e "este merchantId ja pertence a
+   * ALGUEM?", e ela e anterior a qualquer tenant pela mesma razao que o
+   * pareamento de maquininha: filtrada por dono, responderia sempre "nao".
+   *
+   * O que ela impede e concreto. A conexao do iFood identifica a loja por
+   * `config.merchantId`, que nao tem coluna nem unicidade nenhuma, e o
+   * roteamento do webhook da URL unica escolhe a conexao viva que reivindica
+   * aquele merchantId. Sem esta pergunta, qualquer tenant com permissao de
+   * configurar apontava a conexao para o merchant do vizinho e passava a
+   * receber os pedidos dele — com nome, telefone e endereco do consumidor.
+   *
+   * O `select` carrega apenas `id` e `tenantId`: a resposta diz SE ha outro
+   * dono, nunca quem e nem o que ele tem.
+   */
+  'integration-merchant-claim': [
+    'IntegrationConnectionsService.assertMerchantClaimAvailableWithin',
+  ],
   'kafka-envelope-routing': ['KafkaInboxConsumerService.assertScopeOwnership'],
   'payment-reconciliation-sweep': [
     'PaymentChargesService.listSystemSweepCharges',
