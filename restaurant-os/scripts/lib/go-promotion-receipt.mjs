@@ -2566,6 +2566,12 @@ function validateBackupRecoveryBindings(
     );
     return;
   }
+  // A successful restore of an older member does not exercise the newest
+  // recovery point. Compare timestamps, not array order; equally recent
+  // backups are valid only with their own exact ID and both digests above.
+  if (instant(matches[0].finishedAt) !== latest) {
+    problems.push("receipt.evidence.restore.claims:SOURCE_BACKUP_NOT_LATEST");
+  }
   const restoreStartedAt = instant(restore.restoreStartedAt);
   const restoreIssuedAt = instant(restoreEvidence.issuedAt);
   const backupFinishedAt = instant(matches[0].finishedAt);

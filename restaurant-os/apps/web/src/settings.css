@@ -153,7 +153,7 @@
 .set-warn {
   font-style: normal;
   font-size: 0.71875rem;
-  color: #9a5710;
+  color: var(--ros-warning-strong);
   font-weight: 600;
 }
 

@@ -84,13 +84,35 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
     }
   }
   const dashboard = read("../pages/OperationalDashboard.tsx");
+  // Type-only namespace aliases preserve lazy loading and avoid the inline
+  // import-query syntax that the portable security parser cannot fully read.
+  for (const [alias, path] of [
+    ["CashCenterModule", "../components/cash/CashCenter"],
+    ["CustomersCenterModule", "../components/customers/CustomersCenter"],
+    ["SettingsCenterModule", "../components/settings/SettingsCenter"],
+  ]) {
+    assert.ok(
+      dashboard.includes(`import type * as ${alias} from "${path}";`),
+      `${alias} must be a type-only namespace import`,
+    );
+    const escapedPath = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.doesNotMatch(
+      dashboard,
+      new RegExp(`^import\\s+(?!type\\b)[^;]*?from\\s+"${escapedPath}";`, "m"),
+      `${alias} must not introduce an eager runtime import`,
+    );
+    assert.doesNotMatch(
+      dashboard,
+      new RegExp(`^import\\s+"${escapedPath}";`, "m"),
+    );
+  }
   assert.match(
     dashboard,
-    /withLocalePart\(\["reports", "cash"\],\s*\(\) =>\s*loadSectionModule<typeof import\("\.\.\/components\/cash\/CashCenter"\)>/,
+    /withLocalePart\(\["reports", "cash"\],\s*\(\) =>\s*loadSectionModule<typeof CashCenterModule>\(\s*"cash"\s*,?\s*\)/,
   );
   assert.match(
     dashboard,
-    /withLocalePart\("customers",\s*\(\) =>\s*loadSectionModule<\s*typeof import\("\.\.\/components\/customers\/CustomersCenter"\)\s*>/,
+    /withLocalePart\("customers",\s*\(\) =>\s*loadSectionModule<typeof CustomersCenterModule>\(\s*"customers"\s*,?\s*\)/,
   );
   // AdminCenter continua atras da fronteira de Configuracoes, que ja carrega
   // a parte `settings` - onde `admin` mora agora.
@@ -101,7 +123,7 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
   );
   assert.match(
     dashboard,
-    /withLocalePart\("settings",\s*\(\) =>\s*loadSectionModule<typeof import\("\.\.\/components\/settings\/SettingsCenter"\)>/,
+    /withLocalePart\("settings",\s*\(\) =>\s*loadSectionModule<typeof SettingsCenterModule>\(\s*"settings"\s*,?\s*\)/,
   );
 });
 

@@ -1,5 +1,10 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import "../../admin.css";
 import "../../settings.css";
 import "../../customers.css";
@@ -28,6 +33,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
@@ -35,6 +41,10 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BranchSettings } from "../../lib/api";
+import {
+  acknowledgeSettingsDraftSave,
+  type SettingsEditSession as EditSession,
+} from "../../lib/settings-draft-session";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -69,6 +79,8 @@ import { settingGroups, type SettingField } from "./settings.config";
 
 type Props = {
   token: string | null;
+  editSession: EditSession | null;
+  onEditSessionChange: Dispatch<SetStateAction<EditSession | null>>;
   canView: boolean;
   canManage: boolean;
   /** `branch.manage`: publicar o link e uma acao mais privilegiada que ajustar
@@ -98,10 +110,6 @@ type Props = {
  * 150 s, e se outro gerente gravasse o mesmo valor a barra de salvar sumia
  * sozinha com a alteracao ainda na tela.
  */
-type SettingsDraft = {
-  [K in keyof BranchSettings]?: BranchSettings[K] | null;
-};
-type EditSession = { baseline: BranchSettings; draft: SettingsDraft };
 
 const groupIcons: Record<string, ReactNode> = {
   general: <Settings2 size={16} />,
@@ -131,6 +139,8 @@ const APPLIED_NOTICE_MS = 6_000;
 
 export function SettingsCenter({
   token,
+  editSession: session,
+  onEditSessionChange: setSession,
   canView,
   canManage,
   canManageStorefront,
@@ -202,7 +212,6 @@ export function SettingsCenter({
   const [active, setActive] = useState<string>(() =>
     initialSettingsPanel(canView, defaultPanel),
   );
-  const [session, setSession] = useState<EditSession | null>(null);
   const changedKeys = session
     ? changedSettingKeys(session.draft, session.baseline)
     : [];
@@ -223,18 +232,6 @@ export function SettingsCenter({
       setActive(defaultPanel);
     }
   }, [active, defaultPanel, panelAllowed]);
-
-  // Recarregar ou usar o "voltar" do celular com rascunho na tela pergunta
-  // antes de perder — o KDS ja fazia isso; Configuracoes nao.
-  useEffect(() => {
-    if (!dirty) return undefined;
-    function onBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
 
   function selectPanel(panel: string) {
     if (!panelAllowed(panel)) return;
@@ -304,6 +301,7 @@ export function SettingsCenter({
         </span>
         <h2>{t("settings.title")}</h2>
         <p>{t("settings.subtitle")}</p>
+        {dirty && <p role="status">{t("settings.draftRetention")}</p>}
       </header>
 
       <div className="set-shell">
@@ -327,7 +325,11 @@ export function SettingsCenter({
               VOLTAR a ele depois de visitar "Minha seguranca". */}
           {!canView &&
             canReachDelivery &&
-            navButton("general", groupIcons.general, t("settings.tabs.general"))}
+            navButton(
+              "general",
+              groupIcons.general,
+              t("settings.tabs.general"),
+            )}
           {canView &&
             navButton(
               "personalization",
@@ -359,7 +361,11 @@ export function SettingsCenter({
               t("settings.tabs.paymentAccount", "Recebimento"),
             )}
           {showAdmin &&
-            navButton("users", <ShieldAlert size={16} />, t("settings.usersTab"))}
+            navButton(
+              "users",
+              <ShieldAlert size={16} />,
+              t("settings.usersTab"),
+            )}
           {canManage &&
             navButton(
               "subscription",
@@ -467,7 +473,10 @@ function initialSettingsPanel(canView: boolean, fallback: string): string {
    * de qualquer forma. A URL escolhe a tela; o servidor continua escolhendo o
    * que ela pode ler.
    */
-  if (canView && new URLSearchParams(window.location.search).has("mercadopago")) {
+  if (
+    canView &&
+    new URLSearchParams(window.location.search).has("mercadopago")
+  ) {
     return "payment-account";
   }
   // A aba da URL vale para qualquer painel; `panelAllowed` devolve ao padrao
@@ -501,6 +510,21 @@ function SettingsPanel({
   const [confirming, setConfirming] = useState<"currency" | "discard" | null>(
     null,
   );
+  const activeSaveContext = useRef<{
+    token: string;
+    applyDraft: Dispatch<SetStateAction<EditSession | null>>;
+  } | null>({ token, applyDraft: onSessionChange });
+  activeSaveContext.current = { token, applyDraft: onSessionChange };
+  useEffect(() => {
+    // Restore during StrictMode's setup/cleanup/setup cycle as well.
+    activeSaveContext.current = { token, applyDraft: onSessionChange };
+    return () => {
+      activeSaveContext.current = null;
+    };
+  }, [token, onSessionChange]);
+  // The mutation can outlive a tab or section. A remounted editor must not
+  // start another PATCH before that request has completed.
+  const pendingSaves = useIsMutating({ mutationKey: ["branch-settings-save"] });
 
   const settingsQuery = useQuery({
     queryKey: ["branch-settings"],
@@ -562,24 +586,46 @@ function SettingsPanel({
   const blocked = violations.length > 0 || fieldProblems.size > 0;
 
   const save = useMutation({
-    mutationFn: (payload: Partial<BranchSettings>) =>
-      api.updateBranchSettings(token, payload),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["branch-settings"], updated);
+    mutationKey: ["branch-settings-save"],
+    mutationFn: (submission: {
+      payload: Partial<BranchSettings>;
+      request: () => Promise<BranchSettings>;
+      isCurrentContext: () => boolean;
+      applyDraft: Dispatch<SetStateAction<EditSession | null>>;
+    }) => submission.request(),
+    onSuccess: (updated, submission) => {
+      // Never inject an old tenant's response into the current global cache.
+      // The submitted callback retains the dashboard's identity guard even
+      // if this hook's props change before the response arrives.
+      if (submission.isCurrentContext()) {
+        queryClient.setQueryData(["branch-settings"], updated);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
+      }
       // `branch-regionalization` e a consulta que formata dinheiro, data e
       // idioma em TODAS as telas. Ate 03/09/2026 a invalidacao apontava para
       // `["settings"]`, chave que nenhuma consulta usa: o dono lia
       // "Configuracao aplicada" numa tela que continuava em real e em
       // portugues.
-      void queryClient.invalidateQueries({ queryKey: ["branch-regionalization"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["branch-regionalization"],
+      });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      onSessionChange(null);
-      setError(null);
-      setSaved(true);
+      submission.applyDraft((current) =>
+        acknowledgeSettingsDraftSave(current, submission.payload, updated),
+      );
+      if (submission.isCurrentContext()) {
+        setError(null);
+        setSaved(true);
+      }
     },
-    onError: (e) =>
-      setError(operatorErrorMessage(e, t, t("settings.saveError"))),
+    onError: (e, submission) => {
+      if (submission.isCurrentContext()) {
+        setError(operatorErrorMessage(e, t, t("settings.saveError")));
+      }
+    },
   });
+  const savePending = save.isPending || pendingSaves > 0;
 
   function buildPayload(): Partial<BranchSettings> {
     const payload: Partial<BranchSettings> = {};
@@ -591,7 +637,7 @@ function SettingsPanel({
   }
 
   function requestSave() {
-    if (!settingsAuthorityKnown || blocked || !dirty) return;
+    if (savePending || !settingsAuthorityKnown || blocked || !dirty) return;
     const needsConfirm = changedKeys.some(
       (key) => fieldByKey.get(key)?.confirm === "currency",
     );
@@ -599,7 +645,20 @@ function SettingsPanel({
       setConfirming("currency");
       return;
     }
-    save.mutate(buildPayload());
+    submitSave();
+  }
+
+  function submitSave() {
+    if (savePending || !settingsAuthorityKnown || blocked || !dirty) return;
+    const payload = buildPayload();
+    save.mutate({
+      payload,
+      request: () => api.updateBranchSettings(token, payload),
+      isCurrentContext: () =>
+        activeSaveContext.current?.token === token &&
+        activeSaveContext.current.applyDraft === onSessionChange,
+      applyDraft: onSessionChange,
+    });
   }
 
   function setField(key: keyof BranchSettings, value: unknown) {
@@ -681,7 +740,9 @@ function SettingsPanel({
             <div className="set-savebar">
               <span>
                 <AlertTriangle size={15} />
-                {blocked ? t("settings.saveBlocked") : t("common.unsavedChanges")}
+                {blocked
+                  ? t("settings.saveBlocked")
+                  : t("common.unsavedChanges")}
               </span>
               <div>
                 <button
@@ -692,10 +753,10 @@ function SettingsPanel({
                 </button>
                 <button
                   className="cust-primary"
-                  disabled={save.isPending || !settingsAuthorityKnown || blocked}
+                  disabled={savePending || !settingsAuthorityKnown || blocked}
                   onClick={requestSave}
                 >
-                  {save.isPending ? t("common.saving") : t("common.save")}
+                  {savePending ? t("common.saving") : t("common.save")}
                 </button>
               </div>
             </div>
@@ -716,7 +777,9 @@ function SettingsPanel({
             <ConfirmDialog
               title={t("settings.discard.title")}
               consequences={[
-                t("settings.discard.consequence", { count: changedKeys.length }),
+                t("settings.discard.consequence", {
+                  count: changedKeys.length,
+                }),
                 t("settings.discard.keep"),
               ]}
               confirmLabel={t("settings.discard.confirm")}
@@ -743,10 +806,10 @@ function SettingsPanel({
               footnote={t("settings.currencyConfirm.footnote")}
               confirmLabel={t("settings.currencyConfirm.confirm")}
               tone="danger"
-              busy={save.isPending}
+              busy={savePending}
               onConfirm={() => {
                 setConfirming(null);
-                save.mutate(buildPayload());
+                submitSave();
               }}
               onClose={() => setConfirming(null)}
             />
@@ -870,7 +933,9 @@ function SettingRow({
               onChange={(e) => {
                 const raw = e.target.value;
                 const parsed = raw === "" ? null : Number(raw);
-                onChange(parsed === null || Number.isNaN(parsed) ? null : parsed);
+                onChange(
+                  parsed === null || Number.isNaN(parsed) ? null : parsed,
+                );
               }}
             />
             {field.unit && <span>{field.unit}</span>}

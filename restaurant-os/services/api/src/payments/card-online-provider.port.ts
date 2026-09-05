@@ -256,18 +256,15 @@ export interface CardOnlineCharge {
   /** Preenchido SO em `CHALLENGE`. */
   challenge: CardOnlineChallenge | null;
   /**
-   * O DESAFIO FOI PEDIDO NESTA COBRANCA?
+   * A REQUISICAO ENVIADA INCLUIU SUPORTE A 3DS?
    *
-   * `false` significa que o provedor RECUSOU o campo `three_d_secure_mode` e o
-   * adapter refez a cobranca sem ele (ver `cobrarComOuSemDesafio`). Isso e um
-   * fato operacional caro de nao saber: sem 3DS, o antifraude do provedor nao
-   * tem para onde escalar uma compra de risco e a unica saida dele e recusar.
+   * Descreve o parametro enviado pelo adapter; nao comprova que o emissor
+   * apresentou um desafio, autenticou o titular ou concedeu liability shift.
+   * Essas conclusoes exigem os campos e comprovantes especificos do provedor.
    *
-   * NASCEU DE UM DEFEITO NOSSO. O recuo foi escrito silencioso — ele protegia a
-   * loja de um 400, e ao mesmo tempo escondia que o 3DS estava desligado
-   * naquela conta. Uma loja podia passar semanas levando recusa por risco com o
-   * unico mecanismo de escape desativado, sem nada em lugar nenhum dizendo
-   * isso. O campo existe para que essa condicao tenha nome.
+   * O adapter Mercado Pago envia `three_d_secure_mode: optional`. Uma falha
+   * nao autoriza repetir o POST removendo 3DS; o resultado incerto deve ser
+   * recuperado pela referencia/idempotencia, sem uma nova cobranca silenciosa.
    */
   challengeRequested: boolean;
   card: CardOnlinePortrait;

@@ -278,8 +278,8 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28` e
-  `db46cffaae4e2ef01aaf7f3bf2c31d580a93bc72ee5d1a9d7f7a220a5b483c7d`;
+  `016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80` e
+  `6e3061a76484bc327dc50ec25a11f46e8b82468796d920bbf9ca2abf7f54e14a`;
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
   antes de aceitar a fonte;
@@ -358,18 +358,46 @@ commit.
 | `sbom`                              | ronda diária, dispatch, PR com `mawall-full-ci` | sim                                                  | SPDX 2.3 ligado ao SHA candidato                                                                                                                                                                      |
 | `dast-baseline`                     | dispatch manual                                 | sim para High/Critical **e para Medium sem triagem** | baseline passivo do ZAP contra a origem canônica de produção                                                                                                                                          |
 
-### GO-TOOL-07 — a equivalente formal enquanto não houver CodeQL
+### GO-TOOL-07 — SAST suplementar; CodeQL continua obrigatório para GO
 
-O job `codeql` está correto e continua `skipped` em toda execução: repositório
-privado sem GitHub Advanced Security não inicializa CodeQL. Enquanto isso, a
-lane que **de fato roda** análise estática de terceiro é `semgrep-registry`, e é
-ela que responde por GO-TOOL-07. Ela não bloqueia por achado — regra de
-terceiro muda sem aviso, e um achado novo não pode travar a ronda inteira — mas
-**bloqueia quando não consegue varrer** (registry fora do ar, imagem
-indisponível, SARIF ausente): lane de segurança verde sem ter varrido nada é
-exatamente o defeito que ela veio corrigir. O dia em que
-`vars.GH_CODE_SECURITY_ENABLED` virar `true`, o CodeQL passa a rodar sozinho e
-esta lane vira redundância útil, não substituto.
+**Correção AUD-01 (05/09/2026):** a redação anterior prometia uma equivalência
+que o executor não implementa. `go-promotion-gate.mjs` exige o job
+`CodeQL JavaScript and TypeScript` bem-sucedido e rejeita qualquer job de
+segurança `skipped` com `GITHUB_SECURITY_JOB_SKIPPED`. O Semgrep registry
+informativo **não substitui CodeQL** e não fecha GO-TOOL-07 sozinho.
+
+No repositório privado, o caminho implementado exige habilitar legitimamente
+GitHub Code Security, confirmar a disponibilidade do CodeQL e só então definir
+`GH_CODE_SECURITY_ENABLED=true`. Apenas mudar a variável não concede licença
+nem permissões. No candidato final, executar `security.yml` por dispatch manual
+para rodar também ZAP; conferir todos os jobs e artefatos, sem `skipped`. Uma
+ronda diária verde não satisfaz essa cerimônia porque ZAP é deliberadamente
+manual.
+
+Se CodeQL não estiver disponível, a alternativa permanece **pendente**, não
+aprovada: definir e revisar a política de equivalência, seu produtor autenticado,
+integridade e cobertura, triagem bloqueante dos achados e vínculo ao candidato;
+implementar testes positivos/negativos no verificador confiável; revisar e
+repinar o verificador antes de produzir novas evidências. Não aceitar um job
+informativo como se fosse esse controle e não remover a recusa geral de jobs
+pulados para obter verde. Sem um desses caminhos, permanece `NO_GO`.
+
+O registry continua útil como medição suplementar: falha de execução, SARIF
+inválido ou referência de regra não resolvida reprova; achado bruto é retido
+para triagem, não declarado automaticamente como vulnerabilidade explorável.
+
+**Correção AUD-02 (05/09/2026):** o resumo schema 2 usa a precedência SARIF
+`result.level` → `rule.defaultConfiguration.level` → `warning`. Nível omitido
+não significa `none`. `none` explícito é preservado; níveis inválidos reprovam.
+Esses níveis SARIF não são classificação de risco de produção. O resumo declara
+`promotionEvidence: false` e `triageRequired` quando há achados, sem o antigo
+`equivalentTo`. Exit 0 do `semgrep scan` também pode conter achados. Ler o
+SARIF e o resumo, não inferir ausência de achados pelo exit ou pelo job verde.
+
+Prova local: `node --test scripts/tests/semgrep-registry-summary.test.mjs`.
+O resumo de 04/09, no candidato `ca7ebbec`, dizia `none: 9`; os defaults do
+SARIF são sete `warning` e dois `error`. Os nove casos precisam de triagem
+documentada; a correção do parser não os aceita nem os encerra.
 
 ### ZAP — a triagem é parte do portão
 

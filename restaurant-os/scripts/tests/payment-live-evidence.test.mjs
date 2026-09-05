@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,11 +11,14 @@ import {
   REQUIRED_CASES,
   looksLikeCardNumber,
   looksLikeCpf,
-  paymentLiveEvidenceProblems,
+  paymentLiveEvidenceProblems as validateEvidence,
+  paymentEvidenceProfileFromManifest,
   sensitiveContentProblem,
 } from "../lib/payment-live-evidence.mjs";
 
 const execFile = promisify(execFileCallback);
+const paymentLiveEvidenceProblems = (pack, options = {}) =>
+  validateEvidence(pack, { expectedProfile: "online-with-point", ...options });
 const CLI = new URL("../check-payment-live-evidence.mjs", import.meta.url);
 
 const SHA = "3add8851c0ffee0000000000000000000000beef";
@@ -41,8 +45,9 @@ function validPack() {
     sha256: digest(seed),
     label: `captura ${seed}`,
   });
-  return {
-    schemaVersion: 1,
+  const pack = {
+    schemaVersion: 2,
+    releaseProfile: "online-with-point",
     candidateSha: SHA,
     branchId: BRANCH,
     environment: "production",
@@ -203,10 +208,10 @@ function validPack() {
         receipts: [receipt(14)],
       },
       {
-        id: "disputa-real",
+        id: "disputa-controlada",
         rail: "card",
         outcome: "dispute-won",
-        amountCents: 100,
+        amountCents: 700,
         internalChargeId: cardChallenge,
         providerPaymentId: "323456789012",
         attentionKind: "DISPUTE",
@@ -219,6 +224,33 @@ function validPack() {
       },
     ],
   };
+  const controlled = new Set([
+    "card-challenge-3ds",
+    "card-recusa",
+    "reconcile-preso",
+    "dlq-controlada",
+    "disputa-controlada",
+  ]);
+  for (const entry of pack.cases) {
+    entry.environment = controlled.has(entry.id) ? "sandbox" : "production";
+    entry.branchId = controlled.has(entry.id) ? uuid(0xbeef) : BRANCH;
+    if (
+      entry.id === "card-challenge-3ds" ||
+      entry.id === "disputa-controlada"
+    ) {
+      const proofDigest = digest(entry.id === "card-challenge-3ds" ? 100 : 101);
+      entry.providerProof = {
+        source: "AUTHORITATIVE_REQUERY",
+        sha256: proofDigest,
+        observedStatus:
+          entry.id === "card-challenge-3ds"
+            ? "THREE_DS_AUTHENTICATED"
+            : "DISPUTE_WON",
+      };
+      entry.receipts.push({ kind: "api-response", sha256: proofDigest });
+    }
+  }
+  return pack;
 }
 
 function caseOf(pack, id) {
@@ -474,10 +506,30 @@ test("heuristicas de CPF e cartao", () => {
 
 test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e aceita o pack valido", async () => {
   const directory = await mkdtemp(join(tmpdir(), "payment-live-evidence-"));
+  const manifestPath = join(directory, "manifest.json");
+  const manifestBytes = JSON.stringify({
+    betaProfile: {
+      PUBLIC_PIX_ONLINE: "true",
+      PUBLIC_CARD_ONLINE: "true",
+      TERMINAL_PAYMENTS: "true",
+    },
+  });
+  await writeFile(manifestPath, manifestBytes);
+  const bindingArgs = [
+    `--release-manifest=${manifestPath}`,
+    `--expect-manifest-sha256=${createHash("sha256").update(manifestBytes).digest("hex")}`,
+    "--expect-profile=online-with-point",
+    `--expect-sha=${SHA}`,
+    `--expect-branch=${BRANCH}`,
+  ];
   const run = async (...args) => {
     try {
       const { stdout, stderr } = await execFile(process.execPath, [
         CLI.pathname,
+        ...bindingArgs.filter(
+          (binding) =>
+            !args.some((arg) => arg.split("=")[0] === binding.split("=")[0]),
+        ),
         ...args,
       ]);
       return { code: 0, stdout, stderr };
@@ -507,7 +559,10 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   const invalid = await run(`--file=${invalidPath}`);
   assert.equal(invalid.code, 1);
   // `pop()` tira o ULTIMO caso da matriz; desde 03/09/2026 ele e `disputa-real`.
-  assert.match(invalid.stderr, /falta o caso obrigatorio "disputa-real"/u);
+  assert.match(
+    invalid.stderr,
+    /falta o caso obrigatorio "disputa-controlada"/u,
+  );
 
   const validPath = join(directory, "valido.json");
   await writeFile(validPath, JSON.stringify(validPack()));
@@ -528,4 +583,208 @@ test("a CLI falha fechada: arquivo ausente, JSON duplicado, pack invalido; e ace
   assert.equal(summary.status, "accepted");
   assert.equal(summary.candidateSha, SHA);
   assert.equal(summary.cases.length, 13);
+  assert.equal(summary.promotionEligible, false);
+  assert.equal(summary.controlledCases.length, 5);
+  assert.equal(summary.validation, "structure-and-bindings-only");
+
+  await assert.rejects(
+    execFile(process.execPath, [CLI.pathname, `--file=${validPath}`]),
+    (error) => {
+      assert.match(error.stderr, /--expect-sha: SHA completo obrigatorio/u);
+      assert.match(
+        error.stderr,
+        /--expect-profile: perfil aprovado obrigatorio/u,
+      );
+      assert.match(
+        error.stderr,
+        /--release-manifest: manifesto do candidato obrigatorio/u,
+      );
+      return true;
+    },
+  );
+
+  const wrongManifest = await run(
+    `--file=${validPath}`,
+    `--expect-manifest-sha256=${"f".repeat(64)}`,
+  );
+  assert.equal(wrongManifest.code, 1);
+  assert.match(wrongManifest.stderr, /MANIFEST_DIGEST_MISMATCH/u);
+  const forgedScope = await run(
+    `--file=${validPath}`,
+    "--expect-profile=beta-online",
+  );
+  assert.equal(forgedScope.code, 1);
+  assert.match(forgedScope.stderr, /MANIFEST_PROFILE_MISMATCH/u);
+  const duplicateScope = await run(
+    `--file=${validPath}`,
+    "--expect-profile=online-with-point",
+    "--expect-profile=beta-online",
+  );
+  assert.equal(duplicateScope.code, 1);
+  assert.match(duplicateScope.stderr, /duplicado/u);
+});
+
+test("v1 nao pode ser reetiquetado como evidencia v2", () => {
+  const pack = validPack();
+  pack.schemaVersion = 1;
+  expectProblem(pack, "pack.schemaVersion: esperado 2");
+});
+
+test("o perfil e externo: o proprio pack nao pode dispensar Point", () => {
+  assert.ok(
+    validateEvidence(validPack()).some((p) =>
+      p.includes("options.expectedProfile"),
+    ),
+  );
+  const pack = validPack();
+  pack.releaseProfile = "beta-online";
+  pack.cases = pack.cases.filter((entry) => !entry.id.startsWith("point-"));
+  expectProblem(pack, "pack.releaseProfile");
+  expectProblem(pack, 'falta o caso obrigatorio "point-pagamento"');
+  assert.deepEqual(
+    validateEvidence(pack, { expectedProfile: "beta-online" }),
+    [],
+  );
+  caseOf(pack, "reconcile-preso").rail = "point";
+  expectProblem(pack, "Point nao pertence", { expectedProfile: "beta-online" });
+  caseOf(pack, "reconcile-preso").rail = "pix";
+  pack.cases = validPack().cases;
+  expectProblem(pack, "Point nao pertence", { expectedProfile: "beta-online" });
+});
+
+test("cada caso continua obrigatorio no perfil aprovado, inclusive Pix, cartao e negativos", () => {
+  for (const expectedProfile of ["beta-online", "online-with-point"]) {
+    const baseline = validPack();
+    baseline.releaseProfile = expectedProfile;
+    if (expectedProfile === "beta-online")
+      baseline.cases = baseline.cases.filter(
+        (entry) => !entry.id.startsWith("point-"),
+      );
+    for (const entry of baseline.cases) {
+      const pack = {
+        ...baseline,
+        cases: baseline.cases.filter((candidate) => candidate.id !== entry.id),
+      };
+      expectProblem(pack, `falta o caso obrigatorio "${entry.id}"`, {
+        expectedProfile,
+      });
+    }
+  }
+});
+
+test("manifesto nunca pode dispensar Pix ou cartao reais", () => {
+  for (const flag of ["PUBLIC_PIX_ONLINE", "PUBLIC_CARD_ONLINE"]) {
+    const betaProfile = {
+      PUBLIC_PIX_ONLINE: "true",
+      PUBLIC_CARD_ONLINE: "true",
+      TERMINAL_PAYMENTS: "false",
+      [flag]: "false",
+    };
+    assert.throws(
+      () => paymentEvidenceProfileFromManifest({ betaProfile }),
+      /RELEASE_PROFILE_INVALID/u,
+    );
+  }
+  assert.equal(
+    paymentEvidenceProfileFromManifest({
+      betaProfile: {
+        PUBLIC_PIX_ONLINE: "true",
+        PUBLIC_CARD_ONLINE: "true",
+        TERMINAL_PAYMENTS: "false",
+      },
+    }),
+    "beta-online",
+  );
+  assert.throws(
+    () =>
+      paymentEvidenceProfileFromManifest({
+        betaProfile: {
+          PUBLIC_PIX_ONLINE: "true",
+          PUBLIC_CARD_ONLINE: "true",
+          TERMINAL_PAYMENTS: "auto",
+        },
+      }),
+    /RELEASE_PROFILE_INVALID/u,
+  );
+});
+
+test("nenhuma captura ou devolucao financeira pode ser substituida por sandbox", () => {
+  for (const id of [
+    "pix-minimo",
+    "pix-refund",
+    "card-frictionless",
+    "card-refund",
+    "point-pagamento",
+  ]) {
+    const pack = validPack();
+    caseOf(pack, id).environment = "sandbox";
+    expectProblem(pack, "dinheiro real exige production");
+  }
+});
+
+test("cenarios controlados ficam na filial isolada e conservam o ambiente honesto", () => {
+  const pack = validPack();
+  caseOf(pack, "dlq-controlada").branchId = BRANCH;
+  expectProblem(pack, "nao pode interromper a filial comercial");
+  caseOf(pack, "dlq-controlada").branchId = uuid(123);
+  caseOf(pack, "dlq-controlada").environment = "production";
+  expectProblem(pack, "cenario controlado exige");
+  caseOf(pack, "dlq-controlada").environment = "isolated-production";
+  assert.deepEqual(paymentLiveEvidenceProblems(pack), []);
+});
+
+test("desafio exige autenticacao confirmada e comprovante vinculavel ao provedor", () => {
+  for (const field of ["threeDSStatus", "providerProof"]) {
+    const pack = validPack();
+    delete caseOf(pack, "card-challenge-3ds")[field];
+    expectProblem(pack, `exige o campo "${field}"`);
+  }
+  const pack = validPack();
+  const challenge = caseOf(pack, "card-challenge-3ds");
+  challenge.threeDSStatus = "CHALLENGE_REQUIRED";
+  expectProblem(pack, "exige authenticated");
+  challenge.threeDSStatus = "authenticated";
+  challenge.providerProof.source = "SCREENSHOT";
+  expectProblem(pack, "SIGNED_WEBHOOK ou AUTHORITATIVE_REQUERY");
+  challenge.providerProof.source = "AUTHORITATIVE_REQUERY";
+  challenge.providerProof.observedStatus = "CHALLENGE_REQUIRED";
+  expectProblem(pack, "estado do provedor incompativel");
+  challenge.providerProof.observedStatus = "THREE_DS_AUTHENTICATED";
+  challenge.providerProof.sha256 = digest(999);
+  expectProblem(pack, "falta comprovante API/webhook");
+});
+
+test("refund e disputa da mesma cobranca reprovam mesmo usando so um identificador coincidente", () => {
+  for (const key of ["internalChargeId", "providerPaymentId"]) {
+    const pack = validPack();
+    const disputed = caseOf(pack, "disputa-controlada");
+    const refunded = caseOf(pack, "card-refund");
+    disputed[key] = refunded[key];
+    if (key === "providerPaymentId")
+      disputed.environment = refunded.environment;
+    expectProblem(pack, "a cobranca disputada nao pode ser a estornada");
+  }
+});
+
+test("valor, cronologia e ambiente da referencia financeira devem coincidir", () => {
+  const wrongAmount = validPack();
+  caseOf(wrongAmount, "disputa-controlada").amountCents = 100;
+  expectProblem(wrongAmount, "valor difere da cobranca de origem");
+  const wrongTime = validPack();
+  caseOf(wrongTime, "card-refund").startedAt = "2026-09-05T18:13:30.000Z";
+  expectProblem(wrongTime, "comecou antes da cobranca de origem terminar");
+  const wrongEnvironment = validPack();
+  caseOf(wrongEnvironment, "disputa-controlada").environment =
+    "isolated-production";
+  expectProblem(wrongEnvironment, "precisa apontar para a MESMA cobranca");
+});
+
+test("comprovantes malformados reprovam sem crash e nao aceitam segredos", () => {
+  const pack = validPack();
+  caseOf(pack, "card-challenge-3ds").receipts = {};
+  expectProblem(pack, "falta comprovante API/webhook");
+  const secret = validPack();
+  caseOf(secret, "card-challenge-3ds").providerProof.accessToken =
+    "APP_USR-test";
+  expectProblem(secret, "chave proibida");
 });

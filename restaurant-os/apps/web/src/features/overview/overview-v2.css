@@ -1240,6 +1240,13 @@
   .ros-overview-horizon.is-shift { grid-column: 1 / -1; grid-row: 1; }
 }
 
+/* Mantém as seis fontes nas mesmas linhas enquanto os estados carregam.
+   No tablet, o flex-wrap mudava de duas linhas para uma quando
+   "Atualizando" virava "Ao vivo", deslocando a operação abaixo. */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .ros-overview-source-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 @media (max-width: 980px) {
   .ros-overview-opening { grid-template-columns: 1fr; }
   .ros-overview-flow ol { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }

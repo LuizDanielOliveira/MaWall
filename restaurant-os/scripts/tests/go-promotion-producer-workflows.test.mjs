@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
@@ -18,6 +19,45 @@ const artifactManifestProducer = await readFile(
   ),
   "utf8",
 );
+const promotionGate = await readFile(
+  new URL("restaurant-os/scripts/lib/go-promotion-gate.mjs", repositoryRoot),
+  "utf8",
+);
+const promotionRunbook = await readFile(
+  new URL("restaurant-os/docs/runbooks/go-promotion.md", repositoryRoot),
+  "utf8",
+);
+
+test("supplemental Semgrep cannot substitute mandatory CodeQL or erase skipped security jobs", () => {
+  assert.match(
+    promotionGate,
+    /const SECURITY_JOB_NAMES = Object\.freeze\(\[[\s\S]*?"CodeQL JavaScript and TypeScript"/u,
+  );
+  assert.match(
+    promotionGate,
+    /identity\.kind === "security" &&\s+jobs\.some\(\(job\) => job\.conclusion === "skipped"\)/u,
+  );
+  assert.match(promotionGate, /GITHUB_SECURITY_JOB_SKIPPED/u);
+  assert.match(promotionRunbook, /informativo \*\*não substitui CodeQL\*\*/u);
+  assert.match(
+    security,
+    /node restaurant-os\/scripts\/summarize-semgrep-registry\.mjs/u,
+  );
+  assert.doesNotMatch(
+    security,
+    /equivalentTo:\s*"codeql-javascript-typescript"/u,
+  );
+});
+
+test("the verifier and runbook pin the exact modified security workflow", async () => {
+  const verifier = await readFile(
+    new URL("restaurant-os/scripts/lib/go-promotion-git.mjs", repositoryRoot),
+    "utf8",
+  );
+  const digest = createHash("sha256").update(security).digest("hex");
+  assert.ok(verifier.includes(`"sha256:${digest}"`));
+  assert.ok(promotionRunbook.includes(`\`${digest}\``));
+});
 
 test("CI and security execute and attest the canonical event candidate SHA", () => {
   for (const workflow of [ci, security]) {

@@ -65,7 +65,9 @@ export class SecretResolverService {
     const version = this.keys.currentVersion();
     const key = this.keys.keyFor(version);
     const nonce = randomBytes(NONCE_BYTES);
-    const cipher = createCipheriv('aes-256-gcm', key, nonce);
+    const cipher = createCipheriv('aes-256-gcm', key, nonce, {
+      authTagLength: TAG_BYTES,
+    });
     const encrypted = Buffer.concat([
       cipher.update(secret, 'utf8'),
       cipher.final(),
@@ -83,7 +85,9 @@ export class SecretResolverService {
     const key = this.keys.keyFor(version);
     const nonce = randomBytes(NONCE_BYTES);
     const aad = scopeIdentity(scope);
-    const cipher = createCipheriv('aes-256-gcm', key, nonce);
+    const cipher = createCipheriv('aes-256-gcm', key, nonce, {
+      authTagLength: TAG_BYTES,
+    });
     cipher.setAAD(Buffer.from(aad, 'utf8'));
     const encrypted = Buffer.concat([
       cipher.update(secret, 'utf8'),
@@ -188,7 +192,11 @@ function open(key: Buffer, payload: Buffer, aad: Buffer | null): string {
     const nonce = payload.subarray(0, NONCE_BYTES);
     const tag = payload.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES);
     const encrypted = payload.subarray(NONCE_BYTES + TAG_BYTES);
-    const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+    // O envelope legado ja usa 128 bits. A API criptografica tambem exige
+    // esse tamanho, sem depender somente do recorte do payload acima.
+    const decipher = createDecipheriv('aes-256-gcm', key, nonce, {
+      authTagLength: TAG_BYTES,
+    });
     if (aad) decipher.setAAD(aad);
     decipher.setAuthTag(tag);
     return Buffer.concat([

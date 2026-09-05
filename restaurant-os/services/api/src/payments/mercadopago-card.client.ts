@@ -6,8 +6,9 @@
  * ha `holder`. O que entra e um `cardToken` que o SDK do provedor emitiu
  * DENTRO do navegador, contra a chave publica da conta que recebe, e que so o
  * provedor consegue trocar por um cartao. O PAN nunca existe deste lado — nao
- * em variavel, nao em log, nao em corpo de requisicao — e e exatamente isso
- * que mantem a empresa FORA do escopo do PCI-DSS.
+ * em variavel, nao em log, nao em corpo de requisicao — e e exatamente isso que
+ * reduz a exposicao a dados de cartao. Isso nao certifica, por si so,
+ * ausencia de obrigacoes PCI-DSS; o escopo precisa de avaliacao propria.
  *
  * A segunda caracteristica e a mesma de `mercadopago.client.ts`: a credencial
  * CHEGA NO CONSTRUTOR e nao ha `this.config` aqui. A classe nao sabe ler
@@ -18,24 +19,18 @@
  * ---------------------------------------------------------------------------
  * O QUE FOI MEDIDO E O QUE NAO FOI — e por que a diferenca esta escrita aqui.
  *
- * `mercadopago.client.ts` abre dizendo "medido contra a API em 25/08/2026,
- * conta de producao". ESTE arquivo nao pode dizer isso, e escrever a mesma
- * frase por simetria seria a pior coisa que este comentario poderia fazer.
+ * A conta Mercado Pago real ja esta vinculada, e o perfil beta habilita Pix
+ * e cartao. Isso nao fecha `BLK-CARD-001` (docs/program/blockers.md): KYC,
+ * antifraude, 3DS e escopo PCI precisam de evidencias e aceite especificos.
+ * Testes com transporte simulado provam o contrato do adapter, nao uma
+ * liquidacao na conta real nem a homologacao operacional completa.
  *
- * O trilho de cartao esta atras de `BLK-CARD-001` (docs/program/blockers.md),
- * que e `BLOCKED_EXTERNAL_CONTRACT` com dono Owner/Payments/Legal: aprovar
- * provider e modelo, KYC, 3DS, antifraude e escopo PCI e decisao humana que
- * ainda nao foi tomada. Sem ela nao ha conta habilitada para cobrar cartao, e
- * portanto nao ha como medir. O proprio registro do bloqueio nomeia o trabalho
- * que ele autoriza mesmo assim: "adapter token-only e fake" — que e este
- * arquivo e o dubla de teste ao lado dele.
- *
- * Logo: o mapeamento abaixo e escrito contra o contrato PUBLICADO do provedor,
- * e nao contra uma resposta observada. Onde o contrato publicado e ambiguo, o
- * codigo FALHA FECHADO (nao afirma pago, nao afirma recusado) em vez de
- * escolher. A homologacao que destrava BLK-CARD-001 e quem promove qualquer
- * uma destas linhas de "documentado" para "medido"; ate la, `PUBLIC_CARD_ONLINE`
- * resolve `false` em producao e nada disto executa contra dinheiro real.
+ * O mapeamento abaixo segue o contrato PUBLICADO do provedor. Onde ele e
+ * ambiguo, o codigo nao afirma pago nem recusado sem prova. O perfil beta
+ * atual permite cartao real; nao confundir essa habilitacao com homologacao
+ * concluida. As provas de captura e devolucao reais continuam pendentes de
+ * execucao autorizada, enquanto Challenge deterministico e testado no
+ * sandbox do provedor. Este adapter nao muda flags nem credenciais.
  * ---------------------------------------------------------------------------
  */
 
@@ -427,77 +422,18 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   }
 
   /**
-   * A COBRANCA, E O UNICO RECUO QUE ESTE ADAPTER FAZ.
+   * Uma unica tentativa por comando, sempre preservando o pedido de 3DS.
    *
-   * `three_d_secure_mode` e o campo que da ao antifraude do provedor um lugar
-   * para onde escalar em vez de recusar. A documentacao dele recomenda
-   * `optional` e NAO diz se a conta precisa de habilitacao previa — e essa
-   * duvida, aqui, e cara: se uma conta sem 3DS respondesse 400 ao campo, TODA
-   * venda no cartao daquela loja morreria, o que e muito pior que a recusa
-   * ocasional que o campo existe para evitar.
+   * Um erro HTTP ou de transporte nao prova que a cobranca deixou de nascer
+   * no PSP. Repetir com o mesmo token e um corpo diferente pode esconder
+   * esse resultado ou consumir novamente um token de uso unico. A excecao
+   * sobe para o fluxo de resultado desconhecido; a conciliacao existente
+   * recupera o pagamento pela referencia antes de decidir seu desfecho.
    *
-   * Entao a primeira tentativa PEDE o desafio, e a segunda sai sem ele em
-   * exatamente dois casos: um 4xx que NOMEIE o campo, ou QUALQUER 5xx.
-   *
-   *   - 4xx que fala do campo: a conta nao tem o desafio habilitado, e sem o
-   *     recuo TODA venda no cartao daquela loja morreria. Qualquer outro 400
-   *     (cartao invalido, valor fora da faixa, token vencido) sobe como
-   *     sempre, porque tentar de novo sem 3DS nao consertaria nenhum deles e
-   *     so esconderia a causa atras de uma segunda recusa;
-   *   - 5xx: esta clausula NAO existia, de proposito — "um 5xx e o provedor
-   *     com problema, e a regra certa e nao insistir no que nao se entende".
-   *     Em 28/08/2026 a regra cobrou seu preco: as duas primeiras cobrancas
-   *     reais sob `mandatory` (09:49:12Z e 09:52:59Z, fingerprint quebrado
-   *     por dicionario = "Provedor recusou com HTTP 500.", sem `cause[]`
-   *     nenhum) morreram identicas, minutos separadas — sistematico, nao
-   *     soluco. Um 500 sem causa na PRIMEIRA tentativa e, ate prova em
-   *     contrario, o provedor engasgando no campo que acabamos de adicionar;
-   *     recuar vende, e se o 500 for do provedor inteiro a segunda tentativa
-   *     morre igual e o desfecho e o mesmo de antes, um POST mais caro;
-   *   - MESMA chave de idempotencia nas duas. Se a primeira tiver criado
-   *     pagamento apesar do erro, a segunda devolve aquele pagamento em vez de
-   *     criar outro — e por isso que insistir aqui nao arrisca cobrar duas
-   *     vezes.
+   * Nem mesmo um 4xx citando three_d_secure_mode autoriza retirar a
+   * autenticacao: corrigir a integracao/conta exige diagnostico proprio.
    */
-  private async cobrarComOuSemDesafio(input: CardOnlineChargeInput) {
-    const primeira = await this.postDaCobranca(input, true);
-    if (!this.recusouPorCausaDoDesafio(primeira)) {
-      return { response: primeira, challengeRequested: true };
-    }
-    /*
-     * O RECUO ACONTECEU, E ELE PRECISA DEIXAR MARCA.
-     *
-     * A primeira versao deste recuo era muda: protegia a loja do 400 e escondia
-     * que o 3DS estava desligado naquela conta. Uma loja podia passar semanas
-     * levando recusa por risco com o unico mecanismo de escape desativado, sem
-     * nada em lugar nenhum dizendo isso. O `false` sobe ate a linha da cobranca
-     * e vira parte do motivo gravado.
-     */
-    return {
-      response: await this.postDaCobranca(input, false),
-      challengeRequested: false,
-    };
-  }
-
-  /**
-   * 4xx que NOMEIA o campo do desafio, ou qualquer 5xx (decisao de
-   * 28/08/2026, evidencia no comentario de `cobrarComOuSemDesafio`).
-   * Qualquer outra falha sobe.
-   */
-  private recusouPorCausaDoDesafio(response: {
-    status: number;
-    body?: unknown;
-  }): boolean {
-    if (response.status >= 500) return true;
-    if (response.status < 400) return false;
-    const texto =
-      typeof response.body === 'string'
-        ? response.body
-        : JSON.stringify(response.body ?? {});
-    return /three_d_secure/iu.test(texto);
-  }
-
-  private postDaCobranca(input: CardOnlineChargeInput, comDesafio: boolean) {
+  private postDaCobranca(input: CardOnlineChargeInput) {
     return this.http.request({
       method: 'POST',
       url: `${BASE_URL}/v1/payments`,
@@ -522,49 +458,12 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
          */
         capture: true,
         /*
-         * O DESAFIO DO EMISSOR PRECISA SER PEDIDO — e nao era.
-         *
-         * Sem este campo o provedor assume `three_d_secure_mode:
-         * 'not_supported'`, e "nao suportado" nao significa "sem 3DS":
-         * significa que o antifraude NAO TEM PARA ONDE ESCALAR. Diante de uma
-         * compra que ele considera de risco, a unica saida que sobra e recusar
-         * — `cc_rejected_high_risk`, que foi exatamente o que a primeira
-         * cobranca real desta loja recebeu.
-         *
-         * Toda a maquinaria do desafio ja existia deste lado antes deste campo:
-         * `desfecho()` le `pending_challenge`, `desafioDe()` monta o bloco, a
-         * porta carrega `challenge`, e a vitrine tem tela para ele. Estava tudo
-         * pronto e nada podia disparar, porque nos nunca pedimos. E o mesmo
-         * desenho de defeito da regra do perfil de dispositivo: a peca inteira
-         * construida e o interruptor desligado.
-         *
-         * `optional` E LITERAL, E A HISTORIA DE POR QUE ELE NAO E CONFIGURAVEL
-         * PRECISA FICAR AQUI. Em 28/08/2026 o dono pediu o desafio SEMPRE, e
-         * este campo saiu como `mandatory` configuravel por env. `mandatory`
-         * NAO EXISTE no contrato do `/v1/payments` — a doc oficial do Checkout
-         * API (consultada no mesmo dia) so admite `not_supported` e `optional`
-         * — e o provedor, diante do membro desconhecido, nao devolve um 400
-         * educado: devolve **500 interno, sem `cause[]`**. Tres cobrancas
-         * reais morreram assim (09:49:12Z, 09:52:59Z, 10:25:33Z), e a terceira
-         * ensinou o segundo estrago: o recuo re-postava com o MESMO token de
-         * cartao, que e de USO UNICO, e colhia `3003 invalid token`.
-         *
-         * Por isso o valor e um literal e nao vem de credencial nem de env:
-         * um valor configuravel foi exatamente o caminho pelo qual o membro
-         * invalido entrou. So existe UM valor que liga o 3DS neste trilho; o
-         * dia em que o provedor documentar outro, quem muda e este arquivo,
-         * junto com a prova.
-         *
-         * Com `optional`, quem decide escalar para o desafio e o motor de
-         * risco DELES — alimentado pelos sinais que este adapter ja envia
-         * (perfil de dispositivo, nome, itens, telefone). O que volta
-         * `pending_challenge` traz a URL do emissor e a vitrine ja tem tela.
-         *
-         * `comDesafio` e falso APENAS na segunda tentativa do recuo descrito em
-         * `cobrarComOuSemDesafio`. Nao e configuracao e nao tem chave: e o
-         * caminho de uma conta que o provedor recusou o campo.
+         * Valor documentado da Payments API: optional permite ao emissor
+         * exigir o desafio. Nunca omitir esse campo numa retentativa.
+         * A homologacao de Challenge usa sandbox; nao alterar a credencial
+         * de producao nem usar valores de modo inexistentes.
          */
-        ...(comDesafio ? { three_d_secure_mode: 'optional' } : {}),
+        three_d_secure_mode: 'optional',
         notification_url: this.credential.notificationUrl,
         payer: {
           email: input.payerEmail,
@@ -770,8 +669,8 @@ export class MercadoPagoCardClient implements CardOnlineProvider {
   async createCardCharge(
     input: CardOnlineChargeInput,
   ): Promise<CardOnlineCharge> {
-    const { response, challengeRequested } =
-      await this.cobrarComOuSemDesafio(input);
+    const response = await this.postDaCobranca(input);
+    const challengeRequested = true;
     if (response.status < 200 || response.status >= 300) {
       throw this.recusa('MERCADOPAGO_CARD_CHARGE_FAILED', response);
     }

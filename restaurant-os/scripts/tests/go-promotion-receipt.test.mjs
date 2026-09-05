@@ -605,6 +605,82 @@ test("restore requires PG18, current migration/fingerprints, RPO and RTO", () =>
   assertSignRejected(understatedRto, /ACTUAL_RTO_EXCEEDED/u);
 });
 
+test("restore rejects an older backup even when its ID and both digests match", () => {
+  for (const restoredIndex of [0, 1]) {
+    const draft = syntheticDraft();
+    const backups = evidenceClaims(draft, "backups").backups;
+    backups.forEach((backup, index) => {
+      backup.startedAt = "2026-09-01T06:15:00.000Z";
+      backup.finishedAt = `2026-09-01T06:${18 + index}:00.000Z`;
+    });
+    bindRestoreSource(draft, backups[restoredIndex]);
+    refreshApprovalDigest(draft);
+
+    assertSignRejected(draft, /SOURCE_BACKUP_NOT_LATEST/u);
+  }
+});
+
+test("restore selects the freshest timestamp regardless of backup array order", () => {
+  for (const order of [
+    [2, 0, 1],
+    [1, 2, 0],
+    [2, 1, 0],
+  ]) {
+    const draft = syntheticDraft();
+    const claims = evidenceClaims(draft, "backups");
+    claims.backups = order.map((index) => claims.backups[index]);
+    refreshApprovalDigest(draft);
+
+    const receipt = signGoPromotionReceiptForTest(draft, OPTIONS);
+    assert.equal(
+      verifyGoPromotionReceipt(receipt, OPTIONS).promotionEligible,
+      true,
+    );
+  }
+});
+
+test("equally fresh backups still require the selected ID and exact digests", () => {
+  for (const restoredIndex of [1, 2]) {
+    const draft = syntheticDraft();
+    const backups = evidenceClaims(draft, "backups").backups;
+    backups[0].startedAt = "2026-08-31T06:15:00.000Z";
+    backups[0].finishedAt = "2026-08-31T06:20:00.000Z";
+    backups[1].startedAt = backups[2].startedAt;
+    backups[1].finishedAt = backups[2].finishedAt;
+    bindRestoreSource(draft, backups[restoredIndex]);
+    refreshApprovalDigest(draft);
+
+    const receipt = signGoPromotionReceiptForTest(draft, OPTIONS);
+    assert.equal(
+      verifyGoPromotionReceipt(receipt, OPTIONS).promotionEligible,
+      true,
+    );
+
+    evidenceClaims(draft, "restore").manifestSha256 =
+      backups[restoredIndex === 1 ? 2 : 1].manifestSha256;
+    refreshApprovalDigest(draft);
+    assertSignRejected(draft, /SOURCE_BACKUP_BINDING_MISMATCH/u);
+  }
+});
+
+test("restore freshness is exact to the millisecond and cannot accept future backups", () => {
+  const older = syntheticDraft();
+  evidenceClaims(older, "backups").backups[0].startedAt =
+    "2026-09-01T06:15:00.000Z";
+  evidenceClaims(older, "backups").backups[0].finishedAt =
+    "2026-09-01T06:19:00.000Z";
+  evidenceClaims(older, "backups").backups[1].finishedAt =
+    "2026-09-01T06:20:00.001Z";
+  refreshApprovalDigest(older);
+  assertSignRejected(older, /SOURCE_BACKUP_NOT_LATEST/u);
+
+  const future = syntheticDraft();
+  evidenceClaims(future, "backups").backups[2].finishedAt =
+    "2026-09-01T12:00:00.001Z";
+  refreshApprovalDigest(future);
+  assertSignRejected(future, /RECOVERY_POINT_FROM_FUTURE/u);
+});
+
 test("Railway claims require the exact ordered service roster and lowercase deployment UUIDs", () => {
   assert.deepEqual(GO_PROMOTION_RAILWAY_RELEASE_SERVICES, [
     "api",
@@ -1736,6 +1812,13 @@ function evidenceClaims(draft, category) {
 
 function paymentClaims(draft) {
   return evidenceClaims(draft, "payments-live");
+}
+
+function bindRestoreSource(draft, backup) {
+  const restore = evidenceClaims(draft, "restore");
+  for (const field of ["backupId", "manifestSha256", "ciphertextSha256"]) {
+    restore[field] = backup[field];
+  }
 }
 
 function refreshApprovalDigest(draft) {

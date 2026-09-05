@@ -4,6 +4,37 @@ import { SecretResolverService } from './secret-resolver.service';
 describe('SecretResolverService', () => {
   const current = '11'.repeat(32);
   const previous = '22'.repeat(32);
+  const legacyPlaintext = 'vault-legacy-compatibility-payment-credential';
+  const legacyScope = {
+    tenantId: 'tenant-legacy',
+    branchId: 'branch-legacy',
+    provider: 'mercado-pago',
+  };
+  // Cifras sinteticas geradas antes do hardening, usando somente as chaves
+  // fixas de teste acima e createCipheriv sem a opcao authTagLength.
+  // Fixtures fixas detectam mudancas involuntarias de formato, AAD ou tag.
+  const legacyReferences = [
+    {
+      label: 'sealed v1 (chave anterior)',
+      ref: 'sealed:v1:AQEBAQEBAQEBAQEBAXXx_222oKM-0xf5jj2zD65dru87mo39sMjO-DCqIVHvArXqvxh6jp1tmNAjVh0xPDMOZZGf0CQZqUaTkQ',
+      scope: undefined,
+    },
+    {
+      label: 'scoped v1 (chave anterior)',
+      ref: 'scoped:v1:f8xb1y0Ls5D00qzPfP7U3r:AwMDAwMDAwMDAwMDRxyc2U4BPa-62tftklmrTy2Awb7XNMPKOS__Y3nI2PVIV9aMhNtUraAS-bdM7r2k46MG5Nt5DHfRghmcKg',
+      scope: legacyScope,
+    },
+    {
+      label: 'sealed v2 (chave atual)',
+      ref: 'sealed:v2:AgICAgICAgICAgICUjSlCNrouiwLJak87fURsjRRe0KSbFs_yKosZubrKJRockp6iHzwy8gUnHpeRGqYxllGBh4GHxsK3254Sw',
+      scope: undefined,
+    },
+    {
+      label: 'scoped v2 (chave atual)',
+      ref: 'scoped:v2:f8xb1y0Ls5D00qzPfP7U3r:BAQEBAQEBAQEBAQEn9k_4b07co45IVSD69i4MRUQG2nADB5aaR2r750049GkGAddGWRBPAb2nHmBUeQvjacZ39ltpyBuQWpK4A',
+      scope: legacyScope,
+    },
+  ];
 
   function service(values: Record<string, unknown>) {
     return new SecretResolverService(
@@ -24,6 +55,43 @@ describe('SecretResolverService', () => {
     expect(ref).not.toContain('webhook-secret');
     await expect(vault.resolve(ref)).resolves.toBe('webhook-secret');
   });
+
+  it.each(legacyReferences)(
+    'abre envelope legado $label com tag de 128 bits',
+    async ({ ref, scope }) => {
+      await expect(service({}).resolve(ref, scope)).resolves.toBe(
+        legacyPlaintext,
+      );
+    },
+  );
+
+  it.each(legacyReferences)(
+    'recusa tag curta em $label mesmo com ciphertext longo',
+    async ({ ref, scope }) => {
+      const separator = ref.lastIndexOf(':');
+      const prefix = ref.slice(0, separator + 1);
+      const payload = Buffer.from(ref.slice(separator + 1), 'base64url');
+      const nonce = payload.subarray(0, 12);
+      const tag = payload.subarray(12, 28);
+      const ciphertext = payload.subarray(28);
+      // Tamanhos GCM menores que 128 bits, preservando TODO o ciphertext.
+      // O envelope passa pela guarda de tamanho: a autenticacao deve falhar.
+      for (const tagBytes of [4, 8, 12, 13, 14, 15]) {
+        const corrupted = Buffer.concat([
+          nonce,
+          tag.subarray(0, tagBytes),
+          ciphertext,
+        ]);
+        expect(corrupted.length).toBeGreaterThan(28);
+        await expect(
+          service({}).resolve(
+            `${prefix}${corrupted.toString('base64url')}`,
+            scope,
+          ),
+        ).rejects.toMatchObject({ code: 'SECRET_CIPHERTEXT_CORRUPT' });
+      }
+    },
+  );
 
   it('resolve somente variáveis ROS_ explicitamente referenciadas', async () => {
     const vault = service({ ROS_PROVIDER_SECRET: 'provider-secret' });

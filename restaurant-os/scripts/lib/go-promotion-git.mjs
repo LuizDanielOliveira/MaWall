@@ -18,13 +18,12 @@ const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28";
-// Re-fixado em 03/09/2026 (#200): o security.yml mudou so no pin da divida
-// de parser do Semgrep em OperationalDashboard.tsx (sha e 15 posicoes, +6
-// linhas pelos imports das seis fontes da Visao geral). Hash do arquivo
-// commitado, LF: `git show HEAD:.github/workflows/security.yml | sha256sum`.
+  "sha256:016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80";
+// AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
+// prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
+// pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:db46cffaae4e2ef01aaf7f3bf2c31d580a93bc72ee5d1a9d7f7a220a5b483c7d";
+  "sha256:6e3061a76484bc327dc50ec25a11f46e8b82468796d920bbf9ca2abf7f54e14a";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {
