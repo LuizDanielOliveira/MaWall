@@ -130,7 +130,8 @@ const enUSSettings = {
           "This account's authorization expired. Online Pix for this branch will not charge until the link is redone.",
       },
       callback: {
-        linked: "Account linked. The next online sales from this branch land in it.",
+        linked:
+          "Account linked. The next online sales from this branch land in it.",
         linkedUnverified:
           "Mercado Pago says it authorized, but we do not see the account active here yet. Reload shortly; if it stays like this, re-link.",
         refused:
@@ -183,7 +184,8 @@ const enUSSettings = {
         cardOff:
           "The account accepts cards, but this branch's store does not offer online card right now — it is off in the store settings or closed in this environment.",
       },
-      updatedAt: "State read at {{at}}. Refreshes on its own every two and a half minutes.",
+      updatedAt:
+        "State read at {{at}}. Refreshes on its own every two and a half minutes.",
       mfaRequired:
         "Linking or switching the account requires two-factor authentication. Set it up under My security and come back here.",
     },
@@ -269,8 +271,7 @@ const enUSSettings = {
       },
       switchActive: {
         title: "Switch the active card machine?",
-        body:
-          "The branch charges through one card machine at a time. If you continue, {{next}} starts receiving the charges and {{current}} stops right away — a waiter charging on it right now gets no answer.",
+        body: "The branch charges through one card machine at a time. If you continue, {{next}} starts receiving the charges and {{current}} stops right away — a waiter charging on it right now gets no answer.",
         confirm: "Switch to {{next}}",
       },
       labelCounter: "{{used}} of {{max}} characters",
@@ -399,7 +400,8 @@ const enUSSettings = {
         PERCENT_REQUIRED: "Enter the percentage discount.",
         PERCENT_OUT_OF_RANGE: "The percentage discount goes from 1% to 100%.",
         AMOUNT_REQUIRED: "Enter the discount amount.",
-        AMOUNT_OUT_OF_RANGE: "The discount amount is outside the accepted limit.",
+        AMOUNT_OUT_OF_RANGE:
+          "The discount amount is outside the accepted limit.",
         VALUE_NOT_FOR_TYPE: "This type does not carry that value. Pick one.",
         MIN_SUBTOTAL_OUT_OF_RANGE:
           "The minimum order is outside the accepted limit.",
@@ -897,6 +899,8 @@ const enUSSettings = {
       "You can see these settings but not change them: the manage-settings permission is missing.",
     unknownGroup: "This section does not exist. Pick a tab on the side.",
     unsavedInTab: "Unsaved changes in this tab",
+    draftRetention:
+      "General settings changes stay as a draft while you navigate in this session. They only take effect when saved; signing out discards the draft.",
     saveBlocked: "Fix the highlighted fields before saving.",
     conflict_one:
       "Someone else changed {{count}} of these settings while you were editing. Saving replaces their value with yours.",
@@ -996,21 +1000,25 @@ const enUSSettings = {
         "The codes are shown only once, right after generating. Have somewhere to keep them before you continue.",
       regenerateConsequenceOld:
         "The {{count}} current codes stop working immediately, including the ones you stored.",
-      regenerateConsequenceNew: "A new set of 10 codes replaces the previous one.",
+      regenerateConsequenceNew:
+        "A new set of 10 codes replaces the previous one.",
       regenerateFootnote:
         "Once the screen is closed, the codes cannot be viewed again.",
       regenerateConfirm: "Generate and replace",
-      disableConsequenceProtection: "The account signs in with the password alone.",
+      disableConsequenceProtection:
+        "The account signs in with the password alone.",
       disableConsequenceCodes: "All recovery codes stop working.",
       disableConsequenceDevices:
         "Every device signed in to this account is disconnected, including this one.",
-      disableConsequenceReauth: "You sign in again with your password right after.",
+      disableConsequenceReauth:
+        "You sign in again with your password right after.",
       disableFootnote:
         "An MFA confirmation is requested before the change. Enabling it again later requires registering the account in the authenticator anew.",
       resumeTitle: "An activation key was already generated",
       resumeBody:
         "It is valid until {{expiresAt}}. If you already added the account to your authenticator, confirm the code below — no need to generate another key.",
-      resumeNewKeySummary: "Did not add it to the authenticator? Generate a new key",
+      resumeNewKeySummary:
+        "Did not add it to the authenticator? Generate a new key",
       resumeNewKeyBody:
         "The previous key stops working and a new one appears with a QR code. Confirm your password to generate it.",
       resumeNewKey: "Generate new key",

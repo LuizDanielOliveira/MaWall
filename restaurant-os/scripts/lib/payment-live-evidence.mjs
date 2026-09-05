@@ -1,45 +1,41 @@
 /**
- * EVIDENCE PACK DA PROVA AO VIVO DE PIX/CARTAO/MAQUININHA (`payments-live.json`).
+ * Payment evidence v2: live Pix/card money and controlled PSP certification.
  *
- * POR QUE ESTE ARQUIVO EXISTE. Pix online, cartao no link e maquininha Point
- * chegaram a 973/973 testes contra Postgres real e ZERO cobrancas reais no SHA
- * da release (Plano Unico de 02/09/2026, §2 e E1). O que separa "o codigo
- * existe" de "FUNCIONA" e uma rodada ao vivo, na filial pronta, com dinheiro de
- * verdade — e uma rodada que so vive na memoria de quem a fez nao e prova. O
- * roteiro (`docs/runbooks/mercadopago-go.md`) diz o que fazer; este modulo diz
- * o que precisa sobrar escrito, e recusa o que nao serve.
+ * The expected release profile is supplied independently by the verifier.
+ * Pix/card production captures and refunds are always required; Point is
+ * conditional only on the reviewed manifest profile. Every case names its
+ * actual environment and branch, so sandbox can never stand in for real money.
  *
- * O QUE ELE AFIRMA, e por que cada regra e estrita:
+ * The thirteen-case catalog includes two conditional Point cases. 3DS and
+ * disputes require provider-state proofs; local validation binds their hashes
+ * but does not authenticate remote evidence. The promotion collector must do
+ * that separately. An empty problems list is NOT a GO or a signed receipt.
  *
- *  1. O pack e PRESO AO SHA: `candidateSha` com 40 hex, e `--expect-sha` na
- *     CLI para amarrar ao commit publicado. Um pack sem SHA prova um sistema
- *     que ninguem sabe qual e.
- *  2. Os TREZE casos obrigatorios existem, cada um com o trilho, o desfecho e
- *     os identificadores que aquele caso exige. Caso a menos e prova parcial;
- *     caso a mais com id desconhecido e alguem inventando matriz por conta.
- *  3. Os ids tem o FORMATO do sistema real: `PaymentCharge.id`,
- *     `RefundIntent.id`, `PaymentTerminal.publicId` e `x-request-id` sao UUID;
- *     `providerChargeId`/`providerRefundId` do Mercado Pago sao numericos
- *     (`/v1/payments/{id}`); a intencao da Point e UUID. Um id no formato
- *     errado e um id copiado do lugar errado.
- *  4. A CADEIA do Pix e uma cobranca so: minimo → webhook → replay → reconcile
- *     → refund apontam para o MESMO `internalChargeId` e o MESMO
- *     `providerPaymentId`, em ordem cronologica. "Replay sem segunda
- *     cobranca" so significa algo se for a mesma cobranca.
- *  5. NENHUM SEGREDO, PAN OU CPF. O pack vai para o R2 e para o repositorio;
- *     o validador varre toda string atras de token do provedor (`APP_USR-`,
- *     `TEST-`), `Bearer`, assinatura de webhook, e-mail, CPF com digitos
- *     verificadores validos e numero de cartao (Luhn). Chave desconhecida em
- *     qualquer nivel reprova — o que nao existe no schema nao vaza por descuido.
- *  6. Comprovantes entram so como SHA-256: a captura de tela fica no bucket de
- *     evidencia; aqui mora o digest, que e o que prende a captura ao pack.
- *
- * Funcao pura sobre o documento ja parseado, no formato de
- * `release-candidate.mjs` (`...Problems(document) -> string[]`), para o teste
- * exercitar cada regra sem disco e a CLI so cuidar de arquivo e exit code.
+ * Closed schemas, ID formats, chronological/amount/source references and
+ * redaction rules are checked without network access or financial side effects.
  */
 
-export const PAYMENT_LIVE_EVIDENCE_SCHEMA_VERSION = 1;
+// v2 separates live money from deterministic provider certification and binds
+// optional Point cases to an externally supplied, reviewed release profile.
+export const PAYMENT_LIVE_EVIDENCE_SCHEMA_VERSION = 2;
+export const PAYMENT_EVIDENCE_PROFILES = Object.freeze([
+  "beta-online",
+  "online-with-point",
+]);
+
+export function paymentEvidenceProfileFromManifest(manifest) {
+  const flags = manifest?.betaProfile;
+  if (
+    flags?.PUBLIC_PIX_ONLINE !== "true" ||
+    flags?.PUBLIC_CARD_ONLINE !== "true" ||
+    !["true", "false"].includes(flags?.TERMINAL_PAYMENTS)
+  ) {
+    throw new Error("PAYMENT_EVIDENCE_RELEASE_PROFILE_INVALID");
+  }
+  return flags.TERMINAL_PAYMENTS === "true"
+    ? "online-with-point"
+    : "beta-online";
+}
 
 /** Tamanho maximo do arquivo: um pack real tem poucos KB; 512 KiB e teto de sanidade. */
 export const PAYMENT_LIVE_EVIDENCE_MAX_BYTES = 512 * 1024;
@@ -148,7 +144,7 @@ export const REQUIRED_CASES = Object.freeze([
     id: "card-challenge-3ds",
     rails: ["card"],
     outcomes: ["paid-after-challenge"],
-    requires: ["providerPaymentId"],
+    requires: ["providerPaymentId", "threeDSStatus", "providerProof"],
   },
   {
     id: "card-recusa",
@@ -166,7 +162,7 @@ export const REQUIRED_CASES = Object.freeze([
       "providerRefundId",
       "refundedCents",
     ],
-    sameChargeAs: ["card-frictionless", "card-challenge-3ds"],
+    sameChargeAs: ["card-frictionless"],
   },
   {
     id: "point-pagamento",
@@ -200,21 +196,38 @@ export const REQUIRED_CASES = Object.freeze([
    * do codigo (`chargeback-e-disputa.spec.ts`): a casa vence e a cobranca volta
    * a SETTLED com o alerta resolvido (`dispute-won`), ou vira chargeback com
    * estorno forcado no razao (`charged-back`). Aponta para uma cobranca de
-   * cartao ja paga — a que NAO foi usada em `card-refund`, porque uma cobranca
+   * cartao do ensaio controlado — NAO a usada em `card-refund`, porque uma cobranca
    * nao e devolvida e disputada ao mesmo tempo. Cartao apenas: e o trilho em
    * que o provedor abre mediacao; Pix contesta por outro caminho.
    */
   {
-    id: "disputa-real",
+    id: "disputa-controlada",
     rails: ["card"],
     outcomes: ["dispute-won", "charged-back"],
-    requires: ["providerPaymentId", "attentionKind", "alertType"],
-    sameChargeAs: ["card-frictionless", "card-challenge-3ds"],
+    requires: [
+      "providerPaymentId",
+      "attentionKind",
+      "alertType",
+      "providerProof",
+    ],
+    sameChargeAs: ["card-challenge-3ds"],
     alertType: "PAYMENT_CHARGE_DISPUTED",
   },
 ]);
 
 const CASE_BY_ID = new Map(REQUIRED_CASES.map((entry) => [entry.id, entry]));
+const POINT_CASE_IDS = new Set(["point-pagamento", "point-cancelamento"]);
+const CONTROLLED_CASE_IDS = new Set([
+  "card-challenge-3ds",
+  "card-recusa",
+  "reconcile-preso",
+  "dlq-controlada",
+  "disputa-controlada",
+]);
+const PROVIDER_PROOF_KEYS = Object.freeze({
+  required: ["source", "sha256", "observedStatus"],
+  optional: [],
+});
 
 const SHA40 = /^[0-9a-f]{40}$/u;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
@@ -233,6 +246,7 @@ const MAX_LABEL_LENGTH = 120;
 const TOP_LEVEL_KEYS = Object.freeze({
   required: [
     "schemaVersion",
+    "releaseProfile",
     "candidateSha",
     "branchId",
     "environment",
@@ -245,6 +259,8 @@ const TOP_LEVEL_KEYS = Object.freeze({
 const CASE_KEYS = Object.freeze({
   required: [
     "id",
+    "environment",
+    "branchId",
     "rail",
     "outcome",
     "amountCents",
@@ -267,6 +283,7 @@ const CASE_KEYS = Object.freeze({
     "alertType",
     "declineCategory",
     "threeDSStatus",
+    "providerProof",
     "notes",
   ],
 });
@@ -508,6 +525,35 @@ function caseProblems(entry, index, context) {
     return problems;
   }
   const at = `cases[${definition.id}]`;
+  if (
+    (POINT_CASE_IDS.has(definition.id) || entry.rail === "point") &&
+    context.expectedProfile !== "online-with-point"
+  ) {
+    problems.push(`${at}: Point nao pertence ao perfil de release esperado`);
+  }
+  if (!CONTROLLED_CASE_IDS.has(definition.id)) {
+    if (entry.environment !== "production") {
+      problems.push(
+        `${at}.environment: dinheiro real exige production; sandbox nao substitui captura ou estorno`,
+      );
+    }
+    if (entry.branchId !== context.branchId) {
+      problems.push(
+        `${at}.branchId: a prova financeira deve ser da filial esperada`,
+      );
+    }
+  } else if (!["sandbox", "isolated-production"].includes(entry.environment)) {
+    problems.push(
+      `${at}.environment: cenario controlado exige sandbox ou isolated-production`,
+    );
+  } else if (entry.branchId === context.branchId) {
+    problems.push(
+      `${at}.branchId: cenario controlado nao pode interromper a filial comercial`,
+    );
+  }
+  if (typeof entry.branchId !== "string" || !UUID.test(entry.branchId)) {
+    problems.push(`${at}.branchId: precisa ser UUID minusculo`);
+  }
   if (context.seen.has(definition.id)) {
     problems.push(`${at}: caso repetido`);
   }
@@ -617,6 +663,65 @@ function caseProblems(entry, index, context) {
     problems.push(`${at}.threeDSStatus: texto curto (ate 40 caracteres)`);
   }
   if (
+    definition.id === "card-challenge-3ds" &&
+    entry.threeDSStatus !== "authenticated"
+  ) {
+    problems.push(
+      `${at}.threeDSStatus: exige authenticated observado no provedor`,
+    );
+  }
+  if (
+    definition.id === "disputa-controlada" &&
+    entry.attentionKind !== "DISPUTE"
+  ) {
+    problems.push(`${at}.attentionKind: exige DISPUTE`);
+  }
+  if (entry.providerProof !== undefined) {
+    const proof = entry.providerProof;
+    if (!isPlainObject(proof)) {
+      problems.push(`${at}.providerProof: precisa ser objeto`);
+    } else {
+      problems.push(
+        ...keyProblems(proof, PROVIDER_PROOF_KEYS, `${at}.providerProof`),
+      );
+      if (!["SIGNED_WEBHOOK", "AUTHORITATIVE_REQUERY"].includes(proof.source)) {
+        problems.push(
+          `${at}.providerProof.source: exige SIGNED_WEBHOOK ou AUTHORITATIVE_REQUERY`,
+        );
+      }
+      if (typeof proof.sha256 !== "string" || !SHA256_HEX.test(proof.sha256)) {
+        problems.push(
+          `${at}.providerProof.sha256: exige SHA-256 do comprovante do provedor`,
+        );
+      }
+      const expectedStatus =
+        definition.id === "card-challenge-3ds"
+          ? "THREE_DS_AUTHENTICATED"
+          : definition.id === "disputa-controlada"
+            ? entry.outcome === "dispute-won"
+              ? "DISPUTE_WON"
+              : "CHARGED_BACK"
+            : null;
+      if (expectedStatus === null || proof.observedStatus !== expectedStatus) {
+        problems.push(
+          `${at}.providerProof.observedStatus: estado do provedor incompativel`,
+        );
+      }
+      if (
+        !Array.isArray(entry.receipts) ||
+        !entry.receipts.some(
+          (receipt) =>
+            receipt?.sha256 === proof.sha256 &&
+            ["api-response", "webhook-delivery"].includes(receipt.kind),
+        )
+      ) {
+        problems.push(
+          `${at}.providerProof: falta comprovante API/webhook com o mesmo digest`,
+        );
+      }
+    }
+  }
+  if (
     entry.notes !== undefined &&
     (typeof entry.notes !== "string" || entry.notes.length > MAX_NOTES_LENGTH)
   ) {
@@ -662,15 +767,33 @@ function crossCaseProblems(byId) {
         .map((id) => byId.get(id))
         .filter(Boolean);
       if (anchors.length > 0) {
-        const matches = anchors.some(
+        const matchingAnchor = anchors.find(
           (anchor) =>
             anchor.entry.internalChargeId === current.entry.internalChargeId &&
-            anchor.entry.providerPaymentId === current.entry.providerPaymentId,
+            anchor.entry.providerPaymentId ===
+              current.entry.providerPaymentId &&
+            anchor.entry.environment === current.entry.environment &&
+            anchor.entry.branchId === current.entry.branchId,
         );
-        if (!matches) {
+        if (!matchingAnchor) {
           problems.push(
             `cases[${definition.id}]: precisa apontar para a MESMA cobranca (internalChargeId e providerPaymentId) de ${definition.sameChargeAs.join(" ou ")}`,
           );
+        } else {
+          if (matchingAnchor.entry.amountCents !== current.entry.amountCents) {
+            problems.push(
+              `cases[${definition.id}]: valor difere da cobranca de origem`,
+            );
+          }
+          if (
+            matchingAnchor.finishedAt !== null &&
+            current.startedAt !== null &&
+            current.startedAt < matchingAnchor.finishedAt
+          ) {
+            problems.push(
+              `cases[${definition.id}]: comecou antes da cobranca de origem terminar`,
+            );
+          }
         }
       }
     }
@@ -725,19 +848,41 @@ function crossCaseProblems(byId) {
       "cases[point-cancelamento]: a intencao cancelada e a mesma da paga; sao duas intencoes",
     );
   }
+  const refunded = byId.get("card-refund")?.entry;
+  const disputed = byId.get("disputa-controlada")?.entry;
+  if (
+    refunded &&
+    disputed &&
+    (refunded.internalChargeId === disputed.internalChargeId ||
+      (refunded.providerPaymentId === disputed.providerPaymentId &&
+        refunded.environment === disputed.environment))
+  ) {
+    problems.push(
+      "cases[disputa-controlada]: a cobranca disputada nao pode ser a estornada em card-refund",
+    );
+  }
   return problems;
 }
 
 /**
- * Todos os problemas do documento. Lista vazia = pack aceito.
+ * Todos os problemas do documento. Lista vazia = estrutura e bindings validos,
+ * nao comprovacao independente do PSP nem elegibilidade de promocao.
  *
  * `options.expectedSha` / `options.expectedBranchId` amarram o pack ao commit
- * publicado e a filial da prova; sem eles o pack e conferido contra si mesmo.
+ * publicado e a filial da prova. `expectedProfile` e externo e obrigatorio;
+ * a CLI tambem exige SHA/filial e o digest revisado do manifesto.
  */
 export function paymentLiveEvidenceProblems(document, options = {}) {
   const problems = [];
   if (!isPlainObject(document)) return ["documento precisa ser um objeto JSON"];
   problems.push(...keyProblems(document, TOP_LEVEL_KEYS, "pack"));
+  if (!PAYMENT_EVIDENCE_PROFILES.includes(options.expectedProfile)) {
+    problems.push(
+      "options.expectedProfile: perfil externo da release obrigatorio",
+    );
+  } else if (document.releaseProfile !== options.expectedProfile) {
+    problems.push("pack.releaseProfile: difere do perfil externo da release");
+  }
 
   if (document.schemaVersion !== PAYMENT_LIVE_EVIDENCE_SCHEMA_VERSION) {
     problems.push(
@@ -792,7 +937,13 @@ export function paymentLiveEvidenceProblems(document, options = {}) {
     problems.push(`pack.notes: texto de ate ${MAX_NOTES_LENGTH} caracteres`);
   }
 
-  const context = { seen: new Set(), byId: new Map(), executedAt };
+  const context = {
+    seen: new Set(),
+    byId: new Map(),
+    executedAt,
+    expectedProfile: options.expectedProfile,
+    branchId: document.branchId,
+  };
   if (!Array.isArray(document.cases)) {
     problems.push("pack.cases: precisa ser uma lista");
   } else {
@@ -800,6 +951,11 @@ export function paymentLiveEvidenceProblems(document, options = {}) {
       problems.push(...caseProblems(entry, index, context));
     });
     for (const definition of REQUIRED_CASES) {
+      if (
+        POINT_CASE_IDS.has(definition.id) &&
+        options.expectedProfile === "beta-online"
+      )
+        continue;
       if (!context.seen.has(definition.id)) {
         problems.push(
           `pack.cases: falta o caso obrigatorio "${definition.id}"`,
@@ -816,6 +972,7 @@ export function paymentLiveEvidenceProblems(document, options = {}) {
   if (Array.isArray(document.cases)) {
     document.cases.forEach((entry, caseIndex) => {
       if (isPlainObject(entry) && Array.isArray(entry.receipts)) {
+        digestPaths.add(`pack.cases[${caseIndex}].providerProof.sha256`);
         entry.receipts.forEach((_, receiptIndex) => {
           digestPaths.add(
             `pack.cases[${caseIndex}].receipts[${receiptIndex}].sha256`,
@@ -831,6 +988,7 @@ export function paymentLiveEvidenceProblems(document, options = {}) {
     ...CASE_KEYS.optional,
     ...RECEIPT_KEYS.required,
     ...RECEIPT_KEYS.optional,
+    ...PROVIDER_PROOF_KEYS.required,
   ]);
   scanKeysAndStrings(document, "pack", problems, {
     digestPaths,
@@ -840,7 +998,7 @@ export function paymentLiveEvidenceProblems(document, options = {}) {
     // dela precisa ser apontado pelo nome.
     isFreeText: (path) =>
       /\.(?:notes|label)$/u.test(path) ||
-      !/\.(?:candidateSha|branchId|tenantId|accountPublicId|environment|executedAt|id|rail|outcome|internalChargeId|providerPaymentId|providerIntentId|providerRefundId|refundIntentId|terminalPublicId|publicOrderTicketId|billId|webhookRequestId|attentionKind|alertType|declineCategory|threeDSStatus|kind|sha256)$/u.test(
+      !/\.(?:candidateSha|branchId|tenantId|accountPublicId|environment|releaseProfile|source|observedStatus|executedAt|id|rail|outcome|internalChargeId|providerPaymentId|providerIntentId|providerRefundId|refundIntentId|terminalPublicId|publicOrderTicketId|billId|webhookRequestId|attentionKind|alertType|declineCategory|threeDSStatus|kind|sha256)$/u.test(
         path,
       ),
   });

@@ -35,6 +35,7 @@ const CREDENCIAL = {
 };
 
 const BASE = {
+  referenceId: 'charge-risk-signals',
   amountCents: 5_60,
   cardToken: 'CARD-TOKEN-TESTE',
   installments: 1,
@@ -48,6 +49,14 @@ const RESPOSTA_APROVADA = {
   status: 'approved',
   collector_id: 111111111,
   transaction_amount: 5.6,
+};
+
+type PostedCardBody = Record<string, unknown> & {
+  additional_info?: {
+    payer?: Record<string, unknown>;
+    items?: Array<Record<string, unknown>>;
+    ip_address?: string;
+  };
 };
 
 describe('MercadoPagoCardClient risk signals', () => {
@@ -79,7 +88,7 @@ describe('MercadoPagoCardClient risk signals', () => {
       buyerName: '  LUIZ   DANIEL DE OLIVEIRA ',
       items: [{ title: 'Traira', quantity: 1, unitPriceCents: 5_60 }],
     });
-    expect(corpo.additional_info.payer).toEqual({
+    expect(corpo.additional_info?.payer).toEqual({
       first_name: 'LUIZ',
       last_name: 'DANIEL DE OLIVEIRA',
     });
@@ -111,7 +120,7 @@ describe('MercadoPagoCardClient risk signals', () => {
         { title: 'Refrigerante', quantity: 1, unitPriceCents: 60 },
       ],
     });
-    expect(corpo.additional_info.items).toEqual([
+    expect(corpo.additional_info?.items).toEqual([
       {
         id: '1',
         title: 'Traira frita',
@@ -176,7 +185,7 @@ describe('MercadoPagoCardClient risk signals', () => {
      * separados porque o formato e do provedor; o dominio guarda digitos.
      */
     const { corpo } = await cobrar({ buyerPhone: '11987654321' });
-    expect(corpo.additional_info.payer.phone).toEqual({
+    expect(corpo.additional_info?.payer?.phone).toEqual({
       area_code: '11',
       number: '987654321',
     });
@@ -190,7 +199,7 @@ describe('MercadoPagoCardClient risk signals', () => {
      * afirmar uma origem que nao se sabe.
      */
     const comPais = await cobrar({ buyerPhone: '+55 (11) 98765-4321' });
-    expect(comPais.corpo.additional_info.payer.phone).toEqual({
+    expect(comPais.corpo.additional_info?.payer?.phone).toEqual({
       area_code: '11',
       number: '987654321',
     });
@@ -213,7 +222,7 @@ describe('MercadoPagoCardClient risk signals', () => {
      * risco do que nao mandar nada.
      */
     const bom = await cobrar({ buyerIp: '187.1.2.3' });
-    expect(bom.corpo.additional_info.ip_address).toBe('187.1.2.3');
+    expect(bom.corpo.additional_info?.ip_address).toBe('187.1.2.3');
 
     for (const ruim of ['unknown', '', '1.2.3.4, 5.6.7.8', '999.1.1.1']) {
       const { corpo } = await cobrar({ buyerIp: ruim });
@@ -252,111 +261,80 @@ describe('MercadoPagoCardClient risk signals', () => {
     expect(vazio.corpo).not.toHaveProperty('statement_descriptor');
   });
 
-  it('retries WITHOUT the challenge only when the provider names that field', async () => {
-    /*
-     * O UNICO RECUO DESTE ADAPTER, e ele existe por uma duvida cara: a
-     * documentacao recomenda `three_d_secure_mode: 'optional'` e NAO diz se a
-     * conta precisa de habilitacao previa. Se uma conta sem 3DS respondesse 400
-     * ao campo, TODA venda no cartao daquela loja morreria — muito pior que a
-     * recusa ocasional que o campo existe para evitar.
-     *
-     * Duas tentativas, MESMA chave de idempotencia: se a primeira tiver criado
-     * pagamento apesar do erro, a segunda devolve aquele em vez de criar outro.
-     */
-    const { pedidos } = await cobrarComRespostas([
-      {
-        status: 400,
+  it.each([400, 401, 422, 429, 500, 502, 503, 504])(
+    'does not create a second payment or remove 3DS after HTTP %i',
+    async (status) => {
+      const request = jest.fn().mockResolvedValue({
+        status,
+        headers: {},
         body: { message: 'invalid parameter three_d_secure_mode' },
-      },
+      });
+      const client = new MercadoPagoCardClient(CREDENCIAL, { request });
+
+      await expect(client.createCardCharge(BASE)).rejects.toThrow();
+      expect(request).toHaveBeenCalledTimes(1);
+      const sent = request.mock.calls[0][0] as HttpRequest;
+      expect(sent.method).toBe('POST');
+      expect(JSON.parse(String(sent.body)).three_d_secure_mode).toBe(
+        'optional',
+      );
+      expect(sent.headers?.['X-Idempotency-Key']).toBe(BASE.idempotencyKey);
+    },
+  );
+
+  it('a lost response is not retried with a consumed card token', async () => {
+    const request = jest.fn().mockRejectedValue(new Error('PSP timeout'));
+    const client = new MercadoPagoCardClient(CREDENCIAL, { request });
+    await expect(client.createCardCharge(BASE)).rejects.toThrow('PSP timeout');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers an ambiguous creation through read-only reference lookup', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 500, headers: {}, body: {} })
+      .mockResolvedValueOnce({
+        status: 200,
+        headers: {},
+        body: {
+          results: [
+            {
+              ...RESPOSTA_APROVADA,
+              status_detail: 'accredited',
+              external_reference: 'charge-lost-response',
+            },
+          ],
+        },
+      });
+    const client = new MercadoPagoCardClient(CREDENCIAL, { request });
+    await expect(
+      client.createCardCharge({ ...BASE, referenceId: 'charge-lost-response' }),
+    ).rejects.toThrow();
+
+    const found = await client.findChargeByReference('charge-lost-response');
+    expect(found).toMatchObject({
+      providerChargeId: 'pagamento-1',
+      paid: true,
+      paidCents: BASE.amountCents,
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(
+      request.mock.calls.map(([sent]) => (sent as HttpRequest).method),
+    ).toEqual(['POST', 'GET']);
+    expect(
+      (request.mock.calls[1][0] as HttpRequest).headers,
+    ).not.toHaveProperty('X-Idempotency-Key');
+  });
+
+  it('a successful payment preserves the request for issuer authentication', async () => {
+    const { pedidos, resultado } = await cobrarComRespostas([
       { status: 201, body: RESPOSTA_APROVADA },
     ]);
-    expect(pedidos).toHaveLength(2);
-    // O valor e o literal `optional` (unico membro do contrato que liga o
-    // 3DS); o que este caso protege e a MECANICA do recuo, nao o modo pedido.
+    expect(pedidos).toHaveLength(1);
+    expect(resultado.challengeRequested).toBe(true);
     expect(JSON.parse(String(pedidos[0].body)).three_d_secure_mode).toBe(
       'optional',
     );
-    expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
-      'three_d_secure_mode',
-    );
-    expect(pedidos[0].headers?.['X-Idempotency-Key']).toBe(
-      pedidos[1].headers?.['X-Idempotency-Key'],
-    );
-  });
-
-  it('the silent fallback is over: uma conta sem 3DS deixa marca no resultado', async () => {
-    /*
-     * O DEFEITO QUE ESTA PROVA FECHA ERA MEU, e ele era do tipo mais caro: o
-     * recuo protegia a loja de um 400 e, no mesmo gesto, ESCONDIA que o 3DS
-     * estava desligado naquela conta.
-     *
-     * Sem 3DS o antifraude do provedor nao tem para onde escalar uma compra de
-     * risco — a unica saida dele e recusar. Uma loja podia passar semanas
-     * levando `cc_rejected_high_risk` com o unico mecanismo de escape
-     * desativado, e nao havia UM lugar no sistema inteiro que dissesse isso.
-     */
-    const semRecuo = await cobrarComRespostas([
-      { status: 201, body: RESPOSTA_APROVADA },
-    ]);
-    expect(semRecuo.resultado.challengeRequested).toBe(true);
-
-    const comRecuo = await cobrarComRespostas([
-      {
-        status: 400,
-        body: { message: 'invalid parameter three_d_secure_mode' },
-      },
-      { status: 201, body: RESPOSTA_APROVADA },
-    ]);
-    expect(comRecuo.resultado.challengeRequested).toBe(false);
-  });
-
-  it('does NOT retry on a 400 about anything else: uma segunda recusa esconderia a causa', async () => {
-    /*
-     * Cartao invalido, token vencido, valor fora da faixa — nenhum deles seria
-     * consertado por tentar de novo sem 3DS, e a segunda resposta so trocaria
-     * a mensagem de erro por outra pior de diagnosticar.
-     */
-    await expect(
-      cobrarComRespostas([
-        { status: 400, body: { message: 'invalid card_token_id' } },
-      ]),
-    ).rejects.toThrow();
-  });
-
-  it('a 5xx on the FIRST attempt falls back without the challenge (invertido em 28/08/2026)', async () => {
-    /*
-     * ESTA PROVA JA AFIRMOU O CONTRARIO — "repetir o que nao se entende
-     * arrisca cobrar duas vezes" — e a producao pagou para inverte-la: as
-     * duas primeiras cobrancas reais sob `mandatory` (09:49:12Z e 09:52:59Z
-     * de 28/08/2026) morreram num 500 identico, sem `cause[]` nenhum,
-     * minutos separadas. Sistematico, nao soluco: o provedor engasgando no
-     * proprio campo que a primeira tentativa carrega. E o medo de cobrar
-     * duas vezes nunca foi real AQUI: as duas tentativas compartilham a
-     * MESMA chave de idempotencia, entao um pagamento criado apesar do 500
-     * volta na segunda em vez de nascer de novo.
-     */
-    const { pedidos, resultado } = await cobrarComRespostas([
-      { status: 500, body: {} },
-      { status: 201, body: RESPOSTA_APROVADA },
-    ]);
-    expect(pedidos).toHaveLength(2);
-    expect(JSON.parse(String(pedidos[1].body))).not.toHaveProperty(
-      'three_d_secure_mode',
-    );
-    expect(pedidos[0].headers?.['X-Idempotency-Key']).toBe(
-      pedidos[1].headers?.['X-Idempotency-Key'],
-    );
-    // O recuo deixa marca: sem desafio pedido, o motivo gravado diz isso.
-    expect(resultado.challengeRequested).toBe(false);
-  });
-
-  it('provedor inteiro fora do ar: a SEGUNDA tentativa tambem morre e ai sobe — duas, nunca tres', async () => {
-    await expect(
-      cobrarComRespostas([
-        { status: 502, body: {} },
-        { status: 502, body: {} },
-      ]),
-    ).rejects.toThrow();
   });
 
   it('BLOQUEADOR: um item de R$ 0,00 nao pode derrubar a cobranca', async () => {
@@ -382,8 +360,8 @@ describe('MercadoPagoCardClient risk signals', () => {
     });
     // A cobranca SAIU (chegar aqui ja prova que nada lancou), o item zerado foi
     // descartado, e o que sobrou continua fechando a conta.
-    expect(corpo.additional_info.items).toHaveLength(1);
-    expect(corpo.additional_info.items[0].title).toBe('Traira frita');
+    expect(corpo.additional_info?.items).toHaveLength(1);
+    expect(corpo.additional_info?.items?.[0]?.title).toBe('Traira frita');
   });
 
   it('a cesta que NAO fecha a conta e omitida: calar e melhor que mentir', async () => {
@@ -414,8 +392,8 @@ describe('MercadoPagoCardClient risk signals', () => {
       amountCents: 4_000,
       items: [{ title: 'Traira frita', quantity: 1, unitPriceCents: 4_000 }],
     });
-    expect(corpo.additional_info.items[0].category_id).toBe('others');
-    expect(corpo.additional_info.items[0].category_id).not.toBe('food');
+    expect(corpo.additional_info?.items?.[0]?.category_id).toBe('others');
+    expect(corpo.additional_info?.items?.[0]?.category_id).not.toBe('food');
   });
 
   it('nome de uma palavra so NAO ganha sobrenome inventado', async () => {
@@ -425,8 +403,8 @@ describe('MercadoPagoCardClient risk signals', () => {
      * antifraude procura. Melhor mandar so o que existe.
      */
     const { corpo } = await cobrar({ buyerName: 'Maria' });
-    expect(corpo.additional_info.payer.first_name).toBe('Maria');
-    expect(corpo.additional_info.payer).not.toHaveProperty('last_name');
+    expect(corpo.additional_info?.payer?.first_name).toBe('Maria');
+    expect(corpo.additional_info?.payer).not.toHaveProperty('last_name');
   });
 
   it('omits additional_info entirely rather than claiming an empty order', async () => {
@@ -493,7 +471,7 @@ describe('MercadoPagoCardClient risk signals', () => {
     const pedido = enviados[0];
     return {
       pedido,
-      corpo: JSON.parse(String(pedido.body)) as Record<string, never>,
+      corpo: JSON.parse(String(pedido.body)) as PostedCardBody,
     };
   }
 });

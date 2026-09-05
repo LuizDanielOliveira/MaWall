@@ -9,9 +9,9 @@ name: restaurant-os-security
 # segredos. Assim, nenhuma extensao perigosa vira falso no-op e nenhum filtro
 # em `on.paths` deixa o required check pendente.
 #
-# CodeQL, audit integral, SBOM e ZAP continuam exclusivamente manuais. A lane
-# automatica usa apenas controles proporcionais ao diff e cache pnpm quando o
-# lockfile ou manifests mudam.
+# Audit integral, secret scan e SBOM tambem rodam na ronda diaria. CodeQL
+# requer GitHub Code Security habilitado; ZAP continua manual contra o deploy.
+# O contexto automatico de PR usa controles proporcionais ao diff.
 on:
   pull_request:
     branches: [main]
@@ -525,9 +525,9 @@ jobs:
   #
   # Esta lane paga o outro lado: os rulesets publicos do registry
   # (`p/security-audit`, `p/nodejs`, `p/typescript`, `p/react`), COM rede, uma
-  # vez por dia e no dispatch — nunca no caminho obrigatorio de PR. Ela e a
-  # equivalente formal declarada de GO-TOOL-07 ate haver CodeQL, e o documento
-  # que a descreve como tal e `docs/runbooks/go-promotion.md`.
+  # vez por dia e no dispatch — nunca no caminho obrigatorio de PR. Ela e
+  # SUPLEMENTAR: o executor GO continua exigindo CodeQL bem-sucedido e recusa
+  # jobs de seguranca pulados. Nenhum aceite de equivalencia foi implementado.
   #
   # NAO BLOQUEIA POR ACHADO, BLOQUEIA POR NAO TER MEDIDO. Regra de terceiro
   # muda sem aviso: um achado novo nao pode travar a ronda inteira, entao o
@@ -607,8 +607,8 @@ jobs:
           scan_status=$?
           set -e
 
-          # 0 = nada encontrado, 1 = achados. Qualquer outro codigo e falha de
-          # EXECUCAO e precisa reprovar: ver o cabecalho deste job.
+          # Sem --error, exit 0 TAMBEM pode conter achados. A contagem e as
+          # severidades vem do SARIF; exit >= 2 e falha de EXECUCAO.
           if [ "$scan_status" -gt 1 ]; then
             echo "::error::Semgrep registry lane nao conseguiu varrer (exit $scan_status)"
             exit "$scan_status"
@@ -618,49 +618,14 @@ jobs:
           SEMGREP_SARIF_PATH="$OUT_DIR/semgrep-registry.sarif" \
           SEMGREP_SCAN_STATUS="$scan_status" \
           SEMGREP_SUMMARY_PATH="$OUT_DIR/semgrep-registry-summary.json" \
-          node --input-type=module -e '
-          import { readFileSync, writeFileSync } from "node:fs";
-          const sarif = JSON.parse(
-            readFileSync(process.env.SEMGREP_SARIF_PATH, "utf8"),
-          );
-          const results = sarif.runs?.flatMap((run) => run.results ?? []) ?? [];
-          const bySeverity = {};
-          const byRule = {};
-          for (const result of results) {
-            const severity = result.level ?? "none";
-            bySeverity[severity] = (bySeverity[severity] ?? 0) + 1;
-            const rule = result.ruleId ?? "sem-regra";
-            byRule[rule] = (byRule[rule] ?? 0) + 1;
-          }
-          const summary = {
-            blocking: false,
-            candidateSha: process.env.REGISTRY_SOURCE_SHA,
-            equivalentTo: "codeql-javascript-typescript",
-            findingCount: results.length,
-            findingsByRule: byRule,
-            findingsBySeverity: bySeverity,
-            rulesets: ["p/security-audit", "p/nodejs", "p/typescript", "p/react"],
-            scanExitStatus: Number(process.env.SEMGREP_SCAN_STATUS),
-            schemaVersion: 1,
-          };
-          writeFileSync(
-            process.env.SEMGREP_SUMMARY_PATH,
-            JSON.stringify(summary, null, 2) + "\n",
-            "utf8",
-          );
-          console.log(
-            "[semgrep-registry] " +
-              results.length +
-              " achados; severidades " +
-              JSON.stringify(bySeverity),
-          );
-          '
+          node restaurant-os/scripts/summarize-semgrep-registry.mjs
 
           {
             echo "### Semgrep registry rulesets (GO-TOOL-07, informativo)"
             echo "- SHA candidato: \`$REGISTRY_SOURCE_SHA\`"
             echo "- rulesets: p/security-audit, p/nodejs, p/typescript, p/react"
-            echo "- exit da varredura: \`$scan_status\` (0 sem achado, 1 com achado; ambos NAO bloqueiam)"
+            echo "- exit da varredura: \`$scan_status\` (0 ou 1: ler achados no SARIF, nao inferir ausencia pelo exit)"
+            echo "- lane suplementar; achados exigem triagem e NAO substituem o CodeQL exigido na promocao"
             echo "- resumo: \`semgrep-registry-summary.json\` no artifact desta execucao"
           } >> "$GITHUB_STEP_SUMMARY"
 

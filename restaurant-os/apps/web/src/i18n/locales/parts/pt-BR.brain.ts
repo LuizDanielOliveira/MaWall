@@ -289,6 +289,13 @@ const ptBRBrain = {
         autopilotWorth: "Vale a pena ligar o piloto automático de alguma ação?",
       },
       answerError: "Não consegui responder agora.",
+      interrupted: "Resposta interrompida.",
+      historyLoadError:
+        "Não foi possível carregar a conversa. Tente novamente.",
+      copyError:
+        "Não foi possível copiar. Selecione o texto da resposta para copiar manualmente.",
+      feedbackError:
+        "Não foi possível registrar sua avaliação. Tente novamente.",
       backToPanel: "Painel",
       title: "Pergunte à {{name}}",
       subtitle: "fundamentado na verdade viva do salão · somente leitura",

@@ -68,7 +68,6 @@ const ptBRSettings = {
       roleCashier: "Caixa (pré-conta, conta, recibo e resumo)",
     },
 
-
     /*
      * Aba "Recebimento". A conta que recebe o dinheiro das vendas DESTA filial.
      *
@@ -144,7 +143,8 @@ const ptBRSettings = {
           "A autorização desta conta venceu. O Pix online desta filial não cobra até o vínculo ser refeito.",
       },
       callback: {
-        linked: "Conta vinculada. As próximas vendas online desta filial caem nela.",
+        linked:
+          "Conta vinculada. As próximas vendas online desta filial caem nela.",
         linkedUnverified:
           "O Mercado Pago disse que autorizou, mas ainda não vemos a conta ativa aqui. Recarregue em instantes; se continuar assim, refaça o vínculo.",
         refused:
@@ -197,7 +197,8 @@ const ptBRSettings = {
         cardOff:
           "A conta aceita cartão, mas a loja desta filial não oferece cartão online agora — está desligado nas configurações da loja ou fechado neste ambiente.",
       },
-      updatedAt: "Estado lido às {{at}}. Atualiza sozinho a cada dois minutos e meio.",
+      updatedAt:
+        "Estado lido às {{at}}. Atualiza sozinho a cada dois minutos e meio.",
       /* O servidor recusa vincular sem segundo fator cadastrado
          (MFA_ENROLLMENT_REQUIRED). Dizer isso ANTES do clique, e nao depois. */
       mfaRequired:
@@ -223,7 +224,8 @@ const ptBRSettings = {
       subtitleReleaseOff:
         "Quando a cobrança pela maquininha for liberada, o garçom passa a cobrar débito e crédito pela tela. Até lá, esta aba serve para ver e desemparelhar aparelhos já pareados.",
       loading: "Carregando…",
-      releaseOff: "Cobrança na maquininha ainda não está liberada nesta versão.",
+      releaseOff:
+        "Cobrança na maquininha ainda não está liberada nesta versão.",
       releaseOffBody:
         "O pareamento existe e está pronto, mas continua atrás de um bloqueio que só uma maquininha de verdade fecha: venda, cancelamento, queda e retomada no aparelho. Enquanto isso, o garçom cobra na maquininha à mão e anota o pagamento na comanda — o Pix e o cartão no link público não dependem disto.",
       releaseOffExit:
@@ -265,7 +267,8 @@ const ptBRSettings = {
            reconcilia o modo real. Chamá-lo de "vista pela última vez" afirmava
            uma telemetria que não existe. */
         lastSeen: "Confirmada pelo provedor em",
-        never: "Ainda não conferida com o provedor: toque em Procurar maquininhas.",
+        never:
+          "Ainda não conferida com o provedor: toque em Procurar maquininhas.",
       },
       badges: {
         autonomous: "Modo autônomo",
@@ -296,8 +299,7 @@ const ptBRSettings = {
        */
       switchActive: {
         title: "Trocar a maquininha ativa?",
-        body:
-          "A filial cobra por uma maquininha de cada vez. Ao continuar, {{next}} passa a receber as cobranças e {{current}} para de receber na hora — o garçom que estiver cobrando nela agora fica sem resposta.",
+        body: "A filial cobra por uma maquininha de cada vez. Ao continuar, {{next}} passa a receber as cobranças e {{current}} para de receber na hora — o garçom que estiver cobrando nela agora fica sem resposta.",
         confirm: "Trocar para {{next}}",
       },
       labelCounter: "{{used}} de {{max}} caracteres",
@@ -437,7 +439,8 @@ const ptBRSettings = {
         AMOUNT_OUT_OF_RANGE: "O valor de desconto está fora do limite aceito.",
         VALUE_NOT_FOR_TYPE:
           "Este tipo não carrega esse valor. Escolha um dos dois.",
-        MIN_SUBTOTAL_OUT_OF_RANGE: "O pedido mínimo está fora do limite aceito.",
+        MIN_SUBTOTAL_OUT_OF_RANGE:
+          "O pedido mínimo está fora do limite aceito.",
         WINDOW_INVERTED: "A data de fim precisa vir depois da de início.",
         NO_FULFILLMENT:
           "A promoção precisa valer para retirada, para entrega, ou para as duas.",
@@ -956,6 +959,8 @@ const ptBRSettings = {
       "Você pode ver estas configurações, mas não alterá-las: falta a permissão de gerenciar configurações.",
     unknownGroup: "Esta seção não existe. Escolha uma aba ao lado.",
     unsavedInTab: "Alterações não salvas nesta aba",
+    draftRetention:
+      "As alterações das configurações gerais ficam como rascunho enquanto você navega neste acesso. Elas só entram em vigor ao salvar; sair da conta descarta o rascunho.",
     saveBlocked: "Corrija os campos marcados antes de salvar.",
     conflict_one:
       "Outra pessoa alterou {{count}} destas configurações enquanto você editava. Salvar substitui o valor dela pelo seu.",
@@ -1062,8 +1067,7 @@ const ptBRSettings = {
       regenerateFootnote:
         "Depois de fechar a tela, os códigos não podem ser consultados de novo.",
       regenerateConfirm: "Gerar e substituir",
-      disableConsequenceProtection:
-        "A conta volta a entrar só com a senha.",
+      disableConsequenceProtection: "A conta volta a entrar só com a senha.",
       disableConsequenceCodes:
         "Todos os códigos de recuperação deixam de valer.",
       disableConsequenceDevices:

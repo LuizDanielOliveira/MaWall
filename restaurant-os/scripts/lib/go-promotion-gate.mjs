@@ -45,6 +45,9 @@ const CI_JOB_NAMES = Object.freeze([
 ]);
 const SECURITY_JOB_NAMES = Object.freeze([
   "Portable Semgrep SAST (manual dispatch)",
+  // AUD-01: registry Semgrep is supplemental, not an accepted equivalent.
+  // Any alternative needs a reviewed producer/triage/trust-policy contract;
+  // keep CodeQL mandatory and keep skipped security jobs fail-closed below.
   "CodeQL JavaScript and TypeScript",
   "Locked dependency vulnerability audit",
   "Verified and unknown secret scan",

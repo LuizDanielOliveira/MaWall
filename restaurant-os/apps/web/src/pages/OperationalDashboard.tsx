@@ -4,9 +4,19 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
+  type SetStateAction,
 } from "react";
+import {
+  settingsDraftScope,
+  readScopedSettingsDraft,
+  updateScopedSettingsDraft,
+  type SettingsEditSession,
+  type ScopedSettingsDraft,
+} from "../lib/settings-draft-session";
+import { changedSettingKeys } from "../lib/settings-cross-rules";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/use-auth";
@@ -131,9 +141,9 @@ const CashCenter = retryableLazyComponent(
 );
 const CustomersCenter = retryableLazyComponent(
   withLocalePart("customers", () =>
-    loadSectionModule<
-      typeof import("../components/customers/CustomersCenter")
-    >("customers").then(({ CustomersCenter }) => ({
+    loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
+      "customers",
+    ).then(({ CustomersCenter }) => ({
       default: CustomersCenter,
     })),
   ),
@@ -266,6 +276,52 @@ function warmSectionModule(
 export function OperationalDashboard() {
   const { t } = useTranslation();
   const { token, user, logout } = useAuth();
+  // Only the generic BranchSettings editor participates in this draft. Keeping
+  // it above key={activeSection} preserves sidebar/back navigation without
+  // rewriting browser history, auto-saving, or persisting sensitive settings.
+  const draftScope = settingsDraftScope(user);
+  const activeDraftScope = useRef(draftScope);
+  activeDraftScope.current = draftScope;
+  const [settingsDraft, setSettingsDraft] = useState<ScopedSettingsDraft>(
+    () => ({
+      scope: draftScope,
+      session: null,
+    }),
+  );
+  const settingsEditSession = readScopedSettingsDraft(
+    settingsDraft,
+    draftScope,
+  );
+  const updateSettingsEditSession = useCallback(
+    (update: SetStateAction<SettingsEditSession | null>) => {
+      if (activeDraftScope.current !== draftScope) return;
+      setSettingsDraft((current) =>
+        updateScopedSettingsDraft(current, draftScope, update),
+      );
+    },
+    [draftScope],
+  );
+  useEffect(() => {
+    setSettingsDraft((current) =>
+      current.scope === draftScope
+        ? current
+        : { scope: draftScope, session: null },
+    );
+  }, [draftScope]);
+  const hasSettingsDraft = Boolean(
+    settingsEditSession &&
+    changedSettingKeys(settingsEditSession.draft, settingsEditSession.baseline)
+      .length > 0,
+  );
+  useEffect(() => {
+    if (!hasSettingsDraft) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [hasSettingsDraft]);
   const queryClient = useQueryClient();
   const {
     connected,
@@ -848,9 +904,9 @@ export function OperationalDashboard() {
         ? { state: barRemoteState, updatedAt: barQuery.dataUpdatedAt }
         : activeSection === "floor" || activeSection === "tables"
           ? { state: tablesRemoteState, updatedAt: tablesQuery.dataUpdatedAt }
-        : reportedRemoteState?.section === activeSection
-          ? reportedRemoteState
-          : null;
+          : reportedRemoteState?.section === activeSection
+            ? reportedRemoteState
+            : null;
   const activeRemoteSources: RemoteDataSourceState[] =
     activeSection === "floor"
       ? [
@@ -1094,7 +1150,11 @@ export function OperationalDashboard() {
     }),
     production: overviewSourceState({
       allowed:
-        sectionAllowsQuery("overview", "kitchen-tickets", sectionAccessContext) ||
+        sectionAllowsQuery(
+          "overview",
+          "kitchen-tickets",
+          sectionAccessContext,
+        ) ||
         sectionAllowsQuery("overview", "bar-tickets", sectionAccessContext),
       isLoading: kitchenQuery.isLoading || barQuery.isLoading,
       isError: kitchenQuery.isError || barQuery.isError,
@@ -1103,13 +1163,21 @@ export function OperationalDashboard() {
         isRemoteForbiddenError(barQuery.error),
     }),
     cash: overviewSourceState({
-      allowed: sectionAllowsQuery("overview", "cash-current", sectionAccessContext),
+      allowed: sectionAllowsQuery(
+        "overview",
+        "cash-current",
+        sectionAccessContext,
+      ),
       isLoading: cashCurrentQuery.isLoading,
       isError: cashCurrentQuery.isError,
       forbidden: isRemoteForbiddenError(cashCurrentQuery.error),
     }),
     cashHistory: overviewSourceState({
-      allowed: sectionAllowsQuery("overview", "cash-history", sectionAccessContext),
+      allowed: sectionAllowsQuery(
+        "overview",
+        "cash-history",
+        sectionAccessContext,
+      ),
       isLoading: cashHistoryQuery.isLoading,
       isError: cashHistoryQuery.isError,
       forbidden: isRemoteForbiddenError(cashHistoryQuery.error),
@@ -1126,7 +1194,11 @@ export function OperationalDashboard() {
       // nao dizem nada aqui.
       allowed:
         deliveryReleasePolicy !== "unavailable" &&
-        sectionAllowsQuery("overview", "delivery-overview", sectionAccessContext),
+        sectionAllowsQuery(
+          "overview",
+          "delivery-overview",
+          sectionAccessContext,
+        ),
       hold: deliveryReleasePolicy === "hold",
       isLoading: deliveryQuery.isLoading,
       isError: deliveryQuery.isError,
@@ -1139,20 +1211,34 @@ export function OperationalDashboard() {
       overviewSourceStates.production,
       Math.min(kitchenQuery.dataUpdatedAt, barQuery.dataUpdatedAt),
     ),
-    toRemoteDataSource(overviewSourceStates.cash, cashCurrentQuery.dataUpdatedAt),
+    toRemoteDataSource(
+      overviewSourceStates.cash,
+      cashCurrentQuery.dataUpdatedAt,
+    ),
     toRemoteDataSource(
       overviewSourceStates.cashHistory,
       cashHistoryQuery.dataUpdatedAt,
     ),
-    toRemoteDataSource(overviewSourceStates.sessions, sessionsQuery.dataUpdatedAt),
-    toRemoteDataSource(overviewSourceStates.delivery, deliveryQuery.dataUpdatedAt),
+    toRemoteDataSource(
+      overviewSourceStates.sessions,
+      sessionsQuery.dataUpdatedAt,
+    ),
+    toRemoteDataSource(
+      overviewSourceStates.delivery,
+      deliveryQuery.dataUpdatedAt,
+    ),
   ]);
   const overviewRemoteState = overviewRemote?.state ?? "unavailable";
   const overviewRemoteUpdatedAt = overviewRemote?.updatedAt ?? 0;
   useEffect(() => {
     if (activeSection !== "overview") return;
     reportRemoteState("overview", overviewRemoteState, overviewRemoteUpdatedAt);
-  }, [activeSection, overviewRemoteState, overviewRemoteUpdatedAt, reportRemoteState]);
+  }, [
+    activeSection,
+    overviewRemoteState,
+    overviewRemoteUpdatedAt,
+    reportRemoteState,
+  ]);
 
   // As secoes que um botao de navegacao da Visao geral consegue abrir de
   // fato. `navigateDashboard` recusa em silencio o que nao esta aqui — e um
@@ -1874,6 +1960,8 @@ export function OperationalDashboard() {
         return (
           <SettingsCenter
             token={token}
+            editSession={settingsEditSession}
+            onEditSessionChange={updateSettingsEditSession}
             canView={sectionAllowsQuery(
               "settings",
               "branch-settings",
@@ -2063,7 +2151,6 @@ export function OperationalDashboard() {
           />
         </Suspense>
       ) : null}
-
     </>
   );
 }

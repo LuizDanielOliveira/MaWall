@@ -1,5 +1,10 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  chatHistoryState,
+  createLatestChatOperation,
+  retryQuestionForTurn,
+} from "../../lib/chat-interactions";
 import {
   ArrowLeft,
   ArrowUp,
@@ -15,7 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -55,6 +60,7 @@ type Turn = ChatMessage & {
   toolsUsed?: string[];
   pending?: boolean;
   error?: boolean;
+  retryQuestion?: string;
   feedbackDecisionId?: string | null;
 };
 
@@ -111,12 +117,18 @@ export function BrainChat({
   askNonce?: number;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
-  const [lastQuestion, setLastQuestion] = useState("");
+  const [historySelection, setHistorySelection] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [feedbackBusy, setFeedbackBusy] = useState<Record<string, boolean>>({});
+  const feedbackInFlight = useRef(new Set<string>());
+  const historyOperation = useRef(createLatestChatOperation());
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [feedbackByTurn, setFeedbackByTurn] = useState<
     Record<string, AiVerdict>
@@ -140,17 +152,39 @@ export function BrainChat({
     queryFn: () => api.assistantChatHistory(token as string),
     enabled: Boolean(token) && historyOpen,
     staleTime: 30_000,
+    retry: (failureCount, error) =>
+      chatHistoryState({ isError: true, error }) !== "forbidden" &&
+      failureCount < 2,
   });
 
   /** Abre uma conversa passada como ponto de partida do thread atual. */
   async function loadFromHistory(item: ChatConversationSummary) {
     if (!token) return;
-    const messages = await api.assistantChatMessages(token, item.id);
-    setTurns(messages.map(historyMessageToTurn));
+    setHistorySelection(item.id);
+    setHistoryError(null);
+    const result = await historyOperation.current.run(() =>
+      api.assistantChatMessages(token, item.id),
+    );
+    if (result.status === "stale") return;
+    setHistorySelection(null);
+    if (result.status === "error") {
+      setHistoryError(
+        operatorErrorMessage(result.error, t, t("brain.chat.historyLoadError")),
+      );
+      return;
+    }
+    setTurns(result.value.map(historyMessageToTurn));
     setConversationId(item.id);
-    setHistoryOpen(false);
+    closeHistory();
     setDraft("");
   }
+
+  const closeHistory = useCallback(() => {
+    historyOperation.current.invalidate();
+    setHistorySelection(null);
+    setHistoryError(null);
+    setHistoryOpen(false);
+  }, []);
 
   const askMutation = useMutation({
     mutationFn: (input: {
@@ -212,7 +246,7 @@ export function BrainChat({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setHistoryOpen(false);
+        closeHistory();
         historyTrigger?.focus();
         return;
       }
@@ -238,7 +272,7 @@ export function BrainChat({
       document.removeEventListener("keydown", onKeyDown);
       historyTrigger?.focus();
     };
-  }, [historyOpen]);
+  }, [historyOpen, closeHistory]);
 
   useEffect(
     () => () => {
@@ -247,6 +281,7 @@ export function BrainChat({
         void api.cancelAssistantChat(token, requestId).catch(() => undefined);
       }
       requestControllerRef.current?.abort();
+      historyOperation.current.invalidate();
     },
     [token],
   );
@@ -265,11 +300,17 @@ export function BrainChat({
     requestControllerRef.current = controller;
     activeRequestIdRef.current = clientRequestId;
     setActiveRequestId(clientRequestId);
-    setLastQuestion(trimmed);
+    setActionError(null);
     setTurns((prev) => [
       ...prev,
       userTurn,
-      { id: pendingId, role: "assistant", content: "", pending: true },
+      {
+        id: pendingId,
+        role: "assistant",
+        content: "",
+        pending: true,
+        retryQuestion: trimmed,
+      },
     ]);
     setDraft("");
 
@@ -277,6 +318,9 @@ export function BrainChat({
       { question: trimmed, clientRequestId, signal: controller.signal },
       {
         onSuccess: (reply) => {
+          void queryClient.invalidateQueries({
+            queryKey: ["assistant", "chat-history"],
+          });
           setConversationId(reply.conversationId);
           setTurns((prev) =>
             prev.map((turn) =>
@@ -301,8 +345,12 @@ export function BrainChat({
                 ? {
                     ...turn,
                     content: controller.signal.aborted
-                      ? "Resposta interrompida."
-                      : operatorErrorMessage(error, t, t("brain.chat.answerError")),
+                      ? t("brain.chat.interrupted")
+                      : operatorErrorMessage(
+                          error,
+                          t,
+                          t("brain.chat.answerError"),
+                        ),
                     pending: false,
                     error: true,
                   }
@@ -344,21 +392,44 @@ export function BrainChat({
   }
 
   async function copyTurn(turn: Turn) {
-    await navigator.clipboard.writeText(turn.content);
-    setCopiedTurnId(turn.id);
-    window.setTimeout(() => setCopiedTurnId(null), 1_500);
+    setActionError(null);
+    try {
+      await navigator.clipboard.writeText(turn.content);
+      setCopiedTurnId(turn.id);
+      window.setTimeout(() => setCopiedTurnId(null), 1_500);
+    } catch {
+      setActionError(t("brain.chat.copyError"));
+    }
   }
 
   async function giveFeedback(turn: Turn, verdict: AiVerdict) {
-    if (!token || !turn.feedbackDecisionId) return;
-    await api.assistantFeedback(token, {
-      decisionLogId: turn.feedbackDecisionId,
-      verdict,
-    });
-    setFeedbackByTurn((current) => ({ ...current, [turn.id]: verdict }));
+    if (
+      !token ||
+      !turn.feedbackDecisionId ||
+      feedbackInFlight.current.has(turn.id)
+    )
+      return;
+    feedbackInFlight.current.add(turn.id);
+    setFeedbackBusy((current) => ({ ...current, [turn.id]: true }));
+    setActionError(null);
+    try {
+      await api.assistantFeedback(token, {
+        decisionLogId: turn.feedbackDecisionId,
+        verdict,
+      });
+      setFeedbackByTurn((current) => ({ ...current, [turn.id]: verdict }));
+    } catch (error) {
+      setActionError(
+        operatorErrorMessage(error, t, t("brain.chat.feedbackError")),
+      );
+    } finally {
+      feedbackInFlight.current.delete(turn.id);
+      setFeedbackBusy((current) => ({ ...current, [turn.id]: false }));
+    }
   }
 
   const agents = agentsQuery.data ?? [];
+  const historyState = chatHistoryState(historyQuery);
 
   return (
     <div className="brain-chat">
@@ -397,7 +468,9 @@ export function BrainChat({
             type="button"
             className={`bchat-tool-btn${historyOpen ? " is-active" : ""}`}
             disabled={askMutation.isPending}
-            onClick={() => setHistoryOpen((v) => !v)}
+            onClick={() =>
+              historyOpen ? closeHistory() : setHistoryOpen(true)
+            }
             title={t("brain.chat.historyTitle")}
           >
             <History size={14} /> <span>{t("brain.chat.history")}</span>
@@ -572,6 +645,8 @@ export function BrainChat({
                           onClick={() => void giveFeedback(turn, "ACCEPTED")}
                           aria-label={t("brain.chat.feedbackUsefulAria")}
                           aria-pressed={feedbackByTurn[turn.id] === "ACCEPTED"}
+                          disabled={feedbackBusy[turn.id]}
+                          aria-busy={feedbackBusy[turn.id]}
                         >
                           <ThumbsUp size={13} /> {t("brain.chat.useful")}
                         </button>
@@ -580,13 +655,19 @@ export function BrainChat({
                           onClick={() => void giveFeedback(turn, "REJECTED")}
                           aria-label={t("brain.chat.feedbackNotUsefulAria")}
                           aria-pressed={feedbackByTurn[turn.id] === "REJECTED"}
+                          disabled={feedbackBusy[turn.id]}
+                          aria-busy={feedbackBusy[turn.id]}
                         >
                           <ThumbsDown size={13} /> {t("brain.chat.notUseful")}
                         </button>
                       </>
                     )}
-                    {turn.error && lastQuestion && (
-                      <button type="button" onClick={() => send(lastQuestion)}>
+                    {retryQuestionForTurn(turn) && (
+                      <button
+                        type="button"
+                        disabled={askMutation.isPending}
+                        onClick={() => send(retryQuestionForTurn(turn))}
+                      >
                         <RotateCcw size={13} /> {t("brain.chat.retry")}
                       </button>
                     )}
@@ -597,6 +678,12 @@ export function BrainChat({
           ))
         )}
       </div>
+
+      {actionError && (
+        <p className="bchat-text is-error" role="alert">
+          {actionError}
+        </p>
+      )}
 
       <form
         className="bchat-composer"
@@ -644,7 +731,7 @@ export function BrainChat({
         >
           <div
             className="bchat-history-overlay"
-            onClick={() => setHistoryOpen(false)}
+            onClick={closeHistory}
             aria-hidden="true"
           />
           <aside className="bchat-history-panel" ref={historyPanelRef}>
@@ -654,16 +741,40 @@ export function BrainChat({
               </strong>
               <button
                 type="button"
-                onClick={() => setHistoryOpen(false)}
+                onClick={closeHistory}
                 title={t("brain.chat.close")}
               >
                 <X size={16} />
               </button>
             </header>
+            {historyError && (
+              <p className="bchat-text is-error" role="alert">
+                {historyError}
+              </p>
+            )}
             <div className="bchat-history-list">
-              {historyQuery.isLoading ? (
+              {historyState === "error" || historyState === "forbidden" ? (
+                <div role="alert">
+                  <p>
+                    {historyState === "forbidden"
+                      ? t("api.errors.forbidden")
+                      : t("brain.chat.historyLoadError")}
+                  </p>
+                  {historyState === "error" && (
+                    <button
+                      type="button"
+                      className="bchat-tool-btn"
+                      disabled={historyQuery.isFetching}
+                      aria-busy={historyQuery.isFetching}
+                      onClick={() => void historyQuery.refetch()}
+                    >
+                      {t("brain.chat.retry")}
+                    </button>
+                  )}
+                </div>
+              ) : historyState === "loading" ? (
                 <p className="bchat-history-empty">{t("common.loading")}</p>
-              ) : (historyQuery.data ?? []).length === 0 ? (
+              ) : historyState === "empty" ? (
                 <p className="bchat-history-empty">
                   {t("brain.chat.historyEmpty")}
                 </p>
@@ -675,10 +786,14 @@ export function BrainChat({
                     className="bchat-history-item"
                     style={{ animationDelay: `${i * 35}ms` }}
                     onClick={() => loadFromHistory(item)}
+                    aria-busy={historySelection === item.id}
                   >
                     <span className="bchat-history-q">{item.title}</span>
                     <span className="bchat-history-meta">
                       {formatWhen(t, item.updatedAt)}
+                      {historySelection === item.id
+                        ? ` · ${t("common.loading")}`
+                        : ""}
                       {item.shared ? t("brain.chat.sharedSuffix") : ""}
                     </span>
                   </button>
