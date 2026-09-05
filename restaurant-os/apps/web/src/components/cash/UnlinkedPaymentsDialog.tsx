@@ -75,7 +75,10 @@ export function UnlinkedPaymentsDialog({
   const hasSelection = selected.size > 0 && !busy;
   const canLink = target !== "" && hasSelection;
   const canIgnore = hasSelection && note.trim().length >= 3;
-  const canHold = hasSelection && walletReason.trim().length >= 3;
+  const hasPendingSelection = records.some((record) =>
+    selected.has(record.id) && record.method === "PENDING",
+  );
+  const canHold = hasSelection && !hasPendingSelection && walletReason.trim().length >= 3;
 
   return (
     <CashDialog
@@ -181,7 +184,7 @@ export function UnlinkedPaymentsDialog({
           className="cash-unlinked-wallet-btn"
           disabled={!canHold}
           onClick={() => onHoldInWallet([...selected], walletReason.trim())}
-          title={t("cash.unlinked.walletTitle")}
+          title={t(hasPendingSelection ? "cash.unlinked.pendingCannotWallet" : "cash.unlinked.walletTitle")}
         >
           <Wallet size={15} />
           {t("cash.unlinked.wallet")}

@@ -169,6 +169,49 @@ describe('CashWalletService', () => {
     };
   }
 
+  it('nao guarda uma promessa PENDING nem exige uma escrita de carteira', async () => {
+    const { service } = createService();
+    const tx = { cashWalletEntry: { create: jest.fn() } };
+    await service.holdWithin(tx as never, {
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      paymentId: 'pending-1',
+      method: PaymentMethod.PENDING,
+      amountCents: 1000,
+      reason: 'Ainda nao pago',
+      createdBy: user.sub,
+    });
+    expect(tx.cashWalletEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('preserva historico PENDING com saldo liquido zero e exclui da consulta monetaria', async () => {
+    const legacy = {
+      id: 'legacy',
+      paymentId: 'pending-1',
+      method: PaymentMethod.PENDING,
+      amountCents: 1000,
+      status: 'HELD',
+      createdBy: user.sub,
+      payment: null,
+    };
+    const lookup = jest.fn(({ where }: { where: { status?: string } }) =>
+      Promise.resolve(where.status ? [] : [legacy]),
+    );
+    const { service } = createService({
+      cashWalletEntry: { findMany: lookup },
+    });
+    const result = await service.overview(user as never);
+    expect(result.balanceCents).toBe(0);
+    expect(result.heldCount).toBe(0);
+    expect(result.entries[0].netAmountCents).toBe(0);
+    expect(result.entries[0].amountCents).toBe(1000);
+    const heldQuery = lookup.mock.calls[1][0];
+    expect(heldQuery.where).toMatchObject({
+      status: 'HELD',
+      method: { not: PaymentMethod.PENDING },
+    });
+  });
+
   describe('hold', () => {
     it('exige motivo', async () => {
       const { service } = createService();

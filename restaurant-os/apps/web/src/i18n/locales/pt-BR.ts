@@ -256,7 +256,7 @@ const ptBR = {
     title: "Vender",
     searchPlaceholder: "Buscar produto",
     loading: "Carregando produtos…",
-    noProducts: "Nenhum produto ativo no cardápio.",
+    noProducts: "Nenhum produto disponível no cardápio.",
     cartAria: "Itens da venda",
     customerOptional: "Cliente (opcional)",
     customerPlaceholder: "Nome de quem está comprando",
@@ -268,6 +268,8 @@ const ptBR = {
     failed: "Não foi possível registrar a venda.",
     increase: "Adicionar mais um de {{name}}",
     decrease: "Remover um de {{name}}",
+    remove: "Remover {{name}}",
+    unavailableCart: "{{name}} está indisponível. Remova o item ou escolha outro produto.",
     needsChoice: "Escolher",
   },
   waiter: {
@@ -3392,6 +3394,7 @@ const ptBR = {
       pendingWarning:
         "Pendente cria somente um registro e não reduz o saldo da conta.",
       clickAgain: "Clique novamente para confirmar.",
+      confirmTarget: "Confirme {{amount}} para {{target}}. Clique novamente para registrar.",
       received: "Valor recebido {{amount}}",
       change: "Troco {{amount}}",
       useRemaining: "Usar restante",
@@ -3837,6 +3840,10 @@ const ptBR = {
         title: "Preparando o controle",
         detail: "Carregando contas, segurança e governança.",
       },
+    },
+    language: {
+      title: "Idioma da filial indisponível",
+      body: "Não foi possível carregar os textos desta filial. Verifique a conexão e tente novamente.",
     },
     regionalization: {
       title: "Regionalização da filial indisponível",

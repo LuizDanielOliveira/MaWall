@@ -1,5 +1,5 @@
 import { RotateCcw, Tags } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   Bill,
@@ -29,7 +29,11 @@ const EXTERNAL_METHODS = new Set<PaymentMethod>([
   "VOUCHER",
 ]);
 
-export function BillAdjustmentsPanel({
+export function BillAdjustmentsPanel(props: Parameters<typeof AdjustmentDraft>[0]) {
+  return <AdjustmentDraft key={props.bill.id} {...props} />;
+}
+
+function AdjustmentDraft({
   bill,
   canDiscount,
   canReverse,
@@ -73,15 +77,6 @@ export function BillAdjustmentsPanel({
   const reversibleCents = selectedPayment
     ? netPaymentCents(selectedPayment)
     : 0;
-
-  useEffect(() => {
-    setSelectedPaymentId(null);
-    setReversalAmount("");
-    setReversalReason("");
-    setDiscountError(null);
-    setReversalError(null);
-    setProviderReference("");
-  }, [bill.id]);
 
   async function applyDiscount() {
     const parsed = parseMoneyInput(discount);

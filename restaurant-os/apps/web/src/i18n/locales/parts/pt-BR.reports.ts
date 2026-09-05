@@ -498,10 +498,12 @@ const ptBRReports = {
       empty: "Nenhuma sessão fechada neste período.",
     },
     production: {
-      created: "Tickets criados",
-      delivered: "Entregues",
-      avgPrep: "Preparo médio",
-      avgToDeliver: "Até entrega",
+      created: "Criados no período",
+      delivered: "Destes, entregues no período",
+      avgPrep: "Preparo (início até pronto)",
+      avgToDeliver: "Criação até entrega",
+      noSample: "Sem amostra",
+      samples: "{{count}} amostras · {{excluded}} sem tempo concluído",
       empty: "Nenhum ticket de produção neste período.",
     },
     inventory: {

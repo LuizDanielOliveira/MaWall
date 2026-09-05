@@ -50,7 +50,7 @@ export function CashWalletPanel({
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const held = useMemo(
-    () => wallet.entries.filter((entry) => entry.status === "HELD"),
+    () => wallet.entries.filter((entry) => entry.status === "HELD" && entry.method !== "PENDING"),
     [wallet.entries],
   );
   const recentResolved = useMemo(
@@ -61,10 +61,10 @@ export function CashWalletPanel({
   // Sem saldo e sem historico recente, a carteira nao tem o que dizer.
   if (held.length === 0 && recentResolved.length === 0) return null;
 
-  const selectedTotal = held
-    .filter((entry) => selected.has(entry.id))
+  const selectedHeld = held.filter((entry) => selected.has(entry.id));
+  const selectedTotal = selectedHeld
     .reduce((total, entry) => total + entry.amountCents, 0);
-  const canWithdraw = selected.size > 0 && note.trim().length >= 3 && !busy;
+  const canWithdraw = selectedHeld.length > 0 && note.trim().length >= 3 && !busy;
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -181,7 +181,7 @@ export function CashWalletPanel({
         <div className="cash-wallet-withdraw">
           <p>
             {t("cash.wallet.withdrawSelected", {
-              count: selected.size,
+              count: selectedHeld.length,
               amount: formatCashMoney(selectedTotal),
             })}
           </p>
@@ -195,7 +195,7 @@ export function CashWalletPanel({
             type="button"
             disabled={!canWithdraw}
             onClick={() => {
-              onWithdraw([...selected], note.trim());
+              onWithdraw(selectedHeld.map((entry) => entry.id), note.trim());
               setSelected(new Set());
               setNote("");
               setWithdrawing(false);

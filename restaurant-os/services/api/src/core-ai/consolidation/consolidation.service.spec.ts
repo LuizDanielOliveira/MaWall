@@ -3,7 +3,14 @@ import { BackgroundJobLeaseLostError } from '../../background-jobs/background-jo
 import { ConsolidationService } from './consolidation.service';
 
 const PROFILE: OperatingProfile = {
-  version: 1,
+  version: 2,
+  timeZone: 'UTC',
+  occupancyMeta: {
+    method: 'duration-weighted',
+    coverage: 'closed-shift-hours',
+    truncated: false,
+    sampleDates: {},
+  },
   computedAt: '2026-07-13T18:00:00.000Z',
   windowDays: 60,
   sessionsSampled: 80,

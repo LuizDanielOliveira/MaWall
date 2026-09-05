@@ -20,6 +20,14 @@ const allMethods: PaymentMethod[] = [
 ];
 
 export function RegisterPaymentForm({
+  targetId,
+  ...props
+}: Parameters<typeof PaymentDraft>[0] & { targetId: string }) {
+  return <PaymentDraft key={targetId} {...props} />;
+}
+
+function PaymentDraft({
+  targetLabel,
   remainingCents,
   disabled,
   busy,
@@ -27,6 +35,7 @@ export function RegisterPaymentForm({
   allowOverpayment = false,
   onSubmit,
 }: {
+  targetLabel: string;
   remainingCents: number;
   disabled?: boolean;
   busy: boolean;
@@ -43,17 +52,28 @@ export function RegisterPaymentForm({
     (m) => m !== 'COURTESY' || allowCourtesy,
   );
   const [method, setMethod] = useState<PaymentMethod>('CREDIT_MACHINE');
-  const [amount, setAmount] = useState(() => formatMoney(remainingCents));
+  // null follows the live balance; a typed value belongs to the operator.
+  const [editedAmount, setEditedAmount] = useState<string | null>(null);
+  const amount = editedAmount ?? formatMoney(remainingCents);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [confirmedMethod, setConfirmedMethod] =
-    useState<PaymentMethod | null>(null);
+  const [confirmedPayload, setConfirmedPayload] = useState<string | null>(null);
+  const payloadKey = JSON.stringify([method, amount, note.trim(), remainingCents]);
+  const confirmed = confirmedPayload === payloadKey;
 
   useEffect(() => {
-    setAmount(formatMoney(remainingCents));
+    setConfirmedPayload(null);
   }, [remainingCents]);
 
+  useEffect(() => {
+    if (method === 'COURTESY' && !allowCourtesy) {
+      setMethod('CREDIT_MACHINE');
+      setConfirmedPayload(null);
+    }
+  }, [allowCourtesy, method]);
+
   async function submit() {
+    if (disabled || busy || (method === 'COURTESY' && !allowCourtesy)) return;
     const parsed = parseMoneyInput(amount);
     if (!parsed.ok) {
       setError(t(moneyInputErrorKey(parsed.code)));
@@ -66,15 +86,15 @@ export function RegisterPaymentForm({
       return;
     }
     if (amountCents > remainingCents && (!allowOverpayment || method !== 'CASH')) {
-      setError(t('billing.paymentForm.errorOverRemaining'));
+      setError(null);
       return;
     }
 
     if (
       ['COURTESY', 'PENDING'].includes(method) &&
-      confirmedMethod !== method
+      !confirmed
     ) {
-      setConfirmedMethod(method);
+      setConfirmedPayload(payloadKey);
       setError(null);
       return;
     }
@@ -88,12 +108,17 @@ export function RegisterPaymentForm({
 
     if (success) {
       setNote('');
-      setConfirmedMethod(null);
+      setConfirmedPayload(null);
     }
   }
 
   const entered = parseMoneyInput(amount);
   const enteredCents = entered.ok ? entered.cents : null;
+  const amountExceedsBalance = enteredCents !== null &&
+    enteredCents > remainingCents && (!allowOverpayment || method !== 'CASH');
+  const visibleError = error ?? (amountExceedsBalance
+    ? t('billing.paymentForm.errorOverRemaining')
+    : null);
   const changeCents = method === 'CASH' && allowOverpayment && enteredCents !== null
     ? Math.max(0, enteredCents - remainingCents)
     : 0;
@@ -120,7 +145,8 @@ export function RegisterPaymentForm({
             disabled={disabled || busy}
             onChange={(event) => {
               setMethod(event.target.value as PaymentMethod);
-              setConfirmedMethod(null);
+              setConfirmedPayload(null);
+              setError(null);
             }}
           >
             {methods.map((item) => (
@@ -137,9 +163,10 @@ export function RegisterPaymentForm({
             inputMode="decimal"
             value={amount}
             disabled={disabled || busy}
-            aria-invalid={Boolean(error)}
+            aria-invalid={Boolean(visibleError)}
             onChange={(event) => {
-              setAmount(event.target.value);
+              setEditedAmount(event.target.value);
+              setConfirmedPayload(null);
               setError(null);
             }}
           />
@@ -153,7 +180,10 @@ export function RegisterPaymentForm({
           value={note}
           disabled={disabled || busy}
           placeholder={t('billing.paymentForm.optional')}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => {
+            setNote(event.target.value);
+            setConfirmedPayload(null);
+          }}
         />
       </label>
 
@@ -162,8 +192,11 @@ export function RegisterPaymentForm({
           {method === 'COURTESY'
             ? t('billing.paymentForm.courtesyWarning')
             : t('billing.paymentForm.pendingWarning')}
-          {confirmedMethod === method && (
-            <strong> {t('billing.paymentForm.clickAgain')}</strong>
+          {confirmed && (
+            <strong role="status"> {t('billing.paymentForm.confirmTarget', {
+              target: targetLabel,
+              amount: formatMoney(enteredCents ?? 0),
+            })}</strong>
           )}
         </div>
       )}
@@ -181,13 +214,17 @@ export function RegisterPaymentForm({
           </strong>
         </div>
       )}
-      {error && <div className="payment-form-error">{error}</div>}
+      {visibleError && <div className="payment-form-error" role="alert">{visibleError}</div>}
 
       <div className="payment-form-actions">
         <button
           type="button"
           disabled={disabled || busy}
-          onClick={() => setAmount(formatMoney(remainingCents))}
+          onClick={() => {
+            setEditedAmount(null);
+            setConfirmedPayload(null);
+            setError(null);
+          }}
         >
           {t('billing.paymentForm.useRemaining')}
         </button>
@@ -200,7 +237,7 @@ export function RegisterPaymentForm({
           <CreditCard size={15} />
           {busy
             ? t('billing.paymentForm.registering')
-            : confirmedMethod === method
+            : confirmed
               ? t('billing.paymentForm.confirmRegister')
               : t('billing.paymentForm.register')}
         </button>

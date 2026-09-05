@@ -17,6 +17,10 @@ import {
   invalidateOperationalQueries,
   resyncOperationalQueries,
 } from "./realtime-query-router";
+import {
+  createRealtimeAuthRecovery,
+  type RealtimeAuthError,
+} from "./realtime-auth-recovery";
 import { emitAuthorizationInvalidated } from "../lib/authorization-session";
 
 export type RealtimeStatus =
@@ -44,7 +48,14 @@ export type RealtimeContextValue = RealtimeConnectionValue & {
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth();
+  const {
+    token,
+    user,
+    sessionVersion,
+    authorizationRevision,
+    revalidateAuthorization,
+  } = useAuth();
+  const socketAllowed = Boolean(token && user && !user.supportSession);
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<RealtimeStatus>("idle");
   const [lastEventAt, setLastEventAt] = useState<string | null>(null);
@@ -58,10 +69,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const lastEventRenderTimerRef = useRef<number | null>(null);
   const pendingLastEventAtRef = useRef<string | null>(null);
   const invalidateTimerRef = useRef<number | null>(null);
-  const socketRef = useRef<Socket | null>(null);
+  const reconnectRef = useRef<(() => void) | null>(null);
+  const authorizationVerifiedRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!token) {
+    if (!socketAllowed) {
       if (lastEventRenderTimerRef.current !== null) {
         window.clearTimeout(lastEventRenderTimerRef.current);
         lastEventRenderTimerRef.current = null;
@@ -163,7 +175,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           return;
         }
         socket = activeSocket;
-        socketRef.current = activeSocket;
+        const recovery = createRealtimeAuthRecovery({
+          revalidate: revalidateAuthorization,
+          isConnected: () => activeSocket.connected,
+          connect: () => {
+            if (cancelled) return;
+            connectionNeedsResync = true;
+            setStatus("connecting");
+            activeSocket.connect();
+          },
+        });
+        reconnectRef.current = () => recovery.reconnect();
+        authorizationVerifiedRef.current = () =>
+          recovery.onAuthorizationVerified();
 
         const handleConnect = () => {
           setStatus("connecting");
@@ -171,6 +195,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         };
 
         const handleConnected = () => {
+          recovery.onAcknowledged();
           setStatus("connected");
           setLastDisconnectReason(null);
           setTransport(activeSocket.io.engine.transport.name);
@@ -187,6 +212,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setStatus("disconnected");
           setLastDisconnectReason(reason);
           setTransport(null);
+          recovery.onDisconnect(reason);
         };
 
         const handleConnectError = (error: Error) => {
@@ -196,9 +222,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setTransport(null);
         };
 
-        const handleRealtimeError = (payload?: { message?: string }) => {
+        const handleRealtimeError = (payload?: RealtimeAuthError) => {
+          recovery.onError(payload);
           if (
-            /sess[a\u00e3]o (?:revogada|expirada)/i.test(payload?.message ?? "")
+            payload?.code === "SESSION_REVOKED" ||
+            /sess[a\u00e3]o revogada/i.test(payload?.message ?? "")
           ) {
             emitAuthorizationInvalidated();
           }
@@ -219,10 +247,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         // quem acabou de abrir a tela. Religar na hora e seguro: connect() e
         // no-op se ja esta conectado e nao duplica tentativa em curso.
         const handleWakeFromIdle = () => {
-          if (activeSocket.connected) return;
-          connectionNeedsResync = true;
-          setStatus("connecting");
-          activeSocket.connect();
+          recovery.reconnect();
         };
 
         const handleVisibilityWake = () => {
@@ -271,6 +296,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }, 75);
 
         return () => {
+          recovery.dispose();
           activeSocket.off("connect", handleConnect);
           activeSocket.off("realtime.connected", handleConnected);
           activeSocket.off("disconnect", handleDisconnect);
@@ -278,7 +304,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           activeSocket.off("realtime.error", handleRealtimeError);
           activeSocket.io.off("reconnect_attempt", handleReconnectAttempt);
           activeSocket.offAny(handleAnyEvent);
-          document.removeEventListener("visibilitychange", handleVisibilityWake);
+          document.removeEventListener(
+            "visibilitychange",
+            handleVisibilityWake,
+          );
           window.removeEventListener("online", handleWakeFromIdle);
           activeSocket.disconnect();
         };
@@ -322,16 +351,18 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
       disposeSocket?.();
       socket = null;
-      socketRef.current = null;
+      reconnectRef.current = null;
+      authorizationVerifiedRef.current = null;
       pendingEvents.clear();
     };
-  }, [queryClient, token]);
+  }, [queryClient, revalidateAuthorization, sessionVersion, socketAllowed]);
+
+  useEffect(() => {
+    authorizationVerifiedRef.current?.();
+  }, [authorizationRevision]);
 
   const reconnect = useCallback(() => {
-    const socket = socketRef.current;
-    if (!socket || socket.connected) return;
-    setStatus("connecting");
-    socket.connect();
+    reconnectRef.current?.();
   }, []);
 
   // Order and kitchen activity update diagnostics without changing connectivity.

@@ -26,13 +26,15 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
+  type Bill,
   type CashMovement,
   type CashRegisterSummary,
   type PaymentMethod,
+  type PendingBillsSummary,
   type ShiftSummary,
 } from "../../lib/api";
 import { PrintButton } from "../documents/PrintButton";
@@ -45,6 +47,8 @@ import {
 import { UnlinkedPaymentsDialog } from "./UnlinkedPaymentsDialog";
 import { CashWalletPanel } from "./CashWalletPanel";
 import { PendingBillsPanel } from "./PendingBillsPanel";
+import { useAuth } from "../../auth/use-auth";
+import type { BillPaymentTarget } from "../billing/payment-balances";
 import { StuckChargesSection } from "../reports/GatewayPanel";
 import {
   dashboardSectionPath,
@@ -141,6 +145,10 @@ export function CashCenter({
   ) => void;
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const canReceiveBill = Boolean(user?.permissions?.includes("bill.payment.register") &&
+    user?.permissions?.includes("bill.view"));
+  const canCloseBill = Boolean(user?.permissions?.includes("bill.close"));
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   const [tab, setTab] = useState<CashTab>("current");
@@ -158,6 +166,7 @@ export function CashCenter({
   );
   const [reviewOpen, setReviewOpen] = useState(false);
   const [linkingBusy, setLinkingBusy] = useState(false);
+  const pendingBillInFlight = useRef(false);
 
   // Cadencia garantida < staleAfterMs (30s no agregado, 60s no detalhe):
   // retaguarda W/2 mesmo com realtime — silencio de eventos nao pode congelar
@@ -449,45 +458,79 @@ export function CashCenter({
 
   /* ------------------------------------------- contas que travam o caixa */
 
-  /**
-   * Recebe o RESTANTE da conta e fecha — o caso comum de uma conta presa em
-   * "pagamento solicitado": o cliente pagou e ninguem registrou.
-   *
-   * As duas chamadas sao sequenciais de proposito. Fechar sem registrar o
-   * pagamento deixaria a conta paga no papel e o dinheiro fora da gaveta;
-   * registrar sem fechar mantem o bloqueio de pe. O `closeBill` so roda se o
-   * pagamento passou.
-   */
-  async function settlePendingBill(billId: string, method: PaymentMethod) {
-    if (!token || !requireCashAuthority(pendingBillsAuthorityKnown)) return;
-    const bill = pendingBillsQuery.data?.bills.find(
-      (candidate) => candidate.id === billId,
-    );
-    if (!bill || bill.remainingCents <= 0) return;
+  function updatePendingBalance(bill: Bill) {
+    queryClient.setQueryData<PendingBillsSummary>(["cash-register-pending-bills"], (current) => {
+      if (!current) return current;
+      const bills = current.bills.map((entry) => entry.id === bill.id
+        ? { ...entry, status: bill.status, totalCents: bill.totalCents,
+          paidCents: bill.paidCents, remainingCents: Math.max(0, bill.totalCents - bill.paidCents) }
+        : entry).filter((entry) => entry.status !== "CLOSED" && entry.status !== "CANCELLED");
+      return { count: bills.length, bills,
+        remainingCents: bills.reduce((sum, entry) => sum + entry.remainingCents, 0) };
+    });
+  }
 
+  async function closePendingBill(billId: string) {
+    if (!token || !canCloseBill || pendingBillInFlight.current ||
+      !requireCashAuthority(pendingBillsAuthorityKnown)) return;
+    const bill = pendingBillsQuery.data?.bills.find((entry) => entry.id === billId);
+    if (!bill || bill.remainingCents > 0) return;
+    pendingBillInFlight.current = true;
     setLinkingBusy(true);
+    try {
+      updatePendingBalance(await api.closeBill(token, billId));
+      setMessage(t("cash.pending.closedSuccess"));
+    } catch (error) {
+      setMessage(t("cash.pending.closePending", { detail: getCashErrorMessage(t, error) }));
+    } finally {
+      await refresh().catch(() => undefined);
+      pendingBillInFlight.current = false;
+      setLinkingBusy(false);
+    }
+  }
+
+  /** Register only the displayed target. Closing has a separate recovery action. */
+  async function settlePendingBill(billId: string, method: PaymentMethod, target: BillPaymentTarget) {
+    if (!token || !canReceiveBill || pendingBillInFlight.current ||
+      !requireCashAuthority(pendingBillsAuthorityKnown) || target.amountCents <= 0) return false;
+    pendingBillInFlight.current = true;
+    setLinkingBusy(true);
+    let registered: Bill | null = null;
     try {
       const payment = {
         method,
-        amountCents: bill.remainingCents,
+        amountCents: target.amountCents,
         note: t("cash.pending.paymentNote"),
+        ...(target.billSplitId ? { billSplitId: target.billSplitId } : {}),
       };
       const result = await api.registerBillPayment(token, billId, payment);
+      registered = result.bill;
+      updatePendingBalance(registered);
       await api.confirmBillPaymentIntent(
         billId,
         payment,
         result.idempotencyKey,
       );
-      await api.closeBill(token, billId);
-      await refresh();
-      setMessage(
-        t("cash.pending.settledSuccess", {
-          amount: formatCashMoney(bill.remainingCents),
-        }),
-      );
+      if (registered.paidCents >= registered.totalCents && canCloseBill) {
+        updatePendingBalance(await api.closeBill(token, billId));
+        setMessage(t("cash.pending.settledSuccess", { amount: formatCashMoney(target.amountCents) }));
+      } else {
+        setMessage(t(registered.paidCents >= registered.totalCents
+          ? "cash.pending.recordedClosePending" : "cash.pending.recordedSuccess", {
+          amount: formatCashMoney(target.amountCents),
+        }));
+      }
+      return true;
     } catch (error) {
-      setMessage(getCashErrorMessage(t, error));
+      setMessage(registered
+        ? t(registered.paidCents >= registered.totalCents ? "cash.pending.closePending" : "cash.pending.recordedRefreshPending", {
+          detail: getCashErrorMessage(t, error),
+        })
+        : getCashErrorMessage(t, error));
+      return Boolean(registered);
     } finally {
+      await refresh().catch(() => undefined);
+      pendingBillInFlight.current = false;
       setLinkingBusy(false);
     }
   }
@@ -824,10 +867,11 @@ export function CashCenter({
             bills={pendingBillsQuery.data.bills}
             remainingCents={pendingBillsQuery.data.remainingCents}
             busy={linkingBusy}
-            canManage={canManage && pendingBillsAuthorityKnown}
-            onSettle={(billId, method) =>
-              void settlePendingBill(billId, method)
-            }
+            canReceive={canReceiveBill && pendingBillsAuthorityKnown}
+            canClose={canCloseBill && pendingBillsAuthorityKnown}
+            onLoadBill={(billId) => api.bill(token as string, billId)}
+            onSettle={settlePendingBill}
+            onCloseBill={(billId) => void closePendingBill(billId)}
             onOpenBill={(bill) => {
               // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
               // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.

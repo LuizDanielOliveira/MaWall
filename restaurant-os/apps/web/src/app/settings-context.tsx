@@ -1,9 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import i18n, { setAppLanguage } from "../i18n";
 import { useAuth } from "../auth/use-auth";
 import { BranchSettingsContext } from "./use-branch-settings-context";
@@ -14,11 +10,10 @@ import {
   type BranchSettings,
 } from "../lib/api";
 import { sectionAllowsQuery } from "../lib/section-access";
-import {
-  clearFormatting,
-  configureFormatting,
-} from "../ui/formatters";
+import { clearFormatting, configureFormatting } from "../ui/formatters";
 import { applyAccentColor } from "../design-system/v2/accent-runtime";
+import { prepareBranchLocale } from "../lib/locale-preparation";
+import { isStaleBundleError } from "../lib/stale-bundle-recovery";
 
 export type BranchSettingsContextValue = {
   /** Minimo nao sensivel, disponivel a todo usuario autenticado com filial. */
@@ -34,6 +29,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [languageReadyLocale, setLanguageReadyLocale] = useState<string | null>(
     null,
   );
+  const [languageError, setLanguageError] = useState<{ cause: unknown } | null>(
+    null,
+  );
+  const [languageAttempt, setLanguageAttempt] = useState(0);
   const hasBranchSession = Boolean(token && user?.branchId);
   const canViewSettings = sectionAllowsQuery("settings", "branch-settings", {
     permissions: user?.permissions ?? [],
@@ -86,23 +85,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    let active = true;
+    setLanguageError(null);
     if (!regionalization?.locale) {
       setLanguageReadyLocale(null);
-      return () => {
-        active = false;
-      };
+      return;
     }
     setLanguageReadyLocale(null);
-    void setAppLanguage(regionalization.locale).then(() => {
-      if (!active) return;
-      document.documentElement.lang = regionalization.locale;
-      setLanguageReadyLocale(regionalization.locale);
+    return prepareBranchLocale({
+      locale: regionalization.locale,
+      load: setAppLanguage,
+      ready: (locale) => {
+        document.documentElement.lang = locale;
+        setLanguageReadyLocale(locale);
+      },
+      failed: (cause) => setLanguageError({ cause }),
     });
-    return () => {
-      active = false;
-    };
-  }, [regionalization?.locale]);
+  }, [regionalization?.locale, languageAttempt]);
 
   useEffect(() => {
     applyAccentColor(settings?.accentColor ?? null);
@@ -121,15 +119,35 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       !formattingReady ||
       !languageReady
     ) {
-      if (regionalizationQuery.isError || (!formattingReady && regionalization)) {
+      if (
+        languageError ||
+        regionalizationQuery.isError ||
+        (!formattingReady && regionalization)
+      ) {
+        const errorKey = languageError
+          ? "boot.language"
+          : "boot.regionalization";
         return (
           <main className="ros-boot-screen" role="alert">
             <section className="ros-boot-stage">
-              <h1>{i18n.t("boot.regionalization.title")}</h1>
-              <p>{i18n.t("boot.regionalization.body")}</p>
+              <h1>{i18n.t(`${errorKey}.title`)}</h1>
+              <p>{i18n.t(`${errorKey}.body`)}</p>
               <button
                 type="button"
-                onClick={() => void regionalizationQuery.refetch()}
+                onClick={() => {
+                  if (!languageError) {
+                    void regionalizationQuery.refetch();
+                    return;
+                  }
+                  // User-initiated reload resets the browser's failed module
+                  // map, even after the single automatic reload is exhausted.
+                  if (isStaleBundleError(languageError.cause)) {
+                    window.location.reload();
+                    return;
+                  }
+                  setLanguageError(null);
+                  setLanguageAttempt((attempt) => attempt + 1);
+                }}
               >
                 {i18n.t("boot.regionalization.retry")}
               </button>

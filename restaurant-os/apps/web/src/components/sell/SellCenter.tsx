@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
@@ -19,7 +19,9 @@ import {
   cartToDirectItems,
   cartTotalCents,
   changeCartQuantity,
+  productIsSellable,
   productNeedsChoice,
+  removeCartLine,
   type DirectCartEntry,
   type DirectCartLine,
 } from "../orders/direct-cart";
@@ -74,6 +76,7 @@ export function SellCenter({
   const [lastSale, setLastSale] = useState<string | null>(null);
   /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
   const [choosing, setChoosing] = useState<Product | null>(null);
+  const submitting = useRef(false);
 
   const productsQuery = useQuery({
     queryKey: ["sell", "products"],
@@ -87,11 +90,23 @@ export function SellCenter({
   });
 
   const products = useMemo(() => {
-    const all = productsQuery.data ?? [];
+    const all = (productsQuery.data ?? []).filter(productIsSellable);
     const term = search.trim().toLowerCase();
     if (!term) return all;
     return all.filter((product) => product.name.toLowerCase().includes(term));
   }, [productsQuery.data, search]);
+  const sellableProductIds = useMemo(
+    () =>
+      new Set(
+        (productsQuery.data ?? [])
+          .filter(productIsSellable)
+          .map((product) => product.id),
+      ),
+    [productsQuery.data],
+  );
+  const unavailableLines = lines.filter(
+    (line) => !sellableProductIds.has(line.productId),
+  );
   const productsState = deriveRemoteDataState({
     signals: [productsQuery],
     hasData: productsQuery.data !== undefined,
@@ -117,6 +132,7 @@ export function SellCenter({
    * direto — pedir confirmacao para uma agua seria um toque a mais em pe.
    */
   const pick = (product: Product) => {
+    if (submitting.current || !sellableProductIds.has(product.id)) return;
     setLastSale(null);
     if (productNeedsChoice(product)) {
       setChoosing(product);
@@ -132,20 +148,24 @@ export function SellCenter({
   };
 
   const addChosen = (entry: DirectCartEntry) => {
+    if (submitting.current || !sellableProductIds.has(entry.productId)) return;
     setChoosing(null);
     setLines((current) => addCartLine(current, entry));
   };
 
   const changeQuantity = (lineId: string, delta: number) => {
+    if (submitting.current) return;
+    const line = lines.find((entry) => entry.id === lineId);
+    if (delta > 0 && (!line || !sellableProductIds.has(line.productId))) return;
     setLines((current) => changeCartQuantity(current, lineId, delta));
   };
 
   const sale = useMutation({
-    mutationFn: () =>
+    mutationFn: (draft: { customerName: string; lines: DirectCartLine[] }) =>
       api.createDirectOrder(token as string, {
         channel: "COUNTER",
-        customerName: customerName.trim() || undefined,
-        items: cartToDirectItems(lines),
+        customerName: draft.customerName.trim() || undefined,
+        items: cartToDirectItems(draft.lines),
       }),
     onSuccess: (result) => {
       // O comprovante fica na tela ate a proxima venda comecar: quem vende na
@@ -155,12 +175,26 @@ export function SellCenter({
       setCustomerName("");
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
+    onSettled: () => {
+      submitting.current = false;
+    },
   });
 
   const canSell =
     lines.length > 0 &&
+    unavailableLines.length === 0 &&
+    choosing === null &&
+    Boolean(token) &&
     !sale.isPending &&
     isRemoteAuthorityKnown(productsState);
+
+  const registerSale = () => {
+    if (!canSell || submitting.current) return;
+    // Trava tambem os callbacks antes do proximo render. O snapshot enviado
+    // continua sendo a unica sacola editavel ate o pedido terminar.
+    submitting.current = true;
+    sale.mutate({ customerName, lines });
+  };
 
   return (
     <RemoteDataBoundary
@@ -170,7 +204,7 @@ export function SellCenter({
       onRetry={() => productsQuery.refetch()}
       blockInteractionWhenStale
     >
-      <div className="sell-page">
+      <div className="sell-page" aria-busy={sale.isPending}>
       <header className="sell-head">
         <div>
           <p className="sell-eyebrow">{t("sell.eyebrow")}</p>
@@ -206,6 +240,7 @@ export function SellCenter({
               <button
                 type="button"
                 className="sell-product"
+                disabled={sale.isPending}
                 onClick={() => pick(product)}
               >
                 <span className="sell-product-name">{product.name}</span>
@@ -239,18 +274,39 @@ export function SellCenter({
                       {line.modifierSummary}
                     </small>
                   )}
+                  {!sellableProductIds.has(line.productId) && (
+                    <small className="sell-error" role="alert">
+                      {t("sell.unavailableCart", { name: line.name })}
+                    </small>
+                  )}
                 </span>
                 <span className="sell-cart-controls">
                   <button
                     type="button"
-                    onClick={() => changeQuantity(line.id, -1)}
-                    aria-label={t("sell.decrease", { name: line.name })}
+                    disabled={sale.isPending}
+                    onClick={() => {
+                      if (submitting.current) return;
+                      if (!sellableProductIds.has(line.productId)) {
+                        setLines((current) => removeCartLine(current, line.id));
+                      } else {
+                        changeQuantity(line.id, -1);
+                      }
+                    }}
+                    aria-label={t(
+                      sellableProductIds.has(line.productId)
+                        ? "sell.decrease"
+                        : "sell.remove",
+                      { name: line.name },
+                    )}
                   >
-                    {line.quantity === 1 ? <Trash2 size={16} /> : <Minus size={16} />}
+                    {line.quantity === 1 || !sellableProductIds.has(line.productId) ? <Trash2 size={16} /> : <Minus size={16} />}
                   </button>
                   <b aria-live="polite">{line.quantity}</b>
                   <button
                     type="button"
+                    disabled={
+                      sale.isPending || !sellableProductIds.has(line.productId)
+                    }
                     onClick={() => changeQuantity(line.id, 1)}
                     aria-label={t("sell.increase", { name: line.name })}
                   >
@@ -268,7 +324,10 @@ export function SellCenter({
             <span>{t("sell.customerOptional")}</span>
             <input
               value={customerName}
-              onChange={(event) => setCustomerName(event.target.value)}
+              disabled={sale.isPending}
+              onChange={(event) => {
+                if (!submitting.current) setCustomerName(event.target.value);
+              }}
               placeholder={t("sell.customerPlaceholder")}
             />
           </label>
@@ -284,7 +343,7 @@ export function SellCenter({
           type="button"
           className="sell-confirm"
           disabled={!canSell}
-          onClick={() => sale.mutate()}
+          onClick={registerSale}
         >
           <ShoppingBag size={18} aria-hidden="true" />
           {sale.isPending ? t("sell.registering") : t("sell.register")}
@@ -297,7 +356,7 @@ export function SellCenter({
         </p>
       )}
 
-      {choosing && token && (
+      {choosing && token && !sale.isPending && (
         <ProductChoiceDialog
           token={token}
           product={choosing}

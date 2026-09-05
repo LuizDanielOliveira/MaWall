@@ -1350,6 +1350,63 @@ function authenticatedQualityFixtureScript() {
         ]
       : [],
   }));
+  const operationalSessions = operationalTables.flatMap(
+    (table) => table.sessions,
+  );
+  const operationalOrders = operationalSessions.flatMap(
+    (session) => session.orders,
+  );
+  const operationalItems = operationalOrders.flatMap((order) => order.items);
+  const orderWindowEndsAt = Date.parse(now);
+  const orderWindowStartsAt = orderWindowEndsAt - 60 * 60_000;
+  const activeOrders = operationalOrders.filter((order) =>
+    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].includes(order.status),
+  ).length;
+  // The order card reads the branch aggregate, independently of open tables.
+  // Keep that API response coherent with this deterministic operational scene.
+  const operationalBrainState = {
+    capturedAt: now,
+    orders: {
+      activeCount: activeOrders,
+      createdLastHour: operationalOrders.filter((order) => {
+        const createdAt = Date.parse(order.createdAt);
+        return (
+          !["DRAFT", "CANCELLED"].includes(order.status) &&
+          createdAt >= orderWindowStartsAt &&
+          createdAt <= orderWindowEndsAt
+        );
+      }).length,
+      windowStartsAt: new Date(orderWindowStartsAt).toISOString(),
+      windowEndsAt: now,
+    },
+    riskLevel: "NORMAL",
+    pulse: 0,
+    stages: [
+      { id: "mesas", label: "Mesas abertas", count: operationalSessions.length },
+      { id: "pedidos", label: "Pedidos ativos", count: activeOrders },
+      {
+        id: "cozinha",
+        label: "Em preparo",
+        count: operationalItems.filter(
+          (item) => item.status === "IN_PREPARATION",
+        ).length,
+      },
+      {
+        id: "prontos",
+        label: "Prontos",
+        count: operationalItems.filter((item) => item.status === "READY").length,
+      },
+      {
+        id: "contas",
+        label: "Aguardando pgto",
+        count: operationalSessions.filter((session) =>
+          ["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(session.bill.status),
+        ).length,
+      },
+      { id: "caixa", label: "Caixas abertos", count: 0 },
+    ],
+    flow: [],
+  };
   const operationalFloorMap = {
     id: "quality-floor-map",
     tenantId: "quality-tenant",
@@ -2451,6 +2508,7 @@ function authenticatedQualityFixtureScript() {
         overdueAfterSeconds: 300,
       },
     },
+    "/api/brain/state": operationalBrainState,
     "/api/brain/initiative": {
       config: {
         version: 1,

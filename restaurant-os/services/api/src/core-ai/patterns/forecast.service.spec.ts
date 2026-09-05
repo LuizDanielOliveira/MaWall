@@ -7,11 +7,18 @@ import {
 import type { OperatingProfile } from './pattern.service';
 
 /** Quinta-feira 20h. */
-const NOW = new Date(2026, 5, 25, 20, 0, 0);
+const NOW = new Date('2026-06-25T20:00:00.000Z');
 
 function profileWith(over: Partial<OperatingProfile> = {}): OperatingProfile {
   return {
-    version: 1,
+    version: 2,
+    timeZone: 'UTC',
+    occupancyMeta: {
+      method: 'duration-weighted',
+      coverage: 'closed-shift-hours',
+      truncated: false,
+      sampleDates: {},
+    },
     computedAt: NOW.toISOString(),
     windowDays: 60,
     sessionsSampled: 100,

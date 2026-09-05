@@ -21,8 +21,8 @@ function session(openedAt: Date, minutes: number, partySize = 4) {
 
 /** Quinta-feira 20h (jantar). */
 function thursdayDinner(offsetDays = 0): Date {
-  const date = new Date(2026, 5, 25, 20, 0, 0); // 2026-06-25 é quinta
-  date.setDate(date.getDate() + offsetDays * 7);
+  const date = new Date(Date.UTC(2026, 5, 25, 20, 0, 0)); // 2026-06-25 é quinta
+  date.setUTCDate(date.getUTCDate() + offsetDays * 7);
   return date;
 }
 
@@ -34,9 +34,9 @@ describe('pattern.service (núcleo puro)', () => {
   });
 
   it('daypart e faixa de grupo classificam como o plano', () => {
-    expect(daypartOf(new Date(2026, 0, 1, 12))).toBe('almoco');
-    expect(daypartOf(new Date(2026, 0, 1, 20))).toBe('jantar');
-    expect(daypartOf(new Date(2026, 0, 1, 2))).toBe('noite');
+    expect(daypartOf(new Date(Date.UTC(2026, 0, 1, 12)), 'UTC')).toBe('almoco');
+    expect(daypartOf(new Date(Date.UTC(2026, 0, 1, 20)), 'UTC')).toBe('jantar');
+    expect(daypartOf(new Date(Date.UTC(2026, 0, 1, 2)), 'UTC')).toBe('noite');
     expect(sizeBandOf(2)).toBe('1-2');
     expect(sizeBandOf(4)).toBe('3-4');
     expect(sizeBandOf(6)).toBe('5+');
@@ -54,7 +54,8 @@ describe('pattern.service (núcleo puro)', () => {
     ];
 
     const profile = buildProfile({
-      now: new Date(2026, 5, 26),
+      timeZone: 'UTC',
+      now: new Date(Date.UTC(2026, 5, 26)),
       windowDays: 60,
       sessions,
       statusHistory: [],
@@ -74,7 +75,8 @@ describe('pattern.service (núcleo puro)', () => {
   it('expectedStayMin: cadeia de fallback honesta (bucket → any → global → null)', () => {
     const openedAt = thursdayDinner();
     const profile = buildProfile({
-      now: new Date(2026, 5, 26),
+      timeZone: 'UTC',
+      now: new Date(Date.UTC(2026, 5, 26)),
       windowDays: 60,
       sessions: Array.from({ length: MIN_SAMPLE }, (_, index) =>
         session(thursdayDinner(-index), 90),
@@ -93,10 +95,11 @@ describe('pattern.service (núcleo puro)', () => {
   });
 
   it('limpeza e espera de pagamento saem do pareamento do TableStatusHistory', () => {
-    const base = new Date(2026, 5, 25, 20, 0, 0);
+    const base = new Date(Date.UTC(2026, 5, 25, 20, 0, 0));
     const at = (minutes: number) => new Date(base.getTime() + minutes * 60_000);
     const profile = buildProfile({
-      now: new Date(2026, 5, 26),
+      timeZone: 'UTC',
+      now: new Date(Date.UTC(2026, 5, 26)),
       windowDays: 60,
       sessions: [],
       statusHistory: [
@@ -135,10 +138,12 @@ describe('pattern.service (núcleo puro)', () => {
     expect(profile.paymentMedianMin).toBe(12);
   });
 
-  it('curva de ocupação: sessão de 2h conta nos slots que atravessa', () => {
+  it('curva de ocupação: sessão de 2h cobre duas horas observadas completas', () => {
     const profile = buildProfile({
-      now: new Date(2026, 5, 26),
+      timeZone: 'UTC',
+      now: new Date(Date.UTC(2026, 5, 26)),
       windowDays: 60,
+      observedWindows: [session(thursdayDinner(), 120)],
       sessions: [session(thursdayDinner(), 120)], // 20h→22h de quinta
       statusHistory: [],
       prepTimes: [],
@@ -177,6 +182,16 @@ describe('PatternService (persistência singleton)', () => {
     };
     const sessions = jest.fn().mockResolvedValue([]);
     const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'branch-a',
+          tenantId: 'tenant-a',
+          timezone: 'UTC',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      },
+      shift: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
       ),
@@ -217,6 +232,7 @@ describe('PatternService (persistência singleton)', () => {
 
   it('relê sob lock e não deixa cálculo antigo sobrescrever estado novo', async () => {
     const newerProfile = buildProfile({
+      timeZone: 'UTC',
       now: new Date('2026-07-13T22:00:00.000Z'),
       windowDays: 60,
       sessions: [],
@@ -234,6 +250,16 @@ describe('PatternService (persistência singleton)', () => {
     };
     const sessions = jest.fn().mockResolvedValue([]);
     const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'branch-a',
+          tenantId: 'tenant-a',
+          timezone: 'UTC',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      },
+      shift: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
       ),
@@ -260,6 +286,7 @@ describe('PatternService (persistência singleton)', () => {
 
   it('peekProfile reads without recomputing or writing', async () => {
     const persisted = buildProfile({
+      timeZone: 'UTC',
       now: new Date('2026-06-01T12:00:00.000Z'),
       windowDays: 60,
       sessions: [],

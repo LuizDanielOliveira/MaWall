@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { AuditLogService } from '../audit/audit.service';
+import type { RealtimeService } from '../realtime/realtime.service';
 import type { PrismaService } from '../database/prisma.service';
 import { defaultFeatureFlags } from './feature-flags.constants';
 import { FeatureFlagsService } from './feature-flags.service';
@@ -287,6 +288,84 @@ describe('FeatureFlagsService', () => {
     ).rejects.toThrow('audit unavailable');
   });
 
+  it('notifies only the tenant after a successful commit, without exposing administration details', async () => {
+    const harness = setup();
+    const result = await harness.service.recordMutation({
+      tenantId: 'tenant-a',
+      actorId: 'actor-a',
+      key: 'HELP_CENTER_ENABLED',
+      enabled: true,
+      reason: 'rollout approved',
+    });
+    expect(harness.emitToTenant).toHaveBeenCalledTimes(1);
+    expect(harness.emitToTenant).toHaveBeenCalledWith(
+      'tenant-a',
+      'feature_flag.changed',
+      {
+        key: result.key,
+        recordedAt: result.recordedAt,
+      },
+    );
+    expect(harness.emitToTenant.mock.invocationCallOrder[0]).toBeGreaterThan(
+      harness.auditWithin.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('waits for transaction completion before notifying another session', async () => {
+    const harness = setup();
+    let releaseCommit!: () => void;
+    let transactionReady!: () => void;
+    const commit = new Promise<void>((resolve) => {
+      releaseCommit = resolve;
+    });
+    const ready = new Promise<void>((resolve) => {
+      transactionReady = resolve;
+    });
+    harness.transaction.mockImplementation(async (operation) => {
+      const result = await operation(harness.tx);
+      transactionReady();
+      await commit;
+      return result;
+    });
+    const mutation = harness.service.recordMutation({
+      tenantId: 'tenant-a',
+      actorId: 'actor-a',
+      key: 'HELP_CENTER_ENABLED',
+      enabled: true,
+      reason: 'rollout approved',
+    });
+    await ready;
+    expect(harness.emitToTenant).not.toHaveBeenCalled();
+    releaseCommit();
+    await mutation;
+    expect(harness.emitToTenant).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not publish a flag revision on rollback or no-op', async () => {
+    const rollback = setup();
+    rollback.auditWithin.mockRejectedValue(new Error('rollback'));
+    await expect(
+      rollback.service.recordMutation({
+        tenantId: 'tenant-a',
+        actorId: 'actor-a',
+        key: 'HELP_CENTER_ENABLED',
+        enabled: true,
+        reason: 'rollout approved',
+      }),
+    ).rejects.toThrow('rollback');
+    expect(rollback.emitToTenant).not.toHaveBeenCalled();
+    const noop = setup();
+    noop.txLatest.mockResolvedValue({ afterEnabled: true, revision: 2 });
+    await noop.service.recordMutation({
+      tenantId: 'tenant-a',
+      actorId: 'actor-a',
+      key: 'HELP_CENTER_ENABLED',
+      enabled: true,
+      reason: 'confirm rollout',
+    });
+    expect(noop.emitToTenant).not.toHaveBeenCalled();
+  });
+
   it('rejects unknown keys and missing server identities before opening a transaction', async () => {
     const harness = setup();
     await expect(
@@ -370,8 +449,12 @@ function setup(
       return null;
     }),
   } as unknown as ConfigService;
+  const emitToTenant = jest.fn();
   return {
-    service: new FeatureFlagsService(prisma, audit, config),
+    service: new FeatureFlagsService(prisma, audit, config, {
+      emitToTenant,
+    } as unknown as RealtimeService),
+    emitToTenant,
     readLatest,
     txLatest,
     createEvent,

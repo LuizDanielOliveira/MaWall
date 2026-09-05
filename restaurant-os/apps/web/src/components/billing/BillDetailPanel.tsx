@@ -7,13 +7,12 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type Bill,
-  type BillSplit,
   type PaymentCharge,
   type PaymentChargeRail,
   type PaymentChargeStatus,
@@ -34,6 +33,7 @@ import { BillSplitPanel, type BillSplitRequest } from "./BillSplitPanel";
 import { BillTimeline } from "./BillTimeline";
 import { PixChargeButton } from "./PixChargeButton";
 import { RegisterPaymentForm } from "./RegisterPaymentForm";
+import { splitRemainingCents } from "./payment-balances";
 import {
   formatBillDateTime,
   formatMoney,
@@ -46,21 +46,6 @@ import {
 } from "./billing.utils";
 
 type Confirmation = "close-bill" | "close-session" | null;
-
-/** Quanto o quinhao ainda deve, ja descontando estornos dos seus pagamentos. */
-function splitRemainingCents(split: BillSplit): number {
-  const paid = (split.payments ?? []).reduce(
-    (total, payment) =>
-      total +
-      payment.amountCents -
-      (payment.reversals ?? []).reduce(
-        (reversed, reversal) => reversed + reversal.amountCents,
-        0,
-      ),
-    0,
-  );
-  return Math.max(0, split.totalCents - paid);
-}
 
 /*
  * ESTORNO NO PROVEDOR — o comando que existia so no servidor.
@@ -334,7 +319,11 @@ function ProviderRefundSection({
   );
 }
 
-export function BillDetailPanel({
+export function BillDetailPanel(props: Parameters<typeof BillDetailContent>[0]) {
+  return <BillDetailContent key={props.bill?.id ?? "empty"} {...props} />;
+}
+
+function BillDetailContent({
   bill,
   loading,
   busyAction,
@@ -399,11 +388,6 @@ export function BillDetailPanel({
     [bill, t],
   );
 
-  useEffect(() => {
-    setConfirmation(null);
-    setSelectedSplitId(null);
-  }, [bill?.id]);
-
   if (loading) {
     return (
       <aside className="bill-detail-panel" role="status" aria-busy="true">
@@ -430,7 +414,9 @@ export function BillDetailPanel({
 
   const remaining = getRemainingCents(bill);
   const splits = bill.splits ?? [];
-  const selectedSplit = splits.find((split) => split.id === selectedSplitId);
+  const selectedSplit = splits.find((split) =>
+    split.id === selectedSplitId && splitRemainingCents(split) > 0,
+  ) ?? splits.find((split) => splitRemainingCents(split) > 0);
   // A divisao particiona o total que a conta tinha QUANDO foi dividida. Se a
   // mesa retomou o consumo depois disso, sobra um saldo que nao pertence a
   // quinhao nenhum — e o backend passa a aceita-lo SEM billSplitId. Sem esta
@@ -601,6 +587,14 @@ export function BillDetailPanel({
             onCreate={onCreateSplit}
           />
           <RegisterPaymentForm
+            targetId={JSON.stringify([bill.id, selectedSplit?.id ?? null])}
+            targetLabel={[
+              t("billing.common.billNumber", { id: shortBillId(bill.id) }),
+              selectedSplit?.name,
+              selectedSplit ? t("billing.split.group", {
+                index: splits.findIndex((split) => split.id === selectedSplit.id) + 1,
+              }) : null,
+            ].filter(Boolean).join(" · ")}
             remainingCents={paymentRemaining}
             disabled={!permissions.canRegisterPayment || needsSplitSelection}
             busy={busyAction === "register-payment"}

@@ -13,6 +13,7 @@ import {
   useBranchSettingsContext,
 } from "../../app/use-branch-settings-context";
 import { formatTime } from "../../ui/formatters";
+import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { PrintButton } from "../documents/PrintButton";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
 import type {
@@ -149,6 +150,11 @@ function ProductionTicketCardView({
   onSelect,
 }: ProductionTicketCardProps) {
   const { t } = useTranslation();
+  const motionRef = useOperationalChangeMotion<HTMLElement>(
+    ticket.id,
+    ticket.status,
+    ".ticket-status",
+  );
   const { settings } = useBranchSettingsContext();
   const isBar = ticket.kitchenStation?.type === "BAR";
   const printEnabled = isBar
@@ -187,6 +193,7 @@ function ProductionTicketCardView({
 
   return (
     <article
+      ref={motionRef}
       data-production-ticket-id={ticket.id}
       className={[
         "production-ticket",

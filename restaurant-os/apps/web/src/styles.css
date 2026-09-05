@@ -884,7 +884,7 @@ textarea:focus-visible {
 .app-section-swap {
   position: relative;
   min-width: 0;
-  animation: app-section-enter 180ms var(--ease-out) both;
+  animation: app-section-enter 240ms var(--ease-out) backwards;
 }
 
 .app-section-swap.is-pending {
@@ -913,13 +913,13 @@ textarea:focus-visible {
 
 @keyframes app-section-enter {
   from {
-    opacity: 0.72;
-    transform: translateY(5px);
+    opacity: 0.82;
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 

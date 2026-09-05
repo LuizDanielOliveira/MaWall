@@ -19,6 +19,12 @@ import {
   TableStatus,
 } from '@prisma/client';
 import { formatMoney } from '@restaurant-os/money-core';
+import { receivedCents, withReceivedSplitState } from './received-payment';
+import {
+  assertPaymentReservationCapacity,
+  LIVE_PAYMENT_CHARGE_STATUSES,
+  reservedPaymentCentsWithin,
+} from '../payments/payment-target-reservations';
 import type { JwtPayload } from '../auth/auth.types';
 import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
@@ -416,7 +422,8 @@ export class BillsService {
       return {
         data: pageIds
           .map((id) => recordById.get(id))
-          .filter((bill): bill is NonNullable<typeof bill> => Boolean(bill)),
+          .filter((bill): bill is NonNullable<typeof bill> => Boolean(bill))
+          .map(withReceivedSplitState),
         total,
         page,
         limit,
@@ -448,7 +455,7 @@ export class BillsService {
     ]);
 
     return {
-      data,
+      data: data.map(withReceivedSplitState),
       total,
       page,
       limit,
@@ -471,7 +478,7 @@ export class BillsService {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return bill;
+    return withReceivedSplitState(bill);
   }
 
   async findOne(user: JwtPayload, billId: string) {
@@ -490,7 +497,7 @@ export class BillsService {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return bill;
+    return withReceivedSplitState(bill);
   }
 
   async recalculateBySession(user: JwtPayload, tableSessionId: string) {
@@ -1256,6 +1263,24 @@ export class BillsService {
       // mesmo snapshot que sera persistido.
       const lockedPlans = this.buildSplitPlans(current, dto);
 
+      const wholeBillCharge = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          billSplitId: null,
+          status: { in: LIVE_PAYMENT_CHARGE_STATUSES },
+        },
+        select: { id: true },
+      });
+      if (wholeBillCharge) {
+        throw new ConflictException({
+          code: 'BILL_SPLIT_ACTIVE_CHARGE',
+          message:
+            'Existe uma cobranca online ativa para a conta inteira. Concilie ou cancele a cobranca antes de dividir.',
+        });
+      }
+
       const chargeReferences = await tx.paymentCharge.count({
         where: {
           tenantId: user.tenantId,
@@ -1667,18 +1692,18 @@ export class BillsService {
         });
       }
 
-      const openCashRegister = await lockOpenCashRegisterForPayment(
-        tx,
-        user.tenantId,
-        branchId,
-      );
+      const isReceipt = dto.method !== PaymentMethod.PENDING;
+      const openCashRegister = isReceipt
+        ? await lockOpenCashRegisterForPayment(tx, user.tenantId, branchId)
+        : null;
 
       // Para onde vai este dinheiro. A regra está em `payment-destination.ts`,
       // isolada e testável; aqui fica só a consequência de cada destino.
       const destination = resolvePaymentDestination({
         hasOpenRegister: openCashRegister !== null,
-        requireOpenRegister: settings.requireOpenCashRegisterForPayments,
-        walletReason: dto.walletReason,
+        requireOpenRegister:
+          isReceipt && settings.requireOpenCashRegisterForPayments,
+        walletReason: isReceipt ? dto.walletReason : undefined,
       });
       if (destination.kind === 'BLOCKED') {
         // Não é um erro final: é a pergunta que a tela transforma em escolha
@@ -1721,21 +1746,7 @@ export class BillsService {
         // paidCents: pendencia Pix nao e dinheiro no caixa. Sem alinhar, as
         // duas contas do mesmo fato divergiam e um quinhao podia ser dado como
         // quitado por uma cobranca que ninguem pagou.
-        const splitPaidCents = split.payments.reduce(
-          (total, payment) =>
-            payment.method === PaymentMethod.PENDING
-              ? total
-              : total +
-                Math.max(
-                  0,
-                  payment.amountCents -
-                    payment.reversals.reduce(
-                      (reversed, reversal) => reversed + reversal.amountCents,
-                      0,
-                    ),
-                ),
-          0,
-        );
+        const splitPaidCents = receivedCents(split.payments);
         splitRemainingCents = Math.max(0, split.totalCents - splitPaidCents);
       } else if (
         (await tx.billSplit.count({
@@ -1803,6 +1814,18 @@ export class BillsService {
         remainingCents,
       );
 
+      if (
+        activeCharge &&
+        requestIdempotencyKey === `payment-charge:${activeCharge.id}` &&
+        dto.amountCents > targetRemainingCents
+      ) {
+        throw new ConflictException({
+          code: 'PAYMENT_TARGET_RECONCILIATION_REQUIRED',
+          message:
+            'A cobranca confirmada nao cabe no alvo original. Concilie a cobranca e, se necessario, estorne pelo provedor antes de cobrar novamente.',
+        });
+      }
+
       if (targetRemainingCents <= 0) {
         throw new BadRequestException(
           remainingCents <= 0
@@ -1845,6 +1868,22 @@ export class BillsService {
       const creditedCents = Math.min(dto.amountCents, targetRemainingCents);
       const changeCents = Math.max(0, dto.amountCents - creditedCents);
 
+      if (isReceipt) {
+        const reservedCents = await reservedPaymentCentsWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          excludeChargeId: requestIdempotencyKey.startsWith('payment-charge:')
+            ? requestIdempotencyKey.slice('payment-charge:'.length)
+            : undefined,
+        });
+        assertPaymentReservationCapacity({
+          remainingCents,
+          reservedCents,
+          receivingCents: creditedCents,
+        });
+      }
+
       const paymentRecord = await tx.externalPaymentRecord.create({
         data: {
           tenantId: user.tenantId,
@@ -1866,7 +1905,7 @@ export class BillsService {
       // Dinheiro e destino nascem na MESMA transação. Criar a entrada da
       // carteira depois deixaria uma janela em que o pagamento existe sem lugar
       // nenhum — que é exatamente o estado que esta funcionalidade elimina.
-      if (walletReason) {
+      if (isReceipt && walletReason) {
         await this.cashWalletService.holdWithin(tx, {
           tenantId: user.tenantId,
           branchId,
@@ -2657,6 +2696,7 @@ export class BillsService {
       where: { id: billId },
       include: {
         items: true,
+        splits: true,
         payments: { include: { reversals: true } },
       },
     });
@@ -2696,14 +2736,7 @@ export class BillsService {
       0,
     );
 
-    const paidCents = bill.payments.reduce((total, payment) => {
-      if (payment.method === PaymentMethod.PENDING) return total;
-      const reversed = payment.reversals.reduce(
-        (sum, reversal) => sum + reversal.amountCents,
-        0,
-      );
-      return total + Math.max(0, payment.amountCents - reversed);
-    }, 0);
+    const paidCents = receivedCents(bill.payments);
 
     // Recalcular uma conta nunca pode apagar valor que ja entrou no caixa.
     // O caminho terminal e reservado ao estorno, que reduz o pago por um
@@ -2725,6 +2758,20 @@ export class BillsService {
               : paidCents < totalCents
                 ? BillStatus.PARTIALLY_PAID
                 : BillStatus.PAID;
+
+    // Repair every legacy flag under the same Bill lock as the canonical sum.
+    for (const split of bill.splits) {
+      const isPaid =
+        receivedCents(
+          bill.payments.filter((payment) => payment.billSplitId === split.id),
+        ) >= split.totalCents;
+      if (split.isPaid !== isPaid) {
+        await tx.billSplit.update({
+          where: { tenantId_branchId_id: { tenantId, branchId, id: split.id } },
+          data: { isPaid },
+        });
+      }
+    }
 
     return tx.bill.update({
       where: { id: billId },
@@ -2749,16 +2796,7 @@ export class BillsService {
       include: { payments: { include: { reversals: true } } },
     });
     if (!split) return;
-    const paidCents = split.payments.reduce(
-      (total, payment) =>
-        total +
-        payment.amountCents -
-        payment.reversals.reduce(
-          (reversed, reversal) => reversed + reversal.amountCents,
-          0,
-        ),
-      0,
-    );
+    const paidCents = receivedCents(split.payments);
     await tx.billSplit.update({
       where: {
         tenantId_branchId_id: { tenantId, branchId, id: billSplitId },
@@ -2803,26 +2841,7 @@ export class BillsService {
     });
     if (splits.length === 0) return;
 
-    const paidPerSplit = splits.map((split) =>
-      split.payments.reduce(
-        (total, payment) =>
-          // Piso e dinheiro RECEBIDO. Pendencia Pix nao entra: ela subiria o
-          // piso e o desconto seria recusado por causa de um pagamento que
-          // ninguem fez. Mesma definicao que `recalculateBill` usa.
-          payment.method === PaymentMethod.PENDING
-            ? total
-            : total +
-              Math.max(
-                0,
-                payment.amountCents -
-                  payment.reversals.reduce(
-                    (reversed, reversal) => reversed + reversal.amountCents,
-                    0,
-                  ),
-              ),
-        0,
-      ),
-    );
+    const paidPerSplit = splits.map((split) => receivedCents(split.payments));
     const paidTotalCents = paidPerSplit.reduce(
       (total, paid) => total + paid,
       0,
@@ -3077,6 +3096,7 @@ export class BillsService {
           payments: {
             select: {
               id: true,
+              method: true,
               amountCents: true,
               reversals: { select: { amountCents: true } },
             },

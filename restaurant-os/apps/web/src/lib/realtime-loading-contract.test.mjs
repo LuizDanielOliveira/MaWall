@@ -15,13 +15,14 @@ const queryRouterSource = readFileSync(
   "utf8",
 );
 
-test("realtime transport is loaded only after an authenticated token exists", () => {
-  const tokenGate = providerSource.indexOf("if (!token)");
+test("realtime transport loads only for an authenticated non-support session", () => {
+  const tokenGate = providerSource.indexOf("if (!socketAllowed)");
   const dynamicImport = providerSource.indexOf(
     'await import("socket.io-client")',
   );
 
   assert.ok(tokenGate >= 0, "authenticated token gate must exist");
+  assert.match(providerSource, /Boolean\(token && user && !user\.supportSession\)/);
   assert.ok(
     dynamicImport > tokenGate,
     "socket transport import must remain behind the token gate",

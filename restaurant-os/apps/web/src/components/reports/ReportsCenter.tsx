@@ -6,6 +6,8 @@ import "../../customers.css";
 import "../integrations/integrations.css";
 import {
   formatCurrency,
+  currentBranchDateKey,
+  addCalendarDays,
   formatDate as fmtDate,
   formatDateTime as fmtDateTime,
 } from "../../ui/formatters";
@@ -1561,11 +1563,13 @@ function ProductionPanel({ d }: { d: ReportData["production"] }) {
           { label: t("reports.production.delivered"), value: String(d.summary.ticketsDelivered) },
           {
             label: t("reports.production.avgPrep"),
-            value: t("reports.minutes", { value: d.summary.avgPrepMinutes }),
+            value: d.summary.avgPrepMinutes == null ? t("reports.production.noSample") : t("reports.minutes", { value: d.summary.avgPrepMinutes }),
+            hint: t("reports.production.samples", { count: d.summary.prepSampleCount, excluded: d.summary.prepExcludedCount }),
           },
           {
             label: t("reports.production.avgToDeliver"),
-            value: t("reports.minutes", { value: d.summary.avgToDeliverMinutes }),
+            value: d.summary.avgToDeliverMinutes == null ? t("reports.production.noSample") : t("reports.minutes", { value: d.summary.avgToDeliverMinutes }),
+            hint: t("reports.production.samples", { count: d.summary.toDeliverSampleCount, excluded: d.summary.toDeliverExcludedCount }),
           },
         ]}
       />
@@ -1573,12 +1577,12 @@ function ProductionPanel({ d }: { d: ReportData["production"] }) {
         columns={[
           t("reports.columns.station"),
           t("reports.columns.tickets"),
-          t("reports.columns.avgTime"),
+          t("reports.production.avgToDeliver"),
         ]}
         rows={d.stations.map((s) => [
           s.station,
           String(s.tickets),
-          t("reports.minutes", { value: s.avgMinutes }),
+          s.avgMinutes == null ? t("reports.production.noSample") : `${t("reports.minutes", { value: s.avgMinutes })} · ${t("reports.production.samples", { count: s.sampleCount, excluded: s.excludedCount })}`,
         ])}
         empty={t("reports.production.empty")}
       />
@@ -2140,42 +2144,27 @@ function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, stri
   return out;
 }
 
-function resolvePreset(preset: Preset, custom: ReportRange): { from: string; to: string } {
-  const now = new Date();
-  const day = (d: Date) => localDate(d);
+function resolvePreset(preset: Preset, custom: ReportRange, now = new Date()): { from: string; to: string } {
+  const today = currentBranchDateKey(now);
   switch (preset) {
-    case "today":
-      return { from: day(now), to: day(now) };
+    case "today": return { from: today, to: today };
     case "yesterday": {
-      const y = new Date(now);
-      y.setDate(y.getDate() - 1);
-      return { from: day(y), to: day(y) };
+      const yesterday = addCalendarDays(today, -1);
+      return { from: yesterday, to: yesterday };
     }
-    case "7d": {
-      const s = new Date(now);
-      s.setDate(s.getDate() - 6);
-      return { from: day(s), to: day(now) };
-    }
-    case "30d": {
-      const s = new Date(now);
-      s.setDate(s.getDate() - 29);
-      return { from: day(s), to: day(now) };
-    }
-    case "month":
-      return { from: day(new Date(now.getFullYear(), now.getMonth(), 1)), to: day(now) };
+    case "7d": return { from: addCalendarDays(today, -6), to: today };
+    case "30d": return { from: addCalendarDays(today, -29), to: today };
+    case "month": return { from: `${today.slice(0, 7)}-01`, to: today };
     case "lastMonth": {
-      const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const e = new Date(now.getFullYear(), now.getMonth(), 0);
-      return { from: day(s), to: day(e) };
+      const end = addCalendarDays(`${today.slice(0, 7)}-01`, -1);
+      return { from: `${end.slice(0, 7)}-01`, to: end };
     }
-    default:
-      return { from: custom.from ?? day(now), to: custom.to ?? day(now) };
+    default: return { from: custom.from ?? today, to: custom.to ?? today };
   }
 }
 
 function localDate(date: Date): string {
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+  return currentBranchDateKey(date);
 }
 
 function money(cents: number): string {
@@ -2196,7 +2185,7 @@ function severityUiLabel(t: Translator, severity: "LOW" | "MEDIUM" | "HIGH"): st
 }
 
 function formatDate(value: string): string {
-  return fmtDate(`${value}T00:00:00`);
+  return fmtDate(value, "UTC");
 }
 
 function formatDateTime(value: string): string {

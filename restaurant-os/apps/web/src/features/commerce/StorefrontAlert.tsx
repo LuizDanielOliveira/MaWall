@@ -28,6 +28,7 @@ import {
   unlockAudio,
 } from "./order-alarm";
 import "./storefront-alert.css";
+import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 
 type Props = {
   token: string | null;
@@ -418,6 +419,11 @@ export function StorefrontAlert({
   const pendingIds = pending.map((call) => call.id).join(",");
   const waiting = pending.filter((call) => !answered.includes(call.id));
   const current = waiting[0] ?? null;
+  const callMotionRef = useOperationalChangeMotion<HTMLDivElement>(
+    "incoming-order",
+    current?.id ?? "",
+    ".sfr__who",
+  );
   const pendingTotal =
     storefrontTickets.length +
     (canReview && canAcceptChannel
@@ -680,7 +686,7 @@ export function StorefrontAlert({
       // outra coisa. Sai por decisao, e a decisao esta nos botoes.
       onCancel={(event) => event.preventDefault()}
     >
-      <div className="sfr__card">
+      <div className="sfr__card" ref={callMotionRef}>
         <div className="sfr__halo" aria-hidden="true">
           <span className="sfr__ring" />
           <span className="sfr__ring sfr__ring--late" />

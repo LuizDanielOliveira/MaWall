@@ -12,6 +12,12 @@ export interface BrainStage {
 
 export interface BrainState {
   capturedAt: Date;
+  orders: {
+    activeCount: number;
+    createdLastHour: number;
+    windowStartsAt: Date;
+    windowEndsAt: Date;
+  };
   riskLevel: string;
   pulse: number;
   stages: BrainStage[];
@@ -37,6 +43,7 @@ export class BrainService {
     const [
       openSessions,
       activeOrders,
+      ordersLastHour,
       inPrep,
       ready,
       awaitingPayment,
@@ -47,12 +54,20 @@ export class BrainService {
       this.prisma.tableSessionStateView.count({
         where: { ...where, status: 'OPEN' },
       }),
-      this.prisma.orderStateView.count({
+      this.prisma.order.count({
         where: {
           ...where,
           status: {
             in: ['SENT', 'IN_PREPARATION', 'PARTIALLY_READY', 'READY'],
           },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId,
+          branchId,
+          status: { notIn: ['DRAFT', 'CANCELLED'] },
+          createdAt: { gte: new Date(now.getTime() - 60 * 60_000), lte: now },
         },
       }),
       this.prisma.orderItemStateView.count({
@@ -91,6 +106,12 @@ export class BrainService {
 
     return {
       capturedAt: now,
+      orders: {
+        activeCount: activeOrders,
+        createdLastHour: ordersLastHour,
+        windowStartsAt: new Date(now.getTime() - 60 * 60_000),
+        windowEndsAt: now,
+      },
       riskLevel: snapshot?.riskLevel ?? 'NORMAL',
       pulse: flow.pulse,
       stages: [

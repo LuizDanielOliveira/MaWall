@@ -20,8 +20,10 @@ test("effective flags provider is authenticated, identity-scoped and fail-closed
     "branchId: user.branchId",
     "userId: user.id",
     "enabled: authenticated",
-    "staleTime: Infinity",
-    "refetchOnReconnect: false",
+    "staleTime: EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS",
+    "refetchInterval: EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS",
+    'refetchOnWindowFocus: "always"',
+    'refetchOnReconnect: "always"',
     "resolveEffectiveFeatureFlagsState",
     'status === "ready"',
   ]) {
@@ -31,6 +33,7 @@ test("effective flags provider is authenticated, identity-scoped and fail-closed
     );
   }
   assert.doesNotMatch(provider, /localStorage|sessionStorage/);
+  assert.doesNotMatch(provider, /staleTime:\s*Infinity/);
 });
 
 test("Help surfaces no longer own a browser-local release switch", async () => {

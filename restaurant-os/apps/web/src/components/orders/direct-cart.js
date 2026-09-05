@@ -131,6 +131,11 @@ export function productNeedsChoice(product) {
   return (product?.modifierGroups ?? []).length > 0;
 }
 
+/** Mesma disponibilidade autoritativa para as duas entradas de venda direta. */
+export function productIsSellable(product) {
+  return Boolean(product?.isActive && product.isAvailable);
+}
+
 /**
  * Grupos que EXIGEM escolha e nao tem nenhuma opcao ativa.
  *

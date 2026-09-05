@@ -1,5 +1,8 @@
 import { sectionCapabilityAllows } from "./section-access.js";
 
+// Maximum foreground fallback interval if a tenant revision event is missed.
+export const EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS = 30_000;
+
 export const EFFECTIVE_FEATURE_FLAG_KEYS = Object.freeze([
   "AI_OPENAI_ENABLED",
   "AI_CONVERSATIONS_V2_ENABLED",

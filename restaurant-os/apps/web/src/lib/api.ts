@@ -3235,14 +3235,22 @@ export type TablesReport = {
 
 export type ProductionReport = {
   period: ReportPeriod;
+  cohort: "created-in-period";
+  observedUntil: string;
   summary: {
     ticketsCreated: number;
     ticketsDelivered: number;
-    avgPrepMinutes: number;
-    avgToReadyMinutes: number;
-    avgToDeliverMinutes: number;
+    avgPrepMinutes: number | null;
+    avgToReadyMinutes: number | null;
+    avgToDeliverMinutes: number | null;
+    prepSampleCount: number;
+    prepExcludedCount: number;
+    toReadySampleCount: number;
+    toReadyExcludedCount: number;
+    toDeliverSampleCount: number;
+    toDeliverExcludedCount: number;
   };
-  stations: Array<{ station: string; tickets: number; avgMinutes: number }>;
+  stations: Array<{ station: string; tickets: number; avgMinutes: number | null; sampleCount: number; excludedCount: number }>;
 };
 
 export type InventoryReport = {
@@ -4739,6 +4747,7 @@ export type BillSplit = {
   }>;
   payments?: Array<{
     id: string;
+    method: PaymentMethod;
     amountCents: number;
     reversals?: Array<{ amountCents: number }>;
   }>;
@@ -4905,6 +4914,7 @@ export type BrainStage = { id: string; label: string; count: number };
 export type BrainEdge = { from: string; to: string; intensity: number };
 export type BrainState = {
   capturedAt: string;
+  orders?: { activeCount: number; createdLastHour: number; windowStartsAt: string; windowEndsAt: string };
   riskLevel: OperationalRiskLevel;
   pulse: number;
   stages: BrainStage[];
@@ -4915,6 +4925,8 @@ export type BrainState = {
 export type BrainBucketStat = { medianMin: number; sample: number };
 export type BrainOperatingProfile = {
   version: number;
+  timeZone?: string;
+  occupancyMeta?: { method: "duration-weighted"; coverage: "closed-shift-hours"; truncated: boolean; sampleDates: Record<string, string[]> };
   computedAt: string;
   windowDays: number;
   sessionsSampled: number;
@@ -4950,6 +4962,8 @@ export type BrainForecastAccuracy = {
 
 export type BrainOccupancyForecast = {
   generatedAt: string;
+  freshness?: "fresh" | "stale";
+  validUntil?: string;
   totalTables: number;
   activeNow: number;
   windows: BrainForecastWindow[];

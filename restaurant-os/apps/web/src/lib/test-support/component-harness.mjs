@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+const require = createRequire(import.meta.url);
+const srcRoot = fileURLToPath(new URL("../../", import.meta.url));
+// A missing DOM is a setup failure, never a silently skipped regression test.
+const { JSDOM } = require(process.env.TEST_DOM_PATH || "jsdom");
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "http://localhost/",
+  pretendToBeVisual: true,
+});
+for (const key of [
+  "window",
+  "document",
+  "navigator",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLTextAreaElement",
+  "HTMLSelectElement",
+  "Event",
+  "MouseEvent",
+  "MutationObserver",
+]) {
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    value: dom.window[key],
+  });
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(
+  dom.window,
+);
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(
+  dom.window,
+);
+
+export const React = require("react");
+export const { act } = React;
+const { createRoot } = require("react-dom/client");
+const ts = require("typescript");
+
+/** Execute the source component with real React; replace only explicit imports. */
+export function loadComponent(file, stubs = {}) {
+  const cache = new Map();
+  function load(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const module = { exports: {} };
+    cache.set(filename, module);
+    const source = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2022,
+        esModuleInterop: true,
+      },
+      fileName: filename,
+    }).outputText;
+    function localRequire(id) {
+      if (Object.hasOwn(stubs, id)) return stubs[id];
+      if (id.endsWith(".css")) return {};
+      if (!id.startsWith(".")) return require(id);
+      const base = resolve(dirname(filename), id);
+      const target = [
+        base,
+        `${base}.tsx`,
+        `${base}.ts`,
+        `${base}.js`,
+        `${base}/index.tsx`,
+        `${base}/index.ts`,
+      ].find(
+        (candidate) =>
+          existsSync(candidate) && /\.[cm]?[jt]sx?$/.test(candidate),
+      );
+      if (!target) throw new Error(`Cannot resolve ${id} from ${filename}`);
+      return load(target);
+    }
+    const run = vm.runInThisContext(
+      `(function(require,module,exports){\n${source}\n})`,
+      { filename },
+    );
+    run(localRequire, module, module.exports);
+    return module.exports;
+  }
+  return load(isAbsolute(file) ? file : resolve(srcRoot, file));
+}
+
+export async function flush() {
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 0));
+  });
+}
+
+export async function waitFor(
+  check,
+  message = "component state did not settle",
+) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (check()) return;
+    await flush();
+  }
+  assert.ok(check(), message);
+}
+
+/** Wrapper receives a React element, e.g. child => <QueryClientProvider>{child}. */
+export async function mount(
+  Component,
+  initialProps = {},
+  wrap = (child) => child,
+) {
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  async function render(props) {
+    await act(async () => {
+      root.render(wrap(React.createElement(Component, props)));
+    });
+    await flush();
+  }
+  await render(initialProps);
+  return {
+    element,
+    render,
+    async unmount() {
+      await act(async () => {
+        root.unmount();
+      });
+      element.remove();
+    },
+  };
+}
+
+export async function click(element) {
+  assert.ok(element, "click target exists");
+  await act(async () => {
+    element.click();
+  });
+  await flush();
+}
+
+export async function input(element, value) {
+  assert.ok(element, "input target exists");
+  const prototype = Object.getPrototypeOf(element);
+  const setter = Object.getOwnPropertyDescriptor(prototype, "value").set;
+  await act(async () => {
+    setter.call(element, value);
+    element.dispatchEvent(
+      new dom.window.Event(element.tagName === "SELECT" ? "change" : "input", {
+        bubbles: true,
+      }),
+    );
+  });
+  await flush();
+}
+
+export function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
