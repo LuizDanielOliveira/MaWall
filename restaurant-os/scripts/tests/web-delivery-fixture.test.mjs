@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { createContext, runInContext } from "node:vm";
 import test from "node:test";
-import { authenticatedQualityFixtureScript } from "../check-web-browser-quality.mjs";
+import {
+  authenticatedQualityFixtureScript,
+  waitForDeliveryMapReady,
+} from "../check-web-browser-quality.mjs";
 
 function fixtureClient({
   withReturned = false,
@@ -114,4 +117,100 @@ test("fixture enforces snapshot query validation and still fails for unknown end
   const unknown = await client.get("/api/delivery/not-a-real-endpoint");
   assert.equal(unknown.status, 503);
   assert.equal(unknown.body.code, "QUALITY_FIXTURE_NOT_IMPLEMENTED");
+});
+
+function mapReadinessClient({
+  loadAfter = 1,
+  positions = [10],
+  moving = false,
+} = {}) {
+  let loaded = false;
+  let markerX = 10;
+  let readinessSamples = 0;
+  let geometrySamples = 0;
+  const selectors = [];
+  const rect = (x = 0) => ({ x, y: 0, width: 40, height: 40 });
+  const marker = { getBoundingClientRect: () => rect(markerX) };
+  const control = { getBoundingClientRect: () => rect() };
+  const map = {
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 876, height: 620 }),
+    querySelectorAll: () => [marker, control, control],
+  };
+  const context = createContext({
+    document: {
+      title: "Delivery fixture",
+      body: { innerText: "The page shell is already rendered" },
+      querySelector(selector) {
+        selectors.push(selector);
+        if (selector === ".rd-page") return control;
+        return loaded ? map : null;
+      },
+      querySelectorAll: () => [],
+    },
+    location: { href: "http://quality.invalid/app/delivery" },
+  });
+  return {
+    selectors,
+    get readinessSamples() {
+      return readinessSamples;
+    },
+    get geometrySamples() {
+      return geometrySamples;
+    },
+    async send(method, { expression }) {
+      assert.equal(method, "Runtime.evaluate");
+      if (expression.includes("const alvo =")) {
+        readinessSamples += 1;
+        loaded = readinessSamples >= loadAfter;
+      }
+      if (expression.includes("function browserDeliveryMapFingerprint")) {
+        markerX = moving
+          ? geometrySamples
+          : positions[Math.min(geometrySamples, positions.length - 1)];
+        geometrySamples += 1;
+      }
+      return { result: { value: runInContext(expression, context) } };
+    },
+  };
+}
+
+test("delivery readiness waits for the lazy engine and its populated controls after the shell renders", async () => {
+  const client = mapReadinessClient({ loadAfter: 3 });
+  await waitForDeliveryMapReady(client, 2_000);
+  assert.equal(client.readinessSamples, 3);
+  assert.equal(client.geometrySamples, 3);
+  assert.ok(
+    client.selectors.some(
+      (selector) =>
+        selector.includes(".leaflet-container") &&
+        selector.includes(".leaflet-control-zoom-in") &&
+        selector.includes(".leaflet-control-zoom-out") &&
+        selector.includes(".rd-vehicle-marker"),
+    ),
+  );
+});
+
+test("delivery readiness waits for marker geometry to settle even when control counts stay constant", async () => {
+  const client = mapReadinessClient({ positions: [10, 11, 12, 12, 12] });
+  await waitForDeliveryMapReady(client, 2_000);
+  assert.equal(client.geometrySamples, 5);
+});
+
+test("delivery readiness rejects a missing map with the existing per-route timeout", async () => {
+  const client = mapReadinessClient({ loadAfter: Infinity });
+  await assert.rejects(
+    waitForDeliveryMapReady(client, 150),
+    /WEB_READY_SELECTOR_TIMEOUT:.*leaflet-container/,
+  );
+  assert.equal(client.geometrySamples, 0);
+});
+
+test("delivery readiness rejects continuously changing map geometry instead of capturing it", async () => {
+  const client = mapReadinessClient({ moving: true });
+  await assert.rejects(
+    waitForDeliveryMapReady(client, 150),
+    /WEB_READY_SELECTOR_TIMEOUT:delivery-map-geometry/,
+  );
+  assert.ok(client.geometrySamples > 0);
 });

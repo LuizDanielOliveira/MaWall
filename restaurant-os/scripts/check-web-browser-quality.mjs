@@ -696,6 +696,9 @@ async function auditPage({
         12_000,
         minimumInteractiveControls,
       );
+      await evaluate(cdp, installDeterministicVisualMode);
+      if (path === "/app/delivery") await waitForDeliveryMapReady(cdp);
+      await waitForStableStructure(cdp);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!message.startsWith("WEB_READY_SELECTOR_TIMEOUT")) throw error;
@@ -710,9 +713,6 @@ async function auditPage({
         failures: [message],
       };
     }
-    await evaluate(cdp, installDeterministicVisualMode);
-    await waitForStableStructure(cdp);
-
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
     const structure = await evaluateWithArgument(
       cdp,
@@ -1009,6 +1009,7 @@ async function auditPage({
             12_000,
             minimumInteractiveControls,
           );
+          if (path === "/app/delivery") await waitForDeliveryMapReady(cdp);
           await waitForSettledLcp(cdp);
           const resample = await evaluate(cdp, browserPerformanceAudit);
           timeSamples.largestContentfulPaintMs.push(
@@ -8255,6 +8256,50 @@ async function waitForSelector(
   );
 }
 
+async function waitForDeliveryMapReady(cdp, timeoutMs = 12_000) {
+  // The delivery fixture has no Mapbox token and includes a dispatched route.
+  // The page shell can settle while its lazy Leaflet chunk is still loading.
+  // Require the actual engine, controls and vehicle before measuring it; a
+  // missing/broken map still fails the existing readiness timeout contract.
+  const deadline = Date.now() + timeoutMs;
+  await waitForSelector(
+    cdp,
+    ".rd-page .rd-map.leaflet-container:has(.leaflet-control-zoom-in):has(.leaflet-control-zoom-out):has(.rd-vehicle-marker)",
+    timeoutMs,
+  );
+  let previous = null;
+  let stableSamples = 0;
+  while (Date.now() < deadline) {
+    const current = await evaluate(cdp, browserDeliveryMapFingerprint);
+    stableSamples =
+      current !== null && current === previous ? stableSamples + 1 : 0;
+    if (stableSamples >= 2) return;
+    previous = current;
+    await delay(100);
+  }
+  throw new Error(
+    `WEB_READY_SELECTOR_TIMEOUT:delivery-map-geometry:${previous}`,
+  );
+}
+
+function browserDeliveryMapFingerprint() {
+  const map = document.querySelector(".rd-page .rd-map.leaflet-container");
+  if (!map || map.classList.contains("leaflet-zoom-anim")) return null;
+  const elements = [
+    map,
+    ...map.querySelectorAll(
+      ".leaflet-marker-icon.leaflet-interactive, .leaflet-control-zoom-in, .leaflet-control-zoom-out, .leaflet-control-attribution",
+    ),
+  ];
+  const rectangles = elements.map((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return [x, y, width, height];
+  });
+  if (rectangles.some(([, , width, height]) => width <= 0 || height <= 0))
+    return null;
+  return JSON.stringify(rectangles);
+}
+
 async function waitForHttp(url, timeoutMs, code) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -8538,6 +8583,7 @@ export {
   startCompressedPreview,
   stopPreview,
   waitForBrowserJson,
+  waitForDeliveryMapReady,
   waitForHttp,
   visualBaselinePaths,
 };
