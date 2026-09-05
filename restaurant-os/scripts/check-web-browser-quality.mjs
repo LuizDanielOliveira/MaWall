@@ -71,8 +71,6 @@ import {
   WEB_BROWSER_ACCESSIBILITY_CHECKS,
   WEB_BROWSER_CASES_PER_THEME,
   writeCaseEvidence,
-  writeCaseScreenshotEvidence,
-  writeCaseScreenshotManifest,
   writeShardEvidence,
 } from "./lib/web-browser-quality-evidence.mjs";
 
@@ -276,8 +274,6 @@ async function main() {
   const options = parseBrowserQualityOptions(process.argv.slice(2), {
     cwd: root,
   });
-  const visualEvidenceDir = options.evidenceDir ? `${options.evidenceDir}-visuals` : null;
-  const screenshotArtifact = process.env.BROWSER_QUALITY_SCREENSHOT_ARTIFACT ?? null;
   requestedTheme = options.theme;
   visualBaselinePath = visualBaselinePaths[requestedTheme];
   updateVisualBaseline = options.updateBaseline;
@@ -370,24 +366,10 @@ async function main() {
       // A matriz ja foi filtrada por `buildBrowserQualityCaseMatrix`; daqui em
       // diante cada entrada atribuida ao shard precisa gerar evidencia.
       let result;
-      const screenshots = [];
-      const writeScreenshot = async (name, bytes) => {
-        const screenshot = options.evidenceDir
-          ? await writeCaseScreenshotEvidence({
-              evidenceDir: visualEvidenceDir, runId: options.runId,
-              theme: requestedTheme, caseDefinition, name, bytes,
-            })
-          : await (async () => {
-              await writeFile(join(visualArtifactsDirectory, name), bytes);
-              return { path: name, bytes: bytes.length, sha256: sha256(bytes) };
-            })();
-        screenshots.push(screenshot);
-        return screenshot;
-      };
       try {
         result = await auditPage({
           browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-          writeScreenshot,
+          visualArtifactsDirectory,
           ...page,
           viewport,
         });
@@ -399,15 +381,12 @@ async function main() {
             shard,
             caseDefinition,
             fingerprints: evidenceFingerprints,
-            screenshots,
-            screenshotArtifact,
             error,
           });
           await writeCaseEvidence({
             evidenceDir: options.evidenceDir,
             document,
           });
-          await writeCaseScreenshotManifest({ evidenceDir: visualEvidenceDir, document });
         }
         emitProgress(options.progress, {
           event: "case-error",
@@ -430,15 +409,12 @@ async function main() {
           shard,
           caseDefinition,
           fingerprints: evidenceFingerprints,
-          screenshots,
-          screenshotArtifact,
           result,
         });
         await writeCaseEvidence({
           evidenceDir: options.evidenceDir,
           document,
         });
-        await writeCaseScreenshotManifest({ evidenceDir: visualEvidenceDir, document });
         caseEvidence.push(document);
       }
       emitProgress(options.progress, {
@@ -574,7 +550,7 @@ async function auditPage({
   readySelector,
   minimumInteractiveControls = 1,
   viewport,
-  writeScreenshot,
+  visualArtifactsDirectory,
 }) {
   const target = await requestJson(
     `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
@@ -750,11 +726,10 @@ async function auditPage({
     });
     const screenshot = Buffer.from(screenshotResponse.data ?? "", "base64");
     const screenshotName = `${viewport.name}-${routeArtifactName(path)}.png`;
-    const savedScreenshot = await writeScreenshot(screenshotName, screenshot);
+    await writeFile(join(visualArtifactsDirectory, screenshotName), screenshot);
     const screenshotSha256 = sha256(screenshot);
     const structuralSha256 = sha256(Buffer.from(JSON.stringify(structure)));
     const visual = {
-      screenshotPath: savedScreenshot.path,
       screenshotBytes: screenshot.byteLength,
       screenshotSha256,
       structuralSha256,
@@ -788,8 +763,9 @@ async function auditPage({
           "base64",
         );
         const freeTableScreenshotName = `${viewport.name}-${routeArtifactName(path)}-free-modal.png`;
-        const savedFreeTableScreenshot = await writeScreenshot(
-          freeTableScreenshotName, freeTableScreenshot,
+        await writeFile(
+          join(visualArtifactsDirectory, freeTableScreenshotName),
+          freeTableScreenshot,
         );
         const dismissal = await evaluateWithArgument(
           cdp,
@@ -798,7 +774,6 @@ async function auditPage({
         );
         visual.intermediateScreenshots.tableFree = {
           name: freeTableScreenshotName,
-          path: savedFreeTableScreenshot.path,
           bytes: freeTableScreenshot.byteLength,
           sha256: sha256(freeTableScreenshot),
           state: freeTableState,
@@ -849,8 +824,9 @@ async function auditPage({
           "base64",
         );
         const occupiedComandaScreenshotName = `${viewport.name}-${routeArtifactName(path)}-occupied-comanda.png`;
-        const savedOccupiedScreenshot = await writeScreenshot(
-          occupiedComandaScreenshotName, occupiedComandaScreenshot,
+        await writeFile(
+          join(visualArtifactsDirectory, occupiedComandaScreenshotName),
+          occupiedComandaScreenshot,
         );
         const dismissal = await evaluateWithArgument(
           cdp,
@@ -859,7 +835,6 @@ async function auditPage({
         );
         visual.intermediateScreenshots.tableOccupiedComanda = {
           name: occupiedComandaScreenshotName,
-          path: savedOccupiedScreenshot.path,
           bytes: occupiedComandaScreenshot.byteLength,
           sha256: sha256(occupiedComandaScreenshot),
           state: occupiedComandaState,
@@ -950,12 +925,12 @@ async function auditPage({
         "base64",
       );
       const interactionScreenshotName = `${viewport.name}-${routeArtifactName(path)}-interaction.png`;
-      const savedInteractionScreenshot = await writeScreenshot(
-        interactionScreenshotName, interactionScreenshot,
+      await writeFile(
+        join(visualArtifactsDirectory, interactionScreenshotName),
+        interactionScreenshot,
       );
       visual.interactionScreenshot = {
         name: interactionScreenshotName,
-        path: savedInteractionScreenshot.path,
         bytes: interactionScreenshot.byteLength,
         sha256: sha256(interactionScreenshot),
       };
