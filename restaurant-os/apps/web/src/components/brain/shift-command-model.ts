@@ -760,7 +760,7 @@ export function buildLiveDomains(input: {
   }
 
   /* --- estoque --- */
-  if (stock || input.stockSource.state !== "off") {
+  if (stock) {
     const confirmed = stockRead && stock != null;
     domains.push({
       id: "stock",
@@ -788,7 +788,7 @@ export function buildLiveDomains(input: {
   }
 
   /* The labor plan estimates demand; it contains no attendance observation. */
-  if (labor || input.laborSource.state !== "off") {
+  if (labor) {
     const confirmed = laborRead && labor != null;
     domains.push({
       id: "team",

@@ -117,8 +117,25 @@ test('A4 source failures cannot become healthy cached stock zeros', () => {
   for (const state of ['error', 'paused', 'forbidden', 'stale', 'unavailable']) {
     const tile = domains({ stock, stockSource: { state, data: stock } }).find(row => row.id === 'stock');
     assert.equal(tile.hasValue, false); assert.equal(tile.state, 'nodata'); assert.equal(tile.needsAction, false);
+    assert.equal(tile.value, t('shift.domain.noReading')); assert.equal(tile.detail, t('shift.domain.unconfirmed'));
   }
-  assert.equal(domains({ stock: null, stockSource: ready(null) }).find(row => row.id === 'stock').hasValue, false);
+});
+test('optional stock and staffing cards require an existing reading, including after a failed first request', () => {
+  const expected = ['salon', 'kitchen', 'orders', 'delivery', 'cash'];
+  for (const state of ['off', 'loading', 'ready', 'error', 'paused', 'forbidden', 'stale', 'unavailable']) {
+    const rows = domains({ canSeeDelivery: true, stockSource: { state, data: null }, laborSource: { state, data: null } });
+    assert.deepEqual(Array.from(rows, row => row.id), expected, state);
+  }
+});
+test('an existing staffing card stays visible but unconfirmed after a failed or expired reading', () => {
+  const labor = { basedOnForecastAt: now.toISOString(), now: { waiters: 1, kitchen: 1 }, peak: { waiters: 1, kitchen: 1, atMin: 30 }, ratios: { tablesPerWaiter: 8, tablesPerKitchen: 12 } };
+  for (const state of ['error', 'paused', 'forbidden', 'stale', 'unavailable']) {
+    const team = domains({ labor, laborSource: { state, data: labor } }).find(row => row.id === 'team');
+    assert.equal(team.hasValue, false); assert.equal(team.state, 'nodata'); assert.equal(team.needsAction, false); assert.equal(team.comparison, null);
+    assert.equal(team.value, t('shift.domain.noReading')); assert.equal(team.detail, t('shift.domain.unconfirmed'));
+  }
+  const team = domains({ labor, laborSource: ready(labor), now: new Date(now.getTime() + 11 * 60_000) }).find(row => row.id === 'team');
+  assert.equal(team.hasValue, false); assert.equal(team.state, 'nodata'); assert.equal(team.comparison, null);
 });
 test('A5 forecast countdown advances without fetching and expires independently of brain timestamps', () => {
   const forecast = { generatedAt: '2026-09-05T10:00:00Z', totalTables: 10, confidence: 0.8, fillsInMin: 30, windows: [{ atMin: 30, expectedActive: 10, expectedFree: 0, departures: 0 }] };
