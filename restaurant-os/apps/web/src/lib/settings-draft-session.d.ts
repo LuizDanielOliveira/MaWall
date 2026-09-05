@@ -23,3 +23,8 @@ export function updateScopedSettingsDraft(
     | null
     | ((current: SettingsEditSession | null) => SettingsEditSession | null),
 ): ScopedSettingsDraft;
+export function acknowledgeSettingsDraftSave(
+  current: SettingsEditSession | null,
+  submitted: Partial<BranchSettings>,
+  updated: BranchSettings,
+): SettingsEditSession | null;

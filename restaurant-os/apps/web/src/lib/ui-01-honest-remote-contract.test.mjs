@@ -139,7 +139,10 @@ test("all 21 canonical sections are explicitly honest, hard-off, or local-only",
           dashboard,
           /reportRemoteState\("overview", overviewRemoteState, overviewRemoteUpdatedAt\)/,
         );
-        assert.match(dashboard, /aggregateRemoteDataSources\(\[\s*toRemoteDataSource\(overviewSourceStates\.floor/);
+        assert.match(
+          dashboard,
+          /aggregateRemoteDataSources\(\[\s*toRemoteDataSource\(overviewSourceStates\.floor/,
+        );
         const overview = read("../features/overview/OverviewSection.tsx");
         assert.match(
           overview,
@@ -193,9 +196,18 @@ test("batch B mutations and financial output fail closed outside known authority
   );
   // `blocked` (regras cruzadas e numero fora do limite, 03/09/2026) so
   // aperta o botao: a autoridade do servidor continua obrigatoria.
+  // Quebras do formatador nao mudam os tres bloqueios obrigatorios.
   assert.match(
     settings,
-    /disabled=\{save\.isPending \|\| !settingsAuthorityKnown \|\| blocked\}/,
+    /disabled=\{\s*savePending\s*\|\|\s*!settingsAuthorityKnown\s*\|\|\s*blocked\s*\}/,
+  );
+  assert.match(
+    settings,
+    /const savePending = save\.isPending \|\| pendingSaves > 0;/,
+  );
+  assert.match(
+    settings,
+    /useIsMutating\(\{ mutationKey: \["branch-settings-save"\] \}\)/,
   );
 });
 

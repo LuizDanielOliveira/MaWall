@@ -126,11 +126,11 @@ test("as regras cruzadas do servidor e o numero fora do limite travam o Salvar a
   );
   assert.match(
     center,
-    /disabled=\{\s*save\.isPending \|\| !settingsAuthorityKnown \|\| blocked\s*\}/,
+    /disabled=\{\s*savePending \|\| !settingsAuthorityKnown \|\| blocked\s*\}/,
   );
   assert.match(
     center,
-    /if \(!settingsAuthorityKnown \|\| blocked \|\| !dirty\) return;/,
+    /if \(savePending \|\| !settingsAuthorityKnown \|\| blocked \|\| !dirty\) return;/,
   );
   assert.match(center, /className="set-rules" role="alert"/);
   // Campo apagado e null, nunca 0.

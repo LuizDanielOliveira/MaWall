@@ -4,6 +4,9 @@ Data: 05/09/2026. Base revisada: `ca7ebbecb6d2670811123f1cfdfaf574a4b23549`.
 Este registro descreve alterações propostas no PR, não um deploy, aceite de
 produção ou receipt de promoção. O veredito continua **NO_GO** até as provas
 operacionais serem coletadas, autenticadas e aceitas no candidato final.
+O resultado atualizado das verificações está no
+[PR #204](https://github.com/LuizDanielOliveira/MaWall/pull/204); conferir o SHA
+de cada execução antes de usá-la como evidência.
 
 ## Invariante de produto: dinheiro real
 
@@ -67,6 +70,38 @@ asserções de tipo `as never` tornaram-se desnecessárias após completar o
 input do teste. Elas também foram removidas, com 42 testes de adapters
 reexecutados e aprovados. Não reutilizar essa execução inicial como prova
 same-SHA do candidato que contém os follow-ups.
+
+## Retomada após o CI de `6dd645b`
+
+A execução `33936364176` passou em lint/typecheck e, no gate local, nas 546
+suítes/6.945 testes da API. A falha nos dois jobs foi o mesmo contrato de
+frontend: a regex do botão Salvar não admitia uma quebra de linha inserida
+pelo Prettier. A condição de proteção continuava no código. O contrato foi
+ajustado para tolerar whitespace e manter obrigatórios o salvamento pendente,
+a autoridade do servidor e as regras de validação. Remover qualquer proteção
+continua reprovando o teste.
+
+A revisão dessa superfície encontrou ainda uma corrida real: a conclusão de
+um PATCH apagava edições feitas depois de seu envio. A confirmação agora
+remove apenas os valores enviados que continuam iguais, preserva novas
+edições e não recria um rascunho descartado. O estado de mutação compartilhado
+impede outro PATCH enquanto o anterior continua pendente, inclusive depois
+de navegar. Respostas de um token/escopo antigo não injetam dados no cache
+atual nem exibem mensagens de sucesso/erro em outro contexto.
+
+O cofre de credenciais passou a declarar `authTagLength: TAG_BYTES` (16 bytes)
+na cifragem e decifragem AES-GCM. Os envelopes já continham tags desse tamanho;
+não houve migração nem troca de chave. A regressão inclui referências legadas
+seladas e vinculadas a escopo, em chave atual e anterior, além de tags curtas
+com ciphertext longo. Isso é endurecimento da implementação, não alegação
+de vazamento anterior. Ver a
+[triagem de segurança](../releases/evidence/semgrep-triage-2026-09-05.md).
+
+Provas locais adicionais desta retomada: 27/27 testes de rascunho/contratos
+de configurações/UI-01 e 12/12 testes Jest do cofre, com lint focado e
+Prettier. O novo candidato ainda deve concluir o CI integral e Chromium.
+Esses testes não alteram o veredito de lançamento nem substituem a
+certificação financeira real.
 
 ## Compatibilidade: pack financeiro não é receipt
 

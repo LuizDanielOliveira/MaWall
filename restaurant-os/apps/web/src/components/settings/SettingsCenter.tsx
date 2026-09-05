@@ -1,5 +1,10 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import "../../admin.css";
 import "../../settings.css";
 import "../../customers.css";
@@ -28,6 +33,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
@@ -35,7 +41,10 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BranchSettings } from "../../lib/api";
-import type { SettingsEditSession as EditSession } from "../../lib/settings-draft-session";
+import {
+  acknowledgeSettingsDraftSave,
+  type SettingsEditSession as EditSession,
+} from "../../lib/settings-draft-session";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -501,6 +510,21 @@ function SettingsPanel({
   const [confirming, setConfirming] = useState<"currency" | "discard" | null>(
     null,
   );
+  const activeSaveContext = useRef<{
+    token: string;
+    applyDraft: Dispatch<SetStateAction<EditSession | null>>;
+  } | null>({ token, applyDraft: onSessionChange });
+  activeSaveContext.current = { token, applyDraft: onSessionChange };
+  useEffect(() => {
+    // Restore during StrictMode's setup/cleanup/setup cycle as well.
+    activeSaveContext.current = { token, applyDraft: onSessionChange };
+    return () => {
+      activeSaveContext.current = null;
+    };
+  }, [token, onSessionChange]);
+  // The mutation can outlive a tab or section. A remounted editor must not
+  // start another PATCH before that request has completed.
+  const pendingSaves = useIsMutating({ mutationKey: ["branch-settings-save"] });
 
   const settingsQuery = useQuery({
     queryKey: ["branch-settings"],
@@ -562,10 +586,22 @@ function SettingsPanel({
   const blocked = violations.length > 0 || fieldProblems.size > 0;
 
   const save = useMutation({
-    mutationFn: (payload: Partial<BranchSettings>) =>
-      api.updateBranchSettings(token, payload),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["branch-settings"], updated);
+    mutationKey: ["branch-settings-save"],
+    mutationFn: (submission: {
+      payload: Partial<BranchSettings>;
+      request: () => Promise<BranchSettings>;
+      isCurrentContext: () => boolean;
+      applyDraft: Dispatch<SetStateAction<EditSession | null>>;
+    }) => submission.request(),
+    onSuccess: (updated, submission) => {
+      // Never inject an old tenant's response into the current global cache.
+      // The submitted callback retains the dashboard's identity guard even
+      // if this hook's props change before the response arrives.
+      if (submission.isCurrentContext()) {
+        queryClient.setQueryData(["branch-settings"], updated);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
+      }
       // `branch-regionalization` e a consulta que formata dinheiro, data e
       // idioma em TODAS as telas. Ate 03/09/2026 a invalidacao apontava para
       // `["settings"]`, chave que nenhuma consulta usa: o dono lia
@@ -575,13 +611,21 @@ function SettingsPanel({
         queryKey: ["branch-regionalization"],
       });
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
-      onSessionChange(null);
-      setError(null);
-      setSaved(true);
+      submission.applyDraft((current) =>
+        acknowledgeSettingsDraftSave(current, submission.payload, updated),
+      );
+      if (submission.isCurrentContext()) {
+        setError(null);
+        setSaved(true);
+      }
     },
-    onError: (e) =>
-      setError(operatorErrorMessage(e, t, t("settings.saveError"))),
+    onError: (e, submission) => {
+      if (submission.isCurrentContext()) {
+        setError(operatorErrorMessage(e, t, t("settings.saveError")));
+      }
+    },
   });
+  const savePending = save.isPending || pendingSaves > 0;
 
   function buildPayload(): Partial<BranchSettings> {
     const payload: Partial<BranchSettings> = {};
@@ -593,7 +637,7 @@ function SettingsPanel({
   }
 
   function requestSave() {
-    if (!settingsAuthorityKnown || blocked || !dirty) return;
+    if (savePending || !settingsAuthorityKnown || blocked || !dirty) return;
     const needsConfirm = changedKeys.some(
       (key) => fieldByKey.get(key)?.confirm === "currency",
     );
@@ -601,7 +645,20 @@ function SettingsPanel({
       setConfirming("currency");
       return;
     }
-    save.mutate(buildPayload());
+    submitSave();
+  }
+
+  function submitSave() {
+    if (savePending || !settingsAuthorityKnown || blocked || !dirty) return;
+    const payload = buildPayload();
+    save.mutate({
+      payload,
+      request: () => api.updateBranchSettings(token, payload),
+      isCurrentContext: () =>
+        activeSaveContext.current?.token === token &&
+        activeSaveContext.current.applyDraft === onSessionChange,
+      applyDraft: onSessionChange,
+    });
   }
 
   function setField(key: keyof BranchSettings, value: unknown) {
@@ -696,12 +753,10 @@ function SettingsPanel({
                 </button>
                 <button
                   className="cust-primary"
-                  disabled={
-                    save.isPending || !settingsAuthorityKnown || blocked
-                  }
+                  disabled={savePending || !settingsAuthorityKnown || blocked}
                   onClick={requestSave}
                 >
-                  {save.isPending ? t("common.saving") : t("common.save")}
+                  {savePending ? t("common.saving") : t("common.save")}
                 </button>
               </div>
             </div>
@@ -751,10 +806,10 @@ function SettingsPanel({
               footnote={t("settings.currencyConfirm.footnote")}
               confirmLabel={t("settings.currencyConfirm.confirm")}
               tone="danger"
-              busy={save.isPending}
+              busy={savePending}
               onConfirm={() => {
                 setConfirming(null);
-                save.mutate(buildPayload());
+                submitSave();
               }}
               onClose={() => setConfirming(null)}
             />

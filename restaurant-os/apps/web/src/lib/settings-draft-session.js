@@ -28,3 +28,16 @@ export function updateScopedSettingsDraft(state, scope, update) {
           : update,
   };
 }
+
+/** A completed PATCH acknowledges only unchanged values actually submitted. */
+export function acknowledgeSettingsDraftSave(current, submitted, updated) {
+  if (current === null) return null;
+  const draft = Object.fromEntries(
+    Object.entries(current.draft).filter(
+      ([key, value]) =>
+        (!Object.hasOwn(submitted, key) || !Object.is(value, submitted[key])) &&
+        !Object.is(value, updated[key]),
+    ),
+  );
+  return Object.keys(draft).length > 0 ? { baseline: updated, draft } : null;
+}

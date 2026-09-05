@@ -4,6 +4,7 @@ import {
   settingsDraftScope,
   readScopedSettingsDraft,
   updateScopedSettingsDraft,
+  acknowledgeSettingsDraftSave,
 } from "./settings-draft-session.js";
 
 const user = {
@@ -63,5 +64,54 @@ test("logout clears the draft and save/discard clears it explicitly", () => {
   assert.equal(
     updateScopedSettingsDraft(state, scope, (current) => current).session,
     session,
+  );
+});
+
+test("save completion preserves edits made while the request was pending", () => {
+  const submitted = { currency: "USD" };
+  const updated = { currency: "USD", locale: "pt-BR" };
+  const current = {
+    baseline: { currency: "BRL", locale: "pt-BR" },
+    draft: { currency: "EUR", locale: "en-US" },
+  };
+  assert.deepEqual(acknowledgeSettingsDraftSave(current, submitted, updated), {
+    baseline: updated,
+    draft: { currency: "EUR", locale: "en-US" },
+  });
+  assert.equal(current.draft.currency, "EUR");
+});
+
+test("a pending save must preserve a later revert to the original value", () => {
+  const current = {
+    baseline: { currency: "BRL" },
+    draft: { currency: "BRL" },
+  };
+  assert.deepEqual(
+    acknowledgeSettingsDraftSave(
+      current,
+      { currency: "USD" },
+      { currency: "USD" },
+    ),
+    { baseline: { currency: "USD" }, draft: { currency: "BRL" } },
+  );
+});
+
+test("acknowledgement clears only submitted values and never resurrects a discarded draft", () => {
+  const updated = { currency: "USD", locale: "pt-BR" };
+  assert.equal(
+    acknowledgeSettingsDraftSave(null, { currency: "USD" }, updated),
+    null,
+  );
+  assert.equal(
+    acknowledgeSettingsDraftSave(session, { currency: "USD" }, updated),
+    null,
+  );
+  assert.deepEqual(
+    acknowledgeSettingsDraftSave(
+      { ...session, draft: { currency: "USD", locale: "en-US" } },
+      { currency: "USD" },
+      updated,
+    ),
+    { baseline: updated, draft: { locale: "en-US" } },
   );
 });
