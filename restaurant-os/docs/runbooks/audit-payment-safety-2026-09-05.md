@@ -103,6 +103,24 @@ Prettier. O novo candidato ainda deve concluir o CI integral e Chromium.
 Esses testes não alteram o veredito de lançamento nem substituem a
 certificação financeira real.
 
+## Verificação seguinte: relógio do fixture de agendamento
+
+Na execução de CI `33938640629`, o follow-up `43a3f6e` passou em lint,
+typecheck e nos contratos da interface (1.631 aprovados, um skip preexistente).
+A suíte do cardápio revelou um fixture que misturava o relógio real na
+criação do pedido com uma confirmação fixa de agosto. A janela calculada
+acabava anterior à criação, e o validador corretamente podava o registro.
+O teste passa a usar o mesmo relógio injetado em criação e confirmação;
+as regras de retenção, validação e privacidade continuam intactas.
+Os nove testes de agendamento passaram com o relógio normal e com
+`Date.now()` avançado para 01/01/2030 em um preload temporário.
+Também foi corrigido o comentário de `challengeRequested`: suporte a 3DS
+na requisição não comprova desafio executado nem autenticação do titular.
+
+O scan registry desse SHA terminou com oito achados (um `error`, sete
+`warning`), contra nove no anterior. Isso não constitui aceite de risco nem
+dispensa dos jobs CodeQL/ZAP, que continuaram pulados.
+
 ## Compatibilidade: pack financeiro não é receipt
 
 `check:payment-live-evidence` passa a exigir schema v2 e parâmetros externos

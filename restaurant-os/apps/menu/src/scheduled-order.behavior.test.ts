@@ -37,6 +37,8 @@ import { t } from './strings.ts';
  */
 
 const SP = 'America/Sao_Paulo';
+// Criacao, confirmacao e leitura usam o mesmo relogio: Date.now() na criacao
+// faria createdAt ultrapassar expiresAt da confirmacao fixa apos sete dias.
 const AGORA = Date.parse('2026-08-28T18:00:00.000Z');
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -57,7 +59,10 @@ function comando(scheduledFor: string | null) {
 }
 
 test('sem agendamento o corpo continua sendo o de sempre, byte a byte', async () => {
-  const frozen = await createOrderTransaction(comando(null), { id: ID });
+  const frozen = await createOrderTransaction(comando(null), {
+    id: ID,
+    now: AGORA,
+  });
   // `undefined` some do JSON canonico: a chave nem existe. Um `null` no lugar
   // seria um campo NOVO em todo pedido para agora — e a impressao digital de
   // idempotencia do servidor, que inclui `scheduledFor`, mudaria para todos.
@@ -81,12 +86,14 @@ test('com agendamento o corpo leva ISO COM FUSO, e nao uma hora solta', async ()
   const escolha = resolveSchedule('2026-08-29T20:00', SP);
   const frozen = await createOrderTransaction(comando(escolha!.iso), {
     id: ID,
+    now: AGORA,
   });
   assert.match(frozen.snapshot, /"scheduledFor":"2026-08-29T20:00:00-03:00"/);
   // O corpo com agendamento e OUTRO comando: chave igual com corpo diferente
   // e o que a impressao digital do servidor existe para pegar.
   const semAgendamento = await createOrderTransaction(comando(null), {
     id: ID,
+    now: AGORA,
   });
   assert.notEqual(frozen.payloadHash, semAgendamento.payloadHash);
 });
@@ -170,7 +177,10 @@ class MemoryStorage implements TransactionStorage {
 
 test('o tombstone guarda o para-quando — e so ele, sem o QR', async () => {
   const storage = new MemoryStorage();
-  const frozen = await createOrderTransaction(comando(null), { id: ID });
+  const frozen = await createOrderTransaction(comando(null), {
+    id: ID,
+    now: AGORA,
+  });
   const confirmado = markConfirmed(
     frozen,
     {
