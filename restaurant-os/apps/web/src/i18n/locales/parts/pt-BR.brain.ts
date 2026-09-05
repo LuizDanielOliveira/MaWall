@@ -799,6 +799,7 @@ const ptBRBrain = {
     },
 
     domain: {
+      unconfirmed: "Leitura não confirmada",
       noReading: "—",
       noData: "Sem leitura disponível",
       minutes: "{{minutes}} min",
@@ -807,27 +808,34 @@ const ptBRBrain = {
       salon: {
         label: "Salão",
         detail: "{{guests}} pessoas em {{seats}} lugares",
-        asUsual: "No ritmo normal deste horário",
-        vsUsual_one: "{{delta}} mesa a mais que o normal deste horário",
-        vsUsual_other: "{{delta}} mesas a mais que o normal deste horário",
-        belowUsual_one: "{{delta}} mesa a menos que o normal deste horário",
-        belowUsual_other: "{{delta}} mesas a menos que o normal deste horário",
+        asUsual: "Na média das horas de turno observadas",
+        vsUsual_one:
+          "{{delta}} mesa a acima da média das horas de turno observadas",
+        vsUsual_other:
+          "{{delta}} mesas a acima da média das horas de turno observadas",
+        belowUsual_one:
+          "{{delta}} mesa a abaixo da média das horas de turno observadas",
+        belowUsual_other:
+          "{{delta}} mesas a abaixo da média das horas de turno observadas",
       },
       kitchen: {
-        label: "Cozinha",
-        detail_one: "{{count}} item em produção",
-        detail_other: "{{count}} itens em produção",
+        label: "Cozinha e bar",
+        detail_one:
+          "Em preparo agora · {{withTarget}} com meta, {{withoutTarget}} sem meta",
+        detail_other:
+          "Em preparo agora · {{withTarget}} com meta, {{withoutTarget}} sem meta",
         idle: "Nenhum item na bancada",
-        above: "{{delta}} min acima do tempo previsto dos pratos",
-        within: "Dentro do tempo previsto",
+        above: "{{delta}} min acima da meta dos {{count}} tickets com meta",
+        within: "Média dentro da meta · {{count}} tickets com meta",
         queue: "Na fila",
         making: "Em preparo",
         ready: "Prontos",
         none: "Nada aqui neste momento.",
       },
       orders: {
+        active: "Ativos, incluindo prontos",
         label: "Pedidos",
-        rate: "{{count}} na última hora",
+        rate: "{{count}} criados na última hora, sem cancelados",
       },
       delivery: {
         label: "Delivery",
@@ -846,10 +854,12 @@ const ptBRBrain = {
         rupture: "{{count}} pode acabar hoje",
       },
       team: {
-        label: "Equipe",
-        detail: "{{waiters}} no salão, {{kitchen}} na cozinha",
+        basis:
+          "Previsão {{at}} · 1 por {{waiters}}/{{kitchen}} mesas · presença não medida",
+        label: "Equipe sugerida",
+        detail: "Estimativa: {{waiters}} salão, {{kitchen}} cozinha",
         peak: "O pico em {{minutes}} min pede {{waiters}} no salão",
-        enough: "Suficiente para o pico previsto",
+        enough: "Necessidade estimada no pico",
         salon: "Salão",
         kitchen: "Cozinha",
       },

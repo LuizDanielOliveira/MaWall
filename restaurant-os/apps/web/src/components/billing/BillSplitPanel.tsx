@@ -1,8 +1,9 @@
 import { SplitSquareHorizontal } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BillItem, BillSplit } from "../../lib/api";
 import { formatMoney } from "./billing.utils";
+import { splitRemainingCents } from "./payment-balances";
 
 export type BillSplitRequest =
   | {
@@ -74,29 +75,14 @@ export function BillSplitPanel({
     ) &&
     groupQuantities.every((quantity) => quantity > 0);
   const itemGridColumns = `minmax(10rem, 2fr) repeat(${count}, minmax(4rem, 0.7fr)) minmax(5rem, 0.8fr)`;
-  const hasPaidPart = useMemo(
-    () =>
-      splits.some((split) =>
-        split.payments?.some(
-          (payment) =>
-            payment.amountCents -
-              (payment.reversals ?? []).reduce(
-                (sum, reversal) => sum + reversal.amountCents,
-                0,
-              ) >
-            0,
-        ),
-      ),
-    [splits],
-  );
+  // Any persisted payment locks redivision, including pending/reversed entries.
+  const hasPaidPart = splits.some((split) => (split.payments?.length ?? 0) > 0);
 
   useEffect(() => {
-    if (selectedId && !splits.some((split) => split.id === selectedId)) {
-      onSelect(null);
-      return;
-    }
-    if (!selectedId && splits.length > 0) {
-      onSelect(splits.find((split) => !split.isPaid)?.id ?? null);
+    const selected = splits.find((split) => split.id === selectedId);
+    if ((!selected || splitRemainingCents(selected) <= 0) && splits.length > 0) {
+      const nextId = splits.find((split) => splitRemainingCents(split) > 0)?.id ?? null;
+      if (nextId !== selectedId) onSelect(nextId);
     }
   }, [onSelect, selectedId, splits]);
 
@@ -162,16 +148,8 @@ export function BillSplitPanel({
       {splits.length > 0 && (
         <div className="bill-split-options" role="radiogroup">
           {splits.map((split) => {
-            const paid = (split.payments ?? []).reduce(
-              (sum, payment) =>
-                sum +
-                payment.amountCents -
-                (payment.reversals ?? []).reduce(
-                  (reversed, reversal) => reversed + reversal.amountCents,
-                  0,
-                ),
-              0,
-            );
+            const remaining = splitRemainingCents(split);
+            const paid = remaining <= 0;
             return (
               <label
                 key={split.id}
@@ -181,12 +159,12 @@ export function BillSplitPanel({
                   type="radio"
                   name="bill-payment-target"
                   checked={selectedId === split.id}
-                  disabled={split.isPaid}
+                  disabled={paid || busy}
                   onChange={() => onSelect(split.id)}
                 />
                 <span>{split.name || t("billing.split.part")}</span>
-                <strong>{formatMoney(split.totalCents - paid)}</strong>
-                {split.isPaid && <em>{t("billing.split.paid")}</em>}
+                <strong>{formatMoney(remaining)}</strong>
+                {paid && <em>{t("billing.split.paid")}</em>}
               </label>
             );
           })}

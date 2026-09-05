@@ -37,7 +37,7 @@ import type {
   StockForecast,
 } from "../../lib/api";
 import type { BrainDashboardData } from "./brain-dashboard-data";
-import { readable, type ShiftReadability } from "./brain-sources";
+import { readable, type Source, type ShiftReadability } from "./brain-sources";
 
 /**
  * A mesma assinatura de traducao dos outros helpers desta pasta (`agents.ts`).
@@ -165,6 +165,8 @@ export type OutlookPoint = {
   /** Capacidade instalada (mesas totais). */
   capacity: number;
   occupancyPct: number;
+  expectedFree: number;
+  departures: number;
 };
 
 export type Outlook = {
@@ -267,8 +269,24 @@ function pct(part: number, total: number): number {
 }
 
 /** Hora local da filial, usada so para decidir a fase do turno. */
-function hourOf(now: Date): number {
-  return now.getHours();
+function hourOf(now: Date, timeZone: string): number {
+  return Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(now),
+  );
+}
+
+function weekdayOf(now: Date, timeZone: string): number {
+  const key = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  return new Date(`${key}T12:00:00Z`).getUTCDay();
 }
 
 /**
@@ -304,10 +322,11 @@ export function confidenceLabel(t: Translator, level: ConfidenceLevel): string {
 export function shiftPhase(
   shiftState: BrainDashboardData["shiftState"],
   activeTables: number,
-  now = new Date(),
+  now: Date,
+  timeZone: string,
 ): ShiftPhase {
   if (shiftState === "open" && activeTables > 0) return "live";
-  const hour = hourOf(now);
+  const hour = hourOf(now, timeZone);
   if (shiftState === "open") return hour >= 22 || hour < 5 ? "close" : "live";
   if (hour < 11) return "prep";
   if (hour >= 22 || hour < 5) return "close";
@@ -530,6 +549,12 @@ export function buildLiveDomains(input: {
   canSeeDelivery: boolean;
   stock: StockForecast | null;
   labor: AiLaborPlan | null;
+  stockSource: Source<StockForecast | null>;
+  profileSource: Source<BrainOperatingProfile | null>;
+  laborSource: Source<AiLaborPlan | null>;
+  deliverySource: Source<DeliveryOverview>;
+  timeZone: string;
+  formatClock: (value: string) => string;
   formatMoney: (cents: number) => string;
   now?: Date;
 }): LiveDomain[] {
@@ -555,12 +580,26 @@ export function buildLiveDomains(input: {
    * Sem leitura (`ready`/`stale`), o tile diz que nao leu — nunca um zero.
    */
   const salonRead = readable(data.sources.tables);
-  const kitchenRead = readable(data.sources.kitchen);
+  const kitchenRead =
+    readable(data.sources.kitchen) && readable(data.sources.bar);
+  const orderRead = readable(data.sources.orders);
+  const cashRead = salonRead && data.metrics.paymentAmountsKnown;
+  const stockRead = input.stockSource.state === "ready";
+  const laborAge = labor
+    ? (now.getTime() - Date.parse(labor.basedOnForecastAt)) / 60_000
+    : Infinity;
+  const laborRead =
+    input.laborSource.state === "ready" && laborAge >= 0 && laborAge <= 10;
 
   /* --- salao --- */
   const occupancy = data.vitals.ocupacaoSalaoPct;
-  const hourKey = String(hourOf(now));
-  const curve = profile?.occupancyCurve?.[hourKey] ?? null;
+  const hourKey = `${weekdayOf(now, input.timeZone)}|${hourOf(now, input.timeZone)}`;
+  const curve =
+    input.profileSource.state === "ready" &&
+    profile?.version === 2 &&
+    profile.timeZone === input.timeZone
+      ? (profile.occupancyCurve?.[hourKey] ?? null)
+      : null;
   const expectedActive = curve && curve.sample >= 3 ? curve.avgActive : null;
   const activeTables = data.metrics.mesasAbertas;
   /*
@@ -608,7 +647,19 @@ export function buildLiveDomains(input: {
   });
 
   /* --- cozinha --- */
-  const { avgPrepMin, targetMin, overdueCount, activeCount } = data.kitchenLoad;
+  const {
+    avgPrepMin,
+    matchedAvgPrepMin,
+    targetMin,
+    overdueCount,
+    activeCount,
+    withTargetCount,
+    withoutTargetCount,
+  } = data.kitchenLoad;
+  const prepDelta =
+    matchedAvgPrepMin == null || targetMin == null
+      ? null
+      : round(matchedAvgPrepMin - targetMin);
   const kitchenState: DomainState =
     activeCount === 0
       ? "ok"
@@ -616,7 +667,7 @@ export function buildLiveDomains(input: {
         ? "bad"
         : overdueCount > 0
           ? "watch"
-          : "ok";
+          : withoutTargetCount > 0 ? "nodata" : "ok";
   domains.push({
     id: "kitchen",
     label: t("shift.domain.kitchen.label"),
@@ -632,27 +683,26 @@ export function buildLiveDomains(input: {
         ? t("shift.domain.kitchen.idle")
         : t("shift.domain.kitchen.detail", {
             count: activeCount,
+            withTarget: withTargetCount,
+            withoutTarget: withoutTargetCount,
           }),
     comparison:
-      !kitchenRead || avgPrepMin == null || targetMin == null
+      !kitchenRead || prepDelta == null
         ? null
-        : avgPrepMin > targetMin
+        : prepDelta > 0
           ? t("shift.domain.kitchen.above", {
-              delta: avgPrepMin - targetMin,
+              delta: prepDelta,
+              count: withTargetCount,
             })
-          : t("shift.domain.kitchen.within"),
+          : t("shift.domain.kitchen.within", { count: withTargetCount }),
     trend:
-      !kitchenRead || avgPrepMin == null || targetMin == null
-        ? null
-        : avgPrepMin > targetMin
-          ? "up"
-          : "flat",
+      !kitchenRead || prepDelta == null ? null : prepDelta > 0 ? "up" : "flat",
     comparisonTone:
-      !kitchenRead || avgPrepMin == null || targetMin == null
+      !kitchenRead || prepDelta == null
         ? "neutral"
-        : avgPrepMin > targetMin
+        : prepDelta > 0
           ? "warn"
-          : "good",
+          : "neutral",
     hasValue: kitchenRead && avgPrepMin != null,
     state: !kitchenRead ? "nodata" : kitchenState,
     needsAction: kitchenRead && overdueCount > 0,
@@ -662,26 +712,26 @@ export function buildLiveDomains(input: {
   domains.push({
     id: "orders",
     label: t("shift.domain.orders.label"),
-    value: salonRead
+    value: orderRead
       ? String(data.metrics.pedidosAtivos)
       : t("shift.domain.noReading"),
-    detail: salonRead ? data.metrics.pedidosSubLabel : t("shift.domain.noData"),
-    comparison:
-      salonRead && data.vitals.ritmoPedidos > 0
-        ? t("shift.domain.orders.rate", {
-            count: data.vitals.ritmoPedidos,
-          })
-        : null,
+    detail: orderRead ? data.metrics.pedidosSubLabel : t("shift.domain.noData"),
+    comparison: orderRead
+      ? t("shift.domain.orders.rate", {
+          count: data.vitals.ritmoPedidos,
+        })
+      : null,
     trend: null,
     comparisonTone: "neutral",
-    hasValue: salonRead,
-    state: salonRead ? "ok" : "nodata",
+    hasValue: orderRead,
+    state: orderRead ? "ok" : "nodata",
     needsAction: false,
   });
 
   /* --- delivery --- */
   if (canSeeDelivery) {
-    const stats = delivery?.stats ?? null;
+    const stats =
+      input.deliverySource.state === "ready" ? (delivery?.stats ?? null) : null;
     const late = delivery?.intel?.late?.length ?? 0;
     const inFlight = stats
       ? stats.pending + stats.assigned + stats.dispatched
@@ -710,51 +760,59 @@ export function buildLiveDomains(input: {
   }
 
   /* --- estoque --- */
-  if (stock) {
+  if (stock || input.stockSource.state !== "off") {
+    const confirmed = stockRead && stock != null;
     domains.push({
       id: "stock",
       label: t("shift.domain.stock.label"),
-      value: String(stock.atRisk),
-      detail: t("shift.domain.stock.detail", {
-        total: stock.ingredientsSampled,
-      }),
+      value: confirmed ? String(stock.atRisk) : t("shift.domain.noReading"),
+      detail: confirmed
+        ? t("shift.domain.stock.detail", { total: stock.ingredientsSampled })
+        : t("shift.domain.unconfirmed"),
       comparison:
-        stock.ruptureDays > 0
-          ? t("shift.domain.stock.rupture", {
-              count: stock.ruptureDays,
-            })
+        confirmed && stock.ruptureDays > 0
+          ? t("shift.domain.stock.rupture", { count: stock.ruptureDays })
           : null,
       trend: null,
-      comparisonTone: stock.ruptureDays > 0 ? "warn" : "neutral",
-      hasValue: true,
-      state: stock.ruptureDays > 0 ? "bad" : stock.atRisk > 0 ? "watch" : "ok",
-      needsAction: stock.ruptureDays > 0,
+      comparisonTone: confirmed && stock.ruptureDays > 0 ? "warn" : "neutral",
+      hasValue: confirmed,
+      state: !confirmed
+        ? "nodata"
+        : stock.ruptureDays > 0
+          ? "bad"
+          : stock.atRisk > 0
+            ? "watch"
+            : "ok",
+      needsAction: confirmed && stock.ruptureDays > 0,
     });
   }
 
-  /* --- equipe --- */
-  if (labor) {
-    const needMore =
-      labor.peak.waiters > labor.now.waiters ||
-      labor.peak.kitchen > labor.now.kitchen;
+  /* The labor plan estimates demand; it contains no attendance observation. */
+  if (labor || input.laborSource.state !== "off") {
+    const confirmed = laborRead && labor != null;
     domains.push({
       id: "team",
       label: t("shift.domain.team.label"),
-      value: String(labor.now.waiters + labor.now.kitchen),
-      detail: t("shift.domain.team.detail", {
-        waiters: labor.now.waiters,
-        kitchen: labor.now.kitchen,
-      }),
-      comparison: needMore
-        ? t("shift.domain.team.peak", {
-            minutes: labor.peak.atMin,
-            waiters: labor.peak.waiters,
+      value: confirmed
+        ? String(labor.now.waiters + labor.now.kitchen)
+        : t("shift.domain.noReading"),
+      detail: confirmed
+        ? t("shift.domain.team.detail", {
+            waiters: labor.now.waiters,
+            kitchen: labor.now.kitchen,
           })
-        : t("shift.domain.team.enough"),
-      trend: needMore ? "up" : "flat",
-      comparisonTone: needMore ? "warn" : "good",
-      hasValue: true,
-      state: needMore ? "watch" : "ok",
+        : t("shift.domain.unconfirmed"),
+      comparison: confirmed
+        ? t("shift.domain.team.basis", {
+            at: input.formatClock(labor.basedOnForecastAt),
+            waiters: labor.ratios.tablesPerWaiter,
+            kitchen: labor.ratios.tablesPerKitchen,
+          })
+        : null,
+      trend: null,
+      comparisonTone: "neutral",
+      hasValue: confirmed,
+      state: "nodata",
       needsAction: false,
     });
   }
@@ -763,39 +821,19 @@ export function buildLiveDomains(input: {
   domains.push({
     id: "cash",
     label: t("shift.domain.cash.label"),
-    value: salonRead
+    value: cashRead
       ? formatMoney(data.metrics.aguardPgtoCents)
       : t("shift.domain.noReading"),
-    detail: salonRead
+    detail: cashRead
       ? t("shift.domain.cash.detail", {
           count: data.metrics.aguardPgto,
         })
       : t("shift.domain.noData"),
-    comparison:
-      data.metrics.faturamentoVsMediaPct == null
-        ? null
-        : t("shift.domain.cash.vsAverage", {
-            delta:
-              data.metrics.faturamentoVsMediaPct > 0
-                ? `+${data.metrics.faturamentoVsMediaPct}`
-                : String(data.metrics.faturamentoVsMediaPct),
-          }),
-    trend:
-      data.metrics.faturamentoVsMediaPct == null
-        ? null
-        : data.metrics.faturamentoVsMediaPct >= 0
-          ? "up"
-          : "down",
-    // No caixa, subir e a boa noticia. Era esta area que aparecia pintada de
-    // amarelo de alerta com "+526% em relacao a media dos turnos".
-    comparisonTone:
-      data.metrics.faturamentoVsMediaPct == null
-        ? "neutral"
-        : data.metrics.faturamentoVsMediaPct >= 0
-          ? "good"
-          : "warn",
-    hasValue: salonRead,
-    state: salonRead ? "ok" : "nodata",
+    comparison: null,
+    trend: null,
+    comparisonTone: "neutral",
+    hasValue: cashRead,
+    state: cashRead ? "ok" : "nodata",
     needsAction: false,
   });
 
@@ -946,6 +984,18 @@ export function buildPriorities(input: {
     formatMoney,
   } = input;
 
+  const forecastAge = forecast
+    ? (Date.now() - Date.parse(forecast.generatedAt)) / 60_000
+    : Infinity;
+  const futureFill =
+    forecast?.fillsInMin != null &&
+    forecast.freshness !== "stale" &&
+    forecastAge >= 0 &&
+    forecastAge <= 10 &&
+    forecast.fillsInMin > forecastAge
+      ? Math.ceil(forecast.fillsInMin - forecastAge)
+      : null;
+
   const priorities: Priority[] = [];
 
   for (const action of actions) {
@@ -1023,9 +1073,9 @@ export function buildPriorities(input: {
           orders: data.metrics.pedidosAtivos,
         }),
         prediction:
-          forecast?.fillsInMin != null
+          futureFill != null
             ? t("shift.trail.predicted", {
-                minutes: forecast.fillsInMin,
+                minutes: futureFill,
               })
             : null,
         recommendation: action.description,
@@ -1148,18 +1198,31 @@ export function buildOutlook(input: {
   t: Translator;
   forecast: BrainOccupancyForecast | null;
   labor: AiLaborPlan | null;
+  now?: Date;
 }): Outlook | null {
   const { t, forecast, labor } = input;
   if (!forecast || forecast.windows.length === 0) return null;
 
+  const elapsed =
+    ((input.now ?? new Date()).getTime() - Date.parse(forecast.generatedAt)) /
+    60_000;
+  if (
+    !Number.isFinite(elapsed) ||
+    elapsed < 0 ||
+    elapsed > 10 ||
+    forecast.freshness === "stale"
+  )
+    return null;
   const capacity = forecast.totalTables;
   const points: OutlookPoint[] = forecast.windows
-    .filter((window) => window.atMin <= 90)
+    .filter((window) => window.atMin > elapsed && window.atMin - elapsed <= 90)
     .map((window) => ({
-      atMin: window.atMin,
+      atMin: Math.ceil(window.atMin - elapsed),
       demand: window.expectedActive,
       capacity,
       occupancyPct: pct(window.expectedActive, capacity),
+      expectedFree: window.expectedFree,
+      departures: window.departures,
     }));
   if (points.length === 0) return null;
 
@@ -1172,9 +1235,11 @@ export function buildOutlook(input: {
     ? t("shift.outlook.overCapacity", {
         minutes: overCapacity.atMin,
       })
-    : forecast.fillsInMin != null
+    : forecast.fillsInMin != null &&
+        forecast.fillsInMin > elapsed &&
+        forecast.fillsInMin - elapsed <= 90
       ? t("shift.outlook.pressure", {
-          minutes: forecast.fillsInMin,
+          minutes: Math.ceil(forecast.fillsInMin - elapsed),
         })
       : t("shift.outlook.calm");
 
@@ -1183,13 +1248,16 @@ export function buildOutlook(input: {
     reading,
     peakAtMin: peak.atMin,
     confidence: confidenceFromScore(forecast.confidence),
-    staffing: labor
-      ? {
-          waiters: labor.peak.waiters,
-          kitchen: labor.peak.kitchen,
-          atMin: labor.peak.atMin,
-        }
-      : null,
+    staffing:
+      labor &&
+      labor.basedOnForecastAt === forecast.generatedAt &&
+      labor.peak.atMin > elapsed
+        ? {
+            waiters: labor.peak.waiters,
+            kitchen: labor.peak.kitchen,
+            atMin: Math.ceil(labor.peak.atMin - elapsed),
+          }
+        : null,
   };
 }
 

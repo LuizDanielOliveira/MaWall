@@ -245,7 +245,7 @@ const enUS: TranslationResource = {
     title: "Sell",
     searchPlaceholder: "Search product",
     loading: "Loading products…",
-    noProducts: "No active product in the menu.",
+    noProducts: "No available product in the menu.",
     cartAria: "Sale items",
     customerOptional: "Customer (optional)",
     customerPlaceholder: "Who is buying",
@@ -257,6 +257,8 @@ const enUS: TranslationResource = {
     failed: "Could not register the sale.",
     increase: "Add one more {{name}}",
     decrease: "Remove one {{name}}",
+    remove: "Remove {{name}}",
+    unavailableCart: "{{name}} is unavailable. Remove it or choose another product.",
     needsChoice: "Choose",
   },
   waiter: {
@@ -3297,6 +3299,7 @@ const enUS: TranslationResource = {
       pendingWarning:
         "Pending only creates a record and does not reduce the bill balance.",
       clickAgain: "Click again to confirm.",
+      confirmTarget: "Confirm {{amount}} for {{target}}. Click again to register.",
       received: "Amount received {{amount}}",
       change: "Change {{amount}}",
       useRemaining: "Use remainder",
@@ -3738,6 +3741,10 @@ const enUS: TranslationResource = {
         title: "Preparing the control center",
         detail: "Loading accounts, security and governance.",
       },
+    },
+    language: {
+      title: "Branch language unavailable",
+      body: "The text for this branch could not be loaded. Check the connection and try again.",
     },
     regionalization: {
       title: "Branch regionalization unavailable",

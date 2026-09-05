@@ -70,7 +70,7 @@
     );
   filter: blur(8px);
   opacity: 0.8;
-  animation: bchat-aurora 14s ease-in-out infinite alternate;
+  animation: none;
 }
 
 /* ============================== cabecalho ============================== */
@@ -287,7 +287,7 @@
     var(--ros-color-green-200)
   );
   color: var(--ros-brand-strong);
-  animation: bchat-float 4s ease-in-out infinite;
+  animation: none;
 }
 
 .bchat-empty strong {
@@ -343,7 +343,7 @@
   display: flex;
   gap: 0.625rem;
   max-inline-size: 86%;
-  animation: bchat-turn-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: bchat-turn-in 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .bchat-turn.is-user {
@@ -370,7 +370,7 @@
   );
   color: var(--ros-on-brand);
   box-shadow: var(--ros-shadow-xs);
-  animation: bchat-avatar-glow 3s ease-in-out infinite;
+  animation: none;
 }
 
 /*
@@ -686,7 +686,7 @@
 }
 
 .bchat-composer button:not(:disabled) {
-  animation: bchat-send-ready 2.4s ease-in-out infinite;
+  animation: none;
 }
 
 .bchat-composer button:hover:not(:disabled) {

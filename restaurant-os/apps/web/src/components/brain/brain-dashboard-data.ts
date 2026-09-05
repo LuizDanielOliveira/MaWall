@@ -21,6 +21,7 @@ import { formatDuration, minutesSince } from "../../ui/formatters";
 import {
   getTableLabel,
   getTicketElapsedSeconds,
+  getTicketPrepMinutes,
 } from "../production/production.utils";
 
 export type FlowTicket = {
@@ -52,6 +53,7 @@ export type BrainMetrics = {
   aguardPgtoCents: number;
   faturamentoCents: number;
   faturamentoVsMediaPct: number | null;
+  paymentAmountsKnown: boolean;
 };
 
 export type BrainVitals = {
@@ -78,8 +80,12 @@ export type BrainKitchenLoad = {
   overdueCount: number;
   /** Media do tempo decorrido dos itens em preparo agora. */
   avgPrepMin: number | null;
-  /** Media do tempo de preparo cadastrado desses mesmos itens. */
+  /** Media da meta somente no grupo com meta cadastrada. */
   targetMin: number | null;
+  /** Tempo atual medio nesse MESMO grupo, nunca incluindo tickets sem meta. */
+  matchedAvgPrepMin: number | null;
+  withTargetCount: number;
+  withoutTargetCount: number;
 };
 
 type ProductionTickets = Awaited<ReturnType<typeof api.kitchenTickets>>;
@@ -98,6 +104,7 @@ type ShiftCurrentReading = Awaited<ReturnType<typeof api.shiftCurrent>>;
 export type BrainDashboardSources = {
   /** Salao: mesas, pedidos e contas a pagar. Obrigatoria. */
   tables: Source<RestaurantTable[]>;
+  orders: Source<BrainState>;
   /** Cozinha: tickets em preparo. Obrigatoria. */
   kitchen: Source<ProductionTickets>;
   /** Bar: completa a carga de producao. Contextual. */
@@ -136,7 +143,7 @@ function ticketToFlow(t: Translator, ticket: KitchenTicket): FlowTicket {
   const name = item?.product?.name
     ? item.product.name + (extra > 0 ? ` +${extra}` : "")
     : t("waiter.common.itemFallback");
-  const targetMin = item?.product?.preparationTimeMinutes ?? 12;
+  const targetMin = getTicketPrepMinutes(ticket, Number.NaN);
 
   // Servido: mostra "ha X" desde a entrega (humanizado), barra cheia.
   if (ticket.status === "DELIVERED" && ticket.deliveredAt) {
@@ -164,7 +171,9 @@ function ticketToFlow(t: Translator, ticket: KitchenTicket): FlowTicket {
     name,
     table: getTableLabel(ticket),
     elapsedLabel: elapsedLabel(elapsedSec),
-    progress: Math.min(1, elapsedSec / 60 / Math.max(1, targetMin)),
+    progress: Number.isFinite(targetMin)
+      ? Math.min(1, elapsedSec / 60 / targetMin)
+      : 0,
   };
 }
 
@@ -172,12 +181,15 @@ export function useBrainDashboard(
   token: string | null,
   brain: BrainState | null,
   realtimeActive = false,
+  brainSource: Source<BrainState> = { state: "off", data: null },
+  nowMs = Date.now(),
 ): BrainDashboardData {
   const { t } = useTranslation();
   const { user } = useAuth();
   const permissions = user?.permissions ?? [];
   const has = (perm: string) => permissions.includes(perm);
   const canViewCash = has("cash_register.view");
+  const canViewBill = has("bill.view");
 
   // Tempo real de verdade: com socket conectado, quem atualiza e a invalidacao
   // por evento (realtime-query-router); o polling vira so fallback offline.
@@ -205,12 +217,6 @@ export function useBrainDashboard(
     queryFn: () => api.shiftCurrent(token as string),
     enabled: Boolean(token && canViewCash),
     refetchInterval: realtimeActive ? false : 15_000,
-  });
-  const shiftsQuery = useQuery({
-    queryKey: ["shifts"],
-    queryFn: () => api.shifts(token as string),
-    enabled: Boolean(token && canViewCash),
-    refetchInterval: realtimeActive ? false : 60_000,
   });
 
   // Sem usuario nao ha permissao para consultar: a fonte fica `off` (ainda nao
@@ -245,10 +251,7 @@ export function useBrainDashboard(
 
     // ---- Mesas / pedidos ----
     let mesasEmAtencao = 0;
-    let pedidosSent = 0;
-    let pedidosInPrep = 0;
-    let ordersLastHour = 0;
-    const now = Date.now();
+    const now = nowMs;
     for (const table of tables) {
       const session = table.sessions?.[0];
       if (!session) continue;
@@ -259,28 +262,13 @@ export function useBrainDashboard(
         table.status === "WAITING_SERVICE"
       )
         mesasEmAtencao++;
-      for (const order of session.orders ?? []) {
-        if (order.status === "SENT") pedidosSent++;
-        else if (
-          order.status === "IN_PREPARATION" ||
-          order.status === "PARTIALLY_READY"
-        )
-          pedidosInPrep++;
-        if (
-          order.status !== "DRAFT" &&
-          now - new Date(order.createdAt).getTime() < 3_600_000
-        )
-          ordersLastHour++;
-      }
     }
-    const pedidosAtivos = pedidosSent + pedidosInPrep;
-    const pedidosSubLabel =
-      pedidosAtivos > 0
-        ? t("brain.data.ordersSubLabel", {
-            sent: pedidosSent,
-            preparing: pedidosInPrep,
-          })
-        : t("brain.data.noActiveOrders");
+    const orderReading = readable(brainSource)
+      ? brainSource.data?.orders
+      : null;
+    const pedidosAtivos = orderReading?.activeCount ?? 0;
+    const ordersLastHour = orderReading?.createdLastHour ?? 0;
+    const pedidosSubLabel = t("shift.domain.orders.active");
 
     // ---- Cozinha (producao) ----
     const active = kitchenTickets.filter(
@@ -303,36 +291,31 @@ export function useBrainDashboard(
       .sort((a, b) => (a.deliveredAt! < b.deliveredAt! ? 1 : -1))
       .slice(0, 6);
 
-    const overdueCount = emPreparo.filter((ticket) => {
-      const targetMin =
-        ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? 12;
-      return getTicketElapsedSeconds(ticket) / 60 > targetMin;
-    }).length;
-
-    // Tempo MEDIDO na bancada contra o alvo dos mesmos itens. O alvo so conta
-    // quando esta cadastrado: um padrao chutado viraria "acima do normal"
-    // inventado, que e exatamente o que a tela nao pode dizer.
     const prepSamples = emPreparo.map((ticket) => ({
-      elapsedMin: getTicketElapsedSeconds(ticket) / 60,
-      targetMin:
-        ticket.items?.[0]?.orderItem?.product?.preparationTimeMinutes ?? null,
+      elapsedMin: getTicketElapsedSeconds(ticket, now) / 60,
+      targetMin: getTicketPrepMinutes(ticket, Number.NaN),
     }));
-    const withTarget = prepSamples.filter((sample) => sample.targetMin != null);
-    const avgPrepMin =
-      prepSamples.length > 0
-        ? prepSamples.reduce((sum, sample) => sum + sample.elapsedMin, 0) /
-          prepSamples.length
+    const withTarget = prepSamples.filter((sample) =>
+      Number.isFinite(sample.targetMin),
+    );
+    const average = (
+      samples: typeof prepSamples,
+      field: "elapsedMin" | "targetMin",
+    ) =>
+      samples.length
+        ? samples.reduce((sum, sample) => sum + sample[field], 0) /
+          samples.length
         : null;
-    const targetMin =
-      withTarget.length > 0
-        ? withTarget.reduce(
-            (sum, sample) => sum + (sample.targetMin as number),
-            0,
-          ) / withTarget.length
-        : null;
+    const avgPrepMin = average(prepSamples, "elapsedMin");
+    const matchedAvgPrepMin = average(withTarget, "elapsedMin");
+    const targetMin = average(withTarget, "targetMin");
+    const overdueCount = withTarget.filter(
+      (sample) => sample.elapsedMin > sample.targetMin,
+    ).length;
 
     // ---- Caixa ----
     let aguardPgtoCents = 0;
+    let paymentAmountsKnown = canViewBill;
     for (const table of tables) {
       const bill = table.sessions?.[0]?.bill;
       if (
@@ -340,6 +323,11 @@ export function useBrainDashboard(
         bill?.status === "PAYMENT_REQUESTED" ||
         bill?.status === "PARTIALLY_PAID"
       ) {
+        if (
+          typeof bill?.totalCents !== "number" ||
+          typeof bill?.paidCents !== "number"
+        )
+          paymentAmountsKnown = false;
         aguardPgtoCents += Math.max(
           0,
           (bill?.totalCents ?? 0) - (bill?.paidCents ?? 0),
@@ -347,23 +335,10 @@ export function useBrainDashboard(
       }
     }
 
-    // ---- Faturamento do turno vs media real dos ultimos turnos ----
+    // Full historical shifts are not a comparable elapsed-service window.
     const shiftCurrent = shiftCurrentSource.data ?? null;
-    const pastShifts = (shiftsQuery.data ?? []).filter(
-      (s) => s.shift.id !== shiftCurrent?.shift.id,
-    );
-    const avgGross =
-      pastShifts.length > 0
-        ? pastShifts.reduce((sum, s) => sum + s.totals.grossPaymentsCents, 0) /
-          pastShifts.length
-        : null;
     const faturamentoCents = shiftCurrent?.totals.grossPaymentsCents ?? 0;
-    // Com o caixa fora do ar, `faturamentoCents` e zero por falta de leitura,
-    // nao por falta de venda: comparar esse zero com a media daria "-100%".
-    const faturamentoVsMediaPct =
-      readable(shiftCurrentSource) && avgGross && avgGross > 0
-        ? Math.round(((faturamentoCents - avgGross) / avgGross) * 100)
-        : null;
+    const faturamentoVsMediaPct = null;
 
     // ---- Sinais vitais ----
     const totalSeats = tables.reduce((sum, t) => sum + t.capacity, 0);
@@ -383,7 +358,7 @@ export function useBrainDashboard(
         pedidosAtivos,
         pedidosSubLabel,
         emPreparo: active.length,
-        emPreparoNoPrazo: active.length - overdueCount,
+        emPreparoNoPrazo: withTarget.length - overdueCount,
         prontos: pronto.length,
         prontosSubLabel:
           pronto.length > 0
@@ -393,6 +368,7 @@ export function useBrainDashboard(
         aguardPgtoCents,
         faturamentoCents,
         faturamentoVsMediaPct,
+        paymentAmountsKnown,
       },
       vitals: {
         cargaCozinhaPct,
@@ -413,7 +389,10 @@ export function useBrainDashboard(
         activeCount: active.length,
         overdueCount,
         avgPrepMin: avgPrepMin == null ? null : Math.round(avgPrepMin),
-        targetMin: targetMin == null ? null : Math.round(targetMin),
+        targetMin,
+        matchedAvgPrepMin,
+        withTargetCount: withTarget.length,
+        withoutTargetCount: prepSamples.length - withTarget.length,
       },
       // Sem leitura do caixa (permissao, carregando, erro, sem rede) o turno
       // e desconhecido — nunca "fechado" por falta de resposta.
@@ -426,6 +405,9 @@ export function useBrainDashboard(
       isLoading,
       sources: {
         tables: tablesSource,
+        orders: orderReading
+          ? brainSource
+          : { ...brainSource, state: "unavailable" },
         kitchen: kitchenSource,
         bar: barSource,
         shiftCurrent: shiftCurrentSource,
@@ -439,7 +421,9 @@ export function useBrainDashboard(
     barSource,
     barQuery.isLoading,
     shiftCurrentSource,
-    shiftsQuery.data,
+    brainSource,
+    canViewBill,
+    nowMs,
     brain,
     t,
   ]);

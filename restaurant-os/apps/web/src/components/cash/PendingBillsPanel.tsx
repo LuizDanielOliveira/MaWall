@@ -7,8 +7,9 @@ import {
   ShieldAlert,
   Wallet,
 } from "lucide-react";
-import type { PaymentMethod, PendingBill } from "../../lib/api";
-import { formatCashMoney, paymentMethodLabel } from "./cash.utils";
+import type { Bill, PaymentMethod, PendingBill } from "../../lib/api";
+import { formatCashMoney, getCashErrorMessage, paymentMethodLabel } from "./cash.utils";
+import { billPaymentTargets, type BillPaymentTarget } from "../billing/payment-balances";
 
 /**
  * AS CONTAS QUE TRAVAM O FECHAMENTO — e como sair delas.
@@ -43,19 +44,49 @@ export function PendingBillsPanel({
   bills,
   remainingCents,
   busy,
-  canManage,
+  canReceive,
+  canClose,
+  onLoadBill,
   onSettle,
+  onCloseBill,
   onOpenBill,
 }: {
   bills: PendingBill[];
   remainingCents: number;
   busy: boolean;
-  canManage: boolean;
-  onSettle: (billId: string, method: PaymentMethod) => void;
+  canReceive: boolean;
+  canClose: boolean;
+  onLoadBill: (billId: string) => Promise<Bill>;
+  onSettle: (billId: string, method: PaymentMethod, target: BillPaymentTarget) => Promise<boolean>;
+  onCloseBill: (billId: string) => void;
   onOpenBill: (bill: PendingBill) => void;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Bill | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [targetId, setTargetId] = useState<string | null>(null);
+
+  async function expand(billId: string) {
+    if (busy || loading || !canReceive) return;
+    if (expanded === billId) {
+      setExpanded(null);
+      return;
+    }
+    setExpanded(billId);
+    setDetail(null);
+    setLoadError(null);
+    setTargetId(null);
+    setLoading(true);
+    try {
+      setDetail(await onLoadBill(billId));
+    } catch (error) {
+      setLoadError(getCashErrorMessage(t, error));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   if (bills.length === 0) return null;
 
@@ -68,7 +99,7 @@ export function PendingBillsPanel({
             {t("cash.pending.title", { count: bills.length })}
           </strong>
           <span>
-            {t("cash.pending.subtitle", {
+            {t(remainingCents > 0 ? "cash.pending.subtitle" : "cash.pending.closureHint", {
               amount: formatCashMoney(remainingCents),
             })}
           </span>
@@ -78,6 +109,9 @@ export function PendingBillsPanel({
       <ul className="cash-pending-list">
         {bills.map((bill) => {
           const open = expanded === bill.id;
+          const targets = detail?.id === bill.id && detail.paidCents === bill.paidCents &&
+            detail.totalCents === bill.totalCents ? billPaymentTargets(detail) : [];
+          const target = targets.find((candidate) => (candidate.billSplitId ?? '') === targetId) ?? targets[0];
           return (
             <li key={bill.id} className="cash-pending-row">
               <div className="cash-pending-info">
@@ -96,16 +130,27 @@ export function PendingBillsPanel({
               </strong>
 
               <div className="cash-pending-actions">
-                {canManage && bill.remainingCents > 0 && (
+                {canReceive && bill.remainingCents > 0 && (
                   <button
                     type="button"
                     className="cash-pending-settle"
-                    onClick={() => setExpanded(open ? null : bill.id)}
+                    disabled={busy || loading}
+                    onClick={() => void expand(bill.id)}
                     aria-expanded={open}
                   >
                     <Wallet size={14} />
                     {t("cash.pending.receive")}
                     <ChevronDown size={13} className={open ? "is-open" : ""} />
+                  </button>
+                )}
+                {bill.remainingCents <= 0 && canClose && (
+                  <button
+                    type="button"
+                    className="cash-pending-settle"
+                    disabled={busy}
+                    onClick={() => onCloseBill(bill.id)}
+                  >
+                    {t("cash.pending.closeBill")}
                   </button>
                 )}
                 <button
@@ -118,11 +163,33 @@ export function PendingBillsPanel({
                 </button>
               </div>
 
-              {open && (
+              {open && bill.remainingCents > 0 && (
                 <div className="cash-pending-methods" role="group">
+                  {loading && <p role="status">{t("billing.detail.loading")}</p>}
+                  {loadError && <p role="alert">{loadError}</p>}
+                  {target && (targets.length > 1 || target.billSplitId) && (
+                    <label>
+                      {t("cash.pending.target")}
+                      <select
+                        value={target.billSplitId ?? ''}
+                        disabled={busy || !canReceive}
+                        onChange={(event) => setTargetId(event.target.value)}
+                      >
+                        {targets.map((candidate, index) => (
+                          <option key={candidate.billSplitId ?? 'unallocated'} value={candidate.billSplitId ?? ''}>
+                            {candidate.billSplitId
+                              ? candidate.name || t("billing.split.group", { index: index + 1 })
+                              : t("cash.pending.unallocated")}
+                            {` · ${formatCashMoney(candidate.amountCents)}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {target && <>
                   <p>
                     {t("cash.pending.chooseMethod", {
-                      amount: formatCashMoney(bill.remainingCents),
+                      amount: formatCashMoney(target.amountCents),
                     })}
                   </p>
                   <div>
@@ -130,10 +197,9 @@ export function PendingBillsPanel({
                       <button
                         key={method}
                         type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          onSettle(bill.id, method);
-                          setExpanded(null);
+                        disabled={busy || !canReceive}
+                        onClick={async () => {
+                          if (await onSettle(bill.id, method, target)) setExpanded(null);
                         }}
                       >
                         {busy ? (
@@ -144,6 +210,10 @@ export function PendingBillsPanel({
                     ))}
                   </div>
                   <small>{t("cash.pending.methodHint")}</small>
+                  </>}
+                  {!loading && !loadError && detail?.id === bill.id && !target && (
+                    <p role="status">{t("cash.pending.balanceChanged")}</p>
+                  )}
                 </div>
               )}
             </li>

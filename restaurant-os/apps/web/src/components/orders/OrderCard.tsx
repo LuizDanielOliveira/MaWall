@@ -1,6 +1,8 @@
+import "./order-motion.css";
 import { ChevronRight, Clock3 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
+import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
@@ -40,6 +42,11 @@ export function OrderCard({
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
+  const motionRef = useOperationalChangeMotion<HTMLButtonElement>(
+    order.id,
+    order.status,
+    ".order-status-pill",
+  );
   const late = isOrderLate(order, now);
   const critical = isOrderCritical(order, now);
   const stations = getOrderStations(order);
@@ -68,6 +75,7 @@ export function OrderCard({
 
   return (
     <button
+      ref={motionRef}
       className={[
         "order-card",
         selected ? "is-selected" : "",

@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { EffectiveFeatureFlagsContext } from "./use-effective-feature-flags";
 import {
   effectiveFeatureFlagsQueryKey,
+  EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS,
   normalizeEffectiveFeatureFlagsResponse,
   resolveEffectiveFeatureFlagsState,
   type EffectiveFeatureFlagKey,
@@ -54,8 +55,10 @@ export function EffectiveFeatureFlagsProvider({
       ),
     enabled: authenticated,
     retry: 1,
-    staleTime: Infinity,
-    refetchOnReconnect: false,
+    staleTime: EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS,
+    refetchInterval: EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
   });
 
   const { status, flags, releaseCapabilitiesKnown, releaseCapabilities } =

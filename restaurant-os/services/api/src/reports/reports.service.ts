@@ -1206,45 +1206,50 @@ export class ReportsService {
       },
     });
 
+    // Creation cohort, observed only through the selected period's end.
+    const observedUntil = new Date(Math.min(Date.now(), range.endExclusive.getTime()));
+    const eventWithin = (value: Date | null) => value && value < observedUntil ? value : null;
     const diff = (a: Date | null, b: Date | null) =>
-      a && b ? (a.getTime() - b.getTime()) / 60_000 : null;
-    const avg = (values: (number | null)[]) => {
-      const v = values.filter((x): x is number => x !== null && x >= 0);
-      return v.length
-        ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10
-        : 0;
+      a && b && a >= b ? (a.getTime() - b.getTime()) / 60_000 : null;
+    const timing = (values: (number | null)[]) => {
+      const valid = values.filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0);
+      return {
+        averageMinutes: valid.length ? Math.round(valid.reduce((sum, value) => sum + value, 0) / valid.length * 10) / 10 : null,
+        sampleCount: valid.length,
+        excludedCount: values.length - valid.length,
+      };
     };
-
-    const byStation = new Map<
-      string,
-      { count: number; prep: (number | null)[] }
-    >();
-    for (const t of tickets) {
-      const name = t.kitchenStation?.name ?? 'Sem estação';
-      const acc = byStation.get(name) ?? { count: 0, prep: [] };
-      acc.count += 1;
-      acc.prep.push(diff(t.deliveredAt, t.createdAt));
-      byStation.set(name, acc);
+    const prep = timing(tickets.map((ticket) => diff(eventWithin(ticket.readyAt), ticket.startedAt)));
+    const toReady = timing(tickets.map((ticket) => diff(eventWithin(ticket.readyAt), ticket.createdAt)));
+    const toDeliver = timing(tickets.map((ticket) => diff(eventWithin(ticket.deliveredAt), ticket.createdAt)));
+    const byStation = new Map<string, (number | null)[]>();
+    for (const ticket of tickets) {
+      const name = ticket.kitchenStation?.name ?? 'Sem estação';
+      const values = byStation.get(name) ?? [];
+      values.push(diff(eventWithin(ticket.deliveredAt), ticket.createdAt));
+      byStation.set(name, values);
     }
-
     return {
       period: { from: range.from, to: range.to },
+      cohort: 'created-in-period' as const,
+      observedUntil: observedUntil.toISOString(),
       summary: {
         ticketsCreated: tickets.length,
-        ticketsDelivered: tickets.filter((t) => t.deliveredAt).length,
-        avgPrepMinutes: avg(tickets.map((t) => diff(t.readyAt, t.startedAt))),
-        avgToReadyMinutes: avg(
-          tickets.map((t) => diff(t.readyAt, t.createdAt)),
-        ),
-        avgToDeliverMinutes: avg(
-          tickets.map((t) => diff(t.deliveredAt, t.createdAt)),
-        ),
+        ticketsDelivered: tickets.filter((ticket) => eventWithin(ticket.deliveredAt)).length,
+        avgPrepMinutes: prep.averageMinutes,
+        avgToReadyMinutes: toReady.averageMinutes,
+        avgToDeliverMinutes: toDeliver.averageMinutes,
+        prepSampleCount: prep.sampleCount,
+        prepExcludedCount: prep.excludedCount,
+        toReadySampleCount: toReady.sampleCount,
+        toReadyExcludedCount: toReady.excludedCount,
+        toDeliverSampleCount: toDeliver.sampleCount,
+        toDeliverExcludedCount: toDeliver.excludedCount,
       },
-      stations: [...byStation.entries()].map(([station, v]) => ({
-        station,
-        tickets: v.count,
-        avgMinutes: avg(v.prep),
-      })),
+      stations: [...byStation.entries()].map(([station, values]) => {
+        const sample = timing(values);
+        return { station, tickets: values.length, avgMinutes: sample.averageMinutes, sampleCount: sample.sampleCount, excludedCount: sample.excludedCount };
+      }),
     };
   }
 

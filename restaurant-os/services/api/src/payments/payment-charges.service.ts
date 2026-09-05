@@ -20,6 +20,12 @@ import {
 import type { PaymentCharge } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
+import { receivedCents } from '../bills/received-payment';
+import {
+  assertPaymentReservationCapacity,
+  LIVE_PAYMENT_CHARGE_STATUSES,
+  reservedPaymentCentsWithin,
+} from './payment-target-reservations';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
@@ -258,11 +264,7 @@ const CARD_DECLINED_FALLBACK_MESSAGE =
  * cobrar de novo e o comportamento certo — trancar seria deixar a conta
  * impagavel pelo trilho online.
  */
-const STATUS_DE_COBRANCA_VIVA: PaymentChargeStatus[] = [
-  PaymentChargeStatus.PENDING,
-  PaymentChargeStatus.PAID,
-  PaymentChargeStatus.DISPUTED,
-];
+const STATUS_DE_COBRANCA_VIVA = LIVE_PAYMENT_CHARGE_STATUSES;
 
 /**
  * A cobranca em contestacao NAO e reaproveitavel: devolver o id dela faria a
@@ -1101,6 +1103,7 @@ export class PaymentChargesService {
       billSplitId?: string;
       acao: string;
       alvo: string;
+      amountCents: number;
     },
   ): Promise<number> {
     // PaymentCharge is the durable provider intent. Creation and active-target
@@ -1149,16 +1152,7 @@ export class PaymentChargesService {
           'A parte selecionada nao pertence a esta conta.',
         );
       }
-      const paidCents = split.payments.reduce(
-        (total, payment) =>
-          total +
-          payment.amountCents -
-          payment.reversals.reduce(
-            (reversed, reversal) => reversed + reversal.amountCents,
-            0,
-          ),
-        0,
-      );
+      const paidCents = receivedCents(split.payments);
       dueCents = Math.max(0, split.totalCents - paidCents);
     } else if (
       (await tx.billSplit.count({
@@ -1230,6 +1224,17 @@ export class PaymentChargesService {
     // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
     // provedor e que o dominio depois recusa em `registerPayment`.
     dueCents = Math.min(dueCents, billRemainingCents);
+    const reservedCents = await reservedPaymentCentsWithin(tx, {
+      tenantId: escopo.tenantId,
+      branchId: escopo.branchId,
+      billId: escopo.billId,
+      excludeTarget: { billSplitId: escopo.billSplitId ?? null },
+    });
+    assertPaymentReservationCapacity({
+      remainingCents: billRemainingCents,
+      reservedCents,
+      receivingCents: Math.min(escopo.amountCents, dueCents),
+    });
     return dueCents;
   }
 
@@ -1260,6 +1265,7 @@ export class PaymentChargesService {
       billSplitId: input.billSplitId,
       acao: 'gerar cobranca Pix',
       alvo: 'o Pix',
+      amountCents: input.amountCents,
     });
     if (input.amountCents > dueCents) {
       throw new BadRequestException(
@@ -1832,6 +1838,7 @@ export class PaymentChargesService {
       billSplitId: input.billSplitId,
       acao: 'cobrar na maquininha',
       alvo: 'a cobranca',
+      amountCents: input.amountCents,
     });
     if (input.amountCents > dueCents) {
       throw new BadRequestException(

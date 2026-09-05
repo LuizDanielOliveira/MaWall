@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
 import type { ConfigService } from '@nestjs/config';
 import {
   BillStatus,
   PaymentMethod,
+  PaymentChargeStatus,
+  PaymentReversalKind,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
-import type { CashWalletService } from '../cash-registers/cash-wallet.service';
+import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
@@ -21,6 +24,12 @@ import {
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
 import { BillsService } from './bills.service';
+import { PaymentChargesService } from '../payments/payment-charges.service';
+import type { PagSeguroClient } from '../payments/pagseguro.client';
+import type {
+  PixOnlineProvider,
+  PixOnlineProviderRegistry,
+} from '../payments/pix-online-provider.port';
 import { BillSplitInputMode } from './dto/split-bill.dto';
 
 jest.setTimeout(30_000);
@@ -84,9 +93,13 @@ describe('BillsService divided bill vs. bill total', () => {
     await tenantFixture.runInTenant(async () => {
       // ExternalPaymentRecord restringe IdempotencyKey e BillSplit, e
       // IdempotencyKey restringe Tenant: a ordem de limpeza e obrigatoria.
+      await prismaControl.paymentCharge.deleteMany({ where: { tenantId } });
+      await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
+      await prismaControl.cashWalletEntry.deleteMany({ where: { tenantId } });
       await prismaControl.externalPaymentRecord.deleteMany({
         where: { tenantId },
       });
+      await prismaControl.cashRegister.deleteMany({ where: { tenantId } });
       await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
       await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
     });
@@ -98,6 +111,530 @@ describe('BillsService divided bill vs. bill total', () => {
       prismaControl.onModuleDestroy(),
     ]);
   });
+
+  ti(
+    'serializes split behind an uncommitted whole-bill reservation and refuses it after commit',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      await service.requestPayment(user, fixture.billId, {});
+      const { charges } = chargeService(prisma, service);
+      let reserved!: () => void;
+      let release!: () => void;
+      const reservedBarrier = new Promise<void>((resolve) => {
+        reserved = resolve;
+      });
+      const commitBarrier = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const reservation = prisma.$transaction(async (tx) => {
+        const charge = await charges.reservePixChargeWithin(
+          tx,
+          user,
+          fixture.billId,
+          { amountCents: FIRST_ROUND_CENTS },
+        );
+        reserved();
+        await commitBarrier;
+        return charge;
+      });
+      await reservedBarrier;
+      // A second real Prisma pool starts with the old preflight view, then waits
+      // on the Bill lock. Observe that database wait before committing the charge.
+      const splitAttempt = billsService(prismaControl)
+        .split(user, fixture.billId, {
+          mode: BillSplitInputMode.EQUAL,
+          count: 2,
+        })
+        .then(
+          (value) => ({ value, error: null }),
+          (error: unknown) => ({ value: null, error }),
+        );
+      const observer = new Client({
+        connectionString: process.env.DATABASE_URL,
+      });
+      let observedLockWait = false;
+      try {
+        await observer.connect();
+        const deadline = Date.now() + 2000;
+        while (Date.now() < deadline && !observedLockWait) {
+          const waiting = await observer.query<{ waiting: boolean }>(`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND wait_event_type = 'Lock'
+              AND cardinality(pg_blocking_pids(pid)) > 0
+          ) AS waiting
+        `);
+          observedLockWait = waiting.rows[0].waiting;
+          if (!observedLockWait)
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+      } finally {
+        release();
+        await observer.end();
+      }
+      await reservation;
+      const result = await splitAttempt;
+      expect(observedLockWait).toBe(true);
+      expect(result.error).toMatchObject({
+        response: { code: 'BILL_SPLIT_ACTIVE_CHARGE' },
+        status: 409,
+      });
+      expect(
+        await prismaControl.billSplit.count({
+          where: { billId: fixture.billId },
+        }),
+      ).toBe(0);
+      expect(
+        await prismaControl.paymentCharge.count({
+          where: { billId: fixture.billId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  for (const status of [
+    PaymentChargeStatus.PENDING,
+    PaymentChargeStatus.PAID,
+    PaymentChargeStatus.DISPUTED,
+  ]) {
+    ti(
+      `blocks first split while a whole-bill charge is ${status}`,
+      async () => {
+        const fixture = await seedOccupiedTable(prismaControl, tenantId);
+        const user = actor(tenantId, fixture.branchId);
+        await service.requestPayment(user, fixture.billId, {});
+        const { charges } = chargeService(prisma, service);
+        const charge = await charges.createPixCharge(user, fixture.billId, {
+          amountCents: FIRST_ROUND_CENTS,
+        });
+        await prismaControl.paymentCharge.update({
+          where: { id: charge.id },
+          data: { status },
+        });
+        await expect(
+          service.split(user, fixture.billId, {
+            mode: BillSplitInputMode.EQUAL,
+            count: 2,
+          }),
+        ).rejects.toMatchObject({
+          response: { code: 'BILL_SPLIT_ACTIVE_CHARGE' },
+          status: 409,
+        });
+        expect(
+          await prismaControl.billSplit.count({
+            where: { billId: fixture.billId },
+          }),
+        ).toBe(0);
+        expect(
+          await prismaControl.paymentCharge.count({
+            where: { billId: fixture.billId },
+          }),
+        ).toBe(1);
+      },
+    );
+  }
+
+  for (const status of [
+    PaymentChargeStatus.EXPIRED,
+    PaymentChargeStatus.CANCELLED,
+    PaymentChargeStatus.FAILED,
+  ]) {
+    ti(
+      `allows first split after a whole-bill charge is ${status}`,
+      async () => {
+        const fixture = await seedOccupiedTable(prismaControl, tenantId);
+        const user = actor(tenantId, fixture.branchId);
+        await service.requestPayment(user, fixture.billId, {});
+        const { charges } = chargeService(prisma, service);
+        const charge = await charges.createPixCharge(user, fixture.billId, {
+          amountCents: FIRST_ROUND_CENTS,
+        });
+        await prismaControl.paymentCharge.update({
+          where: { id: charge.id },
+          data: { status },
+        });
+        expect(
+          (
+            await service.split(user, fixture.billId, {
+              mode: BillSplitInputMode.EQUAL,
+              count: 2,
+            })
+          ).splits,
+        ).toHaveLength(2);
+      },
+    );
+  }
+
+  ti(
+    'keeps the original whole-bill Pix payable exactly once after a rejected split',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      await service.requestPayment(user, fixture.billId, {});
+      const { charges, markPaid, createPixCharge } = chargeService(
+        prisma,
+        service,
+      );
+      const charge = await charges.createPixCharge(user, fixture.billId, {
+        amountCents: FIRST_ROUND_CENTS,
+      });
+      await expect(
+        service.split(user, fixture.billId, {
+          mode: BillSplitInputMode.EQUAL,
+          count: 2,
+        }),
+      ).rejects.toThrow();
+      markPaid(charge.providerChargeId!);
+      await charges.refreshAndSettle(user, charge.id);
+      await charges.refreshAndSettle(user, charge.id);
+      const paid = await service.findOne(user, fixture.billId);
+      expect(paid.paidCents).toBe(FIRST_ROUND_CENTS);
+      expect(
+        paid.payments.filter(
+          (payment) => payment.method === PaymentMethod.PIX_ONLINE,
+        ),
+      ).toHaveLength(1);
+      expect(createPixCharge).toHaveBeenCalledTimes(1);
+      expect((await charges.getCharge(user, charge.id)).status).toBe(
+        PaymentChargeStatus.SETTLED,
+      );
+    },
+  );
+
+  ti(
+    'refuses split Pix and manual money against a legacy overlapping whole-bill charge',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      // Represents historical inconsistent data; new allocation writes cannot create it.
+      await prismaControl.paymentCharge.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          billId: fixture.billId,
+          amountCents: FIRST_ROUND_CENTS,
+          status: PaymentChargeStatus.PENDING,
+          createdBy: user.sub,
+        },
+      });
+      const { charges, createPixCharge } = chargeService(prisma, service);
+      await expect(
+        charges.createPixCharge(user, fixture.billId, {
+          amountCents: divided.splits[0].totalCents,
+          billSplitId: divided.splits[0].id,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'PAYMENT_TARGET_OVERLAP' },
+        status: 409,
+      });
+      await expect(
+        service.registerPayment(
+          user,
+          fixture.billId,
+          {
+            method: PaymentMethod.CASH,
+            amountCents: divided.splits[0].totalCents,
+            billSplitId: divided.splits[0].id,
+          },
+          `overlap-${randomUUID()}`,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PAYMENT_TARGET_OVERLAP' },
+        status: 409,
+      });
+      expect(createPixCharge).not.toHaveBeenCalled();
+      expect(
+        await prismaControl.externalPaymentRecord.count({
+          where: { billId: fixture.billId },
+        }),
+      ).toBe(0);
+      expect(
+        await prismaControl.paymentCharge.count({
+          where: { billId: fixture.billId },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'allows independent split Pix reservations and keeps pending promises unpaid through settlement',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      for (const [index, split] of divided.splits.entries()) {
+        await service.registerPayment(
+          user,
+          fixture.billId,
+          {
+            method: PaymentMethod.PENDING,
+            amountCents: index === 0 ? split.totalCents : split.totalCents / 2,
+            billSplitId: split.id,
+            walletReason: 'Aguardando recebimento real',
+          },
+          `pending-${randomUUID()}`,
+        );
+      }
+      const pending = await service.findOne(user, fixture.billId);
+      expect(pending.paidCents).toBe(0);
+      expect(pending.splits.every((split) => !split.isPaid)).toBe(true);
+      expect(
+        pending.splits.every(
+          (split) => split.payments[0].method === PaymentMethod.PENDING,
+        ),
+      ).toBe(true);
+      expect(
+        await prismaControl.cashWalletEntry.count({ where: { tenantId } }),
+      ).toBe(0);
+      const { charges, markPaid } = chargeService(prisma, service);
+      const reserved = [];
+      for (const split of divided.splits) {
+        reserved.push(
+          await charges.createPixCharge(user, fixture.billId, {
+            amountCents: split.totalCents,
+            billSplitId: split.id,
+          }),
+        );
+      }
+      expect(reserved).toHaveLength(2);
+      for (const charge of reserved) {
+        markPaid(charge.providerChargeId!);
+        await charges.refreshAndSettle(user, charge.id);
+        await charges.refreshAndSettle(user, charge.id);
+      }
+      const paid = await service.findOne(user, fixture.billId);
+      expect(paid.paidCents).toBe(FIRST_ROUND_CENTS);
+      expect(paid.splits.every((split) => split.isPaid)).toBe(true);
+      expect(
+        paid.payments.filter(
+          (payment) => payment.method === PaymentMethod.PIX_ONLINE,
+        ),
+      ).toHaveLength(2);
+    },
+  );
+
+  for (const method of [PaymentMethod.CASH, PaymentMethod.PIX_ONLINE]) {
+    ti(
+      `receives the other split by ${method} after a settled split enters mediation`,
+      async () => {
+        const fixture = await seedOccupiedTable(prismaControl, tenantId);
+        const user = actor(tenantId, fixture.branchId);
+        await service.requestPayment(user, fixture.billId, {});
+        const divided = await service.split(user, fixture.billId, {
+          mode: BillSplitInputMode.EQUAL,
+          count: 2,
+        });
+        const [first, second] = divided.splits;
+        const { charges, markPaid, markDisputed } = chargeService(
+          prisma,
+          service,
+        );
+        const charge = await charges.createPixCharge(user, fixture.billId, {
+          amountCents: first.totalCents,
+          billSplitId: first.id,
+        });
+        markPaid(charge.providerChargeId!);
+        await charges.refreshAndSettle(user, charge.id);
+        markDisputed(charge.providerChargeId!);
+        await expect(
+          charges.settleFromWebhook(charge.providerChargeId!, 'mercadopago'),
+        ).resolves.toBe('OK');
+        const disputed = await charges.getCharge(user, charge.id);
+        expect(disputed.status).toBe(PaymentChargeStatus.DISPUTED);
+        expect(disputed.settledAt).not.toBeNull();
+        expect((await service.findOne(user, fixture.billId)).paidCents).toBe(
+          first.totalCents,
+        );
+
+        if (method === PaymentMethod.PIX_ONLINE) {
+          const next = await charges.createPixCharge(user, fixture.billId, {
+            amountCents: second.totalCents,
+            billSplitId: second.id,
+          });
+          markPaid(next.providerChargeId!);
+          await charges.refreshAndSettle(user, next.id);
+        } else {
+          await service.registerPayment(
+            user,
+            fixture.billId,
+            {
+              method,
+              amountCents: second.totalCents,
+              billSplitId: second.id,
+            },
+            `other-split-${randomUUID()}`,
+          );
+        }
+        const paid = await service.findOne(user, fixture.billId);
+        expect(paid.paidCents).toBe(FIRST_ROUND_CENTS);
+        expect(paid.payments).toHaveLength(2);
+        expect(paid.splits.every((split) => split.isPaid)).toBe(true);
+        expect((await charges.getCharge(user, charge.id)).status).toBe(
+          PaymentChargeStatus.DISPUTED,
+        );
+      },
+    );
+  }
+
+  ti(
+    'repairs legacy part flags on refresh and recalc and excludes pending wallet history from custody',
+    async () => {
+      const fixture = await seedOccupiedTable(prismaControl, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      await service.requestPayment(user, fixture.billId, {});
+      const divided = await service.split(user, fixture.billId, {
+        mode: BillSplitInputMode.EQUAL,
+        count: 2,
+      });
+      const split = divided.splits[0];
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.PENDING,
+          amountCents: split.totalCents,
+          billSplitId: split.id,
+          walletReason: 'Ainda aguardando',
+        },
+        `pending-${randomUUID()}`,
+      );
+      const promise =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { billId: fixture.billId, method: PaymentMethod.PENDING },
+        });
+      await expect(
+        realWallet(prisma).hold(user, [promise.id], 'Ainda nao recebido'),
+      ).rejects.toThrow();
+      expect(
+        await prismaControl.cashWalletEntry.count({
+          where: { paymentId: promise.id },
+        }),
+      ).toBe(0);
+      await prismaControl.billSplit.update({
+        where: { id: split.id },
+        data: { isPaid: true },
+      });
+      const legacyEntry = await prismaControl.cashWalletEntry.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          paymentId: promise.id,
+          method: PaymentMethod.PENDING,
+          amountCents: split.totalCents,
+          reason: 'Historico incorreto preservado',
+          createdBy: user.sub,
+        },
+      });
+      expect(
+        (await service.findOne(user, fixture.billId)).splits.find(
+          (part) => part.id === split.id,
+        )?.isPaid,
+      ).toBe(false);
+      await service.recalculateBySession(user, fixture.tableSessionId);
+      expect(
+        (
+          await prismaControl.billSplit.findUniqueOrThrow({
+            where: { id: split.id },
+          })
+        ).isPaid,
+      ).toBe(false);
+      const wallet = realWallet(prisma);
+      const overview = await wallet.overview(user);
+      expect(overview.balanceCents).toBe(0);
+      expect(overview.heldCount).toBe(0);
+      expect(overview.byMethod).toEqual([]);
+      expect(
+        overview.entries.find((entry) => entry.id === legacyEntry.id)
+          ?.netAmountCents,
+      ).toBe(0);
+      await expect(
+        wallet.withdraw(user, [legacyEntry.id], 'Deposito de dinheiro'),
+      ).rejects.toThrow();
+      expect(
+        (
+          await prismaControl.cashWalletEntry.findUniqueOrThrow({
+            where: { id: legacyEntry.id },
+          })
+        ).status,
+      ).toBe('HELD');
+      const register = await prismaControl.cashRegister.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          name: 'Caixa de teste',
+          status: 'OPEN',
+        },
+      });
+      expect(await wallet.settle(user, register.id, [legacyEntry.id])).toEqual({
+        count: 0,
+        amountCents: 0,
+      });
+      expect(
+        (
+          await prismaControl.externalPaymentRecord.findUniqueOrThrow({
+            where: { id: promise.id },
+          })
+        ).cashRegisterId,
+      ).toBeNull();
+      await prismaControl.cashRegister.update({
+        where: { id: register.id },
+        data: { status: 'CLOSED' },
+      });
+      await service.registerPayment(
+        user,
+        fixture.billId,
+        {
+          method: PaymentMethod.CASH,
+          amountCents: split.totalCents,
+          billSplitId: split.id,
+          walletReason: 'Dinheiro recebido apos horario',
+        },
+        `cash-${randomUUID()}`,
+      );
+      expect((await wallet.overview(user)).balanceCents).toBe(split.totalCents);
+      const payment =
+        await prismaControl.externalPaymentRecord.findFirstOrThrow({
+          where: { billId: fixture.billId, method: PaymentMethod.CASH },
+        });
+      await service.reversePayment(
+        user,
+        fixture.billId,
+        payment.id,
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents: 500,
+          reason: 'Devolucao parcial de dinheiro',
+        },
+        `reverse-${randomUUID()}`,
+      );
+      const reversed = await service.findOne(user, fixture.billId);
+      expect(reversed.paidCents).toBe(split.totalCents - 500);
+      expect(reversed.splits.find((part) => part.id === split.id)?.isPaid).toBe(
+        false,
+      );
+      expect((await wallet.overview(user)).balanceCents).toBe(
+        split.totalCents - 500,
+      );
+      const { charges } = chargeService(prisma, service);
+      expect(
+        await charges.createPixCharge(user, fixture.billId, {
+          amountCents: 500,
+          billSplitId: split.id,
+        }),
+      ).toBeDefined();
+    },
+  );
 
   ti(
     'mantem a conta quitavel depois de dividir, pagar uma parte e retomar o consumo',
@@ -642,9 +1179,7 @@ function billsService(prisma: PrismaService) {
   const stock = {
     consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
   } as unknown as StockService;
-  const wallet = {
-    holdWithin: jest.fn().mockResolvedValue(undefined),
-  } as unknown as CashWalletService;
+  const wallet = realWallet(prisma);
 
   return new BillsService(
     prisma,
@@ -681,4 +1216,84 @@ function configService(databaseUrl: string): ConfigService {
       throw new Error(`Missing test configuration ${key}`);
     }),
   } as unknown as ConfigService;
+}
+
+function realWallet(prisma: PrismaService) {
+  return new CashWalletService(
+    prisma,
+    {
+      createWithin: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditLogService,
+    {
+      emitToBranch: jest.fn(),
+    } as unknown as RealtimeService,
+  );
+}
+
+/** Fake only the external PSP boundary; reservation, tenant scoping and settlement use real services/DB. */
+function chargeService(prisma: PrismaService, bills: BillsService) {
+  const paid = new Set<string>();
+  const disputed = new Set<string>();
+  const amounts = new Map<string, number>();
+  const createPixCharge = jest.fn(
+    (input: Parameters<PixOnlineProvider['createPixCharge']>[0]) => {
+      const id = `test-${input.referenceId}`;
+      amounts.set(id, input.amountCents);
+      return Promise.resolve({
+        providerChargeId: id,
+        qrText: `test-qr-${id}`,
+        qrImageUrl: null,
+        status: 'pending',
+        expiresAtIso: input.expiresAtIso,
+        accountRef: 'isolated-test-account',
+      });
+    },
+  );
+  const provider: PixOnlineProvider = {
+    provider: 'mercadopago',
+    environment: 'sandbox',
+    accountRef: 'isolated-test-account',
+    createPixCharge,
+    consultCharge: jest.fn((id: string) =>
+      Promise.resolve({
+        providerChargeId: id,
+        paid: paid.has(id) && !disputed.has(id),
+        providerStatus: disputed.has(id)
+          ? 'in_mediation'
+          : paid.has(id)
+            ? 'approved'
+            : 'pending',
+        dispute: disputed.has(id) ? ('MEDIATION' as const) : null,
+        refundableChargeId: id,
+        refundedChargeId: null,
+        refundedCents: 0,
+        authorizedChargeId: null,
+        paidCents: paid.has(id) ? amounts.get(id)! : 0,
+        feeCents: null,
+        settlementDateIso: null,
+      }),
+    ),
+    refundPixCharge: jest.fn(() =>
+      Promise.reject(new Error('Unexpected external refund')),
+    ),
+  };
+  const registry: PixOnlineProviderRegistry = {
+    for: jest.fn(() => Promise.resolve(provider)),
+  };
+  const charges = new PaymentChargesService(
+    prisma,
+    {
+      enabled: () => false,
+    } as unknown as PagSeguroClient,
+    bills,
+    undefined,
+    undefined,
+    registry,
+  );
+  return {
+    charges,
+    createPixCharge,
+    markPaid: (id: string) => paid.add(id),
+    markDisputed: (id: string) => disputed.add(id),
+  };
 }

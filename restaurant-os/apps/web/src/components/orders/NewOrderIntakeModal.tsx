@@ -27,6 +27,7 @@ import {
   cartToDirectItems,
   cartTotalCents,
   changeCartQuantity,
+  productIsSellable,
   productNeedsChoice,
   removeCartLine,
   type DirectCartEntry,
@@ -79,9 +80,7 @@ export function NewOrderIntakeModal({
   });
   const products = useMemo(
     () =>
-      (productsQuery.data ?? []).filter(
-        (product) => product.isActive && product.isAvailable,
-      ),
+      (productsQuery.data ?? []).filter(productIsSellable),
     [productsQuery.data],
   );
   const filtered = useMemo(() => {

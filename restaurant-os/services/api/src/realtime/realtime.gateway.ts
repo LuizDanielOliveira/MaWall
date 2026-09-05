@@ -1,6 +1,6 @@
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
@@ -263,9 +263,15 @@ export class RealtimeGateway
       const message =
         error instanceof Error ? error.message : 'Unknown authentication error';
       this.logger.warn(`Client rejected socket=${client.id} reason=${message}`);
-      client.emit('realtime.error', {
-        message: 'Token inválido',
-      });
+      // Reconnecting after sleep can present an expired access cookie before
+      // HTTP rotates it. Only verified JWT expiry permits cookie revalidation;
+      // other invalid tokens remain a terminal socket rejection.
+      client.emit(
+        'realtime.error',
+        error instanceof TokenExpiredError
+          ? { code: 'SESSION_EXPIRED', message: 'Sessão expirada' }
+          : { message: 'Token inválido' },
+      );
       client.disconnect(true);
     }
   }

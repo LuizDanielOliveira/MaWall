@@ -149,6 +149,7 @@ test("CashCenter: cada comando pergunta a autoridade da fonte que ele usa", () =
     ["ignorePayments", "unlinkedAuthorityKnown"],
     ["holdInWallet", "unlinkedAuthorityKnown"],
     ["settlePendingBill", "pendingBillsAuthorityKnown"],
+    ["closePendingBill", "pendingBillsAuthorityKnown"],
     ["withdrawWallet", "walletAuthorityKnown"],
     ["openShift", "shiftsAuthorityKnown"],
     ["closeShift", "shiftsAuthorityKnown"],
@@ -173,7 +174,9 @@ test("CashCenter: cada comando pergunta a autoridade da fonte que ele usa", () =
 
   // E os paineis so oferecem o que a sua propria fonte confirma.
   assert.match(cash, /\{canManage && unlinkedAuthorityKnown && \(/);
-  assert.match(cash, /canManage=\{canManage && pendingBillsAuthorityKnown\}/);
+  // Receipt and closure require their own operation permission plus fresh authority.
+  assert.match(cash, /canReceive=\{canReceiveBill && pendingBillsAuthorityKnown\}/);
+  assert.match(cash, /canClose=\{canCloseBill && pendingBillsAuthorityKnown\}/);
   assert.match(cash, /canManage=\{canManage && walletAuthorityKnown\}/);
   assert.match(cash, /canRemoveCash=\{canWithdraw && walletAuthorityKnown\}/);
   assert.match(cash, /canManage=\{canManageShifts && shiftsAuthorityKnown\}/);

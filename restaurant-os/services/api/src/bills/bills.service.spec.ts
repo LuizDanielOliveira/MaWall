@@ -832,7 +832,10 @@ describe('BillsService workflow guards', () => {
         findFirst: jest.fn().mockResolvedValue(lockedBill),
         update: jest.fn().mockResolvedValue(lockedBill),
       },
-      paymentCharge: { count: jest.fn().mockResolvedValue(0) },
+      paymentCharge: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       billSplit: {
         deleteMany: jest.fn(),
         create: jest.fn(),
@@ -906,7 +909,10 @@ describe('BillsService workflow guards', () => {
       // consulta a contagem de quinhoes para escolher entre abater o split e
       // abater a conta, entao o zero aqui e o que caracteriza este cenario.
       billSplit: { count: jest.fn().mockResolvedValue(0) },
-      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
+      paymentCharge: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -1011,7 +1017,10 @@ describe('BillsService workflow guards', () => {
       },
       externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
       billSplit: { count: jest.fn().mockResolvedValue(0) },
-      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
+      paymentCharge: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -1121,7 +1130,10 @@ describe('BillsService workflow guards', () => {
           ),
       },
       billSplit: { count: jest.fn().mockResolvedValue(0) },
-      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
+      paymentCharge: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },

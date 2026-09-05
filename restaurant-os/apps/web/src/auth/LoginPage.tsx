@@ -48,15 +48,9 @@ export function LoginPage() {
   const [factorType, setFactorType] = useState<MfaFactorType>("totp");
   const [mfaCode, setMfaCode] = useState("");
 
-  /**
-   * Segura o commit da sessao por um instante para a confirmacao visual
-   * (check + "entrando") respirar antes do cross-fade para o dashboard.
-   */
+  /** Feedback starts alongside authorization; it never holds the session. */
   function celebrateSuccess() {
     setSucceeded(true);
-    return new Promise<void>((resolve) => {
-      window.setTimeout(resolve, reduceMotion ? 150 : 900);
-    });
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

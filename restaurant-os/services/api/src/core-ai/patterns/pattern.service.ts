@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { readBranchRegionalization } from '../../settings/branch-regionalization';
 import { PrismaService } from '../../database/prisma.service';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
@@ -20,7 +21,7 @@ import {
 
 export const PROFILE_TITLE = 'branch-operating-profile';
 export const PROFILE_STATE_KEY = 'branch-operating-profile';
-export const PROFILE_VERSION = 1;
+export const PROFILE_VERSION = 2;
 export const MIN_SAMPLE = 5;
 /** Sessões fora deste intervalo são outliers (seed antigo/erro operacional). */
 export const STAY_MIN_VALID_MIN = 2;
@@ -38,6 +39,13 @@ export interface BucketStat {
 export interface OperatingProfile {
   version: number;
   computedAt: string;
+  timeZone: string;
+  occupancyMeta: {
+    method: 'duration-weighted';
+    coverage: 'closed-shift-hours';
+    truncated: boolean;
+    sampleDates: Record<string, string[]>;
+  };
   windowDays: number;
   sessionsSampled: number;
   /** chave `${weekday}|${daypart}|${band}` e agregada `any|${daypart}|${band}` */
@@ -53,8 +61,29 @@ export interface OperatingProfile {
   occupancyCurve: Record<string, { avgActive: number; sample: number }>;
 }
 
-export function daypartOf(date: Date): Daypart {
-  const hour = date.getHours();
+export function branchClock(date: Date, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  const dateKey = `${parts.year}-${parts.month}-${parts.day}`;
+  return {
+    dateKey,
+    weekday: new Date(`${dateKey}T12:00:00Z`).getUTCDay(),
+    hour: Number(parts.hour),
+  };
+}
+
+export function daypartOf(date: Date, timeZone: string): Daypart {
+  const hour = branchClock(date, timeZone).hour;
   if (hour >= 5 && hour <= 10) return 'manha';
   if (hour >= 11 && hour <= 14) return 'almoco';
   if (hour >= 15 && hour <= 17) return 'tarde';
@@ -88,9 +117,12 @@ export function expectedStayMin(
   partySize: number,
 ): number | null {
   if (!profile) return null;
-  const daypart = daypartOf(openedAt);
+  const daypart = daypartOf(openedAt, profile.timeZone);
   const band = sizeBandOf(Math.max(1, partySize));
-  const exact = profile.stayByBucket[`${openedAt.getDay()}|${daypart}|${band}`];
+  const exact =
+    profile.stayByBucket[
+      `${branchClock(openedAt, profile.timeZone).weekday}|${daypart}|${band}`
+    ];
   if (exact && exact.sample >= MIN_SAMPLE) return exact.medianMin;
   const byDaypart = profile.stayByBucket[`any|${daypart}|${band}`];
   if (byDaypart && byDaypart.sample >= MIN_SAMPLE) return byDaypart.medianMin;
@@ -122,9 +154,107 @@ type StatusRow = {
   createdAt: Date;
 };
 
+/** Closed shifts establish observed service windows, including hours with zero visits.
+ * Half-open session intervals contribute table-minutes; repeated DST hours use
+ * their actual duration. Partial boundary hours and truncated history are excluded.
+ */
+export function buildOccupancyCurve(input: {
+  now: Date;
+  timeZone: string;
+  windowDays: number;
+  sessions: SessionRow[];
+  observedWindows?: Array<{ openedAt: Date; closedAt: Date | null }>;
+  historyTruncated?: boolean;
+}) {
+  const occupancyCurve: OperatingProfile['occupancyCurve'] = {};
+  const sampleDates: Record<string, string[]> = {};
+  if (input.historyTruncated) return { occupancyCurve, sampleDates };
+  const from = input.now.getTime() - input.windowDays * 86_400_000;
+  const to = input.now.getTime();
+  const windows = (input.observedWindows ?? [])
+    .filter((row) => row.closedAt)
+    .map((row) => [
+      Math.max(from, row.openedAt.getTime()),
+      Math.min(to, row.closedAt!.getTime()),
+    ])
+    .filter(([a, b]) => b > a)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: number[][] = [];
+  for (const window of windows) {
+    const previous = merged[merged.length - 1];
+    if (previous && window[0] <= previous[1])
+      previous[1] = Math.max(previous[1], window[1]);
+    else merged.push([...window]);
+  }
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: input.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  });
+  const clockKey = (instant: number) => {
+    const parts = Object.fromEntries(
+      formatter.formatToParts(instant).map((part) => [part.type, part.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day}|${Number(parts.hour)}`;
+  };
+  // Scan only observed service windows; cost is independent of session count.
+  const slots = new Map<string, { minutes: number; intervals: number[][] }>();
+  for (const [start, end] of merged) {
+    for (
+      let cursor = Math.ceil(start / 60_000) * 60_000;
+      cursor + 60_000 <= end;
+      cursor += 60_000
+    ) {
+      const key = clockKey(cursor);
+      const slot = slots.get(key) ?? { minutes: 0, intervals: [] };
+      slot.minutes += 1;
+      const last = slot.intervals[slot.intervals.length - 1];
+      if (last && last[1] === cursor) last[1] += 60_000;
+      else slot.intervals.push([cursor, cursor + 60_000]);
+      slots.set(key, slot);
+    }
+  }
+  const validSlots = [...slots.entries()].filter(([key, slot]) => {
+    // A calendar boundary cut by the query range is not a complete hour.
+    const intervals = slot.intervals;
+    return (
+      slot.minutes >= 60 &&
+      intervals.length === 1 &&
+      clockKey(intervals[0][0] - 60_000) !== key &&
+      clockKey(intervals[intervals.length - 1][1]) !== key
+    );
+  });
+  for (const [key, slot] of validSlots) {
+    let tableMs = 0;
+    for (const session of input.sessions) {
+      const a = session.openedAt.getTime();
+      const b = session.closedAt?.getTime() ?? to;
+      for (const [start, end] of slot.intervals)
+        tableMs += Math.max(0, Math.min(b, end) - Math.max(a, start));
+    }
+    const [dateKey, hour] = key.split('|');
+    const weekday = new Date(`${dateKey}T12:00:00Z`).getUTCDay();
+    const bucket = `${weekday}|${hour}`;
+    const aggregate = occupancyCurve[bucket] ?? { avgActive: 0, sample: 0 };
+    aggregate.avgActive += tableMs / (slot.minutes * 60_000);
+    aggregate.sample++;
+    occupancyCurve[bucket] = aggregate;
+    (sampleDates[bucket] ??= []).push(dateKey);
+  }
+  for (const value of Object.values(occupancyCurve))
+    value.avgActive = Math.round((value.avgActive / value.sample) * 100) / 100;
+  return { occupancyCurve, sampleDates };
+}
+
 /** Núcleo puro do cálculo do perfil — recebe linhas, devolve o perfil. */
 export function buildProfile(input: {
   now: Date;
+  timeZone: string;
+  observedWindows?: Array<{ openedAt: Date; closedAt: Date | null }>;
+  historyTruncated?: boolean;
   windowDays: number;
   sessions: SessionRow[];
   statusHistory: StatusRow[];
@@ -133,8 +263,6 @@ export function buildProfile(input: {
 }): OperatingProfile {
   const stayValues: number[] = [];
   const stayBuckets = new Map<string, number[]>();
-  const occupancyHours = new Map<string, number>();
-  const datesByWeekday = new Map<number, Set<string>>();
 
   for (const session of input.sessions) {
     if (!session.closedAt) continue;
@@ -144,8 +272,8 @@ export function buildProfile(input: {
     if (minutes < STAY_MIN_VALID_MIN || minutes > STAY_MAX_VALID_MIN) continue;
 
     stayValues.push(minutes);
-    const weekday = session.openedAt.getDay();
-    const daypart = daypartOf(session.openedAt);
+    const weekday = branchClock(session.openedAt, input.timeZone).weekday;
+    const daypart = daypartOf(session.openedAt, input.timeZone);
     const band = sizeBandOf(Math.max(1, session.partySize ?? 2));
     for (const key of [
       `${weekday}|${daypart}|${band}`,
@@ -154,20 +282,6 @@ export function buildProfile(input: {
       const bucket = stayBuckets.get(key) ?? [];
       bucket.push(minutes);
       stayBuckets.set(key, bucket);
-    }
-
-    // Curva de ocupação: cada hora coberta pela sessão conta +1 naquele slot.
-    const dateKey = session.openedAt.toISOString().slice(0, 10);
-    const dates = datesByWeekday.get(weekday) ?? new Set<string>();
-    dates.add(dateKey);
-    datesByWeekday.set(weekday, dates);
-    const cursor = new Date(session.openedAt);
-    cursor.setMinutes(0, 0, 0);
-    for (let step = 0; step < 12; step += 1) {
-      if (cursor.getTime() > session.closedAt.getTime()) break;
-      const slot = `${cursor.getDay()}|${cursor.getHours()}`;
-      occupancyHours.set(slot, (occupancyHours.get(slot) ?? 0) + 1);
-      cursor.setHours(cursor.getHours() + 1);
     }
   }
 
@@ -178,17 +292,7 @@ export function buildProfile(input: {
       stayByBucket[key] = { medianMin: med, sample: values.length };
   }
 
-  const occupancyCurve: Record<string, { avgActive: number; sample: number }> =
-    {};
-  for (const [slot, total] of occupancyHours) {
-    const weekday = Number(slot.split('|')[0]);
-    const sample = datesByWeekday.get(weekday)?.size ?? 0;
-    if (sample === 0) continue;
-    occupancyCurve[slot] = {
-      avgActive: Math.round((total / sample) * 10) / 10,
-      sample,
-    };
-  }
+  const { occupancyCurve, sampleDates } = buildOccupancyCurve(input);
 
   // Limpeza (DIRTY→AVAILABLE) e espera de pagamento (→WAITING_PAYMENT→saída):
   // pareia transições consecutivas da MESMA mesa.
@@ -238,7 +342,7 @@ export function buildProfile(input: {
   const ticketBuckets = new Map<string, number[]>();
   for (const bill of input.closedBills) {
     if (bill.totalCents <= 0) continue;
-    const daypart = daypartOf(bill.closedAt);
+    const daypart = daypartOf(bill.closedAt, input.timeZone);
     const bucket = ticketBuckets.get(daypart) ?? [];
     bucket.push(bill.totalCents);
     ticketBuckets.set(daypart, bucket);
@@ -257,6 +361,13 @@ export function buildProfile(input: {
   return {
     version: PROFILE_VERSION,
     computedAt: input.now.toISOString(),
+    timeZone: input.timeZone,
+    occupancyMeta: {
+      method: 'duration-weighted',
+      coverage: 'closed-shift-hours',
+      truncated: Boolean(input.historyTruncated),
+      sampleDates,
+    },
     windowDays: input.windowDays,
     sessionsSampled: stayValues.length,
     stayByBucket,
@@ -301,59 +412,75 @@ export class PatternService {
 
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
 
-    const [sessions, statusHistory, tickets, bills] = await Promise.all([
-      this.prisma.tableSession.findMany({
-        where: {
-          tenantId,
-          branchId,
-          closedAt: { not: null },
-          openedAt: { gte: since },
-        },
-        orderBy: { openedAt: 'desc' },
-        take: HISTORY_ROW_CAP,
-        select: { openedAt: true, closedAt: true, partySize: true },
-      }),
-      this.prisma.tableStatusHistory.findMany({
-        where: { tenantId, branchId, createdAt: { gte: since } },
-        orderBy: { createdAt: 'desc' },
-        take: HISTORY_ROW_CAP,
-        select: {
-          tableId: true,
-          fromStatus: true,
-          toStatus: true,
-          createdAt: true,
-        },
-      }),
-      this.prisma.kitchenTicket.findMany({
-        where: {
-          tenantId,
-          branchId,
-          createdAt: { gte: since },
-          readyAt: { not: null },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: HISTORY_ROW_CAP,
-        select: {
-          createdAt: true,
-          readyAt: true,
-          kitchenStation: { select: { type: true } },
-        },
-      }),
-      this.prisma.bill.findMany({
-        where: {
-          tenantId,
-          branchId,
-          closedAt: { not: null, gte: since },
-          totalCents: { gt: 0 },
-        },
-        orderBy: { closedAt: 'desc' },
-        take: HISTORY_ROW_CAP,
-        select: { closedAt: true, totalCents: true },
-      }),
-    ]);
+    const regionalization = await readBranchRegionalization(this.prisma, {
+      tenantId,
+      branchId,
+    });
+    const [sessions, statusHistory, tickets, bills, shifts] = await Promise.all(
+      [
+        this.prisma.tableSession.findMany({
+          where: {
+            tenantId,
+            branchId,
+            openedAt: { lt: now },
+            OR: [{ closedAt: { gte: since } }, { closedAt: null }],
+          },
+          orderBy: { openedAt: 'desc' },
+          take: HISTORY_ROW_CAP,
+          select: { openedAt: true, closedAt: true, partySize: true },
+        }),
+        this.prisma.tableStatusHistory.findMany({
+          where: { tenantId, branchId, createdAt: { gte: since } },
+          orderBy: { createdAt: 'desc' },
+          take: HISTORY_ROW_CAP,
+          select: {
+            tableId: true,
+            fromStatus: true,
+            toStatus: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.kitchenTicket.findMany({
+          where: {
+            tenantId,
+            branchId,
+            createdAt: { gte: since },
+            readyAt: { not: null },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: HISTORY_ROW_CAP,
+          select: {
+            createdAt: true,
+            readyAt: true,
+            kitchenStation: { select: { type: true } },
+          },
+        }),
+        this.prisma.bill.findMany({
+          where: {
+            tenantId,
+            branchId,
+            closedAt: { not: null, gte: since },
+            totalCents: { gt: 0 },
+          },
+          orderBy: { closedAt: 'desc' },
+          take: HISTORY_ROW_CAP,
+          select: { closedAt: true, totalCents: true },
+        }),
+        this.prisma.shift.findMany({
+          where: { tenantId, branchId, closedAt: { gte: since, lte: now } },
+          orderBy: { openedAt: 'desc' },
+          take: HISTORY_ROW_CAP,
+          select: { openedAt: true, closedAt: true },
+        }),
+      ],
+    );
 
     const profile = buildProfile({
       now,
+      timeZone: regionalization.timeZone,
+      observedWindows: shifts,
+      historyTruncated:
+        sessions.length >= HISTORY_ROW_CAP || shifts.length >= HISTORY_ROW_CAP,
       windowDays,
       sessions,
       statusHistory,

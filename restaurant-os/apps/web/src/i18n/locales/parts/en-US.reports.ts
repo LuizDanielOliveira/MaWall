@@ -487,10 +487,12 @@ const enUSReports: ReportsResource = {
       empty: "No session closed in this period.",
     },
     production: {
-      created: "Tickets created",
-      delivered: "Delivered",
-      avgPrep: "Average prep",
-      avgToDeliver: "To delivery",
+      created: "Created in period",
+      delivered: "Of these, delivered in period",
+      avgPrep: "Prep (started to ready)",
+      avgToDeliver: "Created to delivered",
+      noSample: "No sample",
+      samples: "{{count}} samples · {{excluded}} without completed timing",
       empty: "No production ticket in this period.",
     },
     inventory: {

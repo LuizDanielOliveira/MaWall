@@ -461,6 +461,12 @@ describe('OrdersService workflow guards', () => {
       branchId: user.branchId,
       tableSessionId: 'session-1',
       status: OrderStatus.DRAFT,
+      session: {
+        tableId: 'table-1',
+        status: TableSessionStatus.OPEN,
+        table: { currentSessionId: 'session-1' },
+        bill: { id: 'bill-1' },
+      },
       items: [{ id: 'item-1' }],
     };
     const fullOrder = {
@@ -474,12 +480,14 @@ describe('OrdersService workflow guards', () => {
       kitchenTickets: [],
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: draftOrder.id }]),
       orderItem: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       order: {
+        findFirst: jest.fn().mockResolvedValue(draftOrder),
         // CAS de status: o servico reivindica a linha com `updateMany`
-        // (status != CANCELLED) e rele com `findFirstOrThrow`.
+        // com o status esperado e rele com `findFirstOrThrow`.
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findFirstOrThrow: jest.fn().mockResolvedValue({
           ...draftOrder,
@@ -586,8 +594,10 @@ describe('OrdersService workflow guards', () => {
       kitchenTickets: [],
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: draftOrder.id }]),
       orderItem: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       order: {
+        findFirst: jest.fn().mockResolvedValue(draftOrder),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findFirstOrThrow: jest.fn().mockResolvedValue({
           ...draftOrder,
@@ -665,6 +675,74 @@ describe('OrdersService workflow guards', () => {
       { deliveryOrderId: 'delivery-1', transition: 'cancel' },
     );
   });
+
+  it.each([OrderStatus.IN_PREPARATION, OrderStatus.DELIVERED])(
+    'refuses a stale draft cancellation after send changes the order to %s',
+    async (status) => {
+      const snapshot = {
+        id: 'order-race',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        tableSessionId: 'session-1',
+        status: OrderStatus.DRAFT,
+        session: {
+          tableId: 'table-1',
+          status: TableSessionStatus.OPEN,
+          table: { currentSessionId: 'session-1' },
+          bill: { id: 'bill-1' },
+        },
+        items: [{ id: 'item-1', status: OrderItemStatus.DRAFT }],
+      };
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([{ id: snapshot.id }]),
+        order: {
+          findFirst: jest.fn().mockResolvedValue({
+            ...snapshot,
+            status,
+            items: [{ id: 'item-1', status: OrderItemStatus.IN_PREPARATION }],
+          }),
+          updateMany: jest.fn(),
+        },
+        orderItem: { updateMany: jest.fn() },
+      };
+      const audit = { create: jest.fn() };
+      const service = new OrdersService(
+        {
+          order: { findFirst: jest.fn().mockResolvedValue(snapshot) },
+          $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+            callback(tx),
+          ),
+        } as never,
+        audit as never,
+        {} as never,
+        {
+          ensureBranchSettings: jest.fn().mockResolvedValue({
+            allowCancelSentOrderBeforePreparation: false,
+          }),
+        } as never,
+        {} as never,
+      );
+
+      await expect(
+        service.cancel(user as never, snapshot.id, { reason: 'Desistiu' }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'ORDER_CHANGED' },
+      });
+      const locks = tx.$queryRaw.mock.calls.map(
+        ([query]) => (query as { sql: string }).sql,
+      );
+      expect(locks[0]).toContain('FROM "Bill"');
+      expect(locks[1]).toContain('FROM "RestaurantTable"');
+      expect(locks[2]).toContain('FROM "Order"');
+      expect(tx.order.findFirst.mock.invocationCallOrder[0]).toBeGreaterThan(
+        tx.$queryRaw.mock.invocationCallOrder[2],
+      );
+      expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+      expect(tx.order.updateMany).not.toHaveBeenCalled();
+      expect(audit.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('blocks cancellation after the draft stage', async () => {
     const prisma = {
@@ -1256,6 +1334,11 @@ describe('OrdersService workflow guards', () => {
       ['item-service'],
       'ON_ORDER_SENT',
     );
+    expect(stockService.consumeOrderItemsAtTiming.mock.calls).toEqual([
+      [tx, user, ['item-service'], 'ON_ORDER_SENT'],
+      [tx, user, ['item-service'], 'ON_ITEM_READY'],
+      [tx, user, ['item-service'], 'ON_ITEM_DELIVERED'],
+    ]);
   });
 
   it.each([BillStatus.CLOSED, BillStatus.CANCELLED])(

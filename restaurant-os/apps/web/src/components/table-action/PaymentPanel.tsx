@@ -27,7 +27,6 @@ import {
   api,
   type Bill,
   type BillItem,
-  type BillSplit,
   type PaymentCharge,
   type PaymentMethod,
 } from "../../lib/api";
@@ -46,6 +45,7 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { paymentMethodLabel } from "../billing/billing.utils";
+import { splitRemainingCents } from "../billing/payment-balances";
 import { PrintButton } from "../documents/PrintButton";
 import "./payment-panel.css";
 
@@ -96,23 +96,6 @@ const SETTLED_METHOD_ICON: Partial<Record<PaymentMethod, LucideIcon>> = {
 
 /* Metodos que passam por maquininha: o operador espera o terminal responder. */
 const TERMINAL_METHODS: PaymentMethod[] = ["DEBIT_MACHINE", "CREDIT_MACHINE"];
-
-function splitPaidCents(split: BillSplit): number {
-  return (split.payments ?? []).reduce(
-    (sum, payment) =>
-      sum +
-      payment.amountCents -
-      (payment.reversals ?? []).reduce(
-        (reversed, reversal) => reversed + reversal.amountCents,
-        0,
-      ),
-    0,
-  );
-}
-
-function splitRemainingCents(split: BillSplit): number {
-  return Math.max(0, split.totalCents - splitPaidCents(split));
-}
 
 function unitPriceOf(item: BillItem): number {
   return Math.round(item.totalCents / Math.max(1, item.quantity));
@@ -259,7 +242,7 @@ export function PaymentPanel({
   // alvo e sempre um quinhao em aberto (derivado — quitou por outra via, o
   // alvo avanca sozinho para o proximo quinhao aberto).
   const openSplits = splits.filter(
-    (split) => !split.isPaid && splitRemainingCents(split) > 0,
+    (split) => splitRemainingCents(split) > 0,
   );
   const selectedSplit =
     openSplits.find((split) => split.id === targetSplitId) ??
@@ -688,7 +671,7 @@ export function PaymentPanel({
       // Com divisao criada, o registro exige um quinhao — seleciona o
       // primeiro em aberto para o CTA nunca apontar para a conta inteira.
       const firstOpen = (updated.splits ?? []).find(
-        (split) => !split.isPaid && splitRemainingCents(split) > 0,
+        (split) => splitRemainingCents(split) > 0,
       );
       setTargetSplitId(firstOpen?.id ?? null);
     } catch (error) {
@@ -1126,7 +1109,7 @@ export function PaymentPanel({
                 <ul className="paypanel-parts">
                   {splits.map((split, index) => {
                     const remaining = splitRemainingCents(split);
-                    const partPaid = split.isPaid || remaining <= 0;
+                    const partPaid = remaining <= 0;
                     const active = selectedSplit?.id === split.id;
                     return (
                       <li key={split.id}>

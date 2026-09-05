@@ -43,6 +43,36 @@ const menuKeys = [
   "product-recipe",
 ];
 
+type AiQueryKey = readonly ["brain" | "assistant", string];
+const liveAiKeys = [
+  ["brain", "state"],
+  ["assistant", "briefing"],
+  ["assistant", "recommendations"],
+] as const satisfies readonly AiQueryKey[];
+
+// Materialized/history queries change on their own revisions, not every order.
+const aiRevisionQueries: Readonly<Record<string, readonly AiQueryKey[]>> = {
+  "ai.profile.updated": [["brain", "profile"]],
+  "ai.forecast.updated": [["brain", "forecast"]],
+  "ai.stock.updated": [["brain", "stock"]],
+  "ai.evaluation.updated": [["assistant", "eval"]],
+  "ai.feedback.recorded": [
+    ["assistant", "eval"],
+    ["brain", "learning"],
+  ],
+  "ai.outcome.observed": [
+    ["brain", "economics"],
+    ["brain", "episodes"],
+    ["brain", "learning"],
+  ],
+  "ai.episode.created": [["brain", "episodes"]],
+  "ai.initiative.updated": [["brain", "initiative"]],
+  "ai.autonomy.updated": [
+    ["brain", "autonomy"],
+    ["assistant", "autopilot"],
+  ],
+};
+
 const operationalResyncKeys = Array.from(
   new Set([
     ...tableKeys,
@@ -64,6 +94,7 @@ const operationalResyncKeys = Array.from(
     "settings",
     "delivery",
     "channel-shipping",
+    "branch-regionalization",
   ]),
 );
 
@@ -74,6 +105,10 @@ const operationalResyncKeys = Array.from(
  * quando voltarem a ser observadas.
  */
 export function resyncOperationalQueries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: ["feature-flags", "effective"],
+    refetchType: "active",
+  });
   for (const key of operationalResyncKeys) {
     void queryClient.invalidateQueries({
       queryKey: [key],
@@ -88,6 +123,11 @@ export function invalidateOperationalQueries(
 ) {
   const eventNames = typeof events === "string" ? [events] : events;
   const keys = new Set<string>();
+  const aiKeys = new Map<string, AiQueryKey>();
+  const addAiKeys = (queryKeys: readonly AiQueryKey[]) => {
+    queryKeys.forEach((key) => aiKeys.set(key.join("/"), key));
+  };
+  let capabilitiesChanged = false;
   let deliveriesChanged = false;
 
   for (const event of eventNames) {
@@ -154,11 +194,7 @@ export function invalidateOperationalQueries(
 
     if (tableEvent || orderEvent || productionEvent || billEvent) {
       tableKeys.forEach((key) => keys.add(key));
-      // Cerebro Operacional: o estado neural deriva desses mesmos eventos.
-      keys.add("brain");
-      // Passo 1 (cognicao por evento): o briefing da Sinapse deixa de ser um
-      // metronomo de 20s e passa a re-raciocinar QUANDO a operacao muda de fato.
-      keys.add("assistant");
+      addAiKeys(liveAiKeys);
     }
 
     if (orderEvent || productionEvent) {
@@ -182,6 +218,7 @@ export function invalidateOperationalQueries(
 
     if (inventoryEvent) {
       inventoryKeys.forEach((key) => keys.add(key));
+      addAiKeys([["brain", "stock"]]);
     }
 
     if (menuEvent || inventoryEvent) {
@@ -199,9 +236,21 @@ export function invalidateOperationalQueries(
         "operational-alerts",
         "operational-alerts-summary",
         "ai-learning",
-        // nudges da iniciativa + recomendacoes chegam por alerta/evento de IA
-        "assistant",
       ].forEach((key) => keys.add(key));
+      addAiKeys([
+        ["assistant", "briefing"],
+        ["assistant", "recommendations"],
+        ["brain", "initiative"],
+      ]);
+    }
+
+    addAiKeys(aiRevisionQueries[event] ?? []);
+    if (
+      event === "feature_flag.changed" ||
+      event === "release_capabilities.changed" ||
+      accessEvent
+    ) {
+      capabilitiesChanged = true;
     }
 
     if (channelDisputeEvent) {
@@ -255,6 +304,14 @@ export function invalidateOperationalQueries(
 
   if (deliveriesChanged && !keys.has("delivery")) {
     void invalidateDeliveryQueries(queryClient);
+  }
+  if (capabilitiesChanged) {
+    void queryClient.invalidateQueries({
+      queryKey: ["feature-flags", "effective"],
+    });
+  }
+  for (const queryKey of aiKeys.values()) {
+    void queryClient.invalidateQueries({ queryKey });
   }
   for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: [key] });

@@ -12,6 +12,7 @@ import { ReportsService } from './reports.service';
  * no dia em que a variável perder a carteira. Este literal é o contrato.
  */
 const WITHOUT_DESTINATION = {
+  method: { not: 'PENDING' },
   cashRegisterId: null,
   reviewedOutsideCashAt: null,
   ignoredAt: null,
@@ -19,6 +20,7 @@ const WITHOUT_DESTINATION = {
 };
 
 const IN_WALLET = {
+  method: { not: 'PENDING' },
   cashRegisterId: null,
   reviewedOutsideCashAt: null,
   ignoredAt: null,

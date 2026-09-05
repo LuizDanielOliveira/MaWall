@@ -96,6 +96,7 @@ function quietData(overrides = {}) {
       aguardPgtoCents: 0,
       faturamentoCents: 0,
       faturamentoVsMediaPct: null,
+      paymentAmountsKnown: true,
     },
     vitals: {
       cargaCozinhaPct: 0,
@@ -112,12 +113,16 @@ function quietData(overrides = {}) {
       overdueCount: 0,
       avgPrepMin: null,
       targetMin: null,
+      matchedAvgPrepMin: null,
+      withTargetCount: 0,
+      withoutTargetCount: 0,
     },
     shiftState: "open",
     shiftOpenedAt: null,
     isLoading: false,
     sources: {
       tables: ready([]),
+      orders: ready({ orders: { activeCount: 0, createdLastHour: 0 } }),
       kitchen: ready([]),
       bar: ready([]),
       shiftCurrent: ready(null),
@@ -327,9 +332,16 @@ test("leitura indisponível vence a leitura atrasada: a frase diz o que acontece
 test("salão sem leitura: o tile diz 'sem leitura', não '0% · 0 pessoas em 0 lugares'", () => {
   const domains = model.buildLiveDomains({
     t,
+    profileSource: ready(null),
+    stockSource: ready(null),
+    laborSource: ready(null),
+    deliverySource: ready(null),
+    timeZone: "UTC",
+    formatClock: String,
     data: quietData({
       sources: {
         tables: failed(),
+        orders: failed(),
         kitchen: ready([]),
         bar: ready([]),
         shiftCurrent: ready(null),
@@ -356,6 +368,12 @@ test("salão sem leitura: o tile diz 'sem leitura', não '0% · 0 pessoas em 0 l
 test("salão lido e vazio: zero é medição, e o tile mostra o zero", () => {
   const domains = model.buildLiveDomains({
     t,
+    profileSource: ready(null),
+    stockSource: ready(null),
+    laborSource: ready(null),
+    deliverySource: ready(null),
+    timeZone: "UTC",
+    formatClock: String,
     data: quietData(),
     profile: null,
     delivery: null,

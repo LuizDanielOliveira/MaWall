@@ -1757,6 +1757,24 @@ export class OrdersService {
         'ON_ORDER_SENT',
       );
 
+      // Servicos sem praca nascem entregues: tambem atravessam pronto e
+      // entregue. O timing congelado seleciona a baixa, que e idempotente.
+      const serviceItemIds = serviceItems.map((item) => item.id);
+      if (serviceItemIds.length > 0) {
+        await this.stockService.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          serviceItemIds,
+          'ON_ITEM_READY',
+        );
+        await this.stockService.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          serviceItemIds,
+          'ON_ITEM_DELIVERED',
+        );
+      }
+
       const hasProductionItems = groupedByStation.size > 0;
       const totals = await this.recalculateBill(
         tx,
@@ -2148,481 +2166,472 @@ export class OrdersService {
 
   async cancel(user: JwtPayload, id: string, dto: CancelOrderDto) {
     const branchId = this.getBranchId(user);
-
-    const order = await this.prisma.order.findFirst({
-      where: {
-        id,
-        tenantId: user.tenantId,
-        branchId,
-      },
-      include: {
-        items: true,
-        session: { select: { bill: { select: { id: true } } } },
-        // A conta DIRETA do pedido (`Bill.orderId`, relacao `DirectOrderBill`):
-        // balcao, delivery, link publico aceito e canal/iFood pago na entrega.
-        // Ver "A CONTA DO PEDIDO TEM DOIS ENDERECOS", abaixo.
-        bill: { select: { id: true, status: true, paidCents: true } },
-        // So o id: a pergunta aqui e "este pedido tem para quem pedir
-        // cancelamento no parceiro?", e a resposta e a existencia do vinculo.
-        channelLink: { select: { id: true } },
-      },
+    const include = {
+      items: true,
+      session: { include: { table: true, bill: true } },
+      bill: { select: { id: true, status: true, paidCents: true } },
+      channelLink: { select: { id: true } },
+    } satisfies Prisma.OrderInclude;
+    const snapshot = await this.prisma.order.findFirst({
+      where: { id, tenantId: user.tenantId, branchId },
+      include,
     });
-
-    if (!order) {
+    if (!snapshot) {
       throw new NotFoundException('Pedido não encontrado');
     }
-
-    if (order.status === OrderStatus.CANCELLED) {
+    if (snapshot.status === OrderStatus.CANCELLED) {
       throw new BadRequestException('Pedido já cancelado');
-    }
-
-    /*
-     * PEDIDO DO IFOOD NAO SE CANCELA POR AQUI.
-     *
-     * Este metodo cancela LOCALMENTE: pedido, comandas e corrida caem, e o
-     * parceiro nunca fica sabendo — o iFood segue com o pedido vivo, o cliente
-     * esperando e a loja penalizada por um cancelamento que nunca foi pedido.
-     * Era o bypass que deixava o "Cancelar pedido" generico contornar a recusa
-     * com motivo do catalogo (DRAFT) e o cancelamento com aviso ao parceiro
-     * (aceito), os dois em `ChannelOrderReviewService`.
-     *
-     * O criterio e origem IFOOD COM vinculo: e o vinculo que da ao comando
-     * REQUEST_CANCELLATION um destino. Pedido reclassificado a mao (sem
-     * vinculo) continua cancelavel aqui, porque nao ha parceiro para avisar.
-     * O sync do parceiro (CAN) nao passa por este metodo — ele tem o caminho
-     * proprio dentro da transacao do polling.
-     */
-    if (order.origin === OrderOrigin.IFOOD && order.channelLink) {
-      throw new ConflictException({
-        code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION',
-        message:
-          'Pedido do iFood: cancele pelo iFood, com um motivo do catálogo do ' +
-          'parceiro, para o cancelamento chegar ao cliente.',
-      });
     }
 
     const settings = await this.settingsService.ensureBranchSettings(
       user.tenantId,
       branchId,
     );
-
-    // Config da filial: motivo obrigatório no cancelamento.
     if (settings.requireCancelReason && !dto.reason?.trim()) {
       throw new BadRequestException('Informe o motivo do cancelamento.');
     }
 
-    const isDraft = order.status === OrderStatus.DRAFT;
-
-    if (!isDraft) {
-      // Cancelar pedido JÁ ENVIADO só se a filial permitir e nada entrou em
-      // preparo (Configurações → Pedidos e conta).
-      if (!settings.allowCancelSentOrderBeforePreparation) {
-        throw new BadRequestException({
-          statusCode: 400,
-          code: 'ORDER_DRAFT_ONLY',
-          message: 'Somente pedidos em rascunho podem ser cancelados por aqui.',
+    const assertCancelable = (order: NonNullable<typeof snapshot>) => {
+      if (order.status === OrderStatus.CANCELLED) {
+        throw new BadRequestException('Pedido já cancelado');
+      }
+      // O vinculo exige cancelamento pelo parceiro. O CAN tem seu proprio
+      // caminho transacional; esta operacao nao pode cancela-lo so localmente.
+      if (order.origin === OrderOrigin.IFOOD && order.channelLink) {
+        throw new ConflictException({
+          code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION',
+          message:
+            'Pedido do iFood: cancele pelo iFood, com um motivo do catálogo do ' +
+            'parceiro, para o cancelamento chegar ao cliente.',
         });
       }
-      const startedStatuses: OrderItemStatus[] = [
-        OrderItemStatus.IN_PREPARATION,
-        OrderItemStatus.READY,
-        OrderItemStatus.DELIVERED,
-      ];
-      if (order.items.some((item) => startedStatuses.includes(item.status))) {
-        throw new BadRequestException(
-          'Pedido já entrou em preparo e não pode ser cancelado.',
+      if (order.status !== OrderStatus.DRAFT) {
+        if (!settings.allowCancelSentOrderBeforePreparation) {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: 'ORDER_DRAFT_ONLY',
+            message:
+              'Somente pedidos em rascunho podem ser cancelados por aqui.',
+          });
+        }
+        const startedStatuses: OrderItemStatus[] = [
+          OrderItemStatus.IN_PREPARATION,
+          OrderItemStatus.READY,
+          OrderItemStatus.DELIVERED,
+        ];
+        if (order.items.some((item) => startedStatuses.includes(item.status))) {
+          throw new BadRequestException(
+            'Pedido já entrou em preparo e não pode ser cancelado.',
+          );
+        }
+      }
+    };
+    assertCancelable(snapshot);
+
+    // Mesa usa a conta da sessao; balcao/delivery usam a conta direta.
+    // Este snapshot serve apenas para localizar os locks, nunca para decidir
+    // quais itens cancelar ou se o pedido ja foi enviado.
+    const expectedBillId =
+      snapshot.session?.bill?.id ?? snapshot.bill?.id ?? null;
+    const expectedTableId = snapshot.session?.tableId ?? null;
+    const {
+      order: cancelled,
+      delivery: cancelledDelivery,
+      before,
+    } = await this.prisma.$transaction(async (tx) => {
+      // Mesma hierarquia de send/addItem/merge: Bill -> Table -> Order.
+      // Nenhum item ou ingrediente e alterado antes de reler sob os locks.
+      if (expectedBillId) {
+        const lockedBill = await lockBillForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          expectedBillId,
         );
+        if (!lockedBill) {
+          throw new ConflictException('A conta mudou. Atualize o pedido.');
+        }
       }
-    }
-
-    const itemIds = order.items.map((item) => item.id);
-    /*
-     * A CONTA DO PEDIDO TEM DOIS ENDERECOS — e ate 02/09/2026 so um era lido.
-     *
-     * Mesa: a conta e da SESSAO (`Bill.tableSessionId`) e o pedido chega a ela
-     * por `order.session.bill`. Balcao, delivery, link publico aceito e
-     * canal/iFood pago na entrega: a conta e do PEDIDO (`Bill.orderId`,
-     * `tableSessionId` nulo — `DirectOrderService.create`, `channel-bill.ts`).
-     * A conta direta ACEITA reserva de QR pelo painel (`POST
-     * bills/:billId/pix-charges` so exige PAYMENT_REQUESTED|PARTIALLY_PAID), e
-     * a guarda de cobranca ativa la embaixo nao a enxergava: pedido do iFood
-     * pago na entrega, materializado com itens SENT e reclassificado a mao
-     * (sem vinculo — o caso que a guarda de origem acima mantem cancelavel),
-     * com um QR PENDING na conta direta, era cancelado sem NENHUMA leitura de
-     * cobranca. O pedido caia, o estoque voltava e o QR continuava vivo para
-     * o cliente pagar um pedido cancelado. E como `send` e o balcao carimbam
-     * IN_PREPARATION no proprio envio, os unicos pedidos enviados que chegam
-     * ate aqui com itens SENT sao justamente os de canal — os que tem a conta
-     * direta. A guarda cobria a conta que nao chegava e ignorava a que chega.
-     *
-     * `Bill.orderId` e unico, entao ha no maximo uma conta direta por pedido.
-     * A da sessao tem precedencia por ser a que as linhas do pedido alimentam
-     * (`addBillItem`); as duas nunca coexistem nos escritores atuais.
-     */
-    const sessionBillId = order.session?.bill?.id ?? null;
-    const directBill = order.bill;
-    const billId = sessionBillId ?? directBill?.id ?? null;
-    // A transacao devolve as DUAS coisas em vez de escrever numa variavel de
-    // fora: o aviso de tempo real da corrida so pode sair DEPOIS do commit, e o
-    // compilador nao enxerga atribuicao feita dentro do callback — devolver e o
-    // que mantem o tipo honesto sem asserção.
-    const { order: cancelled, delivery: cancelledDelivery } =
-      await this.prisma.$transaction(async (tx) => {
-        const now = new Date();
-
-        await tx.orderItem.updateMany({
-          where: {
-            orderId: order.id,
-            status: { not: OrderItemStatus.CANCELLED },
-          },
-          data: {
-            status: OrderItemStatus.CANCELLED,
-            cancelledAt: now,
-            cancelledBy: user.sub,
-            cancelReason: dto.reason,
-          },
+      if (expectedTableId) {
+        const lockedTable = await lockRestaurantTableForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          expectedTableId,
+        );
+        if (!lockedTable) {
+          throw new ConflictException('A mesa mudou. Atualize o pedido.');
+        }
+      }
+      const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT "id" FROM "Order"
+            WHERE "id" = ${id}
+              AND "tenantId" = ${user.tenantId}
+              AND "branchId" = ${branchId}
+            FOR UPDATE`,
+      );
+      const order = await tx.order.findFirst({
+        where: { id, tenantId: user.tenantId, branchId },
+        include,
+      });
+      if (order?.status === OrderStatus.CANCELLED) {
+        throw new BadRequestException('Pedido já cancelado');
+      }
+      if (
+        lockedOrders.length !== 1 ||
+        !order ||
+        order.status !== snapshot.status ||
+        order.tableSessionId !== snapshot.tableSessionId ||
+        (order.session?.tableId ?? null) !== expectedTableId ||
+        (order.session?.bill?.id ?? null) !==
+          (snapshot.session?.bill?.id ?? null) ||
+        (order.bill?.id ?? null) !== (snapshot.bill?.id ?? null) ||
+        (order.session &&
+          (order.session.status !== TableSessionStatus.OPEN ||
+            order.session.table.currentSessionId !== order.tableSessionId))
+      ) {
+        throw new ConflictException({
+          code: 'ORDER_CHANGED',
+          message: 'O pedido ou atendimento mudou. Atualize antes de cancelar.',
         });
+      }
+      assertCancelable(order);
+      const isDraft = order.status === OrderStatus.DRAFT;
+      const itemIds = order.items.map((item) => item.id);
+      const sessionBillId = order.session?.bill?.id ?? null;
+      const directBill = order.bill;
+      const billId = sessionBillId ?? directBill?.id ?? null;
+      const now = new Date();
 
-        // Pedido enviado: desfaz tickets de produção e itens da conta gerados.
-        if (!isDraft && itemIds.length > 0) {
-          if (billId) {
-            /*
-             * A CONTA VEM ANTES DOS INGREDIENTES — e a ordem e o ponto.
-             *
-             * `send` trava a conta na PRIMEIRA linha da transacao
-             * (`lockBillForUpdate`) e so depois baixa estoque
-             * (`consumeOrderItemsAtTiming` -> UPDATE em Ingredient); o
-             * fechamento da conta (`bills.service.ts`, consumo ON_BILL_CLOSED)
-             * segue a mesma hierarquia conta -> ingredientes. Em 02/09/2026 a
-             * primeira versao desta devolucao tomava os ingredientes ANTES da
-             * conta: cancelar o pedido A enquanto outro operador enviava o
-             * pedido B na MESMA conta com ingrediente em comum fechava ciclo
-             * (o envio segura a conta e espera o ingrediente; o cancelamento
-             * segura o ingrediente e espera a conta), o Postgres abortava um
-             * dos dois (40P01 -> P2034) e, como este metodo nao tem retry, o
-             * garcom via um 500. Travar a conta primeiro poe o cancelamento na
-             * mesma fila do envio: quem chega depois espera o commit do outro e
-             * segue. Prova com duas conexoes reais em
-             * `order-cancel-stock-release.integration.spec.ts`.
-             *
-             * COBRANCA ONLINE ATIVA TRAVA O CANCELAMENTO (achado CACE-MONEY-04).
-             *
-             * Todo caminho de `BillsService` que REDUZ o total de uma conta
-             * confere antes se existe cobranca online viva para aquele saldo
-             * (`applyDiscount`, `registerPaymentInternal`). Este metodo reduzia
-             * o total pelo outro lado — apagando as linhas da conta — sem olhar
-             * para cobranca nenhuma: o pedido caia, o total ia a zero, e o QR
-             * continuava cobravel pelo valor antigo do lado do provedor. O piso
-             * `total >= pago` nao segura isso porque PENDING nao e dinheiro
-             * recebido.
-             *
-             * Nao ha porta para cancelar um QR PENDING no provedor (a porta de
-             * Pix so cria, consulta e estorna; `terminal/cancel` e so da
-             * maquininha), entao a regra e a conservadora: RECUSAR, com o mesmo
-             * codigo que a conta ja usa. O caminho real do operador e conciliar
-             * ou esperar o QR expirar (`CHARGE_EXPIRES_MIN`, 30 min) e atualizar
-             * a cobranca (`POST charges/:id/refresh`, ou a varredura) para ela
-             * virar EXPIRED — e e isso que a mensagem diz. `PAID` tambem trava:
-             * o dinheiro ja entrou e ainda nao virou lancamento; derrubar o
-             * total agora e decisao de estorno no caixa, nao efeito de um botao.
-             *
-             * A guarda fica ANTES da devolucao de estoque de proposito: a recusa
-             * sai sem ter escrito ajuste nenhum. E o lock da conta vem antes da
-             * leitura: a reserva de cobranca toma o mesmo lock, entao uma
-             * cobranca que nasca no meio ou espera este cancelamento commitar
-             * (e nasce sobre a conta ja recalculada) ou commita antes e e vista
-             * aqui. Vale para as DUAS contas — da sessao e direta —, porque as
-             * duas aceitam reserva pela mesma porta.
-             */
-            const locked = await lockBillForUpdate(
-              tx,
-              user.tenantId,
+      await tx.orderItem.updateMany({
+        where: {
+          orderId: order.id,
+          status: { not: OrderItemStatus.CANCELLED },
+        },
+        data: {
+          status: OrderItemStatus.CANCELLED,
+          cancelledAt: now,
+          cancelledBy: user.sub,
+          cancelReason: dto.reason,
+        },
+      });
+
+      // Pedido enviado: desfaz tickets de produção e itens da conta gerados.
+      if (!isDraft && itemIds.length > 0) {
+        if (billId) {
+          /*
+           * A CONTA VEM ANTES DOS INGREDIENTES — e a ordem e o ponto.
+           *
+           * `send` trava a conta na PRIMEIRA linha da transacao
+           * (`lockBillForUpdate`) e so depois baixa estoque
+           * (`consumeOrderItemsAtTiming` -> UPDATE em Ingredient); o
+           * fechamento da conta (`bills.service.ts`, consumo ON_BILL_CLOSED)
+           * segue a mesma hierarquia conta -> ingredientes. Em 02/09/2026 a
+           * primeira versao desta devolucao tomava os ingredientes ANTES da
+           * conta: cancelar o pedido A enquanto outro operador enviava o
+           * pedido B na MESMA conta com ingrediente em comum fechava ciclo
+           * (o envio segura a conta e espera o ingrediente; o cancelamento
+           * segura o ingrediente e espera a conta), o Postgres abortava um
+           * dos dois (40P01 -> P2034) e, como este metodo nao tem retry, o
+           * garcom via um 500. Travar a conta primeiro poe o cancelamento na
+           * mesma fila do envio: quem chega depois espera o commit do outro e
+           * segue. Prova com duas conexoes reais em
+           * `order-cancel-stock-release.integration.spec.ts`.
+           *
+           * COBRANCA ONLINE ATIVA TRAVA O CANCELAMENTO (achado CACE-MONEY-04).
+           *
+           * Todo caminho de `BillsService` que REDUZ o total de uma conta
+           * confere antes se existe cobranca online viva para aquele saldo
+           * (`applyDiscount`, `registerPaymentInternal`). Este metodo reduzia
+           * o total pelo outro lado — apagando as linhas da conta — sem olhar
+           * para cobranca nenhuma: o pedido caia, o total ia a zero, e o QR
+           * continuava cobravel pelo valor antigo do lado do provedor. O piso
+           * `total >= pago` nao segura isso porque PENDING nao e dinheiro
+           * recebido.
+           *
+           * Nao ha porta para cancelar um QR PENDING no provedor (a porta de
+           * Pix so cria, consulta e estorna; `terminal/cancel` e so da
+           * maquininha), entao a regra e a conservadora: RECUSAR, com o mesmo
+           * codigo que a conta ja usa. O caminho real do operador e conciliar
+           * ou esperar o QR expirar (`CHARGE_EXPIRES_MIN`, 30 min) e atualizar
+           * a cobranca (`POST charges/:id/refresh`, ou a varredura) para ela
+           * virar EXPIRED — e e isso que a mensagem diz. `PAID` tambem trava:
+           * o dinheiro ja entrou e ainda nao virou lancamento; derrubar o
+           * total agora e decisao de estorno no caixa, nao efeito de um botao.
+           *
+           * A guarda fica ANTES da devolucao de estoque de proposito: a recusa
+           * sai sem ter escrito ajuste nenhum. E o lock da conta vem antes da
+           * leitura: a reserva de cobranca toma o mesmo lock, entao uma
+           * cobranca que nasca no meio ou espera este cancelamento commitar
+           * (e nasce sobre a conta ja recalculada) ou commita antes e e vista
+           * aqui. Vale para as DUAS contas — da sessao e direta —, porque as
+           * duas aceitam reserva pela mesma porta.
+           */
+          const activeCharge = await tx.paymentCharge.findFirst({
+            where: {
+              tenantId: user.tenantId,
               branchId,
               billId,
-            );
-            if (!locked) {
-              throw new BadRequestException('Conta não encontrada');
-            }
-            const activeCharge = await tx.paymentCharge.findFirst({
-              where: {
-                tenantId: user.tenantId,
-                branchId,
-                billId,
-                /*
-                 * DISPUTED ENTRA PELO MESMO ARGUMENTO DE PAID (02/09/2026).
-                 *
-                 * A lista nasceu com os dois unicos estados vivos que existiam.
-                 * O chargeback trouxe DISPUTED, que vem de PAID: o cliente
-                 * contestou, e na mediacao o razao NAO muda (reverter agora
-                 * seria devolver duas vezes se a casa ganhar), entao a conta
-                 * segue com `paidCents: 0`. E literalmente o estado que o
-                 * comentario acima descreve — dinheiro que entrou e ainda nao
-                 * virou lancamento —, e era o unico que a guarda deixava
-                 * passar: o cancelamento seguia, o estoque voltava e a conta
-                 * direta caia pelo CAS de `paidCents: 0`; se a casa ganhasse a
-                 * disputa, a cobranca voltava a PAID apontando para uma conta
-                 * CANCELADA.
-                 *
-                 * CHARGED_BACK fica de fora de proposito: ali o dinheiro ja
-                 * saiu e o razao ja recebeu o estorno forcado — nao ha
-                 * cobranca viva segurando este pedido.
-                 */
-                status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
-              },
-              select: { id: true, rail: true },
-            });
-            if (activeCharge) {
-              // O codigo e um so (a conta e o painel ja o tratam); a FRASE e
-              // por trilho, porque o gesto do operador e outro: intencao armada
-              // na maquininha se conclui ou se cancela na propria maquininha
-              // (`POST charges/:id/terminal/cancel`), nao esperando QR expirar.
-              throw new ConflictException({
-                code: 'PIX_CHARGE_ACTIVE',
-                message:
-                  activeCharge.rail === PaymentChargeRail.TERMINAL
-                    ? 'Existe uma cobrança armada na maquininha para esta conta. ' +
-                      'Conclua ou cancele a cobrança na maquininha antes de ' +
-                      'cancelar o pedido.'
-                    : 'Existe uma cobrança online ativa nesta conta. Concilie a ' +
-                      'cobrança, ou aguarde o QR expirar e atualize a cobrança, ' +
-                      'antes de cancelar o pedido.',
-              });
-            }
-          }
-
-          /*
-           * O ESTOQUE VOLTA — e ate 02/09/2026 nao voltava (achado CACE-02).
-           *
-           * `send` baixa estoque no envio quando o momento da filial e
-           * ON_ORDER_SENT. Este metodo desfazia TUDO menos isso: itens,
-           * comandas, linhas da conta e corrida caiam, e o ingrediente ficava
-           * baixado para sempre — cada cancelamento antes do preparo era uma
-           * perda de inventario sem nenhum movimento que a explicasse.
-           *
-           * O primitivo e o MESMO do CAN do iFood (`releaseOrderItemsWithin`):
-           * grava o inverso de cada SALE_CONSUMPTION congelado como ADJUSTMENT
-           * referenciando o item, e e idempotente pela chave unica — a segunda
-           * chamada encontra o ajuste e nao devolve de novo. Chamado direto no
-           * `tx`, como `cancelDeliveryWithin` logo abaixo: ele opera so sobre a
-           * transacao que ja esta aberta.
-           *
-           * DEPOIS da conta, de proposito — ver o bloco acima: e a ordem de
-           * `send` e do fechamento da conta (conta -> ingredientes), e os tres
-           * caminhos nunca cruzam locks em sentidos opostos.
-           *
-           * ANTES DE APAGAR AS COMANDAS, tambem de proposito.
-           * `preparationStartedItemIds` le DUAS fontes de evidencia de preparo:
-           * os carimbos do item e as comandas READY/DELIVERED
-           * (`kitchenTicket.items`). Ate 02/09/2026 o `deleteMany` de
-           * `kitchenTicketItem` rodava antes desta chamada, entao a segunda
-           * fonte chegava aqui sempre vazia — o primitivo foi desenhado com
-           * duas fontes e era chamado com uma so.
-           *
-           * `PREPARATION_STARTED` derruba a transacao inteira: ingrediente que
-           * ja virou prato e desperdicio, nao estoque, e a guarda de status la
-           * em cima nao enxerga os carimbos de tempo que este primitivo le.
-           */
-          const devolucao = await releaseOrderItemsWithin(
-            tx,
-            {
-              tenantId: user.tenantId,
-              branchId,
-              orderId: order.id,
-              actorId: user.sub,
+              /*
+               * DISPUTED ENTRA PELO MESMO ARGUMENTO DE PAID (02/09/2026).
+               *
+               * A lista nasceu com os dois unicos estados vivos que existiam.
+               * O chargeback trouxe DISPUTED, que vem de PAID: o cliente
+               * contestou, e na mediacao o razao NAO muda (reverter agora
+               * seria devolver duas vezes se a casa ganhar), entao a conta
+               * segue com `paidCents: 0`. E literalmente o estado que o
+               * comentario acima descreve — dinheiro que entrou e ainda nao
+               * virou lancamento —, e era o unico que a guarda deixava
+               * passar: o cancelamento seguia, o estoque voltava e a conta
+               * direta caia pelo CAS de `paidCents: 0`; se a casa ganhasse a
+               * disputa, a cobranca voltava a PAID apontando para uma conta
+               * CANCELADA.
+               *
+               * CHARGED_BACK fica de fora de proposito: ali o dinheiro ja
+               * saiu e o razao ja recebeu o estorno forcado — nao ha
+               * cobranca viva segurando este pedido.
+               */
+              status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
             },
-            itemIds,
-            dto.reason?.trim()
-              ? `Devolucao ao estoque: pedido cancelado (${dto.reason.trim().slice(0, 200)})`
-              : 'Devolucao ao estoque: pedido cancelado antes do preparo.',
-          );
-          if (devolucao.outcome === 'PREPARATION_STARTED') {
-            throw new BadRequestException(
-              'Pedido já entrou em preparo e não pode ser cancelado.',
-            );
-          }
-
-          await tx.kitchenTicketItem.deleteMany({
-            where: { orderItemId: { in: itemIds } },
+            select: { id: true, rail: true },
           });
-          // Cancela tickets que ficaram sem itens.
-          const emptyTickets = await tx.kitchenTicket.findMany({
-            where: { orderId: order.id, items: { none: {} } },
-            select: { id: true },
-          });
-          if (emptyTickets.length > 0) {
-            await tx.kitchenTicket.updateMany({
-              where: { id: { in: emptyTickets.map((t) => t.id) } },
-              data: { status: 'CANCELLED', cancelledAt: now },
+          if (activeCharge) {
+            // O codigo e um so (a conta e o painel ja o tratam); a FRASE e
+            // por trilho, porque o gesto do operador e outro: intencao armada
+            // na maquininha se conclui ou se cancela na propria maquininha
+            // (`POST charges/:id/terminal/cancel`), nao esperando QR expirar.
+            throw new ConflictException({
+              code: 'PIX_CHARGE_ACTIVE',
+              message:
+                activeCharge.rail === PaymentChargeRail.TERMINAL
+                  ? 'Existe uma cobrança armada na maquininha para esta conta. ' +
+                    'Conclua ou cancele a cobrança na maquininha antes de ' +
+                    'cancelar o pedido.'
+                  : 'Existe uma cobrança online ativa nesta conta. Concilie a ' +
+                    'cobrança, ou aguarde o QR expirar e atualize a cobrança, ' +
+                    'antes de cancelar o pedido.',
             });
-          }
-
-          if (sessionBillId) {
-            // A conta ja esta travada la em cima; aqui so caem as linhas do
-            // pedido e o total e recalculado sem elas (`recalculateBill` retoma
-            // o mesmo lock, o que dentro da mesma transacao nao espera nada).
-            await tx.billItem.deleteMany({
-              where: { billId: sessionBillId, orderItemId: { in: itemIds } },
-            });
-            await this.recalculateBill(
-              tx,
-              sessionBillId,
-              user.tenantId,
-              branchId,
-            );
-          } else if (directBill && directBill.status !== BillStatus.CANCELLED) {
-            /*
-             * A CONTA DIRETA CAI JUNTO — como no CAN do parceiro
-             * (`settlePartnerCancellation`, integration-sync.service.ts).
-             *
-             * Sem mesa consumindo, a conta direta e a venda deste pedido e so
-             * dele. Deixa-la PAYMENT_REQUESTED depois do cancelamento era
-             * deixar o caixa receber por um pedido que nao existe mais — o
-             * mesmo furo do QR, pela porta do dinheiro fisico. As linhas ficam
-             * (sao o historico do que foi vendido e cancelado, e a conta
-             * cancelada nao entra em soma nenhuma); o que muda e o status, por
-             * CAS sobre `paidCents: 0`, ja sob o lock tomado la em cima.
-             *
-             * Conta com dinheiro registrado NAO cai — e NAO deixa cancelar.
-             * Dinheiro que entrou precisa de estorno, e estorno e decisao humana
-             * no caixa (`bills/:id/reversals`), nao efeito colateral de um
-             * botao: o mesmo criterio da cobranca PAID acima e da corrida ja
-             * baixada em `cancelDeliveryWithin`. A recusa derruba a transacao
-             * inteira, como as outras.
-             */
-            const cancelledBill = await tx.bill.updateMany({
-              where: {
-                id: directBill.id,
-                tenantId: user.tenantId,
-                branchId,
-                status: { in: [BillStatus.OPEN, BillStatus.PAYMENT_REQUESTED] },
-                paidCents: 0,
-              },
-              data: {
-                status: BillStatus.CANCELLED,
-                closedAt: now,
-                closedBy: user.sub,
-              },
-            });
-            if (cancelledBill.count !== 1) {
-              throw new ConflictException({
-                code: 'BILL_HAS_PAYMENT',
-                message:
-                  'A conta deste pedido já tem pagamento registrado ou foi ' +
-                  'fechada. Estorne o pagamento no caixa antes de cancelar o ' +
-                  'pedido.',
-              });
-            }
           }
         }
 
         /*
-         * CAS NO STATUS, DENTRO DA TRANSACAO (PAY-FINANCIAL-FLOOR-001).
+         * O ESTOQUE VOLTA — e ate 02/09/2026 nao voltava (achado CACE-02).
          *
-         * A leitura la em cima ("Pedido ja cancelado") acontece FORA desta
-         * transacao. Em 23/08/2026 a prova de concorrencia mostrou o furo: seis
-         * cancelamentos do mesmo pedido disparados no mesmo tick liam todos
-         * SENT, entravam todos aqui e todos commitavam — seis eventos de
-         * sessao, seis linhas de auditoria e o carimbo `cancelledAt` reescrito
-         * pelo ultimo. O piso `total >= pago` ja segurava (a conta e travada
-         * por `recalculateBill`), mas "um so vence" nao.
+         * `send` baixa estoque no envio quando o momento da filial e
+         * ON_ORDER_SENT. Este metodo desfazia TUDO menos isso: itens,
+         * comandas, linhas da conta e corrida caiam, e o ingrediente ficava
+         * baixado para sempre — cada cancelamento antes do preparo era uma
+         * perda de inventario sem nenhum movimento que a explicasse.
          *
-         * `updateMany` com `status != CANCELLED` e o compare-and-set: o segundo
-         * contendor espera o lock da linha, reavalia o WHERE ja com o commit do
-         * primeiro, afeta zero linhas e a transacao inteira reverte — evento,
-         * auditoria e mudanca de itens incluidos. A ordem dos locks (itens ->
-         * conta -> ingredientes -> comandas -> conta -> pedido) e compativel
-         * com `send` e com o fechamento da conta, de proposito.
+         * O primitivo e o MESMO do CAN do iFood (`releaseOrderItemsWithin`):
+         * grava o inverso de cada SALE_CONSUMPTION congelado como ADJUSTMENT
+         * referenciando o item, e e idempotente pela chave unica — a segunda
+         * chamada encontra o ajuste e nao devolve de novo. Chamado direto no
+         * `tx`, como `cancelDeliveryWithin` logo abaixo: ele opera so sobre a
+         * transacao que ja esta aberta.
+         *
+         * DEPOIS da conta, de proposito — ver o bloco acima: e a ordem de
+         * `send` e do fechamento da conta (conta -> ingredientes), e os tres
+         * caminhos nunca cruzam locks em sentidos opostos.
+         *
+         * ANTES DE APAGAR AS COMANDAS, tambem de proposito.
+         * `preparationStartedItemIds` le DUAS fontes de evidencia de preparo:
+         * os carimbos do item e as comandas READY/DELIVERED
+         * (`kitchenTicket.items`). Ate 02/09/2026 o `deleteMany` de
+         * `kitchenTicketItem` rodava antes desta chamada, entao a segunda
+         * fonte chegava aqui sempre vazia — o primitivo foi desenhado com
+         * duas fontes e era chamado com uma so.
+         *
+         * `PREPARATION_STARTED` derruba a transacao inteira: ingrediente que
+         * ja virou prato e desperdicio, nao estoque, e a guarda de status la
+         * em cima nao enxerga os carimbos de tempo que este primitivo le.
          */
-        const claimed = await tx.order.updateMany({
-          where: {
-            id: order.id,
+        const devolucao = await releaseOrderItemsWithin(
+          tx,
+          {
             tenantId: user.tenantId,
             branchId,
-            status: { not: OrderStatus.CANCELLED },
+            orderId: order.id,
+            actorId: user.sub,
           },
-          data: {
-            status: OrderStatus.CANCELLED,
-            cancelledAt: now,
-            cancelReason: dto.reason,
-          },
-        });
-        if (claimed.count !== 1) {
-          throw new BadRequestException('Pedido já cancelado');
+          itemIds,
+          dto.reason?.trim()
+            ? `Devolucao ao estoque: pedido cancelado (${dto.reason.trim().slice(0, 200)})`
+            : 'Devolucao ao estoque: pedido cancelado antes do preparo.',
+        );
+        if (devolucao.outcome === 'PREPARATION_STARTED') {
+          throw new BadRequestException(
+            'Pedido já entrou em preparo e não pode ser cancelado.',
+          );
         }
-        const updatedOrder = await tx.order.findFirstOrThrow({
-          where: { id: order.id, tenantId: user.tenantId, branchId },
-        });
 
-        if (order.tableSessionId) {
-          await tx.tableSessionEvent.create({
-            data: {
-              tenantId: user.tenantId,
-              branchId,
-              tableSessionId: order.tableSessionId,
-              type: 'order.cancelled',
-              message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
-              createdBy: user.sub,
-              metadata: this.toJson({
-                orderId: order.id,
-                reason: dto.reason ?? null,
-              }),
-            },
+        await tx.kitchenTicketItem.deleteMany({
+          where: { orderItemId: { in: itemIds } },
+        });
+        // Cancela tickets que ficaram sem itens.
+        const emptyTickets = await tx.kitchenTicket.findMany({
+          where: { orderId: order.id, items: { none: {} } },
+          select: { id: true },
+        });
+        if (emptyTickets.length > 0) {
+          await tx.kitchenTicket.updateMany({
+            where: { id: { in: emptyTickets.map((t) => t.id) } },
+            data: { status: 'CANCELLED', cancelledAt: now },
           });
         }
 
-        await this.domainEventsService.appendWithin(tx, {
+        if (sessionBillId) {
+          // A conta ja esta travada la em cima; aqui so caem as linhas do
+          // pedido e o total e recalculado sem elas (`recalculateBill` retoma
+          // o mesmo lock, o que dentro da mesma transacao nao espera nada).
+          await tx.billItem.deleteMany({
+            where: { billId: sessionBillId, orderItemId: { in: itemIds } },
+          });
+          await this.recalculateBill(
+            tx,
+            sessionBillId,
+            user.tenantId,
+            branchId,
+          );
+        } else if (directBill && directBill.status !== BillStatus.CANCELLED) {
+          /*
+           * A CONTA DIRETA CAI JUNTO — como no CAN do parceiro
+           * (`settlePartnerCancellation`, integration-sync.service.ts).
+           *
+           * Sem mesa consumindo, a conta direta e a venda deste pedido e so
+           * dele. Deixa-la PAYMENT_REQUESTED depois do cancelamento era
+           * deixar o caixa receber por um pedido que nao existe mais — o
+           * mesmo furo do QR, pela porta do dinheiro fisico. As linhas ficam
+           * (sao o historico do que foi vendido e cancelado, e a conta
+           * cancelada nao entra em soma nenhuma); o que muda e o status, por
+           * CAS sobre `paidCents: 0`, ja sob o lock tomado la em cima.
+           *
+           * Conta com dinheiro registrado NAO cai — e NAO deixa cancelar.
+           * Dinheiro que entrou precisa de estorno, e estorno e decisao humana
+           * no caixa (`bills/:id/reversals`), nao efeito colateral de um
+           * botao: o mesmo criterio da cobranca PAID acima e da corrida ja
+           * baixada em `cancelDeliveryWithin`. A recusa derruba a transacao
+           * inteira, como as outras.
+           */
+          const cancelledBill = await tx.bill.updateMany({
+            where: {
+              id: directBill.id,
+              tenantId: user.tenantId,
+              branchId,
+              status: { in: [BillStatus.OPEN, BillStatus.PAYMENT_REQUESTED] },
+              paidCents: 0,
+            },
+            data: {
+              status: BillStatus.CANCELLED,
+              closedAt: now,
+              closedBy: user.sub,
+            },
+          });
+          if (cancelledBill.count !== 1) {
+            throw new ConflictException({
+              code: 'BILL_HAS_PAYMENT',
+              message:
+                'A conta deste pedido já tem pagamento registrado ou foi ' +
+                'fechada. Estorne o pagamento no caixa antes de cancelar o ' +
+                'pedido.',
+            });
+          }
+        }
+      }
+
+      // O CAS reforca o estado elegivel relido sob o lock. Um cancelamento
+      // nao pode reivindicar um pedido que avancou para outro status.
+      const claimed = await tx.order.updateMany({
+        where: {
+          id: order.id,
           tenantId: user.tenantId,
           branchId,
-          aggregateType: 'Order',
-          aggregateId: order.id,
-          correlationId: order.tableSessionId,
-          eventType: 'order.cancelled',
-          payload: this.toJson({
-            orderId: order.id,
-            tableSessionId: order.tableSessionId,
-            status: updatedOrder.status,
-            reason: dto.reason ?? null,
-            itemIds,
-          }),
-          metadata: this.toJson({
-            source: 'OrdersService.cancel',
-            tableSessionId: order.tableSessionId,
-          }),
-          createdBy: user.sub,
-        });
-
-        /*
-         * A CORRIDA CAI JUNTO, NA MESMA TRANSACAO (C3(c) do plano do link
-         * publico).
-         *
-         * `DeliveryStatus.CANCELLED` existia no enum sem escritor nenhum: o
-         * pedido era cancelado e a corrida ficava presa em PENDING/ASSIGNED,
-         * contando em `stats.pending` e em `awaitingSettlement` para sempre — e,
-         * pior que o contador, o entregador continuava a caminho de um endereco
-         * onde ninguem espera mais nada.
-         *
-         * Aqui DENTRO, e nao depois do commit: um cancelamento que commita e so
-         * depois derruba a corrida deixa exatamente essa janela aberta. Se a
-         * transacao do pedido reverter, este cancelamento reverte junto.
-         *
-         * A funcao vem de `delivery/cancel-delivery-within` e nao de
-         * `DeliveryService` porque `DeliveryModule` ja importa `OrdersModule` — a
-         * seta de volta fecharia um ciclo de modulos. Ela e pura em relacao ao
-         * servico: so mexe neste `tx`.
-         *
-         * Corrida ja baixada LANCA (`DELIVERY_ALREADY_SETTLED`) e aborta o
-         * cancelamento inteiro, de proposito: cancelar um pedido cuja entrega ja
-         * aconteceu mexe com dinheiro recebido e mercadoria entregue, e isso e
-         * decisao de estorno no caixa, nao efeito colateral de um botao.
-         */
-        const delivery = await cancelDeliveryWithin(
-          tx,
-          { tenantId: user.tenantId, branchId, orderId: order.id },
-          { reason: dto.reason ?? 'Pedido cancelado', cancelledById: user.sub },
-        );
-
-        return { order: updatedOrder, delivery };
+          status: order.status,
+          tableSessionId: order.tableSessionId,
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+          cancelledAt: now,
+          cancelReason: dto.reason,
+        },
       });
+      if (claimed.count !== 1) {
+        throw new BadRequestException('Pedido já cancelado');
+      }
+      const updatedOrder = await tx.order.findFirstOrThrow({
+        where: { id: order.id, tenantId: user.tenantId, branchId },
+      });
+
+      if (order.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: order.tableSessionId,
+            type: 'order.cancelled',
+            message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
+            createdBy: user.sub,
+            metadata: this.toJson({
+              orderId: order.id,
+              reason: dto.reason ?? null,
+            }),
+          },
+        });
+      }
+
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        correlationId: order.tableSessionId,
+        eventType: 'order.cancelled',
+        payload: this.toJson({
+          orderId: order.id,
+          tableSessionId: order.tableSessionId,
+          status: updatedOrder.status,
+          reason: dto.reason ?? null,
+          itemIds,
+        }),
+        metadata: this.toJson({
+          source: 'OrdersService.cancel',
+          tableSessionId: order.tableSessionId,
+        }),
+        createdBy: user.sub,
+      });
+
+      /*
+       * A CORRIDA CAI JUNTO, NA MESMA TRANSACAO (C3(c) do plano do link
+       * publico).
+       *
+       * `DeliveryStatus.CANCELLED` existia no enum sem escritor nenhum: o
+       * pedido era cancelado e a corrida ficava presa em PENDING/ASSIGNED,
+       * contando em `stats.pending` e em `awaitingSettlement` para sempre — e,
+       * pior que o contador, o entregador continuava a caminho de um endereco
+       * onde ninguem espera mais nada.
+       *
+       * Aqui DENTRO, e nao depois do commit: um cancelamento que commita e so
+       * depois derruba a corrida deixa exatamente essa janela aberta. Se a
+       * transacao do pedido reverter, este cancelamento reverte junto.
+       *
+       * A funcao vem de `delivery/cancel-delivery-within` e nao de
+       * `DeliveryService` porque `DeliveryModule` ja importa `OrdersModule` — a
+       * seta de volta fecharia um ciclo de modulos. Ela e pura em relacao ao
+       * servico: so mexe neste `tx`.
+       *
+       * Corrida ja baixada LANCA (`DELIVERY_ALREADY_SETTLED`) e aborta o
+       * cancelamento inteiro, de proposito: cancelar um pedido cuja entrega ja
+       * aconteceu mexe com dinheiro recebido e mercadoria entregue, e isso e
+       * decisao de estorno no caixa, nao efeito colateral de um botao.
+       */
+      const delivery = await cancelDeliveryWithin(
+        tx,
+        { tenantId: user.tenantId, branchId, orderId: order.id },
+        { reason: dto.reason ?? 'Pedido cancelado', cancelledById: user.sub },
+      );
+
+      return { order: updatedOrder, delivery, before: order };
+    });
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -2630,15 +2639,15 @@ export class OrdersService {
       userId: user.sub,
       action: 'order.cancelled',
       entity: 'Order',
-      entityId: order.id,
-      before: this.toJson(order),
+      entityId: before.id,
+      before: this.toJson(before),
       after: this.toJson(cancelled),
       metadata: this.toJson({
         reason: dto.reason,
       }),
     });
 
-    const fullOrder = await this.findOne(user, order.id);
+    const fullOrder = await this.findOne(user, before.id);
 
     this.realtimeService.emitToBranch(
       user.tenantId,
@@ -2652,7 +2661,7 @@ export class OrdersService {
     this.realtimeService.emitToSession(
       user.tenantId,
       branchId,
-      order.tableSessionId,
+      before.tableSessionId,
       'order.updated',
       {
         order: fullOrder,

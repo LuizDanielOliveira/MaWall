@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { PaymentMethod, Prisma } from '@prisma/client';
 
 /**
  * DINHEIRO SEM DESTINO — a definição, num lugar só.
@@ -35,6 +35,7 @@ import { Prisma } from '@prisma/client';
  * de leitura não decide nada sob concorrência.
  */
 export const PAYMENT_WITHOUT_DESTINATION = {
+  method: { not: PaymentMethod.PENDING },
   cashRegisterId: null,
   reviewedOutsideCashAt: null,
   ignoredAt: null,
@@ -57,6 +58,7 @@ export const PAYMENT_WITHOUT_DESTINATION = {
  * decidido, não quanto ainda está lá.
  */
 export const PAYMENT_IN_WALLET = {
+  method: { not: PaymentMethod.PENDING },
   cashRegisterId: null,
   reviewedOutsideCashAt: null,
   ignoredAt: null,
@@ -130,6 +132,7 @@ export async function lockPaymentsWithoutDestination(
        AND "cashRegisterId" IS NULL
        AND "reviewedOutsideCashAt" IS NULL
        AND "ignoredAt" IS NULL
+       AND "method" <> 'PENDING'::"PaymentMethod"
        AND "id" IN (${Prisma.join(wanted)})
      ORDER BY "id"
        FOR UPDATE
@@ -246,6 +249,7 @@ export async function claimPaymentDestination(
          AND "cashRegisterId" IS NULL
          AND "reviewedOutsideCashAt" IS NULL
          AND "ignoredAt" IS NULL
+         AND "method" <> 'PENDING'::"PaymentMethod"
          AND "id" IN (${Prisma.join(free)})
       ON CONFLICT DO NOTHING
       RETURNING "id", "paymentId", "amountCents"
@@ -265,6 +269,7 @@ export async function claimPaymentDestination(
        AND "cashRegisterId" IS NULL
        AND "reviewedOutsideCashAt" IS NULL
        AND "ignoredAt" IS NULL
+       AND "method" <> 'PENDING'::"PaymentMethod"
        AND "id" IN (${Prisma.join(free)})
     RETURNING "id", "amountCents"
   `);

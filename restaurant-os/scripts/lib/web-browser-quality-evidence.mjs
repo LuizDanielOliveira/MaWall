@@ -9,6 +9,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  caseScreenshotDirectory,
+  validateCaseScreenshotArtifacts,
+} from "./web-browser-screenshots.mjs";
 
 export const WEB_BROWSER_EVIDENCE_VERSION = 1;
 export const WEB_BROWSER_CASES_PER_THEME = 178;
@@ -16,7 +20,7 @@ export const WEB_BROWSER_TOTAL_CASES = 356;
 export const WEB_BROWSER_THEMES = Object.freeze(["light", "dark"]);
 
 export const WEB_BROWSER_SCREENSHOT_POLICY =
-  "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.";
+  "Evidence runs retain initial and interaction PNGs by run attempt, theme and case. Recorded paths, sizes and SHA-256 digests are verified; cross-machine pixel equality is not a gate.";
 
 export const WEB_BROWSER_ACCESSIBILITY_CHECKS = Object.freeze([
   "document language and viewport",
@@ -298,6 +302,8 @@ export function createCaseEvidenceDocument({
   fingerprints,
   result = null,
   error = null,
+  screenshots = [],
+  screenshotArtifact = null,
   completedAt = new Date().toISOString(),
 }) {
   validateRunId(runId);
@@ -323,6 +329,8 @@ export function createCaseEvidenceDocument({
     completedAt,
     fingerprints: canonicalize(fingerprints),
     result,
+    screenshots,
+    screenshotArtifact,
     error: error
       ? error instanceof Error
         ? error.message
@@ -362,6 +370,108 @@ export async function writeCaseEvidence({ evidenceDir, document }) {
   return target;
 }
 
+export async function writeCaseScreenshotEvidence({
+  evidenceDir,
+  runId,
+  theme,
+  caseDefinition,
+  name,
+  bytes,
+}) {
+  validateRunId(runId);
+  assert(
+    /^[A-Za-z0-9][A-Za-z0-9._-]*\.png$/u.test(name),
+    "WEB_BROWSER_SCREENSHOT_NAME_INVALID",
+  );
+  const directory = caseScreenshotDirectory({ theme, case: caseDefinition });
+  const path = `${directory}/${name}`;
+  const target = safeEvidencePath(evidenceDir, runId, path);
+  await atomicWriteExclusive(target, bytes);
+  return { path, bytes: bytes.length, sha256: sha256(bytes) };
+}
+
+/** Separate visual artifact: canonical GO JSON files and parsers stay intact. */
+export async function writeCaseScreenshotManifest({ evidenceDir, document }) {
+  const directory = caseScreenshotDirectory(document);
+  const name = directory.split("/").at(-1);
+  const target = safeEvidencePath(
+    evidenceDir,
+    document.runId,
+    "manifests",
+    document.theme,
+    `${name}.json`,
+  );
+  const manifest = {
+    version: 1,
+    kind: "web-browser-quality-screenshots",
+    runId: document.runId,
+    artifact: document.screenshotArtifact,
+    sourceSha: document.fingerprints.sourceSha,
+    theme: document.theme,
+    case: document.case,
+    status: document.status,
+    completedAt: document.completedAt,
+    screenshots: document.screenshots,
+    visual: document.result?.visual ?? null,
+  };
+  await atomicWriteJsonExclusive(target, manifest);
+  return target;
+}
+
+/** Reopen the separately downloaded visual artifact and verify every PNG. */
+export async function readScreenshotEvidence({
+  evidenceDir,
+  runId,
+  sourceSha,
+}) {
+  validateRunId(runId);
+  assert(
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sourceSha ?? ""),
+    "WEB_BROWSER_VISUAL_SOURCE_SHA_INVALID",
+  );
+  const runRoot = safeEvidencePath(evidenceDir, runId);
+  const files = await listFiles(runRoot);
+  const manifests = [];
+  const fileBytes = new Map();
+  for (const file of files) {
+    const label = relative(runRoot, file).replaceAll("\\", "/");
+    const bytes = await readFile(file);
+    if (label.endsWith(".png")) {
+      fileBytes.set(label, bytes);
+      continue;
+    }
+    assert(
+      /^manifests\/(light|dark)\/case-[0-9]{3}-[a-f0-9]{12}\.json$/u.test(
+        label,
+      ),
+      `WEB_BROWSER_VISUAL_UNEXPECTED_FILE:${label}`,
+    );
+    const manifest = JSON.parse(bytes.toString("utf8"));
+    assert(
+      manifest.version === 1 &&
+        manifest.kind === "web-browser-quality-screenshots" &&
+        manifest.runId === runId &&
+        manifest.sourceSha === sourceSha,
+      "WEB_BROWSER_VISUAL_IDENTITY_MISMATCH",
+    );
+    const expected =
+      caseScreenshotDirectory(manifest).replace("screenshots/", "manifests/") +
+      ".json";
+    assert(label === expected, "WEB_BROWSER_VISUAL_CASE_PATH_MISMATCH");
+    manifests.push(manifest);
+  }
+  assert(manifests.length > 0, "WEB_BROWSER_VISUAL_MANIFEST_MISSING");
+  const screenshots = validateCaseScreenshotArtifacts({
+    caseDocuments: manifests.map((manifest) => ({
+      ...manifest,
+      result: { visual: manifest.visual },
+    })),
+    fileBytes,
+    requireScreenshots: true,
+  });
+  return { runId, sourceSha, manifests, screenshots };
+}
+
 export async function writeShardEvidence({ evidenceDir, document }) {
   const target = shardEvidencePath(evidenceDir, document);
   await atomicWriteJsonExclusive(target, document);
@@ -369,11 +479,14 @@ export async function writeShardEvidence({ evidenceDir, document }) {
 }
 
 export async function atomicWriteJsonExclusive(target, value) {
+  return atomicWriteExclusive(target, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+async function atomicWriteExclusive(target, payload) {
   const absolute = resolve(target);
   await mkdir(dirname(absolute), { recursive: true });
   const temporary = `${absolute}.tmp-${process.pid}-${randomUUID()}`;
-  const payload = `${JSON.stringify(value, null, 2)}\n`;
-  await writeFile(temporary, payload, { encoding: "utf8", flag: "wx" });
+  await writeFile(temporary, payload, { flag: "wx" });
   try {
     // `link` publica o inode completo e falha com EEXIST. Diferente de
     // `rename`, nao sobrescreve silenciosamente evidencia de outro processo.

@@ -1,3 +1,4 @@
+import { JwtService } from '@nestjs/jwt';
 import type { AuthUser } from '../auth/auth.types';
 import { RealtimeGateway } from './realtime.gateway';
 import { RealtimeService } from './realtime.service';
@@ -145,7 +146,38 @@ describe('RealtimeGateway', () => {
       gateway.handleConnection(client as never),
     ).resolves.toBeUndefined();
     expect(client.disconnect).toHaveBeenCalledWith(true);
+    expect(client.emit).toHaveBeenCalledWith('realtime.error', {
+      message: 'Token inválido',
+    });
+    expect(client.join).not.toHaveBeenCalled();
     expect(() => gateway.handleDisconnect(client as never)).not.toThrow();
+  });
+
+  it('signals recoverable expiry when reconnecting with an expired signed JWT', async () => {
+    const { gateway, jwtService, usersService } = createGateway();
+    const verifier = new JwtService({ secret: 'test-secret' });
+    const token = verifier.sign({
+      sub: authUser.id,
+      exp: Math.floor(Date.now() / 1000) - 60,
+    });
+    const client = createClient(token);
+    jwtService.verifyAsync.mockImplementationOnce(() =>
+      verifier.verifyAsync(token),
+    );
+
+    await expect(
+      gateway.handleConnection(client as never),
+    ).resolves.toBeUndefined();
+
+    expect(client.emit).toHaveBeenCalledWith('realtime.error', {
+      code: 'SESSION_EXPIRED',
+      message: 'Sessão expirada',
+    });
+    expect(client.disconnect).toHaveBeenCalledWith(true);
+    expect(usersService.findAuthUserById).not.toHaveBeenCalled();
+    expect(client.use).not.toHaveBeenCalled();
+    expect(client.join).not.toHaveBeenCalled();
+    expect(client.data).toEqual({});
   });
 
   it('never accepts access tokens from the query string', async () => {

@@ -106,12 +106,15 @@ export function BrainCenter({
    * um dos blocos AO VIVO, `economics` e o que permite afirmar impacto medido
    * em vez de inventado, e `autonomy` e de onde sai a confianca de cada acao.
    * Todas tem `staleTime` largo — sao leituras derivadas, nao pulso.
+   * Profile, economics e autonomy ainda nao recebem revisoes do servidor:
+   * um heartbeat em primeiro plano limita a idade sem refetch por pedido.
    */
   const profileQuery = useQuery({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
   });
   const stockQuery = useQuery({
     queryKey: ["brain", "stock"],
@@ -124,12 +127,14 @@ export function BrainCenter({
     queryFn: () => api.brainEconomics(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
   });
   const autonomyQuery = useQuery({
     queryKey: ["brain", "autonomy"],
     queryFn: () => api.brainAutonomy(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
   });
   const forecastQuery = useQuery({
     queryKey: ["brain", "forecast"],
@@ -349,6 +354,8 @@ export function BrainCenter({
       actionRecommendations: actionRecsSource,
       agents: agentsSource,
       forecast: forecastSource,
+      stock: stockSource,
+      profile: profileSource,
     }),
     [
       brainSource,
@@ -356,6 +363,8 @@ export function BrainCenter({
       actionRecsSource,
       agentsSource,
       forecastSource,
+      stockSource,
+      profileSource,
     ],
   );
 

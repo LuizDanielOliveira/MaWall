@@ -53,6 +53,7 @@ function buildService(overrides: {
   cashRegisterOpen?: boolean;
   enabled?: boolean;
   activeCharge?: Record<string, unknown> | null;
+  otherActiveCharges?: Array<Record<string, unknown>>;
   split?: Record<string, unknown>;
   splitCount?: number;
   allocatedCents?: number;
@@ -171,6 +172,7 @@ function buildService(overrides: {
         .mockResolvedValue(overrides.unallocatedPayments ?? []),
     },
     paymentCharge: {
+      findMany: jest.fn().mockResolvedValue(overrides.otherActiveCharges ?? []),
       // ECOA O `data`, como o Prisma real faz. O mock congelado devolvia
       // sempre `chargeRow` e portanto um `amountCents` que nao tinha relacao
       // com o que foi gravado — uma divergencia que o banco nao consegue
@@ -329,6 +331,45 @@ function buildService(overrides: {
 }
 
 describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
+  it('ignora promessas PENDING e desconta estorno ao cobrar uma parte', async () => {
+    const { service, pagseguro } = buildService({
+      split: {
+        id: 'split-1',
+        totalCents: 5000,
+        payments: [
+          { method: 'PENDING', amountCents: 5000, reversals: [] },
+          {
+            method: 'CASH',
+            amountCents: 2000,
+            reversals: [{ amountCents: 500 }],
+          },
+        ],
+      },
+    });
+    await service.createPixCharge(USER, 'bill-1', {
+      amountCents: 3500,
+      billSplitId: 'split-1',
+    });
+    expect(pagseguro.createPixCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 3500 }),
+    );
+  });
+
+  it('recusa sobreposicao com cobranca integral legada antes de chamar o provedor', async () => {
+    const { service, pagseguro } = buildService({
+      otherActiveCharges: [
+        { id: 'whole-bill', billSplitId: null, amountCents: 10000 },
+      ],
+    });
+    await expect(
+      service.createPixCharge(USER, 'bill-1', {
+        amountCents: 5000,
+        billSplitId: 'split-1',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'PAYMENT_TARGET_OVERLAP' } });
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
   it('cria cobrança dentro do saldo devido e guarda o QR', async () => {
     const { service, pagseguro } = buildService({});
     const charge = await service.createPixCharge(USER, 'bill-1', {

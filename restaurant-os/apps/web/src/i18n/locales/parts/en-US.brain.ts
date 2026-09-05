@@ -793,6 +793,7 @@ const enUSBrain: BrainResource = {
     },
 
     domain: {
+      unconfirmed: "Reading unconfirmed",
       noReading: "—",
       noData: "No reading available",
       minutes: "{{minutes}} min",
@@ -801,27 +802,34 @@ const enUSBrain: BrainResource = {
       salon: {
         label: "Dining room",
         detail: "{{guests}} people across {{seats}} seats",
-        asUsual: "Normal pace for this hour",
-        vsUsual_one: "{{delta}} table more than usual for this hour",
-        vsUsual_other: "{{delta}} tables more than usual for this hour",
-        belowUsual_one: "{{delta}} table fewer than usual for this hour",
-        belowUsual_other: "{{delta}} tables fewer than usual for this hour",
+        asUsual: "Average in observed shift hours",
+        vsUsual_one:
+          "{{delta}} table more than average in observed shift hours",
+        vsUsual_other:
+          "{{delta}} tables more than average in observed shift hours",
+        belowUsual_one:
+          "{{delta}} table fewer than average in observed shift hours",
+        belowUsual_other:
+          "{{delta}} tables fewer than average in observed shift hours",
       },
       kitchen: {
-        label: "Kitchen",
-        detail_one: "{{count}} item being made",
-        detail_other: "{{count}} items being made",
+        label: "Kitchen and bar",
+        detail_one:
+          "In prep now · {{withTarget}} targeted, {{withoutTarget}} untargeted",
+        detail_other:
+          "In prep now · {{withTarget}} targeted, {{withoutTarget}} untargeted",
         idle: "Nothing on the pass",
-        above: "{{delta}} min above the expected prep time for these dishes",
-        within: "Within the expected time",
+        above: "{{delta}} min above target across {{count}} targeted tickets",
+        within: "Mean within target · {{count}} targeted tickets",
         queue: "In the queue",
         making: "Being made",
         ready: "Ready",
         none: "Nothing here right now.",
       },
       orders: {
+        active: "Active, including ready",
         label: "Orders",
-        rate: "{{count}} in the last hour",
+        rate: "{{count}} created in the last hour, excluding cancelled",
       },
       delivery: {
         label: "Delivery",
@@ -840,10 +848,12 @@ const enUSBrain: BrainResource = {
         rupture: "{{count}} could run out today",
       },
       team: {
-        label: "Staff",
-        detail: "{{waiters}} on the floor, {{kitchen}} in the kitchen",
+        basis:
+          "Forecast {{at}} · 1 per {{waiters}}/{{kitchen}} tables · attendance unmeasured",
+        label: "Suggested staff",
+        detail: "Estimated: {{waiters}} floor, {{kitchen}} kitchen",
         peak: "The peak in {{minutes}} min calls for {{waiters}} on the floor",
-        enough: "Enough for the expected peak",
+        enough: "Estimated peak requirement",
         salon: "Floor",
         kitchen: "Kitchen",
       },

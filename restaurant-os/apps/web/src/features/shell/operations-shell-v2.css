@@ -1798,6 +1798,16 @@
   z-index: 90;
 }
 
+/* Transparent bridge covers the existing 10px gap without moving the tooltip. */
+.ros-nav-v3 .ros-rail-tip::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+}
+
 .ros-nav-v3 .ros-rail-tip b {
   color: var(--ros-text);
   font-size: 0.75rem;
@@ -1830,8 +1840,15 @@
   :is(.ros-rail-link, .ros-rail-btn):is(:hover, :focus-visible)
   .ros-rail-tip {
   opacity: 1;
+  pointer-events: auto;
   transform: translateY(-50%) translateX(0);
   transition-delay: 250ms;
+}
+
+.ros-nav-v3 .ros-rail[data-tips-dismissed="true"] .ros-rail-tip {
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0ms;
 }
 
 /* Badges operacionais: pequenos, semânticos, nunca em zero. */

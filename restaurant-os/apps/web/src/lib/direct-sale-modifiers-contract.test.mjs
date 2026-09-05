@@ -221,7 +221,9 @@ test("a linha diz qual escolha ela carrega", () => {
 test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () => {
   assert.match(sell, /import \{ ProductChoiceDialog \}/);
   assert.match(sell, /if \(productNeedsChoice\(product\)\) \{\s*setChoosing\(product\);/);
-  assert.match(sell, /items: cartToDirectItems\(lines\)/);
+  // The immutable submitted draft must retain the canonical modifier projection.
+  assert.match(sell, /items: cartToDirectItems\(draft\.lines\)/);
+  assert.match(sell, /sale\.mutate\(\{ customerName, lines \}\)/);
   assert.doesNotMatch(
     sell,
     /items: lines\.map\(\(line\) => \(\{\s*productId: line\.productId,\s*quantity: line\.quantity,\s*\}\)\)/,

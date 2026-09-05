@@ -76,9 +76,23 @@ function withViewTransition(update: () => void) {
   }
 }
 
+/** Visual feedback must never delay or reject an authenticated session. */
+function notifyLoginSuccess(callback?: () => Promise<void> | void) {
+  try {
+    void Promise.resolve(callback?.()).catch(() => undefined);
+  } catch {
+    // The server already authenticated: an optional animation is best effort.
+  }
+}
+
 export type AuthContextValue = {
   token: string | null;
   user: AuthUser | null;
+  /** Changes only when a session is replaced, never for an ordinary /me. */
+  sessionVersion: number;
+  /** Advances only after confirmed HTTP authorization in this session. */
+  authorizationRevision: number;
+  revalidateAuthorization: () => Promise<boolean>;
   loading: boolean;
   initializing: boolean;
   error: string | null;
@@ -112,6 +126,8 @@ export type AuthContextValue = {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const [sessionVersion, setSessionVersion] = useState(0);
+  const [authorizationRevision, setAuthorizationRevision] = useState(0);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -125,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authenticatedRef = useRef(false);
   const authorizationSessionEpochRef = useRef(0);
   const authorizationFingerprintRef = useRef<string | null>(null);
-  const authorizationRefreshRef = useRef<Promise<void> | null>(null);
+  const authorizationRefreshRef = useRef<Promise<boolean> | null>(null);
   const authorizationRefreshQueuedRef = useRef(false);
   const isolateSessionQueries = useCallback(() => {
     void clearSessionQueryCache(queryClient);
@@ -133,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const advanceAuthorizationSession = useCallback(
     (nextUser: AuthUser | null) => {
       authorizationSessionEpochRef.current += 1;
+      setSessionVersion(authorizationSessionEpochRef.current);
       authorizationFingerprintRef.current = nextUser
         ? authorizationFingerprint(nextUser)
         : null;
@@ -164,23 +181,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshAuthorization = useCallback(() => {
-    if (!authenticatedRef.current) return Promise.resolve();
+    if (!authenticatedRef.current) return Promise.resolve(false);
     if (authorizationRefreshRef.current) {
       authorizationRefreshQueuedRef.current = true;
       return authorizationRefreshRef.current;
     }
 
-    const runRefresh = (): Promise<void> => {
+    const runRefresh = (): Promise<boolean> => {
       authorizationRefreshQueuedRef.current = false;
       const sessionEpoch = authorizationSessionEpochRef.current;
-      const refresh: Promise<void> = api
+      const refresh: Promise<boolean> = api
         .me()
         .then((currentUser) => {
           if (
             !authenticatedRef.current ||
             authorizationSessionEpochRef.current !== sessionEpoch
           ) {
-            return;
+            return false;
           }
           const nextFingerprint = authorizationFingerprint(currentUser);
           if (authorizationFingerprintRef.current !== nextFingerprint) {
@@ -188,10 +205,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           authorizationFingerprintRef.current = nextFingerprint;
           setUser(currentUser);
+          if (!currentUser.supportSession) {
+            setAuthorizationRevision((revision) => revision + 1);
+          }
+          return !currentUser.supportSession;
         })
         // 401/refresh-401 ja dispara o fluxo canonico de sessao expirada no
         // cliente HTTP. Rede/5xx nao provam revogacao e preservam o contexto.
-        .catch(() => undefined)
+        .catch(() => false)
         .finally(() => {
           if (authorizationRefreshRef.current !== refresh) return;
           authorizationRefreshRef.current = null;
@@ -208,6 +229,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return runRefresh();
   }, [isolateSessionQueries]);
+
+  // A socket expiry must validate cookies after the event, even if an older
+  // /me was already in flight. Session replacement invalidates both reads.
+  const revalidateAuthorization = useCallback(async () => {
+    const sessionEpoch = authorizationSessionEpochRef.current;
+    await authorizationRefreshRef.current;
+    if (
+      !authenticatedRef.current ||
+      authorizationSessionEpochRef.current !== sessionEpoch
+    ) {
+      return false;
+    }
+    return refreshAuthorization();
+  }, [refreshAuthorization]);
 
   useEffect(() => {
     if (!token || !user?.id) return;
@@ -278,8 +313,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const response = await api.login(email, password, remember);
         if (!response.mfaRequired) {
-          // Deixa a tela de login celebrar o sucesso antes do cross-fade.
-          await beforeCommit?.();
+          notifyLoginSuccess(beforeCommit);
           advanceAuthorizationSession(response.user);
           authenticatedRef.current = true;
           withViewTransition(() => {
@@ -318,7 +352,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNotice(null);
       try {
         const response = await api.completeMfaLogin(challengeToken, type, code);
-        await beforeCommit?.();
+        notifyLoginSuccess(beforeCommit);
         advanceAuthorizationSession(response.user);
         authenticatedRef.current = true;
         withViewTransition(() => {
@@ -458,6 +492,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       token,
       user,
+      sessionVersion,
+      authorizationRevision,
+      revalidateAuthorization,
       loading,
       initializing,
       error,
@@ -475,6 +512,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       token,
       user,
+      sessionVersion,
+      authorizationRevision,
+      revalidateAuthorization,
       loading,
       initializing,
       error,

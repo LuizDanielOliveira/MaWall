@@ -881,6 +881,7 @@ jobs:
       - name: Run deterministic browser-quality shard
         env:
           BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
+          BROWSER_QUALITY_SCREENSHOT_ARTIFACT: web-browser-quality-visuals-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           CHROME_BIN: /usr/bin/google-chrome
         run: >-
           node ./scripts/check-web-browser-quality.mjs
@@ -911,6 +912,23 @@ jobs:
           name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: restaurant-os/browser-quality-evidence
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Verify retained visual bytes
+        if: ${{ always() }}
+        run: >-
+          node ./scripts/verify-web-browser-screenshots.mjs
+          --evidence-dir=browser-quality-evidence-visuals
+          --run-id=${{ github.run_id }}-${{ github.run_attempt }}-${{ env.CANDIDATE_SHA }}
+          --source-sha=${{ env.CANDIDATE_SHA }}
+
+      - name: Preserve case screenshots and visual manifests
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-browser-quality-visuals-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: restaurant-os/browser-quality-evidence-visuals
+          if-no-files-found: warn
           retention-days: 7
 
   browser-quality-aggregate:

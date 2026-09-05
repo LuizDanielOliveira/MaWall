@@ -8,6 +8,7 @@ import {
 } from '../../observability/safe-log';
 import {
   PatternService,
+  branchClock,
   curveAverage,
   expectedStayMin,
   type OperatingProfile,
@@ -42,6 +43,8 @@ export interface ForecastWindow {
 
 export interface OccupancyForecast {
   generatedAt: string;
+  freshness?: 'fresh' | 'stale';
+  validUntil?: string;
   totalTables: number;
   activeNow: number;
   windows: ForecastWindow[];
@@ -91,7 +94,10 @@ export function buildOccupancyForecast(input: {
     return Math.max(5, stay - elapsedMin);
   });
 
-  const nowCurve = curveAverage(profile, now.getDay(), now.getHours());
+  const nowClock = profile ? branchClock(now, profile.timeZone) : null;
+  const nowCurve = nowClock
+    ? curveAverage(profile, nowClock.weekday, nowClock.hour)
+    : null;
 
   const windows: ForecastWindow[] = FORECAST_WINDOWS_MIN.map((atMin) => {
     const departures = departureOffsets.filter(
@@ -105,11 +111,10 @@ export function buildOccupancyForecast(input: {
 
     // Walk-in: delta do padrão histórico entre o slot futuro e o atual.
     const target = new Date(now.getTime() + atMin * 60_000);
-    const targetCurve = curveAverage(
-      profile,
-      target.getDay(),
-      target.getHours(),
-    );
+    const targetClock = profile ? branchClock(target, profile.timeZone) : null;
+    const targetCurve = targetClock
+      ? curveAverage(profile, targetClock.weekday, targetClock.hour)
+      : null;
     const walkins =
       targetCurve && nowCurve
         ? Math.max(0, Math.round(targetCurve.avgActive - nowCurve.avgActive))
@@ -313,11 +318,19 @@ export class ForecastService {
       select: { prediction: true, startsAt: true },
     });
 
-    const fresh =
-      row && now.getTime() - row.startsAt.getTime() <= 10 * 60_000
-        ? (row.prediction as unknown as OccupancyForecast)
-        : null;
-    if (fresh) return fresh;
+    const prediction = row?.prediction as unknown as
+      OccupancyForecast | undefined;
+    const generatedAt = prediction
+      ? Date.parse(prediction.generatedAt)
+      : Number.NaN;
+    const age = now.getTime() - generatedAt;
+    if (prediction && Number.isFinite(age) && age >= 0 && age <= 10 * 60_000) {
+      return {
+        ...prediction,
+        freshness: 'fresh',
+        validUntil: new Date(generatedAt + 10 * 60_000).toISOString(),
+      };
+    }
 
     try {
       return await this.computeAndStore(tenantId, branchId, now);
@@ -329,7 +342,8 @@ export class ForecastService {
           ...safeErrorDescriptor(error),
         }),
       );
-      return row ? (row.prediction as unknown as OccupancyForecast) : null;
+      // Preserve the source failure for callers; an old prediction is not a new success.
+      throw error;
     }
   }
 }

@@ -76,6 +76,10 @@ export function productNeedsChoice(
   product: Pick<Product, "modifierGroups"> | null | undefined,
 ): boolean;
 
+export function productIsSellable(
+  product: Pick<Product, "isActive" | "isAvailable"> | null | undefined,
+): boolean;
+
 /**
  * Grupos obrigatorios sem nenhuma opcao ativa: o servidor recusa a venda deste
  * produto, e a tela precisa dizer isso em vez de abrir um grupo vazio.

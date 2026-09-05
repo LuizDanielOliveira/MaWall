@@ -1208,6 +1208,7 @@ export function WaiterCheckout() {
                   ...(split.payments ?? []),
                   {
                     id: `demo-payment-${Date.now()}`,
+                    method: payment.method,
                     amountCents: paidNow,
                     reversals: [],
                   },

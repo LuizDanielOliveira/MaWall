@@ -59,6 +59,7 @@ import {
 import { usePermissions } from "../../auth/permissions";
 import {
   formatCurrency,
+  getActiveFormatting,
   formatDateTime,
   formatTime,
 } from "../../ui/formatters";
@@ -88,7 +89,12 @@ import {
   type QueueBucket,
 } from "./shift-command-model";
 import { SINAPSE_NAME } from "./agents";
-import { readable, shiftReadability, type Source } from "./brain-sources";
+import {
+  readable,
+  useSource,
+  shiftReadability,
+  type Source,
+} from "./brain-sources";
 import "./shift-command.css";
 
 /* -------------------------------------------------------------------------- */
@@ -124,6 +130,8 @@ export type ShiftSources = {
   actionRecommendations: Source<AiRecommendationAction[]>;
   agents: Source<AgentStatus[]>;
   forecast: Source<BrainOccupancyForecast | null>;
+  stock: Source<StockForecast | null>;
+  profile: Source<BrainOperatingProfile | null>;
 };
 
 export type ShiftCommandProps = {
@@ -202,10 +210,18 @@ type DrawerKey =
 export function ShiftCommand(props: ShiftCommandProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const [nowMs, setNowMs] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const timeZone = getActiveFormatting().timeZone;
   const data = useBrainDashboard(
     props.token,
     props.brain,
     props.realtimeActive,
+    props.sources.brain,
+    nowMs,
   );
   const [drawer, setDrawer] = useState<DrawerKey | null>(null);
   const notifyDrawer = props.onDrawerChange;
@@ -244,6 +260,12 @@ export function ShiftCommand(props: ShiftCommandProps) {
     refetchInterval: 5 * 60_000,
   });
 
+  const laborSource = useSource(laborQuery, { enabled: Boolean(props.token) });
+  const deliverySource = useSource(deliveryQuery, {
+    enabled: Boolean(props.token && canSeeDelivery),
+    permitted: canSeeDelivery,
+  });
+
   const lastRead =
     props.brain?.capturedAt ?? props.briefing?.generatedAt ?? null;
   const staleReadingMin = useStaleMinutes(lastRead);
@@ -279,7 +301,12 @@ export function ShiftCommand(props: ShiftCommandProps) {
     ? (props.briefing?.source ?? null)
     : null;
 
-  const phase = shiftPhase(data.shiftState, data.metrics.mesasAbertas);
+  const phase = shiftPhase(
+    data.shiftState,
+    data.metrics.mesasAbertas,
+    new Date(nowMs),
+    timeZone,
+  );
 
   const priorities = useMemo(
     () =>
@@ -292,7 +319,8 @@ export function ShiftCommand(props: ShiftCommandProps) {
         briefingAnswered: Boolean(props.givenVerdict),
         initiative: props.initiative,
         data,
-        forecast: props.forecast,
+        forecast:
+          props.sources.forecast.state === "ready" ? props.forecast : null,
         economics: props.economics,
         resolution: props.resolution,
         autonomy: props.autonomy,
@@ -307,6 +335,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
       props.givenVerdict,
       props.initiative,
       props.forecast,
+      props.sources.forecast,
       props.economics,
       props.resolution,
       props.autonomy,
@@ -348,6 +377,13 @@ export function ShiftCommand(props: ShiftCommandProps) {
         delivery: deliveryQuery.data ?? null,
         canSeeDelivery,
         stock: props.stock,
+        stockSource: props.sources.stock,
+        profileSource: props.sources.profile,
+        laborSource,
+        deliverySource,
+        timeZone,
+        now: new Date(nowMs),
+        formatClock: formatTime,
         labor: laborQuery.data ?? null,
         formatMoney: (cents) => formatCurrency(cents),
       }),
@@ -359,6 +395,11 @@ export function ShiftCommand(props: ShiftCommandProps) {
       canSeeDelivery,
       props.stock,
       laborQuery.data,
+      props.sources,
+      laborSource,
+      deliverySource,
+      nowMs,
+      timeZone,
     ],
   );
 
@@ -366,11 +407,16 @@ export function ShiftCommand(props: ShiftCommandProps) {
     () =>
       buildOutlook({
         t,
-        forecast: props.forecast,
-        labor: laborQuery.data ?? null,
+        forecast:
+          props.sources.forecast.state === "ready" ? props.forecast : null,
+        labor: laborSource.state === "ready" ? laborSource.data : null,
+        now: new Date(nowMs),
       }),
-    [t, props.forecast, laborQuery.data],
+    [t, props.forecast, props.sources.forecast, laborSource, nowMs],
   );
+
+  const selectedDomain =
+    domains.find((domain) => domain.id === domainFor?.id) ?? null;
 
   const results = useMemo(
     () => buildRecentResults({ t, episodes: props.episodes }),
@@ -852,18 +898,22 @@ export function ShiftCommand(props: ShiftCommandProps) {
         </ShiftDrawer>
       )}
 
-      {drawer === "domain" && domainFor && (
+      {drawer === "domain" && selectedDomain && (
         <ShiftDrawer
-          title={domainFor.label}
-          subtitle={domainFor.detail}
+          title={selectedDomain.label}
+          subtitle={selectedDomain.detail}
           icon={<Table2 size={18} />}
           onClose={() => setDrawer(null)}
         >
           <DomainBody
-            domain={domainFor}
+            domain={selectedDomain}
             data={data}
-            stock={props.stock}
-            labor={laborQuery.data ?? null}
+            stock={props.sources.stock.state === "ready" ? props.stock : null}
+            labor={
+              laborSource.state === "ready" && selectedDomain.hasValue
+                ? laborSource.data
+                : null
+            }
             deliveryLate={deliveryQuery.data?.intel.late.length ?? 0}
           />
         </ShiftDrawer>
@@ -1340,10 +1390,10 @@ function OutlookBody({
           </tr>
         </thead>
         <tbody>
-          {forecast.windows.map((window) => (
+          {outlook.points.map((window) => (
             <tr key={window.atMin}>
               <td>{window.atMin} min</td>
-              <td>{window.expectedActive}</td>
+              <td>{window.demand}</td>
               <td>{window.expectedFree}</td>
               <td>{window.departures}</td>
             </tr>
@@ -1377,6 +1427,8 @@ function DomainBody({
   deliveryLate: number;
 }) {
   const { t } = useTranslation();
+
+  if (!domain.hasValue) return <DomainSummary domain={domain} />;
 
   if (domain.id === "stock" && stock) {
     return <StockRisk forecast={stock} />;
@@ -1430,13 +1482,26 @@ function DomainBody({
             </tr>
           </thead>
           <tbody>
-            {labor.windows.map((window) => (
-              <tr key={window.atMin}>
-                <td>{window.atMin} min</td>
-                <td>{window.waiters}</td>
-                <td>{window.kitchen}</td>
-              </tr>
-            ))}
+            {labor.windows
+              .filter(
+                (window) =>
+                  window.atMin >
+                  (Date.now() - Date.parse(labor.basedOnForecastAt)) / 60_000,
+              )
+              .map((window) => (
+                <tr key={window.atMin}>
+                  <td>
+                    {Math.ceil(
+                      window.atMin -
+                        (Date.now() - Date.parse(labor.basedOnForecastAt)) /
+                          60_000,
+                    )}{" "}
+                    min
+                  </td>
+                  <td>{window.waiters}</td>
+                  <td>{window.kitchen}</td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

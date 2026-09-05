@@ -7,6 +7,7 @@ import {
   OrderItemStatus,
   OrderStatus,
   Prisma,
+  ProductType,
   StationType,
   StockMovementType,
   TableSessionStatus,
@@ -21,7 +22,10 @@ import {
   ORDER_ITEM_RELEASE_REFERENCE,
   releaseOrderItemsWithin,
 } from '../inventory/release-order-items';
-import type { StockService } from '../inventory/stock.service';
+import { StockService } from '../inventory/stock.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { TableSessionsService } from '../table-sessions/table-sessions.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
 import {
@@ -34,6 +38,13 @@ import { OrdersService } from './orders.service';
 jest.setTimeout(30_000);
 
 const ORDER_TOTAL_CENTS = 4_000;
+const stockTimings = [
+  'ON_ORDER_SENT',
+  'ON_ITEM_READY',
+  'ON_ITEM_DELIVERED',
+  'ON_BILL_CLOSED',
+] as const;
+type StockConsumptionTiming = (typeof stockTimings)[number];
 /** Saldo do ingrediente ANTES do envio baixar 2 unidades. */
 const STOCK_BEFORE_SALE = 10;
 const CONSUMED_PER_ORDER = 2;
@@ -411,6 +422,661 @@ describe('OrdersService.cancel devolve o estoque baixado no envio', () => {
   );
 });
 
+describe('OrdersService: cancel/send concorrentes e servico entregue no envio', () => {
+  const harness = new TenantIntegrationHarness();
+  let prisma: PrismaService;
+  let other: PrismaService;
+  let tenantId: string;
+  const ti = defineTenantIntegrationTest(() => ({
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  }));
+
+  beforeAll(async () => {
+    if (
+      !/^mawall_test_[a-z0-9_]+$/i.test(process.env.TEST_DATABASE_NAME ?? '')
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    const config = configService(process.env.DATABASE_URL ?? '');
+    prisma = harness.createPrisma(config);
+    other = harness.createPrisma(config);
+    await Promise.all([prisma.onModuleInit(), other.onModuleInit()]);
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    await harness.createTenant(prisma, {
+      data: {
+        id: tenantId,
+        name: 'Order race',
+        slug: `order-race-${tenantId}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await harness.runInTenant(tenantId, async () => {
+      await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prisma.stockMovement.deleteMany({ where: { tenantId } });
+      await prisma.order.deleteMany({ where: { tenantId } });
+      await prisma.recipeItem.deleteMany({ where: { tenantId } });
+      await prisma.ingredient.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    });
+  });
+
+  afterAll(async () => {
+    await Promise.all([prisma.onModuleDestroy(), other.onModuleDestroy()]);
+  });
+
+  function services(
+    client: PrismaService,
+    timing: StockConsumptionTiming = 'ON_ORDER_SENT',
+    pause?: { reached: () => void; release: Promise<void> },
+  ) {
+    const settings = {
+      ensureBranchSettings: jest.fn().mockImplementation(async () => {
+        if (pause) {
+          const once = pause;
+          pause = undefined;
+          once.reached();
+          await once.release;
+        }
+        return {
+          requireCancelReason: true,
+          allowCancelSentOrderBeforePreparation: false,
+          blockSaleWithoutStock: false,
+          allowNewOrdersAfterBillRequested: true,
+          allowNegativeStock: false,
+          stockConsumptionTiming: timing,
+        };
+      }),
+    } as unknown as SettingsService;
+    const audit = { create: jest.fn(), createWithin: jest.fn() };
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToSession: jest.fn(),
+      emitToKitchen: jest.fn(),
+      emitToBar: jest.fn(),
+    } as unknown as RealtimeService;
+    const stock = new StockService(client, audit as never, realtime, settings);
+    const orders = new OrdersService(
+      client,
+      audit as never,
+      realtime,
+      settings,
+      stock,
+      NOOP_DOMAIN_EVENTS,
+    );
+    const idempotency = new IdempotencyService(client);
+    return { orders, stock, audit, realtime, idempotency };
+  }
+
+  function command<T>(
+    service: ReturnType<typeof services>,
+    user: JwtPayload,
+    orderId: string,
+    scope: string,
+    handler: () => Promise<T>,
+    key = randomUUID(),
+  ) {
+    return runCriticalBranchCommand(service.idempotency, user, {
+      scope,
+      key,
+      resourceType: 'Order',
+      resourceId: orderId,
+      request: { orderId },
+      handler,
+    });
+  }
+
+  ti(
+    'send commita depois do preflight de cancel: 409 sem cancelar itens, conta ou estoque',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      const barrier = orderBarrier();
+      const cancel = services(prisma, 'ON_ORDER_SENT', barrier);
+      const send = services(other);
+      const pending = command(
+        cancel,
+        user,
+        fixture.orderId,
+        'order.cancel',
+        () =>
+          cancel.orders.cancel(user, fixture.orderId, { reason: 'Desistiu' }),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      try {
+        await barrier.waiting;
+        await command(send, user, fixture.orderId, 'order.send', () =>
+          send.orders.send(user, fixture.orderId, {}),
+        );
+      } finally {
+        barrier.resume();
+      }
+      expect(await pending).toMatchObject({
+        status: 409,
+        response: { code: 'ORDER_CHANGED' },
+      });
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: fixture.orderId },
+        include: { items: true, kitchenTickets: true },
+      });
+      expect(order.status).toBe(OrderStatus.IN_PREPARATION);
+      expect(order.items[0].status).toBe(OrderItemStatus.IN_PREPARATION);
+      expect(order.kitchenTickets[0].status).toBe(
+        KitchenTicketStatus.IN_PREPARATION,
+      );
+      expect(
+        await prisma.billItem.count({ where: { billId: fixture.billId } }),
+      ).toBe(1);
+      expect(
+        (await prisma.bill.findUniqueOrThrow({ where: { id: fixture.billId } }))
+          .totalCents,
+      ).toBe(ORDER_TOTAL_CENTS);
+      expect(
+        Number(
+          (
+            await prisma.ingredient.findUniqueOrThrow({
+              where: { id: fixture.ingredientId },
+            })
+          ).currentStock,
+        ),
+      ).toBe(STOCK_AFTER_SALE);
+      expect(
+        await prisma.tableSessionEvent.count({
+          where: { tenantId, type: 'order.cancelled' },
+        }),
+      ).toBe(0);
+      expect(cancel.audit.create).not.toHaveBeenCalled();
+    },
+  );
+
+  ti(
+    'cancel vence send pausado e replay da chave vencedora continua com um unico efeito',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId);
+      // Faz o envio aguardar em ensureOrderingAllowed, ainda no preflight.
+      // A filial permite retomar consumo apos a solicitacao da conta.
+      await prisma.bill.update({
+        where: { id: fixture.billId },
+        data: { status: BillStatus.PAYMENT_REQUESTED },
+      });
+      const user = actor(tenantId, fixture.branchId);
+      const barrier = orderBarrier();
+      const send = services(prisma, 'ON_ORDER_SENT', barrier);
+      const cancel = services(other);
+      const pending = command(send, user, fixture.orderId, 'order.send', () =>
+        send.orders.send(user, fixture.orderId, {}),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const cancelKey = randomUUID();
+      const cancelOnce = () =>
+        command(
+          cancel,
+          user,
+          fixture.orderId,
+          'order.cancel',
+          () =>
+            cancel.orders.cancel(user, fixture.orderId, { reason: 'Desistiu' }),
+          cancelKey,
+        );
+      try {
+        await barrier.waiting;
+        await cancelOnce();
+      } finally {
+        barrier.resume();
+      }
+      expect(await pending).toMatchObject({ status: 409 });
+      await cancelOnce();
+      expect(cancel.audit.create).toHaveBeenCalledTimes(1);
+      expect(
+        await prisma.tableSessionEvent.count({
+          where: { tenantId, type: 'order.cancelled' },
+        }),
+      ).toBe(1);
+      expect(await prisma.kitchenTicket.count({ where: { tenantId } })).toBe(0);
+      expect(
+        await prisma.billItem.count({ where: { billId: fixture.billId } }),
+      ).toBe(0);
+      expect(await prisma.stockMovement.count({ where: { tenantId } })).toBe(0);
+      expect(
+        (
+          await prisma.order.findUniqueOrThrow({
+            where: { id: fixture.orderId },
+          })
+        ).status,
+      ).toBe(OrderStatus.CANCELLED);
+      expect(
+        Number(
+          (
+            await prisma.ingredient.findUniqueOrThrow({
+              where: { id: fixture.ingredientId },
+            })
+          ).currentStock,
+        ),
+      ).toBe(STOCK_BEFORE_SALE);
+    },
+  );
+
+  ti(
+    'addItem commita enquanto cancel espera: cancela tambem o item novo e audita o snapshot atual',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId);
+      const user = actor(tenantId, fixture.branchId);
+      const barrier = orderBarrier();
+      const cancel = services(prisma, 'ON_ORDER_SENT', barrier);
+      const add = services(other);
+      const pending = command(
+        cancel,
+        user,
+        fixture.orderId,
+        'order.cancel',
+        () =>
+          cancel.orders.cancel(user, fixture.orderId, { reason: 'Desistiu' }),
+      );
+      try {
+        await barrier.waiting;
+        await command(add, user, fixture.orderId, 'order.item.add', () =>
+          add.orders.addItem(user, fixture.orderId, {
+            productId: fixture.productId,
+            quantity: 1,
+          }),
+        );
+      } finally {
+        barrier.resume();
+      }
+      await pending;
+      const items = await prisma.orderItem.findMany({
+        where: { orderId: fixture.orderId },
+      });
+      expect(items).toHaveLength(2);
+      expect(
+        items.every((item) => item.status === OrderItemStatus.CANCELLED),
+      ).toBe(true);
+      expect(cancel.audit.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          before: expect.objectContaining({
+            items: expect.arrayContaining(
+              items.map((item) => expect.objectContaining({ id: item.id })),
+            ),
+          }),
+        }),
+      );
+      expect(await prisma.stockMovement.count({ where: { tenantId } })).toBe(0);
+    },
+  );
+
+  ti(
+    'merge real move o pedido antes de cancel adquirir locks: recusa sem tocar a sessao vencedora',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId);
+      const targetTable = await prisma.restaurantTable.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          code: `target-${randomUUID()}`,
+          capacity: 4,
+          status: TableStatus.OCCUPIED,
+        },
+      });
+      const target = await prisma.tableSession.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          tableId: targetTable.id,
+          openedBy: 'integration-actor',
+          status: TableSessionStatus.OPEN,
+        },
+      });
+      await prisma.restaurantTable.update({
+        where: { id: targetTable.id },
+        data: { currentSessionId: target.id },
+      });
+      const targetBill = await prisma.bill.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          tableSessionId: target.id,
+          status: BillStatus.OPEN,
+        },
+      });
+      const user = actor(tenantId, fixture.branchId);
+      const barrier = orderBarrier();
+      const cancel = services(prisma, 'ON_ORDER_SENT', barrier);
+      const mergeServices = services(other);
+      const sessions = new TableSessionsService(
+        other,
+        mergeServices.audit as never,
+        mergeServices.realtime,
+        NOOP_DOMAIN_EVENTS,
+        {} as never,
+      );
+      const pending = command(
+        cancel,
+        user,
+        fixture.orderId,
+        'order.cancel',
+        () =>
+          cancel.orders.cancel(user, fixture.orderId, { reason: 'Desistiu' }),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      try {
+        await barrier.waiting;
+        await sessions.merge(user, fixture.tableSessionId, {
+          targetSessionId: target.id,
+        });
+      } finally {
+        barrier.resume();
+      }
+      expect(await pending).toMatchObject({
+        status: 409,
+        response: { code: 'ORDER_CHANGED' },
+      });
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: fixture.orderId },
+        include: { items: true },
+      });
+      expect(order.tableSessionId).toBe(target.id);
+      expect(order.status).toBe(OrderStatus.DRAFT);
+      expect(order.items[0].status).toBe(OrderItemStatus.DRAFT);
+      expect(
+        (await prisma.bill.findUniqueOrThrow({ where: { id: targetBill.id } }))
+          .status,
+      ).toBe(BillStatus.OPEN);
+      expect(
+        await prisma.tableSessionEvent.count({
+          where: { tenantId, type: 'order.cancelled' },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  for (const timing of stockTimings) {
+    ti(
+      `SERVICE com receita respeita ${timing} e baixa uma vez no replay`,
+      async () => {
+        const fixture = await seedDraftOrder(prisma, tenantId, true);
+        const user = actor(tenantId, fixture.branchId);
+        const service = services(prisma, timing);
+        const key = randomUUID();
+        const send = () =>
+          command(
+            service,
+            user,
+            fixture.orderId,
+            'order.send',
+            () => service.orders.send(user, fixture.orderId, {}),
+            key,
+          );
+        await send();
+        await send();
+        const item = await prisma.orderItem.findUniqueOrThrow({
+          where: { id: fixture.orderItemId },
+        });
+        expect(item.status).toBe(OrderItemStatus.DELIVERED);
+        expect(item.stockTimingSnapshot).toBe(timing);
+        const deferred = timing === 'ON_BILL_CLOSED';
+        expect(
+          await prisma.stockMovement.count({
+            where: { tenantId, type: StockMovementType.SALE_CONSUMPTION },
+          }),
+        ).toBe(deferred ? 0 : 1);
+        expect(
+          Number(
+            (
+              await prisma.ingredient.findUniqueOrThrow({
+                where: { id: fixture.ingredientId },
+              })
+            ).currentStock,
+          ),
+        ).toBe(deferred ? STOCK_BEFORE_SALE : STOCK_AFTER_SALE);
+        // O fechamento entrega o unico milestone ainda pendente. Repeti-lo,
+        // inclusive para os outros regimes, nao pode baixar uma segunda vez.
+        for (let replay = 0; replay < 2; replay += 1) {
+          await prisma.$transaction((tx) =>
+            service.stock.consumeOrderItemsAtTiming(
+              tx,
+              user,
+              [fixture.orderItemId],
+              'ON_BILL_CLOSED',
+            ),
+          );
+        }
+        expect(
+          await prisma.stockMovement.count({
+            where: { tenantId, type: StockMovementType.SALE_CONSUMPTION },
+          }),
+        ).toBe(1);
+        expect(
+          Number(
+            (
+              await prisma.ingredient.findUniqueOrThrow({
+                where: { id: fixture.ingredientId },
+              })
+            ).currentStock,
+          ),
+        ).toBe(STOCK_AFTER_SALE);
+        expect(await prisma.kitchenTicket.count({ where: { tenantId } })).toBe(
+          0,
+        );
+        expect(
+          await prisma.billItem.count({ where: { billId: fixture.billId } }),
+        ).toBe(1);
+      },
+    );
+  }
+
+  ti(
+    'SERVICE sem receita entrega sem criar movimentos de ingrediente',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId, true);
+      await prisma.recipeItem.deleteMany({ where: { tenantId } });
+      const user = actor(tenantId, fixture.branchId);
+      await services(prisma, 'ON_ITEM_READY').orders.send(
+        user,
+        fixture.orderId,
+        {},
+      );
+      expect(await prisma.stockMovement.count({ where: { tenantId } })).toBe(0);
+      expect(
+        (
+          await prisma.orderItem.findUniqueOrThrow({
+            where: { id: fixture.orderItemId },
+          })
+        ).status,
+      ).toBe(OrderItemStatus.DELIVERED);
+    },
+  );
+
+  ti(
+    'SERVICE entrega e baixa sem antecipar o milestone do item de cozinha no pedido misto',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId);
+      const serviceProduct = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          name: 'Servico',
+          type: ProductType.SERVICE,
+          priceCents: 100,
+          recipe: {
+            create: {
+              tenantId,
+              branchId: fixture.branchId,
+              items: {
+                create: {
+                  tenantId,
+                  branchId: fixture.branchId,
+                  ingredientId: fixture.ingredientId,
+                  quantity: 1,
+                },
+              },
+            },
+          },
+        },
+      });
+      const serviceItem = await prisma.orderItem.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          orderId: fixture.orderId,
+          productId: serviceProduct.id,
+          quantity: 1,
+          unitPriceCents: 100,
+          status: OrderItemStatus.DRAFT,
+        },
+      });
+      const user = actor(tenantId, fixture.branchId);
+      await services(prisma, 'ON_ITEM_READY').orders.send(
+        user,
+        fixture.orderId,
+        {},
+      );
+      const movements = await prisma.stockMovement.findMany({
+        where: { tenantId },
+      });
+      expect(movements).toHaveLength(1);
+      expect(movements[0].referenceId).toBe(serviceItem.id);
+      expect(
+        (
+          await prisma.orderItem.findUniqueOrThrow({
+            where: { id: fixture.orderItemId },
+          })
+        ).status,
+      ).toBe(OrderItemStatus.IN_PREPARATION);
+      expect(await prisma.kitchenTicket.count({ where: { tenantId } })).toBe(1);
+    },
+  );
+
+  ti(
+    'estoque insuficiente no milestone SERVICE reverte envio, conta e snapshot',
+    async () => {
+      const fixture = await seedDraftOrder(prisma, tenantId, true);
+      await prisma.ingredient.update({
+        where: { id: fixture.ingredientId },
+        data: { currentStock: 1 },
+      });
+      const user = actor(tenantId, fixture.branchId);
+      await expect(
+        services(prisma, 'ON_ITEM_DELIVERED').orders.send(
+          user,
+          fixture.orderId,
+          {},
+        ),
+      ).rejects.toThrow('Estoque insuficiente');
+      const item = await prisma.orderItem.findUniqueOrThrow({
+        where: { id: fixture.orderItemId },
+      });
+      expect(item.status).toBe(OrderItemStatus.DRAFT);
+      expect(item.costFrozenAt).toBeNull();
+      expect(
+        await prisma.billItem.count({ where: { billId: fixture.billId } }),
+      ).toBe(0);
+      expect(await prisma.stockMovement.count({ where: { tenantId } })).toBe(0);
+      expect(
+        (
+          await prisma.order.findUniqueOrThrow({
+            where: { id: fixture.orderId },
+          })
+        ).status,
+      ).toBe(OrderStatus.DRAFT);
+      expect(
+        Number(
+          (
+            await prisma.ingredient.findUniqueOrThrow({
+              where: { id: fixture.ingredientId },
+            })
+          ).currentStock,
+        ),
+      ).toBe(1);
+    },
+  );
+});
+
+function orderBarrier() {
+  let reached!: () => void;
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const release = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  return { waiting, release, reached, resume };
+}
+
+async function seedDraftOrder(
+  prisma: PrismaService,
+  tenantId: string,
+  service = false,
+) {
+  const fixture = await seedSentOrderWithConsumedStock(prisma, tenantId);
+  await prisma.stockMovement.deleteMany({ where: { tenantId } });
+  await prisma.billItem.deleteMany({ where: { billId: fixture.billId } });
+  await prisma.bill.update({
+    where: { id: fixture.billId },
+    data: { subtotalCents: 0, totalCents: 0 },
+  });
+  await prisma.ingredient.update({
+    where: { id: fixture.ingredientId },
+    data: { currentStock: STOCK_BEFORE_SALE },
+  });
+  const station = service
+    ? null
+    : await prisma.kitchenStation.create({
+        data: {
+          tenantId,
+          branchId: fixture.branchId,
+          name: 'Cozinha',
+          type: StationType.KITCHEN,
+        },
+      });
+  await prisma.product.update({
+    where: { id: fixture.productId },
+    data: {
+      type: service ? ProductType.SERVICE : ProductType.SIMPLE,
+      kitchenStationId: station?.id ?? null,
+      recipe: {
+        create: {
+          tenantId,
+          branchId: fixture.branchId,
+          items: {
+            create: {
+              tenantId,
+              branchId: fixture.branchId,
+              ingredientId: fixture.ingredientId,
+              quantity: CONSUMED_PER_ORDER,
+            },
+          },
+        },
+      },
+    },
+  });
+  await prisma.order.update({
+    where: { id: fixture.orderId },
+    data: { status: OrderStatus.DRAFT, sentAt: null },
+  });
+  await prisma.orderItem.update({
+    where: { id: fixture.orderItemId },
+    data: {
+      status: OrderItemStatus.DRAFT,
+      kitchenStationId: station?.id ?? null,
+      sentAt: null,
+      stockConsumedAt: null,
+    },
+  });
+  return fixture;
+}
+
 /**
  * Pedido ENVIADO cuja baixa de estoque ja aconteceu, como `send` a deixaria
  * sob ON_ORDER_SENT: `stockConsumedAt` no item e um SALE_CONSUMPTION negativo
@@ -556,6 +1222,9 @@ async function seedSentOrderWithConsumedStock(
     ingredientId,
     billId,
     unitCostCents,
+    tableId,
+    tableSessionId,
+    productId,
   };
 }
 

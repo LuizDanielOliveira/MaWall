@@ -330,6 +330,15 @@ export function AppShell({
   const pinsKey = `ros-nav-pins:${storageScope}`;
   const recentsKey = `ros-nav-recents:${storageScope}`;
 
+  const [railTipsDismissed, setRailTipsDismissed] = useState(false);
+  useEffect(() => {
+    const dismissRailTips = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRailTipsDismissed(true);
+    };
+    document.addEventListener("keydown", dismissRailTips);
+    return () => document.removeEventListener("keydown", dismissRailTips);
+  }, []);
+
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1310,6 +1319,16 @@ export function AppShell({
       {!isMobile && (
         <aside
           className="ros-rail"
+          data-tips-dismissed={railTipsDismissed ? "true" : undefined}
+          onFocusCapture={() => setRailTipsDismissed(false)}
+          onPointerOver={(event) => {
+            const selector = ".ros-rail-link, .ros-rail-btn";
+            const target = (event.target as Element).closest(selector);
+            const previous = event.relatedTarget instanceof Element
+              ? event.relatedTarget.closest(selector) : null;
+            // Moving within a tooltip or across its bridge keeps Escape dismissal.
+            if (target && target !== previous) setRailTipsDismissed(false);
+          }}
           aria-label={t("shell.navAria")}
           inert={backgroundBlocked ? true : undefined}
         >
@@ -1410,7 +1429,7 @@ export function AppShell({
                 name: userName,
                 defaultValue: "Menu da conta — {{name}}",
               })}
-              aria-haspopup="menu"
+              aria-haspopup="dialog"
               aria-expanded={userMenuOpen}
             >
               {userName.slice(0, 1).toUpperCase()}
@@ -2016,7 +2035,7 @@ export function AppShell({
                     ? t("shell.theme.toLight", "Mudar para tema claro")
                     : t("shell.theme.toDark", "Mudar para tema escuro")
                 }
-                aria-haspopup="menu"
+                aria-haspopup="dialog"
                 aria-expanded={themeMenuOpen}
               >
                 <ThemeGlyph mode={resolvedTheme} />

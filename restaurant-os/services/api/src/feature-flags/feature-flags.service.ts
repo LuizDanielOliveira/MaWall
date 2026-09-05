@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { RealtimeService } from '../realtime/realtime.service';
 import { PrismaService } from '../database/prisma.service';
 import {
   BETA_BLOCKED_TENANT_FEATURE_FLAGS,
@@ -31,6 +32,7 @@ export class FeatureFlagsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly config: ConfigService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   /**
@@ -137,7 +139,7 @@ export class FeatureFlagsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const lockIdentity = `tenant-feature-flag:${input.tenantId}:${key}`;
       await tx.$queryRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
@@ -190,6 +192,15 @@ export class FeatureFlagsService {
         recordedAt: event.createdAt.toISOString(),
       };
     });
+    // Only committed state may invalidate another session. No flag value or
+    // administrative reason is broadcast; clients re-read their own scope.
+    if (result.changed) {
+      this.realtime?.emitToTenant(input.tenantId, 'feature_flag.changed', {
+        key: result.key,
+        recordedAt: result.recordedAt,
+      });
+    }
+    return result;
   }
 }
 

@@ -14,6 +14,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { netReceivedCents } from '../bills/received-payment';
 import { lockOpenCashRegisterForPayment } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -116,6 +117,7 @@ export class CashWalletService {
           tenantId: where.tenantId,
           branchId: where.branchId,
           status: CashWalletEntryStatus.HELD,
+          method: { not: PaymentMethod.PENDING },
         },
         select: { id: true, paymentId: true, method: true, amountCents: true },
       }),
@@ -178,10 +180,13 @@ export class CashWalletService {
         // vale como dinheiro na carteira é `netAmountCents`.
         amountCents: entry.amountCents,
         reversedCents: reversedByPayment.get(entry.paymentId) ?? 0,
-        netAmountCents: netCents(
-          entry.amountCents,
-          reversedByPayment.get(entry.paymentId) ?? 0,
-        ),
+        netAmountCents: netReceivedCents({
+          method: entry.method,
+          amountCents: entry.amountCents,
+          reversals: [
+            { amountCents: reversedByPayment.get(entry.paymentId) ?? 0 },
+          ],
+        }),
         reason: entry.reason,
         status: entry.status,
         tableCode: entry.payment?.bill?.session?.table?.code ?? null,
@@ -301,6 +306,7 @@ export class CashWalletService {
       createdBy: string;
     },
   ) {
+    if (input.method === PaymentMethod.PENDING) return;
     await tx.cashWalletEntry.create({
       data: {
         tenantId: input.tenantId,
@@ -386,6 +392,7 @@ export class CashWalletService {
          WHERE "tenantId" = ${user.tenantId}
            AND "branchId" = ${branchId}
            AND "status" = 'HELD'::"CashWalletEntryStatus"
+           AND "method" <> 'PENDING'::"PaymentMethod"
            ${scope}
         RETURNING "id", "paymentId", "amountCents"
       `);
@@ -555,6 +562,7 @@ export class CashWalletService {
          WHERE "tenantId" = ${user.tenantId}
            AND "branchId" = ${branchId}
            AND "status" = 'HELD'::"CashWalletEntryStatus"
+           AND "method" <> 'PENDING'::"PaymentMethod"
            AND "id" IN (${Prisma.join(entryIds)})
         RETURNING "id", "paymentId", "amountCents"
       `);
