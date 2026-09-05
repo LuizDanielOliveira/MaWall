@@ -13,7 +13,12 @@ function profileWith(over: Partial<OperatingProfile> = {}): OperatingProfile {
   return {
     version: 2,
     timeZone: 'UTC',
-    occupancyMeta: { method: 'duration-weighted', coverage: 'closed-shift-hours', truncated: false, sampleDates: {} },
+    occupancyMeta: {
+      method: 'duration-weighted',
+      coverage: 'closed-shift-hours',
+      truncated: false,
+      sampleDates: {},
+    },
     computedAt: NOW.toISOString(),
     windowDays: 60,
     sessionsSampled: 100,

@@ -700,13 +700,15 @@ describe('OrdersService: cancel/send concorrentes e servico entregue no envio', 
       expect(
         items.every((item) => item.status === OrderItemStatus.CANCELLED),
       ).toBe(true);
+      const expectedItems: unknown = expect.arrayContaining(
+        items.map((item): unknown => expect.objectContaining({ id: item.id })),
+      );
+      const expectedBefore: unknown = expect.objectContaining({
+        items: expectedItems,
+      });
       expect(cancel.audit.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          before: expect.objectContaining({
-            items: expect.arrayContaining(
-              items.map((item) => expect.objectContaining({ id: item.id })),
-            ),
-          }),
+          before: expectedBefore,
         }),
       );
       expect(await prisma.stockMovement.count({ where: { tenantId } })).toBe(0);

@@ -55,7 +55,7 @@ describe('CashRegistersService pending closure recovery', () => {
       },
     ];
     const findMany = jest.fn(
-      async ({
+      ({
         where,
       }: {
         where: {
@@ -64,11 +64,13 @@ describe('CashRegistersService pending closure recovery', () => {
           status: { in: BillStatus[] };
         };
       }) =>
-        rows.filter(
-          (row) =>
-            row.tenantId === where.tenantId &&
-            row.branchId === where.branchId &&
-            where.status.in.includes(row.status),
+        Promise.resolve(
+          rows.filter(
+            (row) =>
+              row.tenantId === where.tenantId &&
+              row.branchId === where.branchId &&
+              where.status.in.includes(row.status),
+          ),
         ),
     );
     const service = new CashRegistersService(
@@ -110,12 +112,11 @@ describe('CashRegistersService pending closure recovery', () => {
       'part-paid',
       'paid-close-pending',
     ]);
-    expect(findMany).toHaveBeenCalledWith(
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0][0].where).toEqual(
       expect.objectContaining({
-        where: expect.objectContaining({
-          tenantId: 'tenant-a',
-          branchId: 'branch-a',
-        }),
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
       }),
     );
   });

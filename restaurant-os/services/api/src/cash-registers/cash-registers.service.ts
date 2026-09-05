@@ -134,7 +134,11 @@ export class CashRegistersService {
         tenantId: user.tenantId,
         branchId,
         status: {
-          in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID, BillStatus.PAID],
+          in: [
+            BillStatus.PAYMENT_REQUESTED,
+            BillStatus.PARTIALLY_PAID,
+            BillStatus.PAID,
+          ],
         },
       },
       orderBy: { createdAt: 'asc' },

@@ -182,7 +182,15 @@ describe('PatternService (persistência singleton)', () => {
     };
     const sessions = jest.fn().mockResolvedValue([]);
     const prisma = {
-      branch: { findUnique: jest.fn().mockResolvedValue({ id: 'branch-a', tenantId: 'tenant-a', timezone: 'UTC', currency: 'BRL', locale: 'pt-BR' }) },
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'branch-a',
+          tenantId: 'tenant-a',
+          timezone: 'UTC',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      },
       shift: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
@@ -242,7 +250,15 @@ describe('PatternService (persistência singleton)', () => {
     };
     const sessions = jest.fn().mockResolvedValue([]);
     const prisma = {
-      branch: { findUnique: jest.fn().mockResolvedValue({ id: 'branch-a', tenantId: 'tenant-a', timezone: 'UTC', currency: 'BRL', locale: 'pt-BR' }) },
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'branch-a',
+          tenantId: 'tenant-a',
+          timezone: 'UTC',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      },
       shift: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(
         (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),

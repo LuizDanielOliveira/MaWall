@@ -1207,21 +1207,44 @@ export class ReportsService {
     });
 
     // Creation cohort, observed only through the selected period's end.
-    const observedUntil = new Date(Math.min(Date.now(), range.endExclusive.getTime()));
-    const eventWithin = (value: Date | null) => value && value < observedUntil ? value : null;
+    const observedUntil = new Date(
+      Math.min(Date.now(), range.endExclusive.getTime()),
+    );
+    const eventWithin = (value: Date | null) =>
+      value && value < observedUntil ? value : null;
     const diff = (a: Date | null, b: Date | null) =>
       a && b && a >= b ? (a.getTime() - b.getTime()) / 60_000 : null;
     const timing = (values: (number | null)[]) => {
-      const valid = values.filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0);
+      const valid = values.filter(
+        (value): value is number =>
+          value !== null && Number.isFinite(value) && value >= 0,
+      );
       return {
-        averageMinutes: valid.length ? Math.round(valid.reduce((sum, value) => sum + value, 0) / valid.length * 10) / 10 : null,
+        averageMinutes: valid.length
+          ? Math.round(
+              (valid.reduce((sum, value) => sum + value, 0) / valid.length) *
+                10,
+            ) / 10
+          : null,
         sampleCount: valid.length,
         excludedCount: values.length - valid.length,
       };
     };
-    const prep = timing(tickets.map((ticket) => diff(eventWithin(ticket.readyAt), ticket.startedAt)));
-    const toReady = timing(tickets.map((ticket) => diff(eventWithin(ticket.readyAt), ticket.createdAt)));
-    const toDeliver = timing(tickets.map((ticket) => diff(eventWithin(ticket.deliveredAt), ticket.createdAt)));
+    const prep = timing(
+      tickets.map((ticket) =>
+        diff(eventWithin(ticket.readyAt), ticket.startedAt),
+      ),
+    );
+    const toReady = timing(
+      tickets.map((ticket) =>
+        diff(eventWithin(ticket.readyAt), ticket.createdAt),
+      ),
+    );
+    const toDeliver = timing(
+      tickets.map((ticket) =>
+        diff(eventWithin(ticket.deliveredAt), ticket.createdAt),
+      ),
+    );
     const byStation = new Map<string, (number | null)[]>();
     for (const ticket of tickets) {
       const name = ticket.kitchenStation?.name ?? 'Sem estação';
@@ -1235,7 +1258,9 @@ export class ReportsService {
       observedUntil: observedUntil.toISOString(),
       summary: {
         ticketsCreated: tickets.length,
-        ticketsDelivered: tickets.filter((ticket) => eventWithin(ticket.deliveredAt)).length,
+        ticketsDelivered: tickets.filter((ticket) =>
+          eventWithin(ticket.deliveredAt),
+        ).length,
         avgPrepMinutes: prep.averageMinutes,
         avgToReadyMinutes: toReady.averageMinutes,
         avgToDeliverMinutes: toDeliver.averageMinutes,
@@ -1248,7 +1273,13 @@ export class ReportsService {
       },
       stations: [...byStation.entries()].map(([station, values]) => {
         const sample = timing(values);
-        return { station, tickets: values.length, avgMinutes: sample.averageMinutes, sampleCount: sample.sampleCount, excludedCount: sample.excludedCount };
+        return {
+          station,
+          tickets: values.length,
+          avgMinutes: sample.averageMinutes,
+          sampleCount: sample.sampleCount,
+          excludedCount: sample.excludedCount,
+        };
       }),
     };
   }
