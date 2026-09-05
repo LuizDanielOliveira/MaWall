@@ -8,7 +8,6 @@ import {
   formatCurrency,
   currentBranchDateKey,
   addCalendarDays,
-  getActiveFormatting,
   formatDate as fmtDate,
   formatDateTime as fmtDateTime,
 } from "../../ui/formatters";
@@ -294,7 +293,7 @@ export function ReportsCenter({
         <div>
           <span className="cc-kicker">
             <BarChart3 size={13} />
-            {translate("nav.group.management")} · {getActiveFormatting().timeZone}
+            {translate("nav.group.management")}
           </span>
           <h2>{translate("nav.reports.label")}</h2>
         </div>

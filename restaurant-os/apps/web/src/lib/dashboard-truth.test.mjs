@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
+import { authenticatedQualityFixtureScript } from '../../../../scripts/check-web-browser-quality.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const web = 'apps/web/src/';
 const backend = 'services/api/src/';
@@ -18,7 +19,7 @@ function run(code, names, globals = {}) {
 }
 const readable = source => ['ready', 'stale'].includes(source.state);
 const ready = data => ({ state: 'ready', data });
-const model = run(source(web + 'components/brain/shift-command-model.ts'), ['buildLiveDomains', 'shiftPhase', 'buildOutlook'], { readable });
+const model = run(source(web + 'components/brain/shift-command-model.ts'), ['buildLiveDomains', 'buildShiftStatus', 'shiftPhase', 'buildOutlook'], { readable });
 const patterns = run(source(backend + 'core-ai/patterns/pattern.service.ts').split('@Injectable()')[0], ['buildProfile', 'branchClock']);
 const t = (key, vars = {}) => `${key} ${JSON.stringify(vars)}`;
 const now = new Date('2026-09-05T23:00:00Z');
@@ -42,6 +43,29 @@ function dashboard(tickets, tables = [], brain = { orders: { activeCount: 1, cre
   const reading = { stages: [], ...brain };
   return hook.useBrainDashboard('token', reading, false, ready(reading), now.getTime());
 }
+test('browser fixture supplies the real branch order aggregate without changing the shift decision', async () => {
+  const context = vm.createContext({ URL, Response, location: new URL('https://quality.invalid/app/ai'), fetch() { throw new Error('Unexpected fixture network'); } });
+  vm.runInContext(authenticatedQualityFixtureScript(), context);
+  const response = await context.fetch('/api/brain/state');
+  assert.equal(response.status, 200);
+  const brain = await response.json();
+  const briefing = await (await context.fetch('/api/assistant/briefing')).json();
+  assert.equal(brain.capturedAt, briefing.generatedAt);
+  assert.deepEqual(brain.orders, { activeCount: 1, createdLastHour: 5, windowStartsAt: '2026-07-14T11:00:00.000Z', windowEndsAt: brain.capturedAt });
+  assert.equal(brain.riskLevel, 'NORMAL'); assert.equal(brain.pulse, 0); assert.deepEqual(brain.flow, []);
+  assert.deepEqual(Object.fromEntries(brain.stages.map(stage => [stage.id, stage.count])), { mesas: 5, pedidos: 1, cozinha: 1, prontos: 0, contas: 1, caixa: 0 });
+  const reading = dashboard([], [], brain);
+  const rows = domains({ data: reading, canSeeDelivery: true });
+  assert.deepEqual(Array.from(rows, row => row.id), ['salon', 'kitchen', 'orders', 'delivery', 'cash']);
+  const orders = rows.find(row => row.id === 'orders');
+  assert.equal(orders.hasValue, true); assert.equal(orders.value, '1'); assert.equal(orders.comparison, t('shift.domain.orders.rate', { count: 5 }));
+  const statusInput = { t, data: { ...reading, shiftState: 'open' }, providerMode: briefing.source, priorities: [], phase: 'live', staleReadingMin: 0 };
+  assert.deepEqual(model.buildShiftStatus({ ...statusInput, brain, readability: { verdict: 'ready' } }), model.buildShiftStatus({ ...statusInput, brain: null, readability: { verdict: 'limited' } }));
+  const failed = { ...reading, sources: { ...reading.sources, orders: { state: 'error', data: brain } } };
+  const unknownOrders = domains({ data: failed }).find(row => row.id === 'orders');
+  assert.equal(unknownOrders.hasValue, false); assert.equal(unknownOrders.value, t('shift.domain.noReading'));
+  assert.equal((await context.fetch('/api/brain/unknown')).status, 503);
+});
 test('D1 staffing remains an estimate with no attendance or sufficiency assertion', () => {
   const labor = { basedOnForecastAt: now.toISOString(), now: { waiters: 1, kitchen: 1 }, peak: { waiters: 1, kitchen: 1, atMin: 30 }, ratios: { tablesPerWaiter: 8, tablesPerKitchen: 12 } };
   const team = domains({ labor, laborSource: ready(labor) }).find(row => row.id === 'team');

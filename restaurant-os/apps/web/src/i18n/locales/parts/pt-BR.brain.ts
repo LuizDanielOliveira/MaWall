@@ -835,7 +835,7 @@ const ptBRBrain = {
       orders: {
         active: "Ativos, incluindo prontos",
         label: "Pedidos",
-        rate: "{{count}} criados na última hora, sem cancelados",
+        rate: "{{count}} na última hora",
       },
       delivery: {
         label: "Delivery",

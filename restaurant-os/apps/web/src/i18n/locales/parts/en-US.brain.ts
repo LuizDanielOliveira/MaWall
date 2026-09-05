@@ -829,7 +829,7 @@ const enUSBrain: BrainResource = {
       orders: {
         active: "Active, including ready",
         label: "Orders",
-        rate: "{{count}} created in the last hour, excluding cancelled",
+        rate: "{{count}} in the last hour",
       },
       delivery: {
         label: "Delivery",
