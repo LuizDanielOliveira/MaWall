@@ -58,6 +58,7 @@ import {
   mergeStructuralBaselineEntries,
   structuralContractDifferences,
 } from "./lib/structural-visual-contract.mjs";
+import { createLayoutShiftRecorder } from "./lib/layout-shift-diagnostics.mjs";
 import {
   buildBrowserQualityCaseMatrix,
   createBrowserQualityThemeReport,
@@ -597,6 +598,7 @@ async function auditPage({
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
         globalThis.__restaurantQuality = { cls: 0, lcp: 0, runtimeErrors: [] };
+        const recordLayoutShift = (${createLayoutShiftRecorder.toString()})(globalThis.__restaurantQuality);
         const qualityNow = Date.parse("2026-07-14T12:00:00.000Z");
         const NativeDate = Date;
         class QualityDate extends NativeDate {
@@ -626,7 +628,7 @@ async function auditPage({
         try {
           new PerformanceObserver((list) => {
             for (const entry of list.getEntries()) {
-              if (!entry.hadRecentInput) globalThis.__restaurantQuality.cls += entry.value;
+              recordLayoutShift(entry);
             }
           }).observe({ type: "layout-shift", buffered: true });
         } catch {}
@@ -664,6 +666,13 @@ async function auditPage({
         source: authenticatedQualityFixtureScript(),
       });
     }
+    // Cada caso comeca sem memorias de casos anteriores (por exemplo, os
+    // produtos recentes do garcom). Limpar uma unica vez preserva a memoria
+    // exercitada pelas interacoes e renavegacoes DENTRO deste mesmo caso.
+    await cdp.send("Storage.clearDataForOrigin", {
+      origin: new URL(previewUrl).origin,
+      storageTypes: "local_storage",
+    });
     await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
     await waitForDocument(cdp, 12_000);
     // UM SELETOR PODRE NAO PODE APAGAR A MATRIZ INTEIRA.
@@ -3878,6 +3887,7 @@ function browserPerformanceAudit() {
 
   return {
     cumulativeLayoutShift: Number(quality.cls.toFixed(4)),
+    layoutShiftDiagnostics: quality.layoutShiftDiagnostics ?? null,
     largestContentfulPaintMs: Math.round(
       quality.lcp || navigation?.loadEventEnd || 0,
     ),

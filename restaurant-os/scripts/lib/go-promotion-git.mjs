@@ -18,7 +18,7 @@ const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:92deccd4f099b3e03fd2447e001089c2f0d768116dab231ecf93f51553fbbd28";
+  "sha256:016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.

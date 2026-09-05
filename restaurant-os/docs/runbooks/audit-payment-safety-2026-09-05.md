@@ -121,6 +121,69 @@ O scan registry desse SHA terminou com oito achados (um `error`, sete
 `warning`), contra nove no anterior. Isso não constitui aceite de risco nem
 dispensa dos jobs CodeQL/ZAP, que continuaram pulados.
 
+## Chromium: contraste e estabilidade durante carregamento
+
+O CI de `2965746`, execução
+[33939421458](https://github.com/LuizDanielOliveira/MaWall/actions/runs/33939421458),
+aprovou os dois jobs principais, incluindo 546 suítes/6.953 testes de API,
+93 suítes/701 testes de integração, banco, Kafka, Redis, DLQ e os perfis beta
+e online do cardápio. Quatro dos oito shards do painel revelaram problemas
+visuais; por isso essa execução integral permanece reprovada.
+
+- **Contraste de configurações no tema escuro:** o aviso usava a cor fixa
+  `#9a5710` sobre `#252529`, razão 2,72:1. O token existente
+  `--ros-warning-strong` respeita o tema e eleva a razão para 9,72:1 no escuro
+  e 6,36:1 no claro. A alteração é restrita à cor do aviso.
+- **Salto no overview a 1024×768:** a faixa de seis fontes usava `flex-wrap`.
+  Trocar “Atualizando” por “Ao vivo” encolhia os badges e movia Delivery da
+  segunda para a primeira linha, deslocando o restante da página. Colunas
+  estáveis na faixa intermediária de tela preservam o espaço durante a
+  transição. Na reprodução, CLS caiu de 0,3198 para 0,0390 em ambos os temas;
+  em 768×1024, ficou 0,0399. O limite continua 0,1.
+- **Diagnóstico:** o gate agora registra as fontes nativas de layout-shift,
+  com identificadores e retângulos limitados. Não lê conteúdo, URLs ou APIs
+  que forçam layout. A soma original, a janela de observação e o tratamento
+  de interação permanecem iguais; truncar detalhes não trunca a métrica.
+  Cinco testes cobrem esses invariantes e a injeção isolada no navegador.
+
+Os uploads dos shards e do agregado passam a usar `always()` para reter
+diagnósticos também quando o gate falha, preservando `if-no-files-found: error`:
+ausência de arquivos continua sendo erro mesmo após etapas aprovadas. Os jobs
+continuam reprovados; o agregador rejeita casos falhos e o leitor autenticado
+exige jobs concluídos com sucesso. O pin do CI no verificador e no runbook foi
+sincronizado com os bytes revisados,
+`016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80`,
+sem alterar critérios de aprovação ou trust roots.
+
+A reprodução usa fontes web verificadas do SHA candidato, build Vite/PWA
+original, Node 24.19.0 e Chromium 149. É diagnóstico local com dados de teste;
+não é evidência de produção nem substitui o agregado canônico de 356 casos.
+A nova execução deve confirmar todos os shards e as baselines revisadas.
+Nenhum teste visual, limite, rota ou verificador foi removido para passar.
+
+A comparação estrutural local também encontrou memórias compartilhadas entre
+casos: adicionar um produto em um cenário do garçom deixava o histórico recente
+visível no próximo. O harness agora limpa somente o localStorage da origem
+descartável antes da navegação inicial de cada caso. Tema e autenticação são
+semeados depois; recargas e navegações internas preservam o estado exercitado
+pelo próprio caso. A sequência 360/390/430 passou com 19 controles, uma seção
+e 24 âncoras por caso, mantendo inclusão e envio do pedido. A referência mobile
+antiga havia incorporado esse histórico residual e precisa refletir o estado
+inicial isolado, sem remover o recurso do produto.
+
+A baseline visual era de `7bbdf62` (01/09). Mudanças posteriores de conteúdo
+e acessibilidade foram comparadas com as fontes e capturas antes de aceitar
+novos valores. Foram revisadas 31 entradas por tema e preservadas 147: estados
+explícitos do overview, acessibilidade e mensagens de configurações, texto da
+IA, rótulo “Hoje (dia da filial)” nos pedidos e estado inicial isolado do garçom.
+Delivery, relatórios de impacto e a largura do título de assinatura conservam
+as referências anteriores, pois a causa de suas diferenças locais não foi
+comprovada. Diferenças atribuíveis apenas à reprodução local não recebem
+aceite automático. Em particular, o Chromium 149 local transferiu a mesma
+imagem do login duas vezes com cache desabilitado; os casos correspondentes
+passaram no CI de `2965746`. Nenhum teto nem imagem foi alterado por essa
+diferença. A execução canônica é necessária para fechar a validação.
+
 ## Compatibilidade: pack financeiro não é receipt
 
 `check:payment-live-evidence` passa a exigir schema v2 e parâmetros externos
@@ -129,8 +192,11 @@ não basta trocar seu número de versão. Ver [mercadopago-go.md](mercadopago-go
 
 O receipt assinado principal conserva seu contrato próprio e recusa sandbox.
 Logo, o pack v2 misto **não pode ser enviado diretamente como receipt** nem
-usado para contornar essa recusa. Antes da promoção é necessário revisar,
-implementar e testar a separação formal entre duas classes de evidência:
+usado para contornar essa recusa. O gate assinado já não consumia o pack v1;
+essa separação não é uma regressão de integração introduzida pela versão v2.
+Ainda falta o produtor financeiro autenticado que consulta comprovantes reais
+e emite as claims exigidas pelo manifesto operacional e pelo receipt.
+As duas classes de evidência continuam distintas:
 
 1. Dinheiro real: conta comercial, ambiente production, Pix e cartão reais,
    captura e estorno conferidos em fontes autoritativas.
@@ -141,6 +207,27 @@ O coletor deve verificar o manifesto no git tree candidato, a origem remota
 de cada comprovante, valores e identidades. Não remover globalmente a recusa
 de `SANDBOX`, não relaxar `production` na evidência financeira e não aceitar
 um booleano escrito pelo próprio produtor como certificação.
+Permitir cenários controlados em um contrato que hoje exige produção demanda
+revisão explícita de política, schema, trust roots e testes; o pack local não
+concede essa permissão. Também não comprova conta/configuração implantada,
+tarifas, liquidação nem toda a matriz exigida pelo receipt.
+
+## Correção da interpretação de Program Truth
+
+O SHA da fonte canônica pode ser ancestral do candidato. O verificador não
+exige que a baseline seja o próprio HEAD: essa exigência criaria uma referência
+circular no commit que contém a projeção. No candidato `2965746`, a baseline
+`7e4a569` estava 18 commits e dois dias atrás, dentro dos limites de 25 commits
+e sete dias. A idade é calculada entre datas dos commits, não pelo relógio da
+consulta. Portanto, essa distância isoladamente não é um gate reprovado.
+
+A prova operacional same-SHA é outra coisa: o produtor autenticado e o receipt
+devem vincular o candidato final aos digests dos três documentos projetados
+no seu git tree. Essa atestação ainda não foi produzida nesta intervenção.
+No checkout completo, executar `pnpm check:program-truth` e
+`node scripts/project-program-truth.mjs --check`. Se os fatos mudaram, corrigir
+a fonte e projetar/commitar antes de congelar o candidato. Os dois comandos
+validam consistência; não assinam evidência de produção.
 
 ## Caminho restante, na ordem de execução
 
@@ -148,8 +235,9 @@ um booleano escrito pelo próprio produtor como certificação.
    O marcador `<!-- mawall-full-ci -->` no corpo do PR solicita os oito shards
    Chromium e agregado exigido. Se faltar job ou houver erro, corrigir e
    executar de novo; não reaproveitar evidência de outro SHA como same-SHA.
-2. **Concluir os contratos ainda não implementados.** Separação assinada das
-   provas controladas/reais descrita acima; triagem de segurança; CodeQL real
+2. **Concluir os instrumentos ainda não implementados.** Produtor financeiro
+   autenticado e política das provas controladas/reais descritos acima;
+   triagem de segurança; CodeQL real
    ou mudança formal revisada de política com implementação e testes.
 3. **Congelar o candidato final.** Em clone completo autenticado, usar o
    projetor existente de Program Truth; revisar fonte e projeções juntas.

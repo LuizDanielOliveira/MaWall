@@ -905,6 +905,7 @@ jobs:
           --workflow-path=.github/workflows/ci.yml
 
       - name: Publish atomic case and shard evidence
+        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-browser-quality-evidence-${{ matrix.theme }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -972,6 +973,7 @@ jobs:
           --workflow-path=.github/workflows/ci.yml
 
       - name: Retain aggregate and rejection diagnostics
+        if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-browser-quality-final-${{ github.run_id }}-${{ github.run_attempt }}
