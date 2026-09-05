@@ -35,10 +35,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type BranchSettings } from "../../lib/api";
-import type {
-  SettingsDraft,
-  SettingsEditSession as EditSession,
-} from "../../lib/settings-draft-session";
+import type { SettingsEditSession as EditSession } from "../../lib/settings-draft-session";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,

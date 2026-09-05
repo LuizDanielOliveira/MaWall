@@ -36,12 +36,14 @@ fixadas do repositório:
 
 ```sh
 node --test scripts/tests/go-promotion-receipt.test.mjs scripts/tests/payment-live-evidence.test.mjs scripts/tests/semgrep-registry-summary.test.mjs scripts/tests/go-promotion-producer-workflows.test.mjs
-node --test apps/web/src/lib/chat-interactions.test.mjs apps/web/src/lib/settings-draft-session.test.mjs apps/web/src/lib/settings-center-contract.test.mjs apps/web/src/lib/ai-chat-ux-contract.test.mjs
+node --test scripts/tests/go-promotion-gate.test.mjs scripts/tests/go-promotion-git.test.mjs
+node --test apps/web/src/lib/chat-interactions.test.mjs apps/web/src/lib/settings-draft-session.test.mjs apps/web/src/lib/settings-center-contract.test.mjs apps/web/src/lib/ai-chat-ux-contract.test.mjs apps/web/src/lib/catalog-core-parts-contract.test.mjs
 pnpm --filter api exec jest --config ./test/jest-unit.json --runInBand --runTestsByPath src/payments/mercadopago-card-risk-signals.spec.ts src/payments/mercadopago-disputa.client.spec.ts
 ```
 
 Resultado na preparação do patch: 68 testes de evidências/segurança/backup,
-21 de comportamento/contratos de interface e 42 testes Jest de adapters
+26 regressões adicionais do coletor/verificador de promoção,
+25 de comportamento/contratos de interface e 42 testes Jest de adapters
 passaram, sem skips nessas execuções. Prettier 3.9.6 foi aplicado aos arquivos
 alterados. Ambiente local de verificação: Node 24.19.0; a certificação oficial
 continua dependendo do CI com as versões fixadas pelo projeto.
@@ -50,6 +52,14 @@ Limitações explícitas: snapshot local parcial, sem banco/Prisma/Nest completo
 A suíte `mercadopago-card-environment.spec.ts` não carregou por dependência
 ausente (`@nestjs/common`). O typecheck integral e Chromium não foram
 certificados localmente. Isso não pode ser anotado como CI verde.
+
+O primeiro CI remoto do PR encontrou um import de tipo sem uso e a exceção
+obsoleta de parsing Semgrep do dashboard. O follow-up remove o import sem uso
+e substitui consultas de tipo inline por imports **somente de tipo**, sem
+antecipar o carregamento dos módulos. A sintaxe foi conferida com Semgrep
+1.162.0 e as seis regras originais: zero achados, zero erros de parsing e
+100% do arquivo analisado. Não se ampliou a exceção do scanner. Essas
+correções ainda precisam da nova execução integral do CI remoto.
 
 ## Compatibilidade: pack financeiro não é receipt
 

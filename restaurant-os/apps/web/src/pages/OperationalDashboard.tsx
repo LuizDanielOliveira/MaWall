@@ -1,3 +1,23 @@
+import type * as OverviewSectionModule from "../features/overview/OverviewSection";
+import type * as SellCenterModule from "../components/sell/SellCenter";
+import type * as FloorSectionModule from "../features/floor/FloorSection";
+import type * as TablesSectionModule from "../features/operations/TablesSection";
+import type * as KdsSectionModule from "../kds/KdsSection";
+import type * as BillingCenterModule from "../components/billing/BillingCenter";
+import type * as CashCenterModule from "../components/cash/CashCenter";
+import type * as CustomersCenterModule from "../components/customers/CustomersCenter";
+import type * as ReservationsCenterModule from "../components/reservations/ReservationsCenter";
+import type * as SettingsCenterModule from "../components/settings/SettingsCenter";
+import type * as ReportsCenterModule from "../components/reports/ReportsCenter";
+import type * as IntegrationCenterModule from "../components/integrations/IntegrationCenter";
+import type * as OnboardingChecklistModule from "../components/onboarding/OnboardingChecklist";
+import type * as AlertsCenterModule from "../components/alerts/AlertsCenter";
+import type * as InventoryCenterModule from "../components/inventory/InventoryCenter";
+import type * as MenuCenterModule from "../components/menu/MenuCenter";
+import type * as OrdersCenterModule from "../components/orders/OrdersCenter";
+import type * as BrainCenterModule from "../components/brain/BrainCenter";
+import type * as RoutesDeliveriesModule from "../components/delivery/RoutesDeliveries";
+import type * as HelpCenterModule from "../components/help/HelpCenter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Suspense,
@@ -78,42 +98,42 @@ import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
 
 const OverviewSection = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../features/overview/OverviewSection")>(
-    "overview",
-  ).then(({ OverviewSection }) => ({ default: OverviewSection })),
+  loadSectionModule<typeof OverviewSectionModule>("overview").then(
+    ({ OverviewSection }) => ({ default: OverviewSection }),
+  ),
 );
 const SellCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/sell/SellCenter")>(
-    "sell",
-  ).then(({ SellCenter }) => ({ default: SellCenter })),
+  loadSectionModule<typeof SellCenterModule>("sell").then(({ SellCenter }) => ({
+    default: SellCenter,
+  })),
 );
 const FloorSection = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../features/floor/FloorSection")>(
-    "floor",
-  ).then(({ FloorSection }) => ({ default: FloorSection })),
+  loadSectionModule<typeof FloorSectionModule>("floor").then(
+    ({ FloorSection }) => ({ default: FloorSection }),
+  ),
 );
 const TablesSection = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../features/operations/TablesSection")>(
-    "tables",
-  ).then(({ TablesSection }) => ({ default: TablesSection })),
+  loadSectionModule<typeof TablesSectionModule>("tables").then(
+    ({ TablesSection }) => ({ default: TablesSection }),
+  ),
 );
 
 // KDS dual-mode — telas gêmeas: a mesma seção serve Cozinha e Bar.
 const KitchenSection = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../kds/KdsSection")>("kitchen").then(
-    (module) => ({ default: module.KdsSection }),
-  ),
+  loadSectionModule<typeof KdsSectionModule>("kitchen").then((module) => ({
+    default: module.KdsSection,
+  })),
 );
 const BarSection = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../kds/KdsSection")>("bar").then(
-    (module) => ({ default: module.KdsSection }),
-  ),
+  loadSectionModule<typeof KdsSectionModule>("bar").then((module) => ({
+    default: module.KdsSection,
+  })),
 );
 
 const BillingCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/billing/BillingCenter")>(
-    "billing",
-  ).then(({ BillingCenter }) => ({ default: BillingCenter })),
+  loadSectionModule<typeof BillingCenterModule>("billing").then(
+    ({ BillingCenter }) => ({ default: BillingCenter }),
+  ),
 );
 /*
  * O CAIXA CARREGA A PARTE `reports` PORQUE MONTA UM COMPONENTE DELA.
@@ -134,94 +154,94 @@ const BillingCenter = retryableLazyComponent(() =>
 const CashCenter = retryableLazyComponent(
   // `cash` e parte desde 03/09/2026: so esta rota le o namespace.
   withLocalePart(["reports", "cash"], () =>
-    loadSectionModule<typeof import("../components/cash/CashCenter")>(
-      "cash",
-    ).then(({ CashCenter }) => ({ default: CashCenter })),
+    loadSectionModule<typeof CashCenterModule>("cash").then(
+      ({ CashCenter }) => ({ default: CashCenter }),
+    ),
   ),
 );
 const CustomersCenter = retryableLazyComponent(
   withLocalePart("customers", () =>
-    loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
-      "customers",
-    ).then(({ CustomersCenter }) => ({
-      default: CustomersCenter,
-    })),
+    loadSectionModule<typeof CustomersCenterModule>("customers").then(
+      ({ CustomersCenter }) => ({
+        default: CustomersCenter,
+      }),
+    ),
   ),
 );
 const ReservationsCenter = retryableLazyComponent(() =>
-  loadSectionModule<
-    typeof import("../components/reservations/ReservationsCenter")
-  >("reservations").then(({ ReservationsCenter }) => ({
-    default: ReservationsCenter,
-  })),
+  loadSectionModule<typeof ReservationsCenterModule>("reservations").then(
+    ({ ReservationsCenter }) => ({
+      default: ReservationsCenter,
+    }),
+  ),
 );
 const SettingsCenter = retryableLazyComponent(
   withLocalePart("settings", () =>
-    loadSectionModule<typeof import("../components/settings/SettingsCenter")>(
-      "settings",
-    ).then(({ SettingsCenter }) => ({ default: SettingsCenter })),
+    loadSectionModule<typeof SettingsCenterModule>("settings").then(
+      ({ SettingsCenter }) => ({ default: SettingsCenter }),
+    ),
   ),
 );
 // Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
 const ReportsCenter = retryableLazyComponent(
   withLocalePart("reports", () =>
-    loadSectionModule<typeof import("../components/reports/ReportsCenter")>(
-      "reports",
-    ).then(({ ReportsCenter }) => ({ default: ReportsCenter })),
+    loadSectionModule<typeof ReportsCenterModule>("reports").then(
+      ({ ReportsCenter }) => ({ default: ReportsCenter }),
+    ),
   ),
 );
 const IntegrationCenter = retryableLazyComponent(
   withLocalePart("integrations", () =>
-    loadSectionModule<
-      typeof import("../components/integrations/IntegrationCenter")
-    >("integrations").then(({ IntegrationCenter }) => ({
-      default: IntegrationCenter,
-    })),
+    loadSectionModule<typeof IntegrationCenterModule>("integrations").then(
+      ({ IntegrationCenter }) => ({
+        default: IntegrationCenter,
+      }),
+    ),
   ),
 );
 const OnboardingChecklist = retryableLazyComponent(() =>
-  loadSectionModule<
-    typeof import("../components/onboarding/OnboardingChecklist")
-  >("onboarding").then(({ OnboardingChecklist }) => ({
-    default: OnboardingChecklist,
-  })),
+  loadSectionModule<typeof OnboardingChecklistModule>("onboarding").then(
+    ({ OnboardingChecklist }) => ({
+      default: OnboardingChecklist,
+    }),
+  ),
 );
 const AlertsCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/alerts/AlertsCenter")>(
-    "alerts",
-  ).then(({ AlertsCenter }) => ({ default: AlertsCenter })),
+  loadSectionModule<typeof AlertsCenterModule>("alerts").then(
+    ({ AlertsCenter }) => ({ default: AlertsCenter }),
+  ),
 );
 const InventoryCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/inventory/InventoryCenter")>(
-    "inventory",
-  ).then(({ InventoryCenter }) => ({ default: InventoryCenter })),
+  loadSectionModule<typeof InventoryCenterModule>("inventory").then(
+    ({ InventoryCenter }) => ({ default: InventoryCenter }),
+  ),
 );
 const MenuCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/menu/MenuCenter")>(
-    "menu",
-  ).then(({ MenuCenter }) => ({ default: MenuCenter })),
+  loadSectionModule<typeof MenuCenterModule>("menu").then(({ MenuCenter }) => ({
+    default: MenuCenter,
+  })),
 );
 import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
 
 const OrdersCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/orders/OrdersCenter")>(
-    "orders",
-  ).then(({ OrdersCenter }) => ({ default: OrdersCenter })),
+  loadSectionModule<typeof OrdersCenterModule>("orders").then(
+    ({ OrdersCenter }) => ({ default: OrdersCenter }),
+  ),
 );
 const BrainCenter = retryableLazyComponent(
   withLocalePart("brain", () =>
-    loadSectionModule<typeof import("../components/brain/BrainCenter")>(
-      "ai",
-    ).then(({ BrainCenter }) => ({ default: BrainCenter })),
+    loadSectionModule<typeof BrainCenterModule>("ai").then(
+      ({ BrainCenter }) => ({ default: BrainCenter }),
+    ),
   ),
 );
 const RoutesDeliveries = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/delivery/RoutesDeliveries")>(
-    "delivery",
-  ).then(({ RoutesDeliveries }) => ({
-    default: RoutesDeliveries,
-  })),
+  loadSectionModule<typeof RoutesDeliveriesModule>("delivery").then(
+    ({ RoutesDeliveries }) => ({
+      default: RoutesDeliveries,
+    }),
+  ),
 );
 /*
  * A OPERACAO DE MESA E AQUECIDA ANTES DO PRIMEIRO CLIQUE.
@@ -243,9 +263,9 @@ const TableOperationModal = retryableLazyComponent(() =>
   })),
 );
 const HelpCenter = retryableLazyComponent(() =>
-  loadSectionModule<typeof import("../components/help/HelpCenter")>(
-    "help",
-  ).then(({ HelpCenter }) => ({ default: HelpCenter })),
+  loadSectionModule<typeof HelpCenterModule>("help").then(({ HelpCenter }) => ({
+    default: HelpCenter,
+  })),
 );
 const HelpDrawer = retryableLazyComponent(() =>
   import("../components/help/HelpDrawer").then(({ HelpDrawer }) => ({
