@@ -646,12 +646,12 @@ export class DeliveryService {
           }),
           includeReturned
             ? tx.deliveryOrder.findMany({
-                where: historyWhere,
+                where: { ...historyWhere, tenantId, branchId },
                 select: MAP_DELIVERY_SELECT,
                 orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
               })
             : tx.deliveryOrder.findMany({
-                where: historyWhere,
+                where: { ...historyWhere, tenantId, branchId },
                 select: {
                   latitude: true,
                   longitude: true,
@@ -705,12 +705,17 @@ export class DeliveryService {
           Promise.all([
             tx.deliveryOrder.groupBy({
               by: ['status'],
-              where,
+              where: { ...where, tenantId, branchId },
               _count: { _all: true },
               _sum: { totalCents: true },
             }),
             tx.deliveryOrder.aggregate({
-              where: { ...where, placedAt: { gte: startAt } },
+              where: {
+                ...where,
+                tenantId,
+                branchId,
+                placedAt: { gte: startAt },
+              },
               _sum: { deliveryFeeCents: true },
             }),
             tx.deliveryOrder.count({
