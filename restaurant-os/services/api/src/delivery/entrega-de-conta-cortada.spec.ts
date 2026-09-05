@@ -253,6 +253,11 @@ const ID = 'delivery-1';
 
 const INVOCACOES: Invocacao[] = [
   { metodo: 'overview', chamar: (c) => Promise.resolve(c.overview(USER)) },
+  {
+    metodo: 'mapSnapshot',
+    chamar: (c) => Promise.resolve(c.mapSnapshot(USER, {})),
+  },
+  { metodo: 'summary', chamar: (c) => Promise.resolve(c.summary(USER)) },
   { metodo: 'location', chamar: (c) => Promise.resolve(c.location(USER)) },
   { metodo: 'isochrone', chamar: (c) => Promise.resolve(c.isochrone(USER)) },
   { metodo: 'getConfig', chamar: (c) => Promise.resolve(c.getConfig(USER)) },
@@ -375,6 +380,8 @@ function servicoFalso() {
     });
   const service = {
     overview: metodo('overview'),
+    mapSnapshot: metodo('mapSnapshot'),
+    summary: metodo('summary'),
     location: metodo('location'),
     setLocation: metodo('setLocation'),
     isochrone: metodo('isochrone'),

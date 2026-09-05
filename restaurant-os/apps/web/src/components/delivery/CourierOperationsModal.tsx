@@ -1,4 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -207,12 +208,7 @@ export function CourierOperationsModal({
     enabled: tab === "summary",
   });
 
-  const invalidate = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["delivery"] }),
-      queryClient.invalidateQueries({ queryKey: ["delivery", "couriers"] }),
-    ]);
-  };
+  const invalidate = () => invalidateDeliveryQueries(queryClient);
 
   const saveMut = useMutation({
     mutationFn: (payload: CourierInput & { name: string }) =>

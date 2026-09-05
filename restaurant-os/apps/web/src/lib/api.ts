@@ -8893,8 +8893,24 @@ export const api = {
     return apiFetch<AutonomyLadder>("/brain/autonomy", { token });
   },
 
-  deliveryOverview(token: string) {
-    return apiFetch<DeliveryOverview>("/delivery/overview", { token });
+  deliveryOverview(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<DeliveryOverview>("/delivery/overview", { token, signal: options.signal });
+  },
+  deliveryMapSnapshot(
+    token: string,
+    options: { includeReturned?: boolean; signal?: AbortSignal } = {},
+  ) {
+    return apiFetch<DeliveryOverview>("/delivery/map-snapshot", {
+      token,
+      query: { includeReturned: options.includeReturned ?? false },
+      signal: options.signal,
+    });
+  },
+  deliverySummary(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<{ stats: DeliveryOverview["stats"]; lateCount: number }>(
+      "/delivery/summary",
+      { token, signal: options.signal },
+    );
   },
   deliveryCouriers(token: string) {
     return apiFetch<DeliveryCourier[]>("/delivery/couriers", { token });
@@ -8907,9 +8923,10 @@ export const api = {
    * operador voltava a decidir pedido de borda por circulo de raio fixo, que
    * ignora rio, ponte e mao unica.
    */
-  deliveryReachability(token: string) {
+  deliveryReachability(token: string, options: { signal?: AbortSignal } = {}) {
     return apiFetch<DeliveryReachabilityResponse>("/delivery/isochrone", {
       token,
+      signal: options.signal,
     });
   },
   deliveryCreateCourier(token: string, body: CourierInput & { name: string }) {
@@ -8953,10 +8970,11 @@ export const api = {
       body: { courierId },
     });
   },
-  deliveryRouteOptions(token: string, id: string) {
+  deliveryRouteOptions(token: string, id: string, options: { signal?: AbortSignal } = {}) {
     return apiFetch<DeliveryRouteOptions>(`/delivery/${id}/route-options`, {
       token,
       method: "POST",
+      signal: options.signal,
     });
   },
   deliveryDispatch(token: string, id: string, routeIndex = 0) {

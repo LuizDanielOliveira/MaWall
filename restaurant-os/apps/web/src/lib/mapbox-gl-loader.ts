@@ -15,6 +15,10 @@ export type LngLatLike = [number, number];
 export interface MapboxLngLatBounds {
   extend(point: LngLatLike | MapboxLngLatBounds): MapboxLngLatBounds;
   isEmpty(): boolean;
+  getWest(): number;
+  getEast(): number;
+  getSouth(): number;
+  getNorth(): number;
 }
 
 /** Feature GeoJSON de linha (rotas percorrida/restante/preview). */
@@ -113,10 +117,23 @@ export interface MapboxMap {
   setStyle(style: string, options?: { diff?: boolean }): void;
   getStyle(): unknown;
   /** Config do estilo flagship (basemap): lightPreset, show3dObjects, etc. */
-  setConfigProperty(importId: string, configName: string, value: string | boolean): void;
-  fitBounds(bounds: MapboxLngLatBounds | [LngLatLike, LngLatLike], options?: CameraOptions): void;
-  jumpTo(options: { center?: LngLatLike; zoom?: number; pitch?: number; bearing?: number }): void;
+  setConfigProperty(
+    importId: string,
+    configName: string,
+    value: string | boolean,
+  ): void;
+  fitBounds(
+    bounds: MapboxLngLatBounds | [LngLatLike, LngLatLike],
+    options?: CameraOptions,
+  ): void;
+  jumpTo(options: {
+    center?: LngLatLike;
+    zoom?: number;
+    pitch?: number;
+    bearing?: number;
+  }): void;
   panTo(center: LngLatLike, options?: CameraOptions): void;
+  getBounds(): MapboxLngLatBounds | null;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
   getPitch(): number;
@@ -170,7 +187,9 @@ function ensureStylesheet(): void {
  */
 export function loadMapboxGl(token: string): Promise<MapboxGL> {
   if (typeof window === "undefined" || typeof document === "undefined") {
-    return Promise.reject(new Error("Mapbox GL requires a browser environment."));
+    return Promise.reject(
+      new Error("Mapbox GL requires a browser environment."),
+    );
   }
   const win = window as MapboxWindow;
   const existing = win.mapboxgl;
@@ -200,7 +219,9 @@ export function loadMapboxGl(token: string): Promise<MapboxGL> {
       }
     };
     script.onerror = () =>
-      fail("Failed to load the Mapbox GL script. Check the network and the configured public token.");
+      fail(
+        "Failed to load the Mapbox GL script. Check the network and the configured public token.",
+      );
     document.head.appendChild(script);
   });
   return cachedLoad;

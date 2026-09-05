@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync as bytesDoArquivo } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import { QueryClient } from "@tanstack/react-query";
 import { readCatalogSource } from "./locale-catalog.mjs";
 import {
   extractCity,
@@ -207,7 +210,10 @@ test("the quote comes BEFORE the request and an expired quote cannot be sent", (
     /disabled=\{\s*busy \|\| quoteExpired \|\| blockedByMissingData\s*\}/,
   );
   assert.match(modal, /quoteExpired/);
-  assert.match(modal, /onClick=\{\(\) => requestMut\.mutate\(quote\.quoteId\)\}/);
+  assert.match(
+    modal,
+    /onClick=\{\(\) => requestMut\.mutate\(quote\.quoteId\)\}/,
+  );
   // Preco e prazo aparecem antes do botao de confirmar.
   assert.match(modal, /quoteFee/);
   assert.match(modal, /quoteEta/);
@@ -439,7 +445,10 @@ test("the request error tells REFUSED apart from UNCONFIRMED", () => {
     );
   }
   // O texto sai do `code` do 4xx, nao de uma string unica.
-  assert.match(modal, /function shippingErrorKey\(error: unknown, fallback: string\)/);
+  assert.match(
+    modal,
+    /function shippingErrorKey\(error: unknown, fallback: string\)/,
+  );
   assert.match(modal, /error instanceof ApiError/);
   assert.match(modal, /shippingErrorKey\(requestMut\.error, "requestError"\)/);
   assert.match(modal, /shippingErrorKey\(quoteMut\.error, "quoteError"\)/);
@@ -462,7 +471,7 @@ test("a failed request reloads the state and drops the confirm button", () => {
 
   // O aviso vive FORA do cartao de cotacao: dentro dele, sumiria no mesmo
   // instante em que o estado vira REQUESTED.
-  const quoteCard = modal.slice(modal.indexOf('{quotable && ('));
+  const quoteCard = modal.slice(modal.indexOf("{quotable && ("));
   assert.ok(
     !quoteCard.includes("requestMut.isError"),
     "o erro da solicitacao nao pode viver dentro do cartao de cotacao",
@@ -574,7 +583,10 @@ test("an unconfirmed REGISTRATION is told apart from an unconfirmed driver", () 
     registerAt < genericAt,
     "a marca do registro precisa ser testada ANTES da generica: ela a contem",
   );
-  assert.match(modal, /!unconfirmedRegister &&\s*failureReason\.startsWith\(UNCONFIRMED_MARKER\)/);
+  assert.match(
+    modal,
+    /!unconfirmedRegister &&\s*failureReason\.startsWith\(UNCONFIRMED_MARKER\)/,
+  );
   assert.match(modal, /delivery\.ifoodDriver\.unconfirmedRegisterTitle/);
   assert.match(modal, /delivery\.ifoodDriver\.externalUnconfirmed/);
 });
@@ -633,19 +645,28 @@ test("every missing-data code has a form field or a named instruction", () => {
     );
     assert.ok(block.length > 0, `${name} sem o bloco gap de ifoodDriver`);
     for (const gap of gaps) {
-      assert.ok(block.includes(`${gap}:`), `${name} sem texto para o gap ${gap}`);
+      assert.ok(
+        block.includes(`${gap}:`),
+        `${name} sem texto para o gap ${gap}`,
+      );
     }
   }
 
   // Os que o formulario resolve viram campo; o resto vira aviso com instrucao.
   assert.match(modal, /const FORM_GAPS = new Set<ChannelExternalOrderGap>/);
-  assert.match(modal, /const otherGaps = missing\.filter\(\(gap\) => !FORM_GAPS\.has\(gap\)\)/);
+  assert.match(
+    modal,
+    /const otherGaps = missing\.filter\(\(gap\) => !FORM_GAPS\.has\(gap\)\)/,
+  );
   assert.match(modal, /`delivery\.ifoodDriver\.gap\.\$\{gap\}`/);
   assert.match(modal, /`delivery\.ifoodDriver\.field\.\$\{field\.key\}`/);
   // O campo que o parceiro vai recusar e marcado ANTES do clique.
   assert.match(modal, /aria-invalid=\{invalid \|\| undefined\}/);
   // E o botao de confirmar nao fica cinza sem explicacao.
-  assert.match(modal, /const blockedByMissingData = needsExternalOrder && missing\.length > 0;/);
+  assert.match(
+    modal,
+    /const blockedByMissingData = needsExternalOrder && missing\.length > 0;/,
+  );
   assert.match(modal, /delivery\.ifoodDriver\.externalBlocked/);
 });
 
@@ -660,10 +681,10 @@ test("the address suggestion only fills what it can prove", () => {
     { street: "Rua das Flores", number: "100" },
   );
   // Numero no meio do NOME da rua nao pode virar numero da porta.
-  assert.deepEqual(
-    extractStreetAndNumber("Rua 25 de Março 100, Centro"),
-    { street: "Rua 25 de Março", number: "100" },
-  );
+  assert.deepEqual(extractStreetAndNumber("Rua 25 de Março 100, Centro"), {
+    street: "Rua 25 de Março",
+    number: "100",
+  });
   assert.deepEqual(extractStreetAndNumber("Av. Paulista 1000, Bela Vista"), {
     street: "Av. Paulista",
     number: "1000",
@@ -730,7 +751,10 @@ test("the address suggestion only fills what it can prove", () => {
  * pedir CEP nela seria trabalho inventado.
  */
 test("the address form only exists when there is an external order to register", () => {
-  assert.match(modal, /const needsExternalOrder = requirement\?\.required === true;/);
+  assert.match(
+    modal,
+    /const needsExternalOrder = requirement\?\.required === true;/,
+  );
   assert.match(modal, /\{quotable && needsExternalOrder && form && \(/);
   // Sem linha gravada nao ha onde guardar o rascunho: a cotacao e que a cria.
   assert.match(
@@ -832,28 +856,94 @@ test("the row button requires the permission the backend enforces", () => {
   assert.match(routes, /delivery\.ifoodDriver\.rowCta/);
   // A pilula so aparece com estado conhecido — ausencia nao vira pilula.
   assert.match(routes, /\{ifoodStatus !== null && \(/);
-  assert.match(
-    routes,
-    /`delivery\.ifoodDriver\.pill\.\$\{ifoodStatus\}`/,
-  );
+  assert.match(routes, /`delivery\.ifoodDriver\.pill\.\$\{ifoodStatus\}`/);
 });
 
-test("the realtime router invalidates shipping state on delivery events", () => {
-  assert.match(realtimeRouter, /event\.startsWith\("delivery\."\)/);
-  const block = realtimeRouter.slice(
-    realtimeRouter.indexOf("if (deliveryEvent) {"),
-    realtimeRouter.indexOf("if (customerEvent) {"),
+test("the realtime router invalidates shipping and operational delivery data without refetching geometry", async () => {
+  const timers = [];
+  function load(
+    source,
+    require = () => {
+      throw new Error("Unexpected runtime import");
+    },
+  ) {
+    const module = { exports: {} };
+    const output = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    vm.runInNewContext(output, {
+      module,
+      exports: module.exports,
+      require,
+      setTimeout: (callback) => timers.push(callback),
+    });
+    return module.exports;
+  }
+  const deliveryInvalidation = load(
+    readFileSync(
+      new URL("../realtime/delivery-query-invalidation.ts", import.meta.url),
+      "utf8",
+    ),
   );
-  assert.match(block, /keys\.add\("delivery"\)/);
-  assert.match(block, /keys\.add\("channel-shipping"\)/);
+  const router = load(realtimeRouter, (name) => {
+    assert.equal(name, "./delivery-query-invalidation");
+    return deliveryInvalidation;
+  });
+  const client = new QueryClient();
+  const operational = [
+    "overview",
+    "map-snapshot",
+    "summary",
+    "couriers",
+    "route-options",
+  ];
+  const geometry = ["reachability", "location", "config"];
+  try {
+    for (const key of [...operational, ...geometry])
+      client.setQueryData(["delivery", key], {});
+    client.setQueryData(["channel-shipping", "delivery-1"], {});
+    router.invalidateOperationalQueries(
+      ["delivery.updated", "delivery.created"],
+      client,
+    );
+    const refreshed = deliveryInvalidation.invalidateDeliveryQueries(client);
+    assert.equal(
+      timers.length,
+      1,
+      "the event batch must share one delivery refresh",
+    );
+    timers[0]();
+    await refreshed;
+    for (const key of operational)
+      assert.equal(
+        client.getQueryState(["delivery", key]).isInvalidated,
+        true,
+        key,
+      );
+    assert.equal(
+      client.getQueryState(["channel-shipping", "delivery-1"]).isInvalidated,
+      true,
+    );
+    for (const key of geometry)
+      assert.equal(
+        client.getQueryState(["delivery", key]).isInvalidated,
+        false,
+        key,
+      );
+  } finally {
+    client.clear();
+  }
 });
 
 test("only the iFood red may be a literal colour, and only on a border", () => {
   const section = css.slice(css.indexOf(".rd-btn-ifood {"));
   const literals = [
     ...new Set(
-      (section.match(/#(?:[0-9a-fA-F]{3,8})(?![0-9a-zA-Z])/g) ?? []).map((hex) =>
-        hex.toLowerCase(),
+      (section.match(/#(?:[0-9a-fA-F]{3,8})(?![0-9a-zA-Z])/g) ?? []).map(
+        (hex) => hex.toLowerCase(),
       ),
     ),
   ];
@@ -969,7 +1059,10 @@ test("every shipping string exists in BOTH catalogues", () => {
   ]) {
     const start = catalogue.indexOf("    ifoodDriver: {");
     assert.ok(start > -1, `${name} sem o bloco ifoodDriver`);
-    const block = catalogue.slice(start, catalogue.indexOf("    status: {", start));
+    const block = catalogue.slice(
+      start,
+      catalogue.indexOf("    status: {", start),
+    );
     for (const key of keys) {
       assert.ok(
         block.includes(key),

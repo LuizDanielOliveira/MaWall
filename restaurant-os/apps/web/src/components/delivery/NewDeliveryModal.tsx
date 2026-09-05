@@ -1,4 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,7 +99,7 @@ export function NewDeliveryModal({
         })),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["delivery"] });
+      void invalidateDeliveryQueries(queryClient);
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["kitchen"] });
       queryClient.invalidateQueries({ queryKey: ["bar"] });

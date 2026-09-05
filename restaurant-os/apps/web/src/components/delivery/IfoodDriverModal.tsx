@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import {
   Bike,
   Check,
@@ -349,7 +350,7 @@ export function IfoodDriverModal({
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["channel-shipping"] });
-    void queryClient.invalidateQueries({ queryKey: ["delivery"] });
+    void invalidateDeliveryQueries(queryClient);
   };
 
   const quoteMut = useMutation({

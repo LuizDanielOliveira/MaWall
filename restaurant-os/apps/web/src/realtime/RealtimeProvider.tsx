@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -8,7 +9,7 @@ import {
 } from "react";
 import type { Socket } from "socket.io-client";
 import { useAuth } from "../auth/use-auth";
-import { RealtimeContext } from "./use-realtime";
+import { RealtimeConnectionContext, RealtimeContext } from "./use-realtime";
 import i18n from "../i18n";
 import { config } from "../lib/config";
 import { isQualityAuditMode } from "./quality-audit-mode";
@@ -27,16 +28,19 @@ export type RealtimeEvent = {
   data?: unknown;
 };
 
-export type RealtimeContextValue = {
+export type RealtimeConnectionValue = {
   connected: boolean;
   connecting: boolean;
   status: RealtimeStatus;
-  events: RealtimeEvent[];
-  lastEventAt: string | null;
   lastDisconnectReason: string | null;
   transport: string | null;
   /** Re-tenta a conexao do socket imediatamente (acao manual do operador). */
   reconnect: () => void;
+};
+
+export type RealtimeContextValue = RealtimeConnectionValue & {
+  events: RealtimeEvent[];
+  lastEventAt: string | null;
 };
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
@@ -323,28 +327,40 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient, token]);
 
-  const value = useMemo<RealtimeContextValue>(
+  const reconnect = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket || socket.connected) return;
+    setStatus("connecting");
+    socket.connect();
+  }, []);
+
+  // Order and kitchen activity update diagnostics without changing connectivity.
+  // Operational consumers observe only this stable connection context.
+  const connectionValue = useMemo<RealtimeConnectionValue>(
     () => ({
       connected: status === "connected",
       connecting: status === "connecting",
       status,
-      events: eventsRef.current,
-      lastEventAt,
       lastDisconnectReason,
       transport,
-      reconnect: () => {
-        const socket = socketRef.current;
-        if (!socket || socket.connected) return;
-        setStatus("connecting");
-        socket.connect();
-      },
+      reconnect,
     }),
-    [lastDisconnectReason, lastEventAt, status, transport],
+    [lastDisconnectReason, reconnect, status, transport],
+  );
+  const value = useMemo<RealtimeContextValue>(
+    () => ({
+      ...connectionValue,
+      events: eventsRef.current,
+      lastEventAt,
+    }),
+    [connectionValue, lastEventAt],
   );
 
   return (
     <RealtimeContext.Provider value={value}>
-      {children}
+      <RealtimeConnectionContext.Provider value={connectionValue}>
+        {children}
+      </RealtimeConnectionContext.Provider>
     </RealtimeContext.Provider>
   );
 }

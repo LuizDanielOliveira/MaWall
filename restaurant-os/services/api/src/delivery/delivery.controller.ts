@@ -39,6 +39,7 @@ import {
   CreateDeliveryDto,
   DeliveryAddressDto,
   DeliveryConfigDto,
+  DeliveryMapSnapshotQueryDto,
   DispatchDeliveryDto,
   ReassignDeliveryDto,
   UpdateCourierDto,
@@ -85,6 +86,25 @@ export class DeliveryController {
   @Get('overview')
   overview(@CurrentUser() user: JwtPayload) {
     return this.delivery.overview(user.tenantId, this.branch(user));
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('map-snapshot')
+  mapSnapshot(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: DeliveryMapSnapshotQueryDto,
+  ) {
+    return this.delivery.mapSnapshot(
+      user.tenantId,
+      this.branch(user),
+      query.includeReturned === 'true',
+    );
+  }
+
+  @RequirePermissions('delivery.view')
+  @Get('summary')
+  summary(@CurrentUser() user: JwtPayload) {
+    return this.delivery.summary(user.tenantId, this.branch(user));
   }
 
   // Localização real da filial (origem das entregas).
