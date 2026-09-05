@@ -42,6 +42,13 @@ const delivery = [
   read("apps/web/src/components/delivery/RoutesDeliveries.tsx"),
   read("apps/web/src/components/delivery/CourierOperationsModal.tsx"),
 ].join("\n");
+const deliveryLeafletMap = read(
+  "apps/web/src/components/delivery/LeafletDeliveryMap.tsx",
+);
+const deliveryMapboxMap = read(
+  "apps/web/src/components/delivery/MapboxDeliveryMap.tsx",
+);
+const deliveryAnimation = read("apps/web/src/lib/map-animation.ts");
 const overview = read("apps/web/src/features/overview/OverviewSection.tsx");
 const bell = read("apps/web/src/components/alerts/AlertsBell.tsx");
 const tableOperation = read(
@@ -77,7 +84,26 @@ const contracts = [
     "delivery uses no emoji vehicles",
   ],
   [
-    delivery.includes("requestAnimationFrame"),
+    // Animation belongs to the extracted engines. Require their actual
+    // scheduling/cleanup and synchronized clock, not an unrelated viewport RAF.
+    deliveryLeafletMap.includes("window.requestAnimationFrame(tick)") &&
+      deliveryLeafletMap.includes("window.cancelAnimationFrame(frame)") &&
+      deliveryMapboxMap.includes("createMapAnimationLoop({") &&
+      /requestFrame:\s*\(tick\) => window\.requestAnimationFrame\(tick\)/.test(
+        deliveryMapboxMap,
+      ) &&
+      /cancelFrame:\s*\(frame\) => window\.cancelAnimationFrame\(frame\)/.test(
+        deliveryMapboxMap,
+      ) &&
+      deliveryMapboxMap.includes("loop.dispose()") &&
+      deliveryAnimation.includes("options.requestFrame(render)") &&
+      deliveryAnimation.includes("options.cancelFrame(pending.id)") &&
+      [deliveryLeafletMap, deliveryMapboxMap].every(
+        (source) =>
+          /Date\.now\(\) \+ clockOffset(?:Ms|Ref\.current)/.test(source) &&
+          /\)\s*\* simSpeed(?:Ref\.current)?/.test(source) &&
+          /clockOffsetMs,\s*simSpeed,/.test(source),
+      ),
     "delivery frame-synchronized motion",
   ],
   [

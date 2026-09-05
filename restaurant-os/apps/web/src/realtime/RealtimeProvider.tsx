@@ -334,8 +334,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     socket.connect();
   }, []);
 
-  // A atividade de pedidos, cozinha etc. atualiza o diagnóstico, mas não a
-  // autoridade da conexão. Consumidores operacionais só observam esta parte.
+  // Order and kitchen activity update diagnostics without changing connectivity.
+  // Operational consumers observe only this stable connection context.
   const connectionValue = useMemo<RealtimeConnectionValue>(
     () => ({
       connected: status === "connected",

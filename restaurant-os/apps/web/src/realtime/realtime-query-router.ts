@@ -220,7 +220,7 @@ export function invalidateOperationalQueries(
     }
 
     if (deliveryEvent) {
-      // Status/prazos não alteram localização, zonas ou isócronas.
+      // Status/deadlines do not change origin, zones or reachability geometry.
       deliveriesChanged = true;
       keys.add("channel-shipping");
     }
@@ -232,7 +232,7 @@ export function invalidateOperationalQueries(
     }
 
     if (settingsEvent) {
-      // Configuração pode mudar origem/zonas: nesse caso a raiz é intencional.
+      // Settings can change origin/zones, so full invalidation is intentional.
       keys.add("delivery");
       // `branch-regionalization` alimenta a formatacao e o idioma de TODAS as
       // telas; sem ela aqui, fuso/moeda/idioma salvos em outro aparelho

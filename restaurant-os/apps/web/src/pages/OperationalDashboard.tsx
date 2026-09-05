@@ -299,8 +299,8 @@ function warmSectionModule(
 
 const EMPTY_PERMISSIONS: string[] = [];
 
-// O horário do último evento pertence ao diagnóstico do shell. Sua atualização
-// mantém os mesmos children, sem renderizar a tela de rotas a cada evento.
+// Last-event diagnostics belong to the shell. Stable children keep unrelated
+// events from rendering the delivery screen.
 function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
   const { lastEventAt } = useRealtime();
   return <AppShell {...props} realtimeLastEventAt={lastEventAt} />;
@@ -668,8 +668,8 @@ export function OperationalDashboard() {
    * `lib/first-gesture-warm.js`, que e testado.
    */
   useEffect(() => {
-    // Arrastar o mapa não deve iniciar downloads/avaliação de cozinha e
-    // pedidos. Nesta rota, o hover/foco do menu já expressa o destino real.
+    // Map gestures must not start kitchen/order downloads or evaluation.
+    // Sidebar hover/focus already identifies the intended navigation.
     if (activeSection === "delivery") return;
     const candidates = (["kitchen", "orders"] as AppSection[]).filter(
       (section) =>
@@ -818,14 +818,14 @@ export function OperationalDashboard() {
     queryKey: ["delivery", "overview"],
     queryFn: ({ signal }) => api.deliveryOverview(token as string, { signal }),
     enabled: Boolean(token && canQueryDelivery && overviewActive),
-    // Um observer desabilitado ainda observa o cache compartilhado pela
-    // tela de entregas. Fora da Visão geral, só o resumo precisa notificar.
+    // Disabled observers still watch shared cache entries. Outside the
+    // overview, only the summary should notify this component.
     notifyOnChangeProps: overviewActive ? undefined : [],
     refetchInterval: connected ? 30_000 : 20_000,
   });
 
-  // Badges precisam apenas das contagens. A tela de entregas mantém seu
-  // próprio overview, e a Visão geral continua lendo o snapshot completo.
+  // Badges only need counts. Deliveries load their map snapshot, while the
+  // overview continues to load its complete data.
   const deliverySummaryQuery = useQuery({
     queryKey: ["delivery", "summary"],
     queryFn: ({ signal }) => api.deliverySummary(token as string, { signal }),

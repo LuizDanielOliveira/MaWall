@@ -12,7 +12,7 @@ export const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 export const RealtimeConnectionContext =
   createContext<RealtimeConnectionValue | null>(null);
 
-/** Conectividade muda imediatamente; eventos de outras áreas não propagam renders. */
+/** Connectivity updates immediately; unrelated event diagnostics do not rerender consumers. */
 export function useRealtimeConnection() {
   const context = useContext(RealtimeConnectionContext);
   if (!context) {

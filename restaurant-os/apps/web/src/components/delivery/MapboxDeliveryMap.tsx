@@ -750,8 +750,8 @@ export const MapboxDeliveryMap = memo(
         applyMapKindConfig(map, mapKind);
       }, [map, styleReady, theme, mapKind]);
 
-      // O viewport fica em refs: mover/zoom não renderiza a arvore React. Pins fora
-      // da area saem do DOM/ouvintes Mapbox, conservando selecao e foco do teclado.
+      // Viewport refs prevent pan/zoom from rendering the React tree. Pins outside
+      // the area leave the DOM/Mapbox listeners, preserving selection and keyboard focus.
       const refreshMarkerVisibility = useCallback(() => {
         if (!map) return;
         const bounds = map.getBounds();
