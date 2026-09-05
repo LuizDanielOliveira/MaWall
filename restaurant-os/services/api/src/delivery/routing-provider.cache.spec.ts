@@ -14,20 +14,21 @@ const ISO_TTL = 10 * 60_000;
 function directionsResponse() {
   return {
     ok: true,
-    json: async () => ({
-      routes: [
-        {
-          geometry: {
-            coordinates: [
-              [ORIGIN.lng, ORIGIN.lat],
-              [DEST.lng, DEST.lat],
-            ],
+    json: () =>
+      Promise.resolve({
+        routes: [
+          {
+            geometry: {
+              coordinates: [
+                [ORIGIN.lng, ORIGIN.lat],
+                [DEST.lng, DEST.lat],
+              ],
+            },
+            duration: 600,
+            distance: 3000,
           },
-          duration: 600,
-          distance: 3000,
-        },
-      ],
-    }),
+        ],
+      }),
   };
 }
 
@@ -148,11 +149,15 @@ describe('cache de roteamento limitado, fresco e com deduplicação em voo', () 
       .mockResolvedValueOnce(directionsResponse());
     const provider = new RoutingProvider();
     expect((await provider.route(ORIGIN, DEST)).source).toBe('osrm');
-    expect(String(fetchMock.mock.calls[0][0])).toContain(
-      'api.mapbox.com/directions',
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('api.mapbox.com/directions'),
+      expect.any(Object),
     );
-    expect(String(fetchMock.mock.calls[1][0])).toContain(
-      'router.project-osrm.org/route',
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('router.project-osrm.org/route'),
+      expect.any(Object),
     );
     now += ROUTE_TTL;
     fetchMock.mockResolvedValue({ ok: false, status: 503 });
@@ -169,7 +174,10 @@ describe('cache de roteamento limitado, fresco e com deduplicação em voo', () 
   it('isochrones deduplicam contornos equivalentes, expiram em 10 minutos e recuperam de falha', async () => {
     process.env.MAPBOX_TOKEN = 'sk.test-only';
     const data = { type: 'FeatureCollection', features: [] };
-    fetchMock.mockResolvedValue({ ok: true, json: async () => data });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(data),
+    });
     const provider = new RoutingProvider();
     const [a, b] = await Promise.all([
       provider.isochrone(ORIGIN, [10, 20, 10]),
@@ -190,7 +198,7 @@ describe('cache de roteamento limitado, fresco e com deduplicação em voo', () 
     process.env.MAPBOX_TOKEN = 'sk.test-only';
     fetchMock.mockResolvedValue({
       ok: true,
-      json: async () => ({ features: [] }),
+      json: () => Promise.resolve({ features: [] }),
     });
     const provider = new RoutingProvider();
     const origin = (index: number) => ({ ...ORIGIN, lat: -23 + index / 1000 });

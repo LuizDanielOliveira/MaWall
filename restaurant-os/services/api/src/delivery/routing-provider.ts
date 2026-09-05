@@ -100,7 +100,7 @@ class RoutingCache<T> {
     this.sweep(now);
     this.entries.delete(key);
     while (this.entries.size >= this.capacity) {
-      const oldest = this.entries.keys().next().value;
+      const [oldest] = this.entries.keys();
       if (oldest === undefined) break;
       this.entries.delete(oldest);
     }

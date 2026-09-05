@@ -167,7 +167,7 @@ export class DeliveryMapIntel {
           value,
         });
         while (this.entries.size > this.maxEntries) {
-          const oldest = this.entries.keys().next().value;
+          const [oldest] = this.entries.keys();
           if (oldest === undefined) break;
           this.entries.delete(oldest);
         }

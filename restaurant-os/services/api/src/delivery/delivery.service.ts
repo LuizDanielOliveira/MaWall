@@ -34,7 +34,6 @@ import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
 import {
   haversineMeters,
   optimizeRoute,
-  type RouteStop,
 } from '../core-ai/routing/route-optimizer';
 import { lateDeliveries } from '../core-ai/routing/delivery-intel';
 import { DeliveryMapIntel } from './delivery-map-intel';
@@ -370,7 +369,7 @@ export class DeliveryService {
               orderBy: { placedAt: 'asc' },
             })
             .then((deliveries) => ({
-              deliveries: deliveries as DeliveryRow[],
+              deliveries,
               history: [] as MapHistorySummary[],
             })),
     ]);
