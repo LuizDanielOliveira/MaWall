@@ -24,6 +24,13 @@ import {
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
 
+/** Query strings are validated explicitly: "false" must not become true. */
+export class DeliveryMapSnapshotQueryDto {
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeReturned?: 'true' | 'false';
+}
+
 export class DeliveryAddressDto {
   @IsString()
   @MinLength(4)

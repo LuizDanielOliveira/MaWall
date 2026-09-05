@@ -27,6 +27,7 @@ import {
   useRef,
   useState,
   useTransition,
+  type ComponentProps,
   type SetStateAction,
 } from "react";
 import {
@@ -55,7 +56,10 @@ import {
   type TableStatus,
 } from "../lib/api";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
-import { useRealtime } from "../realtime/use-realtime";
+import {
+  useRealtime,
+  useRealtimeConnection,
+} from "../realtime/use-realtime";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
@@ -293,6 +297,15 @@ function warmSectionModule(
   });
 }
 
+const EMPTY_PERMISSIONS: string[] = [];
+
+// O horário do último evento pertence ao diagnóstico do shell. Sua atualização
+// mantém os mesmos children, sem renderizar a tela de rotas a cada evento.
+function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
+  const { lastEventAt } = useRealtime();
+  return <AppShell {...props} realtimeLastEventAt={lastEventAt} />;
+}
+
 export function OperationalDashboard() {
   const { t } = useTranslation();
   const { token, user, logout } = useAuth();
@@ -347,10 +360,9 @@ export function OperationalDashboard() {
     connected,
     status: realtimeStatus,
     lastDisconnectReason,
-    lastEventAt,
     transport,
     reconnect,
-  } = useRealtime();
+  } = useRealtimeConnection();
 
   // Offline real do navegador — diferencia "sem rede" de "socket instável".
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
@@ -375,7 +387,7 @@ export function OperationalDashboard() {
         : realtimeStatus === "error"
           ? "error"
           : "degraded";
-  const permissions = user?.permissions ?? [];
+  const permissions = user?.permissions ?? EMPTY_PERMISSIONS;
   const effectiveFlags = useEffectiveFeatureFlags();
   const helpEnabled = effectiveFlags.isEnabled("HELP_CENTER_ENABLED");
   const integrationHubV2Enabled = effectiveFlags.isEnabled(
@@ -402,6 +414,10 @@ export function OperationalDashboard() {
       releaseCapabilities,
     }),
     [effectiveFlags.flags, permissions, releaseCapabilities],
+  );
+  const deliveryPermissions = useMemo(
+    () => sectionPermissionSnapshot("delivery", sectionAccessContext),
+    [sectionAccessContext],
   );
   const operationalProfile = useMemo(
     () =>
@@ -652,6 +668,9 @@ export function OperationalDashboard() {
    * `lib/first-gesture-warm.js`, que e testado.
    */
   useEffect(() => {
+    // Arrastar o mapa não deve iniciar downloads/avaliação de cozinha e
+    // pedidos. Nesta rota, o hover/foco do menu já expressa o destino real.
+    if (activeSection === "delivery") return;
     const candidates = (["kitchen", "orders"] as AppSection[]).filter(
       (section) =>
         visibleSections.includes(section) && section !== activeSection,
@@ -797,8 +816,20 @@ export function OperationalDashboard() {
 
   const deliveryQuery = useQuery({
     queryKey: ["delivery", "overview"],
-    queryFn: () => api.deliveryOverview(token as string),
-    enabled: Boolean(token && canQueryDelivery),
+    queryFn: ({ signal }) => api.deliveryOverview(token as string, { signal }),
+    enabled: Boolean(token && canQueryDelivery && overviewActive),
+    // Um observer desabilitado ainda observa o cache compartilhado pela
+    // tela de entregas. Fora da Visão geral, só o resumo precisa notificar.
+    notifyOnChangeProps: overviewActive ? undefined : [],
+    refetchInterval: connected ? 30_000 : 20_000,
+  });
+
+  // Badges precisam apenas das contagens. A tela de entregas mantém seu
+  // próprio overview, e a Visão geral continua lendo o snapshot completo.
+  const deliverySummaryQuery = useQuery({
+    queryKey: ["delivery", "summary"],
+    queryFn: ({ signal }) => api.deliverySummary(token as string, { signal }),
+    enabled: Boolean(token && canQueryDelivery && !overviewActive),
     refetchInterval: connected ? 30_000 : 20_000,
   });
 
@@ -886,10 +917,22 @@ export function OperationalDashboard() {
     ? cashHistoryQuery.data
     : undefined;
   const deliveryOverview = canQueryDelivery ? deliveryQuery.data : undefined;
+  const deliveryBadgeStats = canQueryDelivery
+    ? overviewActive
+      ? deliveryOverview?.stats
+      : deliverySummaryQuery.data?.stats
+    : undefined;
+  const deliveryLateCount = canQueryDelivery
+    ? overviewActive
+      ? (deliveryOverview?.intel?.late?.length ?? 0)
+      : (deliverySummaryQuery.data?.lateCount ?? 0)
+    : 0;
   const alertSummary = canQueryAlerts ? alertSummaryQuery.data : undefined;
-  const reservationBadgeData = canQueryReservationBadge
-    ? (reservationsBadgeQuery.data ?? [])
-    : [];
+  const reservationBadgeData = useMemo(
+    () =>
+      canQueryReservationBadge ? (reservationsBadgeQuery.data ?? []) : [],
+    [canQueryReservationBadge, reservationsBadgeQuery.data],
+  );
   const kitchenRemoteState = deriveRemoteDataState({
     signals: [kitchenQuery],
     hasData: canQueryKitchen && kitchenQuery.data !== undefined,
@@ -1114,18 +1157,14 @@ export function OperationalDashboard() {
         tone: (alertSummary?.totalCritical ?? 0) > 0 ? "critical" : "warning",
       };
     }
-    const deliveryStats = deliveryOverview?.stats;
     const deliveriesMoving =
-      (deliveryStats?.pending ?? 0) +
-      (deliveryStats?.assigned ?? 0) +
-      (deliveryStats?.dispatched ?? 0);
+      (deliveryBadgeStats?.pending ?? 0) +
+      (deliveryBadgeStats?.assigned ?? 0) +
+      (deliveryBadgeStats?.dispatched ?? 0);
     if (deliveriesMoving > 0) {
       badges.delivery = {
         count: deliveriesMoving,
-        tone:
-          (deliveryOverview?.intel?.late?.length ?? 0) > 0
-            ? "critical"
-            : "info",
+        tone: deliveryLateCount > 0 ? "critical" : "info",
       };
     }
     const soonReservations = reservationBadgeData.filter((reservation) => {
@@ -1142,7 +1181,8 @@ export function OperationalDashboard() {
   }, [
     alertSummary,
     barTickets,
-    deliveryOverview,
+    deliveryBadgeStats,
+    deliveryLateCount,
     kitchenTickets,
     lateThresholdMinutes,
     reservationBadgeData,
@@ -1871,10 +1911,7 @@ export function OperationalDashboard() {
           <RoutesDeliveries
             token={token}
             realtimeActive={connected}
-            permissions={sectionPermissionSnapshot(
-              "delivery",
-              sectionAccessContext,
-            )}
+            permissions={deliveryPermissions}
           />
         );
 
@@ -2079,7 +2116,7 @@ export function OperationalDashboard() {
           onOpenInbox={() => setActiveSection("orders")}
         />
       ) : null}
-      <AppShell
+      <RealtimeAppShell
         activeSection={activeSection}
         onSectionChange={setActiveSection}
         onSectionIntent={handleSectionIntent}
@@ -2095,7 +2132,6 @@ export function OperationalDashboard() {
         dataUpdatedAt={activeRemoteState?.updatedAt ?? 0}
         dataSources={activeRemoteSources}
         realtimeTransport={transport}
-        realtimeLastEventAt={lastEventAt}
         realtimeDisconnectReason={lastDisconnectReason}
         canViewShift={
           visibleSections.includes("cash") &&
@@ -2143,7 +2179,7 @@ export function OperationalDashboard() {
             {renderActiveSection()}
           </div>
         </Suspense>
-      </AppShell>
+      </RealtimeAppShell>
 
       {canUseHelp && helpDrawerOpen ? (
         <Suspense fallback={null}>

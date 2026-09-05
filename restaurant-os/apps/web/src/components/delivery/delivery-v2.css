@@ -656,8 +656,8 @@
   inset: 0;
 }
 
-/* A Mapbox posiciona o elemento do marcador; so anotamos a intencao de anim. */
-.rd-mbx-marker {
+/* Promocao de camada somente durante movimento, nunca em toda a frota parada. */
+.rd-mbx-marker.is-moving {
   will-change: transform;
 }
 
@@ -1596,4 +1596,14 @@
   color: var(--ros-text-muted);
   font-size: 0.6875rem;
   line-height: 1.45;
+}
+
+/* Fora da tela, preserva linhas/foco/busca sem calcular todo o layout da lista. */
+.rd-list > .rd-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 110px;
+}
+
+.rd-mbx-marker:not(.is-moving) .rd-veh-signal {
+  animation-play-state: paused;
 }

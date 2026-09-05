@@ -98,6 +98,8 @@ export function nearestNeighborOrder(
 /**
  * Refinamento 2-opt para rota aberta: reverte segmentos enquanto reduzir a
  * distância total. Determinístico (varre sempre na mesma ordem) e limitado.
+ * A reversão preserva os trechos internos (distância simétrica): só as duas
+ * bordas mudam, ou uma borda quando o segmento termina na última parada.
  */
 export function twoOptImprove(
   origin: LatLng,
@@ -105,8 +107,21 @@ export function twoOptImprove(
 ): RouteStop[] {
   const n = initial.length;
   if (n < 3) return [...initial];
-  let best = [...initial];
-  let bestDist = routeDistanceMeters(origin, best);
+  // Índices distinguem entregas no mesmo endereço, inclusive IDs repetidos.
+  const best = initial.map((_, index) => index);
+  const originIndex = n;
+  const stride = n + 1;
+  const distances = new Float64Array(stride * stride);
+  for (let a = 0; a < stride; a++) {
+    for (let b = a + 1; b < stride; b++) {
+      const distance = haversineMeters(
+        a === originIndex ? origin : initial[a],
+        b === originIndex ? origin : initial[b],
+      );
+      distances[a * stride + b] = distance;
+      distances[b * stride + a] = distance;
+    }
+  }
   let improved = true;
   let guard = 0;
   while (improved && guard < 50) {
@@ -114,21 +129,31 @@ export function twoOptImprove(
     guard += 1;
     for (let i = 0; i < n - 1; i++) {
       for (let k = i + 1; k < n; k++) {
-        const candidate = [
-          ...best.slice(0, i),
-          ...best.slice(i, k + 1).reverse(),
-          ...best.slice(k + 1),
-        ];
-        const dist = routeDistanceMeters(origin, candidate);
-        if (dist + 1e-6 < bestDist) {
-          best = candidate;
-          bestDist = dist;
+        const before = i === 0 ? originIndex : best[i - 1];
+        const first = best[i];
+        const last = best[k];
+        let delta =
+          distances[before * stride + last] -
+          distances[before * stride + first];
+        if (k + 1 < n) {
+          const after = best[k + 1];
+          delta +=
+            distances[first * stride + after] -
+            distances[last * stride + after];
+        }
+        if (delta < -1e-6) {
+          // Só aloca a ordem final; uma tentativa rejeitada não copia a rota.
+          for (let left = i, right = k; left < right; left++, right--) {
+            const swap = best[left];
+            best[left] = best[right];
+            best[right] = swap;
+          }
           improved = true;
         }
       }
     }
   }
-  return best;
+  return best.map((index) => initial[index]);
 }
 
 /** Metros → minutos de viagem (sinuosidade + velocidade média). */

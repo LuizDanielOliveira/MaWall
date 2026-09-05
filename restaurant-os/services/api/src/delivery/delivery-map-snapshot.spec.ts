@@ -1,0 +1,308 @@
+import { DeliveryService } from './delivery.service';
+
+const now = new Date('2026-09-05T04:00:00.000Z');
+const dayStart = new Date('2026-09-05T03:00:00.000Z');
+const branch = {
+  name: 'Loja',
+  latitude: -23.5,
+  longitude: -47.4,
+  addressLabel: 'Centro',
+  deliveryConfig: null,
+  timezone: 'America/Sao_Paulo',
+};
+
+function row(id: string, status: 'PENDING' | 'DISPATCHED' | 'DELIVERED') {
+  return {
+    id,
+    version: 2,
+    code: `#${id}`,
+    customerName: 'Cliente',
+    phone: '15000000000',
+    addressLine: 'Rua Um',
+    neighborhood: 'Centro',
+    latitude: -23.501,
+    longitude: -47.401,
+    items: [{ name: 'Prato', qty: 1 }],
+    totalCents: 2500,
+    status,
+    courierId: status === 'PENDING' ? null : 'courier',
+    routeSeq: null,
+    distanceMeters: null,
+    plannedLegMeters: null,
+    etaMinutes: 10,
+    plannedEtaMinutes: null,
+    placedAt: new Date('2026-09-05T03:10:00.000Z'),
+    promisedAt: null,
+    promisedDeadlineAt: null,
+    dispatchedAt:
+      status === 'PENDING' ? null : new Date('2026-09-05T03:30:00.000Z'),
+    deliveredAt:
+      status === 'DELIVERED' ? new Date('2026-09-05T03:50:00.000Z') : null,
+    routeGeometry: [
+      [-47.4, -23.5],
+      [-47.401, -23.501],
+    ],
+    routeDurationSec: 600,
+    routeSource: 'mapbox',
+    routeChoiceIndex: 0,
+    routeLabel: 'Mais rápida',
+    routeCongestion: 'LOW',
+    deliveryFeeCents: 500,
+    returnDistanceMeters: 300,
+    totalTravelMeters: 600,
+    returnRouteDurationSec: 60,
+    arrivedAt: null,
+    settledAt:
+      status === 'DELIVERED' ? new Date('2026-09-05T03:50:00.000Z') : null,
+    returnedAt: null as Date | null,
+    paymentStatus: status === 'DELIVERED' ? 'PREPAID' : 'PENDING',
+    paymentMethod: null,
+    amountReceivedCents: null,
+    changeCents: 0,
+    channelDriverRequest: { status: 'ASSIGNED' },
+  };
+}
+
+interface ReadQuery {
+  where: Record<string, unknown>;
+  select?: Record<string, unknown>;
+  take?: number;
+}
+
+function readMock<T>(value: T) {
+  return jest.fn<Promise<T>, [ReadQuery]>().mockResolvedValue(value);
+}
+
+function fixture(includeReturned = false, historyCount = 2) {
+  const active = [row('pending', 'PENDING'), row('out', 'DISPATCHED')];
+  const awaiting = row('awaiting', 'DELIVERED');
+  const previousDay = {
+    ...row('yesterday', 'DELIVERED'),
+    placedAt: new Date('2026-09-04T23:00:00.000Z'),
+    deliveredAt: new Date('2026-09-05T02:50:00.000Z'),
+  };
+  const current = [...active, awaiting, previousDay];
+  const closed = Array.from({ length: historyCount }, (_, index) => ({
+    ...row(`closed-${index}`, 'DELIVERED'),
+    returnedAt: now,
+  }));
+  const history = closed.map((d) => {
+    if (includeReturned) {
+      const compact: Partial<typeof d> = { ...d };
+      delete compact.routeGeometry;
+      return compact;
+    }
+    return {
+      latitude: d.latitude,
+      longitude: d.longitude,
+      totalCents: d.totalCents,
+      deliveryFeeCents: d.deliveryFeeCents,
+      placedAt: d.placedAt,
+    };
+  });
+  const prisma = {
+    branch: { findFirst: readMock(branch) },
+    courier: {
+      findMany: readMock([
+        { id: 'courier', name: 'Ana', status: 'BUSY', isActive: true },
+      ]),
+    },
+    deliveryOrder: {
+      findMany: readMock<unknown[]>([])
+        .mockResolvedValueOnce(current)
+        .mockResolvedValueOnce(history),
+      groupBy: readMock<unknown[]>([]),
+      aggregate: readMock<unknown>({}),
+      count: readMock(0),
+    },
+  };
+  const transactionalPrisma = {
+    ...prisma,
+    $transaction: jest.fn(
+      async (read: (tx: typeof prisma) => Promise<unknown>) => read(prisma),
+    ),
+  };
+  const service = new DeliveryService(
+    transactionalPrisma as never,
+    { hasLiveTraffic: true, publicMapboxToken: 'pk.public' } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  return {
+    service,
+    prisma: transactionalPrisma,
+    current,
+    closed,
+    active,
+    awaiting,
+  };
+}
+
+describe('lightweight delivery map reads', () => {
+  it('keeps all actionable deliveries across midnight and exact totals without shipping closed history', async () => {
+    const h = fixture();
+    const data = await h.service.mapSnapshot('tenant', 'branch', false, now);
+    expect(data.deliveries.map((d) => d.id)).toEqual([
+      'pending',
+      'out',
+      'awaiting',
+      'yesterday',
+    ]);
+    expect(h.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'RepeatableRead',
+    });
+    expect(data.stats).toEqual({
+      pending: 1,
+      assigned: 0,
+      dispatched: 1,
+      deliveredToday: 3,
+      awaitingSettlement: 1,
+      awaitingReturn: 2,
+      pendingValueCents: 2500,
+      avgTicketCents: 2500,
+      feesTodayCents: 2500,
+    });
+    expect(data.couriers[0].activeCount).toBe(3);
+    expect(
+      data.intel.zoneStats.reduce((sum, zone) => sum + zone.count, 0),
+    ).toBe(5);
+    expect(data.deliveries.find((d) => d.id === 'out')).toMatchObject({
+      version: 2,
+      items: [{ name: 'Prato', qty: 1 }],
+      routeGeometry: [
+        [-47.4, -23.5],
+        [-47.401, -23.501],
+      ],
+      paymentStatus: 'PENDING',
+      channelDriverStatus: 'ASSIGNED',
+    });
+    expect(h.prisma.deliveryOrder.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant',
+          branchId: 'branch',
+          OR: [
+            { status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] } },
+            {
+              status: 'DELIVERED',
+              returnedAt: null,
+              OR: [
+                { courierId: { not: null } },
+                { deliveredAt: { gte: dayStart } },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(h.prisma.deliveryOrder.findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        tenantId: 'tenant',
+        branchId: 'branch',
+        status: 'DELIVERED',
+        returnedAt: { not: null },
+        deliveredAt: { gte: dayStart },
+      },
+      select: {
+        latitude: true,
+        longitude: true,
+        totalCents: true,
+        deliveryFeeCents: true,
+        placedAt: true,
+      },
+    });
+  });
+
+  it('returns every explicitly requested completed pin without historical geometry or truncated totals', async () => {
+    const hidden = fixture(false, 120);
+    const visible = fixture(true, 120);
+    const [a, b] = await Promise.all([
+      hidden.service.mapSnapshot('tenant', 'branch', false, now),
+      visible.service.mapSnapshot('tenant', 'branch', true, now),
+    ]);
+    expect(a.deliveries).toHaveLength(4);
+    expect(b.deliveries).toHaveLength(124);
+    expect(b.stats).toEqual(a.stats);
+    expect(b.intel.zoneStats).toEqual(a.intel.zoneStats);
+    expect(
+      b.deliveries
+        .filter((d) => d.returnedAt)
+        .every((d) => d.routeGeometry === null),
+    ).toBe(true);
+    const historyQuery = visible.prisma.deliveryOrder.findMany.mock.calls[1][0];
+    expect(historyQuery.select?.routeGeometry).toBeUndefined();
+    expect(historyQuery.take).toBeUndefined();
+  });
+
+  it('preserves the legacy overview contract', async () => {
+    const h = fixture();
+    h.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValue([...h.active, h.awaiting, ...h.closed]);
+    const result = await h.service.overview('tenant', 'branch', now);
+    expect(result.deliveries).toHaveLength(5);
+    expect(result.stats.deliveredToday).toBe(3);
+    expect(result.stats.awaitingReturn).toBe(1);
+    expect(h.prisma.deliveryOrder.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('computes summary totals and late count without couriers, geometry or route optimization', async () => {
+    const h = fixture();
+    h.prisma.deliveryOrder.findMany
+      .mockReset()
+      .mockResolvedValue([h.active[1]]);
+    h.prisma.deliveryOrder.groupBy.mockResolvedValue([
+      { status: 'PENDING', _count: { _all: 1 }, _sum: { totalCents: 2500 } },
+      { status: 'DISPATCHED', _count: { _all: 1 }, _sum: { totalCents: 2500 } },
+      { status: 'DELIVERED', _count: { _all: 3 }, _sum: { totalCents: 7500 } },
+    ]);
+    h.prisma.deliveryOrder.aggregate.mockResolvedValue({
+      _sum: { deliveryFeeCents: 2500 },
+    });
+    h.prisma.deliveryOrder.count.mockResolvedValue(2);
+    const summary = await h.service.summary('tenant', 'branch', now);
+    const map = await fixture().service.mapSnapshot(
+      'tenant',
+      'branch',
+      false,
+      now,
+    );
+    expect(summary.stats).toEqual(map.stats);
+    expect(summary.lateCount).toBe(map.intel.late.length);
+    expect(summary.lateCount).toBe(1);
+    expect(h.prisma.deliveryOrder.count).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant',
+        branchId: 'branch',
+        status: 'DELIVERED',
+        returnedAt: null,
+        OR: [{ courierId: { not: null } }, { deliveredAt: { gte: dayStart } }],
+      },
+    });
+    expect(h.prisma.courier.findMany).not.toHaveBeenCalled();
+    expect(h.prisma.deliveryOrder.findMany.mock.calls[0][0].select).toEqual({
+      id: true,
+      dispatchedAt: true,
+      etaMinutes: true,
+      plannedEtaMinutes: true,
+      latitude: true,
+      longitude: true,
+    });
+    for (const mock of [
+      h.prisma.deliveryOrder.findMany,
+      h.prisma.deliveryOrder.groupBy,
+      h.prisma.deliveryOrder.aggregate,
+      h.prisma.deliveryOrder.count,
+    ]) {
+      expect(mock.mock.calls[0][0].where).toMatchObject({
+        tenantId: 'tenant',
+        branchId: 'branch',
+      });
+    }
+  });
+});

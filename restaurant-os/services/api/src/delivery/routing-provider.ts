@@ -68,16 +68,63 @@ type QuedaDeRoteamento =
 /** Prazo do aborto e janela do aviso: um numero por linha, nao dois magicos. */
 const PRAZO_DE_ABORTO_MS = 6_000;
 const JANELA_DE_AVISO_MS = 60_000;
+const ROUTE_TTL_MS = 3 * 60_000;
+const ISOCHRONE_TTL_MS = 10 * 60_000;
+
+/** Cache local limitado; hits promovem LRU sem prolongar o trânsito armazenado. */
+class RoutingCache<T> {
+  private readonly entries = new Map<string, { value: T; expiresAt: number }>();
+  private nextSweepAt = 0;
+
+  constructor(
+    private readonly capacity: number,
+    private readonly ttlMs: number,
+  ) {}
+
+  get(key: string): T | undefined {
+    const now = Date.now();
+    this.sweep(now);
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= now) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: T): void {
+    const now = Date.now();
+    this.sweep(now);
+    this.entries.delete(key);
+    while (this.entries.size >= this.capacity) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+    this.entries.set(key, { value, expiresAt: now + this.ttlMs });
+  }
+
+  private sweep(now: number): void {
+    if (now < this.nextSweepAt) return;
+    this.nextSweepAt = now + Math.min(this.ttlMs, 60_000);
+    // LRU não ordena por expiração; uma entrada recente pode vencer antes.
+    for (const [key, entry] of this.entries) {
+      if (entry.expiresAt <= now) this.entries.delete(key);
+    }
+  }
+}
 
 @Injectable()
 export class RoutingProvider {
   private readonly logger = new Logger(RoutingProvider.name);
-  private readonly cache = new Map<string, { route: RealRoute; at: number }>();
-  private readonly alternativesCache = new Map<
-    string,
-    { routes: RouteOption[]; at: number }
-  >();
-  private readonly TTL = 3 * 60_000; // trânsito muda: cache curto
+  private readonly cache = new RoutingCache<RealRoute>(512, ROUTE_TTL_MS);
+  private readonly alternativesCache = new RoutingCache<RouteOption[]>(
+    256,
+    ROUTE_TTL_MS,
+  );
   /** Quantas vezes cada host de roteamento falhou desde o boot do processo. */
   private readonly quedasPorHost = new Map<string, number>();
   /** Instante do ultimo aviso emitido por host, e o que ficou sem linha. */
@@ -138,20 +185,22 @@ export class RoutingProvider {
       .slice(0, 4);
     const key = `iso:${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}:${contours.join(',')}`;
     const cached = this.isoCache.get(key);
-    if (cached && Date.now() - cached.at < 10 * 60_000) return cached.data;
+    if (cached) return cached;
 
-    const url = `https://api.mapbox.com/isochrone/v1/mapbox/driving-traffic/${origin.lng},${origin.lat}?contours_minutes=${contours.join(',')}&polygons=true&denoise=1&access_token=${this.mapboxToken}`;
-    const data = await this.getJson<Record<string, unknown>>(url);
-    if (!data || !Array.isArray((data as { features?: unknown[] }).features))
-      return null;
-    this.isoCache.set(key, { data, at: Date.now() });
-    return data;
+    return this.dedupe(this.inFlightIsochrone, key, async () => {
+      const url = `https://api.mapbox.com/isochrone/v1/mapbox/driving-traffic/${origin.lng},${origin.lat}?contours_minutes=${contours.join(',')}&polygons=true&denoise=1&access_token=${this.mapboxToken}`;
+      const data = await this.getJson<Record<string, unknown>>(url);
+      if (!data || !Array.isArray((data as { features?: unknown[] }).features))
+        return null;
+      this.isoCache.set(key, data);
+      return data;
+    });
   }
 
-  private readonly isoCache = new Map<
-    string,
-    { data: Record<string, unknown>; at: number }
-  >();
+  private readonly isoCache = new RoutingCache<Record<string, unknown>>(
+    128,
+    ISOCHRONE_TTL_MS,
+  );
 
   /**
    * DEDUPE EM VOO — a segunda pergunta identica ESPERA, nao compra de novo.
@@ -176,11 +225,15 @@ export class RoutingProvider {
 
   private readonly inFlightRoute = new Map<string, Promise<RealRoute>>();
   private readonly inFlightRoutes = new Map<string, Promise<RouteOption[]>>();
+  private readonly inFlightIsochrone = new Map<
+    string,
+    Promise<Record<string, unknown> | null>
+  >();
 
   async route(origin: LatLng, dest: LatLng): Promise<RealRoute> {
     const key = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}`;
     const cached = this.cache.get(key);
-    if (cached && Date.now() - cached.at < this.TTL) return cached.route;
+    if (cached) return cached;
 
     return this.dedupe(this.inFlightRoute, key, async () => {
       const route =
@@ -189,7 +242,7 @@ export class RoutingProvider {
           : null) ??
         (await this.fetchOsrm(origin, dest).catch(() => null)) ??
         this.straight(origin, dest);
-      this.cache.set(key, { route, at: Date.now() });
+      this.cache.set(key, route);
       return route;
     });
   }
@@ -197,7 +250,7 @@ export class RoutingProvider {
   async routes(origin: LatLng, dest: LatLng): Promise<RouteOption[]> {
     const key = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${dest.lat.toFixed(4)},${dest.lng.toFixed(4)}`;
     const cached = this.alternativesCache.get(key);
-    if (cached && Date.now() - cached.at < this.TTL) return cached.routes;
+    if (cached) return cached;
 
     return this.dedupe(this.inFlightRoutes, key, () =>
       this.resolveRoutes(origin, dest, key),
@@ -238,8 +291,8 @@ export class RoutingProvider {
       congestion: route.congestion ?? 'UNKNOWN',
       trafficDelaySec: route.trafficDelaySec ?? null,
     }));
-    this.alternativesCache.set(key, { routes: options, at: Date.now() });
-    if (options[0]) this.cache.set(key, { route: options[0], at: Date.now() });
+    this.alternativesCache.set(key, options);
+    if (options[0]) this.cache.set(key, options[0]);
     return options;
   }
 

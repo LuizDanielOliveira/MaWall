@@ -2920,6 +2920,15 @@ function authenticatedQualityFixtureScript() {
       ],
     },
   };
+  // A Visão geral ainda usa o overview completo. O mapa e os badges do shell
+  // agora têm leituras próprias; todos partem dos mesmos dados visuais para
+  // não transformar a troca de endpoint em uma troca de cenário do gate.
+  const deliveryOverviewFixture = fixtures["/api/delivery/overview"];
+  fixtures["/api/delivery/map-snapshot"] = deliveryOverviewFixture;
+  fixtures["/api/delivery/summary"] = {
+    stats: deliveryOverviewFixture.stats,
+    lateCount: deliveryOverviewFixture.intel.late.length,
+  };
   const serialized = JSON.stringify(fixtures);
   const serializedWaiter = JSON.stringify(waiterFixtures);
   return `
@@ -3028,6 +3037,38 @@ function authenticatedQualityFixtureScript() {
           });
         }
         const value = activeFixtures[url.pathname];
+        if (
+          method === "GET" &&
+          url.pathname === "/api/delivery/map-snapshot" &&
+          value
+        ) {
+          const includeReturned = url.searchParams.get("includeReturned");
+          if (
+            includeReturned !== null &&
+            includeReturned !== "true" &&
+            includeReturned !== "false"
+          ) {
+            return respond({
+              statusCode: 400,
+              error: "Bad Request",
+              message: ["includeReturned must be one of the following values: true, false"],
+            }, 400);
+          }
+          return respond({
+            ...value,
+            deliveries: value.deliveries
+              .filter((delivery) =>
+                includeReturned === "true" ||
+                delivery.status !== "DELIVERED" ||
+                !delivery.returnedAt,
+              )
+              .map((delivery) =>
+                delivery.status === "DELIVERED" && delivery.returnedAt
+                  ? { ...delivery, routeGeometry: null }
+                  : delivery,
+              ),
+          });
+        }
         if (
           method === "GET" &&
           url.pathname === "/api/orders/summary" &&

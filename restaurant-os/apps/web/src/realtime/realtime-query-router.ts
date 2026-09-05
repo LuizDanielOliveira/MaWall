@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { invalidateDeliveryQueries } from "./delivery-query-invalidation";
 
 const tableKeys = [
   "tables",
@@ -61,6 +62,8 @@ const operationalResyncKeys = Array.from(
     "customer-history",
     "branch-settings",
     "settings",
+    "delivery",
+    "channel-shipping",
   ]),
 );
 
@@ -85,6 +88,7 @@ export function invalidateOperationalQueries(
 ) {
   const eventNames = typeof events === "string" ? [events] : events;
   const keys = new Set<string>();
+  let deliveriesChanged = false;
 
   for (const event of eventNames) {
     const tableEvent =
@@ -216,9 +220,8 @@ export function invalidateOperationalQueries(
     }
 
     if (deliveryEvent) {
-      // A raiz ["delivery"] cobre overview/rotas; ["channel-shipping"] e o
-      // estado do entregador do iFood, que muda por evento assincrono.
-      keys.add("delivery");
+      // Status/prazos não alteram localização, zonas ou isócronas.
+      deliveriesChanged = true;
       keys.add("channel-shipping");
     }
 
@@ -229,6 +232,8 @@ export function invalidateOperationalQueries(
     }
 
     if (settingsEvent) {
+      // Configuração pode mudar origem/zonas: nesse caso a raiz é intencional.
+      keys.add("delivery");
       // `branch-regionalization` alimenta a formatacao e o idioma de TODAS as
       // telas; sem ela aqui, fuso/moeda/idioma salvos em outro aparelho
       // ficavam velhos ate o proximo login.
@@ -248,6 +253,9 @@ export function invalidateOperationalQueries(
     }
   }
 
+  if (deliveriesChanged && !keys.has("delivery")) {
+    void invalidateDeliveryQueries(queryClient);
+  }
   for (const key of keys) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }

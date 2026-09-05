@@ -36,10 +36,8 @@ import {
   optimizeRoute,
   type RouteStop,
 } from '../core-ai/routing/route-optimizer';
-import {
-  clusterByProximity,
-  lateDeliveries,
-} from '../core-ai/routing/delivery-intel';
+import { lateDeliveries } from '../core-ai/routing/delivery-intel';
+import { DeliveryMapIntel } from './delivery-map-intel';
 import { courierPayForDelivery, courierPayTotal } from './courier-pay';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
@@ -76,8 +74,6 @@ import type {
   UpdateCourierDto,
 } from './delivery.dto';
 
-/** Raio para sugerir agrupar entregas pendentes numa só saída. */
-const BATCH_RADIUS_M = 1500;
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
 
 /**
@@ -217,6 +213,59 @@ interface DeliveryRow {
   channelDriverRequest?: { status: string } | null;
 }
 
+// Closed history never needs a stored street polyline. Explicit projection also
+// keeps proof/payment internals out of the hot map query.
+const MAP_DELIVERY_SELECT = {
+  id: true,
+  version: true,
+  code: true,
+  customerName: true,
+  phone: true,
+  addressLine: true,
+  neighborhood: true,
+  latitude: true,
+  longitude: true,
+  items: true,
+  totalCents: true,
+  status: true,
+  courierId: true,
+  routeSeq: true,
+  distanceMeters: true,
+  plannedLegMeters: true,
+  etaMinutes: true,
+  plannedEtaMinutes: true,
+  placedAt: true,
+  promisedAt: true,
+  promisedDeadlineAt: true,
+  dispatchedAt: true,
+  deliveredAt: true,
+  routeDurationSec: true,
+  routeSource: true,
+  routeChoiceIndex: true,
+  routeLabel: true,
+  routeCongestion: true,
+  deliveryFeeCents: true,
+  returnDistanceMeters: true,
+  totalTravelMeters: true,
+  returnRouteDurationSec: true,
+  arrivedAt: true,
+  settledAt: true,
+  returnedAt: true,
+  paymentStatus: true,
+  paymentMethod: true,
+  amountReceivedCents: true,
+  changeCents: true,
+  channelDriverRequest: { select: { status: true } },
+} satisfies Prisma.DeliveryOrderSelect;
+
+interface MapHistorySummary {
+  latitude: number;
+  longitude: number;
+  totalCents: number;
+  deliveryFeeCents: number | null;
+  placedAt: Date;
+}
+
 /**
  * ROTAS & ENTREGAS — serviço. Lê o estado real das entregas + entregadores e
  * expõe a operação viva do mapa, mais a inteligência da Sinapse (rota otimizada,
@@ -226,6 +275,7 @@ interface DeliveryRow {
 @Injectable()
 export class DeliveryService {
   private readonly logger = new Logger(DeliveryService.name);
+  private readonly mapIntel = new DeliveryMapIntel();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -254,6 +304,25 @@ export class DeliveryService {
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
+    return this.readOverview(tenantId, branchId, now);
+  }
+
+  /** The map reads current work; completed pins are an explicit opt-in. */
+  async mapSnapshot(
+    tenantId: string,
+    branchId: string,
+    includeReturned = false,
+    now: Date = new Date(),
+  ) {
+    return this.readOverview(tenantId, branchId, now, { includeReturned });
+  }
+
+  private async readOverview(
+    tenantId: string,
+    branchId: string,
+    now: Date,
+    snapshot?: { includeReturned: boolean },
+  ) {
     const branch = await this.prisma.branch.findFirst({
       where: { tenantId, id: branchId },
       select: {
@@ -271,30 +340,41 @@ export class DeliveryService {
       now,
     });
 
-    const [couriers, deliveries] = await Promise.all([
+    const [couriers, deliveryResult] = await Promise.all([
       this.prisma.courier.findMany({
         where: { tenantId, branchId, isActive: true },
         orderBy: { name: 'asc' },
       }),
-      this.prisma.deliveryOrder.findMany({
-        where: {
-          tenantId,
-          branchId,
-          OR: [
-            { status: { in: ACTIVE_STATUSES } },
-            {
-              status: 'DELIVERED',
-              deliveredAt: { gte: localDay.startAt },
-            },
-          ],
-        },
-        // Só o status: o resto do Sob Demanda (cotação, rastreio, score) tem
-        // rota própria. Aqui basta o suficiente para a lista NÃO oferecer um
-        // segundo entregador para uma entrega que já tem um do parceiro.
-        include: { channelDriverRequest: { select: { status: true } } },
-        orderBy: { placedAt: 'asc' },
-      }),
+      snapshot
+        ? this.readMapDeliveries(
+            tenantId,
+            branchId,
+            localDay.startAt,
+            snapshot.includeReturned,
+          )
+        : this.prisma.deliveryOrder
+            .findMany({
+              where: {
+                tenantId,
+                branchId,
+                OR: [
+                  { status: { in: ACTIVE_STATUSES } },
+                  {
+                    status: 'DELIVERED',
+                    deliveredAt: { gte: localDay.startAt },
+                  },
+                ],
+              },
+              // Legacy overview retains its complete response contract.
+              include: { channelDriverRequest: { select: { status: true } } },
+              orderBy: { placedAt: 'asc' },
+            })
+            .then((deliveries) => ({
+              deliveries: deliveries as DeliveryRow[],
+              history: [] as MapHistorySummary[],
+            })),
     ]);
+    const { deliveries, history } = deliveryResult;
 
     const origin =
       branch.latitude != null && branch.longitude != null
@@ -304,8 +384,8 @@ export class DeliveryService {
     const courierName = new Map(couriers.map((c) => [c.id, c.name]));
     const activeByCourier = new Map<string, number>();
 
-    const deliveryDtos: DeliveryDto[] = (deliveries as DeliveryRow[]).map(
-      (d) => {
+    const deliveryDtos: DeliveryDto[] = deliveries.map(
+      (d: DeliveryRow): DeliveryDto => {
         const distanceFromStore = origin
           ? Math.round(
               haversineMeters(origin, { lat: d.latitude, lng: d.longitude }),
@@ -420,12 +500,30 @@ export class DeliveryService {
       },
     );
 
+    // History contributes to today's totals/coverage without shipping customer
+    // records or route geometry to the default map snapshot. Outstanding returns
+    // from previous days stay actionable, but do not inflate today's metrics.
+    const metrics = [
+      ...deliveryDtos.filter(
+        (d) =>
+          d.status !== 'DELIVERED' ||
+          (d.deliveredAt != null &&
+            Date.parse(d.deliveredAt) >= localDay.startAt.getTime()),
+      ),
+      ...history.map((d) => ({
+        lat: d.latitude,
+        lng: d.longitude,
+        totalCents: d.totalCents,
+        deliveryFeeCents: d.deliveryFeeCents,
+        placedAt: d.placedAt.toISOString(),
+        status: 'DELIVERED' as const,
+      })),
+    ];
     const stats = {
       pending: deliveryDtos.filter((d) => d.status === 'PENDING').length,
       assigned: deliveryDtos.filter((d) => d.status === 'ASSIGNED').length,
       dispatched: deliveryDtos.filter((d) => d.status === 'DISPATCHED').length,
-      deliveredToday: deliveryDtos.filter((d) => d.status === 'DELIVERED')
-        .length,
+      deliveredToday: metrics.filter((d) => d.status === 'DELIVERED').length,
       awaitingSettlement: deliveryDtos.filter((d) => d.status === 'DISPATCHED')
         .length,
       awaitingReturn: deliveryDtos.filter(
@@ -434,20 +532,18 @@ export class DeliveryService {
       pendingValueCents: deliveryDtos
         .filter((d) => d.status === 'PENDING')
         .reduce((s, d) => s + d.totalCents, 0),
-      avgTicketCents: deliveryDtos.length
+      avgTicketCents: metrics.length
         ? Math.round(
-            deliveryDtos.reduce((s, d) => s + d.totalCents, 0) /
-              deliveryDtos.length,
+            metrics.reduce((s, d) => s + d.totalCents, 0) / metrics.length,
           )
         : 0,
-      // Taxas de entrega coletadas HOJE (pedidos de hoje com taxa calculada).
-      feesTodayCents: deliveryDtos
+      feesTodayCents: metrics
         .filter((d) => Date.parse(d.placedAt) >= localDay.startAt.getTime())
         .reduce((s, d) => s + (d.deliveryFeeCents ?? 0), 0),
     };
 
     const baseIntel = origin
-      ? this.buildIntel(origin, deliveryDtos, couriers)
+      ? this.mapIntel.get(tenantId, branchId, origin, deliveryDtos, couriers)
       : emptyIntel();
 
     // Cobertura por ZONA (distância em linha reta origem→cliente, coerente com
@@ -459,7 +555,7 @@ export class DeliveryService {
       count: 0,
     }));
     if (origin) {
-      for (const d of deliveryDtos) {
+      for (const d of metrics) {
         const kmv = haversineMeters(origin, { lat: d.lat, lng: d.lng }) / 1000;
         const idx = cfg.zones.findIndex((z) => kmv <= z.maxKm);
         if (idx >= 0) zoneStats[idx].count += 1;
@@ -506,6 +602,198 @@ export class DeliveryService {
       deliveries: deliveryDtos,
       stats,
       intel,
+    };
+  }
+
+  private async readMapDeliveries(
+    tenantId: string,
+    branchId: string,
+    dayStart: Date,
+    includeReturned: boolean,
+  ): Promise<{ deliveries: DeliveryRow[]; history: MapHistorySummary[] }> {
+    const historyWhere: Prisma.DeliveryOrderWhereInput = {
+      tenantId,
+      branchId,
+      status: 'DELIVERED',
+      returnedAt: { not: null },
+      deliveredAt: { gte: dayStart },
+    };
+    // Both sides of confirmReturn must use the same MVCC snapshot, otherwise
+    // a delivery can appear twice (or vanish) between the two projections.
+    const [current, history] = await this.prisma.$transaction(
+      (tx) =>
+        Promise.all([
+          tx.deliveryOrder.findMany({
+            where: {
+              tenantId,
+              branchId,
+              OR: [
+                { status: { in: ACTIVE_STATUSES } },
+                // Own couriers can still owe yesterday's return. Completed partner
+                // deliveries have no own courier and keep only today's visibility.
+                {
+                  status: 'DELIVERED',
+                  returnedAt: null,
+                  OR: [
+                    { courierId: { not: null } },
+                    { deliveredAt: { gte: dayStart } },
+                  ],
+                },
+              ],
+            },
+            select: { ...MAP_DELIVERY_SELECT, routeGeometry: true },
+            orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+          }),
+          includeReturned
+            ? tx.deliveryOrder.findMany({
+                where: historyWhere,
+                select: MAP_DELIVERY_SELECT,
+                orderBy: [{ placedAt: 'asc' }, { id: 'asc' }],
+              })
+            : tx.deliveryOrder.findMany({
+                where: historyWhere,
+                select: {
+                  latitude: true,
+                  longitude: true,
+                  totalCents: true,
+                  deliveryFeeCents: true,
+                  placedAt: true,
+                },
+              }),
+        ]),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    if (!includeReturned) {
+      return { deliveries: current, history };
+    }
+    const returned = history as Array<Omit<DeliveryRow, 'routeGeometry'>>;
+    return {
+      deliveries: [
+        ...current,
+        ...returned.map((d) => ({ ...d, routeGeometry: null })),
+      ].sort(
+        (a, b) =>
+          a.placedAt.getTime() - b.placedAt.getTime() ||
+          a.id.localeCompare(b.id),
+      ),
+      history: [],
+    };
+  }
+
+  /** Dashboard badges do not need route geometry, customer details or routing. */
+  async summary(tenantId: string, branchId: string, now: Date = new Date()) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId, id: branchId },
+      select: { timezone: true, latitude: true, longitude: true },
+    });
+    if (!branch) throw new NotFoundException('Filial não encontrada');
+    const { startAt } = resolveBranchDateRange({
+      timeZone: branch.timezone,
+      now,
+    });
+    const where: Prisma.DeliveryOrderWhereInput = {
+      tenantId,
+      branchId,
+      OR: [
+        { status: { in: ACTIVE_STATUSES } },
+        { status: 'DELIVERED', deliveredAt: { gte: startAt } },
+      ],
+    };
+    const [groups, fees, awaitingReturn, dispatched] =
+      await this.prisma.$transaction(
+        (tx) =>
+          Promise.all([
+            tx.deliveryOrder.groupBy({
+              by: ['status'],
+              where,
+              _count: { _all: true },
+              _sum: { totalCents: true },
+            }),
+            tx.deliveryOrder.aggregate({
+              where: { ...where, placedAt: { gte: startAt } },
+              _sum: { deliveryFeeCents: true },
+            }),
+            tx.deliveryOrder.count({
+              where: {
+                tenantId,
+                branchId,
+                status: 'DELIVERED',
+                returnedAt: null,
+                OR: [
+                  { courierId: { not: null } },
+                  { deliveredAt: { gte: startAt } },
+                ],
+              },
+            }),
+            tx.deliveryOrder.findMany({
+              where: { tenantId, branchId, status: 'DISPATCHED' },
+              select: {
+                id: true,
+                dispatchedAt: true,
+                etaMinutes: true,
+                plannedEtaMinutes: true,
+                latitude: true,
+                longitude: true,
+              },
+            }),
+          ]),
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    const count = (status: DeliveryStatus) =>
+      groups.find((group) => group.status === status)?._count._all ?? 0;
+    const totalCount = groups.reduce(
+      (sum, group) => sum + group._count._all,
+      0,
+    );
+    const totalValue = groups.reduce(
+      (sum, group) => sum + (group._sum.totalCents ?? 0),
+      0,
+    );
+    const origin =
+      branch.latitude != null && branch.longitude != null
+        ? { lat: branch.latitude, lng: branch.longitude }
+        : null;
+    const lateCount = origin
+      ? lateDeliveries(
+          dispatched
+            .filter((d) => d.dispatchedAt != null)
+            .map((d) => ({
+              id: d.id,
+              minutesOut: Math.round(
+                (now.getTime() - d.dispatchedAt!.getTime()) / 60_000,
+              ),
+              etaMinutes:
+                d.etaMinutes ??
+                d.plannedEtaMinutes ??
+                Math.max(
+                  1,
+                  Math.round(
+                    Math.round(
+                      haversineMeters(origin, {
+                        lat: d.latitude,
+                        lng: d.longitude,
+                      }),
+                    ) / 420,
+                  ),
+                ),
+            })),
+        ).length
+      : 0;
+    return {
+      stats: {
+        pending: count('PENDING'),
+        assigned: count('ASSIGNED'),
+        dispatched: count('DISPATCHED'),
+        deliveredToday: count('DELIVERED'),
+        awaitingSettlement: count('DISPATCHED'),
+        awaitingReturn,
+        pendingValueCents:
+          groups.find((group) => group.status === 'PENDING')?._sum.totalCents ??
+          0,
+        avgTicketCents: totalCount ? Math.round(totalValue / totalCount) : 0,
+        feesTodayCents: fees._sum.deliveryFeeCents ?? 0,
+      },
+      lateCount,
     };
   }
 
@@ -1234,83 +1522,6 @@ export class DeliveryService {
       insight,
       rows,
     };
-  }
-
-  private buildIntel(
-    origin: { lat: number; lng: number },
-    deliveries: DeliveryDto[],
-    couriers: Array<{ id: string; name: string; status: string }>,
-  ) {
-    const pending = deliveries.filter((d) => d.status === 'PENDING');
-    const availableCouriers = couriers.filter((c) => c.status === 'AVAILABLE');
-
-    // Agrupar pendentes próximas → uma saída resolve várias.
-    const pendingStops: RouteStop[] = pending.map((d) => ({
-      id: d.id,
-      lat: d.lat,
-      lng: d.lng,
-    }));
-    const clusters = clusterByProximity(pendingStops, BATCH_RADIUS_M).filter(
-      (g) => g.length >= 2,
-    );
-    const byId = new Map(deliveries.map((d) => [d.id, d]));
-    const batches = clusters.map((group, i) => {
-      const route = optimizeRoute(origin, group);
-      const neighborhoods = [
-        ...new Set(
-          group.map((s) => byId.get(s.id)?.neighborhood).filter(Boolean),
-        ),
-      ].slice(0, 3);
-      return {
-        stopIds: route.order,
-        count: group.length,
-        label: neighborhoods.join(' · ') || 'entregas próximas',
-        totalMeters: route.totalMeters,
-        totalMinutes: route.totalMinutes,
-        suggestedCourierId:
-          availableCouriers[i % Math.max(1, availableCouriers.length)]?.id ??
-          null,
-        suggestedCourierName:
-          availableCouriers[i % Math.max(1, availableCouriers.length)]?.name ??
-          null,
-      };
-    });
-
-    // Rota viva por entregador (ASSIGNED/DISPATCHED).
-    const routes = couriers
-      .map((c) => {
-        const stops: RouteStop[] = deliveries
-          .filter(
-            (d) =>
-              d.courierId === c.id &&
-              (d.status === 'ASSIGNED' || d.status === 'DISPATCHED'),
-          )
-          .map((d) => ({ id: d.id, lat: d.lat, lng: d.lng }));
-        if (stops.length === 0) return null;
-        const route = optimizeRoute(origin, stops);
-        return {
-          courierId: c.id,
-          courierName: c.name,
-          order: route.order,
-          legs: route.legs,
-          totalMeters: route.totalMeters,
-          totalMinutes: route.totalMinutes,
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
-
-    // Atrasadas: saíram e estouraram o ETA.
-    const late = lateDeliveries(
-      deliveries
-        .filter((d) => d.status === 'DISPATCHED' && d.minutesOut != null)
-        .map((d) => ({
-          id: d.id,
-          minutesOut: d.minutesOut as number,
-          etaMinutes: d.etaMinutes,
-        })),
-    ).map((l) => ({ ...l, code: byId.get(l.id)?.code ?? l.id }));
-
-    return { batches, routes, late };
   }
 
   // -------- Ações reais (transições + timestamps) --------

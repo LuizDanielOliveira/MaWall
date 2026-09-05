@@ -1,10 +1,24 @@
+import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import {
   Banknote,
   BarChart3,
@@ -65,18 +79,20 @@ import {
 import {
   STATUS_META,
   brl,
-  capRoutePoints,
-  cumulative,
   deliveryPalette,
-  deliveryPinHtml,
-  escapeHtml,
   km,
-  originMarkerHtml,
-  pointAt,
-  routeGeometrySignature,
   simulationArrived,
-  vehicleMarkerHtml,
 } from "./geo-sim";
+import { createDeliveryClock, type DeliveryClock } from "./delivery-clock.js";
+import type {
+  LeafletDeliveryMapHandle,
+  LeafletMapData,
+} from "./LeafletDeliveryMap";
+const LeafletDeliveryMap = lazy(() =>
+  import("./LeafletDeliveryMap").then((module) => ({
+    default: module.LeafletDeliveryMap,
+  })),
+);
 import "./delivery-v2.css";
 
 /**
@@ -86,12 +102,9 @@ import "./delivery-v2.css";
  * contagem regressiva e confirmacao de chegada. Nao e GPS do entregador — e uma
  * simulacao honesta do tempo prometido, computada do dispatchedAt persistido.
  *
- * DOIS MOTORES, uma so tela: com mapboxToken no overview o mapa preferido e o
- * Mapbox GL v3 (MapboxDeliveryMap — estilo Standard, vetorial, predios 3D,
- * globo, luz por tema); sem token, o Leaflet + CartoDB abaixo segue como
- * fallback permanente. Paleta, markup dos marcadores e geometria da simulacao
- * vivem em geo-sim.ts e valem para os dois. Todos os effects Leaflet ficam
- * inertes sob o motor Mapbox (guard `usingMapbox` no topo de cada um).
+ * DOIS MOTORES, uma so tela: Mapbox GL v3 e preferido; Leaflet + CartoDB
+ * e carregado em chunk separado apenas quando necessario. A simulacao e o
+ * relogio da lista seguem a mesma base de tempo sincronizada com o servidor.
  *
  * F13(a) — O MOTOR CAI PARA O LEAFLET, NAO PARA UMA TELA CINZA. Ate aqui o pai
  * escolhia o motor olhando SO para a existencia do token: com token e a CDN da
@@ -115,12 +128,6 @@ import "./delivery-v2.css";
  * e liga nos tres pontos. O que a F6 garante e que os tres ja tem lugar, largura
  * e alvo de toque de 44 px — nao vai ser preciso reescrever a linha de novo.
  */
-
-function nameInteractiveMarker(marker: L.Marker, label: string) {
-  const element = marker.getElement();
-  element?.setAttribute("aria-label", label);
-  element?.setAttribute("title", label);
-}
 
 function CourierVehicleIcon({ vehicle }: { vehicle: string }) {
   if (vehicle === "CAR") {
@@ -152,39 +159,7 @@ function CourierVehicleIcon({ vehicle }: { vehicle: string }) {
   );
 }
 
-interface Vehicle {
-  signature: string;
-  pts: [number, number][];
-  cum: number[];
-  total: number;
-  durationSec: number;
-  dispatchedMs: number;
-  color: string;
-  halo: L.Polyline;
-  marker: L.Marker;
-  traveled: L.Polyline;
-  remaining: L.Polyline;
-  lastIdx: number;
-}
-
-interface ZoneShape {
-  signature: string;
-  layer: L.Circle;
-}
-
-interface OriginShape {
-  signature: string;
-  marker: L.Marker;
-}
-
-function removeVehicleLayers(layer: L.LayerGroup, vehicle: Vehicle) {
-  layer.removeLayer(vehicle.halo);
-  layer.removeLayer(vehicle.remaining);
-  layer.removeLayer(vehicle.traveled);
-  layer.removeLayer(vehicle.marker);
-}
-
-export function RoutesDeliveries({
+export const RoutesDeliveries = memo(function RoutesDeliveries({
   token,
   realtimeActive,
   permissions,
@@ -199,26 +174,10 @@ export function RoutesDeliveries({
   // Atualize durante o render: depois de uma revogacao, nem a janela entre o
   // commit do React e o proximo effect pode conservar autoridade antiga.
   permissionsRef.current = permissions;
-  const mapRef = useRef<HTMLDivElement | null>(null);
   const mapboxMapRef = useRef<MapboxDeliveryMapHandle | null>(null);
-  const mapObj = useRef<L.Map | null>(null);
-  const tileRef = useRef<L.TileLayer | null>(null);
-  const zoneLayer = useRef<L.LayerGroup | null>(null);
-  const staticLayer = useRef<L.LayerGroup | null>(null);
-  const vehicleLayer = useRef<L.LayerGroup | null>(null);
-  const previewLayer = useRef<L.LayerGroup | null>(null);
-  const previewRenderer = useRef<L.SVG | null>(null);
-  const vehicles = useRef<Map<string, Vehicle>>(new Map());
-  const deliveryMarkers = useRef<Map<string, L.Marker>>(new Map());
-  const deliveryMarkerSignatures = useRef<Map<string, string>>(new Map());
-  const zoneShapes = useRef<Map<string, ZoneShape>>(new Map());
-  const originShape = useRef<OriginShape | null>(null);
-  const lastFitSignature = useRef("");
-  const clockOffset = useRef(0); // serverNow - clientNow
-  const [activeClockMs, setActiveClockMs] = useState(() => Date.now());
-  const arrivedRef = useRef<Set<string>>(new Set());
+  const leafletMapRef = useRef<LeafletDeliveryMapHandle | null>(null);
+  const [clock] = useState(() => createDeliveryClock());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [arrivedVersion, setArrivedVersion] = useState(0);
   const [courierModal, setCourierModal] = useState<"team" | "summary" | null>(
     null,
   );
@@ -297,10 +256,6 @@ export function RoutesDeliveries({
   // Velocidade da SIMULACAO do timer (o ETA e real; aqui so aceleramos a
   // visualizacao do trajeto para dar pra assistir a moto percorrer a rua).
   const [simSpeed, setSimSpeed] = useState(1);
-  const simRef = useRef(1);
-  useEffect(() => {
-    simRef.current = simSpeed;
-  }, [simSpeed]);
   // O motor Mapbox recebe reduce-motion por prop (o Leaflet escuta a media
   // query dentro do proprio loop de animacao).
   const [reduceMotion, setReduceMotion] = useState(
@@ -317,16 +272,25 @@ export function RoutesDeliveries({
   }, []);
 
   const overviewQuery = useQuery({
-    queryKey: ["delivery", "overview"],
-    queryFn: () => api.deliveryOverview(token as string),
+    queryKey: ["delivery", "map-snapshot", showDelivered],
+    queryFn: ({ signal }) =>
+      api.deliveryMapSnapshot(token as string, {
+        includeReturned: showDelivered,
+        signal,
+      }),
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
+    // Toggling returned history must not temporarily remove origin/data and
+    // unmount the map while its new snapshot is loading.
+    placeholderData: keepPreviousData,
   });
   const data = overviewQuery.data ?? null;
   const routeOptionsQuery = useQuery({
     queryKey: ["delivery", "route-options", routePlanningId],
-    queryFn: () =>
-      api.deliveryRouteOptions(token as string, routePlanningId as string),
+    queryFn: ({ signal }) =>
+      api.deliveryRouteOptions(token as string, routePlanningId as string, {
+        signal,
+      }),
     enabled: Boolean(token && routePlanningId && canDispatch),
     staleTime: 2 * 60_000,
   });
@@ -354,7 +318,7 @@ export function RoutesDeliveries({
    */
   const reachabilityQuery = useQuery({
     queryKey: ["delivery", "reachability"],
-    queryFn: () => fetchDeliveryReachability(token as string),
+    queryFn: ({ signal }) => fetchDeliveryReachability(token as string, signal),
     enabled: Boolean(token) && usingMapbox && showReach,
     staleTime: 10 * 60_000,
     retry: 1,
@@ -396,8 +360,7 @@ export function RoutesDeliveries({
     return selected?.geometry ?? null;
   }, [routePlanningId, routeOptionsQuery.data, selectedRouteIndex]);
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["delivery"] });
+  const invalidate = () => invalidateDeliveryQueries(queryClient);
   const requireCurrentPermission = (permission: string) => {
     if (!permissionsRef.current.includes(permission)) {
       throw new Error("FORBIDDEN");
@@ -467,641 +430,29 @@ export function RoutesDeliveries({
     return m;
   }, [data?.couriers]);
 
-  const movingSignature = useMemo(
-    () =>
-      (data?.deliveries ?? [])
-        .filter((delivery) => {
-          const returning =
-            delivery.status === "DELIVERED" && !delivery.returnedAt;
-          const moving = delivery.status === "DISPATCHED" || returning;
-          const startedAt = returning
-            ? delivery.deliveredAt
-            : delivery.dispatchedAt;
-          return (
-            moving &&
-            Boolean(startedAt) &&
-            Array.isArray(delivery.routeGeometry) &&
-            delivery.routeGeometry.length >= 2
-          );
-        })
-        .map((delivery) =>
-          [
-            delivery.id,
-            delivery.status,
-            delivery.returnedAt ?? "",
-            delivery.dispatchedAt ?? "",
-            delivery.deliveredAt ?? "",
-            delivery.routeDurationSec ?? "",
-            delivery.returnRouteDurationSec ?? "",
-            routeGeometrySignature(delivery),
-          ].join(":"),
-        )
-        .sort()
-        .join("|"),
-    [data?.deliveries],
-  );
-
-  const activeClockSignature = useMemo(
-    () =>
-      (data?.deliveries ?? [])
-        .filter(
-          (delivery) =>
-            (delivery.status === "DISPATCHED" &&
-              Boolean(delivery.dispatchedAt)) ||
-            (delivery.status === "DELIVERED" &&
-              !delivery.returnedAt &&
-              Boolean(delivery.deliveredAt)),
-        )
-        .map((delivery) => `${delivery.id}:${delivery.status}`)
-        .sort()
-        .join("|"),
-    [data?.deliveries],
-  );
-
-  useEffect(() => {
-    if (!data?.serverNow) return;
-    clockOffset.current = Date.parse(data.serverNow) - Date.now();
-  }, [data?.serverNow]);
-
-  // Um unico relogio atende todas as linhas ativas. A quantidade de timers nao
-  // cresce com a frota e o tick mantem lista, ETA e animacao na mesma base.
-  useEffect(() => {
-    if (!activeClockSignature) return;
-    const updateActiveClock = () =>
-      setActiveClockMs(Date.now() + clockOffset.current);
-    updateActiveClock();
-    const activeClockTimer = window.setInterval(updateActiveClock, 1_000);
-    return () => window.clearInterval(activeClockTimer);
-  }, [activeClockSignature]);
-
-  // Init do mapa (uma vez). O tile-layer e gerido por outro effect (troca de estilo).
-  const originLat = data?.origin?.lat;
-  const originLng = data?.origin?.lng;
-  useEffect(() => {
-    if (usingMapbox) return;
-    if (
-      !mapRef.current ||
-      mapObj.current ||
-      originLat == null ||
-      originLng == null
-    )
-      return;
-    const mountedZoneShapes = zoneShapes.current;
-    const mountedVehicles = vehicles.current;
-    const mountedDeliveryMarkers = deliveryMarkers.current;
-    const mountedDeliveryMarkerSignatures = deliveryMarkerSignatures.current;
-    const map = L.map(mapRef.current, {
-      center: [originLat, originLng],
-      zoom: 13,
-      zoomControl: true,
-      // SVG evita o race de redraw do Canvas do Leaflet ao trocar rapidamente
-      // rotas/camadas; as geometrias ja sao limitadas a 350 pontos.
-      preferCanvas: false,
-    });
-    zoneLayer.current = L.layerGroup().addTo(map);
-    staticLayer.current = L.layerGroup().addTo(map);
-    previewLayer.current = L.layerGroup().addTo(map);
-    vehicleLayer.current = L.layerGroup().addTo(map);
-    previewRenderer.current = L.svg({ padding: 0.5 });
-    mapObj.current = map;
-    const invalidateTimer = window.setTimeout(() => map.invalidateSize(), 120);
-    return () => {
-      window.clearTimeout(invalidateTimer);
-      map.remove();
-      mapObj.current = null;
-      tileRef.current = null;
-      zoneLayer.current = null;
-      staticLayer.current = null;
-      previewLayer.current = null;
-      vehicleLayer.current = null;
-      previewRenderer.current = null;
-      mountedZoneShapes.clear();
-      originShape.current = null;
-      mountedVehicles.clear();
-      mountedDeliveryMarkers.clear();
-      mountedDeliveryMarkerSignatures.clear();
-      lastFitSignature.current = "";
-    };
-  }, [originLat, originLng, usingMapbox]);
-
-  // Tile-layer do fallback: CartoDB Voyager. Com token, o motor Mapbox GL
-  // substitui o Leaflet e este effect fica inerte (guard usingMapbox).
-  useEffect(() => {
-    if (usingMapbox) return;
-    const map = mapObj.current;
-    if (!map) return;
-    if (tileRef.current) {
-      map.removeLayer(tileRef.current);
-      tileRef.current = null;
-    }
-    const layer = L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      {
-        maxZoom: 20,
-        subdomains: "abcd",
-        detectRetina: true,
-        updateWhenIdle: true,
-        keepBuffer: 2,
-        attribution: "© OpenStreetMap © CARTO",
-      },
-    );
-    layer.addTo(map);
-    layer.bringToBack();
-    tileRef.current = layer;
-  }, [originLat, originLng, usingMapbox]);
-
-  // Reconcilia pins + rotas + veiculos por identidade. Refetches que trazem os
-  // mesmos dados preservam as instancias Leaflet, o foco, os tooltips e a
-  // animacao em curso; somente itens novos, alterados ou removidos tocam o DOM.
-  useEffect(() => {
-    if (usingMapbox) return;
-    const map = mapObj.current;
-    if (
-      !map ||
-      !staticLayer.current ||
-      !vehicleLayer.current ||
-      !zoneLayer.current ||
-      !data?.origin
-    )
-      return;
-
-    const stat = staticLayer.current;
-    const vlayer = vehicleLayer.current;
-    const zonesLayer = zoneLayer.current;
-
-    // Aneis das ZONAS de entrega (raio + taxa) — maior por baixo.
-    const zones = [...(data.deliveryConfig?.zones ?? [])].sort(
-      (a, b) => b.maxKm - a.maxKm,
-    );
-    const desiredZoneIds = new Set<string>();
-    if (showZones) {
-      const zoneColors = deliveryPalette().zones;
-      zones.forEach((zone, index) => {
-        // maxKm e a identidade semantica da faixa; inserir uma nova zona nao
-        // desloca/recria as demais como aconteceria com uma chave por indice.
-        const id = `zone:${zone.maxKm}`;
-        const color =
-          zoneColors[(zones.length - 1 - index) % zoneColors.length];
-        const signature = [
-          data.origin!.lat,
-          data.origin!.lng,
-          zone.maxKm,
-          zone.feeCents,
-          color,
-        ].join(":");
-        desiredZoneIds.add(id);
-        const current = zoneShapes.current.get(id);
-        if (current?.signature === signature) return;
-        if (current) zonesLayer.removeLayer(current.layer);
-        const layer = L.circle([data.origin!.lat, data.origin!.lng], {
-          radius: zone.maxKm * 1000,
-          color,
-          weight: 1.5,
-          opacity: 0.55,
-          fillColor: color,
-          fillOpacity: 0.05,
-          dashArray: "5 6",
-          interactive: false,
-        })
-          .bindTooltip(
-            t("delivery.map.zoneTooltip", {
-              km: zone.maxKm,
-              fee: brl(zone.feeCents),
-            }),
-            {
-              permanent: false,
-              direction: "center",
-            },
-          )
-          .addTo(zonesLayer);
-        zoneShapes.current.set(id, { signature, layer });
-      });
-    }
-    for (const [id, shape] of zoneShapes.current) {
-      if (desiredZoneIds.has(id)) continue;
-      zonesLayer.removeLayer(shape.layer);
-      zoneShapes.current.delete(id);
-    }
-
-    const bounds: L.LatLngExpression[] = [[data.origin.lat, data.origin.lng]];
-    const focusRadiusMeters = (data.deliveryConfig?.maxKm ?? 10) * 1000 * 1.25;
-
-    // Origem.
-    const originSignature = `${data.origin.lat}:${data.origin.lng}`;
-    if (originShape.current?.signature !== originSignature) {
-      if (originShape.current) stat.removeLayer(originShape.current.marker);
-      const marker = L.marker([data.origin.lat, data.origin.lng], {
-        icon: L.divIcon({
-          className: "",
-          html: originMarkerHtml(),
-          iconSize: [36, 36],
-          iconAnchor: [18, 18],
-        }),
-        zIndexOffset: 1000,
-        interactive: false,
-        keyboard: false,
-      }).addTo(stat);
-      originShape.current = { signature: originSignature, marker };
-    }
-
-    const desiredDeliveryIds = new Set<string>();
-    const desiredVehicleIds = new Set<string>();
-
-    for (const d of data.deliveries) {
-      if (d.status === "DELIVERED" && d.returnedAt && !showDelivered) continue;
-      desiredDeliveryIds.add(d.id);
-      // Um registro legado fora da area nao pode achatar todas as rotas validas.
-      if (d.distanceMeters == null || d.distanceMeters <= focusRadiusMeters) {
-        bounds.push([d.lat, d.lng]);
-      }
-      const meta = STATUS_META[d.status];
-      const label = d.routeSeq
-        ? `<b>${d.routeSeq}</b>`
-        : d.status === "DELIVERED"
-          ? "<b>✓</b>"
-          : "";
-      const markerLabel = `${d.code}, ${d.customerName}, ${t(meta.labelKey)}`;
-      const markerTooltip = `${escapeHtml(d.code)} · ${escapeHtml(d.customerName)}<br>${escapeHtml(d.neighborhood ?? d.addressLine)} · ${brl(d.totalCents)}`;
-      const markerSignature = [
-        d.lat,
-        d.lng,
-        d.status,
-        d.routeSeq ?? "",
-        d.code,
-        d.customerName,
-        d.neighborhood ?? d.addressLine,
-        d.totalCents,
-      ].join(":");
-      let marker = deliveryMarkers.current.get(d.id);
-      if (!marker) {
-        marker = L.marker([d.lat, d.lng], {
-          icon: L.divIcon({
-            className: "",
-            html: deliveryPinHtml(meta.color, label),
-            iconSize: [26, 26],
-            iconAnchor: [13, 26],
-          }),
-          title: markerLabel,
-          alt: markerLabel,
-        }).addTo(stat);
-        marker.bindTooltip(markerTooltip, {
-          direction: "top",
-          offset: [0, -24],
-        });
-        marker.on("click", () => setSelectedId(d.id));
-        deliveryMarkers.current.set(d.id, marker);
-      } else if (
-        deliveryMarkerSignatures.current.get(d.id) !== markerSignature
-      ) {
-        marker.options.title = markerLabel;
-        marker.options.alt = markerLabel;
-        marker.setLatLng([d.lat, d.lng]);
-        marker.setIcon(
-          L.divIcon({
-            className: "",
-            html: deliveryPinHtml(meta.color, label),
-            iconSize: [26, 26],
-            iconAnchor: [13, 26],
-          }),
-        );
-        marker.setTooltipContent(markerTooltip);
-      }
-      deliveryMarkerSignatures.current.set(d.id, markerSignature);
-      nameInteractiveMarker(marker, markerLabel);
-
-      // Veiculo ao vivo para entregas em rota com geometria real.
-      const returning = d.status === "DELIVERED" && !d.returnedAt;
-      const movementStartedAt = returning ? d.deliveredAt : d.dispatchedAt;
-      if (
-        (d.status === "DISPATCHED" || returning) &&
-        Array.isArray(d.routeGeometry) &&
-        d.routeGeometry.length >= 2 &&
-        movementStartedAt
-      ) {
-        desiredVehicleIds.add(d.id);
-        const routePoints = d.routeGeometry.map(
-          ([lng, lat]) => [lat, lng] as [number, number],
-        );
-        const pts = capRoutePoints(
-          returning ? routePoints.reverse() : routePoints,
-        );
-        const color = d.courierId
-          ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
-          : STATUS_META.DISPATCHED.color;
-        const vehName =
-          data.couriers.find((c) => c.id === d.courierId)?.vehicle ?? "MOTO";
-        const durationSec = returning
-          ? (d.returnRouteDurationSec ?? d.routeDurationSec ?? 600)
-          : (d.routeDurationSec ?? (d.etaMinutes ?? 15) * 60);
-        const vehicleSignature = [
-          d.id,
-          returning ? "return" : "delivery",
-          movementStartedAt,
-          durationSec,
-          color,
-          vehName,
-          d.courierName ?? "",
-          d.customerName,
-          routeGeometrySignature(d),
-        ].join(":");
-        const currentVehicle = vehicles.current.get(d.id);
-        if (currentVehicle?.signature === vehicleSignature) continue;
-        if (currentVehicle) removeVehicleLayers(vlayer, currentVehicle);
-
-        const { cum, total } = cumulative(pts);
-        const halo = L.polyline(pts, {
-          color,
-          weight: 13,
-          opacity: 0.11,
-          lineCap: "round",
-          interactive: false,
-          className: "rd-live-route-halo",
-        }).addTo(vlayer);
-        const remaining = L.polyline(pts, {
-          color,
-          weight: 4,
-          opacity: 0.46,
-          dashArray: "7 11",
-          lineCap: "round",
-          className: "rd-live-route-remaining",
-        }).addTo(vlayer);
-        const traveled = L.polyline([pts[0]], {
-          color,
-          weight: 6,
-          opacity: 0.98,
-          lineCap: "round",
-          lineJoin: "round",
-          className: "rd-live-route-traveled",
-        }).addTo(vlayer);
-        const courierDisplayName =
-          d.courierName ?? t("delivery.map.courierFallback");
-        const vehicleLabel = returning
-          ? t("delivery.map.vehicleReturningAria", {
-              courier: courierDisplayName,
-            })
-          : t("delivery.map.vehicleEnRouteAria", {
-              courier: courierDisplayName,
-              customer: d.customerName,
-            });
-        const marker = L.marker(pts[0], {
-          icon: L.divIcon({
-            className: "rd-vehicle-marker",
-            html: vehicleMarkerHtml(
-              vehName,
-              color,
-              courierDisplayName,
-              returning,
-              returning
-                ? t("delivery.map.tagReturn")
-                : t("delivery.map.tagDelivery"),
-            ),
-            iconSize: [72, 72],
-            iconAnchor: [36, 36],
-          }),
-          zIndexOffset: 900,
-          title: vehicleLabel,
-          alt: vehicleLabel,
-        }).addTo(vlayer);
-        nameInteractiveMarker(marker, vehicleLabel);
-        marker.on("click", () => setSelectedId(d.id));
-        vehicles.current.set(d.id, {
-          signature: vehicleSignature,
-          pts,
-          cum,
-          total,
-          durationSec,
-          dispatchedMs: Date.parse(movementStartedAt),
-          color,
-          halo,
-          marker,
-          traveled,
-          remaining,
-          lastIdx: -1,
-        });
-      }
-    }
-
-    for (const [id, marker] of deliveryMarkers.current) {
-      if (desiredDeliveryIds.has(id)) continue;
-      stat.removeLayer(marker);
-      deliveryMarkers.current.delete(id);
-      deliveryMarkerSignatures.current.delete(id);
-    }
-    for (const [id, vehicle] of vehicles.current) {
-      if (desiredVehicleIds.has(id)) continue;
-      removeVehicleLayers(vlayer, vehicle);
-      vehicles.current.delete(id);
-      arrivedRef.current.delete(id);
-    }
-
-    const fitSignature = bounds
-      .map((point) => (Array.isArray(point) ? point.join(",") : String(point)))
-      .sort()
-      .join("|");
-    if (fitSignature !== lastFitSignature.current) {
-      lastFitSignature.current = fitSignature;
-      if (bounds.length > 1)
-        map.fitBounds(L.latLngBounds(bounds).pad(0.18), { animate: false });
-      else
-        map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
-    }
-  }, [data, courierColor, showDelivered, showZones, t, usingMapbox]);
-
-  useEffect(() => {
-    if (usingMapbox) return;
-    const map = mapObj.current;
-    const layer = previewLayer.current;
-    const renderer = previewRenderer.current;
-    layer?.clearLayers();
-    const options = routeOptionsQuery.data?.options;
-    if (!map || !layer || !renderer || !routePlanningId || !options?.length)
-      return;
-
-    const ordered = [...options].sort((left, right) =>
-      left.index === selectedRouteIndex
-        ? 1
-        : right.index === selectedRouteIndex
-          ? -1
-          : 0,
-    );
-    const routePalette = deliveryPalette();
-    for (const option of ordered) {
-      const points = capRoutePoints(
-        option.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
-      );
-      const selected = option.index === selectedRouteIndex;
-      if (selected) {
-        L.polyline(points, {
-          renderer,
-          color: routePalette.routeSelected,
-          weight: 13,
-          opacity: 0.16,
-          lineCap: "round",
-          interactive: false,
-          className: "rd-route-halo",
-        }).addTo(layer);
-      }
-      L.polyline(points, {
-        renderer,
-        color: selected
-          ? routePalette.routeSelected
-          : routePalette.routeAlternative,
-        weight: selected ? 6 : 4,
-        opacity: selected ? 0.98 : 0.42,
-        dashArray: selected ? undefined : "8 10",
-        lineCap: "round",
-        lineJoin: "round",
-        className: selected ? "rd-route-primary" : "rd-route-alternative",
-      }).addTo(layer);
-      if (selected) {
-        L.polyline(points, {
-          renderer,
-          color: "white",
-          weight: 2,
-          opacity: 0.82,
-          dashArray: "2 15",
-          lineCap: "round",
-          interactive: false,
-          className: "rd-route-flow",
-        }).addTo(layer);
-      }
-    }
-    const selected =
-      options.find((option) => option.index === selectedRouteIndex) ??
-      options[0];
-    if (selected) {
-      const bounds = L.latLngBounds(
-        selected.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
-      );
-      map.fitBounds(bounds.pad(0.2), { animate: true, duration: 0.45 });
-    }
-  }, [
-    routeOptionsQuery.data,
-    routePlanningId,
-    selectedRouteIndex,
-    usingMapbox,
-  ]);
-
-  useEffect(() => {
-    if (usingMapbox) return;
-    for (const [id, marker] of deliveryMarkers.current) {
-      marker
-        .getElement()
-        ?.querySelector(".rd-pin-drop")
-        ?.classList.toggle("rd-pin-sel", id === selectedId);
-      if (id !== selectedId) marker.closeTooltip();
-    }
-    const selected = selectedId
-      ? deliveryMarkers.current.get(selectedId)
-      : null;
-    if (selected && !routePlanningId) {
-      selected.openTooltip();
-      mapObj.current?.panTo(selected.getLatLng(), {
-        animate: true,
-        duration: 0.3,
-      });
-    }
-  }, [selectedId, data, routePlanningId, usingMapbox]);
-
-  // Renderiza apenas enquanto existe uma rota ativa. O rAF acompanha a janela,
-  // pausa em abas ocultas e e limitado a 10 fps para preservar a thread principal.
-  useEffect(() => {
-    if (usingMapbox) return;
-    if (!movingSignature) return;
-
-    const motionPreference = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    );
-    let frame = 0;
-    let lastFrameAt = 0;
-
-    const renderVehicles = () => {
-      const t = Date.now() + clockOffset.current;
-      for (const [id, v] of vehicles.current) {
-        const elapsed = ((t - v.dispatchedMs) / 1000) * simRef.current;
-        const frac = Math.max(
-          0,
-          Math.min(1, v.durationSec > 0 ? elapsed / v.durationSec : 1),
-        );
-        const { pos, idx, brg } = pointAt(v.pts, v.cum, frac * v.total);
-        v.marker.setLatLng(pos);
-        v.marker
-          .getElement()
-          ?.querySelector<HTMLElement>(".rd-veh")
-          ?.style.setProperty("--bearing", `${brg}deg`);
-        if (idx !== v.lastIdx) {
-          v.traveled.setLatLngs([...v.pts.slice(0, idx + 1), pos]);
-          v.remaining.setLatLngs([pos, ...v.pts.slice(idx + 1)]);
-          v.lastIdx = idx;
-        }
-        if (frac >= 1 && !arrivedRef.current.has(id)) {
-          arrivedRef.current.add(id);
-          setArrivedVersion((x) => x + 1);
-        } else if (frac < 1 && arrivedRef.current.has(id)) {
-          arrivedRef.current.delete(id);
-          setArrivedVersion((x) => x + 1);
-        }
-      }
-    };
-
-    const tick = (timestamp: number) => {
-      if (timestamp - lastFrameAt >= 100) {
-        renderVehicles();
-        lastFrameAt = timestamp;
-      }
-      frame = window.requestAnimationFrame(tick);
-    };
-
-    const syncMotion = () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      frame = 0;
-      renderVehicles();
-      if (!motionPreference.matches) {
-        frame = window.requestAnimationFrame(tick);
-      }
-    };
-
-    syncMotion();
-    motionPreference.addEventListener("change", syncMotion);
-    return () => {
-      motionPreference.removeEventListener("change", syncMotion);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, [movingSignature, usingMapbox]);
-
-  if (!token) return null;
+  useEffect(() => clock.setOffset(clockOffsetMs), [clock, clockOffsetMs]);
 
   const stats = data?.stats;
-  const allDeliveries = data?.deliveries ?? [];
-  const triage = {
-    query,
-    courierId: courierFilter,
-    sort,
-    nowMs: activeClockMs,
-  };
-  // F6: busca/filtro/ordenacao aplicados as DUAS listas. O contador da secao
-  // passa a mostrar "3 de 18" quando ha filtro — sem isso o operador acha que
-  // a fila esvaziou e para de despachar.
-  const pendingAll = allDeliveries.filter((d) => d.status === "PENDING");
-  const activeAll = allDeliveries.filter(
-    (d) =>
-      d.status === "ASSIGNED" ||
-      d.status === "DISPATCHED" ||
-      (d.status === "DELIVERED" && !d.returnedAt),
+  const allDeliveries = data?.deliveries ?? EMPTY_DELIVERIES;
+  const couriers = data?.couriers ?? EMPTY_COURIERS;
+  const assignableCouriers = useMemo(
+    () => couriers.filter((courier) => courier.status !== "OFFLINE"),
+    [couriers],
   );
-  const pending = triageDeliveries({ deliveries: pendingAll, ...triage });
-  const active = triageDeliveries({ deliveries: activeAll, ...triage });
-  const filtering = query.trim().length > 0 || courierFilter !== "";
-  const couriers = data?.couriers ?? [];
-  /**
-   * F6 — o dropdown deixa de esconder quem esta na rua.
-   *
-   * Listar so `AVAILABLE` tornava impossivel pela tela empilhar uma segunda
-   * parada em quem ja saiu — que e exatamente o ganho que o otimizador de rota
-   * promete. Quem esta em rota aparece num grupo separado e com a carga ao
-   * lado ("2 ativas"), para empilhar ser uma decisao e nao um acidente.
-   */
-  const assignableCouriers = couriers.filter((c) => c.status !== "OFFLINE");
+  const origin = data?.origin ?? null;
+  const deliveryConfig = data?.deliveryConfig;
+  const leafletData = useMemo<LeafletMapData | null>(
+    () =>
+      deliveryConfig
+        ? {
+            origin,
+            deliveryConfig,
+            deliveries: allDeliveries,
+            couriers,
+          }
+        : null,
+    [origin, deliveryConfig, allDeliveries, couriers],
+  );
   const assignBatch = async (ids: string[], courierId: string | null) => {
     if (!courierId) return;
     setBatchSummary(null);
@@ -1152,33 +503,9 @@ export function RoutesDeliveries({
   };
 
   const recenterMap = () => {
-    if (usingMapbox) {
-      mapboxMapRef.current?.recenter();
-      return;
-    }
-    const map = mapObj.current;
-    if (!map || !data?.origin) return;
-    const visible = data.deliveries.filter(
-      (delivery) =>
-        showDelivered ||
-        delivery.status !== "DELIVERED" ||
-        !delivery.returnedAt,
-    );
-    const bounds = L.latLngBounds([
-      [data.origin.lat, data.origin.lng],
-      ...visible.map(
-        (delivery) => [delivery.lat, delivery.lng] as [number, number],
-      ),
-    ]);
-    map.fitBounds(bounds.pad(0.18), { animate: true, duration: 0.4 });
+    if (usingMapbox) mapboxMapRef.current?.recenter();
+    else leafletMapRef.current?.recenter();
   };
-
-  // Chegada por engine: o Leaflet marca via loop rAF (arrivedRef); o Mapbox
-  // deriva do MESMO relogio simulado compartilhado com os cronometros da lista.
-  const deliveryArrived = (delivery: DeliveryDto) =>
-    usingMapbox
-      ? simulationArrived(delivery, activeClockMs, simSpeed)
-      : arrivedRef.current.has(delivery.id);
 
   /**
    * B4 camada 1 — a mensagem pronta para o WhatsApp DO OPERADOR.
@@ -1190,25 +517,50 @@ export function RoutesDeliveries({
    * cru so existe na resposta ao cliente; ver o relatorio da frente) — quem
    * carrega o link e a caixa de entrada, que nasce do proprio ticket.
    */
-  const noticeHrefFor = (delivery: DeliveryDto) => {
-    const eta =
-      delivery.status === "DISPATCHED" && delivery.etaMinutes
-        ? t("delivery.routes.noticeEta", { count: delivery.etaMinutes })
-        : null;
-    const body =
-      delivery.status === "DISPATCHED"
-        ? t("delivery.routes.noticeDispatched", { code: delivery.code })
-        : t("delivery.routes.noticePreparing", { code: delivery.code });
-    return whatsAppNoticeHref({
-      phone: delivery.phone,
-      message: joinNoticeLines([
-        t("delivery.routes.noticeHello", { name: delivery.customerName }),
-        body,
-        eta,
-        data?.origin?.name ?? null,
-      ]),
-    });
-  };
+  const noticeHrefFor = useCallback(
+    (delivery: DeliveryDto) => {
+      const eta =
+        delivery.status === "DISPATCHED" && delivery.etaMinutes
+          ? t("delivery.routes.noticeEta", { count: delivery.etaMinutes })
+          : null;
+      const body =
+        delivery.status === "DISPATCHED"
+          ? t("delivery.routes.noticeDispatched", { code: delivery.code })
+          : t("delivery.routes.noticePreparing", { code: delivery.code });
+      return whatsAppNoticeHref({
+        phone: delivery.phone,
+        message: joinNoticeLines([
+          t("delivery.routes.noticeHello", { name: delivery.customerName }),
+          body,
+          eta,
+          data?.origin?.name ?? null,
+        ]),
+      });
+    },
+    [t, data?.origin?.name],
+  );
+
+  const { mutate: assignDelivery } = assignMut;
+  const { mutate: returnDelivery } = returnMut;
+  const assign = useCallback(
+    (id: string, courierId: string) => assignDelivery({ id, courierId }),
+    [assignDelivery],
+  );
+  const openIfoodDriver = useCallback((id: string) => {
+    setSelectedId(id);
+    setIfoodDriverId(id);
+  }, []);
+  const planDispatch = useCallback((id: string) => {
+    setSelectedId(id);
+    setSelectedRouteIndex(0);
+    setRoutePlanningId(id);
+  }, []);
+  const confirmReturn = useCallback(
+    (id: string) => returnDelivery(id),
+    [returnDelivery],
+  );
+
+  if (!token) return null;
 
   return (
     <div className="rd-page">
@@ -1221,7 +573,7 @@ export function RoutesDeliveries({
             ref={mapboxMapRef}
             token={mapboxToken}
             origin={data.origin}
-            zones={data.deliveryConfig?.zones ?? []}
+            zones={data.deliveryConfig?.zones ?? EMPTY_ZONES}
             maxKm={data.deliveryConfig?.maxKm ?? null}
             deliveries={data.deliveries}
             couriers={data.couriers}
@@ -1239,8 +591,25 @@ export function RoutesDeliveries({
             onFail={onMapboxFail}
             reachability={reachabilityFeatures}
           />
+        ) : leafletData?.origin ? (
+          <Suspense fallback={<div className="rd-map" aria-busy="true" />}>
+            <LeafletDeliveryMap
+              ref={leafletMapRef}
+              data={leafletData}
+              courierColor={courierColor}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              showDelivered={showDelivered}
+              showZones={showZones}
+              routeOptions={routeOptionsQuery.data?.options}
+              routePlanningId={routePlanningId}
+              selectedRouteIndex={selectedRouteIndex}
+              clockOffsetMs={clockOffsetMs}
+              simSpeed={simSpeed}
+            />
+          </Suspense>
         ) : (
-          <div ref={mapRef} className="rd-map" />
+          <div className="rd-map" />
         )}
         {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
             saber que esta vendo o mapa simples antes de decidir por ele — e a
@@ -1633,92 +1002,30 @@ export function RoutesDeliveries({
           </button>
         </div>
 
-        <section className="rd-list">
-          <span className="rd-section-title">
-            {t("delivery.routes.pendingSection")}{" "}
-            {filtering
-              ? t("delivery.routes.countFiltered", {
-                  shown: pending.length,
-                  total: pendingAll.length,
-                })
-              : `(${pending.length})`}
-          </span>
-          {pending.map((d) => (
-            <DeliveryRow
-              key={d.id}
-              d={d}
-              selected={d.id === selectedId}
-              couriers={assignableCouriers}
-              busy={busy}
-              canAssign={canAssign}
-              canCallIfoodDriver={canCallIfoodDriver}
-              ifoodStatus={ifoodDriverStatus[d.id] ?? null}
-              noticeHref={noticeHrefFor(d)}
-              onSelect={() => setSelectedId(d.id)}
-              onAssign={(cid) => assignMut.mutate({ id: d.id, courierId: cid })}
-              onCallIfoodDriver={() => {
-                setSelectedId(d.id);
-                setIfoodDriverId(d.id);
-              }}
-            />
-          ))}
-          {pending.length === 0 && (
-            <p className="rd-empty">
-              {filtering
-                ? t("delivery.routes.emptyFiltered")
-                : t("delivery.routes.emptyPending")}
-            </p>
-          )}
-        </section>
-
-        <section className="rd-list">
-          <span className="rd-section-title">
-            {t("delivery.routes.activeSection")}{" "}
-            {filtering
-              ? t("delivery.routes.countFiltered", {
-                  shown: active.length,
-                  total: activeAll.length,
-                })
-              : `(${active.length})`}
-          </span>
-          {active.map((d) => (
-            <ActiveRow
-              key={d.id}
-              d={d}
-              selected={d.id === selectedId}
-              couriers={assignableCouriers}
-              busy={busy}
-              arrived={deliveryArrived(d)}
-              nowMs={activeClockMs}
-              simSpeed={simSpeed}
-              canAssign={canAssign}
-              canDispatch={canDispatch}
-              canDeliver={canDeliver}
-              canConfirmReturn={canConfirmReturn}
-              noticeHref={noticeHrefFor(d)}
-              onSelect={() => setSelectedId(d.id)}
-              onReassign={(cid) =>
-                assignMut.mutate({ id: d.id, courierId: cid })
-              }
-              onDispatch={() => {
-                setSelectedId(d.id);
-                setSelectedRouteIndex(0);
-                setRoutePlanningId(d.id);
-              }}
-              onDeliver={() => setSettlementId(d.id)}
-              onReturn={() => returnMut.mutate(d.id)}
-            />
-          ))}
-          {active.length === 0 && (
-            <p className="rd-empty">
-              {filtering
-                ? t("delivery.routes.emptyFiltered")
-                : t("delivery.routes.emptyActive")}
-            </p>
-          )}
-        </section>
-        {/* arrivedVersion forca re-render quando alguem chega */}
-        <span hidden>{arrivedVersion}</span>
+        <DeliveryLists
+          deliveries={allDeliveries}
+          assignableCouriers={assignableCouriers}
+          query={query}
+          courierFilter={courierFilter}
+          sort={sort}
+          selectedId={selectedId}
+          busy={busy}
+          clock={clock}
+          simSpeed={simSpeed}
+          canAssign={canAssign}
+          canCallIfoodDriver={canCallIfoodDriver}
+          canDispatch={canDispatch}
+          canDeliver={canDeliver}
+          canConfirmReturn={canConfirmReturn}
+          ifoodDriverStatus={ifoodDriverStatus}
+          noticeHrefFor={noticeHrefFor}
+          onSelect={setSelectedId}
+          onAssign={assign}
+          onCallIfoodDriver={openIfoodDriver}
+          onDispatch={planDispatch}
+          onDeliver={setSettlementId}
+          onReturn={confirmReturn}
+        />
       </aside>
       {courierModal && (courierModal === "summary" || canManageCouriers) && (
         <CourierOperationsModal
@@ -1764,7 +1071,210 @@ export function RoutesDeliveries({
       )}
     </div>
   );
+});
+
+const EMPTY_DELIVERIES: DeliveryDto[] = [];
+const EMPTY_COURIERS: DeliveryCourier[] = [];
+const EMPTY_ZONES: NonNullable<LeafletMapData["deliveryConfig"]>["zones"] = [];
+const subscribeNever = () => () => {};
+const getInactiveClockSnapshot = () => 0;
+
+// Only time-dependent leaves subscribe. One page-scoped timer serves the
+// fleet; the map, header and pending rows do not render on clock ticks.
+function useDeliveryClock(clock: DeliveryClock, enabled: boolean) {
+  return useSyncExternalStore(
+    enabled ? clock.subscribe : subscribeNever,
+    enabled ? clock.getSnapshot : getInactiveClockSnapshot,
+    enabled ? clock.getSnapshot : getInactiveClockSnapshot,
+  );
 }
+
+interface DeliveryListsProps {
+  deliveries: DeliveryDto[];
+  assignableCouriers: DeliveryCourier[];
+  query: string;
+  courierFilter: string;
+  sort: DeliverySort;
+  selectedId: string | null;
+  busy: boolean;
+  clock: DeliveryClock;
+  simSpeed: number;
+  canAssign: boolean;
+  canCallIfoodDriver: boolean;
+  canDispatch: boolean;
+  canDeliver: boolean;
+  canConfirmReturn: boolean;
+  ifoodDriverStatus: Record<string, ChannelDriverRequestStatus | null>;
+  noticeHrefFor: (delivery: DeliveryDto) => string | null;
+  onSelect: (id: string) => void;
+  onAssign: (id: string, courierId: string) => void;
+  onCallIfoodDriver: (id: string) => void;
+  onDispatch: (id: string) => void;
+  onDeliver: (id: string) => void;
+  onReturn: (id: string) => void;
+}
+
+const DeliveryLists = memo(function DeliveryLists({
+  deliveries,
+  assignableCouriers,
+  query,
+  courierFilter,
+  sort,
+  selectedId,
+  busy,
+  clock,
+  simSpeed,
+  canAssign,
+  canCallIfoodDriver,
+  canDispatch,
+  canDeliver,
+  canConfirmReturn,
+  ifoodDriverStatus,
+  noticeHrefFor,
+  onSelect,
+  onAssign,
+  onCallIfoodDriver,
+  onDispatch,
+  onDeliver,
+  onReturn,
+}: DeliveryListsProps) {
+  const { t } = useTranslation();
+  const nowMs = useDeliveryClock(clock, sort === "urgency");
+  const pendingAll = useMemo(
+    () => deliveries.filter((delivery) => delivery.status === "PENDING"),
+    [deliveries],
+  );
+  const activeAll = useMemo(
+    () =>
+      deliveries.filter(
+        (delivery) =>
+          delivery.status === "ASSIGNED" ||
+          delivery.status === "DISPATCHED" ||
+          (delivery.status === "DELIVERED" && !delivery.returnedAt),
+      ),
+    [deliveries],
+  );
+  // Search normalization and courier filtering do not depend on time. Urgency
+  // alone is refreshed by the clock, including deadline/minutesOut crossings.
+  const pendingFiltered = useMemo(
+    () =>
+      triageDeliveries({
+        deliveries: pendingAll,
+        query,
+        courierId: courierFilter,
+      }),
+    [pendingAll, query, courierFilter],
+  );
+  const activeFiltered = useMemo(
+    () =>
+      triageDeliveries({
+        deliveries: activeAll,
+        query,
+        courierId: courierFilter,
+      }),
+    [activeAll, query, courierFilter],
+  );
+  const pending = useMemo(
+    () =>
+      sort === "urgency"
+        ? triageDeliveries({ deliveries: pendingFiltered, sort, nowMs })
+        : pendingFiltered,
+    [pendingFiltered, sort, nowMs],
+  );
+  const active = useMemo(
+    () =>
+      sort === "urgency"
+        ? triageDeliveries({ deliveries: activeFiltered, sort, nowMs })
+        : activeFiltered,
+    [activeFiltered, sort, nowMs],
+  );
+  const filtering = query.trim().length > 0 || courierFilter !== "";
+  const notices = useMemo(
+    () =>
+      new Map(
+        deliveries.map((delivery) => [delivery.id, noticeHrefFor(delivery)]),
+      ),
+    [deliveries, noticeHrefFor],
+  );
+  return (
+    <>
+      <section className="rd-list">
+        <span className="rd-section-title">
+          {t("delivery.routes.pendingSection")}{" "}
+          {filtering
+            ? t("delivery.routes.countFiltered", {
+                shown: pending.length,
+                total: pendingAll.length,
+              })
+            : `(${pending.length})`}
+        </span>
+        {pending.map((d) => (
+          <DeliveryRow
+            key={d.id}
+            d={d}
+            selected={d.id === selectedId}
+            couriers={assignableCouriers}
+            busy={busy}
+            canAssign={canAssign}
+            canCallIfoodDriver={canCallIfoodDriver}
+            ifoodStatus={ifoodDriverStatus[d.id] ?? null}
+            noticeHref={notices.get(d.id) ?? null}
+            onSelect={onSelect}
+            onAssign={onAssign}
+            onCallIfoodDriver={onCallIfoodDriver}
+          />
+        ))}
+        {pending.length === 0 && (
+          <p className="rd-empty">
+            {filtering
+              ? t("delivery.routes.emptyFiltered")
+              : t("delivery.routes.emptyPending")}
+          </p>
+        )}
+      </section>
+
+      <section className="rd-list">
+        <span className="rd-section-title">
+          {t("delivery.routes.activeSection")}{" "}
+          {filtering
+            ? t("delivery.routes.countFiltered", {
+                shown: active.length,
+                total: activeAll.length,
+              })
+            : `(${active.length})`}
+        </span>
+        {active.map((d) => (
+          <ActiveRow
+            key={d.id}
+            d={d}
+            selected={d.id === selectedId}
+            couriers={assignableCouriers}
+            busy={busy}
+            clock={clock}
+            simSpeed={simSpeed}
+            canAssign={canAssign}
+            canDispatch={canDispatch}
+            canDeliver={canDeliver}
+            canConfirmReturn={canConfirmReturn}
+            noticeHref={notices.get(d.id) ?? null}
+            onSelect={onSelect}
+            onReassign={onAssign}
+            onDispatch={onDispatch}
+            onDeliver={onDeliver}
+            onReturn={onReturn}
+          />
+        ))}
+        {active.length === 0 && (
+          <p className="rd-empty">
+            {filtering
+              ? t("delivery.routes.emptyFiltered")
+              : t("delivery.routes.emptyActive")}
+          </p>
+        )}
+      </section>
+    </>
+  );
+});
 
 function RoutePlannerPanel({
   delivery,
@@ -1905,7 +1415,7 @@ function RoutePlannerPanel({
  * aqui. Os dois grupos ficam separados e a carga (`activeCount`) aparece ao
  * lado do nome: empilhar vira uma decisao informada, nao um acidente.
  */
-function CourierPicker({
+const CourierPicker = memo(function CourierPicker({
   couriers,
   value,
   disabled,
@@ -1954,9 +1464,9 @@ function CourierPicker({
       )}
     </select>
   );
-}
+});
 
-function DeliveryRow({
+const DeliveryRow = memo(function DeliveryRow({
   d,
   selected,
   couriers,
@@ -1979,9 +1489,9 @@ function DeliveryRow({
   ifoodStatus: ChannelDriverRequestStatus | null;
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
-  onSelect: () => void;
-  onAssign: (courierId: string) => void;
-  onCallIfoodDriver: () => void;
+  onSelect: (id: string) => void;
+  onAssign: (id: string, courierId: string) => void;
+  onCallIfoodDriver: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [courierId, setCourierId] = useState("");
@@ -1995,12 +1505,12 @@ function DeliveryRow({
         code: d.code,
         customer: d.customerName,
       })}
-      onClick={onSelect}
+      onClick={() => onSelect(d.id)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onSelect(d.id);
         }
       }}
     >
@@ -2038,7 +1548,7 @@ function DeliveryRow({
               <button
                 className="rd-btn rd-btn-primary"
                 disabled={busy || !courierId}
-                onClick={() => onAssign(courierId)}
+                onClick={() => onAssign(d.id, courierId)}
               >
                 {t("delivery.routes.assign")}
               </button>
@@ -2048,7 +1558,7 @@ function DeliveryRow({
             <button
               className="rd-btn rd-btn-ifood"
               type="button"
-              onClick={onCallIfoodDriver}
+              onClick={() => onCallIfoodDriver(d.id)}
             >
               <Bike size={13} aria-hidden="true" />{" "}
               {t("delivery.ifoodDriver.rowCta")}
@@ -2075,7 +1585,7 @@ function DeliveryRow({
       )}
     </div>
   );
-}
+});
 
 const SETTLEMENT_METHODS: Array<{
   value: PaymentMethod | "PREPAID";
@@ -2253,9 +1763,7 @@ function DeliverySettlementModal({
               </label>
               <div>
                 <span>{t("delivery.settlement.change")}</span>
-                <strong>
-                  {changeCents === null ? "—" : brl(changeCents)}
-                </strong>
+                <strong>{changeCents === null ? "—" : brl(changeCents)}</strong>
               </div>
             </div>
           )}
@@ -2292,8 +1800,7 @@ function DeliverySettlementModal({
             disabled={
               busy ||
               (method === "CASH" &&
-                (tenderedCents === null ||
-                  tenderedCents < delivery.totalCents))
+                (tenderedCents === null || tenderedCents < delivery.totalCents))
             }
             type="submit"
           >
@@ -2309,13 +1816,12 @@ function DeliverySettlementModal({
   );
 }
 
-function ActiveRow({
+const ActiveRow = memo(function ActiveRow({
   d,
   selected,
   couriers,
   busy,
-  arrived,
-  nowMs,
+  clock,
   simSpeed,
   canAssign,
   canDispatch,
@@ -2332,8 +1838,7 @@ function ActiveRow({
   selected: boolean;
   couriers: DeliveryCourier[];
   busy: boolean;
-  arrived: boolean;
-  nowMs: number;
+  clock: DeliveryClock;
   simSpeed: number;
   canAssign: boolean;
   canDispatch: boolean;
@@ -2341,13 +1846,18 @@ function ActiveRow({
   canConfirmReturn: boolean;
   /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
   noticeHref: string | null;
-  onSelect: () => void;
-  onReassign: (courierId: string) => void;
-  onDispatch: () => void;
-  onDeliver: () => void;
-  onReturn: () => void;
+  onSelect: (id: string) => void;
+  onReassign: (id: string, courierId: string) => void;
+  onDispatch: (id: string) => void;
+  onDeliver: (id: string) => void;
+  onReturn: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const nowMs = useDeliveryClock(
+    clock,
+    d.status === "DISPATCHED" || (d.status === "DELIVERED" && !d.returnedAt),
+  );
+  const arrived = simulationArrived(d, nowMs, simSpeed);
   /**
    * F6 — reatribuir na linha ATIVA, que era a linha sem clique.
    *
@@ -2409,12 +1919,12 @@ function ActiveRow({
         code: d.code,
         customer: d.customerName,
       })}
-      onClick={onSelect}
+      onClick={() => onSelect(d.id)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onSelect(d.id);
         }
       }}
     >
@@ -2451,7 +1961,7 @@ function ActiveRow({
                 onChange={(courierId) => {
                   if (!courierId) return;
                   setSwapping(false);
-                  onReassign(courierId);
+                  onReassign(d.id, courierId);
                 }}
               />
               <button
@@ -2478,7 +1988,7 @@ function ActiveRow({
           <button
             className="rd-btn rd-btn-primary"
             disabled={busy}
-            onClick={onDispatch}
+            onClick={() => onDispatch(d.id)}
           >
             <RouteIcon size={13} /> {t("delivery.routes.chooseRoute")}
           </button>
@@ -2487,7 +1997,7 @@ function ActiveRow({
           <button
             className={`rd-btn ${arrived ? "rd-btn-arrived" : "rd-btn-ok"}`}
             disabled={busy}
-            onClick={onDeliver}
+            onClick={() => onDeliver(d.id)}
           >
             <PackageCheck size={13} />{" "}
             {arrived
@@ -2499,7 +2009,7 @@ function ActiveRow({
           <button
             className="rd-btn rd-btn-return"
             disabled={busy}
-            onClick={onReturn}
+            onClick={() => onReturn(d.id)}
           >
             <RotateCcw size={13} />{" "}
             {arrived
@@ -2528,4 +2038,4 @@ function ActiveRow({
       </div>
     </div>
   );
-}
+});

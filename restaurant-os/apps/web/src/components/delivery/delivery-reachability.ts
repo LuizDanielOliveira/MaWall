@@ -46,8 +46,9 @@ export type ReachabilityResponse = {
 
 export async function fetchDeliveryReachability(
   token: string,
+  signal?: AbortSignal,
 ): Promise<ReachabilityResponse> {
-  const data = await api.deliveryReachability(token);
+  const data = await api.deliveryReachability(token, { signal });
   // `available` do servidor diz que ele TEM roteirizador; a validacao aqui diz
   // que o que chegou e desenhavel. As duas precisam ser verdade, senao o motor
   // do mapa recebe geometria de outro formato e derruba o mapa inteiro por
