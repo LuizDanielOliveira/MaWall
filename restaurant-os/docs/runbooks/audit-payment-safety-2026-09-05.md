@@ -61,6 +61,13 @@ antecipar o carregamento dos módulos. A sintaxe foi conferida com Semgrep
 100% do arquivo analisado. Não se ampliou a exceção do scanner. Essas
 correções ainda precisam da nova execução integral do CI remoto.
 
+Na execução remota inicial `33935710680`, o SHA `40d3987` passou nas 546
+suítes/6.945 testes unitários da API. O gate ainda reprovou no lint: duas
+asserções de tipo `as never` tornaram-se desnecessárias após completar o
+input do teste. Elas também foram removidas, com 42 testes de adapters
+reexecutados e aprovados. Não reutilizar essa execução inicial como prova
+same-SHA do candidato que contém os follow-ups.
+
 ## Compatibilidade: pack financeiro não é receipt
 
 `check:payment-live-evidence` passa a exigir schema v2 e parâmetros externos

@@ -435,7 +435,7 @@ describe('MercadoPagoCardClient risk signals', () => {
       },
     };
     const client = new MercadoPagoCardClient(CREDENCIAL, http);
-    const resultado = await client.createCardCharge({ ...BASE } as never);
+    const resultado = await client.createCardCharge({ ...BASE });
     return { pedidos, resultado };
   }
 
@@ -467,7 +467,7 @@ describe('MercadoPagoCardClient risk signals', () => {
       { ...CREDENCIAL, ...credencialExtra },
       http,
     );
-    await client.createCardCharge({ ...BASE, ...extra } as never);
+    await client.createCardCharge({ ...BASE, ...extra });
     const pedido = enviados[0];
     return {
       pedido,
