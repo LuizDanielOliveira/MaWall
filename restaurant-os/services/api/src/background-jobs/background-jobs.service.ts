@@ -386,7 +386,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       if (this.runtime.producer) this.producerState = 'down';
       if (this.runtime.consumer) this.workerState = 'down';
       this.reportInfrastructureError('startup', error);
-      throw new Error('BACKGROUND_JOBS_STARTUP_FAILED');
+      throw new Error('BACKGROUND_JOBS_STARTUP_FAILED', { cause: error });
     }
   }
 

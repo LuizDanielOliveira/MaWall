@@ -160,7 +160,7 @@ export class AiProviderGateway {
     // before cost estimation, quota reservation or provider network access.
     if (provider !== 'openai') return;
 
-    let enabled = false;
+    let enabled: boolean;
     try {
       enabled = await this.featureFlags.isEnabled(
         context.tenantId,

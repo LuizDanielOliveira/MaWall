@@ -1585,9 +1585,7 @@ export class ChannelOrderReviewService {
         // Corrida ja baixada LANCA e aborta tudo: dinheiro ja mudou de mao e
         // mercadoria ja foi entregue — isso e estorno no caixa, nao efeito de
         // um botao. O 409 e proprio para a tela explicar o que travou.
-        let cancelledDelivery: Awaited<
-          ReturnType<typeof cancelDeliveryWithin>
-        > = null;
+        let cancelledDelivery: Awaited<ReturnType<typeof cancelDeliveryWithin>>;
         try {
           cancelledDelivery = await cancelDeliveryWithin(
             tx,

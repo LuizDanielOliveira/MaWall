@@ -184,8 +184,8 @@ function parseRedisUrl(value: string): ResolvedRedisConnection {
   const db = database ? Number(database) : undefined;
   if (db !== undefined && !Number.isSafeInteger(db)) throw invalidRedisUrl();
 
-  let username = '';
-  let password = '';
+  let username: string;
+  let password: string;
   try {
     username = decodeURIComponent(parsed.username);
     password = decodeURIComponent(parsed.password);

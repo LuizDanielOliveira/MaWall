@@ -36,7 +36,7 @@ export class ProjectionRunner {
     batchSize = DEFAULT_BATCH_SIZE,
     execution?: BackgroundJobLeaseExecutionContext,
   ): Promise<CatchUpResult> {
-    let cursor = 0n;
+    let cursor: bigint;
     let applied = 0;
 
     for (;;) {

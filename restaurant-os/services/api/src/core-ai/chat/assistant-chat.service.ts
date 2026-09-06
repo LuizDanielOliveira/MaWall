@@ -730,7 +730,7 @@ export class AssistantChatService {
     let answer: string;
     let source: 'llm' | 'deterministic';
     let claims: readonly StructuredChatClaim[] = [];
-    let uncertainty = '';
+    let uncertainty: string;
 
     if (this.provider.enabled) {
       try {

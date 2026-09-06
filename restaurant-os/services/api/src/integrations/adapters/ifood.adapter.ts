@@ -3003,12 +3003,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     const batchId = readCatalogBatchId(acceptedBody);
     if (!batchId) return { kind: 'NO_BATCH' };
 
-    let view: CatalogBatchView = {
-      state: 'PROCESSING',
-      rawStatus: 'SEM LEITURA',
-      failureCount: 0,
-      results: [],
-    };
+    let view: CatalogBatchView;
     for (let attempt = 0; ; attempt += 1) {
       const response = await this.withFreshTokenOn401(context, (token) =>
         this.http(context).request({
@@ -6521,8 +6516,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       branchId: context.branchId,
       provider: this.provider,
     });
-    let clientId = '';
-    let clientSecret = '';
+    let clientId: string;
+    let clientSecret: string;
     if (rawSecret.trim().startsWith('{')) {
       try {
         const parsed = JSON.parse(rawSecret) as Record<string, unknown>;

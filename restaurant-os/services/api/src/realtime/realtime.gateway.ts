@@ -716,6 +716,7 @@ export class RealtimeGateway
       if (mode === 'true') {
         throw new Error(
           `REALTIME_REDIS_ADAPTER_ENABLED=true, mas o Redis do Socket.IO falhou: ${message}`,
+          { cause: error },
         );
       }
 
