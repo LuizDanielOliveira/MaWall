@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
@@ -35,7 +40,10 @@ export class DemandService {
   private static readonly STALE_MS = 6 * 60 * 60 * 1000;
   private static readonly WINDOW_DAYS = 30;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   async computeAndStore(
     tenantId: string,
@@ -228,6 +236,14 @@ export class DemandService {
             createdAt: now,
           },
         });
+        emitAiRevision(
+          this.realtime,
+          tenantId,
+          branchId,
+          AI_REVISION_EVENTS.stockUpdated,
+          { computedAt: now.toISOString() },
+          now,
+        );
         return forecast;
       },
       { maxWait: 5_000, timeout: 30_000 },

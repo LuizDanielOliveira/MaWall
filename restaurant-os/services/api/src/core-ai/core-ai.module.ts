@@ -9,6 +9,7 @@ import { CommercialModule } from '../commercial/commercial.module';
 import { ProductsModule } from '../products/products.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
+import { RealtimeCoreModule } from '../realtime/realtime-core.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
@@ -83,6 +84,9 @@ import { ReviewedHelpService } from './help/reviewed-help.service';
     ProductsModule,
     InventoryModule,
     FeatureFlagsModule,
+    // Emissao dos eventos de revisao da Sinapse (ai.*) sem o ciclo
+    // Users -> RealtimeGateway -> Users; ver common/ai-revision-events.ts.
+    RealtimeCoreModule,
   ],
   controllers: [AiController],
   providers: [

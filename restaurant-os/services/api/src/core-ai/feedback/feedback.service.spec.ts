@@ -29,12 +29,80 @@ function build(
       Promise.resolve(operation(tx)),
     ),
   };
-  return { tx, prisma, service: new FeedbackService(prisma as never) };
+  const realtime = { emitToBranch: jest.fn() };
+  return {
+    tx,
+    prisma,
+    realtime,
+    service: new FeedbackService(prisma as never, realtime as never),
+  };
 }
 
 function sqlText(call: unknown[]): string {
   return Array.from(call[0] as readonly string[]).join('?');
 }
+
+describe('FeedbackService revision event', () => {
+  it('avisa o painel (ai.feedback.recorded) depois de gravar o feedback', async () => {
+    const harness = build();
+    await harness.service.record(
+      tenantId,
+      branchId,
+      decisionLogId,
+      AiFeedbackVerdict.ACCEPTED,
+      undefined,
+      'user-a',
+    );
+    expect(harness.realtime.emitToBranch).toHaveBeenCalledTimes(1);
+    expect(harness.realtime.emitToBranch).toHaveBeenCalledWith(
+      tenantId,
+      branchId,
+      'ai.feedback.recorded',
+      expect.objectContaining({
+        decisionLogId,
+        feedbackId: 'feedback-a',
+        verdict: AiFeedbackVerdict.ACCEPTED,
+      }),
+    );
+    const call = harness.realtime.emitToBranch.mock.calls[0] as [
+      string,
+      string,
+      string,
+      { recordedAt?: unknown },
+    ];
+    expect(typeof call[3].recordedAt).toBe('string');
+  });
+
+  it('nao avisa quando a decisao nao existe (transacao nem chega a gravar)', async () => {
+    const harness = build({ decisionExists: false });
+    await expect(
+      harness.service.record(
+        tenantId,
+        branchId,
+        decisionLogId,
+        AiFeedbackVerdict.ACCEPTED,
+        undefined,
+        'user-a',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(harness.realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+
+  it('sem RealtimeService o registro continua igual, so sem aviso', async () => {
+    const { prisma } = build();
+    const service = new FeedbackService(prisma as never);
+    await expect(
+      service.record(
+        tenantId,
+        branchId,
+        decisionLogId,
+        AiFeedbackVerdict.REJECTED,
+        undefined,
+        'user-a',
+      ),
+    ).resolves.toEqual({ id: 'feedback-a' });
+  });
+});
 
 describe('FeedbackService atomic granular merge', () => {
   it('grava feedback e merge granular na mesma transação tenant-scoped', async () => {

@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
@@ -187,7 +187,7 @@ if remaining < 0 then remaining = windowMs end
 return { 1, used, remaining }
 `;
 
-export class RedisQuoteQuotaStore implements QuoteQuotaStore {
+export class RedisQuoteQuotaStore implements QuoteQuotaStore, OnModuleDestroy {
   private readonly logger = new Logger(RedisQuoteQuotaStore.name);
   private readonly fallback = new MemoryQuoteQuotaStore();
   private readonly redis: Redis;
@@ -263,6 +263,15 @@ export class RedisQuoteQuotaStore implements QuoteQuotaStore {
     } catch {
       this.redis.disconnect();
     }
+  }
+
+  /**
+   * O provider e criado por factory (`QUOTE_QUOTA_STORE`), e o Nest so chama
+   * o hook se o objeto o expuser: sem isto o cliente do parque ficava aberto
+   * no shutdown da API e do worker.
+   */
+  async onModuleDestroy() {
+    await this.close();
   }
 
   /**

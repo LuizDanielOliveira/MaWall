@@ -22,8 +22,12 @@ const TRUSTED_CI_WORKFLOW_SHA256 =
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
+// 06/09/2026: o pin morto da divida de parser de OperationalDashboard.tsx
+// (sha + 15 posicoes que nunca mais bateriam depois do #204) saiu do lane
+// Semgrep; qualquer erro de parser volta a reprovar. Criterios de aprovacao e
+// trust roots inalterados.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:6e3061a76484bc327dc50ec25a11f46e8b82468796d920bbf9ca2abf7f54e14a";
+  "sha256:35f14b1bd0d8f461c42cd43f682769a864bbfe086b8d46a2b6694832200af7b5";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {

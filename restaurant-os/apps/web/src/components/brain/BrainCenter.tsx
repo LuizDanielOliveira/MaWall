@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
+import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
 import "./brain-legacy.css";
 import { ShiftCommand } from "./ShiftCommand";
 import { listOf, useSource } from "./brain-sources";
@@ -141,7 +142,10 @@ export function BrainCenter({
     queryFn: () => api.brainForecast(token as string),
     enabled: Boolean(token),
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    // Reconsulta no vencimento que o servidor declarou (validUntil), nunca
+    // mais tarde que os 5 min de antes: ver lib/forecast-refresh.js.
+    refetchInterval: (query) =>
+      forecastRefetchDelayMs(query.state.data, Date.now(), 5 * 60_000),
   });
   const actionRecsQuery = useQuery({
     queryKey: ["assistant", "recommendations"],

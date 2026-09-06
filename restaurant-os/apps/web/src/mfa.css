@@ -120,8 +120,8 @@
 }
 
 .mfa-status.is-on {
-  background: color-mix(in srgb, var(--ros-success, #198754) 12%, var(--ros-surface));
-  color: var(--ros-success, #198754);
+  background: color-mix(in srgb, var(--ros-success) 12%, var(--ros-surface));
+  color: var(--ros-success);
 }
 
 .mfa-enabled-body,
@@ -177,10 +177,10 @@
   gap: 9px;
   padding: 10px 12px;
   border: 1px solid
-    color-mix(in srgb, var(--ros-warning, #b7791f) 28%, var(--ros-border));
+    color-mix(in srgb, var(--ros-warning) 28%, var(--ros-border));
   border-radius: 9px;
   background: var(--ros-warning-soft);
-  color: #8a5a12;
+  color: var(--ros-warning-strong);
   font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.45;
@@ -422,10 +422,10 @@
   margin: 20px 0 14px;
   padding: 12px 14px;
   border: 1px solid
-    color-mix(in srgb, var(--ros-warning, #b7791f) 30%, var(--ros-border));
+    color-mix(in srgb, var(--ros-warning) 30%, var(--ros-border));
   border-radius: 10px;
   background: var(--ros-warning-soft);
-  color: #80540f;
+  color: var(--ros-warning-strong);
   font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.5;

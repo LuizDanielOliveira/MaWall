@@ -3,11 +3,17 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import { AuditLogService } from '../../audit/audit.service';
 import {
   ACTION_CATALOG,
@@ -77,6 +83,7 @@ export class AutopilotService {
     private readonly config: ConfigService,
     private readonly actions: ActionService,
     private readonly audit: AuditLogService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   /** Kill-switch global (emergência). Default OFF, sempre fail-safe. */
@@ -440,6 +447,14 @@ export class AutopilotService {
         createdAt: now,
       },
     });
+    emitAiRevision(
+      this.realtime,
+      tenantId,
+      branchId,
+      AI_REVISION_EVENTS.autonomyUpdated,
+      { emergencyStopped: config.emergencyStopped === true },
+      now,
+    );
   }
 
   /**

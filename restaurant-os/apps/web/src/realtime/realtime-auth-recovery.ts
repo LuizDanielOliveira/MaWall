@@ -12,6 +12,12 @@ export function createRealtimeAuthRecovery(options: {
   let attempted = false;
   let disposed = false;
   let pending: Promise<void> | null = null;
+  // Server-initiated disconnects that carried no auth error, since the last
+  // server ACK. Each one costs an HTTP revalidation and one reconnect; a
+  // server that keeps bouncing a freshly validated socket without saying why
+  // is a defect, and after this many rounds the tab stops trying.
+  let unexplainedBounces = 0;
+  const MAX_UNEXPLAINED_BOUNCES = 3;
 
   const connectAfterValidation = () => {
     if (
@@ -60,9 +66,44 @@ export function createRealtimeAuthRecovery(options: {
     },
     onDisconnect(reason: string) {
       disconnected = true;
-      // Unknown server rejection is not evidence of recoverable expiration.
-      if (reason === "io server disconnect" && state === "open")
-        state = "blocked";
+      // A SERVER-INITIATED DISCONNECT WITHOUT A PRIOR AUTH ERROR IS NOT A
+      // VERDICT. The gateway emits `realtime.error` before every disconnect
+      // it decides on auth grounds (expired, revoked, support session), so a
+      // bare "io server disconnect" is the API closing its sockets on a
+      // deploy or a token that was already expired at connect time. Socket.IO
+      // never reconnects on its own after that reason, and until 06/09/2026
+      // this machine went `blocked` for the life of the tab: every deploy
+      // left every open tab without push until F5, and "Sincronizar agora"
+      // refused to try. Treat it exactly like an expiry: one HTTP
+      // revalidation, then one reconnect — a dead session fails the HTTP
+      // check and stays down, a live one comes back without a gesture.
+      if (reason === "io server disconnect") {
+        if (state === "open") {
+          unexplainedBounces += 1;
+          if (unexplainedBounces > MAX_UNEXPLAINED_BOUNCES) {
+            state = "blocked";
+            validated = false;
+            return;
+          }
+          state = "expired";
+          revalidate();
+          return;
+        }
+        if (state === "expired" && attempted && !pending) {
+          // Our own reconnect got bounced again before the server ACKed it:
+          // another round, under the same cap.
+          unexplainedBounces += 1;
+          if (unexplainedBounces > MAX_UNEXPLAINED_BOUNCES) {
+            state = "blocked";
+            validated = false;
+            return;
+          }
+          attempted = false;
+          validated = false;
+          revalidate();
+          return;
+        }
+      }
       connectAfterValidation();
     },
     onAuthorizationVerified() {
@@ -79,6 +120,7 @@ export function createRealtimeAuthRecovery(options: {
       disconnected = false;
       attempted = false;
       validated = false;
+      unexplainedBounces = 0;
     },
     reconnect() {
       if (disposed || state === "blocked" || options.isConnected()) return;

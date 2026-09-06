@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import {
   computeSalience,
   daypartOf,
@@ -33,7 +38,10 @@ export class EpisodeService {
   private static readonly RECALL_CAP = 500;
   private static readonly DEDUPE_MS = 2 * 60 * 60 * 1000;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   /**
    * Captura a situação ATUAL como episódio SE for memorável (saliência ≥ corte)
@@ -109,6 +117,13 @@ export class EpisodeService {
         select: { id: true },
       });
       episode.id = row.id;
+      emitAiRevision(
+        this.realtime,
+        tenantId,
+        branchId,
+        AI_REVISION_EVENTS.episodeCreated,
+        { episodeId: row.id },
+      );
       this.logger.debug(
         `Episódio capturado (${salience.toFixed(2)}): ${context.note}`,
       );

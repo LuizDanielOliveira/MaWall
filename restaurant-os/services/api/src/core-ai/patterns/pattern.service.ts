@@ -1,7 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { readBranchRegionalization } from '../../settings/branch-regionalization';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
@@ -384,7 +389,10 @@ export function buildProfile(input: {
 export class PatternService {
   private readonly logger = new Logger(PatternService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   /** Recalcula o perfil da filial a partir do histórico e persiste. */
   async computeAndStore(
@@ -548,6 +556,14 @@ export class PatternService {
             createdAt: now,
           },
         });
+        emitAiRevision(
+          this.realtime,
+          tenantId,
+          branchId,
+          AI_REVISION_EVENTS.profileUpdated,
+          { computedAt: now.toISOString() },
+          now,
+        );
         return profile;
       },
       { maxWait: 5_000, timeout: 30_000 },

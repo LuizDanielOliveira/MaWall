@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-i18n-adoption.mjs",
-  "total": 1474,
+  "total": 1450,
   "files": {
     "app/App.tsx": 1,
     "components/alerts/AlertsBell.tsx": 2,
@@ -9,7 +9,7 @@
     "components/floor-map/FloorMapCanvas.tsx": 115,
     "components/floor-map/FloorModal.tsx": 5,
     "components/floor-map/SalonLiveScene.tsx": 63,
-    "components/floor-map/SalonView.tsx": 83,
+    "components/floor-map/SalonView.tsx": 59,
     "components/floor-map/floor-camera.ts": 6,
     "components/floor-map/floor-errors.ts": 42,
     "components/floor-map/floor-object-types.ts": 42,

@@ -168,6 +168,95 @@ test("a later successful HTTP refresh recovers transient expiry failure without 
   );
 });
 
+/**
+ * O DEPLOY DA API DERRUBAVA O PUSH DE TODA ABA ABERTA ATE O F5 (06/09/2026).
+ * O gateway fecha os sockets no shutdown sem `realtime.error` (nao e decisao
+ * de auth), o Socket.IO nao reconecta sozinho depois de "io server
+ * disconnect", e esta maquina ia para `blocked` — terminal — em todo
+ * desligamento sem explicacao. A regra agora e a mesma da expiracao: uma
+ * revalidacao HTTP e UMA reconexao; sessao morta reprova no HTTP e fica
+ * fora; a viva volta sem gesto. Revogacao e suporte continuam terminais.
+ */
+test("API restart: a bare server disconnect while open revalidates once and reconnects, then again after the next restart", async () => {
+  let connects = 0;
+  const recovery = createRealtimeAuthRecovery({
+    revalidate: async () => true,
+    connect: () => connects++,
+    isConnected: () => false,
+  });
+  recovery.onDisconnect("io server disconnect");
+  await tick();
+  assert.equal(connects, 1, "one reconnect after the HTTP check passed");
+  recovery.reconnect();
+  recovery.reconnect();
+  assert.equal(connects, 1, "no second attempt before the server ACKs");
+  recovery.onAcknowledged();
+  recovery.onDisconnect("io server disconnect");
+  await tick();
+  assert.equal(connects, 2, "the next restart gets its own single round");
+});
+
+test("a bare server disconnect with a dead session stays down until a later verified /me", async () => {
+  let connects = 0;
+  let valid = false;
+  const recovery = createRealtimeAuthRecovery({
+    revalidate: async () => valid,
+    connect: () => connects++,
+    isConnected: () => false,
+  });
+  recovery.onDisconnect("io server disconnect");
+  await tick();
+  assert.equal(connects, 0, "HTTP said the session is dead: no reconnect");
+  recovery.reconnect();
+  await tick();
+  assert.equal(connects, 0);
+  valid = true;
+  recovery.onAuthorizationVerified();
+  assert.equal(connects, 1, "a later verified /me restores push");
+});
+
+test("a server that keeps bouncing a validated socket without a reason is a defect: three rounds, then blocked", async () => {
+  let connects = 0;
+  const recovery = createRealtimeAuthRecovery({
+    revalidate: async () => true,
+    connect: () => connects++,
+    isConnected: () => false,
+  });
+  for (let round = 0; round < 3; round += 1) {
+    recovery.onDisconnect("io server disconnect");
+    await tick();
+  }
+  assert.equal(connects, 3);
+  recovery.onDisconnect("io server disconnect");
+  await tick();
+  recovery.reconnect();
+  recovery.onAuthorizationVerified();
+  await tick();
+  assert.equal(connects, 3, "fourth bounce without an ACK ends the attempts");
+});
+
+test("an auth error before the server disconnect still blocks, and a transport drop does not revalidate", async () => {
+  let connects = 0;
+  let revalidations = 0;
+  const recovery = createRealtimeAuthRecovery({
+    revalidate: async () => {
+      revalidations++;
+      return true;
+    },
+    connect: () => connects++,
+    isConnected: () => false,
+  });
+  recovery.onDisconnect("transport close");
+  await tick();
+  assert.equal(revalidations, 0, "Socket.IO reconnects by itself here");
+  assert.equal(connects, 0);
+  recovery.onError({ code: "SESSION_REVOKED" });
+  recovery.onDisconnect("io server disconnect");
+  await tick();
+  assert.equal(revalidations, 0);
+  assert.equal(connects, 0, "revocation stays terminal");
+});
+
 test("order event refreshes three live queries and zero history queries at 1/10/50 tabs", async () => {
   const keys = [
     ["brain", "state"],
@@ -244,6 +333,33 @@ test("materialized AI revision refreshes its history without broad brain/assista
     client.getQueryState(["assistant", "eval"]).isInvalidated,
     false,
   );
+  client.clear();
+});
+
+test("forecast and learning revisions reach the queries derived from them, and nothing else", async () => {
+  const client = new QueryClient();
+  for (const key of [
+    ["brain", "forecast"],
+    ["assistant", "labor-plan"],
+    ["brain", "learning"],
+    ["brain", "profile"],
+    ["brain", "state"],
+  ])
+    client.setQueryData(key, {});
+  // O plano de equipe e calculado sobre a previsao: previsao nova, plano novo.
+  router.invalidateOperationalQueries("ai.forecast.updated", client);
+  assert.equal(client.getQueryState(["brain", "forecast"]).isInvalidated, true);
+  assert.equal(
+    client.getQueryState(["assistant", "labor-plan"]).isInvalidated,
+    true,
+  );
+  assert.equal(client.getQueryState(["brain", "learning"]).isInvalidated, false);
+  assert.equal(client.getQueryState(["brain", "profile"]).isInvalidated, false);
+  assert.equal(client.getQueryState(["brain", "state"]).isInvalidated, false);
+  // O bandit e materializado pelo ciclo de padroes, nao por feedback/desfecho.
+  router.invalidateOperationalQueries("ai.learning.updated", client);
+  assert.equal(client.getQueryState(["brain", "learning"]).isInvalidated, true);
+  assert.equal(client.getQueryState(["brain", "profile"]).isInvalidated, false);
   client.clear();
 });
 

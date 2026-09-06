@@ -77,7 +77,7 @@
 }
 
 .mfa-step-unavailable > svg {
-  color: var(--ros-warning, #b7791f);
+  color: var(--ros-warning);
 }
 
 .mfa-step-unavailable strong {
