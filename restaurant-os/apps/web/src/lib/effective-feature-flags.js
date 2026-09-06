@@ -117,16 +117,34 @@ export function effectiveFeatureFlagsQueryKey({
   ]);
 }
 
+/**
+ * A ULTIMA RESPOSTA DO SERVIDOR SOBREVIVE A UMA RECONSULTA QUE FALHOU.
+ *
+ * O TanStack Query mantem `data` quando um refetch falha depois de um sucesso
+ * (`status: "error"`, `data` definido). Ate 05/09/2026 este resolvedor lia so
+ * o `status` e fechava TODAS as flags e capacidades no erro — o que era raro
+ * enquanto a consulta so rodava uma vez por sessao. O #206 passou a reconsultar
+ * a cada 30 s, em foco e em reconexao: qualquer 502 de deploy, 429 ou queda de
+ * rede passou a apagar Ajuda, IA e Hub e a expulsar quem estava numa secao
+ * gateada por capability, por ate 30 s, com o servidor sem ter dito nada.
+ *
+ * "Fechado" continua sendo o default sem resposta alguma (primeira consulta
+ * falhou, sessao anonima, pendente). Com uma resposta anterior, ela E a ultima
+ * decisao conhecida do servidor — e o servidor segue recusando a rota de uma
+ * capability desligada; a UI nao e a autoridade. A proxima reconsulta que der
+ * certo (ou o evento `feature_flag.changed`) substitui o valor.
+ */
 export function resolveEffectiveFeatureFlagsState({
   authenticated,
   queryStatus,
   response,
 }) {
+  const hasServerResponse = response !== null && typeof response === "object";
   const status = !authenticated
     ? "anonymous"
     : queryStatus === "pending"
       ? "pending"
-      : queryStatus === "success"
+      : queryStatus === "success" || hasServerResponse
         ? "ready"
         : "error";
 

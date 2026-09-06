@@ -848,6 +848,102 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
    * um canal que promete avisar e cala na hora que piora e pior que nenhum,
    * porque o dono confia nele.
    */
+  /*
+   * REL-GRACE-001 — um tick de graca para a reetiquetagem. Medido em
+   * 05/09/2026, 18:00 UTC: admin e menu serviam o release novo desde 17:59 e o
+   * `watchdog-release-tag` (que escuta o `deployment_status: success` da
+   * Railway, emitido DEPOIS de a frota convergir) so reetiquetou o vigia as
+   * 18:02:17. Na fresta, `RELEASE_IDENTITY_DIVERGED` saia `immediate` e o dono
+   * recebeu dois SEV2 para uma publicacao impecavel. A divergencia continua
+   * reprovando na hora; o aviso passa pela regra geral: segunda observacao
+   * seguida. As duas provas abaixo fixam os dois lados — a fresta nao acorda
+   * ninguem, a mistura que persiste acorda, com a duracao contada desde a
+   * primeira observacao.
+   */
+  it("REL-GRACE-001: divergencia de UM tick (a reetiquetagem chegou antes da segunda observacao) nao acorda ninguem e nao deixa rastro de incidente", async () => {
+    const { sink, config, kv } = scenario();
+    const key = stateKey("production", "admin-version");
+    const diverged = (at) =>
+      failing(at, {
+        check: "admin-version",
+        code: "RELEASE_IDENTITY_DIVERGED",
+        immediate: false,
+        expectedReleaseSha: "b".repeat(40),
+      });
+
+    const first = await recordObservation(config, diverged(NOW), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(first, { alerted: false, recovered: false });
+    assert.equal(sink.calls.length, 0);
+    const afterFirst = await readState(kv, key);
+    assert.equal(afterFirst.phase, "failing");
+    assert.equal(afterFirst.consecutiveFailures, 1);
+    assert.equal(afterFirst.code, "RELEASE_IDENTITY_DIVERGED");
+
+    // Tick seguinte ja sob a etiqueta nova: verde, sem "normalizado" — nunca
+    // houve aviso, logo nao ha fecho a dar.
+    const second = await recordObservation(
+      config,
+      healthy(minutesAfter(15), { check: "admin-version" }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(second, { alerted: false, recovered: false });
+    assert.equal(sink.calls.length, 0);
+    const afterSecond = await readState(kv, key);
+    assert.equal(afterSecond.phase, "healthy");
+    assert.equal(afterSecond.consecutiveFailures, 0);
+    assert.equal(afterSecond.firstFailureAt, null);
+  });
+
+  it("REL-GRACE-001: a mistura que PERSISTE avisa na segunda observacao seguida, SEV2, com os dois SHAs e a duracao desde a primeira", async () => {
+    const { sink, config, kv } = scenario();
+    const key = stateKey("production", "menu-version");
+    const diverged = (at) =>
+      failing(at, {
+        check: "menu-version",
+        code: "RELEASE_IDENTITY_DIVERGED",
+        immediate: false,
+        expectedReleaseSha: "b".repeat(40),
+      });
+
+    await recordObservation(config, diverged(NOW), { fetcher: sink.fetcher });
+    assert.equal(sink.calls.length, 0);
+
+    const second = await recordObservation(config, diverged(minutesAfter(15)), {
+      fetcher: sink.fetcher,
+    });
+    assert.deepEqual(second, { alerted: true, recovered: false });
+    assert.equal(sink.calls.length, 1);
+    const tecnico = sink.calls[0].body.content.split("\n").at(-1);
+    assert.match(tecnico, /erro=RELEASE_IDENTITY_DIVERGED/u);
+    assert.match(tecnico, /gravidade=SEV2/u);
+    assert.match(tecnico, /falhas seguidas=2/u);
+    assert.match(tecnico, new RegExp(`versão=${SHA.slice(0, 12)}\\b`, "u"));
+    assert.match(tecnico, new RegExp(`versão esperada=${"b".repeat(12)}\\b`, "u"));
+
+    const state = await readState(kv, key);
+    assert.equal(state.phase, "alerting");
+    assert.equal(state.consecutiveFailures, 2);
+    assert.equal(state.firstFailureAt, NOW.toISOString());
+    assert.equal(state.alertedSeverity, "SEV2");
+
+    // Identidade AUSENTE nao ganha graca: nenhuma reetiquetagem a explica.
+    const invalidKey = stateKey("production", "api-version");
+    const invalid = await recordObservation(
+      config,
+      failing(NOW, {
+        check: "api-version",
+        code: "RELEASE_IDENTITY_INVALID",
+        immediate: true,
+      }),
+      { fetcher: sink.fetcher },
+    );
+    assert.deepEqual(invalid, { alerted: true, recovered: false });
+    assert.equal(sink.calls.length, 2);
+    assert.equal((await readState(kv, invalidKey)).phase, "alerting");
+  });
+
   it("ESCALATION: check estacionado em SEV2 nao engole o SEV1 que chega depois — a gravidade que piora entrega na hora", async () => {
     const { kv, sink, config } = scenario();
     // Estaciona o check em `alerting` com um SEV2 (READY_JOBS_DOWN esta no

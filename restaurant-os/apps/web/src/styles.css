@@ -883,6 +883,10 @@ textarea:focus-visible {
    O delay evita piscar em trocas instantâneas (chunk já em cache). */
 .app-section-swap {
   position: relative;
+  /* Contexto de empilhamento explícito: sem ele a barra do mapa (z 60) cobre
+     o popover do cabeçalho (z 30). Motivo e prova em
+     lib/section-swap-stacking-contract.test.mjs (05/09/2026). */
+  isolation: isolate;
   min-width: 0;
   animation: app-section-enter 240ms var(--ease-out) backwards;
 }

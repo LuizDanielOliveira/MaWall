@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
   "substrateBytesUnit": "lf-normalized",
-  "substrateBytes": 427357,
+  "substrateBytes": 427579,
   "areas": {
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,

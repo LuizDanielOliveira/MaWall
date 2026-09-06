@@ -223,16 +223,20 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
   seedBackup(environment.BACKUPS);
 
   const deliveries = [];
-  const results = await runDueProbes(readWatchdogConfig(environment), {
-    now: NOW,
-    force: true,
-    fetcher: healthyFetcher({
+  const config = readWatchdogConfig(environment);
+  const fetcherAt = (clock) =>
+    healthyFetcher({
+      clock,
       override: async (url, init) => {
         if (!url.startsWith("https://discord.com/api/webhooks/")) return null;
         deliveries.push(JSON.parse(init.body).content);
         return new Response(null, { status: 204 });
       },
-    }),
+    });
+  const results = await runDueProbes(config, {
+    now: NOW,
+    force: true,
+    fetcher: fetcherAt(() => NOW),
   });
   const identityChecks = [
     "api-fleet",
@@ -264,16 +268,41 @@ test("every identity-bearing signal fails closed against the Worker candidate ta
         notificationError: null,
       },
     );
+    // UM TICK DE GRACA (05/09/2026): a divergencia reprova e conta desde a
+    // primeira observacao, mas o aviso espera a segunda seguida — a
+    // reetiquetagem do vigia chega depois de a frota convergir, e a fresta
+    // entre as vitrines servirem o release novo e o `success` da Railway
+    // rendia SEV2 para uma publicacao impecavel.
     const state = JSON.parse(
       environment.WATCHDOG_STATE.values.get(`check:production:${check}`),
     );
-    assert.equal(state.phase, "alerting");
+    assert.equal(state.phase, "failing", check);
+    assert.equal(state.consecutiveFailures, 1, check);
     assert.equal(state.releaseSha, SHA);
   }
+  assert.equal(deliveries.length, 0, "primeira observacao nao acorda ninguem");
 
   for (const check of ["api-live", "api-ready", "site", "menu-status"]) {
     assert.equal(results.find((result) => result.check === check).ok, true);
   }
+
+  // Segunda observacao seguida, uma janela depois, ainda divergente: agora sim.
+  const later = new Date(NOW.getTime() + 5 * 60 * 1_000);
+  const again = await runDueProbes(config, {
+    now: later,
+    force: true,
+    fetcher: fetcherAt(() => later),
+  });
+  for (const check of identityChecks) {
+    assert.equal(again.find((result) => result.check === check).ok, false);
+    const state = JSON.parse(
+      environment.WATCHDOG_STATE.values.get(`check:production:${check}`),
+    );
+    assert.equal(state.phase, "alerting", check);
+    assert.equal(state.consecutiveFailures, 2, check);
+    assert.equal(state.firstFailureAt, NOW.toISOString(), check);
+  }
+  assert.equal(deliveries.length, identityChecks.length);
 
   // A mensagem cobrada aqui e a que SAIU pelo webhook, nao uma montada a mao no
   // teste: o defeito de 26/08/2026 morava no trecho entre a sonda e o texto —

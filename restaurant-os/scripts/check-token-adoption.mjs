@@ -351,6 +351,15 @@ function main() {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
   const failures = [];
   const improvements = [];
+  // Baseline DESATUALIZADA dentro da tolerancia: reprova o check (o CI exige a
+  // baseline exata), mas nao e regressao. Ate 05/09/2026 esta linha entrava em
+  // `failures`, e como `--update-baseline` recusa qualquer falha sem
+  // `--allow-regression`, TODO commit que tocava o substrato — inclusive um
+  // que o encolhia — so conseguia regravar a baseline com a flag de piora. A
+  // flag virou rotina e perdeu o unico sinal que existe para dar: piora acima
+  // da tolerancia, ou legado que SUBIU por area. Esses dois continuam em
+  // `failures` e continuam exigindo a flag.
+  let staleBaseline = null;
 
   if (substrateBytes > (baseline.substrateBytes ?? 0) + BYTE_TOLERANCE) {
     failures.push(
@@ -364,9 +373,7 @@ function main() {
     // Agora a regra e a mesma nos dois lugares: mudou o CSS, regrave a
     // baseline no mesmo commit (a regravacao continua recusando piora acima
     // da tolerancia sem --allow-regression).
-    failures.push(
-      `substrato ${substrateBytes < baseline.substrateBytes ? "encolheu" : "mudou"}: ${baseline.substrateBytes} → ${substrateBytes} bytes (LF). O CI exige a baseline exata — rode \`pnpm check:web:tokens:update\` e inclua scripts/baselines/token-adoption.json no commit.`,
-    );
+    staleBaseline = `substrato ${substrateBytes < baseline.substrateBytes ? "encolheu" : "mudou"}: ${baseline.substrateBytes} → ${substrateBytes} bytes (LF). O CI exige a baseline exata — rode \`pnpm check:web:tokens:update\` e inclua scripts/baselines/token-adoption.json no commit.`;
   }
 
   for (const [area, m] of Object.entries(current.areas)) {
@@ -408,11 +415,14 @@ function main() {
       process.exit(1);
     }
     writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2) + "\n");
+    if (staleBaseline) console.log(`\n[token-adoption] ${staleBaseline}`);
     console.log(
       `\n[token-adoption] baseline atualizada (${improvements.length} melhorias consolidadas).`,
     );
     return;
   }
+
+  if (staleBaseline) failures.push(staleBaseline);
 
   if (improvements.length > 0) {
     console.log(
