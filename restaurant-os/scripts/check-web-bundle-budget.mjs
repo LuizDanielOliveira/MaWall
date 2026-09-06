@@ -1,7 +1,11 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
+import {
+  brotliCompressSync,
+  constants as zlibConstants,
+  gzipSync,
+} from "node:zlib";
 
 const dist = join(process.cwd(), "apps", "web", "dist");
 const assetsDir = join(dist, "assets");
@@ -12,7 +16,23 @@ const files = assetFiles(assetsDir).map(({ name, path }) => {
 
 const js = files.filter((file) => file.name.endsWith(".js"));
 const css = files.filter((file) => file.name.endsWith(".css"));
-const entry = largest(js.filter((file) => /^index-[^.]+\.js$/.test(file.name)), "entry JS");
+const entry = largest(
+  js.filter((file) => /^index-[^.]+\.js$/.test(file.name)),
+  "entry JS",
+);
+// Desde o Vite 8 (Rolldown) a entrada nao e um arquivo so: react, jsx-runtime,
+// i18n e os helpers do bundler saem em chunks proprios que `index-*.js`
+// importa estaticamente e o HTML pre-carrega por `modulepreload`. Medir so o
+// `index-*.js` subestimaria o que o navegador baixa antes do primeiro render
+// (120 KiB contra os 143 KiB reais em 06/09/2026); o fecho dos imports
+// estaticos e exatamente o que o Vite 7 empacotava num arquivo so.
+const gzipByName = new Map(files.map((file) => [file.name, file.gzip]));
+const entryClosure = [...buildChunkGraph().staticClosure([entry.name])];
+const entryGzip = entryClosure.reduce(
+  (sum, name) => sum + (gzipByName.get(name) ?? 0),
+  0,
+);
+const entryLabel = `${entry.name} (+${entryClosure.length - 1} chunks estaticos)`;
 const globalCss = largest(css, "global CSS");
 // O orçamento do "grafo vivo da Sinapse" (chunk `CerebroImersivo-*`) SAIU daqui
 // em 11/08/2026 porque o próprio grafo saiu do produto em 10/08 — o componente,
@@ -27,7 +47,10 @@ const platformUniverse = largest(
   js.filter((file) => file.name.startsWith("PlatformUniverse-")),
   "platform 3D universe chunk",
 );
-const dashboard = largest(js.filter((file) => file.name.startsWith("OperationalDashboard-")), "dashboard chunk");
+const dashboard = largest(
+  js.filter((file) => file.name.startsWith("OperationalDashboard-")),
+  "dashboard chunk",
+);
 const route = largest(
   js.filter(
     (file) =>
@@ -72,7 +95,7 @@ const partsOf = (section) => {
   return part ? (Array.isArray(part) ? part : [part]) : [];
 };
 const budgets = [
-  { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
+  { label: "entry JS", value: entryGzip, max: 165 * KIB, file: entryLabel },
   /*
    * CSS GLOBAL: teto apertado de 100 para 80 KiB em 02/09/2026 e de 80 para 70
    * KiB em 03/09/2026, sempre atras da medicao — e todos os numeros abaixo sao
@@ -89,8 +112,18 @@ const budgets = [
    * chegar la, o motivo de cada uma e uma catraca mais fina (68 KiB). Este
    * teto so desce.
    */
-  { label: "global CSS", value: globalCss.gzip, max: 70 * KIB, file: globalCss.name },
-  { label: "largest lazy route", value: route.gzip, max: 70 * KIB, file: route.name },
+  {
+    label: "global CSS",
+    value: globalCss.gzip,
+    max: 70 * KIB,
+    file: globalCss.name,
+  },
+  {
+    label: "largest lazy route",
+    value: route.gzip,
+    max: 70 * KIB,
+    file: route.name,
+  },
   {
     label: "platform 3D route",
     value: platformUniverse.gzip,
@@ -99,9 +132,9 @@ const budgets = [
   },
   {
     label: "dashboard initial path",
-    value: entry.gzip + globalCss.gzip + dashboard.gzip,
+    value: entryGzip + globalCss.gzip + dashboard.gzip,
     max: 300 * KIB,
-    file: `${entry.name} + ${globalCss.name} + ${dashboard.name}`,
+    file: `${entryLabel} + ${globalCss.name} + ${dashboard.name}`,
   },
 ];
 
@@ -128,7 +161,9 @@ for (const route of await routeScriptTransfers()) {
 }
 
 if (failed) {
-  console.error("Bundle budget exceeded. Split or remove code before raising a budget.");
+  console.error(
+    "Bundle budget exceeded. Split or remove code before raising a budget.",
+  );
   process.exit(1);
 }
 
@@ -205,7 +240,8 @@ async function routeScriptTransfers() {
     assertPresent(moduleMatch, `loader import() da secao ${id}`);
     const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
     const roots = [...alwaysLoaded, chunk];
-    for (const part of partsOf(id)) roots.push(graph.byPrefix(`pt-BR.${part}-`));
+    for (const part of partsOf(id))
+      roots.push(graph.byPrefix(`pt-BR.${part}-`));
 
     const reached = graph.staticClosure(roots);
     let transferBytes = 0;
@@ -224,7 +260,14 @@ async function routeScriptTransfers() {
 
 function assertLocalePartMapIsCurrent() {
   const source = readFileSync(
-    join(process.cwd(), "apps", "web", "src", "pages", "OperationalDashboard.tsx"),
+    join(
+      process.cwd(),
+      "apps",
+      "web",
+      "src",
+      "pages",
+      "OperationalDashboard.tsx",
+    ),
     "utf8",
   );
   // `withLocalePart("x", ...)` ou `withLocalePart(["x", "y"], ...)`: uma rota
