@@ -230,7 +230,9 @@ describe("REL-SHA-002 expectativa de release por servico", () => {
         ),
       (error) => {
         assert.equal(error.code, "RELEASE_IDENTITY_DIVERGED");
-        assert.equal(error.immediate, true);
+        // Avisado na segunda observacao seguida, nunca na primeira (ver
+        // rel-sha-001-release-window.test.mjs e REL-GRACE-001).
+        assert.equal(error.immediate, false);
         assert.equal(error.releaseSha, STRANGER_SHA);
         // Mandar a tag global aqui manda o dono comparar contra o numero
         // errado — e a acao errada nesta comparacao e uma reversao.

@@ -25,7 +25,9 @@ Quatro regras que o codigo aqui defende, cada uma paga com um defeito real:
    SHA-40 da version metadata continua sendo a identidade do deploy, mas a
    expectativa de cada superficie vem de `WATCHDOG_RELEASE_ROSTER` (ver abaixo).
    Superficie servindo algo que nao e a entrada dela falha como
-   `RELEASE_IDENTITY_DIVERGED` na primeira observacao. Quem o contrato de
+   `RELEASE_IDENTITY_DIVERGED` na primeira observacao e AVISA na segunda
+   seguida (um tick de graca para a reetiquetagem, que chega depois de a
+   frota convergir — medido em 05/09/2026). Quem o contrato de
    deploy EXCLUI do rollout (`synthetic-monitor` desde 24/08, `db-backup`
    desde 02/09) nao e cobrado por versao: a deriva vira log
    (`WATCHDOG_*_RELEASE_DRIFT`), porque um SEV2 sem acao possivel ensina a

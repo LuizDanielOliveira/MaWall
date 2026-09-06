@@ -72,14 +72,11 @@
     }
   },
   "propText": {
-    "total": 27,
+    "total": 20,
     "files": {
       "components/boot/RestaurantBootScreen.tsx": 1,
-      "components/inventory/GuidedRecipeDialog.tsx": 1,
-      "components/inventory/MenuStockDiagnosis.tsx": 1,
       "components/layout/AppShell.tsx": 1,
-      "components/menu/StationsCenter.tsx": 3,
-      "components/reservations/ReservationsCenter.tsx": 18,
+      "components/reservations/ReservationsCenter.tsx": 16,
       "features/commerce/StorefrontAlert.tsx": 1,
       "features/commerce/StorefrontInbox.tsx": 1
     }

@@ -534,6 +534,27 @@ export function buildShiftStatus(input: {
 /* ------------------------------ operacao ao vivo -------------------------- */
 
 /**
+ * O BAR COMPLETA A LEITURA DA COZINHA; NAO A CONDICIONA.
+ *
+ * A carga de producao soma tickets de cozinha e de bar, e desde 05/09/2026
+ * (#206) o tile so mede quando as duas fontes foram lidas — "0 no bar" com o
+ * bar CAIDO seria zero inventado. So que o bar e fonte contextual
+ * (`shiftReadability`, em brain-sources.ts): sem permissao (`forbidden`), sem
+ * sessao (`off`) ou sem o servico (`unavailable`) a leitura segue parcial e
+ * honesta — e o que o veredito do turno ja afirma. Exigir `readable` aqui
+ * apagava o tile inteiro ("—") para todo usuario sem `bar.queue.view`, com a
+ * cozinha lida e certa. Erro, pausa e carregamento continuam sem leitura.
+ */
+function contextualRead(source: Pick<Source<unknown>, "state">): boolean {
+  return (
+    readable(source) ||
+    source.state === "forbidden" ||
+    source.state === "off" ||
+    source.state === "unavailable"
+  );
+}
+
+/**
  * Os dominios que importam para quem opera — salao, cozinha, pedidos, delivery,
  * estoque, equipe e caixa. Onde a tela antiga mostrava "Sentinela · analisando".
  *
@@ -581,7 +602,7 @@ export function buildLiveDomains(input: {
    */
   const salonRead = readable(data.sources.tables);
   const kitchenRead =
-    readable(data.sources.kitchen) && readable(data.sources.bar);
+    readable(data.sources.kitchen) && contextualRead(data.sources.bar);
   const orderRead = readable(data.sources.orders);
   const cashRead = salonRead && data.metrics.paymentAmountsKnown;
   const stockRead = input.stockSource.state === "ready";

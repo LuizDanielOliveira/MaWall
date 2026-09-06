@@ -34,8 +34,17 @@ O deploy deve passar `--tag <git-sha-completo>`; tag ausente ou fora do formato
 impede a ativacao. Todo sinal que carrega identidade (fleet/version da API,
 health/version de admin e menu) deve publicar o SHA esperado — o da entrada do
 servico no roster, ou a tag na falta dele. Divergencia nunca vira verde: gera
-`RELEASE_IDENTITY_DIVERGED` imediatamente, com gravidade SEV2 porque a venda
-segue enquanto a mistura e resolvida.
+`RELEASE_IDENTITY_DIVERGED` na hora (a sonda reprova e o contador comeca), com
+gravidade SEV2 porque a venda segue enquanto a mistura e resolvida. O AVISO sai
+na segunda observacao seguida — uma janela de sonda depois (5 min na API, 15
+nas vitrines) —, nao na primeira: desde 05/09/2026 a divergencia tem um tick de
+graca, porque o `watchdog-release-tag` reetiqueta o vigia no
+`deployment_status: success` da Railway, que chega DEPOIS de a frota convergir.
+Medido nesse dia, 18:00 UTC: admin e menu serviam o release novo desde 17:59 e
+a reetiquetagem terminou 18:02:17; nessa fresta o dono recebeu dois SEV2 para
+uma publicacao impecavel. A mistura real, a que persiste, continua chegando
+como SEV2 no tick seguinte. Identidade ausente ou ilegivel
+(`RELEASE_IDENTITY_INVALID`) segue imediata: nenhuma reetiquetagem a explica.
 
 O manifest de backup e o heartbeat synthetic **nao** entram nessa cobranca, por
 contrato: `deploy/railway/RELEASE_TRIGGER.md` exclui `db-backup` e

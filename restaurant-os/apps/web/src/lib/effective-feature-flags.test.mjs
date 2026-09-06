@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
   CLOSED_EFFECTIVE_FEATURE_FLAGS,
   CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE,
   EFFECTIVE_FEATURE_FLAG_KEYS,
+  EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS,
   effectiveFeatureFlagsQueryKey,
   normalizeEffectiveFeatureFlagsResponse,
   releaseCapabilitiesAllowDashboardSection,
@@ -122,7 +124,7 @@ test("scopes the query key by tenant, branch and user", () => {
   );
 });
 
-test("exposes flags and capabilities only in ready state and closes every other state", () => {
+test("exposes flags and capabilities only with a server answer and closes every other state", () => {
   const response = {
     flags: { HELP_CENTER_ENABLED: true },
     releaseCapabilities: { DELIVERY_ENABLED: true },
@@ -140,11 +142,20 @@ test("exposes flags and capabilities only in ready state and closes every other 
       helpEnabled: false,
       deliveryEnabled: false,
     },
+    // Primeira consulta falhou: nao ha resposta do servidor, fecha tudo.
     {
-      input: { authenticated: true, queryStatus: "error", response },
+      input: { authenticated: true, queryStatus: "error" },
       status: "error",
       helpEnabled: false,
       deliveryEnabled: false,
+    },
+    // Reconsulta falhou DEPOIS de uma resposta: a ultima decisao conhecida do
+    // servidor continua valendo (ver o teste dedicado abaixo).
+    {
+      input: { authenticated: true, queryStatus: "error", response },
+      status: "ready",
+      helpEnabled: true,
+      deliveryEnabled: true,
     },
     {
       input: { authenticated: true, queryStatus: "success", response },
@@ -171,6 +182,125 @@ test("exposes flags and capabilities only in ready state and closes every other 
   assert.equal(legacyReady.status, "ready");
   assert.equal(legacyReady.releaseCapabilitiesKnown, false);
 });
+
+/**
+ * A REGRESSAO DO #206 (05/09/2026). A consulta de flags passou a reconsultar a
+ * cada 30 s, em foco e em reconexao. O TanStack Query mantem `data` quando um
+ * refetch falha depois de um sucesso (`status: "error"`, `data` definido) — e o
+ * resolvedor lia so o status: um 502 de deploy, um 429 ou uma queda de rede
+ * fechava Ajuda, IA e Hub e expulsava quem estava numa secao gateada por
+ * capability, por ate 30 s, com o servidor sem ter dito nada. A prova abaixo
+ * usa o TanStack de verdade para fixar as duas metades: o cliente MANTEM a
+ * resposta anterior no erro de reconsulta, e o resolvedor a HONRA.
+ */
+test("a failed background refetch keeps the last server answer instead of closing every capability", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let failNext = false;
+  let calls = 0;
+  const observer = new QueryObserver(client, {
+    queryKey: effectiveFeatureFlagsQueryKey({
+      tenantId: "tenant-a",
+      branchId: "branch-b",
+      userId: "user-c",
+    }),
+    queryFn: async () => {
+      calls += 1;
+      if (failNext) throw new Error("HTTP 502");
+      return normalizeEffectiveFeatureFlagsResponse({
+        flags: { HELP_CENTER_ENABLED: true },
+        releaseCapabilities: { DELIVERY_ENABLED: true, AI_MODE: "read-only" },
+      });
+    },
+    staleTime: EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    await until(() => observer.getCurrentResult().status === "success");
+    const fresh = observer.getCurrentResult();
+    assert.equal(
+      resolveEffectiveFeatureFlagsState({
+        authenticated: true,
+        queryStatus: fresh.status,
+        response: fresh.data,
+      }).flags.HELP_CENTER_ENABLED,
+      true,
+    );
+
+    failNext = true;
+    await observer.refetch();
+    const afterFailure = observer.getCurrentResult();
+    assert.equal(calls, 2);
+    assert.equal(afterFailure.status, "error", "o refetch falhou de verdade");
+    assert.ok(afterFailure.error instanceof Error);
+    assert.ok(afterFailure.data, "o TanStack mantem a ultima resposta no erro");
+
+    const state = resolveEffectiveFeatureFlagsState({
+      authenticated: true,
+      queryStatus: afterFailure.status,
+      response: afterFailure.data,
+    });
+    assert.equal(state.status, "ready");
+    assert.equal(state.flags.HELP_CENTER_ENABLED, true);
+    assert.equal(state.releaseCapabilitiesKnown, true);
+    assert.equal(state.releaseCapabilities.DELIVERY_ENABLED, true);
+    assert.equal(state.releaseCapabilities.AI_MODE, "read-only");
+    // A secao gateada continua acessivel e a consulta dela continua montada.
+    assert.equal(
+      releaseCapabilitiesAllowDashboardSection(
+        "delivery",
+        state.releaseCapabilities,
+      ),
+      true,
+    );
+    assert.equal(
+      releaseCapabilityQueryPolicy(state, "DELIVERY_ENABLED"),
+      "mount",
+    );
+
+    // A proxima reconsulta que der certo substitui o valor: o servidor manda.
+    failNext = false;
+    await observer.refetch();
+    const recovered = observer.getCurrentResult();
+    assert.equal(recovered.status, "success");
+    assert.equal(calls, 3);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+
+  // Sem resposta alguma (a PRIMEIRA consulta falhou), continua fechado: o
+  // default de seguranca nao muda, e a autoridade continua desconhecida.
+  const neverAnswered = resolveEffectiveFeatureFlagsState({
+    authenticated: true,
+    queryStatus: "error",
+    response: undefined,
+  });
+  assert.equal(neverAnswered.status, "error");
+  assert.deepEqual(neverAnswered.flags, CLOSED_EFFECTIVE_FEATURE_FLAGS);
+  assert.equal(neverAnswered.releaseCapabilitiesKnown, false);
+  // Lixo no lugar da resposta tambem nao vira "ready".
+  for (const junk of [null, "ok", 1, true]) {
+    assert.equal(
+      resolveEffectiveFeatureFlagsState({
+        authenticated: true,
+        queryStatus: "error",
+        response: junk,
+      }).status,
+      "error",
+      JSON.stringify(junk),
+    );
+  }
+});
+
+async function until(condition) {
+  for (let turn = 0; turn < 200; turn += 1) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error("condition never happened");
+}
 
 test("capability query policy only unmounts when the server said off", () => {
   const off = resolveEffectiveFeatureFlagsState({

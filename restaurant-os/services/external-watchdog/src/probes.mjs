@@ -879,8 +879,24 @@ export function assertExpectedReleaseIdentity(
     // justamente aqui: mandar a tag global quando a comparacao foi feita
     // contra a entrada da vitrine faria o dono comparar dois numeros que
     // ninguem comparou, e a acao errada nesta leitura e uma reversao.
+    //
+    // UM TICK DE GRACA, NAO UM VERDE. Medido em 05/09/2026, 18:00 UTC: as
+    // vitrines (admin e menu) passaram a servir o release novo as 17:59 e o
+    // `watchdog-release-tag` so reetiquetou o vigia as 18:02:17 — ele escuta o
+    // `deployment_status: success` da Railway, que chega DEPOIS de a frota
+    // convergir. Nessa fresta de dois a tres minutos a sonda bateu, o codigo
+    // saiu `immediate` e o dono recebeu dois SEV2 para uma publicacao
+    // impecavel. A janela de transicao (RELEASE_TRANSITION_MS) nao cobre este
+    // caso: ela perdoa quem ainda serve a versao ANTERIOR, e aqui quem estava
+    // atrasado era o esperado. A divergencia continua reprovando (`ok: false`,
+    // fase `failing`, contador em 1): o que muda e que o aviso sai na segunda
+    // observacao seguida (regra geral de `alerts.mjs`), uma janela de sonda
+    // depois (5 min na API, 15 nas vitrines) — a mistura real, a que persiste,
+    // continua chegando ao dono como SEV2. Identidade AUSENTE ou ilegivel
+    // (`RELEASE_IDENTITY_INVALID`, acima) segue imediata: nao ha reetiquetagem
+    // que a explique.
     throw new CheckError("RELEASE_IDENTITY_DIVERGED", {
-      immediate: true,
+      immediate: false,
       releaseSha,
       expectedReleaseSha,
       deploymentId: detail.deploymentId,

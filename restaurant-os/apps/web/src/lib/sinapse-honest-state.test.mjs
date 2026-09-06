@@ -365,6 +365,82 @@ test("salão sem leitura: o tile diz 'sem leitura', não '0% · 0 pessoas em 0 l
   assert.notEqual(orders.value, "0");
 });
 
+/**
+ * O BAR COMPLETA A LEITURA DA COZINHA; NÃO A CONDICIONA (regressão do #206,
+ * 05/09/2026). O tile "Cozinha e bar" passou a exigir o bar lido, e todo
+ * usuário sem `bar.queue.view` passou a ver "—" com a cozinha lida e certa. A
+ * doutrina de `shiftReadability` já dizia o contrário: o bar é contextual —
+ * sem permissão, sem sessão ou sem o serviço a leitura segue parcial e honesta;
+ * só ERRO, pausa e carregamento a tornam indisponível.
+ */
+const cozinhaComMedida = {
+  activeCount: 2,
+  overdueCount: 0,
+  avgPrepMin: 12,
+  targetMin: 15,
+  matchedAvgPrepMin: 12,
+  withTargetCount: 2,
+  withoutTargetCount: 0,
+};
+
+function tileDaCozinha(bar) {
+  const domains = model.buildLiveDomains({
+    t,
+    profileSource: ready(null),
+    stockSource: ready(null),
+    laborSource: ready(null),
+    deliverySource: ready(null),
+    timeZone: "UTC",
+    formatClock: String,
+    data: quietData({
+      kitchenLoad: cozinhaComMedida,
+      sources: {
+        tables: ready([]),
+        orders: ready({ orders: { activeCount: 0, createdLastHour: 0 } }),
+        kitchen: ready([]),
+        bar,
+        shiftCurrent: ready(null),
+      },
+    }),
+    profile: null,
+    delivery: null,
+    canSeeDelivery: false,
+    stock: null,
+    labor: null,
+    formatMoney: (cents) => String(cents),
+  });
+  const kitchen = domains.find((domain) => domain.id === "kitchen");
+  assert.ok(kitchen);
+  return kitchen;
+}
+
+test("cozinha lida e bar sem permissão, sem sessão ou sem o serviço: a leitura é parcial e honesta, não '—'", () => {
+  for (const bar of [
+    forbidden(),
+    { state: "off", data: null },
+    { state: "unavailable", data: null },
+    ready([]),
+    { state: "stale", data: [] },
+  ]) {
+    const kitchen = tileDaCozinha(bar);
+    assert.equal(kitchen.hasValue, true, bar.state);
+    assert.equal(kitchen.state, "ok", bar.state);
+    assert.equal(kitchen.value, "shift.domain.minutes", bar.state);
+    assert.equal(kitchen.detail, "shift.domain.kitchen.detail", bar.state);
+  }
+});
+
+test("cozinha lida e bar em erro, pausado ou carregando: sem leitura — '0 no bar' com o bar caído seria zero inventado", () => {
+  for (const bar of [failed(), paused(), loading()]) {
+    const kitchen = tileDaCozinha(bar);
+    assert.equal(kitchen.hasValue, false, bar.state);
+    assert.equal(kitchen.state, "nodata", bar.state);
+    assert.equal(kitchen.value, "shift.domain.noReading", bar.state);
+    assert.equal(kitchen.detail, "shift.domain.noData", bar.state);
+    assert.equal(kitchen.needsAction, false, bar.state);
+  }
+});
+
 test("salão lido e vazio: zero é medição, e o tile mostra o zero", () => {
   const domains = model.buildLiveDomains({
     t,

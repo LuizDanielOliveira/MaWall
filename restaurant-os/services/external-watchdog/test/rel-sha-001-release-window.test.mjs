@@ -70,7 +70,7 @@ describe("REL-SHA-001 janela de publicacao no vigia externo", () => {
     assert.equal(backup.releaseSha, undefined);
   });
 
-  it("CONTRACT: superficie servindo outra versao fora da janela vira RELEASE_IDENTITY_DIVERGED imediato, nunca OK", async () => {
+  it("CONTRACT: superficie servindo outra versao fora da janela vira RELEASE_IDENTITY_DIVERGED (avisado na segunda observacao), nunca OK", async () => {
     const environment = enabledEnvironment();
     seedBackup(environment.BACKUPS);
     const results = await runDueProbes(readWatchdogConfig(environment), {
@@ -100,7 +100,13 @@ describe("REL-SHA-001 janela de publicacao no vigia externo", () => {
         ),
       (error) => {
         assert.equal(error.code, "RELEASE_IDENTITY_DIVERGED");
-        assert.equal(error.immediate, true);
+        // Um tick de graca (05/09/2026, 18:00 UTC): a reetiquetagem do vigia
+        // chega DEPOIS de a frota convergir, e a fresta de dois minutos entre
+        // as vitrines servirem o release novo e o `deployment_status: success`
+        // virava SEV2 com a publicacao impecavel. A divergencia reprova na
+        // hora; o aviso sai na segunda observacao seguida (alert-chain,
+        // REL-GRACE-001). Identidade ausente/ilegivel continua imediata.
+        assert.equal(error.immediate, false);
         assert.equal(error.releaseSha, STRANGER_SHA);
         return true;
       },
