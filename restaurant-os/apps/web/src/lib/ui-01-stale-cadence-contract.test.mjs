@@ -138,6 +138,53 @@ function intervalBranches(expr) {
   return tail.split(":").map((part) => part.trim());
 }
 
+/*
+ * TETO DE HELPER (06/09/2026, #208). A previsao de ocupacao reconsulta no
+ * vencimento que o servidor declara (`forecastRefetchDelayMs` em
+ * lib/forecast-refresh.js), por isso o refetchInterval dela e uma FUNCAO — que
+ * o contrato nao consegue reduzir a um numero. O helper impoe
+ * `Math.min(fallbackMs, ...)`: o ultimo argumento e o TETO da cadencia, e e
+ * ele que o contrato compara com W. O teto so vale enquanto o helper continuar
+ * a impor esse `Math.min` — `assertHelperCeilingEnforced` amarra o contrato a
+ * essa linha do fonte (o comportamento e provado em forecast-refresh.test.mjs).
+ * Qualquer outra funcao em refetchInterval continua reprovada: o contrato
+ * reconhece so esta forma, com o teto legivel no texto.
+ */
+const HELPER_SOURCE = path.join(SRC_DIR, "lib", "forecast-refresh.js");
+const BOUNDED_HELPER_CALL =
+  /^\(\s*query\s*\)\s*=>\s*forecastRefetchDelayMs\(\s*query\.state\.data\s*,\s*Date\.now\(\)\s*,\s*([^()]+?)\s*\)$/;
+
+/** Teto textual de `(query) => forecastRefetchDelayMs(..., ..., TETO)`; null
+ *  para qualquer outra expressao. */
+function boundedHelperCeiling(expr) {
+  const match = BOUNDED_HELPER_CALL.exec(expr.replace(/\s+/g, " ").trim());
+  return match ? match[1] : null;
+}
+
+let helperCeilingChecked = false;
+function assertHelperCeilingEnforced(context) {
+  if (helperCeilingChecked) return;
+  const source = readFileSync(HELPER_SOURCE, "utf8");
+  const fn =
+    /export function forecastRefetchDelayMs\(forecast, nowMs, fallbackMs\) \{([\s\S]*?)\n\}/.exec(
+      source,
+    );
+  assert.ok(
+    fn,
+    `${context}: o contrato aceita o teto de forecastRefetchDelayMs, mas nao ` +
+      "achou a funcao com a assinatura (forecast, nowMs, fallbackMs) em " +
+      "lib/forecast-refresh.js.",
+  );
+  assert.match(
+    fn[1],
+    /return Math\.min\(\s*fallbackMs\s*,/,
+    `${context}: forecastRefetchDelayMs deixou de impor Math.min(fallbackMs, ...) ` +
+      "— o ultimo argumento ja nao e teto da cadencia e o contrato nao pode " +
+      "mais confiar nele.",
+  );
+  helperCeilingChecked = true;
+}
+
 function parseFile(fullPath) {
   const text = readFileSync(fullPath, "utf8");
 
@@ -284,7 +331,11 @@ test("UI-01: toda query sob staleAfterMs = W tem cadencia garantida < W", () => 
             "bug do salao. Adicione refetchInterval = W/2 com " +
             "refetchIntervalInBackground: false.",
         );
-        for (const branch of intervalBranches(intervalExpr)) {
+        const ceiling = boundedHelperCeiling(intervalExpr);
+        if (ceiling !== null) assertHelperCeilingEnforced(queryContext);
+        const branches =
+          ceiling === null ? intervalBranches(intervalExpr) : [ceiling];
+        for (const branch of branches) {
           assert.notEqual(
             branch,
             "false",
