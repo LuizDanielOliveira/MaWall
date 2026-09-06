@@ -488,21 +488,20 @@ export default defineConfig(({ mode }) => {
        * sem `@layer` e trocar 40 KB por regressao visual no checkout.
        */
       cssCodeSplit: true,
-      // O workspace e injetado fora de node_modules e publica CommonJS para o
-      // Nest/API. Sem este include, o plugin CommonJS do Rollup nao o visita e
-      // o browser tenta tratar `exports.*` como ESM, perdendo named exports.
-      commonjsOptions: {
-        include: [/node_modules/, /packages[\\/]money-core[\\/]/],
-      },
-      rollupOptions: {
-        output: {
-          // Um único chunk de aplicação: nesta escala, dividir custa mais em
-          // ida-e-volta de rede do que economiza em bytes.
-          manualChunks: undefined,
-        },
-      },
+      // Ate o Vite 7, `commonjsOptions.include` precisava citar o workspace
+      // injetado (`packages/money-core`, CommonJS) para o plugin do Rollup
+      // visita-lo; no Vite 8 o Rolldown converte CommonJS em qualquer caminho
+      // e `build.commonjsOptions` virou no-op — por isso saiu daqui. O dev
+      // continua a depender do `optimizeDeps.include` abaixo.
+      //
+      // Chunks: a entrada, uma parte por tela lazy (endereco, checkout,
+      // cartao, confirmacao) e, desde o Vite 8, o `jsx-runtime` que a entrada
+      // e as telas compartilham (14 kB, 5 kB gzip, pre-carregado por
+      // `modulepreload` no HTML). `codeSplitting: false` devolveria um chunk
+      // so, mas embutindo as telas lazy na entrada — pior para quem so quer
+      // ver o preco. O portao de navegador da loja mede o LCP desta forma.
     },
-    // Irmao do commonjsOptions acima, para o DEV: o vite serve dependencia
+    // So para o DEV (o bundle ja resolve o CommonJS): o vite serve dependencia
     // linkada como fonte, sem interop de CJS — sem este include, todo import
     // nomeado do money-core morre no navegador com "does not provide an
     // export" antes do primeiro render.

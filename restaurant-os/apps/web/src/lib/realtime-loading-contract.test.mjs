@@ -22,7 +22,10 @@ test("realtime transport loads only for an authenticated non-support session", (
   );
 
   assert.ok(tokenGate >= 0, "authenticated token gate must exist");
-  assert.match(providerSource, /Boolean\(token && user && !user\.supportSession\)/);
+  assert.match(
+    providerSource,
+    /Boolean\(token && user && !user\.supportSession\)/,
+  );
   assert.ok(
     dynamicImport > tokenGate,
     "socket transport import must remain behind the token gate",
@@ -138,6 +141,10 @@ test("PWA precaches only the shell and caches authenticated assets on demand", (
   assert.equal((viteSource.match(/handler: 'CacheFirst'/g) ?? []).length, 2);
   assert.match(viteSource, /navigateFallback: '\/index\.html'/);
   assert.match(viteSource, /start_url: '\/waiter'/);
-  assert.match(viteSource, /return 'realtime-transport'/);
-  assert.match(viteSource, /manualChunks: applicationChunk/);
+  assert.match(viteSource, /name: 'realtime-transport'/);
+  assert.match(
+    viteSource,
+    /codeSplitting: \{ groups: \[REALTIME_TRANSPORT_CHUNK\] \}/,
+    "o transporte do realtime continua num chunk proprio (Rolldown: codeSplitting.groups)",
+  );
 });

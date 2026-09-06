@@ -47,15 +47,27 @@ test("all menu entrypoints build the canonical Money Core dependency first", () 
   }
 });
 
-test("both browser bundles transform the injected CommonJS Money Core workspace", () => {
+test("both browser bundles resolve the injected CommonJS Money Core workspace", () => {
   for (const [surface, config] of [
     ["menu", menuViteConfig],
     ["web", webViteConfig],
   ]) {
+    // Vite 8 (Rolldown) converte CommonJS em qualquer caminho, inclusive o
+    // workspace injetado fora de node_modules: `build.commonjsOptions`, que ate
+    // o Vite 7 precisava citar `packages/money-core`, virou no-op. Manter o
+    // bloco seria dizer ao leitor que algo depende dele.
+    assert.doesNotMatch(
+      config,
+      /commonjsOptions\s*:/,
+      `${surface} must not carry the dead Vite 7 commonjsOptions block`,
+    );
+    // O servidor de dev continua a precisar do pre-empacotamento explicito do
+    // link de workspace: sem ele, "does not provide an export named ..." antes
+    // do primeiro render.
     assert.match(
       config,
-      /commonjsOptions:\s*\{[\s\S]*include:\s*\[\/node_modules\/,\s*\/packages\[\\\\\/\]money-core\[\\\\\/\]\//,
-      `${surface} must transform the injected workspace path, not only node_modules`,
+      /optimizeDeps:\s*\{[\s\S]*?include:\s*\[[^\]]*'@restaurant-os\/money-core'/,
+      `${surface} must keep Money Core in optimizeDeps.include for the dev server`,
     );
   }
 });

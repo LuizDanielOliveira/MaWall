@@ -326,17 +326,23 @@ function fontPreloadPlugin(): Plugin {
   };
 }
 
-function applicationChunk(id: string): string | undefined {
-  const normalized = id.replaceAll('\\', '/');
-  if (
-    normalized.includes('/socket.io') ||
-    normalized.includes('/engine.io') ||
-    normalized.includes('/@socket.io/')
-  ) {
-    return 'realtime-transport';
-  }
-  return undefined;
-}
+/*
+ * O TRANSPORTE DO REALTIME NUM CHUNK PROPRIO.
+ *
+ * `socket.io-client` (com `engine.io` e `@socket.io/*`) so e necessario depois
+ * do login e nunca entra no precache do service worker (ver
+ * `criticalOfflineManifest`). Ate o Vite 7 isto era uma funcao em
+ * `manualChunks`; no Vite 8 o bundler e o Rolldown e o mecanismo e
+ * `output.codeSplitting.groups`: o `test` sobre o id do modulo e o mesmo
+ * criterio de antes (qualquer segmento `socket.io*`, `engine.io*` ou
+ * `@socket.io/`), e o chunk continua a sair como `realtime-transport-<hash>.js`
+ * (`realtime-loading-contract.test.mjs` prende o nome e a exclusao do precache).
+ */
+const REALTIME_TRANSPORT_CHUNK = {
+  name: 'realtime-transport',
+  test: /[\\/](?:socket\.io|engine\.io|@socket\.io[\\/])/,
+  priority: 10,
+};
 
 type WorkboxManifestEntry = {
   url: string;
@@ -559,20 +565,20 @@ export default defineConfig(({ mode }) => {
        * pesar em TODA rota, e nenhum orcamento por rota acusaria isso.
        */
       cssCodeSplit: true,
-      // O workspace e injetado fora de node_modules e publica CommonJS para o
-      // Nest/API. Inclui-lo explicitamente mantem named exports no bundle web.
-      commonjsOptions: {
-        include: [/node_modules/, /packages[\\/]money-core[\\/]/],
-      },
-      rollupOptions: {
-        output: { manualChunks: applicationChunk },
+      // Ate o Vite 7, `commonjsOptions.include` precisava citar o workspace
+      // injetado (`packages/money-core`, CommonJS) para o plugin do Rollup
+      // visita-lo; no Vite 8 o Rolldown converte CommonJS em qualquer caminho
+      // e `build.commonjsOptions` virou no-op — por isso saiu daqui. O dev
+      // continua a depender do `optimizeDeps.include` abaixo.
+      rolldownOptions: {
+        output: { codeSplitting: { groups: [REALTIME_TRANSPORT_CHUNK] } },
       },
     },
     /*
      * O MESMO PACOTE COMMONJS DO BUILD, AGORA TAMBEM NO DEV.
      *
-     * `commonjsOptions` acima resolve os named exports de `money-core` no
-     * BUNDLE (Rollup). O servidor de desenvolvimento nao passa por ali: serve
+     * O bundler (Rolldown, Vite 8) resolve os named exports de `money-core` no
+     * BUNDLE sozinho. O servidor de desenvolvimento nao passa por ali: serve
      * o arquivo como ESM e, por ser link de workspace, o otimizador de
      * dependencias o ignora por padrao. O sintoma e "does not provide an
      * export named MAX_MONEY_INPUT_CENTS" com a tela parada em "Preparando
