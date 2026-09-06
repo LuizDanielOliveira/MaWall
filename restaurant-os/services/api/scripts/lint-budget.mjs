@@ -125,8 +125,11 @@ const ruleBudgets = Object.freeze({
   // grosso era o import de '@jest/globals' (nao instalado; pnpm estrito) que
   // tornava describe/it/expect error-typed em 3 specs, mais o harness untipado
   // de channel-order-review — tipados na fonte, sem disable e sem `as any`.
-  '@typescript-eslint/no-unsafe-argument': 222,
-  '@typescript-eslint/no-unsafe-member-access': 254,
+  // APERTADO em 06/09/2026 (#208), medido pelo proprio script: 222 -> 195 e
+  // 254 -> 251. A divida foi paga por PRs anteriores sem apertar o teto; o
+  // portao avisava "abaixo do teto — abaixe o teto" desde entao.
+  '@typescript-eslint/no-unsafe-argument': 195,
+  '@typescript-eslint/no-unsafe-member-access': 251,
   '@typescript-eslint/require-await': 300,
   '@typescript-eslint/no-unsafe-assignment': 168,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em

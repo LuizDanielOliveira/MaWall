@@ -44,8 +44,8 @@ function sqlText(call: unknown[]): string {
 
 describe('FeedbackService revision event', () => {
   it('avisa o painel (ai.feedback.recorded) depois de gravar o feedback', async () => {
-    const { realtime, service } = build();
-    await service.record(
+    const harness = build();
+    await harness.service.record(
       tenantId,
       branchId,
       decisionLogId,
@@ -53,8 +53,8 @@ describe('FeedbackService revision event', () => {
       undefined,
       'user-a',
     );
-    expect(realtime.emitToBranch).toHaveBeenCalledTimes(1);
-    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+    expect(harness.realtime.emitToBranch).toHaveBeenCalledTimes(1);
+    expect(harness.realtime.emitToBranch).toHaveBeenCalledWith(
       tenantId,
       branchId,
       'ai.feedback.recorded',
@@ -62,15 +62,21 @@ describe('FeedbackService revision event', () => {
         decisionLogId,
         feedbackId: 'feedback-a',
         verdict: AiFeedbackVerdict.ACCEPTED,
-        recordedAt: expect.any(String),
       }),
     );
+    const call = harness.realtime.emitToBranch.mock.calls[0] as [
+      string,
+      string,
+      string,
+      { recordedAt?: unknown },
+    ];
+    expect(typeof call[3].recordedAt).toBe('string');
   });
 
   it('nao avisa quando a decisao nao existe (transacao nem chega a gravar)', async () => {
-    const { realtime, service } = build({ decisionExists: false });
+    const harness = build({ decisionExists: false });
     await expect(
-      service.record(
+      harness.service.record(
         tenantId,
         branchId,
         decisionLogId,
@@ -79,7 +85,7 @@ describe('FeedbackService revision event', () => {
         'user-a',
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    expect(harness.realtime.emitToBranch).not.toHaveBeenCalled();
   });
 
   it('sem RealtimeService o registro continua igual, so sem aviso', async () => {
