@@ -137,7 +137,15 @@ export class RealtimeGateway
       this.authorizationSweepTimer = undefined;
     }
     await this.closeSocketServer();
-    await Promise.allSettled(this.redisClients.map((client) => client.quit()));
+    // `quit()` num cliente `lazyConnect` que nunca abriu ABRE o socket para
+    // mandar QUIT e, com a fila offline desligada, rejeita — sem `disconnect()`
+    // o socket fica estabelecido ate o processo morrer (medido na suite
+    // unitaria com REDIS_URL exportado, PR #202/#208).
+    await Promise.allSettled(
+      this.redisClients.map((client) =>
+        client.quit().catch(() => client.disconnect()),
+      ),
+    );
     this.redisClients = [];
   }
 

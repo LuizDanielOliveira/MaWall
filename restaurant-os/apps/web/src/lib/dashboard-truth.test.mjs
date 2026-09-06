@@ -167,6 +167,18 @@ test('A5 forecast countdown advances without fetching and expires independently 
   assert.equal(nineMinutes.points[0].atMin, 21); assert.equal(nineMinutes.peakAtMin, 21); assert.match(nineMinutes.reading, /21/);
   assert.equal(model.buildOutlook({ t, forecast, labor: null, now: new Date('2026-09-05T13:00:00Z') }), null);
   assert.equal(model.buildOutlook({ t, forecast: { ...forecast, freshness: 'stale' }, labor: null, now: new Date('2026-09-05T10:09:00Z') }), null);
+  // 06/09/2026: a tela reconsulta no vencimento e tolera 45 s para a nova chegar; a leitura NAO apaga nessa fresta (10:10:30 mostra, 10:11 nao).
+  assert.notEqual(model.buildOutlook({ t, forecast, labor: null, now: new Date('2026-09-05T10:10:30Z') }), null);
+  assert.equal(model.buildOutlook({ t, forecast, labor: null, now: new Date('2026-09-05T10:11:00Z') }), null);
+  // O vencimento declarado pelo servidor (validUntil) manda sobre os 10 min fixos.
+  assert.notEqual(model.buildOutlook({ t, forecast: { ...forecast, validUntil: '2026-09-05T10:20:00Z' }, labor: null, now: new Date('2026-09-05T10:15:00Z') }), null);
+  assert.equal(model.buildOutlook({ t, forecast: { ...forecast, validUntil: '2026-09-05T10:20:00Z' }, labor: null, now: new Date('2026-09-05T10:21:00Z') }), null);
+});
+test('the staffing card tolerates the forecast refresh window before calling its plan expired', () => {
+  const labor = { basedOnForecastAt: now.toISOString(), now: { waiters: 1, kitchen: 1 }, peak: { waiters: 1, kitchen: 1, atMin: 30 }, ratios: { tablesPerWaiter: 8, tablesPerKitchen: 12 } };
+  const at = minutes => new Date(now.getTime() + minutes * 60_000);
+  assert.equal(domains({ labor, laborSource: ready(labor), now: at(10.5) }).find(row => row.id === 'team').hasValue, true, 'dentro da folga de reconsulta');
+  assert.equal(domains({ labor, laborSource: ready(labor), now: at(11) }).find(row => row.id === 'team').hasValue, false, 'vencido de verdade');
 });
 function method(file, start, end, globals = {}) {
   const text = source(file); const a = text.indexOf(start); const b = text.indexOf(end, a);

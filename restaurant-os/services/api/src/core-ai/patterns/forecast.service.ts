@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
   opaqueOperationalRef,
@@ -172,6 +177,7 @@ export class ForecastService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly patterns: PatternService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async computeAndStore(
@@ -290,7 +296,20 @@ export class ForecastService {
       }
     }
 
-    return persisted.prediction as unknown as OccupancyForecast;
+    const stored = persisted.prediction as unknown as OccupancyForecast;
+    // First-writer-wins: so quem ESCREVEU a previsao avisa o painel. Quem
+    // perdeu o slot devolve a do vencedor, que ja avisou.
+    if (stored.generatedAt === forecast.generatedAt) {
+      emitAiRevision(
+        this.realtime,
+        tenantId,
+        branchId,
+        AI_REVISION_EVENTS.forecastUpdated,
+        { generatedAt: stored.generatedAt },
+        now,
+      );
+    }
+    return stored;
   }
 
   /** Última previsão persistida; recalcula on-demand se velha (>10min). */

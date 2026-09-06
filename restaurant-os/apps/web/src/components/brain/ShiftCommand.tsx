@@ -5,7 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
@@ -259,6 +259,26 @@ export function ShiftCommand(props: ShiftCommandProps) {
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
+  // O PLANO DE EQUIPE SEGUE A PREVISAO. Ele e calculado sobre a previsao de
+  // ocupacao (`basedOnForecastAt` = `generatedAt` dela) e so era reconsultado
+  // a cada 5 min: quando a previsao vencia e era refeita, o plano ficava ate
+  // 5 min preso na anterior e o tile "Equipe" apagava por esse tempo (a tela
+  // so confia num plano de ate ~10 min). Previsao nova na tela, plano
+  // reconsultado na hora — e so quando ele esta de fato preso na anterior.
+  const queryClient = useQueryClient();
+  const forecastGeneratedAt =
+    props.sources.forecast.state === "ready"
+      ? (props.forecast?.generatedAt ?? null)
+      : null;
+  const laborBasedOn = laborQuery.data?.basedOnForecastAt ?? null;
+  useEffect(() => {
+    if (!forecastGeneratedAt || !laborBasedOn) return;
+    if (laborBasedOn === forecastGeneratedAt) return;
+    void queryClient.invalidateQueries({
+      queryKey: ["assistant", "labor-plan"],
+      refetchType: "active",
+    });
+  }, [forecastGeneratedAt, laborBasedOn, queryClient]);
 
   const laborSource = useSource(laborQuery, { enabled: Boolean(props.token) });
   const deliverySource = useSource(deliveryQuery, {

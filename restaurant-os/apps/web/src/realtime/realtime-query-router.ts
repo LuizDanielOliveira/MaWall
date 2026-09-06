@@ -51,9 +51,16 @@ const liveAiKeys = [
 ] as const satisfies readonly AiQueryKey[];
 
 // Materialized/history queries change on their own revisions, not every order.
+// Quem EMITE cada um esta em services/api/src/core-ai/common/ai-revision-events.ts
+// (06/09/2026: ate entao o servidor nao emitia nenhum, e estes paineis so
+// atualizavam com F5 ou no poll de 5 min).
 const aiRevisionQueries: Readonly<Record<string, readonly AiQueryKey[]>> = {
   "ai.profile.updated": [["brain", "profile"]],
-  "ai.forecast.updated": [["brain", "forecast"]],
+  // O plano de equipe e calculado SOBRE a previsao: previsao nova, plano novo.
+  "ai.forecast.updated": [
+    ["brain", "forecast"],
+    ["assistant", "labor-plan"],
+  ],
   "ai.stock.updated": [["brain", "stock"]],
   "ai.evaluation.updated": [["assistant", "eval"]],
   "ai.feedback.recorded": [
@@ -71,6 +78,8 @@ const aiRevisionQueries: Readonly<Record<string, readonly AiQueryKey[]>> = {
     ["brain", "autonomy"],
     ["assistant", "autopilot"],
   ],
+  // O bandit e materializado pelo ciclo de padroes, nao por feedback/desfecho.
+  "ai.learning.updated": [["brain", "learning"]],
 };
 
 const operationalResyncKeys = Array.from(

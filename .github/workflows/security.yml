@@ -188,112 +188,14 @@ jobs:
               print("[semgrep] repository scan: zero findings, zero parser errors")
               raise SystemExit(0)
 
-          expected_path = "restaurant-os/apps/web/src/pages/OperationalDashboard.tsx"
-          expected_sha256 = "56f0d7ae3ac96c210b3dc8b1303de7842d52844d9c368a6b36ff16bb6edab687"
-          expected_message = (
-              f"Syntax error at line {expected_path}:72:\n `,` was unexpected"
-          )
-          # Re-fixado em 03/09/2026 (sha + posicoes, +6 linhas cada, AS MESMAS
-          # 15). A Visao geral passou a derivar seis fontes com estado e a
-          # reportar o agregado a barra (#200): o dashboard ganhou dois imports
-          # no cabecalho — `aggregateRemoteDataSources`/`isRemoteForbiddenError`
-          # (+2 linhas no bloco de `remote-data-state`) e o bloco de
-          # `overview-source-state` (+4) —, todos ANTES da primeira ocorrencia.
-          # As outras insercoes (fontes, agregado, `reachableSections`) ficam
-          # depois da ultima (antiga 231). Spans derivados do arquivo pela mesma
-          # regra (virgula da linha seguinte a cada `loadSectionModule<...>(`
-          # que quebra a linha; as duas chamadas embutidas continuam de fora).
-          #
-          # Re-fixado em 03/09/2026 pela integracao 3: o sha e do arquivo com as
-          # DUAS mudancas do dia (imports dos hooks em .ts proprio, #192; partes
-          # `cash`/`customers`, #194). As posicoes sao as do #194, abaixo.
-          #
-          # Re-fixado em 03/09/2026 (sha + posicoes, e UMA A MENOS: 15). O nucleo
-          # do catalogo passou do teto do gate de bundle e `cash`/`customers`
-          # viraram partes lazy: `CashCenter` ganhou um comentario (+1 linha a
-          # partir da 121) e `CustomersCenter` ganhou `withLocalePart`, passando
-          # para a forma EMBUTIDA (`>("customers").then(`), a mesma das duas
-          # chamadas de cozinha/bar que nunca entraram na lista — a virgula que
-          # o parser tropecava (antiga linha 127) deixou de existir. Spans
-          # derivados do arquivo (virgula da linha seguinte a cada
-          # `loadSectionModule<...>(` que quebra a linha): 15, conferidos.
-          #
-          # Re-fixado em 30/08/2026 (sha + TODAS as 16 posicoes, +1 linha cada).
-          # Duas frentes editaram este arquivo: o aquecimento por temporizador
-          # virou primeiro-gesto (70.145 bytes que toda rota /app pagava), e o
-          # carregador do caixa ganhou `withLocalePart("reports", ...)` porque a
-          # tela imprimia 17 chaves de traducao cruas. A primeira mudanca
-          # acrescentou UM import perto da linha 53 e empurrou as 16 posicoes em
-          # exatamente uma linha; as demais ficam depois da ultima (226).
-          #
-          # Continuam sendo as MESMAS 16 ocorrencias do mesmo defeito de parser
-          # — derivadas do proprio arquivo, nao calculadas de cabeca: cada uma e
-          # a virgula da linha seguinte a um `loadSectionModule<...>(` que quebra
-          # a linha. As duas chamadas com argumento EMBUTIDO (`>("kitchen").then(`
-          # nas linhas 87 e 92) NAO entram: ali a virgula e do `.then`, e conta-las
-          # daria 18 — foi o falso positivo que a derivacao pegou e o portao teria
-          # reprovado com razao.
-          #
-          # ARMADILHA DO HASH, paga hoje: o sha e do arquivo COMO O CI O VE, que e
-          # LF. Calcular do disco no Windows (CRLF) da outro hash
-          # (`5ccb468c...`) e reprova. Use `git show HEAD:<caminho>`.
-          #
-          # Re-fixado em 28/08/2026 (SO o sha). A tela passou a ler o slug da
-          # loja publica para o aviso ao cliente sair com o link de
-          # acompanhamento: o arquivo mudou, o hash mudou junto, e as 16
-          # posicoes NAO se moveram — as duas insercoes ficam depois da ultima
-          # ocorrencia (linha 207), entao a lista abaixo continua identica.
-          # Esse e o teste: sha novo + spans iguais = mesma divida, arquivo
-          # editado. Span diferente seria defeito de parser NOVO, e ai a
-          # atualizacao teria de vir com a explicacao do que o causou.
-          #
-          # Re-fixado em 26/08/2026. `SettingsCenter` ganhou `withLocalePart`
-          # (o catalogo de traducao de Configuracoes saiu do nucleo para uma
-          # parte lazy), o que acrescentou duas linhas ao arquivo e deslocou
-          # todas as posicoes a partir da oitava. Continuam sendo as MESMAS 16
-          # ocorrencias do mesmo defeito de parser — nenhuma nova, nenhuma a
-          # menos, e o total segue conferido logo abaixo.
-          expected_spans = [
-              (72, 15, 72, 16), (77, 11, 77, 12),
-              (82, 12, 82, 13), (87, 13, 87, 14),
-              (105, 14, 105, 15), (128, 13, 128, 14),
-              (151, 17, 151, 18), (159, 16, 159, 17),
-              (181, 13, 181, 14), (186, 16, 186, 17),
-              (191, 11, 191, 12), (199, 13, 199, 14),
-              (205, 11, 205, 12), (211, 15, 211, 16),
-              (237, 11, 237, 12),
-          ]
-          actual_sha256 = hashlib.sha256(open(expected_path, "rb").read()).hexdigest()
-
-          exact_known_parser_debt = (
-              status == 3
-              and not results
-              and len(errors) == 1
-              and errors[0].get("code") == 3
-              and errors[0].get("level") == "warn"
-              and errors[0].get("type", [None])[0] == "PartialParsing"
-              and errors[0].get("path") == expected_path
-              and errors[0].get("message") == expected_message
-              and actual_sha256 == expected_sha256
-              and [
-                  (
-                      span.get("start", {}).get("line"),
-                      span.get("start", {}).get("col"),
-                      span.get("end", {}).get("line"),
-                      span.get("end", {}).get("col"),
-                  )
-                  for span in errors[0].get("spans", [])
-              ] == expected_spans
-              and all(span.get("file") == expected_path for span in errors[0].get("spans", []))
-          )
-
-          if exact_known_parser_debt:
-              print(
-                  "[semgrep] repository scan: zero findings; exact 16-position "
-                  "OperationalDashboard parser debt contained"
-              )
-              raise SystemExit(0)
-
+          # 06/09/2026: a divida de parser de `OperationalDashboard.tsx` (uma
+          # virgula que o parser do Semgrep tropecava, fixada aqui por sha +
+          # posicoes desde 26/08) DEIXOU DE EXISTIR no #204 (3db5f15a): o
+          # arquivo passou a ser lido limpo e o pin ficou morto — o sha fixado
+          # nunca mais bateria e o ramo nunca mais rodaria. Sem pin, qualquer
+          # erro de parser e um erro NOVO e reprova aqui, com a prova impressa
+          # abaixo: e o comportamento que o pin existia para preservar, sem a
+          # excecao que ele carregava.
           # 30/08/2026: a recusa passou a MOSTRAR O QUE VIU. Antes ela dizia so
           # "status=3, findings=0, errors=1" — verdadeiro e inutil: nao dizia se
           # o que mudou foi o sha do arquivo, a linha do erro, uma posicao, ou se
@@ -305,15 +207,6 @@ jobs:
               f"findings={len(results)}, errors={len(errors)}",
               file=sys.stderr,
           )
-          if actual_sha256 != expected_sha256:
-              print(
-                  f"  arquivo fixado mudou: esperado {expected_sha256}, "
-                  f"encontrado {actual_sha256}\n"
-                  f"  ({expected_path} — recalcule com "
-                  f"`git show HEAD:<caminho> | sha256sum`, NUNCA do disco no "
-                  f"Windows: CRLF da outro hash)",
-                  file=sys.stderr,
-              )
           # NOTA PARA QUEM EDITAR: este bloco Python vive dentro de uma string de
           # shell delimitada por ASPAS SIMPLES. Use SEMPRE aspas duplas aqui —
           # uma aspa simples fecha a string do shell e o `actionlint` reprova com
@@ -338,8 +231,7 @@ jobs:
                   f"  erro: type={erro_tipo} level={erro_nivel} "
                   f"code={erro_codigo} path={erro_caminho}\n"
                   f"  mensagem: {erro_msg!r}\n"
-                  f"  posicoes vistas ({len(vistos)}): {vistos}\n"
-                  f"  posicoes esperadas ({len(expected_spans)}): {expected_spans}",
+                  f"  posicoes vistas ({len(vistos)}): {vistos}",
                   file=sys.stderr,
               )
           for achado in results[:5]:

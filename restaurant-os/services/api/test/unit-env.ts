@@ -1,10 +1,10 @@
 /**
  * Piso de ambiente da suite unitaria.
  *
- * Por que isto existe: tres specs unitarios montam o `AppModule` inteiro
- * (`api-entrypoint`, `auth/route-authentication-contract`, `worker-bootstrap`),
- * e o `AppModule` roda `ConfigModule.forRoot({ envFilePath: '.env', validate:
- * validateEnv })`. Na maquina de quem desenvolve existe um `.env` — que e
+ * Por que isto existe: specs unitarios montam o `AppModule` inteiro (hoje so
+ * `grafo-de-injecao`, em tres casos; `api-entrypoint` e `worker-bootstrap`
+ * passaram a injetar modulos falsos), e o `AppModule` roda
+ * `ConfigModule.forRoot({ envFilePath: '.env', validate: validateEnv })`. Na maquina de quem desenvolve existe um `.env` — que e
  * ignorado pelo git — e o `validateEnv` passava com ele. No CI nao existe
  * `.env`, entao `JWT_ACCESS_SECRET` e `JWT_REFRESH_SECRET` chegavam
  * `undefined`, o `validateEnv` lancava e o processo do jest MORRIA no meio da

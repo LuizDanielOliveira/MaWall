@@ -39,7 +39,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   api,
   type AiVerdict,
@@ -47,6 +46,7 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
+import { forecastRefetchDelayMs } from "../../lib/forecast-refresh";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
@@ -61,8 +61,6 @@ import {
   tableRisk,
   tableTurnPrediction,
   EXPECTED_STAY_MIN,
-  type FloorCockpitAction,
-  type FloorPriority,
   type HeatMode,
   type TableMeta,
 } from "../../lib/floor-intel";
@@ -131,25 +129,28 @@ import {
   SalonLiveScene,
   type SalonSceneGeometry,
   type SalonSceneObjectSignal,
-  type SalonTableTelemetry,
 } from "./SalonLiveScene";
+import { buildSalonTelemetry } from "./salon-telemetry";
+import { SalonTableList } from "./SalonTableList";
+import { ActionRow, LegendDot, SalonFsClock } from "./salon-view-atoms";
+import {
+  type SalonViewMode,
+  type SalonSurfaceMode,
+  SALON_VIEW_MODES,
+  SALON_HEAT_MODES,
+  type HeroItem,
+  extractTableRef,
+  statusLabelOf,
+  statusToneVar,
+  INSIGHT_ROTATION_MS,
+  type SalonFocus,
+  SALON_FOCUSES,
+  tableMatchesFocus,
+  type SalonExtraFilters,
+  SALON_EXTRA_DEFAULTS,
+} from "./salon-view-model";
 import "./salon.css";
 import "../../features/floor/floor-v2.css";
-
-type SalonViewMode = "operation" | "xray" | "heatmap";
-type SalonSurfaceMode = "spatial" | "list";
-
-const SALON_VIEW_MODES: readonly SalonViewMode[] = [
-  "operation",
-  "xray",
-  "heatmap",
-];
-const SALON_HEAT_MODES: readonly HeatMode[] = [
-  "consumo",
-  "permanencia",
-  "atraso",
-  "movimento",
-];
 
 function nextRovingIndex(
   key: string,
@@ -186,182 +187,6 @@ type SalonViewProps = {
 };
 
 /** Item do hero: recomendacao do cerebro (briefing) ou insight local (fallback). */
-type HeroItem = {
-  id: string;
-  text: string;
-  cta: string | null;
-  tableId: string | null;
-  severity: "info" | "warning" | "critical";
-  fromAi: boolean;
-};
-
-function extractTableRef(evidenceRefs: string[]): string | null {
-  const ref = evidenceRefs.find((item) => item.startsWith("table:"));
-  return ref ? ref.slice("table:".length) : null;
-}
-
-const statusLabelKeys: Record<TableStatus, string> = {
-  AVAILABLE: "available",
-  OCCUPIED: "occupied",
-  WAITING_SERVICE: "waitingService",
-  ORDER_IN_PROGRESS: "orderInProgress",
-  WAITING_PAYMENT: "waitingPayment",
-  DIRTY: "dirty",
-  BLOCKED: "blocked",
-};
-
-function statusLabelOf(t: TFunction, status: TableStatus) {
-  return t(`floor.status.${statusLabelKeys[status]}`);
-}
-
-const statusToneVar: Record<TableStatus, string> = {
-  AVAILABLE: "var(--status-free)",
-  OCCUPIED: "var(--status-occupied)",
-  WAITING_SERVICE: "var(--status-waiting)",
-  ORDER_IN_PROGRESS: "var(--status-production)",
-  WAITING_PAYMENT: "var(--status-payment)",
-  DIRTY: "var(--status-cleaning)",
-  BLOCKED: "var(--status-blocked)",
-};
-
-/**
- * Paleta OPERACIONAL por estado (spec): livre=verde, ocupada=azul,
- * aguardando=amarelo, produção=laranja, conta=roxo, limpeza=cinza-azulado,
- * atenção=vermelho. Nunca só cor: texto+ícone acompanham.
- */
-const stateToneVar: Record<SalonTableTelemetry["stateKey"], string> = {
-  free: "var(--status-free)",
-  occupied: "var(--status-occupied)",
-  waiting: "var(--status-waiting)",
-  producing: "var(--status-production)",
-  ready: "var(--ros-success)",
-  payment: "var(--status-payment)",
-  cleaning: "var(--status-cleaning)",
-  blocked: "var(--status-blocked)",
-  attention: "var(--status-attention)",
-};
-
-const priorityDotColor: Record<FloorPriority, string> = {
-  high: "var(--ros-danger)",
-  medium: "var(--ros-warning)",
-  low: "var(--ros-text-muted)",
-};
-
-const INSIGHT_ROTATION_MS = 4800;
-type SalonFocus =
-  | "all"
-  | "free"
-  | "occupied"
-  | "service"
-  | "producing"
-  | "payment"
-  | "cleaning"
-  | "action";
-
-/** Ordem da spec: Todas · Livres · Ocupadas · Aguardando · Produção · Conta · Limpeza · Atenção. */
-const SALON_FOCUSES: readonly SalonFocus[] = [
-  "all",
-  "free",
-  "occupied",
-  "service",
-  "producing",
-  "payment",
-  "cleaning",
-  "action",
-];
-
-function tableHasProducingOrders(table: RestaurantTable): boolean {
-  const orders =
-    table.sessions?.find((session) => session.status === "OPEN")?.orders ?? [];
-  return orders.some(
-    (order) =>
-      order.status === "SENT" ||
-      order.status === "IN_PREPARATION" ||
-      order.status === "PARTIALLY_READY",
-  );
-}
-
-/** Spotlight dims tables that do not match the selected operational focus. */
-function tableMatchesFocus(
-  focus: SalonFocus,
-  table: RestaurantTable,
-  meta: TableMeta,
-  riskLevel: string,
-): boolean {
-  switch (focus) {
-    case "service":
-      return table.status === "WAITING_SERVICE";
-    case "payment":
-      return table.status === "WAITING_PAYMENT";
-    case "free":
-      return table.status === "AVAILABLE";
-    case "occupied":
-      return meta.occupied;
-    case "producing":
-      return meta.occupied && tableHasProducingOrders(table);
-    case "cleaning":
-      return table.status === "DIRTY";
-    case "action":
-      return (
-        table.status === "WAITING_SERVICE" ||
-        table.status === "WAITING_PAYMENT" ||
-        table.status === "DIRTY" ||
-        riskLevel === "high" ||
-        riskLevel === "critical" ||
-        (table.status === "OCCUPIED" &&
-          meta.orders === 0 &&
-          meta.elapsedMin > 7)
-      );
-    default:
-      return true;
-  }
-}
-
-/** "Próxima ação" sugerida por estado — coluna da visualização em lista. */
-function nextActionLabelOf(
-  t: TFunction,
-  table: RestaurantTable,
-  meta: TableMeta,
-): string {
-  switch (table.status) {
-    case "AVAILABLE":
-      return t("floor.nextAction.open");
-    case "WAITING_SERVICE":
-      return t("floor.nextAction.attend");
-    case "WAITING_PAYMENT":
-      return t("floor.nextAction.closeBill");
-    case "DIRTY":
-      return t("floor.nextAction.clean");
-    case "BLOCKED":
-      return t("floor.nextAction.unblock");
-    default: {
-      const orders =
-        table.sessions?.find((session) => session.status === "OPEN")?.orders ??
-        [];
-      if (orders.some((order) => order.status === "READY")) {
-        return t("floor.nextAction.serve");
-      }
-      if (tableHasProducingOrders(table)) return t("floor.nextAction.follow");
-      return meta.orders === 0
-        ? t("floor.nextAction.takeOrder")
-        : t("floor.nextAction.addOrder");
-    }
-  }
-}
-
-/** Filtros adicionais (Filtros · N): área, tempo aberto e faixa de consumo. */
-type SalonExtraFilters = {
-  areaId: string;
-  minOpenMin: number;
-  minBillCents: number;
-};
-
-const SALON_EXTRA_DEFAULTS: SalonExtraFilters = {
-  areaId: "ALL",
-  minOpenMin: 0,
-  minBillCents: 0,
-};
-
 export function SalonView({
   token,
   tables: liveTables,
@@ -641,7 +466,10 @@ export function SalonView({
     queryFn: () => api.brainForecast(token as string),
     enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
-    refetchInterval: 150_000,
+    // Reconsulta no vencimento declarado pelo servidor (validUntil), nunca
+    // mais tarde que os 150 s de antes: ver lib/forecast-refresh.js.
+    refetchInterval: (query) =>
+      forecastRefetchDelayMs(query.state.data, Date.now(), 150_000),
     refetchIntervalInBackground: false,
   });
 
@@ -1594,99 +1422,27 @@ export function SalonView({
     return () => window.clearTimeout(timer);
   }, [flowTrails]);
 
-  const liveTelemetry = useMemo(() => {
-    const telemetry = new Map<string, SalonTableTelemetry>();
-    for (const { table, meta, risk, heat, prediction } of rows) {
-      const occupied = meta.occupied;
-
-      // Segunda linha do nó, por estado (spec): livre = lugares; aguardando =
-      // tempo; produção/pronto = etapa; conta = valor; limpeza/bloqueio = puro.
-      const openOrders =
-        table.sessions?.find((session) => session.status === "OPEN")?.orders ??
-        [];
-      const producing = openOrders.some(
-        (order) =>
-          order.status === "SENT" ||
-          order.status === "IN_PREPARATION" ||
-          order.status === "PARTIALLY_READY",
-      );
-      const readyToServe = openOrders.some((order) => order.status === "READY");
-      let detailLabel: string;
-      // Estado OPERACIONAL (inclui produção/pronto): dirige cor, ícone e texto.
-      let stateKey: SalonTableTelemetry["stateKey"];
-      let stateLabel = statusLabelOf(t, table.status);
-      if (table.status === "AVAILABLE") {
-        detailLabel = t("floor.scene.seats", { count: table.capacity });
-        stateKey = "free";
-      } else if (table.status === "WAITING_SERVICE") {
-        detailLabel = `${meta.elapsedLabel}`;
-        stateKey = "waiting";
-      } else if (table.status === "WAITING_PAYMENT") {
-        detailLabel = `${formatCurrency(meta.billCents)} · ${meta.elapsedLabel}`;
-        stateKey = "payment";
-      } else if (occupied && readyToServe) {
-        detailLabel = showTimers ? meta.elapsedLabel : "";
-        stateKey = "ready";
-        stateLabel = t("floor.state.ready");
-      } else if (occupied && producing) {
-        detailLabel = showTimers ? meta.elapsedLabel : "";
-        stateKey = "producing";
-        stateLabel = t("floor.state.producing");
-      } else if (occupied) {
-        detailLabel = `${showTimers ? `${meta.elapsedLabel} · ` : ""}${formatCurrency(meta.billCents)}`;
-        stateKey = "occupied";
-      } else if (table.status === "DIRTY") {
-        detailLabel = statusLabelOf(t, table.status);
-        stateKey = "cleaning";
-      } else if (table.status === "BLOCKED") {
-        detailLabel = statusLabelOf(t, table.status);
-        stateKey = "blocked";
-      } else {
-        detailLabel = statusLabelOf(t, table.status);
-        stateKey = "occupied";
-      }
-
-      telemetry.set(table.id, {
-        id: table.id,
-        code: table.code,
-        name: table.name ?? t("floor.common.table", { code: table.code }),
-        areaName: table.floorArea?.name ?? t("floor.common.mainArea"),
-        statusKey: table.status.toLowerCase().replaceAll("_", "-"),
-        statusLabel: stateLabel,
-        stateKey,
-        tone: stateToneVar[stateKey],
-        capacity: table.capacity,
-        partySize: meta.partySize || 0,
-        elapsedLabel: meta.elapsedLabel,
-        billLabel: formatCurrency(meta.billCents),
-        detailLabel,
-        occupied,
-        free: table.status === "AVAILABLE",
-        attention:
-          table.status === "WAITING_SERVICE" ||
-          table.status === "WAITING_PAYMENT" ||
-          (occupied && meta.orders === 0 && meta.elapsedMin > 7),
-        riskLevel: risk.level,
-        riskScore: risk.score,
-        heat,
-        predictionLabel: prediction?.label ?? null,
-        customerName: table.sessions?.[0]?.customer?.name ?? null,
-        showTimer: showTimers,
-        showCustomer: showCustomerName,
-        ai: aiTableIds.has(table.id),
-        reserved: showReservationBadges && reservedTableIds.has(table.id),
-      });
-    }
-    return telemetry;
-  }, [
-    aiTableIds,
-    reservedTableIds,
-    rows,
-    showCustomerName,
-    showReservationBadges,
-    showTimers,
-    t,
-  ]);
+  const liveTelemetry = useMemo(
+    () =>
+      buildSalonTelemetry({
+        rows,
+        t,
+        showTimers,
+        showCustomerName,
+        showReservationBadges,
+        aiTableIds,
+        reservedTableIds,
+      }),
+    [
+      aiTableIds,
+      reservedTableIds,
+      rows,
+      showCustomerName,
+      showReservationBadges,
+      showTimers,
+      t,
+    ],
+  );
 
   // Spotlight: mesas fora do foco/filtros ficam esmaecidas (nunca somem).
   const dimmedTableIds = useMemo(() => {
@@ -3233,133 +2989,16 @@ export function SalonView({
             )}
 
             {surfaceMode === "list" && (
-              <div
-                className="salon-table-list"
-                aria-label={t("floor.list.aria", { layout: layoutName })}
-              >
-                <div className="salon-table-list-sort">
-                  <label>
-                    <span>{t("floor.list.sortLabel")}</span>
-                    <select
-                      value={listSort}
-                      onChange={(event) =>
-                        setListSort(event.target.value as typeof listSort)
-                      }
-                    >
-                      <option value="default">
-                        {t("floor.list.sortDefault")}
-                      </option>
-                      <option value="wait">{t("floor.list.sortWait")}</option>
-                      <option value="open">{t("floor.list.sortOpen")}</option>
-                      <option value="payment">
-                        {t("floor.list.sortPayment")}
-                      </option>
-                      <option value="bill">{t("floor.list.sortBill")}</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="salon-table-list-head" aria-hidden="true">
-                  <span>{t("floor.list.colTable")}</span>
-                  <span>{t("floor.list.colStatus")}</span>
-                  <span>{t("floor.list.colPeople")}</span>
-                  <span>{t("floor.list.colService")}</span>
-                  <span>{t("floor.list.colBill")}</span>
-                  <span>{t("floor.list.colNext")}</span>
-                  <span />
-                </div>
-                {listRows.map(({ table, meta, risk, prediction }) => {
-                  const tableName =
-                    table.name ?? t("floor.common.table", { code: table.code });
-                  const customerName =
-                    table.sessions?.[0]?.customer?.name ?? null;
-                  return (
-                    <button
-                      key={table.id}
-                      type="button"
-                      className={
-                        selectedTableId === table.id
-                          ? "salon-table-list-row is-selected"
-                          : "salon-table-list-row"
-                      }
-                      onClick={() => setSelectedTableId(table.id)}
-                      onDoubleClick={() => onOpenTable(table.id)}
-                      aria-label={t("floor.list.rowAria", {
-                        table: tableName,
-                        status: statusLabelOf(t, table.status),
-                      })}
-                    >
-                      <span className="salon-table-list-identity">
-                        <i
-                          style={
-                            {
-                              "--tone": statusToneVar[table.status],
-                            } as CSSProperties
-                          }
-                        >
-                          {table.code}
-                        </i>
-                        <span>
-                          <strong>{tableName}</strong>
-                          <small>
-                            {table.floorArea?.name ??
-                              t("floor.common.mainArea")}
-                          </small>
-                        </span>
-                      </span>
-                      <span
-                        className="salon-table-list-status"
-                        style={
-                          {
-                            "--tone": statusToneVar[table.status],
-                          } as CSSProperties
-                        }
-                      >
-                        <i aria-hidden="true" />
-                        {statusLabelOf(t, table.status)}
-                      </span>
-                      <span className="salon-table-list-people">
-                        {meta.occupied
-                          ? `${meta.partySize || 0}/${table.capacity}`
-                          : `${table.capacity}`}
-                      </span>
-                      <span className="salon-table-list-service">
-                        <strong>
-                          {customerName ??
-                            (meta.occupied
-                              ? t("floor.common.people", {
-                                  count: meta.partySize || 0,
-                                })
-                              : t("floor.list.readyToReceive"))}
-                        </strong>
-                        <small>
-                          {meta.occupied
-                            ? meta.elapsedLabel
-                            : (prediction?.label ??
-                              t("floor.list.noActiveSession"))}
-                        </small>
-                      </span>
-                      <span className="salon-table-list-bill">
-                        <strong>{formatCurrency(meta.billCents)}</strong>
-                        <small>
-                          {risk.level === "calm"
-                            ? t("floor.risk.calm")
-                            : t("floor.risk.attention", { score: risk.score })}
-                        </small>
-                      </span>
-                      <span className="salon-table-list-next">
-                        {nextActionLabelOf(t, table, meta)}
-                      </span>
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </button>
-                  );
-                })}
-                {rows.length === 0 && (
-                  <div className="salon-list-empty">
-                    <MapIcon size={22} />
-                    {t("floor.list.empty")}
-                  </div>
-                )}
-              </div>
+              <SalonTableList
+                rows={rows}
+                listRows={listRows}
+                listSort={listSort}
+                onSortChange={setListSort}
+                selectedTableId={selectedTableId}
+                onSelectTable={setSelectedTableId}
+                onOpenTable={onOpenTable}
+                layoutName={layoutName}
+              />
             )}
           </section>
 
@@ -4167,50 +3806,4 @@ export function SalonView({
       </div>
     </RemoteDataBoundary>
   );
-}
-
-function ActionRow({
-  action,
-  onOpenTable,
-}: {
-  action: FloorCockpitAction;
-  onOpenTable: (tableId: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="salon-row"
-      onClick={() => action.tableId && onOpenTable(action.tableId)}
-      disabled={!action.tableId}
-    >
-      <span
-        className="salon-row-dot"
-        style={{ background: priorityDotColor[action.priority] }}
-      />
-      <span className="salon-row-copy">
-        <strong>{action.title}</strong>
-        <small>{action.detail}</small>
-      </span>
-      <em>{action.action}</em>
-    </button>
-  );
-}
-
-function LegendDot({ tone, label }: { tone: string; label: string }) {
-  return (
-    <span className="salon-legend-item">
-      <i style={{ background: tone }} />
-      {label}
-    </span>
-  );
-}
-
-/** Relógio do modo fullscreen (atualiza a cada 30s — sem repaint contínuo). */
-function SalonFsClock() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <span className="salon-fs-clock">{formatTime(now)}</span>;
 }

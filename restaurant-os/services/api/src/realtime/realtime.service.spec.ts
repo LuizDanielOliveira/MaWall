@@ -78,6 +78,30 @@ describe('RealtimeService', () => {
     );
   });
 
+  it('routes Sinapse revision events (ai.*) to the report.view room, never to the whole branch', () => {
+    const emit = jest.fn();
+    const to = jest.fn().mockReturnValue({ emit });
+    const reportRoom = 'tenant:tenant-1:branch:branch-1:permission:report.view';
+    const namespace = {
+      to,
+      adapter: { rooms: new Map([[reportRoom, new Set(['socket-1'])]]) },
+      server: { engine: { clientsCount: 1 } },
+    };
+    const service = new RealtimeService();
+    service.bindNamespace(namespace as never);
+
+    service.emitToBranch('tenant-1', 'branch-1', 'ai.forecast.updated', {
+      generatedAt: '2026-09-06T12:00:00.000Z',
+    });
+
+    expect(to).toHaveBeenCalledWith([reportRoom]);
+    expect(to).not.toHaveBeenCalledWith(['tenant:tenant-1:branch:branch-1']);
+    expect(emit).toHaveBeenCalledWith(
+      'ai.forecast.updated',
+      expect.objectContaining({ event: 'ai.forecast.updated' }),
+    );
+  });
+
   it('defers an emission owned by an idempotent transaction until commit', () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });

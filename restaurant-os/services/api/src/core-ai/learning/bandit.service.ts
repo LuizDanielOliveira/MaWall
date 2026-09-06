@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import type { Statement } from '../guard/truth-guard';
 import { ObservationalAssociationService } from './causal.service';
@@ -47,6 +52,7 @@ export class BanditService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly observedAssociation: ObservationalAssociationService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async ingest(
@@ -209,6 +215,14 @@ export class BanditService {
             createdAt: now,
           },
         });
+        emitAiRevision(
+          this.realtime,
+          tenantId,
+          branchId,
+          AI_REVISION_EVENTS.learningUpdated,
+          { computedAt: now.toISOString() },
+          now,
+        );
         return state;
       },
       { maxWait: 5_000, timeout: 30_000 },

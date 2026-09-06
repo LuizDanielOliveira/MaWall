@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AlertSeverity, AlertStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import { OperationalAlertsService } from '../../operational-alerts/operational-alerts.service';
 import { PatternService, curveAverage } from '../patterns/pattern.service';
 import { ForecastService } from '../patterns/forecast.service';
@@ -70,6 +75,7 @@ export class InitiativeService {
     private readonly forecast: ForecastService,
     private readonly episodes: EpisodeService,
     private readonly calibration: CalibrationService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   /** Um ciclo de proatividade: percebe → governa → entrega. */
@@ -175,6 +181,13 @@ export class InitiativeService {
         },
       });
     }
+    emitAiRevision(
+      this.realtime,
+      tenantId,
+      branchId,
+      AI_REVISION_EVENTS.initiativeUpdated,
+      { enabled: next.enabled },
+    );
     return next;
   }
 

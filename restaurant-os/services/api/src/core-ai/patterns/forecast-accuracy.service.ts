@@ -1,6 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { FORECAST_TARGET, type OccupancyForecast } from './forecast.service';
 
@@ -133,7 +138,10 @@ export function scoreForecasts(
 export class ForecastAccuracyService {
   private readonly logger = new Logger(ForecastAccuracyService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   async computeAndStore(
     tenantId: string,
@@ -225,6 +233,15 @@ export class ForecastAccuracyService {
             createdAt: now,
           },
         });
+        // A mira entra na mesma resposta de /brain/forecast: mesma revisao.
+        emitAiRevision(
+          this.realtime,
+          tenantId,
+          branchId,
+          AI_REVISION_EVENTS.forecastUpdated,
+          { accuracyAt: now.toISOString() },
+          now,
+        );
         return accuracy;
       },
       { maxWait: 5_000, timeout: 30_000 },

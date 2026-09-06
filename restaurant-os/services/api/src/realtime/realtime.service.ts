@@ -230,6 +230,12 @@ export class RealtimeService {
   }
 
   private branchEventPermissions(event: string) {
+    // Revisoes da Sinapse (ai.*): as rotas que o painel refaz ao recebe-las
+    // (/brain/*, /assistant/eval, /assistant/autopilot) exigem report.view;
+    // avisar quem nao pode ler seria disparar consultas que voltam 403.
+    if (event.startsWith('ai.')) {
+      return ['report.view'];
+    }
     if (event.startsWith('cash_register.') || event.startsWith('shift.')) {
       return ['cash_register.view'];
     }

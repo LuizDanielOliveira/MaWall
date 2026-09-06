@@ -1,19 +1,19 @@
 # Paredes externas — 29 blockers: 22 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 7e4a569fd5882f5b4860ba36ce238253b1699643
-generated_at: 2026-09-03
+baseline_sha: 41def49720cffa236f123190395286ee1bf99e06
+generated_at: 2026-09-06
 blockers_total: 29
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 475
+source_snapshot_drift: 504
 ```
 
 > **Projeção, não fonte.** Os 29 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 475 commits atrás de `7e4a569f`.
+> O snapshot está 504 commits atrás de `41def497`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA

@@ -2,6 +2,11 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import { InterventionExposureService } from '../exposure/intervention-exposure.service';
 import {
   opaqueOperationalRef,
@@ -198,6 +203,7 @@ export class OutcomeService {
     private readonly prisma: PrismaService,
     @Optional()
     private readonly exposure?: InterventionExposureService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   /**
@@ -248,6 +254,22 @@ export class OutcomeService {
       deduplicated: 0,
       failed: 0,
     };
+    // Um lote atravessa todos os tenants: o aviso ao painel sai UMA vez por
+    // filial tocada, depois do lote, com a contagem do que foi finalizado.
+    const touched = new Map<
+      string,
+      { tenantId: string; branchId: string; finalized: number }
+    >();
+    const markFinalized = (decision: OutcomeCandidate) => {
+      const key = `${decision.tenantId}:${decision.branchId}`;
+      const entry = touched.get(key) ?? {
+        tenantId: decision.tenantId,
+        branchId: decision.branchId,
+        finalized: 0,
+      };
+      entry.finalized += 1;
+      touched.set(key, entry);
+    };
     for (const decision of decisions) {
       options.execution?.signal.throwIfAborted();
       try {
@@ -267,8 +289,10 @@ export class OutcomeService {
             },
             options.execution,
           );
-          if (finalized) result.finalized += 1;
-          else result.deduplicated += 1;
+          if (finalized) {
+            result.finalized += 1;
+            markFinalized(decision);
+          } else result.deduplicated += 1;
           continue;
         }
 
@@ -350,6 +374,7 @@ export class OutcomeService {
         );
         if (finalized) {
           result.finalized += 1;
+          markFinalized(decision);
           // A3: propaga o desfecho para o funil de exposição (best-effort).
           await this.exposure?.recordDecisionOutcome(
             decision.tenantId,
@@ -366,6 +391,17 @@ export class OutcomeService {
         result.failed += 1;
         this.logFailure('decision', error, decision.id);
       }
+    }
+
+    for (const entry of touched.values()) {
+      emitAiRevision(
+        this.realtime,
+        entry.tenantId,
+        entry.branchId,
+        AI_REVISION_EVENTS.outcomeObserved,
+        { finalized: entry.finalized },
+        now,
+      );
     }
 
     if (result.failed > 0 && options.throwOnFailure) {

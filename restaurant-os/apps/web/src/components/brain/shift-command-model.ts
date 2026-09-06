@@ -609,8 +609,12 @@ export function buildLiveDomains(input: {
   const laborAge = labor
     ? (now.getTime() - Date.parse(labor.basedOnForecastAt)) / 60_000
     : Infinity;
+  // Mesma regua da previsao sobre a qual o plano foi calculado: 10 min de
+  // validade mais a folga da reconsulta (ver FORECAST_REFRESH_GRACE_MIN).
   const laborRead =
-    input.laborSource.state === "ready" && laborAge >= 0 && laborAge <= 10;
+    input.laborSource.state === "ready" &&
+    laborAge >= 0 &&
+    laborAge <= FORECAST_VALIDITY_MIN + FORECAST_REFRESH_GRACE_MIN;
 
   /* --- salao --- */
   const occupancy = data.vitals.ocupacaoSalaoPct;
@@ -1215,6 +1219,28 @@ export function bucketLabel(t: Translator, bucket: QueueBucket): string {
 
 /* -------------------------------- previsao -------------------------------- */
 
+/** O servidor guarda a previsao por 10 min (`ForecastService.latest`). */
+const FORECAST_VALIDITY_MIN = 10;
+/**
+ * FOLGA DA RECONSULTA. As telas reconsultam a previsao no vencimento que o
+ * servidor declara (`validUntil`, ver lib/forecast-refresh.js), e a nova
+ * leva um ou dois segundos para chegar. Sem folga, o painel apagava a
+ * previsao e o tile "Equipe" exatamente nesse intervalo, a cada 10 minutos.
+ * 45 s cobre a reconsulta e continua abaixo dos 11 min que as provas de
+ * "leitura vencida" usam.
+ */
+const FORECAST_REFRESH_GRACE_MIN = 0.75;
+
+function forecastExpiresAtMs(
+  forecast: Pick<BrainOccupancyForecast, "generatedAt" | "validUntil">,
+): number {
+  const validUntil = forecast.validUntil
+    ? Date.parse(forecast.validUntil)
+    : Number.NaN;
+  if (Number.isFinite(validUntil)) return validUntil;
+  return Date.parse(forecast.generatedAt) + FORECAST_VALIDITY_MIN * 60_000;
+}
+
 export function buildOutlook(input: {
   t: Translator;
   forecast: BrainOccupancyForecast | null;
@@ -1224,13 +1250,14 @@ export function buildOutlook(input: {
   const { t, forecast, labor } = input;
   if (!forecast || forecast.windows.length === 0) return null;
 
-  const elapsed =
-    ((input.now ?? new Date()).getTime() - Date.parse(forecast.generatedAt)) /
-    60_000;
+  const nowMs = (input.now ?? new Date()).getTime();
+  const elapsed = (nowMs - Date.parse(forecast.generatedAt)) / 60_000;
+  const expired =
+    nowMs > forecastExpiresAtMs(forecast) + FORECAST_REFRESH_GRACE_MIN * 60_000;
   if (
     !Number.isFinite(elapsed) ||
     elapsed < 0 ||
-    elapsed > 10 ||
+    expired ||
     forecast.freshness === "stale"
   )
     return null;

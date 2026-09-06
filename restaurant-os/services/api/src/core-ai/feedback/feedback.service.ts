@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { AiFeedbackVerdict } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { RealtimeService } from '../../realtime/realtime.service';
+import {
+  AI_REVISION_EVENTS,
+  emitAiRevision,
+} from '../common/ai-revision-events';
 import { computeAcceptance, type EvaluationSummary } from './evaluation';
 import {
   aggregateResolution,
@@ -19,7 +24,10 @@ export type EvaluationWithResolution = EvaluationSummary & {
  */
 @Injectable()
 export class FeedbackService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   async record(
     tenantId: string,
@@ -84,6 +92,15 @@ export class FeedbackService {
         }
       }
 
+      // Adiado para depois do commit pelo RealtimeService: um rollback do
+      // jsonb_set acima (decisao sumiu) nao avisa ninguem.
+      emitAiRevision(
+        this.realtime,
+        tenantId,
+        branchId,
+        AI_REVISION_EVENTS.feedbackRecorded,
+        { decisionLogId, feedbackId: created.id, verdict },
+      );
       return created;
     });
   }

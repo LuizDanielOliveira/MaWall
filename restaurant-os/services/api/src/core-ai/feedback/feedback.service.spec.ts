@@ -29,12 +29,74 @@ function build(
       Promise.resolve(operation(tx)),
     ),
   };
-  return { tx, prisma, service: new FeedbackService(prisma as never) };
+  const realtime = { emitToBranch: jest.fn() };
+  return {
+    tx,
+    prisma,
+    realtime,
+    service: new FeedbackService(prisma as never, realtime as never),
+  };
 }
 
 function sqlText(call: unknown[]): string {
   return Array.from(call[0] as readonly string[]).join('?');
 }
+
+describe('FeedbackService revision event', () => {
+  it('avisa o painel (ai.feedback.recorded) depois de gravar o feedback', async () => {
+    const { realtime, service } = build();
+    await service.record(
+      tenantId,
+      branchId,
+      decisionLogId,
+      AiFeedbackVerdict.ACCEPTED,
+      undefined,
+      'user-a',
+    );
+    expect(realtime.emitToBranch).toHaveBeenCalledTimes(1);
+    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+      tenantId,
+      branchId,
+      'ai.feedback.recorded',
+      expect.objectContaining({
+        decisionLogId,
+        feedbackId: 'feedback-a',
+        verdict: AiFeedbackVerdict.ACCEPTED,
+        recordedAt: expect.any(String),
+      }),
+    );
+  });
+
+  it('nao avisa quando a decisao nao existe (transacao nem chega a gravar)', async () => {
+    const { realtime, service } = build({ decisionExists: false });
+    await expect(
+      service.record(
+        tenantId,
+        branchId,
+        decisionLogId,
+        AiFeedbackVerdict.ACCEPTED,
+        undefined,
+        'user-a',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+
+  it('sem RealtimeService o registro continua igual, so sem aviso', async () => {
+    const { prisma } = build();
+    const service = new FeedbackService(prisma as never);
+    await expect(
+      service.record(
+        tenantId,
+        branchId,
+        decisionLogId,
+        AiFeedbackVerdict.REJECTED,
+        undefined,
+        'user-a',
+      ),
+    ).resolves.toEqual({ id: 'feedback-a' });
+  });
+});
 
 describe('FeedbackService atomic granular merge', () => {
   it('grava feedback e merge granular na mesma transação tenant-scoped', async () => {

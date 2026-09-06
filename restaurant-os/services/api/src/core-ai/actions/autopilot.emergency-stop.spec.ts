@@ -64,14 +64,34 @@ describe('AutopilotService emergency stop', () => {
       create: jest.fn(),
       createWithin: jest.fn().mockResolvedValue({ id: 'audit-1' }),
     };
+    const realtime = { emitToBranch: jest.fn() };
     const service = new AutopilotService(
       prisma as never,
       config as never,
       actions as never,
       audit as never,
+      realtime as never,
     );
-    return { service, prisma, tx, upsert, audit, actions };
+    return { service, prisma, tx, upsert, audit, actions, realtime };
   }
+
+  it('avisa o painel (ai.autonomy.updated) com a parada de emergencia gravada', async () => {
+    const { service, realtime } = build();
+    jest.spyOn(service, 'getGovernance').mockResolvedValue(governance(true));
+
+    await service.emergencyStop(user);
+
+    expect(realtime.emitToBranch).toHaveBeenCalledTimes(1);
+    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+      user.tenantId,
+      user.branchId,
+      'ai.autonomy.updated',
+      expect.objectContaining({
+        emergencyStopped: true,
+        recordedAt: expect.any(String),
+      }),
+    );
+  });
 
   it('disables every action and writes audit in one locked transaction', async () => {
     const { service, prisma, tx, upsert, audit } = build();
