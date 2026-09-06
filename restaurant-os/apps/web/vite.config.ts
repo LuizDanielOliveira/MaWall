@@ -565,8 +565,9 @@ export default defineConfig(({ mode }) => {
        * pesar em TODA rota, e nenhum orcamento por rota acusaria isso.
        */
       cssCodeSplit: true,
-      // Ate o Vite 7, `commonjsOptions.include` precisava citar o workspace
-      // injetado (`packages/money-core`, CommonJS) para o plugin do Rollup
+      // Ate o Vite 7, `commonjsOptions.include` precisava citar o pacote do
+      // workspace (`packages/money-core`, CommonJS, link fora de node_modules)
+      // para o plugin do Rollup
       // visita-lo; no Vite 8 o Rolldown converte CommonJS em qualquer caminho
       // e `build.commonjsOptions` virou no-op — por isso saiu daqui. O dev
       // continua a depender do `optimizeDeps.include` abaixo.

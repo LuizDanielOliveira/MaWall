@@ -27,11 +27,6 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
-  "dependenciesMeta": {
-    "@restaurant-os/money-core": {
-      "injected": true
-    }
-  },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

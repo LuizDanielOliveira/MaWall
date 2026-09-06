@@ -119,22 +119,7 @@
     "web-push": "^3.6.7",
     "zod": "^4.4.3"
   },
-  "dependenciesMeta": {
-    "@restaurant-os/contracts": {
-      "injected": true
-    },
-    "@restaurant-os/help-catalog": {
-      "injected": true
-    },
-    "@restaurant-os/money-core": {
-      "injected": true
-    },
-    "@restaurant-os/offline-sync": {
-      "injected": true
-    }
-  },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^10.0.1",
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",

@@ -46,14 +46,6 @@
     "socket.io-client": "^4.8.0",
     "three": "^0.184.0"
   },
-  "dependenciesMeta": {
-    "@restaurant-os/money-core": {
-      "injected": true
-    },
-    "@restaurant-os/offline-sync": {
-      "injected": true
-    }
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/leaflet": "^1.9.21",

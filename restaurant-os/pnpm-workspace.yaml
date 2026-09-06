@@ -1,16 +1,14 @@
 packages:
   - "apps/*"
-  # apps/admin e apps/bar sao scaffolds padrao do Vite (App.tsx + main.tsx, nada
-  # mais), nao aparecem em deploy/railway/ e o depcheck mostra 100% das suas
-  # dependencias sem uso. Excluir do workspace mantem o grafo limitado aos apps
-  # realmente construidos e publicados, sem apagar os arquivos.
-  # Para reativar: remova as duas linhas abaixo e rode `pnpm install`.
-  - "!apps/admin"
-  - "!apps/bar"
   - "services/*"
   - "packages/*"
-syncInjectedDepsAfterScripts:
-  - build
+# Nenhum pacote do workspace e "injected" (06/09/2026). Os manifestos
+# declaravam `dependenciesMeta.injected: true` para money-core, offline-sync,
+# help-catalog e contracts, mas o pnpm os deduplicava em links (`link:`) em toda
+# plataforma — o flag nao tinha efeito, e no api-client era a unica coisa que
+# fazia o lockfile depender do sistema operacional. Com links, o
+# `syncInjectedDepsAfterScripts` que existia aqui tambem nao tinha o que
+# sincronizar. Quem voltar a injetar um pacote precisa dos dois de novo.
 overrides:
   "@hono/node-server": 2.0.10
   body-parser: 2.3.0
