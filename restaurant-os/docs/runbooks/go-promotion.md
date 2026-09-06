@@ -278,10 +278,13 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80` e
-  `35f14b1bd0d8f461c42cd43f682769a864bbfe086b8d46a2b6694832200af7b5`
-  (repinado em 06/09/2026: o pin morto da divida de parser de
-  `OperationalDashboard.tsx` saiu do lane Semgrep; nenhum criterio mudou);
+  `f19ca4dcc80064af6c3a6382a811634b0fa17fb39449d64488bd86273d946e38` e
+  `7184de42f2b3137e6d6dada259fda17348008ab2df115849b30ccfbd3a2b9ad2`
+  (repinados em 06/09/2026: o pin morto da divida de parser de
+  `OperationalDashboard.tsx` saiu do lane Semgrep, e os pins de
+  `pnpm/action-setup` v4.3.0 → v6.0.10 e `github/codeql-action` v4.36.0
+  (objeto de tag → commit da tag) subiram pelos Dependabot #21/#22/#23;
+  nenhum criterio mudou);
   reabre tanto o artifact ZAP bruto da action quanto o artifact semântico e
   exige o mesmo SHA-256 de `report_json.json`, target, candidate SHA e contagens
   antes de aceitar a fonte;

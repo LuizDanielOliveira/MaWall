@@ -142,7 +142,7 @@ test("only trusted verifier code receives protected credentials", () => {
 test("toolchain, dependencies and Railway binary are supply-chain pinned", () => {
   assert.match(
     workflow,
-    /pnpm\/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1/u,
+    /pnpm\/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86/u,
   );
   assert.match(
     workflow,
