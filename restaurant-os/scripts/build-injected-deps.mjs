@@ -25,6 +25,12 @@
  *
  *   node scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync
  *   node scripts/build-injected-deps.mjs --plan <pacotes>   # so imprime o que faria
+ *
+ * NOME. Os pacotes deixaram de ser declarados `injected` em 06/09/2026 (o pnpm
+ * ja os deduplicava em links em toda plataforma, e o flag so servia para fazer
+ * o lockfile depender do sistema operacional). O nome do script ficou: o que
+ * ele garante — o `dist/` do pacote pronto antes do consumidor compilar — vale
+ * para um link exatamente como valia para uma copia injetada.
  */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
