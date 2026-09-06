@@ -3270,7 +3270,7 @@ export class PaymentChargesService {
       !charge.providerChargeId &&
       this.pixProviders
     ) {
-      let achado: { providerChargeId: string } | null = null;
+      let achado: { providerChargeId: string } | null;
       try {
         const pix = await this.pixProviders.for({
           tenantId: input.tenantId,

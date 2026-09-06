@@ -264,7 +264,7 @@ export class IfoodPartnerWebhookService {
   ): Promise<WebhookConnection[]> {
     const verified: WebhookConnection[] = [];
     for (const connection of candidates) {
-      let valid = false;
+      let valid: boolean;
       try {
         const context: AdapterContext = this.connections.context(connection);
         const adapter = this.registry.get(

@@ -114,6 +114,7 @@ export class DomainEventsService {
         if (this.configService.get<string>('NODE_ENV') === 'production') {
           throw new Error(
             'Domain event tables are missing in production. Run prisma migrations before accepting writes.',
+            { cause: error },
           );
         }
         this.warnMissingInfrastructure();

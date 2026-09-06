@@ -288,7 +288,7 @@ export class DeliveryQuoteService {
     let etaMinutes: number | null = null;
     let feeCents = 0;
     let withinRange = true;
-    let estimated = false;
+    let estimated: boolean;
 
     const origin =
       branch?.latitude != null && branch?.longitude != null

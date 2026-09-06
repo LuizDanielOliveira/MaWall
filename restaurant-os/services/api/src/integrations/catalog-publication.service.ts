@@ -1380,6 +1380,7 @@ export class CatalogPublicationService {
       if (signal.aborted) {
         throw new Error(
           `Download da imagem excedeu o tempo limite de ${Math.ceil(timeoutMs / 1000)}s.`,
+          { cause: error },
         );
       }
       throw error;

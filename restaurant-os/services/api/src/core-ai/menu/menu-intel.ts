@@ -197,7 +197,7 @@ export function menuEvidence(
   // baixa margem; puzzle pela margem unitária desperdiçada por pouca saída.
   const scored = notable
     .map((i) => {
-      let impact = 0;
+      let impact: number;
       if (i.classification === 'plowhorse') impact = i.revenueCents;
       else if (i.classification === 'dog') impact = i.unitsSold * 1000;
       else impact = i.marginCents * 10; // puzzle

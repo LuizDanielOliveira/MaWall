@@ -184,7 +184,7 @@ export class MfaService {
       throw new UnauthorizedException('Sessão revogada.');
     }
 
-    let passwordIsValid = false;
+    let passwordIsValid: boolean;
     try {
       passwordIsValid = await argon2.verify(user.passwordHash, currentPassword);
     } catch {
