@@ -17,8 +17,12 @@ const PROGRAM_TRUTH_PATHS = Object.freeze([
 const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
+// 06/09/2026 (Dependabot #22 por conteudo): pnpm/action-setup v4.3.0
+// (b906affc) -> v6.0.10 (0977fd99, commit apontado pela tag anotada,
+// conferido em git ls-remote) nos 3 sites de ci.yml. Mesma versao do pnpm
+// (11.9.0) e mesmas entradas; nada mais muda no arquivo.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:016c79d063d058ad6889345ceaf2bb00767c759f09bbcaeeb685dc9d52580b80";
+  "sha256:f19ca4dcc80064af6c3a6382a811634b0fa17fb39449d64488bd86273d946e38";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
@@ -26,8 +30,12 @@ const TRUSTED_CI_WORKFLOW_SHA256 =
 // (sha + 15 posicoes que nunca mais bateriam depois do #204) saiu do lane
 // Semgrep; qualquer erro de parser volta a reprovar. Criterios de aprovacao e
 // trust roots inalterados.
+// 06/09/2026 (Dependabot #21/#22/#23 por conteudo): pnpm/action-setup
+// v4.3.0 -> v6.0.10 (2 sites) e github/codeql-action v4.36.0 passa a apontar
+// para o COMMIT da tag (7211b7c8) em vez do objeto de tag anotada (f52b05f4)
+// — mesma versao, mesmas entradas. Criterios de aprovacao inalterados.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:35f14b1bd0d8f461c42cd43f682769a864bbfe086b8d46a2b6694832200af7b5";
+  "sha256:7184de42f2b3137e6d6dada259fda17348008ab2df115849b30ccfbd3a2b9ad2";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {
