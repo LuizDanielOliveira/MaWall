@@ -5,8 +5,10 @@ import {
   Columns3,
   Expand,
   ExternalLink,
+  Focus,
   Gauge,
   HelpCircle,
+  History,
   LayoutGrid,
   ListFilter,
   Minimize2,
@@ -77,7 +79,8 @@ import {
   subscribeKdsSound,
 } from "./kds-sounds";
 import { KdsEmptyIntegrated, KdsEmptyKiosk } from "./KdsEmpty";
-import { KdsHistory } from "./KdsHistory";
+import { KdsFocusView } from "./KdsFocusView";
+import { KdsHistoryDrawer } from "./KdsHistory";
 import { KdsPassView } from "./KdsPassView";
 import { resolveKdsMutationPolicy } from "./kds-remote-policy";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
@@ -246,7 +249,9 @@ export function KdsBoard({
   const [pressureOpen, setPressureOpen] = useState(false);
   const [soundOpen, setSoundOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(prefs.current.historyOpen);
+  // O historico e uma gaveta desde 07/09/2026: nunca abre sozinha ao carregar
+  // (a preferencia `historyOpen` gravada antes disso deixa de ter efeito).
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
@@ -1090,6 +1095,7 @@ export function KdsBoard({
   ];
 
   const viewButtons: { id: KdsView; label: string }[] = [
+    { id: "focus", label: t("kds.views.focus") },
     { id: "flow", label: t("kds.views.flow") },
     { id: "stations", label: t("kds.views.stations") },
     { id: "grid", label: t("kds.views.grid") },
@@ -1111,7 +1117,7 @@ export function KdsBoard({
     >
       <section
         ref={boardRef}
-        className={`kds-board mode-${mode} pressure-${snapshot.pressure.level}`}
+        className={`kds-board mode-${mode} kind-${kind} pressure-${snapshot.pressure.level}`}
         aria-label={t(kind === "bar" ? "kds.board.ariaBar" : "kds.board.aria")}
       >
         {mode === "kiosk" && (
@@ -1130,6 +1136,7 @@ export function KdsBoard({
             connection={connection}
             silenced={silenced}
             onSoundToggle={() => setSoundOpen((current) => !current)}
+            onOpenHistory={() => setHistoryOpen(true)}
             onExit={() => onExitKiosk?.()}
           />
         )}
@@ -1205,6 +1212,9 @@ export function KdsBoard({
                     className={view === entry.id ? "is-active" : ""}
                     onClick={() => setView(entry.id)}
                   >
+                    {entry.id === "focus" && (
+                      <Focus size={14} aria-hidden="true" />
+                    )}
                     {entry.id === "flow" && (
                       <Columns3 size={14} aria-hidden="true" />
                     )}
@@ -1278,6 +1288,17 @@ export function KdsBoard({
                   />
                 )}
               </div>
+
+              <button
+                type="button"
+                className="kds-tool is-icon"
+                aria-label={t("kds.hist.open")}
+                title={t("kds.hist.open")}
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History size={15} aria-hidden="true" />
+              </button>
 
               <button
                 type="button"
@@ -1495,6 +1516,31 @@ export function KdsBoard({
             */}
             {pinnedStationLocked && <p>{t("kds.board.pinnedStationLocked")}</p>}
           </div>
+        ) : view === "focus" ? (
+          <KdsFocusView
+            filtered={filtered}
+            passOrders={snapshot.passOrders}
+            kind={kind}
+            mode={mode}
+            demo={demo}
+            busyTicketId={busyTicketId}
+            recentIds={recentIds}
+            selectedTicketId={selectedTicketId}
+            pending={pending}
+            permissions={commandPermissions}
+            canSignalReady={commandPermissions.canSignalReady}
+            signalledOrderIds={signalledOrderIds}
+            signallingOrderId={signallingOrderId}
+            onAction={runAction}
+            onUndo={undoAction}
+            onItemReady={(vm, orderItemId) =>
+              void runItemReady(vm, orderItemId)
+            }
+            onSelect={setSelectedTicketId}
+            onRelease={releaseOrder}
+            onSignalReady={signalChannelReady}
+            onFocusTicket={focusTicket}
+          />
         ) : view === "pass" ? (
           <KdsPassView
             orders={snapshot.passOrders}
@@ -1533,17 +1579,12 @@ export function KdsBoard({
           />
         )}
 
-        {mode === "integrated" && (
-          <KdsHistory
-            token={token}
-            kind={kind}
-            open={historyOpen}
-            onToggle={(open) => {
-              setHistoryOpen(open);
-              saveKdsPrefs(kind, { historyOpen: open });
-            }}
-          />
-        )}
+        <KdsHistoryDrawer
+          token={token}
+          kind={kind}
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+        />
 
         {message && (
           <div className="kds-message" role="alert">
@@ -1741,6 +1782,7 @@ function KioskTopbar({
   connection,
   silenced,
   onSoundToggle,
+  onOpenHistory,
   onExit,
 }: {
   kind: KdsKind;
@@ -1750,6 +1792,7 @@ function KioskTopbar({
   connection: { tone: "ok" | "warn" | "bad"; label: string };
   silenced: boolean;
   onSoundToggle: () => void;
+  onOpenHistory: () => void;
   onExit: () => void;
 }) {
   const { t } = useTranslation();
@@ -1799,6 +1842,15 @@ function KioskTopbar({
           )}
           {connection.label}
         </span>
+        <button
+          type="button"
+          className="kds-kiosk-tool"
+          aria-label={t("kds.hist.open")}
+          title={t("kds.hist.open")}
+          onClick={onOpenHistory}
+        >
+          <History size={18} aria-hidden="true" />
+        </button>
         <button
           type="button"
           className="kds-kiosk-tool"

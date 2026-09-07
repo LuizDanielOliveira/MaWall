@@ -3,16 +3,17 @@ import { BellOff, BellRing, CheckCircle2, History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "../ui/formatters";
-import { getTableLabel } from "../components/production/production.utils";
 import { kdsQueueApi, kdsQueueKey } from "./kds-api";
-import { formatElapsed, ticketCode, type KdsKind } from "./kds-model";
+import type { KdsKind } from "./kds-model";
 import { playKdsTest, primeKdsAudio } from "./kds-sounds";
 
 /**
- * Estados vazios do KDS. No modo integrado o vazio é COMPACTO (máx. 220px) e
- * o restante da área vira informação útil (últimos concluídos). No modo
- * cozinha o vazio centraliza "LINHA LIVRE" e, após 30s, reduz o brilho para
- * poupar o painel — voltando no primeiro pedido ou toque.
+ * Estados vazios do KDS. No modo integrado o vazio e COMPACTO (max. 220px):
+ * ate 07/09/2026 ele repetia embaixo a lista "Concluidos recentemente" que ja
+ * existia no pe do quadro; agora o historico mora so na gaveta, aberta pelo
+ * botao "Ver historico" daqui. No modo cozinha o vazio centraliza "LINHA
+ * LIVRE" e, apos 30s, reduz o brilho para poupar o painel, voltando no
+ * primeiro pedido ou toque.
  */
 
 export function KdsEmptyIntegrated({
@@ -53,7 +54,9 @@ export function KdsEmptyIntegrated({
         <CheckCircle2 size={26} aria-hidden="true" />
         <div className="kds-empty-copy">
           <strong>
-            {t(kind === "bar" ? "kds.empty.barClear" : "kds.empty.kitchenClear")}
+            {t(
+              kind === "bar" ? "kds.empty.barClear" : "kds.empty.kitchenClear",
+            )}
           </strong>
           <p>{t("kds.calm.body")}</p>
           <div className="kds-empty-chips">
@@ -61,11 +64,13 @@ export function KdsEmptyIntegrated({
             <span>
               {silenced ? (
                 <>
-                  <BellOff size={12} aria-hidden="true" /> {t("kds.empty.soundOff")}
+                  <BellOff size={12} aria-hidden="true" />{" "}
+                  {t("kds.empty.soundOff")}
                 </>
               ) : (
                 <>
-                  <BellRing size={12} aria-hidden="true" /> {t("kds.empty.soundOn")}
+                  <BellRing size={12} aria-hidden="true" />{" "}
+                  {t("kds.empty.soundOn")}
                 </>
               )}
             </span>
@@ -94,26 +99,6 @@ export function KdsEmptyIntegrated({
           </button>
         </div>
       </div>
-
-      {delivered.length > 0 && (
-        <div className="kds-empty-recent">
-          <strong>{t("kds.hist.title")}</strong>
-          <ul>
-            {delivered.slice(0, 6).map((ticket) => {
-              const created = new Date(ticket.createdAt).getTime();
-              const done = new Date(ticket.deliveredAt as string).getTime();
-              return (
-                <li key={ticket.id}>
-                  <b>{ticketCode(ticket)}</b>
-                  <span>{getTableLabel(ticket)}</span>
-                  <span>{formatElapsed(done - created)}</span>
-                  <span>{formatTime(ticket.deliveredAt as string)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }
