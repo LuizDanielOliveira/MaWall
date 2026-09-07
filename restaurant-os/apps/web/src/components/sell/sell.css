@@ -1,39 +1,38 @@
 /* ==========================================================================
-   VENDER — superficie de venda rapida para quem atende EM PE, no celular.
+   VENDER — superficie de venda rapida para quem atende EM PE, no celular, e
+   BALCAO de duas metades quando ha largura (07/09/2026).
    Estrutural aqui; cor SO por token (--ros-*), como o resto do V2.
+
+   Abaixo de 1024px: coluna unica (catalogo, depois a sacola) e a barra fixa
+   do total no rodape da tela. A partir de 1024px: catalogo a esquerda e a
+   sacola a direita, fixa (sticky) sob a barra de cima, com o total e o botao
+   no rodape do proprio painel. E o MESMO DOM nos dois casos: o que muda de
+   lugar e a barra, por CSS.
    ========================================================================== */
 
 .sell-page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .9rem;
   /* Espaco para a barra fixa do total nao cobrir o ultimo produto. */
   padding-block-end: 6.5rem;
 }
 
-.sell-head {
+.sell-catalog {
+  display: grid;
+  gap: .8rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.sell-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: .6rem;
 }
 
-.sell-eyebrow {
-  margin: 0;
-  font-size: .68rem;
-  font-weight: 760;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--ros-text-muted);
-}
-
-.sell-title {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 780;
-  color: var(--ros-text);
-}
+.sell-toolbar .sell-search { flex: 1 1 16rem; }
 
 .sell-receipt {
   /* Chega em fila com o cabecalho (keyframe global de ui/components.css). */
@@ -72,12 +71,58 @@
   outline: none;
 }
 
-/* Uma coluna no celular; cresce por espaco disponivel, nao por breakpoint
-   nomeado — a mesma tela serve telefone na rua e balcao com tablet. */
+/* Categorias: filtro de um toque, um chip por categoria com contagem. */
+.sell-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.sell-categories button {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  /* 44px de alvo mesmo com texto pequeno: quem atende em pe erra o toque. */
+  min-block-size: 2.75rem;
+  padding: 0 .9rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out),
+    background var(--ros-duration-fast, 140ms) ease,
+    color var(--ros-duration-fast, 140ms) ease,
+    border-color var(--ros-duration-fast, 140ms) ease;
+}
+
+.sell-categories button:active {
+  transform: scale(.95);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+
+.sell-categories button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ros-text);
+  color: var(--ros-canvas);
+}
+
+.sell-categories button span {
+  font-family: var(--ros-font-mono);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  opacity: .75;
+}
+
+/* Cresce por espaco disponivel, nao por breakpoint nomeado — a mesma tela
+   serve telefone na rua e balcao com monitor. */
 .sell-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: .55rem;
+  gap: .6rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -87,17 +132,17 @@
   position: relative;
   inline-size: 100%;
   /* Alvo grande: dedo em movimento, nao mouse. */
-  min-block-size: 4.6rem;
+  min-block-size: 5.6rem;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: .25rem;
-  padding: .7rem .8rem;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: .35rem;
+  padding: .8rem .85rem;
   overflow: hidden;
   isolation: isolate;
   border: 1px solid var(--ros-border);
-  border-radius: .85rem;
+  border-radius: .95rem;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   text-align: start;
@@ -161,8 +206,38 @@
   from { transform: scale(.4); }
 }
 
-.sell-product-name { font-size: .88rem; font-weight: 700; }
-.sell-product-price { font-size: .84rem; color: var(--ros-text-muted); }
+.sell-product-name {
+  font-size: .95rem;
+  font-weight: 750;
+  line-height: 1.25;
+  /* O selo de quantidade mora no canto: o nome nao passa por baixo dele. */
+  padding-inline-end: 1.6rem;
+}
+
+.sell-product-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.sell-product-price {
+  font-family: var(--ros-font-mono);
+  font-size: .86rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-soft);
+}
+
+.sell-product-cat {
+  font-size: .62rem;
+  font-weight: 760;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Selo de "este item pede escolha": avisa ANTES do toque, para o operador nao
    descobrir o passo extra so quando o dialogo abrir. */
@@ -177,11 +252,52 @@
   text-transform: uppercase;
 }
 
-.sell-cart {
+/* ---- Sacola ------------------------------------------------------------- */
+
+.sell-cart-panel {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+}
+
+.sell-cart-head {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+
+.sell-cart-head strong {
+  font-family: var(--ros-font-display);
+  font-size: 1.05rem;
+  letter-spacing: -.02em;
+}
+
+.sell-cart-head > span {
+  font-family: var(--ros-font-mono);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+}
+
+.sell-cart-head .ds-btn { margin-inline-start: auto; }
+
+.sell-cart,
+.sell-cart-empty {
   border: 1px solid var(--ros-border-strong);
   border-radius: .9rem;
   background: var(--ros-surface-raised);
   padding: .6rem;
+}
+
+.sell-cart-empty {
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+  margin: 0;
+  padding: 1.6rem .8rem;
+  color: var(--ros-text-muted);
+  font-size: .875rem;
+  text-align: center;
 }
 
 .sell-cart ul { margin: 0; padding: 0; list-style: none; }
@@ -211,6 +327,7 @@
 
 /* A escolha e o que separa duas linhas do mesmo produto. */
 .sell-cart-choice { font-size: .74rem; font-weight: 600; color: var(--ros-text-muted); }
+.sell-cart-each { font-size: .72rem; font-weight: 600; color: var(--ros-text-muted); font-variant-numeric: tabular-nums; }
 
 .sell-cart-controls {
   display: inline-flex;
@@ -228,10 +345,24 @@
   background: var(--ros-surface);
   color: var(--ros-text);
   cursor: pointer;
+  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
 }
 
+.sell-cart-controls button:active:not(:disabled) {
+  transform: scale(.92);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+
+.sell-cart-controls button:disabled { opacity: .5; cursor: not-allowed; }
+
 .sell-cart-controls b { min-inline-size: 1.4rem; text-align: center; font-variant-numeric: tabular-nums; }
-.sell-cart-total { font-size: .88rem; font-weight: 720; font-variant-numeric: tabular-nums; color: var(--ros-text); }
+
+.sell-cart-total {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ros-text);
+}
 
 .sell-customer {
   display: flex;
@@ -293,6 +424,69 @@
 
 .sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
 .sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }
+.sell-error-global { grid-column: 1 / -1; }
+
+/* ==========================================================================
+   BALCAO (>= 1024px): catalogo a esquerda, sacola fixa a direita.
+   A barra do total deixa de ser fixa na tela e vira o rodape do painel; o
+   respiro do fim da pagina some, porque nada mais cobre o ultimo produto.
+   `top` = altura da barra de cima do aplicativo (78px, styles.css) + folga.
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .sell-page {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+    align-items: start;
+    gap: 1.1rem;
+    padding-block-end: 0;
+  }
+
+  .sell-grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: .7rem;
+  }
+
+  .sell-product { min-block-size: 6.6rem; }
+
+  .sell-cart-panel {
+    position: sticky;
+    top: calc(78px + .75rem);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0;
+    max-block-size: calc(100dvh - 78px - 1.5rem);
+    border: 1px solid var(--ros-border-strong);
+    border-radius: 1rem;
+    background: var(--ros-surface);
+    overflow: hidden;
+  }
+
+  .sell-cart-head {
+    padding: .85rem 1rem;
+    border-block-end: 1px solid var(--ros-border);
+  }
+
+  .sell-cart,
+  .sell-cart-empty {
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .4rem 1rem .8rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .sell-cart-empty { padding: 2.4rem 1rem; }
+
+  .sell-bar {
+    position: static;
+    padding: .85rem 1rem 1rem;
+    border-block-start: 1px solid var(--ros-border-strong);
+    background: var(--ros-surface-raised);
+  }
+
+  .sell-bar-total b { font-size: 1.45rem; }
+}
 
 /* ==========================================================================
    A BARRA DE VENDA NAO PODE FICAR EMBAIXO DA NAVEGACAO.
@@ -333,11 +527,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sell-product,
-  .sell-product::after {
+  .sell-product::after,
+  .sell-categories button,
+  .sell-cart-controls button {
     transition: none;
   }
 
-  .sell-product:active:not(:disabled) {
+  .sell-product:active:not(:disabled),
+  .sell-categories button:active,
+  .sell-cart-controls button:active:not(:disabled) {
     transform: none;
   }
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
-import { api, type Product } from "../../lib/api";
+import { api, type Category, type Product } from "../../lib/api";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -13,9 +13,7 @@ import { emberPointerDown } from "../../ui/press-ember";
 import { flyTo } from "../../ui/fly-to";
 import { Button, type ButtonActionState } from "../../ui/components/Button";
 import { RollingNumber } from "../../ui/components/RollingNumber";
-import {
-  RemoteDataBoundary,
-} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   addCartLine,
@@ -31,6 +29,9 @@ import {
 } from "../orders/direct-cart";
 import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
 import "./sell.css";
+
+/** Chave do chip "Sem categoria": produto sem categoryId agrupa aqui. */
+const UNCATEGORIZED = "__uncategorized__";
 
 /**
  * VENDER — a tela de quem atende em pe, no celular, sem mesa.
@@ -102,12 +103,75 @@ export function SellCenter({
     refetchIntervalInBackground: false,
   });
 
+  /*
+   * CATEGORIAS COMO FILTRO DE UM TOQUE. Quem atende em pe nao digita: com
+   * quarenta produtos a busca por texto era o unico caminho. As categorias
+   * vem do mesmo cadastro do cardapio; sem categoria cadastrada, nenhum chip
+   * aparece e a tela fica como era. A consulta e a mesma chave do cardapio
+   * (["categories"]), entao o cache e compartilhado.
+   */
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    enabled: Boolean(token),
+    queryFn: () => api.categories(token as string),
+    staleTime: 5 * 60_000,
+  });
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+
+  const sellable = useMemo(
+    () => (productsQuery.data ?? []).filter(productIsSellable),
+    [productsQuery.data],
+  );
+  const categoryChips = useMemo(() => {
+    const counts = new Map<string | null, number>();
+    for (const product of sellable) {
+      const key = product.categoryId ?? null;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const named = (categoriesQuery.data ?? [])
+      .filter((category: Category) => counts.has(category.id))
+      .sort((a: Category, b: Category) => a.sortOrder - b.sortOrder)
+      .map((category: Category) => ({
+        id: category.id as string | null,
+        name: category.name,
+        count: counts.get(category.id) ?? 0,
+      }));
+    if (counts.has(null) && named.length > 0) {
+      named.push({ id: UNCATEGORIZED, name: "", count: counts.get(null) ?? 0 });
+    }
+    return named;
+  }, [sellable, categoriesQuery.data]);
+  const categoryNames = useMemo(
+    () =>
+      new Map(
+        (categoriesQuery.data ?? []).map((category: Category) => [
+          category.id,
+          category.name,
+        ]),
+      ),
+    [categoriesQuery.data],
+  );
+  // "Todos" e o estado inicial; um chip selecionado que sumiu do cardapio
+  // volta para "Todos" em vez de deixar a grade vazia sem explicacao.
+  const activeCategory =
+    categoryId !== null && !categoryChips.some((chip) => chip.id === categoryId)
+      ? null
+      : categoryId;
+
   const products = useMemo(() => {
-    const all = (productsQuery.data ?? []).filter(productIsSellable);
+    const scoped =
+      activeCategory === null
+        ? sellable
+        : sellable.filter(
+            (product) =>
+              (product.categoryId ?? UNCATEGORIZED) === activeCategory,
+          );
     const term = search.trim().toLowerCase();
-    if (!term) return all;
-    return all.filter((product) => product.name.toLowerCase().includes(term));
-  }, [productsQuery.data, search]);
+    if (!term) return scoped;
+    return scoped.filter((product) =>
+      product.name.toLowerCase().includes(term),
+    );
+  }, [sellable, activeCategory, search]);
   const sellableProductIds = useMemo(
     () =>
       new Set(
@@ -131,11 +195,7 @@ export function SellCenter({
 
   useEffect(() => {
     onRemoteStateChange?.(productsState, productsQuery.dataUpdatedAt);
-  }, [
-    onRemoteStateChange,
-    productsQuery.dataUpdatedAt,
-    productsState,
-  ]);
+  }, [onRemoteStateChange, productsQuery.dataUpdatedAt, productsState]);
 
   const totalCents = useMemo(() => cartTotalCents(lines), [lines]);
   const itemCount = useMemo(() => cartItemCount(lines), [lines]);
@@ -174,6 +234,11 @@ export function SellCenter({
     if (submitting.current || !sellableProductIds.has(entry.productId)) return;
     setChoosing(null);
     setLines((current) => addCartLine(current, entry));
+  };
+
+  const clearCart = () => {
+    if (submitting.current) return;
+    setLines([]);
   };
 
   const changeQuantity = (lineId: string, delta: number) => {
@@ -234,180 +299,267 @@ export function SellCenter({
       onRetry={() => productsQuery.refetch()}
       blockInteractionWhenStale
     >
+      {/*
+        BALCAO DE DUAS METADES (07/09/2026). A tela nasceu para o celular na
+        rua e estava sendo usada num monitor: uma fileira de ladrilhos pequenos
+        e 80 % de vazio, com a sacola invisivel ate o primeiro toque. A partir
+        de 1024px o catalogo fica a esquerda e a sacola a direita, fixa, com o
+        total e o botao no proprio rodape dela; abaixo disso a coluna e uma so,
+        a sacola volta para baixo da grade e a barra fixa do total continua
+        (com a regra dos 760px que impede a navegacao de cobrir o botao).
+        A barra de cima do aplicativo e dona do H1, entao esta tela nao repete
+        titulo nenhum.
+      */}
       <div className="sell-page ros-cascade" aria-busy={sale.isPending}>
-      <header className="sell-head">
-        <div>
-          <p className="sell-eyebrow">{t("sell.eyebrow")}</p>
-          <h1 className="sell-title">{t("sell.title")}</h1>
-        </div>
-        {lastSale && (
-          <p className="sell-receipt" role="status">
-            <Check size={16} aria-hidden="true" />
-            {t("sell.registered", { code: lastSale })}
-          </p>
-        )}
-      </header>
+        <div className="sell-catalog">
+          <div className="sell-toolbar">
+            <label className="sell-search">
+              <Search size={18} aria-hidden="true" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t("sell.searchPlaceholder")}
+                aria-label={t("sell.searchPlaceholder")}
+                type="search"
+              />
+            </label>
+            {lastSale && (
+              <p className="sell-receipt" role="status">
+                <Check size={16} aria-hidden="true" />
+                {t("sell.registered", { code: lastSale })}
+              </p>
+            )}
+          </div>
 
-      <label className="sell-search">
-        <Search size={18} aria-hidden="true" />
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("sell.searchPlaceholder")}
-          aria-label={t("sell.searchPlaceholder")}
-          type="search"
-        />
-      </label>
-
-      {productsQuery.isLoading ? (
-        <p className="sell-empty">{t("sell.loading")}</p>
-      ) : products.length === 0 ? (
-        <p className="sell-empty">{t("sell.noProducts")}</p>
-      ) : (
-        <ul className="sell-grid ros-cascade">
-          {products.map((product) => (
-            <li key={product.id}>
+          {categoryChips.length > 0 && (
+            <div
+              className="sell-categories"
+              role="group"
+              aria-label={t("sell.categoriesAria")}
+            >
               <button
                 type="button"
-                className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
-                disabled={sale.isPending}
-                onPointerDown={emberPointerDown}
-                onClick={(event) => pick(product, event.currentTarget)}
+                aria-pressed={activeCategory === null}
+                onClick={() => setCategoryId(null)}
               >
-                {/* Selo de quantidade: salta ao entrar; decorativo, porque a
-                    sacola abaixo ja diz a quantidade em texto. */}
-                {quantityByProduct.has(product.id) && (
-                  <span className="sell-product-qty" aria-hidden="true">
-                    {quantityByProduct.get(product.id)}
-                  </span>
-                )}
-                <span className="sell-product-name">{product.name}</span>
-                <span className="sell-product-price">
-                  {formatCurrency(product.priceCents)}
-                </span>
-                {/* Avisa ANTES do toque que este item pede escolha: quem esta
-                    com o cliente na frente decide por onde comecar. */}
-                {productNeedsChoice(product) && (
-                  <span className="sell-product-choice">
-                    {t("sell.needsChoice")}
-                  </span>
-                )}
+                {t("sell.allCategories")}
+                <span>{sellable.length}</span>
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              {categoryChips.map((chip) => (
+                <button
+                  key={chip.id ?? UNCATEGORIZED}
+                  type="button"
+                  aria-pressed={activeCategory === chip.id}
+                  onClick={() => setCategoryId(chip.id)}
+                >
+                  {chip.id === UNCATEGORIZED
+                    ? t("sell.uncategorized")
+                    : chip.name}
+                  <span>{chip.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
-      {lines.length > 0 && (
-        <section className="sell-cart" aria-label={t("sell.cartAria")}>
-          <ul>
-            {lines.map((line) => (
-              <li key={line.id}>
-                <span className="sell-cart-name">
-                  {line.name}
-                  {/* Duas linhas do mesmo produto so se distinguem pela
-                      escolha: sem esta frase o operador nao sabe qual e qual. */}
-                  {line.modifierSummary && (
-                    <small className="sell-cart-choice">
-                      {line.modifierSummary}
-                    </small>
-                  )}
-                  {!sellableProductIds.has(line.productId) && (
-                    <small className="sell-error" role="alert">
-                      {t("sell.unavailableCart", { name: line.name })}
-                    </small>
-                  )}
-                </span>
-                <span className="sell-cart-controls">
+          {productsQuery.isLoading ? (
+            <p className="sell-empty">{t("sell.loading")}</p>
+          ) : sellable.length === 0 ? (
+            <p className="sell-empty">{t("sell.noProducts")}</p>
+          ) : products.length === 0 ? (
+            <p className="sell-empty">{t("sell.noProductsInCategory")}</p>
+          ) : (
+            <ul className="sell-grid ros-cascade">
+              {products.map((product) => (
+                <li key={product.id}>
                   <button
                     type="button"
+                    className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
                     disabled={sale.isPending}
-                    onClick={() => {
-                      if (submitting.current) return;
-                      if (!sellableProductIds.has(line.productId)) {
-                        setLines((current) => removeCartLine(current, line.id));
-                      } else {
-                        changeQuantity(line.id, -1);
-                      }
-                    }}
-                    aria-label={t(
-                      sellableProductIds.has(line.productId)
-                        ? "sell.decrease"
-                        : "sell.remove",
-                      { name: line.name },
+                    onPointerDown={emberPointerDown}
+                    onClick={(event) => pick(product, event.currentTarget)}
+                  >
+                    {/* Selo de quantidade: salta ao entrar; decorativo, porque a
+                        sacola ao lado ja diz a quantidade em texto. */}
+                    {quantityByProduct.has(product.id) && (
+                      <span className="sell-product-qty" aria-hidden="true">
+                        {quantityByProduct.get(product.id)}
+                      </span>
                     )}
-                  >
-                    {line.quantity === 1 || !sellableProductIds.has(line.productId) ? <Trash2 size={16} /> : <Minus size={16} />}
+                    <span className="sell-product-name">{product.name}</span>
+                    <span className="sell-product-foot">
+                      <span className="sell-product-price">
+                        {formatCurrency(product.priceCents)}
+                      </span>
+                      {/* Avisa ANTES do toque que este item pede escolha: quem
+                          esta com o cliente na frente decide por onde comecar.
+                          Sem escolha, a categoria vira a legenda do ladrilho. */}
+                      {productNeedsChoice(product) ? (
+                        <span className="sell-product-choice">
+                          {t("sell.needsChoice")}
+                        </span>
+                      ) : product.categoryId &&
+                        categoryNames.has(product.categoryId) ? (
+                        <span className="sell-product-cat">
+                          {categoryNames.get(product.categoryId)}
+                        </span>
+                      ) : null}
+                    </span>
                   </button>
-                  <b aria-live="polite">{line.quantity}</b>
-                  <button
-                    type="button"
-                    disabled={
-                      sale.isPending || !sellableProductIds.has(line.productId)
-                    }
-                    onClick={() => changeQuantity(line.id, 1)}
-                    aria-label={t("sell.increase", { name: line.name })}
-                  >
-                    <Plus size={16} />
-                  </button>
-                </span>
-                <span className="sell-cart-total">
-                  {formatCurrency(line.unitPriceCents * line.quantity)}
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          <label className="sell-customer">
-            <span>{t("sell.customerOptional")}</span>
-            <input
-              value={customerName}
-              disabled={sale.isPending}
-              onChange={(event) => {
-                if (!submitting.current) setCustomerName(event.target.value);
-              }}
-              placeholder={t("sell.customerPlaceholder")}
-            />
-          </label>
-        </section>
-      )}
-
-      <footer className="sell-bar">
-        <div className="sell-bar-total" ref={totalRef}>
-          <span>{t("sell.itemCount", { count: itemCount })}</span>
-          <b>
-            <RollingNumber value={formatCurrency(totalCents)} />
-          </b>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <Button
-          variant="primary"
-          size="lg"
-          className="sell-confirm"
-          state={confirmState}
-          // Enquanto confirma (success) a sacola ja esvaziou e `canSell` e
-          // falso; o botao nao pode apagar no meio do risco verde.
-          disabled={!canSell && confirmState === "idle"}
-          onClick={registerSale}
-          iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
-        >
-          {sale.isPending ? t("sell.registering") : t("sell.register")}
-        </Button>
-      </footer>
 
-      {sale.isError && (
-        <p className="sell-error" role="alert">
-          {operatorErrorMessage(sale.error, t, t("sell.failed"))}
-        </p>
-      )}
+        <aside className="sell-cart-panel" aria-label={t("sell.cart")}>
+          <header className="sell-cart-head">
+            <strong>{t("sell.cart")}</strong>
+            <span>{t("sell.itemCount", { count: itemCount })}</span>
+            {lines.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={sale.isPending}
+                onClick={clearCart}
+              >
+                {t("sell.clearCart")}
+              </Button>
+            )}
+          </header>
 
-      {choosing && token && !sale.isPending && (
-        <ProductChoiceDialog
-          token={token}
-          product={choosing}
-          onClose={() => setChoosing(null)}
-          onConfirm={addChosen}
-        />
-      )}
+          {/* A sacola vazia nao e uma sacola: o bloco `.sell-cart` so existe
+              com linhas dentro, e o teste de comportamento se apoia nisso para
+              saber que a venda terminou. */}
+          {lines.length === 0 ? (
+            <p className="sell-cart-empty">
+              <ShoppingBag size={22} aria-hidden="true" />
+              {t("sell.cartEmpty")}
+            </p>
+          ) : (
+            <section className="sell-cart" aria-label={t("sell.cartAria")}>
+              <ul>
+                {lines.map((line) => (
+                  <li key={line.id}>
+                    <span className="sell-cart-name">
+                      {line.name}
+                      {/* Duas linhas do mesmo produto so se distinguem pela
+                            escolha: sem esta frase o operador nao sabe qual e qual. */}
+                      {line.modifierSummary && (
+                        <small className="sell-cart-choice">
+                          {line.modifierSummary}
+                        </small>
+                      )}
+                      <small className="sell-cart-each">
+                        {t("sell.each", {
+                          price: formatCurrency(line.unitPriceCents),
+                        })}
+                      </small>
+                      {!sellableProductIds.has(line.productId) && (
+                        <small className="sell-error" role="alert">
+                          {t("sell.unavailableCart", { name: line.name })}
+                        </small>
+                      )}
+                    </span>
+                    <span className="sell-cart-controls">
+                      <button
+                        type="button"
+                        disabled={sale.isPending}
+                        onClick={() => {
+                          if (submitting.current) return;
+                          if (!sellableProductIds.has(line.productId)) {
+                            setLines((current) =>
+                              removeCartLine(current, line.id),
+                            );
+                          } else {
+                            changeQuantity(line.id, -1);
+                          }
+                        }}
+                        aria-label={t(
+                          sellableProductIds.has(line.productId)
+                            ? "sell.decrease"
+                            : "sell.remove",
+                          { name: line.name },
+                        )}
+                      >
+                        {line.quantity === 1 ||
+                        !sellableProductIds.has(line.productId) ? (
+                          <Trash2 size={16} />
+                        ) : (
+                          <Minus size={16} />
+                        )}
+                      </button>
+                      <b aria-live="polite">{line.quantity}</b>
+                      <button
+                        type="button"
+                        disabled={
+                          sale.isPending ||
+                          !sellableProductIds.has(line.productId)
+                        }
+                        onClick={() => changeQuantity(line.id, 1)}
+                        aria-label={t("sell.increase", { name: line.name })}
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </span>
+                    <span className="sell-cart-total">
+                      {formatCurrency(line.unitPriceCents * line.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <label className="sell-customer">
+                <span>{t("sell.customerOptional")}</span>
+                <input
+                  value={customerName}
+                  disabled={sale.isPending}
+                  onChange={(event) => {
+                    if (!submitting.current)
+                      setCustomerName(event.target.value);
+                  }}
+                  placeholder={t("sell.customerPlaceholder")}
+                />
+              </label>
+            </section>
+          )}
+
+          <footer className="sell-bar">
+            <div className="sell-bar-total" ref={totalRef}>
+              <span>{t("sell.total")}</span>
+              <b>
+                <RollingNumber value={formatCurrency(totalCents)} />
+              </b>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              className="sell-confirm"
+              state={confirmState}
+              // Enquanto confirma (success) a sacola ja esvaziou e `canSell` e
+              // falso; o botao nao pode apagar no meio do risco verde.
+              disabled={!canSell && confirmState === "idle"}
+              onClick={registerSale}
+              iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
+            >
+              {sale.isPending ? t("sell.registering") : t("sell.register")}
+            </Button>
+          </footer>
+        </aside>
+
+        {sale.isError && (
+          <p className="sell-error sell-error-global" role="alert">
+            {operatorErrorMessage(sale.error, t, t("sell.failed"))}
+          </p>
+        )}
+
+        {choosing && token && !sale.isPending && (
+          <ProductChoiceDialog
+            token={token}
+            product={choosing}
+            onClose={() => setChoosing(null)}
+            onConfirm={addChosen}
+          />
+        )}
       </div>
     </RemoteDataBoundary>
   );
