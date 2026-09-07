@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { RollingNumber } from "../../ui/components/RollingNumber";
 import type { TFunction } from "i18next";
 import type {
   CashRegisterSummary,
@@ -385,7 +386,7 @@ export function OverviewSection({
 
   return (
     <div
-      className="ros-overview-root"
+      className="ros-overview-root ros-cascade"
       aria-busy={Object.values(sourceStates).some((state) => state === "loading")}
     >
       <section className={`ros-overview-opening is-${stateTone}`} aria-labelledby="ros-overview-title">
@@ -426,7 +427,9 @@ export function OverviewSection({
             <strong>{overviewCashStateLabel(t, sourceStates.cash, cashSummary)}</strong>
           </div>
           <div className="ros-overview-occupancy">
-            <strong>{floorKnown ? `${pulse.occupancyPct}%` : "—"}</strong>
+            <strong>
+              <RollingNumber value={floorKnown ? `${pulse.occupancyPct}%` : "—"} />
+            </strong>
             <span>
               {floorKnown
                 ? t("overview.header.occupancyNow")
@@ -1096,7 +1099,15 @@ function OverviewFactCard({
         <span className="ros-overview-fact-icon" aria-hidden="true">{fact.icon}</span>
         <span className="ros-overview-timeframe">{fact.timeframe}</span>
       </header>
-      <strong className="ros-overview-fact-value">{value}</strong>
+      <strong className="ros-overview-fact-value">
+        {/* Numero pronto rola digito a digito quando muda (Movimento Brasa);
+            os textos de estado (atualizando, indisponivel) nao sao numeros. */}
+        {isLoading || isError || isForbidden || isUnavailable ? (
+          value
+        ) : (
+          <RollingNumber value={value} />
+        )}
+      </strong>
       <h3>{fact.label}</h3>
       <p>{detail}</p>
       <footer>

@@ -1,0 +1,59 @@
+/*
+ * Numeros vivos (RollingNumber.tsx). O componente herda fonte, tamanho e cor
+ * de quem o envolve; aqui so vive a mecanica das colunas. Cada caractere e uma
+ * janela de 1em (line-height 1, overflow hidden) e a pilha de 0-9 rola em
+ * multiplos de 1em. As palavras sao blocos que nao quebram; entre elas ha um
+ * espaco real, entao a linha quebra como texto quebraria.
+ */
+.ros-roll {
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-roll-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ros-roll-word {
+  display: inline-flex;
+  align-items: flex-start;
+  vertical-align: baseline;
+  height: 1em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ros-roll-col {
+  display: inline-block;
+  height: 1em;
+  line-height: 1;
+  overflow: hidden;
+}
+
+.ros-roll-stack {
+  display: block;
+  transition: transform var(--ros-duration-story, 720ms)
+    var(--ros-ease-spring, ease-out);
+  will-change: transform;
+}
+
+.ros-roll-stack i {
+  display: block;
+  height: 1em;
+  line-height: 1;
+  font-style: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-roll-stack {
+    transition: none;
+  }
+}

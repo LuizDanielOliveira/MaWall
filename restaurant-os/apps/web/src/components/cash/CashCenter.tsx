@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "./shift-close.css";
 import "../../features/commerce/commerce-v2.css";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
+import { RollingNumber } from "../../ui/components/RollingNumber";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -740,7 +741,7 @@ export function CashCenter({
   }
 
   return (
-    <section className="commerce-v2 commerce-v2--cash cash-center">
+    <section className="commerce-v2 commerce-v2--cash cash-center ros-cascade">
       <header className="cash-center-header">
         <div>
           <span>{t("cash.center.kicker")}</span>
@@ -2154,7 +2155,11 @@ function CashMetric({
     <div className={tone ? `cash-metric is-${tone}` : "cash-metric"}>
       {icon && <span>{icon}</span>}
       <div>
-        <strong>{value}</strong>
+        <strong>
+          {/* Dinheiro ja formatado rola digito a digito a cada venda
+              (Movimento Brasa); um no React (esqueleto, aviso) passa direto. */}
+          {typeof value === "string" ? <RollingNumber value={value} /> : value}
+        </strong>
         <small>{label}</small>
       </div>
     </div>

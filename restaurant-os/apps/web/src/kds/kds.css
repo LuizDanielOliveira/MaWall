@@ -757,7 +757,9 @@
 }
 
 .kds-ticket.is-recent {
-  animation: kds-arrive 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* Movimento Brasa: o ticket novo chega com massa, na mola do sistema. */
+  animation: kds-arrive var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .kds-ticket.is-busy {
@@ -782,6 +784,27 @@
   border: 1px solid color-mix(in srgb, var(--ros-brand-strong) 45%, transparent);
   border-radius: var(--kds-radius-sm);
   background: var(--ros-surface-soft);
+  /* "Pronto" confirmou: a faixa chega na mola e o risco salta. */
+  animation: kds-confirm-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+}
+
+.kds-ticket-undo-text > svg {
+  animation: kds-confirm-pop var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+}
+
+@keyframes kds-confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes kds-confirm-pop {
+  from {
+    transform: scale(0.4) rotate(-12deg);
+  }
 }
 
 .kds-ticket-undo-text {
@@ -1218,6 +1241,7 @@
 /* ---- Ação principal ------------------------------------------------------- */
 
 .kds-ticket-action {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1225,6 +1249,8 @@
   width: 100%;
   min-height: var(--kds-action-h);
   padding: 0 14px;
+  overflow: hidden;
+  isolation: isolate;
   border: 1px solid transparent;
   border-radius: var(--kds-radius-sm);
   font-family: var(--kds-font);
@@ -1233,6 +1259,39 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* Peso (Movimento Brasa): aperta em 90 ms, solta na mola. */
+  transition: transform var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
+}
+
+.kds-ticket-action:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: var(--ros-duration-press, 90ms);
+  transition-timing-function: var(--ros-ease-standard, ease);
+}
+
+/* Brasa: circulo cheio e desfocado no ponto do toque (KdsTicketCard escreve
+   --ros-press-x/y e `is-pressed` via ui/press-ember.ts). */
+.kds-ticket-action::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  background: rgba(255, 236, 224, 0.5);
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard, ease);
+}
+
+.kds-ticket-action.is-pressed::after {
+  opacity: 1;
+  transition: none;
 }
 
 .mode-kiosk .kds-ticket-action {
@@ -1989,7 +2048,7 @@
 @keyframes kds-arrive {
   from {
     opacity: 0;
-    transform: translateY(-7px);
+    transform: translateY(-10px) scale(0.97);
   }
 }
 
@@ -2131,8 +2190,19 @@
   .kds-ticket.is-recent,
   .kds-timer.is-just-late,
   .kds-pass-order.is-complete,
+  .kds-ticket-undo,
+  .kds-ticket-undo-text > svg,
   .kds-spin {
     animation: none;
+  }
+
+  .kds-ticket-action,
+  .kds-ticket-action::after {
+    transition: none;
+  }
+
+  .kds-ticket-action:active:not(:disabled) {
+    transform: none;
   }
 
   .kds-ticket-undo-bar::after {

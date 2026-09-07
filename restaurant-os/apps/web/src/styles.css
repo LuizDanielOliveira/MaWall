@@ -888,7 +888,8 @@ textarea:focus-visible {
      lib/section-swap-stacking-contract.test.mjs (05/09/2026). */
   isolation: isolate;
   min-width: 0;
-  animation: app-section-enter 240ms var(--ease-out) backwards;
+  animation: app-section-enter var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, var(--ease-out)) backwards;
 }
 
 .app-section-swap.is-pending {
@@ -918,7 +919,7 @@ textarea:focus-visible {
 @keyframes app-section-enter {
   from {
     opacity: 0.82;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
 
   to {

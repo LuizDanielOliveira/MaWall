@@ -34,10 +34,16 @@ export function playOperationalChange(element: HTMLElement | null): () => void {
     return noop;
   }
 
+  // Movimento Brasa: enquanto a mudanca anima, o elemento carrega
+  // `data-operational-change` para o CSS desenhar o anel de brasa (um
+  // pseudo-elemento; a WAAPI nao alcanca pseudo em todo navegador do alvo).
+  // Sai junto com a animacao, terminada ou cancelada.
+  element.dataset.operationalChange = "";
   const release = () => {
     doc.removeEventListener("visibilitychange", onVisibility);
     preference?.removeEventListener("change", onPreference);
     if (running.get(element) === stop) running.delete(element);
+    delete element.dataset.operationalChange;
     animation.onfinish = null;
     animation.oncancel = null;
   };

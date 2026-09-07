@@ -738,3 +738,11 @@
     justify-content: center;
   }
 }
+
+/* Movimento reduzido: o dialogo do editor aparece pronto (o pulso do estado
+   "sujo" ja so roda sob no-preference, acima). */
+@media (prefers-reduced-motion: reduce) {
+  .floor-editor-v2.is-editor .editor-shell-dialog {
+    animation: none;
+  }
+}

@@ -2427,7 +2427,10 @@
   color: var(--ros-ink);
   background: var(--ros-surface-raised);
   box-shadow: var(--ros-shadow-lg);
-  animation: salon-live-inspector-enter 180ms ease-out both;
+  /* Nasce onde a mao estava (--ros-origin-x/y, ui/press-origin.ts). */
+  transform-origin: var(--ros-origin-x, 100%) var(--ros-origin-y, 0%);
+  animation: salon-live-inspector-enter var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
 }
 
 /* Popover ANCORADO à mesa: variáveis em px projetadas por getScreenCTM;
@@ -2444,23 +2447,40 @@
   overflow: visible;
   transform: translate(-50%, calc(-100% - 15px));
   transform-origin: bottom center;
-  /* Anima SÓ opacidade — a entrada base anima transform e mataria o -50%
-     de centralização (deslocando o popover ~meia-largura pra direita). */
-  animation: salon-live-anchor-fade 140ms ease-out both;
+  /* ORIGEM (Movimento Brasa): o popover nasce na mesa — escala a partir da
+     ponta da seta, na mola. O keyframe repete o translate de centralização
+     porque a entrada base anima transform e mataria o -50% (deslocando o
+     popover ~meia-largura pra direita). */
+  animation: salon-live-anchor-rise var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
 }
 
-@keyframes salon-live-anchor-fade {
+@keyframes salon-live-anchor-rise {
   from {
     opacity: 0;
+    transform: translate(-50%, calc(-100% - 15px)) scale(0.72);
   }
   to {
     opacity: 1;
+    transform: translate(-50%, calc(-100% - 15px)) scale(1);
   }
 }
 
 .ros-floor-v3 .salon-live-inspector.is-anchored.is-below {
   transform: translate(-50%, 15px);
   transform-origin: top center;
+  animation-name: salon-live-anchor-rise-below;
+}
+
+@keyframes salon-live-anchor-rise-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 15px) scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 15px) scale(1);
+  }
 }
 
 .ros-floor-v3 .salon-live-inspector-arrow {
@@ -3050,11 +3070,11 @@
 @keyframes salon-live-inspector-enter {
   from {
     opacity: 0;
-    transform: translateX(12px) scale(0.98);
+    transform: scale(0.88);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: scale(1);
   }
 }
 
@@ -3385,6 +3405,32 @@
   border-radius: var(--ros-radius-md, 14px);
   background: var(--ros-surface-raised, #fff);
   box-shadow: -18px 0 48px rgba(0, 0, 0, 0.16);
+  /* ORIGEM (Movimento Brasa): a gaveta nasce na mesa tocada. SalonView escreve
+     --ros-origin-x/y (ui/press-origin.ts) em porcentagem do proprio retangulo;
+     sem toque recente (teclado, evento), a origem cai no canto da planta. */
+  transform-origin: var(--ros-origin-x, 0%) var(--ros-origin-y, 20%);
+  animation: salon-table-drawer-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+}
+
+@keyframes salon-table-drawer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+/* No celular a gaveta e uma folha inferior: sobe do polegar, na mola de gaveta. */
+@keyframes salon-table-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-floor-v2 .salon-table-drawer {
+    animation: none;
+  }
 }
 
 .ros-floor-v2 .salon-table-drawer-head {
@@ -3515,6 +3561,10 @@
     max-height: 62vh;
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.22);
+    transform-origin: bottom center;
+    animation-name: salon-table-sheet-in;
+    animation-duration: var(--ros-duration-drawer, 520ms);
+    animation-timing-function: var(--ros-ease-drawer, ease-out);
   }
 
   .ros-floor-v2 .salon-command-strip > span {
