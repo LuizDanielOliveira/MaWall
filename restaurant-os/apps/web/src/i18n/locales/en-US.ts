@@ -241,8 +241,6 @@ const enUS: TranslationResource = {
     openModule: "Open module",
   },
   sell: {
-    eyebrow: "Quick sale",
-    title: "Sell",
     searchPlaceholder: "Search product",
     loading: "Loading products…",
     noProducts: "No available product in the menu.",
@@ -260,6 +258,15 @@ const enUS: TranslationResource = {
     remove: "Remove {{name}}",
     unavailableCart: "{{name}} is unavailable. Remove it or choose another product.",
     needsChoice: "Choose",
+    cart: "Bag",
+    cartEmpty: "Tap a product to start the sale.",
+    allCategories: "All",
+    uncategorized: "No category",
+    categoriesAria: "Categories",
+    clearCart: "Clear bag",
+    noProductsInCategory: "No product in this category.",
+    total: "Total",
+    each: "{{price}} each",
   },
   waiter: {
     common: {

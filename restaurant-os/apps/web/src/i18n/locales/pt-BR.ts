@@ -252,8 +252,6 @@ const ptBR = {
     openModule: "Abrir módulo",
   },
   sell: {
-    eyebrow: "Venda rápida",
-    title: "Vender",
     searchPlaceholder: "Buscar produto",
     loading: "Carregando produtos…",
     noProducts: "Nenhum produto disponível no cardápio.",
@@ -271,6 +269,15 @@ const ptBR = {
     remove: "Remover {{name}}",
     unavailableCart: "{{name}} está indisponível. Remova o item ou escolha outro produto.",
     needsChoice: "Escolher",
+    cart: "Sacola",
+    cartEmpty: "Toque num produto para começar a venda.",
+    allCategories: "Todos",
+    uncategorized: "Sem categoria",
+    categoriesAria: "Categorias",
+    clearCart: "Limpar sacola",
+    noProductsInCategory: "Nenhum produto nesta categoria.",
+    total: "Total",
+    each: "{{price}} cada",
   },
   waiter: {
     common: {
