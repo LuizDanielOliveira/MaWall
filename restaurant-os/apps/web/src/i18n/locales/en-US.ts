@@ -484,7 +484,6 @@ const enUS: TranslationResource = {
     // ---- KDS (new dual-mode kitchen board) ---------------------------------
     mode: {
       open: "Open kitchen mode",
-      newWindow: "Open in new window",
     },
     kiosk: {
       brand: "MaWall KDS",

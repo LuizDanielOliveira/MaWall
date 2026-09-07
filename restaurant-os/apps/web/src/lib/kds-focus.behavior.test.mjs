@@ -39,6 +39,7 @@ const {
 } = await import("../kds/kds-model.ts");
 const { loadKdsPrefs, saveKdsPrefs } = await import("../kds/kds-prefs.ts");
 const { KdsFocusView } = await import("../kds/KdsFocusView.tsx");
+const { KdsHistoryDrawer } = await import("../kds/KdsHistory.tsx");
 await initPtBrI18n();
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -344,4 +345,55 @@ test("board, gaveta, estado vazio e folha: um historico so, Foco como vista, tom
     assert.match(source, /open: "(Histórico|History)"/);
     assert.match(source, /close: "(Fechar histórico|Close history)"/);
   }
+});
+
+/*
+ * A GAVETA SO ABRE POR ACAO DE QUEM ESTA NA TELA (08/09/2026).
+ *
+ * Quando o historico era uma secao recolhivel no rodape, a flag "Mostrar
+ * entregues no KDS" das Configuracoes a expandia ao entrar. Virou gaveta
+ * modal e a mesma flag passou a cobrir a fila: quem abria a Cozinha via o
+ * historico antes do primeiro pedido. Pior, ao regravar a baseline de
+ * navegador do /app/kitchen eu gravei o dialogo aberto como se fosse o
+ * esperado, e o portao parou de enxergar a regressao. Este teste e a guarda
+ * que a baseline nao pode ser: prova de codigo e de render, sem foto.
+ */
+test("nada abre a gaveta do historico sozinho, e a janela nova saiu de vez", async () => {
+  const board = read("kds/KdsBoard.tsx");
+
+  // Estado inicial fechado, sem ler preferencia gravada.
+  assert.match(board, /const \[historyOpen, setHistoryOpen\] = useState\(false\);/);
+  assert.doesNotMatch(board, /useState\(prefs\.current\.historyOpen\)/);
+
+  // Todo `setHistoryOpen(true)` mora num handler de interacao. Um efeito que
+  // abrisse a gaveta (como o antigo showDeliveredTicketsInKds) volta a
+  // reprovar aqui.
+  for (const call of board.matchAll(/setHistoryOpen\(true\)/g)) {
+    const antes = board.slice(Math.max(0, call.index - 80), call.index);
+    assert.ok(
+      /onClick=\{\(\) => $|onOpenHistory=\{\(\) => $/.test(antes),
+      `setHistoryOpen(true) fora de um handler: ...${antes.slice(-60)}`,
+    );
+  }
+  assert.doesNotMatch(board, /showDeliveredTicketsInKds/);
+
+  // O botao "abrir em nova janela" saiu: ele nao funcionava no app instalado
+  // e o "Abrir modo cozinha" ja cobre a necessidade na propria aba.
+  assert.doesNotMatch(board, /ExternalLink|onOpenKioskWindow|kds\.mode\.newWindow/);
+  const section = read("kds/KdsSection.tsx");
+  assert.doesNotMatch(section, /openKioskWindow|window\.open/);
+  for (const catalog of ["pt-BR", "en-US"]) {
+    assert.doesNotMatch(read(`i18n/locales/${catalog}.ts`), /newWindow:/);
+  }
+
+  // Prova de render: fechada, a gaveta nao coloca nada no documento.
+  const fechada = await staticMarkup(
+    createElement(KdsHistoryDrawer, {
+      token: "fixture",
+      kind: "kitchen",
+      open: false,
+      onClose: () => undefined,
+    }),
+  );
+  assert.equal(fechada.trim(), "");
 });

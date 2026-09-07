@@ -4,7 +4,6 @@ import {
   BellOff,
   Columns3,
   Expand,
-  ExternalLink,
   Focus,
   Gauge,
   HelpCircle,
@@ -135,7 +134,6 @@ type KdsBoardProps = {
   demoToggleVisible?: boolean;
   onRefresh: () => Promise<void> | void;
   onEnterKiosk?: () => void;
-  onOpenKioskWindow?: () => void;
   onExitKiosk?: () => void;
   /** Praça fixa vinda da URL (?station=) — trava o monitor na estação. */
   pinnedStation?: string | null;
@@ -187,7 +185,6 @@ export function KdsBoard({
   demoToggleVisible,
   onRefresh,
   onEnterKiosk,
-  onOpenKioskWindow,
   onExitKiosk,
   pinnedStation,
   forcedView,
@@ -300,16 +297,17 @@ export function KdsBoard({
     setDemoTickets(demo ? buildDemoTickets(kind, Date.now()) : null);
   }, [demo, kind]);
 
-  // "Mostrar entregues no KDS" (Configurações): no board novo o histórico é
-  // separado da fila ativa por design — a flag abre a seção uma vez.
-  const deliveredSettingApplied = useRef(false);
-  useEffect(() => {
-    if (deliveredSettingApplied.current) return;
-    if (settings?.showDeliveredTicketsInKds && mode === "integrated") {
-      deliveredSettingApplied.current = true;
-      setHistoryOpen(true);
-    }
-  }, [settings?.showDeliveredTicketsInKds, mode]);
+  /*
+   * NADA ABRE A GAVETA SOZINHO (08/09/2026). Enquanto o historico era uma
+   * secao recolhivel no rodape do quadro, a flag "Mostrar entregues no KDS"
+   * das Configuracoes expandia essa secao ao entrar: um bloco a mais na
+   * pagina, inofensivo. Com o Foco o historico virou GAVETA MODAL, e a mesma
+   * flag passou a jogar um dialogo por cima da fila toda vez que a Cozinha ou
+   * o Bar abria — a primeira coisa que o cozinheiro via era o historico, e ele
+   * tinha de fechar antes de trabalhar. A flag continua valendo onde sempre
+   * valeu (ProductionBoard, que mostra os entregues na propria lista); aqui a
+   * gaveta so abre por acao de quem esta na tela.
+   */
 
   const sourceTickets = useMemo(
     () => (demo ? (demoTickets ?? []) : tickets),
@@ -1330,15 +1328,6 @@ export function KdsBoard({
               >
                 <Expand size={16} aria-hidden="true" />
                 {t("kds.mode.open")}
-              </button>
-              <button
-                type="button"
-                className="kds-tool is-icon"
-                aria-label={t("kds.mode.newWindow")}
-                title={t("kds.mode.newWindow")}
-                onClick={() => onOpenKioskWindow?.()}
-              >
-                <ExternalLink size={15} />
               </button>
             </div>
           </div>

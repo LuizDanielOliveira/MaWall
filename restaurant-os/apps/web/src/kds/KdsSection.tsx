@@ -112,13 +112,6 @@ export function KdsSection({
       document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, [kioskOpen]);
 
-  const openKioskWindow = useCallback(() => {
-    const params = new URLSearchParams();
-    if (kind === "bar") params.set("queue", "bar");
-    if (demo) params.set("demo", "1");
-    const query = params.toString();
-    window.open(query ? `/kds?${query}` : "/kds", "_blank", "noopener");
-  }, [kind, demo]);
 
   const handlePendingCount = useCallback((count: number) => {
     pendingCount.current = count;
@@ -138,7 +131,6 @@ export function KdsSection({
       demoToggleVisible={mode === "integrated" && demoToggleVisible}
       onRefresh={onRefresh}
       onEnterKiosk={enterKiosk}
-      onOpenKioskWindow={openKioskWindow}
       onExitKiosk={exitKiosk}
       focusedTicketId={focusedTicketId}
       onPendingCountChange={handlePendingCount}
