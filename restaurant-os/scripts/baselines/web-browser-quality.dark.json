@@ -1507,7 +1507,7 @@
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "e13da8ce0aaa65b36224eed39c32e9729b2567101a07bd1dc337196fbf21cf97",
+      "signatureSha256": "6909b8e417934a756debef5093c4a362ecf337d6de0e6f8148d358f3950561d7",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -1522,11 +1522,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 832,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -1538,11 +1538,11 @@
               "x": 116,
               "y": 112,
               "width": 1204,
-              "height": 96
+              "height": 140
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -1614,10 +1614,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 620,
+              "y": 0,
+              "width": 736,
+              "height": 768
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 620,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -1631,23 +1666,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1204,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -1917,7 +1935,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 124,
+              "x": 128,
               "y": 120,
               "width": 80,
               "height": 36
@@ -1951,7 +1969,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 296,
+              "x": 300,
               "y": 120,
               "width": 112,
               "height": 36
@@ -1985,7 +2003,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 508,
+              "x": 512,
               "y": 120,
               "width": 104,
               "height": 36
@@ -2002,7 +2020,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 132,
+              "x": 128,
               "y": 164,
               "width": 136,
               "height": 36
@@ -2019,7 +2037,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 272,
+              "x": 268,
               "y": 164,
               "width": 76,
               "height": 36
@@ -2036,7 +2054,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 360,
+              "x": 356,
               "y": 168,
               "width": 64,
               "height": 28
@@ -2051,7 +2069,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 428,
+              "x": 420,
+              "y": 168,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 488,
               "y": 168,
               "width": 84,
               "height": 28
@@ -2066,7 +2099,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 512,
+              "x": 576,
               "y": 168,
               "width": 68,
               "height": 28
@@ -2081,7 +2114,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 584,
+              "x": 648,
               "y": 168,
               "width": 68,
               "height": 28
@@ -2099,7 +2132,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 660,
+              "x": 724,
               "y": 164,
               "width": 144,
               "height": 36
@@ -2117,7 +2150,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1004,
+              "x": 1064,
               "y": 164,
               "width": 36,
               "height": 36
@@ -2135,7 +2168,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1044,
+              "x": 1104,
+              "y": 164,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 1144,
               "y": 164,
               "width": 36,
               "height": 36
@@ -2152,8 +2203,8 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 1084,
-              "y": 164,
+              "x": 128,
+              "y": 204,
               "width": 188,
               "height": 36
             },
@@ -2170,8 +2221,8 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1276,
-              "y": 164,
+              "x": 320,
+              "y": 208,
               "width": 36,
               "height": 36
             },
@@ -2186,7 +2237,7 @@
             "classes": [],
             "rect4": {
               "x": 1184,
-              "y": 240,
+              "y": 284,
               "width": 112,
               "height": 36
             },
@@ -2201,7 +2252,7 @@
             "classes": [],
             "rect4": {
               "x": 1184,
-              "y": 280,
+              "y": 324,
               "width": 112,
               "height": 36
             },
@@ -2214,35 +2265,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1204,
+              "x": 1296,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -7042,7 +7076,7 @@
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "94dfac8a9042c43bbf360128278e1b99aa6d24a68dda131238fa9b374ee21f5c",
+      "signatureSha256": "ff6d6e9c4118b8a760579c54cbfeeb81519cb94a793f818dcc9e693a22204854",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -7057,11 +7091,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 864,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -7073,11 +7107,11 @@
               "x": 116,
               "y": 112,
               "width": 1204,
-              "height": 96
+              "height": 140
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -7149,10 +7183,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 620,
+              "y": 0,
+              "width": 736,
+              "height": 768
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 620,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -7166,23 +7235,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1204,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -7452,7 +7504,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 124,
+              "x": 128,
               "y": 120,
               "width": 80,
               "height": 36
@@ -7486,7 +7538,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 296,
+              "x": 300,
               "y": 120,
               "width": 112,
               "height": 36
@@ -7520,7 +7572,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 508,
+              "x": 512,
               "y": 120,
               "width": 104,
               "height": 36
@@ -7537,7 +7589,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 132,
+              "x": 128,
               "y": 164,
               "width": 136,
               "height": 36
@@ -7554,7 +7606,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 272,
+              "x": 268,
               "y": 164,
               "width": 76,
               "height": 36
@@ -7571,7 +7623,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 360,
+              "x": 356,
               "y": 168,
               "width": 64,
               "height": 28
@@ -7586,7 +7638,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 428,
+              "x": 420,
+              "y": 168,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 488,
               "y": 168,
               "width": 84,
               "height": 28
@@ -7601,7 +7668,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 512,
+              "x": 576,
               "y": 168,
               "width": 68,
               "height": 28
@@ -7616,7 +7683,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 584,
+              "x": 648,
               "y": 168,
               "width": 68,
               "height": 28
@@ -7634,7 +7701,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 660,
+              "x": 724,
               "y": 164,
               "width": 144,
               "height": 36
@@ -7652,7 +7719,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1004,
+              "x": 1064,
               "y": 164,
               "width": 36,
               "height": 36
@@ -7670,7 +7737,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1044,
+              "x": 1104,
+              "y": 164,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 1144,
               "y": 164,
               "width": 36,
               "height": 36
@@ -7687,8 +7772,8 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 1084,
-              "y": 164,
+              "x": 128,
+              "y": 204,
               "width": 188,
               "height": 36
             },
@@ -7705,8 +7790,8 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1276,
-              "y": 164,
+              "x": 320,
+              "y": 208,
               "width": 36,
               "height": 36
             },
@@ -7721,7 +7806,7 @@
             "classes": [],
             "rect4": {
               "x": 1184,
-              "y": 240,
+              "y": 284,
               "width": 112,
               "height": 36
             },
@@ -7736,7 +7821,7 @@
             "classes": [],
             "rect4": {
               "x": 1184,
-              "y": 280,
+              "y": 324,
               "width": 112,
               "height": 36
             },
@@ -7749,35 +7834,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1204,
+              "x": 1296,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1280,
-              "y": 692,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -18941,7 +19009,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "84d25a722aecf3dee3d8f5154d2c3fc8b5d7f758f73408e84b89a5f17e46dd94",
+      "signatureSha256": "92056275170eb046cbc72da96d689bd9d75507c4252bee89b25bd7329c9cd4c7",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -18956,11 +19024,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 832,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -18972,11 +19040,11 @@
               "x": 116,
               "y": 116,
               "width": 1276,
-              "height": 96
+              "height": 136
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -19048,10 +19116,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 692,
+              "y": 0,
+              "width": 736,
+              "height": 900
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 692,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -19065,23 +19168,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1276,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -19351,7 +19437,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 128,
+              "x": 132,
               "y": 124,
               "width": 80,
               "height": 36
@@ -19368,7 +19454,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 212,
+              "x": 216,
               "y": 124,
               "width": 84,
               "height": 36
@@ -19385,7 +19471,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 300,
+              "x": 304,
               "y": 124,
               "width": 112,
               "height": 36
@@ -19402,7 +19488,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 416,
+              "x": 420,
               "y": 124,
               "width": 92,
               "height": 36
@@ -19419,7 +19505,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 512,
+              "x": 516,
               "y": 124,
               "width": 104,
               "height": 36
@@ -19436,7 +19522,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 204,
+              "x": 132,
               "y": 168,
               "width": 136,
               "height": 36
@@ -19453,7 +19539,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 344,
+              "x": 272,
               "y": 168,
               "width": 76,
               "height": 36
@@ -19470,7 +19556,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 432,
+              "x": 356,
               "y": 168,
               "width": 64,
               "height": 28
@@ -19485,7 +19571,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 500,
+              "x": 424,
+              "y": 168,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 492,
               "y": 168,
               "width": 84,
               "height": 28
@@ -19500,7 +19601,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 584,
+              "x": 576,
               "y": 168,
               "width": 68,
               "height": 28
@@ -19515,7 +19616,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 656,
+              "x": 648,
               "y": 168,
               "width": 68,
               "height": 28
@@ -19533,7 +19634,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 732,
+              "x": 724,
               "y": 168,
               "width": 144,
               "height": 36
@@ -19551,7 +19652,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1076,
+              "x": 1064,
               "y": 168,
               "width": 36,
               "height": 36
@@ -19569,7 +19670,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1116,
+              "x": 1104,
+              "y": 168,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 1144,
               "y": 168,
               "width": 36,
               "height": 36
@@ -19586,7 +19705,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 1156,
+              "x": 1184,
               "y": 164,
               "width": 188,
               "height": 36
@@ -19604,29 +19723,14 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1348,
-              "y": 168,
+              "x": 132,
+              "y": 208,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1256,
-              "y": 244,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -19647,36 +19751,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 116,
-              "y": 352,
-              "width": 1276,
-              "height": 40
+              "x": 1256,
+              "y": 324,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
+              "x": 1372,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -24476,7 +24578,7 @@
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "f0c2e408eef4dd9a035ef636d667fbf6bce11df7b18227277ab3fea9b98c238e",
+      "signatureSha256": "5f8cb3a6e4fbf2471b43c340b48fd23d42598235e842d6b692e2e675a4b85520",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -24491,11 +24593,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 864,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -24507,11 +24609,11 @@
               "x": 116,
               "y": 116,
               "width": 1276,
-              "height": 96
+              "height": 136
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -24583,10 +24685,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 692,
+              "y": 0,
+              "width": 736,
+              "height": 900
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 692,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -24600,23 +24737,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 348,
-              "width": 1276,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -24886,7 +25006,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 128,
+              "x": 132,
               "y": 124,
               "width": 80,
               "height": 36
@@ -24903,7 +25023,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 212,
+              "x": 216,
               "y": 124,
               "width": 84,
               "height": 36
@@ -24920,7 +25040,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 300,
+              "x": 304,
               "y": 124,
               "width": 112,
               "height": 36
@@ -24937,7 +25057,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 416,
+              "x": 420,
               "y": 124,
               "width": 92,
               "height": 36
@@ -24954,7 +25074,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 512,
+              "x": 516,
               "y": 124,
               "width": 104,
               "height": 36
@@ -24971,7 +25091,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 204,
+              "x": 132,
               "y": 168,
               "width": 136,
               "height": 36
@@ -24988,7 +25108,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 344,
+              "x": 272,
               "y": 168,
               "width": 76,
               "height": 36
@@ -25005,7 +25125,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 432,
+              "x": 356,
               "y": 168,
               "width": 64,
               "height": 28
@@ -25020,7 +25140,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 500,
+              "x": 424,
+              "y": 168,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 492,
               "y": 168,
               "width": 84,
               "height": 28
@@ -25035,7 +25170,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 584,
+              "x": 576,
               "y": 168,
               "width": 68,
               "height": 28
@@ -25050,7 +25185,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 656,
+              "x": 648,
               "y": 168,
               "width": 68,
               "height": 28
@@ -25068,7 +25203,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 732,
+              "x": 724,
               "y": 168,
               "width": 144,
               "height": 36
@@ -25086,7 +25221,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1076,
+              "x": 1064,
               "y": 168,
               "width": 36,
               "height": 36
@@ -25104,7 +25239,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1116,
+              "x": 1104,
+              "y": 168,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 1144,
               "y": 168,
               "width": 36,
               "height": 36
@@ -25121,7 +25274,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 1156,
+              "x": 1184,
               "y": 164,
               "width": 188,
               "height": 36
@@ -25139,29 +25292,14 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 1348,
-              "y": 168,
+              "x": 132,
+              "y": 208,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1256,
-              "y": 244,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -25182,36 +25320,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 116,
-              "y": 352,
-              "width": 1276,
-              "height": 40
+              "x": 1256,
+              "y": 324,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 1356,
-              "y": 824,
-              "width": 52,
-              "height": 52
+              "x": 1372,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -42237,7 +42373,7 @@
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "abc3138fd345d62b4f39b3406492ee0992229a8daea0cee873f2bba513b40eef",
+      "signatureSha256": "c58f12b4346726b23ace599d4c7ef91d4eecd92d03ae6e76cb06128f2e95dde7",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -42252,11 +42388,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -42272,7 +42408,7 @@
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -42344,10 +42480,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 532,
+              "y": 0,
+              "width": 736,
+              "height": 640
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 532,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -42361,23 +42532,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 332,
-              "width": 1124,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -42647,7 +42801,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 124,
+              "x": 128,
               "y": 120,
               "width": 80,
               "height": 36
@@ -42664,7 +42818,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 208,
+              "x": 212,
               "y": 120,
               "width": 84,
               "height": 36
@@ -42681,7 +42835,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 296,
+              "x": 300,
               "y": 120,
               "width": 112,
               "height": 36
@@ -42698,7 +42852,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 412,
+              "x": 416,
               "y": 120,
               "width": 92,
               "height": 36
@@ -42715,7 +42869,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 508,
+              "x": 512,
               "y": 120,
               "width": 104,
               "height": 36
@@ -42732,7 +42886,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 240,
+              "x": 168,
               "y": 164,
               "width": 136,
               "height": 36
@@ -42749,7 +42903,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 384,
+              "x": 308,
               "y": 164,
               "width": 76,
               "height": 36
@@ -42766,7 +42920,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 468,
+              "x": 396,
               "y": 164,
               "width": 32,
               "height": 28
@@ -42781,7 +42935,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 504,
+              "x": 428,
               "y": 164,
               "width": 32,
               "height": 28
@@ -42796,7 +42950,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 536,
+              "x": 464,
               "y": 164,
               "width": 32,
               "height": 28
@@ -42811,7 +42965,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 572,
+              "x": 496,
+              "y": 164,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 532,
               "y": 164,
               "width": 32,
               "height": 28
@@ -42829,7 +42998,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 612,
+              "x": 572,
               "y": 164,
               "width": 108,
               "height": 36
@@ -42838,6 +43007,24 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "999px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 880,
+              "y": 164,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -42944,35 +43131,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 112,
-              "y": 336,
-              "width": 1124,
+              "x": 1212,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -47772,7 +47942,7 @@
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "3b775770621cbf7b40512ccbcf1a0c413e0084a6dedeff8806d79836a64c235d",
+      "signatureSha256": "a769053125a089d3fa34d21a40a231660570b51e57c146ffeb2a42bc0429ab20",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -47787,11 +47957,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 800,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -47807,7 +47977,7 @@
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -47879,10 +48049,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 532,
+              "y": 0,
+              "width": 736,
+              "height": 640
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 532,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -47896,23 +48101,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 332,
-              "width": 1124,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -48182,7 +48370,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 124,
+              "x": 128,
               "y": 120,
               "width": 80,
               "height": 36
@@ -48199,7 +48387,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 208,
+              "x": 212,
               "y": 120,
               "width": 84,
               "height": 36
@@ -48216,7 +48404,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 296,
+              "x": 300,
               "y": 120,
               "width": 112,
               "height": 36
@@ -48233,7 +48421,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 412,
+              "x": 416,
               "y": 120,
               "width": 92,
               "height": 36
@@ -48250,7 +48438,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 508,
+              "x": 512,
               "y": 120,
               "width": 104,
               "height": 36
@@ -48267,7 +48455,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 240,
+              "x": 168,
               "y": 164,
               "width": 136,
               "height": 36
@@ -48284,7 +48472,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 384,
+              "x": 308,
               "y": 164,
               "width": 76,
               "height": 36
@@ -48301,7 +48489,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 468,
+              "x": 396,
               "y": 164,
               "width": 32,
               "height": 28
@@ -48316,7 +48504,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 504,
+              "x": 428,
               "y": 164,
               "width": 32,
               "height": 28
@@ -48331,7 +48519,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 536,
+              "x": 464,
               "y": 164,
               "width": 32,
               "height": 28
@@ -48346,7 +48534,22 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 572,
+              "x": 496,
+              "y": 164,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 532,
               "y": 164,
               "width": 32,
               "height": 28
@@ -48364,7 +48567,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 612,
+              "x": 572,
               "y": 164,
               "width": 108,
               "height": 36
@@ -48373,6 +48576,24 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "999px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 880,
+              "y": 164,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
@@ -48479,35 +48700,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 112,
-              "y": 336,
-              "width": 1124,
+              "x": 1212,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 1196,
-              "y": 564,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -59654,7 +59858,7 @@
       }
     },
     "tablet-landscape:/app/bar": {
-      "signatureSha256": "b3650c502328e43e2cb552563dc69b42e6568a464b568f2a54729cf1a0b76af4",
+      "signatureSha256": "c3d1ac125d2ee123e48118f6d92cca6c4a12c8988b25651e2f26d1f3608686af",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-landscape",
@@ -59669,11 +59873,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 672,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -59685,11 +59889,11 @@
               "x": 96,
               "y": 104,
               "width": 888,
-              "height": 96
+              "height": 136
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -59761,10 +59965,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 276,
+              "y": 0,
+              "width": 736,
+              "height": 768
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 276,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -59778,23 +60017,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 96,
-              "y": 340,
-              "width": 888,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -60064,7 +60286,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 108,
+              "x": 112,
               "y": 112,
               "width": 80,
               "height": 36
@@ -60098,7 +60320,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 280,
+              "x": 284,
               "y": 112,
               "width": 112,
               "height": 36
@@ -60115,7 +60337,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 396,
+              "x": 400,
               "y": 112,
               "width": 92,
               "height": 36
@@ -60132,7 +60354,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 492,
+              "x": 496,
               "y": 112,
               "width": 104,
               "height": 36
@@ -60149,7 +60371,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 180,
+              "x": 112,
               "y": 156,
               "width": 136,
               "height": 36
@@ -60166,7 +60388,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 324,
+              "x": 252,
               "y": 156,
               "width": 76,
               "height": 36
@@ -60183,7 +60405,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 408,
+              "x": 340,
               "y": 160,
               "width": 32,
               "height": 28
@@ -60198,7 +60420,37 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 444,
+              "x": 372,
+              "y": 160,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 408,
+              "y": 160,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 440,
               "y": 160,
               "width": 32,
               "height": 28
@@ -60226,27 +60478,12 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 512,
-              "y": 160,
-              "width": 32,
-              "height": 28
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
             "classes": [
               "kds-pressure-chip",
               "level-low"
             ],
             "rect4": {
-              "x": 552,
+              "x": 516,
               "y": 156,
               "width": 108,
               "height": 36
@@ -60264,7 +60501,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 668,
+              "x": 632,
               "y": 156,
               "width": 36,
               "height": 36
@@ -60282,7 +60519,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 708,
+              "x": 672,
+              "y": 156,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 712,
               "y": 156,
               "width": 36,
               "height": 36
@@ -60299,7 +60554,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 748,
+              "x": 752,
               "y": 156,
               "width": 188,
               "height": 36
@@ -60317,29 +60572,14 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 940,
-              "y": 156,
+              "x": 112,
+              "y": 196,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 852,
-              "y": 232,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -60360,36 +60600,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 100,
-              "y": 340,
-              "width": 888,
-              "height": 40
+              "x": 852,
+              "y": 312,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
+              "x": 956,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -65189,7 +65427,7 @@
       }
     },
     "tablet-landscape:/app/kitchen": {
-      "signatureSha256": "7a88eb89cb95a12fc05d409ef77188835c5657df74aa6bb2a1f2436bde1dbe42",
+      "signatureSha256": "3df324dd29a6d5b8289d2c5a86f2f89f638bc1e1ed03cf59cbac81b0280afdc2",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-landscape",
@@ -65204,11 +65442,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 704,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 768,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -65220,11 +65458,11 @@
               "x": 96,
               "y": 104,
               "width": 888,
-              "height": 96
+              "height": 136
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -65296,10 +65534,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 276,
+              "y": 0,
+              "width": 736,
+              "height": 768
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 276,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -65313,23 +65586,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 96,
-              "y": 340,
-              "width": 888,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -65599,7 +65855,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 108,
+              "x": 112,
               "y": 112,
               "width": 80,
               "height": 36
@@ -65633,7 +65889,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 280,
+              "x": 284,
               "y": 112,
               "width": 112,
               "height": 36
@@ -65650,7 +65906,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 396,
+              "x": 400,
               "y": 112,
               "width": 92,
               "height": 36
@@ -65667,7 +65923,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 492,
+              "x": 496,
               "y": 112,
               "width": 104,
               "height": 36
@@ -65684,7 +65940,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 180,
+              "x": 112,
               "y": 156,
               "width": 136,
               "height": 36
@@ -65701,7 +65957,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 324,
+              "x": 252,
               "y": 156,
               "width": 76,
               "height": 36
@@ -65718,7 +65974,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 408,
+              "x": 340,
               "y": 160,
               "width": 32,
               "height": 28
@@ -65733,7 +65989,37 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 444,
+              "x": 372,
+              "y": 160,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 408,
+              "y": 160,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 440,
               "y": 160,
               "width": 32,
               "height": 28
@@ -65761,27 +66047,12 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 512,
-              "y": 160,
-              "width": 32,
-              "height": 28
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "6px"
-          },
-          {
-            "tag": "button",
-            "id": null,
             "classes": [
               "kds-pressure-chip",
               "level-low"
             ],
             "rect4": {
-              "x": 552,
+              "x": 516,
               "y": 156,
               "width": 108,
               "height": 36
@@ -65799,7 +66070,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 668,
+              "x": 632,
               "y": 156,
               "width": 36,
               "height": 36
@@ -65817,7 +66088,25 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 708,
+              "x": 672,
+              "y": 156,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 712,
               "y": 156,
               "width": 36,
               "height": 36
@@ -65834,7 +66123,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 748,
+              "x": 752,
               "y": 156,
               "width": 188,
               "height": 36
@@ -65852,29 +66141,14 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 940,
-              "y": 156,
+              "x": 112,
+              "y": 196,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 852,
-              "y": 232,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -65895,36 +66169,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 100,
-              "y": 340,
-              "width": 888,
-              "height": 40
+              "x": 852,
+              "y": 312,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 940,
-              "y": 692,
-              "width": 52,
-              "height": 52
+              "x": 956,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -77071,7 +77343,7 @@
       }
     },
     "tablet-portrait:/app/bar": {
-      "signatureSha256": "60f057b34aa7d7c52fccbdebcd575a015f99c70066b16e4a193da92f8a731340",
+      "signatureSha256": "141bd0dcfefc26eb25ee81e0e282bf06a8d1ddee08bfc2db5f7fa155ad0ad8a1",
       "contract": {
         "path": "/app/bar",
         "viewport": "tablet-portrait",
@@ -77086,11 +77358,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 640,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -77106,7 +77378,7 @@
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -77178,10 +77450,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 20,
+              "y": 0,
+              "width": 736,
+              "height": 1024
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 20,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -77189,29 +77496,12 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 380
+              "height": 280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 92,
-              "y": 384,
-              "width": 648,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -77481,7 +77771,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 100,
+              "x": 104,
               "y": 104,
               "width": 80,
               "height": 40
@@ -77515,7 +77805,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 272,
+              "x": 276,
               "y": 104,
               "width": 112,
               "height": 40
@@ -77549,7 +77839,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 484,
+              "x": 488,
               "y": 104,
               "width": 104,
               "height": 40
@@ -77566,7 +77856,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 100,
+              "x": 104,
               "y": 152,
               "width": 136,
               "height": 40
@@ -77600,7 +77890,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 328,
+              "x": 332,
               "y": 156,
               "width": 32,
               "height": 28
@@ -77630,7 +77920,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 396,
+              "x": 400,
               "y": 156,
               "width": 32,
               "height": 28
@@ -77658,12 +77948,27 @@
           {
             "tag": "button",
             "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 468,
+              "y": 156,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
             "classes": [
               "kds-pressure-chip",
               "level-low"
             ],
             "rect4": {
-              "x": 472,
+              "x": 508,
               "y": 156,
               "width": 108,
               "height": 36
@@ -77681,7 +77986,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 588,
+              "x": 624,
               "y": 152,
               "width": 36,
               "height": 40
@@ -77699,8 +78004,26 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 628,
+              "x": 664,
               "y": 152,
+              "width": 36,
+              "height": 40
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 104,
+              "y": 196,
               "width": 36,
               "height": 40
             },
@@ -77716,7 +78039,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 100,
+              "x": 144,
               "y": 200,
               "width": 188,
               "height": 36
@@ -77734,7 +78057,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 292,
+              "x": 336,
               "y": 196,
               "width": 36,
               "height": 40
@@ -77778,35 +78101,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 92,
-              "y": 384,
-              "width": 648,
+              "x": 700,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -82606,7 +82912,7 @@
       }
     },
     "tablet-portrait:/app/kitchen": {
-      "signatureSha256": "f85e8832ab5a42a58e6f3c8bcbf0fc4cae45cdd5149ad8e9a4b1b79cf8e11e62",
+      "signatureSha256": "93b49c693c4f3e2ee4cc378091185d84de994f10b2139d1fa122cf4c1b4ff018",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "tablet-portrait",
@@ -82621,11 +82927,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 672,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 736,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -82641,7 +82947,7 @@
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -82713,10 +83019,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 20,
+              "y": 0,
+              "width": 736,
+              "height": 1024
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 20,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -82724,29 +83065,12 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 380
+              "height": 280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 92,
-              "y": 384,
-              "width": 648,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -83016,7 +83340,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 100,
+              "x": 104,
               "y": 104,
               "width": 80,
               "height": 40
@@ -83050,7 +83374,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 272,
+              "x": 276,
               "y": 104,
               "width": 112,
               "height": 40
@@ -83084,7 +83408,7 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 484,
+              "x": 488,
               "y": 104,
               "width": 104,
               "height": 40
@@ -83101,7 +83425,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 100,
+              "x": 104,
               "y": 152,
               "width": 136,
               "height": 40
@@ -83135,7 +83459,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 328,
+              "x": 332,
               "y": 156,
               "width": 32,
               "height": 28
@@ -83165,7 +83489,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 396,
+              "x": 400,
               "y": 156,
               "width": 32,
               "height": 28
@@ -83193,12 +83517,27 @@
           {
             "tag": "button",
             "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 468,
+              "y": 156,
+              "width": 32,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
             "classes": [
               "kds-pressure-chip",
               "level-low"
             ],
             "rect4": {
-              "x": 472,
+              "x": 508,
               "y": 156,
               "width": 108,
               "height": 36
@@ -83216,7 +83555,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 588,
+              "x": 624,
               "y": 152,
               "width": 36,
               "height": 40
@@ -83234,8 +83573,26 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 628,
+              "x": 664,
               "y": 152,
+              "width": 36,
+              "height": 40
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
+              "x": 104,
+              "y": 196,
               "width": 36,
               "height": 40
             },
@@ -83251,7 +83608,7 @@
               "kds-kiosk-cta"
             ],
             "rect4": {
-              "x": 100,
+              "x": 144,
               "y": 200,
               "width": 188,
               "height": 36
@@ -83269,7 +83626,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 292,
+              "x": 336,
               "y": 196,
               "width": 36,
               "height": 40
@@ -83313,35 +83670,18 @@
             "tag": "button",
             "id": null,
             "classes": [
-              "kds-history-toggle"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 92,
-              "y": 384,
-              "width": 648,
+              "x": 700,
+              "y": 16,
+              "width": 40,
               "height": 40
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sinapse-fab"
-            ],
-            "rect4": {
-              "x": 684,
-              "y": 948,
-              "width": 52,
-              "height": 52
-            },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
           }
         ]
       }
@@ -99515,7 +99855,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "4ac34386cc7bf0bda6d64b9c4716d9ca7108bc360ce22f0c5f2ef853c1dfed5d",
+      "signatureSha256": "8301d20bc5768772fec641b89928e5a99e12d94ad19767670ef611e62dd5dc03",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -99530,11 +99870,11 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 832,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -99546,11 +99886,11 @@
               "x": 120,
               "y": 116,
               "width": 1752,
-              "height": 56
+              "height": 96
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(111, 85, 200)",
             "borderRadius": "16px"
           },
           {
@@ -99622,10 +99962,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 1172,
+              "y": 0,
+              "width": 736,
+              "height": 920
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 1172,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-bar",
               "mode-integrated",
               "pressure-low"
             ],
@@ -99639,23 +100014,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 120,
-              "y": 308,
-              "width": 1752,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -99925,8 +100283,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 128,
-              "y": 128,
+              "x": 132,
+              "y": 124,
               "width": 80,
               "height": 36
             },
@@ -99943,7 +100301,7 @@
             ],
             "rect4": {
               "x": 216,
-              "y": 128,
+              "y": 124,
               "width": 84,
               "height": 36
             },
@@ -99959,8 +100317,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 300,
-              "y": 128,
+              "x": 304,
+              "y": 124,
               "width": 112,
               "height": 36
             },
@@ -99977,7 +100335,7 @@
             ],
             "rect4": {
               "x": 420,
-              "y": 128,
+              "y": 124,
               "width": 92,
               "height": 36
             },
@@ -99993,8 +100351,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 512,
-              "y": 128,
+              "x": 516,
+              "y": 124,
               "width": 104,
               "height": 36
             },
@@ -100010,8 +100368,8 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 680,
-              "y": 128,
+              "x": 576,
+              "y": 168,
               "width": 136,
               "height": 36
             },
@@ -100027,8 +100385,8 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 824,
-              "y": 128,
+              "x": 716,
+              "y": 168,
               "width": 76,
               "height": 36
             },
@@ -100044,8 +100402,8 @@
               "is-active"
             ],
             "rect4": {
-              "x": 908,
-              "y": 128,
+              "x": 804,
+              "y": 172,
               "width": 64,
               "height": 28
             },
@@ -100059,8 +100417,23 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 976,
-              "y": 128,
+              "x": 868,
+              "y": 172,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 936,
+              "y": 172,
               "width": 84,
               "height": 28
             },
@@ -100074,8 +100447,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1064,
-              "y": 128,
+              "x": 1024,
+              "y": 172,
               "width": 68,
               "height": 28
             },
@@ -100089,8 +100462,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1136,
-              "y": 128,
+              "x": 1096,
+              "y": 172,
               "width": 68,
               "height": 28
             },
@@ -100107,8 +100480,8 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1212,
-              "y": 128,
+              "x": 1172,
+              "y": 168,
               "width": 144,
               "height": 36
             },
@@ -100125,8 +100498,26 @@
               "kds-tool"
             ],
             "rect4": {
+              "x": 1512,
+              "y": 168,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
               "x": 1552,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
@@ -100144,7 +100535,7 @@
             ],
             "rect4": {
               "x": 1592,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
@@ -100161,7 +100552,7 @@
             ],
             "rect4": {
               "x": 1632,
-              "y": 124,
+              "y": 168,
               "width": 188,
               "height": 36
             },
@@ -100179,28 +100570,13 @@
             ],
             "rect4": {
               "x": 1824,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1736,
-              "y": 204,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -100221,36 +100597,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 120,
-              "y": 312,
-              "width": 1752,
-              "height": 40
+              "x": 1736,
+              "y": 284,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
+              "x": 1852,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }
@@ -105050,7 +105424,7 @@
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "beb8fde9d8ee7db514221a07008fbd026fe17077cf9d6b762f90240016e40b29",
+      "signatureSha256": "49f01c3278e1f864beb2fbc0bf85b6cbf4a5901df35121c3f298ff3198267cfb",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -105065,11 +105439,11 @@
         },
         "mainVisible": true,
         "h1Text": "Cozinha",
-        "stableVisibleTextLengthBand": 800,
-        "visibleInteractiveCount": 35,
-        "visibleSectionCount": 2,
-        "visibleDialogCount": 0,
-        "visibleLandmarkCount": 4,
+        "stableVisibleTextLengthBand": 864,
+        "visibleInteractiveCount": 36,
+        "visibleSectionCount": 1,
+        "visibleDialogCount": 1,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "div",
@@ -105081,11 +105455,11 @@
               "x": 120,
               "y": 116,
               "width": 1752,
-              "height": 56
+              "height": 96
             },
             "backgroundColor": "rgb(29, 29, 32)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderColor": "rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgba(255, 255, 255, 0.1) rgb(255, 107, 74)",
             "borderRadius": "16px"
           },
           {
@@ -105157,10 +105531,45 @@
             "borderRadius": "0px"
           },
           {
+            "tag": "aside",
+            "id": null,
+            "classes": [
+              "kds-drawer"
+            ],
+            "rect4": {
+              "x": 1172,
+              "y": 0,
+              "width": 736,
+              "height": 920
+            },
+            "backgroundColor": "rgb(37, 37, 41)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235)",
+            "borderRadius": "0px"
+          },
+          {
+            "tag": "header",
+            "id": null,
+            "classes": [
+              "kds-drawer-head"
+            ],
+            "rect4": {
+              "x": 1172,
+              "y": 0,
+              "width": 736,
+              "height": 72
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
+          },
+          {
             "tag": "section",
             "id": null,
             "classes": [
               "kds-board",
+              "kind-kitchen",
               "mode-integrated",
               "pressure-low"
             ],
@@ -105174,23 +105583,6 @@
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "kds-history"
-            ],
-            "rect4": {
-              "x": 120,
-              "y": 308,
-              "width": 1752,
-              "height": 88
-            },
-            "backgroundColor": "rgb(29, 29, 32)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "16px"
           },
           {
             "tag": "a",
@@ -105460,8 +105852,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 128,
-              "y": 128,
+              "x": 132,
+              "y": 124,
               "width": 80,
               "height": 36
             },
@@ -105478,7 +105870,7 @@
             ],
             "rect4": {
               "x": 216,
-              "y": 128,
+              "y": 124,
               "width": 84,
               "height": 36
             },
@@ -105494,8 +105886,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 300,
-              "y": 128,
+              "x": 304,
+              "y": 124,
               "width": 112,
               "height": 36
             },
@@ -105512,7 +105904,7 @@
             ],
             "rect4": {
               "x": 420,
-              "y": 128,
+              "y": 124,
               "width": 92,
               "height": 36
             },
@@ -105528,8 +105920,8 @@
               "kds-chip"
             ],
             "rect4": {
-              "x": 512,
-              "y": 128,
+              "x": 516,
+              "y": 124,
               "width": 104,
               "height": 36
             },
@@ -105545,8 +105937,8 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 680,
-              "y": 128,
+              "x": 576,
+              "y": 168,
               "width": 136,
               "height": 36
             },
@@ -105562,8 +105954,8 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 824,
-              "y": 128,
+              "x": 716,
+              "y": 168,
               "width": 76,
               "height": 36
             },
@@ -105579,8 +105971,8 @@
               "is-active"
             ],
             "rect4": {
-              "x": 908,
-              "y": 128,
+              "x": 804,
+              "y": 172,
               "width": 64,
               "height": 28
             },
@@ -105594,8 +105986,23 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 976,
-              "y": 128,
+              "x": 868,
+              "y": 172,
+              "width": 64,
+              "height": 28
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(245, 241, 235, 0.78)",
+            "borderRadius": "6px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 936,
+              "y": 172,
               "width": 84,
               "height": 28
             },
@@ -105609,8 +106016,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1064,
-              "y": 128,
+              "x": 1024,
+              "y": 172,
               "width": 68,
               "height": 28
             },
@@ -105624,8 +106031,8 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1136,
-              "y": 128,
+              "x": 1096,
+              "y": 172,
               "width": 68,
               "height": 28
             },
@@ -105642,8 +106049,8 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1212,
-              "y": 128,
+              "x": 1172,
+              "y": 168,
               "width": 144,
               "height": 36
             },
@@ -105660,8 +106067,26 @@
               "kds-tool"
             ],
             "rect4": {
+              "x": 1512,
+              "y": 168,
+              "width": 36,
+              "height": 36
+            },
+            "backgroundColor": "rgb(44, 44, 49)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "12px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [
+              "is-icon",
+              "kds-tool"
+            ],
+            "rect4": {
               "x": 1552,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
@@ -105679,7 +106104,7 @@
             ],
             "rect4": {
               "x": 1592,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
@@ -105696,7 +106121,7 @@
             ],
             "rect4": {
               "x": 1632,
-              "y": 124,
+              "y": 168,
               "width": 188,
               "height": 36
             },
@@ -105714,28 +106139,13 @@
             ],
             "rect4": {
               "x": 1824,
-              "y": 128,
+              "y": 168,
               "width": 36,
               "height": 36
             },
             "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
             "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 1736,
-              "y": 204,
-              "width": 112,
-              "height": 36
-            },
-            "backgroundColor": "rgb(44, 44, 49)",
-            "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(255, 255, 255, 0.16)",
             "borderRadius": "12px"
           },
           {
@@ -105756,36 +106166,34 @@
           {
             "tag": "button",
             "id": null,
-            "classes": [
-              "kds-history-toggle"
-            ],
+            "classes": [],
             "rect4": {
-              "x": 120,
-              "y": 312,
-              "width": 1752,
-              "height": 40
+              "x": 1736,
+              "y": 284,
+              "width": 112,
+              "height": 36
             },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "backgroundColor": "rgb(44, 44, 49)",
             "color": "rgba(245, 241, 235, 0.78)",
-            "borderColor": "rgba(245, 241, 235, 0.78)",
-            "borderRadius": "0px"
+            "borderColor": "rgba(255, 255, 255, 0.16)",
+            "borderRadius": "12px"
           },
           {
             "tag": "button",
             "id": null,
             "classes": [
-              "sinapse-fab"
+              "kds-drawer-close"
             ],
             "rect4": {
-              "x": 1836,
-              "y": 844,
-              "width": 52,
-              "height": 52
+              "x": 1852,
+              "y": 16,
+              "width": 40,
+              "height": 40
             },
-            "backgroundColor": "rgb(255, 107, 74)",
-            "color": "rgb(28, 13, 7)",
-            "borderColor": "color(srgb 1 0.419608 0.290196 / 0.55)",
-            "borderRadius": "999px"
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(245, 241, 235, 0.78)",
+            "borderColor": "rgba(255, 255, 255, 0.1)",
+            "borderRadius": "0px"
           }
         ]
       }

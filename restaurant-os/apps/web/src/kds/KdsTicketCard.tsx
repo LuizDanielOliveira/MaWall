@@ -20,10 +20,12 @@ import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
+import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
   formatDeadline,
   formatElapsed,
+  kdsStateKey,
   ticketTimerTone,
   type KdsKind,
   type KdsMode,
@@ -47,10 +49,18 @@ export type KdsTicketPermissions = {
   canDeliver: boolean;
 };
 
+/**
+ * Altura do cartao no modo Foco. `now` e o primeiro da fila (grande, para ler
+ * de longe); `next` sao os dois seguintes. Sem zona, o cartao e o do quadro.
+ * Nas duas zonas o estado vira anel + palavra e o pavio queima no rodape.
+ */
+export type KdsTicketZone = "now" | "next";
+
 type KdsTicketCardProps = {
   vm: KdsTicketVM;
   kind: KdsKind;
   mode: KdsMode;
+  zone?: KdsTicketZone;
   busy: boolean;
   recent: boolean;
   selected: boolean;
@@ -136,6 +146,7 @@ function KdsTicketCardView({
   vm,
   kind,
   mode,
+  zone,
   busy,
   recent,
   selected,
@@ -206,6 +217,7 @@ function KdsTicketCardView({
         selected ? "is-selected" : "",
         vm.priority ? "is-priority" : "",
         pending ? "is-pending" : "",
+        zone ? `zone-${zone}` : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -218,8 +230,16 @@ function KdsTicketCardView({
     >
       <header className="kds-ticket-head">
         <div className="kds-ticket-idline">
+          {zone && (
+            <KdsStatusRing vm={vm} size={zone === "now" ? "lg" : "md"} />
+          )}
           <strong className="kds-ticket-code">{vm.code}</strong>
           <span className="kds-ticket-table">{vm.tableLabel}</span>
+          {zone && (
+            <span className="kds-ticket-state">
+              {t(kdsStateKey(vm.status))}
+            </span>
+          )}
           {vm.priority && (
             <span
               className="kds-ticket-flag is-priority"
@@ -402,6 +422,8 @@ function KdsTicketCardView({
         </span>
       </footer>
 
+      {zone && <KdsFuse vm={vm} />}
+
       {pending ? (
         <PendingActionStrip vm={vm} pending={pending} onUndo={onUndo} />
       ) : (
@@ -495,6 +517,7 @@ function propsEqual(prev: KdsTicketCardProps, next: KdsTicketCardProps) {
     prev.vm === next.vm &&
     prev.kind === next.kind &&
     prev.mode === next.mode &&
+    prev.zone === next.zone &&
     prev.busy === next.busy &&
     prev.recent === next.recent &&
     prev.selected === next.selected &&

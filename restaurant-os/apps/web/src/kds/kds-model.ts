@@ -17,7 +17,12 @@ import {
 export type KdsMode = "integrated" | "kiosk";
 /** As telas Cozinha e Bar são gêmeas: mesmo motor, fila diferente. */
 export type KdsKind = "kitchen" | "bar";
-export type KdsView = "flow" | "stations" | "grid" | "pass";
+/**
+ * "focus" e o modo padrao desde 07/09/2026 (Foco): uma fila so, por prazo, em
+ * tres alturas (Agora / A seguir / Fila) e o trilho "No passe" para o que ja
+ * saiu da cozinha. Os quatro quadros antigos continuam como modos.
+ */
+export type KdsView = "focus" | "flow" | "stations" | "grid" | "pass";
 export type KdsStatusFilter =
   "ALL" | "OPEN" | "IN_PREPARATION" | "READY" | "LATE";
 export type KdsOrigin = "hall" | "counter" | "delivery" | "takeaway";
@@ -338,6 +343,86 @@ export function sortTicketVMs(vms: KdsTicketVM[], now: number): KdsTicketVM[] {
     if (priorityDiff !== 0) return priorityDiff;
     return a.deadlineMs - b.deadlineMs;
   });
+}
+
+// ---- Foco: a fila responde "o que eu faco agora?" -------------------------
+
+export type KdsFocusQueue = {
+  /** O primeiro da fila, grande. `null` quando nao ha preparo ativo. */
+  now: KdsTicketVM | null;
+  /** Os dois seguintes, medios. */
+  next: KdsTicketVM[];
+  /** O resto, uma linha por ticket. */
+  queue: KdsTicketVM[];
+  /** Prontos aguardando saida: sairam da fila, nao da cozinha. */
+  pass: KdsTicketVM[];
+};
+
+export const FOCUS_NEXT_COUNT = 2;
+
+/**
+ * Distribui a fila JA ORDENADA (`sortTicketVMs`: atrasado > prioridade >
+ * prazo) nas tres alturas do Foco. Status nao muda o lugar do ticket: novo e
+ * em preparo convivem na mesma fila; so quem esta PRONTO sai dela, para o
+ * trilho do passe.
+ */
+export function buildFocusQueue(sorted: KdsTicketVM[]): KdsFocusQueue {
+  const active = sorted.filter(
+    (vm) => vm.status === "OPEN" || vm.status === "IN_PREPARATION",
+  );
+  const pass = sorted.filter((vm) => vm.status === "READY");
+  return {
+    now: active[0] ?? null,
+    next: active.slice(1, 1 + FOCUS_NEXT_COUNT),
+    queue: active.slice(1 + FOCUS_NEXT_COUNT),
+    pass,
+  };
+}
+
+const RING_OPEN_PERCENT = 8;
+const RING_PREPARING_BASE_PERCENT = 35;
+
+/**
+ * Quanto do anel esta preenchido (0..100). Novo mostra so um fio; comecar o
+ * preparo enche um terco; cada item marcado feito enche o resto; pronto e o
+ * anel inteiro. Itens cancelados nao contam.
+ */
+export function ticketRingPercent(vm: KdsTicketVM): number {
+  if (vm.status === "READY" || vm.status === "DELIVERED") return 100;
+  if (vm.status === "OPEN") return RING_OPEN_PERCENT;
+  const items = (vm.ticket.items ?? []).filter(
+    (item) => !item.orderItem?.cancelledAt,
+  );
+  const done = items.filter(
+    (item) =>
+      item.orderItem?.status === "READY" ||
+      item.orderItem?.status === "DELIVERED",
+  ).length;
+  const fraction = items.length > 0 ? done / items.length : 0;
+  return Math.round(
+    RING_PREPARING_BASE_PERCENT +
+      (100 - RING_PREPARING_BASE_PERCENT) * fraction,
+  );
+}
+
+/**
+ * Fracao do pavio que ainda resta (0..1): 1 quando o preparo acaba de comecar,
+ * 0 no prazo ou depois dele. Prazo sem duracao (preparo zero) conta como
+ * queimado.
+ */
+export function ticketFuseLeft(vm: KdsTicketVM, now: number): number {
+  const total = vm.deadlineMs - vm.startedAtMs;
+  if (total <= 0) return 0;
+  const left = (vm.deadlineMs - now) / total;
+  return Math.min(1, Math.max(0, left));
+}
+
+/** Estado em palavra (chave de i18n), porque o anel sozinho e cor e forma. */
+export function kdsStateKey(status: KitchenTicket["status"]): string {
+  if (status === "READY" || status === "DELIVERED")
+    return "kds.focus.stateReady";
+  if (status === "IN_PREPARATION") return "kds.focus.statePreparing";
+  return "kds.focus.stateOpen";
 }
 
 export function filterTicketVMs(

@@ -20,6 +20,11 @@
   --kds-ready: var(--ros-success, #3d8f5f);
   --kds-late: var(--ros-danger, #bf4040);
   --kds-priority: #8b5cf6;
+  /* Identidade por fila (Foco, 07/09/2026): a Cozinha usa o tom da marca, o
+     Bar o violeta. `--kds-tone-ink` mistura com o texto para ler nos dois
+     temas sem uma regra [data-theme] a mais. */
+  --kds-tone: var(--ros-brand-action, #c63817);
+  --kds-tone-ink: color-mix(in srgb, var(--kds-tone) 72%, var(--ros-text));
 
   position: relative;
   display: flex;
@@ -69,6 +74,8 @@
   gap: 8px 14px;
   padding: 8px 10px;
   border: 1px solid var(--ros-border);
+  /* A fila se reconhece de longe: fio no tom da Cozinha ou do Bar. */
+  border-inline-start: 4px solid var(--kds-tone);
   border-radius: var(--kds-radius);
   background: var(--ros-surface-soft, var(--kds-card-bg));
 }
@@ -1527,6 +1534,7 @@
   font-size: 0.9375rem;
   font-weight: 780;
   letter-spacing: 0.01em;
+  color: var(--kds-tone-ink);
 }
 
 .kds-kiosk-brand span {
@@ -1747,44 +1755,6 @@
   white-space: nowrap;
 }
 
-.kds-empty-recent {
-  display: grid;
-  gap: 8px;
-  padding: 13px 15px;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--kds-radius);
-  background: var(--kds-card-bg);
-}
-
-.kds-empty-recent > strong {
-  color: var(--ros-text-muted);
-  font-size: 0.65625rem;
-  font-weight: 780;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.kds-empty-recent ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.kds-empty-recent li {
-  display: grid;
-  grid-template-columns: 60px 1fr 60px 52px;
-  gap: 10px;
-  align-items: baseline;
-  color: var(--ros-text-soft);
-  font-size: 0.75rem;
-}
-
-.kds-empty-recent b {
-  font-family: var(--kds-mono);
-}
-
 .kds-empty-kiosk {
   display: grid;
   flex: 1;
@@ -1858,32 +1828,8 @@
 
 /* ---- Histórico ------------------------------------------------------------ */
 
-.kds-history {
-  border: 1px solid var(--ros-border);
-  border-radius: var(--kds-radius);
-  background: var(--ros-surface-soft);
-}
-
-.kds-history-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 40px;
-  padding: 0 13px;
-  border: 0;
-  background: transparent;
-  color: var(--ros-text-soft);
-  font-family: var(--kds-font);
-  font-size: 0.75rem;
-  font-weight: 720;
-  cursor: pointer;
-}
-
-.kds-history-toggle svg:last-child {
-  margin-left: auto;
-}
-
+/* O historico mora na gaveta (.kds-drawer, no fim da folha); a tabela e a
+   mesma de antes. */
 .kds-history-body {
   padding: 2px 13px 13px;
 }
@@ -2132,14 +2078,6 @@
     grid-auto-flow: column;
   }
 
-  .kds-empty-recent li {
-    grid-template-columns: 54px 1fr 52px;
-  }
-
-  .kds-empty-recent li span:last-child {
-    display: none;
-  }
-
   .kds-history-table th:nth-child(n + 5),
   .kds-history-table td:nth-child(n + 5) {
     display: none;
@@ -2262,4 +2200,701 @@
   background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
   border-color: var(--ros-danger-soft);
+}
+
+/* ══ FOCO (07/09/2026) ═══════════════════════════════════════════════════════
+ *
+ * A tela responde "o que eu faco agora?": uma fila so, por prazo, em tres
+ * alturas (Agora / A seguir / Fila). Status e anel, nao coluna; o pavio queima
+ * ate o prazo; quem fica PRONTO vai para o trilho "No passe" embaixo. O quadro
+ * de colunas continua existindo como modo (Fluxo, Estacoes, Grade, Passe).
+ */
+
+.kds-board.kind-bar {
+  --kds-tone: #6f55c8;
+}
+
+.kds-focus {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--kds-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.mode-kiosk .kds-focus {
+  flex: 1;
+  min-height: 0;
+}
+
+.kds-focus-zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--kds-gap);
+  align-items: start;
+  min-height: 0;
+}
+
+.mode-kiosk .kds-focus-zones {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+
+.kds-focus-side {
+  display: grid;
+  gap: var(--kds-gap);
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kds-focus-zone {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+
+.kds-focus-zone.is-now {
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--kds-tone) 40%, var(--ros-border));
+  border-radius: var(--kds-radius);
+  background: color-mix(in srgb, var(--kds-tone) 4%, var(--kds-card-bg));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kds-tone) 16%, transparent);
+}
+
+.kds-focus-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.kds-focus-label strong {
+  font-family: var(--kds-display);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kds-tone-ink);
+}
+
+.mode-kiosk .kds-focus-label strong {
+  font-size: 1rem;
+}
+
+.kds-focus-label b {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 10%, transparent);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.kds-focus-label span {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+/* ---- O ticket AGORA le de longe ------------------------------------------- */
+
+.kds-ticket.zone-now {
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border-left-width: 6px;
+  /* O proximo sobe na mola quando o AGORA sai. */
+  animation: kds-focus-rise var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.kds-ticket.zone-now .kds-ticket-code {
+  font-size: 1.375rem;
+}
+
+.kds-ticket.zone-now .kds-ticket-table {
+  font-size: 1.0625rem;
+}
+
+.kds-ticket.zone-now .kds-timer-clock {
+  font-size: 1.75rem;
+}
+
+.kds-ticket.zone-now .kds-ticket-qty,
+.kds-ticket.zone-now .kds-ticket-name {
+  font-size: 1.0625rem;
+}
+
+.mode-kiosk .kds-ticket.zone-now .kds-ticket-code {
+  font-size: 1.75rem;
+}
+
+.mode-kiosk .kds-ticket.zone-now .kds-ticket-table {
+  font-size: 1.25rem;
+}
+
+.mode-kiosk .kds-ticket.zone-now .kds-timer-clock {
+  font-size: 2.25rem;
+}
+
+.mode-kiosk .kds-ticket.zone-now .kds-ticket-qty,
+.mode-kiosk .kds-ticket.zone-now .kds-ticket-name {
+  font-size: 1.25rem;
+}
+
+/* Estado em palavra ao lado do anel; a bandeira de prioridade deixa de
+   empurrar para a direita porque a palavra ja ocupa esse canto. */
+.kds-ticket-state {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kds-tone) 12%, transparent);
+  color: var(--kds-tone-ink);
+  font-size: 0.625rem;
+  font-weight: 780;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.kds-ticket.zone-now .kds-ticket-flag,
+.kds-ticket.zone-next .kds-ticket-flag {
+  margin-left: 0;
+}
+
+/* ---- Anel de status -------------------------------------------------------- */
+
+.kds-ring {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--kds-tone-ink);
+}
+
+.kds-ring.size-sm {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.kds-ring.size-lg {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.kds-ring > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.kds-ring > svg:last-child {
+  position: relative;
+  width: 46%;
+  height: 46%;
+}
+
+.kds-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ros-text) 12%, transparent);
+  stroke-width: 3.5;
+}
+
+.kds-ring-fill {
+  fill: none;
+  stroke: var(--kds-tone);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: var(--kds-ring-p, 0) 100;
+  transition: stroke-dasharray var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
+}
+
+.kds-ring.tone-attention .kds-ring-fill {
+  stroke: var(--kds-preparing);
+}
+
+.kds-ring.tone-late {
+  color: var(--kds-late);
+}
+
+.kds-ring.tone-late .kds-ring-fill {
+  stroke: var(--kds-late);
+}
+
+.kds-ring.tone-done {
+  color: var(--kds-ready);
+}
+
+.kds-ring.tone-done .kds-ring-fill {
+  stroke: var(--kds-ready);
+}
+
+/* ---- Pavio ---------------------------------------------------------------- */
+
+.kds-fuse {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ros-text) 10%, transparent);
+}
+
+.kds-ticket.zone-now .kds-fuse {
+  height: 6px;
+}
+
+.kds-fuse i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--kds-tone);
+  transform: scaleX(var(--kds-fuse-left, 1));
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+
+.kds-fuse.is-late i {
+  background: var(--kds-late);
+  transform: scaleX(1);
+}
+
+/* ---- Fila: uma linha por ticket ------------------------------------------- */
+
+.kds-focus-queue {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kds-focus-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--ros-border);
+  border-left: 4px solid var(--kds-open);
+  border-radius: var(--kds-radius-sm);
+  background: var(--kds-card-bg);
+}
+
+.kds-focus-row.is-late {
+  border-color: color-mix(in srgb, var(--kds-late) 55%, var(--ros-border));
+  border-left-color: var(--kds-late);
+}
+
+.kds-focus-row.is-priority {
+  border-top: 3px solid var(--kds-priority);
+}
+
+.kds-focus-row.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ros-brand-strong) 55%, transparent);
+}
+
+.kds-focus-row.is-pending {
+  border-style: dashed;
+  border-color: var(--ros-brand-strong);
+}
+
+.kds-focus-row.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.kds-focus-row-main {
+  display: grid;
+  grid-template-areas:
+    "ring code table time"
+    "ring items items time";
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  min-width: 0;
+  min-height: var(--kds-action-h);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--kds-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.kds-focus-row-main .kds-ring {
+  grid-area: ring;
+}
+
+.kds-focus-row-code {
+  grid-area: code;
+  font-family: var(--kds-mono);
+  font-size: 0.875rem;
+  font-weight: 760;
+}
+
+.kds-focus-row-table {
+  grid-area: table;
+  overflow: hidden;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-focus-row-items {
+  grid-area: items;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-focus-row-time {
+  grid-area: time;
+  color: var(--ros-text-muted);
+  font-family: var(--kds-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kds-focus-row.is-late .kds-focus-row-time {
+  color: var(--kds-late);
+}
+
+.kds-focus-row-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: var(--ros-surface-raised, #fff);
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 0.71875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kds-focus-row-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kds-focus-row-action.action-ready {
+  border-color: color-mix(in srgb, var(--kds-ready) 50%, var(--ros-border));
+  color: var(--kds-ready);
+}
+
+.kds-focus-row-action.action-undo {
+  border-style: dashed;
+  color: var(--ros-brand-strong);
+}
+
+/* ---- Agora vazio: a fila esta em dia -------------------------------------- */
+
+.kds-focus-clear {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius);
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+.kds-focus-clear svg {
+  color: var(--kds-ready);
+}
+
+.kds-focus-clear strong {
+  color: var(--ros-text);
+  font-family: var(--kds-display);
+  font-size: 1rem;
+}
+
+.kds-focus-clear p {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+/* ---- Trilho "No passe" ---------------------------------------------------- */
+
+.kds-focus-pass {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius);
+  background: var(--ros-surface-soft);
+}
+
+.kds-focus-pass-empty {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+.kds-focus-rail {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.kds-focus-pass-order {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 4px;
+  min-width: 15rem;
+  max-width: 22rem;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-left: 4px solid var(--kds-ready);
+  border-radius: var(--kds-radius-sm);
+  background: var(--kds-card-bg);
+  animation: kds-arrive var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.kds-focus-pass-order.is-complete {
+  border-color: color-mix(in srgb, var(--kds-ready) 45%, var(--ros-border));
+  border-left-color: var(--kds-ready);
+}
+
+.kds-focus-pass-order.is-priority {
+  border-top: 3px solid var(--kds-priority);
+}
+
+.kds-focus-pass-order.is-pending {
+  border-style: dashed;
+  border-color: var(--ros-brand-strong);
+}
+
+.kds-focus-pass-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kds-focus-pass-id strong {
+  font-family: var(--kds-mono);
+  font-size: 0.875rem;
+  font-weight: 760;
+}
+
+.kds-focus-pass-id > span:first-of-type {
+  overflow: hidden;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-focus-pass-meta {
+  color: var(--ros-text-muted);
+  font-size: 0.71875rem;
+  font-weight: 600;
+}
+
+.kds-focus-pass-order.is-complete .kds-focus-pass-meta {
+  color: var(--kds-ready);
+}
+
+.kds-focus-pass-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kds-focus-pass-actions .kds-ticket-action {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 40px;
+  font-size: 0.75rem;
+}
+
+.kds-focus-pass-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 0.71875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- Gaveta do historico -------------------------------------------------- */
+
+.kds-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  /* Acima do modo cozinha (1200) e dos popovers do quadro (ate 1400). */
+  z-index: 1500;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(12, 10, 8, 0.45);
+  animation: kds-drawer-fade var(--ros-duration-press, 90ms) ease-out both;
+}
+
+.kds-drawer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(46rem, 100%);
+  height: 100%;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.18);
+  /* Chega na mola de gaveta do sistema (Movimento Brasa). */
+  animation: kds-drawer-in var(--ros-duration-drawer, 520ms)
+    var(--ros-ease-drawer, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.kds-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.kds-drawer-head h2 {
+  margin: 0;
+  font-family: var(--kds-display);
+  font-size: 1.125rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.kds-drawer-head p {
+  margin: 4px 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+
+.kds-drawer-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.kds-drawer-body {
+  overflow: auto;
+  padding: 8px 6px 16px;
+}
+
+.kds-drawer-backdrop.is-closing {
+  pointer-events: none;
+  animation: kds-drawer-fade var(--ros-duration-press, 90ms) ease-in reverse both;
+}
+
+.kds-drawer-backdrop.is-closing .kds-drawer {
+  animation: kds-drawer-out 220ms ease-in both;
+}
+
+@keyframes kds-drawer-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kds-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes kds-drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes kds-focus-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .kds-focus-zones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .kds-focus-row-action,
+  .kds-focus-pass-link,
+  .kds-drawer-close {
+    min-height: 44px;
+  }
+
+  .kds-drawer-close {
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kds-ticket.zone-now,
+  .kds-focus-pass-order,
+  .kds-drawer,
+  .kds-drawer-backdrop,
+  .kds-drawer-backdrop.is-closing .kds-drawer {
+    animation: none;
+  }
+
+  .kds-ring-fill,
+  .kds-fuse i {
+    transition: none;
+  }
 }
