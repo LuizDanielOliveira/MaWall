@@ -507,7 +507,6 @@ const ptBR = {
     // ---- KDS (novo quadro dual-mode da cozinha) ----------------------------
     mode: {
       open: "Abrir modo cozinha",
-      newWindow: "Abrir em nova janela",
     },
     kiosk: {
       brand: "MaWall KDS",
