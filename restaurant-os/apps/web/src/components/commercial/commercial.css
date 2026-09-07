@@ -277,3 +277,9 @@
   .commerce-plan-change .cust-primary { justify-self: stretch; min-height: 44px; }
   .commerce-plan-change select { min-height: 44px; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-spinning {
+    animation: none;
+  }
+}

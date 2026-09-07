@@ -1,4 +1,14 @@
-/* Toast global (D2) — 100% tokens V2, ciente de safe-area (waiter PWA). */
+/*
+ * Toast global (D2) — 100% tokens V2, ciente de safe-area (waiter PWA).
+ *
+ * MOVIMENTO BRASA (07/09/2026, docs/movimento-brasa.md): o aviso ganhou rosto
+ * (icone por severidade), titulo e acao opcionais e o PAVIO — a barra de 3px
+ * na cor da severidade que queima da esquerda para a direita no tempo exato do
+ * relogio do aviso e para quando a mao chega (`data-paused`, publicado pelo
+ * gerenciador em Toast.tsx). A entrada chega na mola; a SAIDA e a mesma de
+ * antes, palavra por palavra, porque toast-lifecycle.behavior.test.mjs a
+ * afirma pelo estilo computado.
+ */
 
 .ros-toast-viewport {
   position: fixed;
@@ -19,11 +29,15 @@
 }
 
 .ros-toast {
+  --ros-toast-tone: var(--ros-info);
+  --ros-toast-tone-soft: var(--ros-info-soft);
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 11px 12px 11px 14px;
+  padding: 11px 10px 11px 12px;
+  overflow: hidden;
   border-radius: var(--ros-radius-sm, 0.75rem);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface-raised, #ffffff);
@@ -36,8 +50,8 @@
 }
 
 .ros-toast--entering {
-  animation: ros-toast-enter var(--ros-duration-base, 200ms)
-    var(--ros-ease-enter, ease-out);
+  animation: ros-toast-enter var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
 }
 
 .ros-toast--leaving {
@@ -50,32 +64,82 @@
 }
 
 .ros-toast--success {
-  border-color: var(--ros-success);
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong, var(--ros-success));
-}
-
-.ros-toast--info {
-  border-color: var(--ros-info);
-  background: var(--ros-info-soft);
-  color: var(--ros-info);
+  --ros-toast-tone: var(--ros-success);
+  --ros-toast-tone-soft: var(--ros-success-soft);
 }
 
 .ros-toast--warning {
-  border-color: var(--ros-warning);
-  background: var(--ros-warning-soft);
-  color: var(--ros-warning-strong, var(--ros-warning));
+  --ros-toast-tone: var(--ros-warning);
+  --ros-toast-tone-soft: var(--ros-warning-soft);
 }
 
 .ros-toast--danger {
-  border-color: var(--ros-danger);
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger-strong, var(--ros-danger));
+  --ros-toast-tone: var(--ros-danger);
+  --ros-toast-tone-soft: var(--ros-danger-soft);
+}
+
+.ros-toast-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-toast-tone-soft);
+  color: var(--ros-toast-tone);
+}
+
+.ros-toast--entering .ros-toast-icon svg {
+  animation: ros-toast-icon-pop var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+}
+
+.ros-toast-body {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ros-toast-title {
+  font-weight: 760;
+  color: var(--ros-text);
 }
 
 .ros-toast-message {
-  flex: 1;
-  min-width: 0;
+  color: var(--ros-text);
+}
+
+/* Com titulo, a mensagem vira o detalhe. */
+.ros-toast-title + .ros-toast-message {
+  font-size: var(--ros-text-xs, 0.75rem);
+  font-weight: 560;
+  color: var(--ros-text-soft);
+}
+
+.ros-toast-action {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-toast-tone-soft);
+  color: var(--ros-toast-tone);
+  font-size: var(--ros-text-xs, 0.75rem);
+  font-weight: 760;
+  cursor: pointer;
+  transition: transform var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out);
+}
+
+.ros-toast-action:active {
+  transform: scale(0.95);
+  transition-duration: var(--ros-duration-press, 90ms);
+}
+
+.ros-toast-action:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
 }
 
 .ros-toast-close {
@@ -88,14 +152,13 @@
   border: 0;
   border-radius: var(--ros-radius-xs, 0.5rem);
   background: transparent;
-  color: inherit;
-  font-size: 1.125rem;
-  line-height: 1;
+  color: var(--ros-text-muted);
   cursor: pointer;
 }
 
 .ros-toast-close:hover {
   background: var(--ros-highlight);
+  color: var(--ros-text);
 }
 
 .ros-toast-close:focus-visible {
@@ -103,24 +166,68 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+.ros-toast-fuse {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--ros-toast-tone);
+  opacity: 0.85;
+  transform-origin: left;
+  transform: scaleX(1);
+  animation: ros-toast-fuse var(--ros-toast-duration, 3200ms) linear forwards;
+}
+
+.ros-toast[data-paused] .ros-toast-fuse {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
+
+.ros-toast--leaving .ros-toast-fuse {
+  display: none;
+}
+
 @keyframes ros-toast-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(1rem) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ros-toast-icon-pop {
+  from {
+    transform: scale(0.4) rotate(-12deg);
+  }
+}
+
+@keyframes ros-toast-fuse {
+  to {
+    transform: scaleX(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ros-toast {
+  .ros-toast,
+  .ros-toast--entering .ros-toast-icon svg {
     animation: none;
   }
 
   .ros-toast--leaving {
     transform: none;
     transition: none;
+  }
+
+  .ros-toast-action {
+    transition: none;
+  }
+
+  /* Sem movimento nao ha pavio queimando: o aviso fecha no tempo, em silencio. */
+  .ros-toast-fuse {
+    display: none;
   }
 }

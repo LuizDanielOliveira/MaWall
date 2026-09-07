@@ -21,7 +21,19 @@
   background: rgb(20 16 17 / 52%);
   display: flex;
   justify-content: flex-end;
-  animation: help-fade-in 150ms ease-out;
+  animation: help-fade-in var(--ros-duration-base, 220ms) ease-out both;
+}
+
+/* Saida (Drawer.tsx segura a montagem por 220 ms com `is-closing`). */
+.help-drawer-backdrop.is-closing {
+  animation: help-fade-out var(--ros-duration-fast, 140ms)
+    var(--ros-ease-exit, ease-in) both;
+  pointer-events: none;
+}
+
+.help-drawer-backdrop.is-closing .help-drawer {
+  animation: help-slide-out var(--ros-duration-base, 220ms)
+    var(--ros-ease-exit, ease-in) both;
 }
 
 .help-drawer {
@@ -32,7 +44,9 @@
   box-shadow: -20px 0 70px rgb(20 16 17 / 24%);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  animation: help-slide-in 180ms ease-out;
+  /* Mola de gaveta (Movimento Brasa): chega com massa, sem esmaecer. */
+  animation: help-slide-in var(--ros-duration-drawer, 520ms)
+    var(--ros-ease-drawer, ease-out) both;
 }
 
 .help-drawer__header {
@@ -418,7 +432,15 @@
 }
 
 @keyframes help-slide-in {
-  from { transform: translateX(24px); opacity: 0.6; }
+  from { transform: translateX(100%); }
+}
+
+@keyframes help-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes help-slide-out {
+  to { transform: translateX(100%); }
 }
 
 @keyframes help-spin {

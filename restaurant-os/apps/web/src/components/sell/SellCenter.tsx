@@ -9,6 +9,10 @@ import {
   isRemoteAuthorityKnown,
 } from "../../lib/remote-data-state";
 import { formatCurrency } from "../../ui/formatters";
+import { emberPointerDown } from "../../ui/press-ember";
+import { flyTo } from "../../ui/fly-to";
+import { Button, type ButtonActionState } from "../../ui/components/Button";
+import { RollingNumber } from "../../ui/components/RollingNumber";
 import {
   RemoteDataBoundary,
 } from "../remote-data/RemoteDataBoundary";
@@ -77,6 +81,15 @@ export function SellCenter({
   /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
   const [choosing, setChoosing] = useState<Product | null>(null);
   const submitting = useRef(false);
+  // Alvo do voo do item: o total na barra fixa, que e o que rola em seguida.
+  const totalRef = useRef<HTMLDivElement | null>(null);
+  // "Registrar venda" confirma com o risco verde por 1,4 s (Movimento Brasa).
+  const [justRegistered, setJustRegistered] = useState(false);
+  useEffect(() => {
+    if (!justRegistered) return;
+    const timer = window.setTimeout(() => setJustRegistered(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [justRegistered]);
 
   const productsQuery = useQuery({
     queryKey: ["sell", "products"],
@@ -126,18 +139,28 @@ export function SellCenter({
 
   const totalCents = useMemo(() => cartTotalCents(lines), [lines]);
   const itemCount = useMemo(() => cartItemCount(lines), [lines]);
+  // Quantidade por produto para o selo no ladrilho (duas linhas do mesmo
+  // produto com escolhas diferentes somam no mesmo selo).
+  const quantityByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of lines) {
+      map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity);
+    }
+    return map;
+  }, [lines]);
 
   /**
    * Um toque no produto. Com grupo vinculado, abre o seletor; sem grupo, soma
    * direto — pedir confirmacao para uma agua seria um toque a mais em pe.
    */
-  const pick = (product: Product) => {
+  const pick = (product: Product, origin?: HTMLElement) => {
     if (submitting.current || !sellableProductIds.has(product.id)) return;
     setLastSale(null);
     if (productNeedsChoice(product)) {
       setChoosing(product);
       return;
     }
+    flyTo(origin ?? null, totalRef.current);
     setLines((current) =>
       addCartLine(current, {
         productId: product.id,
@@ -171,6 +194,7 @@ export function SellCenter({
       // O comprovante fica na tela ate a proxima venda comecar: quem vende na
       // rua costuma precisar dizer o codigo em voz alta para o cliente.
       setLastSale(result.order.code ?? result.order.id.slice(0, 8));
+      setJustRegistered(true);
       setLines([]);
       setCustomerName("");
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -188,6 +212,12 @@ export function SellCenter({
     !sale.isPending &&
     isRemoteAuthorityKnown(productsState);
 
+  const confirmState: ButtonActionState = sale.isPending
+    ? "loading"
+    : justRegistered
+      ? "success"
+      : "idle";
+
   const registerSale = () => {
     if (!canSell || submitting.current) return;
     // Trava tambem os callbacks antes do proximo render. O snapshot enviado
@@ -204,7 +234,7 @@ export function SellCenter({
       onRetry={() => productsQuery.refetch()}
       blockInteractionWhenStale
     >
-      <div className="sell-page" aria-busy={sale.isPending}>
+      <div className="sell-page ros-cascade" aria-busy={sale.isPending}>
       <header className="sell-head">
         <div>
           <p className="sell-eyebrow">{t("sell.eyebrow")}</p>
@@ -234,15 +264,23 @@ export function SellCenter({
       ) : products.length === 0 ? (
         <p className="sell-empty">{t("sell.noProducts")}</p>
       ) : (
-        <ul className="sell-grid">
+        <ul className="sell-grid ros-cascade">
           {products.map((product) => (
             <li key={product.id}>
               <button
                 type="button"
-                className="sell-product"
+                className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
                 disabled={sale.isPending}
-                onClick={() => pick(product)}
+                onPointerDown={emberPointerDown}
+                onClick={(event) => pick(product, event.currentTarget)}
               >
+                {/* Selo de quantidade: salta ao entrar; decorativo, porque a
+                    sacola abaixo ja diz a quantidade em texto. */}
+                {quantityByProduct.has(product.id) && (
+                  <span className="sell-product-qty" aria-hidden="true">
+                    {quantityByProduct.get(product.id)}
+                  </span>
+                )}
                 <span className="sell-product-name">{product.name}</span>
                 <span className="sell-product-price">
                   {formatCurrency(product.priceCents)}
@@ -335,19 +373,25 @@ export function SellCenter({
       )}
 
       <footer className="sell-bar">
-        <div className="sell-bar-total">
+        <div className="sell-bar-total" ref={totalRef}>
           <span>{t("sell.itemCount", { count: itemCount })}</span>
-          <b>{formatCurrency(totalCents)}</b>
+          <b>
+            <RollingNumber value={formatCurrency(totalCents)} />
+          </b>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="lg"
           className="sell-confirm"
-          disabled={!canSell}
+          state={confirmState}
+          // Enquanto confirma (success) a sacola ja esvaziou e `canSell` e
+          // falso; o botao nao pode apagar no meio do risco verde.
+          disabled={!canSell && confirmState === "idle"}
           onClick={registerSale}
+          iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
         >
-          <ShoppingBag size={18} aria-hidden="true" />
           {sale.isPending ? t("sell.registering") : t("sell.register")}
-        </button>
+        </Button>
       </footer>
 
       {sale.isError && (

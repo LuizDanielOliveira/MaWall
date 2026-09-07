@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDialogLifecycle } from "../dialog-lifecycle";
+import { applyPressOrigin } from "../press-origin";
 
 type ModalSize = "sm" | "md" | "lg";
 
@@ -35,6 +36,11 @@ export function Modal({
   const titleId = useId();
   const subtitleId = useId();
   useDialogLifecycle(dialogRef, onClose);
+  // Origem da abertura (Movimento Brasa): antes do primeiro quadro, o dialogo
+  // descobre onde foi o toque que o abriu e escala a partir dali.
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
 
   return createPortal(
     <div

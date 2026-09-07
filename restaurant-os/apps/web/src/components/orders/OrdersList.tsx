@@ -44,7 +44,7 @@ export function OrdersList({
   }
 
   return (
-    <div className="orders-list">
+    <div className="orders-list ros-cascade">
       {orders.map((order) => (
         <OrderCard
           key={order.id}

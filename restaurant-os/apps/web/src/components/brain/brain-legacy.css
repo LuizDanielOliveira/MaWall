@@ -744,3 +744,16 @@
 [data-theme="dark"] .bd-autonomy-level.lvl-observe {
   color: var(--ros-text-soft);
 }
+
+/* Movimento reduzido: pulsos e giros param; o passo do conselho aparece
+   direto no estado final. */
+@media (prefers-reduced-motion: reduce) {
+  .bd-toolbar-actions .is-spinning,
+  .bd-risk-card.is-danger,
+  .bd-spin,
+  .bd-btn-recall::after,
+  .bd-council-step,
+  .bd-assistant-icon {
+    animation: none;
+  }
+}

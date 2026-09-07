@@ -1737,6 +1737,40 @@
   display: none;
 }
 
+/*
+ * ANEL DE BRASA (Movimento Brasa): quando o status do pedido muda de verdade
+ * (use-operational-change-motion publica `data-operational-change` enquanto a
+ * WAAPI anima o chip), um anel na cor do status se expande e some. Uma volta
+ * so, finita, no compositor (transform + opacity). Movimento reduzido: o
+ * atributo nem chega a existir, porque a WAAPI nao roda.
+ */
+.commerce-v2 .order-status-pill {
+  position: relative;
+}
+
+.commerce-v2 .order-status-pill[data-operational-change]::after {
+  position: absolute;
+  inset: -0.2rem;
+  border: 2px solid currentColor;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  /* 220 ms: termina antes de a WAAPI de 240 ms soltar o atributo. */
+  animation: order-status-ember var(--ros-duration-base, 220ms)
+    var(--ros-ease-enter, ease-out) both;
+}
+
+@keyframes order-status-ember {
+  from {
+    opacity: 0.9;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
 .commerce-v2
   :where(
     .order-status-pill.status-in_preparation,
@@ -1760,8 +1794,101 @@
 }
 
 .commerce-v2 .cash-open-dot {
+  position: relative;
   background: var(--ros-success);
   box-shadow: 0 0 0 0.3rem var(--ros-success-soft);
+}
+
+/* O ponto respira enquanto o caixa esta aberto: um anel no compositor
+   (transform + opacity), 2,4 s, que para no movimento reduzido. */
+.commerce-v2 .cash-open-dot::after {
+  position: absolute;
+  inset: -0.2rem;
+  border: 2px solid var(--ros-success);
+  border-radius: 50%;
+  content: "";
+  animation: cash-open-breathe 2.4s var(--ros-ease-standard, ease-out) infinite;
+}
+
+@keyframes cash-open-breathe {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.6);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/*
+ * HIERARQUIA DOS NUMEROS (Movimento Brasa, 07/09/2026). Quatro metricas com o
+ * mesmo peso nao dizem qual e a pergunta do caixa. "Em caixa agora" (o dinheiro
+ * que tem de estar na gaveta) vira a metrica LIDER: tinta invertida, numero
+ * maior e coluna mais larga; as outras tres apoiam. A equacao passa a mono
+ * tabular para as casas alinharem linha a linha; o total continua na fonte de
+ * titulo, porque e o veredito e nao uma parcela.
+ *
+ * As media queries repetem os pontos de corte do substrato (1120px / 440px)
+ * porque esta regra, mais especifica, venceria as do styles.css tambem dentro
+ * das media queries de la.
+ */
+.commerce-v2 .cash-primary-metrics {
+  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
+}
+
+.commerce-v2 .cash-metric.is-primary {
+  border-color: transparent;
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.commerce-v2 .cash-metric.is-primary::after {
+  background: color-mix(in srgb, var(--ros-brand) 55%, transparent);
+  opacity: 0.6;
+}
+
+.commerce-v2 .cash-metric.is-primary > span {
+  background: color-mix(in srgb, var(--ros-text-inverse) 14%, transparent);
+  color: var(--ros-text-inverse);
+}
+
+.commerce-v2 .cash-metric.is-primary strong {
+  color: var(--ros-text-inverse);
+  font-size: clamp(1.6rem, 1.15rem + 1.1vw, 2.25rem);
+}
+
+.commerce-v2 .cash-metric.is-primary small {
+  color: color-mix(in srgb, var(--ros-text-inverse) 72%, transparent);
+}
+
+.commerce-v2 .cash-equation dd {
+  font-family: var(--ros-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .cash-equation-total dd {
+  font-family: var(--ros-font-display);
+  font-weight: 800;
+}
+
+@media (max-width: 1120px) {
+  .commerce-v2 .cash-primary-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .commerce-v2 .cash-metric.is-primary {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 440px) {
+  .commerce-v2 .cash-primary-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Panel eyebrows — Aurora uppercase kicker in the accent tone. */

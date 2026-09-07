@@ -36,6 +36,8 @@
 }
 
 .sell-receipt {
+  /* Chega em fila com o cabecalho (keyframe global de ui/components.css). */
+  animation: ros-cascade-in var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
   display: inline-flex;
   align-items: center;
   gap: .4rem;
@@ -82,6 +84,7 @@
 }
 
 .sell-product {
+  position: relative;
   inline-size: 100%;
   /* Alvo grande: dedo em movimento, nao mouse. */
   min-block-size: 4.6rem;
@@ -91,15 +94,72 @@
   justify-content: center;
   gap: .25rem;
   padding: .7rem .8rem;
+  overflow: hidden;
+  isolation: isolate;
   border: 1px solid var(--ros-border);
   border-radius: .85rem;
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   text-align: start;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* Peso (Movimento Brasa): aperta rapido, solta na mola. */
+  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
 }
 
-.sell-product:active { background: var(--ros-surface-sunken); }
+.sell-product:active:not(:disabled) {
+  transform: scale(.96);
+  transition-duration: var(--ros-duration-press, 90ms);
+  transition-timing-function: var(--ros-ease-standard, ease);
+}
+
+/* Brasa: circulo cheio e desfocado no ponto do toque (ui/press-ember.ts
+   escreve --ros-press-x/y e `is-pressed`); apaga sozinho ao soltar. */
+.sell-product::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  inline-size: 9rem;
+  block-size: 9rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard, ease);
+}
+
+.sell-product.is-pressed::after { opacity: 1; transition: none; }
+
+/* Item na sacola: borda e fundo da marca; o selo salta ao entrar. */
+.sell-product.in-cart {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+}
+
+.sell-product-qty {
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-end: .5rem;
+  min-inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding-inline: .4rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-size: .75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  animation: sell-qty-pop var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+}
+
+@keyframes sell-qty-pop {
+  from { transform: scale(.4); }
+}
 
 .sell-product-name { font-size: .88rem; font-weight: 700; }
 .sell-product-price { font-size: .84rem; color: var(--ros-text-muted); }
@@ -127,6 +187,9 @@
 .sell-cart ul { margin: 0; padding: 0; list-style: none; }
 
 .sell-cart li {
+  /* Linha nova chega em fila (as existentes nao reanimam: a animacao roda so
+     na montagem). */
+  animation: ros-cascade-in var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
@@ -207,23 +270,26 @@
 .sell-bar-total span { font-size: .72rem; color: var(--ros-text-muted); }
 .sell-bar-total b { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ros-text); }
 
-.sell-confirm {
+/* "Registrar venda" e o Button canonico (ds-btn-primary ds-btn-lg): pressao,
+   brasa, espera e confirmacao vem de la. Aqui so a geometria da barra. */
+.sell-confirm.ds-btn {
   flex: 1;
   min-block-size: 3.1rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  border: 0;
   border-radius: .8rem;
-  background: var(--ros-brand);
-  color: var(--ros-text-inverse);
   font-size: .95rem;
-  font-weight: 760;
-  cursor: pointer;
 }
 
-.sell-confirm:disabled { opacity: .5; cursor: not-allowed; }
+/* Voo do item (ui/fly-to.ts): o ponto que sai do ladrilho e pousa no total. */
+.ros-fly {
+  position: fixed;
+  z-index: 130;
+  inline-size: .9rem;
+  block-size: .9rem;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 4px var(--ros-brand-soft);
+  pointer-events: none;
+}
 
 .sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
 .sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }
@@ -262,5 +328,22 @@
 
   .sell-page {
     padding-block-end: calc(11rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sell-product,
+  .sell-product::after {
+    transition: none;
+  }
+
+  .sell-product:active:not(:disabled) {
+    transform: none;
+  }
+
+  .sell-receipt,
+  .sell-product-qty,
+  .sell-cart li {
+    animation: none;
   }
 }

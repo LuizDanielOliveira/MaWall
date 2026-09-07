@@ -52,22 +52,62 @@
 
 /* ----- Button ------------------------------------------------------------ */
 
+/*
+ * MOVIMENTO BRASA no botao (docs/movimento-brasa.md).
+ *
+ * Peso: apertar comprime (scale 0,965) em --ros-duration-press; soltar
+ * devolve na mola --ros-ease-spring, com sobressalto leve. Brasa: o ::after e
+ * um circulo cheio, desfocado, posicionado em --ros-press-x/y (escritas por
+ * ui/press-ember.ts no pointerdown) e so visivel enquanto `.is-pressed`; ao
+ * soltar, apaga por transicao de opacidade. Sem gradiente — este arquivo e uma
+ * das superficies planas auditadas por check-web-design-contract.mjs — e por
+ * isso o `overflow: hidden`: e ele que recorta o circulo no raio do botao. O
+ * anel de foco e box-shadow do proprio elemento e nunca e recortado pelo
+ * overflow dele mesmo.
+ */
 .ds-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
+  overflow: hidden;
+  isolation: isolate;
   border-radius: var(--radius-control, 11px);
   border: 1px solid transparent;
   font-family: inherit;
   font-weight: 750;
   cursor: pointer;
   white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  --ds-ember: color-mix(in srgb, var(--ros-brand) 34%, transparent);
   transition:
     background 0.16s ease,
     border-color 0.16s ease,
     box-shadow 0.16s ease,
-    transform 0.12s ease;
+    color 0.16s ease,
+    transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+}
+
+.ds-btn::after {
+  content: "";
+  position: absolute;
+  left: var(--ros-press-x, 50%);
+  top: var(--ros-press-y, 50%);
+  width: 8rem;
+  height: 8rem;
+  border-radius: 50%;
+  background: var(--ds-ember);
+  filter: blur(1rem);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 500ms var(--ros-ease-standard, ease);
+}
+
+.ds-btn.is-pressed::after {
+  opacity: 1;
+  transition: none;
 }
 
 .ds-btn:disabled {
@@ -76,7 +116,77 @@
 }
 
 .ds-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.965);
+  transition-duration: 0.16s, 0.16s, 0.16s, 0.16s, var(--ros-duration-press, 90ms);
+  transition-timing-function: ease, ease, ease, ease, var(--ros-ease-standard, ease);
+}
+
+/* Conteudo e estado de acao (loading / success). O rotulo fica no fluxo para
+   a largura nao mudar; o anel e o risco ficam por cima, centrados. */
+.ds-btn-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  transition:
+    opacity var(--ros-duration-fast, 140ms) var(--ros-ease-standard, ease),
+    transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+}
+
+.ds-btn.is-loading,
+.ds-btn.is-success {
+  pointer-events: none;
+}
+
+.ds-btn.is-loading .ds-btn-content,
+.ds-btn.is-success .ds-btn-content {
+  opacity: 0;
+  transform: translateY(-0.35rem) scale(0.96);
+}
+
+.ds-btn-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ds-btn-state svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ds-btn-spinner {
+  animation: ds-spin 0.9s linear infinite;
+}
+
+.ds-btn.is-success {
+  background: var(--ros-success);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 16px 36px -14px var(--ros-success);
+  transform: scale(1.02);
+}
+
+.ds-btn-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: ds-check-draw var(--ros-duration-context, 360ms)
+    var(--ros-ease-enter, ease-out) 70ms forwards;
+}
+
+@keyframes ds-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ds-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .ds-btn:focus-visible {
@@ -106,6 +216,7 @@
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
   box-shadow: var(--ros-shadow-brand);
+  --ds-ember: rgba(255, 236, 224, 0.55);
 }
 .ds-btn-primary:hover:not(:disabled) {
   background: var(--ros-brand-strong);
@@ -134,6 +245,7 @@
 .ds-btn-danger {
   background: var(--ros-danger);
   color: #fff;
+  --ds-ember: rgba(255, 236, 224, 0.5);
 }
 .ds-btn-danger:hover:not(:disabled) {
   filter: brightness(1.05);
@@ -340,8 +452,16 @@ button.ds-metric-clickable {
   padding: 12px;
   background: rgba(12, 16, 28, 0.5);
   backdrop-filter: blur(4px);
+  animation: ds-backdrop-in var(--ros-duration-base, 220ms)
+    var(--ros-ease-standard, ease) both;
 }
 
+/*
+ * ORIGEM (Movimento Brasa): o dialogo nasce onde a mao estava. Modal.tsx
+ * escreve --ros-origin-x/y (ui/press-origin.ts) com a posicao do ultimo toque
+ * em porcentagem do proprio retangulo; sem toque recente (teclado, evento do
+ * servidor) as variaveis nao existem e a origem cai no centro.
+ */
 .ds-modal {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -352,6 +472,22 @@ button.ds-metric-clickable {
   border: 1px solid var(--ros-border);
   box-shadow: var(--ros-shadow-md, 0 24px 80px rgba(15, 23, 42, 0.24));
   overflow: hidden;
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: ds-modal-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+}
+
+@keyframes ds-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ds-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(0.5rem);
+  }
 }
 
 .ds-modal-sm {
@@ -736,16 +872,72 @@ button.ds-metric-clickable {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ds-skeleton {
+  .ds-skeleton,
+  .ds-btn::after,
+  .ds-btn-check path,
+  .ds-modal-backdrop,
+  .ds-modal,
+  .ros-cascade > * {
     animation: none;
   }
 
+  .ds-btn-check path {
+    stroke-dashoffset: 0;
+  }
+
   .ds-btn,
+  .ds-btn::after,
+  .ds-btn-content,
   .ds-input,
   .ds-toggle-track,
   .ds-toggle-thumb,
   .ds-tab {
     transition: none;
+  }
+
+  .ds-btn:active:not(:disabled),
+  .ds-btn.is-success {
+    transform: none;
+  }
+}
+
+/*
+ * CHEGADA EM FILA (Movimento Brasa). A raiz de uma tela recebe `ros-cascade`
+ * e os filhos diretos chegam em ordem de leitura, --ros-stagger entre
+ * vizinhos, com teto no oitavo (do oitavo em diante todos chegam juntos:
+ * lista longa nao vira desfile). O PRIMEIRO filho nao esmaece — so pousa —
+ * porque e nele que normalmente esta o maior elemento pintado da tela, e
+ * opacidade zero no primeiro quadro adiaria o LCP que o gate de browser mede.
+ * Movimento reduzido: bloco acima zera a animacao e o estado final fica.
+ */
+.ros-cascade > * {
+  animation: ros-cascade-in var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, ease-out) both;
+  animation-delay: calc(var(--ros-stagger, 36ms) * var(--ros-cascade-i, 0));
+}
+
+.ros-cascade > :first-child {
+  animation-name: ros-cascade-lead;
+}
+
+.ros-cascade > :nth-child(2) { --ros-cascade-i: 1; }
+.ros-cascade > :nth-child(3) { --ros-cascade-i: 2; }
+.ros-cascade > :nth-child(4) { --ros-cascade-i: 3; }
+.ros-cascade > :nth-child(5) { --ros-cascade-i: 4; }
+.ros-cascade > :nth-child(6) { --ros-cascade-i: 5; }
+.ros-cascade > :nth-child(7) { --ros-cascade-i: 6; }
+.ros-cascade > :nth-child(n + 8) { --ros-cascade-i: 7; }
+
+@keyframes ros-cascade-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes ros-cascade-lead {
+  from {
+    transform: translateY(0.4rem);
   }
 }
 

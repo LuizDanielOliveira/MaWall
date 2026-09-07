@@ -1,11 +1,16 @@
 export const rosMotion = {
   duration: {
     instant: 0.08,
+    press: 0.09,
     fast: 0.14,
     base: 0.22,
     context: 0.36,
+    spring: 0.48,
+    drawer: 0.52,
     story: 0.72,
   },
+  /** Passo entre vizinhos na chegada em fila (ros-cascade), em segundos. */
+  stagger: 0.036,
   ease: {
     enter: [0.16, 1, 0.3, 1] as const,
     standard: [0.2, 0, 0, 1] as const,
@@ -14,6 +19,10 @@ export const rosMotion = {
   spring: {
     snappy: { type: "spring" as const, stiffness: 430, damping: 34, mass: 0.72 },
     gentle: { type: "spring" as const, stiffness: 250, damping: 30, mass: 0.9 },
+    /* Movimento Brasa: os mesmos parametros amostrados em --ros-ease-spring e
+       --ros-ease-drawer (tokens.css), para JS e CSS descreverem UMA mola. */
+    brasa: { type: "spring" as const, stiffness: 380, damping: 22, mass: 0.8 },
+    drawer: { type: "spring" as const, stiffness: 300, damping: 26, mass: 1 },
   },
   transition: {
     enter: { duration: 0.36, ease: [0.16, 1, 0.3, 1] as const },

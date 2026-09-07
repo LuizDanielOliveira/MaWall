@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
+import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
@@ -416,6 +417,7 @@ function KdsTicketCardView({
                   ? t("kds.ticket.noPermission")
                   : undefined
             }
+            onPointerDown={emberPointerDown}
             onClick={(event) => {
               event.stopPropagation();
               onAction(vm, action.id);

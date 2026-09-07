@@ -1,14 +1,17 @@
+import { CircleCheck, Info, OctagonAlert, TriangleAlert, X } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   ToastContext,
+  type ToastAction,
   type ToastApi,
   type ToastSeverity,
 } from "./toast-context";
@@ -17,7 +20,15 @@ import "./toast.css";
 type ToastItem = {
   id: number;
   message: string;
+  title?: string;
+  action?: ToastAction;
   severity: ToastSeverity;
+  /** Duracao pedida para este aviso (o pavio e desenhado com ela). */
+  duration: number;
+  /** Sobe a cada re-arme do mesmo aviso: remonta o pavio do zero. */
+  armed: number;
+  /** Relogio parado (mao em cima, foco dentro ou aba oculta): o pavio para. */
+  paused: boolean;
   leaving: boolean;
   animateEntry: boolean;
 };
@@ -36,6 +47,12 @@ const DEFAULT_DURATION: Record<ToastSeverity, number> = {
   info: 3200,
   warning: 5000,
   danger: 6000,
+};
+const SEVERITY_ICON: Record<ToastSeverity, typeof Info> = {
+  success: CircleCheck,
+  info: Info,
+  warning: TriangleAlert,
+  danger: OctagonAlert,
 };
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -60,6 +77,23 @@ function createToastManager(publish: (items: ToastItem[]) => void) {
   function update(next: ToastItem[]) {
     items = next;
     publish(next);
+  }
+  // O pavio (CSS) segue o relogio: parado quando a mao esta em cima, o foco
+  // esta dentro ou a aba esta oculta. Publicado como dado do item para o CSS
+  // pausar a animacao sem JS medindo nada.
+  function isPaused(id: number) {
+    const clock = clocks.get(id);
+    return hidden || (clock ? clock.pauses.size > 0 : false);
+  }
+  function syncPaused(ids?: number[]) {
+    const next = items.map((item) =>
+      (ids === undefined || ids.includes(item.id)) && !item.leaving
+        ? item.paused === isPaused(item.id)
+          ? item
+          : { ...item, paused: isPaused(item.id) }
+        : item,
+    );
+    if (next.some((item, index) => item !== items[index])) update(next);
   }
   function remove(id: number) {
     const clock = clocks.get(id);
@@ -120,20 +154,40 @@ function createToastManager(publish: (items: ToastItem[]) => void) {
       const clock = clocks.get(existing.id)!;
       stop(clock);
       clock.remaining = duration;
-      if (existing.leaving) {
-        update(
-          items.map((item) =>
-            item.id === existing.id ? { ...item, leaving: false } : item,
-          ),
-        );
-      }
+      // Re-arme: o pavio recomeca do zero (armed remonta o elemento) e o aviso
+      // revivido durante a saida volta inteiro.
+      update(
+        items.map((item) =>
+          item.id === existing.id
+            ? {
+                ...item,
+                leaving: false,
+                duration,
+                armed: item.armed + 1,
+                title: options?.title ?? item.title,
+                action: options?.action ?? item.action,
+              }
+            : item,
+        ),
+      );
       schedule(existing.id);
       return;
     }
     const id = nextId++;
     const next = [
       ...items,
-      { id, message, severity, leaving: false, animateEntry: true },
+      {
+        id,
+        message,
+        title: options?.title,
+        action: options?.action,
+        severity,
+        duration,
+        armed: 0,
+        paused: hidden,
+        leaving: false,
+        animateEntry: true,
+      },
     ];
     const evicted = next.splice(0, Math.max(0, next.length - MAX_VISIBLE));
     for (const item of evicted) {
@@ -149,10 +203,10 @@ function createToastManager(publish: (items: ToastItem[]) => void) {
   return {
     api: {
       show,
-      success: (message) => show(message, "success"),
-      info: (message) => show(message, "info"),
-      warning: (message) => show(message, "warning"),
-      danger: (message) => show(message, "danger"),
+      success: (message, options) => show(message, "success", options),
+      info: (message, options) => show(message, "info", options),
+      warning: (message, options) => show(message, "warning", options),
+      danger: (message, options) => show(message, "danger", options),
     } satisfies ToastApi,
     dismiss,
     pause(id: number, reason: PauseReason, paused: boolean) {
@@ -163,6 +217,7 @@ function createToastManager(publish: (items: ToastItem[]) => void) {
       if (paused) clock.pauses.add(reason);
       else clock.pauses.delete(reason);
       if (!item.leaving) schedule(id);
+      syncPaused([id]);
     },
     setHidden(value: boolean) {
       hidden = value;
@@ -171,6 +226,7 @@ function createToastManager(publish: (items: ToastItem[]) => void) {
         if (!item.leaving) stop(clock);
         schedule(item.id);
       }
+      syncPaused();
     },
     connect() {
       connection = "connected";
@@ -269,42 +325,78 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             data-ui-version="2"
             data-ui-scope="portal"
           >
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="ros-toast-slot"
-                ref={(node) => {
-                  if (node) slots.current.set(item.id, node);
-                  else slots.current.delete(item.id);
-                }}
-                onMouseEnter={() => manager.pause(item.id, "hover", true)}
-                onMouseLeave={() => manager.pause(item.id, "hover", false)}
-                onFocusCapture={() => manager.pause(item.id, "focus", true)}
-                onBlurCapture={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget))
-                    manager.pause(item.id, "focus", false);
-                }}
-              >
+            {items.map((item) => {
+              const Icon = SEVERITY_ICON[item.severity];
+              return (
                 <div
-                  className={`ros-toast ros-toast--${item.severity}${item.animateEntry ? " ros-toast--entering" : ""}${item.leaving ? " ros-toast--leaving" : ""}`}
-                  role={
-                    item.severity === "danger" || item.severity === "warning"
-                      ? "alert"
-                      : "status"
-                  }
+                  key={item.id}
+                  className="ros-toast-slot"
+                  ref={(node) => {
+                    if (node) slots.current.set(item.id, node);
+                    else slots.current.delete(item.id);
+                  }}
+                  onMouseEnter={() => manager.pause(item.id, "hover", true)}
+                  onMouseLeave={() => manager.pause(item.id, "hover", false)}
+                  onFocusCapture={() => manager.pause(item.id, "focus", true)}
+                  onBlurCapture={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget))
+                      manager.pause(item.id, "focus", false);
+                  }}
                 >
-                  <span className="ros-toast-message">{item.message}</span>
-                  <button
-                    type="button"
-                    className="ros-toast-close"
-                    aria-label={t("ui.toast.close")}
-                    onClick={() => manager.dismiss(item.id)}
+                  <div
+                    className={`ros-toast ros-toast--${item.severity}${item.animateEntry ? " ros-toast--entering" : ""}${item.leaving ? " ros-toast--leaving" : ""}`}
+                    role={
+                      item.severity === "danger" || item.severity === "warning"
+                        ? "alert"
+                        : "status"
+                    }
+                    data-paused={item.paused || undefined}
                   >
-                    ×
-                  </button>
+                    <span className="ros-toast-icon" aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <div className="ros-toast-body">
+                      {item.title ? (
+                        <strong className="ros-toast-title">{item.title}</strong>
+                      ) : null}
+                      <span className="ros-toast-message">{item.message}</span>
+                    </div>
+                    {item.action ? (
+                      <button
+                        type="button"
+                        className="ros-toast-action"
+                        onClick={() => {
+                          item.action?.onClick();
+                          manager.dismiss(item.id);
+                        }}
+                      >
+                        {item.action.label}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ros-toast-close"
+                      aria-label={t("ui.toast.close")}
+                      onClick={() => manager.dismiss(item.id)}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                    {/* O pavio: quanto falta para o aviso sumir. `key` remonta
+                        no re-arme; movimento reduzido esconde (toast.css). */}
+                    <span
+                      key={item.armed}
+                      className="ros-toast-fuse"
+                      aria-hidden="true"
+                      style={
+                        {
+                          "--ros-toast-duration": `${item.duration}ms`,
+                        } as CSSProperties
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>,
           document.body,
         )}

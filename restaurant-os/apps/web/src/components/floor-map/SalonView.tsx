@@ -71,6 +71,7 @@ import {
   minutesSince,
 } from "../../ui/formatters";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
 import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
 import { useRealtime } from "../../realtime/use-realtime";
 import { trapTabKey } from "../../lib/focus-trap";
@@ -2379,6 +2380,11 @@ export function SalonView({
               !pickMode && (
                 <aside
                   className="salon-table-drawer"
+                  // Origem (Movimento Brasa): a gaveta escala a partir da mesa
+                  // tocada; o ref roda no commit, antes do primeiro quadro.
+                  ref={(node) => {
+                    if (node) applyPressOrigin(node);
+                  }}
                   data-floor-inspector={selectedTable.id}
                   role="dialog"
                   aria-label={t("floor.operations.aria", {
