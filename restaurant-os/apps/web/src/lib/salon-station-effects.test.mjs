@@ -2,25 +2,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { loadCompiledFixture } from './testing/compiled-fixture.mjs';
 
 const sourceUrl = new URL('../components/floor-map/StudioStationEffects.tsx', import.meta.url);
 const require = createRequire(sourceUrl);
-const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { JSDOM } = require('jsdom');
 function moduleFromSource(source, overrides = {}) {
-  const output = ts.transpileModule(source, { compilerOptions: {
-    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-  } }).outputText;
-  const module = { exports: {} };
-  new Function('module', 'exports', 'require', output)(module, module.exports, name =>
-    Object.hasOwn(overrides, name) ? overrides[name] : require(name));
-  return module.exports;
+  return loadCompiledFixture(sourceUrl, { source, overrides });
 }
-const effectsModel = moduleFromSource(readFileSync(new URL('./studio-station-effects-model.ts', sourceUrl), 'utf8'));
+const effectsModel = await moduleFromSource(readFileSync(new URL('./studio-station-effects-model.ts', sourceUrl), 'utf8'));
 const { studioStationEffectAnchors, STATION_EFFECT_EQUIPMENT_BASIS, observeStationEffectVisibility } = effectsModel;
-const { StudioStationEffects } = moduleFromSource(readFileSync(sourceUrl, 'utf8'), {
+const { StudioStationEffects } = await moduleFromSource(readFileSync(sourceUrl, 'utf8'), {
   './studio-station-effects-model': effectsModel,
   './studio-station-effects.css': {},
   '@react-three/drei': { Html: ({ children, position }) => React.createElement('div', { 'data-position': position.join(',') }, children) },
@@ -29,14 +23,14 @@ const appearance = (variant, kind = variant.startsWith('cashier') ? 'cashier' : 
   kind, variant, roomId: 'main', height: 1.8, seats: 0, shape: 'rect', color: '#555555', accent: '#666666', material: 'metal',
 });
 
-test('ambience stays anchored to actual equipment normalization, including handles and feet', () => {
-  const subdivision = moduleFromSource(readFileSync(new URL('./subdivide-furniture-faces.ts', sourceUrl), 'utf8'));
+test('ambience stays anchored to actual equipment normalization, including handles and feet', async () => {
+  const subdivision = await moduleFromSource(readFileSync(new URL('./subdivide-furniture-faces.ts', sourceUrl), 'utf8'));
   // Only expose the pre-normalization bounds to verify the exported geometry.
   const source = readFileSync(new URL('./studio-equipment-geometry.ts', sourceUrl), 'utf8')
     .split('export const StudioEquipment =')[0]
     .replace('return { parts, size: dimensions.toArray() as Vec3 };',
       'return { parts, size: dimensions.toArray() as Vec3, origin: [center.x, bounds.min.y, center.z] };');
-  const { buildStudioEquipmentGeometry } = moduleFromSource(source, {
+  const { buildStudioEquipmentGeometry } = await moduleFromSource(source, {
     './subdivide-furniture-faces': subdivision,
     './StudioSurfaceMaterial': {},
     './studio-renderer': {},

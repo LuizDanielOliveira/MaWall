@@ -1,17 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import * as THREE from 'three';
 import { SVGRenderer } from 'three/examples/jsm/renderers/SVGRenderer.js';
+import { loadCompiledFixture } from './testing/compiled-fixture.mjs';
 
-const require = createRequire(import.meta.url), ts = require('typescript');
-const source = readFileSync(new URL('../components/floor-map/studio-svg-object.ts', import.meta.url), 'utf8');
-const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const module = { exports: {} };
-new Function('module', 'exports', 'require', output)(module, module.exports, name => name === 'three' ? THREE : require(name));
-const { StudioSVGObject } = module.exports;
+const { StudioSVGObject } = await loadCompiledFixture(
+  new URL('../components/floor-map/studio-svg-object.ts', import.meta.url),
+  { overrides: { three: THREE } },
+);
 
 test('native preview primitive renders through the official SVGRenderer without copying or replacing its node', () => {
   const dom = new JSDOM('<!doctype html><body></body>');

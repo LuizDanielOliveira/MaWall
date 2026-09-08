@@ -66,54 +66,57 @@ function harness() {
   };
   const floorMap = {
     findFirst: jest.fn(
-      async ({
+      ({
         where,
       }: {
         where: { tenantId: string; branchId: string; id?: string };
       }) =>
-        where.tenantId === user.tenantId &&
-        where.branchId === user.branchId &&
-        (!where.id || where.id === 'map-1')
-          ? {
-              id: 'map-1',
-              version: state.version,
-              data: state.classicData,
-              objects: state.classicObjects,
-              studio: state.studio ? { layout: state.studio } : null,
-            }
-          : null,
+        Promise.resolve(
+          where.tenantId === user.tenantId &&
+            where.branchId === user.branchId &&
+            (!where.id || where.id === 'map-1')
+            ? {
+                id: 'map-1',
+                version: state.version,
+                data: state.classicData,
+                objects: state.classicObjects,
+                studio: state.studio ? { layout: state.studio } : null,
+              }
+            : null,
+        ),
     ),
     updateMany: jest.fn(
-      async ({
+      ({
         where,
         data,
       }: {
         where: { version: number };
         data: { data?: typeof classicData };
       }) => {
-        if (where.version !== state.version) return { count: 0 };
+        if (where.version !== state.version)
+          return Promise.resolve({ count: 0 });
         state.version++;
         if (data.data) state.classicData = data.data;
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       },
     ),
   };
   const floorMapStudio = {
     upsert: jest.fn(
-      async ({ create }: { create: { layout: ReturnType<typeof layout> } }) => {
+      ({ create }: { create: { layout: ReturnType<typeof layout> } }) => {
         state.studio = structuredClone(create.layout);
-        return { layout: state.studio };
+        return Promise.resolve({ layout: state.studio });
       },
     ),
   };
   const floorObject = {
-    deleteMany: jest.fn(async () => {
+    deleteMany: jest.fn(() => {
       state.classicObjects = [];
-      return { count: 1 };
+      return Promise.resolve({ count: 1 });
     }),
     create: jest.fn(),
   };
-  const restaurantTable = { count: jest.fn(async () => 1) };
+  const restaurantTable = { count: jest.fn().mockResolvedValue(1) };
   const tx = { floorMap, floorMapStudio, floorObject, restaurantTable };
   const prisma = {
     ...tx,
@@ -131,7 +134,7 @@ function harness() {
   };
   const audit = {
     create: jest.fn(),
-    createWithin: jest.fn(async () => undefined),
+    createWithin: jest.fn().mockResolvedValue(undefined),
   };
   return {
     state,
@@ -147,13 +150,11 @@ describe('FloorMap independent studio persistence', () => {
     const document = layout();
     const tx = {
       floorMap: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({
-            id: 'map-1',
-            version: 7,
-            studio: { layout: document },
-          }),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'map-1',
+          version: 7,
+          studio: { layout: document },
+        }),
       },
     };
     const prisma = {

@@ -19,7 +19,10 @@ describe('Studio controller uses the existing floor-map authorization and transa
     ]);
   });
   it('exposes a read-only optional layout endpoint', () => {
-    const handler = FloorMapsController.prototype.findStudio;
+    const handler = Reflect.get(
+      FloorMapsController.prototype,
+      'findStudio',
+    ) as object;
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(':id/studio');
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(
       RequestMethod.GET,
@@ -30,7 +33,10 @@ describe('Studio controller uses the existing floor-map authorization and transa
     expect(Reflect.getMetadata(REQUIRE_IDEMPOTENCY, handler)).toBeUndefined();
   });
   it('requires edit permission and a transactional idempotency receipt for saves', () => {
-    const handler = FloorMapsController.prototype.saveStudio;
+    const handler = Reflect.get(
+      FloorMapsController.prototype,
+      'saveStudio',
+    ) as object;
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(':id/studio');
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(
       RequestMethod.PUT,

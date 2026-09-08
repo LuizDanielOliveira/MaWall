@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-const require = createRequire(import.meta.url), ts = require('typescript');
+import { loadCompiledFixture } from './testing/compiled-fixture.mjs';
+const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
-function load(file) {
-  const source = readFileSync(new URL(`../components/floor-map/${file}`, import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const module = { exports: {} }; new Function('module', 'exports', output)(module, module.exports); return module.exports;
+function load(file, overrides = {}) {
+  return loadCompiledFixture(new URL(`../components/floor-map/${file}`, import.meta.url), { overrides });
 }
-const { subscribeStudioMotion } = load('studio-motion-clock.ts');
-const { observeStudioThumbnailTargets, scheduleStudioThumbnailWork } = load('studio-thumbnail-work.ts');
+const { subscribeStudioMotion } = await load('studio-motion-clock.ts');
+const { observeStudioThumbnailTargets, scheduleStudioThumbnailWork } = await load('studio-thumbnail-work.ts');
 function fixture(markup = '<canvas></canvas>') {
   const dom = new JSDOM(`<!doctype html>${markup}`), view = dom.window, doc = view.document;
   let now = 0, visibility = 'visible', timerId = 0, observers = 0, disconnects = 0;
@@ -110,22 +108,28 @@ test('thumbnail geometry waits for idle, coalesces selection edits and ignores h
   f.dom.window.close();
 });
 
-test('production without WebGL returns a typed recoverable error without attempting CPU projection', () => {
+test('production without WebGL returns a typed recoverable error without attempting CPU projection', async () => {
   const f = fixture(), canvas = f.doc.querySelector('canvas'); let svgCreated = 0;
-  const source = readFileSync(new URL('../components/floor-map/studio-webgl-renderer.ts', import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const module = { exports: {} }, three = require('three');
+  const three = require('three');
   class Renderer { constructor(parameters) { this.parameters = parameters; } }
-  new Function('module', 'exports', 'require', 'HTMLCanvasElement', output)(module, module.exports, name =>
-    name === 'three' ? { ...three, WebGLRenderer: Renderer } : name.endsWith('/SVGRenderer.js') ? { SVGRenderer: class { constructor() { svgCreated++; } } } : require(name), f.view.HTMLCanvasElement);
-  canvas.getContext = () => null;
-  assert.throws(() => module.exports.createStudioWebGLRenderer({ canvas }), module.exports.StudioWebGLUnavailableError);
-  assert.equal(svgCreated, 0, 'no synchronous scene projection is attempted');
-  const context = {}; canvas.getContext = name => name === 'webgl2' ? context : null;
-  const renderer = module.exports.createStudioWebGLRenderer({ canvas });
-  assert.equal(renderer.parameters.context, context); assert.equal(renderer.parameters.preserveDrawingBuffer, false);
-  assert.equal(canvas.dataset.studioRenderer, 'webgl'); assert.equal(svgCreated, 0);
-  f.dom.window.close();
+  const module = await load('studio-webgl-renderer.ts', {
+    three: { ...three, WebGLRenderer: Renderer },
+    'three/examples/jsm/renderers/SVGRenderer.js': { SVGRenderer: class { constructor() { svgCreated++; } } },
+  });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'HTMLCanvasElement');
+  Object.defineProperty(globalThis, 'HTMLCanvasElement', { value: f.view.HTMLCanvasElement, configurable: true });
+  try {
+    canvas.getContext = () => null;
+    assert.throws(() => module.createStudioWebGLRenderer({ canvas }), module.StudioWebGLUnavailableError);
+    assert.equal(svgCreated, 0, 'no synchronous scene projection is attempted');
+    const context = {}; canvas.getContext = name => name === 'webgl2' ? context : null;
+    const renderer = module.createStudioWebGLRenderer({ canvas });
+    assert.equal(renderer.parameters.context, context); assert.equal(renderer.parameters.preserveDrawingBuffer, false);
+    assert.equal(canvas.dataset.studioRenderer, 'webgl'); assert.equal(svgCreated, 0);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'HTMLCanvasElement', previous); else delete globalThis.HTMLCanvasElement;
+    f.dom.window.close();
+  }
 });
 
 test('the mounted catalogue builds visible geometry only after idle and cancels an in-flight selection when hidden', async () => {
@@ -137,9 +141,7 @@ test('the mounted catalogue builds visible geometry only after idle and cancels 
   const captures = [], meshes = [];
   const camera = new (require('three').OrthographicCamera)();
   const context = { gl: {}, camera, size: { width: 200, height: 164 }, advance: () => {} };
-  const source = readFileSync(new URL('../components/floor-map/StudioCatalogThumbnails.tsx', import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const module = { exports: {} }, pass = ({ children }) => children;
+  const pass = ({ children }) => children;
   const overrides = {
     '@react-three/fiber': { Canvas: pass, useThree: () => context },
     './StudioSurfaceMaterial': { StudioSurfaceLibrary: pass }, './StudioMaterialLighting': { StudioMaterialLighting: () => null },
@@ -147,7 +149,7 @@ test('the mounted catalogue builds visible geometry only after idle and cancels 
     './studio-renderer': { captureStudioThumbnailAsync: async () => 'data:image/webp;base64,test', createStudioThumbnailRenderer: () => {} },
     './studio-thumbnail-work': { observeStudioThumbnailTargets, scheduleStudioThumbnailWork },
   };
-  new Function('module', 'exports', 'require', output)(module, module.exports, name => overrides[name] ?? require(name));
+  const module = await load('StudioCatalogThumbnails.tsx', overrides);
   const root = createRoot(f.doc.getElementById('host'));
   const catalog = ['a', 'b', 'offscreen'].map(id => ({ id, kind: 'cashier', variant: id, width: 100, depth: 80, height: 1.2 }));
   // Lights are intrinsic R3F nodes; silence React DOM's irrelevant tag warnings in this isolated host.
@@ -156,7 +158,7 @@ test('the mounted catalogue builds visible geometry only after idle and cancels 
   try {
     await React.act(async () => root.render(React.createElement('div', { className: 'mawall-studio' },
       ...catalog.map(item => React.createElement('button', { key: item.id, 'data-studio-catalog-id': item.id })),
-      React.createElement(module.exports.StudioCatalogThumbnails, { items: catalog, onCapture: (id, image) => captures.push([id, image]) }))));
+      React.createElement(module.StudioCatalogThumbnails, { items: catalog, onCapture: (id, image) => captures.push([id, image]) }))));
     assert.equal(meshes.length, 0);
     const buttons = [...f.doc.querySelectorAll('button')];
     await React.act(async () => f.instances[0].emit([[buttons[0], true], [buttons[1], true], [buttons[2], false]]));

@@ -1,7 +1,11 @@
 # Salão 3D integrado ao Mawall
 
-Implementação na branch `codex/salao-vivo-personalizavel`, baseada na main
+Entrega de produção na branch `codex/salao-3d-producao`, baseada na main
 `97e39d44bd6ed7fb1a6e7e16b4eb20e2a82d79f9`.
+
+A entrega contém a integração aprovada do mapa e sua persistência gráfica.
+Os ajustes posteriores de diagnóstico local (Prisma/watch, Kafka, encerramento
+Redis e console) permanecem na branch de desenvolvimento original.
 
 ## Comportamento
 
@@ -79,8 +83,10 @@ A migração é aditiva e está em
 `services/api/prisma/migrations/20260908143000_floor_map_studio/migration.sql`.
 Ela foi criada nesta branch; não foi aplicada ao banco de produção.
 
-No ambiente de destino, usar o fluxo de release existente, aplicando a migração
-antes de servir a API nova e o frontend correspondente:
+O manifesto `deploy/railway/api/railway.json` já executa `db:migrate:deploy`
+no preDeploy, entre os preflights existentes. A API é a única responsável pela
+migração; os workers aguardam os preflights. Usar esse fluxo antes de servir a API
+nova. O comando equivalente no ambiente de destino é:
 
 ```sh
 pnpm --filter api db:migrate:deploy
@@ -92,9 +98,10 @@ ambientes, testar duas sessões editando e conferir telas pequenas/fullscreen.
 Medir também fluidez e uso de memória em um computador/tablet com WebGL real.
 Os testes automatizados de scheduling não são uma medição de FPS em GPU.
 
-Para recuar a interface, usar **Mapa atual** ou publicar a versão anterior do
-frontend/API. A tabela aditiva pode permanecer: não é necessário apagar a
-personalização 3D para voltar ao mapa clássico.
+Para recuar a interface imediatamente, usar **Mapa atual**. A tabela aditiva
+pode permanecer: não é necessário apagar a personalização 3D. Uma reversão dos
+artefatos publicados segue o planejamento e os gates de rollback já existentes
+no repositório, incluindo a compatibilidade com o banco migrado.
 
 ## Verificação local
 

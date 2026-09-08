@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-const require = createRequire(import.meta.url), ts = require('typescript'), React = require('react');
+import { loadCompiledFixture } from './testing/compiled-fixture.mjs';
+const require = createRequire(import.meta.url), React = require('react');
 const { JSDOM } = require('jsdom'), { createRoot } = require('react-dom/client'), { renderToStaticMarkup } = require('react-dom/server');
 function load(name, overrides = {}) {
-  const source = readFileSync(new URL(`../components/floor-map/${name}`, import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const module = { exports: {} }; new Function('module', 'exports', 'require', output)(module, module.exports, id => Object.hasOwn(overrides, id) ? overrides[id] : require(id)); return module.exports;
+  return loadCompiledFixture(new URL(`../components/floor-map/${name}`, import.meta.url), { overrides });
 }
-const lifecycle = load('studio-renderer-lifecycle.ts'), { studioOperationalTone, studioOperationalStationSignal } = load('studio-operational-marker.ts');
-const { StudioTableBadge } = load('StudioTableBadge.tsx', { './studio-table-badge.css': {} });
+const lifecycle = await load('studio-renderer-lifecycle.ts'), { studioOperationalTone, studioOperationalStationSignal } = await load('studio-operational-marker.ts');
+const { StudioTableBadge } = await load('StudioTableBadge.tsx', { './studio-table-badge.css': {} });
 const telemetry = { id: 't1', code: '01', name: 'Mesa da janela', statusLabel: 'Pronto para servir', capacity: 4, partySize: 2, stateKey: 'ready', tone: 'var(--ros-success)', detailLabel: '18 min · R$ 95,00', riskLevel: 'high', riskScore: 73, heat: .8, predictionLabel: 'Atenção ao atendimento', customerName: 'Nome protegido', showCustomer: false };
 const table = { id: 't1', code: '01', status: 'OCCUPIED', sessions: [] };
 
@@ -68,11 +66,11 @@ test('actual Scene intercepts factory failures outside Fiber boundaries, unmount
     StudioStaffAvatar: ['StudioStaffAvatar'], StudioStaffPlacement: ['StudioStaffPlacement'], StudioShadowCache: ['StudioShadowCache'],
     StudioStationEffects: ['StudioStationEffects'], 'salon-staff-model': ['studioStaffRole', 'studioStaffSettings'], 'salon-arcade-model': ['arcadeGuestIndex'],
   })) modules[`./${module}`] = Object.fromEntries(names.map(name => [name, noop]));
-  const { SalonStudioScene } = load('SalonStudioScene.tsx', {
+  const { SalonStudioScene } = await load('SalonStudioScene.tsx', {
     ...modules,
     '@react-three/fiber': { Canvas: props => { React.useEffect(() => { mounted++; pending = props.gl({ canvas: dom.window.document.createElement('canvas') }); return () => cleaned++; }, []); return null; }, useThree: noop },
     '@react-three/drei': { Html: noop, OrbitControls: noop },
-    './studio-status': load('studio-status.ts'),
+    './studio-status': await load('studio-status.ts'),
     '../../lib/retryable-lazy': { retryableLazyComponent: () => noop },
     './studio-webgl-renderer': { createStudioWebGLRenderer: () => { throw new Error('GPU unavailable'); }, createStudioRenderer: () => { throw new Error('must not fall back to SVG'); } },
     './studio-renderer-lifecycle': lifecycle, './studio-operational-marker': { studioOperationalTone, studioOperationalStationSignal },

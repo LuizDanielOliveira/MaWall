@@ -94,7 +94,7 @@ describe('Optional 3D layout boundary', () => {
     ['schema', 2],
   ])('rejects invalid or operational field %s', (path, value) => {
     const layout = fixture();
-    replaceAt(layout, path as string, value);
+    replaceAt(layout, path, value);
     expect(() => validateStudioLayout(layout)).toThrow(BadRequestException);
   });
 
