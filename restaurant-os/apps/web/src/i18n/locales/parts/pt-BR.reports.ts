@@ -86,7 +86,97 @@ const ptBRReports = {
       title: "Restaurant OS — Relatório",
       period: "Período: {{from}} a {{to}} · Emitido em {{issuedAt}}",
     },
+    /* "O dia" (A) e "Perguntar" (C) — 08/09/2026. */
+    day: {
+      eyebrow: "O dia, em uma frase",
+      groupsEyebrow: "Abrir o detalhe",
+      attentionEyebrow_one: "Pede sua atenção · {{count}}",
+      attentionEyebrow_other: "Pede sua atenção · {{count}}",
+      calmTitle: "Nada pede sua atenção neste período.",
+      calmBody:
+        "Os números abaixo fecham entre si. O detalhe continua aberto quando você quiser conferir linha a linha.",
+      inTitle: "Entrou",
+      inBody_one:
+        "em {{count}} conta fechada, ticket médio de {{ticket}}. Base: contas fechadas no período.",
+      inBody_other:
+        "em {{count}} contas fechadas, ticket médio de {{ticket}}. Base: contas fechadas no período.",
+      gotTitle: "Recebeu",
+      gotBodyMatch:
+        "exatamente o que as contas fecharam. {{methods}}",
+      gotBodyDiff:
+        "{{delta}} em relação ao que as contas fecharam. {{methods}}",
+      gotMethods: "Dinheiro {{cash}} · cartões {{cards}} · Pix {{pix}}.",
+      leftTitle: "Sobrou",
+      leftBody:
+        "de margem bruta, {{percent}}% da venda líquida, depois de {{cmv}} de CMV estimado.",
+      leftBodyNoCmv:
+        "de margem bruta — mas o CMV estimado é {{cmv}}, porque nenhuma baixa de estoque foi gerada. É um número frágil, não uma conclusão.",
+      openGroup: "Abrir",
+      groups: {
+        money: "Dinheiro",
+        operation: "Operação",
+        catalog: "Catálogo",
+        people: "Pessoas",
+      },
+      groupCount_one: "{{count}} relatório",
+      groupCount_other: "{{count}} relatórios",
+    },
+    ask: {
+      eyebrow: "Pergunte sobre o período",
+      lead: "Escolha uma pergunta. A resposta vem com o número, a frase e a fonte que provou.",
+      questionsAria: "Perguntas prontas",
+      loading: "Apurando…",
+      source: "Fonte",
+      period: "Período",
+      openDetail: "Abrir o relatório completo",
+      add: "Guardar no relatório",
+      added: "Guardada",
+      stack_one: "{{count}} resposta guardada",
+      stack_other: "{{count}} respostas guardadas",
+      stackEmpty: "Nenhuma resposta guardada ainda.",
+      generate: "Gerar relatório",
+      clear: "Limpar",
+      csvQuestion: "Pergunta",
+      csvAnswer: "Resposta",
+      csvDetail: "Leitura",
+      csvSource: "Fonte",
+      q: {
+        income: "Quanto entrou?",
+        reconcile: "Bateu com o caixa?",
+        best: "O que mais vendeu?",
+        margin: "Onde perdi margem?",
+        channel: "De onde veio o pedido?",
+      },
+      a: {
+        incomeDetail_one:
+          "Venda líquida de {{count}} conta fechada, ticket médio de {{ticket}}. Bruto {{gross}}, descontos {{discount}}.",
+        incomeDetail_other:
+          "Venda líquida de {{count}} contas fechadas, ticket médio de {{ticket}}. Bruto {{gross}}, descontos {{discount}}.",
+        incomeSource: "contas fechadas",
+        reconcileMatch:
+          "Sim. Entraram {{received}} contra {{net}} fechados — sem diferença.",
+        reconcileDiff:
+          "Não. Entraram {{received}} contra {{net}} fechados: {{delta}}. Confira Reconciliação e Pagamentos antes de tomar decisão financeira.",
+        reconcileSource: "pagamentos × contas",
+        bestDetail:
+          "{{name}} lidera com {{qty}} unidades e {{revenue}} de receita no período.",
+        bestEmpty:
+          "Nenhum item foi registrado como vendido no período — as contas fecharam sem itens baixados.",
+        bestSource: "itens de pedido",
+        marginDetail:
+          "Margem bruta de {{margin}} ({{percent}}%) com CMV estimado de {{cmv}} ({{cmvPercent}}% da venda). Perda registrada: {{waste}}.",
+        marginNoCmv:
+          "Sem leitura. O CMV estimado é {{cmv}} porque não houve baixa de estoque, então a margem de {{percent}}% é a ausência de custo, não um resultado.",
+        marginSource: "estoque",
+        channelDetail:
+          "{{name}} lidera com {{count}} pedidos e {{revenue}} de bruto no período.",
+        channelEmpty: "Nenhum pedido de canal no período.",
+        channelSource: "canais",
+      },
+    },
     tabs: {
+      day: "O dia",
+      ask: "Perguntar",
       channels: "Canais",
       overview: "Visão geral",
       full: "Completo",

@@ -19,11 +19,13 @@ import {
   Download,
   Landmark,
   Lock,
+  MessageCircleQuestion,
   Package,
   Printer,
   Receipt,
   RefreshCcw,
   Sparkles,
+  Sun,
   Table2,
   Users,
   Store,
@@ -33,6 +35,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   FileText,
   Info,
   Layers,
@@ -77,6 +80,8 @@ type Props = {
 type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 type Tab =
+  | "day"
+  | "ask"
   | "overview"
   | "full"
   | "impact"
@@ -93,7 +98,51 @@ type Tab =
   | "customers"
   | "reservations";
 
-const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
+/*
+ * DUAS PORTAS, E O DETALHE ATRAS DELAS (08/09/2026).
+ *
+ * A tela abria com dezesseis abas de mesmo peso e oito ladrilhos antes de
+ * qualquer frase. Quem ja sabia o que procurar se virava; quem so queria saber
+ * como foi o dia tinha de parar e ler tudo — foi assim que ela foi reportada.
+ *
+ * Agora sao duas portas: "O dia" (o recado, com o veredito e o que pede acao) e
+ * "Perguntar" (a pergunta vira resposta, e a pilha de respostas vira o
+ * relatorio). Os quinze relatorios continuam INTEIROS, agrupados por assunto
+ * atras de um botao — nenhum saiu do produto, e cada um mantem a URL que
+ * sempre teve.
+ */
+type TabDefinition = { id: Tab; labelKey: string; icon: React.ReactNode };
+
+const primaryTabs: TabDefinition[] = [
+  { id: "day", labelKey: "reports.tabs.day", icon: <Sun size={15} /> },
+  { id: "ask", labelKey: "reports.tabs.ask", icon: <MessageCircleQuestion size={15} /> },
+];
+
+/** Os quinze relatorios por assunto — a ordem dentro do grupo e a de leitura. */
+const detailGroups: { id: string; labelKey: string; tabs: Tab[] }[] = [
+  {
+    id: "money",
+    labelKey: "reports.day.groups.money",
+    tabs: ["overview", "reconciliation", "payments", "gateway", "cash", "full"],
+  },
+  {
+    id: "operation",
+    labelKey: "reports.day.groups.operation",
+    tabs: ["production", "tables", "consistency", "impact"],
+  },
+  {
+    id: "catalog",
+    labelKey: "reports.day.groups.catalog",
+    tabs: ["products", "inventory", "channels"],
+  },
+  {
+    id: "people",
+    labelKey: "reports.day.groups.people",
+    tabs: ["customers", "reservations"],
+  },
+];
+
+const detailTabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "overview", labelKey: "reports.tabs.overview", icon: <BarChart3 size={15} /> },
   { id: "full", labelKey: "reports.tabs.full", icon: <Layers size={15} /> },
   { id: "impact", labelKey: "reports.tabs.impact", icon: <Sparkles size={15} /> },
@@ -114,6 +163,13 @@ const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "customers", labelKey: "reports.tabs.customers", icon: <Users size={15} /> },
   { id: "reservations", labelKey: "reports.tabs.reservations", icon: <CalendarDays size={15} /> },
 ];
+
+/** Todas as abas, na ordem em que a barra as apresenta. */
+const tabs: TabDefinition[] = [...primaryTabs, ...detailTabs];
+
+function tabDefinition(id: Tab): TabDefinition | undefined {
+  return tabs.find((item) => item.id === id);
+}
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "custom";
 
@@ -145,6 +201,8 @@ export function ReportsCenter({
   }));
   const [live, setLive] = useState(true);
   const [printing, setPrinting] = useState(false);
+  /* A gaveta do detalhe e um gesto do usuario, e so isso. */
+  const [detailOpen, setDetailOpen] = useState(false);
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   // Muda de valor quando o DIA vira. Sem isto, uma tela aberta desde ontem
@@ -216,24 +274,46 @@ export function ReportsCenter({
     return () => window.removeEventListener("popstate", syncTab);
   }, []);
 
+  /*
+   * A BARRA MOSTRA AS DUAS PORTAS — e mais nada, exceto o relatorio de detalhe
+   * que estiver aberto. Ele entra como um terceiro chip para o estado
+   * selecionado ficar VISIVEL e dentro do `tablist`: `aria-selected` num
+   * elemento que ninguem ve nao diz onde a pessoa esta.
+   *
+   * Os quinze links da gaveta sao NAVEGACAO, nao abas. Marca-los como `tab`
+   * duplicaria os mesmos quinze destinos dentro do mesmo `tablist` — foi o que
+   * a primeira versao fez, e a barra virou uma lista de dezessete chips com os
+   * mesmos nomes repetidos logo abaixo. Eles continuam sendo `<a href>` com a
+   * URL de sempre: funcionam com F5, com o meio do mouse e sem JavaScript.
+   *
+   * A ordem de teclado (setas, Home/End) percorre exatamente esta lista.
+   */
+  const visibleTabs = [
+    ...primaryTabs,
+    ...detailTabs.filter((item) => item.id === tab),
+  ];
+
   function selectTab(nextTab: Tab) {
     const nextPath = dashboardReportPath(nextTab);
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, "", nextPath);
     }
+    // Escolheu um relatorio na gaveta: ela ja fez o trabalho dela e fecha.
+    if (detailTabs.some((item) => item.id === nextTab)) setDetailOpen(false);
     setTab(nextTab);
   }
 
   function moveTabFocus(event: React.KeyboardEvent<HTMLAnchorElement>, current: Tab) {
-    const currentIndex = tabs.findIndex((item) => item.id === current);
+    const list = visibleTabs;
+    const currentIndex = list.findIndex((item) => item.id === current);
     let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
-    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % list.length;
+    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + list.length) % list.length;
     if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = tabs.length - 1;
+    if (event.key === "End") nextIndex = list.length - 1;
     if (nextIndex === null) return;
     event.preventDefault();
-    const next = tabs[nextIndex];
+    const next = list[nextIndex];
     if (!next) return;
     selectTab(next.id);
     window.requestAnimationFrame(() => {
@@ -409,28 +489,85 @@ export function ReportsCenter({
         </span>
       </div>
 
-      <nav className="rep-tabs no-print" aria-label={translate("reports.tabsAria")} role="tablist">
-        {tabs.map((t) => (
-          <a
-            key={t.id}
-            id={`report-tab-${t.id}`}
-            href={dashboardReportPath(t.id)}
-            role="tab"
-            aria-controls="report-panel"
-            aria-selected={tab === t.id}
-            tabIndex={tab === t.id ? 0 : -1}
-            className={tab === t.id ? "is-active" : ""}
-            onClick={(event) => {
-              event.preventDefault();
-              selectTab(t.id);
-            }}
-            onKeyDown={(event) => moveTabFocus(event, t.id)}
-          >
-            {t.icon}
-            {translate(t.labelKey)}
-          </a>
+      {/*
+        A barra apresenta as DUAS PORTAS; o detalhe abre num botao ao lado. As
+        abas de detalhe so entram no `tablist` quando estao visiveis — um `tab`
+        escondido continuaria na ordem de leitura de quem usa leitor de tela,
+        prometendo um destino que a tela nao mostra. Quando a aba ativa e de
+        detalhe, a gaveta ja nasce aberta: a aba selecionada nunca fica fora do
+        que se ve.
+      */}
+      <div className="rep-tabsbar no-print">
+        <nav
+          className="rep-tabs"
+          aria-label={translate("reports.tabsAria")}
+          role="tablist"
+        >
+          {visibleTabs.map((t) => (
+            <a
+              key={t.id}
+              id={`report-tab-${t.id}`}
+              href={dashboardReportPath(t.id)}
+              role="tab"
+              aria-controls="report-panel"
+              aria-selected={tab === t.id}
+              tabIndex={tab === t.id ? 0 : -1}
+              className={tab === t.id ? "is-active" : ""}
+              onClick={(event) => {
+                event.preventDefault();
+                selectTab(t.id);
+              }}
+              onKeyDown={(event) => moveTabFocus(event, t.id)}
+            >
+              {t.icon}
+              {translate(t.labelKey)}
+            </a>
+          ))}
+        </nav>
+        <button
+          type="button"
+          className="rep-tabs-more"
+          aria-expanded={detailOpen}
+          aria-controls="report-detail-groups"
+          onClick={() => setDetailOpen((open) => !open)}
+        >
+          <Layers size={14} />
+          {translate("reports.day.groupsEyebrow")}
+          <ChevronDown size={14} className={detailOpen ? "is-open" : ""} />
+        </button>
+      </div>
+
+      <div
+        id="report-detail-groups"
+        className="rep-groups no-print"
+        hidden={!detailOpen}
+      >
+        {detailGroups.map((group) => (
+          <section key={group.id} className="rep-group">
+            <h3>{translate(group.labelKey)}</h3>
+            <div className="rep-group-links">
+              {group.tabs.map((id) => {
+                const definition = tabDefinition(id);
+                if (!definition) return null;
+                return (
+                  <a
+                    key={id}
+                    href={dashboardReportPath(id)}
+                    className={tab === id ? "is-active" : ""}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      selectTab(id);
+                    }}
+                  >
+                    {definition.icon}
+                    {translate(definition.labelKey)}
+                  </a>
+                );
+              })}
+            </div>
+          </section>
         ))}
-      </nav>
+      </div>
 
       <div
         id="report-panel"
@@ -448,7 +585,13 @@ export function ReportsCenter({
           blockInteractionWhenStale
           empty={<Empty />}
         >
-          <ReportContent tab={tab} data={query.data} token={token} />
+          <ReportContent
+            tab={tab}
+            data={query.data}
+            token={token}
+            range={range}
+            onOpenReport={selectTab}
+          />
         </RemoteDataBoundary>
       </div>
     </div>
@@ -529,13 +672,33 @@ function ReportContent({
   tab,
   data,
   token,
+  range,
+  onOpenReport,
 }: {
   tab: Tab;
   data: unknown;
   token: string | null;
+  range: ReportRange;
+  onOpenReport: (tab: Tab) => void;
 }) {
   if (!data) return <Empty />;
   switch (tab) {
+    case "day":
+      return (
+        <DayPanel
+          d={data as ReportData["overview"]}
+          onOpenReport={onOpenReport}
+        />
+      );
+    case "ask":
+      return (
+        <AskPanel
+          d={data as ReportData["overview"]}
+          token={token}
+          range={range}
+          onOpenReport={onOpenReport}
+        />
+      );
     case "overview":
       return <OverviewPanelV2 d={data as ReportData["overview"]} />;
     case "full":
@@ -752,6 +915,450 @@ type ReportData = {
   customers: Awaited<ReturnType<typeof api.reportCustomers>>;
   reservations: Awaited<ReturnType<typeof api.reportReservations>>;
 };
+
+/* ==========================================================================
+   "O DIA" — o relatorio como recado (08/09/2026).
+   ==========================================================================
+   Uma frase de veredito, tres paragrafos com o numero DENTRO do texto e a
+   lista do que pede acao. Nenhum ladrilho: quem quer o painel de numeros abre
+   "Visao geral", que continua inteira em /app/reports/overview.
+
+   O dado e o MESMO de la (`/reports/overview`). O que muda e a leitura: o
+   diagnostico deixa de ser um canto do topo e vira a segunda secao da tela,
+   com a acao ao lado de cada item.
+   ========================================================================== */
+function DayPanel({
+  d,
+  onOpenReport,
+}: {
+  d: ReportData["overview"];
+  onOpenReport: (tab: Tab) => void;
+}) {
+  const { t } = useTranslation();
+  const indicators = d.indicators ?? fallbackOverviewIndicators(d);
+  const diagnostics =
+    d.diagnostics ?? fallbackOverviewDiagnostics(t, d, indicators);
+  const stateClass =
+    diagnostics.status === "CRITICAL"
+      ? "is-critical"
+      : diagnostics.status === "ATTENTION"
+        ? "is-attention"
+        : "is-ok";
+
+  const delta = indicators.receiptsVsClosedBillsDeltaCents;
+  const cards =
+    d.payments.creditMachineCents +
+    d.payments.debitMachineCents +
+    d.payments.cardTerminalCreditCents +
+    d.payments.cardTerminalDebitCents +
+    d.payments.cardOnlineCents;
+  const pix = d.payments.pixExternalCents + d.payments.pixOnlineCents;
+  const methods = t("reports.day.gotMethods", {
+    cash: money(d.payments.cashCents),
+    cards: money(cards),
+    pix: money(pix),
+  });
+  // CMV zerado nao e margem cheia: e ausencia de custo. A frase precisa dizer
+  // isso, senao a tela declara 100% de margem para uma operacao que so nao
+  // baixou estoque.
+  const semCmv = d.inventory.cmvCents === 0;
+
+  return (
+    <>
+      <section className={`rep-verdict ${stateClass}`}>
+        <span className="rep-eyebrow">{t("reports.day.eyebrow")}</span>
+        <h2>{diagnostics.title}</h2>
+        <p>{diagnostics.message}</p>
+      </section>
+
+      <dl className="rep-story">
+        <div className="rep-story-part">
+          <dt>{t("reports.day.inTitle")}</dt>
+          <dd>
+            <strong>{money(d.sales.netSalesCents)}</strong>
+            <p>
+              {t("reports.day.inBody", {
+                count: d.sales.billsClosed,
+                ticket: money(d.sales.averageTicketCents),
+              })}
+            </p>
+          </dd>
+        </div>
+        <div className={delta === 0 ? "rep-story-part" : "rep-story-part is-off"}>
+          <dt>{t("reports.day.gotTitle")}</dt>
+          <dd>
+            <strong>{money(d.payments.totalCents)}</strong>
+            <p>
+              {delta === 0
+                ? t("reports.day.gotBodyMatch", { methods })
+                : t("reports.day.gotBodyDiff", {
+                    delta: signedMoney(delta),
+                    methods,
+                  })}
+            </p>
+          </dd>
+        </div>
+        <div className="rep-story-part">
+          <dt>{t("reports.day.leftTitle")}</dt>
+          <dd>
+            <strong>{money(d.inventory.marginCents)}</strong>
+            <p>
+              {semCmv
+                ? t("reports.day.leftBodyNoCmv", {
+                    cmv: money(d.inventory.cmvCents),
+                  })
+                : t("reports.day.leftBody", {
+                    percent: indicators.grossMarginPercent,
+                    cmv: money(d.inventory.cmvCents),
+                  })}
+            </p>
+          </dd>
+        </div>
+      </dl>
+
+      <section className="rep-attention">
+        <span className="rep-eyebrow">
+          {t("reports.day.attentionEyebrow", {
+            count: diagnostics.items.length,
+          })}
+        </span>
+        {diagnostics.items.length === 0 ? (
+          <article className="rep-diagnostic is-low">
+            <div>
+              <strong>{t("reports.day.calmTitle")}</strong>
+            </div>
+            <p>{t("reports.day.calmBody")}</p>
+          </article>
+        ) : (
+          <div className="rep-attention-list">
+            {diagnostics.items.map((item) => (
+              <article
+                key={item.key}
+                className={`rep-diagnostic is-${item.severity.toLowerCase()}`}
+              >
+                <div>
+                  <span>{severityUiLabel(t, item.severity)}</span>
+                  <strong>{item.title}</strong>
+                </div>
+                <p>{item.message}</p>
+                <small>{item.action}</small>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rep-drawers">
+        <span className="rep-eyebrow">{t("reports.day.groupsEyebrow")}</span>
+        <div className="rep-drawers-grid">
+          {detailGroups.map((group) => (
+            <button
+              key={group.id}
+              type="button"
+              onClick={() => onOpenReport(group.tabs[0] as Tab)}
+            >
+              <strong>{t(group.labelKey)}</strong>
+              <small>
+                {t("reports.day.groupCount", { count: group.tabs.length })}
+              </small>
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/* ==========================================================================
+   "PERGUNTAR" — o relatorio como resposta (08/09/2026).
+   ==========================================================================
+   A tela abre com uma pergunta em vez de um painel. Cada pergunta e uma
+   consulta que a tela JA FAZIA, com outra roupa: um numero, uma frase e a
+   fonte que provou. As respostas que interessam vao para uma pilha, e a pilha
+   vira o documento — e a resposta literal ao pedido de "gerar relatorio sobre
+   o que eu quiser".
+
+   As perguntas que se respondem com a visao geral nao pedem nada ao servidor:
+   o painel ja recebe `d`. As outras duas (produtos, canais) pedem a sua fonte
+   SO quando escolhidas — nao ha consulta especulativa.
+   ========================================================================== */
+type AskId = "income" | "reconcile" | "best" | "margin" | "channel";
+
+type AskAnswer = { id: AskId; value: string; detail: string; source: string };
+
+const askQuestions: { id: AskId; labelKey: string; tab: Tab }[] = [
+  { id: "income", labelKey: "reports.ask.q.income", tab: "overview" },
+  { id: "reconcile", labelKey: "reports.ask.q.reconcile", tab: "reconciliation" },
+  { id: "best", labelKey: "reports.ask.q.best", tab: "products" },
+  { id: "margin", labelKey: "reports.ask.q.margin", tab: "inventory" },
+  { id: "channel", labelKey: "reports.ask.q.channel", tab: "channels" },
+];
+
+function AskPanel({
+  d,
+  token,
+  range,
+  onOpenReport,
+}: {
+  d: ReportData["overview"];
+  token: string | null;
+  range: ReportRange;
+  onOpenReport: (tab: Tab) => void;
+}) {
+  const { t } = useTranslation();
+  const [asked, setAsked] = useState<AskId>("income");
+  const [stack, setStack] = useState<AskAnswer[]>([]);
+
+  const question = askQuestions.find((item) => item.id === asked);
+  const needsProducts = asked === "best";
+  const needsChannels = asked === "channel";
+
+  const products = useQuery({
+    queryKey: ["report", "ask-products", range.from, range.to],
+    queryFn: () => api.reportProducts(token as string, range),
+    enabled: Boolean(token) && needsProducts,
+    staleTime: 60_000,
+  });
+  const channels = useQuery({
+    queryKey: ["report", "ask-channels", range.from, range.to],
+    queryFn: () => api.reportChannels(token as string, range),
+    enabled: Boolean(token) && needsChannels,
+    staleTime: 60_000,
+  });
+
+  const loading =
+    (needsProducts && products.isLoading) ||
+    (needsChannels && channels.isLoading);
+
+  const indicators = d.indicators ?? fallbackOverviewIndicators(d);
+  const answer = buildAskAnswer(t, asked, {
+    d,
+    indicators,
+    products: products.data ?? null,
+    channels: channels.data ?? null,
+  });
+
+  const inStack = stack.some((item) => item.id === asked);
+
+  return (
+    <section className="rep-ask">
+      <div className="rep-ask-head">
+        <span className="rep-eyebrow">{t("reports.ask.eyebrow")}</span>
+        <p>{t("reports.ask.lead")}</p>
+      </div>
+
+      <div
+        className="rep-ask-chips"
+        role="group"
+        aria-label={t("reports.ask.questionsAria")}
+      >
+        {askQuestions.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={asked === item.id}
+            className={asked === item.id ? "is-active" : ""}
+            onClick={() => setAsked(item.id)}
+          >
+            {t(item.labelKey)}
+          </button>
+        ))}
+      </div>
+
+      <article className="rep-ask-answer" aria-live="polite" aria-busy={loading}>
+        {loading || !answer ? (
+          <p className="rep-ask-loading">{t("reports.ask.loading")}</p>
+        ) : (
+          <>
+            <strong>{answer.value}</strong>
+            <p>{answer.detail}</p>
+            <footer>
+              <span>
+                {t("reports.ask.source")}: <code>{answer.source}</code>
+              </span>
+              <span>
+                {t("reports.ask.period")}:{" "}
+                <code>
+                  {range.from === range.to
+                    ? range.from
+                    : `${range.from} — ${range.to}`}
+                </code>
+              </span>
+              {question && (
+                <button type="button" onClick={() => onOpenReport(question.tab)}>
+                  {t("reports.ask.openDetail")}
+                </button>
+              )}
+            </footer>
+          </>
+        )}
+      </article>
+
+      <div className="rep-ask-stack">
+        <span>
+          {stack.length === 0
+            ? t("reports.ask.stackEmpty")
+            : t("reports.ask.stack", { count: stack.length })}
+        </span>
+        <div className="rep-ask-stack-actions">
+          <button
+            type="button"
+            disabled={!answer || loading || inStack}
+            onClick={() => answer && setStack((list) => [...list, answer])}
+          >
+            {inStack ? t("reports.ask.added") : t("reports.ask.add")}
+          </button>
+          <button
+            type="button"
+            disabled={stack.length === 0}
+            onClick={() => setStack([])}
+          >
+            {t("reports.ask.clear")}
+          </button>
+          <button
+            type="button"
+            className="is-primary"
+            disabled={stack.length === 0}
+            onClick={() => downloadAskReport(t, stack, range)}
+          >
+            {t("reports.ask.generate")}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * A resposta de cada pergunta. Uma funcao pura: recebe o que ja foi lido e
+ * devolve numero, frase e fonte — nada aqui consulta nada.
+ *
+ * O caso "sem leitura" e uma RESPOSTA, nao um vazio: quando o CMV e zero
+ * porque nao houve baixa de estoque, a margem de 100% nao e resultado, e a
+ * frase diz isso em vez de imprimir o numero como se fosse conclusao.
+ */
+function buildAskAnswer(
+  t: Translator,
+  id: AskId,
+  input: {
+    d: ReportData["overview"];
+    indicators: NonNullable<ReportData["overview"]["indicators"]>;
+    products: ReportData["products"] | null;
+    channels: ReportData["channels"] | null;
+  },
+): AskAnswer | null {
+  const { d, indicators, products, channels } = input;
+  if (id === "income") {
+    return {
+      id,
+      value: money(d.sales.netSalesCents),
+      detail: t("reports.ask.a.incomeDetail", {
+        count: d.sales.billsClosed,
+        ticket: money(d.sales.averageTicketCents),
+        gross: money(d.sales.grossSalesCents),
+        discount: money(d.sales.discountCents),
+      }),
+      source: t("reports.ask.a.incomeSource"),
+    };
+  }
+  if (id === "reconcile") {
+    const delta = indicators.receiptsVsClosedBillsDeltaCents;
+    return {
+      id,
+      value: delta === 0 ? money(d.payments.totalCents) : signedMoney(delta),
+      detail:
+        delta === 0
+          ? t("reports.ask.a.reconcileMatch", {
+              received: money(d.payments.totalCents),
+              net: money(d.sales.netSalesCents),
+            })
+          : t("reports.ask.a.reconcileDiff", {
+              received: money(d.payments.totalCents),
+              net: money(d.sales.netSalesCents),
+              delta: signedMoney(delta),
+            }),
+      source: t("reports.ask.a.reconcileSource"),
+    };
+  }
+  if (id === "margin") {
+    const semCmv = d.inventory.cmvCents === 0;
+    return {
+      id,
+      value: semCmv
+        ? t("reports.ask.q.margin")
+        : money(d.inventory.marginCents),
+      detail: semCmv
+        ? t("reports.ask.a.marginNoCmv", {
+            cmv: money(d.inventory.cmvCents),
+            percent: indicators.grossMarginPercent,
+          })
+        : t("reports.ask.a.marginDetail", {
+            margin: money(d.inventory.marginCents),
+            percent: indicators.grossMarginPercent,
+            cmv: money(d.inventory.cmvCents),
+            cmvPercent: d.inventory.cmvPercent,
+            waste: money(d.inventory.wasteCostCents),
+          }),
+      source: t("reports.ask.a.marginSource"),
+    };
+  }
+  if (id === "best") {
+    if (!products) return null;
+    const top = [...products.products].sort(
+      (a, b) => b.quantitySold - a.quantitySold,
+    )[0];
+    return {
+      id,
+      value: top ? String(top.quantitySold) : String(d.sales.itemsSold),
+      detail: top
+        ? t("reports.ask.a.bestDetail", {
+            name: top.name,
+            qty: top.quantitySold,
+            revenue: money(top.revenueCents),
+          })
+        : t("reports.ask.a.bestEmpty"),
+      source: t("reports.ask.a.bestSource"),
+    };
+  }
+  if (!channels) return null;
+  const top = [...channels.channels].sort((a, b) => b.orders - a.orders)[0];
+  return {
+    id,
+    value: top ? String(top.orders) : String(channels.totals.orders),
+    detail: top
+      ? t("reports.ask.a.channelDetail", {
+          name: channelOriginLabel(t, top.origin),
+          count: top.orders,
+          revenue: money(top.revenueCents),
+        })
+      : t("reports.ask.a.channelEmpty"),
+    source: t("reports.ask.a.channelSource"),
+  };
+}
+
+/** A pilha vira um CSV com a pergunta, a resposta, a leitura e a fonte. */
+function downloadAskReport(
+  t: Translator,
+  stack: AskAnswer[],
+  range: ReportRange,
+) {
+  const columns = [
+    t("reports.ask.csvQuestion"),
+    t("reports.ask.csvAnswer"),
+    t("reports.ask.csvDetail"),
+    t("reports.ask.csvSource"),
+  ];
+  const rows = stack.map((item) => {
+    const question = askQuestions.find((q) => q.id === item.id);
+    return [
+      question ? t(question.labelKey) : item.id,
+      item.value,
+      item.detail,
+      item.source,
+    ];
+  });
+  downloadCsv(`relatorio-${range.from}-${range.to}`, columns, rows);
+}
 
 function OverviewPanelV2({ d }: { d: ReportData["overview"] }) {
   const { t } = useTranslation();
@@ -1301,14 +1908,20 @@ function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
   );
 }
 
+/**
+ * Rotulo do canal. Extraido de `ChannelsPanel` em 08/09/2026 porque a tela
+ * "Perguntar" precisa do MESMO nome — dois mapas para a mesma origem viram
+ * dois nomes diferentes para o mesmo canal na mesma tela.
+ */
+function channelOriginLabel(t: Translator, origin: string): string {
+  if (origin === "IFOOD") return t("orders.origin.ifood");
+  if (origin === "PUBLIC_LINK") return t("orders.origin.publicLink");
+  return t("orders.origin.internal");
+}
+
 function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
   const { t } = useTranslation();
-  const originLabel = (origin: string) =>
-    origin === "IFOOD"
-      ? t("orders.origin.ifood")
-      : origin === "PUBLIC_LINK"
-        ? t("orders.origin.publicLink")
-        : t("orders.origin.internal");
+  const originLabel = (origin: string) => channelOriginLabel(t, origin);
   // Nulo e "nunca chegou nesse marco", nao "zero segundos". Mostrar 0s aqui
   // faria um canal sem nenhuma entrega concluida parecer instantaneo.
   const duration = (seconds: number | null) =>
@@ -1869,6 +2482,12 @@ function fallbackOverviewDiagnostics(
 
 function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unknown> {
   switch (tab) {
+    // "O dia" e "Perguntar" leem a MESMA visao geral que a aba "overview":
+    // nenhuma consulta nova ao servidor para uma leitura nova na tela. As
+    // perguntas que precisam de outra fonte (produtos, canais) chamam a delas
+    // sob demanda, dentro do proprio painel.
+    case "day":
+    case "ask":
     case "overview":
       return api.reportOverview(token, range);
     case "full":
@@ -2031,12 +2650,26 @@ function exportCsv(t: Translator, tab: Tab, data: unknown) {
     rows = Object.entries(flatten(d)).map(([k, v]) => [k, v]);
   }
 
+  downloadCsv(`relatorio-${tab}`, columns, rows);
+}
+
+/**
+ * Escreve o CSV e entrega o arquivo. Extraido de `exportCsv` em 08/09/2026: a
+ * tela "Perguntar" gera o relatorio da PILHA de respostas, e duplicar o BOM,
+ * o revoke do object URL e a extensao seria duplicar exatamente as tres coisas
+ * que ninguem lembra de fazer igual.
+ */
+function downloadCsv(
+  name: string,
+  columns: string[],
+  rows: (string | number)[][],
+) {
   const csv = [columns, ...rows].map(csvRow).join("\n");
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `relatorio-${tab}.csv`;
+  a.download = `${name}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -2128,7 +2761,7 @@ function initialTabFromLocation(): Tab {
     const candidate = route.entity.id;
     if (tabs.some((item) => item.id === candidate)) return candidate;
   }
-  return "overview";
+  return "day";
 }
 
 function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, string | number> {
