@@ -139,6 +139,44 @@ Com as dependências prontas:
 pnpm --filter api start:dev
 ```
 
+O terminal fica aberto enquanto a API funciona. Aguarde **API iniciada em
+http://localhost:3333/api** (a porta acompanha `PORT`); isso confirma que HTTP
+começou a escutar. A prontidão das dependências pode ser consultada em
+`http://localhost:3333/api/health/ready`. Em outro terminal, execute
+`pnpm --filter @restaurant-os/web dev` e abra o endereço mostrado pelo Vite, normalmente
+`http://localhost:5173`. `Ctrl+C` encerra o servidor; não é uma etapa para abrir
+o sistema no navegador.
+
+### Console de desenvolvimento
+
+`background_job_completed` com `attempts: 1` e `executed: true` indica sucesso.
+Jobs como integração/outbox rodam a cada segundo; projeções, a cada dois segundos.
+Cada verificação da lease também registra `system_scope_entered`, por isso
+um único job pode produzir várias linhas. Essa atividade continua mesmo sem
+ninguém usando a interface.
+
+O comando `start:dev` agora resume apenas essas rotinas conhecidas a cada
+30 segundos de atividade. Compilação, falhas, retries, avisos, demais escopos e
+stderr continuam visíveis. O logger da API e os contadores de auditoria
+permanecem intactos: somente a apresentação local é alterada.
+
+Cada registro agrupado é salvo primeiro, com seus campos completos já
+sanitizados, em `services/api/.cache/api-dev.log`. Há rotação de 5 MiB por
+arquivo e um backup `api-dev.previous.log`, mantendo cerca de 10 MiB de histórico
+recente. São arquivos locais ignorados pelo Git. Se a gravação falhar, o console
+avisa uma vez e volta a mostrar as linhas originais, sem escondê-las.
+
+Para acompanhar todos os detalhes diretamente no terminal:
+
+```sh
+pnpm --filter api start:dev:full
+```
+
+Os comandos de produção e de workers permanecem iguais. O modo resumido também
+fica desativado fora de `NODE_ENV=development` e ao informar `--env-file` ao Nest.
+O watch continua recompilando após alterações e informa `API iniciada` a cada
+inicialização concluída. Esse evento não substitui o endpoint de prontidão.
+
 `ECONNREFUSED` na porta `6379` aponta para o Redis configurado; na porta `9092`,
 para o Kafka. Iniciar apenas a API não inicia esses serviços. Se o Docker informar
 que `dockerDesktopLinuxEngine` não existe, conclua a inicialização do Docker

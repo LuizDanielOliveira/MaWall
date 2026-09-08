@@ -18,12 +18,13 @@ import { studioLayoutBodyParser } from './floor-maps/studio-layout-body-parser';
 export { parseTrustProxy } from './config/trust-proxy';
 
 export async function bootstrapApi() {
+  const logger = new SafeStructuredLogger();
   // Preserva o corpo exato para validação HMAC de webhooks. O parser do Nest
   // continua aplicando seus limites; apenas a cópia bruta fica disponível nas
   // rotas que explicitamente a consomem.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
-    logger: new SafeStructuredLogger(),
+    logger,
   });
   const configService = app.get(ConfigService);
 
@@ -121,7 +122,15 @@ export async function bootstrapApi() {
     }
     throw error;
   }
-  // Nest's process logger fingerprints free-form strings and adds release SHA.
-  // Do not print a raw origin/port outside that boundary.
+  // Confirms that HTTP is listening; dependency readiness is checked separately
+  // by /api/health/ready. Keep this event inside the safe logger boundary.
+  const address = app.getHttpServer().address();
+  logger.log(
+    {
+      event: 'api.ready',
+      port: address && typeof address === 'object' ? address.port : port,
+    },
+    'ApiBootstrap',
+  );
   return app;
 }
