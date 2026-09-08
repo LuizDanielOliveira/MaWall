@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 // As classes .rep-* deste painel moram na folha de relatorios. O import e
 // deduplicado com o de `ReportsCenter`, e existe aqui para que o componente
 // nao dependa de quem o monta ter lembrado da folha.
@@ -301,6 +301,21 @@ export function StuckChargesSection({
     enabled: Boolean(token) && podeVer,
     refetchInterval: STUCK_REFRESH_MS,
     refetchIntervalInBackground: false,
+    /*
+     * A FICHA ESCOLHIDA NAO PODE APAGAR O PAINEL.
+     *
+     * A classe entra na chave da consulta, entao escolher uma ficha cria uma
+     * consulta NOVA, que nasce `pending`. No Caixa, onde este painel e `quiet`,
+     * `pending` significa `return null`: o painel inteiro sumia da tela no
+     * clique e voltava um instante depois — inclusive as fichas, e o dedo do
+     * operador ficava sobre um espaco vazio. Medido no navegador: apos o
+     * clique, `.rep-stuck` era outro no do DOM.
+     *
+     * A resposta anterior fica no lugar ate a nova chegar. Nada e inventado: e
+     * a ultima leitura de verdade, e o resumo por classe (que ignora o filtro)
+     * continua igual nas duas.
+     */
+    placeholderData: keepPreviousData,
   });
 
   const contagens = query.data?.summary.byKind;
@@ -352,10 +367,31 @@ export function StuckChargesSection({
         </p>
       )}
 
+      {/*
+       * CINCO FICHAS, UMA EXPLICACAO — 08/09/2026.
+       *
+       * Cada ficha trazia o "por que" E o "o que fazer" ao mesmo tempo: cinco
+       * cartoes com dois paragrafos cada, dez blocos de texto juridico antes de
+       * qualquer numero, e isso e a PRIMEIRA coisa da tela de Caixa. Foi assim
+       * que ela foi reportada ("mais simples no sentido de entender o que ta
+       * acontecendo").
+       *
+       * A ficha passa a dizer so o que uma ficha diz: quantas e de que tipo. A
+       * explicacao continua inteira, palavra por palavra — mas embaixo, e
+       * respondendo a ficha ESCOLHIDA. Quem esta com uma devolucao morta na mao
+       * le sobre devolucao morta, nao sobre as outras quatro.
+       */}
       <div className="rep-stuck-filters">
+        {/*
+         * "Tudo" NAO tem numero, e a ausencia e a parte honesta: o resumo por
+         * classe nao se soma (uma cobranca pode estar em duas) e o servidor so
+         * manda o total do conjunto PEDIDO. Somar as quatro fichas daria um
+         * numero maior que a verdade. O total do conjunto inteiro aparece por
+         * extenso embaixo, e so quando ele e o conjunto que esta sendo pedido.
+         */}
         <button
           type="button"
-          className={`rep-stuck-card${kind === null ? " is-active" : ""}`}
+          className={`rep-stuck-card is-all${kind === null ? " is-active" : ""}`}
           onClick={() => setKind(null)}
           aria-pressed={kind === null}
         >
@@ -382,19 +418,42 @@ export function StuckChargesSection({
                 {total === undefined ? "—" : total}
               </span>
               <strong>{t(`reports.stuck.kind.${classe}`)}</strong>
-              <small>{t(`reports.stuck.why.${classe}`)}</small>
-              <em>{t(`reports.stuck.action.${classe}`)}</em>
             </button>
           );
         })}
       </div>
+
       {/*
-       * O RESUMO IGNORA O FILTRO de proposito (e a bussola), e as quatro
-       * contagens NAO SE SOMAM: uma cobranca com estorno interrompido cuja
-       * devolucao tambem morreu aparece em duas. Dizer isso na tela evita que
-       * alguem some os quatro numeros e va procurar a diferenca.
+       * A explicacao do estado escolhido. Em "Tudo" nao ha um estado para
+       * explicar, e o que serve ali e o aviso de que as contagens NAO SE SOMAM:
+       * uma cobranca com estorno interrompido cuja devolucao tambem morreu
+       * aparece em duas, e sem isso alguem soma os quatro numeros e vai
+       * procurar a diferenca que nao existe.
        */}
-      <p className="rep-stuck-note">{t("reports.stuck.summaryHint")}</p>
+      <div className="rep-stuck-why" aria-live="polite">
+        {kind === null ? (
+          <>
+            {/*
+             * `isPlaceholderData` marca a resposta ANTERIOR, que ainda esta na
+             * tela enquanto a nova viaja. O total dela e o total de OUTRO
+             * conjunto — voltar de uma classe para "Tudo" anunciaria por um
+             * instante o total daquela classe como se fosse o de tudo. Numero
+             * de conjunto so sai quando e o conjunto que foi pedido.
+             */}
+            {query.isSuccess && !query.isPlaceholderData && (
+              <p className="rep-stuck-lead">
+                {t("reports.stuck.summaryCount", { count: query.data.total })}
+              </p>
+            )}
+            <p className="rep-stuck-note">{t("reports.stuck.summaryHint")}</p>
+          </>
+        ) : (
+          <>
+            <p>{t(`reports.stuck.why.${kind}`)}</p>
+            <p className="rep-stuck-do">{t(`reports.stuck.action.${kind}`)}</p>
+          </>
+        )}
+      </div>
 
       {query.isPending && (
         <div className="cust-muted">{t("reports.stuck.loading")}</div>
@@ -431,7 +490,15 @@ export function StuckChargesSection({
               t("reports.columns.updatedAt"),
               t("reports.columns.reason"),
             ]}
-            empty={t("reports.stuck.empty")}
+            /*
+             * "Nada preso" e a resposta do conjunto INTEIRO. Com uma classe
+             * escolhida, a lista vazia diz apenas que aquela classe esta
+             * limpa — e as outras podem estar cheias. A frase de conjunto ali
+             * seria falsa, e falsa sobre dinheiro.
+             */
+            empty={t(
+              kind === null ? "reports.stuck.empty" : "reports.stuck.emptyKind",
+            )}
             rowKey={(indice) => linhas[indice]?.id ?? String(indice)}
             rowClassName={(indice) =>
               linhas[indice]?.id === chargeFocado ? "is-focused" : ""

@@ -489,9 +489,13 @@ const enUSReports: ReportsResource = {
         "You do not have permission to see stuck charges. It is the same key as recording a payment.",
       empty:
         "Nothing stuck. Every payment the provider confirmed is recorded in the ledger.",
+      emptyKind:
+        "Nothing in this class. The others still hold what is stuck — pick \"Everything\" to see it.",
       error: "Could not read the stuck charges. Try again in a moment.",
       loading: "Reading the charges…",
       all: "Everything",
+      summaryCount_one: "{{count}} charge needs a human right now.",
+      summaryCount_other: "{{count}} charges need a human right now.",
       summaryHint:
         "The counts do not add up: a charge with an interrupted refund whose return also died shows in two of them.",
       more_one: "{{count}} more charge outside this page.",
