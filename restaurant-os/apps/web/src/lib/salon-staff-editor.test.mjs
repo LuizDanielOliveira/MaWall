@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +10,7 @@ const { JSDOM } = require('jsdom');
 const { Raycaster, Vector3 } = require('three');
 const runtimeKey = '__mawallStaffEditorTestRuntime';
 const compile = (source, replacements = {}) => {
-  let javascript = ts.transpileModule(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, ''), {
+  let javascript = ts.transpileModule(prepareStudioFixtureSource(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   for (const [name, url] of Object.entries({ react: import.meta.resolve('react'), 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), three: import.meta.resolve('three'), 'lucide-react': import.meta.resolve('lucide-react'), ...replacements })) {
@@ -88,7 +89,7 @@ const servicesBridge = compile(`
   export const MAX_STUDIO_ASSET_BYTES = 4e6;
 `);
 const { SalonStudio } = await import(compile(await readFile(sourceUrl, 'utf8'), {
-  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': servicesBridge,
+  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': import.meta.resolve('react-i18next'),
   './studio-status': statusUrl, './salon-studio-drafts': draftsUrl, './salon-studio-model': modelUrl, './salon-staff-model': staffUrl, './StudioStaffControls': controlsUrl,
   './salon-studio-editing': editingUrl, './SalonStudioScene': sceneBridge, './studio-status': sceneBridge,
   './FloorModal': servicesBridge, './StudioCatalogThumbnails': servicesBridge, './useSalonArcade': servicesBridge,

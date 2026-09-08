@@ -1,3 +1,5 @@
+import studioMaterialTokens from './studio-materials/editing.json';
+import { studioT } from '../../i18n/studio-copy';
 import { CATALOG, createCatalogObject, type StudioDocument, type StudioObject } from './salon-studio-model';
 
 type Footprint = { x: number; y: number; width: number; depth: number };
@@ -38,20 +40,20 @@ export function getStudioLayoutWarnings(doc: StudioDocument): { objectId: string
   for (const object of doc.objects) {
     const room = rooms.get(object.appearance.roomId), fp = footprints.get(object.id)!;
     if (room && (fp.x - fp.width / 2 < -1 || fp.y - fp.depth / 2 < -1 || fp.x + fp.width / 2 > room.width + 1 || fp.y + fp.depth / 2 > room.depth + 1)) {
-      warnings.push({ objectId: object.id, message: 'Parte desta peça está fora do ambiente.' });
+      warnings.push({ objectId: object.id, get message() { return studioT('model.warnings.outside'); } });
     }
     if (!floorFurniture(object)) continue;
     const other = doc.objects.find((o) => o.id !== object.id && o.appearance.roomId === object.appearance.roomId && floorFurniture(o) && overlaps(fp, footprints.get(o.id)!));
-    if (other) warnings.push({ objectId: object.id, message: `Confira o espaço junto a ${other.label || 'outra peça'}.` });
+    if (other) warnings.push({ objectId: object.id, get message() { return studioT('model.warnings.overlap', { name: other.label || studioT('model.warnings.otherObject') }); } });
   }
   return warnings;
 }
 
 export function applyStudioTheme(doc: StudioDocument, roomId: string, themeId: 'bistro' | 'terrace' | 'midnight'): StudioDocument {
   const theme = {
-    bistro: { floor: 'walnut' as const, wall: '#333c35', wood: '#785437', accent: '#526a50', brightness: 1.16 },
-    terrace: { floor: 'oak' as const, wall: '#d6cbb4', wood: '#b48b57', accent: '#608579', brightness: 1.32 },
-    midnight: { floor: 'walnut' as const, wall: '#25333e', wood: '#554036', accent: '#915467', brightness: 1.12 },
+    bistro: { floor: 'walnut' as const, wall: studioMaterialTokens.themeWall, wood: studioMaterialTokens.themeWood, accent: studioMaterialTokens.themeAccent, brightness: 1.16 },
+    terrace: { floor: 'oak' as const, wall: studioMaterialTokens.themeWall2, wood: studioMaterialTokens.themeWood2, accent: studioMaterialTokens.themeAccent2, brightness: 1.32 },
+    midnight: { floor: 'walnut' as const, wall: studioMaterialTokens.themeWall3, wood: studioMaterialTokens.themeWood3, accent: studioMaterialTokens.themeAccent3, brightness: 1.12 },
   }[themeId];
   if (!theme) return doc;
   return { ...doc, brightness: theme.brightness, rooms: doc.rooms.map((r) => r.id === roomId ? { ...r, floor: theme.floor, wallColor: theme.wall } : r),
@@ -59,7 +61,7 @@ export function applyStudioTheme(doc: StudioDocument, roomId: string, themeId: '
       if (o.locked || o.appearance.roomId !== roomId || o.appearance.assetId) return o;
       const isWood = ['walnut', 'oak'].includes(o.appearance.material);
       const plant = ['plant', 'planter'].includes(o.appearance.kind);
-      return { ...o, appearance: { ...o.appearance, ...(isWood ? { color: theme.wood } : {}), accent: plant ? '#597b48' : theme.accent } };
+      return { ...o, appearance: { ...o.appearance, ...(isWood ? { color: theme.wood } : {}), accent: plant ? studioMaterialTokens.applyStudioThemeAccent : theme.accent } };
     }),
   };
 }

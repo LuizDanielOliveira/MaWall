@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { studioT } from './i18n/studio-copy';
 import { useMemo, useRef, useState } from 'react';
 import { Bell, Box, ChefHat, Gamepad2, Grid2X2, LogOut, Map, Moon, Play, Search, Settings, UtensilsCrossed, Wine, X } from 'lucide-react';
 import '@fontsource-variable/hanken-grotesk';
@@ -10,12 +12,18 @@ import { formatMoney } from './ui/formatters';
 import './studio-preview.css';
 
 const STORAGE_KEY = 'mawall-salon-studio-demo-v4-materials';
-const STATUS_LABEL: Record<RestaurantTable['status'], string> = {
-  AVAILABLE: 'Livre', OCCUPIED: 'Ocupada', ORDER_IN_PROGRESS: 'Em atendimento',
-  WAITING_PAYMENT: 'Aguardando pagamento', DIRTY: 'Em limpeza', BLOCKED: 'Bloqueada', WAITING_SERVICE: 'Aguardando atendimento',
+const STATUS_KEYS: Record<RestaurantTable['status'], string> = {
+  AVAILABLE: 'operation.previewStatusAVAILABLE',
+  OCCUPIED: 'operation.previewStatusOCCUPIED',
+  ORDER_IN_PROGRESS: 'operation.previewStatusORDER_IN_PROGRESS',
+  WAITING_PAYMENT: 'operation.previewStatusWAITING_PAYMENT',
+  DIRTY: 'operation.previewStatusDIRTY',
+  BLOCKED: 'operation.previewStatusBLOCKED',
+  WAITING_SERVICE: 'operation.previewStatusWAITING_SERVICE'
 };
 
 export function StudioPreviewApp() {
+  useTranslation();
   const demo = useMemo(createStudioDemo, []);
   const [document, setDocument] = useState<StudioDocument>(() => {
     try { const saved = localStorage.getItem(STORAGE_KEY); return saved ? validateImportedDocument(JSON.parse(saved)) : demo.document; }
@@ -27,7 +35,7 @@ export function StudioPreviewApp() {
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [simulationTableId, setSimulationTableId] = useState(demo.tables.find((table) => table.status === 'AVAILABLE')?.id ?? demo.tables[0]?.id ?? '');
   const [partySize, setPartySize] = useState(2);
-  const [simulationNotice, setSimulationNotice] = useState('');
+  const [simulationNotice, setSimulationNotice] = useState<{ kind: 'opened' | 'closed'; code: string; count?: number } | null>(null);
   const simulationButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const sessionSequence = useRef(0);
@@ -50,7 +58,7 @@ export function StudioPreviewApp() {
       ...entry, status: 'OCCUPIED', currentSessionId: id,
       sessions: [{ id, partySize, waiterId: null, openedAt, status: 'OPEN', bill: { id: `${id}-bill`, status: 'OPEN', totalCents: 0, paidCents: 0 } }],
     } : entry));
-    setSimulationNotice(`Mesa ${simulationTable.code} aberta com ${partySize} ${partySize === 1 ? 'pessoa' : 'pessoas'}.`);
+    setSimulationNotice({ kind: 'opened', code: String(simulationTable.code), count: partySize });
   }
 
   function closeSimulatedTable() {
@@ -58,7 +66,7 @@ export function StudioPreviewApp() {
     setTables((current) => current.map((entry) => entry.id === simulationTable.id && entry.currentSessionId ? {
       ...entry, status: 'DIRTY', currentSessionId: null, sessions: [],
     } : entry));
-    setSimulationNotice(`Mesa ${simulationTable.code} encerrada. Agora está em limpeza.`);
+    setSimulationNotice({ kind: 'closed', code: String(simulationTable.code) });
   }
 
   function closeTable() {
@@ -70,24 +78,24 @@ export function StudioPreviewApp() {
     <nav className="studio-preview-rail" aria-label="Mawall"><div className="studio-preview-logo"><UtensilsCrossed size={23} /></div><div className="studio-preview-rail-items"><Grid2X2 /><Search /><span className="is-active"><Map /></span><ChefHat /><Wine /><Box /><Settings /></div><span className="studio-preview-avatar">L</span></nav>
     <div className="studio-preview-content">
       <header className="studio-preview-header">
-        <div><span>Mesas em tempo real</span><h1>Mapa do salão</h1></div>
+        <div><span>{studioT('operation.realtimeTables')}</span><h1>{studioT('operation.floorMap')}</h1></div>
         <div className="studio-preview-header-right">
-          <button ref={simulationButton} type="button" className="studio-preview-simulate" aria-expanded={simulatorOpen} aria-controls="studio-preview-simulator" onClick={() => setSimulatorOpen((open) => !open)}><Gamepad2 size={17} /><span>Simular atendimento</span></button>
-          <span className="studio-preview-local"><i />Prévia local</span><Bell size={19} /><Moon size={19} />
+          <button ref={simulationButton} type="button" className="studio-preview-simulate" aria-expanded={simulatorOpen} aria-controls="studio-preview-simulator" onClick={() => setSimulatorOpen((open) => !open)}><Gamepad2 size={17} /><span>{studioT('operation.previewSimulate')}</span></button>
+          <span className="studio-preview-local"><i />{studioT('operation.previewLocal')}</span><Bell size={19} /><Moon size={19} />
         </div>
-        {simulatorOpen && <section id="studio-preview-simulator" className="studio-preview-simulator" aria-label="Simulador de atendimento" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeSimulator(); } }}>
-          <div className="studio-preview-simulator-heading"><div><span>DEMONSTRAÇÃO</span><h2>Experimente a chegada e a saída.</h2></div><button type="button" className="studio-preview-simulator-close" aria-label="Fechar simulador" onClick={closeSimulator}><X size={18} /></button></div>
-          <p>Abra e encerre uma mesa em Operação, no Salão principal. Os bonecos representam o atendimento; não acompanham pessoas reais.</p>
+        {simulatorOpen && <section id="studio-preview-simulator" className="studio-preview-simulator" aria-label={studioT('operation.previewSimulator')} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeSimulator(); } }}>
+          <div className="studio-preview-simulator-heading"><div><span>{studioT('operation.previewDemo')}</span><h2>{studioT('operation.previewExperience')}</h2></div><button type="button" className="studio-preview-simulator-close" aria-label={studioT('operation.previewCloseSimulator')} onClick={closeSimulator}><X size={18} /></button></div>
+          <p>{studioT('operation.previewHelp')}</p>
           <div className="studio-preview-simulator-fields">
-            <label>Mesa<select value={simulationTableId} autoFocus onChange={(event) => { setSimulationTableId(event.target.value); setSimulationNotice(''); }}>{tables.map((entry) => <option key={entry.id} value={entry.id}>Mesa {entry.code} · {STATUS_LABEL[entry.status]}</option>)}</select></label>
-            <label>Pessoas<select value={simulationSession?.partySize ?? partySize} disabled={Boolean(simulationTable?.currentSessionId)} onChange={(event) => setPartySize(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count} {count === 1 ? 'pessoa' : 'pessoas'}</option>)}</select></label>
+            <label>{studioT('operation.table')}<select value={simulationTableId} autoFocus onChange={(event) => { setSimulationTableId(event.target.value); setSimulationNotice(null); }}>{tables.map((entry) => <option key={entry.id} value={entry.id}>{studioT('operation.previewTableOption', { code: entry.code, status: studioT(STATUS_KEYS[entry.status]) })}</option>)}</select></label>
+            <label>{studioT('operation.previewPeople')}<select value={simulationSession?.partySize ?? partySize} disabled={Boolean(simulationTable?.currentSessionId)} onChange={(event) => setPartySize(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{studioT('operation.people', { count })}</option>)}</select></label>
           </div>
-          <div className="studio-preview-simulator-actions"><button type="button" onClick={openSimulatedTable} disabled={!canOpenSimulation}><Play size={15} />Abrir mesa</button><button type="button" onClick={closeSimulatedTable} disabled={!simulationTable?.currentSessionId}><LogOut size={15} />Encerrar mesa</button></div>
-          <div className="studio-preview-simulator-notice" role="status" aria-live="polite">{simulationNotice || (simulationTable?.currentSessionId ? 'Esta mesa está ocupada. Encerre para experimentar a saída.' : simulationTable?.status === 'BLOCKED' ? 'Esta mesa está bloqueada. Escolha outra para experimentar.' : 'Escolha uma mesa livre e o tamanho do grupo.')}</div>
+          <div className="studio-preview-simulator-actions"><button type="button" onClick={openSimulatedTable} disabled={!canOpenSimulation}><Play size={15} />{studioT('operation.previewOpenTable')}</button><button type="button" onClick={closeSimulatedTable} disabled={!simulationTable?.currentSessionId}><LogOut size={15} />{studioT('operation.previewCloseTable')}</button></div>
+          <div className="studio-preview-simulator-notice" role="status" aria-live="polite">{simulationNotice ? simulationNotice.kind === 'opened' ? studioT('operation.previewOpened', { code: simulationNotice.code, count: simulationNotice.count }) : studioT('operation.previewClosed', { code: simulationNotice.code }) : simulationTable?.currentSessionId ? studioT('operation.previewOccupied') : simulationTable?.status === 'BLOCKED' ? studioT('operation.previewBlocked') : studioT('operation.previewChoose')}</div>
         </section>}
       </header>
       <div className="studio-preview-main"><SalonStudio initialDocument={document} tables={tables} canEdit writable local onSave={async (next) => { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setDocument(next); return next; }} onOpenTable={(id) => { returnFocus.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null; setTableId(id); }} /></div>
     </div>
-    {table && <div className="studio-preview-dialog-backdrop" onClick={closeTable}><section className="studio-preview-dialog" role="dialog" aria-modal="true" aria-label={`Comanda da mesa ${table.code}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeTable(); } else if (event.key === 'Tab') { event.preventDefault(); event.currentTarget.querySelector('button')?.focus(); } }}><button type="button" aria-label="Fechar comanda" onClick={closeTable} autoFocus><X size={20} /></button><span>DEMONSTRAÇÃO LOCAL</span><h2>Mesa {table.code}</h2><p>No sistema, este botão abre a comanda real dessa mesa pelo fluxo já existente do Mawall.</p><dl><dt>Situação</dt><dd>{STATUS_LABEL[table.status]}</dd><dt>Capacidade</dt><dd>{table.capacity} lugares</dd><dt>Pessoas na mesa</dt><dd>{session?.partySize ?? 0}</dd><dt>Consumo ilustrativo</dt><dd>{formatMoney(session?.bill?.totalCents ?? 0)}</dd></dl></section></div>}
+    {table && <div className="studio-preview-dialog-backdrop" onClick={closeTable}><section className="studio-preview-dialog" role="dialog" aria-modal="true" aria-label={studioT('operation.previewBill', { code: table.code })} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeTable(); } else if (event.key === 'Tab') { event.preventDefault(); event.currentTarget.querySelector('button')?.focus(); } }}><button type="button" aria-label={studioT('operation.previewCloseBill')} onClick={closeTable} autoFocus><X size={20} /></button><span>{studioT('operation.previewLocalDemo')}</span><h2>{studioT('operation.tableName', { code: table.code })}</h2><p>{studioT('operation.previewBillHelp')}</p><dl><dt>{studioT('operation.previewStatus')}</dt><dd>{studioT(STATUS_KEYS[table.status])}</dd><dt>{studioT('operation.previewCapacity')}</dt><dd>{studioT('operation.capacity', { count: table.capacity })}</dd><dt>{studioT('operation.previewParty')}</dt><dd>{session?.partySize ?? 0}</dd><dt>{studioT('operation.previewConsumption')}</dt><dd>{formatMoney(session?.bill?.totalCents ?? 0)}</dd></dl></section></div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/equipment-geometry.json';
 import {
   Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, LatheGeometry,
   Matrix4, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3,
@@ -15,20 +16,20 @@ type Finish = {
   transmission?: number; thickness?: number; transparent?: boolean; opacity?: number;
 };
 type Part = { geometry: BufferGeometry; finish: Finish };
-const STEEL: Finish = { surface: 'steel', color: '#a7b4b5', metalness: .87, roughness: .29, envMapIntensity: 1.2 };
-const EDGE: Finish = { surface: 'steel', color: '#d3dcda', metalness: .94, roughness: .17, envMapIntensity: 1.25 };
-const DARK: Finish = { color: '#263332', roughness: .6 };
-const RUBBER: Finish = { color: '#172220', roughness: .92 };
-const BRASS: Finish = { surface: 'steel', color: '#c0a16a', metalness: .82, roughness: .23, envMapIntensity: 1.15 };
-const CERAMIC: Finish = { surface: 'ceramic', color: '#f1e5c9', roughness: .25, clearcoat: .75, clearcoatRoughness: .16 };
-const GLASS: Finish = { surface: 'glass', color: '#a4c7bd', metalness: .08, roughness: .12, clearcoat: 1 };
-const CLEAR_GLASS: Finish = { surface: 'glass', color: '#d1e6e0', metalness: 0, roughness: .055, transmission: .9, thickness: .012, transparent: true, opacity: 1, envMapIntensity: 1.2 };
-const STONE: Finish = { surface: 'stone', color: '#ddd7c7', roughness: .31, clearcoat: .28, clearcoatRoughness: .2 };
-const COPPER: Finish = { surface: 'steel', color: '#ba8059', metalness: .86, roughness: .26, envMapIntensity: 1.2 };
-const GLAZE: Finish = { surface: 'ceramic', color: '#d8dccd', roughness: .23, clearcoat: .85, clearcoatRoughness: .14 };
-const HERB: Finish = { color: '#748a49', roughness: .8 };
-const TOMATO: Finish = { color: '#b5533c', roughness: .8 };
-const DOUGH: Finish = { color: '#d7ae68', roughness: .82 };
+const STEEL: Finish = { surface: 'steel', color: studioMaterialTokens.steelColor, metalness: .87, roughness: .29, envMapIntensity: 1.2 };
+const EDGE: Finish = { surface: 'steel', color: studioMaterialTokens.edgeColor, metalness: .94, roughness: .17, envMapIntensity: 1.25 };
+const DARK: Finish = { color: studioMaterialTokens.darkColor, roughness: .6 };
+const RUBBER: Finish = { color: studioMaterialTokens.rubberColor, roughness: .92 };
+const BRASS: Finish = { surface: 'steel', color: studioMaterialTokens.brassColor, metalness: .82, roughness: .23, envMapIntensity: 1.15 };
+const CERAMIC: Finish = { surface: 'ceramic', color: studioMaterialTokens.ceramicColor, roughness: .25, clearcoat: .75, clearcoatRoughness: .16 };
+const GLASS: Finish = { surface: 'glass', color: studioMaterialTokens.glassColor, metalness: .08, roughness: .12, clearcoat: 1 };
+const CLEAR_GLASS: Finish = { surface: 'glass', color: studioMaterialTokens.clearGlassColor, metalness: 0, roughness: .055, transmission: .9, thickness: .012, transparent: true, opacity: 1, envMapIntensity: 1.2 };
+const STONE: Finish = { surface: 'stone', color: studioMaterialTokens.stoneColor, roughness: .31, clearcoat: .28, clearcoatRoughness: .2 };
+const COPPER: Finish = { surface: 'steel', color: studioMaterialTokens.copperColor, metalness: .86, roughness: .26, envMapIntensity: 1.2 };
+const GLAZE: Finish = { surface: 'ceramic', color: studioMaterialTokens.glazeColor, roughness: .23, clearcoat: .85, clearcoatRoughness: .14 };
+const HERB: Finish = { color: studioMaterialTokens.herbColor, roughness: .8 };
+const TOMATO: Finish = { color: studioMaterialTokens.tomatoColor, roughness: .8 };
+const DOUGH: Finish = { color: studioMaterialTokens.doughColor, roughness: .82 };
 
 export const STUDIO_EQUIPMENT_VARIANTS = new Set([
   'kitchen-industrial', 'kitchen-bistro', 'kitchen-pizzeria', 'kitchen-sushi',
@@ -195,8 +196,8 @@ function backsplash(a: Assembly, width: number, depth: number, color: string, y 
     // subtle fired-colour variation. Thin bevels remain legible from above.
     const cols = Math.max(5, Math.min(11, Math.round(width / .29))), rows = 2;
     const tw = (width - .06) / cols, th = (height - .02) / rows;
-    const tints = [0, .065, .12].map(light => `#${new Color(color).lerp(new Color('#e6e5d2'), light).getHexString()}`);
-    a.box([width - .024, height - .005, .023], [0, y + height / 2, z - .028], { color: '#b1b4a2', roughness: .9 });
+    const tints = [0, .065, .12].map(light => `#${new Color(color).lerp(new Color(studioMaterialTokens.tints), light).getHexString()}`);
+    a.box([width - .024, height - .005, .023], [0, y + height / 2, z - .028], { color: studioMaterialTokens.backsplashColor, roughness: .9 });
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const at: Vec3 = [-width / 2 + .03 + tw * (i + .5), y + .01 + th * (j + .5), z];
       a.tile([tw - .008, th - .007, .034], at, { ...GLAZE, color: tints[(i * 7 + j * 3) % 3] });
@@ -269,7 +270,7 @@ function pan(a: Assembly, x: number, y: number, z: number, rotation = .4) {
 function plates(a: Assembly, x: number, y: number, z: number, count = 4, radius = .105) {
   for (let i = 0; i < count; i++) {
     a.cylinder(radius, .011, [x, y + .009 + i * .018, z], CERAMIC, undefined, radius * .82, 14);
-    if (i === count - 1) a.ring(radius * .86, .007, [x, y + .017 + i * .018, z], { color: '#c9bf9f', roughness: .48 }, [Math.PI / 2, 0, 0]);
+    if (i === count - 1) a.ring(radius * .86, .007, [x, y + .017 + i * .018, z], { color: studioMaterialTokens.platesColor, roughness: .48 }, [Math.PI / 2, 0, 0]);
   }
 }
 
@@ -289,16 +290,16 @@ function bottle(a: Assembly, x: number, y: number, z: number, color: string, hei
 
 
 function choppingBoard(a: Assembly, x: number, y: number, z: number, garnish = true) {
-  const wood: Finish = { surface: 'wood', color: '#bba575', roughness: .67 };
+  const wood: Finish = { surface: 'wood', color: studioMaterialTokens.woodColor, roughness: .67 };
   a.softBox([.42, .026, .27], [x, y + .013, z], wood, .012);
-  for (let i = 0; i < 4; i++) a.box([.004, .002, .249], [x - .15 + i * .094, y + .028, z], { color: '#97825b', roughness: .8 });
+  for (let i = 0; i < 4; i++) a.box([.004, .002, .249], [x - .15 + i * .094, y + .028, z], { color: studioMaterialTokens.choppingBoardColor, roughness: .8 });
   a.box([.16, .009, .028], [x + .062, y + .034, z + .087], EDGE, [0, -.22, 0]);
   a.box([.085, .023, .026], [x + .176, y + .042, z + .112], DARK, [0, -.22, 0]);
   for (let i = 0; i < 2; i++) a.cylinder(.0035, .004, [x + .155 + i * .038, y + .055, z + .106 + i * .008], EDGE, undefined, .0035, 6);
-  for (const side of [-1, 1]) a.box([.335, .002, .003], [x, y + .027, z + side * .111], { color: '#97825b', roughness: .8 });
+  for (const side of [-1, 1]) a.box([.335, .002, .003], [x, y + .027, z + side * .111], { color: studioMaterialTokens.choppingBoardColor, roughness: .8 });
   if (garnish) {
-    for (let i = 0; i < 3; i++) a.ball(.029, [x - .11 + i * .052, y + .05, z - .04], { color: i === 2 ? '#d5a342' : '#b8533b', roughness: .65 });
-    for (let i = 0; i < 3; i++) a.box([.035, .017, .062], [x - .06 + i * .023, y + .036, z + .024], { color: '#658249', roughness: .9 }, [0, i * .4, 0]);
+    for (let i = 0; i < 3; i++) a.ball(.029, [x - .11 + i * .052, y + .05, z - .04], { color: i === 2 ? studioMaterialTokens.choppingBoardColor2 : studioMaterialTokens.choppingBoardColor3, roughness: .65 });
+    for (let i = 0; i < 3; i++) a.box([.035, .017, .062], [x - .06 + i * .023, y + .036, z + .024], { color: studioMaterialTokens.choppingBoardColor4, roughness: .9 }, [0, i * .4, 0]);
   }
 }
 
@@ -338,7 +339,7 @@ function ovenFront(a: Assembly, x: number, y: number, z: number, width: number, 
   }
   a.softBox([width * .55, .022, .14], [x, y -.14, z -.08], STEEL, .004);
   for (const side of [-1, 1]) a.ball(.052, [x + side * width * .14, y -.107, z -.066], DOUGH, [1.3, .45, .8]);
-  a.softBox([width - .102, .35, .008], [x, y - .043, z + .023], { ...CLEAR_GLASS, color: '#b8d0c6', transmission: .82 }, .003);
+  a.softBox([width - .102, .35, .008], [x, y - .043, z + .023], { ...CLEAR_GLASS, color: studioMaterialTokens.ovenFrontColor, transmission: .82 }, .003);
   for (const side of [-1, 1]) a.box([.01, .29, .01], [x + side * (width / 2 - .065), y - .043, z + .03], EDGE);
   for (let i = 0; i < 5; i++) a.box([.032, .007, .012], [x - .13 + i * .065, y - .231, z + .044], RUBBER);
   a.box([width - .165, .015, .006], [x, y - .137, z + .06], EDGE);
@@ -349,7 +350,7 @@ function ovenFront(a: Assembly, x: number, y: number, z: number, width: number, 
 function sink(a: Assembly, x: number, y: number, z: number, width = .56) {
   // Open basin: floor and four sloped-looking thick rim sections, no opaque
   // counter surface intersects the opening.
-  a.box([width, .016, .37], [x, y - .09, z], { color: '#718d8c', metalness: .63, roughness: .26 });
+  a.box([width, .016, .37], [x, y - .09, z], { color: studioMaterialTokens.sinkColor, metalness: .63, roughness: .26 });
   for (const side of [-1, 1]) {
     a.box([.024, .11, .38], [x + side * (width / 2 - .01), y - .042, z], STEEL);
     a.box([width, .11, .025], [x, y - .042, z + side * .177], STEEL);
@@ -369,22 +370,22 @@ function utensils(a: Assembly, x: number, y: number, z: number) {
   a.ring(.044, .005, [x, y + .118, z], BRASS, [Math.PI / 2, 0, 0]);
   for (let i = 0; i < 4; i++) {
     const px = x - .024 + i * .024, pz = z + (i % 2 ? .012 : -.013);
-    a.cylinder(.005, .17, [px, y + .157, pz], i === 2 ? EDGE : { surface: 'wood', color: '#ab8758', roughness: .7 }, [0, 0, (i - 1) * -.07], .005, 6);
+    a.cylinder(.005, .17, [px, y + .157, pz], i === 2 ? EDGE : { surface: 'wood', color: studioMaterialTokens.utensilsColor, roughness: .7 }, [0, 0, (i - 1) * -.07], .005, 6);
     if (i === 3) {
       // A wire whisk, with an open cage instead of a solid blob.
       for (let wire = 0; wire < 3; wire++) a.ring(.022, .0022, [px + .006, y + .261, pz], EDGE, [0, wire * Math.PI / 3, 0]);
     } else if (i === 2) {
       a.ball(.019, [px + .006, y + .255, pz], EDGE, [1, 1.3, .35]);
     } else {
-      a.softBox([.031, .05, .009], [px - (1 - i) * .006, y + .258, pz], { surface: 'wood', color: '#ab8758', roughness: .7 }, .004);
+      a.softBox([.031, .05, .009], [px - (1 - i) * .006, y + .258, pz], { surface: 'wood', color: studioMaterialTokens.utensilsColor, roughness: .7 }, .004);
     }
   }
 }
 
 function seasoning(a: Assembly, x: number, y: number, z: number) {
   // Oil cruet, turned pepper mill and a tiny herb pot make a useful vignette.
-  bottle(a, x, y, z, '#62753f', .215);
-  a.profile([[0, 0], [.027, 0], [.033, .012], [.025, .051], [.021, .086], [.03, .135], [.032, .161], [.022, .177], [0, .18]], [x + .1, y, z], { surface: 'wood', color: '#ab8758', roughness: .7 }, 10);
+  bottle(a, x, y, z, studioMaterialTokens.seasoning, .215);
+  a.profile([[0, 0], [.027, 0], [.033, .012], [.025, .051], [.021, .086], [.03, .135], [.032, .161], [.022, .177], [0, .18]], [x + .1, y, z], { surface: 'wood', color: studioMaterialTokens.utensilsColor, roughness: .7 }, 10);
   a.ball(.007, [x + .1, y + .185, z], BRASS, [1, .5, 1]);
   a.cylinder(.041, .073, [x + .205, y + .037, z], CERAMIC, undefined, .028, 10);
   a.cylinder(.034, .005, [x + .205, y + .075, z], DARK, undefined, .034, 10);
@@ -405,7 +406,7 @@ function industrial(a: Assembly, primary: Finish, accent: Finish) {
   choppingBoard(a, .61, .933, .11);
   plates(a, 1.2, .933, -.04, 5);
   utensils(a, 1.25, .933, -.305);
-  for (let i = 0; i < 3; i++) bottle(a, .25 + i * .13, .932, -.31, ['#516e43', '#ba9a5d', '#564638'][i], .24);
+  for (let i = 0; i < 3; i++) bottle(a, .25 + i * .13, .932, -.31, [studioMaterialTokens.industrial, studioMaterialTokens.industrial2, studioMaterialTokens.industrial3][i], .24);
   a.box([.84, .045, .27], [.91, 1.4, -.31], STEEL);
   plates(a, .67, 1.424, -.31, 5, .089); plates(a, 1.06, 1.424, -.31, 4, .079);
   for (const x of [.515, 1.305]) a.cylinder(.013, .46, [x, 1.161, -.399], STEEL, undefined, .013, 8);
@@ -422,7 +423,7 @@ function bistro(a: Assembly, primary: Finish, accent: Finish) {
   hood(a, -.51, 1.71, -.12, 1.36, primary);
   a.box([1.28, .047, .07], [-.51, 1.734, .201], BRASS);
   choppingBoard(a, .7, .933, .1);
-  bottle(a, 1.1, .933, -.22, '#62753f', .28);
+  bottle(a, 1.1, .933, -.22, studioMaterialTokens.seasoning, .28);
   plates(a, .84, .933, -.22, 4, .09);
   utensils(a, .36, .933, -.237);
   // A slender two-sided serving shelf frames the prep bay, leaving the
@@ -435,7 +436,7 @@ function bistro(a: Assembly, primary: Finish, accent: Finish) {
   for (let i = 0; i < 3; i++) {
     a.ring(.026, .006, [.47 + i * .28, 1.466, -.326], BRASS);
     a.box([.012, .15, .012], [.47 + i * .28, 1.36, -.327], BRASS);
-    a.ball(.048, [.47 + i * .28, 1.262, -.317], { color: '#b98254', metalness: .67, roughness: .38 }, [1, 1.15, .24]);
+    a.ball(.048, [.47 + i * .28, 1.262, -.317], { color: studioMaterialTokens.bistroColor, metalness: .67, roughness: .38 }, [1, 1.15, .24]);
   }
   seasoning(a, .94, .933, .17);
 }
@@ -451,12 +452,12 @@ function pizzaOven(a: Assembly, x: number, y: number, z: number, finish: Finish)
   shape.lineTo(-.285, 0); shape.closePath();
   a.add(new ExtrudeGeometry(shape, { depth: .57, steps: 2, curveSegments: 9, bevelEnabled: true, bevelSegments: 1, bevelSize: .018, bevelThickness: .015 }), [x, y + .029, z - .32], finish);
   a.box([.58, .49, .026], [x, y + .26, z - .34], RUBBER);
-  a.box([.55, .018, .5], [x, y + .04, z -.04], { color: '#a07446', roughness: .86 });
+  a.box([.55, .018, .5], [x, y + .04, z -.04], { color: studioMaterialTokens.pizzaOvenColor, roughness: .86 });
   for (let i = 0; i < 9; i++) {
     const theta = Math.PI * (i + .5) / 9;
-    a.box([.088, .124, .035], [x + Math.cos(theta) * .346, y + .262 + Math.sin(theta) * .346, z + .291], { color: i % 2 ? '#bd8f5f' : '#d0a477', roughness: .86 }, [0, 0, theta - Math.PI / 2]);
+    a.box([.088, .124, .035], [x + Math.cos(theta) * .346, y + .262 + Math.sin(theta) * .346, z + .291], { color: i % 2 ? studioMaterialTokens.pizzaOvenColor2 : studioMaterialTokens.pizzaOvenColor3, roughness: .86 }, [0, 0, theta - Math.PI / 2]);
   }
-  for (const side of [-1, 1]) for (let i = 0; i < 2; i++) a.box([.116, .1, .035], [x + side * .35, y + .086 + i * .108, z + .292], { color: '#c49a6e', roughness: .85 });
+  for (const side of [-1, 1]) for (let i = 0; i < 2; i++) a.box([.116, .1, .035], [x + side * .35, y + .086 + i * .108, z + .292], { color: studioMaterialTokens.pizzaOvenColor4, roughness: .85 });
   a.cylinder(.136, .09, [x, y + .811, z - .1], DARK, undefined, .155, 12);
   a.cylinder(.083, .31, [x, y + 1.005, z - .1], DARK, undefined, .083, 12);
   a.cylinder(.12, .035, [x, y + 1.172, z - .1], DARK, undefined, .12, 12);
@@ -472,11 +473,11 @@ function pizzaOven(a: Assembly, x: number, y: number, z: number, finish: Finish)
   for (let i = 0; i < 6; i++) a.box([.038, .009, .006], [x - .165 + i * .066, y + .127, z - .36], EDGE);
   // Ember bed and finite, static flames; no lights or animation per object.
   for (let i = 0; i < 5; i++) {
-    a.ball(.026, [x - .19 + i * .09, y + .08, z - .22], { color: '#e29847', roughness: .82 }, [1.3, .48, .8]);
-    a.cylinder(0, .085 + (i % 3) * .024, [x - .18 + i * .088, y + .129, z - .239], { color: i % 2 ? '#e9b76a' : '#bf6e30', roughness: .8 }, undefined, .026, 5);
+    a.ball(.026, [x - .19 + i * .09, y + .08, z - .22], { color: studioMaterialTokens.pizzaOvenColor5, roughness: .82 }, [1.3, .48, .8]);
+    a.cylinder(0, .085 + (i % 3) * .024, [x - .18 + i * .088, y + .129, z - .239], { color: i % 2 ? studioMaterialTokens.pizzaOvenColor6 : studioMaterialTokens.pizzaOvenColor7, roughness: .8 }, undefined, .026, 5);
   }
-  a.cylinder(.168, .018, [x + .025, y + .06, z + .07], { color: '#d7ae68', roughness: .82 }, undefined, .168, 16);
-  a.cylinder(.141, .008, [x + .025, y + .073, z + .07], { color: '#bc6342', roughness: .85 }, undefined, .141, 16);
+  a.cylinder(.168, .018, [x + .025, y + .06, z + .07], { color: studioMaterialTokens.doughColor, roughness: .82 }, undefined, .168, 16);
+  a.cylinder(.141, .008, [x + .025, y + .073, z + .07], { color: studioMaterialTokens.pizzaOvenColor8, roughness: .85 }, undefined, .141, 16);
   for (let i = 0; i < 5; i++) a.ball(.028, [x + .025 + Math.cos(i * 2.4) * .09, y + .083, z + .07 + Math.sin(i * 2.4) * .09], CERAMIC, [1, .1, .8]);
 }
 
@@ -485,22 +486,22 @@ function pizzeria(a: Assembly, primary: Finish, accent: Finish) {
   pizzaOven(a, -.63, .672, -.015, accent);
   a.box([.87, .16, .4], [.77, .749, -.25], STEEL);
   for (let i = 0; i < 4; i++) {
-    a.box([.168, .018, .3], [.443 + i * .22, .839, -.25], { color: ['#557141', '#ad5141', '#eadbb4', '#394532'][i], roughness: .85 });
+    a.box([.168, .018, .3], [.443 + i * .22, .839, -.25], { color: [studioMaterialTokens.pizzeriaColor, studioMaterialTokens.pizzeriaColor2, studioMaterialTokens.pizzeriaColor3, studioMaterialTokens.pizzeriaColor4][i], roughness: .85 });
     a.box([.176, .012, .01], [.443 + i * .22, .845, -.094], EDGE);
     for (const side of [-1, 1]) a.box([.012, .035, .306], [.443 + i * .22 + side * .088, .855, -.25], EDGE);
     for (let j = 0; j < 5; j++) a.ball(.016, [.408 + i * .22 + j % 2 * .065, .861, -.33 + Math.floor(j / 2) * .07], i === 0 ? HERB : i === 1 ? TOMATO : i === 2 ? CERAMIC : DARK, [1.2, .5, .8]);
   }
   choppingBoard(a, .71, .672, .22, false);
   a.cylinder(.092, .039, [.72, .719, .22], CERAMIC, undefined, .11, 14);
-  a.cylinder(.021, .29, [1.08, .721, .1], { color: '#ad8b5c', roughness: .8 }, [0, 0, Math.PI / 2], .021, 10);
-  a.cylinder(.012, .4, [1.08, .721, .1], { color: '#ad8b5c', roughness: .8 }, [0, 0, Math.PI / 2], .012, 8);
+  a.cylinder(.021, .29, [1.08, .721, .1], { color: studioMaterialTokens.pizzeriaColor5, roughness: .8 }, [0, 0, Math.PI / 2], .021, 10);
+  a.cylinder(.012, .4, [1.08, .721, .1], { color: studioMaterialTokens.pizzeriaColor5, roughness: .8 }, [0, 0, Math.PI / 2], .012, 8);
   a.box([.145, .012, .245], [.28, .691, .221], STEEL, [0, -.3, 0]);
-  a.cylinder(.011, .285, [.343, .711, .403], { surface: 'wood', color: '#ab8758', roughness: .7 }, [Math.PI / 2, 0, -.3], .011, 8);
+  a.cylinder(.011, .285, [.343, .711, .403], { surface: 'wood', color: studioMaterialTokens.utensilsColor, roughness: .7 }, [Math.PI / 2, 0, -.3], .011, 8);
   a.cylinder(.09, .02, [.51, .698, .225], DOUGH, undefined, .095, 16);
 }
 
 function sushi(a: Assembly, primary: Finish, accent: Finish) {
-  cabinet(a, 2.9, .88, primary, { color: '#c7ac79', roughness: .58 }, 4, .9, undefined, true);
+  cabinet(a, 2.9, .88, primary, { color: studioMaterialTokens.sushiColor, roughness: .58 }, 4, .9, undefined, true);
   // Open refrigerated counter with clear visible sashimi trays and framed glass.
   a.box([2.65, .13, .37], [0, 1.035, -.191], DARK);
   a.box([2.51, .017, .3], [0, 1.11, -.191], STEEL);
@@ -516,8 +517,8 @@ function sushi(a: Assembly, primary: Finish, accent: Finish) {
     const x = -.95 + i * .63;
     a.box([.5, .018, .252], [x, 1.127, -.19], CERAMIC);
     for (let j = 0; j < 5; j++) {
-      a.box([.062, .032, .115], [x - .175 + j * .085, 1.151, -.19], { color: i === 0 ? '#d69b7b' : i === 1 ? '#b8766b' : i === 2 ? '#e1d4ab' : '#669063', roughness: .74 });
-      if (i < 2) a.box([.009, .005, .115], [x - .178 + j * .085, 1.171, -.19], { color: '#ead4bd', roughness: .74 });
+      a.box([.062, .032, .115], [x - .175 + j * .085, 1.151, -.19], { color: i === 0 ? studioMaterialTokens.sushiColor2 : i === 1 ? studioMaterialTokens.sushiColor3 : i === 2 ? studioMaterialTokens.sushiColor4 : studioMaterialTokens.sushiColor5, roughness: .74 });
+      if (i < 2) a.box([.009, .005, .115], [x - .178 + j * .085, 1.171, -.19], { color: studioMaterialTokens.sushiColor6, roughness: .74 });
     }
   }
   choppingBoard(a, -.49, .933, .251, false);
@@ -527,8 +528,8 @@ function sushi(a: Assembly, primary: Finish, accent: Finish) {
     a.cylinder(.029, .041, [.13 + i % 3 * .068, .966, .21 + Math.floor(i / 3) * .072], DARK, undefined, .029, 10);
     a.cylinder(.022, .007, [.13 + i % 3 * .068, .99, .21 + Math.floor(i / 3) * .072], CERAMIC, undefined, .022, 10);
   }
-  bottle(a, -1.16, .933, .19, '#394333', .31);
-  for (let i = 0; i < 11; i++) a.cylinder(.005, .225, [-.647 + i * .029, .968, .225], { surface: 'wood', color: '#ab8758', roughness: .7 }, [Math.PI / 2, 0, 0], .005, 6);
+  bottle(a, -1.16, .933, .19, studioMaterialTokens.sushi, .31);
+  for (let i = 0; i < 11; i++) a.cylinder(.005, .225, [-.647 + i * .029, .968, .225], { surface: 'wood', color: studioMaterialTokens.utensilsColor, roughness: .7 }, [Math.PI / 2, 0, 0], .005, 6);
   bowl(a, .62, .933, .25, .068);
   a.ball(.028, [.62, .969, .25], HERB, [1, .45, 1]);
   for (let i = 0; i < 6; i++) a.box([.03, .006, .0015], [.114 + i % 3 * .068, .995, .21 + Math.floor(i / 3) * .072], TOMATO);
@@ -538,12 +539,12 @@ function grill(a: Assembly, primary: Finish, accent: Finish) {
   cabinet(a, 2.25, 1, primary, STEEL, 3, .9, undefined, true);
   backsplash(a, 2.25, 1, accent.color, .93, .66, false);
   a.box([1.5, .08, .62], [-.18, .985, .016], RUBBER);
-  a.box([1.38, .014, .51], [-.18, 1.032, .016], { color: '#985b32', roughness: .93 });
+  a.box([1.38, .014, .51], [-.18, 1.032, .016], { color: studioMaterialTokens.grillColor, roughness: .93 });
   for (let i = 0; i < 18; i++) a.box([.021, .03, .57], [-.862 + i * .08, 1.05, .016], DARK);
   for (let i = 0; i < 5; i++) knob(a, -.75 + i * .286, .818, .524, EDGE);
   for (let i = 0; i < 3; i++) {
-    a.ball(.092, [-.56 + i * .32, 1.095, -.02], { color: i % 2 ? '#a56f45' : '#a56544', roughness: .91 }, [1, .26, .8]);
-    for (let j = 0; j < 3; j++) a.box([.011, .006, .09], [-.595 + i * .32 + j * .033, 1.118, -.02], { color: '#533e28', roughness: .95 }, [0, .25, 0]);
+    a.ball(.092, [-.56 + i * .32, 1.095, -.02], { color: i % 2 ? studioMaterialTokens.grillColor2 : studioMaterialTokens.grillColor3, roughness: .91 }, [1, .26, .8]);
+    for (let j = 0; j < 3; j++) a.box([.011, .006, .09], [-.595 + i * .32 + j * .033, 1.118, -.02], { color: studioMaterialTokens.grillColor4, roughness: .95 }, [0, .25, 0]);
   }
   hood(a, -.1, 1.78, -.1, 1.88);
   a.box([.015, .019, .27], [.923, .953, .1], EDGE, [0, .13, 0]);
@@ -571,7 +572,7 @@ function sinkStation(a: Assembly, primary: Finish, accent: Finish) {
   plates(a, .57, y + .021, -.01, 5);
   a.box([.31, .045, .21], [-.48, .265, .13], accent);
   a.box([.31, .045, .21], [-.44, .309, .13], CERAMIC);
-  bottle(a, .815, .912, -.29, '#9cbb91', .21, false);
+  bottle(a, .815, .912, -.29, studioMaterialTokens.sinkStation, .21, false);
   // Exposed drain plumbing and open shelves give the rear an intentional
   // industrial finish rather than a flat blank panel.
   for (const x of [-.586, 0]) {
@@ -598,13 +599,13 @@ function fridge(a: Assembly, primary: Finish, accent: Finish) {
   for (const y of [.3, .7, 1.1, 1.5]) {
     a.box([.825, .027, .67], [0, y, 0], EDGE);
     a.box([.81, .024, .019], [0, y + .026, .333], GLASS);
-    for (let i = 0; i < 5; i++) bottle(a, -.3 + i * .15, y + .014, -.03, ['#6d864a', '#a97448', '#496e62', '#93614b', '#cab16b'][i], .265, y < 1.45);
+    for (let i = 0; i < 5; i++) bottle(a, -.3 + i * .15, y + .014, -.03, [studioMaterialTokens.fridge, studioMaterialTokens.fridge2, studioMaterialTokens.fridge3, studioMaterialTokens.fridge4, studioMaterialTokens.fridge5][i], .265, y < 1.45);
   }
   a.softBox([.027, .4, .05], [.332, 1.12, .44], EDGE, .012);
   for (const y of [.937, 1.303]) a.box([.025, .022, .035], [.332, y, .416], EDGE);
   a.box([.17, .065, .009], [0, 1.969, .411], RUBBER);
   // A tiny green status window denotes the appliance, not live restaurant data.
-  a.box([.04, .028, .007], [-.035, 1.969, .418], { color: '#a0bf83', roughness: .5 });
+  a.box([.04, .028, .007], [-.035, 1.969, .418], { color: studioMaterialTokens.fridgeColor, roughness: .5 });
   for (let i = 0; i < 10; i++) a.box([.039, .009, .009], [-.35 + i * .078, .15, .409], EDGE);
   a.softBox([.79, 1.29, .015], [0, 1.06, -.392], DARK, .009);
   for (let i = 0; i < 17; i++) a.box([.68, .009, .006], [0, .497 + i * .068, -.402], STEEL);
@@ -622,9 +623,9 @@ function prep(a: Assembly, primary: Finish, accent: Finish) {
   choppingBoard(a, -.29, .935, .03);
   a.profile([[0, .005], [.059, .005], [.074, .023], [.113, .073], [.13, .092], [.126, .1], [.116, .092], [.064, .028], [0, .019]], [.46, .937, .045], STEEL, 24);
   a.ring(.126, .005, [.46, 1.035, .045], EDGE, [Math.PI / 2, 0, 0]);
-  for (let i = 0; i < 4; i++) a.ball(.031, [.39 + (i % 2) * .08, 1.055, .002 + Math.floor(i / 2) * .08], { color: i % 2 ? '#b5533c' : '#748a49', roughness: .8 });
+  for (let i = 0; i < 4; i++) a.ball(.031, [.39 + (i % 2) * .08, 1.055, .002 + Math.floor(i / 2) * .08], { color: i % 2 ? studioMaterialTokens.tomatoColor : studioMaterialTokens.herbColor, roughness: .8 });
   for (let i = 0; i < 2; i++) {
-    a.box([.47, .17, .37], [-.36 + i * .64, .34, .035], { color: i ? '#bbb491' : '#8a946d', roughness: .85 });
+    a.box([.47, .17, .37], [-.36 + i * .64, .34, .035], { color: i ? studioMaterialTokens.prepColor : studioMaterialTokens.prepColor2, roughness: .85 });
     a.box([.483, .026, .383], [-.36 + i * .64, .434, .035], CERAMIC);
     a.box([.13, .034, .017], [-.36 + i * .64, .358, .229], DARK);
     a.box([.13, .034, .013], [-.36 + i * .64, .358, -.16], DARK);
@@ -645,10 +646,10 @@ function monitor(a: Assembly, x: number, y: number, z: number, compact = false) 
   a.box([w * .65, .018, .19], [x, y + .009, z], DARK);
   a.box([.04, .17, .04], [x, y + .09, z + .025], STEEL, [.13, 0, 0]);
   a.softBox([w, h, .038], [x, y + .268, z], DARK, .014, [.11, 0, 0]);
-  a.box([w - .03, h - .033, .007], [x, y + .271, z - .029], { color: '#435c52', roughness: .27 }, [.11, 0, 0]);
+  a.box([w - .03, h - .033, .007], [x, y + .271, z - .029], { color: studioMaterialTokens.monitorColor, roughness: .27 }, [.11, 0, 0]);
   // An abstract POS layout, never simulated payment or operational values.
-  a.box([w * .56, .018, .005], [x - w * .095, y + .344, z - .043], { color: '#b7c7b1', roughness: .52 });
-  for (let i = 0; i < 6; i++) a.box([w * .15, .035, .005], [x - w * .21 + i % 3 * w * .205, y + .295 - Math.floor(i / 3) * .047, z - .037], { color: i === 5 ? '#b8a373' : '#7e9a80', roughness: .54 });
+  a.box([w * .56, .018, .005], [x - w * .095, y + .344, z - .043], { color: studioMaterialTokens.monitorColor2, roughness: .52 });
+  for (let i = 0; i < 6; i++) a.box([w * .15, .035, .005], [x - w * .21 + i % 3 * w * .205, y + .295 - Math.floor(i / 3) * .047, z - .037], { color: i === 5 ? studioMaterialTokens.monitorColor3 : studioMaterialTokens.monitorColor4, roughness: .54 });
   // A simple rear spine and vents make the customer-facing side intentional.
   a.box([.055, h * .54, .009], [x, y + .265, z + .025], RUBBER, [.11, 0, 0]);
   for (let i = 0; i < 5; i++) a.box([.052, .005, .005], [x + w * .24, y + .247 + i * .012, z + .025], RUBBER, [.11, 0, 0]);
@@ -656,16 +657,16 @@ function monitor(a: Assembly, x: number, y: number, z: number, compact = false) 
 
 function paymentTerminal(a: Assembly, x: number, y: number, z: number) {
   a.softBox([.105, .074, .162], [x, y + .038, z], RUBBER, .015, [-.1, 0, 0]);
-  a.box([.077, .006, .063], [x, y + .083, z - .034], { color: '#7e9c88', roughness: .24 }, [-.1, 0, 0]);
-  for (let i = 0; i < 9; i++) a.box([.015, .007, .012], [x - .025 + i % 3 * .025, y + .075, z + .015 + Math.floor(i / 3) * .02], i === 8 ? { color: '#6b9b74', roughness: .66 } : EDGE);
+  a.box([.077, .006, .063], [x, y + .083, z - .034], { color: studioMaterialTokens.paymentTerminalColor, roughness: .24 }, [-.1, 0, 0]);
+  for (let i = 0; i < 9; i++) a.box([.015, .007, .012], [x - .025 + i % 3 * .025, y + .075, z + .015 + Math.floor(i / 3) * .02], i === 8 ? { color: studioMaterialTokens.paymentTerminalColor2, roughness: .66 } : EDGE);
 }
 
 function receiptPrinter(a: Assembly, x: number, y: number, z: number) {
   a.softBox([.16, .105, .19], [x, y + .053, z], DARK, .018);
   a.box([.115, .008, .05], [x, y + .112, z - .037], RUBBER);
   a.box([.083, .07, .003], [x, y + .146, z - .028], CERAMIC, [-.28, 0, 0]);
-  for (let i = 0; i < 3; i++) a.box([.055, .003, .002], [x, y + .158 - i * .012, z - .021 + i * .003], { color: '#999e87', roughness: .8 }, [-.28, 0, 0]);
-  a.cylinder(.008, .004, [x + .05, y + .068, z + .098], { color: '#96ae77', roughness: .6 }, [Math.PI / 2, 0, 0], .008, 6);
+  for (let i = 0; i < 3; i++) a.box([.055, .003, .002], [x, y + .158 - i * .012, z - .021 + i * .003], { color: studioMaterialTokens.receiptPrinterColor, roughness: .8 }, [-.28, 0, 0]);
+  a.cylinder(.008, .004, [x + .05, y + .068, z + .098], { color: studioMaterialTokens.receiptPrinterColor2, roughness: .6 }, [Math.PI / 2, 0, 0], .008, 6);
 }
 
 function cashDesk(a: Assembly, primary: Finish, accent: Finish, compact: boolean) {
@@ -680,9 +681,9 @@ function cashDesk(a: Assembly, primary: Finish, accent: Finish, compact: boolean
   const keyboardZ = -d / 2 + .11, keyboardWidth = compact ? .27 : .31;
   a.softBox([keyboardWidth, .034, .17], [0, 1.038, keyboardZ], DARK, .008);
   for (let row = 0; row < 3; row++) for (let key = 0; key < 7; key++) {
-    a.box([keyboardWidth / 9, .008, .025], [(key - 3) * keyboardWidth / 8, 1.059, keyboardZ + (row - 1) * .036], { color: '#67776a', roughness: .75 });
+    a.box([keyboardWidth / 9, .008, .025], [(key - 3) * keyboardWidth / 8, 1.059, keyboardZ + (row - 1) * .036], { color: studioMaterialTokens.cashDeskColor, roughness: .75 });
   }
-  a.box([keyboardWidth * .42, .008, .014], [0, 1.059, keyboardZ - .069], { color: '#7b8c7d', roughness: .75 });
+  a.box([keyboardWidth * .42, .008, .014], [0, 1.059, keyboardZ - .069], { color: studioMaterialTokens.cashDeskColor2, roughness: .75 });
 }
 
 function host(a: Assembly, primary: Finish, accent: Finish) {
@@ -692,10 +693,10 @@ function host(a: Assembly, primary: Finish, accent: Finish) {
   a.box([.7, 1.07, .028], [0, .606, .249], accent);
   for (const side of [-1, 1]) a.box([.02, .95, .026], [side * .337, .64, .287], BRASS);
   a.box([.9, .05, .63], [0, 1.175, 0], primary);
-  a.box([.42, .036, .34], [0, 1.217, -.06], { color: '#405744', roughness: .84 }, [.13, 0, 0]);
+  a.box([.42, .036, .34], [0, 1.217, -.06], { color: studioMaterialTokens.hostColor, roughness: .84 }, [.13, 0, 0]);
   a.box([.376, .005, .285], [0, 1.24, -.064], CERAMIC, [.13, 0, 0]);
-  a.box([.015, .005, .29], [0, 1.244, -.064], { color: '#beb594', roughness: .88 }, [.13, 0, 0]);
-  for (let i = 0; i < 5; i++) a.box([.127, .004, .003], [.093, 1.25 + i * .004, .036 - i * .033], { color: '#aaa88e', roughness: .83 });
+  a.box([.015, .005, .29], [0, 1.244, -.064], { color: studioMaterialTokens.hostColor2, roughness: .88 }, [.13, 0, 0]);
+  for (let i = 0; i < 5; i++) a.box([.127, .004, .003], [.093, 1.25 + i * .004, .036 - i * .033], { color: studioMaterialTokens.hostColor3, roughness: .83 });
   a.cylinder(.006, .19, [.29, 1.23, -.07], BRASS, [Math.PI / 2, 0, .21], .006, 6);
   // The host reads from behind; the service bell stays within customer reach.
   a.cylinder(.07, .012, [-.314, 1.214, .18], BRASS, undefined, .07, 12);
@@ -709,7 +710,7 @@ function selfService(a: Assembly, primary: Finish, accent: Finish) {
   a.box([.145, .77, .12], [0, .523, -.06], STEEL);
   a.softBox([.535, .802, .135], [0, 1.291, 0], primary, .028, [-.08, 0, 0]);
   a.box([.459, .639, .012], [0, 1.327, .103], DARK, [-.08, 0, 0]);
-  a.box([.407, .576, .006], [0, 1.33, .114], { color: '#577366', roughness: .3 }, [-.08, 0, 0]);
+  a.box([.407, .576, .006], [0, 1.33, .114], { color: studioMaterialTokens.selfServiceColor, roughness: .3 }, [-.08, 0, 0]);
   a.box([.312, .049, .005], [0, 1.53, .133], CERAMIC, [-.08, 0, 0]);
   for (let i = 0; i < 6; i++) {
     const x = -.101 + i % 2 * .201, y = 1.396 - Math.floor(i / 2) * .118;
@@ -759,7 +760,7 @@ function espressoMachine(a: Assembly, x: number, y: number, z: number, primary: 
 
 function mug(a: Assembly, x: number, y: number, z: number, coffee = true) {
   a.cylinder(.035, .065, [x, y + .033, z], CERAMIC, undefined, .028, 12);
-  a.cylinder(.029, .005, [x, y + .067, z], coffee ? { color: '#664b35', roughness: .28 } : { color: '#bcb497', roughness: .62 }, undefined, .029, 12);
+  a.cylinder(.029, .005, [x, y + .067, z], coffee ? { color: studioMaterialTokens.mugColor, roughness: .28 } : { color: studioMaterialTokens.mugColor2, roughness: .62 }, undefined, .029, 12);
   a.ring(.022, .007, [x + .037, y + .037, z], CERAMIC);
   a.cylinder(.055, .007, [x, y + .004, z], CERAMIC, undefined, .042, 12);
   if (coffee) {
@@ -783,7 +784,7 @@ function cafe(a: Assembly, primary: Finish, accent: Finish) {
   a.box([2.88, .048, .215], [0, 1.855, -.372], primary);
   for (let i = 0; i < 7; i++) {
     const x = -1.19 + i * .395;
-    a.cylinder(.051, .195, [x, 1.98, -.372], { color: i % 2 ? '#baa46f' : '#6d8050', roughness: .68 }, undefined, .051, 12);
+    a.cylinder(.051, .195, [x, 1.98, -.372], { color: i % 2 ? studioMaterialTokens.cafeColor : studioMaterialTokens.cafeColor2, roughness: .68 }, undefined, .051, 12);
     a.cylinder(.055, .022, [x, 2.089, -.372], BRASS, undefined, .055, 12);
     a.box([.048, .055, .004], [x, 1.981, -.323], CERAMIC);
     a.box([.048, .055, .004], [x, 1.981, -.421], CERAMIC);
@@ -791,11 +792,11 @@ function cafe(a: Assembly, primary: Finish, accent: Finish) {
   espressoMachine(a, -.48, 1.064, -.087, accent);
   a.box([.24, .05, .27], [-1.13, 1.093, -.06], DARK);
   a.cylinder(.081, .29, [-1.13, 1.256, -.08], STEEL, undefined, .093, 12);
-  a.cylinder(.106, .197, [-1.13, 1.48, -.08], { color: '#675d45', roughness: .36 }, undefined, .065, 12);
+  a.cylinder(.106, .197, [-1.13, 1.48, -.08], { color: studioMaterialTokens.cafeColor3, roughness: .36 }, undefined, .065, 12);
   a.cylinder(.11, .018, [-1.13, 1.59, -.08], DARK, undefined, .11, 12);
   // Transparent hopper geometry is deliberately unnecessary: visible beans
   // at the crown and a dosing fork read well without another glass pass.
-  for (let i = 0; i < 6; i++) a.ball(.016, [-1.13 + Math.cos(i * 2.4) * .06, 1.566, -.08 + Math.sin(i * 2.4) * .06], { color: '#664b35', roughness: .28 }, [1, .6, .7]);
+  for (let i = 0; i < 6; i++) a.ball(.016, [-1.13 + Math.cos(i * 2.4) * .06, 1.566, -.08 + Math.sin(i * 2.4) * .06], { color: studioMaterialTokens.mugColor, roughness: .28 }, [1, .6, .7]);
   a.box([.067, .016, .088], [-1.13, 1.137, .096], STEEL);
   a.cylinder(.02, .085, [-1.13, 1.266, .045], STEEL, [Math.PI / 2, 0, 0], .026, 10);
   // A framed pastry case, with open sides for readable contents.
@@ -807,8 +808,8 @@ function cafe(a: Assembly, primary: Finish, accent: Finish) {
   for (const y of [1.12, 1.287]) {
     a.box([.82, .015, .396], [.77, y, .027], CERAMIC);
     for (let i = 0; i < 4; i++) {
-      a.ball(.069, [.465 + i * .197, y + .043, .027], { color: i % 2 ? '#c89957' : '#aa783e', roughness: .88 }, [1.1, .49, .72]);
-      for (let j = 0; j < 3; j++) a.box([.009, .01, .055], [.434 + i * .197 + j * .033, y + .072, .027], { color: '#e0b16e', roughness: .88 }, [0, -.15, 0]);
+      a.ball(.069, [.465 + i * .197, y + .043, .027], { color: i % 2 ? studioMaterialTokens.cafeColor4 : studioMaterialTokens.cafeColor5, roughness: .88 }, [1.1, .49, .72]);
+      for (let j = 0; j < 3; j++) a.box([.009, .01, .055], [.434 + i * .197 + j * .033, y + .072, .027], { color: studioMaterialTokens.cafeColor6, roughness: .88 }, [0, -.15, 0]);
     }
   }
   plates(a, -.004, 1.064, .291, 3, .087);
@@ -823,7 +824,7 @@ function cocktail(a: Assembly, primary: Finish, accent: Finish) {
     a.box([2.95, .032, .226], [0, y, -.372], primary);
     a.box([2.95, .016, .013], [0, y + .026, -.249], BRASS);
     a.box([2.95, .013, .009], [0, y + .025, -.479], BRASS);
-    for (let i = 0; i < 11; i++) bottle(a, -1.315 + i * .262, y + .017, -.374, ['#527049', '#ba864b', '#9b653e', '#d2ba77', '#6a5351'][i % 5], .231 + i % 3 * .013);
+    for (let i = 0; i < 11; i++) bottle(a, -1.315 + i * .262, y + .017, -.374, [studioMaterialTokens.cocktail, studioMaterialTokens.cocktail2, studioMaterialTokens.cocktail3, studioMaterialTokens.cocktail4, studioMaterialTokens.cocktail5][i % 5], .231 + i % 3 * .013);
   }
   // Three taps and a draining tray.
   a.box([.61, .018, .25], [-.86, 1.073, -.011], STEEL);
@@ -844,12 +845,12 @@ function cocktail(a: Assembly, primary: Finish, accent: Finish) {
     a.cylinder(.047, .065, [x, 1.245, .056], GLASS, undefined, .013, 12);
     a.cylinder(.006, .108, [x, 1.16, .056], EDGE, undefined, .006, 8);
     a.cylinder(.034, .008, [x, 1.108, .056], EDGE, undefined, .034, 12);
-    a.cylinder(.037, .008, [x, 1.279, .056], { color: i ? '#b39c4f' : '#c58265', roughness: .43 }, undefined, .037, 12);
+    a.cylinder(.037, .008, [x, 1.279, .056], { color: i ? studioMaterialTokens.cocktailColor : studioMaterialTokens.cocktailColor2, roughness: .43 }, undefined, .037, 12);
     a.cylinder(.023, .006, [x + .039, 1.287, .056], HERB, [Math.PI / 2, 0, .22], .023, 12);
     a.cylinder(.017, .007, [x + .039, 1.287, .06], DOUGH, [Math.PI / 2, 0, .22], .017, 12);
   }
   choppingBoard(a, 1.045, 1.064, .055, false);
-  for (let i = 0; i < 4; i++) a.ball(.03, [.947 + i * .063, 1.118, .039], { color: i % 2 ? '#b8ab48' : '#7b9744', roughness: .8 });
+  for (let i = 0; i < 4; i++) a.ball(.03, [.947 + i * .063, 1.118, .039], { color: i % 2 ? studioMaterialTokens.cocktailColor3 : studioMaterialTokens.cocktailColor4, roughness: .8 });
   // An ice bucket with a rolled lip, visible ice, loop handles and bar spoon.
   a.profile([[0, .003], [.067, .003], [.09, .14], [.083, .147], [.061, .015], [0, .015]], [1.305, 1.064, -.056], STEEL, 14);
   a.ring(.087, .004, [1.305, 1.208, -.056], EDGE, [Math.PI / 2, 0, 0]);

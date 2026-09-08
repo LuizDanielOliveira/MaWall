@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -8,7 +9,7 @@ const sourceUrl = new URL('../components/floor-map/studio-equipment-geometry.ts'
 const require = createRequire(sourceUrl), ts = require('typescript');
 const { Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import(pathToFileURL(require.resolve('three').replace('/build/three.cjs', '/build/three.module.js')).href);
 function compile(source, imports = {}) {
-  const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const output = ts.transpileModule(prepareStudioFixtureSource(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return 'data:text/javascript;base64,' + Buffer.from(output.replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => {
     const target = imports[specifier] ?? pathToFileURL(require.resolve(specifier).replace('/build/three.cjs', '/build/three.module.js')).href;
     return `from ${JSON.stringify(target)}`;

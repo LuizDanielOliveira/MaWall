@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/foliage-geometry.json';
 import {
   BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Quaternion, Vector3,
 } from 'three';
@@ -43,7 +44,7 @@ export function createStudioLeafGeometry(origin: V3, tip: V3, halfWidth: number,
   }
   // A narrow raised midrib makes larger leaves legible without a separate draw call.
   if (options.vein) {
-    const startIndex = positions.length / 3, veinColor = base.clone().lerp(new Color('#b7bd6d'), .28);
+    const startIndex = positions.length / 3, veinColor = base.clone().lerp(new Color(studioMaterialTokens.veinColor), .28);
     for (let row = 0; row <= segments; row++) {
       const t = row / segments, envelope = Math.sin(Math.PI * t);
       const center = start.clone().addScaledVector(axis, t).addScaledVector(up, envelope * (options.arch ?? length * .17) + .0006);
@@ -98,7 +99,7 @@ export function buildStudioFoliageGeometry(width: number, height: number, color:
   }
   const merged = mergeGeometries(parts, false);
   parts.forEach((part) => part.dispose());
-  if (!merged) throw new Error('Não foi possível montar a folhagem.');
+  if (!merged) throw new Error('Foliage geometry could not be assembled.');
   merged.computeBoundingBox();
   const bounds = merged.boundingBox!;
   const reach = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x), Math.abs(bounds.min.z), Math.abs(bounds.max.z));

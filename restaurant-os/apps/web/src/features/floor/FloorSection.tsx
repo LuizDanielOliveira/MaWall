@@ -33,6 +33,7 @@ import {
   useOnlineStatus,
 } from "../../components/remote-data/use-online-status";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { withLocalePart } from "../../i18n";
 import { useAuth } from "../../auth/use-auth";
 import { FloorStudioBoundary } from "./FloorStudioBoundary";
 import { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer, type FloorSpatialRenderer } from "./floor-studio-preference";
@@ -42,9 +43,9 @@ import { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer, 
 // tudo no proprio chunk da secao (uma ida so). O editor (FloorMapCanvas)
 // continua lazy: ele e pesado e so entra quando alguem edita o mapa.
 import { SalonView } from "../../components/floor-map/SalonView";
-const FloorStudioBridge = retryableLazyComponent(() =>
+const FloorStudioBridge = retryableLazyComponent(withLocalePart("salonStudio", () =>
   import("./FloorStudioBridge").then((module) => ({ default: module.FloorStudioBridge })),
-);
+));
 
 const loadFloorMapCanvas = () =>
   import("../../components/floor-map/FloorMapCanvas");
@@ -133,8 +134,8 @@ export function FloorSection({
   const returnToClassic = useCallback(() => { setStudioOpen(false); changeRenderer('classic'); }, [changeRenderer]);
   const rendererUnavailable = useCallback(() => {
     returnToClassic();
-    setStudioNotice('A visão 3D ficou indisponível neste dispositivo. O mapa atual está pronto para continuar o atendimento.');
-  }, [returnToClassic]);
+    setStudioNotice(t("floor.studio.unavailable"));
+  }, [returnToClassic, t]);
   const { refetch: refetchActiveMap } = activeMapQuery;
   const refreshMap = useCallback(async () => { await refetchActiveMap(); }, [refetchActiveMap]);
   const customizeStudio = useCallback(() => { if (canEditMap) setStudioOpen(true); }, [canEditMap]);
@@ -291,7 +292,7 @@ export function FloorSection({
       className={`cc-floor-page${editorPending ? " is-transitioning" : ""}`}
       aria-busy={editorPending}
     >
-      {studioNotice && <div className="floor-studio-notice" role="status"><span>{studioNotice}</span><button type="button" aria-label="Fechar aviso do salão 3D" onClick={() => setStudioNotice(null)}>Fechar</button></div>}
+      {studioNotice && <div className="floor-studio-notice" role="status"><span>{studioNotice}</span><button type="button" aria-label={t("floor.studio.closeNotice")} onClick={() => setStudioNotice(null)}>{t("floor.studio.close")}</button></div>}
       <SalonView
         token={token}
         tables={tables}

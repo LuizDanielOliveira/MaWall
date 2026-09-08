@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -5,7 +6,7 @@ import test from 'node:test';
 
 const sourceUrl = new URL('../components/floor-map/salon-arcade-model.ts', import.meta.url);
 const ts = createRequire(sourceUrl)('typescript');
-const javascript = ts.transpileModule(await readFile(sourceUrl, 'utf8'), {
+const javascript = ts.transpileModule(prepareStudioFixtureSource(await readFile(sourceUrl, 'utf8')), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
 const { advanceArcadeGuests, arcadeGuestIndex, resolveArcadeEntry, ARCADE_MAX_GUESTS } = await import(

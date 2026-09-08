@@ -1,0 +1,8 @@
+{
+  "available": "#53ca9a",
+  "occupied": "#e9ae46",
+  "waitingService": "#f58767",
+  "waitingPayment": "#b799eb",
+  "cleaning": "#69b4e2",
+  "blocked": "#9c9da7"
+}

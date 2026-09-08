@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/sign.json';
 import { memo, useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
@@ -49,7 +50,7 @@ function ProjectedSign({ text, subtitle, width, height, depth, bright, minimal, 
   const drawing = useMemo(() => {
     const outer = document.createElementNS(SVG_NS, 'g');
     const sides = Array.from({ length: 5 }, () => document.createElementNS(SVG_NS, 'polygon'));
-    sides.forEach((side, index) => { side.setAttribute('fill', index === 0 ? '#17231f' : index === 2 ? '#50604f' : '#293a30'); outer.appendChild(side); });
+    sides.forEach((side, index) => { side.setAttribute('fill', index === 0 ? studioMaterialTokens.edgeDark : index === 2 ? studioMaterialTokens.edgeHighlight : studioMaterialTokens.edgeMidtone); outer.appendChild(side); });
     const front = document.createElementNS(SVG_NS, 'g');
     front.setAttribute('data-studio-sign-text', text);
     outer.appendChild(front);
@@ -60,7 +61,7 @@ function ProjectedSign({ text, subtitle, width, height, depth, bright, minimal, 
       node.setAttribute('fill', color); front.appendChild(node);
     };
     const inset = Math.min(.032, height * .07);
-    rect(width + .015, height + .015, '#17231f');
+    rect(width + .015, height + .015, studioMaterialTokens.edgeDark);
     if (!minimal) rect(width, height, trim);
     rect(width - inset * 2, height - inset * 2, face);
     if (!minimal && !bright) for (const x of [-1, 1]) for (const y of [-1, 1]) {
@@ -140,12 +141,12 @@ function SignLettering({ text, width, height, depth, color, lit = false }: { tex
   useEffect(() => () => geometry.dispose(), [geometry]);
   if (!text.trim()) return null;
   return <mesh geometry={geometry} castShadow>
-    <meshStandardMaterial color={color} metalness={lit ? .05 : .45} roughness={lit ? .55 : .32} emissive={lit ? color : '#000000'} emissiveIntensity={lit ? .3 : 0} />
+    <meshStandardMaterial color={color} metalness={lit ? .05 : .45} roughness={lit ? .55 : .32} emissive={lit ? color : studioMaterialTokens.unlitEmission} emissiveIntensity={lit ? .3 : 0} />
   </mesh>;
 }
 
 function Slab({ width, height, depth, color, z = 0, metallic = false, illuminated = false }: { width: number; height: number; depth: number; color: string; z?: number; metallic?: boolean; illuminated?: boolean }) {
-  return <mesh position={[0, 0, z]} castShadow receiveShadow><boxGeometry args={[width, height, depth, Math.max(1, Math.ceil(width / .3)), 2, 1]} /><meshStandardMaterial color={color} roughness={metallic ? .33 : .72} metalness={metallic ? .65 : .08} emissive={illuminated ? color : '#000000'} emissiveIntensity={illuminated ? .35 : 0} /></mesh>;
+  return <mesh position={[0, 0, z]} castShadow receiveShadow><boxGeometry args={[width, height, depth, Math.max(1, Math.ceil(width / .3)), 2, 1]} /><meshStandardMaterial color={color} roughness={metallic ? .33 : .72} metalness={metallic ? .65 : .08} emissive={illuminated ? color : studioMaterialTokens.unlitEmission} emissiveIntensity={illuminated ? .35 : 0} /></mesh>;
 }
 
 /** Centered in XY, front +Z; dimensions are metres. Empty subtitles occupy no space. */
@@ -154,17 +155,17 @@ export const StudioSign = memo(function StudioSign({ text, subtitle = '', width 
   const software = 'isStudioSVGRenderer' in gl && gl.isStudioSVGRenderer === true;
   const bright = style === 'lightbox';
   const minimal = style === 'minimal';
-  const trim = accent ?? (minimal ? '#ded6c3' : '#c8a96e');
-  const body = color ?? (bright ? '#303a34' : minimal ? '#272f2b' : '#263d34');
-  const face = bright ? '#f0e8d5' : body;
-  const letters = bright ? '#263d34' : trim;
+  const trim = accent ?? (minimal ? studioMaterialTokens.minimalTrim : studioMaterialTokens.brassTrim);
+  const body = color ?? (bright ? studioMaterialTokens.illuminatedBody : minimal ? studioMaterialTokens.minimalBody : studioMaterialTokens.forestBody);
+  const face = bright ? studioMaterialTokens.illuminatedFace : body;
+  const letters = bright ? studioMaterialTokens.forestBody : trim;
   const subtitleText = subtitle.trim();
   const inset = Math.min(.032, height * .07);
   const faceZ = depth / 2 + .01;
   if (software) return <ProjectedSign text={text} subtitle={subtitleText} width={width} height={height} depth={depth} bright={bright} minimal={minimal} trim={trim} face={face} letters={letters} />;
   return <group>
     {/* The dark reveal and double frame make the sign feel mounted, not floating text. */}
-    <Slab width={width + .015} height={height + .015} depth={depth} color="#17231f" />
+    <Slab width={width + .015} height={height + .015} depth={depth} color={studioMaterialTokens.edgeDark} />
     {!minimal && <Slab width={width} height={height} depth={.018} z={faceZ} color={trim} metallic />}
     <Slab width={width - inset * 2} height={height - inset * 2} depth={.018} z={faceZ + .012} color={face} illuminated={bright} />
     {!minimal && !bright && [-1, 1].flatMap(x => [-1, 1].map(y => <mesh key={`${x}:${y}`} position={[x * (width / 2 - inset * 2), y * (height / 2 - inset * 2), faceZ + .025]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.0075, .0075, .004, 8]} /><meshStandardMaterial color={trim} roughness={.35} metalness={.7} /></mesh>))}
@@ -174,6 +175,6 @@ export const StudioSign = memo(function StudioSign({ text, subtitle = '', width 
     {!!subtitleText && <group position={[0, -height * .245, faceZ + .026]}>
       <SignLettering text={subtitleText} width={width * .65} height={height * .105} depth={.004} color={letters} lit={bright} />
     </group>}
-    {bright && <group position={[0, -height / 2 + .015, .014]}><Slab width={width * .88} height={.015} depth={depth * .6} color="#f5d59a" /></group>}
+    {bright && <group position={[0, -height / 2 + .015, .014]}><Slab width={width * .88} height={.015} depth={depth * .6} color={studioMaterialTokens.lightStrip} /></group>}
   </group>;
 });

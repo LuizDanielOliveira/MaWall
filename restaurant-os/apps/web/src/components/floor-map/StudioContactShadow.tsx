@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/contact-shadow.json';
 import { memo, useEffect, useId, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { DataTexture, LinearFilter, RGBAFormat, Vector3 } from 'three';
@@ -26,7 +27,7 @@ const noRaycast = () => undefined;
  * system. This costs one SVG node per item, with no extra mesh triangulation.
  */
 export const StudioContactShadow = memo(function StudioContactShadow({
-  width, depth, opacity = .34, color = '#21180f', renderOrder = -995,
+  width, depth, opacity = .34, color = studioMaterialTokens.contactShadow, renderOrder = -995,
 }: ShadowProps) {
   const gl = useThree(state => state.gl);
   const software = 'isStudioSVGRenderer' in gl && gl.isStudioSVGRenderer === true;

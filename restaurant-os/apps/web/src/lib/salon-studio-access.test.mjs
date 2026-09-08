@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource, studioTestI18n } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -7,7 +8,7 @@ const require = createRequire(sourceUrl), ts = require('typescript'), React = re
 const { JSDOM } = require('jsdom');
 const runtimeKey = '__mawallStudioAccessRuntime';
 function compile(source, replacements = {}) {
-  let js = ts.transpileModule(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, ''), { compilerOptions: {
+  let js = ts.transpileModule(prepareStudioFixtureSource(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')), { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   for (const [name, url] of Object.entries({ react: import.meta.resolve('react'), 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), 'lucide-react': import.meta.resolve('lucide-react'), ...replacements }))
@@ -49,7 +50,7 @@ const services = compile(`
 `);
 const { studioDraftStorageKey, restoreStudioDraft, checkpointStudioDraft } = await import(draftsUrl);
 const { SalonStudio } = await import(compile(await readFile(sourceUrl, 'utf8'), {
-  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': services,
+  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': import.meta.resolve('react-i18next'),
   './studio-status': statusUrl, './salon-studio-drafts': draftsUrl, './salon-studio-model': modelUrl, './salon-staff-model': staffUrl, './salon-studio-editing': editingUrl,
   './StudioStaffControls': services, './SalonStudioScene': services, './studio-status': services, './FloorModal': services,
   './StudioCatalogThumbnails': services, './useSalonArcade': services, './salon-studio-assets': services,
@@ -248,7 +249,8 @@ for (const [kind, failure] of [
   const h = await harness(t, { onSave: async () => { throw failure; } });
   await h.move(810); await h.click('Salvar layout');
   const notice = h.dom.window.document.querySelector('[role="alert"]').textContent;
-  assert.match(notice, /rascunho foi mantido/);
+  if (kind === 'server') assert.equal(notice, studioTestI18n.t('api.errors.unavailable'));
+  else assert.match(notice, /rascunho foi mantido/);
   assert.doesNotMatch(notice, /SQL|Exception|private\.server|HTTP|floor-maps/);
   assert.equal(h.document().baseVersion, 1);
   assert.equal(h.document().objects[0].x, 810);
@@ -260,4 +262,18 @@ test('the editor preserves a safe server refusal through the shared operator tra
   await h.move(800); await h.click('Salvar layout');
   assert.match(h.dom.window.document.querySelector('[role="alert"]').textContent, /Este mapa foi alterado/);
   assert.equal(h.document().baseVersion, 1);
+});
+
+test('changing the UI language updates the mounted editor and catalogue without changing the draft', async t => {
+  const h = await harness(t);
+  await h.move(830);
+  const snapshot = JSON.stringify(h.document());
+  await React.act(async () => studioTestI18n.changeLanguage('en-US'));
+  try {
+    assert.ok(h.button('Save layout'));
+    assert.doesNotMatch(h.dom.window.document.body.textContent, /Buscar em todas as peças/);
+    assert.equal(JSON.stringify(h.document()), snapshot);
+  } finally {
+    await React.act(async () => studioTestI18n.changeLanguage('pt-BR'));
+  }
 });

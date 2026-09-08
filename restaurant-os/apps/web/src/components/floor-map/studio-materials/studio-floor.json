@@ -1,0 +1,15 @@
+{
+  "baseColor": "#a3835e",
+  "baseColor2": "#785a43",
+  "paletteMarble": "#cfcec3",
+  "paletteConcrete": "#7b817b",
+  "paletteMetal": "#899397",
+  "foundation": "#322b24",
+  "foundation2": "#343a38",
+  "grout": "#796147",
+  "grout2": "#554333",
+  "grout3": "#b5b6ad",
+  "grout4": "#626a67",
+  "studioFloorSurfaceMeshStandardMaterialColor": "#715439",
+  "studioFloorSurfaceMeshStandardMaterialColor2": "#737a75"
+}

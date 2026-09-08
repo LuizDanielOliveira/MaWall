@@ -1,5 +1,7 @@
+import studioMaterialTokens from './studio-materials/status.json';
+import { studioT } from '../../i18n/studio-copy';
 export const STUDIO_STATUS: Record<string, { name: string; color: string }> = {
-  AVAILABLE: { name: 'Livre', color: '#53ca9a' }, OCCUPIED: { name: 'Ocupada', color: '#e9ae46' },
-  WAITING_SERVICE: { name: 'Aguardando atendimento', color: '#f58767' }, ORDER_IN_PROGRESS: { name: 'Pedido em preparo', color: '#e9ae46' },
-  WAITING_PAYMENT: { name: 'Aguardando pagamento', color: '#b799eb' }, DIRTY: { name: 'Limpeza', color: '#69b4e2' }, BLOCKED: { name: 'Bloqueada', color: '#9c9da7' },
+  AVAILABLE: { get name() { return studioT('model.status.AVAILABLE'); }, color: studioMaterialTokens.available }, OCCUPIED: { get name() { return studioT('model.status.OCCUPIED'); }, color: studioMaterialTokens.occupied },
+  WAITING_SERVICE: { get name() { return studioT('model.status.WAITING_SERVICE'); }, color: studioMaterialTokens.waitingService }, ORDER_IN_PROGRESS: { get name() { return studioT('model.status.ORDER_IN_PROGRESS'); }, color: studioMaterialTokens.occupied },
+  WAITING_PAYMENT: { get name() { return studioT('model.status.WAITING_PAYMENT'); }, color: studioMaterialTokens.waitingPayment }, DIRTY: { get name() { return studioT('model.status.DIRTY'); }, color: studioMaterialTokens.cleaning }, BLOCKED: { get name() { return studioT('model.status.BLOCKED'); }, color: studioMaterialTokens.blocked },
 };

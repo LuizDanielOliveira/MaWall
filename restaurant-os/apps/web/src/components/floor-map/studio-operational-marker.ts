@@ -1,15 +1,16 @@
+import studioMaterialTokens from './studio-materials/operational-marker.json';
 import type { SalonSceneObjectSignal, SalonTableTelemetry } from './SalonLiveScene';
 import type { SalonViewMode } from './salon-view-model';
 
 /** Three materials accept concrete colors, never the DOM telemetry's CSS vars. */
 const STATE_HEX: Record<SalonTableTelemetry['stateKey'], string> = {
-  free: '#4cbe85', occupied: '#e0ae52', waiting: '#ec7e72', producing: '#66a6d6',
-  ready: '#55d39a', payment: '#a499ed', cleaning: '#beb4a0', blocked: '#a6adb6', attention: '#f36a67',
+  free: studioMaterialTokens.stateHexFree, occupied: studioMaterialTokens.stateHexOccupied, waiting: studioMaterialTokens.stateHexWaiting, producing: studioMaterialTokens.stateHexProducing,
+  ready: studioMaterialTokens.stateHexReady, payment: studioMaterialTokens.stateHexPayment, cleaning: studioMaterialTokens.stateHexCleaning, blocked: studioMaterialTokens.stateHexBlocked, attention: studioMaterialTokens.stateHexAttention,
 };
 
-export function studioOperationalTone(info: SalonTableTelemetry | undefined, mode: SalonViewMode | undefined, fallback = '#9caaa1'): string {
+export function studioOperationalTone(info: SalonTableTelemetry | undefined, mode: SalonViewMode | undefined, fallback = studioMaterialTokens.studioOperationalTone): string {
   if (!info) return fallback;
-  if (mode === 'xray' && info.riskLevel !== 'calm') return info.riskLevel === 'attention' ? '#e9ae46' : '#f36a67';
+  if (mode === 'xray' && info.riskLevel !== 'calm') return info.riskLevel === 'attention' ? studioMaterialTokens.studioOperationalTone2 : studioMaterialTokens.stateHexAttention;
   if (mode === 'heatmap') {
     const heat = Number.isFinite(info.heat) ? Math.min(1, Math.max(0, info.heat)) : 0;
     const from = heat < .5 ? [83, 202, 154] : [233, 174, 70];

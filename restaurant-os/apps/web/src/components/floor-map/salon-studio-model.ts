@@ -1,3 +1,5 @@
+import studioMaterialTokens from './studio-materials/model.json';
+import { studioT } from '../../i18n/studio-copy';
 import type { FloorMap, FloorMapLayoutObjectInput, RestaurantTable, SaveFloorMapLayoutInput } from '../../lib/api';
 import { normalizeFloorObjectType } from './floor-object-types';
 
@@ -22,77 +24,77 @@ export type StudioObject = FloorMapLayoutObjectInput & {
 };
 export type StudioRoom = { id: string; name: string; width: number; depth: number; floor: StudioMaterial; wallColor: string; boundary: boolean };
 export type StudioDocument = { schema: 1; baseVersion: number; mapId: string; objects: StudioObject[]; rooms: StudioRoom[]; brightness: number; brand: string; signSubtitle?: string; signStyle?: 'brass' | 'lightbox' | 'minimal'; signVisible?: boolean; data: Record<string, unknown> };
-export type CatalogEntry = { id: string; name: string; category: 'Móveis' | 'Estrutura' | 'Decoração' | 'Cozinha' | 'Atendimento' | 'Iluminação'; kind: StudioKind; type: string; width: number; depth: number; height?: number; shape?: StudioAppearance['shape']; seats?: number; material?: StudioMaterial; variant?: string; elevation?: number; color?: string; accent?: string };
+export type CatalogEntry = { id: string; name: string; category: 'furniture' | 'structure' | 'decoration' | 'kitchen' | 'service' | 'lighting'; kind: StudioKind; type: string; width: number; depth: number; height?: number; shape?: StudioAppearance['shape']; seats?: number; material?: StudioMaterial; variant?: string; elevation?: number; color?: string; accent?: string };
 
 export const MATERIALS: { id: StudioMaterial; name: string; color: string }[] = [
-  { id: 'walnut', name: 'Nogueira', color: '#795033' }, { id: 'oak', name: 'Carvalho', color: '#b78b56' },
-  { id: 'marble', name: 'Pedra clara', color: '#d6d3c6' }, { id: 'concrete', name: 'Concreto', color: '#7c827b' }, { id: 'metal', name: 'Aço', color: '#a3acb1' },
+  { id: 'walnut', get name() { return studioT('model.material.walnut'); }, color: studioMaterialTokens.walnutColor }, { id: 'oak', get name() { return studioT('model.material.oak'); }, color: studioMaterialTokens.oakColor },
+  { id: 'marble', get name() { return studioT('model.material.marble'); }, color: studioMaterialTokens.marbleColor }, { id: 'concrete', get name() { return studioT('model.material.concrete'); }, color: studioMaterialTokens.concreteColor }, { id: 'metal', get name() { return studioT('model.material.metal'); }, color: studioMaterialTokens.metalColor },
 ];
-export const UPHOLSTERY = ['#55684f', '#292d31', '#af6547', '#d8c9a9', '#294e67', '#934853'];
+export const UPHOLSTERY = [studioMaterialTokens.upholstery, studioMaterialTokens.upholstery2, studioMaterialTokens.upholstery3, studioMaterialTokens.upholstery4, studioMaterialTokens.upholstery5, studioMaterialTokens.upholstery6];
 export const CATALOG: CatalogEntry[] = [
-  { id: 'round', name: 'Mesa redonda', category: 'Móveis', kind: 'table', type: 'table', width: 110, depth: 110, shape: 'round', seats: 4, height: .76 },
-  { id: 'square', name: 'Mesa quadrada', category: 'Móveis', kind: 'table', type: 'table', width: 105, depth: 105, shape: 'square', seats: 4, height: .76 },
-  { id: 'long', name: 'Mesa longa', category: 'Móveis', kind: 'table', type: 'table', width: 200, depth: 90, shape: 'rect', seats: 6, height: .76 },
-  { id: 'chair', name: 'Cadeira', category: 'Móveis', kind: 'chair', type: 'decoration', width: 50, depth: 55 },
-  { id: 'sofa', name: 'Sofá', category: 'Móveis', kind: 'sofa', type: 'sofa', width: 230, depth: 85 },
-  { id: 'bar', name: 'Balcão de bar', category: 'Atendimento', kind: 'bar', type: 'bar', width: 330, depth: 80 },
-  { id: 'cashier', name: 'Caixa', category: 'Atendimento', kind: 'cashier', type: 'cashier', width: 130, depth: 80 },
-  { id: 'kitchen', name: 'Cozinha', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 320, depth: 95, material: 'metal' },
-  { id: 'wall', name: 'Parede', category: 'Estrutura', kind: 'wall', type: 'wall', width: 300, depth: 16, height: 2.2 },
-  { id: 'door', name: 'Porta', category: 'Estrutura', kind: 'door', type: 'door', width: 100, depth: 18, height: 2.2 },
-  { id: 'window', name: 'Janela', category: 'Estrutura', kind: 'window', type: 'window', width: 180, depth: 15, height: 1.6 },
-  { id: 'divider', name: 'Divisória', category: 'Estrutura', kind: 'divider', type: 'divider', width: 180, depth: 20, height: 1.3 },
-  { id: 'area', name: 'Área de piso', category: 'Estrutura', kind: 'area', type: 'area', width: 300, depth: 300, material: 'marble' },
-  { id: 'stairs', name: 'Escada', category: 'Estrutura', kind: 'stairs', type: 'decoration', width: 150, depth: 220 },
-  { id: 'plant', name: 'Planta', category: 'Decoração', kind: 'plant', type: 'plant', width: 60, depth: 60, height: 1.5 },
-  { id: 'decor', name: 'Estante', category: 'Decoração', kind: 'decoration', type: 'decoration', width: 90, depth: 40, height: 1.6 },
-  { id: 'planter', name: 'Floreira', category: 'Decoração', kind: 'planter', type: 'decoration', width: 200, depth: 42, height: 1.1, material: 'concrete' },
-  { id: 'pendant', name: 'Pendente', category: 'Iluminação', kind: 'pendant', type: 'decoration', width: 48, depth: 48, height: 2.65, material: 'metal' },
-  { id: 'art', name: 'Quadro botânico', category: 'Decoração', kind: 'art', type: 'decoration', width: 62, depth: 7, height: 2.15 },
-  { id: 'stanchion', name: 'Balizador', category: 'Estrutura', kind: 'stanchion', type: 'decoration', width: 160, depth: 32, height: .95, material: 'metal' },
-  { id: 'rug', name: 'Tapete de entrada', category: 'Decoração', kind: 'rug', type: 'decoration', width: 180, depth: 100, height: .04 },
-  { id: 'chair-bistro', variant: 'chair-bistro', name: 'Cadeira de palhinha', category: 'Móveis', kind: 'chair', type: 'decoration', width: 52, depth: 56, height: .9, material: 'oak', color: '#825d3a', accent: '#c4b389' },
-  { id: 'chair-velvet', variant: 'chair-velvet', name: 'Cadeira de veludo', category: 'Móveis', kind: 'chair', type: 'decoration', width: 58, depth: 62, height: .93, color: '#52664f', accent: '#c4ac7e' },
-  { id: 'chair-industrial', variant: 'chair-industrial', name: 'Cadeira industrial', category: 'Móveis', kind: 'chair', type: 'decoration', width: 50, depth: 55, height: .88, material: 'metal', color: '#986849', accent: '#333c39' },
-  { id: 'chair-terrace', variant: 'chair-terrace', name: 'Cadeira de varanda', category: 'Móveis', kind: 'chair', type: 'decoration', width: 58, depth: 62, height: .9, material: 'oak', color: '#354b40', accent: '#c4b389' },
-  { id: 'stool-bar', variant: 'stool-bar', name: 'Banqueta alta', category: 'Móveis', kind: 'chair', type: 'decoration', width: 48, depth: 50, height: 1.1, color: '#45594b', accent: '#b49965' },
-  { id: 'bench-booth', variant: 'bench-booth', name: 'Banco capitonê', category: 'Móveis', kind: 'sofa', type: 'sofa', width: 220, depth: 74, height: 1.18, color: '#486151', accent: '#b49a68' },
-  { id: 'sofa-lounge', variant: 'sofa-lounge', name: 'Sofá lounge', category: 'Móveis', kind: 'sofa', type: 'sofa', width: 240, depth: 95, height: .86, color: '#d5c4a5', accent: '#597365' },
-  { id: 'table-bistro', variant: 'table-bistro', name: 'Mesa bistrô posta', category: 'Móveis', kind: 'table', type: 'table', width: 115, depth: 115, height: .76, shape: 'round', seats: 4, material: 'oak' },
-  { id: 'table-marble', variant: 'table-marble', name: 'Mesa de mármore', category: 'Móveis', kind: 'table', type: 'table', width: 110, depth: 110, height: .76, shape: 'round', seats: 4, material: 'marble' },
-  { id: 'table-banquet', variant: 'table-banquet', name: 'Mesa de banquete', category: 'Móveis', kind: 'table', type: 'table', width: 240, depth: 105, height: .76, shape: 'rect', seats: 8 },
-  { id: 'table-terrace', variant: 'table-terrace', name: 'Mesa de varanda', category: 'Móveis', kind: 'table', type: 'table', width: 105, depth: 105, height: .76, shape: 'square', seats: 4, material: 'oak' },
-  { id: 'kitchen-industrial', variant: 'kitchen-industrial', name: 'Cozinha industrial', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 420, depth: 110, height: 2.25, material: 'metal' },
-  { id: 'kitchen-bistro', variant: 'kitchen-bistro', name: 'Cozinha de bistrô', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 360, depth: 105, height: 2.18, material: 'marble' },
-  { id: 'kitchen-pizzeria', variant: 'kitchen-pizzeria', name: 'Cozinha de pizzaria', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 340, depth: 130, height: 1.82, material: 'oak' },
-  { id: 'kitchen-sushi', variant: 'kitchen-sushi', name: 'Balcão de sushi', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 340, depth: 100, height: 1.48 },
-  { id: 'kitchen-grill', variant: 'kitchen-grill', name: 'Estação de grelhados', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 280, depth: 105, height: 2.25, material: 'metal' },
-  { id: 'sink-station', variant: 'sink-station', name: 'Pia profissional', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 180, depth: 78, height: 1.28, material: 'metal' },
-  { id: 'fridge-display', variant: 'fridge-display', name: 'Geladeira expositora', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 110, depth: 78, height: 2.05, material: 'metal' },
-  { id: 'prep-station', variant: 'prep-station', name: 'Bancada de preparo', category: 'Cozinha', kind: 'kitchen', type: 'kitchen', width: 200, depth: 85, height: 1.12, material: 'metal' },
-  { id: 'cashier-classic', variant: 'cashier-classic', name: 'Caixa com balcão', category: 'Atendimento', kind: 'cashier', type: 'cashier', width: 160, depth: 85, height: 1.42 },
-  { id: 'cashier-compact', variant: 'cashier-compact', name: 'Caixa compacto', category: 'Atendimento', kind: 'cashier', type: 'cashier', width: 95, depth: 72, height: 1.38 },
-  { id: 'cashier-host', variant: 'cashier-host', name: 'Recepção do salão', category: 'Atendimento', kind: 'cashier', type: 'cashier', width: 115, depth: 68, height: 1.28, material: 'oak' },
-  { id: 'cashier-selfservice', variant: 'cashier-selfservice', name: 'Totem de atendimento', category: 'Atendimento', kind: 'cashier', type: 'cashier', width: 58, depth: 52, height: 1.72, material: 'metal' },
-  { id: 'bar-cafe', variant: 'bar-cafe', name: 'Balcão de cafeteria', category: 'Atendimento', kind: 'bar', type: 'bar', width: 340, depth: 95, height: 2.16, material: 'oak' },
-  { id: 'bar-cocktail', variant: 'bar-cocktail', name: 'Bar de coquetéis', category: 'Atendimento', kind: 'bar', type: 'bar', width: 420, depth: 100, height: 2.18 },
-  { id: 'door-wood', variant: 'door-wood', name: 'Porta de madeira', category: 'Estrutura', kind: 'door', type: 'door', width: 100, depth: 22, height: 2.3 },
-  { id: 'door-glass', variant: 'door-glass', name: 'Porta de vidro', category: 'Estrutura', kind: 'door', type: 'door', width: 110, depth: 20, height: 2.3, material: 'metal' },
-  { id: 'door-double', variant: 'door-double', name: 'Porta dupla', category: 'Estrutura', kind: 'door', type: 'door', width: 180, depth: 24, height: 2.3 },
-  { id: 'door-arch', variant: 'door-arch', name: 'Portal em arco', category: 'Estrutura', kind: 'door', type: 'door', width: 150, depth: 28, height: 2.5, material: 'marble' },
-  { id: 'window-arch', variant: 'window-arch', name: 'Janela em arco', category: 'Estrutura', kind: 'window', type: 'window', width: 150, depth: 20, height: 2.3 },
-  { id: 'divider-fluted', variant: 'divider-fluted', name: 'Divisória canelada', category: 'Estrutura', kind: 'divider', type: 'divider', width: 200, depth: 22, height: 1.6, material: 'oak' },
-  { id: 'sign-wall', variant: 'sign-wall', name: 'Letreiro personalizado', category: 'Decoração', kind: 'art', type: 'decoration', width: 220, depth: 15, height: .65, elevation: 1.3 },
-  { id: 'plant-olive', variant: 'plant-olive', name: 'Oliveira em vaso', category: 'Decoração', kind: 'plant', type: 'plant', width: 95, depth: 95, height: 2, color: '#75624c', accent: '#6c7c51' },
-  { id: 'plant-palm', variant: 'plant-palm', name: 'Palmeira tropical', category: 'Decoração', kind: 'plant', type: 'plant', width: 120, depth: 120, height: 2.3, color: '#485549', accent: '#708749' },
-  { id: 'planter-floral', variant: 'planter-floral', name: 'Floreira de jardim', category: 'Decoração', kind: 'planter', type: 'decoration', width: 200, depth: 55, height: 1.1, color: '#425343', accent: '#718c4e' },
-  { id: 'pendant-globe', variant: 'pendant-globe', name: 'Pendente de vidro', category: 'Iluminação', kind: 'pendant', type: 'decoration', width: 45, depth: 45, height: 2.65, material: 'metal', color: '#a58a54', accent: '#f1e2bb' },
-  { id: 'pendant-rattan', variant: 'pendant-rattan', name: 'Pendente de palha', category: 'Iluminação', kind: 'pendant', type: 'decoration', width: 65, depth: 65, height: 2.65, material: 'oak', color: '#bda170', accent: '#ddc490' },
-  { id: 'floor-lamp', variant: 'floor-lamp', name: 'Luminária de piso', category: 'Iluminação', kind: 'decoration', type: 'decoration', width: 55, depth: 55, height: 1.8, material: 'metal', color: '#a68a50', accent: '#e4d8b9' },
-  { id: 'chandelier-brass', variant: 'chandelier-brass', name: 'Lustre de latão', category: 'Iluminação', kind: 'pendant', type: 'decoration', width: 130, depth: 130, height: 2.75, material: 'metal', color: '#b69b65', accent: '#eee2c0' },
-  { id: 'trolley-service', variant: 'trolley-service', name: 'Carrinho de serviço', category: 'Atendimento', kind: 'decoration', type: 'decoration', width: 85, depth: 55, height: 1 },
-  { id: 'menu-board', variant: 'menu-board', name: 'Cavalete de cardápio', category: 'Atendimento', kind: 'decoration', type: 'decoration', width: 65, depth: 55, height: 1.25, material: 'oak' },
-  { id: 'shelf-wine', variant: 'shelf-wine', name: 'Adega de vinhos', category: 'Decoração', kind: 'decoration', type: 'decoration', width: 150, depth: 48, height: 2.1 },
+  { id: 'round', get name() { return studioT('model.catalog.round'); }, category: 'furniture', kind: 'table', type: 'table', width: 110, depth: 110, shape: 'round', seats: 4, height: .76 },
+  { id: 'square', get name() { return studioT('model.catalog.square'); }, category: 'furniture', kind: 'table', type: 'table', width: 105, depth: 105, shape: 'square', seats: 4, height: .76 },
+  { id: 'long', get name() { return studioT('model.catalog.long'); }, category: 'furniture', kind: 'table', type: 'table', width: 200, depth: 90, shape: 'rect', seats: 6, height: .76 },
+  { id: 'chair', get name() { return studioT('model.catalog.chair'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 50, depth: 55 },
+  { id: 'sofa', get name() { return studioT('model.catalog.sofa'); }, category: 'furniture', kind: 'sofa', type: 'sofa', width: 230, depth: 85 },
+  { id: 'bar', get name() { return studioT('model.catalog.bar'); }, category: 'service', kind: 'bar', type: 'bar', width: 330, depth: 80 },
+  { id: 'cashier', get name() { return studioT('model.catalog.cashier'); }, category: 'service', kind: 'cashier', type: 'cashier', width: 130, depth: 80 },
+  { id: 'kitchen', get name() { return studioT('model.catalog.kitchen'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 320, depth: 95, material: 'metal' },
+  { id: 'wall', get name() { return studioT('model.catalog.wall'); }, category: 'structure', kind: 'wall', type: 'wall', width: 300, depth: 16, height: 2.2 },
+  { id: 'door', get name() { return studioT('model.catalog.door'); }, category: 'structure', kind: 'door', type: 'door', width: 100, depth: 18, height: 2.2 },
+  { id: 'window', get name() { return studioT('model.catalog.window'); }, category: 'structure', kind: 'window', type: 'window', width: 180, depth: 15, height: 1.6 },
+  { id: 'divider', get name() { return studioT('model.catalog.divider'); }, category: 'structure', kind: 'divider', type: 'divider', width: 180, depth: 20, height: 1.3 },
+  { id: 'area', get name() { return studioT('model.catalog.area'); }, category: 'structure', kind: 'area', type: 'area', width: 300, depth: 300, material: 'marble' },
+  { id: 'stairs', get name() { return studioT('model.catalog.stairs'); }, category: 'structure', kind: 'stairs', type: 'decoration', width: 150, depth: 220 },
+  { id: 'plant', get name() { return studioT('model.catalog.plant'); }, category: 'decoration', kind: 'plant', type: 'plant', width: 60, depth: 60, height: 1.5 },
+  { id: 'decor', get name() { return studioT('model.catalog.decor'); }, category: 'decoration', kind: 'decoration', type: 'decoration', width: 90, depth: 40, height: 1.6 },
+  { id: 'planter', get name() { return studioT('model.catalog.planter'); }, category: 'decoration', kind: 'planter', type: 'decoration', width: 200, depth: 42, height: 1.1, material: 'concrete' },
+  { id: 'pendant', get name() { return studioT('model.catalog.pendant'); }, category: 'lighting', kind: 'pendant', type: 'decoration', width: 48, depth: 48, height: 2.65, material: 'metal' },
+  { id: 'art', get name() { return studioT('model.catalog.art'); }, category: 'decoration', kind: 'art', type: 'decoration', width: 62, depth: 7, height: 2.15 },
+  { id: 'stanchion', get name() { return studioT('model.catalog.stanchion'); }, category: 'structure', kind: 'stanchion', type: 'decoration', width: 160, depth: 32, height: .95, material: 'metal' },
+  { id: 'rug', get name() { return studioT('model.catalog.rug'); }, category: 'decoration', kind: 'rug', type: 'decoration', width: 180, depth: 100, height: .04 },
+  { id: 'chair-bistro', variant: 'chair-bistro', get name() { return studioT('model.catalog.chair-bistro'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 52, depth: 56, height: .9, material: 'oak', color: studioMaterialTokens.chairBistroColor, accent: studioMaterialTokens.chairBistroAccent },
+  { id: 'chair-velvet', variant: 'chair-velvet', get name() { return studioT('model.catalog.chair-velvet'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 58, depth: 62, height: .93, color: studioMaterialTokens.chairVelvetColor, accent: studioMaterialTokens.chairVelvetAccent },
+  { id: 'chair-industrial', variant: 'chair-industrial', get name() { return studioT('model.catalog.chair-industrial'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 50, depth: 55, height: .88, material: 'metal', color: studioMaterialTokens.chairIndustrialColor, accent: studioMaterialTokens.chairIndustrialAccent },
+  { id: 'chair-terrace', variant: 'chair-terrace', get name() { return studioT('model.catalog.chair-terrace'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 58, depth: 62, height: .9, material: 'oak', color: studioMaterialTokens.chairTerraceColor, accent: studioMaterialTokens.chairBistroAccent },
+  { id: 'stool-bar', variant: 'stool-bar', get name() { return studioT('model.catalog.stool-bar'); }, category: 'furniture', kind: 'chair', type: 'decoration', width: 48, depth: 50, height: 1.1, color: studioMaterialTokens.stoolBarColor, accent: studioMaterialTokens.stoolBarAccent },
+  { id: 'bench-booth', variant: 'bench-booth', get name() { return studioT('model.catalog.bench-booth'); }, category: 'furniture', kind: 'sofa', type: 'sofa', width: 220, depth: 74, height: 1.18, color: studioMaterialTokens.benchBoothColor, accent: studioMaterialTokens.benchBoothAccent },
+  { id: 'sofa-lounge', variant: 'sofa-lounge', get name() { return studioT('model.catalog.sofa-lounge'); }, category: 'furniture', kind: 'sofa', type: 'sofa', width: 240, depth: 95, height: .86, color: studioMaterialTokens.sofaLoungeColor, accent: studioMaterialTokens.sofaLoungeAccent },
+  { id: 'table-bistro', variant: 'table-bistro', get name() { return studioT('model.catalog.table-bistro'); }, category: 'furniture', kind: 'table', type: 'table', width: 115, depth: 115, height: .76, shape: 'round', seats: 4, material: 'oak' },
+  { id: 'table-marble', variant: 'table-marble', get name() { return studioT('model.catalog.table-marble'); }, category: 'furniture', kind: 'table', type: 'table', width: 110, depth: 110, height: .76, shape: 'round', seats: 4, material: 'marble' },
+  { id: 'table-banquet', variant: 'table-banquet', get name() { return studioT('model.catalog.table-banquet'); }, category: 'furniture', kind: 'table', type: 'table', width: 240, depth: 105, height: .76, shape: 'rect', seats: 8 },
+  { id: 'table-terrace', variant: 'table-terrace', get name() { return studioT('model.catalog.table-terrace'); }, category: 'furniture', kind: 'table', type: 'table', width: 105, depth: 105, height: .76, shape: 'square', seats: 4, material: 'oak' },
+  { id: 'kitchen-industrial', variant: 'kitchen-industrial', get name() { return studioT('model.catalog.kitchen-industrial'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 420, depth: 110, height: 2.25, material: 'metal' },
+  { id: 'kitchen-bistro', variant: 'kitchen-bistro', get name() { return studioT('model.catalog.kitchen-bistro'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 360, depth: 105, height: 2.18, material: 'marble' },
+  { id: 'kitchen-pizzeria', variant: 'kitchen-pizzeria', get name() { return studioT('model.catalog.kitchen-pizzeria'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 340, depth: 130, height: 1.82, material: 'oak' },
+  { id: 'kitchen-sushi', variant: 'kitchen-sushi', get name() { return studioT('model.catalog.kitchen-sushi'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 340, depth: 100, height: 1.48 },
+  { id: 'kitchen-grill', variant: 'kitchen-grill', get name() { return studioT('model.catalog.kitchen-grill'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 280, depth: 105, height: 2.25, material: 'metal' },
+  { id: 'sink-station', variant: 'sink-station', get name() { return studioT('model.catalog.sink-station'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 180, depth: 78, height: 1.28, material: 'metal' },
+  { id: 'fridge-display', variant: 'fridge-display', get name() { return studioT('model.catalog.fridge-display'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 110, depth: 78, height: 2.05, material: 'metal' },
+  { id: 'prep-station', variant: 'prep-station', get name() { return studioT('model.catalog.prep-station'); }, category: 'kitchen', kind: 'kitchen', type: 'kitchen', width: 200, depth: 85, height: 1.12, material: 'metal' },
+  { id: 'cashier-classic', variant: 'cashier-classic', get name() { return studioT('model.catalog.cashier-classic'); }, category: 'service', kind: 'cashier', type: 'cashier', width: 160, depth: 85, height: 1.42 },
+  { id: 'cashier-compact', variant: 'cashier-compact', get name() { return studioT('model.catalog.cashier-compact'); }, category: 'service', kind: 'cashier', type: 'cashier', width: 95, depth: 72, height: 1.38 },
+  { id: 'cashier-host', variant: 'cashier-host', get name() { return studioT('model.catalog.cashier-host'); }, category: 'service', kind: 'cashier', type: 'cashier', width: 115, depth: 68, height: 1.28, material: 'oak' },
+  { id: 'cashier-selfservice', variant: 'cashier-selfservice', get name() { return studioT('model.catalog.cashier-selfservice'); }, category: 'service', kind: 'cashier', type: 'cashier', width: 58, depth: 52, height: 1.72, material: 'metal' },
+  { id: 'bar-cafe', variant: 'bar-cafe', get name() { return studioT('model.catalog.bar-cafe'); }, category: 'service', kind: 'bar', type: 'bar', width: 340, depth: 95, height: 2.16, material: 'oak' },
+  { id: 'bar-cocktail', variant: 'bar-cocktail', get name() { return studioT('model.catalog.bar-cocktail'); }, category: 'service', kind: 'bar', type: 'bar', width: 420, depth: 100, height: 2.18 },
+  { id: 'door-wood', variant: 'door-wood', get name() { return studioT('model.catalog.door-wood'); }, category: 'structure', kind: 'door', type: 'door', width: 100, depth: 22, height: 2.3 },
+  { id: 'door-glass', variant: 'door-glass', get name() { return studioT('model.catalog.door-glass'); }, category: 'structure', kind: 'door', type: 'door', width: 110, depth: 20, height: 2.3, material: 'metal' },
+  { id: 'door-double', variant: 'door-double', get name() { return studioT('model.catalog.door-double'); }, category: 'structure', kind: 'door', type: 'door', width: 180, depth: 24, height: 2.3 },
+  { id: 'door-arch', variant: 'door-arch', get name() { return studioT('model.catalog.door-arch'); }, category: 'structure', kind: 'door', type: 'door', width: 150, depth: 28, height: 2.5, material: 'marble' },
+  { id: 'window-arch', variant: 'window-arch', get name() { return studioT('model.catalog.window-arch'); }, category: 'structure', kind: 'window', type: 'window', width: 150, depth: 20, height: 2.3 },
+  { id: 'divider-fluted', variant: 'divider-fluted', get name() { return studioT('model.catalog.divider-fluted'); }, category: 'structure', kind: 'divider', type: 'divider', width: 200, depth: 22, height: 1.6, material: 'oak' },
+  { id: 'sign-wall', variant: 'sign-wall', get name() { return studioT('model.catalog.sign-wall'); }, category: 'decoration', kind: 'art', type: 'decoration', width: 220, depth: 15, height: .65, elevation: 1.3 },
+  { id: 'plant-olive', variant: 'plant-olive', get name() { return studioT('model.catalog.plant-olive'); }, category: 'decoration', kind: 'plant', type: 'plant', width: 95, depth: 95, height: 2, color: studioMaterialTokens.plantOliveColor, accent: studioMaterialTokens.plantOliveAccent },
+  { id: 'plant-palm', variant: 'plant-palm', get name() { return studioT('model.catalog.plant-palm'); }, category: 'decoration', kind: 'plant', type: 'plant', width: 120, depth: 120, height: 2.3, color: studioMaterialTokens.plantPalmColor, accent: studioMaterialTokens.plantPalmAccent },
+  { id: 'planter-floral', variant: 'planter-floral', get name() { return studioT('model.catalog.planter-floral'); }, category: 'decoration', kind: 'planter', type: 'decoration', width: 200, depth: 55, height: 1.1, color: studioMaterialTokens.planterFloralColor, accent: studioMaterialTokens.planterFloralAccent },
+  { id: 'pendant-globe', variant: 'pendant-globe', get name() { return studioT('model.catalog.pendant-globe'); }, category: 'lighting', kind: 'pendant', type: 'decoration', width: 45, depth: 45, height: 2.65, material: 'metal', color: studioMaterialTokens.pendantGlobeColor, accent: studioMaterialTokens.pendantGlobeAccent },
+  { id: 'pendant-rattan', variant: 'pendant-rattan', get name() { return studioT('model.catalog.pendant-rattan'); }, category: 'lighting', kind: 'pendant', type: 'decoration', width: 65, depth: 65, height: 2.65, material: 'oak', color: studioMaterialTokens.pendantRattanColor, accent: studioMaterialTokens.pendantRattanAccent },
+  { id: 'floor-lamp', variant: 'floor-lamp', get name() { return studioT('model.catalog.floor-lamp'); }, category: 'lighting', kind: 'decoration', type: 'decoration', width: 55, depth: 55, height: 1.8, material: 'metal', color: studioMaterialTokens.floorLampColor, accent: studioMaterialTokens.floorLampAccent },
+  { id: 'chandelier-brass', variant: 'chandelier-brass', get name() { return studioT('model.catalog.chandelier-brass'); }, category: 'lighting', kind: 'pendant', type: 'decoration', width: 130, depth: 130, height: 2.75, material: 'metal', color: studioMaterialTokens.chandelierBrassColor, accent: studioMaterialTokens.chandelierBrassAccent },
+  { id: 'trolley-service', variant: 'trolley-service', get name() { return studioT('model.catalog.trolley-service'); }, category: 'service', kind: 'decoration', type: 'decoration', width: 85, depth: 55, height: 1 },
+  { id: 'menu-board', variant: 'menu-board', get name() { return studioT('model.catalog.menu-board'); }, category: 'service', kind: 'decoration', type: 'decoration', width: 65, depth: 55, height: 1.25, material: 'oak' },
+  { id: 'shelf-wine', variant: 'shelf-wine', get name() { return studioT('model.catalog.shelf-wine'); }, category: 'decoration', kind: 'decoration', type: 'decoration', width: 150, depth: 48, height: 2.1 },
 ];
 const KINDS = new Set(CATALOG.map((item) => item.kind));
 export const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -132,7 +134,7 @@ export function readAppearance(metadata: unknown, type: string, capacity = 4): S
   return {
     kind, material: selectedMaterial,
     color: hex(value.color, MATERIALS.find((m) => m.id === selectedMaterial)!.color),
-    accent: hex(value.accent, '#55684f'), height: finite(value.height, kind === 'wall' ? 2.2 : 1, .01, 5),
+    accent: hex(value.accent, studioMaterialTokens.upholstery), height: finite(value.height, kind === 'wall' ? 2.2 : 1, .01, 5),
     seats: Math.round(finite(value.seats, finite(capacity, 4, 0, 16), 0, 16)),
     shape: ['round', 'rect', 'square'].includes(String(meta.shape)) ? meta.shape as StudioAppearance['shape'] : 'round',
     roomId: str(value.roomId, 'main'),
@@ -200,7 +202,7 @@ export function createStudioDocument(map: FloorMap, tables: RestaurantTable[]): 
     if (settings.version === 1) continue;
     const persisted = table.floorObjects?.find((o) => o.floorMapId === map.id);
     const index = objects.filter((o) => o.tableId).length;
-    objects.push({ id: persisted?.id ?? `unplaced-${table.id}`, tableId: table.id, type: 'table', label: table.name ?? `Mesa ${table.code}`,
+    objects.push({ id: persisted?.id ?? `unplaced-${table.id}`, tableId: table.id, type: 'table', label: table.name ?? studioT('model.tableName', { code: table.code }),
       x: persisted?.x ?? 180 + index % 4 * 250, y: persisted?.y ?? 330 + Math.floor(index / 4) * 240,
       width: persisted?.width ?? 100, height: persisted?.height ?? 100, rotation: persisted?.rotation ?? 0,
       zIndex: persisted?.zIndex ?? 10, locked: persisted?.locked ?? false,
@@ -211,11 +213,11 @@ export function createStudioDocument(map: FloorMap, tables: RestaurantTable[]): 
   const boundsWidth = Math.min(6000, Math.max(1000, ...objects.map((o) => o.x + o.width / 2 + 70)));
   const boundsDepth = Math.min(6000, Math.max(750, ...objects.map((o) => o.y + o.height / 2 + 70)));
   const rooms: StudioRoom[] = rawRooms.slice(0, 20).map((room, index) => ({
-    id: str(room.id, `room-${index}`), name: str(room.name, `Ambiente ${index + 1}`),
+    id: str(room.id, `room-${index}`), name: str(room.name, studioT('model.roomName', { number: index + 1 })),
     width: finite(room.width, boundsWidth, 200, 6000), depth: finite(room.depth, boundsDepth, 200, 6000),
-    floor: material(room.floor), wallColor: hex(room.wallColor, '#343531'), boundary: room.boundary !== false,
+    floor: material(room.floor), wallColor: hex(room.wallColor, studioMaterialTokens.roomsWallColor), boundary: room.boundary !== false,
   }));
-  if (!rooms.length) rooms.push({ id: 'main', name: map.name || 'Salão principal', width: finite(data.width, boundsWidth, 200, 6000), depth: finite(data.height, boundsDepth, 200, 6000), floor: 'walnut', wallColor: '#343531', boundary: true });
+  if (!rooms.length) rooms.push({ id: 'main', name: map.name || studioT('model.mainRoom'), width: finite(data.width, boundsWidth, 200, 6000), depth: finite(data.height, boundsDepth, 200, 6000), floor: 'walnut', wallColor: studioMaterialTokens.roomsWallColor, boundary: true });
   for (const object of objects) if (!rooms.some((r) => r.id === object.appearance.roomId)) object.appearance.roomId = rooms[0].id;
   const hydratedData = structuredClone(data);
   const arcade = isRecord(hydratedData.mawallArcade) ? hydratedData.mawallArcade : undefined;
@@ -238,7 +240,7 @@ export function createCatalogObject(item: CatalogEntry, roomId: string, x: numbe
   return { id: newStudioId(), type: item.type, tableId: null, label: item.name, x, y, width: item.width, height: item.depth,
     rotation: 0, zIndex: 10, locked: false, metadata: {}, appearance: {
       kind: item.kind, material: selectedMaterial, color: item.color ?? MATERIALS.find((m) => m.id === selectedMaterial)!.color,
-      accent: item.accent ?? '#55684f', height: item.height ?? 1, seats: item.seats ?? 0, shape: item.shape ?? 'square', roomId,
+      accent: item.accent ?? studioMaterialTokens.upholstery, height: item.height ?? 1, seats: item.seats ?? 0, shape: item.shape ?? 'square', roomId,
       ...(item.variant ? { variant: item.variant } : {}),
       ...(item.elevation ? { elevation: item.elevation } : {}),
       ...(item.variant === 'sign-wall' ? { text: 'MAWALL' } : {}),
@@ -250,7 +252,7 @@ export function toStudioLayoutInput(document: StudioDocument): SaveFloorMapLayou
   const arcade = isRecord(doc.data.mawallArcade) ? doc.data.mawallArcade : undefined;
   const entrances = arcade && isRecord(arcade.entrances) ? arcade.entrances : {};
   const objects = doc.objects.map((object) => {
-    if (object.appearance.assetId) throw new Error('Objetos importados ficam neste dispositivo. Exporte o projeto local para preservá-los; remova-os antes de salvar na operação.');
+    if (object.appearance.assetId) throw new Error(studioT('model.errors.localObjects'));
     const { appearance } = object;
     const { type, changed } = normalizeFloorObjectType(object.type);
     const { studioProjected: _projected, ...metadata } = object.metadata;
@@ -276,7 +278,7 @@ export function toStudioLayoutInput(document: StudioDocument): SaveFloorMapLayou
 }
 
 export function duplicateStudioObject(object: StudioObject): StudioObject {
-  return { ...structuredClone(object), id: newStudioId(), tableId: null, label: `${object.label ?? 'Objeto'} · cópia`.slice(0, 80), x: object.x + 60, y: object.y + 60, locked: false };
+  return { ...structuredClone(object), id: newStudioId(), tableId: null, label: studioT('model.copyName', { name: object.label ?? studioT('model.object') }).slice(0, 80), x: object.x + 60, y: object.y + 60, locked: false };
 }
 
 export function validateImportedDocument(value: unknown): StudioDocument {
@@ -287,7 +289,7 @@ export function validateImportedDocument(value: unknown): StudioDocument {
     || !isRecord(value.data) || !validNumber(value.brightness, .5, 2) || !validId(value.brand, 80)
     || !Array.isArray(value.objects) || !Array.isArray(value.rooms)
     || value.objects.length > 500 || !value.rooms.length || value.rooms.length > 20) {
-    throw new Error('Este arquivo não é um projeto válido do salão.');
+    throw new Error(studioT('model.errors.invalidProject'));
   }
   const ids = new Set<string>(), tableIds = new Set<string>(), roomIds = new Set<string>();
   for (const room of value.rooms) {
@@ -295,23 +297,23 @@ export function validateImportedDocument(value: unknown): StudioDocument {
       || !validNumber(room.width, 200, 6000) || !validNumber(room.depth, 200, 6000)
       || !MATERIALS.some((entry) => entry.id === room.floor)
       || typeof room.wallColor !== 'string' || !/^#[\da-f]{6}$/i.test(room.wallColor)
-      || typeof room.boundary !== 'boolean') throw new Error('Dimensões ou configuração do ambiente inválidas.');
+      || typeof room.boundary !== 'boolean') throw new Error(studioT('model.errors.invalidRoom'));
     roomIds.add(room.id);
   }
   for (const object of value.objects) {
     if (!isRecord(object) || !validId(object.id) || ids.has(object.id) || !validId(object.type, 80)
       || !isRecord(object.appearance) || !isRecord(object.metadata) || typeof object.locked !== 'boolean'
-      || (object.label != null && (typeof object.label !== 'string' || object.label.length > 80))) throw new Error('Objeto inválido no projeto.');
+      || (object.label != null && (typeof object.label !== 'string' || object.label.length > 80))) throw new Error(studioT('model.errors.invalidObject'));
     ids.add(object.id);
     if (!validNumber(object.x, -20000, 20000) || !validNumber(object.y, -20000, 20000)
       || !validNumber(object.width, 1, 5000) || !validNumber(object.height, 1, 5000)
-      || !validNumber(object.rotation, -360, 360) || !validNumber(object.zIndex, -1000, 10000)) throw new Error('Objeto fora dos limites do salão.');
+      || !validNumber(object.rotation, -360, 360) || !validNumber(object.zIndex, -1000, 10000)) throw new Error(studioT('model.errors.objectBounds'));
     if (object.tableId != null) {
-      if (!validId(object.tableId) || tableIds.has(object.tableId)) throw new Error('Vínculo de mesa duplicado ou inválido.');
-      if (normalizeFloorObjectType(object.type).type !== 'table' || object.appearance.kind !== 'table') throw new Error('Somente uma mesa pode ter vínculo com a operação.');
+      if (!validId(object.tableId) || tableIds.has(object.tableId)) throw new Error(studioT('model.errors.invalidTableLink'));
+      if (normalizeFloorObjectType(object.type).type !== 'table' || object.appearance.kind !== 'table') throw new Error(studioT('model.errors.tableLinkOnly'));
       tableIds.add(object.tableId);
     }
-    if (typeof object.appearance.roomId !== 'string' || !roomIds.has(object.appearance.roomId)) throw new Error('O objeto precisa pertencer a um ambiente existente.');
+    if (typeof object.appearance.roomId !== 'string' || !roomIds.has(object.appearance.roomId)) throw new Error(studioT('model.errors.objectRoom'));
   }
   // Validation is also used for save/export: never normalize in the caller's
   // document or mutate API/cache objects held by another view.

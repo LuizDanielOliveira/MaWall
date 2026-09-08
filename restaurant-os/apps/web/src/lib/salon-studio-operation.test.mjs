@@ -13,6 +13,7 @@ registerTsxHooks({ stubs: {
     }`,
   '/components/floor-map/useSalonArcade.ts': `export function useSalonArcade() { return { guests: { tables: {} }, trips: [], finishTrip() {}, reducedMotion: false }; }`,
 } });
+await import('./testing/studio-fixtures.mjs');
 const React = await import('react');
 const { SalonStudioOperational } = await import('../components/floor-map/SalonStudioOperational.tsx');
 const { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer } = await import('../features/floor/floor-studio-preference.ts');

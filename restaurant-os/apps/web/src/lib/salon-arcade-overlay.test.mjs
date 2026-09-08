@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +10,7 @@ const ts = require('typescript'), React = require('react');
 const { JSDOM } = require('jsdom');
 const { OrthographicCamera } = await import('three');
 const compile = (source, replacements = {}) => {
-  let javascript = ts.transpileModule(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, ''), {
+  let javascript = ts.transpileModule(prepareStudioFixtureSource(source.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   for (const [name, url] of Object.entries({ react: import.meta.resolve('react'), 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), three: import.meta.resolve('three'), ...replacements })) {

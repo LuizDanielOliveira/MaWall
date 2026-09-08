@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/salon-staff-model.json';
 import { readStudioStaffAppearance, STUDIO_STAFF_POSITION_LIMIT, type StudioAppearance } from './salon-studio-model';
 export { STUDIO_STAFF_POSITION_LIMIT } from './salon-studio-model';
 
@@ -23,7 +24,7 @@ export type StudioStaffCustomPlacement = StudioStaffPoint & { placement: 'custom
 export type StudioStaffSide = 'front' | 'back' | 'left' | 'right';
 
 const UNIFORMS: Record<StudioStaffRole, string> = {
-  cook: '#597560', bartender: '#39514b', cashier: '#ba985d',
+  cook: studioMaterialTokens.uniformsCook, bartender: studioMaterialTokens.uniformsBartender, cashier: studioMaterialTokens.uniformsCashier,
 };
 
 const dimension = (value: number) => Number.isFinite(value) ? Math.min(50, Math.max(.1, value)) : .1;

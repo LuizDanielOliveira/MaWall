@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/seating.json';
 import { SEATING_VARIANTS, studioTableSeats } from './studio-seating-layout';
 export type { SeatingVariant } from './studio-seating-layout';
 import { memo, useEffect, useMemo } from 'react';
@@ -21,9 +22,9 @@ export type StudioSeatingProps = {
   guestSeed?: string | number;
   guestIndices?: number[];
 };
-const GOLD = '#bca06b';
-const IVORY = '#f0e9db';
-const METAL = '#333c39';
+const GOLD = studioMaterialTokens.gold;
+const IVORY = studioMaterialTokens.ivory;
+const METAL = studioMaterialTokens.metal;
 const shade = (color: string, factor: number) => new Color(color).multiplyScalar(factor).getStyle();
 
 function Surface({ surface, color, metalness = 0, roughness = .73 }: Finish) {
@@ -94,7 +95,7 @@ function Cane({ width, height, at, color, outdoor = false }: { width: number; he
 function ChairLegs({ frame, industrial = false, brass = true }: { frame: string; industrial?: boolean; brass?: boolean }) {
   return <>{[-1, 1].flatMap(x => [-1, 1].map(z => <group key={`${x}:${z}`}>
     <Cylinder r={industrial ? .016 : .024} bottom={.017} h={.415} at={[x * .172, .219, z * .166]} rotation={[z * .055, 0, -x * .065]} color={frame} surface={industrial ? 'steel' : 'wood'} metalness={industrial ? .65 : 0} segments={8} />
-    <Cylinder r={.018} h={.04} at={[x * .183, .021, z * .177]} color={brass ? GOLD : '#232a27'} metalness={brass ? .6 : .15} segments={8} />
+    <Cylinder r={.018} h={.04} at={[x * .183, .021, z * .177]} color={brass ? GOLD : studioMaterialTokens.chairLegsCylinderColor} metalness={brass ? .6 : .15} segments={8} />
   </group>))}</>;
 }
 
@@ -217,10 +218,10 @@ function PlaceSetting({ at, angle, scale = 1, accent }: { at: Vec; angle: number
   return <group position={at} rotation={[0, angle, 0]} scale={[scale, 1, scale]}>
     <Rounded size={[.325, .005, .278]} at={[0, .003, 0]} radius={.03} color={shade(accent, .7)} surface="fabric" roughness={.95} />
     <Cylinder r={.114} bottom={.1} h={.015} at={[0, .018, -.014]} color={IVORY} surface="ceramic" segments={20} roughness={.26} />
-    <Cylinder r={.088} h={.003} at={[0, .027, -.014]} color="#dbd1bd" segments={20} roughness={.37} />
+    <Cylinder r={.088} h={.003} at={[0, .027, -.014]} color={studioMaterialTokens.placeSettingCylinderColor} segments={20} roughness={.37} />
     <Cylinder r={.082} h={.004} at={[0, .029, -.014]} color={IVORY} surface="ceramic" segments={20} roughness={.26} />
-    <Rounded size={[.095, .008, .135]} at={[0, .037, -.01]} radius={.003} rotation={[0, .14, 0]} color="#d6c9ad" surface="fabric" roughness={.95} />
-    <Block size={[.007, .0015, .11]} at={[.012, .042, -.01]} rotation={[0, .14, 0]} color="#ece4ce" />
+    <Rounded size={[.095, .008, .135]} at={[0, .037, -.01]} radius={.003} rotation={[0, .14, 0]} color={studioMaterialTokens.placeSettingRoundedColor} surface="fabric" roughness={.95} />
+    <Block size={[.007, .0015, .11]} at={[.012, .042, -.01]} rotation={[0, .14, 0]} color={studioMaterialTokens.placeSettingBlockColor} />
     {[-1, 1].map(side => <group key={side} position={[side * .144, .012, -.014]}>
       <Rounded size={[.012, .008, .081]} at={[0, 0, .037]} radius={.004} color={GOLD} metalness={.73} roughness={.3} />
       <Block size={[side < 0 ? .016 : .023, .005, .065]} at={[side > 0 ? .005 : 0, 0, -.032]} color={GOLD} metalness={.73} />
@@ -229,7 +230,7 @@ function PlaceSetting({ at, angle, scale = 1, accent }: { at: Vec; angle: number
     <group position={[.114, 0, -.138]}>
       <Cylinder r={.048} h={.006} at={[0, .008, 0]} color={IVORY} surface="ceramic" roughness={.26} segments={14} />
       <Cylinder r={.029} bottom={.023} h={.054} at={[0, .038, 0]} color={IVORY} surface="ceramic" roughness={.26} segments={12} />
-      <Cylinder r={.023} h={.002} at={[0, .067, 0]} color="#554330" roughness={.28} segments={12} />
+      <Cylinder r={.023} h={.002} at={[0, .067, 0]} color={studioMaterialTokens.placeSettingCylinderColor2} roughness={.28} segments={12} />
       <Tube points={[[.025, .059, 0], [.042, .059, 0], [.043, .024, 0], [.026, .025, 0]]} radius={.005} segments={6} color={IVORY} roughness={.3} />
     </group>
   </group>;
@@ -241,15 +242,15 @@ function Centrepiece({ height, terrace, color }: { height: number; terrace: bool
     <Cylinder r={.067} bottom={.049} h={.135} at={[.015, .084, -.024]} color={color} surface="ceramic" roughness={.32} segments={14} />
     <Cylinder r={.039} h={.016} at={[.015, .158, -.024]} color={GOLD} metalness={.5} segments={12} />
     {Array.from({ length: terrace ? 8 : 5 }, (_, i) => <group key={i} rotation={[0, i * 2.4, 0]}>
-      <Tube points={[[.015, .159, -.024], [.036, .231, -.029], [.065, .281 + i % 3 * .022, -.018]]} radius={.003} segments={4} color="#5d7543" />
-      <Bead at={[.046, .234, -.019]} scale={[.029, .045, .006]} rotation={[0, 0, -.51]} color={i % 2 ? '#708949' : '#425f35'} />
-      {terrace ? <Bead at={[.067, .289 + i % 3 * .018, -.019]} scale={[.03, .05, .006]} rotation={[0, 0, -.64]} color="#83924f" /> : <group position={[.065, .289 + i % 3 * .022, -.018]}>
-        {[0, 1, 2, 3].map(p => <Bead key={p} at={[Math.sin(p * Math.PI / 2) * .014, 0, Math.cos(p * Math.PI / 2) * .014]} scale={[.019, .009, .019]} color={i % 2 ? '#ead7bc' : '#d0a480'} />)}
-        <Bead at={[0, .006, 0]} scale={[.009, .006, .009]} color="#bd9850" />
+      <Tube points={[[.015, .159, -.024], [.036, .231, -.029], [.065, .281 + i % 3 * .022, -.018]]} radius={.003} segments={4} color={studioMaterialTokens.centrepieceTubeColor} />
+      <Bead at={[.046, .234, -.019]} scale={[.029, .045, .006]} rotation={[0, 0, -.51]} color={i % 2 ? studioMaterialTokens.centrepieceBeadColor : studioMaterialTokens.centrepieceBeadColor2} />
+      {terrace ? <Bead at={[.067, .289 + i % 3 * .018, -.019]} scale={[.03, .05, .006]} rotation={[0, 0, -.64]} color={studioMaterialTokens.centrepieceBeadColor3} /> : <group position={[.065, .289 + i % 3 * .022, -.018]}>
+        {[0, 1, 2, 3].map(p => <Bead key={p} at={[Math.sin(p * Math.PI / 2) * .014, 0, Math.cos(p * Math.PI / 2) * .014]} scale={[.019, .009, .019]} color={i % 2 ? studioMaterialTokens.centrepieceBeadColor4 : studioMaterialTokens.centrepieceBeadColor5} />)}
+        <Bead at={[0, .006, 0]} scale={[.009, .006, .009]} color={studioMaterialTokens.centrepieceBeadColor6} />
       </group>}
     </group>)}
-    <Cylinder r={.027} h={.073} at={[-.064, .052, .044]} color="#f0dfb2" roughness={.38} segments={12} />
-    <Bead at={[-.064, .1, .044]} scale={[.007, .014, .007]} color="#f9ca6b" />
+    <Cylinder r={.027} h={.073} at={[-.064, .052, .044]} color={studioMaterialTokens.centrepieceCylinderColor} roughness={.38} segments={12} />
+    <Bead at={[-.064, .1, .044]} scale={[.007, .014, .007]} color={studioMaterialTokens.centrepieceBeadColor7} />
   </group>;
 }
 

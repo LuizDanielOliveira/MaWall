@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +10,7 @@ const require = createRequire(sourceUrl);
 const ts = require('typescript');
 const React = require('react');
 const { JSDOM } = require('jsdom');
-const dataModule = (source) => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
+const dataModule = (source) => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(prepareStudioFixtureSource(source), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText).toString('base64');
 const moduleSource = (file) => readFile(new URL(file, sourceUrl), 'utf8');

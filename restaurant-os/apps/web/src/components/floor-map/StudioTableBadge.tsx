@@ -1,3 +1,6 @@
+import studioMaterialTokens from './studio-materials/table-badge.json';
+import { useTranslation } from 'react-i18next';
+import { studioT } from '../../i18n/studio-copy';
 import { useId, type CSSProperties } from 'react';
 import { Check, ChefHat, Clock3, CreditCard, LockKeyhole, Sparkles, Users } from 'lucide-react';
 import type { RestaurantTable } from '../../lib/api';
@@ -15,15 +18,16 @@ type Props = {
 
 /** Compact identity stays legible; only the pointed/selected table opens its card. */
 export function StudioTableBadge({ table, label, selected, editing, status, movement, onSelect, onOpen, telemetry, viewMode, dimmed, eligible, picking, pulsing, tone }: Props) {
+  useTranslation();
   const detailId = useId(), Icon = telemetry ? STATE_ICONS[telemetry.stateKey] ?? Users : table ? ICONS[table.status as keyof typeof ICONS] ?? Users : Users;
   const current = table?.sessions?.find(session => session.id === table.currentSessionId);
   const count = telemetry?.partySize ?? current?.partySize;
-  const people = Number.isFinite(count) && Number(count) > 0 ? `${count} ${count === 1 ? 'pessoa' : 'pessoas'}` : null;
-  const movementText = movement === 'arrival' ? 'Chegando' : movement === 'exit' ? 'Até logo!' : movement === 'transfer' ? 'Trocando de mesa' : null;
-  const state = telemetry?.statusLabel ?? (!table ? 'Sem vínculo' : status?.name ?? 'Mesa');
-  const name = telemetry?.name ?? (table ? `Mesa ${table.code}` : label);
-  return <div className={['studio-table-marker', selected && 'is-selected', editing && 'is-editing', movement && 'is-moving', dimmed && 'is-dimmed', eligible && 'is-eligible', pulsing && 'is-pulsing', viewMode === 'heatmap' && 'is-heatmap', telemetry && `state-${telemetry.stateKey}`, telemetry && `risk-${telemetry.riskLevel}`].filter(Boolean).join(' ')} style={{ '--table-tone': tone ?? status?.color ?? '#9caaa1' } as CSSProperties}>
-    <button type="button" className="studio-table-badge" data-floor-table-id={table?.id} aria-label={telemetry ? `${name}, ${state}, ${telemetry.capacity} lugares${telemetry.detailLabel ? `, ${telemetry.detailLabel}` : ''}` : `Selecionar ${table ? `mesa ${table.code}` : label}`} aria-describedby={detailId} aria-pressed={selected} aria-disabled={picking && !eligible ? true : undefined}
+  const people = Number.isFinite(count) && Number(count) > 0 ? studioT('operation.people', { count: Number(count) }) : null;
+  const movementText = movement === 'arrival' ? studioT('operation.arriving') : movement === 'exit' ? studioT('operation.leaving') : movement === 'transfer' ? studioT('operation.transferring') : null;
+  const state = telemetry?.statusLabel ?? (!table ? studioT('operation.unlinked') : status?.name ?? studioT('operation.table'));
+  const name = telemetry?.name ?? (table ? studioT('operation.tableName', { code: table.code }) : label);
+  return <div className={['studio-table-marker', selected && 'is-selected', editing && 'is-editing', movement && 'is-moving', dimmed && 'is-dimmed', eligible && 'is-eligible', pulsing && 'is-pulsing', viewMode === 'heatmap' && 'is-heatmap', telemetry && `state-${telemetry.stateKey}`, telemetry && `risk-${telemetry.riskLevel}`].filter(Boolean).join(' ')} style={{ '--table-tone': tone ?? status?.color ?? studioMaterialTokens.unknownState } as CSSProperties}>
+    <button type="button" className="studio-table-badge" data-floor-table-id={table?.id} aria-label={telemetry ? studioT('operation.tableDescription', { name, state, capacity: telemetry.capacity, detail: telemetry.detailLabel ? `, ${telemetry.detailLabel}` : '' }) : table ? studioT('operation.selectTable', { code: table.code }) : studioT('operation.selectObject', { name: label })} aria-describedby={detailId} aria-pressed={selected} aria-disabled={picking && !eligible ? true : undefined}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => { event.stopPropagation(); onSelect(); }}
       onDoubleClick={event => { event.stopPropagation(); if (!editing && !picking) onOpen?.(); }}
@@ -36,8 +40,8 @@ export function StudioTableBadge({ table, label, selected, editing, status, move
       {!editing && people && <small>{people}</small>}
       {!editing && telemetry?.detailLabel && <small className="studio-table-operation-detail">{telemetry.detailLabel}</small>}
       {!editing && telemetry?.showCustomer && telemetry.customerName && <small>{telemetry.customerName}</small>}
-      {!editing && viewMode === 'xray' && telemetry?.riskLevel !== 'calm' && telemetry && <small className="studio-table-operation-detail">Risco {telemetry.riskScore} · {telemetry.predictionLabel ?? 'Requer atenção'}</small>}
-      {!editing && telemetry?.reserved && <small>Reserva</small>}
+      {!editing && viewMode === 'xray' && telemetry?.riskLevel !== 'calm' && telemetry && <small className="studio-table-operation-detail">{studioT('operation.risk', { score: telemetry.riskScore, prediction: telemetry.predictionLabel ?? studioT('operation.attention') })}</small>}
+      {!editing && telemetry?.reserved && <small>{studioT('operation.reservation')}</small>}
     </div>
     {!editing && movementText && <span className="studio-table-movement" role="status">{movementText}</span>}
     <span className="studio-table-anchor" aria-hidden="true" />

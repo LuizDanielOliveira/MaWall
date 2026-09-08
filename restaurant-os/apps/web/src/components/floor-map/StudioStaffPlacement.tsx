@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/staff-placement.json';
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { Plane, Vector3 } from 'three';
@@ -59,8 +60,8 @@ export const StudioStaffPlacement = memo(function StudioStaffPlacement({ object,
   }
   return <group position={anchor.position} rotation={[0, anchor.rotation, 0]} onPointerDown={down} onPointerMove={editing ? move : undefined} onPointerUp={editing ? up : undefined}>
     {editing && selected && <group>
-      <mesh position={[0, .025, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[.29, .32, 32]} /><meshBasicMaterial color="#8be4c3" depthWrite={false} /></mesh>
-      <mesh position={[0, .03, .43]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[.075, .17, 3]} /><meshBasicMaterial color="#8be4c3" /></mesh>
+      <mesh position={[0, .025, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[.29, .32, 32]} /><meshBasicMaterial color={studioMaterialTokens.placementHandle} depthWrite={false} /></mesh>
+      <mesh position={[0, .03, .43]} rotation={[Math.PI / 2, 0, 0]}><coneGeometry args={[.075, .17, 3]} /><meshBasicMaterial color={studioMaterialTokens.placementHandle} /></mesh>
     </group>}
     {children}
   </group>;

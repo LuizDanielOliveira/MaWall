@@ -706,6 +706,22 @@ const ptBR = {
     },
   },
   floor: {
+    studio: {
+      editClassic: "Editar mapa atual",
+      "classic": "Mapa atual",
+      "threeD": "Salão 3D",
+      "switchLabel": "Visualização do mapa",
+      "customize": "Personalizar",
+      "customizeSalon": "Personalizar salão 3D",
+      "closeNotice": "Fechar aviso do salão 3D",
+      "close": "Fechar",
+      "unavailable": "A visão 3D ficou indisponível neste dispositivo. O mapa atual está pronto para continuar o atendimento.",
+      "loadError": "O salão 3D não pôde ser carregado.",
+      "loadHint": "Confira a conexão e tente novamente. Você pode continuar atendendo pelo mapa atual.",
+      "back": "Voltar ao mapa atual",
+      "retry": "Tentar novamente",
+      "loading": "Preparando seu salão 3D…"
+},
     common: {
       table: "Mesa {{code}}",
       mainArea: "Salão principal",

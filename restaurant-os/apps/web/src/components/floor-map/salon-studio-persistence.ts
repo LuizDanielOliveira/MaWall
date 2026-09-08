@@ -1,3 +1,4 @@
+import { studioT } from '../../i18n/studio-copy';
 import type { FloorMap, RestaurantTable } from '../../lib/api';
 import { FLOOR_OBJECT_TYPES, normalizeFloorObjectType } from './floor-object-types';
 import {
@@ -11,27 +12,27 @@ export type StudioPersistenceResponse = { mapId: string; version: number; layout
 export type SaveStudioLayoutInput = { expectedVersion: number; layout: StudioPersistedLayout };
 export const STUDIO_LAYOUT_MAX_BYTES = 768 * 1024;
 
-const ERROR = 'A configuração 3D recebida é inválida. Recarregue o salão antes de salvar.';
+const errorMessage = () => studioT('model.errors.invalidResponse');
 const kinds = new Set(CATALOG.map(entry => entry.kind));
 const materials = new Set(MATERIALS.map(entry => entry.id));
 const own = (object: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(object, key);
 const validId = (value: unknown, max = 120): value is string => typeof value === 'string' && !!value.trim() && value.length <= max;
 const validNumber = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 const validColor = (value: unknown) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
-function ensure(condition: unknown, message = ERROR): asserts condition { if (!condition) throw new Error(message); }
+function ensure(condition: unknown, message?: string): asserts condition { if (!condition) throw new Error(message ?? errorMessage()); }
 function keys(value: Record<string, unknown>, allowed: readonly string[]) {
   ensure(Object.keys(value).every(key => allowed.includes(key)));
 }
 function assertSize(value: unknown) {
   let json: string;
-  try { json = JSON.stringify(value); } catch { throw new Error(ERROR); }
+  try { json = JSON.stringify(value); } catch { throw new Error(errorMessage()); }
   ensure(new TextEncoder().encode(json).byteLength <= STUDIO_LAYOUT_MAX_BYTES,
-    'O projeto 3D excede o limite de 768 KB. Reduza a quantidade de objetos antes de salvar.');
+    studioT('model.errors.layoutSize'));
 }
 
 function assertAppearance(value: unknown) {
   ensure(isRecord(value));
-  ensure(!own(value, 'assetId'), 'Modelos GLB locais precisam ser removidos antes de salvar o salão 3D na operação.');
+  ensure(!own(value, 'assetId'), studioT('model.errors.localGlb'));
   keys(value, ['kind', 'material', 'color', 'accent', 'height', 'seats', 'shape', 'roomId', 'variant', 'text', 'elevation', 'staff']);
   ensure(kinds.has(value.kind as StudioAppearance['kind']) && materials.has(value.material as StudioAppearance['material'])
     && validColor(value.color) && validColor(value.accent) && validNumber(value.height, .01, 5)

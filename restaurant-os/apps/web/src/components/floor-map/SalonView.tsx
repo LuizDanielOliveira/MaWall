@@ -1999,7 +1999,7 @@ export function SalonView({
               type="button"
               className="ds-btn ds-btn-secondary ds-btn-md salon-customize-studio"
               onClick={onCustomizeStudio}
-            ><Edit3 size={15} /><span>Personalizar</span></button>}
+            ><Edit3 size={15} /><span>{t("floor.studio.customize")}</span></button>}
             <button
               type="button"
               className="ds-btn ds-btn-secondary ds-btn-md salon-fit-action"
@@ -2124,7 +2124,7 @@ export function SalonView({
                       }}
                     >
                       <Edit3 size={14} />
-                      {studioVisible && onCustomizeStudio ? "Personalizar salão 3D" : t("floor.controls.editPlan")}
+                      {studioVisible && onCustomizeStudio ? t("floor.studio.customizeSalon") : t("floor.controls.editPlan")}
                     </button>
                   )}
                   {studioVisible && canEdit && onCustomizeStudio && <button
@@ -2134,7 +2134,7 @@ export function SalonView({
                       setMoreMenuOpen(false);
                       onEditMap();
                     }}
-                  ><MapIcon size={14} />Editar mapa atual</button>}
+                  ><MapIcon size={14} />{t("floor.studio.editClassic")}</button>}
                   {/* Demonstração fora da produção: só DEV (ou para SAIR dela). */}
                   {(import.meta.env.DEV || demoMode) && (
                     <button

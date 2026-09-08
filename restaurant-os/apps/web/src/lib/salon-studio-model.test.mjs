@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -15,7 +16,7 @@ const typesUrl = process.env.MAWALL_STUDIO_TYPES_SOURCE
   ? pathToFileURL(process.env.MAWALL_STUDIO_TYPES_SOURCE)
   : new URL('./floor-object-types.ts', modelUrl);
 const javascriptUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(
-  ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText,
+  ts.transpileModule(prepareStudioFixtureSource(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText,
 ).toString('base64');
 const dependencyUrl = javascriptUrl(await readFile(typesUrl, 'utf8'));
 const source = (await readFile(modelUrl, 'utf8')).replace(

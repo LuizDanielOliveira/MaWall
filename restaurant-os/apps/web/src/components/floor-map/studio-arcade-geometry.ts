@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/arcade-geometry.json';
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, SphereGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -14,10 +15,10 @@ export function studioArcadeAppearance(seed: AvatarSeed = 'mawall', index = 0) {
   hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
   const value = (hash ^ (hash >>> 16)) >>> 0;
   return {
-    skin: ['#d3a075', '#966347', '#ebbd96', '#6b4838', '#c38763'][(value >>> 3) % 5],
-    shirt: ['#e29853', '#608e8a', '#a982ba', '#d17b6b', '#779957', '#688fc0'][(value >>> 8) % 6],
-    trousers: ['#41485c', '#4b5652', '#605345'][(value >>> 12) % 3],
-    hair: ['#302c2b', '#5b3e2f', '#95643b', '#c59b59'][(value >>> 16) % 4],
+    skin: [studioMaterialTokens.studioArcadeAppearanceSkin, studioMaterialTokens.studioArcadeAppearanceSkin2, studioMaterialTokens.studioArcadeAppearanceSkin3, studioMaterialTokens.studioArcadeAppearanceSkin4, studioMaterialTokens.studioArcadeAppearanceSkin5][(value >>> 3) % 5],
+    shirt: [studioMaterialTokens.studioArcadeAppearanceShirt, studioMaterialTokens.studioArcadeAppearanceShirt2, studioMaterialTokens.studioArcadeAppearanceShirt3, studioMaterialTokens.studioArcadeAppearanceShirt4, studioMaterialTokens.studioArcadeAppearanceShirt5, studioMaterialTokens.studioArcadeAppearanceShirt6][(value >>> 8) % 6],
+    trousers: [studioMaterialTokens.studioArcadeAppearanceTrousers, studioMaterialTokens.studioArcadeAppearanceTrousers2, studioMaterialTokens.studioArcadeAppearanceTrousers3][(value >>> 12) % 3],
+    hair: [studioMaterialTokens.studioArcadeAppearanceHair, studioMaterialTokens.studioArcadeAppearanceHair2, studioMaterialTokens.studioArcadeAppearanceHair3, studioMaterialTokens.studioArcadeAppearanceHair4][(value >>> 16) % 4],
     style: (value >>> 21) % 4,
   };
 }
@@ -66,22 +67,22 @@ export function buildStudioSeatedGuestGeometry(seed: AvatarSeed = 'mawall', inde
   for (const side of [-1, 1]) {
     ball([.024, .033, .024], [side * .128, 1.001, .031], look.skin);
     // Readable face from the entry camera, without facial identity detail.
-    box([.022, .029, .007], [side * .052, 1.015, .16], '#302e34', .002);
-    box([.007, .008, .002], [side * .052 - .003, 1.022, .165], '#fff5df');
-    box([.039, .044, .01], [side * .041, .81, .104], '#f6e7cc', .003, [0, 0, side * .32]);
+    box([.022, .029, .007], [side * .052, 1.015, .16], studioMaterialTokens.buildStudioSeatedGuestGeometry, .002);
+    box([.007, .008, .002], [side * .052 - .003, 1.022, .165], studioMaterialTokens.buildStudioSeatedGuestGeometry2);
+    box([.039, .044, .01], [side * .041, .81, .104], studioMaterialTokens.buildStudioSeatedGuestGeometry3, .003, [0, 0, side * .32]);
     cylinder(.044, .153, [side * .146, .728, .051], look.shirt, [-.43, 0, side * .13]);
     cylinder(.028, .15, [side * .151, .672, .146], look.skin, [Math.PI / 2 - .23, 0, side * .05]);
     ball([.032, .025, .039], [side * .153, .689, .226], look.skin);
     box([.085, .096, .223], [side * .065, .506, .119], look.trousers, .018);
     box([.075, .389, .077], [side * .065, .276, .215], look.trousers, .012, [.03, 0, 0]);
-    box([.087, .065, .156], [side * .065, .055, .257], '#ece4d3', .017);
-    box([.089, .017, .157], [side * .065, .012, .258], '#b6b6a7', .004);
+    box([.087, .065, .156], [side * .065, .055, .257], studioMaterialTokens.buildStudioSeatedGuestGeometry4, .017);
+    box([.089, .017, .157], [side * .065, .012, .258], studioMaterialTokens.buildStudioSeatedGuestGeometry5, .004);
     box([.069, .018, .043], [side * .065, .085, .268], look.shirt, .004);
   }
-  box([.044, .057, .006], [.063, .728, .102], '#efe2ca', .004);
+  box([.044, .057, .006], [.063, .728, .102], studioMaterialTokens.buildStudioSeatedGuestGeometry6, .004);
   box([.031, .038, .007], [.063, .73, .107], look.shirt, .003);
   ball([.017, .02, .019], [0, .993, .153], look.skin);
-  box([.028, .007, .004], [0, .963, .16], '#885b4c', .002);
+  box([.028, .007, .004], [0, .963, .16], studioMaterialTokens.buildStudioSeatedGuestGeometry7, .002);
   const geometry = mergeGeometries(parts, false)!;
   parts.forEach(part => part.dispose());
   geometry.computeBoundingBox(); geometry.computeBoundingSphere();

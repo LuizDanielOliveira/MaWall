@@ -1,0 +1,13 @@
+{
+  "edgeDark": "#17231f",
+  "edgeHighlight": "#50604f",
+  "edgeMidtone": "#293a30",
+  "unlitEmission": "#000000",
+  "minimalTrim": "#ded6c3",
+  "brassTrim": "#c8a96e",
+  "illuminatedBody": "#303a34",
+  "minimalBody": "#272f2b",
+  "forestBody": "#263d34",
+  "illuminatedFace": "#f0e8d5",
+  "lightStrip": "#f5d59a"
+}

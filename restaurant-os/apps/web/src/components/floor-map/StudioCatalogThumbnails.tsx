@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/catalog-thumbnails.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrthographicCamera } from 'three';
@@ -70,7 +71,7 @@ export function StudioCatalogThumbnails({ onCapture, selected, items = CATALOG, 
     const width = (selection?.width ?? item!.width) / 100, depth = (selection?.height ?? item!.depth) / 100;
     const height = selection?.appearance.height ?? item?.height ?? 1;
     const model = { kind, width, depth, height, material: selection?.appearance.material ?? item?.material ?? 'walnut' as const,
-      color: selection?.appearance.color ?? item?.color, accent: selection?.appearance.accent ?? item?.accent ?? '#55684f', shape: selection?.appearance.shape ?? item?.shape, seats: selection?.appearance.seats ?? item?.seats,
+      color: selection?.appearance.color ?? item?.color, accent: selection?.appearance.accent ?? item?.accent ?? studioMaterialTokens.fallbackAccent, shape: selection?.appearance.shape ?? item?.shape, seats: selection?.appearance.seats ?? item?.seats,
       variant: selection?.appearance.variant ?? item?.variant, text: selection?.appearance.text };
     const objectHeight = !model.variant && ['bar', 'kitchen'].includes(kind) ? height * 2.2 : height;
     content = <><StudioModel {...model} /><Capture id={taskKey} width={width + (kind === 'table' ? .85 : .1)} depth={depth + (kind === 'table' ? .85 : .1)} height={objectHeight} onCapture={onComplete} /></>;
@@ -80,7 +81,7 @@ export function StudioCatalogThumbnails({ onCapture, selected, items = CATALOG, 
   return <div ref={root} className="studio-thumbnail-renderer" aria-hidden="true">{taskKey && readyKey && <Canvas orthographic frameloop="never" dpr={1.5} gl={createStudioThumbnailRenderer} camera={{ near: .1, far: 50 }}>
     <StudioSurfaceLibrary>
       <StudioMaterialLighting />
-      <ambientLight intensity={.4} /><directionalLight position={[3, 5, 4]} intensity={2.8} color="#ffebce" /><directionalLight position={[-3, 2, 0]} intensity={.5} color="#ccd8d9" />
+      <ambientLight intensity={.4} /><directionalLight position={[3, 5, 4]} intensity={2.8} color={studioMaterialTokens.keyLight} /><directionalLight position={[-3, 2, 0]} intensity={.5} color={studioMaterialTokens.fillLight} />
       {content}
     </StudioSurfaceLibrary>
   </Canvas>}</div>;

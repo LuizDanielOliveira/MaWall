@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +10,7 @@ const ts = require('typescript'), React = require('react');
 const { JSDOM } = require('jsdom');
 const runtimeKey = '__mawallShadowCacheTestRuntime';
 const compile = (source, replacements = {}) => {
-  let javascript = ts.transpileModule(source, {
+  let javascript = ts.transpileModule(prepareStudioFixtureSource(source), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
   for (const [name, url] of Object.entries({ react: import.meta.resolve('react'), ...replacements })) {

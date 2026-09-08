@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { studioT } from '../../i18n/studio-copy';
 import { useEffect, useMemo, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -6,7 +8,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { StudioAsset } from './SalonStudioScene';
 
 function disposeImportedModel(model: Object3D) {
-  const geometries = new Set<import('three').BufferGeometry>(), materials = new Set<import('three').Material>(), textures = new Set<import('three').Texture>();
+  const geometries = new Set<import('three').BufferGeometry>();
+  const materials = new Set<import('three').Material>();
+  const textures = new Set<import('three').Texture>();
   model.traverse(node => {
     const mesh = node as import('three').Mesh;
     if (mesh.geometry) geometries.add(mesh.geometry);
@@ -19,6 +23,7 @@ function disposeImportedModel(model: Object3D) {
 }
 
 export function StudioImportedModel({ asset, width, depth, height }: { asset: StudioAsset; width: number; depth: number; height: number }) {
+  useTranslation();
   const [model, setModel] = useState<Object3D | null>(null);
   const [failed, setFailed] = useState(false);
   const { gl, invalidate } = useThree();
@@ -38,6 +43,6 @@ export function StudioImportedModel({ asset, width, depth, height }: { asset: St
   useEffect(() => {
     if (model) { gl.shadowMap.needsUpdate = true; invalidate(); }
   }, [model, geometry, gl, invalidate]);
-  if (failed) return <Html center><span className="studio-object-label">Modelo indisponível</span></Html>;
+  if (failed) return <Html center><span className="studio-object-label">{studioT('operation.modelUnavailable')}</span></Html>;
   return model && geometry ? <group scale={geometry.scale}><primitive object={model} position={geometry.offset} /></group> : null;
 }

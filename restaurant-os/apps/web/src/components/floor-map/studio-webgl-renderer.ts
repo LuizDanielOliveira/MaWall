@@ -6,7 +6,7 @@ export type StudioRendererDefaults = Parameters<RendererFactory>[0];
 
 export class StudioWebGLUnavailableError extends Error {
   constructor() {
-    super('A visão 3D precisa de aceleração gráfica. A planta continua disponível.');
+    super('3D rendering requires graphics acceleration.');
     this.name = 'StudioWebGLUnavailableError';
   }
 }

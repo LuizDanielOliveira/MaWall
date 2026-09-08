@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { studioT } from '../../i18n/studio-copy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Layers3, LocateFixed, Maximize, Minus, Plus } from 'lucide-react';
 import type { SalonStudioSceneContext } from './SalonView';
@@ -23,6 +25,7 @@ export function SalonStudioOperational({ document, context, scope, onUnavailable
   document: StudioDocument; context: SalonStudioSceneContext; scope: string;
   onUnavailable: () => void; onCustomize?: () => void;
 }) {
+  useTranslation();
   const objectById = useMemo(() => new Map(document.objects.map(object => [object.id, object])), [document.objects]);
   const objectByTable = useMemo(() => new Map(document.objects.filter(object => object.tableId).map(object => [object.tableId!, object])), [document.objects]);
   const selected = context.selectedTableId ? objectByTable.get(context.selectedTableId) : undefined;
@@ -94,15 +97,15 @@ export function SalonStudioOperational({ document, context, scope, onUnavailable
         onSelect={select} onMove={noop} onSelectStaff={noop} onMoveStaff={noop} onDragStart={noop} onDragEnd={noop} />
     </div>
     <div className="studio-operational-navigation">
-      <label><Layers3 size={15} /><span className="sr-only">Ambiente do salão 3D</span><select value={room.id} onChange={event => chooseRoom(event.target.value)}>{document.rooms.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-      <span className="studio-operational-room-count">{document.objects.filter(object => object.tableId && object.appearance.roomId === room.id).length} mesas</span>
+      <label><Layers3 size={15} /><span className="sr-only">{studioT('operation.roomLabel')}</span><select value={room.id} onChange={event => chooseRoom(event.target.value)}>{document.rooms.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+      <span className="studio-operational-room-count">{studioT('operation.roomTableCount', { count: document.objects.filter(object => object.tableId && object.appearance.roomId === room.id).length })}</span>
     </div>
-    <div className="studio-operational-zoom"><button type="button" aria-label="Afastar salão 3D" onClick={() => setNavigation(value => ({ ...value, zoom: Math.max(.4, value.zoom - .15) }))}><Minus size={16} /></button><span>{Math.round(current.zoom * 100)}%</span><button type="button" aria-label="Aproximar salão 3D" onClick={() => setNavigation(value => ({ ...value, zoom: Math.min(3, value.zoom + .15) }))}><Plus size={16} /></button><button type="button" aria-label="Enquadrar salão 3D" onClick={() => setNavigation(value => ({ ...value, zoom: 1, focusTableId: null, fitKey: value.fitKey + 1 }))}><Maximize size={16} /></button></div>
+    <div className="studio-operational-zoom"><button type="button" aria-label={studioT('operation.zoomOut')} onClick={() => setNavigation(value => ({ ...value, zoom: Math.max(.4, value.zoom - .15) }))}><Minus size={16} /></button><span>{Math.round(current.zoom * 100)}%</span><button type="button" aria-label={studioT('operation.zoomIn')} onClick={() => setNavigation(value => ({ ...value, zoom: Math.min(3, value.zoom + .15) }))}><Plus size={16} /></button><button type="button" aria-label={studioT('operation.fit')} onClick={() => setNavigation(value => ({ ...value, zoom: 1, focusTableId: null, fitKey: value.fitKey + 1 }))}><Maximize size={16} /></button></div>
     {unplaced.size > 0 && <details className="studio-unplaced-tables" open={unplacedOpen} onToggle={event => setUnplacedOpen(event.currentTarget.open)}>
-      <summary><LocateFixed size={14} />{unplaced.size} {unplaced.size === 1 ? 'mesa sem posição' : 'mesas sem posição'}</summary>
-      <p>Disponíveis para atendimento. A posição pode ser definida em Personalizar.</p>
-      <div>{context.tables.filter(table => unplaced.has(table.id)).map(table => <button type="button" key={table.id} onClick={() => context.onSelectTable(table.id)} aria-pressed={context.selectedTableId === table.id}>Mesa {table.code}</button>)}</div>
-      {onCustomize && <button type="button" className="studio-unplaced-customize" onClick={onCustomize}>Posicionar mesas</button>}
+      <summary><LocateFixed size={14} />{studioT('operation.unplacedTables', { count: unplaced.size })}</summary>
+      <p>{studioT('operation.unplacedHelp')}</p>
+      <div>{context.tables.filter(table => unplaced.has(table.id)).map(table => <button type="button" key={table.id} onClick={() => context.onSelectTable(table.id)} aria-pressed={context.selectedTableId === table.id}>{studioT('operation.tableName', { code: table.code })}</button>)}</div>
+      {onCustomize && <button type="button" className="studio-unplaced-customize" onClick={onCustomize}>{studioT('operation.positionTables')}</button>}
     </details>}
   </div>;
 }

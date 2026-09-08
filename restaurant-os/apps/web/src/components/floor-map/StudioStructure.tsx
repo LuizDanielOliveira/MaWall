@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/structure.json';
 import { memo, useEffect, useMemo } from 'react';
 import { ExtrudeGeometry, Path, Shape } from 'three';
 import { StudioSign } from './StudioSign';
@@ -9,8 +10,8 @@ type StructureAppearance = StudioAppearance & { variant?: string; text?: string 
 export type StudioStructureProps = { appearance: StructureAppearance; width: number; depth: number; label?: string | null };
 type Finish = { color: string; metal?: boolean; glass?: boolean };
 type ItemProps = StudioStructureProps & { height: number };
-const BRASS = '#b99d65';
-const INK = '#26302d';
+const BRASS = studioMaterialTokens.brass;
+const INK = studioMaterialTokens.ink;
 
 function Block({ at, size, rotation, color, metal = false, glass = false }: { at: Vec3; size: Vec3; rotation?: Vec3 } & Finish) {
   return <mesh position={at} rotation={rotation} castShadow={!glass} receiveShadow>
@@ -52,11 +53,11 @@ function SquareFrame({ width, height, depth, color, metal = false }: { width: nu
   return <group>
     {[-1, 1].map(side => <group key={side}>
       <Block at={[side * (width - frame) / 2, height / 2, 0]} size={[frame, height, depth]} color={color} metal={metal} />
-      <Block at={[side * (width - frame * .28) / 2, height / 2, depth / 2 + .012]} size={[frame * .19, height, .023]} color={metal ? '#56665d' : '#b79b6b'} metal />
+      <Block at={[side * (width - frame * .28) / 2, height / 2, depth / 2 + .012]} size={[frame * .19, height, .023]} color={metal ? studioMaterialTokens.squareFrameBlockColor : studioMaterialTokens.squareFrameBlockColor2} metal />
       {!metal && <Block at={[side * (width - frame) / 2, .085, 0]} size={[frame * 1.3, .17, depth + .035]} color={color} />}
     </group>)}
     <Block at={[0, height - frame / 2, 0]} size={[width, frame, depth]} color={color} metal={metal} />
-    <Block at={[0, .018, 0]} size={[width, .035, depth + .04]} color={metal ? '#92998a' : '#b7b29e'} metal />
+    <Block at={[0, .018, 0]} size={[width, .035, depth + .04]} color={metal ? studioMaterialTokens.squareFrameBlockColor3 : studioMaterialTokens.squareFrameBlockColor4} metal />
   </group>;
 }
 
@@ -72,7 +73,7 @@ function WoodDoor({ width, depth, height, appearance, double = false }: ItemProp
     {leaves.map(side => <group key={side} position={[side * (leafW / 2 + .006), .037, 0]}>
       <Block at={[0, leafH / 2, 0]} size={[leafW, leafH, leafD]} color={appearance.color} />
       {[.23, .69].map((fraction, i) => <group key={fraction}>
-        <Block at={[0, leafH * fraction, leafD / 2 + .009]} size={[leafW * .8, leafH * (i ? .45 : .28), .02]} color="#3a362d" />
+        <Block at={[0, leafH * fraction, leafD / 2 + .009]} size={[leafW * .8, leafH * (i ? .45 : .28), .02]} color={studioMaterialTokens.woodDoorBlockColor} />
         <Block at={[0, leafH * fraction, leafD / 2 + .024]} size={[leafW * .75, leafH * (i ? .45 : .28) - .018, .016]} color={appearance.color} />
         <Block at={[0, leafH * fraction, leafD / 2 + .036]} size={[leafW * .66, Math.max(.015, leafH * (i ? .45 : .28) - .045), .012]} color={appearance.accent} />
       </group>)}
@@ -91,13 +92,13 @@ function GlassDoor({ width, depth, height, appearance }: ItemProps) {
   return <group>
     <SquareFrame width={width} height={height} depth={depth} color={appearance.color} metal />
     <Block at={[0, transom, 0]} size={[innerW, frame, depth * .74]} color={appearance.color} metal />
-    <Block at={[0, (height + transom) / 2 - frame / 2, 0]} size={[innerW, height - transom - frame, .014]} color="#bdd4cd" glass />
-    <Block at={[0, transom / 2, 0]} size={[innerW - .016, transom - .06, depth * .25]} color="#a4c3b9" glass />
+    <Block at={[0, (height + transom) / 2 - frame / 2, 0]} size={[innerW, height - transom - frame, .014]} color={studioMaterialTokens.glassDoorBlockColor} glass />
+    <Block at={[0, transom / 2, 0]} size={[innerW - .016, transom - .06, depth * .25]} color={studioMaterialTokens.glassDoorBlockColor2} glass />
     {[-1, 1].map(side => <Block key={side} at={[side * (innerW / 2 - .022), transom / 2, .012]} size={[.036, transom - .045, depth * .48]} color={appearance.color} metal />)}
     <Block at={[0, .19, .015]} size={[innerW, .075, depth * .5]} color={appearance.color} metal />
     <Block at={[0, .062, .01]} size={[innerW, .08, depth * .49]} color={appearance.color} metal />
-    <Block at={[-innerW * .2, transom * .5, .035]} size={[.016, transom * .8, .004]} color="#d5e3d9" glass />
-    <Block at={[innerW * .28, transom * .5, .035]} size={[.025, transom * .8, .004]} color="#e0e7dd" glass />
+    <Block at={[-innerW * .2, transom * .5, .035]} size={[.016, transom * .8, .004]} color={studioMaterialTokens.glassDoorBlockColor3} glass />
+    <Block at={[innerW * .28, transom * .5, .035]} size={[.025, transom * .8, .004]} color={studioMaterialTokens.glassDoorBlockColor4} glass />
     <DoorHandle at={[innerW / 2 - .105, transom * .55, depth * .3]} vertical />
     <Hinges x={-innerW / 2} height={transom} z={depth * .25} />
     {/* Surface-mounted door closer, bracket and kick stop. */}
@@ -137,7 +138,7 @@ function ArchedDoor({ width, depth, height, appearance }: ItemProps) {
       const x = index * leafW / 6;
       const rise = Math.min(leafW / 2, leafH * .45);
       const top = leafH - rise + Math.sqrt(Math.max(0, 1 - (x / (leafW / 2)) ** 2)) * rise - .045;
-      return <Block key={index} at={[x, top / 2 + .018, leafD / 2 + .01]} size={[.009, top - .045, .012]} color="#4c3d2b" />;
+      return <Block key={index} at={[x, top / 2 + .018, leafD / 2 + .01]} size={[.009, top - .045, .012]} color={studioMaterialTokens.archedDoorBlockColor} />;
     })}
     <DoorHandle at={[leafW / 2 - .105, height * .42, leafD / 2 + .025]} />
     <Hinges x={-leafW / 2 + .014} height={height * .84} z={leafD / 2} />
@@ -150,9 +151,9 @@ function ArchedWindow({ width, depth, height, appearance }: ItemProps) {
   const innerW = width - .14, rise = Math.min(width / 2, windowH * .45), spring = windowH - rise;
   return <group position={[0, sill, 0]}>
     <Arch width={width} height={windowH} depth={depth} frame={.065} color={appearance.color} metal />
-    <Arch width={innerW} height={windowH - .07} depth={.013} color="#a8c1bd" glass />
+    <Arch width={innerW} height={windowH - .07} depth={.013} color={studioMaterialTokens.archedWindowArchColor} glass />
     <Arch width={width - .028} height={windowH - .016} depth={.012} frame={.014} color={BRASS} z={depth / 2 + .01} metal />
-    <Block at={[0, .01, .02]} size={[width + .14, .07, depth + .14]} color="#c3c3af" />
+    <Block at={[0, .01, .02]} size={[width + .14, .07, depth + .14]} color={studioMaterialTokens.archedWindowBlockColor} />
     <Block at={[0, spring, .018]} size={[width - .12, .028, depth * .6]} color={appearance.color} metal />
     <Block at={[0, windowH / 2 - .035, .018]} size={[.035, windowH - .07, depth * .6]} color={appearance.color} metal />
     {[-1, 1].map(side => <Block key={side} at={[side * width * .23, spring / 2, .018]} size={[.023, spring, depth * .6]} color={appearance.color} metal />)}
@@ -174,7 +175,7 @@ function FlutedDivider({ width, depth, height, appearance }: ItemProps) {
     <Block at={[0, .026, 0]} size={[width + .02, .045, depth + .02]} color={INK} />
     {Array.from({ length: count }, (_, index) => <group key={index} position={[-width / 2 + frame + (width - frame * 2) * (index + .5) / count, pedestalH, 0]}>
       <Block at={[0, (height - pedestalH) / 2, 0]} size={[Math.min(.045, width / count * .43), height - pedestalH, depth * .72]} color={appearance.color} />
-      <Block at={[.005, (height - pedestalH) / 2, depth * .37]} size={[.008, height - pedestalH - .03, .008]} color="#a78a61" />
+      <Block at={[.005, (height - pedestalH) / 2, depth * .37]} size={[.008, height - pedestalH - .03, .008]} color={studioMaterialTokens.flutedDividerBlockColor} />
     </group>)}
     <Block at={[0, height - .024, 0]} size={[width, .047, depth * .8]} color={appearance.color} />
     {[-1, 1].map(side => <Block key={side} at={[side * (width / 2 - .025), (height + pedestalH) / 2, 0]} size={[.05, height - pedestalH, depth * .86]} color={appearance.color} />)}

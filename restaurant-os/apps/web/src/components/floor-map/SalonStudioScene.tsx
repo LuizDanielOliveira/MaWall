@@ -1,3 +1,6 @@
+import studioMaterialTokens from './studio-materials/studio-scene.json';
+import { useTranslation } from 'react-i18next';
+import { studioT } from '../../i18n/studio-copy';
 import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
@@ -44,11 +47,16 @@ type SceneProps = {
   onCatalogDrop?: (id: string, x: number, y: number) => void;
   staffSelectedId?: string | null; onSelectStaff: (id: string) => void; onMoveStaff: (id: string, x: number, z: number) => void;
 };
+function StudioSceneError({ unavailable = false, onRetry }: { unavailable?: boolean; onRetry?: () => void }) {
+  useTranslation();
+  return <div className="studio-scene-error" role={unavailable ? 'status' : undefined}><strong>{unavailable ? studioT('operation.sceneUnavailable') : studioT('operation.sceneFailed')}</strong><p>{unavailable ? studioT('operation.sceneUnavailableHelp') : studioT('operation.sceneFailedHelp')}</p>{onRetry && <button type="button" onClick={onRetry}>{studioT('operation.retry')}</button>}</div>;
+}
+
 export class SceneBoundary extends Component<{ children: ReactNode; onUnavailable?: () => void }, { error: boolean }> {
   state = { error: false };
   static getDerivedStateFromError() { return { error: true }; }
   componentDidCatch() { this.props.onUnavailable?.(); }
-  render() { return this.state.error ? <div className="studio-scene-error"><strong>Não foi possível abrir a visão 3D.</strong><p>Use a planta ou tente novamente com aceleração gráfica habilitada.</p><button type="button" onClick={() => this.setState({ error: false })}>Tentar novamente</button></div> : this.props.children; }
+  render() { return this.state.error ? <StudioSceneError onRetry={() => this.setState({ error: false })} /> : this.props.children; }
 }
 
 function RendererLifecycle({ onUnavailable }: { onUnavailable: () => void }) {
@@ -99,7 +107,7 @@ const RoomFloor = memo(function RoomFloor({ room, brightness, grid, brand, subti
   const w = room.width / 100, d = room.depth / 100;
   return <group>
     <StudioFloorSurface width={w} depth={d} material={room.floor} />
-    {grid && <gridHelper args={[Math.max(w, d), Math.round(Math.max(w, d) * 2), '#bfa170', '#766144']} position={[w / 2, .018, d / 2]} />}
+    {grid && <gridHelper args={[Math.max(w, d), Math.round(Math.max(w, d) * 2), studioMaterialTokens.gridMajor, studioMaterialTokens.gridMinor]} position={[w / 2, .018, d / 2]} />}
     <StudioArchitecture room={room} brand={brand} brightness={brightness} subtitle={subtitle} style={style} signVisible={signVisible} />
   </group>;
 });
@@ -111,6 +119,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   staffSelected: boolean; onSelectStaff: SceneProps['onSelectStaff']; onMoveStaff: SceneProps['onMoveStaff'];
   onSelect: SceneProps['onSelect']; onMove: SceneProps['onMove']; onDragStart: () => void; onDragEnd: () => void; setDragging: (v: boolean) => void;
 }) {
+  useTranslation();
   const group = useRef<Group>(null);
   const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
   const { raycaster, invalidate, gl } = useThree();
@@ -160,7 +169,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   const staffRole = studioStaffRole(appearance);
   const staff = studioStaffSettings(appearance);
   const tone = studioOperationalTone(telemetry, viewMode, status?.color);
-  const haloTone = selected ? '#f4bf55' : eligible ? '#84e1ac' : tone;
+  const haloTone = selected ? studioMaterialTokens.selectedHalo : eligible ? studioMaterialTokens.eligibleHalo : tone;
   const haloOpacity = dimmed ? .16 : selected || eligible ? .95 : .7;
   const heat = Number.isFinite(telemetry?.heat) ? Math.min(1, Math.max(0, telemetry!.heat)) : 0;
   const haloWidth = w + (appearance.kind === 'table' ? .8 : .2), haloDepth = d + (appearance.kind === 'table' ? .8 : .2);
@@ -177,13 +186,13 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
     {(selected || (!editing && status)) && <group>
       <mesh position={[0, .022, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth / 2, haloDepth / 2, 1]}><ringGeometry args={[.94, 1, 48]} /><meshBasicMaterial color={haloTone} transparent opacity={haloOpacity} depthWrite={false} /></mesh>
       <mesh position={[0, .015, 0]} scale={[haloWidth, .015, haloDepth]}><boxGeometry /><meshBasicMaterial color={haloTone} transparent opacity={dimmed ? .025 : viewMode === 'heatmap' ? .1 + heat * .2 : .11} depthWrite={false} /></mesh>
-      {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color="#ffd16c" /></mesh>)}
+      {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color={studioMaterialTokens.resizeHandle} /></mesh>)}
     </group>}
     {labels && appearance.kind === 'table' && <Html position={[0, Math.max(1.12, appearance.height + .48), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
-      <StudioTableBadge table={table} label={object.label ?? 'Mesa'} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
+      <StudioTableBadge table={table} label={object.label ?? studioT('operation.table')} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
     </Html>}
     {labels && appearance.kind !== 'table' && (selected || (!editing && (stationSignal || ['bar','kitchen','cashier'].includes(appearance.kind)))) && <Html position={[0, !appearance.variant && ['bar','kitchen'].includes(appearance.kind) ? appearance.height * 2.5 : appearance.height + .3, 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
-      <button type="button" onClick={e => { e.stopPropagation(); onSelect(object.id); }} style={{ pointerEvents: 'auto' }} className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`} aria-label={`Selecionar ${object.label}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</button>
+      <button type="button" onClick={e => { e.stopPropagation(); onSelect(object.id); }} style={{ pointerEvents: 'auto' }} className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`} aria-label={studioT('operation.selectObject', { name: object.label ?? '' })}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</button>
     </Html>}
   </group>;
 });
@@ -208,7 +217,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
     return grouped;
   }, [props.arcade.trips, props.room.id]);
   const tableMap = useMemo(() => new Map(props.tables.map((table) => [table.id, table])), [props.tables]);
-  if (rendererFailed) return <div className="studio-scene-error" role="status"><strong>A visão 3D está indisponível neste dispositivo.</strong><p>A planta continua disponível para atender as mesas.</p>{!props.onRendererUnavailable && <button type="button" onClick={() => setRendererFailed(false)}>Tentar novamente</button>}</div>;
+  if (rendererFailed) return <StudioSceneError unavailable onRetry={!props.onRendererUnavailable ? () => setRendererFailed(false) : undefined} />;
   return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows dpr={[1, 1.5]} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
     <RendererLifecycle onUnavailable={markUnavailable} />

@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/staff-geometry.json';
 import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, Material, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -45,10 +46,10 @@ export interface StudioStaffRig {
   leftHand: Group;
 }
 
-const WHITE = '#f4eddd';
-const GOLD = '#d1ac68';
-const STEEL = '#b8c9c8';
-const DEFAULT_UNIFORMS: Record<StudioStaffRole, string> = { cook: '#507962', cashier: '#557888', bartender: '#715743' };
+const WHITE = studioMaterialTokens.linen;
+const GOLD = studioMaterialTokens.brass;
+const STEEL = studioMaterialTokens.steel;
+const DEFAULT_UNIFORMS: Record<StudioStaffRole, string> = { cook: studioMaterialTokens.cookUniform, cashier: studioMaterialTokens.cashierUniform, bartender: studioMaterialTokens.bartenderUniform };
 
 /** Fine seams use boxes; only silhouettes need rounded geometry. All parts merge once. */
 class StaffParts {
@@ -97,9 +98,9 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
   const look = studioArcadeAppearance(`staff:${seed}`, 0);
   const accent = uniform && /^#[0-9a-f]{6}$/i.test(uniform) ? uniform : DEFAULT_UNIFORMS[role];
   const accentDark = new Color(accent).multiplyScalar(.63).getStyle();
-  const accentLight = new Color(accent).lerp(new Color('#ece1c8'), .32).getStyle();
-  const coat = role === 'cook' ? '#f6f1e3' : '#ece6d8', seam = '#cccab9';
-  const trousers = role === 'cook' ? '#424c4c' : '#35404a';
+  const accentLight = new Color(accent).lerp(new Color(studioMaterialTokens.uniformHighlight), .32).getStyle();
+  const coat = role === 'cook' ? studioMaterialTokens.chefCoat : studioMaterialTokens.serviceShirt, seam = studioMaterialTokens.shirtSeam;
+  const trousers = role === 'cook' ? studioMaterialTokens.chefTrousers : studioMaterialTokens.serviceTrousers;
   const pivot: Vec = [.195, 1.013, .012], leftPivot: Vec = [-.195, 1.013, .012];
   const torsoPivot: Vec = [0, .51, .014], headPivot: Vec = [0, 1.072, .018];
   const rightRest: Vec = role === 'cook' ? [.153, 1.055, .36] : role === 'cashier' ? [.115, 1.045, .35] : [.076, 1.118, .292];
@@ -114,17 +115,17 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
     body.segment(hip, knee, .067, trousers, .061, 10);
     body.ball([.063, .066, .064], knee, trousers);
     body.segment(knee, ankle, .06, trousers, .047, 10);
-    body.cylinder(.05, .029, ankle, '#505e59', undefined, .051, 10);
+    body.cylinder(.05, .029, ankle, studioMaterialTokens.ankleCuff, undefined, .051, 10);
     // Quiet outer stitching follows each bent leg instead of cutting it into horizontal bands.
-    body.segment([side * .139, .423, hip[2]], [side * .148, .29, knee[2]], .0023, '#718078', .0023, 5);
-    body.segment([side * .148, .283, knee[2]], [side * .139, .155, ankle[2]], .0023, '#62716b', .0023, 5);
+    body.segment([side * .139, .423, hip[2]], [side * .148, .29, knee[2]], .0023, studioMaterialTokens.trouserUpperSeam, .0023, 5);
+    body.segment([side * .148, .283, knee[2]], [side * .139, .155, ankle[2]], .0023, studioMaterialTokens.trouserLowerSeam, .0023, 5);
     const shoeZ = side === 1 ? .061 : .03, shoeTurn = side === 1 ? .11 : -.16;
-    body.box([.148, .1, .216], [side * .096, .062, shoeZ], '#313c40', .033, [0, shoeTurn, 0]);
-    body.box([.147, .023, .214], [side * .096, .018, shoeZ], '#98a397', .009, [0, shoeTurn, 0]);
+    body.box([.148, .1, .216], [side * .096, .062, shoeZ], studioMaterialTokens.shoeUpper, .033, [0, shoeTurn, 0]);
+    body.box([.147, .023, .214], [side * .096, .018, shoeZ], studioMaterialTokens.shoeSole, .009, [0, shoeTurn, 0]);
     body.box([.088, .014, .053], [side * .096, .112, shoeZ + .019], accentDark, .005, [0, shoeTurn, 0]);
-    for (let lace = 0; lace < 2; lace++) body.box([.045, .007, .009], [side * .096, .12, shoeZ + .019 + lace * .021], '#b4bdb0', .003, [0, shoeTurn, 0]);
-    body.box([.074, .071, .005], [side * .075, .472, -.099], '#4c5858', .004);
-    body.box([.069, .004, .004], [side * .075, .506, -.104], '#88978b');
+    for (let lace = 0; lace < 2; lace++) body.box([.045, .007, .009], [side * .096, .12, shoeZ + .019 + lace * .021], studioMaterialTokens.shoeLaces, .003, [0, shoeTurn, 0]);
+    body.box([.074, .071, .005], [side * .075, .472, -.099], studioMaterialTokens.trouserPocket, .004);
+    body.box([.069, .004, .004], [side * .075, .506, -.104], studioMaterialTokens.pocketStitch);
   }
   // Tailored shoulders narrow toward the waist, with soft side volume rather than a cube.
   const jacket = new RoundedBoxGeometry(.358, .494, .244, 1, .055);
@@ -148,7 +149,7 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
   // Ellipsoidal cheeks/chin, a sculpted hairline and a full occipital hair mass.
   head.ball([.159, .153, .148], [0, 1.222, .025], look.skin, true);
   head.ball([.124, .078, .131], [0, 1.158, .032], look.skin);
-  const hairTint = new Color(look.hair).lerp(new Color('#b4936c'), .12).getStyle();
+  const hairTint = new Color(look.hair).lerp(new Color(studioMaterialTokens.hairHighlight), .12).getStyle();
   head.add(new SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI * .51), look.hair, [0, 1.276, .01], undefined, [.165, .116, .154]);
   head.box([.277, .134, .102], [0, 1.274, -.088], look.hair, .039);
   for (const side of [-1, 1]) {
@@ -156,14 +157,14 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
     head.box([.014, .048, .013], [side * .138, 1.264, .052], hairTint, .006, [0, 0, side * -.17]);
     head.ball([.026, .033, .024], [side * .157, 1.223, .019], look.skin);
     head.ball([.009, .015, .01], [side * .174, 1.225, .026], new Color(look.skin).multiplyScalar(.78).getStyle());
-    head.ball([.024, .012, .007], [side * .087, 1.204, .139], new Color(look.skin).lerp(new Color('#dfad94'), .24).getStyle());
-    head.box([.023, .031, .009], [side * .055, 1.243, .16], '#292c30', .006);
-    head.box([.007, .009, .004], [side * .055 - .004, 1.251, .166], '#fff9e7');
+    head.ball([.024, .012, .007], [side * .087, 1.204, .139], new Color(look.skin).lerp(new Color(studioMaterialTokens.cheekBlush), .24).getStyle());
+    head.box([.023, .031, .009], [side * .055, 1.243, .16], studioMaterialTokens.eyePupil, .006);
+    head.box([.007, .009, .004], [side * .055 - .004, 1.251, .166], studioMaterialTokens.eyeGlint);
     head.box([.034, .01, .01], [side * .055, 1.274, .157], look.hair, .003, [0, 0, side * -.12]);
   }
   head.ball([.022, .025, .028], [0, 1.217, .169], look.skin);
-  head.box([.025, .006, .007], [0, 1.178, .155], '#80584a');
-  for (const side of [-1, 1]) head.box([.012, .005, .006], [side * .016, 1.181, .152], '#80584a', 0, [0, 0, side * .32]);
+  head.box([.025, .006, .007], [0, 1.178, .155], studioMaterialTokens.mouth);
+  for (const side of [-1, 1]) head.box([.012, .005, .006], [side * .016, 1.181, .152], studioMaterialTokens.mouth, 0, [0, 0, side * .32]);
   head.box([.145, .052, .05], [-.055, 1.325, .133], look.hair, .019, [0, 0, -.16]);
   head.box([.097, .037, .049], [.062, 1.34, .131], hairTint, .015, [0, 0, -.23]);
   for (let lock = -2; lock <= 2; lock++) {
@@ -184,10 +185,10 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
 
   if (role === 'cook') {
     head.cylinder(.122, .069, [0, 1.401, .01], WHITE, undefined, .117, 12);
-    head.cylinder(.122, .016, [0, 1.371, .01], '#dcdfcf', undefined, .12, 12);
+    head.cylinder(.122, .016, [0, 1.371, .01], studioMaterialTokens.chefHatRim, undefined, .12, 12);
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
-      head.box([.006, .059, .006], [Math.sin(angle) * .119, 1.404, .01 + Math.cos(angle) * .119], '#d8ddce');
+      head.box([.006, .059, .006], [Math.sin(angle) * .119, 1.404, .01 + Math.cos(angle) * .119], studioMaterialTokens.chefHatPleat);
     }
     for (let i = 0; i < 5; i++) {
       const angle = i / 5 * Math.PI * 2;
@@ -197,7 +198,7 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
     torso.box([.097, .028, .021], [0, 1.027, .142], accent, .006);
     torso.box([.029, .052, .017], [-.018, .998, .14], accent, .005, [0, 0, -.26]);
     torso.box([.029, .049, .017], [.021, 1.001, .14], accent, .005, [0, 0, .26]);
-    for (const side of [-1, 1]) for (let row = 0; row < 3; row++) torso.ball([.009, .009, .006], [side * .058, .949 - row * .064, .14], '#556060');
+    for (const side of [-1, 1]) for (let row = 0; row < 3; row++) torso.ball([.009, .009, .006], [side * .058, .949 - row * .064, .14], studioMaterialTokens.chefButtons);
     torso.box([.039, .078, .009], [-.112, .916, .137], WHITE, .004);
     torso.box([.006, .06, .005], [-.108, .943, .145], accentDark);
     torso.box([.27, .236, .025], [0, .646, .142], accent, .012);
@@ -206,7 +207,7 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
     torso.box([.079, .085, .009], [.052, .665, .158], accentDark, .006);
     torso.box([.067, .067, .009], [.052, .67, .164], accent, .005);
     torso.box([.056, .151, .013], [-.093, .663, .161], WHITE, .006);
-    for (let line = 0; line < 3; line++) torso.box([.055, .006, .004], [-.093, .606 + line * .018, .17], '#949f8b');
+    for (let line = 0; line < 3; line++) torso.box([.055, .006, .004], [-.093, .606 + line * .018, .17], studioMaterialTokens.apronStripes);
     // Bow and split tails on the back are visible from the default kitchen approach.
     for (const side of [-1, 1]) {
       torso.box([.058, .034, .021], [side * .028, .767, -.116], accent, .008, [0, 0, side * .34]);
@@ -223,30 +224,30 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
       torso.box([.028, .2, .018], [side * .049, .932, .153], accentLight, .005, [0, 0, side * -.19]);
       torso.box([.029, .286, .176], [side * .163, .806, .007], accent, .006);
     }
-    torso.box([.026, .165, .014], [0, .946, .139], '#c3a265', .004);
-    torso.box([.031, .033, .015], [0, 1.022, .147], '#b78f55', .004, [0, 0, Math.PI / 4]);
+    torso.box([.026, .165, .014], [0, .946, .139], studioMaterialTokens.cashierTie, .004);
+    torso.box([.031, .033, .015], [0, 1.022, .147], studioMaterialTokens.cashierTieKnot, .004, [0, 0, Math.PI / 4]);
     torso.box([.073, .034, .009], [.096, .948, .157], GOLD, .005);
-    torso.box([.045, .005, .003], [.1, .952, .163], '#5a6658');
-    torso.box([.029, .004, .003], [.093, .941, .163], '#5a6658');
+    torso.box([.045, .005, .003], [.1, .952, .163], studioMaterialTokens.nameBadgeText);
+    torso.box([.029, .004, .003], [.093, .941, .163], studioMaterialTokens.nameBadgeText);
     torso.box([.069, .039, .01], [-.1, .803, .154], accentDark, .005);
     torso.box([.065, .006, .005], [-.1, .825, .161], accentLight);
   } else {
     torso.box([.222, .315, .026], [0, .858, .139], accent, .014);
     torso.box([.285, .212, .026], [0, .634, .14], accent, .01);
-    torso.box([.311, .027, .257], [0, .741, .014], '#bda279', .006);
+    torso.box([.311, .027, .257], [0, .741, .014], studioMaterialTokens.bartenderBelt, .006);
     for (const side of [-1, 1]) {
-      torso.box([.03, .153, .015], [side * .073, 1.003, .133], '#b59b75', .006, [0, 0, side * .13]);
+      torso.box([.03, .153, .015], [side * .073, 1.003, .133], studioMaterialTokens.apronStraps, .006, [0, 0, side * .13]);
       torso.ball([.008, .008, .006], [side * .067, .951, .155], GOLD);
-      torso.box([.028, .336, .014], [side * .031, .894, -.118], '#b59b75', .006, [0, 0, side * -.55]);
+      torso.box([.028, .336, .014], [side * .031, .894, -.118], studioMaterialTokens.apronStraps, .006, [0, 0, side * -.55]);
       torso.box([.007, .18, .005], [side * .117, .636, .159], accentLight);
       torso.box([.049, .027, .014], [side * .024, .741, -.122], accent, .006, [0, 0, side * .4]);
     }
-    torso.box([.026, .105, .01], [.03, .682, -.125], '#b59b75', .005, [0, 0, -.2]);
-    torso.box([.026, .091, .01], [-.027, .689, -.125], '#b59b75', .005, [0, 0, .14]);
+    torso.box([.026, .105, .01], [.03, .682, -.125], studioMaterialTokens.apronStraps, .005, [0, 0, -.2]);
+    torso.box([.026, .091, .01], [-.027, .689, -.125], studioMaterialTokens.apronStraps, .005, [0, 0, .14]);
     torso.box([.13, .083, .011], [0, .839, .156], accentLight, .006);
     torso.box([.112, .064, .012], [0, .84, .164], accent, .005);
-    torso.box([.007, .064, .012], [0, .839, .172], '#baa481');
-    torso.box([.053, .147, .013], [-.105, .654, .16], '#eee5cc', .005);
+    torso.box([.007, .064, .012], [0, .839, .172], studioMaterialTokens.apronStitch);
+    torso.box([.053, .147, .013], [-.105, .654, .16], studioMaterialTokens.bartenderTowel, .005);
     for (let stripe = 0; stripe < 2; stripe++) torso.box([.052, .007, .004], [-.105, .594 + stripe * .019, .169], accentDark);
   }
 
@@ -254,7 +255,7 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
   for (const [upper, lower, hand, side] of [[arm, forearm, tool, 1], [leftArm, leftForearm, leftTool, -1]] as const) {
     upper.ball([.059, .06, .06], [0, -.027, 0], coat);
     upper.cylinder(.052, .153, [0, -.104, 0], coat, undefined, .045, 10);
-    upper.cylinder(.052, .036, [0, -.171, 0], role === 'cook' ? WHITE : '#d0d0bf', undefined, .046, 10);
+    upper.cylinder(.052, .036, [0, -.171, 0], role === 'cook' ? WHITE : studioMaterialTokens.sleeveCuff, undefined, .046, 10);
     upper.box([.006, .117, .006], [side * .05, -.098, -.015], seam);
     lower.ball([.035, .035, .035], [0, -.009, 0], look.skin);
     lower.cylinder(.034, STUDIO_STAFF_FOREARM - .026, [0, -.107, 0], look.skin, undefined, .027, 10);
@@ -265,24 +266,24 @@ export function buildStudioStaffGeometry(role: StudioStaffRole, seed: string, un
     for (let finger = 0; finger < 3; finger++) hand.box([.006, .006, .02], [-.015 + finger * .014, .011, .044], new Color(look.skin).multiplyScalar(.83).getStyle(), .002);
   }
   if (role === 'cook') {
-    tool.segment([.006, .014, -.016], [.006, .014, .079], .012, '#9f714c', .01);
+    tool.segment([.006, .014, -.016], [.006, .014, .079], .012, studioMaterialTokens.utensilHandle, .01);
     tool.segment([.006, .014, .077], [.006, .016, .153], .006, STEEL);
-    tool.ball([.026, .008, .035], [.006, .018, .174], '#cedbd2');
-    tool.ball([.019, .004, .026], [.006, .025, .174], '#8caaa1');
+    tool.ball([.026, .008, .035], [.006, .018, .174], studioMaterialTokens.spoonMetal);
+    tool.ball([.019, .004, .026], [.006, .025, .174], studioMaterialTokens.spoonReflection);
   } else if (role === 'cashier') {
     tool.box([.013, .018, .038], [-.013, .002, .062], look.skin, .005);
   } else {
     tool.cylinder(.034, .109, [0, .046, .017], STEEL, undefined, .029, 12);
-    tool.cylinder(.036, .013, [0, .098, .017], '#d7e3dc', undefined, .036, 12);
-    tool.cylinder(.021, .033, [0, .119, .017], '#aabeb7', undefined, .033, 10);
-    tool.cylinder(.022, .012, [0, .141, .017], '#e4eadd', undefined, .022, 10);
-    tool.cylinder(.029, .009, [0, -.009, .017], '#d0dcd4', undefined, .029, 10);
-    tool.box([.009, .081, .003], [-.017, .047, .049], '#e4eadd');
+    tool.cylinder(.036, .013, [0, .098, .017], studioMaterialTokens.shakerLid, undefined, .036, 12);
+    tool.cylinder(.021, .033, [0, .119, .017], studioMaterialTokens.shakerNeck, undefined, .033, 10);
+    tool.cylinder(.022, .012, [0, .141, .017], studioMaterialTokens.shakerSpout, undefined, .022, 10);
+    tool.cylinder(.029, .009, [0, -.009, .017], studioMaterialTokens.shakerBase, undefined, .029, 10);
+    tool.box([.009, .081, .003], [-.017, .047, .049], studioMaterialTokens.shakerSpout);
     // A jigger remains in the other hand through mixing and pouring.
-    leftTool.cylinder(.027, .049, [0, .042, .017], '#d5dcd1', undefined, .013, 10);
-    leftTool.cylinder(.026, .008, [0, .067, .017], '#eff0df', undefined, .027, 10);
-    leftTool.cylinder(.021, .003, [0, .072, .017], '#665843', undefined, .021, 10);
-    leftTool.cylinder(.013, .04, [0, -.003, .017], '#b4c6bb', undefined, .025, 10);
+    leftTool.cylinder(.027, .049, [0, .042, .017], studioMaterialTokens.jiggerBody, undefined, .013, 10);
+    leftTool.cylinder(.026, .008, [0, .067, .017], studioMaterialTokens.jiggerRim, undefined, .027, 10);
+    leftTool.cylinder(.021, .003, [0, .072, .017], studioMaterialTokens.jiggerInterior, undefined, .021, 10);
+    leftTool.cylinder(.013, .04, [0, -.003, .017], studioMaterialTokens.jiggerBase, undefined, .025, 10);
   }
   const model: StudioStaffGeometry = {
     body: body.finish(), torso: torso.finish(torsoPivot), head: head.finish(headPivot),

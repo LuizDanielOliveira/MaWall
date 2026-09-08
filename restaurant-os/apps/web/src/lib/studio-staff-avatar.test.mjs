@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -7,7 +8,7 @@ import test from 'node:test';
 const sourceUrl = new URL('../components/floor-map/studio-staff-geometry.ts', import.meta.url);
 const require = createRequire(sourceUrl), ts = require('typescript');
 function compile(source) {
-  const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+  const javascript = ts.transpileModule(prepareStudioFixtureSource(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
     .replace(/from '(three[^']*)'/g, (_, name) => 'from ' + JSON.stringify(pathToFileURL(require.resolve(name).replace('/build/three.cjs', '/build/three.module.js')).href));
   return 'data:text/javascript;base64,' + Buffer.from(javascript).toString('base64');
 }

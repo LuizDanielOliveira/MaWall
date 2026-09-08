@@ -59,6 +59,9 @@ export function registerTsxHooks({ stubs = {} } = {}) {
           shortCircuit: true,
         };
       }
+      if (url.includes('/studio-materials/') && url.endsWith('.json')) {
+        return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
+      }
       if (url.endsWith(".tsx")) {
         const file = fileURLToPath(url);
         const { code } = esbuild.transformSync(readFileSync(file, "utf8"), {

@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/studio-floor.json';
 import { useEffect, useMemo } from 'react';
 import type {} from '@react-three/fiber';
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
@@ -92,7 +93,7 @@ function buildSurface(width: number, depth: number, material: FloorMaterial) {
   const isWood = material === 'walnut' || material === 'oak';
   const border = Math.min(.14, Math.min(width, depth) * .025);
   const inner = { left: border, right: width - border, top: border, bottom: depth - border };
-  const baseColor = material === 'oak' ? '#a3835e' : '#785a43';
+  const baseColor = material === 'oak' ? studioMaterialTokens.baseColor : studioMaterialTokens.baseColor2;
 
   if (isWood) {
     // This two-plank lattice is a true herringbone tessellation. The scale cap
@@ -153,7 +154,7 @@ function buildSurface(width: number, depth: number, material: FloorMaterial) {
     stroke(details, [border * .35, border * .35], [width - border * .35, border * .35], .008, trim, bounds);
     stroke(details, [border * .35, depth - border * .35], [width - border * .35, depth - border * .35], .008, trim, bounds);
   } else {
-    const palette = { marble: '#cfcec3', concrete: '#7b817b', metal: '#899397' };
+    const palette = { marble: studioMaterialTokens.paletteMarble, concrete: studioMaterialTokens.paletteConcrete, metal: studioMaterialTokens.paletteMetal };
     const tile = Math.max(material === 'concrete' ? 1.65 : 1.05, Math.sqrt(width * depth / 280));
     const rows = Math.ceil(depth / tile), columns = Math.ceil(width / tile), gap = material === 'metal' ? .014 : .009;
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
@@ -191,8 +192,8 @@ export function StudioFloorSurface({ width, depth, material }: { width: number; 
   const surface = useMemo(() => buildSurface(width, depth, material), [width, depth, material]);
   useEffect(() => () => { surface.boards.dispose(); surface.details.dispose(); }, [surface]);
   const isWood = material === 'walnut' || material === 'oak';
-  const foundation = isWood ? '#322b24' : '#343a38';
-  const grout = isWood ? (material === 'oak' ? '#796147' : '#554333') : material === 'marble' ? '#b5b6ad' : '#626a67';
+  const foundation = isWood ? studioMaterialTokens.foundation : studioMaterialTokens.foundation2;
+  const grout = isWood ? (material === 'oak' ? studioMaterialTokens.grout : studioMaterialTokens.grout2) : material === 'marble' ? studioMaterialTokens.grout3 : studioMaterialTokens.grout4;
   return <group>
     <mesh renderOrder={-1000} receiveShadow position={[width / 2, -.135, depth / 2]}>
       <boxGeometry args={[width, .27, depth]} />
@@ -200,7 +201,7 @@ export function StudioFloorSurface({ width, depth, material }: { width: number; 
     </mesh>
     <mesh renderOrder={-1000} position={[width / 2, -.032, depth / 2]}>
       <boxGeometry args={[width, .027, depth]} />
-      <meshStandardMaterial color={isWood ? '#715439' : '#737a75'} roughness={.68} />
+      <meshStandardMaterial color={isWood ? studioMaterialTokens.studioFloorSurfaceMeshStandardMaterialColor : studioMaterialTokens.studioFloorSurfaceMeshStandardMaterialColor2} roughness={.68} />
     </mesh>
     <mesh renderOrder={-999} receiveShadow position={[width / 2, .002, depth / 2]} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={[width, depth]} />

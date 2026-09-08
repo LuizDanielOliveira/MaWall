@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/accessory-geometry.json';
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute,
   LatheGeometry, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3,
@@ -23,9 +24,9 @@ export const STUDIO_ACCESSORY_DIMENSIONS = {
 } as const;
 export const STUDIO_ACCESSORY_VARIANTS = new Set<string>(Object.keys(STUDIO_ACCESSORY_DIMENSIONS));
 type Variant = keyof typeof STUDIO_ACCESSORY_DIMENSIONS;
-const BRASS = '#b99c65';
-const CERAMIC = '#e5dcca';
-const DARK = '#242d28';
+const BRASS = studioMaterialTokens.brass;
+const CERAMIC = studioMaterialTokens.ceramic;
+const DARK = studioMaterialTokens.darkMetal;
 const tint = (color: string, factor: number) => new Color(color).multiplyScalar(factor).getHexString();
 const shaded = (color: string, factor: number) => `#${tint(color, factor)}`;
 
@@ -84,7 +85,7 @@ class AccessoryGeometry {
       if (!parts.length) return [];
       const geometry = mergeGeometries(parts, false);
       parts.forEach((part) => part.dispose());
-      if (!geometry) throw new Error('Não foi possível montar a geometria do objeto.');
+      if (!geometry) throw new Error('Object geometry could not be assembled.');
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
       return [{ finish, geometry }];
@@ -99,7 +100,7 @@ function pot(g: AccessoryGeometry, radius: number, height: number, color: string
     [radius * .90, height], [radius * .885, height - .027],
   ].map(([r, h]) => new Vector2(r, h));
   g.add(new LatheGeometry(profile, 24), color, [0, y, 0], [0, 0, 0], [1, 1, 1], 'ceramic');
-  g.cylinder(radius * .887, .007, [0, y + height - .022, 0], '#39352b', 'matte', radius * .887, [0, 0, 0], 24);
+  g.cylinder(radius * .887, .007, [0, y + height - .022, 0], studioMaterialTokens.potSoil, 'matte', radius * .887, [0, 0, 0], 24);
   g.cylinder(radius * .744, .014, [0, y + .012, 0], shaded(color, .67), 'ceramic', radius * .744, [0, 0, 0], 20);
   for (let i = 0; i < 18; i++) {
     const a = i / 18 * Math.PI * 2;
@@ -107,7 +108,7 @@ function pot(g: AccessoryGeometry, radius: number, height: number, color: string
   }
   for (let i = 0; i < 9; i++) {
     const a = i * 2.3999, r = radius * .70 * Math.sqrt((i + 1) / 9);
-    g.orb(.021, [Math.cos(a) * r, y + height - .016, Math.sin(a) * r], i % 2 ? '#b9b09b' : '#938d77', [1, .4, .75]);
+    g.orb(.021, [Math.cos(a) * r, y + height - .016, Math.sin(a) * r], i % 2 ? studioMaterialTokens.pebbleLight : studioMaterialTokens.pebbleDark, [1, .4, .75]);
   }
 }
 
@@ -115,24 +116,24 @@ function olive(g: AccessoryGeometry, color: string, accent: string) {
   pot(g, .255, .48, color);
   const trunk: V3[] = [[-.015, .46, .013], [.025, .80, -.018], [-.003, 1.12, -.005], [.041, 1.47, .028], [.025, 1.78, -.005]];
   for (let i = 0; i < trunk.length - 1; i++) {
-    g.rod(trunk[i], trunk[i + 1], .031 - i * .006, i % 2 ? '#756049' : '#86715a', 'matte', .038 - i * .006);
+    g.rod(trunk[i], trunk[i + 1], .031 - i * .006, i % 2 ? studioMaterialTokens.oliveBarkDark : studioMaterialTokens.oliveBarkLight, 'matte', .038 - i * .006);
     const p = trunk[i], q = trunk[i + 1];
-    g.rod([p[0] + .021, p[1], p[2]], [q[0] + .015, q[1], q[2]], .003, '#a09070');
+    g.rod([p[0] + .021, p[1], p[2]], [q[0] + .015, q[1], q[2]], .003, studioMaterialTokens.oliveBarkHighlight);
   }
   for (let branch = 0; branch < 12; branch++) {
     const a = branch * 2.39996, tier = branch % 4, uneven = Math.sin(branch * 1.74) * .059;
     const root: V3 = [.01, .92 + tier * .12 + uneven, -.01];
     const elbow: V3 = [Math.cos(a) * .20, 1.19 + tier * .13 + uneven, Math.sin(a) * .20];
     const end: V3 = [Math.cos(a + .17) * (.36 + tier % 2 * .055), 1.32 + tier * .14 + uneven, Math.sin(a + .17) * (.36 + tier % 2 * .055)];
-    g.rod(root, elbow, .011, '#786349', 'matte', .018);
-    g.rod(elbow, end, .004, '#8b7b55', 'matte', .011);
+    g.rod(root, elbow, .011, studioMaterialTokens.oliveBranch, 'matte', .018);
+    g.rod(elbow, end, .004, studioMaterialTokens.oliveTwig, 'matte', .011);
     for (let leaf = 0; leaf < 12; leaf++) {
       const t = -.26 + Math.floor(leaf / 2) / 6 * 1.20, side = leaf % 2 ? -1 : 1;
       const start: V3 = [elbow[0] + (end[0] - elbow[0]) * t, elbow[1] + (end[1] - elbow[1]) * t, elbow[2] + (end[2] - elbow[2]) * t];
       const angle = a + side * (1.17 + t * .26) + Math.sin(leaf * 1.51 + branch) * .34, length = .153 + (leaf + branch) % 3 * .022;
       const tip: V3 = [start[0] + Math.cos(angle) * length, start[1] + .021 + Math.sin(leaf * 1.4 + branch * .3) * .075, start[2] + Math.sin(angle) * length];
       g.leaf(start, tip, .034 + leaf % 3 * .003, shaded(accent, .84 + (leaf + branch) % 5 * .066), .009);
-      if (leaf === 7 || leaf === 10) g.orb(.018, [start[0], start[1] - .021, start[2]], '#686737', [.74, 1, .74]);
+      if (leaf === 7 || leaf === 10) g.orb(.018, [start[0], start[1] - .021, start[2]], studioMaterialTokens.oliveFruit, [.74, 1, .74]);
     }
     // A terminal shoot breaks the silhouette above the older horizontal growth.
     g.leaf(end, [end[0] + Math.cos(a) * .07, end[1] + .137, end[2] + Math.sin(a) * .07], .028, shaded(accent, 1.12), .013);
@@ -148,16 +149,16 @@ function palm(g: AccessoryGeometry, color: string, accent: string) {
   const stems: V3[] = [[-.052, 1.47, .025], [.049, 1.78, -.041], [.014, 1.20, .064]];
   stems.forEach((top, stem) => {
     const bottom: V3 = [(stem - 1) * .042, .50, .008];
-    g.rod(bottom, top, .018, '#8a8760', 'matte', .029);
+    g.rod(bottom, top, .018, studioMaterialTokens.palmStem, 'matte', .029);
     for (let i = 0; i < 10; i++) {
       const t = .09 + i * .081;
-      g.cylinder(.029 - t * .01, .008, [bottom[0] + (top[0] - bottom[0]) * t, bottom[1] + (top[1] - bottom[1]) * t, bottom[2] + (top[2] - bottom[2]) * t], '#655f42', 'matte', .029 - t * .01, [0, 0, -.025], 8);
+      g.cylinder(.029 - t * .01, .008, [bottom[0] + (top[0] - bottom[0]) * t, bottom[1] + (top[1] - bottom[1]) * t, bottom[2] + (top[2] - bottom[2]) * t], studioMaterialTokens.palmRings, 'matte', .029 - t * .01, [0, 0, -.025], 8);
     }
   });
   for (let frond = 0; frond < 13; frond++) {
     const a = frond * 2.39996, root = stems[frond % 3], reach = .35 + frond % 3 * .065;
     const point = (t: number): V3 => [root[0] + Math.cos(a) * reach * t, root[1] + Math.sin(t * Math.PI) * (.27 + frond % 2 * .045) - .115 * t * t, root[2] + Math.sin(a) * reach * t];
-    for (let j = 0; j < 5; j++) g.rod(point(j / 5), point((j + 1) / 5), .0043, '#94a466');
+    for (let j = 0; j < 5; j++) g.rod(point(j / 5), point((j + 1) / 5), .0043, studioMaterialTokens.palmRib);
     for (let j = 1; j < 9; j++) {
       const t = j / 10, start = point(t), length = .18 * Math.sin(t * Math.PI) + .033;
       for (const side of [-1, 1]) {
@@ -173,7 +174,7 @@ function palm(g: AccessoryGeometry, color: string, accent: string) {
 function floralPlanter(g: AccessoryGeometry, color: string, accent: string) {
   g.box([1.55, .4, .39], [0, .25, 0], color, 'ceramic');
   g.box([1.59, .028, .43], [0, .456, 0], shaded(color, 1.10), 'ceramic');
-  g.box([1.45, .016, .32], [0, .473, 0], '#3d3429');
+  g.box([1.45, .016, .32], [0, .473, 0], studioMaterialTokens.planterSoil);
   for (const x of [-.59, .59]) g.box([.07, .11, .3], [x, .055, 0], DARK);
   for (const side of [-1, 1]) {
     g.box([1.51, .011, .012], [0, .12, side * .203], BRASS, 'metal');
@@ -181,7 +182,7 @@ function floralPlanter(g: AccessoryGeometry, color: string, accent: string) {
   }
   for (let plant = 0; plant < 7; plant++) {
     const x = (plant - 3) * .218, h = .33 + plant % 3 * .05;
-    g.rod([x, .47, 0], [x, .48 + h, .025], .007, '#60723e');
+    g.rod([x, .47, 0], [x, .48 + h, .025], .007, studioMaterialTokens.flowerStem);
     for (let j = 0; j < 14; j++) {
       const a = j * 2.4 + plant, tier = j % 4, origin: V3 = [x, .50 + tier * .049, 0];
       g.leaf(origin, [x + Math.cos(a) * .18, .60 + tier * .063, Math.sin(a) * .19], .047, shaded(accent, .80 + (j + plant) % 5 * .075), .028, 5, j % 4 === 0);
@@ -192,13 +193,13 @@ function floralPlanter(g: AccessoryGeometry, color: string, accent: string) {
     }
     for (let f = 0; f < 3; f++) {
       const fx = x + (f - 1) * .050, fy = .828 + plant % 3 * .052 + f % 2 * .032 + Math.sin(plant * 1.3 + f) * .025, fz = (f - 1) * .044;
-      g.rod([x, .63, 0], [fx, fy, fz], .003, '#6e824a');
-      const petals = plant % 3 === 0 ? '#d9b283' : plant % 3 === 1 ? '#eddec3' : '#c99d96';
+      g.rod([x, .63, 0], [fx, fy, fz], .003, studioMaterialTokens.flowerTwig);
+      const petals = plant % 3 === 0 ? studioMaterialTokens.petalOchre : plant % 3 === 1 ? studioMaterialTokens.petalCream : studioMaterialTokens.petalRose;
       for (let petal = 0; petal < 5; petal++) {
         const a = petal * Math.PI * 2 / 5;
         g.leaf([fx, fy, fz], [fx + Math.cos(a) * .046, fy + .014, fz + Math.sin(a) * .046], .025, petals, .010, 4);
       }
-      g.orb(.012, [fx, fy + .015, fz], '#b99645', [1, .55, 1]);
+      g.orb(.012, [fx, fy + .015, fz], studioMaterialTokens.flowerCenter, [1, .55, 1]);
     }
   }
 }
@@ -211,7 +212,7 @@ function suspension(g: AccessoryGeometry, color: string, accent: string, lower: 
 
 function globePendant(g: AccessoryGeometry, color: string, accent: string) {
   suspension(g, color, accent, 2.34);
-  g.orb(.221, [0, 2.109, 0], '#eee1bb', [1, 1, 1], 'glow');
+  g.orb(.221, [0, 2.109, 0], studioMaterialTokens.globeDiffuser, [1, 1, 1], 'glow');
   g.cylinder(.078, .029, [0, 2.326, 0], accent, 'metal', .06, [0, 0, 0], 20);
   g.ring(.221, .009, [0, 2.11, 0], color, 'metal');
   g.cylinder(.048, .024, [0, 1.895, 0], accent, 'metal', .026, [0, 0, 0], 12);
@@ -219,7 +220,7 @@ function globePendant(g: AccessoryGeometry, color: string, accent: string) {
 
 function rattanPendant(g: AccessoryGeometry, color: string, accent: string) {
   suspension(g, accent, accent, 2.39);
-  g.orb(.072, [0, 2.16, 0], '#ffe5a9', [1, 1.2, 1], 'glow');
+  g.orb(.072, [0, 2.16, 0], studioMaterialTokens.rattanBulb, [1, 1.2, 1], 'glow');
   const radius = (t: number) => .13 + Math.sin(t * Math.PI * .94) * .197;
   for (let rib = 0; rib < 24; rib++) {
     const a = rib * Math.PI * 2 / 24;
@@ -240,7 +241,7 @@ function floorLamp(g: AccessoryGeometry, color: string, accent: string) {
   g.cylinder(.012, 1.31, [-.075, .69, 0], accent, 'metal', .019);
   g.rod([-.075, 1.337, 0], [.13, 1.54, 0], .017, accent, 'metal');
   g.cylinder(.115, .26, [.13, 1.48, 0], color, 'matte', .19, [0, 0, 0], 28);
-  g.cylinder(.186, .007, [.13, 1.348, 0], '#f7dca1', 'glow', .186, [0, 0, 0], 28);
+  g.cylinder(.186, .007, [.13, 1.348, 0], studioMaterialTokens.floorLampDiffuser, 'glow', .186, [0, 0, 0], 28);
   g.ring(.192, .008, [.13, 1.35, 0], accent, 'metal');
   g.ring(.116, .006, [.13, 1.61, 0], accent, 'metal');
   g.cylinder(.025, .032, [.13, 1.631, 0], accent, 'metal');
@@ -263,7 +264,7 @@ function chandelier(g: AccessoryGeometry, color: string, accent: string) {
     g.rod([0, 2.11, 0], [x * .72, 2.065, z * .72], .014, accent, 'metal');
     g.rod([x * .72, 2.065, z * .72], [x, 2.155, z], .014, accent, 'metal');
     g.cylinder(.048, .046, [x, 2.169, z], color, 'metal');
-    g.orb(.127, [x, 2.313, z], '#f0e3c1', [1, 1.1, 1], 'glow');
+    g.orb(.127, [x, 2.313, z], studioMaterialTokens.chandelierDiffuser, [1, 1.1, 1], 'glow');
     g.cylinder(.049, .018, [x, 2.179, z], accent, 'metal', .042);
   }
   g.orb(.038, [0, 2.06, 0], accent, [1, 1, 1], 'metal');
@@ -278,9 +279,9 @@ function bottle(g: AccessoryGeometry, at: V3, color: string, scale = 1, rotation
   part(new CylinderGeometry(.032, .034, .17, 10), [0, .085, 0], color);
   part(new CylinderGeometry(.014, .032, .039, 10), [0, .189, 0], color);
   part(new CylinderGeometry(.013, .013, .055, 10), [0, .234, 0], color);
-  part(new CylinderGeometry(.014, .014, .025, 10), [0, .254, 0], '#c1a36e', 'metal');
+  part(new CylinderGeometry(.014, .014, .025, 10), [0, .254, 0], studioMaterialTokens.bottleCap, 'metal');
   part(new CylinderGeometry(.0345, .0345, .059, 10), [0, .106, 0], CERAMIC);
-  part(new BoxGeometry(.027, .017, .002), [0, .107, .034], '#71462e');
+  part(new BoxGeometry(.027, .017, .002), [0, .107, .034], studioMaterialTokens.bottleLabel);
 }
 
 function trolley(g: AccessoryGeometry, color: string, accent: string) {
@@ -300,14 +301,14 @@ function trolley(g: AccessoryGeometry, color: string, accent: string) {
   g.rod([.443, .925, -.19], [.443, .925, .19], .014, accent, 'metal');
   g.rod([.443, .925, -.11], [.443, .925, .11], .019, DARK);
   for (let i = 0; i < 7; i++) {
-    g.cylinder(.116, .011, [-.24, .245 + i * .012, .022], i % 2 ? CERAMIC : '#c7baa2', 'matte', .113, [0, 0, 0], 20);
+    g.cylinder(.116, .011, [-.24, .245 + i * .012, .022], i % 2 ? CERAMIC : studioMaterialTokens.trolleyPlate, 'matte', .113, [0, 0, 0], 20);
   }
-  g.box([.225, .074, .18], [.2, .273, .026], '#d6c9ae');
-  for (let i = 0; i < 4; i++) g.box([.228, .008, .183], [.2, .245 + i * .019, .026], '#eee3cc');
-  bottle(g, [-.255, .744, -.063], '#405747', .83);
-  bottle(g, [-.13, .744, -.063], '#593d2a', .72);
+  g.box([.225, .074, .18], [.2, .273, .026], studioMaterialTokens.trolleyLinen);
+  for (let i = 0; i < 4; i++) g.box([.228, .008, .183], [.2, .245 + i * .019, .026], studioMaterialTokens.trolleyLinenEdge);
+  bottle(g, [-.255, .744, -.063], studioMaterialTokens.trolleyGreenBottle, .83);
+  bottle(g, [-.13, .744, -.063], studioMaterialTokens.trolleyAmberBottle, .72);
   g.cylinder(.14, .012, [.19, .752, .015], accent, 'metal', .14, [0, 0, 0], 20);
-  g.orb(.134, [.19, .763, .015], '#9baca5', [1, .76, 1], 'metal');
+  g.orb(.134, [.19, .763, .015], studioMaterialTokens.trolleyCloche, [1, .76, 1], 'metal');
   g.orb(.015, [.19, .879, .015], accent, [1, 1, 1], 'metal');
 }
 
@@ -323,7 +324,7 @@ function menuBoard(g: AccessoryGeometry, color: string, accent: string) {
   g.box([.495, .61, .024], [0, .787, .109], DARK, 'matte', [-.12, 0, 0]);
   g.box([.43, .018, .075], [0, .483, .181], shaded(color, .83));
   g.box([.074, .014, .019], [-.115, .502, .184], CERAMIC);
-  g.box([.042, .027, .035], [.14, .506, .18], '#a1917b');
+  g.box([.042, .027, .035], [.14, .506, .18], studioMaterialTokens.menuChalk);
 }
 
 function wineShelf(g: AccessoryGeometry, color: string, accent: string) {
@@ -340,13 +341,13 @@ function wineShelf(g: AccessoryGeometry, color: string, accent: string) {
       const x = -.403 + slot * .267;
       g.box([.02, .39, .35], [x + .125, y + .197, 0], shaded(color, .88));
       for (let bottleIndex = 0; bottleIndex < 2; bottleIndex++) {
-        bottle(g, [x + (bottleIndex ? .045 : -.045), y + .063, -.094], slot % 3 === 0 ? '#573c31' : '#384f3e', .93, [Math.PI / 2, 0, 0]);
+        bottle(g, [x + (bottleIndex ? .045 : -.045), y + .063, -.094], slot % 3 === 0 ? studioMaterialTokens.rackAmberBottle : studioMaterialTokens.rackGreenBottle, .93, [Math.PI / 2, 0, 0]);
       }
       g.box([.115, .025, .018], [x, y + .012, .212], accent, 'metal');
     }
   }
-  for (let i = 0; i < 6; i++) bottle(g, [-.41 + i * .16, 1.487, -.026], i % 3 === 0 ? '#674329' : '#385342', 1.05);
-  g.box([1.057, .012, .012], [0, 1.82, .171], '#efcd8d', 'glow');
+  for (let i = 0; i < 6; i++) bottle(g, [-.41 + i * .16, 1.487, -.026], i % 3 === 0 ? studioMaterialTokens.shelfAmberBottle : studioMaterialTokens.shelfGreenBottle, 1.05);
+  g.box([1.057, .012, .012], [0, 1.82, .171], studioMaterialTokens.shelfLightStrip, 'glow');
   for (let i = 0; i < 7; i++) {
     const x = -.4 + i * .135;
     g.cylinder(.018, .037, [x, 1.776, .115], CERAMIC, 'metal');

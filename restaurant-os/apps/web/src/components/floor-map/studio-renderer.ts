@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/renderer.json';
 import {
   AmbientLight,
   Color,
@@ -56,7 +57,7 @@ export class StudioSVGRenderer {
   toneMapping: ToneMapping = NoToneMapping;
   toneMappingExposure = 1;
   private readonly size = new Vector2(1, 1);
-  private readonly clearColor = new Color('#191d1a');
+  private readonly clearColor = new Color(studioMaterialTokens.previewBackdrop);
   private readonly originalOpacity: string;
   private readonly outputCanvas: HTMLCanvasElement | null;
   private readonly outputContext: CanvasRenderingContext2D | null;
@@ -341,7 +342,7 @@ export async function captureStudioThumbnailAsync(
   canvas.width = Math.max(1, Math.round(size.x * scale));
   canvas.height = Math.max(1, Math.round(size.y * scale));
   const context = canvas.getContext('2d', { alpha: true });
-  if (!context) throw new Error('Não foi possível desenhar a miniatura.');
+  if (!context) throw new Error('Thumbnail rendering failed.');
   const xml = new XMLSerializer().serializeToString(renderer.svgRenderer.domElement);
   const background = renderer.svgRenderer.domElement.style.backgroundColor;
   const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
@@ -372,13 +373,13 @@ export async function captureStudioThumbnailAsync(
         }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const result = canvas.toDataURL(mimeType, Math.max(0, Math.min(1, quality)));
-        if (!/^data:image\/(?:png|webp|jpeg)[;,]/.test(result)) throw new Error('Não foi possível codificar a miniatura.');
+        if (!/^data:image\/(?:png|webp|jpeg)[;,]/.test(result)) throw new Error('Thumbnail encoding failed.');
         finish(result);
       } catch (error) {
-        finish(undefined, error instanceof Error ? error : new Error('Não foi possível desenhar a miniatura.'));
+        finish(undefined, error instanceof Error ? error : new Error('Thumbnail rendering failed.'));
       }
     };
-    image.onerror = () => finish(undefined, new Error('Não foi possível carregar a miniatura.'));
+    image.onerror = () => finish(undefined, new Error('Thumbnail image could not be loaded.'));
     signal?.addEventListener('abort', abort, { once: true });
     // A caller may have cancelled while preparing this synchronous snapshot.
     if (signal?.aborted) abort();

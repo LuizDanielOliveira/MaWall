@@ -1,3 +1,4 @@
+import { prepareStudioFixtureSource } from './testing/studio-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -5,7 +6,7 @@ import test from 'node:test';
 
 const modelUrl = new URL('../components/floor-map/salon-studio-model.ts', import.meta.url);
 const ts = createRequire(modelUrl)('typescript');
-const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
+const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(prepareStudioFixtureSource(source), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText).toString('base64');
 const typesUrl = moduleUrl(await readFile(new URL('./floor-object-types.ts', modelUrl), 'utf8'));

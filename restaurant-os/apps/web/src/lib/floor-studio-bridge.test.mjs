@@ -18,6 +18,7 @@ const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query
 const { FloorStudioBridge } = await import('../features/floor/FloorStudioBridge.tsx');
 const { FloorSection } = await import('../features/floor/FloorSection.tsx');
 await initPtBrI18n();
+await (await import('../i18n/index.ts')).ensureLocalePart('salonStudio');
 const { ApiError } = await import('./api-error.ts');
 const { deriveStudioDocument, serializeStudioLayout } = await import('../components/floor-map/salon-studio-persistence.ts');
 

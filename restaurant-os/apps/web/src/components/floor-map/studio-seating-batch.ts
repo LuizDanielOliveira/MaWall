@@ -1,3 +1,4 @@
+import studioMaterialTokens from './studio-materials/seating-batch.json';
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -46,7 +47,7 @@ export function batchSeatingGeometry(source: Group): Group {
     const key = surfaceKey(material);
     let bucket = buckets.get(key);
     if (!bucket) {
-      const clone = material.clone(); clone.color.set('#ffffff'); clone.vertexColors = true;
+      const clone = material.clone(); clone.color.set(studioMaterialTokens.vertexColorBase); clone.vertexColors = true;
       // Material.clone shares maps, but Three does not copy these shader hooks.
       // Texture lifetime belongs to the studio surface provider, never a batch.
       clone.onBeforeCompile = material.onBeforeCompile;
