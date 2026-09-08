@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -344,6 +345,31 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
+/** The optional salon has stable runtime and artwork domains. Use Three's
+ * published source entry instead of its two prebundled monoliths, so those
+ * domains can be cached independently without changing renderer or geometry.
+ * Dependencies stay in their own groups: capturing React here would make the
+ * public shell/waiter download 3D code before the user requests the salon. */
+const STUDIO_RUNTIME_CHUNKS = [
+  { name: 'studio-three-math', test: /[\\/]three[\\/]src[\\/](?:math[\\/]|constants\.js|utils\.js)/ },
+  { name: 'studio-three-core', test: /[\\/]three[\\/]src[\\/]core[\\/]/ },
+  { name: 'studio-three-geometry', test: /[\\/]three[\\/]src[\\/](?:geometries|extras)[\\/]/ },
+  { name: 'studio-three-materials', test: /[\\/]three[\\/]src[\\/](?:materials|textures)[\\/]/ },
+  { name: 'studio-three-world', test: /[\\/]three[\\/]src[\\/](?:objects|scenes|cameras|lights|animation|audio|helpers)[\\/]/ },
+  { name: 'studio-three-shaders', test: /[\\/]three[\\/]src[\\/]renderers[\\/]shaders[\\/]/ },
+  { name: 'studio-three-gpu', test: /[\\/]three[\\/]src[\\/]renderers[\\/](?!shaders[\\/])/ },
+  { name: 'studio-three-loaders', test: /[\\/]three[\\/]src[\\/](?:loaders|renderers[\\/]common)[\\/]/ },
+  { name: 'studio-three-addons', test: /[\\/](?:three[\\/]examples[\\/]jsm|three-stdlib)[\\/]/ },
+  { name: 'studio-react-reconciler', test: /[\\/]react-reconciler[\\/]/ },
+  { name: 'react-dom-runtime', test: /[\\/]react-dom[\\/]/ },
+  { name: 'studio-fiber', test: /[\\/]@react-three[\\/]fiber[\\/]/ },
+  { name: 'studio-scene-controls', test: /[\\/]@react-three[\\/]drei[\\/]/ },
+  { name: 'studio-art-equipment', test: /[\\/]floor-map[\\/](?:StudioEquipment|StudioAccessories|studio-equipment-geometry|studio-accessory-geometry)\.tsx?$/ },
+  { name: 'studio-art-seating', test: /[\\/]floor-map[\\/](?:SalonFurniture|StudioSeating|StudioSeatingBatch|StudioArcadeAvatar|studio-arcade-geometry|studio-seating-layout|studio-seating-batch)\.tsx?$/ },
+  { name: 'studio-art-architecture', test: /[\\/]floor-map[\\/](?:SalonStudioFloor|StudioArchitecture|StudioStructure|StudioDecor|StudioFoliageGeometry|StudioSurfaceMaterial|StudioMaterialLighting|StudioSign|studio-surface-maps|studio-reflection-environment)\.tsx?$/ },
+  { name: 'studio-art-staff', test: /[\\/]floor-map[\\/](?:StudioStaffAvatar|studio-staff-geometry)\.tsx?$/ },
+].map(group => ({ ...group, priority: 20, entriesAware: true, includeDependenciesRecursively: false }));
+
 type WorkboxManifestEntry = {
   url: string;
   revision?: string | null;
@@ -435,6 +461,9 @@ export default defineConfig(({ mode }) => {
       )
     : {};
   return {
+    resolve: {
+      alias: [{ find: /^three$/, replacement: createRequire(import.meta.url).resolve('three/src/Three.js') }],
+    },
     // Vite normalmente carrega .env/.env.local por conta propria, alem do
     // loadEnv acima. No candidato apontamos para o diretorio versionado vazio e
     // usamos um prefixo que nenhum VITE_* satisfaz; so os defines allowlisted
@@ -572,7 +601,21 @@ export default defineConfig(({ mode }) => {
       // e `build.commonjsOptions` virou no-op — por isso saiu daqui. O dev
       // continua a depender do `optimizeDeps.include` abaixo.
       rolldownOptions: {
-        output: { codeSplitting: { groups: [REALTIME_TRANSPORT_CHUNK] } },
+        // Three has real core/material/geometry cycles across these domains.
+        // Without ordered initialization the emitted engine throws "Class
+        // extends value undefined" before creating a canvas. Keep Rolldown's
+        // initialization wrappers; chunk size alone cannot prove a working build.
+        preserveEntrySignatures: 'allow-extension',
+        output: {
+          strictExecutionOrder: true,
+          // Ordered chunks name the shared application body "web". Its CSS
+          // remains the public entry stylesheet, whose index-* name is part of
+          // the offline manifest and the existing global-CSS budget contract.
+          assetFileNames: asset => asset.names.includes('web.css')
+            ? 'assets/index-[hash][extname]'
+            : 'assets/[name]-[hash][extname]',
+          codeSplitting: { groups: [REALTIME_TRANSPORT_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
+        },
       },
     },
     /*

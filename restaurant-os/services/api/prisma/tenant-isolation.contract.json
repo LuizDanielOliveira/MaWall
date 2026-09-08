@@ -169,7 +169,8 @@
       "MenuVersionProduct",
       "KitchenTicketItem",
       "BillSplitItem",
-      "PurchaseOrderItem"
+      "PurchaseOrderItem",
+      "FloorMapStudio"
     ]
   },
   "inheritedScopes": {
@@ -280,6 +281,13 @@
         "relation": "ingredient",
         "foreignKey": "ingredientId",
         "target": "Ingredient"
+      }
+    ],
+    "FloorMapStudio": [
+      {
+        "relation": "floorMap",
+        "foreignKey": "floorMapId",
+        "target": "FloorMap"
       }
     ]
   },

@@ -2190,9 +2190,20 @@ model FloorMap {
 
   areas   FloorArea[]
   objects FloorObject[]
+  studio  FloorMapStudio?
 
   @@index([tenantId, branchId])
   @@index([branchId, isActive])
+}
+
+// Optional visual layout; excluded from the classic floor-map payload.
+model FloorMapStudio {
+  floorMapId String   @id
+  layout     Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  floorMap FloorMap @relation(fields: [floorMapId], references: [id], onDelete: Cascade)
 }
 
 model FloorArea {
