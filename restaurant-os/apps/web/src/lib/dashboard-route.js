@@ -26,6 +26,13 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
 ]);
 
 export const DASHBOARD_REPORT_IDS = Object.freeze([
+  // "day" e a RAIZ de /app/reports desde 08/09/2026: quem abre Relatorios cai
+  // no recado do dia, nao numa barra de dezesseis abas. "overview" continua
+  // inteira, com URL propria; nada de relatorio saiu do produto.
+  "day",
+  // "ask" monta o relatorio a partir de perguntas — a pilha de respostas vira
+  // o documento. Ver AskPanel.tsx.
+  "ask",
   "overview",
   "full",
   "impact",
@@ -156,8 +163,15 @@ export function dashboardTablePath(section, tableId) {
   return `${dashboardSectionPath(section)}/table/${encodeURIComponent(tableId)}`;
 }
 
+/**
+ * A raiz de /app/reports e o RECADO DO DIA, nao a Visao geral.
+ *
+ * Ate 08/09/2026 "overview" ocupava a raiz. Ela continua existindo inteira em
+ * /app/reports/overview — o que mudou e qual leitura recebe quem chega sem
+ * pedir nada.
+ */
 export function dashboardReportPath(reportId) {
-  return reportId === "overview"
+  return reportId === "day"
     ? dashboardSectionPath("reports")
     : `${dashboardSectionPath("reports")}/${encodeURIComponent(reportId)}`;
 }

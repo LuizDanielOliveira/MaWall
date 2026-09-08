@@ -34,6 +34,11 @@ export const DASHBOARD_SECTIONS = [
     "help",
 ];
 export const REPORT_IDS = [
+    // "day" e "ask" sao as duas portas de Relatorios desde 08/09/2026: "day" e a
+    // RAIZ de /app/reports (o recado do dia) e "ask" monta o relatorio a partir
+    // de perguntas. Os quinze relatorios seguem inteiros, atras da gaveta.
+    "day",
+    "ask",
     "overview",
     "full",
     "impact",
@@ -118,7 +123,9 @@ export const PLATFORM_TABS = [
     "impact",
 ];
 const dashboardRoutes = DASHBOARD_SECTIONS.map((id) => `/app/${id}`);
-const reportRoutes = REPORT_IDS.filter((id) => id !== "overview").map((id) => `/app/reports/${id}`);
+// "day" nao entra: ELE e /app/reports, que ja vem em `dashboardRoutes`. Era
+// "overview" ate 08/09/2026, quando a raiz da secao mudou de dona.
+const reportRoutes = REPORT_IDS.filter((id) => id !== "day").map((id) => `/app/reports/${id}`);
 const platformRoutes = PLATFORM_TABS.map((tab) => `/platform/tenants/:tenantId/${tab}`);
 export const HELP_ROUTE_INVENTORY = Object.freeze([
     "/",

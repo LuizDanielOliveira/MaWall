@@ -498,7 +498,11 @@
   padding: 7px 11px;
   border: 1px solid color-mix(in srgb, var(--ros-brand-action) 32%, transparent);
   border-radius: var(--kds-radius-sm);
-  background: color-mix(in srgb, var(--ros-brand-action) 7%, var(--ros-surface));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-action) 7%,
+    var(--ros-surface)
+  );
   color: var(--ros-text);
   font-size: 0.75rem;
 }
@@ -781,7 +785,11 @@
 .kds-ticket.is-pending {
   border-style: dashed;
   border-color: var(--ros-brand-strong);
-  background: color-mix(in srgb, var(--ros-brand-strong) 7%, var(--kds-card-bg));
+  background: color-mix(
+    in srgb,
+    var(--ros-brand-strong) 7%,
+    var(--kds-card-bg)
+  );
 }
 
 .kds-ticket-undo {
@@ -1310,6 +1318,47 @@
   cursor: not-allowed;
 }
 
+/*
+ * TRABALHANDO NAO E DESLIGADO.
+ *
+ * `:disabled` apaga o botao para 55%, e um retangulo palido no meio do
+ * servico le como defeito — foi exatamente assim que a Cozinha em Fluxo foi
+ * reportada em 07/09/2026: "os pedidos em preparo estao bugados", com o
+ * "Marcar pronto" parecendo um botao morto. Enquanto o passe viaja, o botao
+ * mantem a cor cheia e o icone gira: a tela diz "estou enviando", nao "estou
+ * quebrado". O clique continua bloqueado (o `disabled` do HTML segue la) —
+ * o que muda e o que a pessoa ve.
+ */
+.kds-ticket-action.is-working:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+.kds-ticket-action.is-working > svg:first-of-type {
+  animation: kds-spin 900ms linear infinite;
+}
+
+/*
+ * Sem autoridade para esta acao: a razao escrita no lugar do botao. Ver o
+ * comentario em KdsTicketCard.tsx.
+ */
+.kds-ticket-blocked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--kds-action-h);
+  margin: 0;
+  padding: 0 12px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  color: var(--ros-text-muted);
+  font-family: var(--kds-font);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .kds-ticket-action.action-start {
   border-color: color-mix(in srgb, var(--kds-open) 55%, transparent);
   background: color-mix(in srgb, var(--kds-open) 13%, transparent);
@@ -1514,8 +1563,16 @@
 
 /* Muda de cor SOMENTE com a pressão: neutro → âmbar → vermelho escuro. */
 .kds-kiosk-topbar.level-high {
-  border-bottom-color: color-mix(in srgb, var(--kds-preparing) 55%, transparent);
-  background: color-mix(in srgb, var(--kds-preparing) 14%, var(--ros-surface-soft));
+  border-bottom-color: color-mix(
+    in srgb,
+    var(--kds-preparing) 55%,
+    transparent
+  );
+  background: color-mix(
+    in srgb,
+    var(--kds-preparing) 14%,
+    var(--ros-surface-soft)
+  );
 }
 
 .kds-kiosk-topbar.level-critical {
@@ -1828,10 +1885,17 @@
 
 /* ---- Histórico ------------------------------------------------------------ */
 
-/* O historico mora na gaveta (.kds-drawer, no fim da folha); a tabela e a
-   mesma de antes. */
+/*
+ * O histórico mora na gaveta (.kds-drawer, no fim da folha) e é uma LISTA, não
+ * uma planilha — o porquê está em KdsHistory.tsx. Três números em cima, uma
+ * linha por pedido embaixo, e nenhuma coluna reservada para dado que quase
+ * nunca existe.
+ */
 .kds-history-body {
-  padding: 2px 13px 13px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 4px 14px 16px;
 }
 
 .kds-history-empty {
@@ -1840,32 +1904,129 @@
   font-size: 0.75rem;
 }
 
-.kds-history-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.75rem;
+/* Leitura de conjunto: quantos saíram, quantos furaram o prazo, em quanto
+   tempo. É o que a tabela antiga não dizia em lugar nenhum. */
+.kds-hist-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--kds-radius);
+  background: var(--ros-border);
 }
 
-.kds-history-table th {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--ros-border);
+.kds-hist-summary > div {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px 11px;
+  background: var(--kds-card-bg);
+}
+
+.kds-hist-summary dt {
   color: var(--ros-text-muted);
   font-size: 0.625rem;
   font-weight: 760;
   letter-spacing: 0.07em;
-  text-align: left;
   text-transform: uppercase;
 }
 
-.kds-history-table td {
-  padding: 7px 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ros-border) 55%, transparent);
-  color: var(--ros-text-soft);
+.kds-hist-summary dd {
+  margin: 0;
+  font-family: var(--kds-display);
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1;
 }
 
-.kds-hist-late {
-  color: var(--ros-danger);
+.kds-hist-summary > div.is-late dd {
+  color: var(--kds-late);
+}
+
+.kds-hist-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cada pedido é uma linha de três partes: identidade à esquerda, procedência
+   embaixo dela, tempo à direita. O trilho colorido diz o veredito sem
+   depender de ler o texto. */
+.kds-hist-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--ros-border);
+  border-left: 3px solid var(--kds-ready);
+  border-radius: var(--kds-radius-sm);
+  background: var(--kds-card-bg);
+}
+
+.kds-hist-row.is-late {
+  border-left-color: var(--kds-late);
+}
+
+.kds-hist-row-id {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.kds-hist-row-id strong {
+  font-family: var(--kds-mono);
+  font-size: 0.8125rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.kds-hist-row-id span {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.kds-hist-row-meta {
+  grid-column: 1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: 0.71875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-hist-row-time {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-content: center;
+  justify-items: end;
+  gap: 2px;
+}
+
+.kds-hist-row-time strong {
+  font-family: var(--kds-mono);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.kds-hist-row-time span {
+  color: var(--ros-text-muted);
+  font-size: 0.625rem;
+  font-weight: 760;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kds-hist-row.is-late .kds-hist-row-time span {
+  color: var(--kds-late);
 }
 
 /* ---- Mensagens / ajuda ---------------------------------------------------- */
@@ -2078,9 +2239,8 @@
     grid-auto-flow: column;
   }
 
-  .kds-history-table th:nth-child(n + 5),
-  .kds-history-table td:nth-child(n + 5) {
-    display: none;
+  .kds-hist-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2130,6 +2290,7 @@
   .kds-pass-order.is-complete,
   .kds-ticket-undo,
   .kds-ticket-undo-text > svg,
+  .kds-ticket-action.is-working > svg:first-of-type,
   .kds-spin {
     animation: none;
   }
@@ -2500,7 +2661,8 @@
 }
 
 .kds-focus-row.is-selected {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ros-brand-strong) 55%, transparent);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--ros-brand-strong) 55%, transparent);
 }
 
 .kds-focus-row.is-pending {
@@ -2766,9 +2928,31 @@
 }
 
 .kds-drawer {
+  /*
+   * A gaveta e um PORTAL: ela monta no <body>, FORA de `.kds-board`, e por
+   * isso nao herda nenhum `--kds-*` — todos sao declarados na raiz do quadro.
+   * Sem estes apelidos, `var(--kds-ready)` num `border-color` cai em
+   * `currentColor` (o trilho de status do historico some), `var(--kds-card-bg)`
+   * cai em transparente (os ladrilhos do resumo somem) e `var(--kds-radius-sm)`
+   * cai em zero (o botao de fechar perde o canto). Os tres ja estavam mortos
+   * aqui desde que a gaveta nasceu; agora apontam para os mesmos tokens do
+   * sistema que o quadro usa.
+   */
+  --kds-radius: var(--ros-radius-md, 14px);
+  --kds-radius-sm: var(--ros-radius-sm, 8px);
+  --kds-card-bg: var(--ros-surface);
+  --kds-font: var(--ros-font-ui, system-ui, sans-serif);
+  --kds-mono: var(--ros-font-mono, ui-monospace, monospace);
+  --kds-display: var(--ros-font-display, var(--kds-font));
+  --kds-ready: var(--ros-success, #3d8f5f);
+  --kds-late: var(--ros-danger, #bf4040);
+
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  width: min(46rem, 100%);
+  /* Era 46rem, largura pedida pela tabela de seis colunas. A lista cabe em
+     34rem sem apertar, e a gaveta deixa de ser um painel com mais vazio do
+     que conteudo. */
+  width: min(34rem, 100%);
   height: 100%;
   background: var(--ros-surface);
   color: var(--ros-text);
@@ -2814,14 +2998,19 @@
   cursor: pointer;
 }
 
+/* Corpo REBAIXADO: o cabecalho fica na superficie da gaveta e a lista corre
+   sobre o fundo da tela, entao cada linha le como um cartao em cima dela e
+   nao como texto solto num painel branco. */
 .kds-drawer-body {
   overflow: auto;
   padding: 8px 6px 16px;
+  background: var(--ros-canvas);
 }
 
 .kds-drawer-backdrop.is-closing {
   pointer-events: none;
-  animation: kds-drawer-fade var(--ros-duration-press, 90ms) ease-in reverse both;
+  animation: kds-drawer-fade var(--ros-duration-press, 90ms) ease-in reverse
+    both;
 }
 
 .kds-drawer-backdrop.is-closing .kds-drawer {

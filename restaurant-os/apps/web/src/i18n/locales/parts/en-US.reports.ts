@@ -82,7 +82,96 @@ const enUSReports: ReportsResource = {
       title: "Restaurant OS — Report",
       period: "Period: {{from}} to {{to}} · Issued on {{issuedAt}}",
     },
+    /* "The day" (A) and "Ask" (C) — 08/09/2026. */
+    day: {
+      eyebrow: "The day, in one sentence",
+      groupsEyebrow: "Open the detail",
+      attentionEyebrow_one: "Needs your attention · {{count}}",
+      attentionEyebrow_other: "Needs your attention · {{count}}",
+      calmTitle: "Nothing needs your attention in this period.",
+      calmBody:
+        "The numbers below agree with each other. The detail is still there whenever you want to check line by line.",
+      inTitle: "Came in",
+      inBody_one:
+        "across {{count}} closed bill, average ticket {{ticket}}. Base: bills closed in the period.",
+      inBody_other:
+        "across {{count}} closed bills, average ticket {{ticket}}. Base: bills closed in the period.",
+      gotTitle: "Received",
+      gotBodyMatch: "exactly what the bills closed. {{methods}}",
+      gotBodyDiff: "{{delta}} against what the bills closed. {{methods}}",
+      gotMethods: "Cash {{cash}} · cards {{cards}} · Pix {{pix}}.",
+      leftTitle: "Left over",
+      leftBody:
+        "in gross margin, {{percent}}% of net sales, after {{cmv}} of estimated COGS.",
+      leftBodyNoCmv:
+        "in gross margin — but estimated COGS is {{cmv}}, because no stock movement was generated. A fragile number, not a conclusion.",
+      openGroup: "Open",
+      groups: {
+        money: "Money",
+        operation: "Operation",
+        catalog: "Catalogue",
+        people: "People",
+      },
+      groupCount_one: "{{count}} report",
+      groupCount_other: "{{count}} reports",
+    },
+    ask: {
+      eyebrow: "Ask about the period",
+      lead: "Pick a question. The answer comes with the number, the sentence and the source that proved it.",
+      questionsAria: "Ready-made questions",
+      loading: "Working…",
+      source: "Source",
+      period: "Period",
+      openDetail: "Open the full report",
+      add: "Keep in the report",
+      added: "Kept",
+      stack_one: "{{count}} answer kept",
+      stack_other: "{{count}} answers kept",
+      stackEmpty: "No answers kept yet.",
+      generate: "Generate report",
+      clear: "Clear",
+      csvQuestion: "Question",
+      csvAnswer: "Answer",
+      csvDetail: "Reading",
+      csvSource: "Source",
+      q: {
+        income: "How much came in?",
+        reconcile: "Does it match the till?",
+        best: "What sold most?",
+        margin: "Where did I lose margin?",
+        channel: "Where did the orders come from?",
+      },
+      a: {
+        incomeDetail_one:
+          "Net sales of {{count}} closed bill, average ticket {{ticket}}. Gross {{gross}}, discounts {{discount}}.",
+        incomeDetail_other:
+          "Net sales of {{count}} closed bills, average ticket {{ticket}}. Gross {{gross}}, discounts {{discount}}.",
+        noReading: "No reading",
+        incomeSource: "closed bills",
+        reconcileMatch:
+          "Yes. {{received}} came in against {{net}} closed — no difference.",
+        reconcileDiff:
+          "No. {{received}} came in against {{net}} closed: {{delta}}. Check Reconciliation and Payments before any financial decision.",
+        reconcileSource: "payments × bills",
+        bestDetail:
+          "{{name}} leads with {{qty}} units and {{revenue}} of revenue in the period.",
+        bestEmpty:
+          "No item was recorded as sold in the period — the bills closed with no items drawn down.",
+        bestSource: "order items",
+        marginDetail:
+          "Gross margin of {{margin}} ({{percent}}%) with estimated COGS of {{cmv}} ({{cmvPercent}}% of sales). Recorded waste: {{waste}}.",
+        marginNoCmv:
+          "Estimated COGS is {{cmv}} because there was no stock movement: the {{percent}}% margin is the absence of cost, not a result. Record the stock draw-down and the margin becomes readable.",
+        marginSource: "inventory",
+        channelDetail:
+          "{{name}} leads with {{count}} orders and {{revenue}} gross in the period.",
+        channelEmpty: "No channel orders in the period.",
+        channelSource: "channels",
+      },
+    },
     tabs: {
+      day: "The day",
+      ask: "Ask",
       channels: "Channels",
       overview: "Overview",
       full: "Full report",

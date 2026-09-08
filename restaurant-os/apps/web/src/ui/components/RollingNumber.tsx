@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import "./rolling-number.css";
 
 /*
@@ -70,37 +70,47 @@ export function RollingNumber({
     <span className={classes}>
       <span className="ros-roll-sr">{value}</span>
       {words.map((word, wordIndex) => (
-        <span key={word.key} className="ros-roll-word" aria-hidden="true">
+        <Fragment key={word.key}>
+          {/* O espaco fica FORA da palavra. Dentro dela ele nao existia: a
+              palavra e um `inline-flex`, e um item anonimo so de espaco em
+              branco nao e gerado num container flex — "Caixa fechado" saia
+              "Caixafechado" e "R$ 88,00" saia "R$88,00" na tela toda. Aqui
+              fora, no contexto inline do `.ros-roll`, o espaco e um espaco
+              e a linha quebra nele como quebraria em texto. */}
           {wordIndex > 0 ? " " : null}
-          {[...word.text].map((ch, offset) => {
-            const index = word.start + offset;
-            const fromRight = chars.length - index;
-            const prior =
-              before && !settled ? before[before.length - fromRight] : undefined;
-            if (!isDigit(ch)) {
+          <span className="ros-roll-word" aria-hidden="true">
+            {[...word.text].map((ch, offset) => {
+              const index = word.start + offset;
+              const fromRight = chars.length - index;
+              const prior =
+                before && !settled
+                  ? before[before.length - fromRight]
+                  : undefined;
+              if (!isDigit(ch)) {
+                return (
+                  <span key={`c${fromRight}`} className="ros-roll-col">
+                    <span className="ros-roll-stack">
+                      <i>{ch}</i>
+                    </span>
+                  </span>
+                );
+              }
+              const shown = prior !== undefined && isDigit(prior) ? prior : ch;
               return (
-                <span key={`c${fromRight}`} className="ros-roll-col">
-                  <span className="ros-roll-stack">
-                    <i>{ch}</i>
+                <span key={`d${fromRight}`} className="ros-roll-col">
+                  <span
+                    className="ros-roll-stack"
+                    style={{ transform: `translateY(-${Number(shown)}em)` }}
+                  >
+                    {[...DIGITS].map((digit) => (
+                      <i key={digit}>{digit}</i>
+                    ))}
                   </span>
                 </span>
               );
-            }
-            const shown = prior !== undefined && isDigit(prior) ? prior : ch;
-            return (
-              <span key={`d${fromRight}`} className="ros-roll-col">
-                <span
-                  className="ros-roll-stack"
-                  style={{ transform: `translateY(-${Number(shown)}em)` }}
-                >
-                  {[...DIGITS].map((digit) => (
-                    <i key={digit}>{digit}</i>
-                  ))}
-                </span>
-              </span>
-            );
-          })}
-        </span>
+            })}
+          </span>
+        </Fragment>
       ))}
     </span>
   );

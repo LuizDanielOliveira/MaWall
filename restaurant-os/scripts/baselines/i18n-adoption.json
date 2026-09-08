@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/check-i18n-adoption.mjs",
-  "total": 1450,
+  "total": 1427,
   "files": {
     "app/App.tsx": 1,
     "components/alerts/AlertsBell.tsx": 2,
@@ -36,9 +36,7 @@
     "features/commerce/StorefrontAlert.tsx": 7,
     "features/commerce/order-alarm.ts": 118,
     "features/floor/FloorSection.tsx": 3,
-    "kds/KdsBoard.tsx": 71,
-    "kds/KdsEmpty.tsx": 9,
-    "kds/KdsHistory.tsx": 8,
+    "kds/KdsBoard.tsx": 65,
     "kds/KdsKioskPage.tsx": 21,
     "kds/KdsPassView.tsx": 17,
     "kds/KdsSection.tsx": 10,

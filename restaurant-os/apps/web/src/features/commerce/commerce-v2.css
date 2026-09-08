@@ -294,7 +294,19 @@
   opacity: 0.55;
 }
 
-.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) span {
+/*
+ * FILHO DIRETO, e nao descendente. Esta regra veste o RoTULO do cartao, que em
+ * `orders-metric` e `billing-metric` e um `<span>` filho direto. Escrita como
+ * descendente ela alcancava tambem os spans INTERNOS do RollingNumber, que
+ * vivem dentro do `<strong>` do valor: o dinheiro saia com 11px, caixa alta e
+ * `--ros-text-muted` — a tinta apagada do tema NORMAL. No cartao lider do
+ * caixa, cuja superficie e INVERTIDA, essa tinta e exatamente a cor do fundo:
+ * medido em 07/09/2026, `rgba(245,241,235,.66)` sobre `rgb(245,241,235)` no
+ * tema escuro e `rgba(32,28,24,.62)` sobre `rgb(32,28,24)` no claro. Contraste
+ * 1:1 — "Dinheiro fisico esperado na gaveta" ficava com o numero invisivel nos
+ * dois temas, e os outros tres cartoes mostravam o valor como se fosse rodape.
+ */
+.commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) > span {
   position: relative;
   z-index: 1;
   color: var(--ros-text-muted);
@@ -307,12 +319,17 @@
 .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) strong {
   position: relative;
   z-index: 1;
+  /* O numero vivo e uma caixa de 1em alinhada pela BASE: com `line-height: 1`
+     ela sobe acima da linha e o `overflow: hidden` de styles.css comeria o
+     topo dos digitos. A linha ganha folga e o corte sai — dinheiro nao leva
+     reticencias (varredura de 03/09/2026). */
+  overflow: visible;
   color: var(--ros-text);
   font-family: var(--ros-font-display);
   font-size: clamp(1.35rem, 1.1rem + 0.7vw, 1.8rem);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
-  line-height: 1;
+  line-height: 1.16;
 }
 
 .commerce-v2 :where(.orders-metric.is-alert, .cash-metric.is-danger) {
@@ -2783,7 +2800,9 @@
     gap: 0.1rem;
   }
 
-  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) > span:first-child {
+  .commerce-v2
+    :where(.orders-metric, .billing-metric, .cash-metric)
+    > span:first-child {
     font-size: 0.58rem;
     letter-spacing: 0.04em;
   }

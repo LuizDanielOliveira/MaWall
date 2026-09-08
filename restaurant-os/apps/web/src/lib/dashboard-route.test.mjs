@@ -34,12 +34,15 @@ test("gives every report a canonical, refresh-safe URL", () => {
     const pathname = dashboardReportPath(report);
     assert.deepEqual(
       parseDashboardRoute(pathname),
-      report === "overview"
+      report === "day"
         ? { section: "reports", entity: null }
         : { section: "reports", entity: { type: "report", id: report } },
     );
   }
   assert.equal(dashboardReportPath("impact"), "/app/reports/impact");
+  // A raiz e o recado do dia; a Visao geral tem URL propria desde 08/09/2026.
+  assert.equal(dashboardReportPath("day"), "/app/reports");
+  assert.equal(dashboardReportPath("overview"), "/app/reports/overview");
 });
 
 test("every settings panel is refresh-safe, not only subscription", () => {

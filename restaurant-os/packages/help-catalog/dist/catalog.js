@@ -97,6 +97,8 @@ const DASHBOARD_LABELS = {
     help: text("Central de Ajuda", "Help Center"),
 };
 const REPORT_LABELS = {
+    day: text("O dia", "The day"),
+    ask: text("Perguntar", "Ask"),
     overview: text("Visão geral", "Overview"),
     full: text("Relatório completo", "Full report"),
     impact: text("Impacto", "Impact"),
@@ -353,7 +355,9 @@ const dashboardSpecs = DASHBOARD_SECTIONS.map((section) => {
         routes.push(`/app/${section}/table/:tableId`);
     }
     if (section === "reports") {
-        routes.push(...REPORT_IDS.filter((id) => id !== "overview").map((id) => `/app/reports/${id}`));
+        // "day" fica de fora porque ELE e /app/reports — a raiz ja esta na lista
+        // acima. Era "overview" ate 08/09/2026, quando a raiz mudou de dona.
+        routes.push(...REPORT_IDS.filter((id) => id !== "day").map((id) => `/app/reports/${id}`));
         surfaceIds.push(...REPORT_IDS.map((id) => `dashboard.reports.${id}`));
     }
     if (section === "settings") {

@@ -688,6 +688,10 @@ const ptBR = {
       notes: "Ocorrências",
       wasLate: "Fora do prazo",
       onTime: "No prazo",
+      statDelivered: "Entregues",
+      statLate: "Fora do prazo",
+      statAverage: "Tempo médio",
+      totalTimeShort: "tempo total",
     },
     keys: {
       title: "Atalhos do KDS",

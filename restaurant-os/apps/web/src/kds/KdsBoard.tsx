@@ -252,6 +252,24 @@ export function KdsBoard({
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+
+  /*
+   * TRAVA DE TEMPO DO PASSE. `commitAction` limpa `busyTicketId` no `finally`,
+   * o que cobre sucesso e erro — mas nao cobre uma promessa que NUNCA volta.
+   * `fetch` nao tem prazo proprio: um tablet que perde a rede no meio do envio
+   * deixa a chamada pendurada, e com ela o botao do ticket, para sempre. Numa
+   * cozinha isso e um pedido que nao anda mais e ninguem sabe por que.
+   *
+   * Aqui o botao volta a aceitar toque depois de 20s. Nao e um cancelamento: o
+   * comando pode ter chegado ao servidor, e a fila do servidor continua sendo
+   * a verdade — a proxima leitura mostra o estado real. O que a trava garante
+   * e que a tela nunca fique presa num estado que so um F5 desfaz.
+   */
+  useEffect(() => {
+    if (!busyTicketId) return;
+    const timer = window.setTimeout(() => setBusyTicketId(null), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [busyTicketId]);
   // readyToPickup ja disparado nesta sessao: avisar duas vezes chama o cliente
   // duas vezes, e o 202 nao volta como estado no ticket.
   const [signalledOrderIds, setSignalledOrderIds] = useState<Set<string>>(

@@ -178,6 +178,34 @@ test("Foco e o padrao das preferencias; o modo gravado continua valendo", () => 
     assert.equal(loadKdsPrefs("bar").view, "focus", "focus e um valor aceito ao ler");
     store.set("kds-prefs-v1", JSON.stringify({ view: "nonsense" }));
     assert.equal(loadKdsPrefs("kitchen").view, "focus", "valor invalido cai no padrao");
+
+    /*
+     * MIGRACAO DO PADRAO (08/09/2026). Todo monitor que ja tinha rodado uma vez
+     * carregava `view: "flow"` gravado do tempo em que Fluxo era o unico
+     * caminho — e preferencia gravada vencia o padrao, entao o Foco nao chegou
+     * a ninguem. Um registro SEM a marca da geracao atual nao conta como
+     * escolha: a visualizacao volta ao padrao. O que foi escolhido de verdade
+     * (a praca fixada, a densidade) sobrevive, porque um monitor amarrado a uma
+     * praca nao pode perder a amarra por causa de uma troca de padrao.
+     */
+    store.set(
+      "kds-prefs-v1",
+      JSON.stringify({
+        view: "flow",
+        kioskView: "flow",
+        stationId: "grelha",
+        density: "compact",
+      }),
+    );
+    const migrado = loadKdsPrefs("kitchen");
+    assert.equal(migrado.view, "focus", "preferencia antiga nao segura o padrao velho");
+    assert.equal(migrado.kioskView, "focus");
+    assert.equal(migrado.stationId, "grelha", "a praca fixada sobrevive a migracao");
+    assert.equal(migrado.density, "compact", "a densidade sobrevive a migracao");
+
+    // Depois da migracao, uma escolha nova volta a valer para sempre.
+    saveKdsPrefs("kitchen", { view: "grid" });
+    assert.equal(loadKdsPrefs("kitchen").view, "grid");
   } finally {
     delete globalThis.localStorage;
   }
