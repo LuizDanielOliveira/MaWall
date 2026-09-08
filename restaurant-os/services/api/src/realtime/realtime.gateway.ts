@@ -1,4 +1,4 @@
-import { Logger, OnModuleDestroy } from '@nestjs/common';
+import { Logger, OnApplicationShutdown, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import {
@@ -97,10 +97,13 @@ export class RealtimeGateway
     OnGatewayInit,
     OnGatewayConnection,
     OnGatewayDisconnect,
-    OnModuleDestroy
+    OnModuleDestroy,
+    OnApplicationShutdown
 {
   private readonly logger = new Logger(RealtimeGateway.name);
   private redisClients: Array<Redis> = [];
+  private shuttingDown = false;
+  private redisShutdown?: Promise<void>;
   private readonly expiryTimers = new Map<
     string,
     ReturnType<typeof setTimeout>
@@ -122,12 +125,16 @@ export class RealtimeGateway
 
   async afterInit(server: Namespace) {
     await this.configureRedisAdapter(server);
+    if (this.shuttingDown) {
+      return;
+    }
     this.realtimeService.bindNamespace(server);
     this.startAuthorizationSweep();
     this.logger.log('Realtime gateway initialized at /realtime');
   }
 
-  async onModuleDestroy() {
+  onModuleDestroy() {
+    this.shuttingDown = true;
     for (const timer of this.expiryTimers.values()) {
       clearTimeout(timer);
     }
@@ -136,17 +143,34 @@ export class RealtimeGateway
       clearInterval(this.authorizationSweepTimer);
       this.authorizationSweepTimer = undefined;
     }
-    await this.closeSocketServer();
-    // `quit()` num cliente `lazyConnect` que nunca abriu ABRE o socket para
-    // mandar QUIT e, com a fila offline desligada, rejeita — sem `disconnect()`
-    // o socket fica estabelecido ate o processo morrer (medido na suite
-    // unitaria com REDIS_URL exportado, PR #202/#208).
+  }
+
+  onApplicationShutdown() {
+    this.onModuleDestroy();
+    // Nest fecha o Socket.IO durante dispose(), entre onModuleDestroy e este
+    // hook. Manter Redis vivo até lá permite ao adapter cancelar inscrições.
+    // Fechar o servidor aqui também faria Nest fechá-lo duas vezes e emitir
+    // punsubscribe em uma conexão já encerrada, com rejeição não tratada.
+    this.redisShutdown ??= this.closeRedisClients();
+    return this.redisShutdown;
+  }
+
+  private async closeRedisClients() {
+    const clients = this.redisClients.splice(0);
     await Promise.allSettled(
-      this.redisClients.map((client) =>
-        client.quit().catch(() => client.disconnect()),
-      ),
+      clients.map(async (client) => {
+        // QUIT em cliente lazy/pending pode abrir um socket só para fechá-lo.
+        if (client.status !== 'ready') {
+          client.disconnect();
+          return;
+        }
+        try {
+          await client.quit();
+        } catch {
+          client.disconnect();
+        }
+      }),
     );
-    this.redisClients = [];
   }
 
   async handleConnection(client: RealtimeSocket) {
@@ -690,10 +714,11 @@ export class RealtimeGateway
     );
     const enabled = shouldUseRealtimeRedis(this.configService);
 
-    if (!enabled) {
+    if (!enabled || this.shuttingDown) {
       return;
     }
 
+    const pendingClients: Redis[] = [];
     try {
       const redisUrl = this.config('REDIS_URL', '');
       const pubClient = redisUrl
@@ -703,15 +728,32 @@ export class RealtimeGateway
             this.config('REDIS_HOST', 'localhost'),
             this.redisOptions(),
           );
+      pendingClients.push(pubClient);
+      this.redisClients.push(pubClient);
       const subClient = pubClient.duplicate();
+      pendingClients.push(subClient);
+      this.redisClients.push(subClient);
 
       await Promise.all([pubClient.connect(), subClient.connect()]);
+      if (this.shuttingDown) {
+        return;
+      }
       namespace.server.adapter(createAdapter(pubClient, subClient));
-      this.redisClients.push(pubClient, subClient);
       this.logger.log(
         JSON.stringify({ event: 'realtime_redis_adapter_enabled' }),
       );
     } catch (error) {
+      // Uma conexão pode abrir enquanto a outra falha. Ambas pertencem a esta
+      // tentativa e precisam parar de reconectar mesmo no modo auto.
+      for (const client of pendingClients) {
+        client.disconnect();
+      }
+      this.redisClients = this.redisClients.filter(
+        (client) => !pendingClients.includes(client),
+      );
+      if (this.shuttingDown) {
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       if (mode === 'true') {
         throw new Error(
@@ -740,32 +782,5 @@ export class RealtimeGateway
       maxRetriesPerRequest: 3,
       enableOfflineQueue: false,
     };
-  }
-
-  private closeSocketServer() {
-    const socketServer = this.server?.server;
-    if (!socketServer) {
-      return Promise.resolve();
-    }
-
-    return new Promise<void>((resolve) => {
-      try {
-        const internalServer = socketServer as unknown as {
-          engine?: { close?: () => void };
-          httpServer?: {
-            closeAllConnections?: () => void;
-            closeIdleConnections?: () => void;
-            close?: (callback?: () => void) => void;
-          };
-        };
-        internalServer.engine?.close?.();
-        internalServer.httpServer?.closeAllConnections?.();
-        internalServer.httpServer?.closeIdleConnections?.();
-        internalServer.httpServer?.close?.();
-        void socketServer.close(() => resolve());
-      } catch {
-        resolve();
-      }
-    });
   }
 }

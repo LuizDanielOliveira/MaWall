@@ -21,6 +21,35 @@ services:
     volumes:
       - restaurant_os_redis_data:/data
 
+  # Optional, local-only broker for an API running on the host (including Windows).
+  # Start and provision the topic catalog with: pnpm infra:kafka
+  kafka:
+    profiles: [kafka]
+    image: docker.io/redpandadata/redpanda:v26.1.12@sha256:c07c65173ceb323b2dc41fe3d8cb84a501086e5eaf3f52cbcf917255ccc255dc
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:19092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://kafka:19092,external://127.0.0.1:9092
+      - --rpc-addr=0.0.0.0:33145
+      - --advertise-rpc-addr=kafka:33145
+      - --default-log-level=warn
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - restaurant_os_kafka_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "-X", "brokers=127.0.0.1:19092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
 volumes:
   restaurant_os_postgres_data:
   restaurant_os_redis_data:
+  restaurant_os_kafka_data:

@@ -98,13 +98,51 @@ personalização 3D para voltar ao mapa clássico.
 
 ## Verificação local
 
-Depois de atualizar esta branch, pare a API em watch (`Ctrl+C`) e, na pasta
-`restaurant-os`, prepare as migrações do banco de desenvolvimento antes de iniciar:
+Depois de atualizar esta branch, pare a API em watch (`Ctrl+C`) e abra o Docker
+Desktop. Execute os comandos abaixo na pasta `restaurant-os`.
+
+Para preparar o ambiente padrão completo (PostgreSQL e Redis do Compose,
+Prisma e migrações, preservando os dados existentes):
 
 ```sh
+pnpm dev:bootstrap
+```
+
+Se você já usa outro PostgreSQL configurado, mantenha esse banco e prepare
+somente o Redis local e as migrações da API:
+
+```sh
+docker compose up -d redis
+docker compose exec -T redis redis-cli ping
 pnpm --filter api db:migrate:deploy
+```
+
+O ping precisa retornar `PONG`. Para esse Redis local, use `REDIS_URL=""`,
+`REDIS_HOST=127.0.0.1` e `REDIS_PORT=6379` em `services/api/.env`.
+
+Se `KAFKA_BROKERS` aponta para `127.0.0.1:9092`, prepare também o broker local
+antes de iniciar a API:
+
+```sh
+pnpm infra:kafka
+```
+
+Esse comando sobe o perfil Kafka de desenvolvimento, espera o broker responder
+e prepara os tópicos do sistema. Pode ser repetido sem apagar tópicos ou dados.
+O broker atende a API executada no Windows/Linux em `127.0.0.1:9092`; sua conexão
+local usa `KAFKA_SSL=false`. O perfil é opcional: o Compose padrão de PostgreSQL
+e Redis continua funcionando sozinho. A configuração de produção não é alterada.
+
+Com as dependências prontas:
+
+```sh
 pnpm --filter api start:dev
 ```
+
+`ECONNREFUSED` na porta `6379` aponta para o Redis configurado; na porta `9092`,
+para o Kafka. Iniciar apenas a API não inicia esses serviços. Se o Docker informar
+que `dockerDesktopLinuxEngine` não existe, conclua a inicialização do Docker
+Desktop antes de executar os comandos de infraestrutura.
 
 Os comandos de build, typecheck e inicialização por código-fonte da API agora
 geram o Prisma Client antes de compilar. Isso evita reutilizar os tipos de outra

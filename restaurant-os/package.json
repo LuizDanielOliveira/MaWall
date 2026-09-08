@@ -38,6 +38,7 @@
     "dev:bootstrap:seed-empty": "node ./scripts/dev-bootstrap.mjs --seed-empty",
     "dev:ready": "pnpm dev",
     "infra:up": "docker compose up -d postgres redis",
+    "infra:kafka": "node ./scripts/dev-kafka.mjs",
     "infra:down": "docker compose stop postgres redis",
     "infra:status": "docker compose ps",
     "db:prepare": "pnpm --filter api db:generate && pnpm --filter api db:migrate:deploy",
