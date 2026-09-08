@@ -195,12 +195,14 @@ export function reconcileDashboardTableSelection({
   isQuerySuccess,
   isQueryFetching,
   isQueryRefetchError,
+  autoSelectFirstTable = true,
 }) {
   const hasAuthoritativeResponse =
     isQuerySuccess && !isQueryFetching && !isQueryRefetchError;
 
   if (
     !hasAuthoritativeResponse ||
+    (selectedTableId === null && !autoSelectFirstTable) ||
     (selectedTableId !== null && availableTableIds.includes(selectedTableId))
   ) {
     return { action: "preserve" };
@@ -208,6 +210,6 @@ export function reconcileDashboardTableSelection({
 
   return {
     action: "replace",
-    selectedTableId: availableTableIds[0] ?? null,
+    selectedTableId: autoSelectFirstTable ? (availableTableIds[0] ?? null) : null,
   };
 }

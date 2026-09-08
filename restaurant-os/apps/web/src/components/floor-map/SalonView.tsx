@@ -2762,6 +2762,7 @@ export function SalonView({
                         value={openCustomer}
                         maxLength={80}
                         placeholder={t("floor.quickOpen.customer")}
+                        aria-label={t("floor.quickOpen.customer")}
                         onChange={(event) =>
                           setOpenCustomer(event.target.value)
                         }

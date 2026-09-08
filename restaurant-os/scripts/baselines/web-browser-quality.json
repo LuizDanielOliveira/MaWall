@@ -4622,7 +4622,7 @@
       }
     },
     "compact:/app/floor": {
-      "signatureSha256": "7cb549f0e2ba6ca691b8e69194322eb4a667be20853e9175dbae1ad1db366b58",
+      "signatureSha256": "4919c4116802888bd1a9f69b4045e4f597d0c6bde158a95f44425c00f0398c94",
       "contract": {
         "path": "/app/floor",
         "viewport": "compact",
@@ -4641,7 +4641,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 928,
-        "visibleInteractiveCount": 26,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -5013,13 +5013,43 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 128,
+              "y": 132,
+              "width": 108,
+              "height": 36
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 240,
+              "y": 132,
+              "width": 96,
+              "height": 36
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 128,
+              "x": 352,
               "y": 132,
               "width": 72,
               "height": 36
@@ -5036,7 +5066,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 200,
+              "x": 424,
               "y": 132,
               "width": 72,
               "height": 36
@@ -5053,7 +5083,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 276,
+              "x": 500,
               "y": 132,
               "width": 68,
               "height": 36
@@ -5073,7 +5103,7 @@
               "salon-fit-action"
             ],
             "rect4": {
-              "x": 1144,
+              "x": 1148,
               "y": 132,
               "width": 120,
               "height": 36
@@ -22020,7 +22050,7 @@
       }
     },
     "desktop:/app/floor": {
-      "signatureSha256": "7271d043c399d6513045d69159660a1de43002ba03d0dc2b951743592edc3954",
+      "signatureSha256": "4c1269f828cb6e4431298d44037636e004667aa5be908164ba1251898328062d",
       "contract": {
         "path": "/app/floor",
         "viewport": "desktop",
@@ -22039,7 +22069,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1024,
-        "visibleInteractiveCount": 26,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -22411,13 +22441,43 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 128,
+              "y": 136,
+              "width": 108,
+              "height": 36
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 240,
+              "y": 136,
+              "width": 96,
+              "height": 36
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 128,
+              "x": 352,
               "y": 136,
               "width": 72,
               "height": 36
@@ -22434,7 +22494,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 204,
+              "x": 428,
               "y": 136,
               "width": 72,
               "height": 36
@@ -22451,7 +22511,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 280,
+              "x": 504,
               "y": 136,
               "width": 68,
               "height": 36
@@ -22471,7 +22531,7 @@
               "salon-fit-action"
             ],
             "rect4": {
-              "x": 1216,
+              "x": 1220,
               "y": 136,
               "width": 120,
               "height": 36
@@ -45280,7 +45340,7 @@
       }
     },
     "short:/app/floor": {
-      "signatureSha256": "69419f23fa86908929fee77eb5224b24396ce0c3c98eb768d3c0995b0f6c6d22",
+      "signatureSha256": "4e70c94010847cba43d7b51b2ae2b8ecdf103dd1cb1be6db84d1d799f245ee7e",
       "contract": {
         "path": "/app/floor",
         "viewport": "short",
@@ -45299,7 +45359,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 928,
-        "visibleInteractiveCount": 26,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -45671,13 +45731,43 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 124,
+              "y": 132,
+              "width": 108,
+              "height": 36
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 236,
+              "y": 132,
+              "width": 96,
+              "height": 36
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 124,
+              "x": 348,
               "y": 132,
               "width": 72,
               "height": 36
@@ -45694,7 +45784,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 200,
+              "x": 424,
               "y": 132,
               "width": 72,
               "height": 36
@@ -45711,7 +45801,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 276,
+              "x": 500,
               "y": 132,
               "width": 68,
               "height": 36
@@ -45731,7 +45821,7 @@
               "salon-fit-action"
             ],
             "rect4": {
-              "x": 1060,
+              "x": 1064,
               "y": 132,
               "width": 120,
               "height": 36
@@ -62661,7 +62751,7 @@
       }
     },
     "tablet-landscape:/app/floor": {
-      "signatureSha256": "9021dd8faeb48c4190a9658642b8a61dc92f6c1b860d6ea7a9c62fec9085a2ed",
+      "signatureSha256": "b76c1a2c4c16ddd5567d44d3b1e467d2b0c4fc3a2d20b98f11a6a40d0c5bb712",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-landscape",
@@ -62679,8 +62769,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 896,
-        "visibleInteractiveCount": 26,
+        "stableVisibleTextLengthBand": 928,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -63052,13 +63142,43 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 112,
+              "y": 124,
+              "width": 108,
+              "height": 36
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 224,
+              "y": 124,
+              "width": 96,
+              "height": 36
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 112,
+              "x": 336,
               "y": 124,
               "width": 72,
               "height": 36
@@ -63075,7 +63195,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 184,
+              "x": 408,
               "y": 124,
               "width": 72,
               "height": 36
@@ -63092,7 +63212,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 260,
+              "x": 484,
               "y": 124,
               "width": 68,
               "height": 36
@@ -80042,7 +80162,7 @@
       }
     },
     "tablet-portrait:/app/floor": {
-      "signatureSha256": "7d9b4f7aee8c0e992a5dc92ed0e075fc2d6ca1db74446933d24f7758f15bb0e4",
+      "signatureSha256": "9c1baa526df4ca3f544e3975f2247459a1b30505fff707a5afdb2e8f7465957e",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-portrait",
@@ -80060,8 +80180,8 @@
         },
         "mainVisible": true,
         "h1Text": "Mapa do salão",
-        "stableVisibleTextLengthBand": 864,
-        "visibleInteractiveCount": 26,
+        "stableVisibleTextLengthBand": 896,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -80079,7 +80199,7 @@
               "x": 92,
               "y": 96,
               "width": 648,
-              "height": 380
+              "height": 388
             },
             "backgroundColor": "rgb(243, 239, 231)",
             "color": "rgb(32, 28, 24)",
@@ -80162,7 +80282,7 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 172,
+              "y": 180,
               "width": 648,
               "height": 304
             },
@@ -80433,14 +80553,44 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 104,
+              "y": 116,
+              "width": 104,
+              "height": 44
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 208,
+              "y": 116,
+              "width": 92,
+              "height": 44
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 104,
-              "y": 116,
+              "x": 328,
+              "y": 120,
               "width": 72,
               "height": 36
             },
@@ -80456,8 +80606,8 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 176,
-              "y": 116,
+              "x": 404,
+              "y": 120,
               "width": 72,
               "height": 36
             },
@@ -80473,8 +80623,8 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 252,
-              "y": 116,
+              "x": 480,
+              "y": 120,
               "width": 68,
               "height": 36
             },
@@ -80494,7 +80644,7 @@
             ],
             "rect4": {
               "x": 564,
-              "y": 116,
+              "y": 120,
               "width": 120,
               "height": 36
             },
@@ -80514,7 +80664,7 @@
             ],
             "rect4": {
               "x": 692,
-              "y": 112,
+              "y": 116,
               "width": 40,
               "height": 44
             },
@@ -80532,7 +80682,7 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 172,
+              "y": 180,
               "width": 648,
               "height": 300
             },
@@ -80552,7 +80702,7 @@
             ],
             "rect4": {
               "x": 260,
-              "y": 212,
+              "y": 220,
               "width": 44,
               "height": 40
             },
@@ -80567,7 +80717,7 @@
             "classes": [],
             "rect4": {
               "x": 616,
-              "y": 424,
+              "y": 432,
               "width": 32,
               "height": 32
             },
@@ -80582,7 +80732,7 @@
             "classes": [],
             "rect4": {
               "x": 652,
-              "y": 424,
+              "y": 432,
               "width": 32,
               "height": 32
             },
@@ -80599,7 +80749,7 @@
             ],
             "rect4": {
               "x": 688,
-              "y": 424,
+              "y": 432,
               "width": 32,
               "height": 32
             },
@@ -102450,7 +102600,7 @@
       }
     },
     "wide:/app/floor": {
-      "signatureSha256": "6cb2d77023c70e91fcb1aebd821b21ca0b193f0780c9390cfedb2953c4a0f0d0",
+      "signatureSha256": "e8b6c20cd240173e680a08e6149b84a70e686fa6268d5627199bcffe645fd7c5",
       "contract": {
         "path": "/app/floor",
         "viewport": "wide",
@@ -102469,7 +102619,7 @@
         "mainVisible": true,
         "h1Text": "Mapa do salão",
         "stableVisibleTextLengthBand": 1024,
-        "visibleInteractiveCount": 26,
+        "visibleInteractiveCount": 28,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 4,
@@ -102841,13 +102991,43 @@
           },
           {
             "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 132,
+              "y": 136,
+              "width": 108,
+              "height": 36
+            },
+            "backgroundColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.12)",
+            "color": "rgb(198, 56, 23)",
+            "borderColor": "color(srgb 0.776471 0.219608 0.0901961 / 0.3)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
+            "id": null,
+            "classes": [],
+            "rect4": {
+              "x": 244,
+              "y": 136,
+              "width": 96,
+              "height": 36
+            },
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "color": "rgba(32, 28, 24, 0.62)",
+            "borderColor": "rgba(0, 0, 0, 0)",
+            "borderRadius": "8px"
+          },
+          {
+            "tag": "button",
             "id": "salon-view-mode-operation",
             "classes": [
               "ds-tab",
               "is-active"
             ],
             "rect4": {
-              "x": 132,
+              "x": 356,
               "y": 136,
               "width": 72,
               "height": 36
@@ -102864,7 +103044,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 204,
+              "x": 428,
               "y": 136,
               "width": 72,
               "height": 36
@@ -102881,7 +103061,7 @@
               "ds-tab"
             ],
             "rect4": {
-              "x": 280,
+              "x": 504,
               "y": 136,
               "width": 68,
               "height": 36

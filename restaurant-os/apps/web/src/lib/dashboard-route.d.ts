@@ -117,4 +117,6 @@ export function reconcileDashboardTableSelection(input: {
   isQuerySuccess: boolean;
   isQueryFetching: boolean;
   isQueryRefetchError: boolean;
+  /** Spatial maps keep an intentional empty selection after closing the inspector. */
+  autoSelectFirstTable?: boolean;
 }): DashboardTableSelectionReconciliation;
