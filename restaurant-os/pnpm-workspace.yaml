@@ -62,7 +62,9 @@ overrides:
   hono: 4.13.5
   # 5.2.1 e o TETO vulneravel de GHSA-pm4m-ph32-ghv5 (parsing exponencial).
   js-yaml: 5.2.2
-  multer: 2.2.0
+  # Multer 2.3.0 corrige os advisories de DoS da linha 2.x.
+  # Transitiva de @nestjs/platform-express; mantem a mesma API de upload.
+  multer: 2.3.0
   # GHSA-3f6p-5ww8-9rcr. Prisma 7.8.0 fixa 3.15.3 e Prisma 7.9.1 ainda nao
   # atualiza a dependencia; 3.22.0 e o primeiro patch da propria linha 3.x.
   # GHSA-rgwj-5xj2-c3m3 (MODERATE), publicado em 02/09/2026, alcanca ate
