@@ -18,6 +18,15 @@ const compile = (source, replacements = {}) => {
   return 'data:text/javascript;base64,' + Buffer.from(javascript).toString('base64');
 };
 const read = name => readFile(new URL(name, sourceUrl), 'utf8');
+const httpContractUrl = compile(await read('../../lib/http-contract.ts'));
+const apiErrorUrl = compile(await read('../../lib/api-error.ts'), { './http-contract.ts': httpContractUrl });
+const operatorErrorUrl = compile(await read('../../lib/operator-error.ts'), { './api-error.ts': apiErrorUrl });
+const formattingUrl = compile(await read('../../ui/formatters.ts'), {
+  '../i18n': compile('export default { t: key => key };'),
+  '@restaurant-os/money-core': import.meta.resolve('@restaurant-os/money-core'),
+});
+const { configureFormatting } = await import(formattingUrl);
+configureFormatting({ locale: 'en-US', currency: 'USD', timeZone: 'UTC' });
 const typesUrl = compile(await read('./floor-object-types.ts'));
 const modelUrl = compile(await read('./salon-studio-model.ts'), { './floor-object-types': typesUrl });
 const staffUrl = compile(await read('./salon-staff-model.ts'), { './salon-studio-model': modelUrl });
@@ -64,6 +73,8 @@ const sceneBridge = compile(`
   }
 `, { placement: placementUrl });
 const servicesBridge = compile(`
+  const t = key => key;
+  export function useTranslation() { return { t }; }
   export function FloorModal() { return null; }
   export function StudioCatalogThumbnails() { return null; }
   export function useSalonArcade() { return { guests: { tables: {} }, trips: [] }; }
@@ -77,6 +88,7 @@ const servicesBridge = compile(`
   export const MAX_STUDIO_ASSET_BYTES = 4e6;
 `);
 const { SalonStudio } = await import(compile(await readFile(sourceUrl, 'utf8'), {
+  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': servicesBridge,
   './studio-status': statusUrl, './salon-studio-drafts': draftsUrl, './salon-studio-model': modelUrl, './salon-staff-model': staffUrl, './StudioStaffControls': controlsUrl,
   './salon-studio-editing': editingUrl, './SalonStudioScene': sceneBridge, './studio-status': sceneBridge,
   './FloorModal': servicesBridge, './StudioCatalogThumbnails': servicesBridge, './useSalonArcade': servicesBridge,

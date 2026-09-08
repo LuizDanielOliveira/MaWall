@@ -974,10 +974,84 @@ describe('tenant-guard', () => {
       expect(createQuery).toHaveBeenCalledTimes(1);
     });
 
+    it('protege o layout 3D pelo dono do FloorMap usando o contrato herdado real', async () => {
+      const findParent = jest.fn(
+        ({ where }: { where: { id: string; tenantId: string } }) =>
+          Promise.resolve(
+            where.id === 'map-a' && where.tenantId === 'tenant-a'
+              ? { id: 'map-a' }
+              : null,
+          ),
+      );
+      const probes = createPrismaClientProbes(() => ({
+        floorMap: { findFirst: findParent },
+      }));
+      const { guard, tenantContext } = hook(
+        'enforce',
+        probes,
+        loadInheritedTenantScopes(),
+      );
+      const query = jest.fn().mockResolvedValue({ layout: {} });
+      const read = {
+        model: 'FloorMapStudio',
+        operation: 'findUnique',
+        args: { where: { floorMapId: 'map-a' } },
+        query,
+      };
+      await expect(guard(read)).rejects.toBeInstanceOf(
+        TenantScopeRequiredError,
+      );
+      expect(query).not.toHaveBeenCalled();
+
+      await tenantContext.runWithTenant('tenant-a', () => guard(read));
+      expect(query).toHaveBeenLastCalledWith({
+        where: {
+          floorMapId: 'map-a',
+          AND: [{ floorMap: { tenantId: 'tenant-a' } }],
+        },
+      });
+
+      const upsert = (floorMapId: string) =>
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model: 'FloorMapStudio',
+            operation: 'upsert',
+            args: {
+              where: { floorMapId },
+              create: { floorMapId, layout: {} },
+              update: { layout: {} },
+            },
+            query,
+          }),
+        );
+      await expect(upsert('map-a')).resolves.toEqual({ layout: {} });
+      expect(findParent).toHaveBeenLastCalledWith({
+        where: { id: 'map-a', tenantId: 'tenant-a' },
+        select: { id: true },
+      });
+      expect(query).toHaveBeenLastCalledWith({
+        where: {
+          floorMapId: 'map-a',
+          AND: [{ floorMap: { tenantId: 'tenant-a' } }],
+        },
+        create: { floorMapId: 'map-a', layout: {} },
+        update: { layout: {} },
+      });
+      await expect(upsert('map-b')).rejects.toBeInstanceOf(
+        InheritedTenantScopeError,
+      );
+      expect(findParent).toHaveBeenLastCalledWith({
+        where: { id: 'map-b', tenantId: 'tenant-a' },
+        select: { id: true },
+      });
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
     it('contrato cobre exatamente toda a classe inherited', () => {
       expect([...loadInheritedTenantScopes().keys()].sort()).toEqual([
         'AccountActionToken',
         'BillSplitItem',
+        'FloorMapStudio',
         'KitchenTicketItem',
         'MenuVersionProduct',
         'MfaEnrollment',

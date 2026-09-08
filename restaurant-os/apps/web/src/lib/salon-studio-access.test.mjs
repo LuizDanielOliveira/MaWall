@@ -15,6 +15,16 @@ function compile(source, replacements = {}) {
   return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
 }
 const read = name => readFile(new URL(name, sourceUrl), 'utf8');
+const httpContractUrl = compile(await read('../../lib/http-contract.ts'));
+const apiErrorUrl = compile(await read('../../lib/api-error.ts'), { './http-contract.ts': httpContractUrl });
+const operatorErrorUrl = compile(await read('../../lib/operator-error.ts'), { './api-error.ts': apiErrorUrl });
+const formattingUrl = compile(await read('../../ui/formatters.ts'), {
+  '../i18n': compile('export default { t: key => key };'),
+  '@restaurant-os/money-core': import.meta.resolve('@restaurant-os/money-core'),
+});
+const { configureFormatting } = await import(formattingUrl);
+configureFormatting({ locale: 'en-US', currency: 'USD', timeZone: 'UTC' });
+const { ApiError } = await import(apiErrorUrl);
 const typesUrl = compile(await read('./floor-object-types.ts'));
 const modelUrl = compile(await read('./salon-studio-model.ts'), { './floor-object-types': typesUrl });
 const staffUrl = compile(await read('./salon-staff-model.ts'), { './salon-studio-model': modelUrl });
@@ -28,6 +38,8 @@ const services = compile(`
   export function FloorModal(props) { return createElement('div',{role:'dialog'},createElement('p',null,props.title),props.actions.map(action=>createElement('button',{key:action.id,onClick:action.onSelect},action.label))); }
   export function StudioCatalogThumbnails() { return null; }
   export function StudioStaffControls() { return null; }
+  const t = key => key;
+  export function useTranslation() { return { t }; }
   export function useSalonArcade() { return { guests:{tables:{}}, trips:[] }; }
   export const arcadeAnimationsEnabled = () => true, arcadeRoomEntrance = () => 'front';
   export const readStudioAssets = async () => { globalThis.${runtimeKey}.assetReads++; return []; };
@@ -37,6 +49,7 @@ const services = compile(`
 `);
 const { studioDraftStorageKey, restoreStudioDraft, checkpointStudioDraft } = await import(draftsUrl);
 const { SalonStudio } = await import(compile(await readFile(sourceUrl, 'utf8'), {
+  '../../lib/operator-error': operatorErrorUrl, '../../ui/formatters': formattingUrl, 'react-i18next': services,
   './studio-status': statusUrl, './salon-studio-drafts': draftsUrl, './salon-studio-model': modelUrl, './salon-staff-model': staffUrl, './salon-studio-editing': editingUrl,
   './StudioStaffControls': services, './SalonStudioScene': services, './studio-status': services, './FloorModal': services,
   './StudioCatalogThumbnails': services, './useSalonArcade': services, './salon-studio-assets': services,
@@ -226,4 +239,25 @@ test('an unconfirmed offline save failure keeps the draft and never advances its
   await h.render({ canEdit: false });
   assert.equal(JSON.parse(h.dom.window.sessionStorage.getItem(h.key())).objects[0].x, 820);
   assert.equal(h.document().objects[0].x, 450);
+});
+
+for (const [kind, failure] of [
+  ['internal', new Error('SQL Exception at private.server /floor-maps/studio')],
+  ['server', new ApiError('HTTP 500 /floor-maps/studio', 500, { message: 'SQL Exception: private.server' })],
+]) test(`the editor hides ${kind} diagnostics while preserving the unsaved layout`, async t => {
+  const h = await harness(t, { onSave: async () => { throw failure; } });
+  await h.move(810); await h.click('Salvar layout');
+  const notice = h.dom.window.document.querySelector('[role="alert"]').textContent;
+  assert.match(notice, /rascunho foi mantido/);
+  assert.doesNotMatch(notice, /SQL|Exception|private\.server|HTTP|floor-maps/);
+  assert.equal(h.document().baseVersion, 1);
+  assert.equal(h.document().objects[0].x, 810);
+});
+
+test('the editor preserves a safe server refusal through the shared operator translator', async t => {
+  const refusal = 'Este mapa foi alterado. Recarregue antes de salvar.';
+  const h = await harness(t, { onSave: async () => { throw new ApiError('HTTP 409 /floor-maps/studio', 409, { message: refusal }); } });
+  await h.move(800); await h.click('Salvar layout');
+  assert.match(h.dom.window.document.querySelector('[role="alert"]').textContent, /Este mapa foi alterado/);
+  assert.equal(h.document().baseVersion, 1);
 });

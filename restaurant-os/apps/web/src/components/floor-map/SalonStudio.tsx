@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Armchair, ArrowLeft, Box, Check, ChevronDown, Coffee, Copy, Download, Eye, Grid2X2, Layers3, Leaf, Lightbulb, Lock, Maximize, Minus, MousePointer2, Plus, Redo2, RotateCcw, RotateCw, Save, ScanEye, Search, Settings2, Sofa, Sparkles, Store, Trash2, Undo2, Unlock, Upload, Utensils, X } from 'lucide-react';
 import type { RestaurantTable } from '../../lib/api';
+import { useTranslation } from 'react-i18next';
+import { operatorErrorMessage } from '../../lib/operator-error';
+import { formatMoney, formatNumber, formatTime, getActiveFormatting } from '../../ui/formatters';
 import { FloorModal } from './FloorModal';
 import { SalonStudioScene, type StudioAsset } from './SalonStudioScene';
 import { STUDIO_STATUS } from './studio-status';
@@ -16,6 +19,12 @@ import './salon-studio.css';
 
 type Props = { initialDocument: StudioDocument; tables: RestaurantTable[]; canEdit: boolean; writable: boolean; local?: boolean; draftScope?: string; startEditing?: boolean; requireWebGL?: boolean; onRendererUnavailable?: () => void; allowLocalAssets?: boolean; previewOnly?: boolean; onSave: (document: StudioDocument) => Promise<StudioDocument | void>; onBack?: () => void; onOpenTable?: (id: string) => void; onSelectTable?: (id: string | null) => void };
 type History = { past: StudioDocument[]; present: StudioDocument; future: StudioDocument[] };
+
+// Only validations authored in this component carry operator copy. Unknown
+// exceptions and API failures go through the shared operator error translator.
+class StudioInputError extends Error {
+  constructor(readonly operatorMessage: string) { super(operatorMessage); }
+}
 
 const CATEGORIES: { name: CatalogEntry['category']; icon: typeof Armchair }[] = [
   { name: 'Móveis', icon: Armchair }, { name: 'Cozinha', icon: Utensils },
@@ -33,13 +42,16 @@ const THEMES = [
   { id: 'terrace', name: 'Varanda', detail: 'Madeira clara e tons naturais', colors: ['#b78b56', '#d8c9a9', '#839777'] },
   { id: 'midnight', name: 'Noturno', detail: 'Madeira escura, azul e vinho', colors: ['#554036', '#25333e', '#915467'] },
 ] as const;
-const searchable = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+const searchable = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase(getActiveFormatting().locale);
 const boundedNumber = (value: number, fallback: number, min: number, max: number) => Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const inputNumber = (value: string, fallback: number, min: number, max: number, scale = 1) => value.trim() ? boundedNumber(Number(value) * scale, fallback, min, max) : fallback;
 
 const MAX_PROJECT_BYTES = 30 * 1024 * 1024;
 const MAX_PROJECT_ASSETS = 12;
 export function SalonStudio({ initialDocument, tables, canEdit, writable, local = false, draftScope, startEditing = false, requireWebGL = false, onRendererUnavailable, allowLocalAssets = local, previewOnly = false, onSave, onBack, onOpenTable, onSelectTable }: Props) {
+  const { t } = useTranslation();
+  const errorMessage = useCallback((failure: unknown, fallback: string) => failure instanceof StudioInputError
+    ? failure.operatorMessage : operatorErrorMessage(failure, t, fallback), [t]);
   const storageKey = studioDraftStorageKey(initialDocument.mapId, draftScope, local, canEdit);
   const identity = JSON.stringify([initialDocument.mapId, draftScope ?? null, local, canEdit]);
   const identityRef = useRef(identity);
@@ -137,9 +149,9 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
     setAssets([]);
     if (!allowLocalAssets || !sameIdentity) return;
     const ids = [...new Set(doc.objects.flatMap((o) => o.appearance.assetId ? [o.appearance.assetId] : []))];
-    void readStudioAssets(ids).then((loaded) => { if (active) { setAssets((current) => [...loaded.filter((asset) => !current.some((existing) => existing.id === asset.id)), ...current]); if (loaded.length < ids.length) setMessage({ error: true, text: 'Alguns modelos importados não estão neste dispositivo. Importe o projeto completo para recuperá-los.' }); } }).catch((error: Error) => { if (active) setMessage({ error: true, text: error.message }); });
+    void readStudioAssets(ids).then((loaded) => { if (active) { setAssets((current) => [...loaded.filter((asset) => !current.some((existing) => existing.id === asset.id)), ...current]); if (loaded.length < ids.length) setMessage({ error: true, text: 'Alguns modelos importados não estão neste dispositivo. Importe o projeto completo para recuperá-los.' }); } }).catch((error: Error) => { if (active) setMessage({ error: true, text: errorMessage(error, 'Não foi possível carregar os objetos deste dispositivo. Tente importar o projeto novamente.') }); });
     return () => { active = false; };
-  }, [identity, sameIdentity, allowLocalAssets]);
+  }, [identity, sameIdentity, allowLocalAssets, errorMessage]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -275,12 +287,12 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
       const result = await onSave(validated);
       if (!currentRequest()) return;
       const next = result ?? validated;
-      if (next.mapId !== validated.mapId) throw new Error('A resposta pertence a outro mapa. Seu rascunho foi mantido.');
+      if (next.mapId !== validated.mapId) throw new StudioInputError('A resposta pertence a outro mapa. Seu rascunho foi mantido.');
       checkpointStudioDraft(next, false, requestKey);
       checkpointRef.current = { document: next, dirty: false, key: requestKey, identity: requestIdentity };
       setHistory({ past: [], present: next, future: [] }); setSaved(JSON.stringify(next));
       setMessage({ text: local ? 'Projeto salvo neste dispositivo.' : 'Layout salvo. O salão já está atualizado.' });
-    } catch (error) { if (currentRequest()) setMessage({ error: true, text: error instanceof Error ? error.message : 'Não foi possível salvar. Seu rascunho foi mantido.' }); }
+    } catch (error) { if (currentRequest()) setMessage({ error: true, text: errorMessage(error, 'Não foi possível confirmar o salvamento. Seu rascunho foi mantido.') }); }
     finally { if (saveRequest.current === requestId) { saveRequest.current = null; setSaving(false); } }
   }
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -316,12 +328,12 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
       const validated = validateImportedDocument(doc);
       const relatedIds = new Set(doc.objects.flatMap((o) => o.appearance.assetId ? [o.appearance.assetId] : []));
       const related = assets.filter((asset) => relatedIds.has(asset.id));
-      if (allowLocalAssets && related.length !== relatedIds.size) throw new Error('Há modelos ausentes neste dispositivo. Importe os arquivos antes de exportar o projeto completo.');
-      if (related.length > MAX_PROJECT_ASSETS) throw new Error('Cada projeto pode incluir até 12 modelos GLB diferentes.');
+      if (allowLocalAssets && related.length !== relatedIds.size) throw new StudioInputError('Há modelos ausentes neste dispositivo. Importe os arquivos antes de exportar o projeto completo.');
+      if (related.length > MAX_PROJECT_ASSETS) throw new StudioInputError('Cada projeto pode incluir até 12 modelos GLB diferentes.');
       const file = new Blob([JSON.stringify({ format: 'mawall-studio', document: validated, assets: related.map((a) => ({ id: a.id, name: a.name, data: bytesToBase64(a.bytes) })) }, null, 2)], { type: 'application/json' });
-      if (file.size > MAX_PROJECT_BYTES) throw new Error('O projeto completo ultrapassa 30 MB. Reduza os modelos importados antes de exportar.');
+      if (file.size > MAX_PROJECT_BYTES) throw new StudioInputError('O projeto completo ultrapassa 30 MB. Reduza os modelos importados antes de exportar.');
       const url = URL.createObjectURL(file), link = window.document.createElement('a'); link.href = url; link.download = 'mawall-salao.json'; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) { setMessage({ error: true, text: error instanceof Error ? error.message : 'Não foi possível exportar o projeto.' }); }
+    } catch (error) { setMessage({ error: true, text: errorMessage(error, 'Não foi possível exportar o projeto. Revise os objetos e tente novamente.') }); }
   }
   function startImport() {
     if (!accessRef.current.editable || importRequest.current) return null;
@@ -336,26 +348,26 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
     const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
     const request = startImport(); if (!request) return;
     try {
-      if (file.size > MAX_PROJECT_BYTES) throw new Error('Use um projeto de até 30 MB.');
+      if (file.size > MAX_PROJECT_BYTES) throw new StudioInputError('Use um projeto de até 30 MB.');
       const bundle: unknown = JSON.parse(await file.text());
       if (!request.current()) return;
-      if (!isRecord(bundle)) throw new Error('Projeto inválido.');
+      if (!isRecord(bundle)) throw new StudioInputError('Projeto inválido.');
       const next = validateImportedDocument(bundle.document ?? bundle);
-      if (!local) { const known = new Set(tables.map((t) => t.id)); if (next.objects.some((o) => o.tableId && !known.has(o.tableId))) throw new Error('Este projeto contém vínculos com mesas de outro restaurante.'); }
-      if (bundle.assets != null && !Array.isArray(bundle.assets)) throw new Error('A lista de modelos do projeto é inválida.');
+      if (!local) { const known = new Set(tables.map((t) => t.id)); if (next.objects.some((o) => o.tableId && !known.has(o.tableId))) throw new StudioInputError('Este projeto contém vínculos com mesas de outro restaurante.'); }
+      if (bundle.assets != null && !Array.isArray(bundle.assets)) throw new StudioInputError('A lista de modelos do projeto é inválida.');
       const rawAssets = Array.isArray(bundle.assets) ? bundle.assets : [];
-      if (!allowLocalAssets && (rawAssets.length > 0 || next.objects.some(object => object.appearance.assetId))) throw new Error('Neste restaurante, importe um projeto JSON sem modelos 3D locais.');
-      if (rawAssets.length > MAX_PROJECT_ASSETS) throw new Error('Cada projeto pode incluir até 12 modelos GLB diferentes.');
+      if (!allowLocalAssets && (rawAssets.length > 0 || next.objects.some(object => object.appearance.assetId))) throw new StudioInputError('Neste restaurante, importe um projeto JSON sem modelos 3D locais.');
+      if (rawAssets.length > MAX_PROJECT_ASSETS) throw new StudioInputError('Cada projeto pode incluir até 12 modelos GLB diferentes.');
       const remap = new Map<string, string>();
       const imported: StudioAsset[] = rawAssets.map((raw) => {
-        if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 120 || remap.has(raw.id) || typeof raw.name !== 'string' || typeof raw.data !== 'string') throw new Error('Modelo inválido ou repetido no projeto.');
+        if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 120 || remap.has(raw.id) || typeof raw.name !== 'string' || typeof raw.data !== 'string') throw new StudioInputError('Modelo inválido ou repetido no projeto.');
         const asset = { id: newStudioId(), name: raw.name.slice(0, 80), bytes: validateStudioGlb(base64ToBytes(raw.data)) };
         remap.set(raw.id, asset.id); return asset;
       });
       const missing = [...new Set(next.objects.flatMap((object) => object.appearance.assetId && !remap.has(object.appearance.assetId) ? [object.appearance.assetId] : []))];
       const existing = await readStudioAssets(missing);
       if (!request.current()) return;
-      if (existing.length !== missing.length) throw new Error('O projeto está incompleto: faltam modelos GLB referenciados pelo salão.');
+      if (existing.length !== missing.length) throw new StudioInputError('O projeto está incompleto: faltam modelos GLB referenciados pelo salão.');
       for (const object of next.objects) {
         const replacement = object.appearance.assetId ? remap.get(object.appearance.assetId) : undefined;
         if (replacement) object.appearance.assetId = replacement;
@@ -369,7 +381,7 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
       next.data = { ...current.data, mawallStudio: { ...(isRecord(current.data.mawallStudio) ? current.data.mawallStudio : {}), ...(isRecord(next.data.mawallStudio) ? next.data.mawallStudio : {}) } };
       setHistory((history) => ({ past: [...history.past, history.present].slice(-60), present: next, future: [] }));
       setAssets((currentAssets) => [...currentAssets.filter((asset) => !existing.some((loaded) => loaded.id === asset.id)), ...existing, ...imported]); setRoomId(next.rooms[0].id); selectObject(null); setMessage({ text: 'Projeto importado como rascunho. Revise antes de salvar.' });
-    } catch (error) { if (request.current()) setMessage({ error: true, text: error instanceof Error ? error.message : 'Não foi possível importar o projeto.' }); }
+    } catch (error) { if (request.current()) setMessage({ error: true, text: errorMessage(error, 'Não foi possível importar o projeto. Confira se o arquivo do salão está válido e completo.') }); }
     finally { request.finish(); }
   }
   async function importModel(event: ChangeEvent<HTMLInputElement>) {
@@ -377,10 +389,10 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
     const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
     const request = startImport(); if (!request) return;
     try {
-      if (file.size > MAX_STUDIO_ASSET_BYTES) throw new Error('Use um modelo GLB de até 4 MB.');
-      if (doc.objects.length >= 500) throw new Error('O salão pode ter até 500 objetos.');
+      if (file.size > MAX_STUDIO_ASSET_BYTES) throw new StudioInputError('Use um modelo GLB de até 4 MB.');
+      if (doc.objects.length >= 500) throw new StudioInputError('O salão pode ter até 500 objetos.');
       const assetIds = new Set(doc.objects.flatMap((object) => object.appearance.assetId ? [object.appearance.assetId] : []));
-      if (assetIds.size >= MAX_PROJECT_ASSETS) throw new Error('Cada projeto pode incluir até 12 modelos GLB diferentes.');
+      if (assetIds.size >= MAX_PROJECT_ASSETS) throw new StudioInputError('Cada projeto pode incluir até 12 modelos GLB diferentes.');
       const asset = { id: newStudioId(), name: file.name.slice(0, 80), bytes: validateStudioGlb(await file.arrayBuffer()) };
       if (!request.current()) return;
       await saveStudioAsset(asset);
@@ -391,7 +403,7 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
       object.label = file.name.replace(/\.glb$/i, '').slice(0, 80); object.width = 100; object.height = 100; object.appearance.assetId = asset.id;
       setHistory((history) => ({ past: [...history.past, history.present].slice(-60), present: { ...history.present, objects: [...history.present.objects, object] }, future: [] }));
       selectObject(object.id); setMessage({ text: 'Objeto importado neste dispositivo. A exportação inclui o modelo.' });
-    } catch (error) { if (request.current()) setMessage({ error: true, text: error instanceof Error ? error.message : 'Modelo inválido.' }); }
+    } catch (error) { if (request.current()) setMessage({ error: true, text: errorMessage(error, 'Modelo inválido. Use um GLB 2.0 de até 4 MB com as texturas incluídas.') }); }
     finally { request.finish(); }
   }
   const operationalTables = tables.filter((t) => roomObjects.some((o) => o.tableId === t.id));
@@ -429,7 +441,7 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
         {catalogTab === 'objects' && <>
           <div className="studio-categories">{CATEGORIES.map(({ name, icon: Icon }) => <button type="button" key={name} aria-pressed={!searchTerm && category === name} onClick={() => { setCategory(name); setSearch(''); }}><Icon size={15} /><span>{name}</span><small>{CATALOG.filter((item) => item.category === name).length}</small></button>)}</div>
           <div className="studio-catalog-context"><span>{searchTerm ? 'Todas as categorias' : category}</span><span>{visibleCatalog.length} {visibleCatalog.length === 1 ? 'opção' : 'opções'}</span></div>
-          <div className="studio-catalog-grid">{visibleCatalog.map((item) => <button type="button" className="studio-catalog-item" data-studio-catalog-id={item.id} draggable={editable} onDragStart={(event) => { event.dataTransfer.setData('application/x-mawall-furniture', item.id); event.dataTransfer.effectAllowed = 'copy'; }} key={item.id} onClick={() => addObject(item)} disabled={!editable} title={`Adicionar ${item.name.toLocaleLowerCase('pt-BR')}`}>
+          <div className="studio-catalog-grid">{visibleCatalog.map((item) => <button type="button" className="studio-catalog-item" data-studio-catalog-id={item.id} draggable={editable} onDragStart={(event) => { event.dataTransfer.setData('application/x-mawall-furniture', item.id); event.dataTransfer.effectAllowed = 'copy'; }} key={item.id} onClick={() => addObject(item)} disabled={!editable} title={`Adicionar ${item.name.toLocaleLowerCase(getActiveFormatting().locale)}`}>
             <span className="studio-catalog-picture">{thumbnails[item.id] ? <img src={thumbnails[item.id]} alt="" draggable={false} /> : <Box size={32} strokeWidth={1} />}</span><span>{item.name}</span><Plus className="studio-catalog-plus" size={14} />
           </button>)}{!visibleCatalog.length && <p className="studio-empty">Nenhuma peça com esse nome. Tente “cadeira”, “porta” ou “café”.</p>}</div>
           {allowLocalAssets && <div className="studio-catalog-footer"><strong>Uma peça só sua</strong><button type="button" className="studio-button" disabled={!editable} onClick={() => modelInput.current?.click()}><Upload size={16} />Importar modelo 3D</button><small>GLB de até 4 MB. Incluído ao exportar o projeto.</small></div>}
@@ -445,7 +457,7 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
           {!!unplacedTables.length && <><div className="studio-catalog-context"><span>Mesas sem posição</span><span>{unplacedTables.length}</span></div>
             {unplacedTables.filter(table => !searchTerm || searchable(`${table.code} ${table.name ?? ''}`).includes(searchTerm)).map(table => <button type="button" key={`unplaced-${table.id}`} disabled={!editable || doc.objects.length >= 500} onClick={() => placeOperationalTable(table.id)}><span className="studio-placed-icon"><Armchair size={18} /></span><span><strong>Mesa {table.code}</strong><small>{table.capacity} lugares · adicionar em {room.name}</small></span><Plus size={15} /></button>)}</>}
           <div className="studio-catalog-context"><span>{room.name}</span><span>{visibleObjects.length} objetos</span></div>
-          {visibleObjects.map((object) => <button type="button" key={object.id} aria-pressed={object.id === selectedId} onClick={() => selectObject(object.id)}><span className="studio-placed-icon" style={{ background: `${object.appearance.color}22`, color: object.appearance.color }}>{object.locked ? <Lock size={17} /> : <Box size={18} />}</span><span><strong>{object.label || 'Objeto'}</strong><small>{object.tableId ? `Mesa ${tables.find((table) => table.id === object.tableId)?.code ?? ''} · vinculada` : `${(object.width / 100).toLocaleString('pt-BR')} × ${(object.height / 100).toLocaleString('pt-BR')} m`}</small></span>{object.id === selectedId && <Check size={15} />}</button>)}
+          {visibleObjects.map((object) => <button type="button" key={object.id} aria-pressed={object.id === selectedId} onClick={() => selectObject(object.id)}><span className="studio-placed-icon" style={{ background: `${object.appearance.color}22`, color: object.appearance.color }}>{object.locked ? <Lock size={17} /> : <Box size={18} />}</span><span><strong>{object.label || 'Objeto'}</strong><small>{object.tableId ? `Mesa ${tables.find((table) => table.id === object.tableId)?.code ?? ''} · vinculada` : `${formatNumber(object.width / 100)} × ${formatNumber(object.height / 100)} m`}</small></span>{object.id === selectedId && <Check size={15} />}</button>)}
           {!visibleObjects.length && <p className="studio-empty">{searchTerm ? 'Nenhum objeto encontrado neste ambiente.' : 'Seu espaço está pronto para receber as primeiras peças.'}</p>}
         </div>}
       </aside>}
@@ -506,13 +518,13 @@ export function SalonStudio({ initialDocument, tables, canEdit, writable, local 
             <label>Intensidade da luz<input type="range" min={.5} max={2} step={.05} value={doc.brightness} onChange={(e) => { const brightness = inputNumber(e.target.value, doc.brightness, .5, 2); mutate((current) => ({ ...current, brightness })); }} /></label>
           </fieldset>
           {editing && <button type="button" className="studio-room-palettes" onClick={() => setCatalogTab('sets')}><Sparkles size={16} /><span>Explorar conjuntos e paletas</span></button>}
-          <div className="studio-room-summary"><strong>{(room.width * room.depth / 10000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m²</strong><span>{roomObjects.length} objetos · {operationalTables.length} mesas</span></div>
+          <div className="studio-room-summary"><strong>{formatNumber(room.width * room.depth / 10000, { maximumFractionDigits: 1 })} m²</strong><span>{roomObjects.length} objetos · {operationalTables.length} mesas</span></div>
           {editing && <p className="studio-help">Use paredes, portas e áreas de piso do catálogo para desenhar a planta. Adicione ambientes para separar varanda, mezanino ou outros andares.</p>}
         </> : selectedTable && selected ? <>
           <div className="studio-inspector-heading"><div><span>{previewOnly ? 'Prévia da mesa' : 'Atendimento'}</span><h2>Mesa {selectedTable.code}</h2></div><button type="button" className="studio-icon-button" aria-label="Fechar mesa" onClick={() => selectObject(null)}><X size={18} /></button></div>
           <div className="studio-table-status" style={{ color: STUDIO_STATUS[selectedTable.status]?.color }}><span style={{ background: STUDIO_STATUS[selectedTable.status]?.color }} />{STUDIO_STATUS[selectedTable.status]?.name}</div>
           <div className="studio-operational-detail"><Armchair size={21} /><span>Capacidade<strong>{selectedTable.capacity} lugares</strong></span></div>
-          {!previewOnly && selectedTable.sessions?.filter((s) => s.id === selectedTable.currentSessionId).map((session) => <div key={session.id} className="studio-session-details"><div><span>Pessoas na mesa</span><strong>{session.partySize ?? 'Não informado'}</strong></div><div><span>Abertura</span><strong>{new Date(session.openedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong></div>{session.bill && <div><span>Consumo</span><strong>{(session.bill.totalCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></div>}</div>)}
+          {!previewOnly && selectedTable.sessions?.filter((s) => s.id === selectedTable.currentSessionId).map((session) => <div key={session.id} className="studio-session-details"><div><span>Pessoas na mesa</span><strong>{session.partySize ?? 'Não informado'}</strong></div><div><span>Abertura</span><strong>{formatTime(session.openedAt)}</strong></div>{session.bill && <div><span>Consumo</span><strong>{formatMoney(session.bill.totalCents)}</strong></div>}</div>)}
           <div className="studio-inspector-spacer" />{!previewOnly && <button type="button" className="studio-button studio-primary studio-open-bill" disabled={!onOpenTable || !writable || saving || importing} onClick={() => onOpenTable?.(selectedTable.id)}><Eye size={17} />Ver comanda</button>}
           {previewOnly && <p className="studio-help">Volte ao salão para acompanhar o atendimento e abrir comandas.</p>}
         </> : <>

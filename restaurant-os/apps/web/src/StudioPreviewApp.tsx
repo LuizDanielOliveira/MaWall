@@ -6,6 +6,7 @@ import { SalonStudio } from './components/floor-map/SalonStudio';
 import { createStudioDemo } from './components/floor-map/salon-studio-demo';
 import { validateImportedDocument, type StudioDocument } from './components/floor-map/salon-studio-model';
 import type { RestaurantTable } from './lib/api';
+import { formatMoney } from './ui/formatters';
 import './studio-preview.css';
 
 const STORAGE_KEY = 'mawall-salon-studio-demo-v4-materials';
@@ -87,6 +88,6 @@ export function StudioPreviewApp() {
       </header>
       <div className="studio-preview-main"><SalonStudio initialDocument={document} tables={tables} canEdit writable local onSave={async (next) => { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setDocument(next); return next; }} onOpenTable={(id) => { returnFocus.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null; setTableId(id); }} /></div>
     </div>
-    {table && <div className="studio-preview-dialog-backdrop" onClick={closeTable}><section className="studio-preview-dialog" role="dialog" aria-modal="true" aria-label={`Comanda da mesa ${table.code}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeTable(); } else if (event.key === 'Tab') { event.preventDefault(); event.currentTarget.querySelector('button')?.focus(); } }}><button type="button" aria-label="Fechar comanda" onClick={closeTable} autoFocus><X size={20} /></button><span>DEMONSTRAÇÃO LOCAL</span><h2>Mesa {table.code}</h2><p>No sistema, este botão abre a comanda real dessa mesa pelo fluxo já existente do Mawall.</p><dl><dt>Situação</dt><dd>{STATUS_LABEL[table.status]}</dd><dt>Capacidade</dt><dd>{table.capacity} lugares</dd><dt>Pessoas na mesa</dt><dd>{session?.partySize ?? 0}</dd><dt>Consumo ilustrativo</dt><dd>{((session?.bill?.totalCents ?? 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</dd></dl></section></div>}
+    {table && <div className="studio-preview-dialog-backdrop" onClick={closeTable}><section className="studio-preview-dialog" role="dialog" aria-modal="true" aria-label={`Comanda da mesa ${table.code}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeTable(); } else if (event.key === 'Tab') { event.preventDefault(); event.currentTarget.querySelector('button')?.focus(); } }}><button type="button" aria-label="Fechar comanda" onClick={closeTable} autoFocus><X size={20} /></button><span>DEMONSTRAÇÃO LOCAL</span><h2>Mesa {table.code}</h2><p>No sistema, este botão abre a comanda real dessa mesa pelo fluxo já existente do Mawall.</p><dl><dt>Situação</dt><dd>{STATUS_LABEL[table.status]}</dd><dt>Capacidade</dt><dd>{table.capacity} lugares</dd><dt>Pessoas na mesa</dt><dd>{session?.partySize ?? 0}</dd><dt>Consumo ilustrativo</dt><dd>{formatMoney(session?.bill?.totalCents ?? 0)}</dd></dl></section></div>}
   </div>;
 }
