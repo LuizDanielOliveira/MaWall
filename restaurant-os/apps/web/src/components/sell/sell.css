@@ -300,14 +300,37 @@
   text-align: center;
 }
 
-.sell-cart ul { margin: 0; padding: 0; list-style: none; }
+/* A SACOLA E UMA TABELA, E TABELA TEM COLUNA.
+   =========================================================================
+   DEFEITO MEDIDO: cada `li` era o proprio grid `1fr auto auto`. Colunas `auto`
+   se medem pelo conteudo DA LINHA, entao "R$ 8,00" e "R$ 128,00" comecavam em
+   x diferentes, e uma quantidade de dois digitos empurrava o preco daquela
+   linha sozinha. Nome, botoes e valor ficavam em tres posicoes diferentes a
+   cada linha — foi assim que a tela foi reportada ("sem padrao ali os nomes,
+   os valores, os botoes").
+
+   As colunas passam a ser da LISTA, e cada linha as herda com `subgrid`: as
+   tres tem a mesma largura em todas as linhas, medidas pelo item mais largo do
+   conjunto. O `1fr auto auto` fica declarado ANTES como reserva — navegador sem
+   `subgrid` descarta a segunda declaracao e cai no comportamento antigo, que e
+   desalinhado mas inteiro. */
+.sell-cart ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: .6rem;
+}
 
 .sell-cart li {
   /* Linha nova chega em fila (as existentes nao reanimam: a animacao roda so
      na montagem). */
   animation: ros-cascade-in var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out) both;
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: 1fr auto auto;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: .6rem;
   padding-block: .45rem;
@@ -357,10 +380,14 @@
 
 .sell-cart-controls b { min-inline-size: 1.4rem; text-align: center; font-variant-numeric: tabular-nums; }
 
+/* Coluna de dinheiro alinha pela DIREITA: com a coluna ja tendo a mesma largura
+   em todas as linhas, e o alinhamento a direita que poe a virgula debaixo da
+   virgula. */
 .sell-cart-total {
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  text-align: end;
   color: var(--ros-text);
 }
 
