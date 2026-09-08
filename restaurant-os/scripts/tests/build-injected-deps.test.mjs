@@ -74,7 +74,7 @@ test("api, web e menu constroem os pacotes injetados pelo construtor guardado", 
   const api = scriptsOf("services/api");
   assert.equal(
     api.build,
-    "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog @restaurant-os/contracts @restaurant-os/money-core @restaurant-os/offline-sync && nest build",
+    "pnpm run db:generate && node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog @restaurant-os/contracts @restaurant-os/money-core @restaurant-os/offline-sync && nest build",
   );
   const web = scriptsOf("apps/web");
   assert.equal(

@@ -98,6 +98,21 @@ personalização 3D para voltar ao mapa clássico.
 
 ## Verificação local
 
+Depois de atualizar esta branch, pare a API em watch (`Ctrl+C`) e, na pasta
+`restaurant-os`, prepare as migrações do banco de desenvolvimento antes de iniciar:
+
+```sh
+pnpm --filter api db:migrate:deploy
+pnpm --filter api start:dev
+```
+
+Os comandos de build, typecheck e inicialização por código-fonte da API agora
+geram o Prisma Client antes de compilar. Isso evita reutilizar os tipos de outra
+branch em `node_modules` (erros como campos `studio`/`attempts` ou enum `DISPUTED`
+inexistentes). A geração usa o schema local e não altera o banco; as migrações
+continuam sendo uma etapa explícita. Reinicie o watch depois de trocar de branch
+ou alterar o schema. Para gerar somente o cliente: `pnpm --filter api db:generate`.
+
 Testes montam os componentes reais com React Query, validam seleção e comandos,
 preservação de rascunhos, conflitos, revogação de acesso, carregamento e falhas do
 renderer. Na API, verificam permissões, isolamento, CAS, transação/auditoria,
