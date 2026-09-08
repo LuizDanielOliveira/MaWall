@@ -1,0 +1,226 @@
+import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Html, OrbitControls } from '@react-three/drei';
+import { Group, MOUSE, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
+import type { RestaurantTable } from '../../lib/api';
+import type { SalonStudioSceneContext } from './SalonView';
+import type { SalonSceneObjectSignal, SalonTableTelemetry } from './SalonLiveScene';
+import { StudioModel } from './StudioDecor';
+import { StudioContactShadow } from './StudioContactShadow';
+import { StudioArchitecture } from './StudioArchitecture';
+import { StudioFloorSurface } from './SalonStudioFloor';
+import { StudioMaterialLighting, StudioSceneLighting } from './StudioMaterialLighting';
+import { StudioSurfaceLibrary } from './StudioSurfaceMaterial';
+import { StudioTableBadge } from './StudioTableBadge';
+import { StudioArcadeOverlay } from './StudioArcadeOverlay';
+import { StudioStaffAvatar } from './StudioStaffAvatar';
+import { StudioStaffPlacement } from './StudioStaffPlacement';
+import { StudioShadowCache } from './StudioShadowCache';
+import { StudioStationEffects } from './StudioStationEffects';
+import { studioStaffRole, studioStaffSettings } from './salon-staff-model';
+import { arcadeGuestIndex, type ArcadeTableGuests } from './salon-arcade-model';
+import type { SalonArcade, ArcadeTrip } from './useSalonArcade';
+import { createStudioWebGLRenderer, type StudioRendererDefaults } from './studio-webgl-renderer';
+import { STUDIO_STATUS } from './studio-status';
+import { retryableLazyComponent } from '../../lib/retryable-lazy';
+import { guardStudioRendererFactory, observeStudioContextLoss } from './studio-renderer-lifecycle';
+import { studioOperationalStationSignal, studioOperationalTone } from './studio-operational-marker';
+import { type StudioDocument, type StudioObject, type StudioRoom } from './salon-studio-model';
+
+// Local imported assets and software previews are absent from the production scene graph.
+const ImportedModel = retryableLazyComponent(() => import('./StudioImportedModel').then(module => ({ default: module.StudioImportedModel })));
+async function createStudioPreviewRenderer(defaultProps: StudioRendererDefaults) {
+  const { createStudioRenderer } = await import('./studio-renderer');
+  return createStudioRenderer(defaultProps);
+}
+
+export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
+type SceneProps = {
+  document: StudioDocument; room: StudioRoom; editing: boolean; selectedId: string | null;
+  tables: RestaurantTable[]; grid: boolean; labels: boolean; zoom: number; fitKey: number; focusObject?: StudioObject | null;
+  requireWebGL?: boolean; onRendererUnavailable?: () => void; operational?: SalonStudioSceneContext;
+  arcade: SalonArcade; assets?: StudioAsset[]; onSelect: (id: string | null) => void;
+  onMove: (id: string, x: number, y: number) => void; onDragStart: () => void; onDragEnd: () => void;
+  onCatalogDrop?: (id: string, x: number, y: number) => void;
+  staffSelectedId?: string | null; onSelectStaff: (id: string) => void; onMoveStaff: (id: string, x: number, z: number) => void;
+};
+export class SceneBoundary extends Component<{ children: ReactNode; onUnavailable?: () => void }, { error: boolean }> {
+  state = { error: false };
+  static getDerivedStateFromError() { return { error: true }; }
+  componentDidCatch() { this.props.onUnavailable?.(); }
+  render() { return this.state.error ? <div className="studio-scene-error"><strong>Não foi possível abrir a visão 3D.</strong><p>Use a planta ou tente novamente com aceleração gráfica habilitada.</p><button type="button" onClick={() => this.setState({ error: false })}>Tentar novamente</button></div> : this.props.children; }
+}
+
+function RendererLifecycle({ onUnavailable }: { onUnavailable: () => void }) {
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => observeStudioContextLoss(canvas, onUnavailable), [canvas, onUnavailable]);
+  return null;
+}
+
+function CameraFit({ room, zoom, fitKey, focus }: Pick<SceneProps, 'room' | 'zoom' | 'fitKey'> & { focus?: StudioObject }) {
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => {
+    const cam = camera as OrthographicCamera;
+    const w = room.width / 100, d = room.depth / 100;
+    const center = focus ? new Vector3(focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100) : new Vector3(w / 2, .4, d / 2);
+    cam.position.copy(center).add(new Vector3(13, focus ? 10 : 13.6, 17));
+    cam.lookAt(center);
+    const padding = focus?.appearance.kind === 'table' ? 1.1 : .5;
+    const footprint = focus ? (focus.width + focus.height) / 100 + padding : w + d;
+    const fit = focus
+      ? Math.min(size.width / (footprint * .75 + .8), size.height / (focus.appearance.height + footprint * .4 + 1.2))
+      : Math.min(size.width / (footprint * .77 + 1.2), size.height / (footprint * .43 + 3.4));
+    cam.zoom = Math.min(220, Math.max(8, fit) * zoom);
+    cam.updateProjectionMatrix(); invalidate();
+  }, [camera, room.width, room.depth, room.id, size.width, size.height, zoom, fitKey, focus, invalidate]);
+  return null;
+}
+
+function CatalogDropTarget({ onDrop }: { onDrop?: SceneProps['onCatalogDrop'] }) {
+  const { gl, camera, raycaster } = useThree();
+  useEffect(() => {
+    if (!onDrop) return;
+    const canvas = gl.domElement;
+    const over = (event: DragEvent) => { if (event.dataTransfer?.types.includes('application/x-mawall-furniture')) event.preventDefault(); };
+    const drop = (event: DragEvent) => {
+      const id = event.dataTransfer?.getData('application/x-mawall-furniture'); if (!id) return;
+      event.preventDefault(); const box = canvas.getBoundingClientRect();
+      raycaster.setFromCamera(new Vector2((event.clientX - box.left) / box.width * 2 - 1, -((event.clientY - box.top) / box.height * 2 - 1)), camera);
+      const point = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+      if (point) onDrop(id, point.x * 100, point.z * 100);
+    };
+    canvas.addEventListener('dragover', over); canvas.addEventListener('drop', drop);
+    return () => { canvas.removeEventListener('dragover', over); canvas.removeEventListener('drop', drop); };
+  }, [gl, camera, raycaster, onDrop]);
+  return null;
+}
+
+const RoomFloor = memo(function RoomFloor({ room, brightness, grid, brand, subtitle, style, signVisible }: { room: StudioRoom; brightness: number; grid: boolean; brand: string; subtitle?: string; style?: StudioDocument['signStyle']; signVisible?: boolean }) {
+  const w = room.width / 100, d = room.depth / 100;
+  return <group>
+    <StudioFloorSurface width={w} depth={d} material={room.floor} />
+    {grid && <gridHelper args={[Math.max(w, d), Math.round(Math.max(w, d) * 2), '#bfa170', '#766144']} position={[w / 2, .018, d / 2]} />}
+    <StudioArchitecture room={room} brand={brand} brightness={brightness} subtitle={subtitle} style={style} signVisible={signVisible} />
+  </group>;
+});
+
+
+const SceneObject = memo(function SceneObject({ object, table, selected, editing, labels, asset, occupancy, pending, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, onOpenTable, staffSelected, onSelectStaff, onMoveStaff, onSelect, onMove, onDragStart, onDragEnd, setDragging }: {
+  object: StudioObject; table?: RestaurantTable; selected: boolean; editing: boolean; labels: boolean; asset?: StudioAsset; occupancy?: ArcadeTableGuests; pending?: ArcadeTrip[];
+  stationSignal?: SalonSceneObjectSignal; telemetry?: SalonTableTelemetry; viewMode?: SalonStudioSceneContext['viewMode']; dimmed?: boolean; eligible?: boolean; picking?: boolean; pulsing?: boolean; onOpenTable?: (tableId: string) => void;
+  staffSelected: boolean; onSelectStaff: SceneProps['onSelectStaff']; onMoveStaff: SceneProps['onMoveStaff'];
+  onSelect: SceneProps['onSelect']; onMove: SceneProps['onMove']; onDragStart: () => void; onDragEnd: () => void; setDragging: (v: boolean) => void;
+}) {
+  const group = useRef<Group>(null);
+  const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
+  const { raycaster, invalidate, gl } = useThree();
+  const w = object.width / 100, d = object.height / 100, appearance = object.appearance;
+  const status = table ? STUDIO_STATUS[table.status] : undefined;
+  const floorPlane = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), []);
+  const finishDrag = useCallback(() => {
+    const active = drag.current;
+    if (!active) return;
+    drag.current = null;
+    try { (active.element as Element & { releasePointerCapture?: (id: number) => void } | null)?.releasePointerCapture?.(active.pointer); } catch { /* Capture may already have been cancelled by the browser. */ }
+    setDragging(false); onDragEnd();
+  }, [setDragging, onDragEnd]);
+  useEffect(() => {
+    if (!editing || object.locked) return;
+    const canvas = gl.domElement;
+    canvas.addEventListener('pointercancel', finishDrag);
+    canvas.addEventListener('lostpointercapture', finishDrag);
+    window.addEventListener('blur', finishDrag);
+    return () => { canvas.removeEventListener('pointercancel', finishDrag); canvas.removeEventListener('lostpointercapture', finishDrag); window.removeEventListener('blur', finishDrag); finishDrag(); };
+  }, [gl, editing, object.locked, finishDrag]);
+  useEffect(() => { if (!editing || object.locked) finishDrag(); }, [editing, object.locked, finishDrag]);
+  function down(event: ThreeEvent<PointerEvent>) {
+    if (event.button !== 0) return;
+    event.stopPropagation(); onSelect(object.id);
+    if (!editing || object.locked) return;
+    const hit = raycaster.ray.intersectPlane(floorPlane, new Vector3()); if (!hit) return;
+    onDragStart(); setDragging(true);
+    const target = event.target as unknown as Element;
+    (target as Element & { setPointerCapture?: (id: number) => void }).setPointerCapture?.(event.pointerId);
+    drag.current = { pointer: event.pointerId, point: hit.clone(), x: object.x, y: object.y, moved: false, element: target };
+  }
+  function move(event: ThreeEvent<PointerEvent>) {
+    if (!drag.current || drag.current.pointer !== event.pointerId) return;
+    event.stopPropagation(); const hit = raycaster.ray.intersectPlane(floorPlane, new Vector3()); if (!hit) return;
+    const x = drag.current.x + (hit.x - drag.current.point.x) * 100, y = drag.current.y + (hit.z - drag.current.point.z) * 100;
+    if (Math.abs(x - drag.current.x) + Math.abs(y - drag.current.y) < 2 && !drag.current.moved) return;
+    drag.current.moved = true; onMove(object.id, x, y); invalidate();
+  }
+  function up(event: ThreeEvent<PointerEvent>) {
+    if (!drag.current) return; event.stopPropagation();
+    finishDrag();
+  }
+  const seatedIds = useMemo(() => !editing ? occupancy?.guestIds.filter(id => !pending?.some(trip => trip.kind !== 'exit' && trip.guestIds.includes(id))) ?? [] : [], [editing, occupancy?.guestIds, pending]);
+  const seatedIndices = useMemo(() => seatedIds.map(arcadeGuestIndex), [seatedIds]);
+  const occupiedSeats = seatedIds.length;
+  const staffRole = studioStaffRole(appearance);
+  const staff = studioStaffSettings(appearance);
+  const tone = studioOperationalTone(telemetry, viewMode, status?.color);
+  const haloTone = selected ? '#f4bf55' : eligible ? '#84e1ac' : tone;
+  const haloOpacity = dimmed ? .16 : selected || eligible ? .95 : .7;
+  const heat = Number.isFinite(telemetry?.heat) ? Math.min(1, Math.max(0, telemetry!.heat)) : 0;
+  const haloWidth = w + (appearance.kind === 'table' ? .8 : .2), haloDepth = d + (appearance.kind === 'table' ? .8 : .2);
+  return <group ref={group} position={[object.x / 100, (appearance.elevation ?? 0) + (appearance.kind === 'area' ? .025 : .015), object.y / 100]} rotation={[0, -object.rotation * Math.PI / 180, 0]} onPointerDown={down} onPointerMove={editing ? move : undefined} onPointerUp={editing ? up : undefined} onDoubleClick={table && onOpenTable && !editing && !picking ? event => { event.stopPropagation(); onOpenTable(table.id); } : undefined}>
+    {!appearance.elevation && !['area', 'rug', 'wall', 'door', 'window', 'art', 'pendant'].includes(appearance.kind) && <StudioContactShadow width={w + (appearance.kind === 'table' ? 1.0 : .5)} depth={d + (appearance.kind === 'table' ? 1.0 : .5)} opacity={appearance.kind === 'table' ? .43 : .48} />}
+    {appearance.kind === 'area' ? <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={appearance.color} roughness={.8} /></mesh>
+      : asset ? <Suspense fallback={null}><ImportedModel asset={asset} width={w} depth={d} height={appearance.height} /></Suspense>
+      : <StudioModel kind={appearance.kind === 'stairs' ? 'stairs' : appearance.kind} variant={appearance.variant} text={appearance.text} width={w} depth={d} height={appearance.height} material={appearance.material} color={appearance.color} accent={appearance.accent} seats={appearance.seats} shape={appearance.shape} occupiedSeats={occupiedSeats} guestSeed={occupancy?.groupId ?? object.id} guestIndices={seatedIndices} />}
+    {staffRole && staff.visible && <StudioStaffPlacement object={object} editing={editing} selected={staffSelected} onSelect={onSelectStaff} onMove={onMoveStaff} onDragStart={onDragStart} onDragEnd={onDragEnd} setDragging={setDragging}>
+      <StudioContactShadow width={.56} depth={.52} opacity={.32} />
+      <StudioStaffAvatar role={staffRole} seed={`${appearance.kind}:${object.label ?? appearance.variant ?? 'mawall'}`} uniform={staff.uniform} animated={!editing && staff.animated} />
+    </StudioStaffPlacement>}
+    {staffRole && <StudioStationEffects appearance={appearance} width={w} depth={d} enabled={!editing && staff.animated} />}
+    {(selected || (!editing && status)) && <group>
+      <mesh position={[0, .022, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[haloWidth / 2, haloDepth / 2, 1]}><ringGeometry args={[.94, 1, 48]} /><meshBasicMaterial color={haloTone} transparent opacity={haloOpacity} depthWrite={false} /></mesh>
+      <mesh position={[0, .015, 0]} scale={[haloWidth, .015, haloDepth]}><boxGeometry /><meshBasicMaterial color={haloTone} transparent opacity={dimmed ? .025 : viewMode === 'heatmap' ? .1 + heat * .2 : .11} depthWrite={false} /></mesh>
+      {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color="#ffd16c" /></mesh>)}
+    </group>}
+    {labels && appearance.kind === 'table' && <Html position={[0, Math.max(1.12, appearance.height + .48), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
+      <StudioTableBadge table={table} label={object.label ?? 'Mesa'} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
+    </Html>}
+    {labels && appearance.kind !== 'table' && (selected || (!editing && (stationSignal || ['bar','kitchen','cashier'].includes(appearance.kind)))) && <Html position={[0, !appearance.variant && ['bar','kitchen'].includes(appearance.kind) ? appearance.height * 2.5 : appearance.height + .3, 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
+      <button type="button" onClick={e => { e.stopPropagation(); onSelect(object.id); }} style={{ pointerEvents: 'auto' }} className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`} aria-label={`Selecionar ${object.label}`}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</button>
+    </Html>}
+  </group>;
+});
+
+export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps) {
+  const [dragging, setDragging] = useState(false);
+  const [rendererFailed, setRendererFailed] = useState(false);
+  const { onRendererUnavailable } = props;
+  const markUnavailable = useCallback(() => setRendererFailed(true), []);
+  const rendererFactory = useMemo(() => guardStudioRendererFactory(props.requireWebGL ? createStudioWebGLRenderer : createStudioPreviewRenderer, markUnavailable), [props.requireWebGL, markUnavailable]);
+  useEffect(() => { if (rendererFailed) onRendererUnavailable?.(); }, [rendererFailed, onRendererUnavailable]);
+  const roomObjects = useMemo(() => props.document.objects.filter((o) => o.appearance.roomId === props.room.id), [props.document.objects, props.room.id]);
+  // A camera request keeps its own immutable snapshot. Dragging or resizing the
+  // selected piece must not move the camera underneath the editor's pointer ray.
+  const focus = props.focusObject && roomObjects.some(object => object.id === props.focusObject?.id) ? props.focusObject : undefined;
+  const cameraTarget: [number, number, number] = focus ? [focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100] : [props.room.width / 200, .4, props.room.depth / 200];
+  const tripsByTable = useMemo(() => {
+    const grouped = new Map<string, ArcadeTrip[]>();
+    for (const trip of props.arcade.trips) if (trip.roomId === props.room.id) {
+      for (const id of new Set([trip.fromTableId, trip.toTableId])) if (id) grouped.set(id, [...(grouped.get(id) ?? []), trip]);
+    }
+    return grouped;
+  }, [props.arcade.trips, props.room.id]);
+  const tableMap = useMemo(() => new Map(props.tables.map((table) => [table.id, table])), [props.tables]);
+  if (rendererFailed) return <div className="studio-scene-error" role="status"><strong>A visão 3D está indisponível neste dispositivo.</strong><p>A planta continua disponível para atender as mesas.</p>{!props.onRendererUnavailable && <button type="button" onClick={() => setRendererFailed(false)}>Tentar novamente</button>}</div>;
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows dpr={[1, 1.5]} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+    <StudioSurfaceLibrary>
+    <RendererLifecycle onUnavailable={markUnavailable} />
+    <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} />
+    <StudioMaterialLighting />
+    <StudioSceneLighting width={props.room.width / 100} depth={props.room.depth / 100} brightness={props.document.brightness} />
+    <CameraFit room={props.room} zoom={props.zoom} fitKey={props.fitKey} focus={focus} />
+    <CatalogDropTarget onDrop={props.editing ? props.onCatalogDrop : undefined} />
+    <RoomFloor room={props.room} brightness={props.document.brightness} grid={props.editing && props.grid} brand={props.document.brand} subtitle={props.document.signSubtitle} style={props.document.signStyle} signVisible={props.document.signVisible} />
+    {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
+    {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
+    <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} />
+    </StudioSurfaceLibrary>
+  </Canvas></SceneBoundary>;
+});

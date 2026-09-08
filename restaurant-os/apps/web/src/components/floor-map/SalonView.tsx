@@ -37,6 +37,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -130,7 +131,9 @@ import {
   SalonLiveScene,
   type SalonSceneGeometry,
   type SalonSceneObjectSignal,
+  type SalonTableTelemetry,
 } from "./SalonLiveScene";
+import { SalonRendererSwitch, type SalonSpatialRenderer } from "./SalonRendererSwitch";
 import { buildSalonTelemetry } from "./salon-telemetry";
 import { SalonTableList } from "./SalonTableList";
 import { ActionRow, LegendDot, SalonFsClock } from "./salon-view-atoms";
@@ -169,6 +172,26 @@ function nextRovingIndex(
   return null;
 }
 
+/** Shared operation state for an optional scene; no Three.js code enters this module. */
+export type SalonStudioSceneContext = {
+  tables: RestaurantTable[];
+  selectedTableId: string | null;
+  onSelectTable: (tableId: string | null) => void;
+  onOpenTable: (tableId: string) => void;
+  viewMode: SalonViewMode;
+  telemetry: ReadonlyMap<string, SalonTableTelemetry>;
+  objectSignals: ReadonlyMap<string, SalonSceneObjectSignal>;
+  /** Type aggregates also serve furniture added only to the independent 3D layout. */
+  stationSignals: Readonly<Record<"bar" | "kitchen" | "cashier" | "entrance", SalonSceneObjectSignal>>;
+  dimmedTableIds: ReadonlySet<string>;
+  eligibleTableIds?: ReadonlySet<string>;
+  pulsingTableIds: ReadonlySet<string>;
+  locateRequest: Readonly<{ tableId: string; nonce: number }> | null;
+  fitNonce: number;
+  fullscreen: boolean;
+  drawerOpen: boolean;
+};
+
 type SalonViewProps = {
   token: string | null;
   tables: RestaurantTable[];
@@ -185,6 +208,12 @@ type SalonViewProps = {
   activeMapUpdatedAt: number;
   onRetryActiveMap: () => Promise<unknown> | unknown;
   onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
+  spatialRenderer?: SalonSpatialRenderer;
+  onSpatialRendererChange?: (renderer: SalonSpatialRenderer) => void;
+  onCustomizeStudio?: () => void;
+  renderStudioScene?: (context: SalonStudioSceneContext) => ReactNode;
+  externalSelectedTableId?: string | null;
+  onSelectedTableChange?: (tableId: string | null) => void;
 };
 
 /** Item do hero: recomendacao do cerebro (briefing) ou insight local (fallback). */
@@ -200,6 +229,12 @@ export function SalonView({
   activeMapUpdatedAt,
   onRetryActiveMap,
   onRemoteSourcesChange,
+  spatialRenderer = "classic",
+  onSpatialRendererChange,
+  onCustomizeStudio,
+  renderStudioScene,
+  externalSelectedTableId,
+  onSelectedTableChange,
 }: SalonViewProps) {
   const { t } = useTranslation();
   const online = useOnlineStatus();
@@ -281,7 +316,13 @@ export function SalonView({
       ? "list"
       : "spatial",
   );
-  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [localSelectedTableId, setLocalSelectedTableId] = useState<string | null>(null);
+  const selectedTableId = externalSelectedTableId === undefined
+    ? localSelectedTableId : externalSelectedTableId;
+  const setSelectedTableId = useCallback((tableId: string | null) => {
+    setLocalSelectedTableId(tableId);
+    onSelectedTableChange?.(tableId);
+  }, [onSelectedTableChange]);
   const [isMovementQueueOpen, setIsMovementQueueOpen] = useState(false);
   const [focusMode, setFocusMode] = useState<SalonFocus>("all");
   const [locatorOpen, setLocatorOpen] = useState(false);
@@ -623,11 +664,11 @@ export function SalonView({
   useEffect(() => {
     if (
       selectedTableId &&
-      !spatialPlan.tables.some((item) => item.table.id === selectedTableId)
+      !tables.some((table) => table.id === selectedTableId)
     ) {
       setSelectedTableId(null);
     }
-  }, [selectedTableId, spatialPlan.tables]);
+  }, [selectedTableId, tables, setSelectedTableId]);
 
   const rows = useMemo(
     () =>
@@ -1648,6 +1689,7 @@ export function SalonView({
       selectedTable,
       transferTargets,
       mergeTargets,
+      setSelectedTableId,
     ],
   );
 
@@ -1704,7 +1746,7 @@ export function SalonView({
       }));
       closeLocator();
     },
-    [closeLocator],
+    [closeLocator, setSelectedTableId],
   );
 
   useDialogLifecycle(locatorRef, closeLocator, locatorOpen);
@@ -1732,6 +1774,50 @@ export function SalonView({
     return () =>
       window.removeEventListener("keydown", openLocator, { capture: true });
   }, []);
+
+  const studioVisible = spatialRenderer === "studio" && Boolean(renderStudioScene);
+  function renderSpatialScene(fullscreen: boolean) {
+    if (studioVisible && renderStudioScene) {
+      return renderStudioScene({
+        tables,
+        selectedTableId,
+        onSelectTable: handleSceneSelect,
+        onOpenTable,
+        viewMode,
+        telemetry: liveTelemetry,
+        objectSignals: liveObjectSignals,
+        stationSignals: cockpit.areaSignals,
+        dimmedTableIds,
+        eligibleTableIds: eligibleTableIds ?? undefined,
+        pulsingTableIds,
+        locateRequest,
+        fitNonce,
+        fullscreen,
+        drawerOpen: !fullscreen && Boolean(selectedTable),
+      });
+    }
+    return <SalonLiveScene
+      geometry={liveGeometry}
+      telemetry={liveTelemetry}
+      objectSignals={liveObjectSignals}
+      pending={mapState === "initial-loading"}
+      viewMode={viewMode}
+      selectedTableId={selectedTableId}
+      movements={radarActions}
+      dimmedTableIds={dimmedTableIds}
+      eligibleTableIds={eligibleTableIds ?? undefined}
+      pulsingTableIds={pulsingTableIds}
+      flowTrails={flowTrails}
+      quickView={fullscreen}
+      drawerOpen={!fullscreen && Boolean(selectedTable)}
+      fitNonce={fitNonce}
+      cameraStorageIdentity={`${cameraStorageIdentity}:${fullscreen ? "fullscreen" : "operation"}`}
+      locateRequest={locateRequest}
+      onSelectTable={handleSceneSelect}
+      onOpenTable={onOpenTable}
+      onOpenMovementQueue={openMovementQueue}
+    />;
+  }
 
   return (
     <RemoteDataBoundary
@@ -1818,6 +1904,13 @@ export function SalonView({
           aria-label={t("floor.controls.toolbarAria")}
         >
           <div className="salon-controlbar-actions">
+            {onSpatialRendererChange && <SalonRendererSwitch
+              value={spatialRenderer}
+              onChange={(renderer) => {
+                setSurfaceMode("spatial");
+                onSpatialRendererChange(renderer);
+              }}
+            />}
             <div
               className="ds-tabs"
               role="radiogroup"
@@ -1902,6 +1995,11 @@ export function SalonView({
 
           {/* Ações espaciais essenciais; o restante vive em "Mais". */}
           <div className="salon-command-actions">
+            {studioVisible && canEdit && onCustomizeStudio && <button
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-md salon-customize-studio"
+              onClick={onCustomizeStudio}
+            ><Edit3 size={15} /><span>Personalizar</span></button>}
             <button
               type="button"
               className="ds-btn ds-btn-secondary ds-btn-md salon-fit-action"
@@ -2021,13 +2119,22 @@ export function SalonView({
                       role="menuitem"
                       onClick={() => {
                         setMoreMenuOpen(false);
-                        onEditMap();
+                        if (studioVisible && onCustomizeStudio) onCustomizeStudio();
+                        else onEditMap();
                       }}
                     >
                       <Edit3 size={14} />
-                      {t("floor.controls.editPlan")}
+                      {studioVisible && onCustomizeStudio ? "Personalizar salão 3D" : t("floor.controls.editPlan")}
                     </button>
                   )}
+                  {studioVisible && canEdit && onCustomizeStudio && <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onEditMap();
+                    }}
+                  ><MapIcon size={14} />Editar mapa atual</button>}
                   {/* Demonstração fora da produção: só DEV (ou para SAIR dela). */}
                   {(import.meta.env.DEV || demoMode) && (
                     <button
@@ -2969,28 +3076,7 @@ export function SalonView({
                   </div>
                 )}
 
-                {!fsOpen && (
-                  <SalonLiveScene
-                    geometry={liveGeometry}
-                    telemetry={liveTelemetry}
-                    objectSignals={liveObjectSignals}
-                    pending={mapState === "initial-loading"}
-                    viewMode={viewMode}
-                    selectedTableId={selectedTableId}
-                    movements={radarActions}
-                    dimmedTableIds={dimmedTableIds}
-                    eligibleTableIds={eligibleTableIds ?? undefined}
-                    pulsingTableIds={pulsingTableIds}
-                    flowTrails={flowTrails}
-                    drawerOpen={Boolean(selectedTable)}
-                    fitNonce={fitNonce}
-                    cameraStorageIdentity={`${cameraStorageIdentity}:operation`}
-                    locateRequest={locateRequest}
-                    onSelectTable={handleSceneSelect}
-                    onOpenTable={onOpenTable}
-                    onOpenMovementQueue={openMovementQueue}
-                  />
-                )}
+                {!fsOpen && renderSpatialScene(false)}
               </div>
             )}
 
@@ -3759,25 +3845,7 @@ export function SalonView({
               </button>
             </header>
             <div className="salon-fs-scene">
-              <SalonLiveScene
-                geometry={liveGeometry}
-                telemetry={liveTelemetry}
-                objectSignals={liveObjectSignals}
-                pending={mapState === "initial-loading"}
-                viewMode={viewMode}
-                selectedTableId={selectedTableId}
-                movements={radarActions}
-                dimmedTableIds={dimmedTableIds}
-                eligibleTableIds={eligibleTableIds ?? undefined}
-                pulsingTableIds={pulsingTableIds}
-                flowTrails={flowTrails}
-                quickView
-                cameraStorageIdentity={`${cameraStorageIdentity}:fullscreen`}
-                locateRequest={locateRequest}
-                onSelectTable={handleSceneSelect}
-                onOpenTable={onOpenTable}
-                onOpenMovementQueue={openMovementQueue}
-              />
+              {renderSpatialScene(true)}
             </div>
           </div>
         )}

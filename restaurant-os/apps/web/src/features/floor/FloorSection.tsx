@@ -33,12 +33,18 @@ import {
   useOnlineStatus,
 } from "../../components/remote-data/use-online-status";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { useAuth } from "../../auth/use-auth";
+import { FloorStudioBoundary } from "./FloorStudioBoundary";
+import { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer, type FloorSpatialRenderer } from "./floor-studio-preference";
 // SalonView e estatico DE PROPOSITO: FloorSection sem SalonView e um frame de
 // esqueleto — os dois sempre carregavam juntos, mas como chunks separados eram
 // DUAS idas a rede em serie no caminho critico do salao. Import estatico funde
 // tudo no proprio chunk da secao (uma ida so). O editor (FloorMapCanvas)
 // continua lazy: ele e pesado e so entra quando alguem edita o mapa.
 import { SalonView } from "../../components/floor-map/SalonView";
+const FloorStudioBridge = retryableLazyComponent(() =>
+  import("./FloorStudioBridge").then((module) => ({ default: module.FloorStudioBridge })),
+);
 
 const loadFloorMapCanvas = () =>
   import("../../components/floor-map/FloorMapCanvas");
@@ -73,7 +79,12 @@ export function FloorSection({
   onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
 }) {
   const { t } = useTranslation();
+  const { user, sessionVersion, authorizationRevision } = useAuth();
   const [editingMap, setEditingMap] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [rendererChoice, setRendererChoice] = useState<{ scope: string | null; renderer: FloorSpatialRenderer } | null>(null);
+  const [studioNotice, setStudioNotice] = useState<string | null>(null);
+  const [studioRemoteSources, setStudioRemoteSources] = useState<RemoteDataSourceState[]>([]);
   const [editorPending, startEditorTransition] = useTransition();
   const [enterEditorOpen, setEnterEditorOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -110,6 +121,23 @@ export function FloorSection({
       ? null
       : (activeMapQuery.data ?? null);
   const activeMapState = floorMapRemoteState(activeMapAuthority);
+  const studioScope = floorStudioScope(user, activeMap?.id ?? null);
+  const spatialRenderer = rendererChoice?.scope === studioScope ? rendererChoice.renderer : readFloorSpatialRenderer(studioScope);
+  const studioIdentity = `${studioScope}:${sessionVersion}:${authorizationRevision}`;
+  const changeRenderer = useCallback((renderer: FloorSpatialRenderer) => {
+    setRendererChoice({ scope: studioScope, renderer });
+    writeFloorSpatialRenderer(studioScope, renderer);
+    setStudioNotice(null);
+    setStudioRemoteSources([]);
+  }, [studioScope]);
+  const returnToClassic = useCallback(() => { setStudioOpen(false); changeRenderer('classic'); }, [changeRenderer]);
+  const rendererUnavailable = useCallback(() => {
+    returnToClassic();
+    setStudioNotice('A visão 3D ficou indisponível neste dispositivo. O mapa atual está pronto para continuar o atendimento.');
+  }, [returnToClassic]);
+  const { refetch: refetchActiveMap } = activeMapQuery;
+  const refreshMap = useCallback(async () => { await refetchActiveMap(); }, [refetchActiveMap]);
+  const customizeStudio = useCallback(() => { if (canEditMap) setStudioOpen(true); }, [canEditMap]);
   const mapRemoteSource = useMemo<RemoteDataSourceState>(
     () => ({
       state: activeMapState,
@@ -122,7 +150,7 @@ export function FloorSection({
     [],
   );
   const childSourcesAreVisible = Boolean(
-    (tables.length > 0 || editingMap) &&
+    !studioOpen && (tables.length > 0 || editingMap) &&
       activeMap &&
       isRemoteDataRenderable(activeMapState),
   );
@@ -131,12 +159,16 @@ export function FloorSection({
     onRemoteSourcesChange?.([
       mapRemoteSource,
       ...(childSourcesAreVisible ? childRemoteSources : []),
+      ...(spatialRenderer === 'studio' || studioOpen ? studioRemoteSources : []),
     ]);
   }, [
     childRemoteSources,
     childSourcesAreVisible,
     mapRemoteSource,
     onRemoteSourcesChange,
+    spatialRenderer,
+    studioOpen,
+    studioRemoteSources,
   ]);
 
   async function handleSeedDefault() {
@@ -169,6 +201,12 @@ export function FloorSection({
     } finally {
       setSeeding(false);
     }
+  }
+
+  if (studioOpen && activeMap && studioScope && token) {
+    return <FloorStudioBoundary key={studioIdentity} onBack={returnToClassic}>
+      <FloorStudioBridge key={studioIdentity} map={activeMap} tables={tables} token={token} scope={studioScope} mapAuthority={activeMapAuthority} canEdit={canEditMap} editing onBack={() => setStudioOpen(false)} onUnavailable={rendererUnavailable} onCustomize={customizeStudio} onRefreshMap={refreshMap} onRemoteSourcesChange={setStudioRemoteSources} />
+    </FloorStudioBoundary>;
   }
 
   if (tables.length === 0 && !editingMap) {
@@ -253,10 +291,19 @@ export function FloorSection({
       className={`cc-floor-page${editorPending ? " is-transitioning" : ""}`}
       aria-busy={editorPending}
     >
+      {studioNotice && <div className="floor-studio-notice" role="status"><span>{studioNotice}</span><button type="button" aria-label="Fechar aviso do salão 3D" onClick={() => setStudioNotice(null)}>Fechar</button></div>}
       <SalonView
         token={token}
         tables={tables}
         canEdit={canEditMap}
+        spatialRenderer={spatialRenderer}
+        onSpatialRendererChange={changeRenderer}
+        onCustomizeStudio={canEditMap ? customizeStudio : undefined}
+        externalSelectedTableId={selectedTableId}
+        onSelectedTableChange={onSelectTable}
+        renderStudioScene={activeMap && studioScope && token ? (context) => <FloorStudioBoundary key={studioIdentity} onBack={returnToClassic}>
+          <FloorStudioBridge key={studioIdentity} map={activeMap} tables={tables} token={token} scope={studioScope} mapAuthority={activeMapAuthority} canEdit={canEditMap} editing={false} context={context} onBack={returnToClassic} onUnavailable={rendererUnavailable} onCustomize={customizeStudio} onRefreshMap={refreshMap} onRemoteSourcesChange={setStudioRemoteSources} />
+        </FloorStudioBoundary> : undefined}
         onOpenTable={onOpenTable}
         onChangeStatus={onChangeStatus}
         onEditMap={() => {

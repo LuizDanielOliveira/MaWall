@@ -1,0 +1,51 @@
+.salon-page .salon-renderer-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface, #202321);
+}
+
+.salon-page .salon-renderer-switch > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.salon-page .salon-renderer-switch > button[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--ros-accent, #d5a547) 30%, transparent);
+  background: color-mix(in srgb, var(--ros-accent, #d5a547) 12%, transparent);
+  color: var(--ros-accent, #d5a547);
+}
+
+.salon-page .salon-renderer-switch > button:hover {
+  color: var(--ros-text);
+}
+
+.salon-page .salon-renderer-switch > button:focus-visible {
+  outline: 2px solid var(--ros-accent, #d5a547);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 820px) {
+  .salon-page .salon-renderer-switch > button { min-height: 44px; min-width: 44px; padding-inline: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-page .salon-renderer-switch > button { transition: none; }
+}

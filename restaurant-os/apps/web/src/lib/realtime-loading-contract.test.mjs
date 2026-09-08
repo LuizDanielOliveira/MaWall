@@ -144,7 +144,7 @@ test("PWA precaches only the shell and caches authenticated assets on demand", (
   assert.match(viteSource, /name: 'realtime-transport'/);
   assert.match(
     viteSource,
-    /codeSplitting: \{ groups: \[REALTIME_TRANSPORT_CHUNK\] \}/,
+    /codeSplitting: \{ groups: \[REALTIME_TRANSPORT_CHUNK(?:, \.\.\.STUDIO_RUNTIME_CHUNKS)?\] \}/,
     "o transporte do realtime continua num chunk proprio (Rolldown: codeSplitting.groups)",
   );
 });
