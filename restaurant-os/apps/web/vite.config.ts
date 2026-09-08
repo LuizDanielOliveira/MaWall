@@ -608,6 +608,9 @@ export default defineConfig(({ mode }) => {
         preserveEntrySignatures: 'allow-extension',
         output: {
           strictExecutionOrder: true,
+          // Entry-aware groups use '~' in their names. Keep the same split
+          // and content hashes with names accepted by the release manifest.
+          chunkFileNames: chunk => `assets/${chunk.name.replace(/~/g, '-')}-[hash].js`,
           // Ordered chunks name the shared application body "web". Its CSS
           // remains the public entry stylesheet, whose index-* name is part of
           // the offline manifest and the existing global-CSS budget contract.
