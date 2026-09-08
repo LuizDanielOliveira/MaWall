@@ -1012,6 +1012,70 @@
   background: var(--ros-warning-soft);
 }
 
+/* --- "O que precisa de você": os quatro avisos num grupo só ---------------
+   Órfãos, contas que travam o fechamento, dinheiro preso no gateway e carteira
+   vinham ANTES do caixa — até quatro blocos de aviso antes de o operador ver se
+   o caixa está aberto e quanto há na gaveta. Agora vêm depois, sob um cabeçalho
+   que diz por que estão juntos. */
+.commerce-v2 .cash-exceptions {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Cada painel some sozinho quando não tem o que dizer, e um cabeçalho "O que
+   precisa de você" sozinho seria pior que cabeçalho nenhum. A pergunta não pode
+   ser "sobrou algum irmão": a boundary de cada painel deixa um `<div>` no DOM
+   mesmo quando o painel dentro dela não desenhou nada. A pergunta certa é
+   "algum irmão tem CONTEÚDO".
+
+   A regra é escrita para FALHAR ABERTA: um navegador sem `:has()` descarta o
+   seletor inteiro e o grupo continua visível. Quando o assunto é aviso de
+   dinheiro, mostrar demais é o lado certo de errar. */
+.commerce-v2
+  .cash-exceptions:not(
+    :has(.remote-data-content > *),
+    :has(.remote-data-state),
+    :has(> .rep-stuck)
+  ) {
+  display: none;
+}
+
+/* Boundary vazia continua sendo um `<div>`, e num grid com `gap` cada `<div>`
+   vazio custa um espaço. O aviso de dados velhos (`.remote-data-state`) segura
+   a boundary de pé mesmo sem conteúdo: "pode estar desatualizado" é informação. */
+.commerce-v2
+  .cash-exceptions
+  > .remote-data-boundary:not(
+    :has(.remote-data-content > *),
+    :has(.remote-data-state)
+  ) {
+  display: none;
+}
+
+.commerce-v2 .cash-exceptions-head {
+  display: grid;
+  gap: 2px;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+.commerce-v2 .cash-exceptions-head h3 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.commerce-v2 .cash-exceptions-head p {
+  margin: 0;
+  max-inline-size: 62ch;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  line-height: 1.45;
+}
+
 .commerce-v2
   :where(
     .cash-status-bar,

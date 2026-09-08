@@ -1467,9 +1467,11 @@
 }
 
 /* --- filtros de dinheiro preso: cada cartão diz o quê, por quê e o que fazer */
+/* Seis fichas ("Tudo" mais as cinco classes). Em 180px elas cabem numa linha
+   so na largura do painel, em vez de deixar a sexta sozinha embaixo. */
 .rep-stuck-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
 }
 
@@ -1515,17 +1517,10 @@
   line-height: 1.3;
 }
 
-.rep-stuck-card small {
-  color: var(--ros-text-soft);
-  font-size: 0.71875rem;
-  line-height: 1.4;
-}
-
-.rep-stuck-card em {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-style: normal;
-  line-height: 1.4;
+/* A ficha "Tudo" nao carrega numero (o resumo por classe nao se soma), entao
+   o rotulo fica centrado na altura que o grid dá a todas. */
+.rep-stuck-card.is-all {
+  justify-content: center;
 }
 
 .rep-stuck-count {
@@ -1549,6 +1544,49 @@
   color: var(--ros-text-muted);
   font-size: 0.71875rem;
   line-height: 1.45;
+}
+
+/* --- a explicacao da ficha escolhida ------------------------------------ */
+
+/* Antes cada ficha trazia o "por que" E o "o que fazer": cinco cartoes com dois
+   paragrafos cada, dez blocos de texto juridico como PRIMEIRA coisa da tela de
+   Caixa. O texto continua inteiro, palavra por palavra, mas so o da classe que
+   o operador escolheu — e num bloco de largura de leitura, nao numa coluna de
+   ficha. `min-height` reserva o espaco das duas linhas para a tela nao pular
+   quando a explicacao troca de tamanho. */
+.rep-stuck-why {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 3.1rem;
+  max-width: 68ch;
+  margin: 0;
+}
+
+.rep-stuck-why p {
+  margin: 0;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+}
+
+.rep-stuck-lead {
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* A ressalva de que as contagens nao se somam e nota de rodape, e continua com o
+   corpo de nota mesmo dentro do bloco de explicacao. */
+.rep-stuck-why .rep-stuck-note {
+  font-size: 0.71875rem;
+}
+
+/* O que fazer nao e nota de rodape da explicacao: e a unica linha da tela que
+   pede uma acao, e ela ganha o trilho de atencao para se separar do porque. */
+.rep-stuck-do {
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--ros-accent);
+  color: var(--ros-text-soft);
 }
 
 .rep-stuck-focus {
@@ -1637,7 +1675,7 @@
 }
 
 /* text-muted reprova AA no escuro — mesma auditoria do bloco de canais. */
-[data-theme="dark"] :is(.rep-stuck-note, .rep-stuck-card em, .rep-null) {
+[data-theme="dark"] :is(.rep-stuck-note, .rep-stuck-do, .rep-null) {
   color: var(--ros-text-soft);
 }
 

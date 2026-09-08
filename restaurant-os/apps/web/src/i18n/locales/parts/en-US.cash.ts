@@ -68,6 +68,9 @@ const enUSCash = {
       tabCurrent: "Current register",
       tabHistory: "History",
       tabShifts: "Shifts",
+      exceptionsTitle: "What needs you",
+      exceptionsDesc:
+        "Money that is not where it should be. Each block only shows up when it exists.",
       unlinkedWarningTitle_one: "{{count}} payment with no linked register",
       unlinkedWarningTitle_other: "{{count}} payments with no linked register",
       unlinkedWarningBody:

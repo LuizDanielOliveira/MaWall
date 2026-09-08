@@ -501,10 +501,14 @@ const ptBRReports = {
         "Você não tem permissão para ver as cobranças presas. É a mesma chave de registrar pagamento.",
       empty:
         "Nada preso. Todo dinheiro que o provedor confirmou está registrado no razão.",
+      emptyKind:
+        "Nada nesta classe. As outras continuam com o que está preso — clique em \"Tudo\" para ver.",
       error:
         "Não foi possível ler as cobranças presas. Tente de novo em instantes.",
       loading: "Lendo as cobranças…",
       all: "Tudo",
+      summaryCount_one: "{{count}} cobrança pede um humano agora.",
+      summaryCount_other: "{{count}} cobranças pedem um humano agora.",
       summaryHint:
         "As contagens não se somam: uma cobrança com estorno interrompido cuja devolução também morreu aparece em duas.",
       more_one: "Mais {{count}} cobrança fora desta página.",

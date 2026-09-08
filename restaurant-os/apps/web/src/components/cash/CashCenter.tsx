@@ -801,43 +801,6 @@ export function CashCenter({
         )}
       </nav>
 
-      {/* Pagamentos orfaos: fonte propria, boundary propria. */}
-      <CashPanelBoundary
-        state={unlinkedState}
-        updatedAt={unlinkedPaymentsQuery.dataUpdatedAt}
-        surface="cash-unlinked-payments"
-        onRetry={() => unlinkedPaymentsQuery.refetch()}
-      >
-        {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
-          <div className="cash-unlinked-warning">
-            <Link2Off size={17} />
-            <div>
-              <strong>
-                {t("cash.center.unlinkedWarningTitle", {
-                  count: unlinkedPaymentsQuery.data?.count ?? 0,
-                })}
-              </strong>
-              <span>
-                {t("cash.center.unlinkedWarningBody", {
-                  amount: formatCashMoney(
-                    unlinkedPaymentsQuery.data?.amountCents ?? 0,
-                  ),
-                })}
-              </span>
-            </div>
-            {canManage && unlinkedAuthorityKnown && (
-              <button
-                type="button"
-                className="cash-unlinked-review-btn"
-                onClick={() => setReviewOpen(true)}
-              >
-                {t("cash.center.review")}
-              </button>
-            )}
-          </div>
-        )}
-      </CashPanelBoundary>
-
       {reviewOpen && (
         <UnlinkedPaymentsDialog
           records={unlinkedPaymentsQuery.data?.records ?? []}
@@ -854,73 +817,6 @@ export function CashCenter({
           onClose={() => setReviewOpen(false)}
         />
       )}
-
-      {/* As contas que travam o fechamento, com o caminho para resolver cada
-        uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
-      <CashPanelBoundary
-        state={pendingBillsState}
-        updatedAt={pendingBillsQuery.dataUpdatedAt}
-        surface="cash-pending-bills"
-        onRetry={() => pendingBillsQuery.refetch()}
-      >
-        {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
-          <PendingBillsPanel
-            bills={pendingBillsQuery.data.bills}
-            remainingCents={pendingBillsQuery.data.remainingCents}
-            busy={linkingBusy}
-            canReceive={canReceiveBill && pendingBillsAuthorityKnown}
-            canClose={canCloseBill && pendingBillsAuthorityKnown}
-            onLoadBill={(billId) => api.bill(token as string, billId)}
-            onSettle={settlePendingBill}
-            onCloseBill={(billId) => void closePendingBill(billId)}
-            onOpenBill={(bill) => {
-              // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
-              // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.
-              window.location.assign(
-                bill.tableId
-                  ? dashboardTablePath("floor", bill.tableId)
-                  : dashboardSectionPath("orders"),
-              );
-            }}
-          />
-        )}
-      </CashPanelBoundary>
-
-      {/*
-        DINHEIRO PRESO NO GATEWAY, na tela de quem o destrava.
-        =====================================================================
-        A fila nasceu na aba Gateway dos relatorios, e ali ela e completa. Mas
-        Relatorios exige `report.view` e a rota exige `bill.payment.register`
-        (`payments.controller.ts`): um operador de caixa com a chave de receber
-        dinheiro e sem a de ler relatorio nao alcancaria a fila em lugar
-        nenhum — cobranca paga que o dominio recusou registrar e, justamente,
-        o defeito que se resolve com o caixa aberto.
-
-        E o MESMO componente, nao uma segunda leitura: duas telas mostrando o
-        mesmo dinheiro com codigos diferentes divergem no primeiro conserto.
-        `quiet` faz dele um acessorio silencioso aqui — sem permissao ou sem
-        nada preso, ele nao ocupa espaco; com falha na leitura, ele fala.
-      */}
-      <StuckChargesSection token={token} quiet />
-
-      <CashPanelBoundary
-        state={walletState}
-        updatedAt={walletQuery.dataUpdatedAt}
-        surface="cash-wallet"
-        onRetry={() => walletQuery.refetch()}
-      >
-        {walletQuery.data && (
-          <CashWalletPanel
-            wallet={walletQuery.data}
-            busy={linkingBusy}
-            canManage={canManage && walletAuthorityKnown}
-            canRemoveCash={canWithdraw && walletAuthorityKnown}
-            hasOpenRegister={current !== null}
-            onSettle={() => void settleWallet()}
-            onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
-          />
-        )}
-      </CashPanelBoundary>
 
       {/* Painel principal: abrir/fechar caixa e historico. Depende SO de
         currentQuery+historyQuery — nenhum acessorio pode apagar o botao de
@@ -1001,6 +897,140 @@ export function CashCenter({
             />
           )}
         </RemoteDataBoundary>
+      )}
+
+      {/*
+        O QUE PRECISA DE VOCE — os quatro avisos num lugar so (08/09/2026).
+        =====================================================================
+        Os quatro paineis de excecao (orfaos, contas que travam o fechamento,
+        dinheiro preso no gateway, carteira) vinham ANTES do caixa: quem abria
+        a tela atravessava ate quatro blocos de aviso antes de ver se o caixa
+        estava aberto e quanto havia na gaveta. Foi assim que ela foi
+        reportada — "mais simples no sentido de entender o que ta acontecendo".
+
+        A ordem passa a ser a da pergunta: primeiro O QUE E (o caixa), depois O
+        QUE PRECISA DE VOCE. Nenhum painel saiu e nenhum perdeu conteudo; eles
+        ganharam um cabecalho que diz por que estao juntos.
+
+        So na aba do caixa ATUAL. Em "Historico" leem-se caixas fechados e em
+        "Turnos" a escala: um aviso sobre o dinheiro de agora no meio deles e
+        ruido. "Caixa atual" e a aba que abre por padrao.
+
+        Cada painel some sozinho quando nao tem o que dizer, e por isso o
+        cabecalho e condicionado no CSS a existir um irmao depois dele: um
+        "O que precisa de voce" sozinho, sem nada embaixo, seria pior que
+        cabecalho nenhum.
+      */}
+      {tab === "current" && (
+        <div className="cash-exceptions">
+          <header className="cash-exceptions-head">
+            <h3>{t("cash.center.exceptionsTitle")}</h3>
+            <p>{t("cash.center.exceptionsDesc")}</p>
+          </header>
+          {/* Pagamentos orfaos: fonte propria, boundary propria. */}
+          <CashPanelBoundary
+            state={unlinkedState}
+            updatedAt={unlinkedPaymentsQuery.dataUpdatedAt}
+            surface="cash-unlinked-payments"
+            onRetry={() => unlinkedPaymentsQuery.refetch()}
+          >
+            {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
+              <div className="cash-unlinked-warning">
+                <Link2Off size={17} />
+                <div>
+                  <strong>
+                    {t("cash.center.unlinkedWarningTitle", {
+                      count: unlinkedPaymentsQuery.data?.count ?? 0,
+                    })}
+                  </strong>
+                  <span>
+                    {t("cash.center.unlinkedWarningBody", {
+                      amount: formatCashMoney(
+                        unlinkedPaymentsQuery.data?.amountCents ?? 0,
+                      ),
+                    })}
+                  </span>
+                </div>
+                {canManage && unlinkedAuthorityKnown && (
+                  <button
+                    type="button"
+                    className="cash-unlinked-review-btn"
+                    onClick={() => setReviewOpen(true)}
+                  >
+                    {t("cash.center.review")}
+                  </button>
+                )}
+              </div>
+            )}
+          </CashPanelBoundary>
+
+          {/* As contas que travam o fechamento, com o caminho para resolver cada
+            uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
+          <CashPanelBoundary
+            state={pendingBillsState}
+            updatedAt={pendingBillsQuery.dataUpdatedAt}
+            surface="cash-pending-bills"
+            onRetry={() => pendingBillsQuery.refetch()}
+          >
+            {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
+              <PendingBillsPanel
+                bills={pendingBillsQuery.data.bills}
+                remainingCents={pendingBillsQuery.data.remainingCents}
+                busy={linkingBusy}
+                canReceive={canReceiveBill && pendingBillsAuthorityKnown}
+                canClose={canCloseBill && pendingBillsAuthorityKnown}
+                onLoadBill={(billId) => api.bill(token as string, billId)}
+                onSettle={settlePendingBill}
+                onCloseBill={(billId) => void closePendingBill(billId)}
+                onOpenBill={(bill) => {
+                  // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
+                  // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.
+                  window.location.assign(
+                    bill.tableId
+                      ? dashboardTablePath("floor", bill.tableId)
+                      : dashboardSectionPath("orders"),
+                  );
+                }}
+              />
+            )}
+          </CashPanelBoundary>
+
+          {/*
+            DINHEIRO PRESO NO GATEWAY, na tela de quem o destrava.
+            =====================================================================
+            A fila nasceu na aba Gateway dos relatorios, e ali ela e completa. Mas
+            Relatorios exige `report.view` e a rota exige `bill.payment.register`
+            (`payments.controller.ts`): um operador de caixa com a chave de receber
+            dinheiro e sem a de ler relatorio nao alcancaria a fila em lugar
+            nenhum — cobranca paga que o dominio recusou registrar e, justamente,
+            o defeito que se resolve com o caixa aberto.
+
+            E o MESMO componente, nao uma segunda leitura: duas telas mostrando o
+            mesmo dinheiro com codigos diferentes divergem no primeiro conserto.
+            `quiet` faz dele um acessorio silencioso aqui — sem permissao ou sem
+            nada preso, ele nao ocupa espaco; com falha na leitura, ele fala.
+          */}
+          <StuckChargesSection token={token} quiet />
+
+          <CashPanelBoundary
+            state={walletState}
+            updatedAt={walletQuery.dataUpdatedAt}
+            surface="cash-wallet"
+            onRetry={() => walletQuery.refetch()}
+          >
+            {walletQuery.data && (
+              <CashWalletPanel
+                wallet={walletQuery.data}
+                busy={linkingBusy}
+                canManage={canManage && walletAuthorityKnown}
+                canRemoveCash={canWithdraw && walletAuthorityKnown}
+                hasOpenRegister={current !== null}
+                onSettle={() => void settleWallet()}
+                onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
+              />
+            )}
+          </CashPanelBoundary>
+        </div>
       )}
 
       {/* Turnos: aba propria, fonte propria. A falha do caixa nao apaga o

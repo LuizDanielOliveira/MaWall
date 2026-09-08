@@ -67,6 +67,9 @@ const ptBRCash = {
       tabCurrent: "Caixa atual",
       tabHistory: "Histórico",
       tabShifts: "Turnos",
+      exceptionsTitle: "O que precisa de você",
+      exceptionsDesc:
+        "Dinheiro que não está onde deveria. Cada bloco só aparece quando existe.",
       unlinkedWarningTitle_one: "{{count}} pagamento sem caixa vinculado",
       unlinkedWarningTitle_other: "{{count}} pagamentos sem caixa vinculado",
       unlinkedWarningBody:
