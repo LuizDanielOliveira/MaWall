@@ -5,6 +5,7 @@ import {
   ChefHat,
   Clock3,
   Flag,
+  Lock,
   PackageCheck,
   PenLine,
   PlayCircle,
@@ -426,19 +427,28 @@ function KdsTicketCardView({
 
       {pending ? (
         <PendingActionStrip vm={vm} pending={pending} onUndo={onUndo} />
+      ) : action && !action.allowed ? (
+        /*
+         * SEM AUTORIDADE NAO E UM BOTAO APAGADO. Um botao desabilitado a um
+         * metro do fogao le como "quebrou": e um retangulo palido, sem cor e
+         * sem motivo, e o `title` que explicava so aparece no hover de um
+         * mouse que a cozinha nao tem. Aqui a razao esta escrita na tela, no
+         * lugar do botao — quem olha sabe que falta permissao, nao que o
+         * sistema travou.
+         */
+        <p className="kds-ticket-blocked">
+          <Lock size={14} aria-hidden="true" />
+          {t("kds.ticket.noPermission")}
+        </p>
       ) : (
         action && (
           <button
             type="button"
-            className={`kds-ticket-action action-${action.id}`}
-            disabled={busy || !action.allowed || demo}
-            title={
-              demo
-                ? t("kds.card.demoDisabled")
-                : !action.allowed
-                  ? t("kds.ticket.noPermission")
-                  : undefined
-            }
+            className={`kds-ticket-action action-${action.id}${
+              busy ? " is-working" : ""
+            }`}
+            disabled={busy || demo}
+            title={demo ? t("kds.card.demoDisabled") : undefined}
             onPointerDown={emberPointerDown}
             onClick={(event) => {
               event.stopPropagation();

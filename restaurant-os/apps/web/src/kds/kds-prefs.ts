@@ -12,6 +12,8 @@ export type KdsPrefs = {
   stationId: string;
   density: "comfortable" | "compact";
   historyOpen: boolean;
+  /** Geracao do padrao de visualizacao que este dispositivo ja conheceu. */
+  viewDefaults: number;
 };
 
 // A cozinha mantém a chave original (preferências já salvas seguem valendo).
@@ -19,14 +21,31 @@ function storageKey(kind: KdsKind) {
   return kind === "bar" ? "kds-prefs-bar-v1" : "kds-prefs-v1";
 }
 
-// Foco e o padrao desde 07/09/2026; quem ja tinha salvo outro modo continua
-// nele (a preferencia gravada vence o padrao).
+/*
+ * GERACAO DO PADRAO DE VISUALIZACAO.
+ *
+ * Foco virou o padrao em 07/09/2026, mas padrao so alcanca quem nunca
+ * escolheu — e TODO monitor ja tinha `view` gravado do tempo em que Fluxo era
+ * o unico caminho. Na pratica o padrao novo nao chegou a ninguem: o quadro
+ * continuou abrindo em Fluxo em todas as telas que ja tinham rodado uma vez.
+ *
+ * Esta marca separa "preferencia gravada" de "escolha feita". Um registro
+ * anterior a geracao atual nao conta como escolha: `view`/`kioskView` voltam
+ * ao padrao e o monitor abre no Foco. A praca fixada, a densidade e o resto
+ * sobrevivem — essas foram escolhidas de verdade, e um monitor amarrado a
+ * "Grelha" nao pode perder a amarra por causa de uma troca de padrao.
+ *
+ * Trocar o padrao de novo no futuro = subir este numero.
+ */
+const VIEW_DEFAULTS_GENERATION = 2;
+
 const DEFAULTS: KdsPrefs = {
   view: "focus",
   kioskView: "focus",
   stationId: "ALL",
   density: "comfortable",
   historyOpen: false,
+  viewDefaults: VIEW_DEFAULTS_GENERATION,
 };
 
 export function loadKdsPrefs(kind: KdsKind): KdsPrefs {
@@ -34,11 +53,18 @@ export function loadKdsPrefs(kind: KdsKind): KdsPrefs {
     const raw = localStorage.getItem(storageKey(kind));
     if (!raw) return DEFAULTS;
     const parsed = JSON.parse(raw) as Partial<KdsPrefs>;
+    const escolheuVisualizacao =
+      parsed.viewDefaults === VIEW_DEFAULTS_GENERATION;
     return {
-      view: isView(parsed.view) ? parsed.view : DEFAULTS.view,
-      kioskView: isView(parsed.kioskView)
-        ? parsed.kioskView
-        : DEFAULTS.kioskView,
+      view:
+        escolheuVisualizacao && isView(parsed.view)
+          ? parsed.view
+          : DEFAULTS.view,
+      kioskView:
+        escolheuVisualizacao && isView(parsed.kioskView)
+          ? parsed.kioskView
+          : DEFAULTS.kioskView,
+      viewDefaults: VIEW_DEFAULTS_GENERATION,
       stationId:
         typeof parsed.stationId === "string" ? parsed.stationId : "ALL",
       density:

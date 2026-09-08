@@ -398,7 +398,10 @@
 }
 
 .sell-bar-total { display: flex; flex-direction: column; line-height: 1.15; }
-.sell-bar-total span { font-size: .72rem; color: var(--ros-text-muted); }
+/* Filho direto: o rotulo "Total" e filho da barra, mas o valor e um numero vivo
+   dentro do <b>, e o rolo tem spans proprios la dentro. Como descendente, esta
+   regra encolhia o dinheiro para .72rem e o pintava com a tinta apagada. */
+.sell-bar-total > span { font-size: .72rem; color: var(--ros-text-muted); }
 .sell-bar-total b { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ros-text); }
 
 /* "Registrar venda" e o Button canonico (ds-btn-primary ds-btn-lg): pressao,

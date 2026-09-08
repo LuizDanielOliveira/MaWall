@@ -36,6 +36,20 @@
   height: 1em;
   line-height: 1;
   overflow: hidden;
+  /*
+   * FOLGA DE RECORTE. A coluna e uma caixa do tamanho do AVANCO do caractere,
+   * e o avanco encolhe com tracking negativo (as telas grandes chegam a
+   * -0.06em). O desenho do glifo nao encolhe junto: o "%" da ocupacao e o
+   * cifrao do dinheiro passavam da caixa e o `overflow` cortava o lado
+   * direito deles.
+   *
+   * A folga entra como padding (o recorte acontece na caixa de padding, entao
+   * a janela cresce) e sai como margem negativa do mesmo tamanho (a proxima
+   * coluna volta para onde estava). O layout nao anda um pixel; so o corte
+   * sai. Vertical continua recortado — e ele que faz a pilha 0-9 rolar.
+   */
+  padding-inline-end: 0.12em;
+  margin-inline-end: -0.12em;
 }
 
 .ros-roll-stack {

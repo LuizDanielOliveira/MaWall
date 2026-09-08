@@ -652,6 +652,10 @@ const enUS: TranslationResource = {
       notes: "Notes",
       wasLate: "Past deadline",
       onTime: "On time",
+      statDelivered: "Delivered",
+      statLate: "Past deadline",
+      statAverage: "Average time",
+      totalTimeShort: "total time",
     },
     keys: {
       title: "KDS shortcuts",

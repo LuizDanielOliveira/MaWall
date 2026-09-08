@@ -22,6 +22,19 @@ import {
  * que deveria ser da fila. Agora o historico mora numa gaveta, aberta pelo
  * botao "Historico" (barra de controle, modo cozinha e estado vazio), e nunca
  * se mistura a fila ativa.
+ *
+ * FORMA: LISTA, NAO PLANILHA (07/09/2026, segunda passada). A primeira versao
+ * da gaveta era a tabela de seis colunas herdada da secao antiga. Numa gaveta
+ * de 46rem com sete linhas isso vira uma grade rala: colunas largas separadas
+ * por vazio, uma delas ("Responsavel") so com travessoes porque o dado quase
+ * nunca existe, e nenhuma leitura de conjunto — nao dava para saber, olhando,
+ * quantos sairam fora do prazo. Foi assim que ela foi reportada: "quando o
+ * historico abre, fica assim ruim".
+ *
+ * Agora sao tres numeros no topo (entregues, fora do prazo, tempo medio) e uma
+ * LINHA por pedido: codigo e mesa em destaque, a procedencia numa subida so, e
+ * o tempo total a direita. Coluna sem dado nao ocupa lugar nenhum — o
+ * responsavel entra na subida quando existe e some quando nao existe.
  */
 export function KdsHistory({
   token,
@@ -49,68 +62,90 @@ export function KdsHistory({
     )
     .slice(0, 10);
 
+  // Uma passada so: a lista e os tres numeros do topo saem do mesmo calculo.
+  const linhas = delivered.map((ticket) => {
+    const created = new Date(ticket.createdAt).getTime();
+    const deliveredAt = new Date(ticket.deliveredAt as string).getTime();
+    const readyAt = ticket.readyAt
+      ? new Date(ticket.readyAt).getTime()
+      : deliveredAt;
+    const targetMs =
+      ((ticket.items ?? [])
+        .map((item) => item.orderItem?.product?.preparationTimeMinutes)
+        .filter((n): n is number => typeof n === "number" && n > 0)
+        .reduce((max, n) => Math.max(max, n), 0) || 0) * 60_000;
+    return {
+      id: ticket.id,
+      code: ticketCode(ticket),
+      table: getTableLabel(ticket),
+      origin: t(`kds.card.origin.${ticketOrigin(ticket)}`),
+      owner: ticket.order?.session?.waiterName ?? null,
+      at: formatTime(ticket.deliveredAt as string),
+      totalMs: deliveredAt - created,
+      wasLate: targetMs > 0 && readyAt - created > targetMs,
+    };
+  });
+
+  const foraDoPrazo = linhas.filter((linha) => linha.wasLate).length;
+  const tempoMedioMs = linhas.length
+    ? Math.round(
+        linhas.reduce((soma, linha) => soma + linha.totalMs, 0) / linhas.length,
+      )
+    : 0;
+
   return (
     <div className="kds-history-body">
       {historyQuery.isLoading && (
         <p className="kds-history-empty">{t("kds.hist.loading")}</p>
       )}
-      {!historyQuery.isLoading && delivered.length === 0 && (
+      {!historyQuery.isLoading && linhas.length === 0 && (
         <p className="kds-history-empty">{t("kds.hist.empty")}</p>
       )}
-      {delivered.length > 0 && (
-        <table className="kds-history-table">
-          <thead>
-            <tr>
-              <th>{t("kds.hist.order")}</th>
-              <th>{t("kds.hist.origin")}</th>
-              <th>{t("kds.hist.totalTime")}</th>
-              <th>{t("kds.hist.deliveredAt")}</th>
-              <th>{t("kds.hist.owner")}</th>
-              <th>{t("kds.hist.notes")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {delivered.map((ticket) => {
-              const created = new Date(ticket.createdAt).getTime();
-              const deliveredAt = new Date(
-                ticket.deliveredAt as string,
-              ).getTime();
-              const readyAt = ticket.readyAt
-                ? new Date(ticket.readyAt).getTime()
-                : deliveredAt;
-              const targetMs =
-                ((ticket.items ?? [])
-                  .map(
-                    (item) => item.orderItem?.product?.preparationTimeMinutes,
-                  )
-                  .filter((n): n is number => typeof n === "number" && n > 0)
-                  .reduce((max, n) => Math.max(max, n), 0) || 0) * 60_000;
-              const wasLate = targetMs > 0 && readyAt - created > targetMs;
-
-              return (
-                <tr key={ticket.id}>
-                  <td>
-                    <strong>{ticketCode(ticket)}</strong> ·{" "}
-                    {getTableLabel(ticket)}
-                  </td>
-                  <td>{t(`kds.card.origin.${ticketOrigin(ticket)}`)}</td>
-                  <td>{formatElapsed(deliveredAt - created)}</td>
-                  <td>{formatTime(ticket.deliveredAt as string)}</td>
-                  <td>{ticket.order?.session?.waiterName ?? "—"}</td>
-                  <td>
-                    {wasLate ? (
-                      <span className="kds-hist-late">
-                        {t("kds.hist.wasLate")}
-                      </span>
-                    ) : (
-                      t("kds.hist.onTime")
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {linhas.length > 0 && (
+        <>
+          <dl className="kds-hist-summary">
+            <div>
+              <dt>{t("kds.hist.statDelivered")}</dt>
+              <dd>{linhas.length}</dd>
+            </div>
+            <div className={foraDoPrazo > 0 ? "is-late" : undefined}>
+              <dt>{t("kds.hist.statLate")}</dt>
+              <dd>{foraDoPrazo}</dd>
+            </div>
+            <div>
+              <dt>{t("kds.hist.statAverage")}</dt>
+              <dd>{formatElapsed(tempoMedioMs)}</dd>
+            </div>
+          </dl>
+          <ul className="kds-hist-list">
+            {linhas.map((linha) => (
+              <li
+                key={linha.id}
+                className={
+                  linha.wasLate ? "kds-hist-row is-late" : "kds-hist-row"
+                }
+              >
+                <div className="kds-hist-row-id">
+                  <strong>{linha.code}</strong>
+                  <span>{linha.table}</span>
+                </div>
+                <p className="kds-hist-row-meta">
+                  {[linha.origin, linha.owner, linha.at]
+                    .filter(Boolean)
+                    .join(" \u00b7 ")}
+                </p>
+                <div className="kds-hist-row-time">
+                  <strong>{formatElapsed(linha.totalMs)}</strong>
+                  <span>
+                    {linha.wasLate
+                      ? t("kds.hist.wasLate")
+                      : t("kds.hist.totalTimeShort")}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

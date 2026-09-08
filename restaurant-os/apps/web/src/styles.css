@@ -6128,7 +6128,9 @@ textarea:focus-visible {
   background: var(--surface);
 }
 
-.orders-metric span {
+/* Filho direto (aqui e em .billing-metric): descendencia solta repinta o
+   numero vivo dentro do <strong>. Ver lib/numeros-vivos.behavior.test.mjs. */
+.orders-metric > span {
   color: var(--muted);
   font-size: 0.625rem;
   font-weight: 850;
@@ -7054,7 +7056,7 @@ textarea:focus-visible {
   background: var(--surface);
 }
 
-.billing-metric span {
+.billing-metric > span {
   color: var(--muted);
   font-size: 0.625rem;
   font-weight: 850;
