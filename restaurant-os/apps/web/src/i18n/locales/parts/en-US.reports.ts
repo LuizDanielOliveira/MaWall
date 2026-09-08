@@ -146,6 +146,7 @@ const enUSReports: ReportsResource = {
           "Net sales of {{count}} closed bill, average ticket {{ticket}}. Gross {{gross}}, discounts {{discount}}.",
         incomeDetail_other:
           "Net sales of {{count}} closed bills, average ticket {{ticket}}. Gross {{gross}}, discounts {{discount}}.",
+        noReading: "No reading",
         incomeSource: "closed bills",
         reconcileMatch:
           "Yes. {{received}} came in against {{net}} closed — no difference.",
@@ -160,7 +161,7 @@ const enUSReports: ReportsResource = {
         marginDetail:
           "Gross margin of {{margin}} ({{percent}}%) with estimated COGS of {{cmv}} ({{cmvPercent}}% of sales). Recorded waste: {{waste}}.",
         marginNoCmv:
-          "No reading. Estimated COGS is {{cmv}} because there was no stock movement, so the {{percent}}% margin is the absence of cost, not a result.",
+          "Estimated COGS is {{cmv}} because there was no stock movement: the {{percent}}% margin is the absence of cost, not a result. Record the stock draw-down and the margin becomes readable.",
         marginSource: "inventory",
         channelDetail:
           "{{name}} leads with {{count}} orders and {{revenue}} gross in the period.",

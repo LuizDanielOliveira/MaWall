@@ -1284,8 +1284,13 @@ function buildAskAnswer(
     const semCmv = d.inventory.cmvCents === 0;
     return {
       id,
+      /*
+       * "Sem leitura" e a RESPOSTA, nao um vazio. Repetir a pergunta no lugar
+       * do numero (era o que estava aqui) deixava o titulo dizendo "Onde perdi
+       * margem?" sobre a frase que explica por que nao da para saber.
+       */
       value: semCmv
-        ? t("reports.ask.q.margin")
+        ? t("reports.ask.a.noReading")
         : money(d.inventory.marginCents),
       detail: semCmv
         ? t("reports.ask.a.marginNoCmv", {

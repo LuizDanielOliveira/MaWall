@@ -152,6 +152,7 @@ const ptBRReports = {
           "Venda líquida de {{count}} conta fechada, ticket médio de {{ticket}}. Bruto {{gross}}, descontos {{discount}}.",
         incomeDetail_other:
           "Venda líquida de {{count}} contas fechadas, ticket médio de {{ticket}}. Bruto {{gross}}, descontos {{discount}}.",
+        noReading: "Sem leitura",
         incomeSource: "contas fechadas",
         reconcileMatch:
           "Sim. Entraram {{received}} contra {{net}} fechados — sem diferença.",
@@ -166,7 +167,7 @@ const ptBRReports = {
         marginDetail:
           "Margem bruta de {{margin}} ({{percent}}%) com CMV estimado de {{cmv}} ({{cmvPercent}}% da venda). Perda registrada: {{waste}}.",
         marginNoCmv:
-          "Sem leitura. O CMV estimado é {{cmv}} porque não houve baixa de estoque, então a margem de {{percent}}% é a ausência de custo, não um resultado.",
+          "O CMV estimado é {{cmv}} porque não houve baixa de estoque: a margem de {{percent}}% é a ausência de custo, não um resultado. Lance a baixa do estoque e a margem passa a ter leitura.",
         marginSource: "estoque",
         channelDetail:
           "{{name}} lidera com {{count}} pedidos e {{revenue}} de bruto no período.",
