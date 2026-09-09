@@ -4,6 +4,9 @@ import { studioT } from '../../i18n/studio-copy';
 import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
+import { StudioLabelLayer } from './StudioLabelLayer';
+import { useStudioLabelVisibility, type StudioLabelAnchor } from './studio-label-context';
+import { estimateLabelWidth, stationLabelLift, tableLabelLift } from './studio-label-layout';
 import { Group, MOUSE, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
 import type { RestaurantTable } from '../../lib/api';
 import type { SalonStudioSceneContext } from './SalonView';
@@ -40,6 +43,17 @@ async function createStudioPreviewRenderer(defaultProps: StudioRendererDefaults)
 }
 
 export type StudioAsset = { id: string; name: string; bytes: ArrayBuffer };
+/**
+ * ESTACAO GANHA ROTULO? A resposta precisa ser a mesma em dois lugares — na
+ * hora de desenhar e na hora de decidir sobreposicao — ou a camada reservaria
+ * espaco para um rotulo que nao existe (e vice-versa).
+ */
+const STATION_LABEL_KINDS = new Set(['bar', 'kitchen', 'cashier']);
+function hasStationLabel(object: StudioObject, selected: boolean, editing: boolean, stationSignal?: SalonSceneObjectSignal) {
+  if (object.appearance.kind === 'table') return false;
+  return selected || (!editing && (!!stationSignal || STATION_LABEL_KINDS.has(object.appearance.kind)));
+}
+
 type SceneProps = {
   document: StudioDocument; room: StudioRoom; editing: boolean; selectedId: string | null;
   tables: RestaurantTable[]; grid: boolean; labels: boolean; zoom: number; fitKey: number; focusObject?: StudioObject | null;
@@ -125,6 +139,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
   const group = useRef<Group>(null);
   const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
   const { raycaster, invalidate, gl } = useThree();
+  const { suppressed, moving } = useStudioLabelVisibility(object.id);
   const w = object.width / 100, d = object.height / 100, appearance = object.appearance;
   const status = table ? STUDIO_STATUS[table.status] : undefined;
   const floorPlane = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), []);
@@ -196,10 +211,14 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
       <mesh position={[0, .015, 0]} scale={[haloWidth, .015, haloDepth]}><boxGeometry /><meshBasicMaterial color={haloTone} transparent opacity={dimmed ? .025 : viewMode === 'heatmap' ? .1 + heat * .2 : .11} depthWrite={false} /></mesh>
       {selected && editing && [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,z]) => <mesh key={`${x}${z}`} position={[x * haloWidth / 2, .08, z * haloDepth / 2]}><boxGeometry args={[.09,.025,.09]} /><meshBasicMaterial color={studioMaterialTokens.resizeHandle} /></mesh>)}
     </group>}
-    {labels && appearance.kind === 'table' && <Html position={[0, Math.max(1.12, appearance.height + .48), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
+    {labels && appearance.kind === 'table' && !suppressed && <Html position={[0, tableLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={selected ? [34, 32] : [30, 5]}>
       <StudioTableBadge table={table} label={object.label ?? studioT('operation.table')} selected={selected} editing={editing} status={status} movement={pending?.at(-1)?.kind} telemetry={telemetry} viewMode={viewMode} dimmed={dimmed} eligible={eligible} picking={picking} pulsing={pulsing} tone={tone} onSelect={() => onSelect(object.id)} onOpen={table && onOpenTable ? () => onOpenTable(table.id) : undefined} />
     </Html>}
-    {labels && appearance.kind !== 'table' && (selected || (!editing && (stationSignal || ['bar','kitchen','cashier'].includes(appearance.kind)))) && <Html position={[0, !appearance.variant && ['bar','kitchen'].includes(appearance.kind) ? appearance.height * 2.5 : appearance.height + .3, 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
+    {/* O rotulo da estacao some enquanto a camera se move: em movimento ele e
+      ilegivel de qualquer forma, e treze elementos absolutos reposicionados a
+      cada quadro cobram caro justo no momento em que o quadro esta apertado.
+      Parado, quem decide se ele cabe e a StudioLabelLayer. */}
+    {labels && hasStationLabel(object, selected, editing, stationSignal) && !suppressed && !(moving && !selected) && <Html position={[0, stationLabelLift(appearance), 0]} center style={{ pointerEvents: 'none' }} zIndexRange={[30, 5]}>
       <button type="button" onClick={e => { e.stopPropagation(); onSelect(object.id); }} style={{ pointerEvents: 'auto' }} className={`studio-object-label studio-place-label ${selected ? 'is-selected' : ''}`} aria-label={studioT('operation.selectObject', { name: object.label ?? '' })}><strong>{object.label}</strong>{!editing && stationSignal && <small className="studio-station-signal">{stationSignal.value} · {stationSignal.detail}</small>}</button>
     </Html>}
   </group>;
@@ -219,6 +238,37 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // A camera request keeps its own immutable snapshot. Dragging or resizing the
   // selected piece must not move the camera underneath the editor's pointer ray.
   const focus = props.focusObject && roomObjects.some(object => object.id === props.focusObject?.id) ? props.focusObject : undefined;
+  // AS CAIXAS QUE A CAMADA VAI DISPUTAR.
+  // A altura do ponto e a MESMA do <Html> correspondente: se as duas contas
+  // divergirem, a camada decide sobre uma tela que nao e a que o operador ve.
+  // As MESMAS entradas que fazem o CameraFit reescrever a camera. Sem isto a
+  // camada decidiria a sobreposicao com a projecao antiga depois de um zoom.
+  // Precisa ser um VALOR que muda, nao um memo estavel: o efeito da camada
+  // compara por valor, e uma constante memoizada nunca dispararia recalculo.
+  const cameraKey = `${props.zoom}:${props.fitKey}:${props.room.id}:${props.room.width}x${props.room.depth}:${focus?.id ?? ''}`;
+  const labelAnchors = useMemo<StudioLabelAnchor[]>(() => {
+    if (!props.labels) return [];
+    const anchors: StudioLabelAnchor[] = [];
+    for (const object of roomObjects) {
+      if (focus && object.id !== focus.id) continue;
+      const { appearance } = object;
+      const selected = props.selectedId === object.id;
+      if (appearance.kind === 'table') {
+        anchors.push({ id: object.id, priority: selected ? 2 : 1,
+          world: [object.x / 100, (appearance.elevation ?? 0) + tableLabelLift(appearance), object.y / 100],
+          width: 58, height: 26 });
+        continue;
+      }
+      const signal = studioOperationalStationSignal(object.id, appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals);
+      if (!hasStationLabel(object, selected, props.editing, signal)) continue;
+      anchors.push({ id: object.id, priority: selected ? 2 : 0,
+        world: [object.x / 100, (appearance.elevation ?? 0) + stationLabelLift(appearance), object.y / 100],
+        width: estimateLabelWidth(object.label ?? '', signal && !props.editing ? `${signal.value} · ${signal.detail}` : ''),
+        height: 26 });
+    }
+    return anchors;
+  }, [props.labels, props.selectedId, props.editing, props.operational?.objectSignals, props.operational?.stationSignals, roomObjects, focus]);
+
   const cameraTarget: [number, number, number] = focus ? [focus.x / 100, (focus.appearance.elevation ?? 0) + focus.appearance.height * .48, focus.y / 100] : [props.room.width / 200, .4, props.room.depth / 200];
   const tripsByTable = useMemo(() => {
     const grouped = new Map<string, ArcadeTrip[]>();
@@ -252,7 +302,9 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
     <CameraFit room={props.room} zoom={props.zoom} fitKey={props.fitKey} focus={focus} />
     <CatalogDropTarget onDrop={props.editing ? props.onCatalogDrop : undefined} />
     <RoomFloor room={props.room} brightness={props.document.brightness} grid={props.editing && props.grid} brand={props.document.brand} subtitle={props.document.signSubtitle} style={props.document.signStyle} signVisible={props.document.signVisible} />
+    <StudioLabelLayer anchors={labelAnchors} cameraKey={cameraKey}>
     {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
+    </StudioLabelLayer>
     {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
     <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} />
     </StudioSurfaceLibrary>
