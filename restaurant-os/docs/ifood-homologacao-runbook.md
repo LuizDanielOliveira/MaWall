@@ -115,6 +115,52 @@ de teste; nosso sistema precisa estar pollando essa loja):
       som ligado; KDS aberto em outra aba; `Integrações > iFood > Saúde` numa
       terceira.
 
+## 1-bis. O wizard do Portal, como ele aparece de fato (observado em 09/09/2026)
+
+O runbook antigo descrevia o caminho do **chamado de suporte**, que é como o
+portal antigo funcionava. O portal atual tem uma aba **Homologação** com um
+assistente próprio, e é por ele que se passa. Sequência observada na conta
+Profissional do MaWall:
+
+1. **Escolha do aplicativo.** O assistente lista os apps da conta — os dois de
+   teste que vêm com a conta (`Teste (C)` Centralizado, `Teste (D)` Distribuído)
+   e os que você cadastrou. O app próprio aparece aqui assim que é criado.
+2. **Confirmação dos módulos.** Um modal mostra os módulos daquele app. É uma
+   conferência, não uma edição: se faltar módulo, o caminho é voltar ao cadastro
+   do app.
+3. **Loja e tipo de integração.** Escolher a loja de teste e entre **Polling** e
+   **Webhook**. Escolher **Polling** — é o que está provado no sistema
+   (`integration-sync.service.ts`); webhook exige URL pública HTTPS e é opcional
+   (§4c).
+4. **O assistente abre em "Etapa 1 de 5"** e conduz os testes. O conteúdo dessas
+   cinco etapas é o que a §2 abaixo detalha critério por critério.
+
+### Sobre as credenciais
+
+Um app **recém-criado não mostra `clientId`/`clientSecret`** na aba Credenciais
+— eles aparecem depois. Os **dois apps de teste da conta já nascem com as duas
+credenciais visíveis**, e é com a do `Teste (C)` que o ensaio da §4 pode rodar
+hoje, sem esperar nada.
+
+O `clientSecret` **não pode ser lido de novo** depois de copiado. Ele vive em
+três lugares e só neles: o gerenciador de senhas do dono, o painel da Railway do
+serviço de homologação, e a tela de Integrações do MaWall — digitado por quem
+tem o segredo, nunca colado num chat, ticket ou log. Vazar obriga a rotacionar,
+e rotacionar mata o polling com 401 no meio do ensaio.
+
+### Uma credencial ou uma por cliente?
+
+O tipo **Centralizado** usa `client_credentials` e tem **uma credencial para o
+integrador inteiro** (`ifood.adapter.ts:6560`). Os lojistas não trazem
+`clientId`/`clientSecret` próprios: eles **autorizam** o integrador por CNPJ, em
+Permissões, e o que varia por loja é o `merchantId`.
+
+Hoje o código resolve a credencial **por conexão**
+(`ifood.adapter.ts:6505`, `this.secrets.resolve(context.secretRef, …)`), o que
+funciona mas obriga a repetir a mesma credencial em cada filial. Mover para o
+nível de plataforma é dívida registrada — vale fazer **antes do segundo
+cliente**, não depois.
+
 ## 2. O que o wizard testa e o que fazer em cada passo
 
 Fonte: critérios oficiais do módulo Order/Events. Coluna "nosso lado" = onde
