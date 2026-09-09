@@ -33,6 +33,7 @@
     "db:preflight:onda3:strict": "node dist/database/onda3-schema-preflight.cli.js strict",
     "db:preflight:onda3:wait": "node dist/database/onda3-schema-preflight.cli.js wait-strict",
     "deploy:preflight:api": "node dist/config/production-deploy-preflight.js api",
+    "deploy:preflight:homologacao": "node dist/config/homologation-deploy-preflight.js",
     "deploy:preflight:worker": "node dist/config/production-deploy-preflight.js worker",
     "deploy:preflight:consumer": "node dist/config/production-deploy-preflight.js consumer",
     "lint": "node --max-old-space-size=4096 ./scripts/lint-budget.mjs",

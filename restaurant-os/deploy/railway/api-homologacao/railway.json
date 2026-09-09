@@ -1,0 +1,31 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "watchPatterns": [
+      "/restaurant-os/services/api/**",
+      "/restaurant-os/packages/**",
+      "/restaurant-os/patches/**",
+      "/restaurant-os/.dockerignore",
+      "/restaurant-os/package.json",
+      "/restaurant-os/pnpm-lock.yaml",
+      "/restaurant-os/pnpm-workspace.yaml",
+      "/restaurant-os/turbo.json",
+      "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+      "/restaurant-os/deploy/railway/api-homologacao/railway.json"
+    ],
+    "builder": "RAILPACK",
+    "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build && node scripts/write-build-info.mjs services/api/dist/build-info.json"
+  },
+  "deploy": {
+    "preDeployCommand": [
+      "corepack enable && export FLEET_PROCESS_ROLE=api BACKGROUND_JOBS_ROLE=all BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes && pnpm --filter api deploy:preflight:homologacao && pnpm --filter api db:migrate:deploy"
+    ],
+    "startCommand": "corepack enable && export FLEET_PROCESS_ROLE=api BACKGROUND_JOBS_ROLE=all BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes && pnpm --filter api deploy:preflight:homologacao && pnpm --filter api start:prod",
+    "healthcheckPath": "/api/health/ready",
+    "healthcheckTimeout": 180,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3,
+    "overlapSeconds": 30,
+    "drainingSeconds": 45
+  }
+}

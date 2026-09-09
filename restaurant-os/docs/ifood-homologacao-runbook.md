@@ -12,6 +12,59 @@
 > responde *como passar* (o passo a passo do dia); o dossiê responde *o que
 > existe e onde*. Os dois não se repetem de propósito.
 
+## 0-bis. O QUE A CONTA PROFISSIONAL TEM EM 09/09/2026
+
+> Escrito lendo as telas do Portal com a conta Profissional (CNPJ do MaWall)
+> recem-criada. **A primeira versao deste bloco, escrita minutos antes, estava
+> errada**: afirmava que nao havia credencial nenhuma na conta e que existia um
+> impasse entre "credencial so depois da homologacao" e "homologacao exige
+> integracao pronta". O impasse NAO existe, e a causa do erro foi ler a aba
+> Credenciais de um app recem-criado sem olhar a LISTA de aplicativos.
+
+**A conta ja nasce com dois aplicativos de teste**, provisionados pelo iFood:
+
+| App | Tipo | Categoria | Credenciais | Modulos |
+| --- | --- | --- | --- | --- |
+| `MAWALL TECNOLOGIA LTDA - Teste (C)` | Centralizado | TEST | **`clientId` e `clientSecret` visiveis na aba Credenciais** | TODOS, e travados |
+| `MAWALL TECNOLOGIA LTDA - Teste (D)` | Distribuido | TEST | idem | idem |
+
+A descricao deles diz o contrato: *"Aplicativo exclusivo para testes com
+permissao na sua loja de teste. Nao e possivel alterar modulos nem solicitar
+acesso a outros merchants."* Os checkboxes de modulo aparecem marcados e
+desabilitados.
+
+**CONSEQUENCIA PRATICA: o ensaio do §4 nao depende de homologacao nem de
+chamado.** A credencial de sandbox e a do app **Teste (C)** — Centralizado, que
+e o tipo que este codigo fala (`grantType: 'client_credentials'`,
+`ifood.adapter.ts:6560`). Os nove cenarios de ensaio podem rodar hoje.
+
+**O app proprio (`MaWall PDV — Homologação`, criado em 09/09) e outra coisa:** e
+o que sera homologado para valer, e a aba Credenciais dele diz *"Esse aplicativo
+possui o modulo de pedidos habilitado. Esse modulo requer a homologacao do
+aplicativo para somente depois disponibilizar as credenciais"*. O card manda
+"abrir um ticket"; a tela Homologacao anuncia um wizard automatizado de **cinco
+etapas** (Testar conectividade, Receber e confirmar pedidos, Cancelar pedidos,
+Despachar pedidos, Validar pedidos, ~10 min, com capturas de tela como
+comprovacao). Qual dos dois caminhos vale para o modulo Order **nao esta
+resolvido** — e a tentativa e uma por app a cada 4 h, entao a pergunta vai por
+chamado, nao por clique.
+
+**Cadastro do app proprio, decidido em 09/09/2026:** tipo **Centralizado** (o
+unico que o codigo fala, e o unico que aceita webhook — §4c); categoria **PDV**;
+modulos **Order + Events + Merchant**, e so esses tres, verificados contra o
+codigo:
+
+| Modulo | Veredito | Ancora |
+| --- | --- | --- |
+| Order | obrigatorio | as 5 etapas batem em `/order/v1.0` (`ifood.adapter.ts:3341`, `:4624`, `:4701`, `:5977`) |
+| Events | obrigatorio | a etapa 1 **e** o polling (`ifood.adapter.ts:757-758`, header em `:3384`) |
+| Merchant | obrigatorio | o poller so le conexao `ACTIVE`/`DEGRADED` (`integration-sync.service.ts:576-583`); o unico caminho para sair de `DRAFT` e `test()` (`integration-connections.service.ts:601`), que faz `GET /merchant/v1.0/merchants` (`ifood.adapter.ts:1986-1991`). Sem o escopo, 403 e a conexao nunca fica viva. |
+| Catalog, Review, Shipping | fora | usados pelo produto, nenhum no caminho do wizard |
+| Analytics | fora | **zero chamadas no repositorio**; as duas mencoes no adapter (`:1292`, `:6588`) sao comentario sobre TTL de token |
+
+**A tabela do §2 tem oito passos e envelheceu**: o wizard anunciado hoje tem
+cinco, nao ha passo "Concluir", e "Validar pedidos" nao existia la.
+
 ## 0. Decisão de escopo (dono)
 
 | Módulo | Processo oficial | Aplica-se a nós? | Ordem sugerida |
