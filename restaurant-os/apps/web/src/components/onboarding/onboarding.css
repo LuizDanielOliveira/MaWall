@@ -2,9 +2,10 @@
   display: grid;
   gap: 14px;
 }
-.onboarding-actions-only {
-  justify-content: flex-end;
-  margin-bottom: 0;
+/* Keep the existing toolbar alignment regardless of lazy CSS arrival order. */
+.onboarding-head.onboarding-actions-only {
+  justify-content: space-between;
+  margin-bottom: 1.125rem;
 }
 
 .onboarding-start {
