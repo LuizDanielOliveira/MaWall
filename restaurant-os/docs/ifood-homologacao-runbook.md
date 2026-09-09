@@ -12,6 +12,59 @@
 > responde *como passar* (o passo a passo do dia); o dossiê responde *o que
 > existe e onde*. Os dois não se repetem de propósito.
 
+## 0-bis. O QUE A CONTA PROFISSIONAL TEM EM 09/09/2026
+
+> Escrito lendo as telas do Portal com a conta Profissional (CNPJ do MaWall)
+> recem-criada. **A primeira versao deste bloco, escrita minutos antes, estava
+> errada**: afirmava que nao havia credencial nenhuma na conta e que existia um
+> impasse entre "credencial so depois da homologacao" e "homologacao exige
+> integracao pronta". O impasse NAO existe, e a causa do erro foi ler a aba
+> Credenciais de um app recem-criado sem olhar a LISTA de aplicativos.
+
+**A conta ja nasce com dois aplicativos de teste**, provisionados pelo iFood:
+
+| App | Tipo | Categoria | Credenciais | Modulos |
+| --- | --- | --- | --- | --- |
+| `MAWALL TECNOLOGIA LTDA - Teste (C)` | Centralizado | TEST | **`clientId` e `clientSecret` visiveis na aba Credenciais** | TODOS, e travados |
+| `MAWALL TECNOLOGIA LTDA - Teste (D)` | Distribuido | TEST | idem | idem |
+
+A descricao deles diz o contrato: *"Aplicativo exclusivo para testes com
+permissao na sua loja de teste. Nao e possivel alterar modulos nem solicitar
+acesso a outros merchants."* Os checkboxes de modulo aparecem marcados e
+desabilitados.
+
+**CONSEQUENCIA PRATICA: o ensaio do §4 nao depende de homologacao nem de
+chamado.** A credencial de sandbox e a do app **Teste (C)** — Centralizado, que
+e o tipo que este codigo fala (`grantType: 'client_credentials'`,
+`ifood.adapter.ts:6560`). Os nove cenarios de ensaio podem rodar hoje.
+
+**O app proprio (`MaWall PDV — Homologação`, criado em 09/09) e outra coisa:** e
+o que sera homologado para valer, e a aba Credenciais dele diz *"Esse aplicativo
+possui o modulo de pedidos habilitado. Esse modulo requer a homologacao do
+aplicativo para somente depois disponibilizar as credenciais"*. O card manda
+"abrir um ticket"; a tela Homologacao anuncia um wizard automatizado de **cinco
+etapas** (Testar conectividade, Receber e confirmar pedidos, Cancelar pedidos,
+Despachar pedidos, Validar pedidos, ~10 min, com capturas de tela como
+comprovacao). Qual dos dois caminhos vale para o modulo Order **nao esta
+resolvido** — e a tentativa e uma por app a cada 4 h, entao a pergunta vai por
+chamado, nao por clique.
+
+**Cadastro do app proprio, decidido em 09/09/2026:** tipo **Centralizado** (o
+unico que o codigo fala, e o unico que aceita webhook — §4c); categoria **PDV**;
+modulos **Order + Events + Merchant**, e so esses tres, verificados contra o
+codigo:
+
+| Modulo | Veredito | Ancora |
+| --- | --- | --- |
+| Order | obrigatorio | as 5 etapas batem em `/order/v1.0` (`ifood.adapter.ts:3341`, `:4624`, `:4701`, `:5977`) |
+| Events | obrigatorio | a etapa 1 **e** o polling (`ifood.adapter.ts:757-758`, header em `:3384`) |
+| Merchant | obrigatorio | o poller so le conexao `ACTIVE`/`DEGRADED` (`integration-sync.service.ts:576-583`); o unico caminho para sair de `DRAFT` e `test()` (`integration-connections.service.ts:601`), que faz `GET /merchant/v1.0/merchants` (`ifood.adapter.ts:1986-1991`). Sem o escopo, 403 e a conexao nunca fica viva. |
+| Catalog, Review, Shipping | fora | usados pelo produto, nenhum no caminho do wizard |
+| Analytics | fora | **zero chamadas no repositorio**; as duas mencoes no adapter (`:1292`, `:6588`) sao comentario sobre TTL de token |
+
+**A tabela do §2 tem oito passos e envelheceu**: o wizard anunciado hoje tem
+cinco, nao ha passo "Concluir", e "Validar pedidos" nao existia la.
+
 ## 0. Decisão de escopo (dono)
 
 | Módulo | Processo oficial | Aplica-se a nós? | Ordem sugerida |
@@ -61,6 +114,52 @@ de teste; nosso sistema precisa estar pollando essa loja):
 - [ ] Internet estável; tela do sistema aberta em **Central de Pedidos**, com
       som ligado; KDS aberto em outra aba; `Integrações > iFood > Saúde` numa
       terceira.
+
+## 1-bis. O wizard do Portal, como ele aparece de fato (observado em 09/09/2026)
+
+O runbook antigo descrevia o caminho do **chamado de suporte**, que é como o
+portal antigo funcionava. O portal atual tem uma aba **Homologação** com um
+assistente próprio, e é por ele que se passa. Sequência observada na conta
+Profissional do MaWall:
+
+1. **Escolha do aplicativo.** O assistente lista os apps da conta — os dois de
+   teste que vêm com a conta (`Teste (C)` Centralizado, `Teste (D)` Distribuído)
+   e os que você cadastrou. O app próprio aparece aqui assim que é criado.
+2. **Confirmação dos módulos.** Um modal mostra os módulos daquele app. É uma
+   conferência, não uma edição: se faltar módulo, o caminho é voltar ao cadastro
+   do app.
+3. **Loja e tipo de integração.** Escolher a loja de teste e entre **Polling** e
+   **Webhook**. Escolher **Polling** — é o que está provado no sistema
+   (`integration-sync.service.ts`); webhook exige URL pública HTTPS e é opcional
+   (§4c).
+4. **O assistente abre em "Etapa 1 de 5"** e conduz os testes. O conteúdo dessas
+   cinco etapas é o que a §2 abaixo detalha critério por critério.
+
+### Sobre as credenciais
+
+Um app **recém-criado não mostra `clientId`/`clientSecret`** na aba Credenciais
+— eles aparecem depois. Os **dois apps de teste da conta já nascem com as duas
+credenciais visíveis**, e é com a do `Teste (C)` que o ensaio da §4 pode rodar
+hoje, sem esperar nada.
+
+O `clientSecret` **não pode ser lido de novo** depois de copiado. Ele vive em
+três lugares e só neles: o gerenciador de senhas do dono, o painel da Railway do
+serviço de homologação, e a tela de Integrações do MaWall — digitado por quem
+tem o segredo, nunca colado num chat, ticket ou log. Vazar obriga a rotacionar,
+e rotacionar mata o polling com 401 no meio do ensaio.
+
+### Uma credencial ou uma por cliente?
+
+O tipo **Centralizado** usa `client_credentials` e tem **uma credencial para o
+integrador inteiro** (`ifood.adapter.ts:6560`). Os lojistas não trazem
+`clientId`/`clientSecret` próprios: eles **autorizam** o integrador por CNPJ, em
+Permissões, e o que varia por loja é o `merchantId`.
+
+Hoje o código resolve a credencial **por conexão**
+(`ifood.adapter.ts:6505`, `this.secrets.resolve(context.secretRef, …)`), o que
+funciona mas obriga a repetir a mesma credencial em cada filial. Mover para o
+nível de plataforma é dívida registrada — vale fazer **antes do segundo
+cliente**, não depois.
 
 ## 2. O que o wizard testa e o que fazer em cada passo
 

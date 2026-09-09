@@ -19,7 +19,11 @@ import {
 } from "../lib/api";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import i18n from "../i18n";
-import { onAuthorizationInvalidated } from "../lib/authorization-session";
+import {
+  authorizationFingerprint,
+  decideAuthorizationAdvance,
+  onAuthorizationInvalidated,
+} from "../lib/authorization-session";
 import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
 
 /**
@@ -28,22 +32,6 @@ import { safeAuthErrorMessage } from "../lib/auth-error-message.js";
  * sinalizar "logado" aos componentes que ainda recebem `token`.
  */
 const COOKIE_SESSION = "cookie";
-
-function authorizationFingerprint(user: AuthUser) {
-  return JSON.stringify([
-    user.id,
-    user.tenantId,
-    user.branchId,
-    user.status ?? null,
-    user.operationalView ?? null,
-    user.isSuperAdmin === true,
-    user.supportSession?.id ?? null,
-    user.supportSession?.actorUserId ?? null,
-    user.supportSession?.subjectUserId ?? null,
-    [...user.roles].sort(),
-    [...user.permissions].sort(),
-  ]);
-}
 
 /** Cross-fade cinematografico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
@@ -92,6 +80,26 @@ export type AuthContextValue = {
   sessionVersion: number;
   /** Advances only after confirmed HTTP authorization in this session. */
   authorizationRevision: number;
+  /**
+   * QUEM VOCE E E O QUE VOCE PODE — e SO isso.
+   *
+   * `authorizationRevision` avanca a cada `/me` confirmado, inclusive quando
+   * nada mudou: o realtime precisa desse pulso para liberar um socket que
+   * espera verificacao. Quem usa o numero como CHAVE DE MONTAGEM precisa do
+   * outro significado, e confundir os dois custou caro.
+   *
+   * Ate 09/09/2026 o salao 3D montava `<FloorStudioBridge key={...revision}>` e
+   * incluia a revisao na chave da consulta. Como o intervalo de `/me` e de 30 s,
+   * a cada 30 segundos a ponte inteira desmontava: a consulta perdia o dado, o
+   * painel "Carregando dados" voltava, o `<canvas>` era destruido e um contexto
+   * WebGL novo era criado. Passado o limite de contextos do navegador, o
+   * Chromium comecava a derrubar os antigos — dai a enxurrada de
+   * `THREE.WebGLRenderer: Context Lost.` no console e a sensacao de 15 fps.
+   *
+   * Esta identidade avanca so quando a impressao digital da autorizacao muda —
+   * a MESMA condicao que ja decidia limpar o cache de sessao.
+   */
+  authorizationIdentity: number;
   revalidateAuthorization: () => Promise<boolean>;
   loading: boolean;
   initializing: boolean;
@@ -128,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [sessionVersion, setSessionVersion] = useState(0);
   const [authorizationRevision, setAuthorizationRevision] = useState(0);
+  const [authorizationIdentity, setAuthorizationIdentity] = useState(0);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,16 +208,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ) {
             return false;
           }
-          const nextFingerprint = authorizationFingerprint(currentUser);
-          if (authorizationFingerprintRef.current !== nextFingerprint) {
+          const advance = decideAuthorizationAdvance(
+            authorizationFingerprintRef.current,
+            currentUser,
+          );
+          if (advance.changed) {
             isolateSessionQueries();
           }
-          authorizationFingerprintRef.current = nextFingerprint;
-          setUser(currentUser);
-          if (!currentUser.supportSession) {
+          authorizationFingerprintRef.current = advance.fingerprint;
+          // Bytes iguais, mesmo objeto: um `/me` que nao trouxe novidade nao
+          // pode re-renderizar o aplicativo inteiro de 30 em 30 segundos.
+          setUser((previous) =>
+            previous && JSON.stringify(previous) === JSON.stringify(currentUser)
+              ? previous
+              : currentUser,
+          );
+          if (advance.verified) {
+            // O PULSO: avanca sempre, e e o que destrava um socket que espera
+            // verificacao (`RealtimeProvider`). Nao serve como chave de tela.
             setAuthorizationRevision((revision) => revision + 1);
+            // A IDENTIDADE: avanca so quando a autorizacao mudou de verdade.
+            if (advance.changed) {
+              setAuthorizationIdentity((identity) => identity + 1);
+            }
           }
-          return !currentUser.supportSession;
+          return advance.verified;
         })
         // 401/refresh-401 ja dispara o fluxo canonico de sessao expirada no
         // cliente HTTP. Rede/5xx nao provam revogacao e preservam o contexto.
@@ -494,6 +518,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       sessionVersion,
       authorizationRevision,
+      authorizationIdentity,
       revalidateAuthorization,
       loading,
       initializing,
@@ -514,6 +539,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       sessionVersion,
       authorizationRevision,
+      authorizationIdentity,
       revalidateAuthorization,
       loading,
       initializing,
