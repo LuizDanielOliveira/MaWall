@@ -223,6 +223,22 @@ export function buildSalonSpatialPlan(
   t: TFunction,
 ): SalonSpatialPlan {
   const mapData = isRecord(activeMap.data) ? activeMap.data : {};
+  // O ESTUDIO E AUTORIDADE SOBRE A PLANTA, TAMBEM AQUI.
+  //
+  // `salon-studio-model` ja trata `mawallStudio.version === 1` como "o dono
+  // desenhou este salao": a partir dai o 3D nao projeta mesa nenhuma que o
+  // documento nao tenha. O mapa 2D nao tinha essa regra e continuava
+  // inventando bar, cozinha, caixa e entrada em posicoes fixas sempre que nao
+  // reconhecia um tipo — foi por isso que o salao do Luiz aparecia com "Caixa"
+  // no canto e "Entrada" embaixo, enquanto o 3D mostrava o "Caixa compacto" e
+  // a "Porta de vidro" que ele colocou.
+  //
+  // Com uma planta autoral, os dois passam a desenhar exatamente o mesmo
+  // conjunto de objetos. A projecao continua existindo para plantas antigas,
+  // que nunca passaram pelo estudio e ficariam sem estacao alguma.
+  const studioSettings = isRecord(mapData.mawallStudio) ? mapData.mawallStudio : {};
+  const authored = studioSettings.version === 1;
+
   const legacyObjects = recordArray(mapData.objects);
   const legacyFixedObjects = recordArray(mapData.fixedObjects);
   const columnCount = Math.max(
@@ -363,6 +379,7 @@ export function buildSalonSpatialPlan(
 
   const hasType = (type: string) =>
     spatialObjects.some((object) => object.type === type);
+  const missing = (type: string) => !authored && !hasType(type);
   const syntheticObjects: SalonSpatialObject[] = [];
   const addSynthetic = (
     id: string,
@@ -388,7 +405,7 @@ export function buildSalonSpatialPlan(
     });
   };
 
-  if (!hasType("bar"))
+  if (missing("bar"))
     addSynthetic(
       "projected-bar",
       "bar",
@@ -398,7 +415,7 @@ export function buildSalonSpatialPlan(
       220,
       76,
     );
-  if (!hasType("kitchen"))
+  if (missing("kitchen"))
     addSynthetic(
       "projected-kitchen",
       "kitchen",
@@ -408,7 +425,7 @@ export function buildSalonSpatialPlan(
       260,
       84,
     );
-  if (!hasType("cashier"))
+  if (missing("cashier"))
     addSynthetic(
       "projected-cashier",
       "cashier",
@@ -418,7 +435,7 @@ export function buildSalonSpatialPlan(
       156,
       62,
     );
-  if (!hasType("entrance") && !hasType("door")) {
+  if (missing("entrance") && !hasType("door")) {
     addSynthetic(
       "projected-entrance",
       "entrance",

@@ -9,5 +9,5 @@
 @media(max-width:640px){.studio-operational-map{min-height:420px}.studio-operational-navigation select{max-width:165px}.studio-operational-room-count{display:none}.studio-unplaced-tables{max-width:calc(100% - 28px);bottom:61px}.studio-unplaced-tables:not([open]){max-width:230px}}
 @media(min-width:1241px){.salon-floor-stage .studio-operational-map,.salon-floor-stage .studio-scene-loading,.salon-floor-stage .studio-load-error{min-height:0}}
 .studio-operational-map.is-fullscreen{min-height:0}
-.studio-operational-map .studio-station-signal{display:block;margin-top:4px;font-size:0.625rem;font-weight:400;line-height:1.4;color:#b9c9bc;max-width:190px;white-space:normal}
+.studio-operational-map .studio-station-signal{display:inline;margin:0 0 0 2px;font-size:0.625rem;font-weight:400;line-height:1.1;color:#b9c9bc;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:640px){.studio-operational-zoom button{width:44px;height:44px}.studio-operational-navigation select{min-height:28px}.studio-unplaced-tables{bottom:75px}.studio-unplaced-tables button{min-height:44px}}
