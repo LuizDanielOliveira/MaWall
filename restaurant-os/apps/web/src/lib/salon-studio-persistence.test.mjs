@@ -62,6 +62,67 @@ test('seed includes current map table floorObjects and never positions from anot
   assert.equal(doc.objects.some(object => object.id === 'other-map'), false);
 });
 
+test('first opening accepts Prisma Decimal JSON geometry without moving or mutating the classic map', () => {
+  // Prisma serializes Decimal columns as JSON strings, unlike the numeric
+  // coordinates in legacy FloorMap.data and the persisted studio JSON layout.
+  const f = fixture();
+  const geometry = { x: '-100.125', y: '260.375', width: '140.250', height: '100.500', rotation: '-35.125' };
+  Object.assign(f.map.objects[0], geometry);
+  const before = structuredClone(f);
+  deepFreeze(f);
+  const doc = deriveStudioDocument(f.map, f.tables, f.response);
+  const placed = doc.objects.find(object => object.tableId === 'table-1');
+  for (const key of ['x', 'y', 'width', 'height']) assert.equal(placed[key], Number(geometry[key]), key);
+  assert.equal(placed.rotation, 324.875);
+  assert.equal(placed.id, 'classic-table'); assert.equal(placed.tableId, 'table-1');
+  assert.equal(placed.locked, true); assert.equal(placed.zIndex, 12);
+  assert.equal(placed.appearance.shape, 'rect');
+  assert.deepEqual(f, before);
+  assert.deepEqual(serializeStudioLayout(doc).layout.objects, doc.objects);
+});
+
+test('Decimal geometry is normalized for table floorObjects only after map scope and duplicate checks', () => {
+  const f = fixture();
+  const existing = f.map.objects[0];
+  f.tables[2].floorObjects = [
+    { ...existing, id: 'other-map', tableId: 'table-3', floorMapId: 'map-2', x: 'invalid' },
+    { ...existing, id: 'duplicate-table', x: 'invalid' },
+    { ...existing, id: 'current-map', tableId: 'table-3', x: '720.125', y: '450.500', width: '110.250', height: '90.125', rotation: '90' },
+  ];
+  const before = structuredClone(f);
+  deepFreeze(f);
+  const doc = deriveStudioDocument(f.map, f.tables, f.response);
+  const placed = doc.objects.find(object => object.tableId === 'table-3');
+  assert.deepEqual(['x', 'y', 'width', 'height', 'rotation'].map(key => placed[key]), [720.125, 450.5, 110.25, 90.125, 90]);
+  assert.equal(placed.id, 'current-map');
+  assert.equal(doc.objects.some(object => object.id === 'other-map' || object.id === 'duplicate-table'), false);
+  assert.equal(doc.objects.find(object => object.tableId === 'table-1').x, existing.x);
+  assert.deepEqual(f, before);
+});
+
+test('classic Decimal adaptation rejects malformed and out-of-range geometry instead of substituting positions', () => {
+  for (const key of ['x', 'y', 'width', 'height', 'rotation']) {
+    for (const value of [null, undefined, true, false, {}, [], NaN, Infinity, '', ' ', '0x10', '1px', 'NaN', 'Infinity', '1e309']) {
+      const f = fixture(); f.map.objects[0][key] = value;
+      assert.throws(() => deriveStudioDocument(f.map, f.tables, f.response), undefined, `${key}: ${String(value)}`);
+    }
+  }
+  for (const [key, value] of [['x', '20000.001'], ['y', '-20000.001'], ['width', '0.999'], ['height', '5000.001'], ['rotation', '360.001']]) {
+    const f = fixture(); f.map.objects[0][key] = value;
+    assert.throws(() => deriveStudioDocument(f.map, f.tables, f.response), undefined, `${key}: ${value}`);
+  }
+});
+
+test('persisted studio geometry remains strictly numeric after adapting classic Decimal values', () => {
+  const f = fixture();
+  const payload = serializeStudioLayout(document());
+  for (const key of ['x', 'y', 'width', 'height', 'rotation']) {
+    const layout = structuredClone(payload.layout);
+    layout.objects[0][key] = String(layout.objects[0][key]);
+    assert.throws(() => deriveStudioDocument(f.map, f.tables, { ...f.response, layout }), undefined, key);
+  }
+});
+
 test('rich equipment defaults preserve explicit variant and artist customization', () => {
   const f = fixture();
   for (const [kind, variant] of [['cashier', 'cashier-compact'], ['bar', 'bar-cafe']]) {
