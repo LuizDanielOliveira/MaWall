@@ -1286,6 +1286,31 @@ const etapas = [
     comando: "pnpm",
     args: ["--filter", "web", "build"],
   },
+  // OS TRES PORTOES DO SALAO 3D.
+  //
+  // Os dois primeiros existiam no repositorio desde que o mapa 3D entrou, mas
+  // nenhum caminho os executava: eram scripts orfaos. O terceiro e novo, e
+  // fecha o buraco que deixou o travamento passar — o portao de navegador roda
+  // com `--disable-gpu` e nunca liga o renderizador 3D, entao o salao entrou em
+  // producao sem NENHUMA cobertura de navegador, e o unico sintoma do laço do
+  // mapa de sombra era um `console.warn` que ninguem lia.
+  //
+  // Os dois primeiros leem `apps/web/dist`, por isso vem logo depois do build.
+  {
+    nome: "salao 3D fora do caminho critico do bundle",
+    comando: "node",
+    args: ["./scripts/check-salon-studio-bundle.mjs"],
+  },
+  {
+    nome: "motores 3D inicializam em processo isolado",
+    comando: "node",
+    args: ["./scripts/check-salon-studio-runtime.mjs"],
+  },
+  {
+    nome: "salao 3D no navegador (WebGL real, console e troca de tema)",
+    comando: "node",
+    args: ["./scripts/check-salon-studio-console.mjs"],
+  },
   {
     nome: "adocao de i18n",
     comando: "node",

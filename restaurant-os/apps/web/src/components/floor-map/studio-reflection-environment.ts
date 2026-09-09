@@ -1,12 +1,12 @@
 import studioMaterialTokens from './studio-materials/reflection-environment.json';
-import { BackSide, BoxGeometry, Color, Mesh, MeshBasicMaterial, Scene } from 'three';
+import { BackSide, BoxGeometry, Color, FrontSide, Mesh, MeshBasicMaterial, Scene } from 'three';
 
 /** Local reflection studio: broad windows, warm light strips and dark mullions. */
 export function createStudioReflectionEnvironment() {
   const source = new Scene(), geometry = new BoxGeometry();
   const materials: MeshBasicMaterial[] = [];
   const card = (position: [number, number, number], size: [number, number, number], color: string, strength = 1, inside = false) => {
-    const material = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(strength), side: inside ? BackSide : undefined });
+    const material = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(strength), side: inside ? BackSide : FrontSide });
     const mesh = new Mesh(geometry, material); mesh.position.set(...position); mesh.scale.set(...size);
     source.add(mesh); materials.push(material);
   };

@@ -597,7 +597,37 @@ async function auditPage({
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
-        globalThis.__restaurantQuality = { cls: 0, lcp: 0, runtimeErrors: [] };
+        globalThis.__restaurantQuality = { cls: 0, lcp: 0, runtimeErrors: [], canvasAlerts: [] };
+        // SAUDE DE TELA DESENHADA EM CANVAS.
+        //
+        // Uma rota de canvas nao adoece no DOM: ela adoece no console. O salao
+        // 3D entrou em producao redesenhando o mapa de sombra de 2048x2048 a
+        // cada quadro, e este portao passou verde — o unico sintoma era um
+        // console.warn do three, e aqui so se ouvia o que era LANÇADO.
+        //
+        // Nao e uma regra de "console limpo": ruido de terceiro nao reprova
+        // ninguem. E uma lista curta de frases que significam trabalho perdido
+        // por quadro, e cada nova entrada precisa dessa justificativa.
+        const canvasAlertPatterns = [
+          { id: "shadow-map-loop", test: /PCFSoftShadowMap has been deprecated/i },
+          { id: "webgl-context-lost", test: /context lost|context was lost/i },
+          { id: "shader-error", test: /WebGLProgram: Shader Error/i },
+        ];
+        for (const level of ["warn", "error"]) {
+          const original = console[level].bind(console);
+          console[level] = (...args) => {
+            try {
+              const text = args.map((value) => String(value)).join(" ");
+              const match = canvasAlertPatterns.find((pattern) => pattern.test.test(text));
+              if (match) {
+                globalThis.__restaurantQuality.canvasAlerts.push({
+                  id: match.id, level, message: text.slice(0, 300),
+                });
+              }
+            } catch { /* Um argumento sem String() nao pode derrubar a pagina. */ }
+            original(...args);
+          };
+        }
         const recordLayoutShift = (${createLayoutShiftRecorder.toString()})(globalThis.__restaurantQuality);
         const qualityNow = Date.parse("2026-07-14T12:00:00.000Z");
         const NativeDate = Date;
@@ -966,6 +996,9 @@ async function auditPage({
     }
     for (const runtimeError of structure.runtimeErrors) {
       failures.push(`runtime ${runtimeError.kind}: ${runtimeError.message}`);
+    }
+    for (const alert of structure.canvasAlerts ?? []) {
+      failures.push(`canvas ${alert.id} (console.${alert.level}): ${alert.message}`);
     }
     if (structure.fatalErrorSurface) {
       failures.push(
@@ -3638,6 +3671,14 @@ function browserVisualStructureAudit(readySelector) {
           candidate.kind === error.kind && candidate.message === error.message,
       ),
   );
+  // Um alerta por identificador: o laço da sombra grita uma vez por quadro, e
+  // a evidencia util e "aconteceu", nao quantas vezes coube na captura.
+  const canvasAlerts = [
+    ...(globalThis.__restaurantQuality?.canvasAlerts ?? []),
+  ].filter(
+    (alert, index, all) =>
+      index === all.findIndex((candidate) => candidate.id === alert.id),
+  );
   const quantize = (value) => Math.round(value / 4) * 4;
   const visualAnchors = [
     ...new Set([
@@ -3698,6 +3739,7 @@ function browserVisualStructureAudit(readySelector) {
     visibleLandmarkCount: visibleLandmarks.length,
     visualAnchors,
     runtimeErrors,
+    canvasAlerts,
     fatalErrorSurface: fatalSelector ?? fatalText ?? null,
   };
 }
