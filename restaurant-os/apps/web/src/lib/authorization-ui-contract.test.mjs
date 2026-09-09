@@ -172,7 +172,7 @@ test("revogação em sessão atualiza autoridade e mascara caches já carregados
     "setInterval(refreshOnFocus, 30_000)",
     'window.addEventListener("focus"',
     'document.addEventListener("visibilitychange"',
-    "setUser(currentUser)",
+    "decideAuthorizationAdvance(",
     "authorizationRefreshQueuedRef.current = true",
     "authorizationRefreshQueuedRef.current &&",
     "void runRefresh()",
@@ -181,9 +181,16 @@ test("revogação em sessão atualiza autoridade e mascara caches já carregados
   ]) {
     assert.ok(auth.includes(marker), `refresh de autorização sem ${marker}`);
   }
+  // A ORDEM CONTINUA SENDO A GARANTIA: decidir, limpar o cache quando a
+  // autorizacao mudou, guardar a impressao digital nova, e so entao publicar o
+  // usuario. Desde 09/09/2026 a decisao mora em `decideAuthorizationAdvance`
+  // (`lib/authorization-session.ts`), que separa "confirmou" de "mudou" — a
+  // confusao entre os dois remontava o salao 3D a cada 30 segundos. O
+  // comportamento por tras desta linha nao mudou; o teste dele esta em
+  // `salao-remonta-por-autorizacao.contract.test.mjs`.
   assert.match(
     auth,
-    /authorizationFingerprintRef\.current !== nextFingerprint\)[\s\S]*isolateSessionQueries\(\)[\s\S]*authorizationFingerprintRef\.current = nextFingerprint[\s\S]*setUser\(currentUser\)/,
+    /const advance = decideAuthorizationAdvance\([\s\S]*?if \(advance\.changed\) \{\s*isolateSessionQueries\(\);\s*\}[\s\S]*?authorizationFingerprintRef\.current = advance\.fingerprint;[\s\S]*?setUser\(/,
   );
   assert.match(realtime, /emitAuthorizationInvalidated\(\)/);
   assert.match(

@@ -43,7 +43,7 @@ async function harness(t, overrides = {}, section = false) {
   const globals = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true,
-    __bridgeAuth: { user: { id: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' }, sessionVersion: 3, authorizationRevision: 4 }, __bridgeOnline: true,
+    __bridgeAuth: { user: { id: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' }, sessionVersion: 3, authorizationIdentity: 4 }, __bridgeOnline: true,
     __bridgeOperation: null, __bridgeEditor: null, __bridgeApi: null, __bridgeSalon: null,
   };
   const originals = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -84,7 +84,7 @@ async function harness(t, overrides = {}, section = false) {
     props: () => props, refreshes: () => refreshes, api: next => { handler = next; },
     state: () => dom.window.document.querySelector('[data-remote-state]')?.getAttribute('data-remote-state'),
     editor: () => globalThis.__bridgeEditor, operation: () => globalThis.__bridgeOperation,
-    queryKey: (mapId = props.map.id, scope = props.scope, session = globalThis.__bridgeAuth) => ['floor-map', 'studio', `${scope}:${session.sessionVersion}:${session.authorizationRevision}`, mapId],
+    queryKey: (mapId = props.map.id, scope = props.scope, session = globalThis.__bridgeAuth) => ['floor-map', 'studio', `${scope}:${session.sessionVersion}:${session.authorizationIdentity}`, mapId],
   };
 }
 
@@ -241,7 +241,7 @@ for (const change of ['scope', 'map', 'session', 'authorization', 'permission', 
     if (change === 'scope') await h.update({ scope: 'tenant-1:branch-2' });
     if (change === 'map') await h.update({ map: fixture('map-b').map });
     if (change === 'session') { globalThis.__bridgeAuth = { ...globalThis.__bridgeAuth, sessionVersion: 5 }; await h.update({}); }
-    if (change === 'authorization') { globalThis.__bridgeAuth = { ...globalThis.__bridgeAuth, authorizationRevision: 6 }; await h.update({}); }
+    if (change === 'authorization') { globalThis.__bridgeAuth = { ...globalThis.__bridgeAuth, authorizationIdentity: 6 }; await h.update({}); }
     if (change === 'permission') await h.update({ canEdit: false });
     if (change === 'unmount') await h.unmount();
     await React.act(async () => { h.queryClient.removeQueries({ queryKey: oldKey, exact: true }); await sleepTick(); });
