@@ -184,6 +184,21 @@ export function dashboardIntegrationPath(publicId, tab = "overview") {
   return `${dashboardSectionPath("integrations")}/${encodeURIComponent(publicId)}/${encodeURIComponent(tab)}`;
 }
 
+/** A normal salon entry must not inherit a table selected by another section. */
+export function resolveDashboardTableNavigationSelection({
+  selectedTableId,
+  currentSection,
+  nextSection,
+  tableId,
+  fromHistory = false,
+}) {
+  if (tableId) return tableId;
+  if (nextSection === "floor" && (fromHistory || currentSection !== "floor")) {
+    return null;
+  }
+  return selectedTableId;
+}
+
 /**
  * Reconciles a table selection only when React Query has a settled, successful
  * response. Cached data must not invalidate a deep link while a refetch is in
@@ -195,12 +210,14 @@ export function reconcileDashboardTableSelection({
   isQuerySuccess,
   isQueryFetching,
   isQueryRefetchError,
+  autoSelectFirstTable = true,
 }) {
   const hasAuthoritativeResponse =
     isQuerySuccess && !isQueryFetching && !isQueryRefetchError;
 
   if (
     !hasAuthoritativeResponse ||
+    (selectedTableId === null && !autoSelectFirstTable) ||
     (selectedTableId !== null && availableTableIds.includes(selectedTableId))
   ) {
     return { action: "preserve" };
@@ -208,6 +225,6 @@ export function reconcileDashboardTableSelection({
 
   return {
     action: "replace",
-    selectedTableId: availableTableIds[0] ?? null,
+    selectedTableId: autoSelectFirstTable ? (availableTableIds[0] ?? null) : null,
   };
 }

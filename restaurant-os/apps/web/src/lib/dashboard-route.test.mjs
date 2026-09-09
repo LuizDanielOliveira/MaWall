@@ -11,6 +11,7 @@ import {
   dashboardTablePath,
   parseDashboardRoute,
   reconcileDashboardTableSelection,
+  resolveDashboardTableNavigationSelection,
 } from "./dashboard-route.js";
 
 test("serializes and parses every dashboard section", () => {
@@ -170,4 +171,90 @@ test("reconciles table selection after a settled successful response", () => {
     }),
     { action: "replace", selectedTableId: null },
   );
+});
+
+test("keeps a salon inspector closed across authoritative table refreshes", () => {
+  const input = {
+    availableTableIds: ["first-table", "other-table"],
+    isQuerySuccess: true,
+    isQueryFetching: false,
+    isQueryRefetchError: false,
+    autoSelectFirstTable: false,
+  };
+
+  // Opening the screen or closing its inspector must expose the whole map,
+  // including the unselected Flow panel, without reopening the first table.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: null }),
+    { action: "preserve" },
+  );
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: "other-table" }),
+    { action: "preserve" },
+  );
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: "removed-table" }),
+    { action: "replace", selectedTableId: null },
+  );
+
+  // A pending refetch still cannot discard a selected table or deep link.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      ...input,
+      selectedTableId: "pending-table",
+      isQueryFetching: true,
+    }),
+    { action: "preserve" },
+  );
+
+  // The separate Tables section retains its established automatic selection.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      ...input,
+      selectedTableId: null,
+      autoSelectFirstTable: true,
+    }),
+    { action: "replace", selectedTableId: "first-table" },
+  );
+});
+
+test("entering the salon clears the first table selected by the overview", () => {
+  const query = {
+    availableTableIds: ["first-table", "other-table"],
+    isQuerySuccess: true,
+    isQueryFetching: false,
+    isQueryRefetchError: false,
+  };
+  const overview = reconcileDashboardTableSelection({ ...query, selectedTableId: null });
+  assert.deepEqual(overview, { action: "replace", selectedTableId: "first-table" });
+  const selectedTableId = resolveDashboardTableNavigationSelection({
+    selectedTableId: overview.selectedTableId, currentSection: "overview", nextSection: "floor",
+  });
+  assert.equal(selectedTableId, null);
+  assert.deepEqual(reconcileDashboardTableSelection({ ...query, selectedTableId, autoSelectFirstTable: false }), { action: "preserve" });
+});
+
+test("salon navigation preserves explicit focus actions and selections within the salon", () => {
+  for (const currentSection of ["overview", "orders", "billing", "floor", "tables"]) {
+    assert.equal(resolveDashboardTableNavigationSelection({
+      selectedTableId: "first-table", currentSection, nextSection: "floor", tableId: "requested-table",
+    }), "requested-table");
+  }
+  assert.equal(resolveDashboardTableNavigationSelection({
+    selectedTableId: "clicked-table", currentSection: "floor", nextSection: "floor",
+  }), "clicked-table");
+  assert.equal(resolveDashboardTableNavigationSelection({
+    selectedTableId: "clicked-table", currentSection: "floor", nextSection: "billing",
+  }), "clicked-table");
+});
+
+test("browser history restores plain salon and explicit table routes separately", () => {
+  for (const currentSection of ["overview", "floor", "tables"]) {
+    const input = { selectedTableId: "previous-table", currentSection, nextSection: "floor", fromHistory: true };
+    assert.equal(resolveDashboardTableNavigationSelection(input), null);
+    assert.equal(resolveDashboardTableNavigationSelection({ ...input, tableId: "linked-table" }), "linked-table");
+  }
+  assert.equal(resolveDashboardTableNavigationSelection({
+    selectedTableId: "selected-table", currentSection: "billing", nextSection: "tables", fromHistory: true,
+  }), "selected-table");
 });

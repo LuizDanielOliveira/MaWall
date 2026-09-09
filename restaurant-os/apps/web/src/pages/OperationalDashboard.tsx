@@ -66,6 +66,7 @@ import {
   dashboardTablePath,
   parseDashboardRoute,
   reconcileDashboardTableSelection,
+  resolveDashboardTableNavigationSelection,
   type IntegrationTab,
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
@@ -579,7 +580,7 @@ export function OperationalDashboard() {
   const navigateDashboard = useCallback(
     (
       section: AppSection,
-      options: { tableId?: string; replace?: boolean } = {},
+      options: { tableId?: string; focusTableId?: string; replace?: boolean } = {},
     ) => {
       if (
         !visibleSections.includes(section) ||
@@ -596,10 +597,20 @@ export function OperationalDashboard() {
       }
       setIntegrationRoute(null);
       startSectionTransition(() => {
+        // Clear inherited table state together with the section change. An
+        // earlier update lets the previous section auto-select its first table.
+        setSelectedTableId((current) =>
+          resolveDashboardTableNavigationSelection({
+            selectedTableId: current,
+            currentSection: activeSection,
+            nextSection: section,
+            tableId: options.tableId ?? options.focusTableId,
+          }),
+        );
         setActiveSectionState(section);
       });
     },
-    [sectionAccessContext, visibleSections],
+    [activeSection, sectionAccessContext, visibleSections],
   );
 
   useEffect(() => {
@@ -876,22 +887,26 @@ export function OperationalDashboard() {
       );
       const nextSection = route?.section ?? fallbackSection ?? activeSection;
       startSectionTransition(() => {
+        if (routeAllowed) {
+          setSelectedTableId((current) =>
+            resolveDashboardTableNavigationSelection({
+              selectedTableId: current,
+              currentSection: activeSection,
+              nextSection,
+              tableId: route?.entity?.type === "table" ? route.entity.id : undefined,
+              fromHistory: true,
+            }),
+          );
+        }
         setActiveSectionState(nextSection);
+        setTableServiceAiDecisionId(null);
+        setTableServiceOpen(routeAllowed && route?.entity?.type === "table");
+        setIntegrationRoute(
+          routeAllowed && route?.entity?.type === "integration"
+            ? { id: route.entity.id, tab: route.entity.tab }
+            : null,
+        );
       });
-      setTableServiceAiDecisionId(null);
-
-      if (routeAllowed && route?.entity?.type === "table") {
-        setSelectedTableId(route.entity.id);
-        setTableServiceOpen(true);
-      } else {
-        setTableServiceOpen(false);
-      }
-
-      setIntegrationRoute(
-        routeAllowed && route?.entity?.type === "integration"
-          ? { id: route.entity.id, tab: route.entity.tab }
-          : null,
-      );
     };
 
     window.addEventListener("popstate", syncFromBrowserHistory);
@@ -994,6 +1009,9 @@ export function OperationalDashboard() {
       isQuerySuccess: tablesQuery.isSuccess,
       isQueryFetching: tablesQuery.isFetching,
       isQueryRefetchError: tablesQuery.isRefetchError,
+      // The shared salon selection may be intentionally empty: opening the
+      // first table here would reopen its inspector immediately after close.
+      autoSelectFirstTable: activeSection !== "floor",
     });
 
     if (reconciliation.action === "preserve") return;
@@ -1381,6 +1399,12 @@ export function OperationalDashboard() {
     navigateDashboard(destination, { tableId });
   }
 
+  function focusTableInFloor(tableId: string) {
+    setTableServiceOpen(false);
+    setTableServiceAiDecisionId(null);
+    navigateDashboard("floor", { focusTableId: tableId });
+  }
+
   function openOperationalTarget(target: OperationalAlertTarget) {
     if (
       !visibleSections.includes(target.section) ||
@@ -1468,10 +1492,7 @@ export function OperationalDashboard() {
             onGoToCash={() => setActiveSection("cash")}
             onGoToDelivery={() => setActiveSection("delivery")}
             onGoToAlerts={() => setActiveSection("alerts")}
-            onFocusTable={(tableId) => {
-              setSelectedTableId(tableId);
-              setActiveSection("floor");
-            }}
+            onFocusTable={focusTableInFloor}
           />
         );
 
@@ -1689,10 +1710,7 @@ export function OperationalDashboard() {
                 sectionAccessContext,
               )}
               realtimeActive={connected}
-              onOpenTable={(tableId) => {
-                setSelectedTableId(tableId);
-                setActiveSection("floor");
-              }}
+              onOpenTable={focusTableInFloor}
               onGoToFloor={() => setActiveSection("floor")}
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
@@ -1713,10 +1731,7 @@ export function OperationalDashboard() {
               sectionAccessContext,
             )}
             realtimeActive={connected}
-            onOpenTable={(tableId) => {
-              setSelectedTableId(tableId);
-              setActiveSection("floor");
-            }}
+            onOpenTable={focusTableInFloor}
             onRefreshOperation={refreshOperationalData}
             onRemoteStateChange={reportBillingRemoteState}
           />

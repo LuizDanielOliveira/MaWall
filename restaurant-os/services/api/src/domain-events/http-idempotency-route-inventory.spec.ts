@@ -258,11 +258,14 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // das classes) porque nenhuma toca a rede: escrevem no nosso banco — ficha,
   // sessao, aparelho, segundo fator e `AuditLog` — sem segurar conexao
   // esperando terceiro.
-  total: 277,
-  required: 219,
+  // +1 em total e required: PUT /floor-maps/:id/studio salva o layout 3D
+  // com recibo HTTP e CAS na mesma transacao. O replay deve devolver a
+  // primeira resposta, sem incrementar a versao nem sobrescrever outra edicao.
+  total: 278,
+  required: 220,
   explicitSkip: 58,
   legacy: 0,
-  sha256: '2a57ab0faef7ee5def0767a2cbbf9bdd94073920af920289bba7ce0bb8e065a1',
+  sha256: '3953c105f5992422fdf4b3eb7783ce242ae4a9d878fc87c38a5f3120474ed05d',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

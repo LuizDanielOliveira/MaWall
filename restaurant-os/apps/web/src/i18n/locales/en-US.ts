@@ -670,6 +670,22 @@ const enUS: TranslationResource = {
     },
   },
   floor: {
+    studio: {
+      editClassic: "Edit current map",
+      "classic": "Current map",
+      "threeD": "3D salon",
+      "switchLabel": "Map view",
+      "customize": "Customize",
+      "customizeSalon": "Customize 3D salon",
+      "closeNotice": "Dismiss 3D salon notice",
+      "close": "Close",
+      "unavailable": "The 3D view is unavailable on this device. The current map is ready to continue service.",
+      "loadError": "The 3D salon could not be loaded.",
+      "loadHint": "Check your connection and try again. You can continue serving using the current map.",
+      "back": "Back to current map",
+      "retry": "Try again",
+      "loading": "Preparing your 3D salon…"
+},
     common: {
       table: "Table {{code}}",
       mainArea: "Main dining room",

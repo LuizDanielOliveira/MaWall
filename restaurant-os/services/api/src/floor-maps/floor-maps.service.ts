@@ -11,6 +11,8 @@ import { PrismaService } from '../database/prisma.service';
 import { seedDefaultFloorMap } from './default-floor-map';
 import { CreateFloorMapDto } from './dto/create-floor-map.dto';
 import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
+import { SaveFloorMapStudioDto } from './dto/save-floor-map-studio.dto';
+import { validateStudioLayout } from './floor-map-studio-layout';
 import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
 
 const MAX_LAYOUT_OBJECTS = 500;
@@ -362,6 +364,100 @@ export class FloorMapsService {
     });
 
     return this.findOne(user, id);
+  }
+
+  async findStudio(user: JwtPayload, id: string) {
+    const branchId = this.getBranchId(user);
+    // Prisma may load the relation in a second query. Both reads must share
+    // one snapshot so a concurrent save cannot pair an old version with a new layout.
+    return this.prisma.$transaction(
+      async (tx) => {
+        const map = await tx.floorMap.findFirst({
+          where: { id, tenantId: user.tenantId, branchId },
+          select: {
+            id: true,
+            version: true,
+            studio: { select: { layout: true } },
+          },
+        });
+        if (!map) throw new NotFoundException('Mapa não encontrado');
+        return {
+          mapId: map.id,
+          version: map.version,
+          layout: map.studio?.layout ?? null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async saveStudio(user: JwtPayload, id: string, dto: SaveFloorMapStudioDto) {
+    const branchId = this.getBranchId(user);
+    const map = await this.prisma.floorMap.findFirst({
+      where: { id, tenantId: user.tenantId, branchId },
+      select: { id: true },
+    });
+    if (!map) throw new NotFoundException('Mapa não encontrado');
+    const layout = validateStudioLayout(dto.layout);
+    const tableIds = layout.objects.flatMap((object) =>
+      object.tableId ? [object.tableId] : [],
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      // Even graphic bindings must belong to the authenticated restaurant.
+      if (tableIds.length) {
+        const count = await tx.restaurantTable.count({
+          where: { id: { in: tableIds }, tenantId: user.tenantId, branchId },
+        });
+        if (count !== tableIds.length)
+          throw new BadRequestException(
+            'Um ou mais objetos usam mesa inválida',
+          );
+      }
+      const claimed = await tx.floorMap.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          version: dto.expectedVersion,
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (claimed.count !== 1) {
+        const latest = await tx.floorMap.findFirst({
+          where: { id, tenantId: user.tenantId, branchId },
+          select: { version: true },
+        });
+        throw new ConflictException({
+          code: 'FLOOR_MAP_VERSION_CONFLICT',
+          message:
+            'O mapa foi alterado por outra pessoa. Recarregue antes de salvar novamente.',
+          expectedVersion: dto.expectedVersion,
+          currentVersion: latest?.version ?? null,
+        });
+      }
+      const saved = await tx.floorMapStudio.upsert({
+        where: { floorMapId: id },
+        create: { floorMapId: id, layout: this.toJson(layout) },
+        update: { layout: this.toJson(layout) },
+        select: { layout: true },
+      });
+      const version = dto.expectedVersion + 1;
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'floor_map.studio_saved',
+        entity: 'FloorMap',
+        entityId: id,
+        metadata: this.toJson({
+          objectsCount: layout.objects.length,
+          previousVersion: dto.expectedVersion,
+          version,
+        }),
+      });
+      return { mapId: id, version, layout: saved.layout };
+    });
   }
 
   private async validateTableIds(

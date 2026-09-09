@@ -1,0 +1,13 @@
+{
+  "stateHexFree": "#4cbe85",
+  "stateHexOccupied": "#e0ae52",
+  "stateHexWaiting": "#ec7e72",
+  "stateHexProducing": "#66a6d6",
+  "stateHexReady": "#55d39a",
+  "stateHexPayment": "#a499ed",
+  "stateHexCleaning": "#beb4a0",
+  "stateHexBlocked": "#a6adb6",
+  "stateHexAttention": "#f36a67",
+  "studioOperationalTone": "#9caaa1",
+  "studioOperationalTone2": "#e9ae46"
+}

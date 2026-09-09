@@ -1,4 +1,5 @@
 import { config } from "./config";
+import type { SaveStudioLayoutInput, StudioPersistenceResponse } from "../components/floor-map/salon-studio-persistence";
 import type { Regionalization } from "@restaurant-os/money-core";
 import i18n from "../i18n";
 import {
@@ -8119,6 +8120,14 @@ export const api = {
 
   floorMap(token: string, id: string) {
     return apiFetch<FloorMap>(`/floor-maps/${id}`, { token });
+  },
+
+  floorMapStudio(token: string, id: string, signal?: AbortSignal) {
+    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, { token, signal });
+  },
+
+  saveFloorMapStudio(token: string, id: string, body: SaveStudioLayoutInput, signal?: AbortSignal) {
+    return apiFetch<StudioPersistenceResponse>(`/floor-maps/${id}/studio`, { method: "PUT", token, body, signal });
   },
 
   createFloorMap(

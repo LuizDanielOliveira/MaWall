@@ -68,6 +68,7 @@ export const LOCALE_PARTS = [
    */
   "cash",
   "customers",
+  "salonStudio",
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 
@@ -85,6 +86,7 @@ const partLoaders: Record<
     signup: () => import("./locales/parts/pt-BR.signup"),
     cash: () => import("./locales/parts/pt-BR.cash"),
     customers: () => import("./locales/parts/pt-BR.customers"),
+    salonStudio: () => import("./locales/parts/pt-BR.salonStudio"),
   },
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
@@ -96,6 +98,7 @@ const partLoaders: Record<
     signup: () => import("./locales/parts/en-US.signup"),
     cash: () => import("./locales/parts/en-US.cash"),
     customers: () => import("./locales/parts/en-US.customers"),
+    salonStudio: () => import("./locales/parts/en-US.salonStudio"),
   },
 };
 

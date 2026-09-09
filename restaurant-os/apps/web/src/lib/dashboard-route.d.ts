@@ -107,6 +107,15 @@ export function dashboardIntegrationPath(
   tab?: IntegrationTab,
 ): string;
 
+export function resolveDashboardTableNavigationSelection(input: {
+  selectedTableId: string | null;
+  currentSection: DashboardSection;
+  nextSection: DashboardSection;
+  /** An explicit focus action or a table deep link. */
+  tableId?: string;
+  fromHistory?: boolean;
+}): string | null;
+
 export type DashboardTableSelectionReconciliation =
   | { action: "preserve" }
   | { action: "replace"; selectedTableId: string | null };
@@ -117,4 +126,6 @@ export function reconcileDashboardTableSelection(input: {
   isQuerySuccess: boolean;
   isQueryFetching: boolean;
   isQueryRefetchError: boolean;
+  /** Spatial maps keep an intentional empty selection after closing the inspector. */
+  autoSelectFirstTable?: boolean;
 }): DashboardTableSelectionReconciliation;

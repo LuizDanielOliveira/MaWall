@@ -1,0 +1,10 @@
+{
+  "ceiling": "#5c5b55",
+  "floor": "#796045",
+  "window": "#e9f1f2",
+  "windowMullion": "#282e2c",
+  "skylight": "#fff1d4",
+  "warmSide": "#ffe0ad",
+  "warmRear": "#ffcd7e",
+  "frontBounce": "#ffffff"
+}
