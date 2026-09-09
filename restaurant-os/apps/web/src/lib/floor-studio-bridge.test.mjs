@@ -139,6 +139,27 @@ test('a newer classic version refetches studio authority without pretending an o
   assert.equal(h.state(), 'ready'); assert.equal(h.editor().writable, true);
 });
 
+test('first opening accepts classic geometry serialized as Prisma Decimal strings and confirms the resource', async t => {
+  const { map, tables } = fixture();
+  map.objects = map.objects.map(object => ({ ...object,
+    x: '500.125', y: '350.25', width: '100', height: '100.5', rotation: '15.75',
+  }));
+  const original = structuredClone(map);
+  const h = await harness(t, { map, tables });
+  h.api(async () => ({ mapId: map.id, version: map.version, layout: null }));
+  await settled(h);
+  assert.equal(h.state(), 'ready');
+  assert.ok(h.operation(), 'a successful first GET must reach the operational scene');
+  const object = h.operation().document.objects.find(item => item.id === 'obj-1');
+  assert.deepEqual([object.x, object.y, object.width, object.height, object.rotation], [500.125, 350.25, 100, 100.5, 15.75]);
+  assert.deepEqual(map, original, 'the classic query cache must not be mutated');
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.queryClient.getQueryData(h.queryKey()).layout, null);
+  await h.update({ editing: true }); await h.flush();
+  assert.equal(h.editor().writable, true);
+  assert.deepEqual(h.editor().initialDocument.objects, h.operation().document.objects);
+});
+
 test('corrupt studio data is never marked authoritative or rendered as a replacement layout', async t => {
   const h = await harness(t, { editing: true });
   h.api(async () => ({ mapId: 'map-a', version: 7, layout: { schema: 1 } }));

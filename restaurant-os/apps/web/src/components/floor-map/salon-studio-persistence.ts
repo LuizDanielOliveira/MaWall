@@ -134,6 +134,16 @@ export function serializeStudioLayout(document: StudioDocument): SaveStudioLayou
   return { expectedVersion: doc.baseVersion, layout };
 }
 
+/** Prisma Decimal geometry is encoded as strings by the classic API. */
+function classicCoordinate(value: unknown): number {
+  if (typeof value === 'number') return value;
+  ensure(typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value),
+    studioT('model.errors.objectBounds'));
+  const coordinate = Number(value);
+  ensure(Number.isFinite(coordinate), studioT('model.errors.objectBounds'));
+  return coordinate;
+}
+
 /**
  * First opening imports existing positions without writing to the classic map.
  * Tables without a saved position are explicitly listed as unplaced by the UI.
@@ -146,11 +156,18 @@ function seedFromClassicMap(map: FloorMap, tables: readonly RestaurantTable[]): 
     if (object.floorMapId !== map.id || ids.has(object.id) || (object.tableId && tableIds.has(object.tableId))) continue;
     objects.push(object); ids.add(object.id); if (object.tableId) tableIds.add(object.tableId);
   }
+  // Adapt only classic wire geometry. Persisted studio JSON remains strictly
+  // numeric; invalid coordinates still fail validation instead of being reset.
+  const normalizedObjects = objects.map(object => ({
+    ...object, x: classicCoordinate(object.x), y: classicCoordinate(object.y),
+    width: classicCoordinate(object.width), height: classicCoordinate(object.height),
+    rotation: classicCoordinate(object.rotation),
+  }));
   const data = isRecord(map.data) ? map.data : {};
   const settings = isRecord(data.mawallStudio) ? data.mawallStudio : {};
   // The local importer normally projects absent tables onto a grid. Production
   // retains intentional omissions instead and exposes them through the editor.
-  const doc = createStudioDocument({ ...map, objects, data: { ...data, mawallStudio: { ...settings, version: 1 } } }, [...tables]);
+  const doc = createStudioDocument({ ...map, objects: normalizedObjects, data: { ...data, mawallStudio: { ...settings, version: 1 } } }, [...tables]);
   const defaults = { kitchen: 'kitchen-bistro', cashier: 'cashier-classic', bar: 'bar-cocktail' } as const;
   for (const object of doc.objects) {
     const appearance = object.appearance;

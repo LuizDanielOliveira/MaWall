@@ -184,6 +184,21 @@ export function dashboardIntegrationPath(publicId, tab = "overview") {
   return `${dashboardSectionPath("integrations")}/${encodeURIComponent(publicId)}/${encodeURIComponent(tab)}`;
 }
 
+/** A normal salon entry must not inherit a table selected by another section. */
+export function resolveDashboardTableNavigationSelection({
+  selectedTableId,
+  currentSection,
+  nextSection,
+  tableId,
+  fromHistory = false,
+}) {
+  if (tableId) return tableId;
+  if (nextSection === "floor" && (fromHistory || currentSection !== "floor")) {
+    return null;
+  }
+  return selectedTableId;
+}
+
 /**
  * Reconciles a table selection only when React Query has a settled, successful
  * response. Cached data must not invalidate a deep link while a refetch is in

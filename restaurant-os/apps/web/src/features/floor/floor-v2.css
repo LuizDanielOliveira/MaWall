@@ -5241,6 +5241,8 @@
    ========================================================================== */
 
 .salon-page.ros-floor-v3 {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   color: var(--map-text-primary);
   background: var(--map-page-bg);
