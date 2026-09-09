@@ -95,6 +95,7 @@ export class CheckError extends Error {
       releaseSha = undefined,
       expectedReleaseSha = undefined,
       deploymentId = undefined,
+      diagnostic = undefined,
     } = {},
   ) {
     super(code);
@@ -104,6 +105,12 @@ export class CheckError extends Error {
     this.releaseSha = releaseSha;
     this.expectedReleaseSha = expectedReleaseSha;
     this.deploymentId = deploymentId;
+    // `diagnostic` e o motivo POR TRAS do codigo, quando a rota que reprovou
+    // sabe dize-lo. Ele nunca e o texto cru da resposta: quem o produz monta a
+    // string a partir de campos que ele mesmo reconheceu, e ela ainda passa por
+    // um filtro de formato antes de chegar ao canal do dono. Um vigia que
+    // repassa texto remoto para o Discord e um vigia que vaza.
+    this.diagnostic = diagnostic;
   }
 }
 

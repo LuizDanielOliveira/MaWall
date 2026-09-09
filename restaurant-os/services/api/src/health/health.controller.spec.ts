@@ -20,6 +20,17 @@ import {
 import type { WebPushTransport } from '../operational-alerts/alert-push.transport';
 import { HealthController } from './health.controller';
 
+/**
+ * `expect.stringContaining` dentro de um objeto e `any`, e `any` num literal e
+ * exatamente o que o orcamento de `no-unsafe-assignment` conta. O detalhe do
+ * problema e uma string: comparar string com string nao precisa de matcher.
+ */
+function detalhesDosProblemas(
+  problems: ReadonlyArray<{ detail?: string }>,
+): string {
+  return problems.map((problem) => problem.detail ?? '').join(' | ');
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object') {
     throw new TypeError('Expected health response object.');
@@ -364,6 +375,15 @@ describe('HealthController', () => {
     expect(frota.problems).toContainEqual(
       expect.objectContaining({ kind: 'jobs-unready' }),
     );
+    // "A FILA NAO ESTA PRONTA" NAO E UM DIAGNOSTICO. Aqui a topologia esta
+    // correta e o que caiu foi o produtor (Redis): `mode=` e `reason=`
+    // continuariam dizendo `queue` e `queue-configured` — a configuracao que
+    // esta CERTA. Sem `causa=`, um episodio destes chega ao dono como uma
+    // frase que serve para cinco problemas diferentes, e foi o que aconteceu
+    // num alerta de 55 minutos as 23:00 em 08/09/2026.
+    expect(detalhesDosProblemas(frota.problems)).toContain(
+      'causa=producer-down',
+    );
   });
 
   it('reprova readiness e fleet quando jobs estao mode=off', async () => {
@@ -406,6 +426,11 @@ describe('HealthController', () => {
     expect(
       fleet.problems.some((problem) => problem.kind === 'jobs-unready'),
     ).toBe(true);
+    // Aqui a causa e a topologia, e ela precisa se distinguir do Redis caido:
+    // uma se resolve no painel, a outra na infraestrutura.
+    expect(detalhesDosProblemas(fleet.problems)).toContain(
+      'causa=mode-not-queue',
+    );
     expect(http.status).toHaveBeenCalledWith(503);
   });
 

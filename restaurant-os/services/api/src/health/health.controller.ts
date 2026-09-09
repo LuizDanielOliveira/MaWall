@@ -337,16 +337,20 @@ export class HealthController {
       now,
     });
     const jobs = this.backgroundJobs.status();
-    const jobsReady = this.apiJobsReady(jobs);
-    const operationalProblems: FleetProblem[] = jobsReady
-      ? []
-      : [
-          {
-            kind: 'jobs-unready',
-            component: 'background-jobs',
-            detail: `pipeline de jobs nao esta pronto: mode=${jobs.mode} reason=${jobs.reason}`,
-          },
-        ];
+    const jobsUnreadyCause = this.apiJobsUnreadyCause(jobs);
+    const jobsReady = jobsUnreadyCause === null;
+    const operationalProblems: FleetProblem[] =
+      jobsUnreadyCause === null
+        ? []
+        : [
+            {
+              kind: 'jobs-unready',
+              component: 'background-jobs',
+              // `causa=` vem PRIMEIRO porque e o unico campo que muda o
+              // telefonema. O vigia externo le exatamente esta chave.
+              detail: `pipeline de jobs nao esta pronto: causa=${jobsUnreadyCause} mode=${jobs.mode} reason=${jobs.reason}`,
+            },
+          ];
     const problems = [...verdict.problems, ...operationalProblems];
     const ok =
       snapshot.configured && snapshot.error === null && verdict.ok && jobsReady;
@@ -508,16 +512,38 @@ export class HealthController {
     return Number(Math.max(0, (now.getTime() - seenAtMs) / 1000).toFixed(3));
   }
 
+  /**
+   * "A FILA NAO ESTA PRONTA" NAO E UM DIAGNOSTICO.
+   *
+   * Ate 09/09/2026 `jobs-unready` saia com `mode=` e `reason=` e nada mais.
+   * Os dois descrevem a CONFIGURACAO, e a configuracao quase nunca e o que
+   * quebrou: `mode=queue reason=queue-configured` e exatamente o que se le
+   * quando esta tudo certo no papel e o Redis caiu. Um episodio de 55 minutos
+   * as 23:00 chegou ao dono com essa frase e ficou sem explicacao ate hoje.
+   *
+   * A causa e o PRIMEIRO teste que reprova, na ordem em que reprovar importa:
+   * topologia errada e configuracao (arruma-se no painel), `producer-down` e
+   * o Redis (infraestrutura), `fleet-not-ready` e worker sem batimento, lag ou
+   * DLQ (a frota). Sao tres telefonemas diferentes.
+   *
+   * `apiJobsReady` passa a ser esta funcao — uma fonte so, sem chance de a
+   * causa dizer uma coisa e a decisao de prontidao dizer outra.
+   */
+  private apiJobsUnreadyCause(
+    jobs: ReturnType<BackgroundJobsService['status']>,
+  ): string | null {
+    if (jobs.mode !== 'queue') return 'mode-not-queue';
+    if (jobs.role !== 'api') return 'role-not-api';
+    if (!jobs.producer.enabled) return 'producer-disabled';
+    if (jobs.producer.state !== 'up') return 'producer-down';
+    if (!jobs.ready) return 'fleet-not-ready';
+    return null;
+  }
+
   private apiJobsReady(
     jobs: ReturnType<BackgroundJobsService['status']>,
   ): boolean {
-    return (
-      jobs.mode === 'queue' &&
-      jobs.role === 'api' &&
-      jobs.producer.enabled &&
-      jobs.producer.state === 'up' &&
-      jobs.ready
-    );
+    return this.apiJobsUnreadyCause(jobs) === null;
   }
 
   /**
