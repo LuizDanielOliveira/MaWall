@@ -48,6 +48,17 @@ the API on 2026-08-07.
   cancela um pedido somente na filial sandbox explicitamente atestada, observa
   apenas `services/synthetic-monitor/src/**` e sua imagem, e nao deve executar
   uma transacao extra porque o marcador comum de release mudou.
+- `api-homologacao` — ambiente de ENSAIO do iFood, e o unico servico da pasta
+  que nao e producao. Ele roda com `NODE_ENV=development` e banco proprio,
+  justamente porque em producao o stop-ship `INT_01_NOT_CERTIFIED` desliga
+  `IFOOD_ENABLED`/`INTEGRATION_WRITES_ENABLED` e nao existe poller
+  (`release-capabilities.ts:178-179`). Poe-lo entre os observadores faria a
+  CONVERGENCIA DA FROTA de um release de producao esperar por um sandbox — e um
+  sandbox fora do ar, que nao serve nenhum cliente, passaria a segurar entrega
+  de verdade. Ele ships somente quando `services/api/**`, `packages/**` ou
+  `deploy/railway/api-homologacao/**` muda, e seu boot e guardado por um
+  preflight proprio (`homologation-deploy-preflight.ts`) que RECUSA subir se o
+  ambiente parecer producao.
 
 ## Historico de gatilhos
 

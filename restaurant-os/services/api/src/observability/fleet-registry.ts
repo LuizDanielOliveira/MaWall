@@ -138,6 +138,24 @@ export const FLEET_ROSTER_EXEMPT: Readonly<Record<string, string>> = {
   web: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   menu: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   redpanda: 'Broker de terceiros; nao roda codigo deste repositorio.',
+  /*
+   * O UNICO ISENTO QUE NAO E PRODUCAO. Os demais desta lista sao isentos por
+   * FORMA (cron que termina, container estatico, broker de terceiros); este e
+   * isento por NATUREZA: ele nao pertence a frota cuja convergencia a sonda de
+   * mesmo-SHA existe para provar. Ele roda com `NODE_ENV=development` e banco
+   * proprio, porque a homologacao do iFood nao pode rodar em producao — o
+   * stop-ship `INT_01_NOT_CERTIFIED` desliga `IFOOD_ENABLED` e
+   * `INTEGRATION_WRITES_ENABLED` ali (`release-capabilities.ts:178-179`).
+   *
+   * Cadastra-lo no elenco faria a sonda EXIGIR que um sandbox convergisse no
+   * SHA de producao, e um sandbox desligado (o estado normal dele, fora de
+   * janela de ensaio) pintaria a frota de divergente sem que nada de verdade
+   * estivesse errado. O contrario tambem vale e e o motivo de a isencao ser
+   * ESCRITA e nao silenciosa: se um dia este servico servir cliente, esta linha
+   * tem de cair junto.
+   */
+  'api-homologacao':
+    'Ambiente de ensaio do iFood; roda fora de producao com banco proprio e nao participa da convergencia da frota.',
 };
 
 export type FleetMember = {
