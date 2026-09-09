@@ -21,15 +21,15 @@
     "start": "node ./serve.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^5.2.8",
-    "@fontsource-variable/space-grotesk": "^5.2.10",
+    "@fontsource-variable/hanken-grotesk": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
     "@restaurant-os/money-core": "workspace:*",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "typescript": "^5.9.3",
     "vite": "^8.2.2"
