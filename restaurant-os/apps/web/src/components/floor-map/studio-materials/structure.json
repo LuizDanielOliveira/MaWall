@@ -1,0 +1,17 @@
+{
+  "brass": "#b99d65",
+  "ink": "#26302d",
+  "squareFrameBlockColor": "#56665d",
+  "squareFrameBlockColor2": "#b79b6b",
+  "squareFrameBlockColor3": "#92998a",
+  "squareFrameBlockColor4": "#b7b29e",
+  "woodDoorBlockColor": "#3a362d",
+  "glassDoorBlockColor": "#bdd4cd",
+  "glassDoorBlockColor2": "#a4c3b9",
+  "glassDoorBlockColor3": "#d5e3d9",
+  "glassDoorBlockColor4": "#e0e7dd",
+  "archedDoorBlockColor": "#4c3d2b",
+  "archedWindowArchColor": "#a8c1bd",
+  "archedWindowBlockColor": "#c3c3af",
+  "flutedDividerBlockColor": "#a78a61"
+}

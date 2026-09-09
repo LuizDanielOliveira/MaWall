@@ -1520,6 +1520,15 @@ function releaseBindings(
       "utf8",
     ),
   );
+  // This in-memory fixture rehearses the current candidate, just like
+  // releaseReport(). The versioned manifest is historical evidence: do not
+  // rewrite it when the schema changes. Bind only this synthetic copy before
+  // deriving its evidence bytes and digests; negative cases still diverge
+  // against TREE_SCHEMA rather than copying their forged report values.
+  candidateManifest.schemaActual = {
+    source: "candidate-tree",
+    ...TREE_SCHEMA,
+  };
   const candidateRailwayInventory = partialRailwayInventoryV2({
     repositoryHead: report.candidateSha,
     expectedDeploymentSha: TARGET_SHA,

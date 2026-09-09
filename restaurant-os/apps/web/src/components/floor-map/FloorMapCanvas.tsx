@@ -152,6 +152,7 @@ type TableLayout = {
   zIndex: number;
   shape: string;
   locked: boolean;
+  metadata: Record<string, unknown>;
 };
 
 type VisualTable = TableLayout & {
@@ -951,6 +952,7 @@ export function FloorMapCanvas({
         zIndex: item.zIndex,
         shape: item.shape,
         locked: item.locked,
+        metadata: item.metadata,
       };
     });
 
@@ -1546,6 +1548,7 @@ export function FloorMapCanvas({
         zIndex: tables.length + 20,
         shape: newTableDraft.shape,
         locked: false,
+        metadata: {},
       };
 
       const tableObjects = [
@@ -1713,6 +1716,7 @@ export function FloorMapCanvas({
         zIndex: index + 10,
         shape: item.shape,
         locked: false,
+        metadata: item.metadata,
       };
     });
 
@@ -1798,6 +1802,7 @@ export function FloorMapCanvas({
         zIndex: item.zIndex,
         shape: item.shape,
         locked: item.locked,
+        metadata: item.metadata,
       };
     });
 
@@ -2044,7 +2049,8 @@ export function FloorMapCanvas({
     setDraftLayouts((current) => ({
       ...current,
       [selectedTableId]: {
-        ...(current[selectedTableId] ?? defaultLayout()),
+        ...(current[selectedTableId] ??
+          defaultLayout(selectedVisualTable?.metadata)),
         ...patch,
       },
     }));
@@ -2591,7 +2597,12 @@ export function FloorMapCanvas({
   ) {
     if (target === "table") {
       setDraftLayouts((current) => {
-        const previous = current[targetId] ?? defaultLayout();
+        const previous =
+          current[targetId] ??
+          defaultLayout(
+            baseVisualTables.find((item) => item.table.id === targetId)
+              ?.metadata,
+          );
 
         return {
           ...current,
@@ -5100,6 +5111,7 @@ function buildVisualTable(
       stringFrom(object?.shape, fallback.shape),
     ),
     locked: Boolean(object?.locked),
+    metadata,
     hasRealObject: Boolean(object),
   };
 }
@@ -5158,6 +5170,7 @@ function tableLayoutToInput(
     zIndex: item.zIndex || index + 10,
     locked: item.locked,
     metadata: {
+      ...item.metadata,
       shape: item.shape,
     },
   };
@@ -5200,7 +5213,7 @@ function fallbackPosition(index: number) {
   };
 }
 
-function defaultLayout(): TableLayout {
+function defaultLayout(metadata: Record<string, unknown> = {}): TableLayout {
   return {
     x: 112,
     y: 118,
@@ -5210,6 +5223,7 @@ function defaultLayout(): TableLayout {
     zIndex: 10,
     shape: "round",
     locked: false,
+    metadata,
   };
 }
 

@@ -171,3 +171,48 @@ test("reconciles table selection after a settled successful response", () => {
     { action: "replace", selectedTableId: null },
   );
 });
+
+test("keeps a salon inspector closed across authoritative table refreshes", () => {
+  const input = {
+    availableTableIds: ["first-table", "other-table"],
+    isQuerySuccess: true,
+    isQueryFetching: false,
+    isQueryRefetchError: false,
+    autoSelectFirstTable: false,
+  };
+
+  // Opening the screen or closing its inspector must expose the whole map,
+  // including the unselected Flow panel, without reopening the first table.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: null }),
+    { action: "preserve" },
+  );
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: "other-table" }),
+    { action: "preserve" },
+  );
+  assert.deepEqual(
+    reconcileDashboardTableSelection({ ...input, selectedTableId: "removed-table" }),
+    { action: "replace", selectedTableId: null },
+  );
+
+  // A pending refetch still cannot discard a selected table or deep link.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      ...input,
+      selectedTableId: "pending-table",
+      isQueryFetching: true,
+    }),
+    { action: "preserve" },
+  );
+
+  // The separate Tables section retains its established automatic selection.
+  assert.deepEqual(
+    reconcileDashboardTableSelection({
+      ...input,
+      selectedTableId: null,
+      autoSelectFirstTable: true,
+    }),
+    { action: "replace", selectedTableId: "first-table" },
+  );
+});

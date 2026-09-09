@@ -16,6 +16,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CreateFloorMapDto } from './dto/create-floor-map.dto';
 import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
+import { SaveFloorMapStudioDto } from './dto/save-floor-map-studio.dto';
 import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
 import { FloorMapsService } from './floor-maps.service';
 
@@ -41,6 +42,22 @@ export class FloorMapsController {
   @Post('seed-default')
   seedDefault(@CurrentUser() user: JwtPayload) {
     return this.floorMapsService.seedDefault(user);
+  }
+
+  @RequirePermissions('floor_map.view')
+  @Get(':id/studio')
+  findStudio(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.floorMapsService.findStudio(user, id);
+  }
+
+  @RequirePermissions('floor_map.edit')
+  @Put(':id/studio')
+  saveStudio(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: SaveFloorMapStudioDto,
+  ) {
+    return this.floorMapsService.saveStudio(user, id, dto);
   }
 
   @RequirePermissions('floor_map.edit')

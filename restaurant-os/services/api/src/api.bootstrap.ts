@@ -13,6 +13,7 @@ import { PARTNER_API_VERSION } from '@restaurant-os/contracts';
 import { parseTrustProxy } from './config/trust-proxy';
 import { BrowserOriginPolicy } from './security/browser-origin-policy';
 import { SafeStructuredLogger } from './observability/structured-logger';
+import { studioLayoutBodyParser } from './floor-maps/studio-layout-body-parser';
 
 export { parseTrustProxy } from './config/trust-proxy';
 
@@ -76,6 +77,9 @@ export async function bootstrapApi() {
   );
   app.use(compression());
   app.use(cookieParser());
+  // The optional graphic layout has its own bounded payload. Other routes,
+  // including signed webhooks, retain Nest's parser and original limits.
+  app.use(studioLayoutBodyParser);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -994,6 +994,9 @@ export function OperationalDashboard() {
       isQuerySuccess: tablesQuery.isSuccess,
       isQueryFetching: tablesQuery.isFetching,
       isQueryRefetchError: tablesQuery.isRefetchError,
+      // The shared salon selection may be intentionally empty: opening the
+      // first table here would reopen its inspector immediately after close.
+      autoSelectFirstTable: activeSection !== "floor",
     });
 
     if (reconciliation.action === "preserve") return;
