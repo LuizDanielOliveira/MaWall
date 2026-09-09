@@ -842,7 +842,8 @@ jobs:
       - name: Package the single Chrome consumed by every shard
         run: |
           set -Eeuo pipefail
-          readonly chrome_root="$(dirname "$(readlink -f /usr/bin/google-chrome)")"
+          chrome_root="$(dirname "$(readlink -f /usr/bin/google-chrome)")"
+          readonly chrome_root
           readonly bundle_dir="$RUNNER_TEMP/browser-quality-chrome-bundle"
           test -x "$chrome_root/chrome"
           mkdir -p "$bundle_dir"
