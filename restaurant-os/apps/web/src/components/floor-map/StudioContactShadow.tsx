@@ -1,8 +1,9 @@
 import studioMaterialTokens from './studio-materials/contact-shadow.json';
 import { memo, useEffect, useId, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { DataTexture, LinearFilter, RGBAFormat, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { StudioSVGObject as SVGObject } from './studio-svg-object';
+import { STUDIO_RADIAL_STOPS, studioRadialFalloff } from './studio-radial-falloff';
 
 type ShadowProps = {
   /** Full footprint, in metres; pass table width/depth including its chairs. */
@@ -15,7 +16,7 @@ type ShadowProps = {
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const STOPS = [[0, 1], [.22, .73], [.5, .38], [.75, .1], [1, 0]] as const;
+const STOPS = STUDIO_RADIAL_STOPS;
 const noRaycast = () => undefined;
 
 /**
@@ -89,30 +90,8 @@ function ProjectedContactShadow({ width, depth, opacity, color, renderOrder }: R
 }
 
 function GPUContactShadow({ width, depth, opacity, color, renderOrder }: Required<ShadowProps>) {
-  const texture = useMemo(() => {
-    const size = 64;
-    const pixels = new Uint8Array(size * size * 4);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const radius = Math.hypot((x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1);
-      let alpha = 0;
-      for (let index = 1; index < STOPS.length; index++) {
-        const previous = STOPS[index - 1], next = STOPS[index];
-        if (radius <= next[0]) {
-          const t = (radius - previous[0]) / (next[0] - previous[0]);
-          alpha = previous[1] + (next[1] - previous[1]) * t;
-          break;
-        }
-      }
-      const offset = (y * size + x) * 4;
-      pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
-      pixels[offset + 3] = Math.round(Math.max(0, alpha) * 255);
-    }
-    const result = new DataTexture(pixels, size, size, RGBAFormat);
-    result.minFilter = LinearFilter; result.magFilter = LinearFilter;
-    result.needsUpdate = true;
-    return result;
-  }, []);
-  useEffect(() => () => texture.dispose(), [texture]);
+  // O degrade e o mesmo para todo movel: uma textura para o salao inteiro.
+  const texture = studioRadialFalloff();
   return <mesh position={[0, .001, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[width, depth, 1]} renderOrder={renderOrder} raycast={noRaycast}>
     <planeGeometry args={[1, 1]} />
     <meshBasicMaterial map={texture} color={color} transparent opacity={opacity} depthWrite={false} toneMapped={false} />

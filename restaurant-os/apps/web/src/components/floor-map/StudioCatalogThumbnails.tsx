@@ -9,6 +9,9 @@ import { CATALOG, type CatalogEntry, type StudioObject } from './salon-studio-mo
 import { captureStudioThumbnailAsync, createStudioThumbnailRenderer } from './studio-renderer';
 import { observeStudioThumbnailTargets, scheduleStudioThumbnailWork, type StudioThumbnailVisibility } from './studio-thumbnail-work';
 
+/** Carencia antes de devolver o contexto das miniaturas quando a fila esvazia. */
+const CONTEXT_GRACE_MS = 4000;
+
 function Capture({ id, width, depth, height, onCapture }: { id: string; width: number; depth: number; height: number; onCapture: (id: string, image: string) => void }) {
   const { gl, camera, size, advance } = useThree();
   useEffect(() => {
@@ -65,6 +68,22 @@ export function StudioCatalogThumbnails({ onCapture, selected, items = CATALOG, 
     else lastSelection.current = selectionKey;
     renderNext(current => current + 1);
   }, [item, selectionKey, onCapture]);
+  // Criar um contexto WebGL custa muito mais do que segurar um contexto ocioso
+  // por alguns segundos. Rolar o catalogo esvazia e reenche a fila varias vezes:
+  // sem carencia, cada volta derruba e recria o contexto, e o console enche de
+  // "Context Lost". A carencia nao vale quando a aba sai de vista — ai o
+  // contexto e devolvido na hora, que era a intencao original da liberacao.
+  const wanted = Boolean(taskKey && readyKey);
+  const [alive, setAlive] = useState(false);
+  useEffect(() => {
+    if (wanted) { setAlive(true); return; }
+    const doc = root.current?.ownerDocument, view = doc?.defaultView;
+    if (!doc || !view || doc.visibilityState === 'hidden') { setAlive(false); return; }
+    const timer = view.setTimeout(() => setAlive(false), CONTEXT_GRACE_MS);
+    const onVisibility = () => { if (doc.visibilityState === 'hidden') { view.clearTimeout(timer); setAlive(false); } };
+    doc.addEventListener('visibilitychange', onVisibility);
+    return () => { view.clearTimeout(timer); doc.removeEventListener('visibilitychange', onVisibility); };
+  }, [wanted]);
   let content = null;
   if (taskKey && readyKey === taskKey) {
     const kind = selection?.appearance.kind ?? item!.kind;
@@ -78,7 +97,7 @@ export function StudioCatalogThumbnails({ onCapture, selected, items = CATALOG, 
   }
   // Keep the same context between queued cards; release it when the visible queue
   // finishes, the inspector closes or the document goes into the background.
-  return <div ref={root} className="studio-thumbnail-renderer" aria-hidden="true">{taskKey && readyKey && <Canvas orthographic frameloop="never" dpr={1.5} gl={createStudioThumbnailRenderer} camera={{ near: .1, far: 50 }}>
+  return <div ref={root} className="studio-thumbnail-renderer" aria-hidden="true">{alive && <Canvas orthographic frameloop="never" dpr={1.5} gl={createStudioThumbnailRenderer} camera={{ near: .1, far: 50 }}>
     <StudioSurfaceLibrary>
       <StudioMaterialLighting />
       <ambientLight intensity={.4} /><directionalLight position={[3, 5, 4]} intensity={2.8} color={studioMaterialTokens.keyLight} /><directionalLight position={[-3, 2, 0]} intensity={.5} color={studioMaterialTokens.fillLight} />
