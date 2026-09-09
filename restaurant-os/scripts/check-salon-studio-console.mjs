@@ -277,6 +277,56 @@ try {
     failures.push(`o showroom manteve ${depois.canvasCount} canvas de cena; esperado 1`);
   }
 
+  // ARRASTAR BAIXA A RESOLUCAO, SOLTAR DEVOLVE A NITIDEZ.
+  //
+  // O quadro do salao custa 713 chamadas de desenho. Enquanto a mao arrasta a
+  // camera, `regress` + <AdaptiveDpr /> derrubam a resolucao ate o piso de .55
+  // e a devolvem ao maximo 180 ms depois de soltar — medido em 09/09/2026:
+  // 3.316,5 ms por quadro antes, 1.033,2 ms depois.
+  //
+  // Os tres pedacos (regress, performance.min, AdaptiveDpr) sao pinados no
+  // contrato de unidade, mas nenhum contrato de texto percebe uma versao nova
+  // do drei ou do fiber desligando a fiacao por dentro. Este portao mede o
+  // efeito: o buffer real do canvas dividido pelo tamanho em CSS E a resolucao.
+  const alvoCanvas = await cdp.evaluate(`(() => {
+    const box = document.querySelector('canvas[data-studio-renderer]').getBoundingClientRect();
+    return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+  })()`);
+  const resolucao = () => cdp.evaluate(`(() => {
+    const canvas = document.querySelector('canvas[data-studio-renderer]');
+    const largura = canvas.getBoundingClientRect().width;
+    return largura > 0 ? Number((canvas.width / largura).toFixed(3)) : null;
+  })()`);
+  const arrasto = (type, extra = {}) => cdp.send("Input.dispatchMouseEvent", {
+    type, x: alvoCanvas.x, y: alvoCanvas.y, button: "right", buttons: 2, clickCount: 1, ...extra,
+  });
+
+  const emRepouso = await resolucao();
+  await arrasto("mousePressed");
+  let menorArrastando = Infinity;
+  for (let passo = 0; passo < 24; passo++) {
+    // Sem espera entre evento e amostra: a volta a nitidez tem 180 ms de
+    // carencia e uma pausa longa aqui restauraria a resolucao no meio do teste.
+    await cdp.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved", button: "right", buttons: 2, clickCount: 1,
+      x: Math.round(alvoCanvas.x + Math.sin(passo / 4) * 140),
+      y: Math.round(alvoCanvas.y + Math.cos(passo / 6) * 40),
+    });
+    const agora = await resolucao();
+    if (agora !== null) menorArrastando = Math.min(menorArrastando, agora);
+  }
+  await arrasto("mouseReleased", { buttons: 0 });
+  await new Promise((done) => setTimeout(done, 1200));
+  const depoisDeSoltar = await resolucao();
+
+  if (!(emRepouso > 0)) {
+    failures.push("nao deu para ler a resolucao do canvas do salao");
+  } else if (!(menorArrastando < emRepouso - 0.01)) {
+    failures.push(`arrastar a camera nao baixou a resolucao (repouso ${emRepouso}, menor ${menorArrastando === Infinity ? "nenhuma amostra" : menorArrastando}): a fiacao regress/AdaptiveDpr caiu e o mapa volta a arrastar a 713 desenhos em resolucao cheia`);
+  } else if (!(depoisDeSoltar >= emRepouso - 0.01)) {
+    failures.push(`soltar a camera nao devolveu a nitidez (repouso ${emRepouso}, depois ${depoisDeSoltar}): o mapa fica borrado parado, que e pior que lento`);
+  }
+
   for (const { id, pattern } of DENY) {
     const hit = cdp.consoleMessages.find((message) => pattern.test(message.text));
     if (hit) failures.push(`${id} (console.${hit.level}): ${hit.text.slice(0, 240)}`);
@@ -305,5 +355,5 @@ if (failures.length) {
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log("PASS salao 3D: WebGL ativo, console sem laço de sombra, contexto preservado na troca de tema.");
+  console.log("PASS salao 3D: WebGL ativo, console sem laço de sombra, contexto preservado na troca de tema, resolucao cai ao arrastar e volta ao soltar.");
 }

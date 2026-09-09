@@ -13,7 +13,7 @@ type Finish = {
   color: string; metalness?: number; roughness?: number;
   surface?: 'steel' | 'stone' | 'ceramic' | 'paint' | 'glass' | 'wood';
   clearcoat?: number; clearcoatRoughness?: number; envMapIntensity?: number;
-  transmission?: number; thickness?: number; transparent?: boolean; opacity?: number;
+  transparent?: boolean; opacity?: number;
 };
 type Part = { geometry: BufferGeometry; finish: Finish };
 const STEEL: Finish = { surface: 'steel', color: studioMaterialTokens.steelColor, metalness: .87, roughness: .29, envMapIntensity: 1.2 };
@@ -23,7 +23,25 @@ const RUBBER: Finish = { color: studioMaterialTokens.rubberColor, roughness: .92
 const BRASS: Finish = { surface: 'steel', color: studioMaterialTokens.brassColor, metalness: .82, roughness: .23, envMapIntensity: 1.15 };
 const CERAMIC: Finish = { surface: 'ceramic', color: studioMaterialTokens.ceramicColor, roughness: .25, clearcoat: .75, clearcoatRoughness: .16 };
 const GLASS: Finish = { surface: 'glass', color: studioMaterialTokens.glassColor, metalness: .08, roughness: .12, clearcoat: 1 };
-const CLEAR_GLASS: Finish = { surface: 'glass', color: studioMaterialTokens.clearGlassColor, metalness: 0, roughness: .055, transmission: .9, thickness: .012, transparent: true, opacity: 1, envMapIntensity: 1.2 };
+/**
+ * VIDRO QUE NAO COBRA A CENA DUAS VEZES.
+ *
+ * `transmission` no meshPhysicalMaterial nao e um parametro de cor: ele liga a
+ * refracao de verdade, e para isso o three renderiza a cena opaca INTEIRA num
+ * alvo do tamanho da viewport antes de desenhar o vidro — todo quadro. Medido
+ * no showroom com WebGL por software em 09/09/2026, arrastando a camera:
+ * 3.316,5 ms por quadro com transmission, 1.633,3 ms sem. Exatamente 2,03x, que
+ * e a assinatura de "desenhou tudo de novo".
+ *
+ * O que se compra com esse preco, aqui, e invisivel: as pecas de vidro sao
+ * portas de forno e prateleiras de balcao de poucos centimetros, vistas de cima
+ * numa camera ortografica. Nao ha nada atras delas para refratar. Transparencia
+ * com reflexo do ambiente le igual e desenha uma vez.
+ *
+ * Se um dia entrar vidro grande e proximo da camera — uma vitrine inteira, uma
+ * parede envidracada — vale reabrir esta decisao MEDINDO de novo, nao no olho.
+ */
+const CLEAR_GLASS: Finish = { surface: 'glass', color: studioMaterialTokens.clearGlassColor, metalness: 0, roughness: .055, transparent: true, opacity: .28, envMapIntensity: 1.6 };
 const STONE: Finish = { surface: 'stone', color: studioMaterialTokens.stoneColor, roughness: .31, clearcoat: .28, clearcoatRoughness: .2 };
 const COPPER: Finish = { surface: 'steel', color: studioMaterialTokens.copperColor, metalness: .86, roughness: .26, envMapIntensity: 1.2 };
 const GLAZE: Finish = { surface: 'ceramic', color: studioMaterialTokens.glazeColor, roughness: .23, clearcoat: .85, clearcoatRoughness: .14 };
@@ -339,7 +357,7 @@ function ovenFront(a: Assembly, x: number, y: number, z: number, width: number, 
   }
   a.softBox([width * .55, .022, .14], [x, y -.14, z -.08], STEEL, .004);
   for (const side of [-1, 1]) a.ball(.052, [x + side * width * .14, y -.107, z -.066], DOUGH, [1.3, .45, .8]);
-  a.softBox([width - .102, .35, .008], [x, y - .043, z + .023], { ...CLEAR_GLASS, color: studioMaterialTokens.ovenFrontColor, transmission: .82 }, .003);
+  a.softBox([width - .102, .35, .008], [x, y - .043, z + .023], { ...CLEAR_GLASS, color: studioMaterialTokens.ovenFrontColor, opacity: .34 }, .003);
   for (const side of [-1, 1]) a.box([.01, .29, .01], [x + side * (width / 2 - .065), y - .043, z + .03], EDGE);
   for (let i = 0; i < 5; i++) a.box([.032, .007, .012], [x - .13 + i * .065, y - .231, z + .044], RUBBER);
   a.box([width - .165, .015, .006], [x, y - .137, z + .06], EDGE);
