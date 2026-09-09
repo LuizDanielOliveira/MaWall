@@ -14,7 +14,14 @@ export const StudioEquipment = memo(function StudioEquipment({ appearance, width
   useEffect(() => () => model.parts.forEach(({ geometry }) => geometry.dispose()), [model]);
   const [w, h, d] = model.size;
   return <group scale={[width / w, appearance.height / h, depth / d]}>
-    {model.parts.map(({ geometry, finish }, index) => software && finish.transmission ? null : <mesh key={index} geometry={geometry} castShadow={!finish.transmission} receiveShadow>
+    {/* Um painel que se ve atraves nao lanca sombra de caixa e o projetor SVG nao
+      sabe desenha-lo. Ate 09/09/2026 esses dois fatos eram inferidos de
+      `finish.transmission`, que existia como efeito colateral da refracao; ao
+      trocar refracao por transparencia o marcador sumiria junto. `surface` nao
+      serve no lugar dele: das tres pecas de vidro do catalogo so a porta de forno
+      e transvazada — as outras duas sao vidro macico, que projeta sombra sim. A
+      pergunta certa e "da para ver atraves?", e `transparent` responde. */}
+    {model.parts.map(({ geometry, finish }, index) => software && finish.transparent ? null : <mesh key={index} geometry={geometry} castShadow={!finish.transparent} receiveShadow>
       <StudioSurfaceMaterial {...finish} surface={finish.surface ?? 'paint'} />
     </mesh>)}
   </group>;

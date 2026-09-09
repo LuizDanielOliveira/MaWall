@@ -20,7 +20,7 @@ const { buildStudioEquipmentGeometry, STUDIO_EQUIPMENT_VARIANTS } = await import
 const make = variant => buildStudioEquipmentGeometry(variant, '#324037', '#d2c39e');
 const dispose = model => model.parts.forEach(part => part.geometry.dispose());
 function ray(model, rawX, rawY, side, opaqueOnly = true) {
-  const meshes = model.parts.filter(({ finish }) => !opaqueOnly || !finish.transmission).map(({ geometry, finish }) => {
+  const meshes = model.parts.filter(({ finish }) => !opaqueOnly || !finish.transparent).map(({ geometry, finish }) => {
     const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide })); mesh.userData.finish = finish; return mesh;
   });
   try {
@@ -75,7 +75,7 @@ test('oven windows reveal real trays and food in both range variants', () => {
     const model = make(variant);
     try {
       const all = ray(model, x + width * .14, .383, 1, false);
-      assert.ok(all[0].finish.transmission > .5, `${variant}: first visible surface is a clear oven pane`);
+      assert.ok(all[0].finish.transparent === true && all[0].finish.opacity < .5, `${variant}: first visible surface is a clear oven pane`);
       const opaque = ray(model, x + width * .14, .383, 1);
       assert.equal(opaque[0].finish.color, '#d7ae68', `${variant}: actual roast is visible through the pane`);
       assert.ok(opaque[0].z < all[0].z - .04, `${variant}: interior has real depth`);
@@ -88,7 +88,7 @@ test('sushi ingredients remain readable through glass from both customer and che
   try {
     for (const side of [-1, 1]) {
       const all = ray(model, -.955, 1.151, side, false);
-      assert.ok(all[0].finish.transmission > .5, `side ${side}: real clear pane`);
+      assert.ok(all[0].finish.transparent === true && all[0].finish.opacity < .5, `side ${side}: real clear pane`);
       const opaque = ray(model, -.955, 1.151, side);
       assert.equal(opaque[0].finish.color, '#d69b7b', `side ${side}: sashimi has no blank opaque backing`);
     }

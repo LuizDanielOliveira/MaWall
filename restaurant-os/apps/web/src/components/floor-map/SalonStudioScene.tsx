@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { studioT } from '../../i18n/studio-copy';
 import { Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Html, OrbitControls } from '@react-three/drei';
+import { AdaptiveDpr, Html, OrbitControls } from '@react-three/drei';
 import { Group, MOUSE, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
 import type { RestaurantTable } from '../../lib/api';
 import type { SalonStudioSceneContext } from './SalonView';
@@ -234,8 +234,17 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   // deps, roda a cada render) reescreve de volta, ligando needsUpdate e
   // redesenhando o mapa de sombra inteiro. "percentage" e o mesmo
   // PCFShadowMap: os dois lados concordam e o StudioShadowCache passa a valer.
-  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={[1, 1.5]} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
+  return <SceneBoundary onUnavailable={props.onRendererUnavailable}><Canvas orthographic frameloop="demand" shadows="percentage" dpr={[1, 1.5]} performance={{ min: .55, debounce: 180 }} gl={rendererFactory} camera={{ position: [13, 14, 17], near: .1, far: 300, zoom: 42 }} onPointerMissed={(event) => { if (event.type === 'click' && !dragging) props.onSelect(null); }}>
     <StudioSurfaceLibrary>
+    {/* NITIDEZ NO REPOUSO, FLUIDEZ NO MOVIMENTO.
+      Arrastar a camera obriga um quadro novo a cada evento de ponteiro, e o
+      quadro do salao e caro: 713 chamadas de desenho, medidas no showroom em
+      09/09/2026. Numa tela de alta densidade ainda se multiplica por dpr 1,5 —
+      2,25x os pixels. `regress` avisa o fiber que a camera esta em movimento e
+      o AdaptiveDpr baixa a resolucao ENQUANTO isso; 180 ms depois de a mao
+      parar, ela volta ao maximo. O piso de .55 e o meio-termo que segura a
+      leitura dos rotulos das mesas mesmo no pior caso. */}
+    <AdaptiveDpr />
     <RendererLifecycle onUnavailable={markUnavailable} />
     <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} />
     <StudioMaterialLighting theme={theme} />
@@ -245,7 +254,7 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
     <RoomFloor room={props.room} brightness={props.document.brightness} grid={props.editing && props.grid} brand={props.document.brand} subtitle={props.document.signSubtitle} style={props.document.signStyle} signVisible={props.document.signVisible} />
     {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
     {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
-    <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} />
+    <OrbitControls key={`${props.room.id}-${props.fitKey}-${focus?.id ?? 'room'}`} makeDefault regress enabled={!dragging} target={cameraTarget} enableDamping={false} minPolarAngle={.3} maxPolarAngle={1.3} minZoom={8} maxZoom={220} mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }} />
     </StudioSurfaceLibrary>
   </Canvas></SceneBoundary>;
 });
