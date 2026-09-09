@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RestaurantTable } from '../../lib/api';
 import { advanceArcadeGuests, arcadeGuestIndex, resolveArcadeEntry, type ArcadeGuestState, type ArcadeGuestEvent } from './salon-arcade-model';
 import { isRecord, type StudioDocument, type StudioObject, type StudioRoom } from './salon-studio-model';
@@ -107,5 +107,8 @@ export function useSalonArcade(doc: StudioDocument, tables: RestaurantTable[], r
     return () => window.clearTimeout(timer);
   }, [trips]);
   const finishTrip = useCallback((id: string) => setTrips(current => current.filter(trip => trip.id !== id)), []);
-  return { guests, trips, finishTrip, reducedMotion };
+  // Um literal novo a cada render derruba o memo() da cena 3D: o <Canvas>
+  // volta a renderizar por nada e o configure() do fiber roda junto. A
+  // identidade so muda quando um dos quatro campos muda de verdade.
+  return useMemo(() => ({ guests, trips, finishTrip, reducedMotion }), [guests, trips, finishTrip, reducedMotion]);
 }

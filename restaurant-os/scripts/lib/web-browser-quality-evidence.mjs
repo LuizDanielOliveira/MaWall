@@ -42,6 +42,7 @@ export const WEB_BROWSER_ACCESSIBILITY_CHECKS = Object.freeze([
   "short laptop viewport validates sticky actions and internal dialog scrolling",
   "font readiness and image decode before screenshot capture",
   "cross-machine Chromium baseline with geometry, color, border and radius evidence",
+  "canvas health: shadow-map loop, lost WebGL context and shader errors in the console",
   "fatal-runtime-error and unhandled-rejection detection",
 ]);
 

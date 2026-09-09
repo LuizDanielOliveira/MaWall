@@ -17,17 +17,45 @@ const STORAGE_KEY = "ros-theme";
 const CHANGE_EVENT = "ros-theme-change";
 const THEME_TRANSITION_CLASS = "ros-theme-transition";
 
+/**
+ * `matchMedia` pode faltar: webview antiga, harness de teste, o export
+ * autonomo do salao aberto de `file://`. Sem a guarda, a ausencia derruba o
+ * boot inteiro em vez de custar a deteccao de UM ajuste — e o padrao do
+ * produto e "system", entao ela e consultada em toda leitura de tema.
+ */
+function darkMediaQuery(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  return window.matchMedia("(prefers-color-scheme: dark)");
+}
+
 function systemTheme(): ResolvedTheme {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  return darkMediaQuery()?.matches ? "dark" : "light";
+}
+
+/**
+ * `localStorage` NAO E UMA LEITURA SEGURA. O acessor em si lanca quando o
+ * navegador bloqueia dados do site (aba anonima do Safari, "block third-party
+ * cookies" em iframe, origem opaca). Sem esta guarda, um usuario nessa
+ * configuracao nao perdia so a preferencia salva: `initTheme` lancava no boot e
+ * `useTheme` derrubava toda tela que o consome — inclusive o salao 3D, que le o
+ * tema para decidir se o salao esta de dia ou em servico.
+ *
+ * O tratamento e degradar para "system", que e o padrao do produto: sem
+ * preferencia salva, seguimos o sistema operacional.
+ */
+function storedPreference(): ThemePreference | null {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === "light" || stored === "dark" || stored === "system" ? stored : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getThemePreference(): ThemePreference {
   if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark" || stored === "system") {
+  const stored = storedPreference();
+  if (stored) {
     return stored;
   }
   // Default "system": as 24 rotas passam o gate de qualidade nos DOIS temas
@@ -55,7 +83,11 @@ function stamp(preference: ThemePreference) {
 }
 
 export function setThemePreference(preference: ThemePreference) {
-  window.localStorage.setItem(STORAGE_KEY, preference);
+  // A escrita falha nas mesmas configuracoes da leitura. O tema da sessao vale
+  // do mesmo jeito; o que se perde e lembrar da escolha na proxima visita.
+  try {
+    window.localStorage.setItem(STORAGE_KEY, preference);
+  } catch { /* Armazenamento bloqueado: a escolha vale ate fechar a aba. */ }
   stamp(preference);
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
 }
@@ -111,9 +143,10 @@ export function setThemePreferenceAnimated(
   const root = document.documentElement;
   const willChange =
     resolveTheme(preference) !== (root.dataset.theme ?? resolveTheme());
-  const reducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
+  // Sem `matchMedia` nao da para saber a preferencia de movimento: nao anima.
+  const reducedMotion =
+    typeof window.matchMedia !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const doc = document as ViewTransitionDocument;
 
   if (typeof doc.startViewTransition === "function" && !reducedMotion && willChange) {
@@ -163,14 +196,12 @@ export function setThemePreferenceAnimated(
 export function initTheme() {
   if (typeof window === "undefined") return;
   stamp(getThemePreference());
-  window
-    .matchMedia("(prefers-color-scheme: dark)")
-    .addEventListener("change", () => {
-      if (getThemePreference() === "system") {
-        stamp("system");
-        window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
-      }
-    });
+  darkMediaQuery()?.addEventListener("change", () => {
+    if (getThemePreference() === "system") {
+      stamp("system");
+      window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+    }
+  });
 }
 
 /** Hook para UI de alternancia (ex.: botao no shell). */
