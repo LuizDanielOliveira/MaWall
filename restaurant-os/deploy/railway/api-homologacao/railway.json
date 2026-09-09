@@ -10,7 +10,6 @@
       "/restaurant-os/pnpm-lock.yaml",
       "/restaurant-os/pnpm-workspace.yaml",
       "/restaurant-os/turbo.json",
-      "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
       "/restaurant-os/deploy/railway/api-homologacao/railway.json"
     ],
     "builder": "RAILPACK",

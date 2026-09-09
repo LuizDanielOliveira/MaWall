@@ -88,8 +88,26 @@ Em **Settings > Source** configure exatamente:
 | Outbound worker   | `/restaurant-os/deploy/railway/worker-outbound/railway.json`  | desabilitado    |
 | Analytics worker  | `/restaurant-os/deploy/railway/worker-analytics/railway.json` | desabilitado    |
 | Kafka consumer    | `/restaurant-os/deploy/railway/kafka-consumer/railway.json`   | desabilitado    |
+| API de homologacao | `/restaurant-os/deploy/railway/api-homologacao/railway.json` | habilitado      |
 
 Todos usam `Root Directory=/restaurant-os`.
+
+**`API de homologacao` e o unico servico desta tabela que NAO e producao**, e a
+unica linha com dominio publico habilitado por um motivo que nao e servir
+cliente. Ele existe porque a homologacao do iFood nao roda em producao: o
+stop-ship `INT_01_NOT_CERTIFIED` desliga `IFOOD_ENABLED` e
+`INTEGRATION_WRITES_ENABLED` em `NODE_ENV=production`
+(`release-capabilities.ts:178-179`) e nao ha poller. O dominio precisa existir
+porque o ENSAIO e feito por um humano clicando em Central de Pedidos e no KDS —
+o polling em si e so trafego de saida e dispensaria dominio, a tela nao.
+
+**O custo, dito em voz alta:** e uma API em `NODE_ENV=development` alcancavel
+pela internet, com o que isso relaxa (verbosidade de erro, CORS). O que a
+segura: banco PROPRIO sem dado real, autenticacao inalterada, e o preflight
+`homologation-deploy-preflight.ts`, que recusa o boot se `PUBLIC_PIX_ONLINE`,
+`PUBLIC_CARD_ONLINE`, `MAIL_ENABLED` ou `SELF_SIGNUP_ENABLED` estiverem
+ligados, e se o nome do banco nao carregar `homolog`/`sandbox`/`staging`.
+Desligue o dominio quando nao houver ensaio em curso.
 
 O broker Kafka nao esta nesta tabela porque tem runbook proprio: a linha de
 painel dele esta em

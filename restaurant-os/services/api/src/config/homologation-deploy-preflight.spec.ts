@@ -14,7 +14,7 @@ describe('homologation deploy preflight', () => {
     HOMOLOGATION_SANDBOX: 'true',
     APP_GIT_SHA: '1'.repeat(40),
     DATABASE_URL:
-      'postgresql://user:senha@db.internal:5432/restaurant_os_homologacao',
+      'postgresql://app@db.internal:5432/restaurant_os_homologacao',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
@@ -57,7 +57,7 @@ describe('homologation deploy preflight', () => {
     expect(
       codigos({
         ...base,
-        DATABASE_URL: 'postgresql://user:senha@db.internal:5432/railway',
+        DATABASE_URL: 'postgresql://app@db.internal:5432/railway',
       }),
     ).toContain('HOMOLOGATION_DATABASE_NOT_SANDBOX');
   });
@@ -67,7 +67,7 @@ describe('homologation deploy preflight', () => {
       expect(
         codigos({
           ...base,
-          DATABASE_URL: `postgresql://u:p@db.internal:5432/${nome}`,
+          DATABASE_URL: `postgresql://app@db.internal:5432/${nome}`,
         }),
       ).not.toContain('HOMOLOGATION_DATABASE_NOT_SANDBOX');
     }
@@ -76,7 +76,7 @@ describe('homologation deploy preflight', () => {
     expect(
       codigos({
         ...base,
-        DATABASE_URL: 'postgresql://u:p@homologacao.internal:5432/railway',
+        DATABASE_URL: 'postgresql://app@homologacao.internal:5432/railway',
       }),
     ).toContain('HOMOLOGATION_DATABASE_NOT_SANDBOX');
   });
