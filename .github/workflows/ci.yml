@@ -555,14 +555,10 @@ jobs:
       # desfecho do primeiro, nunca sobre o job inteiro): os dois relatorios
       # precisam existir para quem for ler o vermelho.
       #
-      # O CHROMIUM E O MESMO DOS SHARDS DO PAINEL: `CHROME_BIN=/usr/bin/google-chrome`,
-      # o Chrome que a imagem `ubuntu-latest` publica — exatamente o que
-      # `Run deterministic browser-quality shard` faz abaixo. E honesto dizer
-      # o que isso e: a imagem do runner nao e pinada e o navegador vem com
-      # ela; o gate falha alto (`HEADLESS_BROWSER_NOT_FOUND`) se o binario
-      # sumir, em vez de passar verde sem medir. Provisionar um Chromium
-      # proprio aqui seria um segundo mecanismo para a mesma pergunta,
-      # divergindo do dos shards no primeiro dia em que a imagem mudasse.
+      # O MENU USA O CHROME DO RUNNER: `CHROME_BIN=/usr/bin/google-chrome`.
+      # Os dois perfis abaixo executam no mesmo runner. Os oito shards do
+      # painel, em runners separados, consomem um unico bundle de Chrome
+      # publicado pelo build para impedir versoes diferentes na agregacao.
       #
       # O RELATORIO SOBE COMO ARTIFACT com o SHA do candidato no nome e dentro
       # do documento (`sourceSha`, via `BROWSER_QUALITY_SOURCE_SHA` — em
@@ -785,7 +781,7 @@ jobs:
     name: Build exact web candidate for Chromium shards
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     needs: full-quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -841,11 +837,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Runner images can roll out different Chrome patches concurrently. Every
+      # shard must execute the same browser so the evidence fingerprint agrees.
+      - name: Package the single Chrome consumed by every shard
+        run: |
+          set -Eeuo pipefail
+          readonly chrome_root="$(dirname "$(readlink -f /usr/bin/google-chrome)")"
+          readonly bundle_dir="$RUNNER_TEMP/browser-quality-chrome-bundle"
+          test -x "$chrome_root/chrome"
+          mkdir -p "$bundle_dir"
+          tar -C "$chrome_root" -czf "$bundle_dir/chrome.tar.gz" .
+          cd "$bundle_dir"
+          sha256sum chrome.tar.gz > chrome.tar.gz.sha256
+
+      - name: Publish the exact Chrome bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-browser-chrome-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-quality-chrome-bundle
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
   browser-quality-shard:
     name: Chromium ${{ matrix.theme }} shard ${{ matrix.shard }}/4
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->')) }}
     needs: browser-quality-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -878,10 +896,26 @@ jobs:
           test -f apps/web/dist/go-artifact-manifest.json
           rm -- apps/web/dist/go-artifact-manifest.json
 
+      - name: Download the shared Chrome bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-browser-chrome-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-quality-chrome-bundle
+
+      - name: Verify and extract the shared Chrome
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/browser-quality-chrome-bundle"
+          sha256sum --check --strict chrome.tar.gz.sha256
+          mkdir -p "$RUNNER_TEMP/browser-quality-chrome"
+          tar --no-same-owner -xzf chrome.tar.gz -C "$RUNNER_TEMP/browser-quality-chrome"
+          test -x "$RUNNER_TEMP/browser-quality-chrome/chrome"
+          "$RUNNER_TEMP/browser-quality-chrome/chrome" --version
+
       - name: Run deterministic browser-quality shard
         env:
           BROWSER_QUALITY_SOURCE_SHA: ${{ env.CANDIDATE_SHA }}
-          CHROME_BIN: /usr/bin/google-chrome
+          CHROME_BIN: ${{ runner.temp }}/browser-quality-chrome/chrome
         run: >-
           node ./scripts/check-web-browser-quality.mjs
           --theme=${{ matrix.theme }}
