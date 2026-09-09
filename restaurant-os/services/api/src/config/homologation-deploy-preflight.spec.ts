@@ -13,8 +13,7 @@ describe('homologation deploy preflight', () => {
     NODE_ENV: 'development',
     HOMOLOGATION_SANDBOX: 'true',
     APP_GIT_SHA: '1'.repeat(40),
-    DATABASE_URL:
-      'postgresql://app@db.internal:5432/restaurant_os_homologacao',
+    DATABASE_URL: 'postgresql://app@db.internal:5432/restaurant_os_homologacao',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
@@ -123,9 +122,9 @@ describe('homologation deploy preflight', () => {
     expect(codigos({ ...base, INTEGRATION_SYNC_ENABLED: 'false' })).toContain(
       'HOMOLOGATION_SYNC_DISABLED',
     );
-    expect(codigos({ ...base, INTEGRATION_SYNC_ENABLED: 'auto' })).not.toContain(
-      'HOMOLOGATION_SYNC_DISABLED',
-    );
+    expect(
+      codigos({ ...base, INTEGRATION_SYNC_ENABLED: 'auto' }),
+    ).not.toContain('HOMOLOGATION_SYNC_DISABLED');
   });
 
   it('recusa agendador que nao arma o poller', () => {

@@ -135,10 +135,18 @@ export function checkHomologationDeploy(
 
   // 7 — o agendador. `inline` nao arma o poller.
   if (text(environment.BACKGROUND_JOBS_MODE) !== 'queue') {
-    addIssue(issues, 'HOMOLOGATION_SCHEDULER_NOT_ARMED', 'BACKGROUND_JOBS_MODE');
+    addIssue(
+      issues,
+      'HOMOLOGATION_SCHEDULER_NOT_ARMED',
+      'BACKGROUND_JOBS_MODE',
+    );
   }
   if (!SCHEDULER_ROLES.has(text(environment.BACKGROUND_JOBS_ROLE))) {
-    addIssue(issues, 'HOMOLOGATION_SCHEDULER_NOT_ARMED', 'BACKGROUND_JOBS_ROLE');
+    addIssue(
+      issues,
+      'HOMOLOGATION_SCHEDULER_NOT_ARMED',
+      'BACKGROUND_JOBS_ROLE',
+    );
   }
 
   // O schema continua valendo: um env que nao passa nele nao sobe em lugar
@@ -187,7 +195,8 @@ function addIssue(
   code: string,
   name: string,
 ) {
-  if (issues.some((issue) => issue.code === code && issue.name === name)) return;
+  if (issues.some((issue) => issue.code === code && issue.name === name))
+    return;
   issues.push({ code, name });
 }
 
