@@ -28,7 +28,11 @@ export function FloorStudioBridge({ map, tables, token, scope, mapAuthority, can
   const auth = useAuth();
   const online = useOnlineStatus();
   const queryClient = useQueryClient();
-  const identity = `${scope}:${auth.sessionVersion}:${auth.authorizationRevision}`;
+  // Mesma razao do `studioIdentity` em `FloorSection`: esta identidade entra
+  // na CHAVE DA CONSULTA. Com o pulso de `/me` aqui, a cada 30 segundos a
+  // chave mudava, `query.data` voltava a `undefined` e o salao inteiro
+  // reaparecia como "Carregando dados" — piscando, e reconstruindo a cena.
+  const identity = `${scope}:${auth.sessionVersion}:${auth.authorizationIdentity}`;
   useTranslation();
   const queryKey = useMemo(() => ['floor-map', 'studio', identity, map.id], [identity, map.id]);
   const mounted = useRef(false);

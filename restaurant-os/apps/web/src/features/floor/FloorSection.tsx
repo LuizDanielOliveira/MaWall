@@ -80,7 +80,7 @@ export function FloorSection({
   onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
 }) {
   const { t } = useTranslation();
-  const { user, sessionVersion, authorizationRevision } = useAuth();
+  const { user, sessionVersion, authorizationIdentity } = useAuth();
   const [editingMap, setEditingMap] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [rendererChoice, setRendererChoice] = useState<{ scope: string | null; renderer: FloorSpatialRenderer } | null>(null);
@@ -124,7 +124,13 @@ export function FloorSection({
   const activeMapState = floorMapRemoteState(activeMapAuthority);
   const studioScope = floorStudioScope(user, activeMap?.id ?? null);
   const spatialRenderer = rendererChoice?.scope === studioScope ? rendererChoice.renderer : readFloorSpatialRenderer(studioScope);
-  const studioIdentity = `${studioScope}:${sessionVersion}:${authorizationRevision}`;
+  // A IDENTIDADE, NAO O PULSO. `authorizationRevision` avanca a cada `/me`
+  // confirmado — de 30 em 30 segundos — e usa-la aqui remontava a ponte 3D
+  // inteira nesse ritmo: o painel "Carregando dados" voltava, o <canvas>
+  // morria e um contexto WebGL novo nascia, ate o navegador comecar a
+  // derrubar os antigos. `authorizationIdentity` so muda quando a
+  // autorizacao muda de verdade, que e quando remontar e o certo a fazer.
+  const studioIdentity = `${studioScope}:${sessionVersion}:${authorizationIdentity}`;
   const changeRenderer = useCallback((renderer: FloorSpatialRenderer) => {
     setRendererChoice({ scope: studioScope, renderer });
     writeFloorSpatialRenderer(studioScope, renderer);
