@@ -27,6 +27,10 @@ export const REDIRECT_MODE = "manual";
 const SAFE_CHECK = /^[a-z][a-z0-9-]{0,63}$/u;
 const SHA_40 = /^[a-f0-9]{40}$/u;
 const SAFE_DEPLOYMENT_ID = /^[A-Za-z0-9._:-]{1,80}$/u;
+// `chave=valor`, minusculas e hifen. O formato e a peneira: nada com espaco,
+// dois-pontos, barra ou arroba passa, entao nem URL, nem credencial, nem
+// frase de erro remota consegue virar texto na mensagem do dono.
+const SAFE_DIAGNOSTIC = /^[a-z]+=[a-z0-9-]{1,32}$/u;
 /** Ordem de gravidade: MENOR e mais grave, como em `alert-delivery.policy.ts`. */
 const SEVERITY_ORDER = Object.freeze({ SEV1: 0, SEV2: 1, SEV3: 2 });
 /**
@@ -456,6 +460,7 @@ export function buildAlert(config, value) {
     releaseSha: shortSha(value.releaseSha),
     expectedReleaseSha: shortSha(value.expectedReleaseSha),
     code: value.code,
+    diagnostic: safeDiagnostic(value.diagnostic),
     firstFailureAt: value.firstFailureAt,
     consecutiveFailures: value.consecutiveFailures,
     runbook: "observability-watchdog",
@@ -530,6 +535,7 @@ function normalizeObservation(config, observation) {
     // divergencia nenhuma para comparar — texto a mais sem pergunta por tras.
     expectedReleaseSha: safeSha(observation.expectedReleaseSha),
     deploymentId: safeDeploymentId(observation.deploymentId),
+    diagnostic: safeDiagnostic(observation.diagnostic),
   };
 }
 
@@ -612,6 +618,12 @@ function safeDefinition(value) {
 
 function safeSha(value) {
   return typeof value === "string" && SHA_40.test(value) ? value : undefined;
+}
+
+function safeDiagnostic(value) {
+  return typeof value === "string" && SAFE_DIAGNOSTIC.test(value)
+    ? value
+    : null;
 }
 
 function safeDeploymentId(value) {

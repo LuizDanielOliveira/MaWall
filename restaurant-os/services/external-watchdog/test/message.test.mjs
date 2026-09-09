@@ -203,6 +203,26 @@ test("a acao da divergencia nao escolhe culpado e manda comparar", () => {
   assert.doesNotMatch(message, /concluir ou reverter a publicação/u);
 });
 
+test("o motivo entra no detalhe tecnico quando a rota soube explicar", () => {
+  // "FLEET_JOBS_DOWN" sozinho descreve cinco situacoes com cinco telefonemas
+  // diferentes: configuracao errada, Redis fora, worker sem batimento. Em
+  // 08/09/2026 um episodio de 55 minutos as 23:00 chegou sem nenhum deles e
+  // ficou sem diagnostico. `motivo=` e a diferenca entre saber e adivinhar.
+  const comMotivo = renderAlertMessage(
+    alert({
+      severity: "SEV2",
+      check: "api-fleet",
+      code: "FLEET_JOBS_DOWN",
+      diagnostic: "causa=producer-down",
+      releaseSha: "f4875ba0d63f",
+    }),
+  ).split("\n");
+  assert.equal(
+    comMotivo.at(-1),
+    "Detalhe técnico: verificação=api-fleet | erro=FLEET_JOBS_DOWN | gravidade=SEV2 | ambiente=production | falhas seguidas=2 | motivo=causa=producer-down | versão=f4875ba0d63f | guia=observability-watchdog",
+  );
+});
+
 test("nenhum outro alerta ganhou coluna nova no detalhe tecnico", () => {
   // O dono le esta linha ha meses. Um campo que aparece onde nao ha pergunta
   // por tras e ruido, e ruido e como se desaprende a ler um alerta.

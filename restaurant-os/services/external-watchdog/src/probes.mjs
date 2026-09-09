@@ -396,6 +396,7 @@ export async function runDueProbes(
         releaseSha: checked.releaseSha,
         expectedReleaseSha: checked.expectedReleaseSha,
         deploymentId: checked.deploymentId,
+        diagnostic: checked.diagnostic,
       };
     }
 
@@ -662,11 +663,18 @@ async function fetchJson(
   // conselho mais caro para um restaurante do que parar de vender por um
   // motivo que nao existe.
   if (!response.ok) {
-    throw new CheckError(
-      (classifyUnavailable &&
-        classifyUnavailable(await readJsonBody(response))) ||
-        "HTTP_UNAVAILABLE",
-    );
+    // O classificador pode devolver so o codigo (string) ou o codigo com o
+    // motivo. As duas formas convivem: uma rota que nao sabe explicar continua
+    // devolvendo a string que sempre devolveu.
+    const classified =
+      classifyUnavailable && classifyUnavailable(await readJsonBody(response));
+    const code =
+      (typeof classified === "string" ? classified : classified?.code) ||
+      "HTTP_UNAVAILABLE";
+    throw new CheckError(code, {
+      diagnostic:
+        typeof classified === "object" ? classified?.diagnostic : undefined,
+    });
   }
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > 64 * 1_024) {
@@ -725,12 +733,43 @@ function classifyReadiness(body) {
  * 🔴 da frota sobre exatamente o mesmo problema, e duas gravidades para um fato
  * so ensinam que nenhuma delas quer dizer nada.
  */
-function classifyFleet(body) {
+export function classifyFleet(body) {
   if (!body || typeof body !== "object") return null;
   if (!Array.isArray(body.problems) || body.problems.length === 0) return null;
-  return body.problems.every((problem) => problem?.kind === "jobs-unready")
-    ? "FLEET_JOBS_DOWN"
-    : null;
+  if (!body.problems.every((problem) => problem?.kind === "jobs-unready")) {
+    return null;
+  }
+  return { code: "FLEET_JOBS_DOWN", diagnostic: fleetJobsCause(body.problems) };
+}
+
+/**
+ * O MOTIVO ATRAVESSA UMA PENEIRA, NAO UM CANO.
+ *
+ * A API diz `causa=<token>` no detalhe do problema, e so esse token viaja: um
+ * dos cinco que `apiJobsUnreadyCause` produz. Nada mais da resposta entra na
+ * mensagem — nem o resto do detalhe, nem outro campo do corpo. Um vigia que
+ * repassa texto remoto para o canal do dono e um vigia que vaza, e a lista
+ * fechada e o que impede uma API comprometida (ou so mal configurada) de
+ * escrever no Discord atraves dele.
+ *
+ * Token desconhecido e tratado como ausente: melhor um alerta sem motivo do
+ * que um alerta com um motivo que ninguem sabe de onde veio.
+ */
+const FLEET_JOBS_CAUSES = new Set([
+  "mode-not-queue",
+  "role-not-api",
+  "producer-disabled",
+  "producer-down",
+  "fleet-not-ready",
+]);
+
+function fleetJobsCause(problems) {
+  for (const problem of problems) {
+    if (typeof problem?.detail !== "string") continue;
+    const found = /\bcausa=([a-z-]{1,32})\b/u.exec(problem.detail);
+    if (found && FLEET_JOBS_CAUSES.has(found[1])) return `causa=${found[1]}`;
+  }
+  return undefined;
 }
 
 const SITE_MAX_BYTES = 2 * 1_024 * 1_024;
@@ -829,6 +868,11 @@ function normalizeCheckError(error, fallback) {
         typeof error.expectedReleaseSha === "string" &&
         /^[a-f0-9]{40}$/u.test(error.expectedReleaseSha)
           ? error.expectedReleaseSha
+          : undefined,
+      diagnostic:
+        typeof error.diagnostic === "string" &&
+        /^[a-z]+=[a-z0-9-]{1,32}$/u.test(error.diagnostic)
+          ? error.diagnostic
           : undefined,
       deploymentId:
         typeof error.deploymentId === "string" &&

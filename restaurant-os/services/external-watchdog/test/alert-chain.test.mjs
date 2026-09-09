@@ -309,11 +309,36 @@ describe("OPS-ALERT-001 corrente de alerta humano: sink externo (Discord)", () =
       // conhece.
       expectedReleaseSha: null,
       code: "FLEET_JOBS_DOWN",
+      // Mesma regra do "esperado": o motivo existe no envelope e sai `null`
+      // quando a rota que reprovou nao soube explicar. Um alerta sem motivo
+      // continua com exatamente o texto que o dono ja aprendeu a ler.
+      diagnostic: null,
       firstFailureAt: minutesAfter(-10).toISOString(),
       consecutiveFailures: 3,
       runbook: "observability-watchdog",
     });
     assert.ok(Object.isFrozen(alert));
+    // O MOTIVO ATRAVESSA UMA PENEIRA. So `chave=valor` em minusculas passa;
+    // texto remoto com espaco, dois-pontos ou barra vira `null` antes de
+    // chegar ao canal do dono.
+    assert.equal(
+      buildAlert(config, { ...alert, diagnostic: "causa=producer-down" })
+        .diagnostic,
+      "causa=producer-down",
+    );
+    for (const hostil of [
+      "causa=producer down",
+      "https://exemplo/segredo",
+      "senha=AbC123",
+      "causa=" + "a".repeat(33),
+      { causa: "producer-down" },
+    ]) {
+      assert.equal(
+        buildAlert(config, { ...alert, diagnostic: hostil }).diagnostic,
+        null,
+        `diagnostico hostil tem de virar null: ${String(hostil)}`,
+      );
+    }
     assert.equal(
       buildAlert(config, { ...alert, releaseSha: undefined }).releaseSha,
       null,

@@ -12,7 +12,7 @@ import test from "node:test";
 
 import { recordObservation, stateKey } from "../src/alerts.mjs";
 import { renderAlertMessage } from "../src/message.mjs";
-import { PROBES, runDueProbes } from "../src/probes.mjs";
+import { PROBES, classifyFleet, runDueProbes } from "../src/probes.mjs";
 import {
   API_VERSION_EXTRAS,
   NOW,
@@ -331,6 +331,63 @@ test("uma frota inteira presente nao vira 'peca com defeito' pela fila", async (
   assert.equal(
     results.find(({ check }) => check === "api-fleet").code,
     "FLEET_JOBS_DOWN",
+  );
+  // Sem `causa=` no detalhe, nenhum motivo e inventado.
+  assert.equal(classifyFleet(body).diagnostic, undefined);
+
+  // COM a causa, ela viaja. Estes cinco tokens sao telefonemas diferentes:
+  // configuracao no painel, Redis, ou a frota.
+  const comCausa = (detail) => ({
+    ...body,
+    problems: [{ kind: "jobs-unready", component: "background-jobs", detail }],
+  });
+  for (const causa of [
+    "mode-not-queue",
+    "role-not-api",
+    "producer-disabled",
+    "producer-down",
+    "fleet-not-ready",
+  ]) {
+    const classified = classifyFleet(
+      comCausa(
+        `pipeline de jobs nao esta pronto: causa=${causa} mode=queue reason=queue-configured`,
+      ),
+    );
+    assert.equal(classified.code, "FLEET_JOBS_DOWN");
+    assert.equal(classified.diagnostic, `causa=${causa}`);
+  }
+
+  // UM TOKEN FORA DA LISTA NAO VIAJA. A peneira e o que impede uma API mal
+  // configurada — ou comprometida — de escrever no canal do dono atraves do
+  // vigia. Melhor alerta sem motivo do que motivo de origem desconhecida.
+  for (const hostil of [
+    "causa=qualquer-coisa-nova",
+    "causa=https",
+    "causa=PRODUCER-DOWN",
+    "causa=producer down",
+  ]) {
+    const classified = classifyFleet(
+      comCausa(`pipeline de jobs nao esta pronto: ${hostil}`),
+    );
+    assert.equal(classified.code, "FLEET_JOBS_DOWN");
+    assert.equal(classified.diagnostic, undefined, `nao pode viajar: ${hostil}`);
+  }
+
+  // E uma frota com peca REALMENTE faltando nao vira FLEET_JOBS_DOWN so porque
+  // um dos problemas trouxe uma causa bonita.
+  assert.equal(
+    classifyFleet({
+      ...body,
+      problems: [
+        { kind: "missing", component: "worker-critical" },
+        {
+          kind: "jobs-unready",
+          component: "background-jobs",
+          detail: "pipeline de jobs nao esta pronto: causa=producer-down",
+        },
+      ],
+    }),
+    null,
   );
 
   // Um processo REALMENTE ausente continua sendo peca faltando, no vermelho.

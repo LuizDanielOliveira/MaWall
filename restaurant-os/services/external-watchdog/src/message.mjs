@@ -405,6 +405,14 @@ function technical(alert) {
     `ambiente=${alert.environment}`,
     `falhas seguidas=${alert.consecutiveFailures}`,
   ];
+  // O CODIGO DIZ O QUE REPROVOU; O MOTIVO DIZ PARA QUEM TELEFONAR.
+  //
+  // `FLEET_JOBS_DOWN` sozinho descreve cinco situacoes que exigem cinco acoes
+  // diferentes — configuracao errada, Redis fora, worker sem batimento. Um
+  // episodio de 55 minutos as 23:00 em 08/09/2026 chegou assim e ficou sem
+  // diagnostico. O campo so entra quando a rota soube explicar; alerta sem
+  // motivo continua com o texto que o dono ja aprendeu a ler.
+  if (alert.diagnostic) parts.push(`motivo=${alert.diagnostic}`);
   if (alert.releaseSha) parts.push(`versão=${alert.releaseSha}`);
   // SEM O ESPERADO, "versao=" NAO E INFORMACAO — E UM NUMERO SOLTO.
   //
