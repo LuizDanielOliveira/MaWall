@@ -17,12 +17,12 @@ const PROGRAM_TRUTH_PATHS = Object.freeze([
 const CANDIDATE_MANIFEST_PATH = "docs/releases/rel-00-beta-candidate.json";
 const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
-// 06/09/2026 (Dependabot #22 por conteudo): pnpm/action-setup v4.3.0
-// (b906affc) -> v6.0.10 (0977fd99, commit apontado pela tag anotada,
-// conferido em git ls-remote) nos 3 sites de ci.yml. Mesma versao do pnpm
-// (11.9.0) e mesmas entradas; nada mais muda no arquivo.
+// 09/09/2026: build e shards Ubuntu 24.04 compartilham um unico bundle
+// de Chrome, com checksum e executavel verificados antes dos testes.
+// Mesmos jobs, 356 casos, fingerprints, regras e tolerancias; nenhum
+// continue-on-error adicionado. Pin dos bytes LF do workflow revisado.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:f19ca4dcc80064af6c3a6382a811634b0fa17fb39449d64488bd86273d946e38";
+  "sha256:ae010f528ac65f3e125d9faa470a59b6f4b89b0d9e01578441f44bfd47397243";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
