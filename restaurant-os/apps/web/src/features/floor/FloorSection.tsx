@@ -43,6 +43,7 @@ import { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer, 
 // tudo no proprio chunk da secao (uma ida so). O editor (FloorMapCanvas)
 // continua lazy: ele e pesado e so entra quando alguem edita o mapa.
 import { SalonView } from "../../components/floor-map/SalonView";
+import { floorMapWithStudioLayout } from "../../components/floor-map/salon-spatial-plan";
 const FloorStudioBridge = retryableLazyComponent(withLocalePart("salonStudio", () =>
   import("./FloorStudioBridge").then((module) => ({ default: module.FloorStudioBridge })),
 ));
@@ -117,10 +118,13 @@ export function FloorSection({
     enabled: Boolean(token),
     staleAfterMs: 2 * 60_000,
   });
-  const activeMap =
+  const rawActiveMap =
     activeMapAuthority === "known-missing"
       ? null
       : (activeMapQuery.data ?? null);
+  // O estudio continua recebendo o mapa CRU: ele le a propria planta pelo
+  // bridge, e alimenta-lo com a projecao seria um caminho de volta redundante.
+  const activeMap = rawActiveMap;
   const activeMapState = floorMapRemoteState(activeMapAuthority);
   const studioScope = floorStudioScope(user, activeMap?.id ?? null);
   const spatialRenderer = rendererChoice?.scope === studioScope ? rendererChoice.renderer : readFloorSpatialRenderer(studioScope);
@@ -131,6 +135,34 @@ export function FloorSection({
   // derrubar os antigos. `authorizationIdentity` so muda quando a
   // autorizacao muda de verdade, que e quando remontar e o certo a fazer.
   const studioIdentity = `${studioScope}:${sessionVersion}:${authorizationIdentity}`;
+
+  // A PLANTA DO ESTUDIO ALIMENTA O MAPA 2D TAMBEM.
+  //
+  // `PUT /floor-maps/:id/studio` grava numa tabela propria e nunca escreve nas
+  // linhas classicas de `FloorObject`: por isso o "Mapa atual" ficava parado no
+  // desenho antigo por mais que o dono mexesse no 3D. Ler as duas gavetas aqui
+  // e o que faz as duas telas mostrarem a mesma planta.
+  //
+  // A CHAVE E A MESMA DO BRIDGE de proposito. Antes o modo classico nao pedia
+  // nada e o 3D pedia ao montar; agora o classico pede uma vez e o 3D reaproveita
+  // o cache — o total continua UMA requisicao no percurso inteiro. E sem
+  // `refetchInterval`: quem vigia a versao e o `activeFloorMap`, que ja poll a
+  // cada 60 s e cuja versao sobe a cada salvamento do estudio.
+  //
+  // `GET /floor-maps/:id/studio` pede `floor_map.view`, a MESMA permissao do
+  // mapa ativo: nenhum garcom perde o mapa por causa desta leitura. Falhar
+  // tambem e seguro — sem planta do estudio, o 2D volta ao mapa classico.
+  const studioLayoutQuery = useQuery({
+    queryKey: ['floor-map', 'studio', studioIdentity, activeMap?.id ?? null],
+    queryFn: async ({ signal }) => api.floorMapStudio(token as string, activeMap!.id, signal),
+    enabled: Boolean(token && activeMap?.id && isRemoteDataRenderable(activeMapState)),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const classicMap = useMemo(
+    () => (activeMap ? floorMapWithStudioLayout(activeMap, studioLayoutQuery.data?.layout ?? null) : null),
+    [activeMap, studioLayoutQuery.data],
+  );
   const changeRenderer = useCallback((renderer: FloorSpatialRenderer) => {
     setRendererChoice({ scope: studioScope, renderer });
     writeFloorSpatialRenderer(studioScope, renderer);
@@ -317,7 +349,7 @@ export function FloorSection({
           void loadFloorMapCanvas().catch(() => undefined);
           setEnterEditorOpen(true);
         }}
-        activeMap={activeMap}
+        activeMap={classicMap}
         activeMapAuthority={activeMapAuthority}
         activeMapUpdatedAt={activeMapQuery.dataUpdatedAt}
         onRetryActiveMap={() => activeMapQuery.refetch()}
