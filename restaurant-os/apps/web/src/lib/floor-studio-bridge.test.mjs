@@ -255,7 +255,20 @@ for (const change of ['scope', 'map', 'session', 'authorization', 'permission', 
   });
 }
 
-test('the actual floor section issues no studio request in classic mode and restores it after switching back', async t => {
+/*
+ * A REGRA MUDOU DE FORMA, NAO DE APERTO (10/09/2026).
+ *
+ * Antes: o modo classico nao pedia a planta do estudio, porque ela era dado
+ * exclusivo do 3D. Isso deixou de ser verdade — `PUT /floor-maps/:id/studio`
+ * grava numa tabela propria e nunca escreve nas linhas de `FloorObject`, entao
+ * o mapa 2D SO consegue mostrar a planta do dono se ler aquela gaveta.
+ *
+ * O que a regra protegia era trafego, e isso continua protegido: a chave da
+ * consulta e a MESMA do bridge, e nenhum dos dois usa `refetchInterval` no lado
+ * classico. O total do percurso classico -> 3D -> classico continua sendo UMA
+ * requisicao, como antes; o que mudou foi quem a faz primeiro.
+ */
+test('the studio layout is fetched once and shared between the classic map and the 3D room', async t => {
   const h = await harness(t, { selectedTableId: 'table-1', canEditMap: true, onSelectTable() {}, onOpenTable() {}, onChangeStatus: async () => {}, onRefresh: async () => {} }, true);
   h.api(async (method, args) => {
     if (method === 'activeFloorMap') return fixture().map;
@@ -264,7 +277,8 @@ test('the actual floor section issues no studio request in classic mode and rest
   });
   await settled(h);
   assert.equal(h.dom.window.document.querySelector('[data-salon]')?.getAttribute('data-salon'), 'classic');
-  assert.deepEqual(h.requests.map(request => request.method), ['activeFloorMap']);
+  // O classico agora depende da planta do estudio para desenhar o salao do dono.
+  assert.deepEqual(h.requests.map(request => request.method), ['activeFloorMap', 'floorMapStudio']);
   assert.equal(globalThis.__bridgeSalon.externalSelectedTableId, 'table-1');
   await React.act(async () => { globalThis.__bridgeSalon.onSpatialRendererChange('studio'); await sleepTick(); }); await h.flush();
   assert.ok(h.dom.window.document.querySelector('[data-operation]'));
@@ -275,8 +289,15 @@ test('the actual floor section issues no studio request in classic mode and rest
   assert.equal(h.dom.window.document.querySelector('[data-operation]'), null);
   assert.equal(h.requests.filter(request => request.method === 'floorMapStudio').length, 1);
   assert.equal(globalThis.__bridgeSalon.externalSelectedTableId, 'table-1');
-  assert.equal(h.queryClient.getQueryCache().getAll().filter(query => query.queryKey.includes('studio') && query.getObserversCount() > 0).length, 0,
-    'the background studio poll no longer has a mounted observer in classic mode');
+  // O TETO QUE IMPORTA: uma requisicao no percurso inteiro. Se o classico e o
+  // 3D deixarem de compartilhar a chave, este numero vira 2 e o teste reprova.
+  assert.equal(h.requests.filter(request => request.method === 'floorMapStudio').length, 1,
+    'classic -> 3D -> classic custa uma leitura da planta, nao uma por tela');
+  // E o observador que sobra no classico nao pode vigiar em segundo plano.
+  const classicos = h.queryClient.getQueryCache().getAll()
+    .filter(query => query.queryKey.includes('studio') && query.getObserversCount() > 0);
+  assert.ok(classicos.every(query => [...query.observers].every(observer => !observer.options.refetchInterval)),
+    'nenhum observador do estudio pode poll no modo classico');
 });
 
 test('a repeated save while a PUT is pending is refused instead of sending another mutation', async t => {

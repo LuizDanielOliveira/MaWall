@@ -11,6 +11,85 @@
 import type { TFunction } from "i18next";
 import type { FloorMap, FloorObject, RestaurantTable } from "../../lib/api";
 
+/**
+ * A PLANTA DO ESTUDIO E A PLANTA DO SALAO (10/09/2026).
+ *
+ * Descoberto depois de o Luiz insistir que o 2D nao respeitava o 3D: o
+ * salvamento do estudio (`PUT /floor-maps/:id/studio`) grava numa tabela
+ * PROPRIA — `floorMapStudio.layout` — e nunca toca nas linhas de `FloorObject`
+ * nem em `FloorMap.data`. Sao dois armazenamentos distintos:
+ *
+ *   3D  -> GET /floor-maps/:id/studio  -> floorMapStudio.layout
+ *   2D  -> GET /floor-maps/active      -> FloorMap.objects (linhas classicas)
+ *
+ * Por isso o mapa 2D dele "ficou como era antes": literalmente, ninguem nunca
+ * escreveu ali depois que ele passou a desenhar no estudio. Nao era a projecao
+ * inventando estacoes (isso era um segundo defeito, corrigido no #235) — era o
+ * 2D lendo outra gaveta.
+ *
+ * A correcao NAO e fazer o estudio escrever nas duas: o salvamento do estudio
+ * manda `metadata: {}` de proposito, para nunca carregar status de mesa, conta
+ * ou objeto 2D junto do desenho. Quem tem de mudar e a LEITURA — quando existe
+ * planta do estudio, ela e a planta, e o 2D a projeta.
+ */
+
+/** O minimo que o plano 2D precisa de um objeto do estudio. */
+export type StudioPlanObject = {
+  id: string;
+  tableId?: string | null;
+  type: string;
+  label?: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  zIndex?: number;
+  appearance?: { shape?: string } | null;
+};
+export type StudioPlanLayout = { objects?: unknown } | null | undefined;
+
+/**
+ * Devolve o mapa que o plano 2D deve ler. Sem planta do estudio, o mapa
+ * classico continua valendo inteiro — e o caminho de quem nunca abriu o 3D.
+ */
+export function floorMapWithStudioLayout<T extends FloorMap>(
+  activeMap: T,
+  layout: StudioPlanLayout,
+): T {
+  const objects = Array.isArray(layout?.objects) ? layout.objects.filter(isRecord) : [];
+  if (!objects.length) return activeMap;
+  const data = isRecord(activeMap.data) ? activeMap.data : {};
+  // As listas legadas somem junto: mante-las ressuscitaria movel que o dono ja
+  // apagou no estudio, lado a lado com a planta nova.
+  const { objects: _legacy, fixedObjects: _legacyFixed, ...rest } = data;
+  const studioSettings = isRecord(rest.mawallStudio) ? rest.mawallStudio : {};
+  return {
+    ...activeMap,
+    objects: objects.map((object, index) => {
+      const appearance = isRecord(object.appearance) ? object.appearance : {};
+      return {
+        id: recordString(object.id, `studio-${index}`),
+        floorMapId: activeMap.id,
+        tableId: typeof object.tableId === 'string' ? object.tableId : null,
+        type: safeSpatialType(object.type),
+        label: typeof object.label === 'string' ? object.label : null,
+        x: finiteNumber(object.x, 0),
+        y: finiteNumber(object.y, 0),
+        width: finiteNumber(object.width, 100),
+        height: finiteNumber(object.height, 100),
+        rotation: finiteNumber(object.rotation, 0),
+        zIndex: Math.round(finiteNumber(object.zIndex, index + 2)),
+        // `shape` e onde o plano 2D ja procurava a forma da mesa; a aparencia
+        // do estudio e a unica fonte dela agora.
+        metadata: { shape: recordString(appearance.shape, 'square') },
+      } satisfies FloorObject;
+    }),
+    // O 2D passa a saber que esta planta tem dono, e para de inventar estacao.
+    data: { ...rest, mawallStudio: { ...studioSettings, version: 1 } },
+  };
+}
+
 export type SalonSpatialTable = {
   table: RestaurantTable;
   x: number;
