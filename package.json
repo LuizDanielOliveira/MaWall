@@ -1,0 +1,8 @@
+{
+  "name": "mawall-repo-root",
+  "private": true,
+  "description": "Raiz do repositorio; o monorepo mora em restaurant-os/. Este arquivo existe para o Railpack detectar Node quando um servico da Railway usa a RAIZ do repositorio como root directory (hoje: api-homologacao). Motivo: restaurant-os/railway.json e o manifesto do web, um servico novo nao pode apontar outro caminho (config-as-code foi depreciado em 2026, corte em 2026-12-01) e o arquivo da raiz do root directory vence os campos do painel. Com a raiz do repositorio como root directory nao ha railway.json para vencer, e os comandos fazem `cd restaurant-os`. Ver restaurant-os/deploy/railway/api-homologacao/README.md.",
+  "engines": {
+    "node": "22.23.1"
+  }
+}

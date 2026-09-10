@@ -133,10 +133,24 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # SEC
 3. **Redis.**
 4. **Serviço da API** a partir deste repositório (`api-homologacao`), de
    preferência pela opção que adia o primeiro deploy até as variáveis
-   existirem. Em **Settings**: **Root Directory `/restaurant-os`** (o
-   repositório não tem `package.json` na raiz) e **Config-as-code**
-   `/restaurant-os/deploy/railway/api-homologacao/railway.json`. Se o build
-   disparar antes disso, ele falha e é inofensivo.
+   existirem. **Atenção, medido em 10/09/2026: config-as-code está
+   depreciado.** A API da Railway recusa o campo "Custom Config File" em
+   serviço novo (`Config as Code (railway.json / railway.toml) is deprecated`),
+   e os serviços antigos param de ler o arquivo em **2026-12-01**. E mais: o
+   `railway.json` que existir na raiz do root directory continua sendo lido
+   automaticamente e **vence** os campos do painel — com Root Directory
+   `/restaurant-os`, a API herdava o `buildCommand` do **web**
+   (`/restaurant-os/railway.json`) e o preflight não achava o `dist`.
+   Portanto, para a API: **Root Directory `/` (a raiz do repositório)**, onde
+   não há `railway.json`, e os campos do manifesto
+   (`deploy/railway/api-homologacao/railway.json`) aplicados no painel ou pela
+   API (`serviceInstanceUpdate`: builder, buildCommand, watchPatterns,
+   preDeployCommand, startCommand, healthcheckPath/Timeout, restartPolicy,
+   overlap/drainingSeconds) com cada comando prefixado por
+   `cd restaurant-os && `. O `package.json` mínimo na raiz do repositório existe
+   só para o Railpack detectar Node ali; sem ele o build morre em
+   `corepack: not found`. O web de homologação pode ficar em `/restaurant-os`,
+   porque o arquivo da raiz é exatamente o manifesto dele.
 5. As variáveis das três tabelas acima. **Não** copie credencial de pagamento,
    nem `JWT_*`, nem `MFA_ENCRYPTION_KEY`, nem `SECRETS_MASTER_KEY`, nem
    `METRICS_TOKEN` da produção.
