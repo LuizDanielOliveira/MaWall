@@ -58,12 +58,43 @@ E estas precisam continuar **desligadas** (o preflight recusa se ligadas):
 
 1. Serviço novo no mesmo projeto, apontando para este repositório, com
    **Config-as-code** em `restaurant-os/deploy/railway/api-homologacao/railway.json`.
-2. **Postgres próprio.** Nomeie o banco com `homologacao` — o preflight exige a
-   marca no nome, e essa exigência é o que impede o serviço de subir contra o
+2. **Postgres próprio, com o BANCO nomeado — não só o serviço.** O preflight lê
+   o nome do banco no caminho da `DATABASE_URL` (o trecho depois da autoridade,
+   `homologation-deploy-preflight.ts:174`) e exige `homolog`, `sandbox` ou
+   `staging` nele. Essa exigência é o que impede o serviço de subir contra o
    banco de produção.
-3. Copie do serviço de API as variáveis de infraestrutura que não são segredo
-   de produção (`JWT_*`, `MFA_ENCRYPTION_KEY*`, `REDIS_URL` próprio) e escreva
-   as da tabela acima. **Não** copie credencial de pagamento.
+
+   **A Railway cria o banco chamado `railway`, e isso NÃO passa.** Depois que o
+   Postgres subir, crie o banco e aponte a URL para ele:
+
+   ```sql
+   CREATE DATABASE homologacao;
+   ```
+
+   ```
+   DATABASE_URL=postgresql://${{postgres-homologacao.PGUSER}}:${{postgres-homologacao.PGPASSWORD}}@${{postgres-homologacao.RAILWAY_PRIVATE_DOMAIN}}:5432/homologacao
+   ```
+
+   A referência `${{...}}` evita copiar senha para qualquer lugar, e o
+   `/homologacao` no fim é o que o preflight aceita. Renomear o SERVIÇO para
+   `postgres-homologacao` não basta sozinho: o que conta é o nome do banco.
+3. **Gere segredos PRÓPRIOS — não copie os da produção.** Esta instrução
+   mandava copiar `JWT_*` e `MFA_ENCRYPTION_KEY*` do serviço de produção, e
+   isso estava errado: com o mesmo `JWT_ACCESS_SECRET`, um token emitido AQUI
+   é aceito **lá**. Um ambiente com as paredes desligadas por definição vira
+   porta lateral para o sistema real. Gere no seu terminal:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"  # JWT_ACCESS_SECRET
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"  # JWT_REFRESH_SECRET
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"  # MFA_ENCRYPTION_KEY (32 bytes exatos)
+   ```
+
+   `REDIS_URL` também é próprio, e por outro motivo: não achei prefixo de fila
+   que separe ambientes, então job de ensaio compartilhando o Redis de produção
+   cai nas mesmas filas. Um Redis separado elimina a dúvida.
+
+   **Não** copie credencial de pagamento.
 4. O primeiro deploy roda `db:migrate:deploy` no banco novo.
 
 ## O que este serviço NÃO é
