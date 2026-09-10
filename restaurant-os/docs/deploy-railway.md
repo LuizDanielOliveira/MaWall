@@ -88,26 +88,38 @@ Em **Settings > Source** configure exatamente:
 | Outbound worker   | `/restaurant-os/deploy/railway/worker-outbound/railway.json`  | desabilitado    |
 | Analytics worker  | `/restaurant-os/deploy/railway/worker-analytics/railway.json` | desabilitado    |
 | Kafka consumer    | `/restaurant-os/deploy/railway/kafka-consumer/railway.json`   | desabilitado    |
-| API de homologacao | `/restaurant-os/deploy/railway/api-homologacao/railway.json` | habilitado      |
+| API de homologacao | `/restaurant-os/deploy/railway/api-homologacao/railway.json` | desnecessario   |
 
 Todos usam `Root Directory=/restaurant-os`.
 
-**`API de homologacao` e o unico servico desta tabela que NAO e producao**, e a
-unica linha com dominio publico habilitado por um motivo que nao e servir
-cliente. Ele existe porque a homologacao do iFood nao roda em producao: o
-stop-ship `INT_01_NOT_CERTIFIED` desliga `IFOOD_ENABLED` e
-`INTEGRATION_WRITES_ENABLED` em `NODE_ENV=production`
-(`release-capabilities.ts:178-179`) e nao ha poller. O dominio precisa existir
-porque o ENSAIO e feito por um humano clicando em Central de Pedidos e no KDS —
-o polling em si e so trafego de saida e dispensaria dominio, a tela nao.
+**`API de homologacao` e o unico servico desta tabela que NAO e producao.**
+Ele existe porque a homologacao do iFood nao roda em producao: o stop-ship
+`INT_01_NOT_CERTIFIED` desliga `IFOOD_ENABLED` e `INTEGRATION_WRITES_ENABLED`
+em `NODE_ENV=production` (`release-capabilities.ts:178-179`) e nao ha poller.
+O ENSAIO e feito por um humano clicando em Central de Pedidos e no KDS — o
+polling em si e so trafego de saida — mas quem serve a tela e um web de
+homologacao (Caddy, mesmo manifesto do web de producao) fazendo proxy de
+`/api` e `/socket.io` para a API pela rede privada; a API em si NAO precisa de
+dominio publico. Se um dia ganhar um, desligue-o quando nao houver ensaio em
+curso.
+
+**Onde ele mora:** num ambiente Railway PROPRIO (`homologacao`, criado vazio),
+e nao dentro de `production`. O inventario (`scripts/lib/railway-inventory.mjs`)
+le so `production` e exige exatamente um servico `^postgres` e um `^redis`
+entre os nao mapeados; um segundo Postgres ali vira
+`POSTGRES_AUTHORITY_AMBIGUOUS` e a promocao GO reprova. Nao o chame de
+`staging`: esse nome e o espelho completo da frota que o go-promotion espera.
 
 **O custo, dito em voz alta:** e uma API em `NODE_ENV=development` alcancavel
-pela internet, com o que isso relaxa (verbosidade de erro, CORS). O que a
-segura: banco PROPRIO sem dado real, autenticacao inalterada, e o preflight
-`homologation-deploy-preflight.ts`, que recusa o boot se `PUBLIC_PIX_ONLINE`,
-`PUBLIC_CARD_ONLINE`, `MAIL_ENABLED` ou `SELF_SIGNUP_ENABLED` estiverem
-ligados, e se o nome do banco nao carregar `homolog`/`sandbox`/`staging`.
-Desligue o dominio quando nao houver ensaio em curso.
+pela internet atraves do web, com o que isso relaxa (verbosidade de erro,
+cookies sem `Secure`, politica de observabilidade que falha aberta sem token).
+O que a segura: banco PROPRIO sem dado real, autenticacao inalterada, e o
+preflight `homologation-deploy-preflight.ts` (12 provas), que recusa o boot se
+qualquer trilho de dinheiro, alcance externo, IA paga ou parede de producao
+estiver ligado, se faltar `SECRETS_MASTER_KEY`, `MFA_ENCRYPTION_KEY` ou
+`METRICS_TOKEN`, e se o nome do banco nao carregar
+`homolog`/`sandbox`/`staging`. O README do servico
+(`deploy/railway/api-homologacao/README.md`) tem a lista e a ordem das etapas.
 
 O broker Kafka nao esta nesta tabela porque tem runbook proprio: a linha de
 painel dele esta em
