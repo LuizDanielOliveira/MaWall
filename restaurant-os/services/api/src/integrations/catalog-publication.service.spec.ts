@@ -13,15 +13,23 @@ import {
 } from './catalog-publication.service';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { CommandOutcome } from './provider-command-journal';
+import type { buildItemUpsertPayload } from './catalog-publication';
 
 type AnyRecord = Record<string, any>;
+
+/** O corpo que UM `publishPartnerItem` recebeu, tipado como o construtor o emite. */
+type UpsertPayload = ReturnType<typeof buildItemUpsertPayload>;
+function sentPayload(mock: jest.Mock, call: number): UpsertPayload {
+  const calls = mock.mock.calls as Array<[unknown, unknown]>;
+  return calls[call][1] as UpsertPayload;
+}
 
 const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
   email: 'gerente@casa.com',
-} as any;
+} as unknown as JwtPayload;
 
 const PUBLIC_ID = 'conn-public-1';
 /** 12+ caracteres: o gate de justificativa recusa menos que isso. */
@@ -1809,6 +1817,197 @@ describe('CatalogPublicationService', () => {
         price: { value: 5 },
       });
     });
+
+    it('dois itens com o MESMO grupo publicam em sequencia: o primeiro cria o grupo, o segundo so o referencia', async () => {
+      // Provado na loja de teste em 11/09/2026: com os dois PUTs em paralelo
+      // e o grupo inteiro nos dois, o parceiro recusava um dos lotes ("a
+      // product with the id '<opcao>' already exists") — e qual deles perdia
+      // dependia da corrida.
+      const h = buildHarness({
+        products: [
+          product(),
+          product({ id: 'prod-2', name: 'Pizza Calabresa' }),
+        ],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-1' },
+        ],
+        modifierGroups: [modifierGroupRow()],
+        modifiers: [modifierRow()],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      let inFlight = 0;
+      let maxInFlight = 0;
+      h.publishItem.mockImplementation(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        return SUCCESS;
+      });
+
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+
+      expect(result.summary.published).toBe(2);
+      // Um PUT de cada vez: sem a cadeia, os dois estariam em voo juntos.
+      expect(maxInFlight).toBe(1);
+      const first = sentPayload(h.publishItem, 0);
+      const second = sentPayload(h.publishItem, 1);
+      expect(first.item.externalCode).toBe('prod-1');
+      expect(first.optionGroups.map((group) => group.id)).toEqual(['group-1']);
+      expect(first.products.map((entry) => entry.id)).toEqual([
+        'prod-1',
+        'mod-1',
+      ]);
+      expect(second.item.externalCode).toBe('prod-2');
+      expect(second.optionGroups).toEqual([]);
+      expect(second.options).toEqual([]);
+      expect(second.products.map((entry) => entry.id)).toEqual(['prod-2']);
+      expect(second.products[0].optionGroups).toEqual([
+        { id: 'group-1', min: 1, max: 1, sequence: 0 },
+      ]);
+    });
+
+    it('se o primeiro PUT da cadeia e recusado, o segundo leva o grupo inteiro', async () => {
+      // Lote recusado nao cria nada: o grupo continua nao existindo, e o
+      // segundo item precisa cria-lo.
+      const h = buildHarness({
+        products: [
+          product(),
+          product({ id: 'prod-2', name: 'Pizza Calabresa' }),
+        ],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-1' },
+        ],
+        modifierGroups: [modifierGroupRow()],
+        modifiers: [modifierRow()],
+        outcomes: [{ kind: 'PERMANENT', error: 'HTTP 400' }, SUCCESS],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+
+      expect(result.summary).toMatchObject({ published: 1, rejected: 1 });
+      const second = sentPayload(h.publishItem, 1);
+      expect(second.optionGroups.map((group) => group.id)).toEqual(['group-1']);
+      expect(second.products.map((entry) => entry.id)).toEqual([
+        'prod-2',
+        'mod-1',
+      ]);
+    });
+
+    it('grupo que o parceiro JA mostra em outro item entra so como referencia, desde o primeiro PUT', async () => {
+      // O instantaneo do parceiro e a primeira fonte do que ja existe la —
+      // inclusive grupo de um item que nao e nosso.
+      const h = buildHarness({
+        products: [product()],
+        partner: [
+          catalog({
+            categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+            items: [
+              partnerItem({
+                id: 'if-item-9',
+                externalCode: 'prod-9',
+                name: 'Pizza de outra casa',
+                optionGroups: [
+                  {
+                    id: 'group-1',
+                    name: 'Ponto da carne',
+                    min: 1,
+                    max: 1,
+                    status: 'AVAILABLE',
+                    options: [
+                      {
+                        id: 'mod-1',
+                        name: 'Ao ponto',
+                        priceCents: 0,
+                        status: 'AVAILABLE',
+                      },
+                    ],
+                  },
+                ],
+              }),
+            ],
+          }),
+        ],
+        modifierLinks: [{ productId: 'prod-1', modifierGroupId: 'group-1' }],
+        modifierGroups: [modifierGroupRow()],
+        modifiers: [modifierRow()],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+
+      const payload = sentPayload(h.publishItem, 0);
+      expect(payload.optionGroups).toEqual([]);
+      expect(payload.options).toEqual([]);
+      expect(payload.products.map((entry) => entry.id)).toEqual(['prod-1']);
+      expect(payload.products[0].optionGroups).toEqual([
+        { id: 'group-1', min: 1, max: 1, sequence: 0 },
+      ]);
+    });
+
+    it('itens sem grupo em comum continuam publicando em paralelo', async () => {
+      const h = buildHarness({
+        products: [
+          product(),
+          product({ id: 'prod-2', name: 'Pizza Calabresa' }),
+        ],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-2' },
+        ],
+        modifierGroups: [
+          modifierGroupRow(),
+          modifierGroupRow({ id: 'group-2', name: 'Adicionais' }),
+        ],
+        modifiers: [
+          modifierRow(),
+          modifierRow({ id: 'mod-2', modifierGroupId: 'group-2' }),
+        ],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      let inFlight = 0;
+      let maxInFlight = 0;
+      h.publishItem.mockImplementation(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        return SUCCESS;
+      });
+
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+
+      expect(ITEM_PUBLISH_CONCURRENCY).toBeGreaterThanOrEqual(2);
+      expect(maxInFlight).toBe(2);
+    });
   });
 
   describe('publish — pipeline de foto', () => {
@@ -2150,9 +2349,9 @@ describe('CatalogPublicationService', () => {
    * A-13 / A-03b (auditoria Catalog, 22/08/2026).
    */
   describe('publish — foto acima do teto e 100+ itens no orcamento', () => {
-    // `USER` e `any` na aparelhagem antiga; tipado aqui para estes testes nao
-    // somarem ao orcamento de lint a cada chamada.
-    const OPERATOR = USER as JwtPayload;
+    // `USER` ja e `JwtPayload` desde 11/09/2026; o alias fica pelos testes
+    // que o usam.
+    const OPERATOR = USER;
 
     it('foto maior que 5 MB vira AVISO de foto e o PUT do item segue sem imagePath', async () => {
       // O teto e o do parceiro: subir o arquivo so compraria a recusa dele
@@ -2530,9 +2729,9 @@ describe('CatalogPublicationService', () => {
  * conexao.
  */
 describe('CatalogPublicationService kill switch', () => {
-  // `USER` e `any` na aparelhagem antiga; tipado aqui para estes testes nao
-  // somarem ao orcamento de lint a cada chamada.
-  const OPERATOR = USER as JwtPayload;
+  // `USER` ja e `JwtPayload` desde 11/09/2026; o alias fica pelos testes
+  // que o usam.
+  const OPERATOR = USER;
 
   async function fingerprintOf(h: ReturnType<typeof buildHarness>) {
     const preview = await h.service.preview(OPERATOR, PUBLIC_ID);

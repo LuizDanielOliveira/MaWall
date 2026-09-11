@@ -128,10 +128,10 @@ const ruleBudgets = Object.freeze({
   // APERTADO em 06/09/2026 (#208), medido pelo proprio script: 222 -> 195 e
   // 254 -> 251. A divida foi paga por PRs anteriores sem apertar o teto; o
   // portao avisava "abaixo do teto — abaixe o teto" desde entao.
-  '@typescript-eslint/no-unsafe-argument': 195,
+  '@typescript-eslint/no-unsafe-argument': 113,
   '@typescript-eslint/no-unsafe-member-access': 251,
   '@typescript-eslint/require-await': 300,
-  '@typescript-eslint/no-unsafe-assignment': 168,
+  '@typescript-eslint/no-unsafe-assignment': 167,
   // 32 -> 30 em 29/08/2026: os dois `where: AnyRecord` do dublê de Prisma em
   // catalog-publication.service.spec.ts ganharam FORMA, e `where.X.in.includes`
   // deixou de ser chamada sobre `any`.

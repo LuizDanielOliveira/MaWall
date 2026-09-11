@@ -1,5 +1,6 @@
 import {
   buildItemUpsertPayload,
+  collectPartnerSharedIds,
   planCatalogPublication,
   planItemOptionGroups,
   type ItemOptionGroupPlan,
@@ -7,6 +8,7 @@ import {
   type LocalModifierGroup,
   type LocalModifierOption,
   type PartnerCatalogSnapshot,
+  type PartnerOptionGroup,
 } from './catalog-publication';
 import {
   describeProviderError,
@@ -1107,6 +1109,191 @@ describe('buildItemUpsertPayload', () => {
       expect('optionGroups' in payload.products[0]).toBe(false);
       expect(payload.optionGroups).toEqual([]);
       expect(payload.options).toEqual([]);
+    });
+  });
+
+  describe('grupo compartilhado que ja existe no parceiro', () => {
+    // Provado na loja de teste em 11/09/2026: o PUT de item NOVO insere tudo
+    // que vem em products/optionGroups/options e o lote inteiro e recusado
+    // quando um id ja existe ("a product with the id '...' already exists").
+    // "Ponto da carne" em todo lanche e o caso normal — o segundo lanche so
+    // sobe se o grupo entrar como referencia, nao como criacao.
+    const groups: ItemOptionGroupPlan[] = [
+      {
+        localGroupId: 'group-1',
+        name: 'Ponto da carne',
+        min: 1,
+        max: 1,
+        sequence: 0,
+        options: [
+          {
+            localModifierId: 'opt-1',
+            name: 'Ao ponto',
+            priceCents: 0,
+            sequence: 0,
+          },
+          {
+            localModifierId: 'opt-2',
+            name: 'Bem passado',
+            priceCents: 0,
+            sequence: 1,
+          },
+        ],
+      },
+      {
+        localGroupId: 'group-2',
+        name: 'Adicionais',
+        min: 0,
+        max: 3,
+        sequence: 1,
+        options: [
+          {
+            localModifierId: 'opt-3',
+            name: 'Bacon',
+            priceCents: 599,
+            sequence: 0,
+          },
+        ],
+      },
+    ];
+    const withGroups = { ...base, optionGroups: groups };
+    const existing = {
+      groupIds: new Set(['group-1']),
+      optionIds: new Set(['opt-1', 'opt-2']),
+    };
+
+    it('item novo referencia o grupo existente sem recria-lo nem as opcoes', () => {
+      const payload = buildItemUpsertPayload(
+        withGroups,
+        'pc-1',
+        null,
+        existing,
+      );
+      // A referencia no produto principal fica INTEIRA: e ela que liga o
+      // item ao grupo que ja vive la.
+      expect(payload.products[0].optionGroups).toEqual([
+        { id: 'group-1', min: 1, max: 1, sequence: 0 },
+        { id: 'group-2', min: 0, max: 3, sequence: 1 },
+      ]);
+      expect(payload.optionGroups.map((group) => group.id)).toEqual([
+        'group-2',
+      ]);
+      expect(payload.options.map((option) => option.id)).toEqual(['opt-3']);
+      expect(payload.products.map((product) => product.id)).toEqual([
+        'prod-1',
+        'opt-3',
+      ]);
+    });
+
+    it('opcao cujo produto ja existe nao ganha entrada em products nem em grupo novo', () => {
+      const payload = buildItemUpsertPayload(withGroups, 'pc-1', null, {
+        groupIds: new Set<string>(),
+        optionIds: new Set(['opt-3']),
+      });
+      expect(payload.optionGroups.map((group) => group.id)).toEqual([
+        'group-1',
+        'group-2',
+      ]);
+      // O grupo novo continua listando a opcao (e por `optionIds` que ela
+      // entra no grupo); so a entrada de PRODUTO dela e omitida.
+      expect(payload.optionGroups[1].optionIds).toEqual(['opt-3']);
+      expect(payload.options.map((option) => option.id)).toEqual([
+        'opt-1',
+        'opt-2',
+        'opt-3',
+      ]);
+      expect(payload.products.map((product) => product.id)).toEqual([
+        'prod-1',
+        'opt-1',
+        'opt-2',
+      ]);
+    });
+
+    it('item que ja existe (UPDATE) segue com o payload inteiro', () => {
+      // Em modo de atualizacao o parceiro atualiza em vez de inserir; e por
+      // aqui que uma opcao nova entra num grupo compartilhado.
+      const payload = buildItemUpsertPayload(
+        { ...withGroups, action: 'UPDATE', partnerItemId: 'pi-1' },
+        'pc-1',
+        null,
+        existing,
+      );
+      expect(payload.optionGroups.map((group) => group.id)).toEqual([
+        'group-1',
+        'group-2',
+      ]);
+      expect(payload.options.map((option) => option.id)).toEqual([
+        'opt-1',
+        'opt-2',
+        'opt-3',
+      ]);
+      expect(payload.products.map((product) => product.id)).toEqual([
+        'prod-1',
+        'opt-1',
+        'opt-2',
+        'opt-3',
+      ]);
+    });
+
+    it('sem lista do parceiro, o payload e o de sempre', () => {
+      expect(buildItemUpsertPayload(withGroups, 'pc-1')).toEqual(
+        buildItemUpsertPayload(withGroups, 'pc-1', null, {
+          groupIds: new Set<string>(),
+          optionIds: new Set<string>(),
+        }),
+      );
+    });
+  });
+
+  describe('collectPartnerSharedIds', () => {
+    const partnerItem = (
+      id: string,
+      optionGroups?: PartnerOptionGroup[],
+    ): PartnerCatalogSnapshot['items'][number] => ({
+      id,
+      externalCode: null,
+      name: id,
+      priceCents: 100,
+      status: 'AVAILABLE',
+      categoryId: 'pc-1',
+      ...(optionGroups ? { optionGroups } : {}),
+    });
+
+    it('junta grupos e opcoes de TODOS os itens, pelos nossos ids, sem repetir', () => {
+      const shared = collectPartnerSharedIds({
+        items: [
+          partnerItem('a', [
+            {
+              id: 'group-1',
+              name: 'Ponto da carne',
+              min: 1,
+              max: 1,
+              options: [{ id: 'opt-1', name: 'Ao ponto', priceCents: 0 }],
+            },
+          ]),
+          partnerItem('b', [
+            {
+              id: 'group-1',
+              name: 'Ponto da carne',
+              min: 1,
+              max: 1,
+              options: [{ id: 'opt-1', name: 'Ao ponto', priceCents: 0 }],
+            },
+            // Grupo sem `options` (adapter que nao leu): o id do grupo conta
+            // mesmo assim — e ele que o lote recusaria.
+            { id: 'group-2', name: 'Adicionais', min: 0, max: 3 },
+          ]),
+          partnerItem('c'),
+        ],
+      });
+      expect([...shared.groupIds]).toEqual(['group-1', 'group-2']);
+      expect([...shared.optionIds]).toEqual(['opt-1']);
+    });
+
+    it('parceiro sem itens devolve conjuntos vazios', () => {
+      const shared = collectPartnerSharedIds({ items: [] });
+      expect(shared.groupIds.size).toBe(0);
+      expect(shared.optionIds.size).toBe(0);
     });
   });
 

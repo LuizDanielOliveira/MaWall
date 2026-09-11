@@ -774,6 +774,55 @@ export function samePublishedPhoto(
 }
 
 /**
+ * Grupos de complementos e opcoes que JA existem no parceiro, pelos NOSSOS ids
+ * (o PUT publica `ModifierGroup.id` e `Modifier.id` como ids de la).
+ *
+ * Existe porque o `PUT /items` de item NOVO e uma criacao em lote: tudo que
+ * vem em `products[]` / `optionGroups[]` / `options[]` e INSERIDO, e o
+ * parceiro recusa o lote inteiro quando um desses ids ja existe ("A constraint
+ * failed for the requested payload, a product with the id '...' already
+ * exists"). Grupo compartilhado ("Ponto da carne" em todo lanche, "Gelo e
+ * limao" em toda bebida) e o caso NORMAL de cardapio — e sem esta lista o
+ * segundo lanche nunca sobe, porque a opcao dele ja foi criada pelo primeiro.
+ * Provado na loja de teste em 11/09/2026: 6 itens publicados e 2 recusados
+ * exatamente pelos ids das opcoes "Com gelo" (3 produtos) e "Mal passada"
+ * (2 produtos).
+ */
+export type PartnerSharedIds = {
+  groupIds: ReadonlySet<string>;
+  optionIds: ReadonlySet<string>;
+};
+
+const EMPTY_SHARED_IDS: PartnerSharedIds = {
+  groupIds: new Set<string>(),
+  optionIds: new Set<string>(),
+};
+
+/**
+ * Junta os grupos e as opcoes de TODOS os itens do instantaneo do parceiro.
+ *
+ * Devolve `Set` mutavel de proposito: quem executa a publicacao acrescenta o
+ * que cada PUT aceito criou, para o item seguinte da mesma cadeia ja
+ * encontrar o grupo como existente. Grupo sem `options` (adapter que nao leu)
+ * conta como existente mesmo assim — o id do grupo e o que o lote recusaria.
+ */
+export function collectPartnerSharedIds(
+  partner: Pick<PartnerCatalogSnapshot, 'items'>,
+): { groupIds: Set<string>; optionIds: Set<string> } {
+  const groupIds = new Set<string>();
+  const optionIds = new Set<string>();
+  for (const item of partner.items) {
+    for (const group of item.optionGroups ?? []) {
+      if (group.id) groupIds.add(group.id);
+      for (const option of group.options ?? []) {
+        if (option.id) optionIds.add(option.id);
+      }
+    }
+  }
+  return { groupIds, optionIds };
+}
+
+/**
  * Corpo do `PUT /catalog/v2.0/merchants/{merchantId}/items`.
  *
  * O iFood separa OFERTA de COISA: `item` e a oferta (preco, categoria, status)
@@ -822,8 +871,23 @@ export function buildItemUpsertPayload(
   item: ItemPlan,
   partnerCategoryId: string,
   imagePath: string | null = null,
+  existing: PartnerSharedIds = EMPTY_SHARED_IDS,
 ) {
   const groups = item.optionGroups;
+  // Item NOVO (sem `partnerItemId`): o lote INSERE tudo que vier, e insercao
+  // de id existente derruba o lote inteiro (ver `PartnerSharedIds`). Grupo
+  // que ja vive no parceiro entra so como REFERENCIA no produto principal
+  // (`products[0].optionGroups`), sem reaparecer em `optionGroups`/`options`;
+  // opcao cujo produto ja existe nao ganha entrada em `products`. Item que
+  // JA existe (UPDATE) segue com o payload inteiro: nesse modo o parceiro
+  // atualiza em vez de inserir, e e por esse caminho que uma opcao nova entra
+  // num grupo compartilhado.
+  const creating = item.partnerItemId === null;
+  const newGroups = creating
+    ? groups.filter((group) => !existing.groupIds.has(group.localGroupId))
+    : groups;
+  const needsProductEntry = (option: ItemOptionPlan) =>
+    !creating || !existing.optionIds.has(option.localModifierId);
   const products: UpsertProductEntry[] = [
     {
       id: item.localProductId,
@@ -843,7 +907,7 @@ export function buildItemUpsertPayload(
         : {}),
     },
     ...groups.flatMap((group) =>
-      group.options.map((option) => ({
+      group.options.filter(needsProductEntry).map((option) => ({
         id: option.localModifierId,
         externalCode: option.localModifierId,
         name: option.name,
@@ -863,7 +927,7 @@ export function buildItemUpsertPayload(
       productId: item.localProductId,
     },
     products,
-    optionGroups: groups.map((group) => ({
+    optionGroups: newGroups.map((group) => ({
       id: group.localGroupId,
       name: group.name,
       externalCode: group.localGroupId,
@@ -873,7 +937,7 @@ export function buildItemUpsertPayload(
       max: group.max,
       optionIds: group.options.map((option) => option.localModifierId),
     })),
-    options: groups.flatMap((group) =>
+    options: newGroups.flatMap((group) =>
       group.options.map((option) => ({
         id: option.localModifierId,
         groupId: group.localGroupId,
