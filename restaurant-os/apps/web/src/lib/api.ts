@@ -3948,6 +3948,13 @@ export type OrderChannelSchedule = {
   /** Ultimo status publicado pelo parceiro (ex.: CONFIRMED, CANCELLED). */
   externalStatus?: string | null;
   /**
+   * Quem entrega: 'MERCHANT' (frota propria) ou 'IFOOD'. Vem na comanda do KDS
+   * (`ticketInclude` do servidor) para o passe dizer "aguardando despacho" ou
+   * "o entregador do iFood coleta" no lugar do botao. Null = nao informado, que
+   * conta como frota propria.
+   */
+  deliveredBy?: string | null;
+  /**
    * Estado do cancelamento de canal, SO para pedido CANCELLED (o cartao da
    * lista precisa distinguir "solicitado ao iFood" de "cancelado pelo iFood"
    * e de "o iFood recusou" sem uma chamada de logistica por pedido).

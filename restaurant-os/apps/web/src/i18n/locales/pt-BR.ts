@@ -503,6 +503,8 @@ const ptBR = {
         "O ticket já mudou de estado. Atualize a fila e tente novamente.",
       permission: "Você não tem permissão para executar esta ação.",
       unavailable: "A produção não respondeu. Tente novamente em instantes.",
+      channelOrder:
+        "Pedido de canal: o passe vai até Pronto. A saída é pelo despacho, pela Central de Rotas ou pelo iFood.",
     },
     // ---- KDS (novo quadro dual-mode da cozinha) ----------------------------
     mode: {
@@ -621,6 +623,16 @@ const ptBR = {
       start: "Iniciar preparo",
       ready: "Marcar pronto",
       deliver: "Entregue ao salão",
+      /*
+       * O passe NÃO conclui pedido de canal (homologação do iFood, 11/09/2026).
+       * Retirada e entrega sem corrida da loja trocam só o rótulo do botão; o
+       * resto vira a faixa que diz o que falta, no lugar dele.
+       */
+      pickedUp: "Retirado pelo cliente",
+      handedOff: "Entregue ao cliente",
+      awaitDispatch: "Pronto · aguardando despacho",
+      awaitCourier: "Pronto · o entregador do iFood coleta",
+      awaitPartner: "Pronto · o iFood conclui",
       undoReady: "Desfazer ({{seconds}}s)",
       undoDeliver: "Desfazer entrega ({{seconds}}s)",
       // Faixa do pendente: diz O QUE foi aceito e quando vai ao servidor.
@@ -3034,6 +3046,8 @@ const ptBR = {
       done: "iFood avisado — saiu para entrega.",
       hint: "Entrega própria: avisa o iFood que o pedido saiu. Quem despacha pela Central de Rotas não precisa clicar aqui.",
       error: "Não consegui avisar o iFood agora. Tente de novo.",
+      alreadyConcluded:
+        "O iFood já encerrou este pedido (concluído ou cancelado). Não há mais saída para avisar.",
     },
     channelCancel: {
       refusedTitle: "O iFood negou o cancelamento",

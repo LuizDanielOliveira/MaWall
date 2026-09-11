@@ -918,7 +918,10 @@ export class StockService {
   async auditConsumption(
     user: JwtPayload,
     changes: StockChange[],
-    context: { ticketId: string; scope: string },
+    context:
+      | { ticketId: string; scope: string }
+      // A baixa na porta da entrega da loja tambem consome (11/09/2026).
+      | { deliveryId: string; scope: string },
   ) {
     if (changes.length === 0) return;
     const branchId = this.getBranchId(user);
@@ -928,8 +931,8 @@ export class StockService {
       branchId,
       userId: user.sub,
       action: 'stock.consumed_by_order',
-      entity: 'KitchenTicket',
-      entityId: context.ticketId,
+      entity: 'ticketId' in context ? 'KitchenTicket' : 'DeliveryOrder',
+      entityId: 'ticketId' in context ? context.ticketId : context.deliveryId,
       metadata: this.toJson({ ...context, changes }),
     });
 

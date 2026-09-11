@@ -24,6 +24,11 @@ import { useKdsNow } from "./kds-clock";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
+  passReleaseConcludes,
+  passReleaseLabelKey,
+  ticketPassRelease,
+} from "./kds-pass-release";
+import {
   formatDeadline,
   formatElapsed,
   kdsStateKey,
@@ -179,6 +184,14 @@ function KdsTicketCardView({
       ? (settings?.autoPrintBarOnOrderSent ?? false)
       : (settings?.autoPrintKitchenOnOrderSent ?? false));
 
+  // ATE ONDE O PASSE LEVA ESTE PEDIDO (homologacao do iFood, 11/09/2026). O
+  // card PRONTO do pedido 6374 — iFood, entrega propria — oferecia "Entregue
+  // ao salao"; a cozinha tocou e o despacho sumiu do detalhe. Pedido do iFood e
+  // de entrega da loja com corrida param em PRONTO. Ver `kds-pass-release.ts`.
+  const release = ticketPassRelease(vm.ticket);
+  const passConcludes = passReleaseConcludes(release);
+  const awaitingChannel = vm.status === "READY" && !passConcludes;
+
   const action =
     vm.status === "OPEN"
       ? ({
@@ -194,10 +207,10 @@ function KdsTicketCardView({
             allowed: permissions.canReady,
             Icon: CheckCircle2,
           } as const)
-        : vm.status === "READY"
+        : vm.status === "READY" && passConcludes
           ? ({
               id: "deliver",
-              label: t("kds.card.deliver"),
+              label: t(passReleaseLabelKey(release)),
               allowed: permissions.canDeliver,
               Icon: PackageCheck,
             } as const)
@@ -427,6 +440,16 @@ function KdsTicketCardView({
 
       {pending ? (
         <PendingActionStrip vm={vm} pending={pending} onUndo={onUndo} />
+      ) : awaitingChannel ? (
+        /*
+         * O PASSE ACABOU AQUI. Pedido de canal PRONTO nao tem botao de entrega:
+         * a faixa diz quem leva dali (despacho, entregador do iFood, o iFood),
+         * no lugar exato do botao que a cozinha procuraria.
+         */
+        <p className="kds-ticket-awaiting" role="status">
+          <CheckCircle2 size={14} aria-hidden="true" />
+          {t(passReleaseLabelKey(release))}
+        </p>
       ) : action && !action.allowed ? (
         /*
          * SEM AUTORIDADE NAO E UM BOTAO APAGADO. Um botao desabilitado a um

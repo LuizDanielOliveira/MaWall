@@ -5872,6 +5872,57 @@ export async function applyPartnerOrderStatus(
             detail: safeErrorMessage(error),
           });
         }
+      } else {
+        /*
+         * CON: A PRODUCAO VIVA FECHA COMO ENTREGUE, junto com o pedido.
+         *
+         * Ate 11/09/2026 o CON so trocava o `Order.status`: quem fechava
+         * comanda e item era o "Entregue ao salao" do passe. Desde que o passe
+         * para em PRONTO para pedido do iFood (`pass-release-policy.ts`), o CON
+         * e o unico que conclui — e sem este passo a comanda ficava READY para
+         * sempre, contando como producao em aberto no `liveSnapshot` dos
+         * relatorios e fora do historico do passe, que so lista DELIVERED.
+         *
+         * TODA a producao viva, e nao so a pronta, como no ramo do CAN: o
+         * parceiro concluiu, a comida saiu, e uma comanda que a cozinha nem
+         * chegou a marcar pronta nao volta a ser trabalho. `readyAt` fica como
+         * esta — o que nunca foi pronto nao ganha carimbo inventado.
+         *
+         * Estoque NAO e aqui: a varredura do pedido concluido
+         * (`channel-order-review`) baixa ON_ITEM_READY e ON_ITEM_DELIVERED pelo
+         * carimbo `stockConsumedAt`, que sobrevive a este status.
+         */
+        await tx.kitchenTicket.updateMany({
+          where: {
+            orderId: existing.orderId,
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            status: {
+              in: [
+                KitchenTicketStatus.OPEN,
+                KitchenTicketStatus.IN_PREPARATION,
+                KitchenTicketStatus.READY,
+              ],
+            },
+          },
+          data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
+        });
+        await tx.orderItem.updateMany({
+          where: {
+            orderId: existing.orderId,
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            status: {
+              in: [
+                OrderItemStatus.QUEUED,
+                OrderItemStatus.SENT,
+                OrderItemStatus.IN_PREPARATION,
+                OrderItemStatus.READY,
+              ],
+            },
+          },
+          data: { status: OrderItemStatus.DELIVERED, deliveredAt: now },
+        });
       }
       updatedSink?.push(existing.orderId);
     } else if (cancellationEffects) {

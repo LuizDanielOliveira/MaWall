@@ -6,8 +6,10 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  DeliveryStatus,
   KitchenTicketStatus,
   OrderItemStatus,
+  OrderOrigin,
   OrderStatus,
   Prisma,
   StationType,
@@ -29,8 +31,28 @@ import {
 } from '../domain-events/domain-events.service';
 import { TicketActionDto } from './dto/ticket-action.dto';
 import { TicketQueryDto } from './dto/ticket-query.dto';
+import {
+  KITCHEN_DELIVER_CHANNEL_ORDER,
+  passMayConclude,
+  passReleaseVerdict,
+} from './pass-release-policy';
 
 type TicketScope = 'kitchen' | 'bar';
+
+/**
+ * Status do vinculo de canal em que a comida JA SAIU da cozinha: despachado,
+ * concluido ou cancelado pelo parceiro. Os dois vocabularios, porque o vinculo
+ * guarda o status do registro (DISPATCHED, CONCLUDED...) ou o codigo curto do
+ * evento (DSP, CON...), como `TERMINAL_ORDER_STATUS` no sync.
+ */
+const CHANNEL_LEFT_KITCHEN_STATUSES = [
+  'DISPATCHED',
+  'DSP',
+  'CONCLUDED',
+  'CON',
+  'CANCELLED',
+  'CAN',
+];
 
 @Injectable()
 export class KitchenService {
@@ -61,6 +83,9 @@ export class KitchenService {
       KitchenTicketStatus.IN_PREPARATION,
       KitchenTicketStatus.READY,
     ];
+    // So a fila ATIVA ganha o filtro do passe: o historico e a busca por
+    // status explicito continuam vendo tudo. Ver `activePassOrderWhere`.
+    const onlyActive = !query.status && !query.includeFinished;
 
     const tickets = await this.prisma.kitchenTicket.findMany({
       where: {
@@ -84,6 +109,7 @@ export class KitchenService {
                 },
               }
             : {}),
+          ...(onlyActive ? this.activePassOrderWhere() : {}),
         },
       },
       orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
@@ -91,6 +117,44 @@ export class KitchenService {
     });
 
     return this.attachWaiterNames(user.tenantId, tickets);
+  }
+
+  /**
+   * O PEDIDO QUE JA SAIU DA COZINHA POR OUTRO CAMINHO nao fica no passe.
+   *
+   * Desde 11/09/2026 o passe para em PRONTO para pedido do iFood e de entrega
+   * da loja publica (`pass-release-policy.ts`). Quem conclui e o CON do
+   * parceiro ou a baixa da corrida na Central de Rotas — e os dois FECHAM a
+   * comanda junto com o pedido. Entre a saida e a conclusao, porem, a comida ja
+   * saiu e a comanda continua READY: sem este filtro ela ficaria no trilho "No
+   * passe" e nos contadores de prontos ate o CON ou a baixa chegarem.
+   *
+   * So LEITURA. Em pedido de salao nada vivo some: o pedido so vira DELIVERED
+   * quando todas as comandas dele foram entregues.
+   */
+  private activePassOrderWhere() {
+    return {
+      status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+      NOT: [
+        {
+          channelLink: {
+            is: { externalStatus: { in: [...CHANNEL_LEFT_KITCHEN_STATUSES] } },
+          },
+        },
+        {
+          // Corrida em rota ou entregue so tira do passe pedido de CANAL: a
+          // entrega interna continua sendo concluida pelo passe, como sempre.
+          origin: { in: [OrderOrigin.IFOOD, OrderOrigin.PUBLIC_LINK] },
+          delivery: {
+            is: {
+              status: {
+                in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
+              },
+            },
+          },
+        },
+      ],
+    } satisfies Prisma.OrderWhereInput;
   }
 
   /** Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação. */
@@ -679,6 +743,27 @@ export class KitchenService {
       }
       if (ticket.status !== KitchenTicketStatus.READY) {
         throw new ConflictException('Apenas tickets READY podem ser entregues');
+      }
+      // O PASSE NAO CONCLUI PEDIDO DE CANAL (homologacao do iFood, 11/09/2026).
+      //
+      // O pedido 6374 — iFood, entrega propria — levou "Entregue ao salao" e
+      // virou DELIVERED aqui: o detalhe escondeu "Saiu para entrega" e o
+      // parceiro nunca recebeu DISPATCH_ORDER. Pedido do iFood e pedido de
+      // entrega da loja com corrida param em PRONTO; quem conclui e o canal ou
+      // a corrida. A guarda fica DEPOIS de `jaCumprido`, de proposito: o
+      // reenvio de uma entrega ja gravada (fila offline) continua sucesso
+      // vazio. E ANTES de qualquer escrita: comanda, itens, pedido e estoque
+      // ficam intocados. As tres rotas (cozinha, bar e mesa) passam por aqui.
+      const verdict = passReleaseVerdict(ticket.order);
+      if (!passMayConclude(verdict)) {
+        throw new ConflictException({
+          code: KITCHEN_DELIVER_CHANNEL_ORDER,
+          verdict,
+          message:
+            verdict === 'CHANNEL_OWNS_CONCLUSION'
+              ? 'Pedido do iFood: o passe vai ate PRONTO. Quem conclui e o iFood (despacho, coleta do entregador ou retirada).'
+              : 'Pedido da loja com entrega: o passe vai ate PRONTO. Quem conclui e a corrida na Central de Rotas.',
+        });
       }
 
       const now = new Date();
@@ -1412,6 +1497,11 @@ export class KitchenService {
               table: true,
             },
           },
+          // Ate onde o passe leva o pedido (`pass-release-policy`): a corrida
+          // viva da loja publica e quem entrega o pedido do iFood. A tela le os
+          // dois para trocar "Entregue ao salao" pela faixa do que falta.
+          delivery: { select: { status: true } },
+          channelLink: { select: { deliveredBy: true } },
         },
       },
       items: {

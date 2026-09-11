@@ -1,6 +1,10 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { ApiError, type KitchenTicket } from "../../lib/api";
 import i18n from "../../i18n";
+import {
+  passReleaseConcludes,
+  ticketPassRelease,
+} from "../../kds/kds-pass-release";
 import type {
   ActiveProductionStatus,
   ProductionMetricsData,
@@ -131,7 +135,11 @@ export function getPrimaryTicketAction(
   }
 
   if (ticket.status === "READY") {
-    return { id: "deliver", label: t("kds.actions.deliver") };
+    // Pedido de canal para em PRONTO no passe (homologacao do iFood,
+    // 11/09/2026): a mesma regra do KDS, em `kds-pass-release.ts`.
+    return passReleaseConcludes(ticketPassRelease(ticket))
+      ? { id: "deliver", label: t("kds.actions.deliver") }
+      : null;
   }
 
   return null;
@@ -344,12 +352,28 @@ export function shortProductionId(value: string) {
   return value.slice(-6).toUpperCase();
 }
 
+/** `code` do corpo da recusa do servidor, quando ele mandou um. */
+function serverErrorCode(error: ApiError): unknown {
+  const payload = error.payload;
+  return payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>).code
+    : undefined;
+}
+
 export function getProductionErrorMessage(t: Translator, error: unknown) {
   // Por status e transporte, nao por substring da frase do servidor.
   if (error instanceof ApiError) {
     if (error.status === 401) return t("kds.board.sessionExpired");
     if (error.status === 403) return t("kds.errors.permission");
     if (error.status === 404) return t("kds.errors.notFound");
+    // O passe tentou concluir pedido de canal (toque de antes da regra, fila
+    // offline): o motivo proprio, e nao o generico "o ticket mudou".
+    if (
+      error.status === 409 &&
+      serverErrorCode(error) === "KITCHEN_DELIVER_CHANNEL_ORDER"
+    ) {
+      return t("kds.errors.channelOrder");
+    }
     if (error.status === 409) return t("kds.errors.stateChanged");
   }
   return operatorErrorMessage(error, t, t("kds.errors.update"));
