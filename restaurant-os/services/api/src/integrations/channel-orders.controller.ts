@@ -29,7 +29,7 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import {
   isCursorRequest,
   OpaqueCursorCodec,
@@ -254,11 +254,12 @@ export class ChannelOrdersController {
   @RateLimitFailClosed()
   @Post('disputes/:disputeId/respond')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Disputa chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF` (500 com INTEGRATION_WRITES_ENABLED ligado).
+  // `execution: 'domain'`: a resposta a disputa e uma chamada inline ao
+  // provedor, que so aceita UMA decisao por disputa — a segunda e conflito la.
+  @RequireIdempotency({
+    scope: 'channel-order.respond-dispute',
+    execution: 'domain',
   })
   @RequirePermissions('order.item.cancel')
   respondDispute(
@@ -362,11 +363,11 @@ export class ChannelOrdersController {
   @RateLimitFailClosed()
   @Post(':id/validate-pickup-code')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Validacao pode chamar o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`; conferencia de codigo, inline no provedor,
+  // sem efeito local que um replay pudesse duplicar.
+  @RequireIdempotency({
+    scope: 'channel-order.validate-pickup-code',
+    execution: 'domain',
   })
   @RequirePermissions('order.view')
   validatePickupCode(
@@ -389,11 +390,10 @@ export class ChannelOrdersController {
   @RateLimitFailClosed()
   @Post(':id/verify-delivery-code')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Confirmacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`; mesma razao da conferencia de coleta acima.
+  @RequireIdempotency({
+    scope: 'channel-order.verify-delivery-code',
+    execution: 'domain',
   })
   @RequirePermissions('delivery.deliver')
   verifyDeliveryCode(

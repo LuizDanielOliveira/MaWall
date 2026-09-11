@@ -19,7 +19,7 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { CatalogPublicationService } from './catalog-publication.service';
 
 export class PublishCatalogDto {
@@ -85,11 +85,15 @@ export class CatalogPublicationController {
    */
   @Post('connections/:publicId/publish')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Publicacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`: com INTEGRATION_WRITES_ENABLED ligado (a
+  // homologacao do iFood, 10/09/2026) o interceptor respondia 500 por
+  // construcao e o catalogo nunca chegava ao parceiro. REQUIRED com
+  // `execution: 'domain'` porque a publicacao sao N chamadas ao provedor e
+  // nao pode rodar dentro da transacao do recibo HTTP; a identidade e do
+  // plano: uma segunda publicacao identica re-le o parceiro e vira UNCHANGED.
+  @RequireIdempotency({
+    scope: 'catalog-publication.publish',
+    execution: 'domain',
   })
   @RequirePermissions('menu.manage', 'product.view')
   @UseGuards(StepUpGuard)

@@ -21,7 +21,7 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { ChannelShippingService } from './channel-shipping.service';
 
 export class CreateShippingQuoteDto {
@@ -130,11 +130,12 @@ export class ChannelShippingController {
   /** Chama o entregador com a cotacao gravada. 202 do parceiro => REQUESTED. */
   @Post('requests')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Contratacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF` (500 com INTEGRATION_WRITES_ENABLED ligado).
+  // `execution: 'domain'`: a contratacao e uma chamada inline ao provedor e a
+  // cotacao gravada e quem da identidade ao pedido de entregador.
+  @RequireIdempotency({
+    scope: 'channel-shipping.request',
+    execution: 'domain',
   })
   @RequirePermissions('delivery.manage')
   request(
@@ -150,11 +151,10 @@ export class ChannelShippingController {
   /** Cancela SO o entregador; a entrega continua na Central de Rotas. */
   @Delete('requests/:id')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Cancelamento chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`; mesma razao da contratacao acima.
+  @RequireIdempotency({
+    scope: 'channel-shipping.cancel',
+    execution: 'domain',
   })
   @RequirePermissions('delivery.manage')
   cancel(
