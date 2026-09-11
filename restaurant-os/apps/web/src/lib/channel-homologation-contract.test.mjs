@@ -307,9 +307,15 @@ test("a SCHEDULED order never offers 'ready' (nor hides the warning) before prep
   assert.match(readyGate, /order\.origin === "IFOOD"/);
   assert.match(readyGate, /order\.status !== "DRAFT"/);
   assert.match(readyGate, /order\.status !== "CANCELLED"/);
+  // Desde 11/09/2026 o aviso de pronto NAO aparece em entrega propria: la o
+  // comando certo e o despacho ("Saiu para entrega"). readyToPickup e
+  // obrigatorio em TAKEOUT e DINE_IN e OPCIONAL em DELIVERY na doc do iFood,
+  // entao o contrato nao se perde; o que se perde e o clique errado (pedido
+  // 9547 da homologacao). A mesma regra mora em `kds-model.ts`.
+  assert.match(readyGate, /order\.channel === "TAKEAWAY"/);
   assert.match(
     readyGate,
-    /order\.channel === "TAKEAWAY" \|\| order\.channel === "DELIVERY"/,
+    /order\.channel === "DELIVERY" && logistics\?\.deliveredBy === "IFOOD"/,
   );
   // O aviso explicito aparece enquanto a hora nao chega.
   assert.match(detailPanel, /\{preparationNotDue && \(/);

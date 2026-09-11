@@ -248,11 +248,15 @@ export function needsChannelReadySignal(ticket: KitchenTicket): boolean {
   if (!order) return false;
   if (order.origin !== "IFOOD") return false;
   if (order.status === "DRAFT" || order.status === "CANCELLED") return false;
-  return (
-    order.channel === "TAKEAWAY" ||
-    order.channel === "DINE_IN" ||
-    order.channel === "DELIVERY"
-  );
+  // ENTREGA so quando quem entrega e o iFood: ai o aviso chama o entregador
+  // DELE. Em entrega PROPRIA o comando certo e o despacho ("Saiu para
+  // entrega", no detalhe do pedido) — readyToPickup e opcional na doc para
+  // DELIVERY e so confunde quem opera. Foi o clique errado no pedido 9547, na
+  // homologacao de 11/09/2026, com o wizard ja encerrado.
+  if (order.channel === "DELIVERY") {
+    return order.channelLink?.deliveredBy === "IFOOD";
+  }
+  return order.channel === "TAKEAWAY" || order.channel === "DINE_IN";
 }
 
 export function ticketCode(ticket: KitchenTicket): string {

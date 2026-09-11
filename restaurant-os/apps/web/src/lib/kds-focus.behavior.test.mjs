@@ -33,6 +33,7 @@ const {
   buildFocusQueue,
   FOCUS_NEXT_COUNT,
   kdsStateKey,
+  needsChannelReadySignal,
   sortTicketVMs,
   ticketFuseLeft,
   ticketRingPercent,
@@ -432,9 +433,11 @@ test("nada abre a gaveta do historico sozinho, e a janela nova saiu de vez", asy
  *
  * No Foco — o modo padrao — o pedido 6374 (iFood, entrega propria) chegou ao
  * trilho "No passe" com "Avisar o iFood" E "Entregue ao salão". A cozinha tocou
- * o segundo e o despacho sumiu. Agora o trilho mantem o aviso ao canal e, no
- * lugar da entrega, diz o que falta. O teste "montada: Agora grande..." acima
- * continua provando que o pedido de salao sai como sempre.
+ * o segundo e o despacho sumiu. Agora o trilho diz o que falta no lugar da
+ * entrega — e, desde 11/09/2026, em ENTREGA PROPRIA nem oferece "Avisar o
+ * iFood": aquele botao manda readyToPickup, que nao e despacho. O teste
+ * "montada: Agora grande..." acima continua provando que o pedido de salao sai
+ * como sempre.
  */
 function channelReadyOrder(id, order, { source, origin }) {
   const base = vm(id, "READY", 12, 10, {
@@ -449,7 +452,12 @@ function channelReadyOrder(id, order, { source, origin }) {
   return {
     vm: pronto,
     pass: {
-      ...passOrder([pronto], { complete: true, channelReady: source === "ifood" }),
+      // O aviso ao canal sai da REGRA, nao de um booleano escrito a mao: era
+      // assim que este teste "provava" um botao que a regra nao oferece.
+      ...passOrder([pronto], {
+        complete: true,
+        channelReady: needsChannelReadySignal(pronto.ticket),
+      }),
       source,
       origin,
     },
@@ -468,9 +476,12 @@ test("montada: pedido iFood de entrega no passe não oferece Entregue ao salão"
   assert.match(rail, /#120/);
   assert.doesNotMatch(markup, /class="kds-ticket-action action-deliver"/);
   assert.doesNotMatch(markup, /Entregue ao salão/);
-  // O aviso ao canal continua: e ele que o iFood espera do passe.
-  assert.match(rail, /class="kds-ticket-action action-notify"/);
-  assert.match(rail, /Avisar o iFood/);
+  // ENTREGA PROPRIA nao recebe "Avisar o iFood": o comando certo e o despacho,
+  // no detalhe do pedido. Sobra a faixa dizendo o que falta. Quando quem
+  // entrega e o iFood (`deliveredBy`), o botao continua — o teste da vista
+  // Passe, logo abaixo, prova o outro lado.
+  assert.doesNotMatch(rail, /class="kds-ticket-action action-notify"/);
+  assert.doesNotMatch(rail, /Avisar o iFood/);
   assert.match(rail, /class="kds-pass-awaiting" role="status"/);
   assert.match(rail, /aguardando despacho/i);
 });

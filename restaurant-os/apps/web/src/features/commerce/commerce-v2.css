@@ -2354,6 +2354,40 @@
     color-mix(in srgb, var(--ros-danger) 40%, transparent);
 }
 
+/* ===== Desfecho no parceiro (despachado / concluido) ===== */
+/* A Etapa 5 da homologacao pede ver "Concluido": o CON do iFood virava so
+   "Entregue", que e o que um pedido de mesa tambem diz. Mesma forma do chip de
+   cancelamento. */
+.commerce-v2 .channel-conclusion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-right: 0.35rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  font-family: var(--ros-font-ui);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.commerce-v2 .channel-conclusion-chip.is-concluded {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-success) 34%, transparent);
+}
+
+.commerce-v2 .channel-conclusion-chip.is-dispatched {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-info) 34%, transparent);
+}
+
 /* A secao da recusa (ja existia sem regra) e a das outras fases partilham a
    moldura: borda a esquerda no tom do estado, para o olho achar antes de ler. */
 .commerce-v2 .channel-cancel-refused,
