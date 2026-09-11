@@ -69,7 +69,7 @@ cinco, nao ha passo "Concluir", e "Validar pedidos" nao existia la.
 
 | Módulo | Processo oficial | Aplica-se a nós? | Ordem sugerida |
 | --- | --- | --- | --- |
-| **Order** (+ Events) | Wizard self-service no Portal (Homologação > Nova homologação), 8 passos, relatório na hora, **1 tentativa por app a cada 4 h**, depois análise final de especialistas. (Portal antigo: chamado + sessão de ~45 min, 15 dias por reprovação.) | **Sim — é o que libera produção.** | 1º |
+| **Order** (+ Events) | Wizard self-service no Portal (Homologação > Nova homologação), 5 etapas (§2), relatório na hora, **1 tentativa por app a cada 4 h**, depois análise final de especialistas. (Portal antigo: chamado + sessão de ~45 min, 15 dias por reprovação.) | **Sim — é o que libera produção.** | 1º |
 | **Catalog** | Chamado + reunião com analista; demonstra pela UI final (curl isolado cancela a reunião); 15 dias por reprovação. | Sim (publicamos cardápio). | 2º |
 | **Merchant** | Chamado + checklist de endpoints (merchants, status, interruptions, opening-hours). | Sim (painel "Loja no iFood"). | 2º (pode ir junto do Catalog) |
 | **Financial** | Chamado + formulário + reunião; exige TODAS as APIs (Sales, Financial Events, Reconciliation, On-Demand, Settlement, Anticipation); integração parcial = rejeição. | Sim — **as 6 APIs construídas e provadas no sandbox em 22/08** (aba "Financeiro" da conexão; ver §4b). | 3º — chamado + reunião |
@@ -104,16 +104,44 @@ de teste; nosso sistema precisa estar pollando essa loja):
       ("PRODUTO 1 - NÃO ENTREGAR…") os vínculos por nome já existem.
 - [ ] Comissão configurada (12% / 23% / 3,2% são os presets oficiais; trocar
       pelos números do contrato antes de produção).
-- [ ] `autoAcceptOrders` **desligado** na conexão durante o wizard: o passo
-      "confirmar" é seu, e com aceite automático o roteiro "status alterado
-      no Gestor de Pedidos" vira corrida (409 no nosso confirm).
+- [ ] `autoAcceptOrders` **ligado** na conexão durante o wizard de 5 etapas
+      (recomendação de 11/09; a decisão é do dono) e **desligado logo depois
+      do relatório**. Caminho: Integrações > iFood > aba Loja > "Aceite
+      automático", com segundo fator. Até 10/09 este item mandava desligar por
+      causa da corrida com o roteiro "status alterado no Gestor de Pedidos";
+      esse roteiro não existe no wizard atual, e a corrida já é absorvida (o
+      409 vira REJECTED e o CFM reconcilia). Com aceite à mão o Confirmado
+      zerou em 11/09 (§2-bis), e o troubleshooting da doc do iFood recomenda
+      a confirmação automática para o erro 902. Condições:
+      - Aguardando vazia antes de ligar: a varredura confirma DRAFT de até 1 h.
+      - Anotar a hora: a troca do interruptor não é auditada.
+      - Alguém olhando Aguardando para aceitar à mão o que parar mais de 60 s.
+      - Com aceite automático, a Etapa 3 usa "Cancelar no iFood" (recusar
+        exige pedido ainda em Aguardando).
+- [ ] Autoridade ORDER também com `ownsKitchenTickets`: sem ela o KDS não
+      recebe comanda.
+- [ ] Código de cancelamento com cota: no `ProviderCommandJournal`, contar
+      `REQUEST_CANCELLATION` não `ABANDONED` das últimas 12 h por
+      `payload->>'code'` e escolher um código com 3 usos ou menos (teto do
+      iFood: 5 por código em 12 h). Em 11/09 às 18:30 só o 501 tinha uso (1).
+- [ ] Nenhum comando `PENDING`/`IN_FLIGHT` parado na conexão: o escoamento
+      pega 20 por vez, em ordem de chegada, e catálogo parado passa na frente
+      do confirm e do dispatch. Em 11/09 às 18:30: zero.
 - [ ] Painel de prontidão (`/api/integrations/readiness`): `connection_active`,
       `polling_recent`, `orders_awaiting_reprocess`, `products_unmapped`,
       `cancellation_reasons`, `disputes_pending` todos READY.
 - [ ] Impressora/PDF da comanda configurada (o analista pede para ver a comanda).
-- [ ] Internet estável; tela do sistema aberta em **Central de Pedidos**, com
-      som ligado; KDS aberto em outra aba; `Integrações > iFood > Saúde` numa
-      terceira.
+- [ ] Posto à prova de pausa (11/09). Janela A: só o Portal, com o modal da
+      homologação aberto, sem F5 e sem suspensão da máquina. Janela B: o
+      sistema logado como Proprietário, com abas **Central de Pedidos >
+      Aguardando** (som ligado), detalhe do pedido, **Integrações > iFood >
+      Atividade > Comandos enviados** e o KDS só para olhar. A aba **Saúde**
+      não vai como evidência: o alerta de uso indevido dura 24 h e a caixa
+      vermelha aparece na captura. Se der, duas pessoas: uma no Portal e nas
+      capturas, outra no sistema.
+- [ ] Planilha de bordo, uma linha por ação: etapa, número e ID do pedido
+      nomeado pelo Portal, hora, clique, linha do diário, captura. O sistema
+      não guarda qual etapa usou qual pedido.
 
 ## 1-bis. O wizard do Portal, como ele aparece de fato (observado em 09/09/2026)
 
@@ -161,21 +189,63 @@ funciona mas obriga a repetir a mesma credencial em cada filial. Mover para o
 nível de plataforma é dívida registrada — vale fazer **antes do segundo
 cliente**, não depois.
 
-## 2. O que o wizard testa e o que fazer em cada passo
+## 2. O wizard de 5 etapas: o que fazer em cada uma
 
-Fonte: critérios oficiais do módulo Order/Events. Coluna "nosso lado" = onde
-clicar e o que o analista vai ver.
+> **Reescrito em 11/09/2026**, depois da tentativa reprovada (§2-bis). A tabela
+> antiga tinha oito passos, mandava fechar o passe com "Entregue ao salão" e
+> despachar pela Central de Rotas; as duas coisas travaram pedido de verdade.
+> Contrato conferido na doc oficial (developer.ifood.com.br, módulo Order,
+> página "Endpoints"), lida em 11/09.
 
-| # | Passo do wizard | Critério oficial | Nosso lado |
+| Etapa | Critério oficial | Clique no sistema | Evidência (captura) |
 | --- | --- | --- | --- |
-| 1 | Selecionar app de teste, loja de teste, tipo **Polling** | — | Nada a fazer. Não escolher Webhook (exige URL pública HTTPS; polling é o que está provado). |
-| 2 | Conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de TODOS os eventos, uma vez, logo após persistir; 204 = vazio. | Automático. Evidência: `IntegrationSyncCursor.updatedAt` andando a cada ~30 s; `Saúde` mostra "leitura de eventos há menos de 5 min". |
-| 3 | Pedido imediato: **receber** | Materializar em ≤30 s; exibir tudo (§3). Detalhe 404 logo após o evento → retry com backoff até 10 min (corrigido em 22/08: antes confirmávamos o evento e perdíamos o pedido). | A campainha toca e o pedido aparece em **Central de Pedidos > Aguardando**. Não precisa recarregar. |
-| 4 | **Confirmar** | Até **8 min** do `createdAt` — **em DELIVERY e TAKEOUT, imediato E agendado** (ver nota 2). 202 assíncrono; o CFM volta pelo polling. | Clicar **Aceitar**. Diário: `ACCEPT_ORDER SUCCEEDED`; comanda abre na cozinha; evento CFM fecha o laço. Cronômetro do SLA na fila (22/08; passou a valer para o agendado em 29/08). |
-| 5 | **Cancelar** (pedido imediato) | `GET cancellationReasons` **dinâmico** (hardcode reprova) → operador escolhe → `POST requestCancellation` com `cancellationCode` → refletir CANCELLED / CANCELLATION_REQUEST_FAILED. | Pedido novo: **Recusar** (abre a lista ao vivo). Pedido já aceito: **Cancelar no iFood** (22/08 — antes não existia caminho pelo parceiro). Mensagem honesta: "cancelamento solicitado"; o CAN do polling fecha. |
-| 6 | **Despachar** | `POST dispatch` com entrega própria (`deliveredBy MERCHANT`); TAKEOUT usa `readyToPickup` e nunca `dispatch`; entrega do iFood nunca recebe nosso dispatch. | Cozinha: **Marcar pronto** e o passe PARA em Pronto — pedido do iFood não tem **Entregue ao salão** (desde 11/09/2026 o KDS mostra "Pronto · aguardando despacho" e o servidor recusa com `KITCHEN_DELIVER_CHANNEL_ORDER`; foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936). TAKEOUT/DINE_IN: botão **Avisar o iFood** no passe = readyToPickup, nunca despacho. Saída para entrega pela **Central de Rotas** (despacho) ou **Saiu para entrega** no detalhe do pedido = `POST /api/channel-orders/:id/dispatch` (quem não usa a Central; exige header `idempotency-key`). Diário: `DISPATCH_ORDER SUCCEEDED` (provado 21/08). |
-| 7 | **Concluir** | Entrega própria: o iFood conclui sozinho após o dispatch (evento CON); entregador pode confirmar em confirmacao-entrega-propria.ifood.com.br com o **localizador**. | Nada a clicar. CON → pedido local DELIVERED. |
-| 8 | Relatório | Aprovado → análise final de especialistas → orientação para o app de produção. Rejeitado → corrigir e tentar de novo **4 h** depois. | Guardar o relatório em `docs/releases/`. |
+| 1. Testar conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de todos os eventos logo após persistir; 204 = vazio. | Nenhum. Se o Portal disser "Erro ao tentar validar presença do aplicativo", esperar ~35 s e clicar de novo, sem mexer no sistema. | Integrações > iFood > aba **Loja** (conectado) e **Atividade > Resumo** (leituras a cada ~32 s). Nunca "Eventos recebidos": lista recibo de webhook e fica vazia com polling. |
+| 2. Receber e confirmar | Confirmar em até **8 min do `createdAt`**, DELIVERY e TAKEOUT, imediato e agendado. `POST /order/v1.0/orders/{id}/confirm`, 202 assíncrono; o CFM volta pelo polling. | Com o **aceite automático ligado** (§1), nenhum: o pedido sai de Aguardando em ~40 s. Pedido parado mais de 60 s: **Aceitar pedido** (a chave do comando é a mesma, não duplica). | Pedido na Central com os itens; comanda no KDS (sem tocar); **Comandos enviados** com `ACCEPT_ORDER SUCCEEDED`. |
+| 3. Cancelar pedidos | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<código>"}`** → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda em Aguardando: **Recusar**. Esperar a lista carregar e escolher o código com cota (§1). | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood". |
+| 4. Despachar pedidos | Entrega própria: `POST /order/v1.0/orders/{id}/dispatch` com corpo **`{"deliveredBy": "MERCHANT"}`**. Entrega do iFood nunca recebe nosso dispatch. `readyToPickup` é obrigatório só em TAKEOUT e DINE_IN. | Reler o pedido nomeado (a etapa já trocou de pedido sozinha). Detalhe > **Saiu para entrega**; não precisa marcar pronto antes. Nunca **Entregue ao salão**, nunca **Avisar o iFood** em entrega, nunca Central de Rotas. Na cozinha o pedido de canal **para em PRONTO**: o KDS mostra a faixa "Pronto · aguardando despacho" e o servidor recusa a entrega pelo passe com `KITCHEN_DELIVER_CHANNEL_ORDER` — foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936 em 11/09. | `DISPATCH_ORDER SUCCEEDED`; vínculo DISPATCHED na leitura seguinte. |
+| 5. Validar pedidos | O iFood conclui sozinho (evento CON) depois do dispatch. | Nenhum: só observar. Nunca "Confirmar entrega" com código. | Detalhe do pedido com a linha do tempo do CON; **Comandos enviados**. |
+| Relatório | Aprovado → análise final de especialistas. Reprovado → nova tentativa **4 h** depois. | — | Guardar em `docs/releases/` e anotar qual pedido cada cenário avaliou (botão "Visualizar"). |
+
+### 2-bis. A tentativa de 11/09/2026: 30/60, e por quê
+
+Relatório: **Confirmado, Cancelado e Despachado Imediato zerados**; os outros
+cenários passaram. O Portal avisou "6 pedido(s) descartado(s) devido à
+retomada da homologação após pausa". O que o banco da homologação mostra
+(horário local):
+
+- **A pausa custou os dois primeiros lotes.** Os 6 descartados eram os lotes A
+  e B, que tinham as confirmações em ~40 s e o nosso cancelamento aceito pelo
+  iFood (pedido 1173, código 501, 17:12:13). O polling não parou: 246
+  leituras, maior intervalo 33 s, 0 falhas. A pausa foi no fluxo do Portal.
+- **Depois da retomada, a confirmação dependeu de clique humano.** O lote C
+  (17:17) só foi aceito às 17:25, colado no prazo de 8 min.
+- **Duas divergências reais de contrato**, corrigidas no adapter em 11/09: o
+  `dispatch` ia com corpo `{}` (a doc manda `{"deliveredBy": "MERCHANT"}`), e o
+  `requestCancellation` mandava a descrição em `reason` mais um
+  `cancellationCode` fora do contrato (a doc manda `{"reason": "501"}`, o
+  código). O sandbox aceitava as duas formas; o avaliador não é obrigado a
+  aceitar.
+- **O passe travou um despacho.** "Entregue ao salão" no pedido 6374 gravou
+  DELIVERED, a tela escondeu "Saiu para entrega" e o Portal trocou o pedido da
+  etapa (o 2953, despachado pela tela às 17:28:00, `DISPATCH_ORDER SUCCEEDED`).
+  Conserto no PR do passe: pedido de canal para em PRONTO, com as ações do
+  canal ainda disponíveis.
+- O iFood cancelou sozinho os pedidos que sobraram às 17:36.
+- **Não se sabe** qual pedido cada cenário avaliou depois da retomada, nem por
+  que o 2953 não contou no Despachado Imediato. A resposta está no
+  "Visualizar" da tentativa; conferir antes da próxima.
+
+**Regras que saem disso para a próxima tentativa:**
+
+1. Janela do Portal só com o modal da homologação: nunca fechar, recarregar,
+   voltar ou deixar o computador dormir. Toda pausa descarta o que veio antes.
+2. Aceite automático ligado durante o wizard (§1). Etapa sem pedido parado.
+3. Em cada etapa, reler o pedido nomeado e agir só nele (e só em pedidos
+   nascidos depois da última retomada).
+4. Pedido de canal nunca passa por "Entregue ao salão": no KDS, só até
+   **Marcar pronto**.
+5. Nada de merge, redeploy, troca de variável, "Sincronizar agora" ou "Replay
+   completo" da abertura do Portal até o relatório.
 
 Critérios adicionais que o avaliador (ou a análise final) olha:
 
@@ -277,11 +347,15 @@ Cada linha é um pedido de teste gerado no Portal (Testes > Gerar pedido de
 teste; o modo manual permite cenários como agendado, takeout, dinheiro com
 troco, cupom). Registrar resultado e `ProviderCommandJournal`.
 
-1. Imediato DELIVERY, pagamento no app → receber → Aceitar → KDS → Entregue →
-   despachar → CON. **Provado 21/08** (#3683): ACCEPT_ORDER, START_PREPARATION,
-   DISPATCH_ORDER SUCCEEDED.
+1. Imediato DELIVERY, pagamento no app → receber → Aceitar → KDS até **Marcar
+   pronto** (nunca "Entregue ao salão" em pedido de canal) → **Saiu para
+   entrega** no detalhe → CON. **Provado 21/08** (#3683) e de novo em 11/09
+   (2953): ACCEPT_ORDER, START_PREPARATION, DISPATCH_ORDER SUCCEEDED. O corpo
+   `{"deliveredBy": "MERCHANT"}` só passou a sair em 11/09.
 2. Imediato → Aceitar → **Cancelar no iFood** com motivo da lista → CAN volta →
-   pedido/comanda/itens cancelados. **A PROVAR** (código novo de 22/08).
+   pedido/comanda/itens cancelados. **Provado 11/09** (1173, código 501,
+   REQUEST_CANCELLATION SUCCEEDED e CAN), ainda com o corpo antigo; o corpo
+   `{"reason": "<código>"}` só passou a sair depois.
 3. Imediato → **Recusar** com motivo → CAN. **A PROVAR no sandbox atual**
    (provado em julho).
 4. Agendado (manual) → chip AGENDADO → Aceitar → comanda só na hora →
