@@ -918,6 +918,15 @@ export function buildJourneyServices(
     realtime,
     bills,
     idempotency,
+    // Estorno e config no padrao da jornada. O ESTOQUE entra como em producao:
+    // a baixa na porta do pedido da loja com corrida dispara ON_ITEM_DELIVERED,
+    // porque o passe nao conclui mais esse pedido (11/09/2026). E o JOURNAL
+    // tambem, porque a mesma baixa conclui o pedido e a jornada afirma o
+    // `order.status.changed` que a projecao le.
+    undefined,
+    undefined,
+    stock,
+    domainEvents,
   );
 
   return {

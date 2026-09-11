@@ -2474,6 +2474,9 @@ export class ChannelOrderReviewService {
             externalId: true,
             deliveredBy: true,
             preparationStartAt: true,
+            // Ultimo status publicado pelo PARCEIRO: um pedido que ele ja
+            // concluiu ou cancelou nao recebe despacho (ver a guarda abaixo).
+            externalStatus: true,
           },
         },
       },
@@ -2508,6 +2511,23 @@ export class ChannelOrderReviewService {
     }
     if (order.status === OrderStatus.CANCELLED) {
       throw new ConflictException('Este pedido foi cancelado.');
+    }
+    // DELIVERED AQUI NAO E RECUSA — e isso e de proposito. Os pedidos 6374,
+    // 6230 e 7936 da homologacao (11/09/2026) viraram DELIVERED pelo "Entregue
+    // ao salao" do passe, sem despacho nenhum, e o despacho deles precisa
+    // continuar possivel. O que decide "ja acabou" e o PARCEIRO: vinculo
+    // concluido ou cancelado la nao recebe DISPATCH_ORDER, porque seria um
+    // comando para pedido encerrado — e o erro do parceiro entra na metrica de
+    // uso indevido. A tela voltou a oferecer o botao para pedido DELIVERED, e o
+    // vinculo lido por ela pode estar defasado: esta guarda e a do servidor.
+    const partnerClosedStatuses = ['CONCLUDED', 'CON', 'CANCELLED', 'CAN'];
+    if (partnerClosedStatuses.includes(order.channelLink.externalStatus)) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPATCH_ALREADY_CONCLUDED',
+        message:
+          'O parceiro ja concluiu ou cancelou este pedido: despachar agora ' +
+          'seria um comando para pedido encerrado.',
+      });
     }
     // Mesma regra do agendado que vale para o "pronto": despachar antes da
     // janela combinada e a mesma violacao literal de homologacao.
@@ -3543,6 +3563,30 @@ export class ChannelOrderReviewService {
           'ON_ORDER_SENT',
         );
         stockApplied = changes.length;
+        // O PEDIDO QUE O PARCEIRO CONCLUIU (11/09/2026). Desde que o passe
+        // parou em PRONTO para pedido do iFood, "Entregue ao salao" deixou de
+        // ser o gatilho de ON_ITEM_DELIVERED desses itens — e esse e o momento
+        // PADRAO da filial. Quem conclui e o CON, que traz o pedido para ca
+        // (terceiro ramo da varredura: DELIVERED com item sem baixa). Com o
+        // pedido entregue, pronto e entregue ja aconteceram de verdade; so
+        // ON_ORDER_SENT aqui deixaria o item congelado nesses momentos sem
+        // baixa, e o pedido voltaria a cada ciclo ocupando o teto da varredura.
+        // Cada chamada so baixa o item cujo momento congelado casa o evento, e
+        // a baixa e idempotente por `stockConsumedAt`: nada dobra.
+        if (alreadyDelivered) {
+          for (const timing of [
+            'ON_ITEM_READY',
+            'ON_ITEM_DELIVERED',
+          ] as const) {
+            const delivered = await this.stock.consumeOrderItemsAtTiming(
+              tx,
+              actor,
+              pendingStockItemIds,
+              timing,
+            );
+            stockApplied += delivered.length;
+          }
+        }
       }
       return { deliveryCreated, stockApplied };
     });

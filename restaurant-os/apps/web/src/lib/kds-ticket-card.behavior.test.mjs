@@ -105,3 +105,108 @@ test("sem pendente: nenhuma faixa, e o botao de avanco de sempre", async () => {
   assert.match(markup, /class="kds-ticket-action action-ready"/);
   assert.match(markup, /Marcar pronto/);
 });
+
+/*
+ * O PASSE NAO CONCLUI PEDIDO DE CANAL (homologacao do iFood, 11/09/2026).
+ *
+ * O card PRONTO do pedido 6374 (iFood, entrega propria) oferecia "Entregue ao
+ * salão". A cozinha tocou, o pedido virou DELIVERED e o "Saiu para entrega"
+ * sumiu do detalhe. A regra do dono: iFood e entrega da loja publica param em
+ * PRONTO; no lugar do botao, a faixa diz o que falta. O salao nao muda.
+ *
+ * O pedido entra CRU em `ticket.order` (origin, channel, corrida, deliveredBy),
+ * como a API manda: e dali que o card decide, e nao do rotulo do view-model.
+ */
+function readyVm(order, { source, origin }) {
+  return {
+    ...vm("READY"),
+    source,
+    origin,
+    ticket: { items: [], readyAt: null, updatedAt: null, order },
+  };
+}
+
+test("pronto do iFood de entrega: sem 'Entregue ao salão', com a faixa do que falta", async () => {
+  const markup = await mount({
+    vm: readyVm(
+      { origin: "IFOOD", channel: "DELIVERY" },
+      { source: "ifood", origin: "delivery" },
+    ),
+  });
+  assert.doesNotMatch(markup, /class="kds-ticket-action action-deliver"/);
+  assert.doesNotMatch(markup, /Entregue ao salão/);
+  assert.match(markup, /class="kds-ticket-awaiting" role="status"/);
+  assert.match(markup, /Pronto · aguardando despacho/);
+});
+
+test("iFood: entrega do iFood diz que o entregador dele coleta; retirada diz que o iFood conclui", async () => {
+  const courier = await mount({
+    vm: readyVm(
+      {
+        origin: "IFOOD",
+        channel: "DELIVERY",
+        channelLink: { deliveredBy: "IFOOD" },
+      },
+      { source: "ifood", origin: "delivery" },
+    ),
+  });
+  assert.doesNotMatch(courier, /action-deliver/);
+  assert.match(courier, /Pronto · o entregador do iFood coleta/);
+
+  const takeout = await mount({
+    vm: readyVm(
+      { origin: "IFOOD", channel: "TAKEAWAY" },
+      { source: "ifood", origin: "takeaway" },
+    ),
+  });
+  assert.doesNotMatch(takeout, /action-deliver/);
+  assert.match(takeout, /Pronto · o iFood conclui/);
+});
+
+test("loja pública: corrida aguarda despacho; retirada é 'Retirado pelo cliente'; sem corrida é 'Entregue ao cliente'", async () => {
+  const route = await mount({
+    vm: readyVm(
+      {
+        origin: "PUBLIC_LINK",
+        channel: "DELIVERY",
+        delivery: { status: "PENDING" },
+      },
+      { source: "publicLink", origin: "delivery" },
+    ),
+  });
+  assert.doesNotMatch(route, /class="kds-ticket-action action-deliver"/);
+  assert.doesNotMatch(route, /Entregue ao salão/);
+  assert.match(route, /Pronto · aguardando despacho/);
+
+  const pickup = await mount({
+    vm: readyVm(
+      { origin: "PUBLIC_LINK", channel: "TAKEAWAY" },
+      { source: "publicLink", origin: "takeaway" },
+    ),
+  });
+  assert.match(pickup, /class="kds-ticket-action action-deliver"/);
+  assert.match(pickup, /Retirado pelo cliente/);
+  assert.doesNotMatch(pickup, /Entregue ao salão/);
+
+  const noRoute = await mount({
+    vm: readyVm(
+      { origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: null },
+      { source: "publicLink", origin: "delivery" },
+    ),
+  });
+  assert.match(noRoute, /class="kds-ticket-action action-deliver"/);
+  assert.match(noRoute, /Entregue ao cliente/);
+  assert.doesNotMatch(noRoute, /Entregue ao salão/);
+});
+
+test("mesa do salão continua com 'Entregue ao salão' e sem faixa", async () => {
+  const markup = await mount({
+    vm: readyVm(
+      { origin: "INTERNAL", channel: "DINE_IN" },
+      { source: "internal", origin: "hall" },
+    ),
+  });
+  assert.match(markup, /class="kds-ticket-action action-deliver"/);
+  assert.match(markup, /Entregue ao salão/);
+  assert.doesNotMatch(markup, /kds-ticket-awaiting/);
+});

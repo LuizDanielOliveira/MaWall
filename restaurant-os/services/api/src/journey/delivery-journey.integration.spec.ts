@@ -591,6 +591,44 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
       expect(delivery.amountReceivedCents).toBe(TOTAL_CENTS);
       expect(delivery.changeCents).toBe(CHANGE_CENTS);
 
+      // E A BAIXA CONCLUI O PEDIDO. O passe nao entrega pedido da loja com
+      // corrida viva: quem conclui e esta baixa. Sem isto, pedido, comanda e
+      // itens ficavam READY para sempre — "So atrasados" eterno, producao em
+      // aberto nos relatorios e nada no historico do passe.
+      const concluido = await world.services.prisma.order.findFirstOrThrow({
+        where: { id: journey.orderId, tenantId: world.tenantId },
+        include: { items: true, kitchenTickets: true },
+      });
+      expect(concluido.status).toBe(OrderStatus.DELIVERED);
+      for (const item of concluido.items) {
+        expect(item.status).toBe(OrderItemStatus.DELIVERED);
+        expect(item.deliveredAt).not.toBeNull();
+      }
+      for (const ticket of concluido.kitchenTickets) {
+        expect(ticket.status).toBe(KitchenTicketStatus.DELIVERED);
+        expect(ticket.deliveredAt).not.toBeNull();
+      }
+      // E o journal acompanha: a projeção não pode congelar o pedido em READY.
+      await world.effects.expectJournaled({
+        aggregateType: 'Order',
+        aggregateId: journey.orderId,
+        eventType: 'order.item.delivered',
+      });
+      const statusEvents = await world.services.prisma.eventStoreEntry.findMany(
+        {
+          where: {
+            tenantId: world.tenantId,
+            aggregateType: 'Order',
+            aggregateId: journey.orderId,
+            eventType: 'order.status.changed',
+          },
+          orderBy: { globalSequence: 'asc' },
+        },
+      );
+      expect(statusEvents.at(-1)?.payload).toMatchObject({
+        status: OrderStatus.DELIVERED,
+      });
+
       // O dinheiro tem endereço: o caixa aberto, com a chave do comando amarrada
       // ao recebimento — é o que torna o retry de rede um replay e não um roubo.
       const payment =

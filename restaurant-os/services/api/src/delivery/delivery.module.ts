@@ -9,6 +9,7 @@ import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
 import { OrdersModule } from '../orders/orders.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 import { PaymentsModule } from '../payments/payments.module';
@@ -33,6 +34,16 @@ import { PaymentsModule } from '../payments/payments.module';
     AuthModule,
     OrdersModule,
     BillsModule,
+    /*
+     * `InventoryModule` entra pela baixa na porta (11/09/2026): o passe nao
+     * conclui mais pedido de entrega da loja publica com corrida, entao e a
+     * baixa que dispara o ON_ITEM_DELIVERED desses itens. `StockService` e
+     * `@Optional()` no servico (os specs o constroem por posicao) — sem esta
+     * linha a baixa subiria sem baixar insumo, em silencio. A trava e
+     * `grafo-de-injecao.spec.ts`. Nao fecha ciclo: Inventory importa Auth e
+     * Settings, e nenhum dos dois conhece delivery.
+     */
+    InventoryModule,
     RealtimeModule,
     PaymentsModule,
     /*

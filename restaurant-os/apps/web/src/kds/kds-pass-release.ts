@@ -1,0 +1,106 @@
+import type {
+  DeliveryOrderSummary,
+  KitchenTicket,
+  OrderChannel,
+  OrderOrigin,
+} from "../lib/api";
+
+/**
+ * ATE ONDE O PASSE LEVA UM PEDIDO — espelho, na tela, de
+ * `services/api/src/kitchen/pass-release-policy.ts`.
+ *
+ * Homologacao do iFood, 11/09/2026: o card do pedido 6374 (iFood, entrega
+ * propria) oferecia "Entregue ao salao" depois do PRONTO. A cozinha tocou, o
+ * pedido virou DELIVERED e o "Saiu para entrega" sumiu do detalhe. A regra do
+ * dono: pedido do iFood e pedido de entrega da loja publica param em PRONTO no
+ * passe; quem conclui e o canal ou a Central de Rotas.
+ *
+ * Aqui a tabela ganha uma nuance que o servidor nao precisa: o QUE DIZER no
+ * lugar do botao. "Aguardando despacho" nao e "o entregador do iFood coleta",
+ * e os dois nao sao "o iFood conclui" de uma retirada.
+ *
+ * Le os campos CRUS do pedido (`origin`, `channel`, corrida, `deliveredBy`) e
+ * nao o view-model: sem pedido na resposta o ticket e da casa ate prova em
+ * contrario, e a acao do passe continua a de sempre.
+ *
+ * Sem dependencia de runtime (so tipos): o quadro legado de producao e o KDS
+ * importam daqui sem ciclo com `kds-model.ts`.
+ */
+export type KdsPassRelease =
+  /** Mesa, balcao, entrega interna: "Entregue ao salao". */
+  | "floor"
+  /** Loja publica, retirada: "Retirado pelo cliente". */
+  | "customerPickup"
+  /** Loja publica, entrega sem corrida viva: "Entregue ao cliente". */
+  | "customerHandoff"
+  /** iFood entrega propria, ou loja publica com corrida: aguardando despacho. */
+  | "awaitDispatch"
+  /** iFood com entrega do iFood: o entregador dele coleta. */
+  | "awaitCourier"
+  /** iFood retirada ou consumo no local: o iFood conclui. */
+  | "awaitPartner";
+
+export type KdsPassReleaseInput = {
+  origin?: OrderOrigin | null;
+  channel?: OrderChannel | null;
+  deliveryStatus?: DeliveryOrderSummary["status"] | null;
+  deliveredBy?: string | null;
+};
+
+export function passReleaseOf(input: KdsPassReleaseInput): KdsPassRelease {
+  if (input.origin === "IFOOD") {
+    if (input.channel !== "DELIVERY") return "awaitPartner";
+    // Ausente conta como entrega propria, a mesma regra do servidor.
+    return input.deliveredBy === "IFOOD" ? "awaitCourier" : "awaitDispatch";
+  }
+  if (input.origin !== "PUBLIC_LINK") return "floor";
+  if (input.channel === "TAKEAWAY") return "customerPickup";
+  if (input.channel !== "DELIVERY") return "floor";
+  // Corrida CANCELADA conta como sem corrida: ela nao vai concluir nada.
+  return input.deliveryStatus && input.deliveryStatus !== "CANCELLED"
+    ? "awaitDispatch"
+    : "customerHandoff";
+}
+
+export function ticketPassRelease(
+  ticket: KitchenTicket | null | undefined,
+): KdsPassRelease {
+  const order = ticket?.order;
+  return passReleaseOf({
+    origin: order?.origin,
+    channel: order?.channel,
+    deliveryStatus: order?.delivery?.status,
+    deliveredBy: order?.channelLink?.deliveredBy,
+  });
+}
+
+/** O passe pode concluir (gravar DELIVERED) este pedido? */
+export function passReleaseConcludes(release: KdsPassRelease): boolean {
+  return (
+    release === "floor" ||
+    release === "customerPickup" ||
+    release === "customerHandoff"
+  );
+}
+
+const LABEL_KEY: Record<KdsPassRelease, string> = {
+  floor: "kds.card.deliver",
+  customerPickup: "kds.card.pickedUp",
+  customerHandoff: "kds.card.handedOff",
+  awaitDispatch: "kds.card.awaitDispatch",
+  awaitCourier: "kds.card.awaitCourier",
+  awaitPartner: "kds.card.awaitPartner",
+};
+
+/**
+ * Chave do rotulo: do botao, quando o passe conclui; da faixa que o substitui,
+ * quando nao conclui. Na vista Passe o pedido de salao continua "Liberar para o
+ * salao".
+ */
+export function passReleaseLabelKey(
+  release: KdsPassRelease,
+  surface: "card" | "pass" = "card",
+): string {
+  if (release === "floor" && surface === "pass") return "kds.pass.release";
+  return LABEL_KEY[release];
+}

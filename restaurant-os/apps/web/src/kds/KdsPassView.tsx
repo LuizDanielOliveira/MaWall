@@ -9,6 +9,11 @@ import {
 import { useTranslation } from "react-i18next";
 import type { KdsMode, KdsPassOrder } from "./kds-model";
 import type { KdsPendingAction } from "./KdsTicketCard";
+import {
+  passReleaseConcludes,
+  passReleaseLabelKey,
+  ticketPassRelease,
+} from "./kds-pass-release";
 
 /**
  * Visão do passe: um pedido por cartão, com o estado de cada praça. O pedido
@@ -62,6 +67,10 @@ export function KdsPassView({
           pending.has(station.vm.id),
         );
         const releasing = pendingStations.length > 0;
+        // Ate onde o passe leva o pedido: canal para em PRONTO (11/09/2026).
+        const release = ticketPassRelease(
+          order.stations.length > 0 ? order.stations[0].vm.ticket : undefined,
+        );
 
         return (
           <article
@@ -170,16 +179,23 @@ export function KdsPassView({
                             : t("kds.pass.channelReady")}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="kds-ticket-action action-deliver"
-                      disabled={demo || !canDeliver}
-                      title={demo ? t("kds.card.demoDisabled") : undefined}
-                      onClick={() => onRelease(order)}
-                    >
-                      <Send size={18} aria-hidden="true" />
-                      {t("kds.pass.release")}
-                    </button>
+                    {passReleaseConcludes(release) ? (
+                      <button
+                        type="button"
+                        className="kds-ticket-action action-deliver"
+                        disabled={demo || !canDeliver}
+                        title={demo ? t("kds.card.demoDisabled") : undefined}
+                        onClick={() => onRelease(order)}
+                      >
+                        <Send size={18} aria-hidden="true" />
+                        {t(passReleaseLabelKey(release, "pass"))}
+                      </button>
+                    ) : (
+                      <span className="kds-pass-awaiting" role="status">
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        {t(passReleaseLabelKey(release, "pass"))}
+                      </span>
+                    )}
                   </>
                 )
               ) : (

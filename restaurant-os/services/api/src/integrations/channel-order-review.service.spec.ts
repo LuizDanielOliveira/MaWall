@@ -1299,6 +1299,60 @@ describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT
     expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
   });
 
+  /**
+   * O PASSE PAROU DE CONCLUIR PEDIDO DO iFOOD (homologacao, 11/09/2026).
+   *
+   * Ate aqui o "Entregue ao salao" era, na pratica, o gatilho de
+   * ON_ITEM_DELIVERED — o momento PADRAO da filial — tambem para o pedido do
+   * iFood. Agora o passe para em PRONTO e quem conclui e o CON, e o CON cai nesta
+   * varredura (terceiro ramo: DELIVERED com item sem baixa). Se ela so baixasse
+   * ON_ORDER_SENT, o item congelado em ON_ITEM_DELIVERED nunca casaria o evento:
+   * o insumo ficaria no inventario e o pedido voltaria a cada ciclo para sempre,
+   * ocupando o teto de 50 da varredura.
+   */
+  it('pedido ENTREGUE pelo parceiro baixa tambem os momentos que a cozinha nao dispara mais', async () => {
+    const h = buildHarness(bornConfirmed({ status: OrderStatus.DELIVERED }));
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    for (const momento of [
+      'ON_ORDER_SENT',
+      'ON_ITEM_READY',
+      'ON_ITEM_DELIVERED',
+    ]) {
+      expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        ['item-1'],
+        momento,
+      );
+    }
+  });
+
+  it('pedido ainda VIVO nao baixa pronto nem entregue: esses momentos ainda nao aconteceram', async () => {
+    const h = buildHarness(bornConfirmed());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    for (const momento of ['ON_ITEM_READY', 'ON_ITEM_DELIVERED']) {
+      expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        momento,
+      );
+    }
+  });
+
   it('pedido ENTREGUE com estoque ja baixado nao escreve nada', async () => {
     const h = buildHarness(
       bornConfirmed({
@@ -3371,6 +3425,55 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     expect(h.commands).toHaveLength(0);
   });
+
+  /**
+   * O PEDIDO 6374 (homologacao do iFood, 11/09/2026): a cozinha tocou
+   * "Entregue ao salao" e o pedido virou DELIVERED aqui sem despacho nenhum. O
+   * servidor sempre aceitou despachar esse pedido — quem escondia o botao era
+   * a tela. Esta trava garante que a volta do botao encontra o servidor
+   * aceitando.
+   */
+  it('pedido DELIVERED aqui, sem despacho, ainda enfileira DISPATCH_ORDER', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.DELIVERED,
+        channel: 'DELIVERY',
+        channelLink: { ...LINK, externalStatus: 'CONFIRMED' },
+      }),
+    );
+
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
+  });
+
+  /**
+   * A outra metade da volta do botao. Com a tela aceitando pedido DELIVERED,
+   * um vinculo que o PARCEIRO ja encerrou (CON/CAN) nao pode receber despacho:
+   * seria um comando para pedido concluido, e o erro do parceiro entra na
+   * metrica de uso indevido.
+   */
+  it.each(['CONCLUDED', 'CON', 'CANCELLED', 'CAN'])(
+    'o parceiro ja publicou %s: 409 CHANNEL_DISPATCH_ALREADY_CONCLUDED e nada enfileirado',
+    async (externalStatus) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.DELIVERED,
+          channel: 'DELIVERY',
+          channelLink: { ...LINK, externalStatus },
+        }),
+      );
+
+      await expect(
+        h.service.notifyDispatched(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: { code: 'CHANNEL_DISPATCH_ALREADY_CONCLUDED' },
+      });
+      expect(h.commands).toHaveLength(0);
+    },
+  );
 });
 
 describe('fila de aceite (listAwaiting) com agendamento', () => {
