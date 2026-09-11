@@ -261,18 +261,25 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // +1 em total e required: PUT /floor-maps/:id/studio salva o layout 3D
   // com recibo HTTP e CAS na mesma transacao. O replay deve devolver a
   // primeira resposta, sem incrementar a versao nem sobrescrever outra edicao.
+  // +9 em `required`, -9 em `explicitSkip` (10/09/2026): as nove rotas de
+  // integracao que eram `CANONICAL_DEFAULT_OFF` sob INTEGRATION_WRITES_ENABLED
+  // (publicar catalogo, pausar/reabrir loja, horario da loja, responder
+  // disputa, conferir codigo de coleta/entrega, contratar/cancelar entregador)
+  // viraram REQUIRED com `execution: 'domain'`. A parede existia para o dia em
+  // que a capacidade fosse ligada — e ele chegou com a homologacao do iFood:
+  // com INTEGRATION_WRITES_ENABLED=true o interceptor respondia 500 por
+  // construcao (IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_ENABLED) e o catalogo nunca
+  // chegava ao parceiro. `domain` e nao `http` porque todas chamam o provedor
+  // inline: nenhuma pode segurar a transacao do recibo esperando a rede.
   total: 278,
-  required: 220,
-  explicitSkip: 58,
+  required: 229,
+  explicitSkip: 49,
   legacy: 0,
-  sha256: '3953c105f5992422fdf4b3eb7783ce242ae4a9d878fc87c38a5f3120474ed05d',
+  sha256: '8cf69573925a00ddfb8536bf338df47beaa9ada6bef845f2ceae97d78ab0eff7',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
   'DELETE /auth/mfa': 'AUTH_PROTOCOL',
-  'DELETE /channel-shipping/requests/:id': 'CANONICAL_DEFAULT_OFF',
-  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId':
-    'CANONICAL_DEFAULT_OFF',
   'POST /auth/account-action/complete': 'AUTH_PROTOCOL',
   'POST /auth/impersonate': 'AUTH_PROTOCOL',
   'POST /auth/login': 'AUTH_PROTOCOL',
@@ -285,12 +292,6 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
   'POST /auth/refresh': 'AUTH_PROTOCOL',
   'POST /auth/support/stop': 'AUTH_PROTOCOL',
-  'POST /catalog-publication/connections/:publicId/publish':
-    'CANONICAL_DEFAULT_OFF',
-  'POST /channel-orders/:id/validate-pickup-code': 'CANONICAL_DEFAULT_OFF',
-  'POST /channel-orders/:id/verify-delivery-code': 'CANONICAL_DEFAULT_OFF',
-  'POST /channel-orders/disputes/:disputeId/respond': 'CANONICAL_DEFAULT_OFF',
-  'POST /channel-shipping/requests': 'CANONICAL_DEFAULT_OFF',
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
   'POST /delivery/quote': 'READ_ONLY_POST',
@@ -299,8 +300,6 @@ const APPROVED_EXPLICIT_SKIPS = {
   // retrato da PRIMEIRA batida em todas as seguintes.
   'POST /edge-print/watch/heartbeat': 'READ_ONLY_POST',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
-  'POST /integrations/connections/:publicId/merchant/interruptions':
-    'CANONICAL_DEFAULT_OFF',
   'POST /integrations/connections/:publicId/webhook-secret/rotate':
     'ONE_TIME_SECRET',
   'POST /integrations/v1/providers/:provider/connections/:publicId/events':
@@ -375,25 +374,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
-  'PUT /integrations/connections/:publicId/merchant/opening-hours':
-    'CANONICAL_DEFAULT_OFF',
 } as const;
 
 const APPROVED_DEFAULT_OFF_CAPABILITIES = {
-  'DELETE /channel-shipping/requests/:id': 'INTEGRATION_WRITES_ENABLED:TRUE',
-  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /catalog-publication/connections/:publicId/publish':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /channel-orders/:id/validate-pickup-code':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /channel-orders/:id/verify-delivery-code':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /channel-orders/disputes/:disputeId/respond':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /channel-shipping/requests': 'INTEGRATION_WRITES_ENABLED:TRUE',
-  'POST /integrations/connections/:publicId/merchant/interruptions':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
   'POST /platform/background-jobs/dead-letter/:id/discard':
     'BACKGROUND_JOBS_DISCARD_ENABLED:TRUE',
   'POST /platform/background-jobs/dead-letter/:id/redrive':
@@ -405,8 +388,6 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
   'POST /platform/outbox/dead-letter/:id/redrive':
     'OUTBOX_REDRIVE_ENABLED:TRUE',
   'POST /public/v1/signup': 'SELF_SIGNUP_ENABLED:TRUE',
-  'PUT /integrations/connections/:publicId/merchant/opening-hours':
-    'INTEGRATION_WRITES_ENABLED:TRUE',
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
@@ -451,6 +432,29 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /stock-movements/manual-in': 'stock.manual-in',
   'POST /stock-movements/manual-out': 'stock.manual-out',
   'POST /stock-movements/waste': 'stock.waste',
+  // As nove rotas de integracao que chamam o provedor INLINE (10/09/2026).
+  // Ficam fora do embrulho HTTP pelo mesmo motivo do Pix e da maquininha: a
+  // resposta depende da rede do iFood, e a transacao do recibo nao pode ficar
+  // aberta esperando por ela. A identidade e do dominio/provedor: a publicacao
+  // re-le o parceiro e converge (segunda vez = UNCHANGED); disputa aceita uma
+  // decisao so; codigos de coleta/entrega sao conferencias; horario e PUT da
+  // semana inteira; pausa e entregador respondem com o recurso ja criado.
+  'DELETE /channel-shipping/requests/:id': 'channel-shipping.cancel',
+  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId':
+    'channel-merchant.delete-interruption',
+  'POST /catalog-publication/connections/:publicId/publish':
+    'catalog-publication.publish',
+  'POST /channel-orders/:id/validate-pickup-code':
+    'channel-order.validate-pickup-code',
+  'POST /channel-orders/:id/verify-delivery-code':
+    'channel-order.verify-delivery-code',
+  'POST /channel-orders/disputes/:disputeId/respond':
+    'channel-order.respond-dispute',
+  'POST /channel-shipping/requests': 'channel-shipping.request',
+  'POST /integrations/connections/:publicId/merchant/interruptions':
+    'channel-merchant.create-interruption',
+  'PUT /integrations/connections/:publicId/merchant/opening-hours':
+    'channel-merchant.save-opening-hours',
 } as const;
 
 const MANDATED_OPERATIONAL_CONTROLLERS = new Set([

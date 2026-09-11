@@ -35,7 +35,7 @@ import {
   ReleaseCapabilityGuard,
   RequireReleaseCapability,
 } from '../config/release-capability.guard';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import {
   ChannelMerchantService,
   MERCHANT_LIST_MAX_SIZE,
@@ -213,11 +213,12 @@ export class ChannelMerchantController {
   /** Pausar a loja AGORA por N minutos; devolve o {id} da pausa criada. */
   @Post('connections/:publicId/merchant/interruptions')
   @HttpCode(201)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Pausa chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF` (500 com INTEGRATION_WRITES_ENABLED ligado).
+  // `execution: 'domain'`: a pausa e uma chamada inline ao provedor e nao
+  // pode segurar a transacao do recibo esperando a rede.
+  @RequireIdempotency({
+    scope: 'channel-merchant.create-interruption',
+    execution: 'domain',
   })
   @RequirePermissions('settings.manage')
   createInterruption(
@@ -234,11 +235,10 @@ export class ChannelMerchantController {
   /** "Reabrir agora": o DELETE no parceiro reabre a loja na hora. */
   @Delete('connections/:publicId/merchant/interruptions/:interruptionId')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Reabertura chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`; mesma razao da pausa acima.
+  @RequireIdempotency({
+    scope: 'channel-merchant.delete-interruption',
+    execution: 'domain',
   })
   @RequirePermissions('settings.manage')
   deleteInterruption(
@@ -261,11 +261,11 @@ export class ChannelMerchantController {
   /** Substitui a SEMANA INTEIRA de horarios no parceiro (valida antes). */
   @Put('connections/:publicId/merchant/opening-hours')
   @HttpCode(200)
-  @SkipHttpIdempotency({
-    reason: 'CANONICAL_DEFAULT_OFF',
-    capability: 'INTEGRATION_WRITES_ENABLED',
-    justification:
-      'Horario chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  // Era `CANONICAL_DEFAULT_OFF`; PUT da semana inteira e idempotente por
+  // natureza no provedor, e a chamada e inline (sem transacao de recibo).
+  @RequireIdempotency({
+    scope: 'channel-merchant.save-opening-hours',
+    execution: 'domain',
   })
   @RequirePermissions('settings.manage')
   saveOpeningHours(
