@@ -1662,9 +1662,13 @@ export function IntegrationCenter({
                     onNext={() => undefined}
                     onMapped={(coverage) => {
                       setNotice(
-                        t("integrations.center.notices.mappingSaved", {
-                          coverage: Math.round(coverage * 100),
-                        }),
+                        coverage === null
+                          ? t(
+                              "integrations.center.notices.mappingSavedWithoutReconciliation",
+                            )
+                          : t("integrations.center.notices.mappingSaved", {
+                              coverage: Math.round(coverage * 100),
+                            }),
                       );
                       setError(null);
                       invalidate();
@@ -1736,9 +1740,13 @@ export function IntegrationCenter({
                         }
                         onMapped={(coverage) => {
                           setNotice(
-                            t("integrations.center.notices.mappingSaved", {
-                              coverage: Math.round(coverage * 100),
-                            }),
+                            coverage === null
+                              ? t(
+                                  "integrations.center.notices.mappingSavedWithoutReconciliation",
+                                )
+                              : t("integrations.center.notices.mappingSaved", {
+                                  coverage: Math.round(coverage * 100),
+                                }),
                           );
                           setError(null);
                           invalidate();
@@ -5266,7 +5274,8 @@ function IssueList({
   onRetry: () => unknown;
   onPrevious: () => void;
   onNext: () => void;
-  onMapped: (coverage: number) => void;
+  /** `null`: vinculo salvo sem avaliacao completa (adapter sem baseline). */
+  onMapped: (coverage: number | null) => void;
 }) {
   const { t } = useTranslation();
   const issues = page?.items ?? [];
@@ -5317,7 +5326,7 @@ function IssueList({
     },
     onSuccess: ({ assessment }) => {
       setMapping(null);
-      onMapped(assessment.coverage);
+      onMapped(assessment?.coverage ?? null);
     },
   });
   const applySuggestions = useMutation({

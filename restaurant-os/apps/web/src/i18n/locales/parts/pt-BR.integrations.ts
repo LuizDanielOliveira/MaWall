@@ -724,6 +724,8 @@ const ptBRIntegrations = {
         paused: "Conexão pausada.",
         mappingSaved:
           "Mapeamento salvo e reconciliado: {{coverage}}% de cobertura.",
+        mappingSavedWithoutReconciliation:
+          "Mapeamento salvo. Os pedidos que esperavam este vínculo entram sozinhos na próxima leitura do parceiro: não lance esses pedidos à mão. A reconciliação geral não roda porque este parceiro não oferece base completa.",
       },
       errors: {
         operationFailed: "A operação não pôde ser concluída.",
@@ -1081,7 +1083,7 @@ const ptBRIntegrations = {
         confirmExternalId: "Confirme o ID externo",
         targetsError: "Não foi possível listar destinos.",
         mapError: "Não foi possível salvar o mapeamento.",
-        mappingProgress: "Mapeando e reconciliando…",
+        mappingProgress: "Salvando mapeamento…",
         confirmMapping: "Confirmar mapeamento",
       },
       /**
