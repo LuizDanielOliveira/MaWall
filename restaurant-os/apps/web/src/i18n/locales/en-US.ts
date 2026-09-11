@@ -480,6 +480,8 @@ const enUS: TranslationResource = {
         "The ticket already changed state. Refresh the queue and try again.",
       permission: "You do not have permission to perform this action.",
       unavailable: "Production did not respond. Try again in a moment.",
+      channelOrder:
+        "Channel order: the pass stops at Ready. It leaves through dispatch, the Routes hub or iFood.",
     },
     // ---- KDS (new dual-mode kitchen board) ---------------------------------
     mode: {
@@ -591,6 +593,12 @@ const enUS: TranslationResource = {
       start: "Start prep",
       ready: "Mark ready",
       deliver: "Delivered to floor",
+      /* Channel orders stop at Ready on the pass (iFood certification, 2026-09-11). */
+      pickedUp: "Picked up by customer",
+      handedOff: "Handed to customer",
+      awaitDispatch: "Ready · awaiting dispatch",
+      awaitCourier: "Ready · iFood courier picks up",
+      awaitPartner: "Ready · iFood completes the order",
       undoReady: "Undo ({{seconds}}s)",
       undoDeliver: "Undo delivery ({{seconds}}s)",
       pendingReady: "Ready confirmed — sending in {{seconds}}s",

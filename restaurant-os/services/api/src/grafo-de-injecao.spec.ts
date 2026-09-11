@@ -20,6 +20,8 @@ import { RefundIntentService } from './payments/refund-intent.service';
 import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
+import { DeliveryService } from './delivery/delivery.service';
+import { StockService } from './inventory/stock.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -151,6 +153,21 @@ describe('o grafo de injecao monta', () => {
     const inbox = modulo.get(PublicOrderInboxService, { strict: false });
     expect((inbox as unknown as { coupons?: unknown }).coupons).toBeInstanceOf(
       CouponsService,
+    );
+
+    /*
+     * E A BAIXA NA PORTA RECEBEU O ESTOQUE (11/09/2026).
+     *
+     * O passe parou de concluir pedido de entrega da loja publica com corrida
+     * (homologacao do iFood): quem conclui e a baixa na porta, e e ela que
+     * agora dispara o ON_ITEM_DELIVERED — o momento PADRAO da filial. `stock`
+     * e `@Optional()` no `DeliveryService` porque os specs o constroem por
+     * posicao; se `InventoryModule` sair dos imports de `DeliveryModule`, a
+     * baixa continua funcionando e o insumo nunca sai do inventario.
+     */
+    const delivery = modulo.get(DeliveryService, { strict: false });
+    expect((delivery as unknown as { stock?: unknown }).stock).toBeInstanceOf(
+      StockService,
     );
     await modulo.close();
   }, 120_000);

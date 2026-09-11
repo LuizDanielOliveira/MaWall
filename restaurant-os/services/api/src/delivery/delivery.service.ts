@@ -14,6 +14,7 @@ import {
   OrderOrigin,
   CourierStatus,
   OrderChannel,
+  OrderItemStatus,
   PaymentMethod,
   Prisma,
   type DeliveryStatus,
@@ -51,6 +52,7 @@ import {
 } from './delivery-zones';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
+import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -300,6 +302,14 @@ export class DeliveryService {
      * valendo; o Nest injeta o real, porque `ConfigModule` e global.
      */
     private readonly config: ConfigService = new ConfigService(),
+    /*
+     * A baixa na porta dispara o ON_ITEM_DELIVERED do pedido da loja com
+     * corrida (11/09/2026: o passe nao conclui mais esse pedido). `@Optional()`
+     * pelo motivo de sempre — os specs constroem este servico por posicao — e a
+     * presenca em producao e travada por `grafo-de-injecao.spec.ts`.
+     */
+    @Optional()
+    private readonly stock?: StockService,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -2155,6 +2165,26 @@ export class DeliveryService {
         );
       }
 
+      // O MOMENTO DE ENTREGA DO PEDIDO DA LOJA COM CORRIDA (11/09/2026).
+      //
+      // Homologacao do iFood: o passe parou de concluir pedido de entrega da
+      // loja publica com corrida — ele vai ate PRONTO, e quem conclui e esta
+      // baixa. Ate aqui o "Entregue ao salao" era o gatilho de
+      // ON_ITEM_DELIVERED desses itens, e esse e o momento PADRAO da filial.
+      // Na MESMA transacao: se a baixa de estoque recusar, a entrega reverte
+      // inteira. So loja publica: o pedido interno continua concluido pelo
+      // passe, e o do iFood tem a matriz de autoridade e o CON.
+      const stockChanges =
+        preflight.order?.origin === OrderOrigin.PUBLIC_LINK
+          ? await this.consumeDeliveredItemsWithin(
+              tx,
+              actor,
+              tenantId,
+              branchId,
+              delivery.orderId,
+            )
+          : [];
+
       // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
       // da entrega. Cancelamento e pagamento seguem a mesma ordem.
       const bill = await tx.bill.findFirstOrThrow({
@@ -2283,6 +2313,7 @@ export class DeliveryService {
         changeCents,
         cashRegisterId,
         parts,
+        stockChanges,
       };
     });
 
@@ -2310,6 +2341,13 @@ export class DeliveryService {
         cashRegisterId: settlement.cashRegisterId,
       },
     });
+    // Trilha e aviso de estoque DEPOIS do commit, como faz o passe da cozinha.
+    if (this.stock && settlement.stockChanges.length > 0) {
+      await this.stock.auditConsumption(actor, settlement.stockChanges, {
+        deliveryId,
+        scope: 'delivery',
+      });
+    }
     this.announce(tenantId, branchId, deliveryId, 'settle');
     return this.settlementResponse(settlement.settled);
   }
@@ -3469,6 +3507,40 @@ export class DeliveryService {
 
     const geo = await this.geocoding.geocode(address);
     return geo ? { lat: geo.lat, lng: geo.lng, label: geo.label } : null;
+  }
+
+  /**
+   * Baixa ON_ITEM_DELIVERED dos itens do pedido que ainda nao baixaram — o
+   * momento que o passe disparava antes de parar em PRONTO para pedido de canal
+   * (11/09/2026). Cada item so baixa se o momento congelado nele for este
+   * (`consumeOrderItemsAtTiming`), e a baixa e idempotente por
+   * `stockConsumedAt`: item ja baixado por outro caminho nao dobra.
+   */
+  private async consumeDeliveredItemsWithin(
+    tx: Prisma.TransactionClient,
+    actor: JwtPayload,
+    tenantId: string,
+    branchId: string,
+    orderId: string | null,
+  ) {
+    if (!orderId || !this.stock) return [];
+    const items = await tx.orderItem.findMany({
+      where: {
+        orderId,
+        tenantId,
+        branchId,
+        stockConsumedAt: null,
+        status: { notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED] },
+      },
+      select: { id: true },
+    });
+    if (items.length === 0) return [];
+    return this.stock.consumeOrderItemsAtTiming(
+      tx,
+      actor,
+      items.map((item) => item.id),
+      'ON_ITEM_DELIVERED',
+    );
   }
 
   /**

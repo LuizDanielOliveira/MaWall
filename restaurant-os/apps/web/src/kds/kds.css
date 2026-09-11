@@ -1359,6 +1359,32 @@
   text-align: center;
 }
 
+/*
+ * Pedido de canal PRONTO: o passe acabou aqui (homologacao do iFood,
+ * 11/09/2026). No lugar do botao, a faixa diz quem leva dali. Tracejada como a
+ * de sem permissao (nao e botao), no tom de pronto.
+ */
+.kds-ticket-awaiting,
+.kds-pass-awaiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--kds-action-h);
+  margin: 0;
+  padding: 0 12px;
+  border: 1px dashed var(--kds-ready);
+  border-radius: var(--kds-radius-sm);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kds-pass-awaiting {
+  flex: 1 1 auto;
+}
+
 .kds-ticket-action.action-start {
   border-color: color-mix(in srgb, var(--kds-open) 55%, transparent);
   background: color-mix(in srgb, var(--kds-open) 13%, transparent);

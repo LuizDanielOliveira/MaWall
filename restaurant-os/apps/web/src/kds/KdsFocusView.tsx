@@ -20,6 +20,11 @@ import {
   type KdsTicketVM,
 } from "./kds-model";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
+import {
+  passReleaseConcludes,
+  passReleaseLabelKey,
+  ticketPassRelease,
+} from "./kds-pass-release";
 import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
 
 /**
@@ -385,6 +390,11 @@ function FocusPassOrder({
 }) {
   const { t } = useTranslation();
   const now = useKdsNow();
+  // Todas as pracas sao do MESMO pedido: a primeira comanda ja diz de onde ele
+  // veio e ate onde o passe o leva (`kds-pass-release.ts`).
+  const release = ticketPassRelease(
+    order.stations.length > 0 ? order.stations[0].vm.ticket : undefined,
+  );
   const waiting = order.stations.filter((station) => !station.done);
   const pendingStations = order.stations.filter((station) =>
     pending.has(station.vm.id),
@@ -461,17 +471,28 @@ function FocusPassOrder({
                     : t("kds.pass.channelReady")}
               </button>
             )}
-            <button
-              type="button"
-              className="kds-ticket-action action-deliver"
-              disabled={demo || !canDeliver}
-              title={demo ? t("kds.card.demoDisabled") : undefined}
-              onPointerDown={emberPointerDown}
-              onClick={() => onRelease(order)}
-            >
-              <PackageCheck size={16} aria-hidden="true" />
-              {t("kds.card.deliver")}
-            </button>
+            {/* Homologacao do iFood, 11/09/2026: o pedido 6374 chegou aqui com
+                "Avisar o iFood" E "Entregue ao salao", e o segundo escondeu o
+                despacho. Pedido de canal fica com o aviso e com a faixa do que
+                falta; o de salao sai como sempre. */}
+            {passReleaseConcludes(release) ? (
+              <button
+                type="button"
+                className="kds-ticket-action action-deliver"
+                disabled={demo || !canDeliver}
+                title={demo ? t("kds.card.demoDisabled") : undefined}
+                onPointerDown={emberPointerDown}
+                onClick={() => onRelease(order)}
+              >
+                <PackageCheck size={16} aria-hidden="true" />
+                {t(passReleaseLabelKey(release))}
+              </button>
+            ) : (
+              <span className="kds-pass-awaiting" role="status">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                {t(passReleaseLabelKey(release))}
+              </span>
+            )}
           </>
         ) : (
           waiting[0] && (

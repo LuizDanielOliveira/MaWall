@@ -98,6 +98,10 @@ import {
   type KdsPendingAction,
   type KdsPendingCommand,
 } from "./kds-pending";
+import {
+  passReleaseConcludes,
+  ticketPassRelease,
+} from "./kds-pass-release";
 import "./kds.css";
 
 /**
@@ -614,6 +618,16 @@ export function KdsBoard({
         setMessage(t("kds.board.authorityQueue"));
         return;
       }
+      // Pendente de ANTES da regra (F5 restaurado, janela que venceu): a entrega
+      // de pedido de canal nao vai ao servidor, que a recusaria com 409. A tela
+      // diz o motivo em vez de mandar um toque que volta como carta morta.
+      if (
+        action === "deliver" &&
+        !passReleaseConcludes(ticketPassRelease(vm.ticket))
+      ) {
+        setMessage(t("kds.errors.channelOrder"));
+        return;
+      }
       setBusyTicketId(vm.id);
       try {
         const { queued } = await enviarPasse(token, action, vm.id);
@@ -679,6 +693,16 @@ export function KdsBoard({
       if (demo) return;
       if (!ticketCommandsAllowed) {
         setMessage(t("kds.board.authorityQueue"));
+        return;
+      }
+      // O PASSE NAO CONCLUI PEDIDO DE CANAL (homologacao do iFood, 11/09/2026).
+      // O atalho Espaco num cartao PRONTO do iFood chega aqui: explica em vez
+      // de abrir uma janela de desfazer para um envio que o servidor recusa.
+      if (
+        action === "deliver" &&
+        !passReleaseConcludes(ticketPassRelease(vm.ticket))
+      ) {
+        setMessage(t("kds.errors.channelOrder"));
         return;
       }
       if (action === "start") {
@@ -755,7 +779,12 @@ export function KdsBoard({
   const releaseOrder = useCallback(
     (order: { stations: { vm: KdsTicketVM }[] }) => {
       for (const stationEntry of order.stations) {
-        if (stationEntry.vm.status === "READY") {
+        // Pedido de canal nao sai pelo passe: a tela nem oferece o botao e o
+        // servidor recusa com 409. Esta e a trava do meio.
+        if (
+          stationEntry.vm.status === "READY" &&
+          passReleaseConcludes(ticketPassRelease(stationEntry.vm.ticket))
+        ) {
           runAction(stationEntry.vm, "deliver");
         }
       }

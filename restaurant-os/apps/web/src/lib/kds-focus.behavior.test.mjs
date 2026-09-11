@@ -39,6 +39,7 @@ const {
 } = await import("../kds/kds-model.ts");
 const { loadKdsPrefs, saveKdsPrefs } = await import("../kds/kds-prefs.ts");
 const { KdsFocusView } = await import("../kds/KdsFocusView.tsx");
+const { KdsPassView } = await import("../kds/KdsPassView.tsx");
 const { KdsHistoryDrawer } = await import("../kds/KdsHistory.tsx");
 await initPtBrI18n();
 
@@ -424,4 +425,99 @@ test("nada abre a gaveta do historico sozinho, e a janela nova saiu de vez", asy
     }),
   );
   assert.equal(fechada.trim(), "");
+});
+
+/*
+ * O PASSE NAO CONCLUI PEDIDO DE CANAL (homologacao do iFood, 11/09/2026).
+ *
+ * No Foco — o modo padrao — o pedido 6374 (iFood, entrega propria) chegou ao
+ * trilho "No passe" com "Avisar o iFood" E "Entregue ao salão". A cozinha tocou
+ * o segundo e o despacho sumiu. Agora o trilho mantem o aviso ao canal e, no
+ * lugar da entrega, diz o que falta. O teste "montada: Agora grande..." acima
+ * continua provando que o pedido de salao sai como sempre.
+ */
+function channelReadyOrder(id, order, { source, origin }) {
+  const base = vm(id, "READY", 12, 10, {
+    readyAt: new Date(NOW - 2 * MINUTE).toISOString(),
+  });
+  const pronto = {
+    ...base,
+    source,
+    origin,
+    ticket: { ...base.ticket, order },
+  };
+  return {
+    vm: pronto,
+    pass: {
+      ...passOrder([pronto], { complete: true, channelReady: source === "ifood" }),
+      source,
+      origin,
+    },
+  };
+}
+
+test("montada: pedido iFood de entrega no passe não oferece Entregue ao salão", async () => {
+  const { vm: pronto, pass } = channelReadyOrder(
+    "120",
+    { origin: "IFOOD", channel: "DELIVERY" },
+    { source: "ifood", origin: "delivery" },
+  );
+  const markup = await mount({ filtered: [pronto], passOrders: [pass] });
+  const rail = markup.match(/<section class="kds-focus-pass"[\s\S]*$/)?.[0];
+  assert.ok(rail, "trilho do passe presente");
+  assert.match(rail, /#120/);
+  assert.doesNotMatch(markup, /class="kds-ticket-action action-deliver"/);
+  assert.doesNotMatch(markup, /Entregue ao salão/);
+  // O aviso ao canal continua: e ele que o iFood espera do passe.
+  assert.match(rail, /class="kds-ticket-action action-notify"/);
+  assert.match(rail, /Avisar o iFood/);
+  assert.match(rail, /class="kds-pass-awaiting" role="status"/);
+  assert.match(rail, /aguardando despacho/i);
+});
+
+test("vista Passe: canal fica em Pronto com o que falta; salão continua 'Liberar para o salão'", async () => {
+  const passProps = {
+    mode: "integrated",
+    demo: false,
+    pending: new Map(),
+    canDeliver: true,
+    canSignalReady: true,
+    signalledOrderIds: new Set(),
+    signallingOrderId: null,
+    onSignalReady: () => undefined,
+    onRelease: () => undefined,
+    onUndo: () => undefined,
+    onFocusTicket: () => undefined,
+  };
+  const ifood = channelReadyOrder(
+    "121",
+    { origin: "IFOOD", channel: "DELIVERY", channelLink: { deliveredBy: "IFOOD" } },
+    { source: "ifood", origin: "delivery" },
+  );
+  const loja = channelReadyOrder(
+    "122",
+    { origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { status: "ASSIGNED" } },
+    { source: "publicLink", origin: "delivery" },
+  );
+  const canal = await staticMarkup(
+    createElement(KdsPassView, {
+      ...passProps,
+      orders: [ifood.pass, loja.pass],
+    }),
+  );
+  assert.doesNotMatch(canal, /class="kds-ticket-action action-deliver"/);
+  assert.doesNotMatch(canal, /Liberar para o salão/);
+  assert.match(canal, /Avisar o iFood/);
+  assert.match(canal, /Pronto · o entregador do iFood coleta/);
+  assert.match(canal, /Pronto · aguardando despacho/);
+
+  const salao = await staticMarkup(
+    createElement(KdsPassView, {
+      ...passProps,
+      orders: [passOrder([ready], { complete: true })],
+    }),
+  );
+  assert.match(salao, /class="kds-ticket-action action-deliver"/);
+  assert.match(salao, /Liberar para o salão/);
+  assert.doesNotMatch(salao, /kds-pass-awaiting/);
 });

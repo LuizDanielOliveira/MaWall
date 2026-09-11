@@ -21,6 +21,7 @@ import {
   type ChannelDisputeResponse,
   type Order,
 } from "../../lib/api";
+import { canOfferChannelDispatch } from "./channel-dispatch-gate";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -859,27 +860,17 @@ export function OrderDetailPanel({
     (order.channel === "TAKEAWAY" || order.channel === "DELIVERY") &&
     !preparationNotDue;
 
-  // "Saiu para entrega" (A-03): pedido do iFood de ENTREGA com frota PROPRIA
-  // (`deliveredBy` do parceiro != IFOOD; ausente conta como propria, como no
-  // backend), ja aceito, nao cancelado, ainda nao despachado (nem aqui nem no
-  // parceiro) e — agendado — so depois do inicio de preparo. Sucesso trava o
-  // botao: o desfecho real chega como evento.
-  const deliveryDispatched =
-    order.delivery?.status === "DISPATCHED" ||
-    order.delivery?.status === "DELIVERED" ||
-    order.channelLink?.externalStatus === "DISPATCHED" ||
-    order.channelLink?.externalStatus === "CONCLUDED";
-  const canDispatchOrder =
-    channelCommandAuthorityKnown &&
-    canDispatch &&
-    isIfoodOrder &&
-    order.channel === "DELIVERY" &&
-    logistics?.deliveredBy !== "IFOOD" &&
-    order.status !== "DRAFT" &&
-    order.status !== "CANCELLED" &&
-    order.status !== "DELIVERED" &&
-    !deliveryDispatched &&
-    !preparationNotDue;
+  // "Saiu para entrega" (A-03): o portao mora em `channel-dispatch-gate.ts`,
+  // onde e avaliado em teste. Desde 11/09/2026 o DELIVERED local NAO esconde o
+  // botao: os pedidos 6374, 6230 e 7936 da homologacao levaram "Entregue ao
+  // salao" no passe sem despacho nenhum, e o despacho deles sumia daqui.
+  const canDispatchOrder = canOfferChannelDispatch({
+    authorityKnown: channelCommandAuthorityKnown,
+    canDispatch,
+    order,
+    deliveredBy: logistics?.deliveredBy,
+    preparationNotDue,
+  });
 
   // Cancelar NO PARCEIRO so existe para o pedido do iFood que JA foi aceito e
   // ainda nao saiu da producao. DRAFT e recusa; entregue/cancelado e terminal.

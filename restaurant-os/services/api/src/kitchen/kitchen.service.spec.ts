@@ -1,6 +1,11 @@
+import { ConflictException } from '@nestjs/common';
 import {
+  DeliveryStatus,
   KitchenTicketStatus,
+  OrderChannel,
   OrderItemStatus,
+  OrderOrigin,
+  OrderStatus,
   StationType,
 } from '@prisma/client';
 import { KitchenService } from './kitchen.service';
@@ -82,6 +87,83 @@ describe('KitchenService ticket filters', () => {
               tableId: 'table-1',
             },
           },
+        }) as unknown,
+      }),
+    );
+  });
+
+  /**
+   * O TICKET PRESO NO PASSE. Com o passe parando em PRONTO para pedido de
+   * canal, quem conclui e o CON do iFood ou a corrida — e nenhum dos dois fecha
+   * a comanda. Sem este filtro o trilho "No passe" acumularia cada pedido do
+   * iFood e de entrega da loja para sempre.
+   */
+  it('a fila ativa esconde o pedido que ja saiu da cozinha pelo canal ou pela corrida', async () => {
+    const { prisma, service } = createService();
+
+    await service.findTickets(user as never, 'kitchen');
+
+    expect(prisma.kitchenTicket.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          order: {
+            status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+            NOT: [
+              {
+                channelLink: {
+                  is: {
+                    externalStatus: {
+                      in: [
+                        'DISPATCHED',
+                        'DSP',
+                        'CONCLUDED',
+                        'CON',
+                        'CANCELLED',
+                        'CAN',
+                      ],
+                    },
+                  },
+                },
+              },
+              {
+                origin: { in: [OrderOrigin.IFOOD, OrderOrigin.PUBLIC_LINK] },
+                delivery: {
+                  is: {
+                    status: {
+                      in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('historico e status explicito nao ganham o filtro do passe', async () => {
+    const { prisma, service } = createService();
+
+    await service.findTickets(user as never, 'kitchen', {
+      includeFinished: true,
+    });
+    await service.findTickets(user as never, 'kitchen', {
+      status: KitchenTicketStatus.READY,
+      orderId: 'order-1',
+    });
+
+    expect(prisma.kitchenTicket.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({ order: {} }) as unknown,
+      }),
+    );
+    expect(prisma.kitchenTicket.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          order: { id: 'order-1' },
         }) as unknown,
       }),
     );
@@ -576,4 +658,311 @@ describe('KitchenService: trava e guarda do passe', () => {
     expect(emit).toHaveBeenCalledTimes(1);
     expect(tx.orderItem.updateMany).toHaveBeenCalledTimes(1);
   });
+});
+
+/**
+ * O PASSE NAO CONCLUI PEDIDO DE CANAL — homologacao do iFood, 11/09/2026.
+ *
+ * O pedido 6374 (iFood, ENTREGA propria, imediato) foi aceito, a cozinha marcou
+ * pronto e tocou "Entregue ao salao". `deliverTicket` gravou comanda, itens e
+ * pedido DELIVERED sem olhar de onde o pedido veio; o detalhe escondeu "Saiu
+ * para entrega" e o diario do parceiro ficou sem DISPATCH_ORDER. O mesmo com
+ * 6230 e 7936.
+ *
+ * A regra do dono: pedido do iFood e pedido de entrega da loja publica vao ate
+ * PRONTO no passe. Estes testes travam a recusa (409 com codigo proprio e NADA
+ * escrito) e travam o outro lado com o mesmo peso: o salao entrega como sempre.
+ */
+describe('KitchenService: o passe nao conclui pedido de canal', () => {
+  const user = {
+    sub: 'cozinheiro-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  };
+
+  function ticketPronto(
+    order: Record<string, unknown>,
+    status: KitchenTicketStatus = KitchenTicketStatus.READY,
+  ) {
+    return {
+      id: 'ticket-1',
+      status,
+      orderId: 'order-1',
+      kitchenStationId: 'station-1',
+      kitchenStation: { name: 'Cozinha' },
+      items: [{ orderItemId: 'item-1' }],
+      order: { tableSessionId: null, delivery: null, ...order },
+    };
+  }
+
+  function build(ticket: unknown) {
+    // O dublê REGISTRA cada escrita em vez de a assercao ler `.mock.calls`:
+    // ler `.mock.calls` de um `jest.fn()` solto devolve `any`, e `any` conta
+    // no orcamento de lint.
+    const escritas: string[] = [];
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue(ticket),
+        update: jest.fn((args: { data: { status: KitchenTicketStatus } }) => {
+          escritas.push(`ticket:${args.data.status}`);
+          return Promise.resolve({ id: 'ticket-1', status: args.data.status });
+        }),
+      },
+      orderItem: {
+        updateMany: jest.fn((args: { data: { status: OrderItemStatus } }) => {
+          escritas.push(`itens:${args.data.status}`);
+          return Promise.resolve({ count: 1 });
+        }),
+      },
+    };
+    const prisma = {
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const auditLog = { create: jest.fn() };
+    const realtime = { emitToBranch: jest.fn() };
+    const stock = {
+      consumeOrderItemsAtTiming: jest.fn().mockResolvedValue([]),
+      auditConsumption: jest.fn(),
+    };
+    const service = new KitchenService(
+      prisma as never,
+      auditLog as never,
+      realtime as never,
+      stock as never,
+    );
+    // O caminho feliz atravessa helpers que escrevem em outras tabelas (evento
+    // de dominio, recontagem do pedido e da mesa, linha do tempo). Cada um tem
+    // prova propria; aqui a recontagem do PEDIDO vira registro, porque e ela
+    // que grava o Order DELIVERED que escondeu o despacho do 6374.
+    jest
+      .spyOn(
+        service as unknown as { emitItemsBatch: () => Promise<void> },
+        'emitItemsBatch',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(
+        service as unknown as { recalculateOrderStatus: () => Promise<void> },
+        'recalculateOrderStatus',
+      )
+      .mockImplementation(() => {
+        escritas.push('pedido:recontado');
+        return Promise.resolve();
+      });
+    jest
+      .spyOn(
+        service as unknown as {
+          recalculateSessionTableStatus: () => Promise<null>;
+        },
+        'recalculateSessionTableStatus',
+      )
+      .mockResolvedValue(null);
+    jest
+      .spyOn(
+        service as unknown as { createTimelineEvent: () => Promise<void> },
+        'createTimelineEvent',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(service, 'findOne')
+      .mockResolvedValue({ id: 'ticket-1' } as never);
+    return { service, tx, stock, escritas, auditLog, realtime };
+  }
+
+  const recusados: Array<[string, Record<string, unknown>, string]> = [
+    [
+      'iFood entrega propria (o pedido 6374)',
+      { origin: OrderOrigin.IFOOD, channel: OrderChannel.DELIVERY },
+      'CHANNEL_OWNS_CONCLUSION',
+    ],
+    [
+      'iFood retirada',
+      { origin: OrderOrigin.IFOOD, channel: OrderChannel.TAKEAWAY },
+      'CHANNEL_OWNS_CONCLUSION',
+    ],
+    [
+      'iFood consumo no local',
+      { origin: OrderOrigin.IFOOD, channel: OrderChannel.DINE_IN },
+      'CHANNEL_OWNS_CONCLUSION',
+    ],
+    [
+      'loja publica entrega com corrida pendente',
+      {
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.PENDING },
+      },
+      'ROUTE_OWNS_CONCLUSION',
+    ],
+    [
+      'loja publica entrega com corrida ja em rota',
+      {
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.DISPATCHED },
+      },
+      'ROUTE_OWNS_CONCLUSION',
+    ],
+  ];
+
+  it.each(recusados)(
+    '%s: o passe recusa com 409 KITCHEN_DELIVER_CHANNEL_ORDER e nao muda ticket, itens nem pedido',
+    async (_caso, order, veredito) => {
+      const { service, tx, stock, escritas, auditLog, realtime } = build(
+        ticketPronto(order),
+      );
+
+      const tentativa = service.deliverTicket(
+        user as never,
+        'kitchen',
+        'ticket-1',
+        {},
+      );
+
+      await expect(tentativa).rejects.toBeInstanceOf(ConflictException);
+      await expect(tentativa).rejects.toMatchObject({
+        response: { code: 'KITCHEN_DELIVER_CHANNEL_ORDER', verdict: veredito },
+      });
+      // Nada escrito: nem comanda, nem itens, nem recontagem do pedido.
+      expect(escritas).toEqual([]);
+      expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+      expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+      expect(stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+      expect(auditLog.create).not.toHaveBeenCalled();
+      expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a guarda vale para o bar e para a rota da mesa: as tres rotas convergem aqui', async () => {
+    const bar = build(
+      ticketPronto({
+        origin: OrderOrigin.IFOOD,
+        channel: OrderChannel.DELIVERY,
+      }),
+    );
+    await expect(
+      bar.service.deliverTicket(user as never, 'bar', 'ticket-1', {}),
+    ).rejects.toMatchObject({
+      response: { code: 'KITCHEN_DELIVER_CHANNEL_ORDER' },
+    });
+    expect(bar.escritas).toEqual([]);
+
+    const mesa = build(
+      ticketPronto({
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.ASSIGNED },
+        tableSessionId: 'sessao-1',
+      }),
+    );
+    await expect(
+      mesa.service.deliverTicket(
+        user as never,
+        'kitchen',
+        'ticket-1',
+        {},
+        'sessao-1',
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'KITCHEN_DELIVER_CHANNEL_ORDER' },
+    });
+    expect(mesa.escritas).toEqual([]);
+  });
+
+  it('reenvio de uma entrega JA gravada (a fila offline do 6374) continua sucesso vazio', async () => {
+    const { service, escritas } = build(
+      ticketPronto(
+        { origin: OrderOrigin.IFOOD, channel: OrderChannel.DELIVERY },
+        KitchenTicketStatus.DELIVERED,
+      ),
+    );
+
+    await expect(
+      service.deliverTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).resolves.toEqual({ id: 'ticket-1' });
+    expect(escritas).toEqual([]);
+  });
+
+  const entregues: Array<
+    [string, Record<string, unknown>, string | undefined]
+  > = [
+    [
+      'mesa do salao pelo garcom (com sessao)',
+      {
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.DINE_IN,
+        tableSessionId: 'sessao-1',
+      },
+      'sessao-1',
+    ],
+    [
+      'mesa do salao pelo passe do KDS',
+      {
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.DINE_IN,
+        tableSessionId: 'sessao-1',
+      },
+      undefined,
+    ],
+    [
+      'balcao',
+      { origin: OrderOrigin.INTERNAL, channel: OrderChannel.COUNTER },
+      undefined,
+    ],
+    [
+      'entrega interna (telefone), fora da regra do dono',
+      {
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.PENDING },
+      },
+      undefined,
+    ],
+    [
+      'loja publica retirada (o passe e o unico gatilho)',
+      { origin: OrderOrigin.PUBLIC_LINK, channel: OrderChannel.TAKEAWAY },
+      undefined,
+    ],
+    [
+      'loja publica entrega SEM corrida (ninguem mais conclui)',
+      {
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: null,
+      },
+      undefined,
+    ],
+  ];
+
+  it.each(entregues)(
+    '%s: o passe entrega como sempre',
+    async (_caso, order, sessao) => {
+      const { service, escritas, stock } = build(ticketPronto(order));
+
+      await service.deliverTicket(
+        user as never,
+        'kitchen',
+        'ticket-1',
+        {},
+        sessao,
+      );
+
+      expect(escritas).toEqual([
+        'ticket:DELIVERED',
+        'itens:DELIVERED',
+        'pedido:recontado',
+      ]);
+      expect(stock.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
+        expect.anything(),
+        user,
+        ['item-1'],
+        'ON_ITEM_DELIVERED',
+      );
+    },
+  );
 });
