@@ -706,6 +706,8 @@ const enUSIntegrations: IntegrationsResource = {
         resumePrepared: "Resume prepared. Test the connection before syncing.",
         paused: "Connection paused.",
         mappingSaved: "Mapping saved and reconciled: {{coverage}}% coverage.",
+        mappingSavedWithoutReconciliation:
+          "Mapping saved. Orders that were waiting for this link come in on their own at the next partner read: do not enter them by hand. The full reconciliation does not run because this partner offers no complete baseline.",
       },
       errors: {
         operationFailed: "The operation could not be completed.",
@@ -1045,7 +1047,7 @@ const enUSIntegrations: IntegrationsResource = {
         confirmExternalId: "Confirm the external ID",
         targetsError: "Could not list targets.",
         mapError: "Could not save the mapping.",
-        mappingProgress: "Mapping and reconciling…",
+        mappingProgress: "Saving mapping…",
         confirmMapping: "Confirm mapping",
       },
       channelPrice: {
