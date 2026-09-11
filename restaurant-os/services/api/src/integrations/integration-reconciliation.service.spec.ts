@@ -160,6 +160,13 @@ describe('IntegrationReconciliationService.mapIssue sem baseline reconciliavel',
       externalNameKey: productNameKey(PRODUCT_NAME),
     });
     expect(registry.get).toHaveBeenCalledWith('ifood', 1);
+    // O adapter consultado antes de escrever sai do SELECT de trava, nao do
+    // mock do registry: sem estas colunas, o `registry.get` acima seria so eco.
+    const lockingSql = tx.$queryRaw.mock.calls
+      .map(([query]) => query.sql)
+      .find((sql) => sql.includes('FOR UPDATE'));
+    expect(lockingSql).toContain('provider');
+    expect(lockingSql).toContain('adapterVersion');
     expect(tx.integrationMapping.create).toHaveBeenCalledTimes(1);
     expect(tx.integrationMapping.create.mock.calls[0]?.[0]).toMatchObject({
       data: {
@@ -218,6 +225,36 @@ describe('IntegrationReconciliationService.reconcile sem baseline reconciliavel'
     expect(
       tx.integrationReconciliationAssessment.create,
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe('IntegrationReconciliationService.mapIssue nos dois sentidos do predicado', () => {
+  // O outro lado da tabela de `hasReconcilableBaseline`: um adapter COM
+  // baseline continua recebendo a avaliacao completa depois de mapear. Sem
+  // este caso, desligar o `reconcile()` para todo adapter passaria calado.
+  it('com baseline, grava o vinculo e devolve a avaliacao completa', async () => {
+    const { tx, service } = harness(new FixtureBrPosAdapter());
+    const assessment = { gatePassed: true, coverage: 1 };
+    const reconcile = jest
+      .spyOn(service, 'reconcile')
+      .mockResolvedValue(assessment as never);
+
+    const result = await mapOrderBornIssue(service);
+
+    expect(tx.integrationMapping.create).toHaveBeenCalledTimes(1);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(reconcile).toHaveBeenCalledWith(TENANT_ID, BRANCH_ID, CONNECTION_ID);
+    expect(result.assessment).toBe(assessment);
+  });
+
+  it('sem baseline, a avaliacao completa nem e chamada', async () => {
+    const { service } = harness();
+    const reconcile = jest.spyOn(service, 'reconcile');
+
+    const result = await mapOrderBornIssue(service);
+
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(result.assessment).toBeNull();
   });
 });
 
