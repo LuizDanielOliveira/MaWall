@@ -23,6 +23,7 @@ import type { IfoodAdapter } from './adapters/ifood.adapter';
 import {
   buildItemUpsertPayload,
   categoryKey,
+  collectPartnerSharedIds,
   parsePartnerRejection,
   planCatalogPublication,
   type ItemPlan,
@@ -594,6 +595,7 @@ export class CatalogPublicationService {
       adapter: params.adapter,
       context: params.context,
       plan: derived.plan,
+      partner: derived.partner,
       categoryIdByLocal,
       imageCacheByProduct: derived.imageCacheByProduct,
       deadlineAt: params.deadlineAt,
@@ -1096,6 +1098,8 @@ export class CatalogPublicationService {
     adapter: CatalogPublishingAdapter;
     context: AdapterContext;
     plan: PublicationPlan;
+    /** O instantaneo que gerou o plano: e dele que saem os grupos ja de la. */
+    partner: PartnerCatalogSnapshot;
     categoryIdByLocal: Map<string, string>;
     imageCacheByProduct: Map<string, LocalImageCache>;
     deadlineAt: number;
@@ -1162,90 +1166,130 @@ export class CatalogPublicationService {
       },
     );
 
-    // 3) PUTs em paralelo limitado. `calls` conta PUTs INICIADOS, na ordem do
-    //    plano — e o teto e o prazo sao conferidos no inicio de cada um.
+    // 3) PUTs em paralelo limitado, POR CADEIA. Itens que compartilham um
+    //    grupo de complementos publicam em SEQUENCIA: o primeiro PUT cria o
+    //    grupo e as opcoes, os seguintes so os referenciam (ver
+    //    `buildItemUpsertPayload`). Cadeias sem grupo em comum correm em
+    //    paralelo como antes. Provado na loja de teste em 11/09/2026: dois
+    //    lanches com "Ponto da carne" disparados juntos, cada um com o grupo
+    //    inteiro, e o parceiro recusava um dos lotes ("a product with the id
+    //    '<opcao>' already exists") — qual deles, dependia da corrida.
+    //
+    //    `shared` comeca com o que o instantaneo do parceiro ja mostra e
+    //    cresce a cada PUT ACEITO. Lote nao confirmado (UNKNOWN) NAO entra:
+    //    se o grupo ficou la, o PUT seguinte da cadeia e recusado com motivo
+    //    legivel, e a proxima publicacao (instantaneo novo) o referencia.
+    //
+    //    `calls` conta PUTs INICIADOS — e o teto e o prazo sao conferidos no
+    //    inicio de cada um.
+    const shared = collectPartnerSharedIds(params.partner);
+    const chains = chainBySharedGroups(candidates, ({ index }) =>
+      items[index].optionGroups.map((group) => group.localGroupId),
+    );
     let calls = 0;
-    await mapWithConcurrency(
-      candidates,
-      ITEM_PUBLISH_CONCURRENCY,
-      async ({ index, partnerCategoryId }) => {
-        const item = items[index];
-        const base = itemResultBase(item);
-        // Foto que ficou de fora da etapa 2 (a etapa acabou por prazo/lease)
-        // resolve aqui, tarde mas pelo mesmo caminho. Sem URL nao ha o que
-        // resolver — e nao se cede o laco (nenhum `await`), para que os cortes
-        // abaixo sejam conferidos no MESMO instante em que o PUT e iniciado.
-        let image = images.get(index) ?? null;
-        if (!image && item.imageUrl && partnerCategoryId !== null) {
-          image = await this.resolveItemImage({
-            adapter: params.adapter,
-            context: params.context,
-            item,
-            cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
-          });
-        }
-        if (!image)
-          image = { imagePath: null, warning: null, freshCache: null };
+    const publishOne = async ({
+      index,
+      partnerCategoryId,
+    }: (typeof candidates)[number]) => {
+      const item = items[index];
+      const base = itemResultBase(item);
+      // Foto que ficou de fora da etapa 2 (a etapa acabou por prazo/lease)
+      // resolve aqui, tarde mas pelo mesmo caminho. Sem URL nao ha o que
+      // resolver — e nao se cede o laco (nenhum `await`), para que os cortes
+      // abaixo sejam conferidos no MESMO instante em que o PUT e iniciado.
+      let image = images.get(index) ?? null;
+      if (!image && item.imageUrl && partnerCategoryId !== null) {
+        image = await this.resolveItemImage({
+          adapter: params.adapter,
+          context: params.context,
+          item,
+          cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
+        });
+      }
+      if (!image) image = { imagePath: null, warning: null, freshCache: null };
 
-        // Os cortes, imediatamente antes do PUT: o que decide e o relogio e a
-        // lease no instante em que ESTE PUT comecaria.
-        if (params.leaseContext.signal.aborted) {
-          // Lease perdida significa que outra replica pode estar publicando
-          // esta mesma conexao. Continuar seria escrever no catalogo de dois
-          // lugares.
-          results[index] = {
-            ...base,
-            outcome: 'SKIPPED',
-            skipReason: 'LEASE_LOST',
-          };
-          return;
-        }
-        if (calls >= MAX_ITEMS_PER_PUBLICATION) {
-          results[index] = { ...base, outcome: 'SKIPPED', skipReason: 'CAP' };
-          return;
-        }
-        if (Date.now() > params.deadlineAt) {
-          results[index] = {
-            ...base,
-            outcome: 'SKIPPED',
-            skipReason: 'DEADLINE',
-          };
-          return;
-        }
-        if (partnerCategoryId === null) {
-          // NUNCA chamar `buildItemUpsertPayload` com categoria vazia: o item
-          // subiria pendurado em secao nenhuma, visivel para o cliente e
-          // invisivel no cardapio.
-          results[index] = {
-            ...base,
-            outcome: 'SKIPPED',
-            skipReason: 'CATEGORY_FAILED',
-          };
-          return;
-        }
-
-        calls += 1;
-        const outcome = await params.adapter.publishPartnerItem(
-          params.context,
-          buildItemUpsertPayload(item, partnerCategoryId, image.imagePath),
-        );
-        if (outcome.kind === 'SUCCESS' && image.freshCache) {
-          // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
-          // sobre o que a loja mostra.
-          uploadedImages.set(item.localProductId, image.freshCache);
-        }
+      // Os cortes, imediatamente antes do PUT: o que decide e o relogio e a
+      // lease no instante em que ESTE PUT comecaria.
+      if (params.leaseContext.signal.aborted) {
+        // Lease perdida significa que outra replica pode estar publicando
+        // esta mesma conexao. Continuar seria escrever no catalogo de dois
+        // lugares.
         results[index] = {
           ...base,
-          outcome: publishedOutcome(outcome),
-          providerRef:
-            outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
-          error:
-            outcome.kind === 'SUCCESS'
-              ? null
-              : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
-          ...describeItemFailure(outcome),
-          photoWarning: image.warning,
+          outcome: 'SKIPPED',
+          skipReason: 'LEASE_LOST',
         };
+        return;
+      }
+      if (calls >= MAX_ITEMS_PER_PUBLICATION) {
+        results[index] = { ...base, outcome: 'SKIPPED', skipReason: 'CAP' };
+        return;
+      }
+      if (Date.now() > params.deadlineAt) {
+        results[index] = {
+          ...base,
+          outcome: 'SKIPPED',
+          skipReason: 'DEADLINE',
+        };
+        return;
+      }
+      if (partnerCategoryId === null) {
+        // NUNCA chamar `buildItemUpsertPayload` com categoria vazia: o item
+        // subiria pendurado em secao nenhuma, visivel para o cliente e
+        // invisivel no cardapio.
+        results[index] = {
+          ...base,
+          outcome: 'SKIPPED',
+          skipReason: 'CATEGORY_FAILED',
+        };
+        return;
+      }
+
+      calls += 1;
+      const outcome = await params.adapter.publishPartnerItem(
+        params.context,
+        buildItemUpsertPayload(
+          item,
+          partnerCategoryId,
+          image.imagePath,
+          shared,
+        ),
+      );
+      if (outcome.kind === 'SUCCESS') {
+        // O que este PUT criou passa a existir para o resto da cadeia: o
+        // proximo item com o mesmo grupo so o referencia.
+        for (const group of item.optionGroups) {
+          shared.groupIds.add(group.localGroupId);
+          for (const option of group.options) {
+            shared.optionIds.add(option.localModifierId);
+          }
+        }
+      }
+      if (outcome.kind === 'SUCCESS' && image.freshCache) {
+        // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
+        // sobre o que a loja mostra.
+        uploadedImages.set(item.localProductId, image.freshCache);
+      }
+      results[index] = {
+        ...base,
+        outcome: publishedOutcome(outcome),
+        providerRef:
+          outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
+        error:
+          outcome.kind === 'SUCCESS'
+            ? null
+            : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
+        ...describeItemFailure(outcome),
+        photoWarning: image.warning,
+      };
+    };
+    await mapWithConcurrency(
+      chains,
+      ITEM_PUBLISH_CONCURRENCY,
+      async (chain) => {
+        // `for` sequencial de proposito: e a ordem DENTRO da cadeia que faz o
+        // primeiro PUT criar o grupo e o seguinte so referencia-lo.
+        for (const candidate of chain) await publishOne(candidate);
       },
     );
 
@@ -2203,6 +2247,59 @@ function partnerOptionState(
             s: option.status ?? null,
           })),
   }));
+}
+
+/**
+ * Agrupa em CADEIAS os itens que compartilham algum grupo de complementos.
+ *
+ * Uniao-busca sobre os ids de grupo: dois itens com "Ponto da carne" caem na
+ * mesma cadeia, e um terceiro que compartilhe "Adicionais" com o segundo
+ * tambem. Item sem grupo em comum vira cadeia de um so — e o caminho de antes,
+ * em paralelo. A ordem e preservada nos dois niveis (cadeias pela primeira
+ * posicao de cada uma, itens pela posicao no plano), para o mesmo plano
+ * produzir a mesma sequencia de PUTs.
+ */
+export function chainBySharedGroups<T>(
+  entries: readonly T[],
+  groupIdsOf: (entry: T) => readonly string[],
+): T[][] {
+  const parent = entries.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) root = parent[root];
+    // Compressao de caminho: quem foi consultado passa a apontar para a raiz.
+    let cursor = index;
+    while (parent[cursor] !== root) {
+      const next = parent[cursor];
+      parent[cursor] = root;
+      cursor = next;
+    }
+    return root;
+  };
+  const union = (a: number, b: number) => {
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA === rootB) return;
+    // A raiz e sempre a MENOR posicao: e o que mantem a cadeia na ordem do
+    // plano e faz a primeira aparicao do grupo ser quem o cria.
+    parent[Math.max(rootA, rootB)] = Math.min(rootA, rootB);
+  };
+  const firstByGroup = new Map<string, number>();
+  entries.forEach((entry, index) => {
+    for (const groupId of groupIdsOf(entry)) {
+      const first = firstByGroup.get(groupId);
+      if (first === undefined) firstByGroup.set(groupId, index);
+      else union(first, index);
+    }
+  });
+  const chains = new Map<number, T[]>();
+  entries.forEach((entry, index) => {
+    const root = find(index);
+    const chain = chains.get(root);
+    if (chain) chain.push(entry);
+    else chains.set(root, [entry]);
+  });
+  return [...chains.values()];
 }
 
 /**
