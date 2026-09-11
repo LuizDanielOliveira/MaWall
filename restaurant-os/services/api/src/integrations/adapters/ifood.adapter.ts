@@ -3333,6 +3333,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     context: AdapterContext,
     orderId: string,
     action: 'confirm' | 'startPreparation' | 'dispatch' | 'readyToPickup',
+    // Corpo do contrato por acao. confirm, startPreparation e readyToPickup
+    // nao tem corpo na doc (vai `{}`, como sempre foi); dispatch leva
+    // deliveredBy.
+    body: Record<string, string> = {},
   ): Promise<CommandOutcome> {
     try {
       const response = await this.withFreshTokenOn401(context, (accessToken) =>
@@ -3343,7 +3347,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: '{}',
+          body: JSON.stringify(body),
         }),
       );
       if (response.status >= 200 && response.status < 300) {
@@ -3352,7 +3356,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       if (response.status >= 500 || response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
       }
-      return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
+      // A reclamacao do parceiro vai junto: 'HTTP 400' sozinho no diario e na
+      // pendencia CRITICAL nao diz se o confirm/dispatch foi recusado por
+      // corpo, por estado do pedido ou por prazo.
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
     } catch (error) {
       // Comando de DINHEIRO: a distincao importa dobrado. Pre-flight barrado
       // (embargo de 429 na lane de escrita) e TRANSIENT — o diario reagenda —
@@ -3462,7 +3472,14 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       );
     }
     if (command.type === 'DISPATCH_ORDER') {
-      return this.postOrderAction(context, command.externalId, 'dispatch');
+      // Contrato da doc do Order (Endpoints > Despachar pedido): o corpo e
+      // `{"deliveredBy": "MERCHANT"}`. Ate 11/09/2026 ia `{}`: o sandbox
+      // aceitava e mudava o status, e o wizard de homologacao zerou o
+      // cenario "Pedido Despachado Imediato". Despacho so existe para frota
+      // propria, entao o valor e fixo; o do diario so vale se for o mesmo.
+      return this.postOrderAction(context, command.externalId, 'dispatch', {
+        deliveredBy: 'MERCHANT',
+      });
     }
     // Comparacao por string: READY_TO_PICKUP entra no enum pela migration
     // `homologation_wave1` — antes do client regenerar o literal nao pertence
@@ -4690,7 +4707,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     },
   ): Promise<CommandOutcome> {
     const code = nullableText(command.payload?.code);
-    const description = nullableText(command.payload?.description);
     if (!code) {
       return {
         kind: 'PERMANENT',
@@ -4708,10 +4724,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            reason: description ?? code,
-            cancellationCode: code,
-          }),
+          // Contrato da doc do Order (Endpoints > Solicitar cancelamento):
+          // `{"reason": "501"}`, o CODIGO da lista de cancellationReasons.
+          // Ate 11/09/2026 ia a DESCRICAO em `reason` e um `cancellationCode`
+          // fora do contrato; o sandbox aceitava e o wizard zerou o cenario
+          // "Pedido Cancelado". A descricao segue no diario e na auditoria.
+          body: JSON.stringify({ reason: code }),
         }),
       );
       if (response.status >= 200 && response.status < 300) {

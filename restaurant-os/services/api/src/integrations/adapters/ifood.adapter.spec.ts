@@ -1675,6 +1675,33 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(outcome.kind).toBe('PERMANENT');
     });
+
+    it('recusa 4xx de acao de pedido leva a reclamacao do parceiro, nao so o numero', async () => {
+      // 'HTTP 400' sozinho no diario nao separa corpo errado de pedido ja
+      // cancelado ou prazo vencido — e o que o operador precisa no wizard.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/confirm': [
+          {
+            status: 400,
+            body: {
+              error: { code: 'BadRequest', message: 'order already cancelled' },
+            },
+          },
+        ],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: 'ACCEPT_ORDER' as const,
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome.kind).toBe('PERMANENT');
+      expect('error' in outcome ? outcome.error : '').toMatch(
+        /^HTTP 400: .*order already cancelled/,
+      );
+    });
   });
 
   describe('UPDATE_CATALOG_ITEM_PRICE (PATCH /items/price)', () => {
@@ -4470,10 +4497,8 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(call?.url).toContain(
         '/order/v1.0/orders/order-1/requestCancellation',
       );
-      expect(JSON.parse(call?.body ?? '{}')).toEqual({
-        reason: 'ITEM INDISPONIVEL',
-        cancellationCode: '503',
-      });
+      // Contrato da doc: `reason` e o CODIGO, e nada alem dele.
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({ reason: '503' });
     });
 
     it('sem codigo nao ha chamada de rede — o parceiro recusaria', async () => {
@@ -7642,6 +7667,15 @@ describe('29/08 - o corte de 8 horas (Melhores Praticas: "a API nao e um backup 
     expect(calls.filter((call) => call.url.includes('/dispatch'))).toHaveLength(
       1,
     );
+    // Contrato da doc (Endpoints > Despachar pedido): POST com
+    // `{"deliveredBy": "MERCHANT"}`. Corpo vazio passava no sandbox e
+    // zerava o cenario de despacho do wizard.
+    const dispatch = calls.find((call) => call.url.includes('/dispatch'));
+    expect(dispatch?.method).toBe('POST');
+    expect(dispatch?.url).toContain('/order/v1.0/orders/order-novo/dispatch');
+    expect(JSON.parse(dispatch?.body ?? 'null')).toEqual({
+      deliveredBy: 'MERCHANT',
+    });
   });
 
   it('o ack de evento NAO e um comando de pedido e nunca cai no corte', async () => {
