@@ -3049,6 +3049,12 @@ const ptBR = {
       alreadyConcluded:
         "O iFood já encerrou este pedido (concluído ou cancelado). Não há mais saída para avisar.",
     },
+    channelConclusion: {
+      chip: {
+        concluded: "Concluído pelo iFood",
+        dispatched: "Saiu para entrega",
+      },
+    },
     channelCancel: {
       refusedTitle: "O iFood negou o cancelamento",
       refusedBody:

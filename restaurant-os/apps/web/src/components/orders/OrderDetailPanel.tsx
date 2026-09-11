@@ -861,7 +861,12 @@ export function OrderDetailPanel({
     order.origin === "IFOOD" &&
     order.status !== "DRAFT" &&
     order.status !== "CANCELLED" &&
-    (order.channel === "TAKEAWAY" || order.channel === "DELIVERY") &&
+    // ENTREGA so quando o iFood entrega (`deliveredBy`): em entrega propria
+    // quem fecha o ciclo e "Saiu para entrega" logo abaixo. A mesma regra mora
+    // em `kds-model.ts` (`needsChannelReadySignal`), para o passe e o detalhe
+    // nao oferecerem botoes diferentes no mesmo pedido.
+    (order.channel === "TAKEAWAY" ||
+      (order.channel === "DELIVERY" && logistics?.deliveredBy === "IFOOD")) &&
     !preparationNotDue;
 
   // "Saiu para entrega" (A-03): o portao mora em `channel-dispatch-gate.ts`,

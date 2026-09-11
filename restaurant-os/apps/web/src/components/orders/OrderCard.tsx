@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
+import { channelConclusionOf } from "./channel-conclusion";
+import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import {
@@ -106,6 +108,9 @@ export function OrderCard({
                 state={order.channelLink?.cancellation ?? null}
               />
             )}
+            {/* A Etapa 5 do wizard pede ver o pedido "Concluido". O CON do
+                parceiro virava so "Entregue" aqui, igual a um pedido de mesa. */}
+            <ChannelConclusionChip conclusion={channelConclusionOf(order)} />
             {/* Chip AGENDADO na fila: hora marcada explica por que o pedido
                 esta "parado" — sem ele, um agendado de 19h30 pareceria um
                 imediato atrasando e alguem abriria a cozinha cedo. */}

@@ -2955,6 +2955,12 @@ const enUS: TranslationResource = {
       alreadyConcluded:
         "iFood has already closed this order (concluded or cancelled). There is no dispatch left to report.",
     },
+    channelConclusion: {
+      chip: {
+        concluded: "Concluded by iFood",
+        dispatched: "Out for delivery",
+      },
+    },
     channelCancel: {
       refusedTitle: "iFood denied the cancellation",
       refusedBody:
