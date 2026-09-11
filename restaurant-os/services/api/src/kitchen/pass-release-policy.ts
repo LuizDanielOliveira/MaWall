@@ -42,8 +42,17 @@ export type PassReleaseVerdict =
 export type PassReleaseOrder = {
   origin: OrderOrigin;
   channel: OrderChannel;
-  /** A corrida do pedido, quando existe. So o status importa aqui. */
-  delivery?: { status: DeliveryStatus } | null;
+  /**
+   * A corrida do pedido, `null` quando nao existe. So o status importa aqui.
+   *
+   * OBRIGATORIO de proposito. Enquanto era opcional, um ticket lido SEM a
+   * corrida no `include` compilava: `delivery` chegava `undefined`, a linha
+   * abaixo lia isso como "sem corrida", o veredito virava CUSTOMER_HANDOFF e o
+   * passe gravava "Entregue ao cliente" num pedido com entregador a caminho —
+   * com o spec inteiro verde, porque o duble injeta a corrida na mao. Agora
+   * `ticketInclude()` sem `delivery` nao compila.
+   */
+  delivery: { status: DeliveryStatus } | null;
 };
 
 /** Codigo do 409 que o passe recebe ao tentar concluir pedido de canal. */

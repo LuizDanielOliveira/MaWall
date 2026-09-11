@@ -13,8 +13,10 @@ import {
   BillStatus,
   OrderOrigin,
   CourierStatus,
+  KitchenTicketStatus,
   OrderChannel,
   OrderItemStatus,
+  OrderStatus,
   PaymentMethod,
   Prisma,
   type DeliveryStatus,
@@ -53,6 +55,10 @@ import {
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
 import { StockService } from '../inventory/stock.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -310,6 +316,15 @@ export class DeliveryService {
      */
     @Optional()
     private readonly stock?: StockService,
+    /*
+     * A MESMA baixa CONCLUI o pedido da loja com corrida: comanda, itens e
+     * pedido viram DELIVERED, e a projecao precisa saber disso pelo journal,
+     * como acontece na recontagem da cozinha. Mesmo padrao do `KitchenService`:
+     * o provider e `@Global`, a dependencia e requerida em producao (o Nest
+     * falha rapido se faltar) e o valor padrao existe so para os specs que
+     * constroem este servico por posicao.
+     */
+    private readonly domainEvents: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -2174,16 +2189,32 @@ export class DeliveryService {
       // Na MESMA transacao: se a baixa de estoque recusar, a entrega reverte
       // inteira. So loja publica: o pedido interno continua concluido pelo
       // passe, e o do iFood tem a matriz de autoridade e o CON.
-      const stockChanges =
-        preflight.order?.origin === OrderOrigin.PUBLIC_LINK
-          ? await this.consumeDeliveredItemsWithin(
-              tx,
-              actor,
-              tenantId,
-              branchId,
-              delivery.orderId,
-            )
-          : [];
+      const ehPedidoDaLoja =
+        preflight.order?.origin === OrderOrigin.PUBLIC_LINK;
+      const stockChanges = ehPedidoDaLoja
+        ? await this.consumeDeliveredItemsWithin(
+            tx,
+            actor,
+            tenantId,
+            branchId,
+            delivery.orderId,
+          )
+        : [];
+      // E A MESMA BAIXA CONCLUI O PEDIDO. Sem isto, tirar o pedido do passe o
+      // deixava READY para sempre: "So atrasados" e `lateCount` eternos, a
+      // comanda contando como producao aberta no `liveSnapshot` dos relatorios
+      // e nunca aparecendo no historico do passe. Ver
+      // `concludeRouteOrderWithin`.
+      if (ehPedidoDaLoja) {
+        await this.concludeRouteOrderWithin(
+          tx,
+          actor,
+          tenantId,
+          branchId,
+          delivery.orderId,
+          now,
+        );
+      }
 
       // O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta adquirida antes
       // da entrega. Cancelamento e pagamento seguem a mesma ordem.
@@ -3541,6 +3572,116 @@ export class DeliveryService {
       items.map((item) => item.id),
       'ON_ITEM_DELIVERED',
     );
+  }
+
+  /**
+   * A BAIXA NA PORTA CONCLUI O PEDIDO DA LOJA COM CORRIDA.
+   *
+   * Desde 11/09/2026 o passe recusa entregar pedido de entrega da loja publica
+   * com corrida viva (`pass-release-policy.ts`): a cozinha vai ate PRONTO e
+   * quem conclui e esta baixa. Ninguem mais levava esse pedido a DELIVERED — a
+   * baixa so trocava o status da CORRIDA —, entao pedido, comanda e itens
+   * ficavam READY para sempre: o pedido entrava para sempre em "So atrasados" e
+   * no `lateCount`, contava como ativo nas metricas, a comanda contava como
+   * producao em aberto no `liveSnapshot` dos relatorios e nunca aparecia no
+   * historico do passe, que so lista DELIVERED.
+   *
+   * Faz, para o pedido inteiro, o que `KitchenService.deliverTicket` fazia por
+   * comanda: comandas e itens PRONTOS viram DELIVERED com `deliveredAt`, o
+   * `order.item.delivered` entra no journal e o pedido e recontado pela MESMA
+   * regra da cozinha — DELIVERED so quando todo item ativo foi entregue —, com
+   * `order.status.changed` para a projecao nao congelar em READY.
+   *
+   * So o que estava PRONTO: o despacho ja exige o pedido pronto, entao nao ha
+   * producao viva para tras; e se houver, o pedido NAO vira DELIVERED por cima
+   * dela. Idempotente por construcao — toda escrita e condicionada ao status de
+   * origem, e o pedido que o passe antigo ja entregou nao muda.
+   */
+  private async concludeRouteOrderWithin(
+    tx: Prisma.TransactionClient,
+    actor: JwtPayload,
+    tenantId: string,
+    branchId: string,
+    orderId: string | null,
+    now: Date,
+  ) {
+    if (!orderId) return;
+    await tx.kitchenTicket.updateMany({
+      where: { orderId, tenantId, branchId, status: KitchenTicketStatus.READY },
+      data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
+    });
+    const readyItems = await tx.orderItem.findMany({
+      where: { orderId, tenantId, branchId, status: OrderItemStatus.READY },
+      select: { id: true },
+    });
+    const deliveredItemIds = readyItems.map((item) => item.id);
+    if (deliveredItemIds.length > 0) {
+      await tx.orderItem.updateMany({
+        where: {
+          id: { in: deliveredItemIds },
+          tenantId,
+          branchId,
+          status: OrderItemStatus.READY,
+        },
+        data: { status: OrderItemStatus.DELIVERED, deliveredAt: now },
+      });
+      await this.domainEvents.appendWithin(tx, {
+        tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: orderId,
+        eventType: 'order.item.delivered',
+        payload: {
+          orderId,
+          orderItemIds: deliveredItemIds,
+          status: OrderItemStatus.DELIVERED,
+        },
+        metadata: { source: 'DeliveryService.settleDelivery' },
+        createdBy: actor.sub,
+      });
+    }
+
+    const order = await tx.order.findFirst({
+      where: { id: orderId, tenantId, branchId },
+      select: { status: true, items: { select: { status: true } } },
+    });
+    if (
+      !order ||
+      order.status === OrderStatus.DELIVERED ||
+      order.status === OrderStatus.CANCELLED
+    ) {
+      return;
+    }
+    const activeItems = order.items.filter(
+      (item) => item.status !== OrderItemStatus.CANCELLED,
+    );
+    if (
+      activeItems.length === 0 ||
+      !activeItems.every((item) => item.status === OrderItemStatus.DELIVERED)
+    ) {
+      return;
+    }
+    // CAS no status lido: quem mudou o pedido embaixo desta transacao ganha, e
+    // a conclusao nao passa por cima.
+    const concluded = await tx.order.updateMany({
+      where: { id: orderId, tenantId, branchId, status: order.status },
+      data: { status: OrderStatus.DELIVERED },
+    });
+    if (concluded.count !== 1) return;
+    await this.domainEvents.appendWithin(tx, {
+      tenantId,
+      branchId,
+      aggregateType: 'Order',
+      aggregateId: orderId,
+      eventType: 'order.status.changed',
+      payload: {
+        orderId,
+        fromStatus: order.status,
+        status: OrderStatus.DELIVERED,
+      },
+      metadata: { source: 'DeliveryService.settleDelivery' },
+      createdBy: actor.sub,
+    });
   }
 
   /**

@@ -63,16 +63,42 @@ test("A-03: o botao so existe para iFood + ENTREGA + frota propria + aceito + na
   assert.doesNotMatch(gate, /order\.status !== "DELIVERED"/);
   assert.match(gate, /!channelOrderDispatched\(order\)/);
   assert.match(gate, /!input\.preparationNotDue/);
-  // "Ja despachado" le a corrida local E o status do parceiro.
+  // "Ja despachado" le a corrida local E o status do parceiro, nos DOIS
+  // vocabularios do vinculo (registro e codigo curto do evento).
   assert.match(dispatchGate, /order\.delivery\?\.status === "DISPATCHED"/);
-  assert.match(dispatchGate, /order\.channelLink\?\.externalStatus === "DISPATCHED"/);
-  assert.match(dispatchGate, /order\.channelLink\?\.externalStatus === "CONCLUDED"/);
+  assert.match(dispatchGate, /order\.delivery\?\.status === "DELIVERED"/);
+  assert.match(
+    dispatchGate,
+    /const PARTNER_DISPATCHED_STATUSES = \["DISPATCHED", "DSP", "CONCLUDED", "CON"\];/,
+  );
+  // E o pedido que o parceiro ENCERROU nao recebe despacho: a MESMA lista com
+  // que o servidor responde 409 CHANNEL_DISPATCH_ALREADY_CONCLUDED. Sem ela, o
+  // pedido entregue pelo passe antigo e depois cancelado no iFood voltava a
+  // oferecer o botao, e o clique so podia comprar o mesmo erro.
+  assert.match(
+    dispatchGate,
+    /const PARTNER_CLOSED_STATUSES = \["CONCLUDED", "CON", "CANCELLED", "CAN"\];/,
+  );
+  assert.match(gate, /!channelOrderClosedByPartner\(order\)/);
   assert.match(detailPanel, /const canDispatchOrder = canOfferChannelDispatch\(\{/);
   assert.match(detailPanel, /authorityKnown: channelCommandAuthorityKnown,/);
   assert.match(detailPanel, /deliveredBy: logistics\?\.deliveredBy,/);
   assert.match(detailPanel, /preparationNotDue,/);
-  // Sucesso trava o botao (o desfecho real chega como evento).
-  assert.match(detailPanel, /disabled=\{dispatchNotify\.isPending \|\| dispatchNotify\.isSuccess\}/);
+  // Sucesso trava o botao (o desfecho real chega como evento) — e o 409 de
+  // pedido que o parceiro ja encerrou tambem trava, com mensagem propria em vez
+  // do "tente de novo" generico.
+  assert.match(
+    detailPanel,
+    /dispatchNotify\.isPending \|\|\s*dispatchNotify\.isSuccess \|\|/,
+  );
+  assert.match(
+    detailPanel,
+    /channelDispatchAlreadyConcluded\(dispatchNotify\.error\)/,
+  );
+  assert.match(
+    detailPanel,
+    /\{t\(channelDispatchErrorKey\(dispatchNotify\.error\)\)\}/,
+  );
   assert.match(detailPanel, /api\.dispatchChannelOrder\(token as string, orderId as string\)/);
   // A autoridade remota entra na ref, como nos outros comandos de canal.
   assert.match(detailPanel, /dispatchAuthorityRef\.current = canDispatch && channelCommandAuthorityKnown;/);
@@ -174,7 +200,14 @@ test("toda string nova existe nos DOIS catalogos", () => {
       "locked:",
       "error:",
     ],
-    "channelDispatch: {": ["button:", "sending:", "done:", "hint:", "error:"],
+    "channelDispatch: {": [
+      "button:",
+      "sending:",
+      "done:",
+      "hint:",
+      "error:",
+      "alreadyConcluded:",
+    ],
   };
   for (const [name, catalogue] of [
     ["pt-BR", ptBR],

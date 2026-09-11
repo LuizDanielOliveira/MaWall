@@ -3046,6 +3046,8 @@ const ptBR = {
       done: "iFood avisado — saiu para entrega.",
       hint: "Entrega própria: avisa o iFood que o pedido saiu. Quem despacha pela Central de Rotas não precisa clicar aqui.",
       error: "Não consegui avisar o iFood agora. Tente de novo.",
+      alreadyConcluded:
+        "O iFood já encerrou este pedido (concluído ou cancelado). Não há mais saída para avisar.",
     },
     channelCancel: {
       refusedTitle: "O iFood negou o cancelamento",

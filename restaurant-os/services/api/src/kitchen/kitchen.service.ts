@@ -124,9 +124,10 @@ export class KitchenService {
    *
    * Desde 11/09/2026 o passe para em PRONTO para pedido do iFood e de entrega
    * da loja publica (`pass-release-policy.ts`). Quem conclui e o CON do
-   * parceiro ou a corrida da Central de Rotas — e nenhum dos dois fecha a
-   * comanda. Sem este filtro cada um desses pedidos ficaria READY no trilho "No
-   * passe" e nos contadores de prontos para sempre.
+   * parceiro ou a baixa da corrida na Central de Rotas — e os dois FECHAM a
+   * comanda junto com o pedido. Entre a saida e a conclusao, porem, a comida ja
+   * saiu e a comanda continua READY: sem este filtro ela ficaria no trilho "No
+   * passe" e nos contadores de prontos ate o CON ou a baixa chegarem.
    *
    * So LEITURA. Em pedido de salao nada vivo some: o pedido so vira DELIVERED
    * quando todas as comandas dele foram entregues.

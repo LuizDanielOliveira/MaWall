@@ -2952,6 +2952,8 @@ const enUS: TranslationResource = {
       done: "iFood notified — out for delivery.",
       hint: "Own delivery: tells iFood the order left. Dispatching from the Routes Center already does this.",
       error: "Could not notify iFood right now. Try again.",
+      alreadyConcluded:
+        "iFood has already closed this order (concluded or cancelled). There is no dispatch left to report.",
     },
     channelCancel: {
       refusedTitle: "iFood denied the cancellation",

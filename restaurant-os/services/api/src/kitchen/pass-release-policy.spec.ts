@@ -16,7 +16,11 @@ describe('passReleaseVerdict', () => {
     [
       [
         'iFood entrega propria',
-        { origin: OrderOrigin.IFOOD, channel: OrderChannel.DELIVERY },
+        {
+          origin: OrderOrigin.IFOOD,
+          channel: OrderChannel.DELIVERY,
+          delivery: null,
+        },
         'CHANNEL_OWNS_CONCLUSION',
         false,
       ],
@@ -32,13 +36,21 @@ describe('passReleaseVerdict', () => {
       ],
       [
         'iFood retirada',
-        { origin: OrderOrigin.IFOOD, channel: OrderChannel.TAKEAWAY },
+        {
+          origin: OrderOrigin.IFOOD,
+          channel: OrderChannel.TAKEAWAY,
+          delivery: null,
+        },
         'CHANNEL_OWNS_CONCLUSION',
         false,
       ],
       [
         'iFood consumo no local',
-        { origin: OrderOrigin.IFOOD, channel: OrderChannel.DINE_IN },
+        {
+          origin: OrderOrigin.IFOOD,
+          channel: OrderChannel.DINE_IN,
+          delivery: null,
+        },
         'CHANNEL_OWNS_CONCLUSION',
         false,
       ],
@@ -84,19 +96,31 @@ describe('passReleaseVerdict', () => {
       ],
       [
         'loja publica retirada',
-        { origin: OrderOrigin.PUBLIC_LINK, channel: OrderChannel.TAKEAWAY },
+        {
+          origin: OrderOrigin.PUBLIC_LINK,
+          channel: OrderChannel.TAKEAWAY,
+          delivery: null,
+        },
         'CUSTOMER_PICKUP',
         true,
       ],
       [
         'mesa do salao',
-        { origin: OrderOrigin.INTERNAL, channel: OrderChannel.DINE_IN },
+        {
+          origin: OrderOrigin.INTERNAL,
+          channel: OrderChannel.DINE_IN,
+          delivery: null,
+        },
         'FLOOR',
         true,
       ],
       [
         'balcao',
-        { origin: OrderOrigin.INTERNAL, channel: OrderChannel.COUNTER },
+        {
+          origin: OrderOrigin.INTERNAL,
+          channel: OrderChannel.COUNTER,
+          delivery: null,
+        },
         'FLOOR',
         true,
       ],

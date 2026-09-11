@@ -4,6 +4,7 @@ import {
   IntegrationAuthorityMode,
   IntegrationConnectionStatus,
   KitchenTicketStatus,
+  OrderItemStatus,
   OrderStatus,
   PaymentMethod,
   TenantLifecycleStatus,
@@ -1095,7 +1096,7 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
     expect(updatedSink).toEqual([]);
   });
 
-  it('CON conclui o pedido local como entregue, sem tocar nas comandas', async () => {
+  it('CON conclui o pedido local e fecha a producao viva como ENTREGUE', async () => {
     const h = channelTx();
 
     await linkChannelOrders(
@@ -1107,7 +1108,49 @@ describe('linkChannelOrders reflete status terminal do parceiro no pedido local'
 
     expect(h.orderUpdates).toHaveLength(1);
     expect(h.orderUpdates[0].data).toEqual({ status: OrderStatus.DELIVERED });
+    // A COMANDA E O ITEM FECHAM JUNTO. Desde que o passe para em PRONTO para
+    // pedido do iFood, o CON e o unico que conclui: sem isto a comanda ficava
+    // READY para sempre — producao em aberto no `liveSnapshot` dos relatorios e
+    // fora do historico do passe.
+    expect(h.ticketUpdates).toHaveLength(1);
+    expect(h.ticketUpdates[0].where).toEqual({
+      orderId: 'order-1',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: {
+        in: [
+          KitchenTicketStatus.OPEN,
+          KitchenTicketStatus.IN_PREPARATION,
+          KitchenTicketStatus.READY,
+        ],
+      },
+    });
+    expect(h.ticketUpdates[0].data.status).toBe(KitchenTicketStatus.DELIVERED);
+    expect(h.ticketUpdates[0].data.deliveredAt).toBeInstanceOf(Date);
+    expect(h.itemUpdates).toHaveLength(1);
+    expect(h.itemUpdates[0].data.status).toBe(OrderItemStatus.DELIVERED);
+    expect(h.itemUpdates[0].data.deliveredAt).toBeInstanceOf(Date);
+    // ENTREGUE, nao cancelado: nenhuma liquidacao de conta nem devolucao de
+    // insumo — a comida saiu.
+    expect(h.billUpdates).toHaveLength(0);
+    expect(h.stockMovementCreates).toHaveLength(0);
+  });
+
+  it('CON reentregue sobre pedido ja terminal nao mexe em comanda nem item', async () => {
+    // `orderAlreadyCancelled` aqui so faz o CAS do pedido PERDER
+    // (`status notIn [DELIVERED, CANCELLED]`), que e o caso do pedido ja
+    // entregue: a transicao acontece uma vez, e a producao fecha junto com ela.
+    const h = channelTx({ orderAlreadyCancelled: true });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ status: 'CONCLUDED' })] as never,
+      1,
+    );
+
     expect(h.ticketUpdates).toHaveLength(0);
+    expect(h.itemUpdates).toHaveLength(0);
   });
 
   it('status intermediario (CFM) NAO mexe no pedido local', async () => {

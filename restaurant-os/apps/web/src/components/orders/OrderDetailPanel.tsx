@@ -21,7 +21,11 @@ import {
   type ChannelDisputeResponse,
   type Order,
 } from "../../lib/api";
-import { canOfferChannelDispatch } from "./channel-dispatch-gate";
+import {
+  canOfferChannelDispatch,
+  channelDispatchAlreadyConcluded,
+  channelDispatchErrorKey,
+} from "./channel-dispatch-gate";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -2480,7 +2484,12 @@ export function OrderDetailPanel({
         <section className="order-detail-section channel-ready channel-dispatch">
           <button
             className="ros-button is-primary"
-            disabled={dispatchNotify.isPending || dispatchNotify.isSuccess}
+            disabled={
+              dispatchNotify.isPending ||
+              dispatchNotify.isSuccess ||
+              // O parceiro ja encerrou o pedido: repetir so compra o mesmo 409.
+              channelDispatchAlreadyConcluded(dispatchNotify.error)
+            }
             onClick={() => {
               if (!dispatchAuthorityRef.current) return;
               dispatchNotify.mutate();
@@ -2498,7 +2507,7 @@ export function OrderDetailPanel({
           </p>
           {dispatchNotify.isError && (
             <p className="channel-code-result is-unavailable" role="status">
-              {t("orders.channelDispatch.error")}
+              {t(channelDispatchErrorKey(dispatchNotify.error))}
             </p>
           )}
         </section>

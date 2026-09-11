@@ -700,10 +700,17 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
     // ler `.mock.calls` de um `jest.fn()` solto devolve `any`, e `any` conta
     // no orcamento de lint.
     const escritas: string[] = [];
+    // A CONSULTA tambem vira registro. A guarda depende do que o `include`
+    // traz, e os casos acima injetam `delivery` na mao: um `ticketInclude` sem
+    // a corrida passava por todos eles. Ver o ultimo teste deste bloco.
+    const consultas: Array<{ include?: unknown }> = [];
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
       kitchenTicket: {
-        findFirst: jest.fn().mockResolvedValue(ticket),
+        findFirst: jest.fn((args: { include?: unknown }) => {
+          consultas.push(args);
+          return Promise.resolve(ticket);
+        }),
         update: jest.fn((args: { data: { status: KitchenTicketStatus } }) => {
           escritas.push(`ticket:${args.data.status}`);
           return Promise.resolve({ id: 'ticket-1', status: args.data.status });
@@ -771,7 +778,7 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
     jest
       .spyOn(service, 'findOne')
       .mockResolvedValue({ id: 'ticket-1' } as never);
-    return { service, tx, stock, escritas, auditLog, realtime };
+    return { service, tx, stock, escritas, consultas, auditLog, realtime };
   }
 
   const recusados: Array<[string, Record<string, unknown>, string]> = [
@@ -872,6 +879,37 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
       response: { code: 'KITCHEN_DELIVER_CHANNEL_ORDER' },
     });
     expect(mesa.escritas).toEqual([]);
+  });
+
+  it('a guarda le a corrida da CONSULTA que producao executa, nao so da tabela', async () => {
+    // Tirar `delivery: { select: { status: true } }` do `ticketInclude` deixava
+    // este bloco inteiro verde — e em producao o pedido da loja com corrida
+    // chegaria aqui SEM a corrida, viraria CUSTOMER_HANDOFF e o passe gravaria
+    // "Entregue ao cliente" com o entregador ainda na loja. `delivery` virou
+    // obrigatorio em `PassReleaseOrder` (o tsc recusa o include sem ele) e esta
+    // assercao trava a consulta, com o `deliveredBy` que a tela usa no rotulo.
+    const { service, consultas } = build(
+      ticketPronto({
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        delivery: { status: DeliveryStatus.PENDING },
+      }),
+    );
+
+    await expect(
+      service.deliverTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(consultas[0]).toMatchObject({
+      include: {
+        order: {
+          include: {
+            delivery: { select: { status: true } },
+            channelLink: { select: { deliveredBy: true } },
+          },
+        },
+      },
+    });
   });
 
   it('reenvio de uma entrega JA gravada (a fila offline do 6374) continua sucesso vazio', async () => {

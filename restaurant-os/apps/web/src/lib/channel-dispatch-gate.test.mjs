@@ -13,9 +13,13 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { canOfferChannelDispatch, channelOrderDispatched } = await import(
-  "../components/orders/channel-dispatch-gate.ts"
-);
+const {
+  canOfferChannelDispatch,
+  channelDispatchAlreadyConcluded,
+  channelDispatchErrorKey,
+  channelOrderClosedByPartner,
+  channelOrderDispatched,
+} = await import("../components/orders/channel-dispatch-gate.ts");
 
 const permitido = {
   authorityKnown: true,
@@ -63,6 +67,62 @@ test("ja saiu (corrida em rota ou entregue, parceiro despachou ou concluiu): sem
     assert.equal(canOfferChannelDispatch({ ...permitido, order }), false);
   }
   assert.equal(channelOrderDispatched(pedido({ status: "DELIVERED" })), false);
+});
+
+test("o parceiro ja encerrou (concluido ou cancelado, nos dois vocabularios): sem botao", () => {
+  // O caso da revisao: o passe antigo entregou o 6374 e o iFood CANCELOU
+  // depois. A sincronizacao grava CANCELLED no vinculo e nao mexe no pedido ja
+  // DELIVERED — sem esta guarda a tela oferecia o despacho e o servidor
+  // respondia 409 CHANNEL_DISPATCH_ALREADY_CONCLUDED, para sempre.
+  for (const externalStatus of ["CONCLUDED", "CON", "CANCELLED", "CAN"]) {
+    const order = pedido({ status: "DELIVERED", channelLink: { externalStatus } });
+    assert.equal(channelOrderClosedByPartner(order), true, externalStatus);
+    assert.equal(
+      canOfferChannelDispatch({ ...permitido, order }),
+      false,
+      externalStatus,
+    );
+  }
+  // Vivo no parceiro continua oferecendo, nos dois vocabularios.
+  for (const externalStatus of ["CONFIRMED", "CFM", "READY_TO_PICKUP", "RTP"]) {
+    const order = pedido({ channelLink: { externalStatus } });
+    assert.equal(channelOrderClosedByPartner(order), false, externalStatus);
+    assert.equal(
+      canOfferChannelDispatch({ ...permitido, order }),
+      true,
+      externalStatus,
+    );
+  }
+  assert.equal(channelOrderClosedByPartner(pedido({ channelLink: null })), false);
+});
+
+test("o codigo curto do despacho (DSP) tambem conta como ja saiu", () => {
+  const order = pedido({ channelLink: { externalStatus: "DSP" } });
+  assert.equal(channelOrderDispatched(order), true);
+  assert.equal(canOfferChannelDispatch({ ...permitido, order }), false);
+});
+
+test("o 409 de pedido encerrado tem mensagem propria, nao 'tente de novo'", () => {
+  const encerrado = { payload: { code: "CHANNEL_DISPATCH_ALREADY_CONCLUDED" } };
+  assert.equal(channelDispatchAlreadyConcluded(encerrado), true);
+  assert.equal(
+    channelDispatchErrorKey(encerrado),
+    "orders.channelDispatch.alreadyConcluded",
+  );
+  // Qualquer outra falha (rede, 500, corpo sem codigo) continua no texto que
+  // pede para tentar de novo — porque ali tentar de novo pode funcionar.
+  for (const outro of [
+    new Error("rede caiu"),
+    { payload: { code: "CHANNEL_DISPATCH_FAILED" } },
+    { payload: { message: "sem codigo" } },
+    { payload: null },
+    null,
+    undefined,
+    "erro",
+  ]) {
+    assert.equal(channelDispatchAlreadyConcluded(outro), false);
+    assert.equal(channelDispatchErrorKey(outro), "orders.channelDispatch.error");
+  }
 });
 
 test("as regras de antes continuam: iFood, entrega, frota propria, aceito, vivo, na hora, com autoridade", () => {

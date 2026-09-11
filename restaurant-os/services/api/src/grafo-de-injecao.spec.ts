@@ -21,6 +21,7 @@ import { PublicStoreController } from './public-store/public-store.controller';
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
 import { DeliveryService } from './delivery/delivery.service';
+import { DomainEventsService } from './domain-events/domain-events.service';
 import { StockService } from './inventory/stock.service';
 
 /**
@@ -169,6 +170,17 @@ describe('o grafo de injecao monta', () => {
     expect((delivery as unknown as { stock?: unknown }).stock).toBeInstanceOf(
       StockService,
     );
+    /*
+     * E O JOURNAL DA CONCLUSAO. A mesma baixa passou a CONCLUIR o pedido da
+     * loja com corrida (comanda, itens e pedido DELIVERED) e a gravar
+     * `order.status.changed`. `domainEvents` tem valor padrao NOOP no
+     * construtor, pelos specs que o constroem por posicao: um parametro que
+     * escorregue de lugar deixaria a conclusao acontecer com a projecao surda,
+     * sem erro nenhum.
+     */
+    expect(
+      (delivery as unknown as { domainEvents?: unknown }).domainEvents,
+    ).toBeInstanceOf(DomainEventsService);
     await modulo.close();
   }, 120_000);
 

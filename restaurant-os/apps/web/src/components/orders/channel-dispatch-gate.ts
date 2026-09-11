@@ -30,16 +30,53 @@ export type ChannelDispatchGateInput = {
   preparationNotDue: boolean;
 };
 
+/**
+ * Status do vinculo em que o pedido JA SAIU da loja pelo parceiro. Os dois
+ * vocabularios, porque o vinculo guarda ora o status do registro (DISPATCHED,
+ * CONCLUDED...), ora o codigo curto do evento (DSP, CON...) — a mesma dupla de
+ * `CHANNEL_LEFT_KITCHEN_STATUSES` no servidor.
+ */
+const PARTNER_DISPATCHED_STATUSES = ["DISPATCHED", "DSP", "CONCLUDED", "CON"];
+
+/**
+ * Status em que o parceiro ENCERROU o pedido — a MESMA lista com que o servidor
+ * responde 409 CHANNEL_DISPATCH_ALREADY_CONCLUDED (`notifyDispatched`).
+ *
+ * Ela precisa ser a mesma: como o DELIVERED local nao esconde mais o botao, um
+ * pedido que o passe antigo entregou e o iFood depois CANCELOU voltava a
+ * oferecer "Saiu para entrega" — a sincronizacao grava CANCELLED no vinculo mas
+ * nao mexe no pedido ja DELIVERED. O clique so podia comprar um 409 que nunca
+ * vai passar, com a tela pedindo "tente de novo".
+ */
+const PARTNER_CLOSED_STATUSES = ["CONCLUDED", "CON", "CANCELLED", "CAN"];
+
+/** Codigo do 409 de despacho de pedido que o parceiro ja encerrou. */
+export const CHANNEL_DISPATCH_ALREADY_CONCLUDED =
+  "CHANNEL_DISPATCH_ALREADY_CONCLUDED";
+
+function partnerStatus(order: Pick<Order, "channelLink">): string | null {
+  const status = order.channelLink?.externalStatus;
+  return typeof status === "string" ? status : null;
+}
+
 /** Ja saiu: corrida local em rota ou entregue, ou o parceiro despachou/concluiu. */
 export function channelOrderDispatched(
   order: Pick<Order, "delivery" | "channelLink">,
 ): boolean {
+  const status = partnerStatus(order);
   return (
     order.delivery?.status === "DISPATCHED" ||
     order.delivery?.status === "DELIVERED" ||
-    order.channelLink?.externalStatus === "DISPATCHED" ||
-    order.channelLink?.externalStatus === "CONCLUDED"
+    (status !== null && PARTNER_DISPATCHED_STATUSES.includes(status))
   );
+}
+
+/** O parceiro encerrou (concluiu ou cancelou): nao ha mais despacho a avisar. */
+export function channelOrderClosedByPartner(
+  order: Pick<Order, "channelLink">,
+): boolean {
+  const status = partnerStatus(order);
+  return status !== null && PARTNER_CLOSED_STATUSES.includes(status);
 }
 
 export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolean {
@@ -53,6 +90,28 @@ export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolea
     order.status !== "DRAFT" &&
     order.status !== "CANCELLED" &&
     !channelOrderDispatched(order) &&
+    !channelOrderClosedByPartner(order) &&
     !input.preparationNotDue
   );
+}
+
+/** O 409 do pedido que o parceiro ja encerrou, lido do corpo da resposta. */
+export function channelDispatchAlreadyConcluded(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const payload = (error as { payload?: unknown }).payload;
+  if (typeof payload !== "object" || payload === null) return false;
+  return (
+    (payload as { code?: unknown }).code === CHANNEL_DISPATCH_ALREADY_CONCLUDED
+  );
+}
+
+/**
+ * A mensagem do erro do despacho. "Tente de novo" e um convite a repetir o que
+ * nunca vai passar quando o parceiro ja encerrou o pedido: esse caso tem texto
+ * proprio nos dois catalogos.
+ */
+export function channelDispatchErrorKey(error: unknown): string {
+  return channelDispatchAlreadyConcluded(error)
+    ? "orders.channelDispatch.alreadyConcluded"
+    : "orders.channelDispatch.error";
 }
