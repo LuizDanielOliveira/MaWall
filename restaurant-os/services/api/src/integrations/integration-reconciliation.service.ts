@@ -34,6 +34,27 @@ import { INTEGRATION_RECORD_WINNER_ORDER_SQL } from './integration-record-winner
 export const INTEGRATION_RECONCILIATION_TARGET = 0.95;
 
 /**
+ * O adapter tem ALGUM stream de baseline que a avaliacao completa consiga ler?
+ *
+ * E exatamente a condicao do 409 de `currentRecords` ("O adapter nao declarou
+ * streams de baseline reconciliaveis."): os streams do manifesto de baseline
+ * sao `adapter.baselineStreams`, e a elegibilidade e o filtro de
+ * `streamContracts` por eles. Falso aqui equivale a elegibilidade vazia la.
+ *
+ * Um adapter DELTA (o iFood, com `baselineStreams` vazio) responde falso, e
+ * isso NAO autoriza fingir baseline: `reconcile()` continua recusando. Serve
+ * para que uma acao que nao depende de baseline — resolver a pendencia de
+ * mapeamento que nasceu de um pedido — nao herde essa recusa.
+ */
+export function hasReconcilableBaseline(
+  adapter: Pick<IntegrationAdapter, 'baselineStreams' | 'streamContracts'>,
+) {
+  return adapter.streamContracts.some(({ stream }) =>
+    adapter.baselineStreams.includes(stream),
+  );
+}
+
+/**
  * Uma pendencia a materializar, com o `issueType` aberto.
  *
  * Aberto de proposito: a coluna `issueType` de `IntegrationReconciliationIssue`
@@ -919,16 +940,20 @@ export class IntegrationReconciliationService {
     if (!localEntityId || localEntityId.length > 191) {
       throw new BadRequestException('Destino local invalido.');
     }
-    let mapping;
+    let outcome;
     try {
-      mapping = await this.prisma.$transaction(async (tx) => {
+      outcome = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw(
           Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`integration-mapping:${input.connectionId}:${input.issueId}`}, 0)) IS NULL AS "locked"`,
         );
         const connections = await tx.$queryRaw<
-          Array<{ executionRevision: number }>
+          Array<{
+            executionRevision: number;
+            provider: string;
+            adapterVersion: number;
+          }>
         >(Prisma.sql`
-          SELECT "executionRevision"
+          SELECT "executionRevision", "provider", "adapterVersion"
           FROM "IntegrationConnection"
           WHERE "id" = ${input.connectionId}
             AND "tenantId" = ${input.tenantId}
@@ -939,6 +964,17 @@ export class IntegrationReconciliationService {
         if (!current) {
           throw new BadRequestException('Integracao nao encontrada.');
         }
+        // A avaliacao completa so roda se o adapter tiver baseline
+        // reconciliavel. A pendencia pode ter nascido de um PEDIDO
+        // (`raiseProductMappingIssues`), e um adapter DELTA como o do iFood
+        // nao tem baseline: `reconcile()` lancava 409 depois das escritas e,
+        // na transacao do kernel HTTP de idempotencia, o rollback levava
+        // junto o vinculo, a resolucao e a auditoria (homologacao, 11/09/2026).
+        // O adapter e lido ANTES de qualquer escrita para que um provider
+        // indisponivel tambem nao grave nada.
+        const evaluate = hasReconcilableBaseline(
+          this.registry.get(current.provider, current.adapterVersion),
+        );
         const issue = await tx.integrationReconciliationIssue.findFirst({
           where: {
             id: input.issueId,
@@ -1069,7 +1105,7 @@ export class IntegrationReconciliationService {
             },
           },
         });
-        return saved;
+        return { mapping: saved, evaluate };
       });
     } catch (error) {
       if (prismaErrorCode(error) === 'P2002') {
@@ -1080,12 +1116,14 @@ export class IntegrationReconciliationService {
       }
       throw error;
     }
-    const assessment = await this.reconcile(
-      input.tenantId,
-      input.branchId,
-      input.connectionId,
-    );
-    return { mapping, assessment };
+    // Sem baseline reconciliavel nao ha avaliacao completa a devolver — e
+    // `reconcile()` continua recusando com 409, de proposito: um adapter DELTA
+    // nao pode afirmar completude. O vinculo vale sozinho; o materializador
+    // casa o item pelo nome no proximo pedido.
+    const assessment = outcome.evaluate
+      ? await this.reconcile(input.tenantId, input.branchId, input.connectionId)
+      : null;
+    return { mapping: outcome.mapping, assessment };
   }
 
   listIssues(tenantId: string, branchId: string, connectionId: string) {

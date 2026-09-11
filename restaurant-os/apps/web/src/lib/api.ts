@@ -10263,7 +10263,11 @@ export const api = {
         localEntityType: string;
         localEntityId: string;
       };
-      assessment: IntegrationReconciliationResult;
+      /**
+       * `null` quando o adapter nao tem baseline reconciliavel (o iFood e
+       * DELTA): o vinculo foi salvo, mas nao existe avaliacao completa.
+       */
+      assessment: IntegrationReconciliationResult | null;
     }>(
       `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues/${encodeURIComponent(issueId)}/map`,
       { method: "POST", token, body },

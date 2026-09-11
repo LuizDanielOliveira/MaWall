@@ -706,6 +706,8 @@ const enUSIntegrations: IntegrationsResource = {
         resumePrepared: "Resume prepared. Test the connection before syncing.",
         paused: "Connection paused.",
         mappingSaved: "Mapping saved and reconciled: {{coverage}}% coverage.",
+        mappingSavedWithoutReconciliation:
+          "Mapping saved. This partner offers no complete baseline to reconcile; the link applies from the next order.",
       },
       errors: {
         operationFailed: "The operation could not be completed.",

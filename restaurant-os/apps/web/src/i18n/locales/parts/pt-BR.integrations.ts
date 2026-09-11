@@ -724,6 +724,8 @@ const ptBRIntegrations = {
         paused: "Conexão pausada.",
         mappingSaved:
           "Mapeamento salvo e reconciliado: {{coverage}}% de cobertura.",
+        mappingSavedWithoutReconciliation:
+          "Mapeamento salvo. Este parceiro não oferece base completa para reconciliar; o vínculo vale a partir do próximo pedido.",
       },
       errors: {
         operationFailed: "A operação não pôde ser concluída.",

@@ -20,6 +20,7 @@ import {
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
+import { productNameKey } from './channel-order-materializer';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import {
@@ -1189,6 +1190,210 @@ describe('integration replay and reconciliation gate', () => {
       });
     },
   );
+
+  ti(
+    'resolves an order-born product mapping issue for a DELTA adapter without baseline inside the HTTP kernel transaction',
+    async () => {
+      // Homologacao do iFood, 11/09/2026: "Mapear" respondia 409 e o rollback
+      // da transacao do kernel HTTP levava o vinculo, a resolucao e a auditoria.
+      const product = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'X-Burger Duplo',
+          priceCents: 3_290,
+        },
+      });
+      const issue = await seedOrderBornProductIssue({
+        externalId: '7847',
+        productName: 'X-Burger Duplo',
+      });
+      const service = ifoodLikeReconciliationService();
+
+      const result = await inHttpKernelTransaction(() =>
+        service.mapIssue({
+          tenantId,
+          branchId,
+          connectionId,
+          issueId: issue.id,
+          localEntityId: product.id,
+          confirm: '7847',
+          actorId: 'operator-1',
+          reason: 'Vincular item do pedido iFood ao produto local.',
+        }),
+      );
+
+      expect(result.assessment).toBeNull();
+      // Tudo abaixo e lido DEPOIS do commit da transacao do kernel.
+      await expect(
+        prisma.integrationMapping.findFirstOrThrow({
+          where: {
+            connectionId,
+            externalEntityType: IntegrationEntityType.PRODUCT,
+            externalId: '7847',
+            archivedAt: null,
+          },
+        }),
+      ).resolves.toMatchObject({
+        localEntityType: 'Product',
+        localEntityId: product.id,
+        externalNameKey: productNameKey('X-Burger Duplo'),
+      });
+      await expect(
+        prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: { id: issue.id, tenantId },
+        }),
+      ).resolves.toMatchObject({
+        status: 'RESOLVED',
+        resolvedBy: 'operator-1',
+      });
+      await expect(
+        prisma.auditLog.findFirstOrThrow({
+          where: { tenantId, action: 'integration.mapping.resolved' },
+        }),
+      ).resolves.toMatchObject({
+        userId: 'operator-1',
+        entity: 'IntegrationMapping',
+      });
+      await expect(
+        prisma.integrationReconciliationAssessment.count({
+          where: { connectionId },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'keeps refusing the full reconciliation for a DELTA adapter without baseline',
+    async () => {
+      const service = ifoodLikeReconciliationService();
+
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).rejects.toThrow(
+        'O adapter nao declarou streams de baseline reconciliaveis.',
+      );
+      await expect(
+        prisma.integrationReconciliationAssessment.count({
+          where: { connectionId },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
+    'still reconciles inside the HTTP kernel transaction when the adapter has a baseline',
+    async () => {
+      const localProduct = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Produto com baseline',
+          sku: 'MAP-002',
+          priceCents: 1_000,
+        },
+      });
+      await seedExternalRecord({
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: 'external-product-kernel',
+        checksum: 'kernel-mapping-checksum',
+        payload: { name: 'Produto com baseline' },
+      });
+      const service = reconciliationService(prisma);
+      await expect(
+        service.reconcile(tenantId, branchId, connectionId),
+      ).resolves.toMatchObject({ gatePassed: false, missing: 1 });
+      const issue =
+        await prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: { connectionId, issueType: 'MAPPING_MISSING' },
+        });
+
+      await expect(
+        inHttpKernelTransaction(() =>
+          service.mapIssue({
+            tenantId,
+            branchId,
+            connectionId,
+            issueId: issue.id,
+            localEntityId: localProduct.id,
+            confirm: 'external-product-kernel',
+            actorId: 'operator-1',
+            reason: 'Vincular ao SKU validado na filial principal.',
+          }),
+        ),
+      ).resolves.toMatchObject({
+        mapping: { localEntityId: localProduct.id },
+        assessment: { gatePassed: true, coverage: 1 },
+      });
+      await expect(
+        prisma.integrationReconciliationIssue.findFirstOrThrow({
+          where: { id: issue.id, tenantId },
+        }),
+      ).resolves.toMatchObject({ status: 'RESOLVED' });
+      await expect(
+        prisma.integrationReconciliationAssessment.count({
+          where: { connectionId },
+        }),
+      ).resolves.toBe(2);
+    },
+  );
+
+  /**
+   * Topologia REAL da rota: `@RequireTransactionalMutations('integration')`
+   * faz o kernel HTTP de idempotencia abrir UMA transacao e rodar o handler
+   * dentro de `runWithTransaction`. Todo `$transaction` do servico vira o
+   * mesmo `tx` — um throw depois das escritas desfaz tudo.
+   */
+  function inHttpKernelTransaction<T>(operation: () => Promise<T>) {
+    return prisma.$transaction(
+      (tx) => prisma.runWithTransaction(tx, operation),
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+  }
+
+  /** Registro com o contrato de stream do iFood: DELTA e sem baseline. */
+  function ifoodLikeReconciliationService() {
+    return new IntegrationReconciliationService(prisma, {
+      get: jest.fn().mockReturnValue({
+        provider: 'ifood',
+        contractVersion: 1,
+        mode: 'READ_ONLY',
+        streams: ['orders'],
+        baselineStreams: [],
+        streamContracts: [
+          { stream: 'orders', mode: 'DELTA', entityTypes: ['ORDER'] },
+        ],
+      }),
+    } as never);
+  }
+
+  /** Mesma forma que `raiseProductMappingIssues` grava ao ler um pedido. */
+  function seedOrderBornProductIssue(input: {
+    externalId: string;
+    productName: string;
+  }) {
+    return prisma.integrationReconciliationIssue.create({
+      data: {
+        tenantId,
+        branchId,
+        connectionId,
+        executionRevision: 1,
+        issueKey: `PRODUCT_MAPPING_MISSING:${input.externalId}`,
+        issueType: 'MAPPING_MISSING',
+        severity: 'WARNING',
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId: input.externalId,
+        expected: {
+          productName: input.productName,
+          mappableByReference: true,
+        },
+        actual: {
+          externalOrderId: `ifood-order-${input.externalId}`,
+          quantity: 1,
+        },
+      },
+    });
+  }
 
   function seedExternalRecord(input: {
     entityType: IntegrationEntityType;
