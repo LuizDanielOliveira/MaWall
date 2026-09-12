@@ -71,6 +71,20 @@ import {
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
 
+/**
+ * Quantos pedidos PRONTOS a consulta propria do grupo baixa por batida.
+ *
+ * E o orcamento da TELA, nao o do DTO: a lista clipa no que cabe e anuncia o
+ * resto ("4 de 9"), entao baixar mais do que cabe e so trafego. Vinte e quatro
+ * e folgado para qualquer monitor de operacao — e um oitavo dos 200 que esta
+ * consulta baixava a cada 5 s.
+ *
+ * O TOTAL do grupo NAO sai daqui: ele vem do agregado do servidor
+ * (`summary.byStatus.READY`). Numero de cabecalho nao se paga com objeto
+ * baixado — e o gate `check-integration-request-budget.mjs` cobra isso.
+ */
+const READY_GROUP_PAGE_SIZE = 24;
+
 const initialFilters: OrdersFilters = {
   status: "ALL",
   origin: "ALL",
@@ -437,9 +451,16 @@ export function OrdersCenter({
    *
    * Agrupar apenas a pagina corrente esconderia uma comanda pronta na pagina 2
    * — e comida pronta esperando saida e exatamente o que este grupo existe
-   * para mostrar. O DTO aceita status unico e limite de 200; o cabecalho do
-   * grupo continua dizendo o total verdadeiro ("4 de 9") quando o orcamento de
-   * linhas corta.
+   * para mostrar.
+   *
+   * O LIMITE E O DA TELA, NAO O DO DTO. Esta consulta baixava 200 PEDIDOS a
+   * cada batida (5 s sem realtime) so para poder escrever um numero no
+   * cabecalho — e o gate `check-integration-request-budget.mjs` reprova isso
+   * por escrito ("order metrics must not download 200 order objects per
+   * heartbeat"). Agora ela baixa apenas o que a lista consegue MOSTRAR; o
+   * TOTAL do grupo vem do agregado do servidor (`summary.byStatus`), que ja
+   * chega de graca na consulta de resumo. Numero de cabecalho nao se paga com
+   * objeto baixado.
    */
   const readyQuery = useQuery({
     queryKey: ["orders", "ready", periodRange],
@@ -447,7 +468,7 @@ export function OrdersCenter({
       api.orders(token as string, {
         ...periodRange,
         status: "READY",
-        limit: 200,
+        limit: READY_GROUP_PAGE_SIZE,
       }),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
@@ -750,8 +771,21 @@ export function OrdersCenter({
        */
       let groupTotal = list.length;
       if (!chip && summary) {
-        if (key === "prontos") {
-          groupTotal = Math.max(groupTotal, readyQuery.data?.total ?? 0);
+        if (key === "decidir") {
+          /*
+           * O GRUPO MAIS URGENTE TAMBEM CONTA A VERDADE.
+           *
+           * Ele ficava em `list.length` — a pagina de 30 — e portanto o
+           * rascunho com prazo de 8 minutos que caiu na pagina 2 nao era
+           * anunciado em lugar nenhum. Todo pedido DRAFT mora aqui (a tabela
+           * nao tem outro destino para ele), entao o agregado por status e um
+           * piso honesto, de graca, sem baixar pedido nenhum.
+           */
+          groupTotal = Math.max(groupTotal, countOf("DRAFT"));
+        } else if (key === "prontos") {
+          // AGREGADO, nao contagem de objetos baixados: a consulta propria de
+          // PRONTO traz so o que a lista mostra (READY_GROUP_PAGE_SIZE).
+          groupTotal = Math.max(groupTotal, countOf("READY"));
         } else if (key === "producao") {
           groupTotal = Math.max(
             groupTotal,
@@ -775,7 +809,6 @@ export function OrdersCenter({
     now,
     orders,
     readyOrders,
-    readyQuery.data,
     summaryQuery.data,
   ]);
 

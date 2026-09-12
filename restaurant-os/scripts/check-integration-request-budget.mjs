@@ -103,6 +103,39 @@ assert.doesNotMatch(
   /limit:\s*200/,
   "order metrics must not download 200 order objects per heartbeat",
 );
+/*
+ * A REGRA, e nao o numero 200. A linha acima nomeava um literal; trocar 200 por
+ * 150 a satisfazia sem mudar nada do que ela existe para impedir. O que conta e
+ * o tamanho do lote de PEDIDOS que a Central pede — em qualquer `api.orders(`,
+ * e nao so naquele que dizia 200.
+ *
+ * A fila de aceite (`channelOrdersAwaitingCursor`, limite 100) fica de fora de
+ * proposito: e pagina de CURSOR, compartilhada com o StorefrontAlert, e nao um
+ * lote de objetos de pedido baixado por batida.
+ */
+for (const call of ordersCenter.matchAll(/api\.orders\(\s*token[\s\S]{0,400}?\}\)/g)) {
+  assert.doesNotMatch(
+    call[0],
+    /limit:\s*\d{3,}/,
+    "order queries must not download hundreds of order objects per heartbeat",
+  );
+}
+/*
+ * E o TOTAL do grupo "Pronto para sair" tem de vir de AGREGADO do servidor.
+ * Sem esta linha, a cura do limite vira doenca: baixar 24 pedidos e escrever
+ * "24" no cabecalho de um grupo que tem 90 faria a tela MENTIR sobre comida
+ * pronta esperando saida — pior que o trafego que o limite custava.
+ */
+assert.match(
+  ordersCenter,
+  /key === "prontos"[\s\S]{0,400}?countOf\("READY"\)/,
+  "the ready group total must come from the server aggregate, not from the page it downloaded",
+);
+assert.doesNotMatch(
+  ordersCenter,
+  /readyQuery\.data\?\.data\.length/,
+  "the ready group total must never be a count of downloaded objects",
+);
 assert.match(
   autoPrintQuery,
   /api\.orderAutoPrintCandidates/,
