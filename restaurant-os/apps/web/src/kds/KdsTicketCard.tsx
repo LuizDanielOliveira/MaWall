@@ -347,7 +347,7 @@ function KdsTicketCardView({
 
       <ul className="kds-ticket-items" data-kds-fit-box={itemsFit}>
         {items.length === 0 && (
-          <li className="kds-ticket-item is-empty">
+          <li className="kds-ticket-item is-empty" data-kds-fit-more={itemsFit}>
             {t("kds.ticket.noItems")}
           </li>
         )}

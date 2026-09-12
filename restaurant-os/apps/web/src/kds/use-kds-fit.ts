@@ -133,6 +133,9 @@ function measureBox(root: HTMLElement, spec: KdsFitBox): { fit: number; rendered
 function overflows(root: HTMLElement, spec: KdsFitBox): boolean {
   const box = boxOf(root, spec.name);
   if (!box) return false;
+  // A box the CSS folded away for lack of height (the AGORA item list in the
+  // shortest tier) counts as not fitting, so a donor can give height back.
+  if (box.getClientRects().length === 0) return spec.total > 0;
   const edges = innerEdges(box, spec.axis);
   let end = -Infinity;
   for (const element of itemsOf(box, spec.name)) end = Math.max(end, span(element, spec.axis).end);
@@ -221,7 +224,8 @@ function verifyPass(
   for (const spec of boxes) {
     const current = limits[spec.name];
     if (current === undefined || !overflows(root, spec)) continue;
-    if (current > 0) {
+    const folded = (boxOf(root, spec.name)?.getClientRects().length ?? 1) === 0;
+    if (current > 0 && !folded) {
       const measured = measureBox(root, spec);
       const next = Math.max(0, measured ? Math.min(measured.fit, current - 1) : current - 1);
       return {
@@ -231,8 +235,12 @@ function verifyPass(
     }
     const donor = spec.yieldTo;
     if (donor && (limits[donor] ?? 0) > 0) {
+      // A row of entries across the other axis only gives back height when it
+      // is emptied: one card less on the pass rail frees no vertical pixel.
+      const donorAxis = boxes.find((other) => other.name === donor)?.axis;
+      const next = donorAxis && donorAxis !== spec.axis ? 0 : limits[donor] - 1;
       return {
-        limits: withoutDependents(boxes, { ...limits, [donor]: limits[donor] - 1 }, donor),
+        limits: withoutDependents(boxes, { ...limits, [donor]: next }, donor),
         shrunk: [...shrunk, donor],
       };
     }

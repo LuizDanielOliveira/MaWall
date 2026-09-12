@@ -743,6 +743,10 @@
   overflow-clip-margin: 4px;
 }
 
+.kds-board .kds-stage.view-flow .kds-column-scroll {
+  container: kds-col / size;
+}
+
 .kds-board .kds-stage.view-flow .kds-column-scroll > * {
   flex-shrink: 0;
 }
@@ -2769,6 +2773,37 @@
   }
 }
 
+/* Mais baixa ainda (faixas acima do quadro numa janela de 640px): o relogio
+   sobe para a linha do codigo e a palavra de estado sai (o anel ja diz). */
+@container kds-now (max-height: 230px) {
+  .kds-ticket.zone-now .kds-ticket-head {
+    row-gap: 2px;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-idline {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .kds-ticket.zone-now .kds-timer {
+    grid-row: 1;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-state {
+    display: none;
+  }
+}
+
+/* O limite: sobra quem, o relogio, a alergia e a acao. Os itens saem da vista
+   e o cabecalho do AGORA segue dizendo quantos sao ("3 itens"). */
+@container kds-now (max-height: 180px) {
+  .kds-ticket.zone-now .kds-ticket-meta,
+  .kds-ticket.zone-now .kds-fuse,
+  .kds-ticket.zone-now > .kds-ticket-items {
+    display: none;
+  }
+}
+
 /* Estado em palavra ao lado do anel; a bandeira de prioridade deixa de
    empurrar para a direita porque a palavra ja ocupa esse canto. */
 .kds-ticket-state {
@@ -3388,6 +3423,55 @@
   .kds-ring-fill,
   .kds-fuse i {
     transition: none;
+  }
+}
+
+/*
+ * Coluna baixa do Fluxo (janela de 640px, faixas acima do quadro): o cartao
+ * aperta a casca para caber inteiro, em vez de a coluna dizer "0 de 4". O
+ * relogio divide a linha com a origem, o rodape de uma praca so sai (o prazo
+ * esta no relogio) e o item JA FEITO encolhe a marca (desabilitada, nao e
+ * alvo de toque). O que ainda se toca segue com 44px.
+ */
+@container kds-col (max-height: 420px) {
+  .kds-stage.view-flow .kds-ticket {
+    gap: 6px;
+    padding: 8px 12px 10px;
+  }
+
+  .kds-stage.view-flow .kds-ticket-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+  }
+
+  .kds-stage.view-flow .kds-ticket-idline {
+    grid-column: 1 / -1;
+  }
+
+  .kds-stage.view-flow .kds-timer {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .kds-stage.view-flow .kds-timer-clock,
+  .mode-kiosk .kds-stage.view-flow .kds-timer-clock {
+    font-size: 1.125rem;
+  }
+
+  .kds-stage.view-flow .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
+    display: none;
+  }
+
+  .kds-stage.view-flow .kds-ticket-item.is-done .kds-item-bump:disabled {
+    width: 28px;
+    height: 28px;
+  }
+
+  .kds-stage.view-flow .kds-ticket-item.is-done .kds-item-bump:disabled::before {
+    inset: 4px;
   }
 }
 

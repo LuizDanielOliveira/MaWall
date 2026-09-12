@@ -211,7 +211,10 @@ export function KdsFocusView({
     },
     { name: "queue", axis: "y", total: queue.queue.length, after: "next", yieldTo: "next" },
     { name: "pass", axis: "x", total: railOrders.length },
-    { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0 },
+    // When not even the AGORA shell fits (a short window with bands above the
+    // board), the pass rail gives its cards back and announces them instead:
+    // the ticket being cooked and its action come first.
+    { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0, yieldTo: "pass" },
   );
 
   // Protected from every cut: what the operator touched or is looking at
