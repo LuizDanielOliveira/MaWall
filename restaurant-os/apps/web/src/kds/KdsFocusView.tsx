@@ -155,6 +155,17 @@ export function KdsFocusView({
     );
   }, [passOrders, filtered]);
 
+  // Protected from every cut: what the operator touched, is looking at (the
+  // alert that focused a ticket selects it) or has not seen yet (a ticket
+  // that just arrived). When they do not fit, A SEGUIR gives its slot to the
+  // FILA and whatever else is cut is announced.
+  const keep = useMemo(() => {
+    const ids = new Set<string>([...pending.keys(), ...recentIds]);
+    if (selectedTicketId) ids.add(selectedTicketId);
+    if (busyTicketId) ids.add(busyTicketId);
+    return ids;
+  }, [pending, recentIds, selectedTicketId, busyTicketId]);
+
   // Anything that changes a HEIGHT on screen measures again; the clock does not.
   const fitKey = useMemo(
     () =>
@@ -177,8 +188,11 @@ export function KdsFocusView({
               }:${signallingOrderId === order.orderId ? 1 : 0}`,
           )
           .join("|"),
+        // Who is protected decides which rows share the screen: verify again.
+        [...keep].sort().join(","),
       ].join("#"),
     [
+      keep,
       mode,
       kind,
       demo,
@@ -217,19 +231,7 @@ export function KdsFocusView({
     { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0, yieldTo: "pass" },
   );
 
-  // Protected from every cut: what the operator touched or is looking at
-  // (the alert that focused a ticket selects it). What just arrived wins the
-  // first free slot, but never a slot the screen does not have.
-  const keep = new Set<string>(pending.keys());
-  if (selectedTicketId) keep.add(selectedTicketId);
-  if (busyTicketId) keep.add(busyTicketId);
-  const queueRows = selectVisible(
-    queue.queue,
-    (vm) => vm.id,
-    fit.limit("queue"),
-    keep,
-    recentIds,
-  );
+  const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), keep);
   const queueHidden = queue.queue.length - queueRows.length;
 
   const railOrderIds = (ids: ReadonlySet<string>) =>
@@ -240,13 +242,7 @@ export function KdsFocusView({
     );
   const railKeep = railOrderIds(keep);
   if (signallingOrderId) railKeep.add(signallingOrderId);
-  const railShown = selectVisible(
-    railOrders,
-    (order) => order.orderId,
-    fit.limit("pass"),
-    railKeep,
-    railOrderIds(recentIds),
-  );
+  const railShown = selectVisible(railOrders, (order) => order.orderId, fit.limit("pass"), railKeep);
   const railHidden = railOrders.length - railShown.length;
 
   useKdsMotion(rootRef, {

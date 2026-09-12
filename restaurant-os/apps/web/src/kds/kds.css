@@ -751,6 +751,26 @@
   flex-shrink: 0;
 }
 
+/* O cartao que nao cabe inteiro na coluna (pedido grande em janela baixa)
+   ocupa o que sobra dela: a casca fica, so a lista de itens cede e conta
+   "+N itens neste pedido". A coluna nunca diz "0 de N". */
+.kds-board .kds-stage.view-flow .kds-column-scroll > .kds-ticket.is-fit-fill {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: clip;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill > * {
+  flex: 0 0 auto;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-items {
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  overflow: clip;
+}
+
 /* A porta de uma zona cortada: tracejada (nao e cartao), alvo de 44px. */
 .kds-column-more,
 .kds-focus-more {
@@ -1266,6 +1286,12 @@
   display: flex;
   justify-content: flex-end;
   margin-top: -2px;
+}
+
+/* Sem permissao de imprimir o botao nao renderiza: a caixa vazia nao pode
+   custar um vao do cartao (7px no AGORA, justo onde a altura falta). */
+.kds-ticket-print:empty {
+  display: none;
 }
 
 /* ---- Rodapé do ticket ----------------------------------------------------- */
@@ -2171,6 +2197,13 @@
   margin-left: auto;
 }
 
+/* Sem quadro (carregando, sem permissao, falha): a mesma ajuda e a mesma dica
+   ficam no topo da pagina, no fluxo, acima do painel do estado. */
+.kds-kiosk-aside.is-standalone {
+  justify-content: flex-end;
+  padding: 12px 16px 0;
+}
+
 .kds-fs-hint {
   display: inline-flex;
   align-items: center;
@@ -2767,16 +2800,21 @@
   }
 }
 
-@container kds-now (max-height: 300px) {
+/*
+ * AGORA baixo (janela de 640px, ou 768px no integrado, com o trilho ocupado):
+ * a casca inteira vira UMA linha (quem | de onde | relogio) e o rodape de uma
+ * praca so sai (o prazo esta no relogio). Sem isto o pedido que acabou de
+ * ficar pronto esvaziava o trilho para o AGORA caber, e o item do AGORA virava
+ * "+1 item" com altura sobrando. A palavra de estado sai (o anel com o icone
+ * ja diz).
+ */
+@container kds-now (max-height: 340px) {
   .kds-ticket.zone-now .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
     display: none;
   }
-}
 
-/* Mais baixa ainda (faixas acima do quadro numa janela de 640px): o relogio
-   sobe para a linha do codigo e a palavra de estado sai (o anel ja diz). */
-@container kds-now (max-height: 230px) {
   .kds-ticket.zone-now .kds-ticket-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
     row-gap: 2px;
   }
 
@@ -2785,7 +2823,15 @@
     grid-row: 1;
   }
 
+  .kds-ticket.zone-now .kds-ticket-meta {
+    grid-column: 2;
+    grid-row: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
   .kds-ticket.zone-now .kds-timer {
+    grid-column: 3;
     grid-row: 1;
   }
 
@@ -2794,12 +2840,17 @@
   }
 }
 
-/* O limite: sobra quem, o relogio, a alergia e a acao. Os itens saem da vista
-   e o cabecalho do AGORA segue dizendo quantos sao ("3 itens"). */
+/* O limite: sobra quem, o relogio, a alergia, a acao e a linha "+N itens"
+   (a lista fica, medida; o que ela nao mostra continua anunciado). */
 @container kds-now (max-height: 180px) {
+  .kds-ticket.zone-now,
+  .mode-kiosk .kds-ticket.zone-now {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+
   .kds-ticket.zone-now .kds-ticket-meta,
-  .kds-ticket.zone-now .kds-fuse,
-  .kds-ticket.zone-now > .kds-ticket-items {
+  .kds-ticket.zone-now .kds-fuse {
     display: none;
   }
 }

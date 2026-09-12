@@ -40,6 +40,15 @@ export type KdsFitBox = {
 
 type FitPhase = "measure" | "verify" | "done";
 
+/**
+ * What a box measured while every entry was on screen: where its first entry
+ * starts inside the box and the extent of each entry. The door of a cut box
+ * only exists after the cut, so the first count uses the door token; with
+ * these extents the count is redone once with the REAL door (the "+2 itens"
+ * line is 24px, not the 44px of a button), never guessing unseen sizes.
+ */
+type UncutMeasure = { offset: number; extents: number[] };
+
 type FitState = {
   key: string;
   sizeTick: number;
@@ -48,6 +57,9 @@ type FitState = {
   passes: number;
   /** Warm boxes that already shrank for this content: they do not grow back. */
   shrunk: string[];
+  uncut: Record<string, UncutMeasure>;
+  /** Boxes already recounted with their real door for this content. */
+  rechecked: string[];
 };
 
 export type KdsFit = {
@@ -118,16 +130,55 @@ function needsDoor(spec: KdsFitBox, visible: number): boolean {
 }
 
 /** How many entries of `spec` fit, from what is rendered right now. */
-function measureBox(root: HTMLElement, spec: KdsFitBox): { fit: number; rendered: number } | null {
+function measureBox(
+  root: HTMLElement,
+  spec: KdsFitBox,
+): { fit: number; rendered: number; uncut: UncutMeasure | null } | null {
   const box = boxOf(root, spec.name);
   if (!box) return null;
-  const rects = itemsOf(box, spec.name).map((item) => span(item, spec.axis));
+  const items = itemsOf(box, spec.name);
+  // A box the CSS folded away has no rects to read: nothing of it fits.
+  if (box.getClientRects().length === 0) return { fit: 0, rendered: items.length, uncut: null };
+  const rects = items.map((item) => span(item, spec.axis));
   const edges = innerEdges(box, spec.axis);
   const origin = rects.length > 0 ? rects[0].start : edges.start;
   const door = doorSize(box, spec);
+  const extents = fitExtents(rects);
   const after = (visible: number) =>
     (needsDoor(spec, visible) ? door : 0) + (spec.reserve ? spec.reserve(visible, root) : 0);
-  return { fit: fitCount(edges.end - origin, fitExtents(rects), after), rendered: rects.length };
+  return {
+    fit: fitCount(edges.end - origin, extents, after),
+    rendered: rects.length,
+    uncut:
+      rects.length > 0 && rects.length >= spec.total
+        ? { offset: origin - edges.start, extents }
+        : null,
+  };
+}
+
+/**
+ * The count redone with the door that is now on screen, from the extents the
+ * box had uncut. Only a larger count is returned: a smaller one is already
+ * caught as an overflow.
+ */
+function recountWithDoor(
+  root: HTMLElement,
+  spec: KdsFitBox,
+  uncut: UncutMeasure,
+  current: number,
+): number | null {
+  if (spec.noDoor) return null;
+  const box = boxOf(root, spec.name);
+  if (!box || box.getClientRects().length === 0) return null;
+  const door = doorOf(box, spec.name);
+  if (!door) return null;
+  const rect = span(door, spec.axis);
+  const size = rect.end - rect.start;
+  const edges = innerEdges(box, spec.axis);
+  const after = (visible: number) =>
+    (needsDoor(spec, visible) ? size : 0) + (spec.reserve ? spec.reserve(visible, root) : 0);
+  const exact = fitCount(edges.end - (edges.start + uncut.offset), uncut.extents, after);
+  return exact > current ? Math.min(exact, spec.total) : null;
 }
 
 function overflows(root: HTMLElement, spec: KdsFitBox): boolean {
@@ -178,8 +229,10 @@ function measurePass(
   root: HTMLElement,
   boxes: readonly KdsFitBox[],
   known: Record<string, number>,
-): { limits: Record<string, number>; deferred: boolean } {
+  knownUncut: Record<string, UncutMeasure> = {},
+): { limits: Record<string, number>; deferred: boolean; uncut: Record<string, UncutMeasure> } {
   const limits = { ...known };
+  const uncut = { ...knownUncut };
   // Boxes with a limit before this pass were rendered with it.
   const reflected = new Set(Object.keys(known));
   let deferred = false;
@@ -196,9 +249,11 @@ function measurePass(
       continue;
     }
     limits[spec.name] = measured.fit;
+    if (measured.uncut) uncut[spec.name] = measured.uncut;
+    else delete uncut[spec.name];
     if (measured.fit >= measured.rendered) reflected.add(spec.name);
   }
-  return { limits, deferred };
+  return { limits, deferred, uncut };
 }
 
 function withoutDependents(
@@ -213,14 +268,27 @@ function withoutDependents(
   return next;
 }
 
-/** Fixes the first overflow found, then lets a warm box grow; null: final. */
+type VerifyInput = {
+  limits: Record<string, number>;
+  shrunk: readonly string[];
+  uncut: Readonly<Record<string, UncutMeasure>>;
+  rechecked: readonly string[];
+};
+
+type VerifyResult = { limits: Record<string, number>; shrunk: string[]; rechecked: string[] };
+
+/**
+ * Fixes the first overflow found, then recounts a cut box with its real door,
+ * then lets a warm box grow; null: final.
+ */
 function verifyPass(
   root: HTMLElement,
   boxes: readonly KdsFitBox[],
-  limits: Record<string, number>,
   warm: ReadonlySet<string>,
-  shrunk: readonly string[],
-): { limits: Record<string, number>; shrunk: string[] } | null {
+  input: VerifyInput,
+): VerifyResult | null {
+  const { limits, shrunk, uncut } = input;
+  const rechecked = [...input.rechecked];
   for (const spec of boxes) {
     const current = limits[spec.name];
     if (current === undefined || !overflows(root, spec)) continue;
@@ -231,19 +299,40 @@ function verifyPass(
       return {
         limits: withoutDependents(boxes, { ...limits, [spec.name]: next }, spec.name),
         shrunk: [...shrunk, spec.name],
+        rechecked,
       };
     }
     const donor = spec.yieldTo;
     if (donor && (limits[donor] ?? 0) > 0) {
-      // A row of entries across the other axis only gives back height when it
-      // is emptied: one card less on the pass rail frees no vertical pixel.
       const donorAxis = boxes.find((other) => other.name === donor)?.axis;
-      const next = donorAxis && donorAxis !== spec.axis ? 0 : limits[donor] - 1;
+      if (donorAxis && donorAxis !== spec.axis) {
+        // A row of entries across the other axis only gives back height when
+        // it is emptied: one card less on the pass rail frees no vertical
+        // pixel. Every other box was measured in the old, shorter geometry,
+        // so all of them measure again: the height the rail gave up goes back
+        // to the AGORA item list and to the side column, never to empty space.
+        return { limits: { [donor]: 0 }, shrunk: [...shrunk, donor], rechecked: [] };
+      }
       return {
-        limits: withoutDependents(boxes, { ...limits, [donor]: next }, donor),
+        limits: withoutDependents(boxes, { ...limits, [donor]: limits[donor] - 1 }, donor),
         shrunk: [...shrunk, donor],
+        rechecked,
       };
     }
+  }
+  for (const spec of boxes) {
+    const current = limits[spec.name];
+    const measured = uncut[spec.name];
+    if (current === undefined || !measured || current >= spec.total) continue;
+    if (shrunk.includes(spec.name) || rechecked.includes(spec.name)) continue;
+    rechecked.push(spec.name);
+    const exact = recountWithDoor(root, spec, measured, current);
+    if (exact === null) continue;
+    return {
+      limits: withoutDependents(boxes, { ...limits, [spec.name]: exact }, spec.name),
+      shrunk: [...shrunk],
+      rechecked,
+    };
   }
   for (const spec of boxes) {
     const current = limits[spec.name];
@@ -253,9 +342,12 @@ function verifyPass(
     return {
       limits: withoutDependents(boxes, { ...limits, [spec.name]: current + 1 }, spec.name),
       shrunk: [...shrunk],
+      rechecked,
     };
   }
-  return null;
+  return rechecked.length > input.rechecked.length
+    ? { limits, shrunk: [...shrunk], rechecked }
+    : null;
 }
 
 export function useKdsFit(
@@ -291,14 +383,20 @@ export function useKdsFit(
         phase: pass.deferred ? "measure" : "verify",
         passes: 0,
         shrunk: [],
+        uncut: pass.uncut,
+        rechecked: [],
       });
       return;
     }
-    if (state.phase === "measure") {
-      const pass = atRest(root, () => measurePass(root, boxes, state.limits));
+    // A box can appear only once another one is cut (the Fluxo card that
+    // fills a column): it is measured before anything is verified.
+    const unmeasured = boxes.some((spec) => state.limits[spec.name] === undefined);
+    if ((state.phase === "measure" || unmeasured) && state.passes < MAX_PASSES * 2) {
+      const pass = atRest(root, () => measurePass(root, boxes, state.limits, state.uncut));
       setState({
         ...state,
         limits: pass.limits,
+        uncut: pass.uncut,
         phase: pass.deferred ? "measure" : "verify",
         passes: state.passes + 1,
       });
@@ -306,7 +404,7 @@ export function useKdsFit(
     }
     const fixed =
       state.passes < MAX_PASSES
-        ? atRest(root, () => verifyPass(root, boxes, state.limits, warm, state.shrunk))
+        ? atRest(root, () => verifyPass(root, boxes, warm, state))
         : null;
     if (fixed) {
       const missing = boxes.some((spec) => fixed.limits[spec.name] === undefined);
@@ -314,12 +412,13 @@ export function useKdsFit(
         ...state,
         limits: fixed.limits,
         shrunk: fixed.shrunk,
+        rechecked: fixed.rechecked,
         phase: missing ? "measure" : "verify",
         passes: state.passes + 1,
       });
       return;
     }
-    if (state.phase === "verify") {
+    if (state.phase !== "done") {
       setState({ ...state, phase: "done" });
       return;
     }

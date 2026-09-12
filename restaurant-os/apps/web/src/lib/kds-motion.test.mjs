@@ -167,3 +167,27 @@ test("folha e componentes: sem animacao de montagem, chegada de linha guardada, 
   assert.doesNotMatch(board, /behavior: "smooth"/, "rolagem suave so fora do movimento reduzido");
   assert.match(board, /className="kds-messages" role="alert"/);
 });
+
+test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao esvazia por casca e o quiosque sem quadro guarda a ajuda", () => {
+  // Verificacao 1 (12/09/2026): a chegada caia atras da porta no quiosque de
+  // 1280x640; um pedido de 9 itens deixava "Em preparo" em "0 de 2" com uma
+  // porta que nao andava; "Marcar pronto" esvaziava o trilho em 1280x640; a
+  // ajuda do quiosque sumia quando a leitura falhava.
+  const focus = read("../kds/KdsFocusView.tsx");
+  assert.match(focus, /new Set<string>\(\[\.\.\.pending\.keys\(\), \.\.\.recentIds\]\)/, "Foco: o novo e protegido como o tocado");
+  assert.doesNotMatch(focus, /railOrderIds\(recentIds\)/, "sem 'preferencia' fraca para o novo");
+  const flow = read("../kds/KdsFlowView.tsx");
+  assert.match(flow, /new Set<string>\(\[\.\.\.pending\.keys\(\), \.\.\.recentIds\]\)/, "Fluxo: o novo e protegido em toda pagina");
+  assert.match(flow, /fill=\{page\.fill === vm\}/, "o cartao que nao cabe inteiro cede a lista em vez de sumir");
+  const fit = read("../kds/use-kds-fit.ts");
+  assert.match(fit, /return \{ limits: \{ \[donor\]: 0 \}/, "quem cede o trilho mede de novo todo o resto");
+  assert.match(fit, /function recountWithDoor\(/, "o corte e refeito com a porta real ('+N itens' nao e um botao de 44px)");
+  const css = read("../kds/kds.css");
+  assert.match(css, /\.kds-ticket-print:empty \{\s*display: none;/, "impressao sem permissao nao custa um vao do cartao");
+  const shortest = css.slice(css.indexOf("@container kds-now (max-height: 180px)"));
+  assert.doesNotMatch(shortest.slice(0, shortest.indexOf("\n}")), /kds-ticket-items/, "a lista (e o '+N itens') nunca some do AGORA");
+  const board = read("../kds/KdsBoard.tsx");
+  assert.match(board, /kioskAside && !isRemoteDataRenderable\(boundaryState\)/, "sem quadro, a ajuda e a dica ficam acima do painel");
+  const motion = read("../kds/use-kds-motion.ts");
+  assert.match(motion, /GHOST_STRIPPED = \[[^\]]*"data-kds-ticket-id"/, "a copia que sai nao responde por id de ticket");
+});

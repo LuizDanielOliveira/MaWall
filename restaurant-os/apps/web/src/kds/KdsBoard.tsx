@@ -1182,9 +1182,21 @@ export function KdsBoard({
         ?.name ?? pinnedStation)
     : null;
 
+  const boundaryState = demo ? "ready" : remoteState;
+
   return (
+    <>
+    {/*
+      The kiosk page keeps its help and fullscreen hint in the board bar. When
+      the boundary shows a loading, forbidden or failed panel instead of the
+      board, that bar does not exist: the same controls sit above the panel,
+      in the page flow (never floating), so a broken screen still has help.
+    */}
+    {kioskAside && !isRemoteDataRenderable(boundaryState) && (
+      <div className="kds-kiosk-aside is-standalone">{kioskAside}</div>
+    )}
     <RemoteDataBoundary
-      state={demo ? "ready" : remoteState}
+      state={boundaryState}
       updatedAt={dataUpdatedAt}
       surface={`kds-${kind}`}
       onRetry={onRefresh}
@@ -1722,6 +1734,7 @@ export function KdsBoard({
         {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
       </section>
     </RemoteDataBoundary>
+    </>
   );
 }
 

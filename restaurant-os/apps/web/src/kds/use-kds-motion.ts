@@ -90,7 +90,16 @@ function playArrivals(root: HTMLElement, ids: readonly string[], slots: number, 
   }
 }
 
-const GHOST_STRIPPED = [KDS_FLIP_ATTRIBUTE, "data-kds-fit-item", "data-kds-fit-more", "data-kds-fit-box", "id"];
+// The ghost is not the ticket: a lookup by ticket id (the board scrolling to a
+// focused ticket) must never land on the copy that is fading out.
+const GHOST_STRIPPED = [
+  KDS_FLIP_ATTRIBUTE,
+  "data-kds-ticket-id",
+  "data-kds-fit-item",
+  "data-kds-fit-more",
+  "data-kds-fit-box",
+  "id",
+];
 
 /** A still copy of what is on screen, ready to fade out if it leaves. */
 function copyForExit(element: HTMLElement): HTMLElement {

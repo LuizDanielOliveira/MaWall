@@ -84,9 +84,9 @@ export function KdsFlowView({
     [filtered],
   );
 
-  // Always on screen: what the operator touched or is looking at. A ticket
-  // that just arrived takes the first free slot of its column's page.
-  const keep = new Set<string>(pending.keys());
+  // Always on screen, on every page: what the operator touched, is looking at
+  // or has not seen yet (a ticket that just arrived).
+  const keep = new Set<string>([...pending.keys(), ...recentIds]);
   if (selectedTicketId) keep.add(selectedTicketId);
   if (busyTicketId) keep.add(busyTicketId);
 
@@ -105,6 +105,8 @@ export function KdsFlowView({
     starts,
     filtered.map(ticketFitSignature).join("|"),
     [...pending.entries()].map(([id, entry]) => `${id}:${entry.action}`).join("|"),
+    // Who is protected decides which cards share a page: a change verifies again.
+    [...keep].sort().join(","),
   ].join("#");
 
   // Declared before the pages it cuts; the boxes are listed as the columns
@@ -122,11 +124,20 @@ export function KdsFlowView({
       total: uncut.visible.length,
       doorAlways: uncut.start > 0,
     });
-    return {
-      ...group,
-      name,
-      page: pageSlice(group.tickets, ticketId, offset, fit.limit(name), keep, recentIds),
-    };
+    const page = pageSlice(group.tickets, ticketId, offset, fit.limit(name), keep);
+    // Not even one card fits whole (a tall order in a short column): the card
+    // is still shown and fills the column, its item list measured and cut
+    // with "+N itens neste pedido". A column with tickets never reads "0 de N".
+    const fillName = `fill:${group.id}`;
+    if (page.fill) {
+      boxes.push({
+        name: fillName,
+        axis: "y",
+        total: page.fill.ticket.items?.length ?? 0,
+        after: name,
+      });
+    }
+    return { ...group, name, page, fillName };
   });
 
   useKdsMotion(rootRef, {
@@ -199,6 +210,9 @@ export function KdsFlowView({
                   onItemReady={onItemReady}
                   onSelect={onSelect}
                   fitItem={column.name}
+                  fill={page.fill === vm}
+                  itemsFit={page.fill === vm ? column.fillName : undefined}
+                  itemLimit={page.fill === vm ? fit.limit(column.fillName) : null}
                 />
               ))}
               {page.hidden > 0 && (

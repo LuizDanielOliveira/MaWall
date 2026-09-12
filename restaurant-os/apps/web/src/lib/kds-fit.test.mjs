@@ -76,18 +76,14 @@ test("selectVisible: o protegido (tocado, selecionado, novo) fica na tela sem fu
   assert.deepEqual(selectVisible(ids, idOf, 1, new Set(["c", "e"])).map(idOf), ["c", "e"]);
 });
 
-test("selectVisible: o que acabou de chegar ganha a primeira vaga, mas nunca uma vaga que nao existe", () => {
-  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(), new Set(["e"])).map(idOf), ["a", "e"]);
-  // Tres chegadas e duas vagas: duas entram, a terceira fica na porta "+K".
-  assert.deepEqual(
-    selectVisible(ids, idOf, 2, new Set(), new Set(["c", "d", "e"])).map(idOf),
-    ["c", "d"],
-  );
-  // O tocado vence a chegada.
-  assert.deepEqual(
-    selectVisible(ids, idOf, 2, new Set(["b"]), new Set(["d", "e"])).map(idOf),
-    ["b", "d"],
-  );
+test("selectVisible: o que acabou de chegar e protegido como o tocado (nunca atras da porta)", () => {
+  // Uma vaga e uma chegada no fim da fila: a chegada fica, o resto e anunciado.
+  assert.deepEqual(selectVisible(ids, idOf, 1, new Set(["e"])).map(idOf), ["e"]);
+  // Zero vagas (a FILA so tinha a porta): a chegada continua na tela; a view
+  // abre espaco (A SEGUIR cede) e o que sobra entra na porta "+K".
+  assert.deepEqual(selectVisible(ids, idOf, 0, new Set(["e"])).map(idOf), ["e"]);
+  // Tocado e chegada juntos: os dois ficam, na ordem da fila.
+  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(["b", "e"])).map(idOf), ["b", "e"]);
 });
 
 test("pageSlice: a coluna pagina no lugar e, da ultima fatia, volta ao inicio", () => {
@@ -118,6 +114,46 @@ test("pageSlice: o protegido de antes da pagina continua na tela", () => {
   assert.deepEqual(page.visible.map(idOf), ["a", "c"]);
   assert.equal(page.hidden, 3);
   assert.equal(page.nextStart, 3);
+  assert.equal(page.fill, null, "tudo o que esta na pagina cabe inteiro");
+});
+
+test("pageSlice: nem um cartao inteiro cabe (pedido de 9 itens): a pagina mostra um, a porta anda", () => {
+  // Limite 0 em toda pagina: cada pagina mostra UM cartao (que cede a lista)
+  // e a porta leva ao seguinte; da ultima volta ao inicio. Nunca "0 de N" e
+  // nunca uma porta que clica e fica no mesmo lugar.
+  const seen = [];
+  let offset = 0;
+  for (let turn = 0; turn < ids.length; turn += 1) {
+    const page = pageSlice(ids, idOf, offset, 0, new Set());
+    assert.equal(page.visible.length, 1, `pagina ${turn}: um cartao na tela`);
+    assert.equal(page.fill, page.visible[0], "o cartao da pagina e o que cede a lista");
+    assert.ok(page.nextStart > page.start, "a porta sempre anda para frente");
+    seen.push(idOf(page.visible[0]));
+    offset = page.atEnd ? 0 : page.nextStart;
+  }
+  assert.deepEqual(seen, ["a", "b", "c", "d", "e"], "todo cartao aparece em alguma pagina");
+  assert.equal(offset, 0, "da ultima pagina a porta volta ao inicio");
+
+  // Coluna de um cartao so, grande: ele aparece e a porta nao existe.
+  const single = pageSlice([{ id: "big" }], idOf, 0, 0, new Set());
+  assert.deepEqual(single.visible.map(idOf), ["big"]);
+  assert.equal(single.hidden, 0);
+  assert.equal(single.atEnd, true);
+
+  // Coluna vazia: nada a mostrar, nada a cortar.
+  const empty = pageSlice([], idOf, 0, 0, new Set());
+  assert.deepEqual(empty.visible, []);
+  assert.equal(empty.fill, null);
+});
+
+test("pageSlice: o que acabou de chegar esta na pagina; protegido demais faz o ultimo ceder", () => {
+  const page = pageSlice(ids, idOf, 0, 2, new Set(["e"]));
+  assert.deepEqual(page.visible.map(idOf), ["a", "e"]);
+  assert.equal(page.nextStart, 1, "a proxima pagina recomeca do primeiro que ficou de fora");
+  assert.equal(page.fill, null);
+  const crowded = pageSlice(ids, idOf, 0, 1, new Set(["c", "e"]));
+  assert.deepEqual(crowded.visible.map(idOf), ["c", "e"]);
+  assert.equal(crowded.fill?.id, "e", "mais protegidos que vagas: o ultimo e o que cede a lista");
 });
 
 test("ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio", () => {

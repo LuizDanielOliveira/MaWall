@@ -81,10 +81,15 @@ type KdsTicketCardProps = {
   /** Fit box this card belongs to (`use-kds-fit.ts`); none outside a fit. */
   fitItem?: string;
   /**
-   * AGORA only: how many items fit in the card (null: not measured, all).
-   * What is left out is announced inside the card, never cut silently.
+   * How many items fit in the card (null: not measured, all). Used by AGORA
+   * and by the Fluxo card that fills a column; what is left out is announced
+   * inside the card, never cut silently.
    */
   itemLimit?: number | null;
+  /** Fit box of the item list (`use-kds-fit.ts`); AGORA is "now". */
+  itemsFit?: string;
+  /** The Fluxo card that fills what is left of its column: only its list gives way. */
+  fill?: boolean;
 };
 
 /** A SEGUIR is a preview: two items read from afar, the rest counted. */
@@ -131,10 +136,13 @@ function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   const remainingMs = vm.deadlineMs - now;
 
   // Dois pulsos visuais no MOMENTO em que estoura — nunca pisca para sempre.
+  // "No momento" e medido pelo prazo: um ticket que estourou atras de uma
+  // porta "+K" e volta a tela minutos depois nao pulsa ao remontar.
   const seen = lateSeen.get(vm.id);
   const justLate =
     tone === "late" &&
-    (seen === null || (typeof seen === "number" && seen >= 0 && now - seen < LATE_PULSE_MS));
+    ((seen === null && now - vm.deadlineMs < LATE_PULSE_MS) ||
+      (typeof seen === "number" && seen >= 0 && now - seen < LATE_PULSE_MS));
   useEffect(() => {
     const known = lateSeen.get(vm.id);
     if (lateSeen.size > LATE_SEEN_CAP) {
@@ -144,9 +152,9 @@ function TicketTimer({ vm }: { vm: KdsTicketVM }) {
       if (known === undefined) lateSeen.set(vm.id, null);
       return;
     }
-    if (known === null) lateSeen.set(vm.id, now);
+    if (known === null) lateSeen.set(vm.id, now - vm.deadlineMs < LATE_PULSE_MS ? now : -1);
     else if (known === undefined) lateSeen.set(vm.id, -1);
-  }, [tone, vm.id, now]);
+  }, [tone, vm.id, vm.deadlineMs, now]);
 
   let deadlineLabel: string;
   if (tone === "done") {
@@ -198,6 +206,8 @@ function KdsTicketCardView({
   onSelect,
   fitItem,
   itemLimit = null,
+  itemsFit: itemsFitBox,
+  fill = false,
 }: KdsTicketCardProps) {
   const { t } = useTranslation();
   const { regionalization, settings } = useBranchSettingsContext();
@@ -254,16 +264,17 @@ function KdsTicketCardView({
   const multiStation = vm.orderStations.length > 1;
   const doneStations = vm.orderStations.filter((entry) => entry.done).length;
   const items = vm.ticket.items ?? [];
-  // AGORA fills its column and only the item list gives way; A SEGUIR is a
-  // compact preview. Both announce what they leave out.
+  // AGORA fills its column and only the item list gives way, and so does the
+  // Fluxo card that fills a column; A SEGUIR is a compact preview. All of
+  // them announce what they leave out.
+  const itemsFit = itemsFitBox ?? (zone === "now" ? "now" : undefined);
   const shownItems =
     zone === "next"
       ? items.slice(0, NEXT_ITEMS_SHOWN)
-      : zone === "now" && itemLimit !== null
+      : itemsFit && itemLimit !== null
         ? items.slice(0, Math.max(0, itemLimit))
         : items;
   const moreItems = items.length - shownItems.length;
-  const itemsFit = zone === "now" ? "now" : undefined;
 
   return (
     <article
@@ -277,6 +288,7 @@ function KdsTicketCardView({
         vm.priority ? "is-priority" : "",
         pending ? "is-pending" : "",
         zone ? `zone-${zone}` : "",
+        fill ? "is-fit-fill" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -422,7 +434,7 @@ function KdsTicketCardView({
         })}
         {moreItems > 0 && (
           <li className="kds-ticket-more" data-kds-fit-more={itemsFit}>
-            {t(zone === "now" ? "kds.focus.nowMoreItems" : "kds.focus.moreItems", {
+            {t(zone === "next" ? "kds.focus.moreItems" : "kds.focus.nowMoreItems", {
               count: moreItems,
             })}
           </li>
@@ -624,7 +636,9 @@ function propsEqual(prev: KdsTicketCardProps, next: KdsTicketCardProps) {
     prev.onItemReady === next.onItemReady &&
     prev.onSelect === next.onSelect &&
     prev.fitItem === next.fitItem &&
-    prev.itemLimit === next.itemLimit
+    prev.itemLimit === next.itemLimit &&
+    prev.itemsFit === next.itemsFit &&
+    prev.fill === next.fill
   );
 }
 
