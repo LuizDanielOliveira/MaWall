@@ -1,0 +1,508 @@
+import type { Order } from "../../lib/api";
+import { passReleaseConcludes, passReleaseOf } from "../../kds/kds-pass-release";
+import {
+  channelOrderClosedByPartner,
+  channelOrderDispatched,
+} from "./channel-dispatch-gate";
+
+/**
+ * A TABELA UNICA DO PROXIMO PASSO — grupo da lista, rotulo, tom e relogio.
+ *
+ * Tres superficies leem daqui: a linha da Central de Pedidos (chip da coluna
+ * direita), a barra de acao do detalhe e, por tabela-irma, o cartao do passe.
+ * Antes disso cada tela montava a sua propria leitura de "o que falta neste
+ * pedido", e elas divergiam — foi assim que o pedido 6374 da homologacao de
+ * 11/09/2026 ganhou "Entregue ao salao" numa tela enquanto a outra ainda pedia
+ * o despacho.
+ *
+ * QUEM CONCLUI NAO SE DECIDE AQUI. `concludes` e sempre
+ * `passReleaseConcludes(passReleaseOf(...))`: este modulo pergunta ao espelho
+ * do servidor (`kds/kds-pass-release.ts`) e so acrescenta rotulo, tom e
+ * relogio. Uma segunda tabela escrita a mao seria uma segunda regra de passe,
+ * livre para divergir da primeira em silencio.
+ *
+ * PURO DE PROPOSITO: importa apenas tipos de `lib/api` e duas tabelas puras
+ * (`kds-pass-release`, `channel-dispatch-gate`). Nao formata data, nao traduz
+ * e nao le relogio — devolve CHAVE de i18n e um descritor de relogio, e quem
+ * renderiza formata. Assim ele e avaliado em teste sem montar React e sem
+ * arrastar `orders.utils.ts` (que puxa api-error, business-day e formatters).
+ *
+ * O QUE ELE NAO CALCULA, E POR QUE: atraso (`late`), hora marcada
+ * (`scheduledAheadAt`), prazo de aceite (`acceptanceDeadlineMs`) e o instante
+ * do PRONTO (`readyAt`) entram como ENTRADA. Os limiares de 20/35 min e o SLA
+ * de 8 min ja tem dono em `orders.utils.ts`; recopia-los aqui criaria duas
+ * verdades sobre o mesmo minuto.
+ */
+
+export type OrderGroupKey =
+  /** Tem prazo correndo e exige decisao agora (aceite, disputa, cancelamento). */
+  | "decidir"
+  /** Produzido: falta sair, e a linha diz o que falta. */
+  | "prontos"
+  /** Na cozinha. */
+  | "producao"
+  /** Ja saiu da loja. */
+  | "rota"
+  /** Hora marcada que ainda nao chegou. */
+  | "agendados"
+  /** Entregue ou cancelado. */
+  | "concluidos";
+
+/** Vocabulario FECHADO de tom: cor de estado, nunca cor de marca por enfeite. */
+export type NextActionTone =
+  | "info"
+  | "warning"
+  | "success"
+  | "danger"
+  | "brand"
+  | "neutral";
+
+/**
+ * O QUE o relogio da linha conta. `null` = nao ha relogio, e a tela nao
+ * inventa um: prazo que o parceiro nao publicou nao vira contagem.
+ */
+export type NextActionClock =
+  /** Falta X para o prazo (mm:ss, "Vencido" depois dele). */
+  | { kind: "countdown"; at: string }
+  /** "pronto ha mm:ss". */
+  | { kind: "readySince"; at: string }
+  /** "ha N min" desde a chegada. */
+  | { kind: "since"; at: string }
+  /** "saiu ha N min". */
+  | { kind: "dispatchedSince"; at: string }
+  /** "Abre a cozinha as HH:MM". */
+  | { kind: "opensAt"; at: string }
+  | null;
+
+export type NextActionKind =
+  | "accept"
+  | "dispute"
+  | "consumerCancellation"
+  | "draft"
+  | "serveTable"
+  | "handToCustomer"
+  | "pickedUp"
+  | "awaitDispatch"
+  | "awaitCourier"
+  | "awaitCustomer"
+  | "notifyPartner"
+  /** iFood de ENTREGA sem `deliveredBy` na resposta: pronto, sem verbo. */
+  | "awaitUnknown"
+  | "late"
+  | "inProduction"
+  | "enRoute"
+  | "scheduled"
+  | "done"
+  | "cancelled";
+
+export type OrderNextActionInput = {
+  order: Pick<
+    Order,
+    "origin" | "channel" | "status" | "delivery" | "channelLink"
+  >;
+  /**
+   * `deliveredBy` da LOGISTICA do parceiro ('IFOOD' | 'MERCHANT').
+   *
+   * ATENCAO: ele NAO viaja na lista de pedidos hoje — `CHANNEL_LINK_SELECT`
+   * (services/api/src/orders/orders.service.ts) nao o seleciona; so a comanda
+   * do KDS e a logistica por pedido o trazem. Por isso `undefined` tem ramo
+   * PROPRIO aqui (veja `readyAction`), em vez de cair no padrao do servidor.
+   */
+  deliveredBy?: string | null;
+  /**
+   * Ha disputa ABERTA da Plataforma de Negociacao neste pedido.
+   *
+   * SEPARADO do prazo de proposito: o parceiro nem sempre publica `expiresAt`,
+   * e derivar "existe disputa" da presenca do prazo apagaria da tela justamente
+   * a disputa sem relogio — que continua valendo dinheiro.
+   */
+  disputeOpen?: boolean;
+  /** Prazo da disputa, SO quando o parceiro o publicou. */
+  disputeExpiresAt?: string | null;
+  /** Cancelamento pedido pelo CLIENTE, e se ele ainda espera decisao. */
+  consumerCancellation?: {
+    pending: boolean;
+    expiresAt: string | null;
+  } | null;
+  /** Prazo de aceite (8 min do iFood), em ms. So existe enquanto DRAFT. */
+  acceptanceDeadlineMs?: number | null;
+  /** `isOrderLate` do chamador — o limiar mora em `orders.utils.ts`. */
+  late?: boolean;
+  /** ISO do inicio de preparo quando ele ainda NAO chegou. */
+  scheduledAheadAt?: string | null;
+  /** ISO do instante em que o pedido ficou PRONTO (maior readyAt das comandas). */
+  readyAt?: string | null;
+  /** ISO da chegada (sentAt ?? createdAt), para "ha N min". */
+  arrivedAt?: string | null;
+  /** ISO do despacho da corrida, para "saiu ha N min". */
+  dispatchedAt?: string | null;
+};
+
+export type OrderNextAction = {
+  group: OrderGroupKey;
+  kind: NextActionKind;
+  /** Chave de i18n. Este modulo nunca devolve texto. */
+  labelKey: string;
+  tone: NextActionTone;
+  clock: NextActionClock;
+  /**
+   * A tela conclui (grava DELIVERED) este pedido?
+   *
+   * Regra do dono: pedido do iFood e entrega da loja online com corrida param
+   * em PRONTO. Derivado de `passReleaseConcludes`, nunca escrito a mao.
+   */
+  concludes: boolean;
+};
+
+/**
+ * Status do vinculo em que o parceiro JA FOI AVISADO de que o pedido esta
+ * pronto — e qualquer estado posterior.
+ *
+ * Ler o SERVIDOR, e nao a memoria do monitor, e o que impede a Cozinha e o Bar
+ * de oferecerem "Avisar o iFood" ao mesmo tempo para o mesmo pedido: hoje a
+ * trava e um Set em memoria por aparelho, que zera ao trocar de pedido.
+ * `externalStatus` JA viaja na lista, entao esta leitura funciona sem depender
+ * de campo novo no servidor.
+ */
+const PARTNER_NOTIFIED_STATUSES = [
+  "RTP",
+  "READY_TO_PICKUP",
+  "READY",
+  "DSP",
+  "DISPATCHED",
+  "CON",
+  "CONCLUDED",
+];
+
+function partnerAlreadyNotified(
+  order: Pick<Order, "channelLink">,
+): boolean {
+  const status = order.channelLink?.externalStatus;
+  if (typeof status !== "string") return false;
+  return PARTNER_NOTIFIED_STATUSES.includes(status.toUpperCase());
+}
+
+/** O cliente pediu cancelamento e ninguem respondeu ainda. */
+function consumerCancellationPending(input: OrderNextActionInput): boolean {
+  return input.consumerCancellation?.pending === true;
+}
+
+/**
+ * Disputa aberta. O prazo e opcional: disputa SEM `expiresAt` continua sendo
+ * disputa, e cai no mesmo grupo — so entra sem relogio.
+ */
+function hasOpenDispute(input: OrderNextActionInput): boolean {
+  return input.disputeOpen === true || Boolean(input.disputeExpiresAt);
+}
+
+/**
+ * O PEDIDO 6374 DA HOMOLOGACAO. iFood de entrega que o passe antigo gravou
+ * como DELIVERED sem despacho nenhum: o parceiro nunca recebeu DISPATCH_ORDER.
+ *
+ * Ele NAO pode ir para "Concluidos hoje": a barra de acao ainda oferece "Saiu
+ * para entrega" (channel-dispatch-gate deixou de esconder o botao pelo
+ * DELIVERED local em 11/09/2026), e grupo e acao diriam coisas opostas sobre o
+ * mesmo pedido — um no grupo recolhido, o outro pedindo o despacho.
+ */
+function isUndispatchedChannelDelivery(
+  order: OrderNextActionInput["order"],
+): boolean {
+  return (
+    order.origin === "IFOOD" &&
+    order.channel === "DELIVERY" &&
+    !channelOrderDispatched(order) &&
+    !channelOrderClosedByPartner(order)
+  );
+}
+
+export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
+  const { order } = input;
+
+  // 1. Prazo de dinheiro vence tudo, inclusive pedido ja entregue: a disputa
+  //    AFTER_DELIVERY mira, por definicao, um pedido concluido.
+  if (hasOpenDispute(input) || consumerCancellationPending(input)) {
+    return "decidir";
+  }
+
+  // 2. Esperando aceite.
+  if (order.status === "DRAFT") return "decidir";
+
+  // 3. Terminais — com a excecao do 6374.
+  if (order.status === "CANCELLED") return "concluidos";
+  if (order.status === "DELIVERED") {
+    return isUndispatchedChannelDelivery(order) ? "prontos" : "concluidos";
+  }
+
+  /*
+   * 4. O PARCEIRO ENCERROU (concluiu ou cancelou), mesmo que a comanda local
+   *    continue READY.
+   *
+   *    Sem esta saida o pedido fica preso em "Pronto para sair" (ou, com DSP,
+   *    em "Em rota") para sempre: o CON do iFood nem sempre fecha as comandas
+   *    daqui, e a faixa de espera nao tem quem a retire. E o risco que o
+   *    briefing registra como "o passe pode acumular pedidos".
+   */
+  if (channelOrderClosedByPartner(order)) return "concluidos";
+
+  // 5. Hora marcada que ainda nao chegou, e a cozinha nao comecou. Assim que o
+  //    status avanca, o pedido volta para o fluxo normal: agendado ja
+  //    produzido esta PRONTO de verdade, e mante-lo esmaecido em "Agendados"
+  //    esconderia comida pronta no balcao.
+  if (input.scheduledAheadAt && order.status === "SENT") return "agendados";
+
+  // 6. Ja saiu da loja (corrida em rota, ou o parceiro despachou).
+  if (channelOrderDispatched(order)) return "rota";
+
+  // 7. Produzido.
+  if (order.status === "READY") return "prontos";
+
+  return "producao";
+}
+
+type ReadyAction = Pick<
+  OrderNextAction,
+  "kind" | "labelKey" | "tone" | "concludes"
+>;
+
+function readyAction(input: OrderNextActionInput): ReadyAction {
+  const { order } = input;
+  const release = passReleaseOf({
+    origin: order.origin,
+    channel: order.channel,
+    deliveryStatus: order.delivery?.status,
+    deliveredBy: input.deliveredBy,
+  });
+  const concludes = passReleaseConcludes(release);
+
+  /*
+   * iFood de ENTREGA sem `deliveredBy` na resposta.
+   *
+   * `passReleaseOf` trata ausente como frota propria — correto no KDS, onde o
+   * campo CHEGA. Na lista ele nunca chega, entao repetir aquele padrao aqui
+   * chamaria TODO pedido de entrega do iFood de "Aguardando despacho" e
+   * convidaria a despachar o que o proprio iFood coleta: o clique errado do
+   * pedido 9547 na homologacao, agora em toda a lista.
+   *
+   * Ausencia de dado nao vira afirmacao: rotulo neutro e SEM VERBO, que leva o
+   * operador ao detalhe (onde a logistica responde). Quando `deliveredBy`
+   * passar a viajar na lista, este ramo se apaga sozinho.
+   */
+  if (
+    order.origin === "IFOOD" &&
+    order.channel === "DELIVERY" &&
+    (input.deliveredBy === undefined || input.deliveredBy === null)
+  ) {
+    return {
+      kind: "awaitUnknown",
+      labelKey: "orders.nextAction.ready",
+      tone: "neutral",
+      concludes: false,
+    };
+  }
+
+  switch (release) {
+    case "floor":
+      return order.channel === "DINE_IN"
+        ? {
+            kind: "serveTable",
+            labelKey: "orders.nextAction.serveTable",
+            tone: "success",
+            concludes,
+          }
+        : {
+            kind: "handToCustomer",
+            labelKey: "orders.nextAction.handedOff",
+            tone: "success",
+            concludes,
+          };
+    case "customerPickup":
+      return {
+        kind: "pickedUp",
+        labelKey: "orders.nextAction.pickedUp",
+        tone: "success",
+        concludes,
+      };
+    case "customerHandoff":
+      return {
+        kind: "handToCustomer",
+        labelKey: "orders.nextAction.handedOff",
+        tone: "success",
+        concludes,
+      };
+    case "awaitDispatch":
+      return {
+        kind: "awaitDispatch",
+        labelKey: "orders.nextAction.awaitDispatch",
+        tone: "warning",
+        concludes,
+      };
+    case "awaitCourier":
+      return {
+        kind: "awaitCourier",
+        labelKey: "orders.nextAction.awaitCourier",
+        tone: "info",
+        concludes,
+      };
+    case "awaitPartner":
+      // Regra do dono: "Avisar o iFood" so em retirada e consumo no local — que
+      // e exatamente onde `passReleaseOf` devolve `awaitPartner`. E so
+      // enquanto o aviso nao saiu, lido do SERVIDOR.
+      return partnerAlreadyNotified(order)
+        ? {
+            kind: "awaitCustomer",
+            labelKey: "orders.nextAction.awaitCustomer",
+            tone: "info",
+            concludes,
+          }
+        : {
+            kind: "notifyPartner",
+            labelKey: "orders.nextAction.notifyPartner",
+            tone: "brand",
+            concludes,
+          };
+  }
+}
+
+export function orderNextAction(
+  input: OrderNextActionInput,
+): OrderNextAction {
+  const group = orderGroup(input);
+  const { order } = input;
+
+  if (group === "decidir") {
+    if (hasOpenDispute(input)) {
+      return {
+        group,
+        kind: "dispute",
+        labelKey: "orders.nextAction.dispute",
+        tone: "danger",
+        clock: input.disputeExpiresAt
+          ? { kind: "countdown", at: input.disputeExpiresAt }
+          : null,
+        concludes: false,
+      };
+    }
+    if (consumerCancellationPending(input)) {
+      const expiresAt = input.consumerCancellation?.expiresAt ?? null;
+      return {
+        group,
+        kind: "consumerCancellation",
+        labelKey: "orders.nextAction.cancelRequest",
+        tone: "danger",
+        // O prazo so existe se o parceiro o publicou. Sem ele, sem relogio.
+        clock: expiresAt ? { kind: "countdown", at: expiresAt } : null,
+        concludes: false,
+      };
+    }
+    // Rascunho da CASA nao tem parceiro para aceitar: ele so precisa ser
+    // concluido no balcao/mesa. "Aceitar" ali mandaria procurar um botao que
+    // nao existe.
+    if (order.origin !== "IFOOD" && order.origin !== "PUBLIC_LINK") {
+      return {
+        group,
+        kind: "draft",
+        labelKey: "orders.nextAction.draft",
+        tone: "neutral",
+        clock: null,
+        concludes: false,
+      };
+    }
+    return {
+      group,
+      kind: "accept",
+      labelKey: "orders.nextAction.accept",
+      tone: "info",
+      clock:
+        typeof input.acceptanceDeadlineMs === "number"
+          ? {
+              kind: "countdown",
+              at: new Date(input.acceptanceDeadlineMs).toISOString(),
+            }
+          : null,
+      concludes: false,
+    };
+  }
+
+  if (group === "prontos") {
+    const action = readyAction(input);
+    return {
+      group,
+      ...action,
+      clock: input.readyAt ? { kind: "readySince", at: input.readyAt } : null,
+    };
+  }
+
+  if (group === "producao") {
+    if (input.late) {
+      return {
+        group,
+        kind: "late",
+        labelKey: "orders.nextAction.late",
+        tone: "danger",
+        clock: input.arrivedAt ? { kind: "since", at: input.arrivedAt } : null,
+        concludes: false,
+      };
+    }
+    return {
+      group,
+      kind: "inProduction",
+      labelKey: "orders.nextAction.inProduction",
+      tone: "warning",
+      clock: input.arrivedAt ? { kind: "since", at: input.arrivedAt } : null,
+      concludes: false,
+    };
+  }
+
+  if (group === "rota") {
+    return {
+      group,
+      kind: "enRoute",
+      labelKey: "orders.nextAction.enRoute",
+      tone: "info",
+      clock: input.dispatchedAt
+        ? { kind: "dispatchedSince", at: input.dispatchedAt }
+        : null,
+      concludes: false,
+    };
+  }
+
+  if (group === "agendados") {
+    return {
+      group,
+      kind: "scheduled",
+      labelKey: "orders.nextAction.scheduled",
+      tone: "neutral",
+      clock: input.scheduledAheadAt
+        ? { kind: "opensAt", at: input.scheduledAheadAt }
+        : null,
+      concludes: false,
+    };
+  }
+
+  return {
+    group,
+    kind: order.status === "CANCELLED" ? "cancelled" : "done",
+    labelKey:
+      order.status === "CANCELLED"
+        ? "orders.nextAction.cancelled"
+        : "orders.nextAction.done",
+    tone: "neutral",
+    clock: null,
+    concludes: false,
+  };
+}
+
+/** Estado da borda esquerda da linha — a mesma cor de estado das duas telas. */
+export type OrderRowState = "new" | "prep" | "ready" | "late" | "done" | "plain";
+
+export function orderRowState(input: OrderNextActionInput): OrderRowState {
+  const group = orderGroup(input);
+  if (group === "concluidos") return "done";
+  if (input.late) return "late";
+  if (group === "prontos") return "ready";
+  if (group === "producao") {
+    return input.order.status === "SENT" ? "new" : "prep";
+  }
+  if (group === "decidir") return "new";
+  return "plain";
+}

@@ -2559,7 +2559,13 @@ const ptBR = {
     origin: {
       internal: "Balcao/salao",
       publicLink: "Link publico",
+      /** Nome do selo na linha e no KDS — as duas telas falam igual. */
+      storefront: "Loja online",
       ifood: "iFood",
+      // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
+      // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
+      // aqui dentro.
+      house: "Casa",
     },
     storefrontInbox: {
       notice: "Avisar cliente",
@@ -2834,6 +2840,10 @@ const ptBR = {
       sortTable: "Por mesa",
       sortStatus: "Por status",
       refresh: "Atualizar pedidos",
+      /** Status, periodo e ordenacao saem da barra e moram no popover. */
+      filters: "Filtros",
+      filtersHint: "status, período e ordenação",
+      originAll: "Todos",
     },
     card: {
       critical: "Crítico",
@@ -2851,6 +2861,65 @@ const ptBR = {
       delivered: "Entregues",
       cancelled: "Cancelados",
       late: "Atrasados",
+    },
+    /**
+     * O PROXIMO PASSO da linha. Os rotulos saem de `orders-next-action.ts`, que
+     * devolve CHAVE — nenhuma tela escreve estes textos a mao, e por isso as
+     * duas telas nao podem mais divergir sobre o mesmo pedido.
+     */
+    nextAction: {
+      accept: "Aceitar",
+      dispute: "Disputa",
+      cancelRequest: "Cancelamento",
+      draft: "Rascunho",
+      serveTable: "Servir na mesa",
+      handedOff: "Entregue ao cliente",
+      pickedUp: "Retirado pelo cliente",
+      awaitDispatch: "Aguardando despacho",
+      awaitCourier: "Aguardando entregador",
+      awaitCustomer: "Aguardando cliente",
+      notifyPartner: "Avisar o iFood",
+      /**
+       * iFood de ENTREGA cujo `deliveredBy` nao veio na lista: PRONTO, sem
+       * verbo. Um verbo aqui mandaria despachar um pedido que o proprio iFood
+       * pode estar coletando.
+       */
+      ready: "Pronto",
+      late: "Atrasado",
+      inProduction: "Em produção",
+      enRoute: "Em rota",
+      scheduled: "Agendado",
+      done: "Concluído",
+      cancelled: "Cancelado",
+    },
+    groups: {
+      decidir: "Decidir agora",
+      prontos: "Pronto para sair",
+      producao: "Em produção",
+      rota: "Em rota",
+      agendados: "Agendados",
+      concluidos: "Concluídos hoje",
+      /** O que nao coube e ANUNCIADO, nunca escondido: "4 de 9". */
+      countOf: "{{visible}} de {{total}}",
+      show: "Mostrar {{count}}",
+      collapse: "Recolher",
+    },
+    chips: {
+      accept: "Aceitar",
+      dispute: "Disputa",
+      readyToGo: "Prontos p/ sair",
+      lateOrders: "Atrasados",
+    },
+    row: {
+      readySince: "pronto há {{clock}}",
+      since: "há {{count}} min",
+      dispatchedSince: "saiu há {{count}} min",
+      opensAt: "Abre a cozinha às {{time}}",
+      overdue: "Vencido",
+      isNew: "NOVO",
+      moreChips: "+{{count}}",
+      /** O iFood mascara o nome ("****"): ausencia de nome nao e um nome. */
+      maskedCustomer: "Cliente iFood",
     },
     detail: {
       loading: "Carregando detalhe...",
