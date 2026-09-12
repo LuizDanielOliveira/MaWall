@@ -312,9 +312,13 @@ test("R4: 'ja avisado' vem do SERVIDOR, nao da memoria do monitor", () => {
   }
 
   // Com o parceiro JA ENCERRADO o pedido sai da espera em vez de ficar preso
-  // numa faixa que ninguem retira.
+  // numa faixa que ninguem retira. CONCLUIU e CANCELOU nao terminam no mesmo
+  // lugar: o pedido que o parceiro cancelou com a comida FEITA aqui nao esta
+  // concluido — ele precisa de decisao, e no grupo recolhido ninguem o ve.
   assert.equal(retiradaCom("CON").group, "concluidos");
-  assert.equal(retiradaCom("CAN").group, "concluidos");
+  assert.equal(retiradaCom("CAN").group, "decidir");
+  assert.equal(retiradaCom("CAN").kind, "cancelledByPartner");
+  assert.equal(retiradaCom("CAN").tone, "danger");
 
   // A regra que importa, valendo para TODOS eles: o aviso nunca e oferecido
   // duas vezes, em nenhum estado que o servidor ja registrou.

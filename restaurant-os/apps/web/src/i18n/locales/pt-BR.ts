@@ -2871,6 +2871,11 @@ const ptBR = {
       accept: "Aceitar",
       dispute: "Disputa",
       cancelRequest: "Cancelamento",
+      /**
+       * O parceiro cancelou e o pedido daqui continua vivo. Nao e "Concluido":
+       * ha comida feita ou em producao e ninguem para recebe-la.
+       */
+      cancelledByPartner: "Cancelado no iFood",
       draft: "Rascunho",
       serveTable: "Servir na mesa",
       handedOff: "Entregue ao cliente",

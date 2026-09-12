@@ -2767,6 +2767,8 @@ const enUS: TranslationResource = {
       accept: "Accept",
       dispute: "Dispute",
       cancelRequest: "Cancellation",
+      /** The partner cancelled while the local order is still alive. */
+      cancelledByPartner: "Cancelled on iFood",
       draft: "Draft",
       serveTable: "Serve at table",
       handedOff: "Handed to customer",

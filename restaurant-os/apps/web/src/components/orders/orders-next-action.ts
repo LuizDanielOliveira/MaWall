@@ -5,6 +5,7 @@ import {
   passReleaseOf,
 } from "../../kds/kds-pass-release";
 import {
+  channelOrderCancelledByPartner,
   channelOrderClosedByPartner,
   channelOrderDispatched,
 } from "./channel-dispatch-gate";
@@ -82,6 +83,8 @@ export type NextActionKind =
   | "accept"
   | "dispute"
   | "consumerCancellation"
+  /** O parceiro cancelou e o pedido daqui continua vivo: decidir agora. */
+  | "cancelledByPartner"
   | "draft"
   | "serveTable"
   | "handToCustomer"
@@ -260,15 +263,23 @@ export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
   }
 
   /*
-   * 4. O PARCEIRO ENCERROU (concluiu ou cancelou), mesmo que a comanda local
-   *    continue READY.
+   * 4. O PARCEIRO ENCERROU, mesmo que a comanda local continue READY.
    *
    *    Sem esta saida o pedido fica preso em "Pronto para sair" (ou, com DSP,
    *    em "Em rota") para sempre: o CON do iFood nem sempre fecha as comandas
    *    daqui, e a faixa de espera nao tem quem a retire. E o risco que o
    *    briefing registra como "o passe pode acumular pedidos".
+   *
+   *    CONCLUIDO e CANCELADO NAO SAO A MESMA COISA AQUI. O CON do parceiro
+   *    fecha o ciclo: nada a decidir, vai para o grupo recolhido. O CANCELADO
+   *    com o pedido AINDA VIVO daqui e o oposto: tem comida feita ou em
+   *    producao e ninguem para recebe-la, e mandar isso para "Concluidos hoje"
+   *    e esconder no grupo recolhido justamente o pedido que precisa de uma
+   *    decisao agora (parar a praca, dar baixa, tratar a perda).
    */
-  if (channelOrderClosedByPartner(order)) return "concluidos";
+  if (channelOrderClosedByPartner(order)) {
+    return channelOrderCancelledByPartner(order) ? "decidir" : "concluidos";
+  }
 
   // 5. Hora marcada que ainda nao chegou, e a cozinha nao comecou. Assim que o
   //    status avanca, o pedido volta para o fluxo normal: agendado ja
@@ -437,6 +448,22 @@ export function orderNextAction(
         tone: "danger",
         // O prazo so existe se o parceiro o publicou. Sem ele, sem relogio.
         clock: expiresAt ? { kind: "countdown", at: expiresAt } : null,
+        concludes: false,
+      };
+    }
+    /*
+     * O PARCEIRO CANCELOU e o pedido daqui continua vivo (ou nem chegou a ser
+     * aceito). Nao ha o que aceitar — "Aceitar" mandaria o operador procurar
+     * um botao que compra um 409 — e nao ha o que concluir: ha comida feita ou
+     * em producao e ninguem para recebe-la.
+     */
+    if (channelOrderCancelledByPartner(order)) {
+      return {
+        group,
+        kind: "cancelledByPartner",
+        labelKey: "orders.nextAction.cancelledByPartner",
+        tone: "danger",
+        clock: null,
         concludes: false,
       };
     }
