@@ -194,6 +194,12 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 20;
+  /* OPACO DE PROPOSITO: o cabecalho gruda no topo enquanto as linhas passam
+     por baixo dele. Com fundo translucido (o que acontecia no tema escuro) o
+     operador le duas linhas sobrepostas exatamente no momento em que precisa
+     saber em que grupo esta. O tom do grupo entra como sombra INTERNA sobre
+     esta base opaca, porque a folha nao pode usar gradiente. */
+  background-color: var(--ros-surface);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -207,7 +213,8 @@
 /* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
 .orders-center .orders-group-head[data-tone="info"] {
   border-color: transparent;
-  background: var(--ros-info-soft);
+  background-color: var(--ros-surface);
+  box-shadow: inset 0 0 0 100vmax var(--ros-info-soft);
   color: var(--ros-info-strong);
 }
 
@@ -649,5 +656,39 @@
   .orders-center .order-row,
   .orders-center .orders-chip {
     transition-duration: 0.01ms;
+  }
+}
+
+/*
+ * A BARRA DE COMANDO TEM TRES PECAS, NAO SETE.
+ *
+ * A grade do styles.css (linha ~6021, e as duas responsivas de 1320px e
+ * 760px) foi desenhada para os sete controles antigos: busca, quatro selects,
+ * o botao de atrasados e o de atualizar. A marcacao nova tem tres filhos
+ * diretos — busca, segmentado de origem e "Filtros" — entao eles se
+ * espremiam nos tres primeiros trilhos e os outros quatro viravam espaco
+ * vazio, com o segmentado de origem apertado em 0,75fr.
+ *
+ * A busca fica com o que sobra; origem e filtros tem o tamanho do conteudo.
+ * O seletor `.orders-center .orders-toolbar` vence a regra base e as duas
+ * responsivas antigas por especificidade, sem mexer no styles.css.
+ */
+.orders-center .orders-toolbar {
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+}
+
+.orders-center .orders-toolbar > * {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  /* Tela estreita: a busca ocupa a primeira linha inteira; origem e filtros
+     dividem a segunda. */
+  .orders-center .orders-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .orders-center .orders-toolbar > .orders-search {
+    grid-column: 1 / -1;
   }
 }

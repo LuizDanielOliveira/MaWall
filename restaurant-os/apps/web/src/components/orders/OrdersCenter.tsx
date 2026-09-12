@@ -433,10 +433,28 @@ export function OrdersCenter({
     [filters.period],
   );
 
+  /*
+   * O CHIP PROMETE O QUE O CLIQUE ENTREGA.
+   *
+   * Os chips contam o SERVIDOR: "Aceitar 9" e o total da fila de aceite, nao a
+   * pagina. Ate 12/09/2026 o clique filtrava so NA MEMORIA, entre os 30
+   * pedidos ja carregados — o chip dizia 9, o operador clicava, e apareciam 2.
+   * Os outros 7 ficavam na pagina 2, invisiveis justamente no recorte que
+   * existe para acha-los.
+   *
+   * Quando o chip corresponde a um status que o servidor filtra, o clique
+   * passa a pedir ESSE status ao servidor: a lista traz todos, com a paginacao
+   * honesta de sempre. O chip de disputa nao entra aqui porque disputa nao e
+   * status do pedido e /orders nao filtra por ela.
+   */
+  const chipStatus: OrderStatus | undefined =
+    chip === "accept" ? "DRAFT" : chip === "ready" ? "READY" : undefined;
+
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
-      status: filters.status === "ALL" ? undefined : filters.status,
+      status:
+        chipStatus ?? (filters.status === "ALL" ? undefined : filters.status),
       origin: filters.origin === "ALL" ? undefined : filters.origin,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
@@ -445,7 +463,7 @@ export function OrdersCenter({
       page,
       limit: 30,
     }),
-    [deferredSearch, filters, page, periodRange],
+    [chipStatus, deferredSearch, filters, page, periodRange],
   );
 
   const listQuery = useQuery({
@@ -1434,7 +1452,12 @@ export function OrdersCenter({
           dispute={disputeChip}
           active={chip}
           now={now}
-          onToggle={setChip}
+          onToggle={(next) => {
+            setChip(next);
+            // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
+            // existe no novo.
+            setPage(1);
+          }}
         />
 
         <div className="orders-workspace">

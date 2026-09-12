@@ -215,27 +215,43 @@ export function buildOrdersGroups(
       : null;
 
   /*
+   * O AGREGADO SO VALE ONDE ELE E PISO DO GRUPO — nunca teto. Medido em `orderGroup`
+   * (orders-next-action.ts:247-297): ele roteia por disputa aberta,
+   * cancelamento pedido pelo cliente, agendamento, despacho e desfecho do
+   * parceiro ANTES de olhar o status. Um SENT agendado vai para "Agendados";
+   * um READY despachado vai para "Em rota"; um DELIVERED de canal ainda nao
+   * despachado volta para "Pronto para sair"; e uma disputa leva para "Decidir
+   * agora" um pedido que ja foi entregue.
+   *
+   * A consequencia se divide em dois casos, e eles nao sao simetricos:
+   *
+   * - DECIDIR AGORA: todo DRAFT cai aqui, porque a regra do rascunho vem ANTES
+   *   das de agendamento e despacho. O grupo tambem recebe disputa e
+   *   cancelamento pedido pelo cliente, entao o agregado de DRAFT e um PISO:
+   *   ele nunca aponta pedido que nao esta no grupo. Anunciar esse piso e o
+   *   que impede o rascunho com prazo de 8 minutos, caido na pagina 2, de
+   *   ficar invisivel.
+   *
+   * - PRONTO PARA SAIR, EM PRODUCAO, CONCLUIDOS: o agregado pode SUPERESTIMAR.
+   *   Um READY despachado foi para "Em rota", um SENT agendado foi para
+   *   "Agendados", um DELIVERED de canal ainda nao despachado VOLTOU para
+   *   "Pronto para sair". O numero entao aponta pedido que nao esta no grupo, e
+   *   no pico o operador vai procurar o que nao existe. Nesses grupos o
+   *   cabecalho conta o que tem em maos, e o caminho para o resto e a
+   *   paginacao da lista.
+   *
+   * No dia em que /orders/summary souber responder POR GRUPO (e nao por
+   * status), este e o unico lugar a mudar.
+   */
+  const aggregateOf = (key: OrderGroupKey): number | null =>
+    key === "decidir" ? countOf("DRAFT") : null;
+
+  /*
    * Os status que caem em cada grupo. Os grupos que faltam (rota, agendados)
    * nao tem status proprio no servidor — "Em rota" sai do vinculo do canal,
    * "Agendados" do horario — entao la o total honesto e o que esta na tela, e
    * a regra devolve `null` de proposito.
    */
-  const aggregateOf = (key: OrderGroupKey): number | null => {
-    /*
-     * O GRUPO MAIS URGENTE TAMBEM CONTA A VERDADE. Ele ficava na pagina de 30,
-     * e o rascunho com prazo de 8 minutos que caiu na pagina 2 nao era
-     * anunciado em lugar nenhum. Todo DRAFT mora aqui.
-     */
-    if (key === "decidir") return countOf("DRAFT");
-    // AGREGADO, nao contagem de objetos baixados: a consulta propria de PRONTO
-    // baixa um lote, e o cabecalho anuncia a diferenca ("24 de 41").
-    if (key === "prontos") return countOf("READY");
-    if (key === "producao") {
-      return countOf("SENT", "IN_PREPARATION", "PARTIALLY_READY");
-    }
-    if (key === "concluidos") return countOf("DELIVERED", "CANCELLED");
-    return null;
-  };
 
   return [...buckets.entries()].map(([key, list]) => {
     const deadline = deadlines.get(key);

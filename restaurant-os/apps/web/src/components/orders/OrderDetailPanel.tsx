@@ -372,6 +372,29 @@ export function OrderDetailPanel({
   const readyAuthorityRef = useRef(false);
   const deliveryConfirmAuthorityRef = useRef(false);
   const dispatchAuthorityRef = useRef(false);
+
+  /*
+   * A FAIXA DE ERRO TEM DE CHEGAR AO OLHO.
+   *
+   * O painel rola por dentro (styles.css: `max-height: calc(100vh - 276px)`
+   * com `overflow-y: auto`) e a barra de acao e o ULTIMO elemento dele. Num
+   * pedido comprido — seis itens, logistica, pagamento, linha do tempo — a
+   * faixa do erro nascia ABAIXO DA DOBRA e nada a trazia para a vista: medido
+   * em navegador a 1440x900. O operador clicava "Cancelar no iFood", o
+   * parceiro recusava, e a recusa (que e decisao sobre dinheiro) ficava
+   * invisivel.
+   *
+   * Sao duas curas, de proposito: a folha prende a barra no fundo do painel
+   * (`position: sticky`), e este efeito e o cinto — se alguma cascata
+   * derrubar o sticky, o erro ainda e trazido ao olho. `block: "nearest"`
+   * rola o minimo necessario e nao mexe na pagina; sem `behavior`, e
+   * instantaneo, entao nao compete com movimento reduzido.
+   */
+  const actionErrorRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (!actionError) return;
+    actionErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [actionError]);
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -2575,7 +2598,11 @@ export function OrderDetailPanel({
           * um comentario sobre o que ja aconteceu, e uma decisao pendente.
           */}
         {actionError && (
-          <p className="order-detail-action-error" role="alert">
+          <p
+            className="order-detail-action-error"
+            role="alert"
+            ref={actionErrorRef}
+          >
             <span>{actionError}</span>
             {onDismissActionError && (
               <button

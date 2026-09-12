@@ -117,13 +117,24 @@ test("sob filtro, o cabecalho conta o RECORTE — nunca o dia inteiro", () => {
     "o cabecalho exibiu o numero do periodo inteiro ao lado de uma lista filtrada",
   );
 
-  // Mesma lista, mesmo agregado, SEM recorte que escape: agora o 47 e a
-  // verdade sobre o que o operador nao esta vendo, e o cabecalho pode dize-lo.
+  /*
+   * E SEM FILTRO O 47 TAMBEM NAO SERVE — mudou em 12/09/2026, depois de a
+   * conferencia medir que o agregado por status SUPERESTIMA este grupo. Um
+   * READY despachado foi para "Em rota" e um DELIVERED de canal nao despachado
+   * VOLTOU para "Pronto para sair" (orderGroup, orders-next-action.ts:247-297),
+   * entao "2 de 47" manda o operador procurar pedido que nao esta no grupo.
+   * Onde o agregado e PISO — Decidir agora, que recebe todo DRAFT — ele
+   * continua sendo anunciado; o teste logo abaixo prende isso.
+   */
   const semBusca = grupos({
     orders: naTela,
     summary: { byStatus: { READY: 47 } },
   });
-  assert.equal(totalDe(semBusca, "prontos"), 47);
+  assert.equal(
+    totalDe(semBusca, "prontos"),
+    2,
+    "o cabecalho voltou a anunciar um agregado por status que nao descreve o grupo",
+  );
 });
 
 test("a regra do total, isolada: nunca abaixo do que esta na tela", () => {
