@@ -54,21 +54,34 @@ export function fitCount(
 
 /**
  * The first `limit` entries of `list`, with every protected id kept inside
- * the slice (selected, pending, busy, new, focused). Order is preserved: a
- * protected entry takes the place of the last unprotected one, it never jumps
- * the queue. `limit === null` means "not measured": everything is shown.
+ * the slice (selected, pending, busy, focused: what the operator touched or
+ * is looking at). `prefer` (a ticket that just arrived) wins a slot before the
+ * others but never one that does not exist. Order is preserved: a protected
+ * entry takes the place of the last unprotected one, it never jumps the queue.
+ * `limit === null` means "not measured": everything is shown.
  */
 export function selectVisible<T>(
   list: readonly T[],
   idOf: (entry: T) => string,
   limit: number | null,
   keep: ReadonlySet<string>,
+  prefer: ReadonlySet<string> = new Set(),
 ): T[] {
   if (limit === null || limit >= list.length) return [...list];
   const kept = list.filter((entry) => keep.has(idOf(entry))).length;
   let room = Math.max(0, limit - kept);
+  const preferred = new Set<string>();
+  for (const entry of list) {
+    const id = idOf(entry);
+    if (room <= 0) break;
+    if (!keep.has(id) && prefer.has(id)) {
+      preferred.add(id);
+      room -= 1;
+    }
+  }
   return list.filter((entry) => {
-    if (keep.has(idOf(entry))) return true;
+    const id = idOf(entry);
+    if (keep.has(id) || preferred.has(id)) return true;
     if (room <= 0) return false;
     room -= 1;
     return true;
@@ -99,6 +112,7 @@ export function pageSlice<T>(
   offset: number,
   limit: number | null,
   keep: ReadonlySet<string>,
+  prefer: ReadonlySet<string> = new Set(),
 ): KdsPage<T> {
   const start = offset > 0 && offset < list.length ? offset : 0;
   const window = list.slice(start);
@@ -106,7 +120,7 @@ export function pageSlice<T>(
   const keptBefore = list.slice(0, start).filter((entry) => keep.has(idOf(entry)));
   const windowLimit = limit === null ? null : Math.max(0, limit - keptBefore.length);
   const inWindow = new Set(
-    selectVisible(window, idOf, windowLimit, keep).map((entry) => idOf(entry)),
+    selectVisible(window, idOf, windowLimit, keep, prefer).map((entry) => idOf(entry)),
   );
   for (const entry of keptBefore) inWindow.add(idOf(entry));
   const visible = list.filter((entry) => inWindow.has(idOf(entry)));

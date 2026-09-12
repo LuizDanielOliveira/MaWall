@@ -84,7 +84,9 @@ export function KdsFlowView({
     [filtered],
   );
 
-  const keep = new Set<string>([...pending.keys(), ...recentIds]);
+  // Always on screen: what the operator touched or is looking at. A ticket
+  // that just arrived takes the first free slot of its column's page.
+  const keep = new Set<string>(pending.keys());
   if (selectedTicketId) keep.add(selectedTicketId);
   if (busyTicketId) keep.add(busyTicketId);
 
@@ -123,7 +125,7 @@ export function KdsFlowView({
     return {
       ...group,
       name,
-      page: pageSlice(group.tickets, ticketId, offset, fit.limit(name), keep),
+      page: pageSlice(group.tickets, ticketId, offset, fit.limit(name), keep, recentIds),
     };
   });
 

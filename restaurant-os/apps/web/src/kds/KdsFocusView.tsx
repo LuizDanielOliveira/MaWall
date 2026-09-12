@@ -214,28 +214,35 @@ export function KdsFocusView({
     { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0 },
   );
 
-  // Protected from every cut: what the operator touched or is looking at, and
-  // what just arrived.
-  const keep = new Set<string>([...pending.keys(), ...recentIds]);
+  // Protected from every cut: what the operator touched or is looking at
+  // (the alert that focused a ticket selects it). What just arrived wins the
+  // first free slot, but never a slot the screen does not have.
+  const keep = new Set<string>(pending.keys());
   if (selectedTicketId) keep.add(selectedTicketId);
   if (busyTicketId) keep.add(busyTicketId);
-  const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), keep);
+  const queueRows = selectVisible(
+    queue.queue,
+    (vm) => vm.id,
+    fit.limit("queue"),
+    keep,
+    recentIds,
+  );
   const queueHidden = queue.queue.length - queueRows.length;
 
-  const railKeep = new Set(
-    railOrders
-      .filter(
-        (order) =>
-          signallingOrderId === order.orderId ||
-          order.stations.some((station) => keep.has(station.vm.id)),
-      )
-      .map((order) => order.orderId),
-  );
+  const railOrderIds = (ids: ReadonlySet<string>) =>
+    new Set(
+      railOrders
+        .filter((order) => order.stations.some((station) => ids.has(station.vm.id)))
+        .map((order) => order.orderId),
+    );
+  const railKeep = railOrderIds(keep);
+  if (signallingOrderId) railKeep.add(signallingOrderId);
   const railShown = selectVisible(
     railOrders,
     (order) => order.orderId,
     fit.limit("pass"),
     railKeep,
+    railOrderIds(recentIds),
   );
   const railHidden = railOrders.length - railShown.length;
 

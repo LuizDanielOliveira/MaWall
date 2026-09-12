@@ -76,6 +76,20 @@ test("selectVisible: o protegido (tocado, selecionado, novo) fica na tela sem fu
   assert.deepEqual(selectVisible(ids, idOf, 1, new Set(["c", "e"])).map(idOf), ["c", "e"]);
 });
 
+test("selectVisible: o que acabou de chegar ganha a primeira vaga, mas nunca uma vaga que nao existe", () => {
+  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(), new Set(["e"])).map(idOf), ["a", "e"]);
+  // Tres chegadas e duas vagas: duas entram, a terceira fica na porta "+K".
+  assert.deepEqual(
+    selectVisible(ids, idOf, 2, new Set(), new Set(["c", "d", "e"])).map(idOf),
+    ["c", "d"],
+  );
+  // O tocado vence a chegada.
+  assert.deepEqual(
+    selectVisible(ids, idOf, 2, new Set(["b"]), new Set(["d", "e"])).map(idOf),
+    ["b", "d"],
+  );
+});
+
 test("pageSlice: a coluna pagina no lugar e, da ultima fatia, volta ao inicio", () => {
   const first = pageSlice(ids, idOf, 0, 2, new Set());
   assert.deepEqual(first.visible.map(idOf), ["a", "b"]);
