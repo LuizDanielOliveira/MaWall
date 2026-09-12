@@ -1,5 +1,9 @@
 import type { Order } from "../../lib/api";
-import { passReleaseConcludes, passReleaseOf } from "../../kds/kds-pass-release";
+import {
+  channelReadySignalApplies,
+  passReleaseConcludes,
+  passReleaseOf,
+} from "../../kds/kds-pass-release";
 import {
   channelOrderClosedByPartner,
   channelOrderDispatched,
@@ -337,29 +341,49 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
         concludes,
       };
     case "awaitCourier":
-      return {
-        kind: "awaitCourier",
-        labelKey: "orders.nextAction.awaitCourier",
-        tone: "info",
-        concludes,
-      };
-    case "awaitPartner":
-      // Regra do dono: "Avisar o iFood" so em retirada e consumo no local — que
-      // e exatamente onde `passReleaseOf` devolve `awaitPartner`. E so
-      // enquanto o aviso nao saiu, lido do SERVIDOR.
-      return partnerAlreadyNotified(order)
+    case "awaitPartner": {
+      /*
+       * O AVISO DE PRONTO, pela MESMA regra das outras duas telas.
+       *
+       * `channelReadySignalApplies` (kds-pass-release.ts) e a unica escrita da
+       * regra do dono: retirada, consumo no local, ou entrega que o proprio
+       * iFood coleta. Este ramo ja nasceu com a regra INVERTIDA: `awaitCourier`
+       * e exatamente "o iFood entrega", onde `kds-model.ts` acende o sinal e o
+       * detalhe oferece "Avisar o iFood" — e a linha dizia espera passiva,
+       * escondendo da Central o unico comando que faltava naquele pedido.
+       *
+       * E so enquanto o aviso nao saiu, lido do SERVIDOR (`externalStatus`):
+       * a trava em memoria do monitor zera ao trocar de pedido, e a Cozinha e
+       * o Bar chamariam o mesmo cliente duas vezes.
+       */
+      const signal = channelReadySignalApplies({
+        origin: order.origin,
+        channel: order.channel,
+        status: order.status,
+        deliveredBy: input.deliveredBy,
+      });
+      if (signal && !partnerAlreadyNotified(order)) {
+        return {
+          kind: "notifyPartner",
+          labelKey: "orders.nextAction.notifyPartner",
+          tone: "brand",
+          concludes,
+        };
+      }
+      return release === "awaitCourier"
         ? {
-            kind: "awaitCustomer",
-            labelKey: "orders.nextAction.awaitCustomer",
+            kind: "awaitCourier",
+            labelKey: "orders.nextAction.awaitCourier",
             tone: "info",
             concludes,
           }
         : {
-            kind: "notifyPartner",
-            labelKey: "orders.nextAction.notifyPartner",
-            tone: "brand",
+            kind: "awaitCustomer",
+            labelKey: "orders.nextAction.awaitCustomer",
+            tone: "info",
             concludes,
           };
+    }
   }
 }
 

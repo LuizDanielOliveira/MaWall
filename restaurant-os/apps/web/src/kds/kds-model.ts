@@ -1,4 +1,5 @@
 import type { KitchenTicket, RankedKitchenItem } from "../lib/api";
+import { channelReadySignalApplies } from "./kds-pass-release";
 import {
   getTicketPrepMinutes,
   getTicketStartedAt,
@@ -239,24 +240,22 @@ export function ticketSource(ticket: KitchenTicket): KdsSource {
 /**
  * Este ticket pertence a um pedido de canal que espera o sinal de PRONTO?
  *
- * Só iFood, só retirada/entrega, e nunca em rascunho ou cancelado: em mesa o
- * sinal não existe, e num pedido que ninguém aceitou avisar "pronto" seria
- * mentira para o cliente.
+ * A REGRA MORA EM `kds-pass-release.ts` (`channelReadySignalApplies`), UMA vez:
+ * retirada, consumo no local, ou entrega que o proprio iFood coleta. Aqui so
+ * se le o ticket. Recopiar as tres condicoes era o que deixava o cartao da
+ * cozinha, a barra do detalhe e a linha da Central discordarem sobre o mesmo
+ * pedido — a familia de defeito do 6374 e do 9547 na homologacao de
+ * 11/09/2026.
  */
 export function needsChannelReadySignal(ticket: KitchenTicket): boolean {
   const order = ticket.order;
   if (!order) return false;
-  if (order.origin !== "IFOOD") return false;
-  if (order.status === "DRAFT" || order.status === "CANCELLED") return false;
-  // ENTREGA so quando quem entrega e o iFood: ai o aviso chama o entregador
-  // DELE. Em entrega PROPRIA o comando certo e o despacho ("Saiu para
-  // entrega", no detalhe do pedido) — readyToPickup e opcional na doc para
-  // DELIVERY e so confunde quem opera. Foi o clique errado no pedido 9547, na
-  // homologacao de 11/09/2026, com o wizard ja encerrado.
-  if (order.channel === "DELIVERY") {
-    return order.channelLink?.deliveredBy === "IFOOD";
-  }
-  return order.channel === "TAKEAWAY" || order.channel === "DINE_IN";
+  return channelReadySignalApplies({
+    origin: order.origin,
+    channel: order.channel,
+    status: order.status,
+    deliveredBy: order.channelLink?.deliveredBy,
+  });
 }
 
 export function ticketCode(ticket: KitchenTicket): string {

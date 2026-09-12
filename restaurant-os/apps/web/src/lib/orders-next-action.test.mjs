@@ -112,24 +112,29 @@ test("P2: iFood e entrega da loja com corrida NUNCA sao concluidos pela tela", (
   }
 });
 
-test("P3: 'Avisar o iFood' so em retirada e consumo no local, e so antes do aviso", () => {
+test("P3: 'Avisar o iFood' so onde ele e o comando, e so antes do aviso", () => {
   const avisa = (caso, over) =>
     orderNextAction(entradaDoCaso(caso, over)).kind === "notifyPartner";
 
   assert.equal(avisa({ origin: "IFOOD", channel: "TAKEAWAY" }), true);
   assert.equal(avisa({ origin: "IFOOD", channel: "DINE_IN" }), true);
+  // ENTREGA COLETADA PELO iFOOD: o aviso chama o entregador DELE — a mesma
+  // regra que `kds-model.ts` e a barra do detalhe ja aplicavam em main. Esta
+  // linha ja afirmou `false`, e era a regra do dono INVERTIDA: a Central
+  // escondia o unico comando que faltava naquele pedido.
+  assert.equal(
+    avisa({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }),
+    true,
+  );
 
-  // Regra do dono e mockup: pedido de ENTREGA do iFood nao ganha o aviso, com
-  // ou sem `deliveredBy`. Era esse o clique errado do pedido 9547.
-  assert.equal(avisa({ origin: "IFOOD", channel: "DELIVERY" }), false);
+  // Frota PROPRIA nao ganha o aviso: la o comando e o despacho. Era esse o
+  // clique errado do pedido 9547.
   assert.equal(
     avisa({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }),
     false,
   );
-  assert.equal(
-    avisa({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }),
-    false,
-  );
+  // Sem o campo na resposta, ausencia de dado nao vira afirmacao nenhuma.
+  assert.equal(avisa({ origin: "IFOOD", channel: "DELIVERY" }), false);
 
   // Nunca na casa nem na loja online: nao ha parceiro para avisar.
   for (const caso of [
@@ -245,9 +250,27 @@ test("R2: sem `deliveredBy` na lista, a linha NAO manda despachar", () => {
     ).kind,
     "awaitDispatch",
   );
+  // Coletado pelo iFood: o comando que falta e o AVISO (a mesma regra do
+  // cartao do KDS e da barra do detalhe), e so depois dele vem a espera.
   assert.equal(
     orderNextAction(
       entradaDoCaso({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }),
+    ).kind,
+    "notifyPartner",
+  );
+  assert.equal(
+    orderNextAction(
+      entradaDoCaso(
+        { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" },
+        {
+          order: pedido({
+            origin: "IFOOD",
+            channel: "DELIVERY",
+            status: "READY",
+            channelLink: { externalStatus: "RTP" },
+          }),
+        },
+      ),
     ).kind,
     "awaitCourier",
   );

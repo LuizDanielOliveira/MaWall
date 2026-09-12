@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
  * Contrato da ONDA 1 de homologacao iFood na interface (cancelamento com
@@ -24,6 +25,17 @@ import { readCatalogSource } from "./locale-catalog.mjs";
  *  6. toda string nova existe nos DOIS catalogos;
  *  7. o realtime 'channel.dispute' invalida as chaves certas.
  */
+
+registerTsxHooks({
+  stubs: {
+    "/lib/api.ts":
+      "export const api = {}; export class ApiError extends Error {}",
+  },
+});
+
+const { channelReadySignalApplies } = await import(
+  "../kds/kds-pass-release.ts"
+);
 
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
@@ -304,18 +316,39 @@ test("a SCHEDULED order never offers 'ready' (nor hides the warning) before prep
     detailPanel.indexOf("async function confirmRejection"),
   );
   assert.match(readyGate, /!preparationNotDue/);
-  assert.match(readyGate, /order\.origin === "IFOOD"/);
-  assert.match(readyGate, /order\.status !== "DRAFT"/);
-  assert.match(readyGate, /order\.status !== "CANCELLED"/);
-  // Desde 11/09/2026 o aviso de pronto NAO aparece em entrega propria: la o
-  // comando certo e o despacho ("Saiu para entrega"). readyToPickup e
-  // obrigatorio em TAKEOUT e DINE_IN e OPCIONAL em DELIVERY na doc do iFood,
-  // entao o contrato nao se perde; o que se perde e o clique errado (pedido
-  // 9547 da homologacao). A mesma regra mora em `kds-model.ts`.
-  assert.match(readyGate, /order\.channel === "TAKEAWAY"/);
+  /*
+   * QUEM pode receber o aviso deixou de ser regex sobre este arquivo: a regra
+   * mora em `channelReadySignalApplies` (kds-pass-release.ts) e e AVALIADA em
+   * `channel-ready-signal-contract.test.mjs`, junto com o cartao do KDS e a
+   * linha da Central. Aqui fica so o que e desta tela: o gate le a regra
+   * compartilhada, e o agendado continua barrado pelo relogio.
+   *
+   * Um regex sobre `order.channel === "TAKEAWAY"` passava de novo no dia em
+   * que alguem escrevesse a condicao a mao — que e exatamente o defeito que
+   * este contrato existe para impedir.
+   */
+  assert.match(readyGate, /channelReadySignalApplies\(\{/);
   assert.match(
-    readyGate,
-    /order\.channel === "DELIVERY" && logistics\?\.deliveredBy === "IFOOD"/,
+    detailPanel,
+    /import\s*\{[^}]*\bchannelReadySignalApplies\b[^}]*\}\s*from\s*"[^"]*kds-pass-release"/,
+  );
+  assert.equal(
+    channelReadySignalApplies({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "READY",
+      deliveredBy: "MERCHANT",
+    }),
+    false,
+    "entrega de frota propria: o comando certo e o despacho",
+  );
+  assert.equal(
+    channelReadySignalApplies({
+      origin: "IFOOD",
+      channel: "TAKEAWAY",
+      status: "READY",
+    }),
+    true,
   );
   // O aviso explicito aparece enquanto a hora nao chega.
   assert.match(detailPanel, /\{preparationNotDue && \(/);

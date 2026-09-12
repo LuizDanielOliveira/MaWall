@@ -116,6 +116,10 @@ test("channel mutations and tracking are guarded at execution time", () => {
     detail,
     /function respondDispute[\s\S]*?if \(!cancelAuthorityRef\.current/,
   );
+  // O aviso de pronto tambem espera a autoridade: QUEM pode receber o aviso
+  // mora em `channelReadySignalApplies` e e avaliado em
+  // `channel-ready-signal-contract.test.mjs`; aqui o que importa e que o gate
+  // nao abre no escuro.
   assert.match(
     detail,
     /const canNotifyReady =\s*[\s\S]*?channelCommandAuthorityKnown &&/,

@@ -40,6 +40,7 @@ import {
   RemoteDataBoundary,
 } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
+import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";
@@ -847,10 +848,16 @@ export function OrderDetailPanel({
     order.origin !== "INTERNAL" &&
     order.status === "DRAFT";
 
-  // readyToPickup: OBRIGATORIO em retirada (avisa o cliente); em entrega do
-  // iFood avisa que esta pronto para coleta. So depois do aceite — e NUNCA
-  // enquanto um agendado ainda nao chegou na hora de preparo: avisar "pronto"
-  // antes da hora e a mesma mentira que abrir a cozinha cedo.
+  // readyToPickup: OBRIGATORIO em retirada e consumo no local (avisa o
+  // cliente); em entrega do iFood avisa que esta pronto para coleta. So depois
+  // do aceite — e NUNCA enquanto um agendado ainda nao chegou na hora de
+  // preparo: avisar "pronto" antes da hora e a mesma mentira que abrir a
+  // cozinha cedo.
+  //
+  // QUEM DECIDE E `channelReadySignalApplies` (kds-pass-release.ts), a UNICA
+  // escrita da regra do dono. O passe do KDS e a linha da Central leem dela
+  // tambem: com as condicoes recopiadas aqui, o cartao da cozinha ja acendia o
+  // sinal em CONSUMO NO LOCAL enquanto esta barra nao oferecia o botao.
   const canNotifyReady =
     // `canSignalReady` (order.notify_ready), NAO `canReview`: quem da o
     // passe e a cozinha, e `order.send_to_kitchen` e a permissao que ACEITA
@@ -858,15 +865,12 @@ export function OrderDetailPanel({
     // obrigatorio de TAKEOUT nao tinha dono nenhum.
     channelCommandAuthorityKnown &&
     canSignalReady &&
-    order.origin === "IFOOD" &&
-    order.status !== "DRAFT" &&
-    order.status !== "CANCELLED" &&
-    // ENTREGA so quando o iFood entrega (`deliveredBy`): em entrega propria
-    // quem fecha o ciclo e "Saiu para entrega" logo abaixo. A mesma regra mora
-    // em `kds-model.ts` (`needsChannelReadySignal`), para o passe e o detalhe
-    // nao oferecerem botoes diferentes no mesmo pedido.
-    (order.channel === "TAKEAWAY" ||
-      (order.channel === "DELIVERY" && logistics?.deliveredBy === "IFOOD")) &&
+    channelReadySignalApplies({
+      origin: order.origin,
+      channel: order.channel,
+      status: order.status,
+      deliveredBy: logistics?.deliveredBy,
+    }) &&
     !preparationNotDue;
 
   // "Saiu para entrega" (A-03): o portao mora em `channel-dispatch-gate.ts`,
