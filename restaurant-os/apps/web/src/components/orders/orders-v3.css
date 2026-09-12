@@ -447,6 +447,33 @@
   overscroll-behavior: contain;
 }
 
+/*
+ * A DECISAO PENDENTE ATRAVESSA A PORTA. A vista de grupo mostra um estado so;
+ * esta faixa e o unico lugar em que o pedido com prazo correndo aparece
+ * enquanto ela esta aberta — e ela e um botao que leva ate ele.
+ */
+.orders-center .orders-group-urgent {
+  min-block-size: 2.5rem;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.orders-center .orders-group-urgent:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
 .orders-center .orders-group-back {
   min-block-size: 2.25rem;
   display: inline-flex;
@@ -875,8 +902,17 @@
     display: none;
   }
 
-  /* A folha cobre: o caminho de volta e OBRIGATORIO aqui, com palavra. */
+  /*
+   * A folha cobre: o caminho de volta e OBRIGATORIO aqui, com palavra — e
+   * PRESO no topo. O painel rola por dentro (e sempre rolou), entao um botao
+   * no comeco do fluxo saia da tela na primeira rolagem: numa largura em que a
+   * folha tapa a lista inteira, isso e o operador sem saida visivel. Mesma
+   * regra da barra de acao no fundo, do outro lado do painel.
+   */
   .orders-center .order-detail-back {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
     display: inline-flex;
   }
 

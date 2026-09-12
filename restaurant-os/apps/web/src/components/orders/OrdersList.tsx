@@ -290,8 +290,32 @@ export function OrdersList({
     : undefined;
 
   if (aberto) {
+    /*
+     * O QUE A PROPRIA PORTA PODE ESCONDER.
+     *
+     * A vista de grupo mostra um estado so. Enquanto o operador a le, pode
+     * chegar um pedido com prazo de 8 minutos correndo em "Decidir agora" — e
+     * ele nao estaria em lugar nenhum desta tela. A cura e a mesma da lista: o
+     * que nao esta a vista e ANUNCIADO, e o anuncio e PORTA. A faixa nasce
+     * so quando ha decisao pendente em OUTRO grupo, e leva direto a ela.
+     */
+    const urgente =
+      aberto.key !== "decidir"
+        ? visible.find((group) => group.key === "decidir" && group.total > 0)
+        : undefined;
+
     return (
       <div className="orders-group-view" data-group={aberto.key}>
+        {urgente && (
+          <button
+            type="button"
+            className="orders-group-urgent"
+            data-open-group="decidir"
+            onClick={() => onOpenGroup?.("decidir")}
+          >
+            {t("orders.groups.waitingDecision", { count: urgente.total })}
+          </button>
+        )}
         <header
           className="orders-group-head"
           data-tone={aberto.key === "decidir" ? "info" : undefined}

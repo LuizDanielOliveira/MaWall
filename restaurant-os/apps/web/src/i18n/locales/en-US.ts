@@ -2789,6 +2789,8 @@ const enUS: TranslationResource = {
       collapse: "Collapse",
       openGroup: "Open {{group}}: all {{count}} orders in this state",
       backToAll: "All groups",
+      waitingDecision_one: "{{count}} order waiting for a decision · open",
+      waitingDecision_other: "{{count}} orders waiting for a decision · open",
     },
     chips: {
       accept: "Accept",

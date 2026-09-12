@@ -232,6 +232,58 @@ test("aberta a porta, TODOS os pedidos do grupo aparecem, com caminho de volta",
   assert.ok(markup.includes(rotulo), "o caminho de volta nao tem PALAVRA");
 });
 
+test("a PORTA nao vira esconderijo: a decisao pendente atravessa a vista de grupo", async () => {
+  /*
+   * O que a propria cura pode esconder.
+   *
+   * A vista de grupo mostra um estado so. Enquanto o operador le "Concluidos
+   * hoje", pode chegar um pedido com prazo de 8 minutos correndo — e ele nao
+   * estaria em lugar nenhum daquela tela. A regra e a mesma da lista: o que
+   * nao esta a vista e ANUNCIADO, e o anuncio e PORTA.
+   */
+  const abertos = [];
+  const markup = await listaComGrupos({
+    groups: [
+      { key: "decidir", orders: [pedido("d1", "9001")], total: 4 },
+      { key: "concluidos", orders: [pedido("c1", "9002")], total: 40 },
+    ],
+    openGroup: "concluidos",
+    onOpenGroup: (key) => abertos.push(key),
+  });
+
+  assert.ok(
+    markup.includes("4"),
+    "a vista do grupo nao diz quantos pedidos esperam decisao",
+  );
+  const faixa = findRecorded(
+    (props) => props.className === "orders-group-urgent",
+  );
+  assert.ok(faixa, "a decisao pendente sumiu atras da porta");
+  assert.equal(faixa.type, "button", "o anuncio tem de ser PORTA, nao rotulo");
+  faixa.props.onClick();
+  assert.deepEqual(abertos, ["decidir"], "a faixa nao leva ao grupo urgente");
+
+  // Ela nao aparece quando nao ha nada a decidir — nem dentro do proprio
+  // grupo urgente, onde seria um aviso sobre a tela que o operador ja esta
+  // olhando.
+  await listaComGrupos({
+    groups: [{ key: "concluidos", orders: [pedido("c1", "9002")], total: 40 }],
+    openGroup: "concluidos",
+  });
+  assert.equal(
+    filterRecorded((props) => props.className === "orders-group-urgent").length,
+    0,
+  );
+  await listaComGrupos({
+    groups: [{ key: "decidir", orders: [pedido("d1", "9001")], total: 4 }],
+    openGroup: "decidir",
+  });
+  assert.equal(
+    filterRecorded((props) => props.className === "orders-group-urgent").length,
+    0,
+  );
+});
+
 test("a vista de grupo rola por dentro — e so ela", () => {
   const vista = regra(".orders-center .orders-group-view");
   assert.ok(vista, "a vista de grupo nao existe na folha");

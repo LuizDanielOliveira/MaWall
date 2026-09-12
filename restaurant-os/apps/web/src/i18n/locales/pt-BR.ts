@@ -2908,6 +2908,12 @@ const ptBR = {
        */
       openGroup: "Abrir {{group}}: todos os {{count}} pedidos deste estado",
       backToAll: "Todos os grupos",
+      /**
+       * A vista de grupo mostra um estado so. Se houver decisao pendente em
+       * outro, ela e ANUNCIADA ali dentro — e o anuncio leva ate ela.
+       */
+      waitingDecision_one: "{{count}} pedido esperando decisão · abrir",
+      waitingDecision_other: "{{count}} pedidos esperando decisão · abrir",
     },
     chips: {
       accept: "Aceitar",

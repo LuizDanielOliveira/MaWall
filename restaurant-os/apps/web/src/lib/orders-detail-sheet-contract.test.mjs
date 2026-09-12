@@ -184,11 +184,29 @@ test("na largura da folha, o painel VAZIO nao cobre a lista", () => {
   );
 });
 
-test("na largura da folha, o caminho de volta e VISIVEL", () => {
+test("na largura da folha, o caminho de volta e VISIVEL — e nao rola para fora", () => {
   const sheet = rules(atRuleBody(css, SHEET));
   const naFolha = declaredFor(sheet, ".order-detail-back", "display");
   assert.ok(naFolha, "a folha cobre a lista e nao acende o caminho de volta");
   assert.notEqual(naFolha, "none");
+
+  /*
+   * E ele fica PRESO no topo. O painel rola por dentro: um botao no comeco do
+   * fluxo sai da tela na primeira rolagem, e nesta largura a folha tapa a
+   * lista inteira — o operador ficaria sem saida VISIVEL. Mesma regra da barra
+   * de acao no fundo, do outro lado do painel.
+   */
+  assert.equal(
+    declaredFor(sheet, ".order-detail-back", "position"),
+    "sticky",
+    "o caminho de volta sai da tela na primeira rolagem do painel",
+  );
+  assert.equal(
+    declaredFor(sheet, ".order-detail-back", "inset-block-start") ??
+      declaredFor(sheet, ".order-detail-back", "top"),
+    "0",
+    "o caminho de volta nao esta preso ao TOPO",
+  );
 
   // E some na coluna larga, onde a lista esta ao lado e nao ha nada a
   // desfazer: fora do bloco, o padrao e `display: none`.
