@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readCatalogSource } from "./locale-catalog.mjs";
+import { PASS_RELEASE_CASES } from "./fixtures/pass-release-cases.mjs";
+import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
- * A TABELA UNICA DO PROXIMO PASSO, avaliada de verdade.
+ * A TABELA UNICA DO PROXIMO PASSO, avaliada contra EXPECTATIVAS LITERAIS.
  *
  * Origem: homologacao do iFood, 11/09/2026. O pedido 6374 (iFood, entrega
  * propria) levou "Entregue ao salao" no passe, virou DELIVERED e o despacho
  * sumiu — o parceiro nunca recebeu DISPATCH_ORDER. A causa nao foi um botao:
  * foram DUAS leituras diferentes de "o que falta neste pedido", uma por tela.
  *
- * Este contrato prende a leitura unica:
- *  P1-P5 — as regras do dono (quem conclui, quem avisa, onde cada pedido mora);
+ * COMO ESTE ARQUIVO AFIRMA, E POR QUE MUDOU: P1 comparava
+ * `orderNextAction(...).concludes` com `passReleaseConcludes(passReleaseOf(...))`
+ * — que e LITERALMENTE a linha que o modulo executa. O teste media o modulo
+ * contra si mesmo: qualquer regra que ele passasse a aplicar (ou deixasse de
+ * aplicar) continuaria verde, porque os dois lados da igualdade mudariam
+ * juntos. Agora a expectativa e uma TABELA ESCRITA A MAO, importada de
+ * `fixtures/pass-release-cases.mjs` (a mesma que o passe usa), e cada caso diz
+ * o valor esperado em literal.
+ *
+ *  P1-P6 — as regras do dono (quem conclui, quem avisa, onde cada pedido mora);
  *  R1-R8 — as regressoes SILENCIOSAS, as que nao aparecem na tela quando voltam.
  */
 registerTsxHooks();
@@ -20,13 +29,11 @@ registerTsxHooks();
 const { orderGroup, orderNextAction, orderRowState } = await import(
   "../components/orders/orders-next-action.ts"
 );
-const { passReleaseConcludes, passReleaseOf } = await import(
-  "../kds/kds-pass-release.ts"
-);
 
 /** Pedido cru, no formato que a LISTA entrega. */
 function pedido(over = {}) {
   return {
+    id: "o-1",
     origin: "INTERNAL",
     channel: "DINE_IN",
     status: "READY",
@@ -36,7 +43,7 @@ function pedido(over = {}) {
   };
 }
 
-/** Entrada do modulo a partir de um caso de `kds-pass-release.test.mjs`. */
+/** Entrada do modulo a partir de um caso da tabela do passe. */
 function entradaDoCaso(caso, over = {}) {
   return {
     order: pedido({
@@ -51,46 +58,114 @@ function entradaDoCaso(caso, over = {}) {
 }
 
 /*
- * A MESMA lista de 14 casos de `kds-pass-release.test.mjs`. Ela e reusada como
- * FONTE da expectativa, nunca recopiada como valor: quem mudar a tabela do
- * passe quebra este teste, em vez de descobrir a divergencia numa tela.
+ * O PROXIMO PASSO DE CADA PEDIDO PRONTO, ESCRITO A MAO.
+ *
+ * A chave e o `nome` da tabela do passe; o valor e o que a LINHA tem de dizer.
+ * `concludes` NAO e copiado da tabela do passe por codigo: esta escrito aqui de
+ * novo, de proposito, para que uma mudanca silenciosa na politica do passe
+ * quebre este arquivo em vez de passar despercebida nas duas pontas.
  */
-const CASOS_DO_PASSE = [
-  ["iFood entrega propria (o pedido 6374)", { origin: "IFOOD", channel: "DELIVERY" }],
-  ["iFood entrega propria declarada", { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }],
-  ["iFood com entrega do iFood", { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }],
-  ["iFood retirada", { origin: "IFOOD", channel: "TAKEAWAY" }],
-  ["iFood consumo no local", { origin: "IFOOD", channel: "DINE_IN" }],
-  ["loja publica entrega com corrida pendente", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "PENDING" }],
-  ["loja publica entrega com corrida em rota", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "DISPATCHED" }],
-  ["loja publica entrega sem corrida", { origin: "PUBLIC_LINK", channel: "DELIVERY" }],
-  ["loja publica entrega com corrida CANCELADA", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "CANCELLED" }],
-  ["loja publica retirada", { origin: "PUBLIC_LINK", channel: "TAKEAWAY" }],
-  ["mesa do salao", { origin: "INTERNAL", channel: "DINE_IN" }],
-  ["balcao", { origin: "INTERNAL", channel: "COUNTER" }],
-  ["entrega interna (fora da regra do dono)", { origin: "INTERNAL", channel: "DELIVERY", deliveryStatus: "PENDING" }],
-];
+const PROXIMO_PASSO_DO_PRONTO = {
+  "iFood entrega propria (o pedido 6374)": {
+    kind: "awaitUnknown",
+    labelKey: "orders.nextAction.ready",
+    tone: "neutral",
+    concludes: false,
+  },
+  "iFood entrega propria declarada": {
+    kind: "awaitDispatch",
+    labelKey: "orders.nextAction.awaitDispatch",
+    tone: "warning",
+    concludes: false,
+  },
+  "iFood com entrega do iFood": {
+    kind: "notifyPartner",
+    labelKey: "orders.nextAction.notifyPartner",
+    tone: "brand",
+    concludes: false,
+  },
+  "iFood retirada": {
+    kind: "notifyPartner",
+    labelKey: "orders.nextAction.notifyPartner",
+    tone: "brand",
+    concludes: false,
+  },
+  "iFood consumo no local": {
+    kind: "notifyPartner",
+    labelKey: "orders.nextAction.notifyPartner",
+    tone: "brand",
+    concludes: false,
+  },
+  "loja publica entrega com corrida pendente": {
+    kind: "awaitDispatch",
+    labelKey: "orders.nextAction.awaitDispatch",
+    tone: "warning",
+    concludes: false,
+  },
+  // A corrida em rota tira o pedido de "Pronto para sair": ele mora em "Em
+  // rota", e por isso nao tem proximo passo de pronto para afirmar.
+  "loja publica entrega com corrida em rota": null,
+  "loja publica entrega sem corrida": {
+    kind: "handToCustomer",
+    labelKey: "orders.nextAction.handedOff",
+    tone: "success",
+    concludes: true,
+  },
+  "loja publica entrega com corrida CANCELADA": {
+    kind: "handToCustomer",
+    labelKey: "orders.nextAction.handedOff",
+    tone: "success",
+    concludes: true,
+  },
+  "loja publica retirada": {
+    kind: "pickedUp",
+    labelKey: "orders.nextAction.pickedUp",
+    tone: "success",
+    concludes: true,
+  },
+  "mesa do salao": {
+    kind: "serveTable",
+    labelKey: "orders.nextAction.serveTable",
+    tone: "success",
+    concludes: true,
+  },
+  "balcao": {
+    kind: "handToCustomer",
+    labelKey: "orders.nextAction.handedOff",
+    tone: "success",
+    concludes: true,
+  },
+  "entrega interna (fora da regra do dono)": {
+    kind: "handToCustomer",
+    labelKey: "orders.nextAction.handedOff",
+    tone: "success",
+    concludes: true,
+  },
+  // Sem pedido na resposta o modulo nao e chamado: a linha nem existe. O caso
+  // vale para o passe (que recebe ticket sem pedido) e esta na tabela por
+  // causa dele.
+  "ticket sem pedido na resposta": null,
+};
 
-test("P1: a linha e o passe nunca divergem sobre quem conclui", () => {
-  for (const [nome, caso] of CASOS_DO_PASSE) {
-    const entrada = entradaDoCaso(caso);
-    // A corrida DISPATCHED tira o pedido de "Pronto para sair" e o manda para
-    // "Em rota": ali nao ha conclusao a comparar.
-    if (orderGroup(entrada) !== "prontos") continue;
-    const esperado = passReleaseConcludes(
-      passReleaseOf({
-        origin: caso.origin,
-        channel: caso.channel,
-        deliveryStatus: caso.deliveryStatus,
-        deliveredBy: caso.deliveredBy,
-      }),
+test("P1: cada pedido PRONTO tem um proximo passo escrito a mao, e e esse", () => {
+  let afirmados = 0;
+  for (const { nome, input } of PASS_RELEASE_CASES) {
+    const esperado = PROXIMO_PASSO_DO_PRONTO[nome];
+    assert.ok(
+      nome in PROXIMO_PASSO_DO_PRONTO,
+      `caso novo na tabela do passe sem expectativa escrita: ${nome}`,
     );
-    assert.equal(
-      orderNextAction(entrada).concludes,
-      esperado,
-      `${nome}: a linha discorda do passe sobre concluir`,
-    );
+    if (esperado === null) continue;
+    afirmados += 1;
+    const entrada = entradaDoCaso(input);
+    assert.equal(orderGroup(entrada), "prontos", nome);
+    const acao = orderNextAction(entrada);
+    assert.equal(acao.kind, esperado.kind, `${nome}: kind`);
+    assert.equal(acao.labelKey, esperado.labelKey, `${nome}: rotulo`);
+    assert.equal(acao.tone, esperado.tone, `${nome}: tom`);
+    assert.equal(acao.concludes, esperado.concludes, `${nome}: conclui`);
   }
+  assert.equal(afirmados, 12, "a cobertura dos casos do passe encolheu");
 });
 
 test("P2: iFood e entrega da loja com corrida NUNCA sao concluidos pela tela", () => {
@@ -163,7 +238,15 @@ test("P4: quem conclui e o passe — mesa, balcao, retirada e entrega sem corrid
 });
 
 test("P5: cada pedido mora num grupo so, e o mais urgente vence", () => {
-  const grupo = (over) => orderGroup({ order: pedido(over.order ?? {}), ...over });
+  /*
+   * O BUG DO SPREAD, que fazia este teste medir outra coisa: era
+   * `{ order: pedido(over.order ?? {}), ...over }`, e `...over` REESCREVIA
+   * `order` com o objeto parcial cru (`{ status: "DELIVERED" }`, sem origem,
+   * sem canal, sem vinculo). O modulo recebia um pedido que nao existe, e as
+   * afirmacoes que dependem de origem/canal nunca foram exercidas.
+   */
+  const grupo = ({ order = {}, ...resto }) =>
+    orderGroup({ order: pedido(order), ...resto });
 
   // Disputa vence ate o pedido ja entregue (AFTER_DELIVERY mira o concluido).
   assert.equal(
@@ -173,9 +256,22 @@ test("P5: cada pedido mora num grupo so, e o mais urgente vence", () => {
   assert.equal(grupo({ order: { status: "DRAFT" } }), "decidir");
   assert.equal(grupo({ order: { status: "PARTIALLY_READY" } }), "producao");
   assert.equal(grupo({ order: { status: "IN_PREPARATION" } }), "producao");
+  assert.equal(grupo({ order: { status: "SENT" } }), "producao");
   assert.equal(
-    grupo({ order: { status: "SENT" }, scheduledAheadAt: "2026-09-11T23:40:00.000Z" }),
+    grupo({
+      order: { status: "SENT" },
+      scheduledAheadAt: "2026-09-11T23:40:00.000Z",
+    }),
     "agendados",
+  );
+  // Agendado que a cozinha JA produziu esta pronto de verdade: mante-lo
+  // esmaecido em "Agendados" esconderia comida pronta no balcao.
+  assert.equal(
+    grupo({
+      order: { status: "READY" },
+      scheduledAheadAt: "2026-09-11T23:40:00.000Z",
+    }),
+    "prontos",
   );
   assert.equal(
     grupo({ order: { status: "READY", delivery: { status: "DISPATCHED" } } }),
@@ -184,6 +280,55 @@ test("P5: cada pedido mora num grupo so, e o mais urgente vence", () => {
   assert.equal(grupo({ order: { status: "READY" } }), "prontos");
   assert.equal(grupo({ order: { status: "CANCELLED" } }), "concluidos");
   assert.equal(grupo({ order: { status: "DELIVERED" } }), "concluidos");
+
+  // Com o spread quebrado a linha abaixo passava por acidente (o pedido cru
+  // nao tinha origem): agora ela mede o que diz medir.
+  assert.equal(
+    grupo({
+      order: { origin: "IFOOD", channel: "DELIVERY", status: "DELIVERED" },
+      deliveredBy: "MERCHANT",
+    }),
+    "prontos",
+  );
+});
+
+test("P6: a borda da linha, estado por estado, em literais", () => {
+  /*
+   * `orderRowState` pinta a borda ESQUERDA da linha — a unica cor que o
+   * operador le de longe, e a que diz "novo / em preparo / pronto / atrasado".
+   * Ela tinha UMA assercao fraca (o valor pertence ao vocabulario), que
+   * continuaria verde com a tabela inteira devolvendo "plain".
+   */
+  const borda = ({ order = {}, ...resto }) =>
+    orderRowState({ order: pedido(order), ...resto });
+
+  assert.equal(borda({ order: { status: "DRAFT" } }), "new");
+  assert.equal(borda({ order: { status: "SENT" } }), "new");
+  assert.equal(borda({ order: { status: "IN_PREPARATION" } }), "prep");
+  assert.equal(borda({ order: { status: "PARTIALLY_READY" } }), "prep");
+  assert.equal(borda({ order: { status: "READY" } }), "ready");
+  assert.equal(borda({ order: { status: "DELIVERED" } }), "done");
+  assert.equal(borda({ order: { status: "CANCELLED" } }), "done");
+  // Em rota nao e nem pronto nem concluido: sem cor de estado.
+  assert.equal(
+    borda({ order: { status: "READY", delivery: { status: "DISPATCHED" } } }),
+    "plain",
+  );
+  assert.equal(
+    borda({
+      order: { status: "SENT" },
+      scheduledAheadAt: "2026-09-11T23:40:00.000Z",
+    }),
+    "plain",
+  );
+  // ATRASO vence tudo que ainda nao terminou — e NAO pinta o que ja terminou:
+  // borda vermelha num pedido entregue e alarme falso.
+  assert.equal(borda({ order: { status: "IN_PREPARATION" }, late: true }), "late");
+  assert.equal(borda({ order: { status: "READY" }, late: true }), "late");
+  assert.equal(borda({ order: { status: "DELIVERED" }, late: true }), "done");
+  assert.equal(borda({ order: { status: "CANCELLED" }, late: true }), "done");
+  // Disputa: decisao agora, e a borda acompanha.
+  assert.equal(borda({ order: { status: "READY" }, disputeOpen: true }), "new");
 });
 
 test("R1 (o 6374): iFood entregue AQUI sem despacho fica em 'Pronto para sair'", () => {
@@ -292,67 +437,52 @@ test("R4: 'ja avisado' vem do SERVIDOR, nao da memoria do monitor", () => {
   // Hoje a trava e um Set por aparelho: a Cozinha e o Bar oferecem o botao ao
   // mesmo tempo para o mesmo pedido, e o cliente e chamado duas vezes.
   const retiradaCom = (externalStatus) =>
-    orderNextAction(
-      entradaDoCaso(
-        { origin: "IFOOD", channel: "TAKEAWAY" },
-        {
-          order: pedido({
-            origin: "IFOOD",
-            channel: "TAKEAWAY",
-            status: "READY",
-            channelLink: { externalStatus },
-          }),
-        },
-      ),
-    );
+    orderNextAction({
+      order: pedido({
+        origin: "IFOOD",
+        channel: "TAKEAWAY",
+        status: "READY",
+        channelLink: { externalStatus },
+      }),
+    });
 
-  // Avisado e ainda esperando o cliente.
-  for (const externalStatus of ["RTP", "READY_TO_PICKUP", "READY"]) {
-    assert.equal(retiradaCom(externalStatus).kind, "awaitCustomer", externalStatus);
-  }
-
-  // Com o parceiro JA ENCERRADO o pedido sai da espera em vez de ficar preso
-  // numa faixa que ninguem retira. CONCLUIU e CANCELOU nao terminam no mesmo
-  // lugar: o pedido que o parceiro cancelou com a comida FEITA aqui nao esta
-  // concluido — ele precisa de decisao, e no grupo recolhido ninguem o ve.
-  assert.equal(retiradaCom("CON").group, "concluidos");
-  assert.equal(retiradaCom("CAN").group, "decidir");
-  assert.equal(retiradaCom("CAN").kind, "cancelledByPartner");
-  assert.equal(retiradaCom("CAN").tone, "danger");
-
-  // A regra que importa, valendo para TODOS eles: o aviso nunca e oferecido
-  // duas vezes, em nenhum estado que o servidor ja registrou.
-  for (const externalStatus of [
-    "RTP",
-    "READY_TO_PICKUP",
-    "READY",
-    "DSP",
-    "CON",
-    "CAN",
-  ]) {
+  /*
+   * OS SEIS ESTADOS, CADA UM COM O SEU DESFECHO ESCRITO. A versao anterior
+   * exibia seis e provava tres: os outros so passavam por uma negacao
+   * (`notEqual notifyPartner`), que fica verde ate com a tabela devolvendo
+   * qualquer besteira.
+   */
+  const ESPERADO = {
+    // Avisado, e o cliente ainda nao veio.
+    RTP: { group: "prontos", kind: "awaitCustomer" },
+    READY_TO_PICKUP: { group: "prontos", kind: "awaitCustomer" },
+    READY: { group: "prontos", kind: "awaitCustomer" },
+    // O parceiro despachou: saiu da loja.
+    DSP: { group: "rota", kind: "enRoute" },
+    DISPATCHED: { group: "rota", kind: "enRoute" },
+    // Encerrado pelo parceiro: concluido de verdade.
+    CON: { group: "concluidos", kind: "done" },
+    CONCLUDED: { group: "concluidos", kind: "done" },
+    // CANCELADO com a comida FEITA aqui nao e "concluido": e decisao agora.
+    CAN: { group: "decidir", kind: "cancelledByPartner" },
+    CANCELLED: { group: "decidir", kind: "cancelledByPartner" },
+  };
+  for (const [externalStatus, esperado] of Object.entries(ESPERADO)) {
+    const acao = retiradaCom(externalStatus);
+    assert.equal(acao.group, esperado.group, `${externalStatus}: grupo`);
+    assert.equal(acao.kind, esperado.kind, `${externalStatus}: proximo passo`);
     assert.notEqual(
-      retiradaCom(externalStatus).kind,
+      acao.kind,
       "notifyPartner",
       `${externalStatus}: o cliente seria chamado duas vezes`,
     );
   }
+
   // Sem aviso registrado, o botao existe.
-  assert.equal(
-    orderNextAction(
-      entradaDoCaso(
-        { origin: "IFOOD", channel: "TAKEAWAY" },
-        {
-          order: pedido({
-            origin: "IFOOD",
-            channel: "TAKEAWAY",
-            status: "READY",
-            channelLink: { externalStatus: "CONFIRMED" },
-          }),
-        },
-      ),
-    ).kind,
-    "notifyPartner",
-  );
+  assert.equal(retiradaCom("CONFIRMED").kind, "notifyPartner");
+  assert.equal(retiradaCom(undefined).kind, "notifyPartner");
+  // Caixa alta/baixa e do parceiro, nao nossa.
+  assert.equal(retiradaCom("rtp").kind, "awaitCustomer");
 });
 
 test("R5: disputa sem prazo publicado continua sendo disputa", () => {
@@ -366,7 +496,18 @@ test("R5: disputa sem prazo publicado continua sendo disputa", () => {
   assert.equal(orderGroup(entrada), "decidir");
   const acao = orderNextAction(entrada);
   assert.equal(acao.kind, "dispute");
+  assert.equal(acao.tone, "danger");
   assert.equal(acao.clock, null, "relogio inventado para prazo que nao existe");
+
+  // Com prazo, o relogio e uma CONTAGEM para aquele instante — nao outro tipo.
+  const comPrazo = orderNextAction({
+    ...entrada,
+    disputeExpiresAt: "2026-09-11T23:40:00.000Z",
+  });
+  assert.deepEqual(comPrazo.clock, {
+    kind: "countdown",
+    at: "2026-09-11T23:40:00.000Z",
+  });
 });
 
 test("R6: relogio nunca e inventado", () => {
@@ -384,6 +525,36 @@ test("R6: relogio nunca e inventado", () => {
     orderNextAction(entradaDoCaso({ origin: "INTERNAL", channel: "DINE_IN" }))
       .clock,
     null,
+  );
+
+  // Quando a hora EXISTE, o relogio e o do grupo — e cada grupo conta a sua.
+  assert.deepEqual(
+    orderNextAction({
+      order: pedido({ status: "READY" }),
+      readyAt: "2026-09-11T20:00:00.000Z",
+    }).clock,
+    { kind: "readySince", at: "2026-09-11T20:00:00.000Z" },
+  );
+  assert.deepEqual(
+    orderNextAction({
+      order: pedido({ status: "IN_PREPARATION" }),
+      arrivedAt: "2026-09-11T19:40:00.000Z",
+    }).clock,
+    { kind: "since", at: "2026-09-11T19:40:00.000Z" },
+  );
+  assert.deepEqual(
+    orderNextAction({
+      order: pedido({ status: "READY", delivery: { status: "DISPATCHED" } }),
+      dispatchedAt: "2026-09-11T20:10:00.000Z",
+    }).clock,
+    { kind: "dispatchedSince", at: "2026-09-11T20:10:00.000Z" },
+  );
+  assert.deepEqual(
+    orderNextAction({
+      order: pedido({ status: "SENT" }),
+      scheduledAheadAt: "2026-09-11T23:40:00.000Z",
+    }).clock,
+    { kind: "opensAt", at: "2026-09-11T23:40:00.000Z" },
   );
 });
 
@@ -444,6 +615,9 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
               "estado de borda fora do vocabulario",
             );
             assert.match(acao.labelKey, /^orders\.nextAction\./);
+            // O grupo do proximo passo e o grupo da lista: se divergissem, o
+            // pedido apareceria num grupo dizendo o que falta no outro.
+            assert.equal(acao.group, orderGroup(entrada));
             if (origin === "IFOOD") {
               assert.equal(
                 acao.concludes,
@@ -456,12 +630,13 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
   assert.equal(combinacoes, 4 * 4 * 7 * 5 * 3);
 });
 
-test("R8: todo rotulo devolvido existe nos DOIS catalogos", () => {
-  const ptBR = readCatalogSource("pt-BR");
-  const enUS = readCatalogSource("en-US");
-
-  // Colhe as chaves que o modulo REALMENTE devolve, em vez de uma lista escrita
-  // a mao que envelhece sozinha.
+test("R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos", async () => {
+  /*
+   * A versao anterior comparava so a FOLHA da chave contra o catalogo inteiro
+   * (`catalogo.includes("ready:")`) — e `ready:` existe em meia duzia de telas.
+   * O contrato passava com `orders.nextAction.ready` inexistente. Agora o
+   * catalogo e carregado como OBJETO e a pergunta e o caminho completo.
+   */
   const chaves = new Set();
   for (const origin of ["INTERNAL", "PUBLIC_LINK", "IFOOD"])
     for (const channel of ["DINE_IN", "COUNTER", "TAKEAWAY", "DELIVERY"])
@@ -473,64 +648,75 @@ test("R8: todo rotulo devolvido existe nos DOIS catalogos", () => {
         "DELIVERED",
         "CANCELLED",
       ])
-        for (const deliveredBy of [undefined, "MERCHANT", "IFOOD"]) {
-          const base = { order: pedido({ origin, channel, status: s }), deliveredBy };
-          chaves.add(orderNextAction(base).labelKey);
-          chaves.add(orderNextAction({ ...base, late: true }).labelKey);
-          chaves.add(
-            orderNextAction({ ...base, disputeOpen: true }).labelKey,
-          );
-          chaves.add(
-            orderNextAction({
-              ...base,
-              consumerCancellation: { pending: true, expiresAt: null },
-            }).labelKey,
-          );
-          chaves.add(
-            orderNextAction({
-              ...base,
-              scheduledAheadAt: "2026-09-11T23:40:00.000Z",
-            }).labelKey,
-          );
-        }
+        for (const deliveredBy of [undefined, "MERCHANT", "IFOOD"])
+          for (const externalStatus of [null, "CONFIRMED", "RTP", "CAN", "CON"]) {
+            const base = {
+              order: pedido({
+                origin,
+                channel,
+                status: s,
+                channelLink: externalStatus ? { externalStatus } : null,
+              }),
+              deliveredBy,
+            };
+            chaves.add(orderNextAction(base).labelKey);
+            chaves.add(orderNextAction({ ...base, late: true }).labelKey);
+            chaves.add(orderNextAction({ ...base, disputeOpen: true }).labelKey);
+            chaves.add(
+              orderNextAction({
+                ...base,
+                consumerCancellation: { pending: true, expiresAt: null },
+              }).labelKey,
+            );
+            chaves.add(
+              orderNextAction({
+                ...base,
+                scheduledAheadAt: "2026-09-11T23:40:00.000Z",
+              }).labelKey,
+            );
+          }
 
-  assert.ok(chaves.size >= 10, "colheita de rotulos vazia demais");
-  for (const [nome, catalogo] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
-    assert.ok(catalogo.includes("nextAction: {"), `${nome} sem orders.nextAction`);
+  assert.ok(chaves.size >= 14, `colheita de rotulos vazia demais: ${chaves.size}`);
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalogo = await loadCatalogCore(locale);
     for (const chave of chaves) {
-      const folha = chave.split(".").pop();
-      assert.ok(
-        catalogo.includes(`${folha}:`),
-        `${nome} sem a chave ${chave}`,
+      const texto = catalogValue(catalogo, chave);
+      assert.equal(
+        typeof texto,
+        "string",
+        `${locale} nao tem ${chave} (ou nao e texto)`,
       );
+      assert.ok(texto.trim().length > 0, `${locale}: ${chave} vazia`);
     }
   }
 });
 
-test("os grupos e os chips da barra tambem existem nos dois catalogos", () => {
-  for (const [nome, catalogo] of [
-    ["pt-BR", readCatalogSource("pt-BR")],
-    ["en-US", readCatalogSource("en-US")],
-  ]) {
-    assert.ok(catalogo.includes("groups: {"), `${nome} sem orders.groups`);
-    for (const chave of [
-      "decidir:",
-      "prontos:",
-      "producao:",
-      "rota:",
-      "agendados:",
-      "concluidos:",
-      "countOf:",
-      "show:",
-      "collapse:",
-    ]) {
-      assert.ok(catalogo.includes(chave), `${nome} sem orders.groups.${chave}`);
+test("os grupos e os chips da barra tambem existem, por caminho, nos dois catalogos", async () => {
+  const CAMINHOS = [
+    "orders.groups.decidir",
+    "orders.groups.prontos",
+    "orders.groups.producao",
+    "orders.groups.rota",
+    "orders.groups.agendados",
+    "orders.groups.concluidos",
+    "orders.groups.countOf",
+    "orders.groups.show",
+    "orders.groups.collapse",
+    "orders.chips.readyToGo",
+    "orders.chips.lateOrders",
+  ];
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalogo = await loadCatalogCore(locale);
+    for (const caminho of CAMINHOS) {
+      const texto = catalogValue(catalogo, caminho);
+      assert.equal(typeof texto, "string", `${locale} nao tem ${caminho}`);
     }
-    for (const chave of ["readyToGo:", "lateOrders:"]) {
-      assert.ok(catalogo.includes(chave), `${nome} sem orders.chips.${chave}`);
-    }
+  }
+  // "4 de 9": o corte e ANUNCIADO, e as duas variaveis tem de estar la.
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalogo = await loadCatalogCore(locale);
+    const countOf = catalogValue(catalogo, "orders.groups.countOf");
+    assert.match(countOf, /\{\{visible\}\}/, `${locale}: countOf sem visible`);
+    assert.match(countOf, /\{\{total\}\}/, `${locale}: countOf sem total`);
   }
 });
