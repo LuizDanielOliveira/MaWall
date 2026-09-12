@@ -2146,6 +2146,17 @@
   min-width: 0;
 }
 
+/* A medida de leitura global de `p`/`li` (foundations.css) nao vale para
+   linha, porta e faixa do quadro: elas ocupam a zona inteira. */
+.kds-message,
+.kds-focus-row,
+.kds-focus-more-slot,
+.kds-focus-pass-more-slot,
+.kds-ticket-item,
+.kds-ticket-more {
+  max-inline-size: none;
+}
+
 /* Quiosque: a dica de tela cheia e a ajuda moram na barra do quadro, no fim
    da linha das vistas; flutuando, cobriam o trilho do passe e a porta do
    Fluxo no canto que a cozinha le por ultimo. */
