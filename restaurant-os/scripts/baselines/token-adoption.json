@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
   "substrateBytesUnit": "lf-normalized",
-  "substrateBytes": 427792,
+  "substrateBytes": 427434,
   "areas": {
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,
@@ -220,6 +220,10 @@
       "tsxHexLiterals": 0
     },
     "legacy-css/settings.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "legacy-css/studio-preview.css": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },

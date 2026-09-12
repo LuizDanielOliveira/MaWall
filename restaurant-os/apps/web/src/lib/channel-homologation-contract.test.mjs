@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
  * Contrato da ONDA 1 de homologacao iFood na interface (cancelamento com
@@ -25,6 +26,17 @@ import { readCatalogSource } from "./locale-catalog.mjs";
  *  7. o realtime 'channel.dispute' invalida as chaves certas.
  */
 
+registerTsxHooks({
+  stubs: {
+    "/lib/api.ts":
+      "export const api = {}; export class ApiError extends Error {}",
+  },
+});
+
+const { channelReadySignalApplies } = await import(
+  "../kds/kds-pass-release.ts"
+);
+
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
@@ -32,6 +44,9 @@ const apiSource = read("./api.ts");
 const detailPanel = read("../components/orders/OrderDetailPanel.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const orderCard = read("../components/orders/OrderCard.tsx");
+const cancellationChip = read(
+  "../components/orders/ChannelCancellationChip.tsx",
+);
 const ordersCss = read("../features/commerce/commerce-v2.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
 const ptBR = readCatalogSource("pt-BR");
@@ -304,18 +319,39 @@ test("a SCHEDULED order never offers 'ready' (nor hides the warning) before prep
     detailPanel.indexOf("async function confirmRejection"),
   );
   assert.match(readyGate, /!preparationNotDue/);
-  assert.match(readyGate, /order\.origin === "IFOOD"/);
-  assert.match(readyGate, /order\.status !== "DRAFT"/);
-  assert.match(readyGate, /order\.status !== "CANCELLED"/);
-  // Desde 11/09/2026 o aviso de pronto NAO aparece em entrega propria: la o
-  // comando certo e o despacho ("Saiu para entrega"). readyToPickup e
-  // obrigatorio em TAKEOUT e DINE_IN e OPCIONAL em DELIVERY na doc do iFood,
-  // entao o contrato nao se perde; o que se perde e o clique errado (pedido
-  // 9547 da homologacao). A mesma regra mora em `kds-model.ts`.
-  assert.match(readyGate, /order\.channel === "TAKEAWAY"/);
+  /*
+   * QUEM pode receber o aviso deixou de ser regex sobre este arquivo: a regra
+   * mora em `channelReadySignalApplies` (kds-pass-release.ts) e e AVALIADA em
+   * `channel-ready-signal-contract.test.mjs`, junto com o cartao do KDS e a
+   * linha da Central. Aqui fica so o que e desta tela: o gate le a regra
+   * compartilhada, e o agendado continua barrado pelo relogio.
+   *
+   * Um regex sobre `order.channel === "TAKEAWAY"` passava de novo no dia em
+   * que alguem escrevesse a condicao a mao — que e exatamente o defeito que
+   * este contrato existe para impedir.
+   */
+  assert.match(readyGate, /channelReadySignalApplies\(\{/);
   assert.match(
-    readyGate,
-    /order\.channel === "DELIVERY" && logistics\?\.deliveredBy === "IFOOD"/,
+    detailPanel,
+    /import\s*\{[^}]*\bchannelReadySignalApplies\b[^}]*\}\s*from\s*"[^"]*kds-pass-release"/,
+  );
+  assert.equal(
+    channelReadySignalApplies({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "READY",
+      deliveredBy: "MERCHANT",
+    }),
+    false,
+    "entrega de frota propria: o comando certo e o despacho",
+  );
+  assert.equal(
+    channelReadySignalApplies({
+      origin: "IFOOD",
+      channel: "TAKEAWAY",
+      status: "READY",
+    }),
+    true,
   );
   // O aviso explicito aparece enquanto a hora nao chega.
   assert.match(detailPanel, /\{preparationNotDue && \(/);
@@ -515,12 +551,27 @@ test("the ready route type mirrors the real wire ({ enqueued }, not { queued })"
   );
 });
 
-test("the dispute badge selection survives the page guard — the target order may be off-page", () => {
-  // Disputa AFTER_DELIVERY mira pedido ja entregue (fora da pagina 1 por
-  // definicao): o guard de selecao nao pode devolver a selecao para orders[0]
-  // com o contador da disputa correndo.
-  assert.match(ordersCenter, /const disputeOrderIds = useMemo/);
-  assert.match(ordersCenter, /!disputeOrderIds\.has\(selectedOrderId\)/);
+test("a selecao nunca e roubada do operador — nem por guard, nem sozinha", () => {
+  /*
+   * ATE 11/09/2026 a Central selecionava `orders[0]` SOZINHA e, quando o pedido
+   * selecionado saia da pagina corrente, devolvia a selecao para a primeira
+   * linha. A disputa AFTER_DELIVERY mira um pedido JA ENTREGUE — fora da pagina
+   * 1 por definicao — entao existia um guard (`disputeOrderIds`) so para
+   * impedir que o card da disputa sumisse da tela com o prazo correndo.
+   *
+   * O guard remendava o sintoma. A causa era a selecao automatica, que tambem
+   * trocava o pedido sob as maos de quem estava preenchendo um motivo de
+   * recusa. Agora NADA e selecionado sozinho: a selecao e sempre um ato do
+   * operador e sobrevive ao pedido sair da pagina, porque o detalhe carrega por
+   * id. Sem selecao automatica, nao ha o que guardar.
+   */
+  assert.doesNotMatch(
+    ordersCenter,
+    /setSelectedOrderId\(orders\[0\]\.id\)/,
+    "a selecao automatica voltou: ela troca o pedido sob as maos do operador",
+  );
+  // E o selo da disputa abre a do prazo que ELE EXIBE, nao a primeira da API.
+  assert.match(ordersCenter, /item\.expiresAt === nearestDisputeDeadline/);
 });
 
 /*
@@ -548,8 +599,31 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
     ordersCenter,
     /api\.cancelChannelOrder\(token, selectedOrderId, \{\s*reason,\s*cancellationCode,\s*\}\)/,
   );
-  assert.match(ordersCenter, /orders\.review\.cancelOnPartnerRequested/);
+  /*
+   * "SOLICITADO" SAIU DO AVISO E VIROU ESTADO DO PEDIDO.
+   *
+   * Era um cartao flutuante de 6 s — e o desfecho no iFood e ASSINCRONO:
+   * quando o parceiro respondesse, o aviso ja teria sumido havia muito. O dono
+   * reprovou a pilha de cartoes ("nao pode poluir a tela assim"), e aqui a
+   * remocao ate melhora a prova: o selo do cancelamento fica no CARTAO e no
+   * PAINEL enquanto o estado durar, e muda quando o parceiro responde.
+   */
   assert.match(ordersCenter, /onCancelChannel=\{cancelChannelOrder\}/);
+  for (const [nome, fonte] of [
+    ["o cartao da lista", orderCard],
+    ["o painel do detalhe", detailPanel],
+  ]) {
+    assert.match(
+      fonte,
+      /<ChannelCancellationChip/,
+      `${nome} nao mostra o estado do cancelamento`,
+    );
+  }
+  assert.match(
+    cancellationChip,
+    /REQUESTED:\s*\{\s*key:\s*"orders\.channelCancel\.chip\.requested"/,
+    "o estado 'solicitado' saiu do selo: nada mais conta que o pedido foi feito",
+  );
 
   // O painel: botao so para iFood em status aceito nao terminal...
   assert.match(detailPanel, /const canCancelOnPartner =/);
@@ -603,16 +677,25 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
       "cancelOnPartnerSubtitle:",
       "cancelOnPartnerConfirm:",
       "cancelOnPartnerSending:",
-      "cancelOnPartnerRequested:",
     ]) {
       assert.ok(catalogue.includes(key), `${name} sem a chave ${key}`);
     }
-    const requested = catalogue.match(/cancelOnPartnerRequested:\s*"([^"]+)"/);
-    assert.ok(requested, `${name}: cancelOnPartnerRequested sem valor`);
+    /*
+     * E o ESTADO — que ficou no lugar do aviso de 6 s — nao pode afirmar
+     * "cancelado" enquanto o parceiro nao responde: o pedido esta vivo la,
+     * com o cliente esperando.
+     */
+    const chipRequested = catalogue.match(/\brequested:\s*"([^"]+)"/);
+    assert.ok(chipRequested, `${name}: o selo 'solicitado' sem valor`);
     assert.doesNotMatch(
-      requested[1],
+      chipRequested[1],
       /^(Pedido cancelado|Order cancelled)/,
-      `${name}: sucesso nao pode afirmar "cancelado" antes do parceiro responder`,
+      `${name}: o selo nao pode afirmar "cancelado" antes do parceiro responder`,
+    );
+    assert.match(
+      chipRequested[1],
+      /solicitad|requested/i,
+      `${name}: o selo tem de dizer que o cancelamento foi PEDIDO`,
     );
   }
 });

@@ -2,11 +2,17 @@ import { useTranslation } from "react-i18next";
 import type { OrderOrigin } from "../../lib/api";
 
 /**
- * Selo da origem COMERCIAL do pedido.
+ * Selo da origem COMERCIAL do pedido: iFood, Loja online ou Casa.
  *
- * Nao aparece para `INTERNAL`: pedido do salao e a maioria esmagadora da
- * lista, e marcar todos eles com um selo "interno" so cria ruido em volta
- * exatamente do que importa destacar — o que veio de fora.
+ * O pedido da CASA passou a ter selo tambem (11/09/2026). Antes ele era o unico
+ * sem marca, e a ausencia tinha de ser lida como "entao e da casa" — uma
+ * deducao por omissao, que so funciona para quem ja conhece a tela. Com os tres
+ * selos, a linha de Pedidos e a da Cozinha dizem a mesma palavra para a mesma
+ * coisa, que e a regra "as duas telas falam a mesma lingua".
+ *
+ * A cor nunca sai daqui: quem pinta e `--ros-origin-*`, por `data-origin`. Hex
+ * em TSX nao flipa no tema escuro, ignora o accent da filial e reprova a
+ * catraca de adocao de tokens.
  */
 export function OrderOriginBadge({
   origin,
@@ -16,20 +22,27 @@ export function OrderOriginBadge({
   originRef?: string | null;
 }) {
   const { t } = useTranslation();
-  if (!origin || origin === "INTERNAL") return null;
+  if (!origin) return null;
 
   const label =
     origin === "IFOOD"
       ? t("orders.origin.ifood")
-      : t("orders.origin.publicLink");
+      : origin === "PUBLIC_LINK"
+        ? t("orders.origin.storefront")
+        : t("orders.origin.house");
+
+  const tone =
+    origin === "IFOOD" ? "ifood" : origin === "PUBLIC_LINK" ? "link" : "house";
 
   return (
     <i
       className={`order-origin-badge is-${origin.toLowerCase().replace("_", "-")}`}
+      data-origin={tone}
       // A referencia externa e o que o operador usa para achar o pedido no
       // painel do parceiro quando o cliente liga reclamando.
       title={originRef ? `${label} · ${originRef}` : label}
     >
+      <span className="order-origin-dot" aria-hidden="true" />
       {label}
     </i>
   );

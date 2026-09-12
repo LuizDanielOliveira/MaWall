@@ -195,7 +195,13 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   assert.ok(has(sectionAccess, 'action("kitchen-notify", { allOf: ["order.notify_ready"] })'));
   assert.ok(has(sectionAccess, 'action("bar-notify", { allOf: ["order.notify_ready"] })'));
   assert.ok(has(kdsModel, "export function needsChannelReadySignal("));
-  assert.ok(has(kdsModel, 'if (order.origin !== "IFOOD") return false;'));
+  // QUEM pode receber o aviso deixou de ser um grep neste arquivo: a regra
+  // mora em `channelReadySignalApplies` (kds-pass-release.ts) e e AVALIADA,
+  // nas tres telas ao mesmo tempo, em `channel-ready-signal-contract.test.mjs`.
+  // O grep antigo (`if (order.origin !== "IFOOD") return false;`) provava a
+  // forma de UMA linha de UM arquivo, e continuava verde enquanto o detalhe e
+  // a Central escreviam versoes diferentes da mesma regra.
+  assert.ok(has(kdsModel, "channelReadySignalApplies({"));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
   assert.ok(has(kdsPass, 't("kds.pass.channelReady")'));
 });

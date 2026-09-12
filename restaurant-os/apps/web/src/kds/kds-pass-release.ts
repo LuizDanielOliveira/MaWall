@@ -3,6 +3,7 @@ import type {
   KitchenTicket,
   OrderChannel,
   OrderOrigin,
+  OrderStatus,
 } from "../lib/api";
 
 /**
@@ -72,6 +73,44 @@ export function ticketPassRelease(
     deliveryStatus: order?.delivery?.status,
     deliveredBy: order?.channelLink?.deliveredBy,
   });
+}
+
+export type ChannelReadySignalInput = {
+  origin?: OrderOrigin | null;
+  channel?: OrderChannel | null;
+  status?: OrderStatus | null;
+  /** `deliveredBy` da logistica do parceiro ('IFOOD' | 'MERCHANT'). */
+  deliveredBy?: string | null;
+};
+
+/**
+ * "AVISAR O iFOOD" (`readyToPickup`) E O COMANDO CERTO NESTE PEDIDO?
+ *
+ * A REGRA DO DONO, escrita UMA vez: retirada, consumo no local, ou entrega que
+ * o PROPRIO iFood coleta (`deliveredBy === 'IFOOD'`). Em entrega de frota
+ * propria o comando certo e o despacho ("Saiu para entrega") — foi o clique
+ * errado do pedido 9547 na homologacao de 11/09/2026.
+ *
+ * TRES TELAS LEEM DAQUI: o cartao do KDS (`needsChannelReadySignal`), a barra
+ * de acao do detalhe (`canNotifyReady`) e a linha da Central
+ * (`orders-next-action.ts`). Antes cada uma escrevia a sua propria condicao, e
+ * elas ja divergiam em main: o KDS acendia o sinal em CONSUMO NO LOCAL e o
+ * detalhe nao oferecia o botao, enquanto a linha da Central chamava de espera
+ * passiva justamente a ENTREGA DO iFOOD — onde o aviso e o comando.
+ *
+ * SEPARADA de `passReleaseOf` de proposito: aquela tabela responde "ate onde o
+ * passe leva o pedido" (quem CONCLUI); esta responde "qual comando falta".
+ * `awaitPartner` e `awaitCourier` nao concluem NENHUM dos dois, e mesmo assim
+ * pedem o aviso.
+ */
+export function channelReadySignalApplies(
+  input: ChannelReadySignalInput,
+): boolean {
+  if (input.origin !== "IFOOD") return false;
+  // Em rascunho ninguem aceitou: avisar "pronto" seria mentira ao cliente.
+  if (input.status === "DRAFT" || input.status === "CANCELLED") return false;
+  if (input.channel === "DELIVERY") return input.deliveredBy === "IFOOD";
+  return input.channel === "TAKEAWAY" || input.channel === "DINE_IN";
 }
 
 /** O passe pode concluir (gravar DELIVERED) este pedido? */

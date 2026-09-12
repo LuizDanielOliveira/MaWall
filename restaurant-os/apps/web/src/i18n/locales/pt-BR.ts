@@ -139,6 +139,8 @@ const ptBR = {
     },
     save: "Salvar alterações",
     saving: "Salvando…",
+    /** Tira da tela um estado de erro que o operador já leu. */
+    dismiss: "Dispensar",
     discard: "Descartar",
     unsavedChanges: "Alterações não salvas",
     loading: "Carregando…",
@@ -2559,7 +2561,13 @@ const ptBR = {
     origin: {
       internal: "Balcao/salao",
       publicLink: "Link publico",
+      /** Nome do selo na linha e no KDS — as duas telas falam igual. */
+      storefront: "Loja online",
       ifood: "iFood",
+      // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
+      // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
+      // aqui dentro.
+      house: "Casa",
     },
     storefrontInbox: {
       notice: "Avisar cliente",
@@ -2640,10 +2648,10 @@ const ptBR = {
       accepting: "Aceitando...",
       reject: "Recusar",
       confirmReject: "Confirmar recusa",
+      /** O botao diz que o comando esta indo — no lugar do cartao flutuante. */
+      rejecting: "Recusando...",
       reasonLabel: "Motivo da recusa",
       reasonPlaceholder: "Ex.: item em falta, fora da area de entrega",
-      acceptSuccess: "Pedido aceito e enviado para producao.",
-      rejectSuccess: "Pedido recusado.",
       reasonsLoading: "Buscando os motivos aceitos pelo iFood...",
       reasonsError:
         "Não foi possível carregar os motivos do iFood. Recusar exige um motivo da lista — tente de novo.",
@@ -2668,8 +2676,6 @@ const ptBR = {
         "O pedido já foi aceito: o cancelamento é pedido ao iFood com um motivo da lista dele. A cozinha e a entrega param aqui na hora.",
       cancelOnPartnerConfirm: "Solicitar cancelamento",
       cancelOnPartnerSending: "Solicitando...",
-      cancelOnPartnerRequested:
-        "Cancelamento solicitado ao iFood. A resposta do parceiro aparece na linha do tempo do pedido.",
     },
     status: {
       draft: "Rascunho",
@@ -2779,10 +2785,6 @@ const ptBR = {
       newOrder: "Novo pedido",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
-      cancelSuccess: "Pedido cancelado e registrado na auditoria.",
-      createSuccess: "Pedido criado e enviado à produção.",
-      deliveryCreated:
-        "Entrega criada, enviada à produção e disponível nas rotas.",
       ordersCount_one: "{{count}} pedido",
       ordersCount_other: "{{count}} pedidos",
       pageOf: "Página {{page}} de {{total}}",
@@ -2794,8 +2796,6 @@ const ptBR = {
       autoPrint: {
         label: "Imprimir comanda automaticamente",
         hint: "Vale só neste aparelho — quem imprime é o navegador ligado na impressora. A configuração da filial continua mandando nas telas de produção e KDS.",
-        enabled: "Impressão automática ligada neste aparelho.",
-        disabled: "Impressão automática desligada neste aparelho.",
         printing_one: "Comanda do pedido do canal pronta para imprimir.",
         printing_other:
           "{{count}} comandas do canal na fila — uma de cada vez.",
@@ -2834,6 +2834,10 @@ const ptBR = {
       sortTable: "Por mesa",
       sortStatus: "Por status",
       refresh: "Atualizar pedidos",
+      /** Status, periodo e ordenacao saem da barra e moram no popover. */
+      filters: "Filtros",
+      filtersHint: "status, período e ordenação",
+      originAll: "Todos",
     },
     card: {
       critical: "Crítico",
@@ -2852,11 +2856,80 @@ const ptBR = {
       cancelled: "Cancelados",
       late: "Atrasados",
     },
+    /**
+     * O PROXIMO PASSO da linha. Os rotulos saem de `orders-next-action.ts`, que
+     * devolve CHAVE — nenhuma tela escreve estes textos a mao, e por isso as
+     * duas telas nao podem mais divergir sobre o mesmo pedido.
+     */
+    nextAction: {
+      accept: "Aceitar",
+      dispute: "Disputa",
+      cancelRequest: "Cancelamento",
+      /**
+       * O parceiro cancelou e o pedido daqui continua vivo. Nao e "Concluido":
+       * ha comida feita ou em producao e ninguem para recebe-la.
+       */
+      cancelledByPartner: "Cancelado no iFood",
+      draft: "Rascunho",
+      serveTable: "Servir na mesa",
+      handedOff: "Entregue ao cliente",
+      pickedUp: "Retirado pelo cliente",
+      awaitDispatch: "Aguardando despacho",
+      awaitCourier: "Aguardando entregador",
+      awaitCustomer: "Aguardando cliente",
+      notifyPartner: "Avisar o iFood",
+      /**
+       * iFood de ENTREGA cujo `deliveredBy` nao veio na lista: PRONTO, sem
+       * verbo. Um verbo aqui mandaria despachar um pedido que o proprio iFood
+       * pode estar coletando.
+       */
+      ready: "Pronto",
+      late: "Atrasado",
+      inProduction: "Em produção",
+      enRoute: "Em rota",
+      scheduled: "Agendado",
+      done: "Concluído",
+      cancelled: "Cancelado",
+    },
+    groups: {
+      decidir: "Decidir agora",
+      prontos: "Pronto para sair",
+      producao: "Em produção",
+      rota: "Em rota",
+      agendados: "Agendados",
+      concluidos: "Concluídos hoje",
+      /** O que nao coube e ANUNCIADO, nunca escondido: "4 de 9". */
+      countOf: "{{visible}} de {{total}}",
+      show: "Mostrar {{count}}",
+      collapse: "Recolher",
+    },
+    chips: {
+      accept: "Aceitar",
+      dispute: "Disputa",
+      readyToGo: "Prontos p/ sair",
+      lateOrders: "Atrasados",
+    },
+    row: {
+      readySince: "pronto há {{clock}}",
+      since: "há {{count}} min",
+      dispatchedSince: "saiu há {{count}} min",
+      opensAt: "Abre a cozinha às {{time}}",
+      overdue: "Vencido",
+      isNew: "NOVO",
+      /** O iFood mascara o nome ("****"): ausencia de nome nao e um nome. */
+      maskedCustomer: "Cliente iFood",
+    },
     detail: {
       loading: "Carregando detalhe...",
       emptyTitle: "Selecione um pedido",
       emptyBody: "Os itens, produção e histórico aparecerão aqui.",
       closeAria: "Fechar detalhe",
+      /**
+       * Só aparece na largura em que o detalhe vira FOLHA por cima da lista.
+       * Tem palavra, e não só o X: quando a lista está coberta, o caminho de
+       * volta não pode depender de o operador adivinhar um ícone.
+       */
+      backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
       sentAt: "Enviado às {{time}}",
       channel: "Canal",

@@ -79,6 +79,25 @@ export function channelOrderClosedByPartner(
   return status !== null && PARTNER_CLOSED_STATUSES.includes(status);
 }
 
+/** Status em que o parceiro CANCELOU (nao concluiu) o pedido. */
+const PARTNER_CANCELLED_STATUSES = ["CANCELLED", "CAN"];
+
+/**
+ * O parceiro CANCELOU — que nao e o mesmo que ter concluido.
+ *
+ * Para o despacho os dois sao iguais (nao ha mais o que avisar), e por isso
+ * `channelOrderClosedByPartner` os junta. Para a LISTA sao opostos: o pedido
+ * concluido nao pede nada, e o cancelado com comida feita aqui pede uma
+ * decisao agora. Mandar os dois para "Concluidos hoje" escondia o segundo no
+ * grupo recolhido.
+ */
+export function channelOrderCancelledByPartner(
+  order: Pick<Order, "channelLink">,
+): boolean {
+  const status = partnerStatus(order);
+  return status !== null && PARTNER_CANCELLED_STATUSES.includes(status);
+}
+
 export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolean {
   const { order } = input;
   return (

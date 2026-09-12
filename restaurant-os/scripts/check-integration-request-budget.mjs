@@ -98,11 +98,137 @@ assert.match(
   /api\.webhookDeliveriesCursor/,
   "webhook journal must use the cursor contract",
 );
-assert.doesNotMatch(
-  ordersCenter,
-  /limit:\s*200/,
-  "order metrics must not download 200 order objects per heartbeat",
+/*
+ * O TAMANHO DO LOTE DE PEDIDOS QUE A CENTRAL BAIXA POR BATIDA.
+ *
+ * A regra, e nao o numero 200: trocar 200 por 150 satisfazia a linha antiga sem
+ * mudar nada do que ela existe para impedir.
+ *
+ * E a leitura tem de ser BALANCEADA. A versao anterior recortava a chamada com
+ * `api\.orders\(\s*token[\s\S]{0,400}?\}\)` — preguicoso, parando no primeiro
+ * `})` — e por isso tinha um ponto cego justo na consulta MAIOR: quando os
+ * parametros moram num objeto declarado a parte (`listQueryParams`), a chamada
+ * nao tem `})` nenhum e o `limit` ficava fora do recorte. O lote grande passava
+ * exatamente pelo buraco que o gate existe para tapar.
+ *
+ * Agora os argumentos saem por contagem de parenteses, e todo identificador
+ * passado no lugar do objeto e EXPANDIDO pela sua declaracao. A fila de aceite
+ * (`channelOrdersAwaitingCursor`, limite 100) fica de fora de proposito: e
+ * pagina de CURSOR, compartilhada com o StorefrontAlert, e nao um lote de
+ * objetos de pedido baixado por batida.
+ */
+function balancedCallArgs(source, needle) {
+  const found = [];
+  let at = 0;
+  while ((at = source.indexOf(needle, at)) !== -1) {
+    const open = at + needle.length - 1;
+    let depth = 0;
+    let i = open;
+    for (; i < source.length; i += 1) {
+      if (source[i] === "(") depth += 1;
+      else if (source[i] === ")") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    found.push(source.slice(open + 1, i));
+    at = i;
+  }
+  return found;
+}
+
+/** O corpo da declaracao `const NOME = ...;` de topo, por balanceamento. */
+function declarationBody(source, name) {
+  const at = source.search(new RegExp(`\\bconst\\s+${name}\\b[^=]*=`));
+  if (at === -1) return "";
+  let i = source.indexOf("=", at) + 1;
+  let depth = 0;
+  const start = i;
+  for (; i < source.length; i += 1) {
+    const c = source[i];
+    if (c === "(" || c === "{" || c === "[") depth += 1;
+    else if (c === ")" || c === "}" || c === "]") depth -= 1;
+    else if (c === ";" && depth <= 0) break;
+  }
+  return source.slice(start, i);
+}
+
+/** Todo `limit:` alcancavel a partir dos argumentos da chamada. */
+function limitsIn(source, args) {
+  const texts = [args];
+  for (const identifier of args.matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) {
+    const body = declarationBody(source, identifier[1]);
+    if (body) texts.push(body);
+  }
+  const limits = [];
+  for (const text of texts) {
+    for (const hit of text.matchAll(/\blimit:\s*([A-Za-z0-9_$]+)/g)) {
+      const raw = hit[1];
+      if (/^\d+$/.test(raw)) {
+        limits.push(Number(raw));
+        continue;
+      }
+      const constant = declarationBody(source, raw).trim();
+      if (/^\d+$/.test(constant)) limits.push(Number(constant));
+    }
+  }
+  return limits;
+}
+
+const orderPageLimits = balancedCallArgs(ordersCenter, "api.orders(").flatMap(
+  (args) => limitsIn(ordersCenter, args),
 );
+// Guarda contra leitura VAZIA: um recorte que nao acha nada passaria calado,
+// que e exatamente como o ponto cego anterior sobrevivia.
+assert.ok(
+  orderPageLimits.length >= 2,
+  `order page limits were not read at all (found ${orderPageLimits.length})`,
+);
+for (const limit of orderPageLimits) {
+  assert.ok(
+    limit < 100,
+    `order queries must not download ${limit} order objects per heartbeat`,
+  );
+}
+
+/*
+ * E o TOTAL do grupo "Pronto para sair" tem de vir de AGREGADO do servidor.
+ * Sem esta linha, a cura do limite vira doenca: baixar 24 pedidos e escrever
+ * "24" no cabecalho de um grupo que tem 90 faria a tela MENTIR sobre comida
+ * pronta esperando saida — pior que o trafego que o limite custava.
+ *
+ * A regra mora em `orders-summary-scope.ts` (pura, avaliada em teste); aqui so
+ * se prende que ela continua sendo um agregado de STATUS e nunca uma contagem
+ * de objetos baixados.
+ */
+const ordersGroups = readFileSync(
+  resolve(root, "apps/web/src/components/orders/orders-summary-scope.ts"),
+  "utf8",
+);
+/*
+ * REMOVIDO EM 12/09/2026: a assercao que exigia countOf("READY") no grupo
+ * "prontos".
+ *
+ * Ela prendia, por regex sobre o texto-fonte, um defeito que a conferencia
+ * mediu: nenhum grupo da Central e funcao pura do status. orderGroup
+ * (orders-next-action.ts) manda o READY despachado para "Em rota" e traz de
+ * volta para "Pronto para sair" o DELIVERED de canal ainda nao despachado,
+ * entao o agregado de READY SUPERESTIMA o grupo e o cabecalho anuncia comida
+ * pronta que nao esta ali. Hoje o agregado so descreve "Decidir agora", onde e
+ * PISO (todo rascunho cai la).
+ *
+ * Qual numero o cabecalho diz agora e provado por COMPORTAMENTO, nao por texto,
+ * em apps/web/src/lib/orders-group-total-honesty.test.mjs. O que ESTE gate
+ * protege continua valendo nas assercoes abaixo: nenhuma consulta da Central
+ * baixa 200 pedidos por batida so para escrever um numero.
+ */
+for (const source of [ordersCenter, ordersGroups]) {
+  assert.doesNotMatch(
+    source,
+    /readyQuery\.data\?\.data\.length|readyOrders\.length/,
+    "the ready group total must never be a count of downloaded objects",
+  );
+}
 assert.match(
   autoPrintQuery,
   /api\.orderAutoPrintCandidates/,

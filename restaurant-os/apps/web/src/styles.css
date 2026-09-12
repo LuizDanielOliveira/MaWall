@@ -6485,7 +6485,6 @@ textarea:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 1px solid var(--border);
   border-radius: 7px;
-  overflow: hidden;
 }
 
 .order-detail-summary > div {
@@ -6559,10 +6558,8 @@ textarea:focus-visible {
 
 .order-detail-item-main b {
   display: block;
-  overflow: hidden;
   font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .order-detail-item-main span {
@@ -6692,6 +6689,12 @@ textarea:focus-visible {
 }
 
 .order-detail-actions {
+  /* presa no fundo do painel: o erro nascia abaixo da dobra */
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  background-color: var(--surface);
+  border-block-start: 1px solid var(--border);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -6760,32 +6763,6 @@ textarea:focus-visible {
 .order-cancel-form button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.orders-message {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 140;
-  max-width: min(420px, calc(100vw - 32px));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  font-size: 0.6875rem;
-  font-weight: 800;
-}
-
-.orders-message button {
-  width: 25px;
-  height: 25px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface-2);
 }
 
 .orders-access-state {

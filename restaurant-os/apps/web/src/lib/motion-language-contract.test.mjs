@@ -49,6 +49,8 @@ const barrel = read("ui/components/index.ts");
 const operationalMotion = read("ui/operational-motion.ts");
 const commerce = read("features/commerce/commerce-v2.css");
 const ordersList = read("components/orders/OrdersList.tsx");
+/** A folha da rota de Pedidos: e nela que mora todo o movimento da lista. */
+const ordersSheet = read("components/orders/orders-v3.css");
 const kdsCss = read("kds/kds.css");
 const kdsCard = read("kds/KdsTicketCard.tsx");
 const floorCss = read("features/floor/floor-v2.css");
@@ -216,7 +218,51 @@ test("numeros vivos: acessivel pelo valor inteiro, colunas decorativas, fora do 
 });
 
 test("pedidos: cartoes em fila e anel de brasa so enquanto o status muda de verdade", () => {
-  assert.match(ordersList, /className="orders-list ros-cascade"/);
+  /*
+   * 11/09/2026: a CASCATA COMPARTILHADA saiu da lista de Pedidos.
+   *
+   * `.ros-cascade` da a TODO filho um `animation` com atraso escalonado — e o
+   * shorthand dispara a cada montagem, troca de filtro e troca de pagina, que
+   * e exatamente o que a regra R1 ("so anima em evento real") proibe. Pior: o
+   * mesmo shorthand em `order-motion.css` zerava o `animation-delay` do
+   * vizinho, entao os dois donos brigavam pela mesma propriedade.
+   *
+   * A chegada agora vale por ID NOVO, descoberto depois da primeira leitura
+   * autoritativa, e viaja como dado (`isNew`) ate a linha.
+   */
+  assert.doesNotMatch(
+    ordersList,
+    /ros-cascade/,
+    "a lista de Pedidos nao pode voltar a animar todo filho a cada render",
+  );
+
+  /*
+   * A REGRA, e nao o nome da variavel. Este contrato afirmava
+   * `isNew={newOrderIds` — um regex sobre o texto-fonte que quebra em qualquer
+   * renomeacao e, pior, VOLTA A PASSAR com o defeito de volta assim que a
+   * variavel mudar de nome. O que precisa valer e o invariante R1: nesta folha
+   * NENHUMA animacao dispara por montagem — toda `animation` mora atras de
+   * `[data-operational-change]`, o atributo que a WAAPI publica e retira num
+   * evento REAL de mudanca de status.
+   */
+  const declaracoes = [
+    ...ordersSheet
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ]
+    .filter(([, , corpo]) => /(^|[\s;])animation:/.test(corpo))
+    .map(([, seletor]) => seletor.trim().replace(/\s+/g, " "));
+
+  assert.ok(declaracoes.length > 0, "a folha de Pedidos perdeu o movimento");
+  for (const seletor of declaracoes) {
+    assert.match(
+      seletor,
+      /\[data-operational-change\]|animation:\s*none/,
+      `anima sem evento real: ${seletor}`,
+    );
+  }
+  // E a guarda de movimento reduzido continua desligando os dois.
+  assert.match(ordersSheet, /@media \(prefers-reduced-motion: reduce\)/);
   // O anel vive num pseudo-elemento ligado a um dado que a WAAPI publica e
   // retira: sem movimento a WAAPI nao roda e o atributo nunca existe.
   assert.match(operationalMotion, /element\.dataset\.operationalChange = "";/);
