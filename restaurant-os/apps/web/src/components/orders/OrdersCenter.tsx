@@ -35,6 +35,11 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { buildOriginCounts } from "./orders-origin-counts";
 import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
+import {
+  ordersListSettled,
+  ordersRowSourceOf,
+  ordersRowSourcesKey,
+} from "./use-orders-row-flip";
 import type { OrdersFilters } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
@@ -930,6 +935,19 @@ export function OrdersCenter({
         .join("|"),
     [groups],
   );
+  /*
+   * AS TRES FONTES DOS GRUPOS respondem em compassos diferentes. Com mais de
+   * 30 pedidos no periodo, a pagina nao traz os PRONTOS: eles chegam pela
+   * consulta propria, e se ela responde 150 ms depois da lista, as linhas
+   * dela pareciam "pedido novo" e a lista inteira deslizava na carga. A regra
+   * de quando a lista ASSENTOU mora em `use-orders-row-flip.ts` (pura, avaliada
+   * em teste); aqui so se leem as consultas.
+   */
+  const listSources = {
+    list: ordersRowSourceOf(listQuery),
+    ready: ordersRowSourceOf(readyQuery),
+    disputes: ordersRowSourceOf(disputesQuery),
+  };
   const listLayoutKey = [
     chip ?? "",
     filters.status,
@@ -940,11 +958,9 @@ export function OrdersCenter({
     filters.period,
     filters.sort,
     page,
+    ordersRowSourcesKey(listSources),
   ].join("|");
-  const listSettled =
-    listQuery.data !== undefined &&
-    !listQuery.isPlaceholderData &&
-    !(readyQuery.isPlaceholderData && readyQuery.isFetching);
+  const listSettled = ordersListSettled(listSources);
   const seenSignatureRef = useRef<{ layout: string; signature: string } | null>(
     null,
   );

@@ -1,9 +1,9 @@
 import type { OrderOrigin, OrderStatus } from "../../lib/api";
 
 /**
- * A CONTAGEM POR ORIGEM DA FAIXA SEGMENTADA — ou nenhum numero.
+ * A CONTAGEM POR ORIGEM DA FAIXA SEGMENTADA -- ou nenhum numero.
  *
- * A faixa chegou a dizer "Todos 0 · iFood 0 · Loja online 0 · Casa 0" ao lado
+ * A faixa chegou a dizer "Todos 0 | iFood 0 | Loja online 0 | Casa 0" ao lado
  * de "Prontos p/ sair 5". Com dados frescos e coerentes isso e impossivel: as
  * tres origens sao TODAS as origens que existem, e o agregado de cada uma
  * inclui o READY. Um zero ao lado de um cinco so sai de consulta que falhou

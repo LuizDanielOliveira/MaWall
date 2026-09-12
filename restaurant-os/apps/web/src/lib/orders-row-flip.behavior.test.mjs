@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 import {
   React,
+  act,
+  deferred,
+  flush,
   loadComponent,
   mount,
+  waitFor,
 } from "./test-support/component-harness.mjs";
+
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider, useQuery } = require("@tanstack/react-query");
 
 /**
  * A LINHA DE PEDIDOS VIAJA ATE O GRUPO NOVO — e so em evento real.
@@ -18,7 +26,11 @@ import {
  *  - pedido novo no mesmo recorte chega pela WAAPI curta NA LINHA, e a linha
  *    carrega `data-operational-change` (a regra orders-row-arrive casa);
  *  - movimento reduzido: nada anima e a lista final e a mesma;
- *  - no maximo 8 por evento.
+ *  - no maximo 8 por evento;
+ *  - CARGA: com consultas react-query de verdade, a lista que chega antes do
+ *    recorte de PRONTO (ou das disputas), o cache velho relido na montagem e a
+ *    volta de uma fonte depois de erro NAO animam — so a mudanca de status
+ *    depois que tudo respondeu.
  */
 
 const ROW_HEIGHT = 70;
@@ -321,4 +333,295 @@ test("assinatura: status e grupo mudam a chave; objeto novo com o mesmo conteudo
   // Grupo recolhido nao monta linha: nao entra na assinatura.
   assert.equal(ordersRowEventKey([{ key: "concluidos", rows: [] }]), "concluidos=");
   assert.ok(React);
+});
+
+/* ========================================================================== */
+/* CARGA — quando a lista ASSENTOU                                            */
+/* ========================================================================== */
+
+/** Uma consulta do react-query no formato que `ordersRowSourceOf` le. */
+const fonte = (extra = {}) => ({
+  isEnabled: true,
+  data: [],
+  isError: false,
+  isFetching: false,
+  isPlaceholderData: false,
+  isFetchedAfterMount: true,
+  ...extra,
+});
+
+test("assentou: toda fonte dos grupos respondeu para a chave atual", () => {
+  const { ordersListSettled, ordersRowSourceAnswered, ordersRowSourcesKey } =
+    loadComponent("components/orders/use-orders-row-flip.ts", stubs);
+  const pronta = { list: fonte(), ready: fonte(), disputes: fonte() };
+  assert.equal(ordersListSettled(pronta), true);
+
+  // A lista sem dado nao tem o que medir.
+  assert.equal(ordersListSettled({ ...pronta, list: fonte({ data: undefined, isFetching: true, isFetchedAfterMount: false }) }), false);
+
+  // PENDENTE: a corrida da carga. Sem dado e sem erro nunca e "respondeu".
+  const pendente = fonte({ data: undefined, isFetching: true, isFetchedAfterMount: false });
+  assert.equal(ordersRowSourceAnswered(pendente), false);
+  assert.equal(ordersListSettled({ ...pronta, ready: pendente }), false, "PRONTO pendente assentou a lista");
+  assert.equal(ordersListSettled({ ...pronta, disputes: pendente }), false, "disputa pendente assentou a lista");
+
+  // Placeholder: o dado na tela e o da chave anterior (com ou sem busca em voo).
+  assert.equal(ordersListSettled({ ...pronta, ready: fonte({ isPlaceholderData: true, isFetching: true, isFetchedAfterMount: false }) }), false);
+  assert.equal(ordersListSettled({ ...pronta, list: fonte({ isPlaceholderData: true, isFetching: true, isFetchedAfterMount: false }) }), false);
+
+  // Cache anterior a montagem sendo relido: atraso, nao evento.
+  assert.equal(ordersListSettled({ ...pronta, list: fonte({ isFetching: true, isFetchedAfterMount: false }) }), false);
+  // O refetch de rotina, depois da primeira resposta, NAO desassenta.
+  assert.equal(ordersListSettled({ ...pronta, list: fonte({ isFetching: true }), ready: fonte({ isFetching: true }) }), true);
+
+  // Desligada nao se espera; erro e resposta.
+  assert.equal(ordersListSettled({ ...pronta, ready: fonte({ isEnabled: false, data: undefined, isFetchedAfterMount: false }) }), true);
+  assert.equal(ordersListSettled({ ...pronta, disputes: fonte({ data: undefined, isError: true }) }), true);
+
+  // A primeira resposta de uma fonte auxiliar muda o recorte, nao o evento.
+  assert.notEqual(
+    ordersRowSourcesKey({ ready: fonte({ data: undefined }), disputes: fonte() }),
+    ordersRowSourcesKey({ ready: fonte(), disputes: fonte() }),
+  );
+  assert.equal(
+    ordersRowSourcesKey({ ready: fonte({ data: [1] }), disputes: fonte() }),
+    ordersRowSourcesKey({ ready: fonte({ data: [2], isPlaceholderData: true }), disputes: fonte() }),
+    "placeholder com dado virou recorte novo",
+  );
+});
+
+/**
+ * A Central em miniatura: as MESMAS tres consultas (pagina, PRONTO, disputas),
+ * o MESMO agrupador puro, a MESMA regra de assentar e a lista de verdade. As
+ * respostas sao promessas que o teste solta na ordem que quiser.
+ */
+function centralEmMiniatura() {
+  const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", stubs);
+  const { buildOrdersGroups } = loadComponent("components/orders/orders-summary-scope.ts", stubs);
+  const { ordersListSettled, ordersRowSourceOf, ordersRowSourcesKey } = loadComponent(
+    "components/orders/use-orders-row-flip.ts",
+    stubs,
+  );
+  const calls = { list: [], ready: [], disputes: [] };
+  const queryFn = (name) => () => {
+    const answer = deferred();
+    calls[name].push(answer);
+    return answer.promise;
+  };
+  const settledTrail = [];
+
+  function Central() {
+    const listQuery = useQuery({
+      queryKey: ["orders", "center"],
+      queryFn: queryFn("list"),
+      placeholderData: (previous) => previous,
+    });
+    const readyQuery = useQuery({
+      queryKey: ["orders", "ready"],
+      queryFn: queryFn("ready"),
+      placeholderData: (previous) => previous,
+    });
+    const disputesQuery = useQuery({
+      queryKey: ["channel-orders", "disputes"],
+      queryFn: queryFn("disputes"),
+    });
+    const sources = {
+      list: ordersRowSourceOf(listQuery),
+      ready: ordersRowSourceOf(readyQuery),
+      disputes: ordersRowSourceOf(disputesQuery),
+    };
+    const disputeDeadlineByOrderId = new Map(
+      (disputesQuery.data ?? []).map((dispute) => [dispute.orderId, dispute.expiresAt]),
+    );
+    const groups = buildOrdersGroups({
+      orders: listQuery.data ?? [],
+      readyOrders: readyQuery.data ?? [],
+      chip: null,
+      now: AGORA,
+      disputeDeadlineByOrderId,
+      summary: undefined,
+      coversList: false,
+    });
+    const settled = ordersListSettled(sources);
+    settledTrail.push(settled);
+    return React.createElement(
+      OrdersList,
+      props(groups, {
+        layoutKey: `sem-recorte|${ordersRowSourcesKey(sources)}`,
+        settled,
+      }),
+    );
+  }
+
+  async function answer(name, value) {
+    const pending = calls[name].filter((call) => !call.done);
+    assert.ok(pending.length > 0, `a consulta ${name} nao estava em voo`);
+    const call = pending.at(-1);
+    call.done = true;
+    await act(async () => {
+      call.resolve(value);
+    });
+    await flush();
+    await flush();
+  }
+
+  async function fail(name) {
+    const pending = calls[name].filter((call) => !call.done);
+    assert.ok(pending.length > 0, `a consulta ${name} nao estava em voo`);
+    const call = pending.at(-1);
+    call.done = true;
+    await act(async () => {
+      call.reject(new Error("servidor fora"));
+    });
+    await flush();
+    await flush();
+  }
+
+  return { Central, answer, fail, calls, settledTrail };
+}
+
+const clienteDeTeste = () =>
+  new QueryClient({
+    defaultOptions: {
+      // O mesmo staleTime do app (providers.tsx): cache de 30 s nao e relido.
+      queries: { retry: false, gcTime: Infinity, staleTime: 30_000 },
+    },
+  });
+
+/** A pagina so com pedidos em producao: o PRONTO chega pela consulta propria. */
+const paginaCheia = (status = "IN_PREPARATION", alterado = null) =>
+  Array.from({ length: 6 }, (_, index) =>
+    pedido(`pad-${index}`, alterado === `pad-${index}` ? status : "IN_PREPARATION"),
+  );
+const prontos = () => [pedido("r1", "READY"), pedido("r2", "READY"), pedido("r3", "READY")];
+const idsNaTela = (view) =>
+  [...view.element.querySelectorAll("[data-flip-id]")].map((row) => row.getAttribute("data-flip-id"));
+
+test("carga: a lista chega antes do PRONTO e das disputas, e nada anima", async () => {
+  const env = flipEnvironment();
+  const client = clienteDeTeste();
+  const central = centralEmMiniatura();
+  const view = await mount(central.Central, {}, (child) =>
+    React.createElement(QueryClientProvider, { client }, child),
+  );
+  try {
+    await waitFor(() => central.calls.list.length === 1 && central.calls.ready.length === 1);
+
+    // A pagina responde primeiro; PRONTO e disputas ainda em voo.
+    await central.answer("list", paginaCheia());
+    await waitFor(() => idsNaTela(view).length === 6, "a pagina nao chegou na tela");
+    const assentouSemPronto = central.settledTrail.at(-1);
+
+    // O PRONTO responde DEPOIS (a corrida de 150 ms da bancada).
+    await central.answer("ready", prontos());
+    await waitFor(() => idsNaTela(view).includes("r1"), "o PRONTO nao chegou na tela");
+    const assentouSemDisputa = central.settledTrail.at(-1);
+
+    // A disputa responde por ultimo e LEVA um pedido da pagina para "Decidir agora".
+    await central.answer("disputes", [{ orderId: "pad-2", expiresAt: new Date(AGORA + 8 * 60_000).toISOString() }]);
+    await waitFor(
+      () => view.element.querySelector('[data-flip-id="pad-2"]')?.closest(".orders-group")?.getAttribute("data-group") === "decidir",
+      "a disputa nao levou pad-2 para Decidir agora",
+    );
+    await flush();
+
+    // O que o operador VE: nada deslizou, nada "chegou".
+    assert.deepEqual(
+      env.animations.map((animation) => animation.element.getAttribute("data-flip-id")),
+      [],
+      "a carga virou movimento: linhas deslizaram ou 'chegaram' sem evento de operacao",
+    );
+    assert.equal(view.element.querySelectorAll("[data-operational-change]").length, 0);
+    // E por que: a lista so assentou quando as tres fontes responderam.
+    assert.equal(assentouSemPronto, false, "a lista assentou com o PRONTO pendente");
+    assert.equal(assentouSemDisputa, false, "a lista assentou com a disputa pendente");
+    assert.equal(central.settledTrail.at(-1), true, "a lista nunca assentou");
+
+    // CONTROLE POSITIVO: depois de assentar, um status que muda no servidor anima.
+    await act(async () => {
+      void client.refetchQueries({ queryKey: ["orders", "center"] });
+    });
+    await flush();
+    assert.equal(central.settledTrail.at(-1), true, "o refetch de rotina desassentou a lista");
+    await central.answer("list", paginaCheia("READY", "pad-4"));
+    await waitFor(
+      () => view.element.querySelector('[data-flip-id="pad-4"]')?.closest(".orders-group")?.getAttribute("data-group") === "prontos",
+      "pad-4 nao subiu para Pronto para sair",
+    );
+    assert.ok(
+      flips(env).some((animation) => animation.element.getAttribute("data-flip-id") === "pad-4"),
+      "o evento real depois da carga nao animou: o teste acima provaria nada",
+    );
+  } finally {
+    await view.unmount();
+    client.clear();
+    env.restore();
+  }
+});
+
+test("carga: cache velho relido na montagem nao anima a diferenca", async () => {
+  const env = flipEnvironment();
+  const client = clienteDeTeste();
+  const velho = Date.now() - 5 * 60_000;
+  client.setQueryData(["orders", "center"], paginaCheia(), { updatedAt: velho });
+  client.setQueryData(["orders", "ready"], prontos(), { updatedAt: velho });
+  client.setQueryData(["channel-orders", "disputes"], [], { updatedAt: velho });
+  const central = centralEmMiniatura();
+  const view = await mount(central.Central, {}, (child) =>
+    React.createElement(QueryClientProvider, { client }, child),
+  );
+  try {
+    // O cache pinta na hora, e as tres consultas relem porque ele esta velho.
+    assert.equal(idsNaTela(view).length, 9);
+    await waitFor(() => central.calls.list.length === 1 && central.calls.ready.length === 1 && central.calls.disputes.length === 1);
+    const assentouNoCache = central.settledTrail.at(-1);
+
+    // Nesses 5 minutos pad-1 ficou pronto e r3 saiu do recorte.
+    await central.answer("ready", [pedido("r1", "READY"), pedido("r2", "READY")]);
+    await central.answer("disputes", []);
+    await central.answer("list", paginaCheia("READY", "pad-1"));
+    await waitFor(
+      () => view.element.querySelector('[data-flip-id="pad-1"]')?.closest(".orders-group")?.getAttribute("data-group") === "prontos",
+      "a resposta fresca nao chegou na tela",
+    );
+    await flush();
+    assert.ok(!idsNaTela(view).includes("r3"));
+    assert.equal(env.animations.length, 0, "a atualizacao do cache velho virou movimento");
+    assert.equal(assentouNoCache, false, "a lista assentou sobre cache de 5 minutos");
+    assert.equal(central.settledTrail.at(-1), true, "a lista nunca assentou");
+  } finally {
+    await view.unmount();
+    client.clear();
+    env.restore();
+  }
+});
+
+test("carga: o PRONTO que volta depois de um erro nao 'chega' na tela", async () => {
+  const env = flipEnvironment();
+  const client = clienteDeTeste();
+  const central = centralEmMiniatura();
+  const view = await mount(central.Central, {}, (child) =>
+    React.createElement(QueryClientProvider, { client }, child),
+  );
+  try {
+    await waitFor(() => central.calls.ready.length === 1);
+    await central.answer("list", paginaCheia());
+    await central.answer("disputes", []);
+    await central.fail("ready");
+    // Erro e resposta: a lista assenta com o que tem.
+    await waitFor(() => central.settledTrail.at(-1) === true, "o erro do PRONTO travou a lista");
+    assert.equal(idsNaTela(view).length, 6);
+
+    await act(async () => {
+      void client.refetchQueries({ queryKey: ["orders", "ready"] });
+    });
+    await flush();
+    await central.answer("ready", prontos());
+    await waitFor(() => idsNaTela(view).includes("r1"), "o PRONTO nao voltou");
+    assert.equal(env.animations.length, 0, "a volta da fonte virou 'pedido novo'");
+  } finally {
+    await view.unmount();
+    client.clear();
+    env.restore();
+  }
 });

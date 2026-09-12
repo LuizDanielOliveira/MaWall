@@ -6188,7 +6188,7 @@ textarea:focus-visible {
 }
 
 .orders-list {
-  max-height: calc(100vh - 424px);
+  max-height: calc(100vh - 434px);
   display: grid;
   align-content: start;
   gap: 6px;
@@ -6416,7 +6416,7 @@ textarea:focus-visible {
 }
 
 .order-detail-panel {
-  max-height: calc(100vh - 368px);
+  max-height: calc(100vh - 378px);
   display: grid;
   align-content: start;
   gap: 12px;
