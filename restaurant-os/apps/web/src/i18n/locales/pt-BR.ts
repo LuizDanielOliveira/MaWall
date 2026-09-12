@@ -2967,6 +2967,38 @@ const ptBR = {
       back: "Voltar",
       cancelling: "Cancelando...",
       confirmCancel: "Confirmar cancelamento",
+      /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
+      linksAria: "Atalhos do pedido",
+    },
+    /**
+     * Os dois cartões do pedido de canal no detalhe: ENTREGA (quem vem, quais
+     * códigos, para onde) e PAGAMENTO (cobrar ou não, quanto). Frases curtas
+     * de propósito: cabem numa linha dentro do ladrilho do código.
+     */
+    channelCard: {
+      deliveryTitle: "Entrega",
+      takeoutTitle: "Retirada",
+      dineInTitle: "Consumo no local",
+      paymentTitle: "Pagamento",
+      modeIfood: "Entregador do iFood",
+      modeMerchant: "Entrega própria",
+      modeTakeout: "Retirada no balcão",
+      pickupLabel: "Coleta",
+      localizerLabel: "Localizador",
+      pickupShortHint: "Confira com o entregador",
+      localizerShortHint: "Ligue e digite este código",
+      codeHistory: "Pedido encerrado · códigos só para consulta",
+      reference: "Ref.: {{reference}}",
+      events_one: "{{count}} evento do iFood",
+      events_other: "{{count}} eventos do iFood",
+    },
+    /** Status da comanda de cada praça, na lista de produção do detalhe. */
+    ticketStatus: {
+      open: "Na fila",
+      inPreparation: "Em preparo",
+      ready: "Pronto",
+      delivered: "Entregue",
+      cancelled: "Cancelado",
     },
     channelLogistics: {
       title: "Logística do canal",
@@ -3005,6 +3037,7 @@ const ptBR = {
         deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
         consumerCancellationAccepted: "Cancelamento do cliente aceito",
         consumerCancellationDenied: "Cancelamento do cliente negado",
+        cancelled: "Pedido cancelado no iFood",
       },
       checkPickup: "Conferir código da coleta",
       pickupCheckLabel: "Digite o código que o entregador informou",
@@ -3180,6 +3213,12 @@ const ptBR = {
       benefitMerchant: "Cupom da loja",
       benefitOther: "Cupom ({{sponsor}})",
       document: "CPF/CNPJ na nota",
+      prepaidHint: "Não cobrar na entrega",
+      collectAmount: "Cobrar na entrega · {{amount}}",
+      deliveryFee: "Taxa de entrega",
+      partnerFees: "Taxas do iFood",
+      divergence:
+        "Diferença de {{amount}} entre o total do iFood e a soma dos itens",
     },
     channelReady: {
       button: "Avisar que está pronto",

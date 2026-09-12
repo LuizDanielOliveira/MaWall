@@ -1,10 +1,31 @@
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
-import { formatOrderTime, getOrderTimeline } from "./orders.utils";
+import {
+  formatOrderTime,
+  getOrderTimeline,
+  readPartnerCancelReason,
+} from "./orders.utils";
 
 export function OrderTimeline({ order }: { order: Order }) {
   const { t } = useTranslation();
-  const entries = getOrderTimeline(t, order);
+  /*
+   * O motivo do cancelamento do PARCEIRO chega composto pelo servidor, com um
+   * parentese de maquina (origem, codigo, ocorrencia) que o historico
+   * imprimia cru. Aqui fica o rotulo traduzido e so o texto livre do motivo.
+   */
+  const entries = getOrderTimeline(t, order).map((entry) => {
+    if (entry.id !== "cancelled" || order.origin !== "IFOOD") return entry;
+    const partner = readPartnerCancelReason(order.cancelReason);
+    if (!partner.partner) return entry;
+    return {
+      ...entry,
+      label: partner.reason
+        ? t("orders.timelineEvents.cancelledWithReason", {
+            reason: partner.reason,
+          })
+        : t("orders.timelineEvents.cancelled"),
+    };
+  });
 
   return (
     <details className="order-timeline">

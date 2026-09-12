@@ -1,15 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Banknote,
   BellRing,
   CalendarClock,
   ChefHat,
+  ChevronDown,
   ChevronLeft,
+  CircleCheck,
   CircleDollarSign,
   CreditCard,
   Handshake,
   MapPin,
+  Motorbike,
+  Phone,
+  ShoppingBag,
+  Store,
   Truck,
   UserX,
+  UtensilsCrossed,
   Wine,
   X,
 } from "lucide-react";
@@ -20,8 +28,10 @@ import {
   type ChannelCancellationQuota,
   type ChannelDisputeAlternative,
   type ChannelDisputeResponse,
+  type KitchenTicketStatus,
   type Order,
 } from "../../lib/api";
+import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import {
   canOfferChannelDispatch,
   channelDispatchAlreadyConcluded,
@@ -43,18 +53,24 @@ import {
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
+import { ChannelConclusionChip } from "./ChannelConclusionChip";
+import { channelConclusionOf } from "./channel-conclusion";
 import { OrderItemsList } from "./OrderItemsList";
+import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
 import {
+  activeOrderStatuses,
   formatOrderMoney,
   formatOrderTime,
   formatScheduleWhen,
+  getOrderItemsCount,
   getOrderTableLabel,
   getOrderTotalCents,
   orderChannelLabel,
   channelReceivedAt,
   readChannelFulfillmentNote,
+  readChannelNoteFacts,
   shortOrderId,
 } from "./orders.utils";
 
@@ -123,11 +139,51 @@ const logisticsEventKeys: Record<string, string> = {
     "orders.channelLogistics.events.consumerCancellationAccepted",
   CONSUMER_CANCELLATION_DENIED:
     "orders.channelLogistics.events.consumerCancellationDenied",
+  // O CAN do parceiro tambem entra na linha do tempo do vinculo
+  // (ORDER_TIMELINE_FULLCODES no backend). Sem rotulo, o ultimo evento de todo
+  // pedido cancelado pelo iFood era o enum cru em caixa alta.
+  CANCELLED: "orders.channelLogistics.events.cancelled",
 };
 
 function logisticsEventLabel(t: Translator, fullCode: string) {
   const key = logisticsEventKeys[fullCode];
   return key ? t(key) : fullCode.replaceAll("_", " ");
+}
+
+/** Eventos que encerram ou pedem o encerramento: o ponto da linha e danger. */
+function isCancellationEvent(fullCode: string) {
+  return fullCode === "CANCELLED" || fullCode.includes("CANCELLATION");
+}
+
+/**
+ * STATUS DA COMANDA DE CADA PRACA, traduzido e com tom. A lista de producao
+ * imprimia `ticket.status` cru ("IN PREPARATION", "CANCELLED") em caixa alta.
+ * Record exaustivo: um status novo no tipo quebra o typecheck aqui, em vez de
+ * vazar cru de novo.
+ */
+const ticketStatusKeys: Record<KitchenTicketStatus, string> = {
+  OPEN: "orders.ticketStatus.open",
+  IN_PREPARATION: "orders.ticketStatus.inPreparation",
+  READY: "orders.ticketStatus.ready",
+  DELIVERED: "orders.ticketStatus.delivered",
+  CANCELLED: "orders.ticketStatus.cancelled",
+};
+
+const ticketStatusTones: Record<KitchenTicketStatus, string> = {
+  OPEN: "info",
+  IN_PREPARATION: "warning",
+  READY: "success",
+  DELIVERED: "done",
+  CANCELLED: "cancelled",
+};
+
+/** Comanda que ainda tem trabalho na praca: so ela justifica "Ver cozinha". */
+const LIVE_TICKET_STATUSES: ReadonlySet<KitchenTicketStatus> =
+  new Set<KitchenTicketStatus>(["OPEN", "IN_PREPARATION", "READY"]);
+
+/** Nome mascarado pelo parceiro ("****"): nao e nome, e ausencia de nome. */
+function isMaskedCustomerName(value: string) {
+  return value.length > 0 && /^[*\s.]+$/.test(value);
 }
 
 const courierVehicleKeys: Record<string, string> = {
@@ -384,13 +440,17 @@ export function OrderDetailPanel({
    * parceiro recusava, e a recusa (que e decisao sobre dinheiro) ficava
    * invisivel.
    *
-   * Sao duas curas, de proposito: a folha prende a barra no fundo do painel
-   * (`position: sticky`), e este efeito e o cinto — se alguma cascata
-   * derrubar o sticky, o erro ainda e trazido ao olho. `block: "nearest"`
-   * rola o minimo necessario e nao mexe na pagina; sem `behavior`, e
+   * Sao duas curas, de proposito. A barra mora no BLOCO DO TOPO
+   * (`.order-detail-top`, preso ao topo do painel por `position: sticky` em
+   * orders-v3.css), junto do cabecalho — como no mockup aprovado. A barra
+   * presa no FUNDO (12/09) deixava 18px de conteudo pintado por baixo dela e
+   * abria o formulario de motivo abaixo da dobra. Este efeito e o cinto: se
+   * alguma cascata derrubar o sticky, o erro ainda e trazido ao olho.
+   * `block: "nearest"` rola o minimo necessario; sem `behavior`, e
    * instantaneo, entao nao compete com movimento reduzido.
    */
   const actionErrorRef = useRef<HTMLParagraphElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!actionError) return;
     actionErrorRef.current?.scrollIntoView({ block: "nearest" });
@@ -851,14 +911,46 @@ export function OrderDetailPanel({
   }, [canConfirmDelivery, resetDropVerify]);
 
   /*
+   * MOVIMENTO SO EM EVENTO REAL (R1). Trocar de pedido assenta o corpo com o
+   * mesmo 240 ms dos cartoes (opacity + translate, WAAPI, nada de keyframe
+   * novo); um evento NOVO do parceiro assenta so a linha do ultimo evento. Ao
+   * montar, num refetch sem mudanca e com movimento reduzido nada se mexe: o
+   * hook compara a revisao anterior e a WAAPI desiste sozinha nesses casos.
+   */
+  const timelineEvents = logistics?.timeline ?? [];
+  const latestLogisticsEvent =
+    timelineEvents.length > 0 ? timelineEvents[timelineEvents.length - 1] : null;
+  const bodyMotionRef = useOperationalChangeMotion<HTMLDivElement>(
+    "order-detail",
+    orderId ?? "",
+  );
+  const eventMotionRef = useOperationalChangeMotion<HTMLParagraphElement>(
+    `order-detail-event:${orderId ?? ""}`,
+    latestLogisticsEvent
+      ? `${latestLogisticsEvent.fullCode}@${latestLogisticsEvent.at}`
+      : "",
+  );
+
+  /*
+   * Abrir um formulario de confirmacao (cancelar no iFood, cancelar pedido)
+   * leva o painel ao topo NA HORA: o formulario nasce logo abaixo do bloco
+   * preso, e com o painel rolado ele nasceria fora da vista. Instantaneo de
+   * proposito — rolagem suave competiria com movimento reduzido.
+   */
+  function revealFormBelowTop() {
+    panelRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  /*
    * CAMINHO DE VOLTA — a folha nunca cobre a lista sem ele.
    *
-   * Abaixo de 940px o painel deixa de ser coluna e vira FOLHA por cima da
-   * lista (orders-v3.css, `@container orders (max-width: 939px)`). Ali o X do
-   * cabecalho e um icone sem palavra, e nos estados sem cabecalho
+   * Abaixo de 760px o painel deixa de ser coluna e vira FOLHA por cima da
+   * lista (styles.css, `@media (max-width: 760px)`, `position: fixed`). Ali o
+   * X do cabecalho e um icone sem palavra, e nos estados sem cabecalho
    * (carregando) nao havia saida nenhuma: a lista ficava coberta e o operador
-   * sem porta. Este botao tem texto, mora no topo dos DOIS estados e so
-   * aparece quando a folha cobre — a coluna larga continua sem ele.
+   * sem porta. Este botao tem texto, mora no bloco preso do topo nos DOIS
+   * estados e so aparece quando a folha cobre — a coluna larga continua sem
+   * ele.
    */
   const backToList = (
     <button
@@ -874,8 +966,12 @@ export function OrderDetailPanel({
   if (loading) {
     return (
       <aside className="order-detail-panel is-loading">
-        {backToList}
-        {t("orders.detail.loading")}
+        <div className="order-detail-top">
+          {backToList}
+          <p className="order-detail-loading" role="status">
+            {t("orders.detail.loading")}
+          </p>
+        </div>
       </aside>
     );
   }
@@ -894,12 +990,119 @@ export function OrderDetailPanel({
   // `null` = nao da para saber (pedido de mesa sem a lista de itens no
   // payload). Nunca zero: a coluna `Order.totalCents` nao e mantida no dine-in.
   const orderTotalCents = getOrderTotalCents(order);
+  // Total desconhecido aparece COMO desconhecido: um R$ 0,00 no lugar onde o
+  // operador confere a venda e pior que um travessao.
+  const orderTotalText =
+    orderTotalCents === null
+      ? t("orders.common.totalUnknown")
+      : formatOrderMoney(orderTotalCents);
+  const orderTotalTitle =
+    orderTotalCents === null ? t("orders.common.totalUnknownHint") : undefined;
+  // "Ver cozinha"/"Ver bar" so enquanto a praca ainda tem trabalho: num pedido
+  // cancelado, com a comanda cancelada, o atalho levava a uma tela vazia.
   const hasKitchen = (order.kitchenTickets ?? []).some(
-    (ticket) => ticket.kitchenStation?.type !== "BAR",
+    (ticket) =>
+      ticket.kitchenStation?.type !== "BAR" &&
+      LIVE_TICKET_STATUSES.has(ticket.status),
   );
   const hasBar = (order.kitchenTickets ?? []).some(
-    (ticket) => ticket.kitchenStation?.type === "BAR",
+    (ticket) =>
+      ticket.kitchenStation?.type === "BAR" &&
+      LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  const hasLinks =
+    Boolean(table?.id) ||
+    hasKitchen ||
+    hasBar ||
+    table?.status === "WAITING_PAYMENT";
+
+  /*
+   * PEDIDO ENCERRADO NAO OFERECE CONFERENCIA. Entregue ou cancelado, "Conferir
+   * codigo da coleta" e "confira antes de liberar a sacola" mandavam o
+   * operador conferir uma sacola que ja saiu (ou nunca saira). Os codigos
+   * ficam, apagados, como historico.
+   */
+  const orderIsLive = activeOrderStatuses.has(order.status);
+
+  // Quem aparece na linha de baixo do cabecalho. O iFood mascara o nome
+  // ("****"): ausencia de nome nao e um nome.
+  const rawCustomerName = (order.customerName ?? "").trim();
+  const whoMasked = isMaskedCustomerName(rawCustomerName);
+  const whoLine = whoMasked
+    ? t("orders.row.maskedCustomer")
+    : rawCustomerName || null;
+  const typeLabel =
+    order.channel === "DINE_IN"
+      ? getOrderTableLabel(t, order)
+      : orderChannelLabel(t, order.channel);
+  const TypeIcon =
+    order.channel === "DELIVERY"
+      ? Motorbike
+      : order.channel === "TAKEAWAY"
+        ? ShoppingBag
+        : order.channel === "COUNTER"
+          ? Store
+          : UtensilsCrossed;
+
+  /*
+   * A NOTA DO CANAL VIRA FATO (endereco, referencia, taxas, pago no app). O
+   * que o leitor nao reconhece continua impresso, cru, em `unknown`.
+   */
+  const noteFacts = readChannelNoteFacts(isChannelOrder ? channelNote.rest : null);
+  const deliveredBy =
+    logistics?.deliveredBy ??
+    order.channelLink?.deliveredBy ??
+    (noteFacts.partnerLogistics ? "IFOOD" : null);
+  const fulfillmentMode =
+    order.channel === "DELIVERY"
+      ? deliveredBy === "IFOOD"
+        ? "ifood"
+        : "merchant"
+      : order.channel === "DINE_IN"
+        ? "dinein"
+        : "takeout";
+  const fulfillmentTitle = t(
+    order.channel === "DELIVERY"
+      ? "orders.channelCard.deliveryTitle"
+      : order.channel === "DINE_IN"
+        ? "orders.channelCard.dineInTitle"
+        : "orders.channelCard.takeoutTitle",
+  );
+  const fulfillmentModeLabel = t(
+    fulfillmentMode === "ifood"
+      ? "orders.channelCard.modeIfood"
+      : fulfillmentMode === "merchant"
+        ? "orders.channelCard.modeMerchant"
+        : fulfillmentMode === "dinein"
+          ? "orders.channel.partnerDineIn"
+          : "orders.channelCard.modeTakeout",
+  );
+  // O endereco do cadastro da entrega vence o da nota; os dois nunca aparecem.
+  const deliveryAddressLine =
+    order.delivery?.addressLine ?? noteFacts.address?.line ?? null;
+
+  /*
+   * O PAGAMENTO DECIDE UMA COISA NA PORTA: cobrar ou nao. Um metodo com
+   * `prepaid === false` ou a nota "A receber na entrega" = cobrar (aviso
+   * warning, com o valor e o troco). Todos pre-pagos, ou a nota "Pago no
+   * aplicativo" = nao cobrar (aviso success). Pre-pago desconhecido (null)
+   * nao afirma nada: sem aviso.
+   */
+  const mustCollect =
+    paymentMethods.some((method) => method.prepaid === false) ||
+    noteFacts.collect !== null;
+  const allPrepaid =
+    !mustCollect &&
+    ((paymentMethods.length > 0 &&
+      paymentMethods.every((method) => method.prepaid === true)) ||
+      noteFacts.prepaid);
+  const hasPaymentCard =
+    hasChannelPayment ||
+    noteFacts.deliveryFee !== null ||
+    noteFacts.partnerFees !== null ||
+    noteFacts.collect !== null ||
+    noteFacts.divergence !== null ||
+    noteFacts.prepaid;
 
   // A decisao so existe enquanto o pedido esta parado esperando: depois de
   // aceito ou recusado, mostrar os botoes convidaria a um segundo efeito.
@@ -956,6 +1159,23 @@ export function OrderDetailPanel({
     canCancel &&
     isIfoodOrder &&
     CHANNEL_CANCELLABLE_STATUSES.has(order.status);
+
+  // O cancelamento GENERICO nunca aparece para pedido do iFood: ele cancela so
+  // aqui (o backend responde 409), e o pedido seguiria vivo no marketplace.
+  // Rascunho do iFood se RECUSA (painel de decisao); aceito se cancela NO
+  // PARCEIRO (botao da barra).
+  const canCancelDraft =
+    order.status === "DRAFT" &&
+    !isIfoodOrder &&
+    canCancel &&
+    channelCommandAuthorityKnown;
+
+  /*
+   * A BARRA DE COMANDO SO EXISTE COM COMANDO (ou com erro). Num pedido
+   * cancelado pelo iFood ela sobrava com um unico "Ver cozinha" flutuando sobre
+   * a linha do tempo; os atalhos agora moram na faixa de links do cabecalho.
+   */
+  const hasCommandBar = Boolean(actionError) || canCancelDraft || canCancelOnPartner;
 
   function resetReasonForm() {
     setRejectReason("");
@@ -1048,7 +1268,7 @@ export function OrderDetailPanel({
             {t("orders.review.reasonsError")}
           </p>
           <button
-            className="ros-button is-ghost"
+            className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
             onClick={() => void reasonsQuery.refetch()}
             disabled={!canCancel}
           >
@@ -1086,7 +1306,7 @@ export function OrderDetailPanel({
                 {t("orders.review.reasonsEmpty")}
               </p>
               <button
-                className="ros-button is-ghost"
+                className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
                 onClick={() => void reasonsQuery.refetch()}
                 disabled={!canCancel || reasonsQuery.isFetching}
               >
@@ -1109,1570 +1329,188 @@ export function OrderDetailPanel({
     </>
   );
 
+  // TROCO: um so lugar escreve a linha, e ela mora no aviso de COBRAR quando
+  // ele existe (e ali que o entregador olha antes de sair).
+  const changeNotes = paymentMethods.map((method, index) => {
+    const note = typeof method.changeForCents === "number" && (
+      <span key={`change-${index}`} className="channel-payment-change">
+        {t("orders.channelPayment.changeFor", {
+          amount: formatOrderMoney(method.changeForCents),
+        })}
+      </span>
+    );
+    return note;
+  });
+  const hasChangeNotes = changeNotes.some(Boolean);
+
   return (
-    <aside className="order-detail-panel">
-      {backToList}
-      <header className="order-detail-header">
-        <div>
-          <span>
-            {order.code ??
-              t("orders.common.orderNumber", { id: shortOrderId(order.id) })}
-          </span>
-          <h3>{getOrderTableLabel(t, order)}</h3>
-        </div>
-        <button onClick={onClose} aria-label={t("orders.detail.closeAria")}>
-          <X size={18} />
-        </button>
-      </header>
-
-      <div className="order-detail-status">
-        <OrderStatusPill status={order.status} />
-        {/* O pedido CANCELLED do iFood nao e "cancelado" ate o parceiro
-            confirmar: o chip diz em que pe o cancelamento esta. Le o mesmo
-            estado da lista (`order.channelLink.cancellation`) como retaguarda
-            enquanto a logistica ainda nao respondeu. */}
-        <ChannelCancellationChip
-          state={
-            channelCancellation?.state ??
-            order.channelLink?.cancellation ??
-            null
-          }
-        />
-        <span>
-          {t("orders.detail.createdAt", {
-            time: formatOrderTime(order.createdAt),
-          })}
-        </span>
-        {order.sentAt && (
-          <span>
-            {t("orders.detail.sentAt", { time: formatOrderTime(order.sentAt) })}
-          </span>
-        )}
-      </div>
-
-      {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
-          minutos correndo — depois do expiresAt o iFood decide sozinho. */}
-      {dispute && (
-        <section className="order-detail-section channel-dispute" role="alert">
-          <header className="channel-dispute-header">
-            <span className="channel-dispute-chip">
-              <Handshake size={13} />
-              {t("orders.channelDispute.title")}
+    <aside className="order-detail-panel" ref={panelRef}>
+      {/*
+        * O BLOCO DO TOPO (mockup aprovado: cabecalho + barra de acao, fixos
+        * juntos). Primeiro filho do painel e preso ao topo dele por
+        * `position: sticky` (orders-v3.css): quem o operador e, em que pe o
+        * pedido esta e o que ele pode fazer ficam a vista em qualquer rolagem.
+        */}
+      <div className="order-detail-top">
+        {backToList}
+        <header className="order-detail-header">
+          <div className="order-detail-headline">
+            <span className="order-detail-code">
+              #{order.code ?? shortOrderId(order.id)}
             </span>
-            {disputeExpiresMs !== null &&
-              !disputeExpired &&
-              !disputeAnswered && (
-                <strong className="channel-dispute-countdown">
-                  {t("orders.channelDispute.deadline", {
-                    time: disputeCountdown(disputeExpiresMs, nowTs),
-                  })}
-                </strong>
-              )}
-          </header>
-          <p className="channel-dispute-scenario">
-            {disputeScenarioLabel(t, dispute.scenario)}
-          </p>
-          {/* O prazo sozinho nao informa nada: o que decide e o que acontece
-              QUANDO ele vence. Some depois de respondido ou vencido — ai o
-              desfecho ja e passado. */}
-          {disputeTimeoutText && !disputeAnswered && !disputeExpired && (
-            <p className="channel-dispute-limits" role="status">
-              {disputeTimeoutText}
-            </p>
-          )}
-          {disputeAnswered ? (
-            <p className="channel-code-result is-valid" role="status">
-              {t("orders.channelDispute.responded")}
-            </p>
-          ) : disputeExpired ? (
-            <p className="channel-code-result is-unavailable" role="status">
-              {t("orders.channelDispute.expired")}
-            </p>
-          ) : (
-            <>
-              {!canCancel ? (
-                <p className="channel-review-locked" role="status">
-                  {t("orders.channelDispute.locked")}
-                </p>
-              ) : !channelCommandAuthorityKnown ? (
-                /* Responder disputa mexe em dinheiro no parceiro e exige
-                   `order.item.cancel`. Sem a permissao a tela mostra o prazo
-                   (a informacao continua sendo dele) e diz QUEM resolve — tres
-                   botoes que sempre devolvem 403 com contagem regressiva sao
-                   piores que nenhum botao. */
-                <p className="channel-review-locked" role="status">
-                  {t("remoteData.authorityRequired", {
-                    defaultValue:
-                      "Atualize os dados antes de responder esta disputa.",
-                  })}
-                </p>
-              ) : disputeMode === null ? (
-                <div className="channel-dispute-actions">
-                  <button
-                    className="ros-button is-primary"
-                    disabled={disputeRespond.isPending}
-                    // Com lista de motivos no evento, o clique ABRE o
-                    // formulario: aceitar sem `reason` volta 400
-                    // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT e gasta o prazo.
-                    onClick={() =>
-                      disputeAcceptReasons.length > 0
-                        ? setDisputeMode("ACCEPT")
-                        : respondDispute({ kind: "ACCEPT" })
-                    }
-                  >
-                    {disputeRespond.isPending
-                      ? t("orders.channelDispute.responding")
-                      : t("orders.channelDispute.accept")}
-                  </button>
-                  <button
-                    className="ros-button is-danger"
-                    disabled={disputeRespond.isPending}
-                    // Rejeitar EXIGE motivo (o parceiro devolve 400
-                    // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem {reason}):
-                    // o clique abre o formulario, nunca dispara vazio.
-                    onClick={() => setDisputeMode("REJECT")}
-                  >
-                    {t("orders.channelDispute.reject")}
-                  </button>
-                  {/* Um botao por ALTERNATIVA que o parceiro ofereceu (e que o
-                      backend traduz). Os limites aparecem no formulario. */}
-                  {refundAlternative && (
-                    <button
-                      className="ros-button is-ghost"
-                      disabled={disputeRespond.isPending}
-                      onClick={() => setDisputeMode("REFUND")}
-                    >
-                      {t("orders.channelDispute.proposeRefund")}
-                    </button>
-                  )}
-                  {timeAlternative && (
-                    <button
-                      className="ros-button is-ghost"
-                      disabled={disputeRespond.isPending}
-                      onClick={() => setDisputeMode("ADDITIONAL_TIME")}
-                    >
-                      {t("orders.channelDispute.proposeTime")}
-                    </button>
-                  )}
-                  {unsupportedAlternatives.length > 0 && (
-                    <p className="channel-dispute-limits" role="status">
-                      {t("orders.channelDispute.unsupportedAlternatives", {
-                        types: unsupportedAlternatives
-                          .map((entry) => entry.type.replaceAll("_", " "))
-                          .join(", "),
-                      })}
-                    </p>
-                  )}
-                </div>
-              ) : disputeMode === "ACCEPT" ? (
-                <div className="channel-dispute-form">
-                  <span className="order-reject-pick">
-                    {t("orders.channelDispute.acceptReasonLabel")}
-                  </span>
-                  {/* Os codigos sao do PARCEIRO e mudam por disputa: a tela
-                      humaniza o texto (underscore -> espaco) e nunca traduz
-                      por tabela fixa — hardcode reprova a homologacao. */}
-                  <div
-                    className="order-reject-reasons"
-                    role="radiogroup"
-                    aria-label={t("orders.channelDispute.acceptReasonLabel")}
-                  >
-                    {disputeAcceptReasons.map((code) => (
-                      <label key={code} className="order-reject-reason">
-                        <input
-                          type="radio"
-                          name="channel-dispute-accept-reason"
-                          value={code}
-                          checked={disputeAcceptCode === code}
-                          onChange={() => setDisputeAcceptCode(code)}
-                        />
-                        <span>{code.replaceAll("_", " ")}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <label htmlFor="channel-dispute-accept-detail">
-                    {t("orders.channelDispute.acceptDetailLabel")}
-                  </label>
-                  <div className="channel-code-check-row">
-                    <input
-                      id="channel-dispute-accept-detail"
-                      value={disputeAcceptDetail}
-                      maxLength={200}
-                      onChange={(event) =>
-                        setDisputeAcceptDetail(event.target.value)
-                      }
-                    />
-                    <button
-                      className="ros-button is-primary"
-                      disabled={!disputeAcceptCode || disputeRespond.isPending}
-                      onClick={() =>
-                        disputeAcceptCode &&
-                        respondDispute({
-                          kind: "ACCEPT",
-                          body: {
-                            reason: disputeAcceptCode,
-                            ...(disputeAcceptDetail.trim()
-                              ? { detailReason: disputeAcceptDetail.trim() }
-                              : {}),
-                          },
-                        })
-                      }
-                    >
-                      {disputeRespond.isPending
-                        ? t("orders.channelDispute.responding")
-                        : t("orders.channelDispute.acceptSend")}
-                    </button>
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setDisputeMode(null)}
-                    >
-                      {t("common.back")}
-                    </button>
-                  </div>
-                </div>
-              ) : disputeMode === "REJECT" ? (
-                <div className="channel-dispute-form">
-                  <label htmlFor="channel-dispute-reject-reason">
-                    {t("orders.channelDispute.rejectReasonLabel")}
-                  </label>
-                  <div className="channel-code-check-row">
-                    <input
-                      id="channel-dispute-reject-reason"
-                      value={disputeRejectInput}
-                      autoFocus
-                      maxLength={200}
-                      onChange={(event) =>
-                        setDisputeRejectInput(event.target.value)
-                      }
-                    />
-                    <button
-                      className="ros-button is-danger"
-                      disabled={!disputeRejectValid || disputeRespond.isPending}
-                      onClick={() =>
-                        disputeRejectValid &&
-                        respondDispute({
-                          kind: "REJECT",
-                          body: { reason: disputeRejectReason.slice(0, 200) },
-                        })
-                      }
-                    >
-                      {disputeRespond.isPending
-                        ? t("orders.channelDispute.responding")
-                        : t("orders.channelDispute.rejectSend")}
-                    </button>
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setDisputeMode(null)}
-                    >
-                      {t("common.back")}
-                    </button>
-                  </div>
-                </div>
-              ) : disputeMode === "REFUND" ? (
-                <div className="channel-dispute-form">
-                  <label htmlFor="channel-dispute-refund">
-                    {t("orders.channelDispute.refundLabel")}
-                  </label>
-                  <div className="channel-code-check-row">
-                    <input
-                      id="channel-dispute-refund"
-                      inputMode="decimal"
-                      placeholder={formatCurrency(0)}
-                      value={refundInput}
-                      autoFocus
-                      aria-invalid={!refundResult.ok}
-                      onChange={(event) =>
-                        setRefundInput(event.target.value.slice(0, 128))
-                      }
-                    />
-                    <button
-                      className="ros-button is-primary"
-                      disabled={
-                        refundCents === null || disputeRespond.isPending
-                      }
-                      onClick={() =>
-                        refundCents !== null &&
-                        respondDispute({
-                          kind: "ALTERNATIVE",
-                          body: { type: "REFUND", amountCents: refundCents },
-                        })
-                      }
-                    >
-                      {disputeRespond.isPending
-                        ? t("orders.channelDispute.responding")
-                        : t("orders.channelDispute.sendProposal")}
-                    </button>
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setDisputeMode(null)}
-                    >
-                      {t("common.back")}
-                    </button>
-                  </div>
-                  {!refundResult.ok && (
-                    <span className="ros-field-error" role="alert">
-                      {t(moneyInputErrorKey(refundResult.code))}
-                    </span>
-                  )}
-                  {/* Os LIMITES da alternativa, antes de digitar: teto e/ou a
-                      lista de valores que o parceiro aceita (clique preenche). */}
-                  {refundMaxCents !== null && (
-                    <p className="channel-dispute-limits">
-                      {t("orders.channelDispute.refundMax", {
-                        amount: formatOrderMoney(refundMaxCents),
-                      })}
-                    </p>
-                  )}
-                  {refundAllowedCents && (
-                    <div className="channel-dispute-limits">
-                      <span>{t("orders.channelDispute.refundAllowed")}</span>
-                      {refundAllowedCents.map((cents) => (
-                        <button
-                          key={cents}
-                          type="button"
-                          className="ros-button is-ghost channel-dispute-limit-chip"
-                          onClick={() =>
-                            setRefundInput((cents / 100).toFixed(2))
-                          }
-                        >
-                          {formatOrderMoney(cents)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="channel-dispute-form">
-                  <label htmlFor="channel-dispute-minutes">
-                    {t("orders.channelDispute.minutesLabel")}
-                  </label>
-                  <div className="channel-code-check-row">
-                    <input
-                      id="channel-dispute-minutes"
-                      inputMode="numeric"
-                      value={minutesInput}
-                      autoFocus
-                      onChange={(event) => setMinutesInput(event.target.value)}
-                    />
-                    <button
-                      className="ros-button is-primary"
-                      disabled={
-                        additionalMinutes === null || disputeRespond.isPending
-                      }
-                      onClick={() =>
-                        additionalMinutes !== null &&
-                        respondDispute({
-                          kind: "ALTERNATIVE",
-                          body: {
-                            type: "ADDITIONAL_TIME",
-                            minutes: additionalMinutes,
-                          },
-                        })
-                      }
-                    >
-                      {disputeRespond.isPending
-                        ? t("orders.channelDispute.responding")
-                        : t("orders.channelDispute.sendProposal")}
-                    </button>
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setDisputeMode(null)}
-                    >
-                      {t("common.back")}
-                    </button>
-                  </div>
-                  {allowedMinutes && (
-                    <div className="channel-dispute-limits">
-                      <span>{t("orders.channelDispute.minutesAllowed")}</span>
-                      {allowedMinutes.map((minutes) => (
-                        <button
-                          key={minutes}
-                          type="button"
-                          className="ros-button is-ghost channel-dispute-limit-chip"
-                          onClick={() => setMinutesInput(String(minutes))}
-                        >
-                          {t("orders.channelDispute.minutesChip", {
-                            count: minutes,
-                          })}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              {disputeRespond.isError && (
-                <p className="channel-code-result is-unavailable" role="status">
-                  {t("orders.channelDispute.respondError")}
-                </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* O CLIENTE pediu para cancelar (CONSUMER_CANCELLATION_REQUESTED): a
-          loja responde aceitando ou negando — sem resposta, o iFood decide
-          sozinho e a loja e penalizada. O estado vem do backend; o prazo so
-          aparece se o parceiro o publicou. */}
-      {consumerCancellation && (
-        <section
-          className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
-          role={consumerCancellation.state === "PENDING" ? "alert" : "status"}
-        >
-          <header className="channel-dispute-header">
-            <span className="channel-dispute-chip is-consumer">
-              <UserX size={13} />
-              {t("orders.consumerCancel.chip")}
+            <OrderOriginBadge origin={order.origin} originRef={order.originRef} />
+            <span className="order-detail-type">
+              <TypeIcon size={13} aria-hidden="true" />
+              {typeLabel}
             </span>
-            {consumerExpiresMs !== null &&
-              consumerCancellation.state === "PENDING" &&
-              consumerExpiresMs > nowTs && (
-                <strong className="channel-dispute-countdown">
-                  {t("orders.consumerCancel.deadline", {
-                    time: disputeCountdown(consumerExpiresMs, nowTs),
-                  })}
-                </strong>
-              )}
-          </header>
-          <strong>{t("orders.consumerCancel.title")}</strong>
-          <p className="channel-logistics-hint">
-            {t("orders.consumerCancel.requestedAt", {
-              time: formatOrderTime(consumerCancellation.requestedAt),
-            })}
-            {consumerCancellation.reason
-              ? ` · ${t("orders.channelCancel.requestedReason", { reason: consumerCancellation.reason })}`
-              : ""}
-            {consumerCancellation.code
-              ? ` · ${t("orders.channelCancel.requestedCode", { code: consumerCancellation.code })}`
-              : ""}
-          </p>
-          {consumerCancellation.state !== "PENDING" ? (
-            <p
-              className={`channel-code-result ${
-                consumerCancellation.state === "DECISION_REFUSED" ||
-                consumerCancellation.state === "EXPIRED"
-                  ? "is-unavailable"
-                  : "is-valid"
-              }`}
-              role="status"
-            >
-              {t(
-                consumerCancellationStateKeys[consumerCancellation.state] ??
-                  "orders.consumerCancel.decisionSent",
-                {
-                  decision: t(
-                    consumerCancellation.decision === "DENY"
-                      ? "orders.consumerCancel.deny"
-                      : "orders.consumerCancel.accept",
-                  ),
-                },
-              )}
-              {consumerCancellation.partnerReason
-                ? ` ${t("orders.channelCancel.partnerReason", { reason: consumerCancellation.partnerReason })}`
-                : ""}
-            </p>
-          ) : consumerDecide.isSuccess ? (
-            <p className="channel-code-result is-valid" role="status">
-              {t("orders.consumerCancel.decisionSent", {
-                decision: t(
-                  consumerDecide.variables === "deny"
-                    ? "orders.consumerCancel.deny"
-                    : "orders.consumerCancel.accept",
-                ),
-              })}
-            </p>
-          ) : !canCancel ? (
-            <p className="channel-review-locked" role="status">
-              {t("orders.consumerCancel.locked")}
-            </p>
-          ) : (
-            <>
-              <div className="channel-dispute-actions">
-                <button
-                  className="ros-button is-danger"
-                  disabled={
-                    consumerDecide.isPending ||
-                    !consumerCancellation.canDecide ||
-                    !channelCommandAuthorityKnown
-                  }
-                  onClick={() => {
-                    if (!cancelAuthorityRef.current) return;
-                    consumerDecide.mutate("accept");
-                  }}
-                >
-                  {consumerDecide.isPending
-                    ? t("orders.consumerCancel.sending")
-                    : t("orders.consumerCancel.accept")}
-                </button>
-                <button
-                  className="ros-button is-primary"
-                  disabled={
-                    consumerDecide.isPending ||
-                    !consumerCancellation.canDecide ||
-                    !channelCommandAuthorityKnown
-                  }
-                  onClick={() => {
-                    if (!cancelAuthorityRef.current) return;
-                    consumerDecide.mutate("deny");
-                  }}
-                >
-                  {consumerDecide.isPending
-                    ? t("orders.consumerCancel.sending")
-                    : t("orders.consumerCancel.deny")}
-                </button>
-              </div>
-              {consumerDecide.isError && (
-                <p className="channel-code-result is-unavailable" role="status">
-                  {t("orders.consumerCancel.error")}
-                </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* O iFood NEGOU o cancelamento pedido pela recusa local: o pedido
-          segue vivo la, esperando producao — este e o unico aviso proativo
-          entre "recusei" e "a loja foi penalizada". */}
-      {cancellationRefused && (
-        <section
-          className="order-detail-section channel-cancel-refused"
-          role="alert"
-        >
-          <strong>{t("orders.channelCancel.refusedTitle")}</strong>
-          <p className="channel-code-result is-unavailable">
-            {t("orders.channelCancel.refusedBody")}
-          </p>
-          {channelCancellation?.partnerReason && (
-            <p className="channel-logistics-hint">
-              {t("orders.channelCancel.partnerReason", {
-                reason: channelCancellation.partnerReason,
-              })}
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* O cancelamento pedido DAQUI, em cada fase: solicitado (o iFood ainda
-          nao respondeu), confirmado pelo iFood, nao confirmado (timeout) ou
-          nunca enviado. A recusa explicita tem a secao acima. Quem pediu e o
-          motivo aparecem sempre — e a contestacao do cliente que pergunta. */}
-      {channelCancellation && channelCancellation.state !== "REFUSED_BY_PARTNER" && (
-        <section
-          className={`order-detail-section channel-cancel-state is-${channelCancellation.state.toLowerCase().replaceAll("_", "-")}`}
-          role={
-            channelCancellation.state === "CANCELLED_BY_PARTNER"
-              ? undefined
-              : "status"
-          }
-        >
-          <strong>
-            {t(
-              channelCancellation.state === "CANCELLED_BY_PARTNER"
-                ? "orders.channelCancel.cancelledByPartnerTitle"
-                : channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
-                  ? "orders.channelCancel.unconfirmedTitle"
-                  : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
-                    ? "orders.channelCancel.notDeliveredTitle"
-                    : "orders.channelCancel.requestedTitle",
-            )}
+          </div>
+          <strong className="order-detail-total" title={orderTotalTitle}>
+            {orderTotalText}
           </strong>
-          <p
-            className={
-              channelCancellation.state === "CANCELLED_BY_PARTNER"
-                ? "channel-logistics-hint"
-                : "channel-code-result is-unavailable"
-            }
+          <button
+            type="button"
+            className="order-detail-close"
+            onClick={onClose}
+            aria-label={t("orders.detail.closeAria")}
           >
-            {t(
-              channelCancellation.state === "CANCELLED_BY_PARTNER"
-                ? "orders.channelCancel.cancelledByPartnerBody"
-                : channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
-                  ? "orders.channelCancel.unconfirmedBody"
-                  : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
-                    ? "orders.channelCancel.notDeliveredBody"
-                    : "orders.channelCancel.requestedBody",
-            )}
-          </p>
-          {channelCancellation.partnerReason && (
-            <p className="channel-logistics-hint">
-              {t("orders.channelCancel.partnerReason", {
-                reason: channelCancellation.partnerReason,
-              })}
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* Quem pediu, quando e por que — a linha CANCELLATION_REQUESTED da
-          timeline so tem hora; o detalhe vive aqui. */}
-      {channelCancellation && (channelCancellation.requestedByName || channelCancellation.reason) && (
-        <dl className="channel-cancel-request">
-          {channelCancellation.requestedAt && (
-            <div>
-              <dt>{logisticsEventLabel(t, "CANCELLATION_REQUESTED")}</dt>
-              <dd>{formatOrderTime(channelCancellation.requestedAt)}</dd>
-            </div>
-          )}
-          {channelCancellation.requestedByName && (
-            <div>
-              <dd>
-                {t("orders.channelCancel.requestedBy", {
-                  name: channelCancellation.requestedByName,
-                })}
-              </dd>
-            </div>
-          )}
-          {channelCancellation.reason && (
-            <div>
-              <dd>
-                {t("orders.channelCancel.requestedReason", {
-                  reason: channelCancellation.reason,
-                })}
-              </dd>
-            </div>
-          )}
-          {channelCancellation.cancellationCode && (
-            <div>
-              <dd>
-                {t("orders.channelCancel.requestedCode", {
-                  code: channelCancellation.cancellationCode,
-                })}
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
-
-      {/* REABRIR: so quando o backend diz que o parceiro NAO cancelou e que
-          o estado anterior foi guardado (`canReopen`). Mesma permissao do
-          cancelamento (`order.item.cancel`) e mesma autoridade remota: um
-          botao que devolve 403 e pior que nenhum. */}
-      {channelCancellation?.canReopen && canCancel && (
-        <section className="order-detail-section channel-cancel-reopen">
-          <p className="channel-logistics-hint">
-            {t("orders.channelCancel.reopenHint")}
-          </p>
-          {reopenChannel.isSuccess ? (
-            <p className="channel-code-result is-valid" role="status">
-              {t("orders.channelCancel.reopened")}
-            </p>
-          ) : (
-            <>
-              <button
-                className="ros-button is-primary"
-                onClick={() => {
-                  if (!cancelAuthorityRef.current) return;
-                  reopenChannel.mutate();
-                }}
-                disabled={
-                  reopenChannel.isPending || !channelCommandAuthorityKnown
-                }
-              >
-                {reopenChannel.isPending
-                  ? t("orders.channelCancel.reopening")
-                  : t("orders.channelCancel.reopen")}
-              </button>
-              {reopenChannel.isError && (
-                <p className="channel-code-result is-unavailable" role="alert">
-                  {t("orders.channelCancel.reopenError")}
-                </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* AGENDADO: o cliente escolheu a hora; o chip warning + as duas horas
-          (entrega e inicio de preparo) ficam na frente de quem decide. */}
-      {isScheduled && (
-        <section className="order-detail-section channel-schedule">
-          <header className="channel-schedule-header">
-            <span className="channel-schedule-chip">
-              <CalendarClock size={13} />
-              {t("orders.channelSchedule.chip")}
-            </span>
-            <strong>{t("orders.channelSchedule.title")}</strong>
-          </header>
-          {schedule?.scheduledTo && (
-            <div className="channel-schedule-row">
-              <span>{t("orders.channelSchedule.deliveryAtLabel")}</span>
-              <strong>{formatScheduleWhen(t, schedule.scheduledTo)}</strong>
-            </div>
-          )}
-          {schedule?.preparationStartAt && (
-            <div className="channel-schedule-row">
-              <span>{t("orders.channelSchedule.prepareAtLabel")}</span>
-              <strong>
-                {formatScheduleWhen(t, schedule.preparationStartAt)}
-              </strong>
-            </div>
-          )}
-          {/* Hora de RECEBIMENTO (relogio do parceiro quando existe): o SLA
-              do agendado conta do inicio do preparo, mas quem decide precisa
-              ver quando o cliente fechou o pedido. */}
-          {order && (
-            <div className="channel-schedule-row">
-              <span>{t("orders.channelSchedule.receivedAtLabel")}</span>
-              <strong>
-                {formatScheduleWhen(
-                  t,
-                  channelReceivedAt({
-                    createdAt: order.createdAt,
-                    partnerCreatedAt:
-                      order.channelLink?.partnerCreatedAt ?? null,
-                  }),
-                )}
-              </strong>
-            </div>
-          )}
-          {preparationNotDue && (
-            <p className="channel-schedule-warning" role="status">
-              {t("orders.channelSchedule.dontStartBefore")}
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* OBSERVACOES DA ENTREGA em secao propria, ANTES da decisao e dos
-          itens: e o que o cliente escreveu para o entregador ("portao azul",
-          "nao tocar a campainha"). Exibicao obrigatoria da homologacao — e
-          ficava enterrada no meio da nota, sem destaque e sem quebra de linha. */}
-      {isChannelOrder && channelNote.deliveryObservations && (
-        <section
-          className="order-detail-section channel-delivery-observations"
-          role="status"
-        >
-          <header>
-            <strong>{t("orders.channelDelivery.observationsTitle")}</strong>
-          </header>
-          <p className="channel-delivery-observations-text">
-            {channelNote.deliveryObservations}
-          </p>
-        </section>
-      )}
-
-      {/* OBSERVACOES DO PEDIDO (extraInfo do parceiro): o que o cliente pediu
-          a LOJA ("sem talher", "cortar em 8"). Secao propria, irma da de
-          entrega — quem le esta e a cozinha, nao o entregador. */}
-      {isChannelOrder && channelNote.orderObservations && (
-        <section
-          className="order-detail-section channel-delivery-observations channel-order-observations"
-          role="status"
-        >
-          <header>
-            <strong>{t("orders.channelDelivery.orderObservationsTitle")}</strong>
-          </header>
-          <p className="channel-delivery-observations-text">
-            {channelNote.orderObservations}
-          </p>
-        </section>
-      )}
-
-      {awaitingReview && (
-        <section className="order-review-panel">
-          <div className="order-review-headline">
-            <strong>{t("orders.review.title")}</strong>
-            <span>
-              {order.origin === "IFOOD"
-                ? t("orders.review.subtitleIfood")
-                : t("orders.review.subtitleLink")}
-            </span>
-          </div>
-
-          {showReject && canCancel ? (
-            <div className="order-review-reject">
-              {isIfoodOrder ? (
-                ifoodReasonPicker
-              ) : (
-                <>
-                  <label htmlFor="channel-reject-reason">
-                    {t("orders.review.reasonLabel")}
-                  </label>
-                  <input
-                    id="channel-reject-reason"
-                    value={rejectReason}
-                    onChange={(event) => setRejectReason(event.target.value)}
-                    placeholder={t("orders.review.reasonPlaceholder")}
-                    maxLength={200}
-                    autoFocus
-                  />
-                </>
-              )}
-              <div className="order-review-actions">
-                <button
-                  className="ros-button is-ghost"
-                  onClick={() => {
-                    setShowReject(false);
-                    setRejectReason("");
-                    setRejectDetail("");
-                    setRejectCode(null);
-                  }}
-                  disabled={reviewing || !canCancel}
-                >
-                  {t("common.back")}
-                </button>
-                <button
-                  className="ros-button is-danger"
-                  onClick={() => void confirmRejection()}
-                  // iFood: sem codigo escolhido nao ha recusa valida (o
-                  // backend responderia 400). Link: sem motivo o backend
-                  // recusa de qualquer jeito; travar aqui evita a ida ate o
-                  // servidor so para voltar com erro.
-                  disabled={
-                    !canCancel ||
-                    reviewing ||
-                    (isIfoodOrder
-                      ? rejectCode === null
-                      : rejectReason.trim().length < 3)
-                  }
-                >
-                  {/* O BOTAO conta que o comando esta indo. Era o cartao
-                      flutuante que dizia isso, e ele sumia antes da resposta
-                      do parceiro. */}
-                  {reviewing
-                    ? t("orders.review.rejecting")
-                    : t("orders.review.confirmReject")}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="order-review-actions">
-              {/* Recusar exige `order.item.cancel` no backend (a rota E a
-                  lista de motivos). Sem a permissao o botao simplesmente nao
-                  existe — oferece-lo levava a um 403 com o SLA correndo. */}
-              {canCancel && (
-                <button
-                  className="ros-button is-ghost"
-                  onClick={() => setShowReject(true)}
-                  disabled={reviewing || !channelCommandAuthorityKnown}
-                >
-                  {t("orders.review.reject")}
-                </button>
-              )}
-              <button
-                className="ros-button is-primary"
-                onClick={() => {
-                  if (!channelCommandAuthorityKnown) return;
-                  void onAccept();
-                }}
-                disabled={reviewing || !channelCommandAuthorityKnown}
-              >
-                {reviewing
-                  ? t("orders.review.accepting")
-                  : t("orders.review.accept")}
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      <div className="order-detail-summary">
-        <div>
-          <span>{t("orders.detail.channel")}</span>
-          <strong>{orderChannelLabel(t, order.channel)}</strong>
-        </div>
-        <div>
-          <span>{t("orders.detail.items")}</span>
-          <strong>{order.items?.length ?? 0}</strong>
-        </div>
-        <div>
-          <span>{t("orders.detail.orderTotal")}</span>
-          {/* Total desconhecido aparece COMO desconhecido: um R$ 0,00 no lugar
-              onde o operador confere a venda e pior que um travessao. */}
-          <strong title={orderTotalCents === null ? t("orders.common.totalUnknownHint") : undefined}>
-            {orderTotalCents === null
-              ? t("orders.common.totalUnknown")
-              : formatOrderMoney(orderTotalCents)}
-          </strong>
-        </div>
-        <div>
-          <span>{t("orders.detail.createdBy")}</span>
-          <strong>#{shortOrderId(order.createdBy ?? "sistema")}</strong>
-        </div>
-      </div>
-
-      {order.channel !== "DINE_IN" && (
-        <section className="order-detail-section order-fulfillment-card">
-          <header>
-            <strong>{t("orders.detail.fulfillment")}</strong>
-          </header>
-          <div>
-            <span>{t("orders.detail.customer")}</span>
-            <strong>
-              {order.customerName || t("orders.detail.customerFallback")}
-            </strong>
-          </div>
-          {order.customerPhone && (
-            <div>
-              <span>{t("orders.detail.phone")}</span>
-              <strong>{order.customerPhone}</strong>
-            </div>
-          )}
-          {order.delivery?.addressLine && (
-            <div>
-              <span>{t("orders.detail.destination")}</span>
-              <strong>{order.delivery.addressLine}</strong>
-            </div>
-          )}
-          {/* Pedido de canal: a observacao da entrega ja tem secao propria
-              acima; aqui fica o RESTO da nota (endereco, taxa, pagamento),
-              com as quebras de linha preservadas (pre-line). Pedido do link
-              publico nao tem prefixo conhecido: a nota inteira cai em `rest`. */}
-          {fulfillmentNoteRest && (
-            <div>
-              <span>{t("orders.detail.instruction")}</span>
-              <strong className="order-fulfillment-note">
-                {fulfillmentNoteRest}
-              </strong>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Exibicao obrigatoria de homologacao: bandeira do cartao, pre-pago no
-          app vs cobranca na entrega, TROCO em dinheiro, cupom com o
-          patrocinador dito (quem paga a conta do desconto muda a conciliacao)
-          e CPF/CNPJ para a nota. */}
-      {isChannelOrder && hasChannelPayment && (
-        <section className="order-detail-section channel-payment">
-          <header>
-            <strong>{t("orders.channelPayment.title")}</strong>
-          </header>
-          {paymentMethods.map((method, index) => (
-            <div key={`method-${index}`} className="channel-payment-method">
-              <div className="channel-payment-row">
-                <span>
-                  {method.brand
-                    ? `${method.brand} · ${paymentMethodLabel(t, method.method)}`
-                    : paymentMethodLabel(t, method.method)}
-                </span>
-                {method.prepaid === true ? (
-                  <strong className="channel-payment-prepaid">
-                    {t("orders.channelPayment.prepaid")}
-                  </strong>
-                ) : method.prepaid === false ? (
-                  <strong className="channel-payment-collect">
-                    {t("orders.channelPayment.payOnDelivery")}
-                  </strong>
-                ) : null}
-              </div>
-              {typeof method.changeForCents === "number" && (
-                <p className="channel-payment-change" role="status">
-                  {t("orders.channelPayment.changeFor", {
-                    amount: formatOrderMoney(method.changeForCents),
-                  })}
-                </p>
-              )}
-            </div>
-          ))}
-          {benefits.map((benefit, index) => (
-            <div
-              key={`benefit-${index}`}
-              className="channel-payment-row is-benefit"
-            >
-              <span>
-                {benefit.sponsor === "IFOOD"
-                  ? t("orders.channelPayment.benefitIfood")
-                  : benefit.sponsor === "MERCHANT"
-                    ? t("orders.channelPayment.benefitMerchant")
-                    : t("orders.channelPayment.benefitOther", {
-                        sponsor: benefit.sponsor ?? "?",
-                      })}
-                {benefit.description ? ` · ${benefit.description}` : ""}
-              </span>
-              <strong>-{formatOrderMoney(benefit.valueCents)}</strong>
-            </div>
-          ))}
-          {customerDocument !== null && (
-            <div className="channel-payment-row">
-              <span>{t("orders.channelPayment.document")}</span>
-              <code className="channel-payment-document">
-                {customerDocument}
-              </code>
-            </div>
-          )}
-        </section>
-      )}
-
-      {isChannelOrder && (
-        <RemoteDataBoundary
-          state={logisticsState}
-          updatedAt={logisticsQuery.dataUpdatedAt}
-          surface="order-logistics"
-          onRetry={() => logisticsQuery.refetch()}
-          blockInteractionWhenStale
-          empty={
-            <section className="order-detail-section channel-logistics">
-              <header>
-                <strong>{t("orders.channelLogistics.title")}</strong>
-              </header>
-              <p className="channel-logistics-hint">
-                {t("orders.channelLogistics.empty")}
-              </p>
-            </section>
-          }
-        >
-          <section className="order-detail-section channel-logistics">
-            <header>
-              <strong>{t("orders.channelLogistics.title")}</strong>
-            </header>
-            {logistics ? (
-              <>
-                {/* O codigo NUNCA vira texto corrido de status: fica num <code>
-                  monospace com user-select:all — quem confere seleciona com um
-                  clique e compara digito a digito. Sem assumir comprimento. */}
-                {logistics.pickupCode !== null && (
-                  <div className="channel-logistics-code">
-                    <span>{t("orders.channelLogistics.pickupCodeLabel")}</span>
-                    <code className="channel-pickup-code">
-                      {logistics.pickupCode}
-                    </code>
-                    <small>{t("orders.channelLogistics.pickupCodeHint")}</small>
-                  </div>
-                )}
-                {logistics.customerPhoneLocalizer !== null && (
-                  <div className="channel-logistics-code">
-                    <span>{t("orders.channelLogistics.localizerLabel")}</span>
-                    <code className="channel-pickup-code">
-                      {logistics.customerPhoneLocalizer}
-                    </code>
-                    <small>{t("orders.channelLogistics.localizerHint")}</small>
-                  </div>
-                )}
-
-                {logistics.courier && (
-                  <div className="channel-courier">
-                    {logistics.courier.photoUrl ? (
-                      <img
-                        className="channel-courier-photo"
-                        src={logistics.courier.photoUrl}
-                        alt=""
-                      />
-                    ) : (
-                      <span
-                        className="channel-courier-avatar"
-                        aria-hidden="true"
-                      >
-                        {(logistics.courier.name ?? "")
-                          .trim()
-                          .charAt(0)
-                          .toUpperCase() || "?"}
-                      </span>
-                    )}
-                    <div>
-                      <strong>
-                        {logistics.courier.name ??
-                          t("orders.channelLogistics.courierFallback")}
-                      </strong>
-                      {courierVehicleLabel(
-                        t,
-                        logistics.courier.vehicleType,
-                      ) && (
-                        <span>
-                          {courierVehicleLabel(
-                            t,
-                            logistics.courier.vehicleType,
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {logistics.timeline.length > 0 && (
-                  <ol className="channel-logistics-timeline">
-                    {logistics.timeline.map((event, index) => (
-                      <li key={`${event.fullCode}-${event.at}-${index}`}>
-                        <span>{formatOrderTime(event.at)}</span>
-                        <strong>
-                          {logisticsEventLabel(t, event.fullCode)}
-                        </strong>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-
-                {logistics.pickupCode !== null && (
-                  <div className="channel-code-check">
-                    {showPickupCheck ? (
-                      <>
-                        <label htmlFor="channel-pickup-check-input">
-                          {t("orders.channelLogistics.pickupCheckLabel")}
-                        </label>
-                        <div className="channel-code-check-row">
-                          {/* Sem assumir formato NEM comprimento: o contrato do
-                            parceiro manda nao assumir tamanho (o DTO aceita
-                            1-32), e um codigo com letra ou 7+ digitos precisa
-                            ser conferivel — filtrar digitos aqui bloquearia a
-                            coleta exatamente no caso que o backend suporta. */}
-                          <input
-                            id="channel-pickup-check-input"
-                            maxLength={32}
-                            value={pickupInput}
-                            autoFocus
-                            onChange={(event) => {
-                              setPickupInput(event.target.value);
-                              resetPickupCheck();
-                            }}
-                          />
-                          <button
-                            className="ros-button is-primary"
-                            disabled={
-                              !channelCommandAuthorityKnown ||
-                              pickupInput.trim().length === 0 ||
-                              pickupCheck.isPending
-                            }
-                            onClick={() => {
-                              if (!channelCommandAuthorityKnown) return;
-                              pickupCheck.mutate(pickupInput.trim());
-                            }}
-                          >
-                            {pickupCheck.isPending
-                              ? t("orders.channelLogistics.checking")
-                              : t("orders.channelLogistics.checkAction")}
-                          </button>
-                          <button
-                            className="ros-button is-ghost"
-                            onClick={() => {
-                              setShowPickupCheck(false);
-                              setPickupInput("");
-                              resetPickupCheck();
-                            }}
-                          >
-                            {t("common.back")}
-                          </button>
-                        </div>
-                        {pickupCheck.data && (
-                          <p
-                            className={`channel-code-result ${
-                              pickupCheck.data.valid ? "is-valid" : "is-invalid"
-                            }`}
-                            role="status"
-                          >
-                            {pickupCheck.data.valid
-                              ? t("orders.channelLogistics.pickupValid")
-                              : t("orders.channelLogistics.pickupInvalid")}{" "}
-                            {pickupCheck.data.source === "PARTNER"
-                              ? t("orders.channelLogistics.sourcePartner")
-                              : t("orders.channelLogistics.sourceLocal")}
-                          </p>
-                        )}
-                        {pickupCheck.isError && (
-                          <p
-                            className="channel-code-result is-unavailable"
-                            role="status"
-                          >
-                            {t("orders.channelLogistics.checkUnavailable")}
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      <button
-                        className="ros-button is-ghost"
-                        disabled={!channelCommandAuthorityKnown}
-                        onClick={() => setShowPickupCheck(true)}
-                      >
-                        {t("orders.channelLogistics.checkPickup")}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Confirmacao de entrega e da ENTREGA PROPRIA: com logistica do
-                  iFood quem conclui e o parceiro, e oferecer o botao aqui
-                  concluiria o pedido de outra operacao. */}
-                {logistics.deliveredBy === "MERCHANT" &&
-                  canConfirmDelivery &&
-                  channelCommandAuthorityKnown && (
-                    <div className="channel-code-check">
-                      {showDropConfirm ? (
-                        <>
-                          <label htmlFor="channel-drop-confirm-input">
-                            {t("orders.channelLogistics.dropConfirmLabel")}
-                          </label>
-                          <div className="channel-code-check-row">
-                            {/* Mesma regra do codigo de coleta: sem assumir
-                            formato nem comprimento (DTO aceita 1-32). */}
-                            <input
-                              id="channel-drop-confirm-input"
-                              maxLength={32}
-                              value={dropInput}
-                              autoFocus
-                              onChange={(event) => {
-                                setDropInput(event.target.value);
-                                resetDropVerify();
-                              }}
-                            />
-                            <button
-                              className="ros-button is-primary"
-                              disabled={
-                                !deliveryConfirmAuthorityRef.current ||
-                                dropInput.trim().length === 0 ||
-                                dropVerify.isPending
-                              }
-                              onClick={() => {
-                                if (!deliveryConfirmAuthorityRef.current)
-                                  return;
-                                dropVerify.mutate(dropInput.trim());
-                              }}
-                            >
-                              {dropVerify.isPending
-                                ? t("orders.channelLogistics.confirming")
-                                : t("orders.channelLogistics.confirmAction")}
-                            </button>
-                            <button
-                              className="ros-button is-ghost"
-                              onClick={() => {
-                                setShowDropConfirm(false);
-                                setDropInput("");
-                                resetDropVerify();
-                              }}
-                            >
-                              {t("common.back")}
-                            </button>
-                          </div>
-                          {dropVerify.data &&
-                            (dropVerify.data.valid ? (
-                              <p
-                                className="channel-code-result is-valid"
-                                role="status"
-                              >
-                                {t("orders.channelLogistics.dropValid")}
-                              </p>
-                            ) : dropVerify.data.unavailable ? (
-                              <p
-                                className="channel-code-result is-unavailable"
-                                role="status"
-                              >
-                                {t("orders.channelLogistics.dropUnavailable")}
-                              </p>
-                            ) : (
-                              <p
-                                className="channel-code-result is-invalid"
-                                role="status"
-                              >
-                                {t("orders.channelLogistics.dropInvalid")}
-                              </p>
-                            ))}
-                          {dropVerify.isError && (
-                            <p
-                              className="channel-code-result is-unavailable"
-                              role="status"
-                            >
-                              {t("orders.channelLogistics.dropUnavailable")}
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          className="ros-button is-ghost"
-                          disabled={!deliveryConfirmAuthorityRef.current}
-                          onClick={() => setShowDropConfirm(true)}
-                        >
-                          {t("orders.channelLogistics.confirmDelivery")}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                {/* So logistica do IFOOD tem tracking — e so DEPOIS da alocacao
-                  (`trackingAvailable`, calculado pelo backend a partir do
-                  ASSIGN_DRIVER na timeline). Antes disso o botao fica
-                  desabilitado com o motivo dito: chamar o endpoint sem
-                  entregador so queimaria o rate limit para ouvir 404. */}
-                {logistics.deliveredBy === "IFOOD" && (
-                  <div className="channel-tracking">
-                    <button
-                      className="ros-button is-ghost"
-                      disabled={trackingQuery.isFetching || !trackingAvailable}
-                      onClick={() => {
-                        if (!channelAuthorityRef.current) return;
-                        if (trackingRequested) void trackingQuery.refetch();
-                        else setTrackingRequested(true);
-                      }}
-                    >
-                      <MapPin size={15} />
-                      {trackingQuery.isFetching
-                        ? t("orders.channelLogistics.trackingLoading")
-                        : t("orders.channelLogistics.trackingButton")}
-                    </button>
-                    {!trackingAvailable && (
-                      <p
-                        className="channel-code-result is-unavailable"
-                        role="status"
-                      >
-                        {t("orders.channelLogistics.trackingNotAllocated")}
-                      </p>
-                    )}
-                    {trackingRequested &&
-                      tracking &&
-                      (tracking.unavailable ? (
-                        <p
-                          className="channel-code-result is-unavailable"
-                          role="status"
-                        >
-                          {tracking.reason === "NOT_ALLOCATED"
-                            ? t("orders.channelLogistics.trackingNotAllocated")
-                            : tracking.reason === "NOT_IFOOD_LOGISTICS"
-                              ? t("orders.channelLogistics.trackingNotIfood")
-                              : t("orders.channelLogistics.trackingError")}
-                        </p>
-                      ) : typeof tracking.latitude === "number" &&
-                        typeof tracking.longitude === "number" ? (
-                        <div
-                          className="channel-tracking-position"
-                          role="status"
-                        >
-                          <strong>
-                            {t("orders.channelLogistics.trackingPosition", {
-                              latitude: tracking.latitude.toFixed(5),
-                              longitude: tracking.longitude.toFixed(5),
-                            })}
-                          </strong>
-                          {tracking.expectedDelivery && (
-                            <span>
-                              {t("orders.channelLogistics.trackingEta", {
-                                time: formatOrderTime(
-                                  tracking.expectedDelivery,
-                                ),
-                              })}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        /* 2xx sem coordenada utilizavel (sandbox manda 0,0; o
-                         adapter zera para null): posicao ausente e estado, e
-                         null.toFixed derrubaria o painel inteiro. */
-                        <div
-                          className="channel-tracking-position"
-                          role="status"
-                        >
-                          <strong>
-                            {t("orders.channelLogistics.trackingNoPosition")}
-                          </strong>
-                          {tracking.expectedDelivery && (
-                            <span>
-                              {t("orders.channelLogistics.trackingEta", {
-                                time: formatOrderTime(
-                                  tracking.expectedDelivery,
-                                ),
-                              })}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    {trackingRequested && trackingQuery.isError && (
-                      <p
-                        className="channel-code-result is-unavailable"
-                        role="status"
-                      >
-                        {t("orders.channelLogistics.trackingError")}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : null}
-          </section>
-        </RemoteDataBoundary>
-      )}
-
-      <section className="order-detail-section">
-        <header>
-          <strong>{t("orders.detail.orderItems")}</strong>
+            <X size={18} />
+          </button>
         </header>
-        <OrderItemsList items={order.items ?? []} />
-      </section>
+        {/* Quem e, e desde quando: nome (ou "Cliente iFood" quando o parceiro
+            mascara) e as horas do pedido na mesma linha. */}
+        <p
+          className={
+            whoMasked ? "order-detail-who is-muted" : "order-detail-who"
+          }
+        >
+          {whoLine && <span className="order-detail-who-name">{whoLine}</span>}
+          <span className="order-detail-times">
+            {t("orders.detail.createdAt", {
+              time: formatOrderTime(order.createdAt),
+            })}
+            {order.sentAt
+              ? ` · ${t("orders.detail.sentAt", { time: formatOrderTime(order.sentAt) })}`
+              : ""}
+          </span>
+        </p>
 
-      {(order.kitchenTickets?.length ?? 0) > 0 && (
-        <section className="order-detail-section">
-          <header>
-            <strong>{t("orders.detail.production")}</strong>
-          </header>
-          <div className="order-production-list">
-            {order.kitchenTickets?.map((ticket) => (
-              <div key={ticket.id}>
-                <span>
-                  {ticket.kitchenStation?.name ??
-                    t("orders.detail.stationFallback")}
-                </span>
-                <strong>{ticket.status.replaceAll("_", " ")}</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {bill && (
-        <section className="order-detail-section">
-          <header>
-            <strong>{t("orders.detail.linkedBill")}</strong>
-          </header>
-          <div className="order-bill-link">
-            <CircleDollarSign size={18} />
-            <div>
-              <strong>{t(billStatusKey[bill.status])}</strong>
-              <span>
-                {t("orders.detail.billTotal", {
-                  amount: formatOrderMoney(bill.totalCents),
-                })}
-              </span>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <OrderTimeline order={order} />
-
-      {/* readyToPickup: um aviso, nao um estado local — o resultado real
-          chega como evento do parceiro. Sucesso trava o botao: avisar duas
-          vezes chamaria o cliente/entregador duas vezes. */}
-      {canNotifyReady && (
-        <section className="order-detail-section channel-ready">
-          <button
-            className="ros-button is-primary"
-            disabled={readyNotify.isPending || readyNotify.isSuccess}
-            onClick={() => {
-              if (!readyAuthorityRef.current) return;
-              readyNotify.mutate();
-            }}
-          >
-            <BellRing size={15} />
-            {readyNotify.isPending
-              ? t("orders.channelReady.sending")
-              : readyNotify.isSuccess
-                ? t("orders.channelReady.done")
-                : t("orders.channelReady.button")}
-          </button>
-          {readyNotify.isError && (
-            <p className="channel-code-result is-unavailable" role="status">
-              {t("orders.channelReady.error")}
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* "Saiu para entrega": o dispatch do pedido no parceiro, pela tela, para
-          a loja que entrega com gente propria. Sucesso trava o botao — o
-          desfecho real chega como evento; e a Central de Rotas, quando usada,
-          enfileira o MESMO comando (mesma chave), sem duplicar. */}
-      {canDispatchOrder && (
-        <section className="order-detail-section channel-ready channel-dispatch">
-          <button
-            className="ros-button is-primary"
-            disabled={
-              dispatchNotify.isPending ||
-              dispatchNotify.isSuccess ||
-              // O parceiro ja encerrou o pedido: repetir so compra o mesmo 409.
-              channelDispatchAlreadyConcluded(dispatchNotify.error)
-            }
-            onClick={() => {
-              if (!dispatchAuthorityRef.current) return;
-              dispatchNotify.mutate();
-            }}
-          >
-            <Truck size={15} />
-            {dispatchNotify.isPending
-              ? t("orders.channelDispatch.sending")
-              : dispatchNotify.isSuccess
-                ? t("orders.channelDispatch.done")
-                : t("orders.channelDispatch.button")}
-          </button>
-          <p className="channel-logistics-hint">
-            {t("orders.channelDispatch.hint")}
-          </p>
-          {dispatchNotify.isError && (
-            <p className="channel-code-result is-unavailable" role="status">
-              {t(channelDispatchErrorKey(dispatchNotify.error))}
-            </p>
-          )}
-        </section>
-      )}
-
-      <footer className="order-detail-actions">
         {/*
-          * A FAIXA DO ERRO, no pedido que o produziu e dentro da barra que fica
-          * sempre a vista. Ela nao expira: quem tira e o operador, agindo de
-          * novo ou dispensando. `role="alert"` porque isto interrompe — nao e
-          * um comentario sobre o que ja aconteceu, e uma decisao pendente.
+          * A LINHA DE COMANDO: estado do pedido e atalhos a esquerda, a barra
+          * de acao a direita — numa linha so, que quebra quando falta largura.
           */}
-        {actionError && (
-          <p
-            className="order-detail-action-error"
-            role="alert"
-            ref={actionErrorRef}
-          >
-            <span>{actionError}</span>
-            {onDismissActionError && (
-              <button
-                type="button"
-                className="order-detail-action-error-dismiss"
-                onClick={onDismissActionError}
-              >
-                {t("common.dismiss")}
-              </button>
-            )}
-          </p>
-        )}
-        {table?.id && (
-          <button onClick={() => onOpenTable(table.id)}>
-            <MapPin size={17} />
-            {t("orders.detail.openTable")}
-          </button>
-        )}
-        {hasKitchen && (
-          <button onClick={onGoToKitchen}>
-            <ChefHat size={17} />
-            {t("orders.detail.viewKitchen")}
-          </button>
-        )}
-        {hasBar && (
-          <button onClick={onGoToBar}>
-            <Wine size={17} />
-            {t("orders.detail.viewBar")}
-          </button>
-        )}
-        {table?.status === "WAITING_PAYMENT" && (
-          <button onClick={onGoToBilling}>
-            <CreditCard size={17} />
-            {t("orders.detail.viewBill")}
-          </button>
-        )}
-        {/* O cancelamento GENERICO nunca aparece para pedido do iFood: ele
-            cancela so aqui (o backend responde 409), e o pedido seguiria vivo
-            no marketplace. Rascunho do iFood se RECUSA (painel de decisao);
-            aceito se cancela NO PARCEIRO (botao abaixo). */}
-        {order.status === "DRAFT" &&
-          !isIfoodOrder &&
-          canCancel &&
-          channelCommandAuthorityKnown && (
-            <button
-              className="is-danger"
-              onClick={() => setShowCancel((current) => !current)}
+        <div className="order-detail-commandline">
+          <div className="order-detail-status">
+            <OrderStatusPill status={order.status} />
+            {/* O pedido CANCELLED do iFood nao e "cancelado" ate o parceiro
+                confirmar: o chip diz em que pe o cancelamento esta. Le o mesmo
+                estado da lista (`order.channelLink.cancellation`) como retaguarda
+                enquanto a logistica ainda nao respondeu. */}
+            <ChannelCancellationChip
+              state={
+                channelCancellation?.state ??
+                order.channelLink?.cancellation ??
+                null
+              }
+            />
+            <ChannelConclusionChip conclusion={channelConclusionOf(order)} />
+          </div>
+          {hasLinks && (
+            <nav
+              className="order-detail-links"
+              aria-label={t("orders.detail.linksAria")}
             >
-              {t("orders.detail.cancelOrder")}
-            </button>
+              {table?.id && (
+                <button type="button" onClick={() => onOpenTable(table.id)}>
+                  <MapPin size={14} aria-hidden="true" />
+                  {t("orders.detail.openTable")}
+                </button>
+              )}
+              {hasKitchen && (
+                <button type="button" onClick={onGoToKitchen}>
+                  <ChefHat size={14} aria-hidden="true" />
+                  {t("orders.detail.viewKitchen")}
+                </button>
+              )}
+              {hasBar && (
+                <button type="button" onClick={onGoToBar}>
+                  <Wine size={14} aria-hidden="true" />
+                  {t("orders.detail.viewBar")}
+                </button>
+              )}
+              {table?.status === "WAITING_PAYMENT" && (
+                <button type="button" onClick={onGoToBilling}>
+                  <CreditCard size={14} aria-hidden="true" />
+                  {t("orders.detail.viewBill")}
+                </button>
+              )}
+            </nav>
           )}
-        {canCancelOnPartner && (
-          <button
-            className="is-danger"
-            onClick={() => {
-              setShowReject((current) => !current);
-              resetReasonForm();
-            }}
-            disabled={cancelling}
-          >
-            {t("orders.review.cancelOnPartner")}
-          </button>
-        )}
-      </footer>
+          {hasCommandBar && (
+            <footer className="order-detail-actions">
+              {/*
+                * A FAIXA DO ERRO, no pedido que o produziu e dentro da barra que
+                * fica sempre a vista. Ela nao expira: quem tira e o operador,
+                * agindo de novo ou dispensando. `role="alert"` porque isto
+                * interrompe — nao e um comentario sobre o que ja aconteceu, e uma
+                * decisao pendente.
+                */}
+              {actionError && (
+                <p
+                  className="order-detail-action-error"
+                  role="alert"
+                  ref={actionErrorRef}
+                >
+                  <span>{actionError}</span>
+                  {onDismissActionError && (
+                    <button
+                      type="button"
+                      className="order-detail-action-error-dismiss"
+                      onClick={onDismissActionError}
+                    >
+                      {t("common.dismiss")}
+                    </button>
+                  )}
+                </p>
+              )}
+              {canCancelDraft && (
+                <button
+                  type="button"
+                  className="is-danger"
+                  onClick={() => {
+                    const opening = !showCancel;
+                    setShowCancel(opening);
+                    if (opening) revealFormBelowTop();
+                  }}
+                >
+                  {t("orders.detail.cancelOrder")}
+                </button>
+              )}
+              {canCancelOnPartner && (
+                <button
+                  type="button"
+                  className="is-danger"
+                  onClick={() => {
+                    const opening = !showReject;
+                    setShowReject(opening);
+                    resetReasonForm();
+                    if (opening) revealFormBelowTop();
+                  }}
+                  disabled={cancelling}
+                >
+                  {t("orders.review.cancelOnPartner")}
+                </button>
+              )}
+            </footer>
+          )}
+        </div>
+      </div>
 
       {/* Cancelar NO PARCEIRO: mesmo formulario da recusa (lista dinamica +
-          detalhe). O rotulo diz "solicitar": o desfecho no iFood e assincrono
-          e chega como evento — afirmar "cancelado" antes disso seria mentira. */}
+          detalhe), logo abaixo do bloco preso. O rotulo diz "solicitar": o
+          desfecho no iFood e assincrono e chega como evento — afirmar
+          "cancelado" antes disso seria mentira. */}
       {showReject && canCancelOnPartner && (
-        <section className="order-review-panel">
+        <section className="order-review-panel order-detail-confirm">
           <div className="order-review-headline">
             <strong>{t("orders.review.cancelOnPartnerTitle")}</strong>
             <span>{t("orders.review.cancelOnPartnerSubtitle")}</span>
@@ -2681,7 +1519,7 @@ export function OrderDetailPanel({
             {ifoodReasonPicker}
             <div className="order-review-actions">
               <button
-                className="ros-button is-ghost"
+                className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
                 onClick={() => {
                   setShowReject(false);
                   resetReasonForm();
@@ -2691,7 +1529,7 @@ export function OrderDetailPanel({
                 {t("common.back")}
               </button>
               <button
-                className="ros-button is-danger"
+                className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
                 onClick={() => void confirmChannelCancellation()}
                 // Sem codigo da lista nao ha cancelamento valido no parceiro
                 // (o backend responderia 400 CHANNEL_CANCELLATION_CODE_REQUIRED).
@@ -2707,7 +1545,7 @@ export function OrderDetailPanel({
       )}
 
       {showCancel && canCancel && channelCommandAuthorityKnown && (
-        <div className="order-cancel-form">
+        <div className="order-cancel-form order-detail-confirm">
           <label>
             {t("orders.detail.cancelReason")}
             <textarea
@@ -2733,6 +1571,1655 @@ export function OrderDetailPanel({
           </div>
         </div>
       )}
+
+      <div className="order-detail-body" ref={bodyMotionRef}>
+        {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
+            minutos correndo — depois do expiresAt o iFood decide sozinho. */}
+        {dispute && (
+          <section className="order-detail-section channel-dispute" role="alert">
+            <header className="channel-dispute-header">
+              <span className="channel-dispute-chip">
+                <Handshake size={13} />
+                {t("orders.channelDispute.title")}
+              </span>
+              {disputeExpiresMs !== null &&
+                !disputeExpired &&
+                !disputeAnswered && (
+                  <strong className="channel-dispute-countdown">
+                    {t("orders.channelDispute.deadline", {
+                      time: disputeCountdown(disputeExpiresMs, nowTs),
+                    })}
+                  </strong>
+                )}
+            </header>
+            <p className="channel-dispute-scenario">
+              {disputeScenarioLabel(t, dispute.scenario)}
+            </p>
+            {/* O prazo sozinho nao informa nada: o que decide e o que acontece
+                QUANDO ele vence. Some depois de respondido ou vencido — ai o
+                desfecho ja e passado. */}
+            {disputeTimeoutText && !disputeAnswered && !disputeExpired && (
+              <p className="channel-dispute-limits" role="status">
+                {disputeTimeoutText}
+              </p>
+            )}
+            {disputeAnswered ? (
+              <p className="channel-code-result is-valid" role="status">
+                {t("orders.channelDispute.responded")}
+              </p>
+            ) : disputeExpired ? (
+              <p className="channel-code-result is-unavailable" role="status">
+                {t("orders.channelDispute.expired")}
+              </p>
+            ) : (
+              <>
+                {!canCancel ? (
+                  <p className="channel-review-locked" role="status">
+                    {t("orders.channelDispute.locked")}
+                  </p>
+                ) : !channelCommandAuthorityKnown ? (
+                  /* Responder disputa mexe em dinheiro no parceiro e exige
+                     `order.item.cancel`. Sem a permissao a tela mostra o prazo
+                     (a informacao continua sendo dele) e diz QUEM resolve — tres
+                     botoes que sempre devolvem 403 com contagem regressiva sao
+                     piores que nenhum botao. */
+                  <p className="channel-review-locked" role="status">
+                    {t("remoteData.authorityRequired", {
+                      defaultValue:
+                        "Atualize os dados antes de responder esta disputa.",
+                    })}
+                  </p>
+                ) : disputeMode === null ? (
+                  <div className="channel-dispute-actions">
+                    <button
+                      className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                      disabled={disputeRespond.isPending}
+                      // Com lista de motivos no evento, o clique ABRE o
+                      // formulario: aceitar sem `reason` volta 400
+                      // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT e gasta o prazo.
+                      onClick={() =>
+                        disputeAcceptReasons.length > 0
+                          ? setDisputeMode("ACCEPT")
+                          : respondDispute({ kind: "ACCEPT" })
+                      }
+                    >
+                      {disputeRespond.isPending
+                        ? t("orders.channelDispute.responding")
+                        : t("orders.channelDispute.accept")}
+                    </button>
+                    <button
+                      className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                      disabled={disputeRespond.isPending}
+                      // Rejeitar EXIGE motivo (o parceiro devolve 400
+                      // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem {reason}):
+                      // o clique abre o formulario, nunca dispara vazio.
+                      onClick={() => setDisputeMode("REJECT")}
+                    >
+                      {t("orders.channelDispute.reject")}
+                    </button>
+                    {/* Um botao por ALTERNATIVA que o parceiro ofereceu (e que o
+                        backend traduz). Os limites aparecem no formulario. */}
+                    {refundAlternative && (
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        disabled={disputeRespond.isPending}
+                        onClick={() => setDisputeMode("REFUND")}
+                      >
+                        {t("orders.channelDispute.proposeRefund")}
+                      </button>
+                    )}
+                    {timeAlternative && (
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        disabled={disputeRespond.isPending}
+                        onClick={() => setDisputeMode("ADDITIONAL_TIME")}
+                      >
+                        {t("orders.channelDispute.proposeTime")}
+                      </button>
+                    )}
+                    {unsupportedAlternatives.length > 0 && (
+                      <p className="channel-dispute-limits" role="status">
+                        {t("orders.channelDispute.unsupportedAlternatives", {
+                          types: unsupportedAlternatives
+                            .map((entry) => entry.type.replaceAll("_", " "))
+                            .join(", "),
+                        })}
+                      </p>
+                    )}
+                  </div>
+                ) : disputeMode === "ACCEPT" ? (
+                  <div className="channel-dispute-form">
+                    <span className="order-reject-pick">
+                      {t("orders.channelDispute.acceptReasonLabel")}
+                    </span>
+                    {/* Os codigos sao do PARCEIRO e mudam por disputa: a tela
+                        humaniza o texto (underscore -> espaco) e nunca traduz
+                        por tabela fixa — hardcode reprova a homologacao. */}
+                    <div
+                      className="order-reject-reasons"
+                      role="radiogroup"
+                      aria-label={t("orders.channelDispute.acceptReasonLabel")}
+                    >
+                      {disputeAcceptReasons.map((code) => (
+                        <label key={code} className="order-reject-reason">
+                          <input
+                            type="radio"
+                            name="channel-dispute-accept-reason"
+                            value={code}
+                            checked={disputeAcceptCode === code}
+                            onChange={() => setDisputeAcceptCode(code)}
+                          />
+                          <span>{code.replaceAll("_", " ")}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <label htmlFor="channel-dispute-accept-detail">
+                      {t("orders.channelDispute.acceptDetailLabel")}
+                    </label>
+                    <div className="channel-code-check-row">
+                      <input
+                        id="channel-dispute-accept-detail"
+                        value={disputeAcceptDetail}
+                        maxLength={200}
+                        onChange={(event) =>
+                          setDisputeAcceptDetail(event.target.value)
+                        }
+                      />
+                      <button
+                        className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                        disabled={!disputeAcceptCode || disputeRespond.isPending}
+                        onClick={() =>
+                          disputeAcceptCode &&
+                          respondDispute({
+                            kind: "ACCEPT",
+                            body: {
+                              reason: disputeAcceptCode,
+                              ...(disputeAcceptDetail.trim()
+                                ? { detailReason: disputeAcceptDetail.trim() }
+                                : {}),
+                            },
+                          })
+                        }
+                      >
+                        {disputeRespond.isPending
+                          ? t("orders.channelDispute.responding")
+                          : t("orders.channelDispute.acceptSend")}
+                      </button>
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => setDisputeMode(null)}
+                      >
+                        {t("common.back")}
+                      </button>
+                    </div>
+                  </div>
+                ) : disputeMode === "REJECT" ? (
+                  <div className="channel-dispute-form">
+                    <label htmlFor="channel-dispute-reject-reason">
+                      {t("orders.channelDispute.rejectReasonLabel")}
+                    </label>
+                    <div className="channel-code-check-row">
+                      <input
+                        id="channel-dispute-reject-reason"
+                        value={disputeRejectInput}
+                        autoFocus
+                        maxLength={200}
+                        onChange={(event) =>
+                          setDisputeRejectInput(event.target.value)
+                        }
+                      />
+                      <button
+                        className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                        disabled={!disputeRejectValid || disputeRespond.isPending}
+                        onClick={() =>
+                          disputeRejectValid &&
+                          respondDispute({
+                            kind: "REJECT",
+                            body: { reason: disputeRejectReason.slice(0, 200) },
+                          })
+                        }
+                      >
+                        {disputeRespond.isPending
+                          ? t("orders.channelDispute.responding")
+                          : t("orders.channelDispute.rejectSend")}
+                      </button>
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => setDisputeMode(null)}
+                      >
+                        {t("common.back")}
+                      </button>
+                    </div>
+                  </div>
+                ) : disputeMode === "REFUND" ? (
+                  <div className="channel-dispute-form">
+                    <label htmlFor="channel-dispute-refund">
+                      {t("orders.channelDispute.refundLabel")}
+                    </label>
+                    <div className="channel-code-check-row">
+                      <input
+                        id="channel-dispute-refund"
+                        inputMode="decimal"
+                        placeholder={formatCurrency(0)}
+                        value={refundInput}
+                        autoFocus
+                        aria-invalid={!refundResult.ok}
+                        onChange={(event) =>
+                          setRefundInput(event.target.value.slice(0, 128))
+                        }
+                      />
+                      <button
+                        className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                        disabled={
+                          refundCents === null || disputeRespond.isPending
+                        }
+                        onClick={() =>
+                          refundCents !== null &&
+                          respondDispute({
+                            kind: "ALTERNATIVE",
+                            body: { type: "REFUND", amountCents: refundCents },
+                          })
+                        }
+                      >
+                        {disputeRespond.isPending
+                          ? t("orders.channelDispute.responding")
+                          : t("orders.channelDispute.sendProposal")}
+                      </button>
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => setDisputeMode(null)}
+                      >
+                        {t("common.back")}
+                      </button>
+                    </div>
+                    {!refundResult.ok && (
+                      <span className="ros-field-error" role="alert">
+                        {t(moneyInputErrorKey(refundResult.code))}
+                      </span>
+                    )}
+                    {/* Os LIMITES da alternativa, antes de digitar: teto e/ou a
+                        lista de valores que o parceiro aceita (clique preenche). */}
+                    {refundMaxCents !== null && (
+                      <p className="channel-dispute-limits">
+                        {t("orders.channelDispute.refundMax", {
+                          amount: formatOrderMoney(refundMaxCents),
+                        })}
+                      </p>
+                    )}
+                    {refundAllowedCents && (
+                      <div className="channel-dispute-limits">
+                        <span>{t("orders.channelDispute.refundAllowed")}</span>
+                        {refundAllowedCents.map((cents) => (
+                          <button
+                            key={cents}
+                            type="button"
+                            className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-sm channel-dispute-limit-chip"
+                            onClick={() =>
+                              setRefundInput((cents / 100).toFixed(2))
+                            }
+                          >
+                            {formatOrderMoney(cents)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="channel-dispute-form">
+                    <label htmlFor="channel-dispute-minutes">
+                      {t("orders.channelDispute.minutesLabel")}
+                    </label>
+                    <div className="channel-code-check-row">
+                      <input
+                        id="channel-dispute-minutes"
+                        inputMode="numeric"
+                        value={minutesInput}
+                        autoFocus
+                        onChange={(event) => setMinutesInput(event.target.value)}
+                      />
+                      <button
+                        className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                        disabled={
+                          additionalMinutes === null || disputeRespond.isPending
+                        }
+                        onClick={() =>
+                          additionalMinutes !== null &&
+                          respondDispute({
+                            kind: "ALTERNATIVE",
+                            body: {
+                              type: "ADDITIONAL_TIME",
+                              minutes: additionalMinutes,
+                            },
+                          })
+                        }
+                      >
+                        {disputeRespond.isPending
+                          ? t("orders.channelDispute.responding")
+                          : t("orders.channelDispute.sendProposal")}
+                      </button>
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => setDisputeMode(null)}
+                      >
+                        {t("common.back")}
+                      </button>
+                    </div>
+                    {allowedMinutes && (
+                      <div className="channel-dispute-limits">
+                        <span>{t("orders.channelDispute.minutesAllowed")}</span>
+                        {allowedMinutes.map((minutes) => (
+                          <button
+                            key={minutes}
+                            type="button"
+                            className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-sm channel-dispute-limit-chip"
+                            onClick={() => setMinutesInput(String(minutes))}
+                          >
+                            {t("orders.channelDispute.minutesChip", {
+                              count: minutes,
+                            })}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {disputeRespond.isError && (
+                  <p className="channel-code-result is-unavailable" role="status">
+                    {t("orders.channelDispute.respondError")}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* O CLIENTE pediu para cancelar (CONSUMER_CANCELLATION_REQUESTED): a
+            loja responde aceitando ou negando — sem resposta, o iFood decide
+            sozinho e a loja e penalizada. O estado vem do backend; o prazo so
+            aparece se o parceiro o publicou. */}
+        {consumerCancellation && (
+          <section
+            className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
+            role={consumerCancellation.state === "PENDING" ? "alert" : "status"}
+          >
+            <header className="channel-dispute-header">
+              <span className="channel-dispute-chip is-consumer">
+                <UserX size={13} />
+                {t("orders.consumerCancel.chip")}
+              </span>
+              {consumerExpiresMs !== null &&
+                consumerCancellation.state === "PENDING" &&
+                consumerExpiresMs > nowTs && (
+                  <strong className="channel-dispute-countdown">
+                    {t("orders.consumerCancel.deadline", {
+                      time: disputeCountdown(consumerExpiresMs, nowTs),
+                    })}
+                  </strong>
+                )}
+            </header>
+            <strong>{t("orders.consumerCancel.title")}</strong>
+            <p className="channel-logistics-hint">
+              {t("orders.consumerCancel.requestedAt", {
+                time: formatOrderTime(consumerCancellation.requestedAt),
+              })}
+              {consumerCancellation.reason
+                ? ` · ${t("orders.channelCancel.requestedReason", { reason: consumerCancellation.reason })}`
+                : ""}
+              {consumerCancellation.code
+                ? ` · ${t("orders.channelCancel.requestedCode", { code: consumerCancellation.code })}`
+                : ""}
+            </p>
+            {consumerCancellation.state !== "PENDING" ? (
+              <p
+                className={`channel-code-result ${
+                  consumerCancellation.state === "DECISION_REFUSED" ||
+                  consumerCancellation.state === "EXPIRED"
+                    ? "is-unavailable"
+                    : "is-valid"
+                }`}
+                role="status"
+              >
+                {t(
+                  consumerCancellationStateKeys[consumerCancellation.state] ??
+                    "orders.consumerCancel.decisionSent",
+                  {
+                    decision: t(
+                      consumerCancellation.decision === "DENY"
+                        ? "orders.consumerCancel.deny"
+                        : "orders.consumerCancel.accept",
+                    ),
+                  },
+                )}
+                {consumerCancellation.partnerReason
+                  ? ` ${t("orders.channelCancel.partnerReason", { reason: consumerCancellation.partnerReason })}`
+                  : ""}
+              </p>
+            ) : consumerDecide.isSuccess ? (
+              <p className="channel-code-result is-valid" role="status">
+                {t("orders.consumerCancel.decisionSent", {
+                  decision: t(
+                    consumerDecide.variables === "deny"
+                      ? "orders.consumerCancel.deny"
+                      : "orders.consumerCancel.accept",
+                  ),
+                })}
+              </p>
+            ) : !canCancel ? (
+              <p className="channel-review-locked" role="status">
+                {t("orders.consumerCancel.locked")}
+              </p>
+            ) : (
+              <>
+                <div className="channel-dispute-actions">
+                  <button
+                    className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                    disabled={
+                      consumerDecide.isPending ||
+                      !consumerCancellation.canDecide ||
+                      !channelCommandAuthorityKnown
+                    }
+                    onClick={() => {
+                      if (!cancelAuthorityRef.current) return;
+                      consumerDecide.mutate("accept");
+                    }}
+                  >
+                    {consumerDecide.isPending
+                      ? t("orders.consumerCancel.sending")
+                      : t("orders.consumerCancel.accept")}
+                  </button>
+                  <button
+                    className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                    disabled={
+                      consumerDecide.isPending ||
+                      !consumerCancellation.canDecide ||
+                      !channelCommandAuthorityKnown
+                    }
+                    onClick={() => {
+                      if (!cancelAuthorityRef.current) return;
+                      consumerDecide.mutate("deny");
+                    }}
+                  >
+                    {consumerDecide.isPending
+                      ? t("orders.consumerCancel.sending")
+                      : t("orders.consumerCancel.deny")}
+                  </button>
+                </div>
+                {consumerDecide.isError && (
+                  <p className="channel-code-result is-unavailable" role="status">
+                    {t("orders.consumerCancel.error")}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* O iFood NEGOU o cancelamento pedido pela recusa local: o pedido
+            segue vivo la, esperando producao — este e o unico aviso proativo
+            entre "recusei" e "a loja foi penalizada". */}
+        {cancellationRefused && (
+          <section
+            className="order-detail-section channel-cancel-refused"
+            role="alert"
+          >
+            <strong>{t("orders.channelCancel.refusedTitle")}</strong>
+            <p className="channel-code-result is-unavailable">
+              {t("orders.channelCancel.refusedBody")}
+            </p>
+            {channelCancellation?.partnerReason && (
+              <p className="channel-logistics-hint">
+                {t("orders.channelCancel.partnerReason", {
+                  reason: channelCancellation.partnerReason,
+                })}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* O cancelamento pedido DAQUI, em cada fase: solicitado (o iFood ainda
+            nao respondeu), confirmado pelo iFood, nao confirmado (timeout) ou
+            nunca enviado. A recusa explicita tem a secao acima. Quem pediu e o
+            motivo aparecem sempre — e a contestacao do cliente que pergunta.
+            CONFIRMADO pelo iFood ja e dito UMA vez, no chip do cabecalho: a
+            secao so aparece para acrescentar o que o iFood respondeu. */}
+        {channelCancellation &&
+          channelCancellation.state !== "REFUSED_BY_PARTNER" &&
+          (channelCancellation.state !== "CANCELLED_BY_PARTNER" ||
+            Boolean(channelCancellation.partnerReason)) && (
+          <section
+            className={`order-detail-section channel-cancel-state is-${channelCancellation.state.toLowerCase().replaceAll("_", "-")}`}
+            role={
+              channelCancellation.state === "CANCELLED_BY_PARTNER"
+                ? undefined
+                : "status"
+            }
+          >
+            {channelCancellation.state !== "CANCELLED_BY_PARTNER" && (
+              <strong>
+                {t(
+                  channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
+                    ? "orders.channelCancel.unconfirmedTitle"
+                    : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
+                      ? "orders.channelCancel.notDeliveredTitle"
+                      : "orders.channelCancel.requestedTitle",
+                )}
+              </strong>
+            )}
+            <p
+              className={
+                channelCancellation.state === "CANCELLED_BY_PARTNER"
+                  ? "channel-logistics-hint"
+                  : "channel-code-result is-unavailable"
+              }
+            >
+              {t(
+                channelCancellation.state === "CANCELLED_BY_PARTNER"
+                  ? "orders.channelCancel.cancelledByPartnerBody"
+                  : channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
+                    ? "orders.channelCancel.unconfirmedBody"
+                    : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
+                      ? "orders.channelCancel.notDeliveredBody"
+                      : "orders.channelCancel.requestedBody",
+              )}
+            </p>
+            {channelCancellation.partnerReason && (
+              <p className="channel-logistics-hint">
+                {t("orders.channelCancel.partnerReason", {
+                  reason: channelCancellation.partnerReason,
+                })}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Quem pediu, quando e por que — a linha CANCELLATION_REQUESTED da
+            timeline so tem hora; o detalhe vive aqui. */}
+        {channelCancellation && (channelCancellation.requestedByName || channelCancellation.reason) && (
+          <dl className="channel-cancel-request">
+            {channelCancellation.requestedAt && (
+              <div>
+                <dt>{logisticsEventLabel(t, "CANCELLATION_REQUESTED")}</dt>
+                <dd>{formatOrderTime(channelCancellation.requestedAt)}</dd>
+              </div>
+            )}
+            {channelCancellation.requestedByName && (
+              <div>
+                <dd>
+                  {t("orders.channelCancel.requestedBy", {
+                    name: channelCancellation.requestedByName,
+                  })}
+                </dd>
+              </div>
+            )}
+            {channelCancellation.reason && (
+              <div>
+                <dd>
+                  {t("orders.channelCancel.requestedReason", {
+                    reason: channelCancellation.reason,
+                  })}
+                </dd>
+              </div>
+            )}
+            {channelCancellation.cancellationCode && (
+              <div>
+                <dd>
+                  {t("orders.channelCancel.requestedCode", {
+                    code: channelCancellation.cancellationCode,
+                  })}
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+
+        {/* REABRIR: so quando o backend diz que o parceiro NAO cancelou e que
+            o estado anterior foi guardado (`canReopen`). Mesma permissao do
+            cancelamento (`order.item.cancel`) e mesma autoridade remota: um
+            botao que devolve 403 e pior que nenhum. */}
+        {channelCancellation?.canReopen && canCancel && (
+          <section className="order-detail-section channel-cancel-reopen">
+            <p className="channel-logistics-hint">
+              {t("orders.channelCancel.reopenHint")}
+            </p>
+            {reopenChannel.isSuccess ? (
+              <p className="channel-code-result is-valid" role="status">
+                {t("orders.channelCancel.reopened")}
+              </p>
+            ) : (
+              <>
+                <button
+                  className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                  onClick={() => {
+                    if (!cancelAuthorityRef.current) return;
+                    reopenChannel.mutate();
+                  }}
+                  disabled={
+                    reopenChannel.isPending || !channelCommandAuthorityKnown
+                  }
+                >
+                  {reopenChannel.isPending
+                    ? t("orders.channelCancel.reopening")
+                    : t("orders.channelCancel.reopen")}
+                </button>
+                {reopenChannel.isError && (
+                  <p className="channel-code-result is-unavailable" role="alert">
+                    {t("orders.channelCancel.reopenError")}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* AGENDADO: o cliente escolheu a hora; o chip warning + as duas horas
+            (entrega e inicio de preparo) ficam na frente de quem decide. */}
+        {isScheduled && (
+          <section className="order-detail-section channel-schedule">
+            <header className="channel-schedule-header">
+              <span className="channel-schedule-chip">
+                <CalendarClock size={13} />
+                {t("orders.channelSchedule.chip")}
+              </span>
+              <strong>{t("orders.channelSchedule.title")}</strong>
+            </header>
+            {schedule?.scheduledTo && (
+              <div className="channel-schedule-row">
+                <span>{t("orders.channelSchedule.deliveryAtLabel")}</span>
+                <strong>{formatScheduleWhen(t, schedule.scheduledTo)}</strong>
+              </div>
+            )}
+            {schedule?.preparationStartAt && (
+              <div className="channel-schedule-row">
+                <span>{t("orders.channelSchedule.prepareAtLabel")}</span>
+                <strong>
+                  {formatScheduleWhen(t, schedule.preparationStartAt)}
+                </strong>
+              </div>
+            )}
+            {/* Hora de RECEBIMENTO (relogio do parceiro quando existe): o SLA
+                do agendado conta do inicio do preparo, mas quem decide precisa
+                ver quando o cliente fechou o pedido. */}
+            {order && (
+              <div className="channel-schedule-row">
+                <span>{t("orders.channelSchedule.receivedAtLabel")}</span>
+                <strong>
+                  {formatScheduleWhen(
+                    t,
+                    channelReceivedAt({
+                      createdAt: order.createdAt,
+                      partnerCreatedAt:
+                        order.channelLink?.partnerCreatedAt ?? null,
+                    }),
+                  )}
+                </strong>
+              </div>
+            )}
+            {preparationNotDue && (
+              <p className="channel-schedule-warning" role="status">
+                {t("orders.channelSchedule.dontStartBefore")}
+              </p>
+            )}
+          </section>
+        )}
+
+        {awaitingReview && (
+          <section className="order-review-panel">
+            <div className="order-review-headline">
+              <strong>{t("orders.review.title")}</strong>
+              <span>
+                {order.origin === "IFOOD"
+                  ? t("orders.review.subtitleIfood")
+                  : t("orders.review.subtitleLink")}
+              </span>
+            </div>
+
+            {showReject && canCancel ? (
+              <div className="order-review-reject">
+                {isIfoodOrder ? (
+                  ifoodReasonPicker
+                ) : (
+                  <>
+                    <label htmlFor="channel-reject-reason">
+                      {t("orders.review.reasonLabel")}
+                    </label>
+                    <input
+                      id="channel-reject-reason"
+                      value={rejectReason}
+                      onChange={(event) => setRejectReason(event.target.value)}
+                      placeholder={t("orders.review.reasonPlaceholder")}
+                      maxLength={200}
+                      autoFocus
+                    />
+                  </>
+                )}
+                <div className="order-review-actions">
+                  <button
+                    className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                    onClick={() => {
+                      setShowReject(false);
+                      setRejectReason("");
+                      setRejectDetail("");
+                      setRejectCode(null);
+                    }}
+                    disabled={reviewing || !canCancel}
+                  >
+                    {t("common.back")}
+                  </button>
+                  <button
+                    className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                    onClick={() => void confirmRejection()}
+                    // iFood: sem codigo escolhido nao ha recusa valida (o
+                    // backend responderia 400). Link: sem motivo o backend
+                    // recusa de qualquer jeito; travar aqui evita a ida ate o
+                    // servidor so para voltar com erro.
+                    disabled={
+                      !canCancel ||
+                      reviewing ||
+                      (isIfoodOrder
+                        ? rejectCode === null
+                        : rejectReason.trim().length < 3)
+                    }
+                  >
+                    {/* O BOTAO conta que o comando esta indo. Era o cartao
+                        flutuante que dizia isso, e ele sumia antes da resposta
+                        do parceiro. */}
+                    {reviewing
+                      ? t("orders.review.rejecting")
+                      : t("orders.review.confirmReject")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="order-review-actions">
+                {/* Recusar exige `order.item.cancel` no backend (a rota E a
+                    lista de motivos). Sem a permissao o botao simplesmente nao
+                    existe — oferece-lo levava a um 403 com o SLA correndo. */}
+                {canCancel && (
+                  <button
+                    className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                    onClick={() => setShowReject(true)}
+                    disabled={reviewing || !channelCommandAuthorityKnown}
+                  >
+                    {t("orders.review.reject")}
+                  </button>
+                )}
+                <button
+                  className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                  onClick={() => {
+                    if (!channelCommandAuthorityKnown) return;
+                    void onAccept();
+                  }}
+                  disabled={reviewing || !channelCommandAuthorityKnown}
+                >
+                  {reviewing
+                    ? t("orders.review.accepting")
+                    : t("orders.review.accept")}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* readyToPickup: um aviso, nao um estado local — o resultado real
+            chega como evento do parceiro. Sucesso trava o botao: avisar duas
+            vezes chamaria o cliente/entregador duas vezes. */}
+        {canNotifyReady && (
+          <section className="order-detail-section channel-ready">
+            <button
+              className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+              disabled={readyNotify.isPending || readyNotify.isSuccess}
+              onClick={() => {
+                if (!readyAuthorityRef.current) return;
+                readyNotify.mutate();
+              }}
+            >
+              <BellRing size={15} />
+              {readyNotify.isPending
+                ? t("orders.channelReady.sending")
+                : readyNotify.isSuccess
+                  ? t("orders.channelReady.done")
+                  : t("orders.channelReady.button")}
+            </button>
+            {readyNotify.isError && (
+              <p className="channel-code-result is-unavailable" role="status">
+                {t("orders.channelReady.error")}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* "Saiu para entrega": o dispatch do pedido no parceiro, pela tela, para
+            a loja que entrega com gente propria. Sucesso trava o botao — o
+            desfecho real chega como evento; e a Central de Rotas, quando usada,
+            enfileira o MESMO comando (mesma chave), sem duplicar. */}
+        {canDispatchOrder && (
+          <section className="order-detail-section channel-ready channel-dispatch">
+            <button
+              className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+              disabled={
+                dispatchNotify.isPending ||
+                dispatchNotify.isSuccess ||
+                // O parceiro ja encerrou o pedido: repetir so compra o mesmo 409.
+                channelDispatchAlreadyConcluded(dispatchNotify.error)
+              }
+              onClick={() => {
+                if (!dispatchAuthorityRef.current) return;
+                dispatchNotify.mutate();
+              }}
+            >
+              <Truck size={15} />
+              {dispatchNotify.isPending
+                ? t("orders.channelDispatch.sending")
+                : dispatchNotify.isSuccess
+                  ? t("orders.channelDispatch.done")
+                  : t("orders.channelDispatch.button")}
+            </button>
+            <p className="channel-logistics-hint">
+              {t("orders.channelDispatch.hint")}
+            </p>
+            {dispatchNotify.isError && (
+              <p className="channel-code-result is-unavailable" role="status">
+                {t(channelDispatchErrorKey(dispatchNotify.error))}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/*
+          * OS DOIS CARTOES DO PEDIDO DE CANAL. ENTREGA responde quem vem, com
+          * quais codigos e para onde; PAGAMENTO responde se cobra na porta e
+          * quanto. Lado a lado quando o painel e largo, empilhados quando nao —
+          * por `auto-fit` na grade, sem medir nada. Antes eram seis secoes soltas
+          * (Atendimento, Orientacao, Pagamento do canal, Logistica do canal...),
+          * com o endereco e o "nao cobrar" crus numa nota de cinco linhas.
+          */}
+        {isChannelOrder && (
+          <div className="channel-cards">
+            <section className="order-detail-section channel-card channel-fulfillment">
+              <header className="channel-card-head">
+                <span className="channel-card-kicker">{fulfillmentTitle}</span>
+                <span className="channel-mode" data-mode={fulfillmentMode}>
+                  {fulfillmentMode === "ifood" && (
+                    <span className="channel-mode-dot" aria-hidden="true" />
+                  )}
+                  {fulfillmentModeLabel}
+                </span>
+              </header>
+
+              {deliveryAddressLine && (
+                <div className="channel-address">
+                  <MapPin size={16} aria-hidden="true" />
+                  <div>
+                    <strong className="channel-address-line">
+                      {deliveryAddressLine}
+                    </strong>
+                    {noteFacts.address?.detail && (
+                      <span className="channel-address-detail">
+                        {noteFacts.address.detail}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {noteFacts.reference && (
+                <p className="channel-reference">
+                  {t("orders.channelCard.reference", {
+                    reference: noteFacts.reference,
+                  })}
+                </p>
+              )}
+
+              {/* OBSERVACOES DA ENTREGA em secao propria, junto do endereco e
+                  ANTES dos itens: e o que o cliente escreveu para o entregador
+                  ("portao azul", "nao tocar a campainha"). Exibicao obrigatoria
+                  da homologacao — ficava enterrada no meio da nota, sem destaque
+                  e sem quebra de linha. */}
+              {channelNote.deliveryObservations && (
+                <section
+                  className="order-detail-section channel-delivery-observations"
+                  role="status"
+                >
+                  <header>
+                    <strong>{t("orders.channelDelivery.observationsTitle")}</strong>
+                  </header>
+                  <p className="channel-delivery-observations-text">
+                    {channelNote.deliveryObservations}
+                  </p>
+                </section>
+              )}
+
+              {/* Linha da nota que o leitor nao reconhece: continua impressa,
+                  com as quebras do servidor (pre-line). Nada da nota some. */}
+              {noteFacts.unknown.length > 0 && (
+                <div className="channel-note-rest">
+                  <span>{t("orders.detail.instruction")}</span>
+                  <strong className="order-fulfillment-note">
+                    {noteFacts.unknown.join("\n")}
+                  </strong>
+                </div>
+              )}
+
+              {order.customerPhone && !logistics?.customerPhoneLocalizer && (
+                <p className="channel-customer-phone">
+                  <Phone size={14} aria-hidden="true" />
+                  <span>{order.customerPhone}</span>
+                </p>
+              )}
+
+              <RemoteDataBoundary
+                state={logisticsState}
+                updatedAt={logisticsQuery.dataUpdatedAt}
+                surface="order-logistics"
+                onRetry={() => logisticsQuery.refetch()}
+                blockInteractionWhenStale
+                empty={
+                  <p className="channel-logistics-hint">
+                    {t("orders.channelLogistics.empty")}
+                  </p>
+                }
+              >
+                {logistics ? (
+                  <>
+                    {/* O codigo NUNCA vira texto corrido de status: fica num
+                      <code> monospace GRANDE com user-select:all — quem confere
+                      seleciona com um clique e compara digito a digito. Sem
+                      assumir comprimento. Pedido encerrado: o ladrilho fica,
+                      tracejado e apagado, como historico. */}
+                    {(logistics.pickupCode !== null ||
+                      logistics.customerPhoneLocalizer !== null) && (
+                      <div className="channel-code-tiles">
+                        {logistics.pickupCode !== null && (
+                          <div
+                            className="channel-code-tile"
+                            data-muted={orderIsLive ? undefined : "true"}
+                            title={t("orders.channelLogistics.pickupCodeHint")}
+                          >
+                            <span className="channel-code-label">
+                              {t("orders.channelCard.pickupLabel")}
+                            </span>
+                            <code className="channel-pickup-code">
+                              {logistics.pickupCode}
+                            </code>
+                            {orderIsLive && (
+                              <small>{t("orders.channelCard.pickupShortHint")}</small>
+                            )}
+                          </div>
+                        )}
+                        {logistics.customerPhoneLocalizer !== null && (
+                          <div
+                            className="channel-code-tile"
+                            data-muted={orderIsLive ? undefined : "true"}
+                            title={t("orders.channelLogistics.localizerHint")}
+                          >
+                            <span className="channel-code-label">
+                              {t("orders.channelCard.localizerLabel")}
+                            </span>
+                            <code className="channel-pickup-code">
+                              {logistics.customerPhoneLocalizer}
+                            </code>
+                            {order.customerPhone && (
+                              <span
+                                className="channel-code-phone"
+                                title={t("orders.detail.phone")}
+                              >
+                                <Phone size={13} aria-hidden="true" />
+                                {order.customerPhone}
+                              </span>
+                            )}
+                            {orderIsLive && (
+                              <small>
+                                {t("orders.channelCard.localizerShortHint")}
+                              </small>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {!orderIsLive &&
+                      (logistics.pickupCode !== null ||
+                        logistics.customerPhoneLocalizer !== null) && (
+                        <p className="channel-code-history">
+                          {t("orders.channelCard.codeHistory")}
+                        </p>
+                      )}
+
+                    {latestLogisticsEvent && (
+                      <p
+                        className="channel-event-latest"
+                        ref={eventMotionRef}
+                        data-tone={
+                          isCancellationEvent(latestLogisticsEvent.fullCode)
+                            ? "danger"
+                            : undefined
+                        }
+                      >
+                        <time>{formatOrderTime(latestLogisticsEvent.at)}</time>
+                        <span>
+                          {logisticsEventLabel(t, latestLogisticsEvent.fullCode)}
+                        </span>
+                      </p>
+                    )}
+
+                    {logistics.courier && (
+                      <div className="channel-courier">
+                        {logistics.courier.photoUrl ? (
+                          <img
+                            className="channel-courier-photo"
+                            src={logistics.courier.photoUrl}
+                            alt=""
+                          />
+                        ) : (
+                          <span
+                            className="channel-courier-avatar"
+                            aria-hidden="true"
+                          >
+                            {(logistics.courier.name ?? "")
+                              .trim()
+                              .charAt(0)
+                              .toUpperCase() || "?"}
+                          </span>
+                        )}
+                        <div>
+                          <strong>
+                            {logistics.courier.name ??
+                              t("orders.channelLogistics.courierFallback")}
+                          </strong>
+                          {courierVehicleLabel(
+                            t,
+                            logistics.courier.vehicleType,
+                          ) && (
+                            <span>
+                              {courierVehicleLabel(
+                                t,
+                                logistics.courier.vehicleType,
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* As ACOES da entrega so existem com o pedido vivo: entregue
+                      ou cancelado, conferir coleta, confirmar entrega e rastrear
+                      entregador nao tem mais o que decidir. */}
+                    {orderIsLive && (
+                      <div className="channel-live-actions">
+                        {logistics.pickupCode !== null && (
+                          <div className="channel-code-check">
+                            {showPickupCheck ? (
+                              <>
+                                <label htmlFor="channel-pickup-check-input">
+                                  {t("orders.channelLogistics.pickupCheckLabel")}
+                                </label>
+                                <div className="channel-code-check-row">
+                                  {/* Sem assumir formato NEM comprimento: o
+                                    contrato do parceiro manda nao assumir tamanho
+                                    (o DTO aceita 1-32), e um codigo com letra ou
+                                    7+ digitos precisa ser conferivel — filtrar
+                                    digitos aqui bloquearia a coleta exatamente no
+                                    caso que o backend suporta. */}
+                                  <input
+                                    id="channel-pickup-check-input"
+                                    maxLength={32}
+                                    value={pickupInput}
+                                    autoFocus
+                                    onChange={(event) => {
+                                      setPickupInput(event.target.value);
+                                      resetPickupCheck();
+                                    }}
+                                  />
+                                  <button
+                                    className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                                    disabled={
+                                      !channelCommandAuthorityKnown ||
+                                      pickupInput.trim().length === 0 ||
+                                      pickupCheck.isPending
+                                    }
+                                    onClick={() => {
+                                      if (!channelCommandAuthorityKnown) return;
+                                      pickupCheck.mutate(pickupInput.trim());
+                                    }}
+                                  >
+                                    {pickupCheck.isPending
+                                      ? t("orders.channelLogistics.checking")
+                                      : t("orders.channelLogistics.checkAction")}
+                                  </button>
+                                  <button
+                                    className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                                    onClick={() => {
+                                      setShowPickupCheck(false);
+                                      setPickupInput("");
+                                      resetPickupCheck();
+                                    }}
+                                  >
+                                    {t("common.back")}
+                                  </button>
+                                </div>
+                                {pickupCheck.data && (
+                                  <p
+                                    className={`channel-code-result ${
+                                      pickupCheck.data.valid
+                                        ? "is-valid"
+                                        : "is-invalid"
+                                    }`}
+                                    role="status"
+                                  >
+                                    {pickupCheck.data.valid
+                                      ? t("orders.channelLogistics.pickupValid")
+                                      : t(
+                                          "orders.channelLogistics.pickupInvalid",
+                                        )}{" "}
+                                    {pickupCheck.data.source === "PARTNER"
+                                      ? t("orders.channelLogistics.sourcePartner")
+                                      : t("orders.channelLogistics.sourceLocal")}
+                                  </p>
+                                )}
+                                {pickupCheck.isError && (
+                                  <p
+                                    className="channel-code-result is-unavailable"
+                                    role="status"
+                                  >
+                                    {t("orders.channelLogistics.checkUnavailable")}
+                                  </p>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                                disabled={!channelCommandAuthorityKnown}
+                                onClick={() => setShowPickupCheck(true)}
+                              >
+                                {t("orders.channelLogistics.checkPickup")}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Confirmacao de entrega e da ENTREGA PROPRIA: com
+                          logistica do iFood quem conclui e o parceiro, e
+                          oferecer o botao aqui concluiria o pedido de outra
+                          operacao. */}
+                        {logistics.deliveredBy === "MERCHANT" &&
+                          canConfirmDelivery &&
+                          channelCommandAuthorityKnown && (
+                            <div className="channel-code-check">
+                              {showDropConfirm ? (
+                                <>
+                                  <label htmlFor="channel-drop-confirm-input">
+                                    {t("orders.channelLogistics.dropConfirmLabel")}
+                                  </label>
+                                  <div className="channel-code-check-row">
+                                    {/* Mesma regra do codigo de coleta: sem
+                                      assumir formato nem comprimento (DTO aceita
+                                      1-32). */}
+                                    <input
+                                      id="channel-drop-confirm-input"
+                                      maxLength={32}
+                                      value={dropInput}
+                                      autoFocus
+                                      onChange={(event) => {
+                                        setDropInput(event.target.value);
+                                        resetDropVerify();
+                                      }}
+                                    />
+                                    <button
+                                      className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                                      disabled={
+                                        !deliveryConfirmAuthorityRef.current ||
+                                        dropInput.trim().length === 0 ||
+                                        dropVerify.isPending
+                                      }
+                                      onClick={() => {
+                                        if (!deliveryConfirmAuthorityRef.current)
+                                          return;
+                                        dropVerify.mutate(dropInput.trim());
+                                      }}
+                                    >
+                                      {dropVerify.isPending
+                                        ? t("orders.channelLogistics.confirming")
+                                        : t(
+                                            "orders.channelLogistics.confirmAction",
+                                          )}
+                                    </button>
+                                    <button
+                                      className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                                      onClick={() => {
+                                        setShowDropConfirm(false);
+                                        setDropInput("");
+                                        resetDropVerify();
+                                      }}
+                                    >
+                                      {t("common.back")}
+                                    </button>
+                                  </div>
+                                  {dropVerify.data &&
+                                    (dropVerify.data.valid ? (
+                                      <p
+                                        className="channel-code-result is-valid"
+                                        role="status"
+                                      >
+                                        {t("orders.channelLogistics.dropValid")}
+                                      </p>
+                                    ) : dropVerify.data.unavailable ? (
+                                      <p
+                                        className="channel-code-result is-unavailable"
+                                        role="status"
+                                      >
+                                        {t(
+                                          "orders.channelLogistics.dropUnavailable",
+                                        )}
+                                      </p>
+                                    ) : (
+                                      <p
+                                        className="channel-code-result is-invalid"
+                                        role="status"
+                                      >
+                                        {t("orders.channelLogistics.dropInvalid")}
+                                      </p>
+                                    ))}
+                                  {dropVerify.isError && (
+                                    <p
+                                      className="channel-code-result is-unavailable"
+                                      role="status"
+                                    >
+                                      {t("orders.channelLogistics.dropUnavailable")}
+                                    </p>
+                                  )}
+                                </>
+                              ) : (
+                                <button
+                                  className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                                  disabled={!deliveryConfirmAuthorityRef.current}
+                                  onClick={() => setShowDropConfirm(true)}
+                                >
+                                  {t("orders.channelLogistics.confirmDelivery")}
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                        {/* So logistica do IFOOD tem tracking — e so DEPOIS da
+                          alocacao (`trackingAvailable`, calculado pelo backend a
+                          partir do ASSIGN_DRIVER na timeline). Antes disso o
+                          botao fica desabilitado com o motivo dito: chamar o
+                          endpoint sem entregador so queimaria o rate limit para
+                          ouvir 404. */}
+                        {logistics.deliveredBy === "IFOOD" && (
+                          <div className="channel-tracking">
+                            <button
+                              className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                              disabled={trackingQuery.isFetching || !trackingAvailable}
+                              onClick={() => {
+                                if (!channelAuthorityRef.current) return;
+                                if (trackingRequested) void trackingQuery.refetch();
+                                else setTrackingRequested(true);
+                              }}
+                            >
+                              <MapPin size={15} />
+                              {trackingQuery.isFetching
+                                ? t("orders.channelLogistics.trackingLoading")
+                                : t("orders.channelLogistics.trackingButton")}
+                            </button>
+                            {!trackingAvailable && (
+                              <p
+                                className="channel-code-result is-unavailable"
+                                role="status"
+                              >
+                                {t("orders.channelLogistics.trackingNotAllocated")}
+                              </p>
+                            )}
+                            {trackingRequested &&
+                              tracking &&
+                              (tracking.unavailable ? (
+                                <p
+                                  className="channel-code-result is-unavailable"
+                                  role="status"
+                                >
+                                  {tracking.reason === "NOT_ALLOCATED"
+                                    ? t("orders.channelLogistics.trackingNotAllocated")
+                                    : tracking.reason === "NOT_IFOOD_LOGISTICS"
+                                      ? t("orders.channelLogistics.trackingNotIfood")
+                                      : t("orders.channelLogistics.trackingError")}
+                                </p>
+                              ) : typeof tracking.latitude === "number" &&
+                                typeof tracking.longitude === "number" ? (
+                                <div
+                                  className="channel-tracking-position"
+                                  role="status"
+                                >
+                                  <strong>
+                                    {t("orders.channelLogistics.trackingPosition", {
+                                      latitude: tracking.latitude.toFixed(5),
+                                      longitude: tracking.longitude.toFixed(5),
+                                    })}
+                                  </strong>
+                                  {tracking.expectedDelivery && (
+                                    <span>
+                                      {t("orders.channelLogistics.trackingEta", {
+                                        time: formatOrderTime(
+                                          tracking.expectedDelivery,
+                                        ),
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                /* 2xx sem coordenada utilizavel (sandbox manda
+                                 0,0; o adapter zera para null): posicao ausente e
+                                 estado, e null.toFixed derrubaria o painel
+                                 inteiro. */
+                                <div
+                                  className="channel-tracking-position"
+                                  role="status"
+                                >
+                                  <strong>
+                                    {t("orders.channelLogistics.trackingNoPosition")}
+                                  </strong>
+                                  {tracking.expectedDelivery && (
+                                    <span>
+                                      {t("orders.channelLogistics.trackingEta", {
+                                        time: formatOrderTime(
+                                          tracking.expectedDelivery,
+                                        ),
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            {trackingRequested && trackingQuery.isError && (
+                              <p
+                                className="channel-code-result is-unavailable"
+                                role="status"
+                              >
+                                {t("orders.channelLogistics.trackingError")}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* A historia da entrega, contada e recolhida: o ultimo
+                      evento ja esta a vista logo acima. Evento fora do mapa
+                      aparece cru em vez de sumir. */}
+                    {logistics.timeline.length > 0 && (
+                      <details className="channel-events">
+                        <summary>
+                          <ChevronDown size={14} aria-hidden="true" />
+                          {t("orders.channelCard.events", {
+                            count: logistics.timeline.length,
+                          })}
+                        </summary>
+                        <ol className="channel-logistics-timeline">
+                          {logistics.timeline.map((event, index) => (
+                            <li
+                              key={`${event.fullCode}-${event.at}-${index}`}
+                              data-tone={
+                                isCancellationEvent(event.fullCode)
+                                  ? "danger"
+                                  : index === logistics.timeline.length - 1
+                                    ? "latest"
+                                    : undefined
+                              }
+                            >
+                              <span>{formatOrderTime(event.at)}</span>
+                              <strong>
+                                {logisticsEventLabel(t, event.fullCode)}
+                              </strong>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                  </>
+                ) : null}
+              </RemoteDataBoundary>
+            </section>
+
+            {/* Exibicao obrigatoria de homologacao: bandeira do cartao, pre-pago
+                no app vs cobranca na entrega, TROCO em dinheiro, cupom com o
+                patrocinador dito (quem paga a conta do desconto muda a
+                conciliacao) e CPF/CNPJ para a nota. A decisao da porta — cobrar
+                ou nao — vem primeiro, num aviso so. */}
+            {hasPaymentCard && (
+              <section className="order-detail-section channel-card channel-payment">
+                <header className="channel-card-head">
+                  <span className="channel-card-kicker">
+                    {t("orders.channelCard.paymentTitle")}
+                  </span>
+                </header>
+
+                {mustCollect ? (
+                  <div
+                    className="channel-payment-callout"
+                    data-tone="warning"
+                    role="status"
+                  >
+                    <Banknote size={22} aria-hidden="true" />
+                    <div className="channel-payment-callout-text">
+                      <strong>
+                        {noteFacts.collect
+                          ? t("orders.channelPayment.collectAmount", {
+                              amount: noteFacts.collect,
+                            })
+                          : t("orders.channelPayment.payOnDelivery")}
+                      </strong>
+                      {changeNotes}
+                    </div>
+                  </div>
+                ) : allPrepaid ? (
+                  <div className="channel-payment-callout" data-tone="success">
+                    <CircleCheck size={22} aria-hidden="true" />
+                    <div className="channel-payment-callout-text">
+                      <strong>{t("orders.channelPayment.prepaid")}</strong>
+                      <span>{t("orders.channelPayment.prepaidHint")}</span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {paymentMethods.length > 0 && (
+                  <ul className="channel-payment-methods">
+                    {paymentMethods.map((method, index) => (
+                      <li
+                        key={`method-${index}`}
+                        className="channel-payment-method"
+                        data-prepaid={
+                          method.prepaid === true
+                            ? "true"
+                            : method.prepaid === false
+                              ? "false"
+                              : undefined
+                        }
+                      >
+                        {method.brand
+                          ? `${method.brand} · ${paymentMethodLabel(t, method.method)}`
+                          : paymentMethodLabel(t, method.method)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!mustCollect && hasChangeNotes && (
+                  <div className="channel-payment-changes" role="status">
+                    {changeNotes}
+                  </div>
+                )}
+
+                <dl className="channel-payment-sum">
+                  {noteFacts.deliveryFee && (
+                    <div>
+                      <dt>{t("orders.channelPayment.deliveryFee")}</dt>
+                      <dd>{noteFacts.deliveryFee}</dd>
+                    </div>
+                  )}
+                  {noteFacts.partnerFees && (
+                    <div>
+                      <dt>{t("orders.channelPayment.partnerFees")}</dt>
+                      <dd>{noteFacts.partnerFees}</dd>
+                    </div>
+                  )}
+                  {benefits.map((benefit, index) => (
+                    <div key={`benefit-${index}`} className="is-benefit">
+                      <dt>
+                        {benefit.sponsor === "IFOOD"
+                          ? t("orders.channelPayment.benefitIfood")
+                          : benefit.sponsor === "MERCHANT"
+                            ? t("orders.channelPayment.benefitMerchant")
+                            : t("orders.channelPayment.benefitOther", {
+                                sponsor: benefit.sponsor ?? "?",
+                              })}
+                        {benefit.description ? ` · ${benefit.description}` : ""}
+                      </dt>
+                      <dd>−{formatOrderMoney(benefit.valueCents)}</dd>
+                    </div>
+                  ))}
+                  <div className="is-total">
+                    <dt>{t("orders.detail.orderTotal")}</dt>
+                    <dd title={orderTotalTitle}>{orderTotalText}</dd>
+                  </div>
+                </dl>
+
+                {noteFacts.divergence && (
+                  <p className="channel-payment-divergence" role="status">
+                    {t("orders.channelPayment.divergence", {
+                      amount: noteFacts.divergence,
+                    })}
+                  </p>
+                )}
+
+                {customerDocument !== null && (
+                  <div className="channel-payment-document-row">
+                    <span>{t("orders.channelPayment.document")}</span>
+                    <code className="channel-payment-document">
+                      {customerDocument}
+                    </code>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        {!isChannelOrder && order.channel !== "DINE_IN" && (
+          <section className="order-detail-section order-fulfillment-card">
+            <header>
+              <strong>{t("orders.detail.fulfillment")}</strong>
+            </header>
+            <div>
+              <span>{t("orders.detail.customer")}</span>
+              <strong>
+                {order.customerName || t("orders.detail.customerFallback")}
+              </strong>
+            </div>
+            {order.customerPhone && (
+              <div>
+                <span>{t("orders.detail.phone")}</span>
+                <strong>{order.customerPhone}</strong>
+              </div>
+            )}
+            {order.delivery?.addressLine && (
+              <div>
+                <span>{t("orders.detail.destination")}</span>
+                <strong>{order.delivery.addressLine}</strong>
+              </div>
+            )}
+            {/* Pedido do link publico e da casa: a nota nao tem prefixo
+                conhecido e cai inteira aqui, com as quebras de linha (pre-line). */}
+            {fulfillmentNoteRest && (
+              <div>
+                <span>{t("orders.detail.instruction")}</span>
+                <strong className="order-fulfillment-note">
+                  {fulfillmentNoteRest}
+                </strong>
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="order-detail-section order-items-card">
+          <header>
+            <strong>{t("orders.detail.orderItems")}</strong>
+            <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
+          </header>
+          {/* OBSERVACOES DO PEDIDO (extraInfo do parceiro): o que o cliente pediu
+              a LOJA ("sem talher", "cortar em 8"). Faixa propria em cima dos
+              itens — quem le esta e a cozinha, nao o entregador. */}
+          {isChannelOrder && channelNote.orderObservations && (
+            <section
+              className="order-detail-section channel-delivery-observations channel-order-observations"
+              role="status"
+            >
+              <header>
+                <strong>{t("orders.channelDelivery.orderObservationsTitle")}</strong>
+              </header>
+              <p className="channel-delivery-observations-text">
+                {channelNote.orderObservations}
+              </p>
+            </section>
+          )}
+          <OrderItemsList items={order.items ?? []} />
+        </section>
+
+        {(order.kitchenTickets?.length ?? 0) > 0 && (
+          <section className="order-detail-section order-production-card">
+            <header>
+              <strong>{t("orders.detail.production")}</strong>
+            </header>
+            <div className="order-production-list">
+              {order.kitchenTickets?.map((ticket) => {
+                // A hora que conta para cada estado: quando ficou pronta, quando
+                // saiu, quando comecou. Sem carimbo, sem hora inventada.
+                const at =
+                  ticket.status === "READY"
+                    ? ticket.readyAt
+                    : ticket.status === "DELIVERED"
+                      ? ticket.deliveredAt
+                      : ticket.status === "IN_PREPARATION"
+                        ? ticket.startedAt
+                        : null;
+                return (
+                  <span
+                    key={ticket.id}
+                    className="order-production-chip"
+                    data-tone={ticketStatusTones[ticket.status] ?? "info"}
+                  >
+                    <b>
+                      {ticket.kitchenStation?.name ??
+                        t("orders.detail.stationFallback")}
+                    </b>
+                    <span>
+                      {ticketStatusKeys[ticket.status]
+                        ? t(ticketStatusKeys[ticket.status])
+                        : ticket.status}
+                      {at ? ` ${formatOrderTime(at)}` : ""}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {bill && (
+          <section className="order-detail-section">
+            <header>
+              <strong>{t("orders.detail.linkedBill")}</strong>
+            </header>
+            <div className="order-bill-link">
+              <CircleDollarSign size={18} />
+              <div>
+                <strong>{t(billStatusKey[bill.status])}</strong>
+                <span>
+                  {t("orders.detail.billTotal", {
+                    amount: formatOrderMoney(bill.totalCents),
+                  })}
+                </span>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <OrderTimeline order={order} />
+      </div>
     </aside>
   );
 }
