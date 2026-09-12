@@ -123,7 +123,11 @@ function sinceText(
   kind: "since" | "dispatchedSince",
 ): string {
   if (minutes < 60) return t(`orders.row.${kind}`, { count: minutes });
-  return t(`orders.row.${kind}Elapsed`, { elapsed: formatElapsed(minutes) });
+  // Chaves LITERAIS: uma varredura de chave nos catalogos precisa enxerga-las.
+  const elapsed = formatElapsed(minutes);
+  return kind === "since"
+    ? t("orders.row.sinceElapsed", { elapsed })
+    : t("orders.row.dispatchedSinceElapsed", { elapsed });
 }
 
 function mmss(ms: number) {
