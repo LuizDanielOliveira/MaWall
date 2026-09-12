@@ -4707,6 +4707,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     },
   ): Promise<CommandOutcome> {
     const code = nullableText(command.payload?.code);
+    const description = nullableText(command.payload?.description);
     if (!code) {
       return {
         kind: 'PERMANENT',
@@ -4724,12 +4725,23 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          // Contrato da doc do Order (Endpoints > Solicitar cancelamento):
-          // `{"reason": "501"}`, o CODIGO da lista de cancellationReasons.
-          // Ate 11/09/2026 ia a DESCRICAO em `reason` e um `cancellationCode`
-          // fora do contrato; o sandbox aceitava e o wizard zerou o cenario
-          // "Pedido Cancelado". A descricao segue no diario e na auditoria.
-          body: JSON.stringify({ reason: code }),
+          // A DOC MENTE AQUI, E A MEDICAO DESMENTIU DUAS VEZES.
+          //
+          // A pagina "Endpoints > Solicitar cancelamento" mostra
+          // `{"reason": "501"}` e nada mais. Em 11/09/2026 troquei o corpo por
+          // esse, passando por cima do que a sonda desta casa ja tinha provado.
+          // Na homologacao de 12/09 as 23:00 a API respondeu, palavra por
+          // palavra: HTTP 400 "Invalid cancellation request: Field
+          // 'cancellationCode' is required", e "Pedido Cancelado" foi o UNICO
+          // cenario a zerar num relatorio de 50/60.
+          //
+          // O corpo que o parceiro ACEITA (202) leva os DOIS campos — provado
+          // pela sonda e em campo no pedido 1173. Doc contra medicao: vence a
+          // medicao.
+          body: JSON.stringify({
+            reason: description ?? code,
+            cancellationCode: code,
+          }),
         }),
       );
       if (response.status >= 200 && response.status < 300) {

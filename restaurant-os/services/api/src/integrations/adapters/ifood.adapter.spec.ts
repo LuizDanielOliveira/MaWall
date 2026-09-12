@@ -4497,8 +4497,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(call?.url).toContain(
         '/order/v1.0/orders/order-1/requestCancellation',
       );
-      // Contrato da doc: `reason` e o CODIGO, e nada alem dele.
-      expect(JSON.parse(call?.body ?? '{}')).toEqual({ reason: '503' });
+      // MEDIDO, nao lido: sem `cancellationCode` o parceiro responde 400
+      // "Field 'cancellationCode' is required" — foi o que zerou o cenario
+      // "Pedido Cancelado" na homologacao de 12/09/2026 as 23:00.
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        reason: 'ITEM INDISPONIVEL',
+        cancellationCode: '503',
+      });
     });
 
     it('sem codigo nao ha chamada de rede — o parceiro recusaria', async () => {
