@@ -120,7 +120,11 @@ test("nenhuma tela da area inventa rotulo, grupo ou tom do proximo passo", () =>
 
 test("a linha e o agrupador importam a tabela — e e de la que sai a decisao", () => {
   const card = readFileSync(ORDERS_DIR + "OrderCard.tsx", "utf8");
-  const center = readFileSync(ORDERS_DIR + "OrdersCenter.tsx", "utf8");
+  // O AGRUPADOR saiu da Central: ele era um `useMemo` de sessenta linhas que
+  // nenhum teste conseguia avaliar, e virou funcao pura em
+  // `orders-summary-scope.ts`. A posse continua a mesma — quem agrupa importa
+  // a tabela —, so mudou de arquivo.
+  const center = readFileSync(ORDERS_DIR + "orders-summary-scope.ts", "utf8");
   const list = readFileSync(ORDERS_DIR + "OrdersList.tsx", "utf8");
 
   const importaDaTabela = (fonte, simbolo) =>

@@ -33,19 +33,14 @@ import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
-import {
-  orderDisputeOf,
-  orderGroup,
-  type OrderGroupKey,
-} from "./orders-next-action";
+import type { OrderGroupKey } from "./orders-next-action";
+import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
 import type { OrdersFilters } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
   formatOrderTime,
   getOrderErrorMessage,
   getOrderPeriodRange,
-  getOrderScheduledStart,
-  isOrderLate,
 } from "./orders.utils";
 import {
   AUTO_PRINT_CLAIM_KEY,
@@ -455,6 +450,45 @@ export function OrdersCenter({
   });
 
   /*
+   * O AGREGADO DO CABECALHO DOS GRUPOS — com os MESMOS filtros da lista.
+   *
+   * O de cima descreve o PERIODO e alimenta as metricas e os chips: um
+   * rascunho de outra origem continua acendendo "Aceitar 3" mesmo com a faixa
+   * em "iFood", que e o que aquele numero existe para fazer. O de baixo
+   * descreve o RECORTE, e e o unico que pode virar o "4 de 9" de um grupo —
+   * senao o cabecalho diz o dia inteiro ao lado de uma lista filtrada.
+   *
+   * Sem filtro nenhum os dois `queryKey` sao IGUAIS e o react-query serve os
+   * dois da mesma entrada: o custo so existe quando o operador recorta.
+   */
+  const summaryScope = useMemo(
+    () =>
+      summaryScopeOf({
+        status: filters.status,
+        origin: filters.origin,
+        tableId: filters.tableId,
+        search: deferredSearch,
+        lateOnly: filters.lateOnly,
+        chip,
+      }),
+    [chip, deferredSearch, filters.lateOnly, filters.origin, filters.status, filters.tableId],
+  );
+  const scopedSummaryParams = useMemo(
+    () => ({ ...periodRange, ...summaryScope.query }),
+    [periodRange, summaryScope],
+  );
+  const scopedSummaryQuery = useQuery({
+    queryKey: ["orders", "summary", scopedSummaryParams],
+    queryFn: () => api.ordersSummary(token as string, scopedSummaryParams),
+    // Sem `coversList` o agregado nao pode virar numero de cabecalho, entao
+    // nem vale a chamada: a tela conta o que tem em maos.
+    enabled: Boolean(token && canView && summaryScope.coversList),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+
+  /*
    * "PRONTO PARA SAIR" TEM CONSULTA PROPRIA, sem a pagina de 30.
    *
    * Agrupar apenas a pagina corrente esconderia uma comanda pronta na pagina 2
@@ -470,15 +504,33 @@ export function OrdersCenter({
    * chega de graca na consulta de resumo. Numero de cabecalho nao se paga com
    * objeto baixado.
    */
+  /*
+   * ELA OBEDECE O MESMO RECORTE. Sem isso a consulta de PRONTO trazia pedidos
+   * de qualquer origem, mesa ou busca: com a faixa em "iFood" a lista mostrava
+   * comanda de balcao no grupo "Pronto para sair", contradizendo o filtro que
+   * o operador acabou de marcar — e desalinhando a pagina do agregado que
+   * escreve o total daquele grupo.
+   */
+  const readyQueryParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "READY",
+      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
+      search: deferredSearch || undefined,
+      lateOnly: filters.lateOnly || undefined,
+      limit: READY_GROUP_PAGE_SIZE,
+    }),
+    [deferredSearch, filters.lateOnly, filters.origin, filters.tableId, periodRange],
+  );
   const readyQuery = useQuery({
-    queryKey: ["orders", "ready", periodRange],
-    queryFn: () =>
-      api.orders(token as string, {
-        ...periodRange,
-        status: "READY",
-        limit: READY_GROUP_PAGE_SIZE,
-      }),
-    enabled: Boolean(token && canView),
+    queryKey: ["orders", "ready", readyQueryParams],
+    queryFn: () => api.orders(token as string, readyQueryParams),
+    // Com um status escolhido na barra, a lista principal ja e a autoridade do
+    // recorte: uma segunda consulta presa em READY so poderia contradize-la.
+    enabled: Boolean(
+      token && canView && (filters.status === "ALL" || filters.status === "READY"),
+    ),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
@@ -704,121 +756,35 @@ export function OrdersCenter({
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
   /*
-   * A UNIAO DAS DUAS FONTES, agrupada pela TABELA UNICA.
+   * A UNIAO DAS DUAS FONTES, agrupada pela TABELA UNICA — e com o cabecalho
+   * contando a verdade sobre o RECORTE que esta na tela.
    *
-   * `orders` e a pagina de 30 com os filtros do operador; `readyOrders` e o
-   * recorte proprio de PRONTO, que existe para que uma comanda pronta na
-   * pagina 2 nao fique invisivel. O mesmo pedido pode vir nas duas — o id manda.
+   * A conta mora em `orders-summary-scope.ts`, pura e avaliada em teste.
+   * Enquanto ela vivia aqui dentro do `useMemo`, a unica prova possivel era
+   * ler o texto-fonte — e foi assim que o cabecalho passou a exibir o agregado
+   * do periodo INTEIRO ao lado de uma lista filtrada sem que nada reprovasse.
    */
-  const groups = useMemo<OrdersListGroup[]>(() => {
-    const byId = new Map<string, Order>();
-    for (const order of orders) byId.set(order.id, order);
-    for (const order of readyOrders) {
-      if (!byId.has(order.id)) byId.set(order.id, order);
-    }
-
-    const matchesChip = (order: Order) => {
-      if (!chip) return true;
-      if (chip === "accept") return order.status === "DRAFT";
-      if (chip === "dispute") return disputeDeadlineByOrderId.has(order.id);
-      if (chip === "ready") return order.status === "READY";
-      return isOrderLate(order, now);
-    };
-
-    const buckets = new Map<OrderGroupKey, Order[]>();
-    const deadlines = new Map<OrderGroupKey, number>();
-
-    for (const order of byId.values()) {
-      if (!matchesChip(order)) continue;
-      const scheduledStart = getOrderScheduledStart(order);
-      const key = orderGroup({
-        order,
-        // A MESMA leitura da disputa que a linha usa (orderDisputeOf), e nao
-        // uma segunda escrita do mesmo booleano sobre dinheiro.
-        ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
-        late: isOrderLate(order, now),
-        scheduledAheadAt:
-          scheduledStart && scheduledStart.getTime() > now
-            ? scheduledStart.toISOString()
-            : null,
-      });
-      const bucket = buckets.get(key) ?? [];
-      bucket.push(order);
-      buckets.set(key, bucket);
-
-      // Prazo mais curto do grupo: disputa ou aceite do parceiro.
-      const running: number[] = [];
-      const dispute = disputeDeadlineByOrderId.get(order.id);
-      if (dispute) {
-        const at = Date.parse(dispute);
-        if (Number.isFinite(at)) running.push(at);
-      }
-      if (order.origin === "IFOOD" && order.status === "DRAFT") {
-        const at = channelAcceptanceDeadlineMs({
-          createdAt: order.createdAt,
-          partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-        });
-        if (at !== null) running.push(at);
-      }
-      for (const at of running) {
-        const current = deadlines.get(key);
-        if (current === undefined || at < current) deadlines.set(key, at);
-      }
-    }
-
-    const summary = summaryQuery.data;
-    const countOf = (...statuses: OrderStatus[]) =>
-      statuses.reduce((sum, status) => sum + (summary?.byStatus[status] ?? 0), 0);
-
-    return [...buckets.entries()].map(([key, list]) => {
-      /*
-       * O TOTAL do cabecalho e o do SERVIDOR, nao o da pagina — e por isso que
-       * "4 de 9" pode existir. Com um chip ativo a lista esta recortada e o
-       * agregado descreve outra coisa: ali o total volta a ser o que esta na
-       * tela, senao o cabecalho mentiria ao contrario.
-       */
-      let groupTotal = list.length;
-      if (!chip && summary) {
-        if (key === "decidir") {
-          /*
-           * O GRUPO MAIS URGENTE TAMBEM CONTA A VERDADE.
-           *
-           * Ele ficava em `list.length` — a pagina de 30 — e portanto o
-           * rascunho com prazo de 8 minutos que caiu na pagina 2 nao era
-           * anunciado em lugar nenhum. Todo pedido DRAFT mora aqui (a tabela
-           * nao tem outro destino para ele), entao o agregado por status e um
-           * piso honesto, de graca, sem baixar pedido nenhum.
-           */
-          groupTotal = Math.max(groupTotal, countOf("DRAFT"));
-        } else if (key === "prontos") {
-          // AGREGADO, nao contagem de objetos baixados: a consulta propria de
-          // PRONTO traz so o que a lista mostra (READY_GROUP_PAGE_SIZE).
-          groupTotal = Math.max(groupTotal, countOf("READY"));
-        } else if (key === "producao") {
-          groupTotal = Math.max(
-            groupTotal,
-            countOf("SENT", "IN_PREPARATION", "PARTIALLY_READY"),
-          );
-        } else if (key === "concluidos") {
-          groupTotal = Math.max(groupTotal, countOf("DELIVERED", "CANCELLED"));
-        }
-      }
-      const deadline = deadlines.get(key);
-      return {
-        key,
-        orders: list,
-        total: groupTotal,
-        deadline: deadline ? new Date(deadline).toISOString() : null,
-      };
-    });
-  }, [
-    chip,
-    disputeDeadlineByOrderId,
-    now,
-    orders,
-    readyOrders,
-    summaryQuery.data,
-  ]);
+  const groups = useMemo<OrdersListGroup[]>(
+    () =>
+      buildOrdersGroups({
+        orders,
+        readyOrders,
+        chip,
+        now,
+        disputeDeadlineByOrderId,
+        summary: scopedSummaryQuery.data,
+        coversList: summaryScope.coversList,
+      }),
+    [
+      chip,
+      disputeDeadlineByOrderId,
+      now,
+      orders,
+      readyOrders,
+      scopedSummaryQuery.data,
+      summaryScope,
+    ],
+  );
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
