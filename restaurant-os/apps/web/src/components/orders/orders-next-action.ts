@@ -200,6 +200,28 @@ function hasOpenDispute(input: OrderNextActionInput): boolean {
 }
 
 /**
+ * A DISPUTA DESTE PEDIDO, LIDA UMA VEZ SO — e sobre DINHEIRO.
+ *
+ * A existencia da disputa e a CHAVE no mapa (`has`); o prazo e o VALOR
+ * (`get`), que o parceiro nem sempre publica. Sao duas perguntas diferentes, e
+ * foi por confundi-las que a onda nasceu com duas leituras do mesmo booleano:
+ * a linha fazia `Boolean(disputeExpiresAt)` e o agrupador fazia
+ * `mapa.has(id)`. A disputa aberta SEM prazo publicado (que continua valendo
+ * dinheiro) existia para o grupo "Decidir agora" e nao existia para a linha
+ * que o operador le — o pedido caia no grupo urgente dizendo "Pronto para
+ * sair". Uma fonte, os dois campos, sempre juntos.
+ */
+export function orderDisputeOf(
+  orderId: string,
+  disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>,
+): Pick<OrderNextActionInput, "disputeOpen" | "disputeExpiresAt"> {
+  return {
+    disputeOpen: disputeDeadlineByOrderId?.has(orderId) === true,
+    disputeExpiresAt: disputeDeadlineByOrderId?.get(orderId) ?? null,
+  };
+}
+
+/**
  * O PEDIDO 6374 DA HOMOLOGACAO. iFood de entrega que o passe antigo gravou
  * como DELIVERED sem despacho nenhum: o parceiro nunca recebeu DISPATCH_ORDER.
  *

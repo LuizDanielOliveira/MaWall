@@ -156,9 +156,7 @@ export function OrdersList({
                     now={now}
                     scheduled={resolveScheduledChip(order, scheduledByOrderId)}
                     isNew={newOrderIds?.has(order.id)}
-                    disputeExpiresAt={
-                      disputeDeadlineByOrderId?.get(order.id) ?? null
-                    }
+                    disputeDeadlineByOrderId={disputeDeadlineByOrderId}
                     onSelect={() => onSelect(order.id)}
                   />
                 ))}

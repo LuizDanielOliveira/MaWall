@@ -33,7 +33,11 @@ import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
-import { orderGroup, type OrderGroupKey } from "./orders-next-action";
+import {
+  orderDisputeOf,
+  orderGroup,
+  type OrderGroupKey,
+} from "./orders-next-action";
 import type { OrdersFilters } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
@@ -700,8 +704,9 @@ export function OrdersCenter({
       const scheduledStart = getOrderScheduledStart(order);
       const key = orderGroup({
         order,
-        disputeOpen: disputeDeadlineByOrderId.has(order.id),
-        disputeExpiresAt: disputeDeadlineByOrderId.get(order.id) ?? null,
+        // A MESMA leitura da disputa que a linha usa (orderDisputeOf), e nao
+        // uma segunda escrita do mesmo booleano sobre dinheiro.
+        ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
         late: isOrderLate(order, now),
         scheduledAheadAt:
           scheduledStart && scheduledStart.getTime() > now

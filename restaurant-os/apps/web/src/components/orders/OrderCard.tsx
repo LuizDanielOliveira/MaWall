@@ -6,6 +6,7 @@ import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import {
+  orderDisputeOf,
   orderNextAction,
   orderRowState,
   type NextActionClock,
@@ -157,7 +158,7 @@ export function OrderCard({
   scheduled,
   isNew,
   deliveredBy,
-  disputeExpiresAt,
+  disputeDeadlineByOrderId,
   onSelect,
 }: {
   order: Order;
@@ -176,8 +177,13 @@ export function OrderCard({
    * supor frota propria e mandar despachar no escuro.
    */
   deliveredBy?: string | null;
-  /** Prazo da disputa aberta deste pedido, quando ha uma. */
-  disputeExpiresAt?: string | null;
+  /**
+   * Disputas ABERTAS por pedido (id -> prazo, ou null quando o parceiro nao o
+   * publicou). O MAPA, nunca so o prazo: a linha precisa das duas perguntas
+   * ("ha disputa?" e "ate quando?"), e recebe-las separadas foi o que fez a
+   * linha e o agrupador discordarem sobre o mesmo pedido — em dinheiro.
+   */
+  disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
@@ -211,8 +217,9 @@ export function OrderCard({
   const nextInput: OrderNextActionInput = {
     order,
     deliveredBy,
-    disputeExpiresAt,
-    disputeOpen: Boolean(disputeExpiresAt),
+    // A disputa vem da MESMA leitura que o agrupador usa. Escrever
+    // `disputeOpen` aqui foi a terceira leitura divergente do mesmo pedido.
+    ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
     acceptanceDeadlineMs: acceptanceDeadline,
     late,
     scheduledAheadAt:
