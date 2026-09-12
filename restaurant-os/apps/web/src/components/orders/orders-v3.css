@@ -601,11 +601,6 @@
 /*
  * A chegada vale por ID NOVO, nunca ao montar/filtrar/paginar. O anel vive num
  * ::after e anima SO opacity e transform (nunca box-shadow, que e a regra R2).
- *
- * Quem publica `data-operational-change` na LINHA e a chegada da lista
- * (`use-orders-row-flip.ts`): antes o atributo so ia para o chip do proximo
- * passo e esta regra nunca casava. A viagem entre grupos e FLIP em WAAPI (so
- * transform), sem regra de CSS.
  */
 @keyframes orders-row-arrive {
   from {
@@ -721,3 +716,10 @@
   background: var(--ros-color-ivory-300);
   color: var(--ros-text-soft);
 }
+
+/*
+ * A regra `.order-row[data-operational-change]` (bloco MOVIMENTO, acima) passa
+ * a casar: quem publica o atributo na LINHA e a chegada da lista
+ * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
+ * viagem entre grupos e FLIP em WAAPI (so transform), sem regra de CSS.
+ */
