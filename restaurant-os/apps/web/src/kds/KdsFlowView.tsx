@@ -119,7 +119,10 @@ export function KdsFlowView({
   const columns = groups.map((group) => {
     const name = `col:${group.id}`;
     const offset = offsets[group.id] ?? 0;
-    const zoneKeep = arrivalKeep(group.tickets, ticketId, keep, recentIds);
+    // Protection that does not fit even with one card gives way (`overfull`).
+    const zoneKeep = fit.overfull(name)
+      ? new Set<string>()
+      : arrivalKeep(group.tickets, ticketId, keep, recentIds);
     const uncut = pageSlice(group.tickets, ticketId, offset, null, zoneKeep);
     boxes.push({
       name,

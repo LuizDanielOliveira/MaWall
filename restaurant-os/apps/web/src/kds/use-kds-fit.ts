@@ -60,11 +60,20 @@ type FitState = {
   uncut: Record<string, UncutMeasure>;
   /** Boxes already recounted with their real door for this content. */
   rechecked: string[];
+  /** Boxes whose protected entries do not fit even at zero (see `overfull`). */
+  overfull: string[];
 };
 
 export type KdsFit = {
   /** Entries that fit in `name`; null while not measured (show everything). */
   limit: (name: string) => number | null;
+  /**
+   * Nothing is left to cut or to yield and `name` still overflows: what it
+   * keeps on screen beyond its count (a protected ticket) does not fit. The
+   * view drops that protection for this content, because a ticket cut in half
+   * without a word is worse than a ticket counted behind the door.
+   */
+  overfull: (name: string) => boolean;
   /** No pass is pending: the layout on screen is final for this content. */
   settled: boolean;
 };
@@ -273,9 +282,15 @@ type VerifyInput = {
   shrunk: readonly string[];
   uncut: Readonly<Record<string, UncutMeasure>>;
   rechecked: readonly string[];
+  overfull: readonly string[];
 };
 
-type VerifyResult = { limits: Record<string, number>; shrunk: string[]; rechecked: string[] };
+type VerifyResult = {
+  limits: Record<string, number>;
+  shrunk: string[];
+  rechecked: string[];
+  overfull: string[];
+};
 
 /**
  * Fixes the first overflow found, then recounts a cut box with its real door,
@@ -289,6 +304,7 @@ function verifyPass(
 ): VerifyResult | null {
   const { limits, shrunk, uncut } = input;
   const rechecked = [...input.rechecked];
+  const overfull = [...input.overfull];
   for (const spec of boxes) {
     const current = limits[spec.name];
     if (current === undefined || !overflows(root, spec)) continue;
@@ -300,6 +316,7 @@ function verifyPass(
         limits: withoutDependents(boxes, { ...limits, [spec.name]: next }, spec.name),
         shrunk: [...shrunk, spec.name],
         rechecked,
+        overfull,
       };
     }
     const donor = spec.yieldTo;
@@ -311,12 +328,26 @@ function verifyPass(
         // pixel. Every other box was measured in the old, shorter geometry,
         // so all of them measure again: the height the rail gave up goes back
         // to the AGORA item list and to the side column, never to empty space.
-        return { limits: { [donor]: 0 }, shrunk: [...shrunk, donor], rechecked: [] };
+        return { limits: { [donor]: 0 }, shrunk: [...shrunk, donor], rechecked: [], overfull };
       }
       return {
         limits: withoutDependents(boxes, { ...limits, [donor]: limits[donor] - 1 }, donor),
         shrunk: [...shrunk, donor],
         rechecked,
+        overfull,
+      };
+    }
+    // Nothing left to cut or to yield: what still overflows is protection
+    // (a kept ticket beyond the count, here or on the donor). It gives way.
+    const crowded = [spec.name, ...(donor ? [donor] : [])].filter((name) => !overfull.includes(name));
+    if (crowded.length > 0) {
+      const donorAxis = donor ? boxes.find((other) => other.name === donor)?.axis : undefined;
+      const crossAxis = Boolean(donor && donorAxis && donorAxis !== spec.axis);
+      return {
+        limits: crossAxis && donor ? { [donor]: 0 } : { ...limits },
+        shrunk: [...shrunk],
+        rechecked: crossAxis ? [] : rechecked,
+        overfull: [...overfull, ...crowded],
       };
     }
   }
@@ -332,6 +363,7 @@ function verifyPass(
       limits: withoutDependents(boxes, { ...limits, [spec.name]: exact }, spec.name),
       shrunk: [...shrunk],
       rechecked,
+      overfull,
     };
   }
   for (const spec of boxes) {
@@ -343,10 +375,11 @@ function verifyPass(
       limits: withoutDependents(boxes, { ...limits, [spec.name]: current + 1 }, spec.name),
       shrunk: [...shrunk],
       rechecked,
+      overfull,
     };
   }
   return rechecked.length > input.rechecked.length
-    ? { limits, shrunk: [...shrunk], rechecked }
+    ? { limits, shrunk: [...shrunk], rechecked, overfull }
     : null;
 }
 
@@ -385,6 +418,7 @@ export function useKdsFit(
         shrunk: [],
         uncut: pass.uncut,
         rechecked: [],
+        overfull: [],
       });
       return;
     }
@@ -413,6 +447,7 @@ export function useKdsFit(
         limits: fixed.limits,
         shrunk: fixed.shrunk,
         rechecked: fixed.rechecked,
+        overfull: fixed.overfull,
         phase: missing ? "measure" : "verify",
         passes: state.passes + 1,
       });
@@ -438,6 +473,7 @@ export function useKdsFit(
       current
         ? (current.limits[name] ?? null)
         : warmLimitOf(warmNames, state, key, sizeTick, name),
+    overfull: (name) => current?.overfull.includes(name) ?? false,
     settled: current?.phase === "done",
   };
 }

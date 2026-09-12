@@ -233,7 +233,11 @@ export function KdsFocusView({
     { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0, yieldTo: "pass" },
   );
 
-  const queueKeep = arrivalKeep(queue.queue, (vm) => vm.id, keep, recentIds);
+  // Protection that does not fit even at zero gives way (`fit.overfull`):
+  // a row cut in half without a word is worse than a row behind the door.
+  const queueKeep = fit.overfull("queue")
+    ? new Set<string>()
+    : arrivalKeep(queue.queue, (vm) => vm.id, keep, recentIds);
   const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), queueKeep, recentIds);
   const queueHidden = queue.queue.length - queueRows.length;
 
@@ -250,7 +254,9 @@ export function KdsFocusView({
     railOrders,
     (order) => order.orderId,
     fit.limit("pass"),
-    arrivalKeep(railOrders, (order) => order.orderId, railKeep, railArrived),
+    fit.overfull("pass")
+      ? new Set<string>()
+      : arrivalKeep(railOrders, (order) => order.orderId, railKeep, railArrived),
     railArrived,
   );
   const railHidden = railOrders.length - railShown.length;

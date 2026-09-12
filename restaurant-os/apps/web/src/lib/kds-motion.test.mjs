@@ -178,6 +178,11 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   assert.match(focus, /arrivalKeep\(railOrders,/, "Foco: e no trilho");
   const flow = read("../kds/KdsFlowView.tsx");
   assert.match(flow, /arrivalKeep\(group\.tickets, ticketId, keep, recentIds\)/, "Fluxo: a chegada e protegida em toda pagina");
+  // Protecao que nao cabe nem em zero cede (rajada da demonstracao a 1280x640:
+  // a linha protegida e a porta saiam cortadas pela borda, sem aviso).
+  assert.match(focus, /fit\.overfull\("queue"\)/);
+  assert.match(focus, /fit\.overfull\("pass"\)/);
+  assert.match(flow, /fit\.overfull\(name\)/);
   assert.match(flow, /fill=\{page\.fill === vm\}/, "o cartao que nao cabe inteiro cede a lista em vez de sumir");
   const fit = read("../kds/use-kds-fit.ts");
   assert.match(fit, /return \{ limits: \{ \[donor\]: 0 \}/, "quem cede o trilho mede de novo todo o resto");

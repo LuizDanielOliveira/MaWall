@@ -2864,13 +2864,19 @@
 @container kds-now (max-height: 180px) {
   .kds-ticket.zone-now,
   .mode-kiosk .kds-ticket.zone-now {
-    gap: 5px;
-    padding: 8px 10px;
+    gap: 4px;
+    padding: 6px 10px;
   }
 
   .kds-ticket.zone-now .kds-ticket-meta,
   .kds-ticket.zone-now .kds-fuse {
     display: none;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-more,
+  .mode-kiosk .kds-ticket.zone-now .kds-ticket-more {
+    padding: 0 4px;
+    font-size: 0.75rem;
   }
 }
 
