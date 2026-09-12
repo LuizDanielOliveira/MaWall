@@ -1,5 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
+/*
+ * Folha da ROTA, nao do aplicativo. `OrdersCenter` ja entra por
+ * `retryableLazyComponent` e o vite do painel tem `cssCodeSplit`, entao ela
+ * viaja no chunk da rota e nunca toca o CSS do entry (que desce em TODA tela).
+ * Vem DEPOIS de commerce-v2.css de proposito: assim os empates de
+ * especificidade caem para a folha nova, sem precisar de @layer — que aqui
+ * REBAIXARIA as regras, porque as folhas vizinhas sao todas unlayered.
+ */
+import "./orders-v3.css";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { useTranslation } from "react-i18next";
@@ -7,7 +16,9 @@ import {
   api,
   type AutoPrintCandidate,
   type Order,
+  type OrderOrigin,
   type OrdersQuery,
+  type OrderStatus,
   type RestaurantTable,
 } from "../../lib/api";
 import { Handshake, Plus, Printer } from "lucide-react";
@@ -19,14 +30,18 @@ import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
-import { OrdersList } from "./OrdersList";
-import { OrdersMetrics } from "./OrdersMetrics";
+import { OrdersList, type OrdersListGroup } from "./OrdersList";
+import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
+import { orderGroup, type OrderGroupKey } from "./orders-next-action";
 import type { OrdersFilters } from "./orders.types";
 import {
+  channelAcceptanceDeadlineMs,
   formatOrderTime,
   getOrderErrorMessage,
   getOrderPeriodRange,
+  getOrderScheduledStart,
+  isOrderLate,
 } from "./orders.utils";
 import {
   AUTO_PRINT_CLAIM_KEY,
@@ -315,8 +330,28 @@ export function OrdersCenter({
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [detailClosed, setDetailClosed] = useState(false);
+  /*
+   * `detailClosed` saiu junto com a selecao automatica.
+   *
+   * Ele existia para dizer "o operador FECHOU o detalhe de proposito, nao
+   * reabra sozinho" — uma trava que so fazia sentido enquanto a tela escolhia
+   * um pedido por conta propria. Sem quem reabra, cada chamada dele era um
+   * re-render sem efeito nenhum.
+   */
   const [now, setNow] = useState(() => Date.now());
+  /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
+  const [chip, setChip] = useState<OrdersChipKey | null>(null);
+  /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
+  const [doneExpanded, setDoneExpanded] = useState(false);
+  /**
+   * id -> ate quando o selo NOVO vale (120 s, ou ate o pedido ser aberto).
+   *
+   * Nunca acende na PRIMEIRA leitura: abrir a Central com dez pedidos antigos
+   * na tela nao e "chegaram agora".
+   */
+  const [newUntil, setNewUntil] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -393,6 +428,70 @@ export function OrdersCenter({
     placeholderData: (previous) => previous,
   });
 
+  /*
+   * "PRONTO PARA SAIR" TEM CONSULTA PROPRIA, sem a pagina de 30.
+   *
+   * Agrupar apenas a pagina corrente esconderia uma comanda pronta na pagina 2
+   * — e comida pronta esperando saida e exatamente o que este grupo existe
+   * para mostrar. O DTO aceita status unico e limite de 200; o cabecalho do
+   * grupo continua dizendo o total verdadeiro ("4 de 9") quando o orcamento de
+   * linhas corta.
+   */
+  const readyQuery = useQuery({
+    queryKey: ["orders", "ready", periodRange],
+    queryFn: () =>
+      api.orders(token as string, {
+        ...periodRange,
+        status: "READY",
+        limit: 200,
+      }),
+    enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+
+  /*
+   * CONTAGEM POR ORIGEM da faixa segmentada — quatro AGREGADOS, zero chamada
+   * por pedido.
+   *
+   * Nao da para usar `summary.byOrigin`: o servidor agrupa por ['status',
+   * 'origin'] e ACHATA os dois mapas, entao `byOrigin` conta o periodo INTEIRO,
+   * com entregues e cancelados. Usar aquele numero faria "iFood 8" virar
+   * "iFood 40" no fim do dia, contradizendo a lista logo abaixo. O DTO do
+   * summary aceita `origin`, entao o cruzamento sai de agregados.
+   */
+  const originSummaryParams = (origin: OrderOrigin) => ({
+    ...periodRange,
+    origin,
+  });
+  const ifoodSummary = useQuery({
+    queryKey: ["orders", "summary", "origin", "IFOOD", periodRange],
+    queryFn: () => api.ordersSummary(token as string, originSummaryParams("IFOOD")),
+    enabled: Boolean(token && canView),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+  const linkSummary = useQuery({
+    queryKey: ["orders", "summary", "origin", "PUBLIC_LINK", periodRange],
+    queryFn: () =>
+      api.ordersSummary(token as string, originSummaryParams("PUBLIC_LINK")),
+    enabled: Boolean(token && canView),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+  const houseSummary = useQuery({
+    queryKey: ["orders", "summary", "origin", "INTERNAL", periodRange],
+    queryFn: () =>
+      api.ordersSummary(token as string, originSummaryParams("INTERNAL")),
+    enabled: Boolean(token && canView),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+
   // Auto-print is ticket-root and cursor-drained. Pages remain bounded at 100
   // and are fetched sequentially (natural backpressure), while the server
   // holds one `asOf` snapshot across the chain. This prevents a burst above
@@ -461,8 +560,14 @@ export function OrdersCenter({
     enabled: Boolean(token && canView && selectedOrderId),
     // Semente da lista: abrir o painel ja pinta o pedido sem esqueleto,
     // datada pelo instante em que a LISTA foi buscada (nao "agora").
+    //
+    // Olha as DUAS fontes: com o grupo "Pronto para sair" vindo de consulta
+    // propria, procurar so na lista paginada faria a linha de um pedido pronto
+    // abrir com esqueleto — que parece lentidao do servidor e e a semente
+    // perdida.
     initialData: () =>
-      listQuery.data?.data.find((order) => order.id === selectedOrderId),
+      listQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      readyQuery.data?.data.find((order) => order.id === selectedOrderId),
     initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
     // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
     // lista contaria como "fresca", o refetch de complemento seria pulado e
@@ -508,23 +613,30 @@ export function OrdersCenter({
       window.removeEventListener("keydown", prime);
     };
   }, []);
-  // Pedidos-alvo de disputa aberta: o guard de selecao NAO pode roubar a
-  // selecao deles. Disputa AFTER_DELIVERY mira, por definicao, pedido ja
-  // entregue — o mais provavel de estar FORA da pagina corrente da lista, e o
-  // badge existe exatamente para abrir esse pedido.
-  const disputeOrderIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const dispute of disputesQuery.data ?? []) {
-      if (dispute.orderId) ids.add(dispute.orderId);
-    }
-    return ids;
-  }, [disputesQuery.data]);
+  /*
+   * O conjunto `disputeOrderIds` existia so para o guard da selecao
+   * automatica: ele impedia que a Central devolvesse a selecao para
+   * `orders[0]` e tirasse da tela o pedido em disputa com o prazo correndo.
+   *
+   * Com a selecao automatica removida, nao ha o que guardar — a selecao e
+   * sempre um ato do operador e sobrevive ao pedido sair da pagina, porque o
+   * detalhe carrega por id. O que sobrou da disputa na lista e o PRAZO por
+   * pedido, logo abaixo.
+   */
   const nearestDisputeDeadline = useMemo(() => {
     const stamps = (disputesQuery.data ?? [])
       .map((item) => item.expiresAt)
       .filter((value): value is string => Boolean(value))
       .sort();
     return stamps[0] ?? null;
+  }, [disputesQuery.data]);
+  /** Prazo da disputa POR pedido: a linha mostra o relogio do proprio pedido. */
+  const disputeDeadlineByOrderId = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const dispute of disputesQuery.data ?? []) {
+      if (dispute.orderId) map.set(dispute.orderId, dispute.expiresAt ?? null);
+    }
+    return map;
   }, [disputesQuery.data]);
 
   // Fila de aceite compartilha a MESMA queryKey do StorefrontAlert — um
@@ -551,8 +663,211 @@ export function OrdersCenter({
   }, [awaitingQuery.data]);
 
   const orders = listQuery.data?.data ?? [];
+  const readyOrders = useMemo(
+    () => readyQuery.data?.data ?? [],
+    [readyQuery.data],
+  );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
+
+  /*
+   * A UNIAO DAS DUAS FONTES, agrupada pela TABELA UNICA.
+   *
+   * `orders` e a pagina de 30 com os filtros do operador; `readyOrders` e o
+   * recorte proprio de PRONTO, que existe para que uma comanda pronta na
+   * pagina 2 nao fique invisivel. O mesmo pedido pode vir nas duas — o id manda.
+   */
+  const groups = useMemo<OrdersListGroup[]>(() => {
+    const byId = new Map<string, Order>();
+    for (const order of orders) byId.set(order.id, order);
+    for (const order of readyOrders) {
+      if (!byId.has(order.id)) byId.set(order.id, order);
+    }
+
+    const matchesChip = (order: Order) => {
+      if (!chip) return true;
+      if (chip === "accept") return order.status === "DRAFT";
+      if (chip === "dispute") return disputeDeadlineByOrderId.has(order.id);
+      if (chip === "ready") return order.status === "READY";
+      return isOrderLate(order, now);
+    };
+
+    const buckets = new Map<OrderGroupKey, Order[]>();
+    const deadlines = new Map<OrderGroupKey, number>();
+
+    for (const order of byId.values()) {
+      if (!matchesChip(order)) continue;
+      const scheduledStart = getOrderScheduledStart(order);
+      const key = orderGroup({
+        order,
+        disputeOpen: disputeDeadlineByOrderId.has(order.id),
+        disputeExpiresAt: disputeDeadlineByOrderId.get(order.id) ?? null,
+        late: isOrderLate(order, now),
+        scheduledAheadAt:
+          scheduledStart && scheduledStart.getTime() > now
+            ? scheduledStart.toISOString()
+            : null,
+      });
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(order);
+      buckets.set(key, bucket);
+
+      // Prazo mais curto do grupo: disputa ou aceite do parceiro.
+      const running: number[] = [];
+      const dispute = disputeDeadlineByOrderId.get(order.id);
+      if (dispute) {
+        const at = Date.parse(dispute);
+        if (Number.isFinite(at)) running.push(at);
+      }
+      if (order.origin === "IFOOD" && order.status === "DRAFT") {
+        const at = channelAcceptanceDeadlineMs({
+          createdAt: order.createdAt,
+          partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+        });
+        if (at !== null) running.push(at);
+      }
+      for (const at of running) {
+        const current = deadlines.get(key);
+        if (current === undefined || at < current) deadlines.set(key, at);
+      }
+    }
+
+    const summary = summaryQuery.data;
+    const countOf = (...statuses: OrderStatus[]) =>
+      statuses.reduce((sum, status) => sum + (summary?.byStatus[status] ?? 0), 0);
+
+    return [...buckets.entries()].map(([key, list]) => {
+      /*
+       * O TOTAL do cabecalho e o do SERVIDOR, nao o da pagina — e por isso que
+       * "4 de 9" pode existir. Com um chip ativo a lista esta recortada e o
+       * agregado descreve outra coisa: ali o total volta a ser o que esta na
+       * tela, senao o cabecalho mentiria ao contrario.
+       */
+      let groupTotal = list.length;
+      if (!chip && summary) {
+        if (key === "prontos") {
+          groupTotal = Math.max(groupTotal, readyQuery.data?.total ?? 0);
+        } else if (key === "producao") {
+          groupTotal = Math.max(
+            groupTotal,
+            countOf("SENT", "IN_PREPARATION", "PARTIALLY_READY"),
+          );
+        } else if (key === "concluidos") {
+          groupTotal = Math.max(groupTotal, countOf("DELIVERED", "CANCELLED"));
+        }
+      }
+      const deadline = deadlines.get(key);
+      return {
+        key,
+        orders: list,
+        total: groupTotal,
+        deadline: deadline ? new Date(deadline).toISOString() : null,
+      };
+    });
+  }, [
+    chip,
+    disputeDeadlineByOrderId,
+    now,
+    orders,
+    readyOrders,
+    readyQuery.data,
+    summaryQuery.data,
+  ]);
+
+  /*
+   * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
+   * autoritativa: abrir a Central com dez pedidos antigos na tela nao e
+   * "chegaram agora". Ele vale 120 s, ou ate o operador abrir o pedido.
+   */
+  const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!listQuery.data) return;
+    const ids = listQuery.data.data.map((order) => order.id);
+    const seen = seenOrderIdsRef.current;
+    seenOrderIdsRef.current = new Set([...(seen ?? []), ...ids]);
+    if (!seen) return;
+    const arrived = ids.filter((id) => !seen.has(id));
+    if (arrived.length === 0) return;
+    const until = Date.now() + 120_000;
+    setNewUntil((current) => {
+      const next = new Map(current);
+      for (const id of arrived) next.set(id, until);
+      return next;
+    });
+  }, [listQuery.data]);
+
+  const newOrderIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [id, until] of newUntil) {
+      if (until > now) ids.add(id);
+    }
+    return ids;
+  }, [newUntil, now]);
+
+  function dismissNew(orderId: string) {
+    setNewUntil((current) => {
+      if (!current.has(orderId)) return current;
+      const next = new Map(current);
+      next.delete(orderId);
+      return next;
+    });
+  }
+
+  /*
+   * CHIP AUSENTE NAO E CHIP ZERADO. Sem `canReview`/`canQueryChannel` a fila de
+   * aceite nem monta: "Aceitar 0" afirmaria que nao ha pedido esperando, quando
+   * a verdade e que esta tela nao pode saber.
+   */
+  const acceptChip = awaitingQuery.data
+    ? {
+        count: awaitingQuery.data.summary.total,
+        deadline: (() => {
+          const oldest = awaitingQuery.data.summary.oldestCreatedAt;
+          if (!oldest) return null;
+          const at = channelAcceptanceDeadlineMs({ createdAt: oldest });
+          return at === null ? null : new Date(at).toISOString();
+        })(),
+      }
+    : null;
+  const disputeChip = disputesQuery.data
+    ? { count: openDisputes.length, deadline: nearestDisputeDeadline }
+    : null;
+
+  /**
+   * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
+   * rotulo do segmentado e a lista abaixo passam a falar do mesmo conjunto.
+   */
+  const activeFromSummary = (data?: { byStatus: Partial<Record<OrderStatus, number>> }) => {
+    if (!data) return undefined;
+    const active: OrderStatus[] = [
+      "DRAFT",
+      "SENT",
+      "IN_PREPARATION",
+      "PARTIALLY_READY",
+      "READY",
+    ];
+    return active.reduce((sum, status) => sum + (data.byStatus[status] ?? 0), 0);
+  };
+  const ifoodActive = activeFromSummary(ifoodSummary.data);
+  const linkActive = activeFromSummary(linkSummary.data);
+  const houseActive = activeFromSummary(houseSummary.data);
+  const originCounts =
+    ifoodActive === undefined &&
+    linkActive === undefined &&
+    houseActive === undefined
+      ? null
+      : {
+          // Sem os tres medidos, "Todos" nao e afirmado.
+          ALL:
+            ifoodActive !== undefined &&
+            linkActive !== undefined &&
+            houseActive !== undefined
+              ? ifoodActive + linkActive + houseActive
+              : undefined,
+          IFOOD: ifoodActive,
+          PUBLIC_LINK: linkActive,
+          INTERNAL: houseActive,
+        };
   const ordersSignals = [listQuery, summaryQuery];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
@@ -585,29 +900,40 @@ export function OrdersCenter({
   // impressao. Duas abertas juntas sairiam sobrepostas no mesmo papel.
   const printJob = printQueue[0] ?? null;
 
-  useEffect(() => {
-    if (!selectedOrderId && !detailClosed && orders[0]) {
-      setSelectedOrderId(orders[0].id);
-      return;
-    }
+  /*
+   * NADA E SELECIONADO SOZINHO — nem ao carregar, nem ao trocar de filtro, nem
+   * quando o pedido selecionado sai da pagina.
+   *
+   * A selecao automatica em `orders[0]` abria um pedido que ninguem pediu e,
+   * pior, TROCAVA de pedido sob as maos do operador a cada refetch que mudasse
+   * a primeira linha — zerando o formulario de recusa ou de cancelamento que
+   * ele estava preenchendo. A selecao agora e sempre um ato do operador, e ela
+   * SOBREVIVE ao pedido sair da pagina, porque o detalhe carrega por id.
+   */
 
-    if (
-      selectedOrderId &&
-      orders.length > 0 &&
-      !orders.some((order) => order.id === selectedOrderId) &&
-      // Selecao vinda do badge de disputa sobrevive fora da pagina corrente:
-      // o painel de detalhe carrega por id, nao pela lista — reverter para
-      // orders[0] aqui tirava o card de disputa da tela com o prazo correndo.
-      !disputeOrderIds.has(selectedOrderId)
-    ) {
-      setSelectedOrderId(orders[0].id);
-    }
-  }, [detailClosed, disputeOrderIds, orders, selectedOrderId]);
+  /*
+   * O relogio de 1 s so existe onde ha prazo correndo.
+   *
+   * A tela inteira batia de 30 em 30 s: o cronometro de aceite do iFood (8 min)
+   * andava aos saltos de meio minuto, e um prazo de disputa podia vencer sem o
+   * numero nunca ter mudado na tela. Fora dos prazos, 30 s continua sendo a
+   * cadencia certa — "ha 12 min" nao precisa de segundos.
+   */
+  const hasRunningDeadline = useMemo(() => {
+    if (nearestDisputeDeadline) return true;
+    if ((awaitingQuery.data?.summary.total ?? 0) > 0) return true;
+    return orders.some(
+      (order) => order.origin === "IFOOD" && order.status === "DRAFT",
+    );
+  }, [awaitingQuery.data, nearestDisputeDeadline, orders]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    const timer = window.setInterval(
+      () => setNow(Date.now()),
+      hasRunningDeadline ? 1_000 : 30_000,
+    );
     return () => window.clearInterval(timer);
-  }, []);
+  }, [hasRunningDeadline]);
 
   /*
    * Impressao automatica da comanda do pedido de canal.
@@ -694,7 +1020,6 @@ export function OrdersCenter({
 
   useEffect(() => {
     setPage(1);
-    setDetailClosed(false);
   }, [
     filters.status,
     filters.origin,
@@ -858,11 +1183,21 @@ export function OrdersCenter({
             <button
               className="orders-dispute-badge"
               onClick={() => {
+                /*
+                 * Abre a disputa do PRAZO QUE O SELO EXIBE, nao a primeira que
+                 * a API devolveu. As duas raramente sao a mesma: o selo mostra
+                 * o vencimento mais curto, e clicar nele abria outro pedido —
+                 * o operador corria para salvar a disputa errada.
+                 */
                 const target =
-                  openDisputes.find((item) => item.orderId) ?? null;
+                  openDisputes.find(
+                    (item) =>
+                      item.orderId && item.expiresAt === nearestDisputeDeadline,
+                  ) ??
+                  openDisputes.find((item) => item.orderId) ??
+                  null;
                 if (target?.orderId) {
                   setSelectedOrderId(target.orderId);
-                  setDetailClosed(false);
                 }
               }}
             >
@@ -1059,65 +1394,84 @@ export function OrdersCenter({
           Promise.all([listQuery.refetch(), summaryQuery.refetch()])
         }
       >
-        <OrdersToolbar
-          filters={filters}
-          tables={tables}
-          refreshing={listQuery.isFetching}
-          onChange={(next) =>
-            setFilters((current) => ({ ...current, ...next }))
-          }
-          onRefresh={() => void refresh()}
-        />
+        {/* O container 'orders' e declarado AQUI, e nao na section: declarar no
+            ancestral de `.orders-message` (que e position:fixed) a re-ancoraria
+            a esta caixa, sem erro nenhum no console. A section tambem e o
+            readySelector do gate de navegador, e mante-la livre de contencao
+            deixa o diff legivel. */}
+        <div className="orders-shell">
+          <OrdersToolbar
+            filters={filters}
+            tables={tables}
+            refreshing={listQuery.isFetching}
+            originCounts={originCounts}
+            onChange={(next) =>
+              setFilters((current) => ({ ...current, ...next }))
+            }
+            onRefresh={() => void refresh()}
+          />
 
-        <OrdersMetrics summary={summaryQuery.data} now={now} />
+          <OrdersMetrics
+            summary={summaryQuery.data}
+            accept={acceptChip}
+            dispute={disputeChip}
+            active={chip}
+            now={now}
+            onToggle={setChip}
+          />
 
-        <div className="orders-workspace">
-          <div className="orders-list-panel">
-            <div className="orders-list-heading">
-              <strong>
-                {t("orders.center.ordersCount", { count: total })}
-              </strong>
-              <span>
-                {t("orders.center.pageOf", { page, total: totalPages })}
-              </span>
+          <div className="orders-workspace">
+            <div className="orders-list-panel">
+              <div className="orders-list-heading">
+                <strong>
+                  {t("orders.center.ordersCount", { count: total })}
+                </strong>
+                <span>
+                  {t("orders.center.pageOf", { page, total: totalPages })}
+                </span>
+              </div>
+
+              <OrdersList
+                groups={groups}
+                selectedOrderId={selectedOrderId}
+                now={now}
+                loading={listQuery.isLoading}
+                scheduledByOrderId={scheduledByOrderId}
+                newOrderIds={newOrderIds}
+                disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                doneExpanded={doneExpanded}
+                onToggleDone={() => setDoneExpanded((open) => !open)}
+                onSelect={(orderId) => {
+                  setSelectedOrderId(orderId);
+                  // Abrir o pedido dispensa o selo NOVO dele.
+                  dismissNew(orderId);
+                }}
+              />
+
+              {totalPages > 1 && (
+                <div className="orders-pagination">
+                  <button
+                    disabled={page <= 1}
+                    onClick={() => setPage((current) => current - 1)}
+                  >
+                    {t("orders.center.previous")}
+                  </button>
+                  <button
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((current) => current + 1)}
+                  >
+                    {t("orders.center.next")}
+                  </button>
+                </div>
+              )}
             </div>
 
-            <OrdersList
-              orders={orders}
-              selectedOrderId={selectedOrderId}
-              now={now}
-              loading={listQuery.isLoading}
-              scheduledByOrderId={scheduledByOrderId}
-              onSelect={(orderId) => {
-                setSelectedOrderId(orderId);
-                setDetailClosed(false);
-              }}
-            />
-
-            {totalPages > 1 && (
-              <div className="orders-pagination">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((current) => current - 1)}
-                >
-                  {t("orders.center.previous")}
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  {t("orders.center.next")}
-                </button>
-              </div>
-            )}
-          </div>
-
-          <RemoteDataBoundary
-            state={detailState}
-            updatedAt={detailQuery.dataUpdatedAt}
-            surface="order-detail"
-            onRetry={selectedOrderId ? () => detailQuery.refetch() : undefined}
-          >
+            <RemoteDataBoundary
+              state={detailState}
+              updatedAt={detailQuery.dataUpdatedAt}
+              surface="order-detail"
+              onRetry={selectedOrderId ? () => detailQuery.refetch() : undefined}
+            >
             <OrderDetailPanel
               token={token}
               order={(detailQuery.data as Order | undefined) ?? null}
@@ -1138,12 +1492,12 @@ export function OrdersCenter({
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}
               onGoToBilling={onGoToBilling}
-              onClose={() => {
-                setSelectedOrderId(null);
-                setDetailClosed(true);
-              }}
-            />
-          </RemoteDataBoundary>
+                onClose={() => {
+                  setSelectedOrderId(null);
+                }}
+              />
+            </RemoteDataBoundary>
+          </div>
         </div>
       </RemoteDataBoundary>
 

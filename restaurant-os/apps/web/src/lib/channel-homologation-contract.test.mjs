@@ -515,12 +515,27 @@ test("the ready route type mirrors the real wire ({ enqueued }, not { queued })"
   );
 });
 
-test("the dispute badge selection survives the page guard — the target order may be off-page", () => {
-  // Disputa AFTER_DELIVERY mira pedido ja entregue (fora da pagina 1 por
-  // definicao): o guard de selecao nao pode devolver a selecao para orders[0]
-  // com o contador da disputa correndo.
-  assert.match(ordersCenter, /const disputeOrderIds = useMemo/);
-  assert.match(ordersCenter, /!disputeOrderIds\.has\(selectedOrderId\)/);
+test("a selecao nunca e roubada do operador — nem por guard, nem sozinha", () => {
+  /*
+   * ATE 11/09/2026 a Central selecionava `orders[0]` SOZINHA e, quando o pedido
+   * selecionado saia da pagina corrente, devolvia a selecao para a primeira
+   * linha. A disputa AFTER_DELIVERY mira um pedido JA ENTREGUE — fora da pagina
+   * 1 por definicao — entao existia um guard (`disputeOrderIds`) so para
+   * impedir que o card da disputa sumisse da tela com o prazo correndo.
+   *
+   * O guard remendava o sintoma. A causa era a selecao automatica, que tambem
+   * trocava o pedido sob as maos de quem estava preenchendo um motivo de
+   * recusa. Agora NADA e selecionado sozinho: a selecao e sempre um ato do
+   * operador e sobrevive ao pedido sair da pagina, porque o detalhe carrega por
+   * id. Sem selecao automatica, nao ha o que guardar.
+   */
+  assert.doesNotMatch(
+    ordersCenter,
+    /setSelectedOrderId\(orders\[0\]\.id\)/,
+    "a selecao automatica voltou: ela troca o pedido sob as maos do operador",
+  );
+  // E o selo da disputa abre a do prazo que ELE EXIBE, nao a primeira da API.
+  assert.match(ordersCenter, /item\.expiresAt === nearestDisputeDeadline/);
 });
 
 /*
