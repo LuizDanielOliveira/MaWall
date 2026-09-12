@@ -1,6 +1,8 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
+import { fitGroupRows, type FitRowsResult } from "./orders-fit-rows";
 import type { OrderGroupKey } from "./orders-next-action";
 import { getOrderScheduledStart } from "./orders.utils";
 
@@ -16,6 +18,15 @@ import { getOrderScheduledStart } from "./orders.utils";
  * O CABECALHO CONTA A VERDADE. Quando a pagina trouxe menos linhas do que o
  * grupo tem, ele mostra "4 de 9" — o que nao coube e ANUNCIADO, nunca
  * escondido. O total vem do servidor (`summary`), nao da pagina corrente.
+ *
+ * A LISTA NAO ROLA: ela MEDE e CLIPA, como o mockup aprovado. A onda entregou
+ * `overflow-y: auto`, que e o contrario do desenho e um esconderijo em tela de
+ * operacao — ninguem rola uma fila de pedidos para conferir se sobrou alguma
+ * coisa, e o cabecalho dizia o total como se tudo estivesse a vista. Agora as
+ * alturas reais sao medidas numa passada de layout, a conta mora em
+ * `orders-fit-rows.ts` (pura, avaliada em teste) e o cabecalho anuncia o corte
+ * que ela decidiu. Antes da primeira medida a lista mostra TUDO: esconder por
+ * padrao seria esconder no pior quadro.
  */
 
 export type OrdersListGroup = {
@@ -29,6 +40,24 @@ export type OrdersListGroup = {
   /** Prazo mais curto do grupo (ISO), quando ha algum correndo. */
   deadline?: string | null;
 };
+
+/**
+ * Duas contas de corte sao iguais?
+ *
+ * Sem esta comparacao o `setFit` de cada medida devolveria um objeto novo, o
+ * efeito rodaria de novo e a lista entraria em laco — a cada 5 s de refetch e
+ * a cada resize.
+ */
+function mesmaConta(
+  a: FitRowsResult | null,
+  b: FitRowsResult | null,
+): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  const chavesA = Object.keys(a);
+  if (chavesA.length !== Object.keys(b).length) return false;
+  return chavesA.every((key) => a[key] === b[key]);
+}
 
 /** Ordem fixa de leitura: o que decide primeiro, o historico por ultimo. */
 const GROUP_ORDER: OrderGroupKey[] = [
@@ -76,6 +105,108 @@ export function OrdersList({
   onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  /** Linhas visiveis por grupo. `null` = ainda nao medido: mostra tudo. */
+  const [fit, setFit] = useState<FitRowsResult | null>(null);
+
+  /*
+   * A MEDIDA, uma passada de layout ANTES da pintura.
+   *
+   * As linhas escondidas nao tem geometria, entao a medida precisa ve-las: o
+   * efeito desconde tudo, le as alturas, restaura o estado anterior e so
+   * entao publica a conta. E o mesmo `fitList` do mockup (mostra tudo, mede,
+   * corta), em `useLayoutEffect` para que nada disso chegue a pintar.
+   *
+   * Converge numa passada: esconder linha so DIMINUI o conteudo, e a altura
+   * util vem do container (que nao depende do conteudo). O ResizeObserver
+   * cobre o que muda a altura util sem mudar a lista — faixa que abre,
+   * janela que muda de tamanho.
+   */
+  const medirRef = useRef<() => void>(() => {});
+
+  useLayoutEffect(() => {
+    const medir = () => {
+      const container = listRef.current;
+      if (!container) return;
+      const sections = [
+        ...container.querySelectorAll<HTMLElement>("[data-fit-group]"),
+      ];
+      if (sections.length === 0) {
+        setFit((current) => (current === null ? current : null));
+        return;
+      }
+
+      const escondidas = [
+        ...container.querySelectorAll<HTMLElement>("[data-fit-row]"),
+      ].map((row) => [row, row.hidden] as const);
+      for (const [row] of escondidas) row.hidden = false;
+
+      const styles = window.getComputedStyle(container);
+      const available =
+        container.clientHeight -
+        (Number.parseFloat(styles.paddingTop) || 0) -
+        (Number.parseFloat(styles.paddingBottom) || 0);
+
+      /*
+       * EXTENSOES MEDIDAS, nao alturas somadas a um gap lido do CSS: ha tres
+       * gaps diferentes em jogo (entre secoes, entre cabecalho e linhas, entre
+       * linhas), e reconstruir a soma erra por alguns pixels — que e
+       * exatamente a diferenca entre a ultima linha caber e ela aparecer
+       * cortada ao meio.
+       */
+      let cursor = container.getBoundingClientRect().top + (Number.parseFloat(styles.paddingTop) || 0);
+      const medidos = sections.map((section) => {
+        const rows = [...section.querySelectorAll<HTMLElement>("[data-fit-row]")];
+        const primeira = rows[0]?.getBoundingClientRect().top ?? null;
+        const topoDasLinhas = primeira ?? section.getBoundingClientRect().bottom;
+        const headerExtent = topoDasLinhas - cursor;
+        const rowExtents: number[] = [];
+        let anterior = topoDasLinhas;
+        for (const row of rows) {
+          const bottom = row.getBoundingClientRect().bottom;
+          rowExtents.push(bottom - anterior);
+          anterior = bottom;
+        }
+        cursor = anterior;
+        return {
+          key: section.dataset.fitGroup as string,
+          headerExtent,
+          rowExtents,
+        };
+      });
+
+      for (const [row, antes] of escondidas) row.hidden = antes;
+
+      const proximo = fitGroupRows({ available, groups: medidos });
+      setFit((current) => (mesmaConta(current, proximo) ? current : proximo));
+    };
+
+    medirRef.current = medir;
+    medir();
+  });
+
+  /*
+   * O OBSERVADOR SEGUE O NO, e nasce uma vez por no.
+   *
+   * Por ref de CALLBACK, e nao por efeito com lista vazia: a lista some e
+   * volta (carregando, vazio, primeira leitura), e um efeito de montagem
+   * observaria o no que existia no primeiro quadro — nenhum. A Central ainda
+   * re-renderiza a cada segundo (o relogio das linhas), entao criar e destruir
+   * um ResizeObserver por quadro tambem estava fora de questao.
+   *
+   * Ele existe para o que muda a altura UTIL sem mudar a lista: uma faixa que
+   * abre acima, a janela que muda de tamanho.
+   */
+  const attachList = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node;
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!node) return;
+    const observer = new ResizeObserver(() => medirRef.current());
+    observer.observe(node);
+    observerRef.current = observer;
+  }, []);
 
   if (loading) {
     return <div className="orders-list-state">{t("orders.list.loading")}</div>;
@@ -96,30 +227,41 @@ export function OrdersList({
   }
 
   return (
-    <div className="orders-list">
+    <div className="orders-list" ref={attachList}>
       {visible.map((group) => {
         if (group.total === 0) return null;
         const done = group.key === "concluidos";
         const collapsed = done && !doneExpanded;
         const rows = collapsed ? [] : group.orders;
+        /*
+         * Quantas linhas deste grupo cabem. Sem medida ainda, cabem todas —
+         * e quando a conta existe ela e o teto, nunca o total: o cabecalho
+         * abaixo passa a dizer "4 de 9" sozinho.
+         */
+        const fitting = fit?.[group.key];
+        const shown = fitting === undefined ? rows.length : fitting;
         return (
           <section
             key={group.key}
             className="orders-group"
             data-group={group.key}
+            data-fit-group={group.key}
           >
             <header
               className="orders-group-head"
+              data-fit-header=""
               data-tone={group.key === "decidir" ? "info" : undefined}
             >
               <span className="orders-group-kicker">
                 {t(`orders.groups.${group.key}`)}
               </span>
               <span className="orders-group-count">
-                {/* O que nao coube e dito, nao escondido. */}
-                {!collapsed && rows.length < group.total
+                {/* O que nao coube e dito, nao escondido — e o "nao coube"
+                    agora inclui as duas causas: a pagina que nao trouxe, e a
+                    altura que nao deu. */}
+                {!collapsed && shown < group.total
                   ? t("orders.groups.countOf", {
-                      visible: rows.length,
+                      visible: shown,
                       total: group.total,
                     })
                   : group.total}
@@ -148,17 +290,30 @@ export function OrdersList({
 
             {rows.length > 0 && (
               <div className="orders-group-rows">
-                {rows.map((order) => (
-                  <OrderCard
+                {rows.map((order, index) => (
+                  /*
+                   * A linha e MONTADA sempre e escondida por `hidden` quando
+                   * nao cabe: a medida precisa da geometria dela, e desmontar
+                   * tiraria justamente o que ha para medir. `hidden` some da
+                   * tela e da arvore de acessibilidade — o leitor de tela le a
+                   * mesma lista que o olho, incluindo o "4 de 9" do cabecalho.
+                   */
+                  <div
                     key={order.id}
-                    order={order}
-                    selected={selectedOrderId === order.id}
-                    now={now}
-                    scheduled={resolveScheduledChip(order, scheduledByOrderId)}
-                    isNew={newOrderIds?.has(order.id)}
-                    disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                    onSelect={() => onSelect(order.id)}
-                  />
+                    className="orders-row-slot"
+                    data-fit-row=""
+                    hidden={index >= shown}
+                  >
+                    <OrderCard
+                      order={order}
+                      selected={selectedOrderId === order.id}
+                      now={now}
+                      scheduled={resolveScheduledChip(order, scheduledByOrderId)}
+                      isNew={newOrderIds?.has(order.id)}
+                      disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                      onSelect={() => onSelect(order.id)}
+                    />
+                  </div>
                 ))}
               </div>
             )}

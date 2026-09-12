@@ -37,20 +37,49 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 0.625rem;
   /*
-   * A altura vem das VARIAVEIS DO SHELL, nao de um numero magico. Era
-   * `max-height: calc(100vh - 320px)` na propria lista: 320 nao correspondia a
-   * nada mensuravel, e em qualquer janela fora do desenho original ou sobrava
-   * faixa morta ou a lista era cortada.
+   * O QUE SOBRAR DA COLUNA — nao uma altura propria.
+   *
+   * Era `block-size: calc(100dvh - ... - 4.5rem)`: uma altura FIXA calculada
+   * como se a rota tivesse sempre o mesmo cabecalho e nada mais. Bastava uma
+   * faixa abrir acima (a de impressao automatica, a de dado velho do
+   * `remote-data-state`, o banner do shell) para a soma passar da tela e a
+   * PAGINA voltar a rolar — a rolagem que esta folha existe para tirar,
+   * reaparecendo pela porta de cima. Agora a section mede a tela uma vez e o
+   * shell fica com o resto: faixa que abre encolhe a lista, e a conta de
+   * `orders-fit-rows.ts` reage no mesmo quadro.
    */
-  block-size: calc(
-    100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
-      var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px)) * 2 - 4.5rem
-  );
+  block-size: auto;
+  flex: 1 1 auto;
 }
 
-/* A section legada impunha o proprio piso; com o shell medindo, ele sobra. */
+/*
+ * A SECTION E QUEM MEDE A TELA. Ela era um bloco com `gap` e `align-content`
+ * declarados e inertes (ninguem lhe deu `display`), entao cada faixa que abria
+ * empurrava a altura fixa do shell para fora da janela.
+ */
 .commerce-v2.orders-center {
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.75rem, 1.2vw, 1.25rem);
+  block-size: calc(
+    100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
+      var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px)) * 2
+  );
+  overflow: hidden;
+  overflow: clip;
+}
+
+/*
+ * O limite de dado remoto fica entre a section e o shell: sem ele repassar a
+ * altura, o shell perderia a corrente e voltaria a crescer com o conteudo.
+ */
+.orders-center > .remote-data-boundary,
+.orders-center .remote-data-boundary > .remote-data-content {
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
 }
 
 /*
@@ -69,11 +98,23 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
+/*
+ * A LISTA NAO ROLA — ela CLIPA, e o cabecalho do grupo anuncia o que ficou de
+ * fora ("4 de 9"). E o mockup aprovado, e e a regra da casa: numa tela de
+ * operacao ninguem rola a fila para conferir se sobrou pedido, entao rolagem
+ * ali e esconderijo. Quem decide quantas linhas cabem e `orders-fit-rows.ts`,
+ * a partir das alturas REAIS medidas por `OrdersList`.
+ *
+ * `overflow: clip` (com o `hidden` antes, para quem nao o tem) porque `hidden`
+ * cria contexto de rolagem: um `scrollIntoView` de dentro da lista voltaria a
+ * rolar o que nao tem barra, escondendo linha sem nenhum aviso.
+ */
 .orders-center .orders-list {
   min-block-size: 0;
   grid-auto-rows: max-content;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 .orders-center .order-detail-panel {
