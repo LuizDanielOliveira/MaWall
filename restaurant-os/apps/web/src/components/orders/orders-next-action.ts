@@ -379,7 +379,7 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
      * O mockup aprovado e a lei visual, e ele e explicito aqui: `passRelease`
      * devolve a faixa "Pronto · aguardando entregador do iFood" e `nextStep`
      * escreve "Aguardando entregador". "Avisar o iFood" ele reserva para a
-     * RETIRADA ("Só retirada do iFood tem esse botão", roteiro da tela), e no
+     * RETIRADA ("So retirada do iFood tem esse botao", roteiro da tela), e no
      * detalhe deste caso ele nao desenha botao nenhum: so a nota da coleta.
      *
      * E e a mesma forma que a linha ja usa em `awaitDispatch`: ela diz

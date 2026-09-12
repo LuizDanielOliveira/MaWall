@@ -205,11 +205,23 @@ const ordersGroups = readFileSync(
   resolve(root, "apps/web/src/components/orders/orders-summary-scope.ts"),
   "utf8",
 );
-assert.match(
-  ordersGroups,
-  /"prontos"[\s\S]{0,200}?countOf\("READY"\)/,
-  "the ready group total must come from the server aggregate, not from the page it downloaded",
-);
+/*
+ * REMOVIDO EM 12/09/2026: a assercao que exigia countOf("READY") no grupo
+ * "prontos".
+ *
+ * Ela prendia, por regex sobre o texto-fonte, um defeito que a conferencia
+ * mediu: nenhum grupo da Central e funcao pura do status. orderGroup
+ * (orders-next-action.ts) manda o READY despachado para "Em rota" e traz de
+ * volta para "Pronto para sair" o DELIVERED de canal ainda nao despachado,
+ * entao o agregado de READY SUPERESTIMA o grupo e o cabecalho anuncia comida
+ * pronta que nao esta ali. Hoje o agregado so descreve "Decidir agora", onde e
+ * PISO (todo rascunho cai la).
+ *
+ * Qual numero o cabecalho diz agora e provado por COMPORTAMENTO, nao por texto,
+ * em apps/web/src/lib/orders-group-total-honesty.test.mjs. O que ESTE gate
+ * protege continua valendo nas assercoes abaixo: nenhuma consulta da Central
+ * baixa 200 pedidos por batida so para escrever um numero.
+ */
 for (const source of [ordersCenter, ordersGroups]) {
   assert.doesNotMatch(
     source,
