@@ -373,21 +373,39 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
         tone: "warning",
         concludes,
       };
+    /*
+     * ENTREGA QUE O PROPRIO iFOOD COLETA — a linha diz o ESTADO, nao o verbo.
+     *
+     * O mockup aprovado e a lei visual, e ele e explicito aqui: `passRelease`
+     * devolve a faixa "Pronto · aguardando entregador do iFood" e `nextStep`
+     * escreve "Aguardando entregador". "Avisar o iFood" ele reserva para a
+     * RETIRADA ("Só retirada do iFood tem esse botão", roteiro da tela), e no
+     * detalhe deste caso ele nao desenha botao nenhum: so a nota da coleta.
+     *
+     * E e a mesma forma que a linha ja usa em `awaitDispatch`: ela diz
+     * "Aguardando despacho" enquanto a barra do detalhe oferece "Saiu para
+     * entrega". A linha e leitura de estado; o comando mora onde o operador
+     * age. Nada fica escondido — o pedido continua sendo aberto pelo mesmo
+     * clique, e la a regra compartilhada (`channelReadySignalApplies`) decide
+     * o botao.
+     */
     case "awaitCourier":
+      return {
+        kind: "awaitCourier",
+        labelKey: "orders.nextAction.awaitCourier",
+        tone: "info",
+        concludes,
+      };
     case "awaitPartner": {
       /*
-       * O AVISO DE PRONTO, pela MESMA regra das outras duas telas.
+       * RETIRADA E CONSUMO NO LOCAL — aqui o verbo E o proximo passo, e o
+       * mockup o escreve na linha: "Avisar o iFood".
        *
-       * `channelReadySignalApplies` (kds-pass-release.ts) e a unica escrita da
-       * regra do dono: retirada, consumo no local, ou entrega que o proprio
-       * iFood coleta. Este ramo ja nasceu com a regra INVERTIDA: `awaitCourier`
-       * e exatamente "o iFood entrega", onde `kds-model.ts` acende o sinal e o
-       * detalhe oferece "Avisar o iFood" — e a linha dizia espera passiva,
-       * escondendo da Central o unico comando que faltava naquele pedido.
-       *
-       * E so enquanto o aviso nao saiu, lido do SERVIDOR (`externalStatus`):
-       * a trava em memoria do monitor zera ao trocar de pedido, e a Cozinha e
-       * o Bar chamariam o mesmo cliente duas vezes.
+       * A condicao vem da regra compartilhada (`channelReadySignalApplies`,
+       * em kds-pass-release.ts), nunca escrita de novo aqui, e vale so
+       * enquanto o aviso nao saiu — lido do SERVIDOR (`externalStatus`). A
+       * trava em memoria do monitor zera ao trocar de pedido, e a Cozinha e o
+       * Bar chamariam o mesmo cliente duas vezes.
        */
       const signal = channelReadySignalApplies({
         origin: order.origin,
@@ -403,19 +421,12 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
           concludes,
         };
       }
-      return release === "awaitCourier"
-        ? {
-            kind: "awaitCourier",
-            labelKey: "orders.nextAction.awaitCourier",
-            tone: "info",
-            concludes,
-          }
-        : {
-            kind: "awaitCustomer",
-            labelKey: "orders.nextAction.awaitCustomer",
-            tone: "info",
-            concludes,
-          };
+      return {
+        kind: "awaitCustomer",
+        labelKey: "orders.nextAction.awaitCustomer",
+        tone: "info",
+        concludes,
+      };
     }
   }
 }

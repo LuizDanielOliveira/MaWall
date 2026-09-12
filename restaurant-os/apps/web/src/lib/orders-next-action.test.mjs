@@ -78,10 +78,17 @@ const PROXIMO_PASSO_DO_PRONTO = {
     tone: "warning",
     concludes: false,
   },
+  /*
+   * A LINHA DIZ O ESTADO, e o mockup aprovado e quem manda: `nextStep` dele
+   * devolve "Aguardando entregador" neste caso, e reserva "Avisar o iFood"
+   * para a retirada. O BOTAO do aviso continua existindo onde a regra manda —
+   * no cartao do passe e na barra do detalhe —, e quem cobra isso e
+   * `channel-ready-signal-contract`.
+   */
   "iFood com entrega do iFood": {
-    kind: "notifyPartner",
-    labelKey: "orders.nextAction.notifyPartner",
-    tone: "brand",
+    kind: "awaitCourier",
+    labelKey: "orders.nextAction.awaitCourier",
+    tone: "info",
     concludes: false,
   },
   "iFood retirada": {
@@ -193,13 +200,29 @@ test("P3: 'Avisar o iFood' so onde ele e o comando, e so antes do aviso", () => 
 
   assert.equal(avisa({ origin: "IFOOD", channel: "TAKEAWAY" }), true);
   assert.equal(avisa({ origin: "IFOOD", channel: "DINE_IN" }), true);
-  // ENTREGA COLETADA PELO iFOOD: o aviso chama o entregador DELE — a mesma
-  // regra que `kds-model.ts` e a barra do detalhe ja aplicavam em main. Esta
-  // linha ja afirmou `false`, e era a regra do dono INVERTIDA: a Central
-  // escondia o unico comando que faltava naquele pedido.
+  /*
+   * ENTREGA COLETADA PELO iFOOD: a LINHA diz o estado, nao o verbo.
+   *
+   * O mockup aprovado — a lei visual — escreve "Aguardando entregador" aqui e
+   * reserva "Avisar o iFood" para a retirada; no detalhe deste caso ele nao
+   * desenha botao nenhum, so a nota da coleta. E a mesma forma de
+   * `awaitDispatch`: a linha le o estado, a barra do detalhe oferece o
+   * comando. O BOTAO continua existindo onde a regra compartilhada manda, e
+   * quem cobra isso e `channel-ready-signal-contract`.
+   */
   assert.equal(
     avisa({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }),
-    true,
+    false,
+  );
+  assert.equal(
+    orderNextAction(
+      entradaDoCaso({
+        origin: "IFOOD",
+        channel: "DELIVERY",
+        deliveredBy: "IFOOD",
+      }),
+    ).kind,
+    "awaitCourier",
   );
 
   // Frota PROPRIA nao ganha o aviso: la o comando e o despacho. Era esse o
@@ -395,13 +418,14 @@ test("R2: sem `deliveredBy` na lista, a linha NAO manda despachar", () => {
     ).kind,
     "awaitDispatch",
   );
-  // Coletado pelo iFood: o comando que falta e o AVISO (a mesma regra do
-  // cartao do KDS e da barra do detalhe), e so depois dele vem a espera.
+  // Coletado pelo iFood: a linha nomeia QUEM esta esperando, como no mockup —
+  // e diz a mesma coisa antes e depois de o parceiro ser avisado, porque o
+  // estado do pedido e o mesmo.
   assert.equal(
     orderNextAction(
       entradaDoCaso({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }),
     ).kind,
-    "notifyPartner",
+    "awaitCourier",
   );
   assert.equal(
     orderNextAction(

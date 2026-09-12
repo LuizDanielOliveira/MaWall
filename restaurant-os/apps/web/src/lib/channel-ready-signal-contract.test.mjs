@@ -142,9 +142,18 @@ test("o cartao do KDS le a MESMA regra, em toda a matriz", () => {
 
 test("a LINHA da Central oferece o aviso exatamente onde a regra manda", () => {
   /*
-   * O ramo que nasceu invertido. `awaitCourier` (iFood coleta) devolvia um
-   * proximo passo passivo; a linha e a unica tela em que o operador da Central
-   * ve aquele pedido, e o comando que faltava ficava invisivel ali.
+   * A LINHA E LEITURA DE ESTADO; O COMANDO MORA ONDE O OPERADOR AGE.
+   *
+   * `channelReadySignalApplies` responde "qual comando falta neste pedido" e
+   * governa o BOTAO — no cartao do passe e na barra do detalhe. A linha da
+   * Central nem sempre repete esse verbo: em `awaitDispatch` ela ja diz
+   * "Aguardando despacho" enquanto o detalhe oferece "Saiu para entrega".
+   *
+   * Em ENTREGA COLETADA PELO iFOOD o mockup aprovado — a lei visual — escolhe
+   * a mesma forma: faixa "Pronto · aguardando entregador do iFood", linha
+   * "Aguardando entregador", e no detalhe deste caso nenhum botao, so a nota
+   * da coleta. "Avisar o iFood" ele reserva para a RETIRADA. Uma rodada
+   * anterior inverteu isso e pos o verbo na linha; o mockup vence.
    */
   const linha = (caso, externalStatus = "CONFIRMED") =>
     orderNextAction({
@@ -158,17 +167,31 @@ test("a LINHA da Central oferece o aviso exatamente onde a regra manda", () => {
       deliveredBy: caso.deliveredBy,
     });
 
-  // Os tres casos da regra: a linha manda AVISAR.
+  // RETIRADA e CONSUMO NO LOCAL: o mockup escreve o verbo na propria linha.
   assert.equal(linha({ origin: "IFOOD", channel: "TAKEAWAY" }).kind, "notifyPartner");
   assert.equal(linha({ origin: "IFOOD", channel: "DINE_IN" }).kind, "notifyPartner");
   assert.equal(
-    linha({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }).kind,
-    "notifyPartner",
-    "iFood coleta: a linha escondia o unico comando que faltava",
-  );
-  assert.equal(
-    linha({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }).tone,
+    linha({ origin: "IFOOD", channel: "TAKEAWAY" }).tone,
     "brand",
+  );
+
+  // ENTREGA COLETADA PELO iFOOD: estado, como no mockup — e nunca o verbo.
+  const coleta = linha({
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    deliveredBy: "IFOOD",
+  });
+  assert.equal(
+    coleta.kind,
+    "awaitCourier",
+    'a linha contradiz o mockup: la ela diz "Aguardando entregador"',
+  );
+  assert.equal(coleta.tone, "info");
+  // E nem antes nem depois do aviso ela muda de ideia: o estado e o mesmo.
+  assert.equal(
+    linha({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }, null)
+      .kind,
+    "awaitCourier",
   );
 
   // Fora dela, NUNCA — em frota propria o comando e o despacho.
@@ -189,13 +212,28 @@ test("a LINHA da Central oferece o aviso exatamente onde a regra manda", () => {
   // Ja avisado, lido do SERVIDOR: o aviso nao e oferecido duas vezes, e a
   // linha passa a dizer QUEM esta esperando.
   assert.equal(
-    linha({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }, "RTP")
-      .kind,
-    "awaitCourier",
-  );
-  assert.equal(
     linha({ origin: "IFOOD", channel: "TAKEAWAY" }, "READY_TO_PICKUP").kind,
     "awaitCustomer",
+  );
+});
+
+test("o BOTAO do aviso continua existindo onde a regra manda, inclusive na coleta", () => {
+  /*
+   * A guarda contra a cura virar doenca. A linha deixou de dizer o verbo em
+   * `awaitCourier` — mas isso e sobre a LINHA, e nao pode virar "o comando
+   * sumiu": a regra compartilhada, que governa o cartao do passe e a barra do
+   * detalhe, continua mandando avisar quando o iFood coleta. Se um dia ela
+   * mudar, quem muda decide de proposito, e nao de carona.
+   */
+  assert.equal(
+    channelReadySignalApplies({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "READY",
+      deliveredBy: "IFOOD",
+    }),
+    true,
+    "o aviso saiu da entrega coletada pelo iFood sem ninguem decidir",
   );
 });
 
