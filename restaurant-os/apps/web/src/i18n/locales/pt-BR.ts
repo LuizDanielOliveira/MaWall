@@ -2931,6 +2931,12 @@ const ptBR = {
       emptyTitle: "Selecione um pedido",
       emptyBody: "Os itens, produção e histórico aparecerão aqui.",
       closeAria: "Fechar detalhe",
+      /**
+       * Só aparece na largura em que o detalhe vira FOLHA por cima da lista.
+       * Tem palavra, e não só o X: quando a lista está coberta, o caminho de
+       * volta não pode depender de o operador adivinhar um ícone.
+       */
+      backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
       sentAt: "Enviado às {{time}}",
       channel: "Canal",

@@ -3,6 +3,7 @@ import {
   BellRing,
   CalendarClock,
   ChefHat,
+  ChevronLeft,
   CircleDollarSign,
   CreditCard,
   Handshake,
@@ -812,9 +813,33 @@ export function OrderDetailPanel({
     resetDropVerify();
   }, [canConfirmDelivery, resetDropVerify]);
 
+  /*
+   * CAMINHO DE VOLTA — a folha nunca cobre a lista sem ele.
+   *
+   * Abaixo de 940px o painel deixa de ser coluna e vira FOLHA por cima da
+   * lista (orders-v3.css, `@container orders (max-width: 939px)`). Ali o X do
+   * cabecalho e um icone sem palavra, e nos estados sem cabecalho
+   * (carregando) nao havia saida nenhuma: a lista ficava coberta e o operador
+   * sem porta. Este botao tem texto, mora no topo dos DOIS estados e so
+   * aparece quando a folha cobre — a coluna larga continua sem ele.
+   */
+  const backToList = (
+    <button
+      type="button"
+      className="order-detail-back"
+      onClick={onClose}
+    >
+      <ChevronLeft size={16} aria-hidden="true" />
+      {t("orders.detail.backToList")}
+    </button>
+  );
+
   if (loading) {
     return (
-      <aside className="order-detail-panel">{t("orders.detail.loading")}</aside>
+      <aside className="order-detail-panel is-loading">
+        {backToList}
+        {t("orders.detail.loading")}
+      </aside>
     );
   }
 
@@ -1049,6 +1074,7 @@ export function OrderDetailPanel({
 
   return (
     <aside className="order-detail-panel">
+      {backToList}
       <header className="order-detail-header">
         <div>
           <span>

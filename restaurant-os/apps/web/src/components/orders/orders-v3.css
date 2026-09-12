@@ -607,6 +607,30 @@
   }
 }
 
+/*
+ * O CAMINHO DE VOLTA DA FOLHA.
+ *
+ * Some na coluna larga: ali o detalhe esta ao LADO da lista, e um "Voltar a
+ * lista" seria um botao para onde o operador ja esta olhando. Ele acende
+ * exatamente na largura em que a folha cobre a lista, logo abaixo.
+ */
+.orders-center .order-detail-back {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 /* Abaixo de 940px o detalhe vira folha lateral POR CIMA da lista, e so abre
    quando o operador toca num pedido. */
 @container orders (max-width: 939px) {
@@ -624,6 +648,31 @@
     border-start-start-radius: 24px;
     border-end-start-radius: 24px;
     box-shadow: var(--ros-shadow-md);
+  }
+
+  /*
+   * A FOLHA VAZIA NAO COBRE NADA. O painel e montado SEMPRE — devolve
+   * `.order-detail-panel.is-empty` quando nao ha pedido — e, como folha, esse
+   * "Selecione um pedido" ficava por cima da lista inteira, sem que nada
+   * anunciasse a cobertura e sem porta de volta. Nesta largura a folha so
+   * existe quando ha pedido; e o mesmo `.odetail[hidden]` + `.odetailEmpty
+   * {display:none}` do mockup aprovado.
+   */
+  .orders-center .order-detail-panel.is-empty {
+    display: none;
+  }
+
+  /* A folha cobre: o caminho de volta e OBRIGATORIO aqui, com palavra. */
+  .orders-center .order-detail-back {
+    display: inline-flex;
+  }
+
+  /* Carregando tambem cobre — e por isso ele tambem tem o botao. */
+  .orders-center .order-detail-panel.is-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
   }
 }
 

@@ -2817,6 +2817,8 @@ const enUS: TranslationResource = {
       emptyTitle: "Select an order",
       emptyBody: "Items, production and history will appear here.",
       closeAria: "Close details",
+      /** Shown only where the detail becomes a sheet over the list. */
+      backToList: "Back to list",
       createdAt: "Created at {{time}}",
       sentAt: "Sent at {{time}}",
       channel: "Channel",
