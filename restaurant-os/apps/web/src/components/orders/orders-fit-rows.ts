@@ -14,10 +14,13 @@
  *
  * DUAS DIFERENCAS DELIBERADAS PARA O MOCKUP, as duas a favor da honestidade:
  *
- *  1. CABECALHO NUNCA SOME. No mockup, o grupo que nao cabe inteiro ganha
- *     `hidden` e desaparece — o que e um corte silencioso no nivel do grupo.
- *     Aqui os cabecalhos sao reservados ANTES das linhas: um grupo pode ficar
- *     com zero linhas a vista, mas ele continua na tela dizendo "0 de 9".
+ *  1. CABECALHO NUNCA SOME, E E PORTA. No mockup, o grupo que nao cabe inteiro
+ *     ganha `hidden` e desaparece — corte silencioso no nivel do grupo. Aqui os
+ *     cabecalhos sao reservados ANTES das linhas, e cada um e um BOTAO que abre
+ *     o grupo inteiro (o `openGroup` do mockup: "todos os pedidos deste
+ *     estado"). Um grupo pode ficar com zero linhas a vista, mas nunca fica sem
+ *     caminho ate os pedidos dele — esconder sem saida seria pior que a
+ *     rolagem que esta folha veio tirar.
  *  2. SEM MEDIDA, SEM CORTE. Antes da primeira passada de layout (ou com
  *     altura nao mensuravel) a lista mostra TUDO. Esconder por padrao seria
  *     esconder no pior momento: o primeiro quadro.
@@ -57,6 +60,14 @@ export type FitRowsResult = Record<string, number>;
  *
  * `null` significa "nao da para decidir": a tela mostra tudo. Qualquer numero
  * devolvido ja e uma decisao medida.
+ *
+ * O PISO DE UMA LINHA VEM ANTES DA GANANCIA. A versao anterior enchia o
+ * primeiro grupo ate o fim e so entao passava ao seguinte: numa tela apertada
+ * "Decidir agora" comia o espaco inteiro e "Pronto para sair" ficava com
+ * cabecalho e ZERO linhas — comida pronta esperando saida, invisivel para
+ * quem olha a Central. Agora cada grupo com pedido leva a PRIMEIRA linha antes
+ * de qualquer grupo levar a segunda; so depois o resto vai para o mais
+ * urgente.
  */
 export function fitGroupRows(input: FitRowsInput): FitRowsResult | null {
   const { available, groups } = input;
@@ -76,19 +87,57 @@ export function fitGroupRows(input: FitRowsInput): FitRowsResult | null {
   for (const group of groups) remaining -= group.headerExtent;
 
   const result: FitRowsResult = {};
+  for (const group of groups) result[group.key] = 0;
 
+  /*
+   * PRIMEIRA PASSADA — O PISO. Uma linha para cada grupo que tem pedido, na
+   * ordem da urgencia. Grupo cuja primeira linha nao cabe e PULADO, e nao
+   * interrompe a fila: o grupo seguinte ainda pode caber, e deixa-lo de fora
+   * so por causa do vizinho esconderia pedido sem motivo nenhum.
+   */
   for (const group of groups) {
-    let visible = 0;
-    for (const extent of group.rowExtents) {
+    const first = group.rowExtents[0];
+    if (first === undefined || !Number.isFinite(first)) continue;
+    if (first > remaining) continue;
+    remaining -= first;
+    result[group.key] = 1;
+  }
+
+  /*
+   * SEGUNDA PASSADA — O RESTO, na ordem da urgencia. Aqui sim o grupo que
+   * decide primeiro leva tudo o que sobrou.
+   */
+  for (const group of groups) {
+    for (let i = result[group.key]; i < group.rowExtents.length; i += 1) {
+      const extent = group.rowExtents[i];
       if (!Number.isFinite(extent)) break;
       // LINHA INTEIRA OU NENHUMA: meia linha nao e informacao, e uma mentira
       // sobre o que esta ali.
       if (extent > remaining) break;
       remaining -= extent;
-      visible += 1;
+      result[group.key] += 1;
     }
-    result[group.key] = visible;
   }
 
   return result;
+}
+
+/**
+ * COMO O CABECALHO DO GRUPO SE APRESENTA.
+ *
+ * `"rows"`    — ha linha a vista abaixo dele: o cabecalho e rotulo e contagem.
+ * `"summary"` — o grupo TEM pedido e nenhum esta a vista (nao coube, ou o
+ *   grupo esta recolhido). Ai o cabecalho e a UNICA coisa que restou daquele
+ *   estado, e ele deixa de ser rotulo para ser a LINHA-RESUMO clicavel do
+ *   grupo. Cabecalho sozinho, sem linha e sem porta, e o pior dos mundos: o
+ *   pedido existe, a tela o CONTA, e nao ha caminho ate ele.
+ */
+export function groupHeadKind(input: {
+  /** Linhas efetivamente a vista. */
+  shown: number;
+  /** Total REAL do grupo. */
+  total: number;
+}): "rows" | "summary" {
+  if (input.total <= 0) return "rows";
+  return input.shown > 0 ? "rows" : "summary";
 }

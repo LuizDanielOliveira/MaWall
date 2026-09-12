@@ -296,6 +296,91 @@
   color: var(--ros-info-strong);
 }
 
+/*
+ * A PORTA DO GRUPO — rotulo e contagem sao UM botao.
+ *
+ * A lista CLIPA o que nao cabe. Clipe sem porta esconde SEM SAIDA, que e pior
+ * que a rolagem que esta folha veio tirar: a rolagem ao menos tinha caminho.
+ * Aqui o cabecalho abre "todos os pedidos deste estado" — o `openGroup` do
+ * mockup — e por isso ele e um botao de verdade, com foco visivel.
+ */
+.orders-center .orders-group-open {
+  min-block-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.orders-center .orders-group-open:focus-visible {
+  outline: none;
+  border-radius: 8px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/*
+ * O CABECALHO QUE VIROU LINHA-RESUMO.
+ *
+ * Quando nenhuma linha do grupo coube (ou ele esta recolhido), o cabecalho e
+ * tudo o que restou daquele estado — e um rotulo de 11px nao parece porta
+ * nenhuma. Entao ele cresce ate alvo de toque e ganha a borda tracejada do
+ * "+N" do mockup: a linha diz "tem pedido aqui, clique".
+ */
+.orders-center .orders-group-head[data-head="summary"] {
+  min-block-size: 2.75rem;
+  border-style: dashed;
+  border-color: var(--ros-border-strong);
+}
+
+.orders-center .orders-group-head[data-head="summary"] .orders-group-open {
+  min-block-size: 2.25rem;
+  flex: 1 1 auto;
+}
+
+/*
+ * A VISTA DE GRUPO — a unica regiao da Central que rola.
+ *
+ * E rolagem PEDIDA: o operador abriu "todos os pedidos deste estado" e o
+ * caminho de volta esta no proprio cabecalho, em palavra. O que a folha proibe
+ * e a rolagem que a tela escolhe por ele na fila de trabalho.
+ */
+.orders-center .orders-group-view {
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.orders-center .orders-group-back {
+  min-block-size: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.orders-center .orders-group-back:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
 .orders-center .orders-group-kicker {
   font-size: 0.6875rem;
   font-weight: 820;

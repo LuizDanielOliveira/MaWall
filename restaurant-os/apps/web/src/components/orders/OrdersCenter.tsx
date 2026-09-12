@@ -362,6 +362,14 @@ export function OrdersCenter({
   /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
   const [doneExpanded, setDoneExpanded] = useState(false);
   /**
+   * Grupo aberto INTEIRO pela porta do cabecalho (o `openGroup` do mockup).
+   *
+   * A lista CLIPA o que nao cabe; sem esta vista o pedido clipado ficaria
+   * contado no cabecalho e inalcancavel na tela — esconder sem saida, que e
+   * pior do que a rolagem que a onda veio tirar.
+   */
+  const [openGroup, setOpenGroup] = useState<OrderGroupKey | null>(null);
+  /**
    * id -> ate quando o selo NOVO vale (120 s, ou ate o pedido ser aberto).
    *
    * Nunca acende na PRIMEIRA leitura: abrir a Central com dez pedidos antigos
@@ -1058,6 +1066,9 @@ export function OrdersCenter({
 
   useEffect(() => {
     setPage(1);
+    // Trocar o recorte fecha a vista de grupo: ela mostrava "todos os pedidos
+    // deste estado" de um recorte que acabou de deixar de existir.
+    setOpenGroup(null);
   }, [
     filters.status,
     filters.origin,
@@ -1479,6 +1490,8 @@ export function OrdersCenter({
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
                 doneExpanded={doneExpanded}
                 onToggleDone={() => setDoneExpanded((open) => !open)}
+                openGroup={openGroup}
+                onOpenGroup={setOpenGroup}
                 onSelect={(orderId) => {
                   setSelectedOrderId(orderId);
                   // Abrir o pedido dispensa o selo NOVO dele.

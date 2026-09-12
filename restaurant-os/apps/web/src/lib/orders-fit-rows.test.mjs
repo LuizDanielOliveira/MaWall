@@ -55,20 +55,26 @@ test("cabe tudo: ninguem e cortado, e o cabecalho nao inventa corte", () => {
   assert.deepEqual(conta, { decidir: 2, prontos: 3 });
 });
 
-test("nao cabe tudo: corta INTEIRO, na ordem da urgencia", () => {
+test("nao cabe tudo: corta INTEIRO, com piso de uma linha por grupo", () => {
   /*
    * 36 + 36 (os dois cabecalhos, reservados primeiro) = 72.
-   * Sobram 228 para linhas de 68: cabem 3 (204); a quarta estouraria.
+   * Sobram 228 para linhas de 68: cabem 3.
+   *
+   * A distribuicao dessas 3 nao e "tudo para o primeiro". O PISO vem antes:
+   * uma linha para cada grupo com pedido (136), e so o resto (92) vai para o
+   * mais urgente. Dar as tres ao primeiro deixava "Pronto para sair" com
+   * cabecalho e ZERO linhas — comida pronta esperando saida, invisivel.
    */
   const conta = fitGroupRows({
     available: 300,
     groups: [grupo("decidir", 5), grupo("prontos", 5)],
   });
-  assert.equal(conta.decidir, 3, "o grupo urgente leva o espaco primeiro");
-  assert.equal(conta.prontos, 0);
+  assert.equal(conta.decidir, 2, "o grupo urgente leva o que sobra do piso");
+  assert.equal(conta.prontos, 1, "todo grupo com pedido mostra ao menos um");
   // O que sobra e ANUNCIADO pelo cabecalho, que continua na tela: a soma das
-  // linhas mostradas e menor que o total, e e isso que vira "3 de 5".
+  // linhas mostradas e menor que o total, e e isso que vira "2 de 5".
   assert.ok(conta.decidir < 5);
+  assert.ok(conta.prontos < 5);
 });
 
 test("meia linha nunca aparece: ou a linha inteira cabe, ou ela some", () => {

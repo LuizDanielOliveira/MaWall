@@ -2908,6 +2908,12 @@ const ptBR = {
       countOf: "{{visible}} de {{total}}",
       show: "Mostrar {{count}}",
       collapse: "Recolher",
+      /**
+       * A PORTA do grupo. A lista clipa o que nao cabe; este e o caminho ate
+       * os pedidos clipados, e por isso ele diz quantos ha do outro lado.
+       */
+      openGroup: "Abrir {{group}}: todos os {{count}} pedidos deste estado",
+      backToAll: "Todos os grupos",
     },
     chips: {
       accept: "Aceitar",

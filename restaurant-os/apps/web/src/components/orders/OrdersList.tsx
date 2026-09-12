@@ -1,8 +1,13 @@
+import { ChevronLeft } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
-import { fitGroupRows, type FitRowsResult } from "./orders-fit-rows";
+import {
+  fitGroupRows,
+  groupHeadKind,
+  type FitRowsResult,
+} from "./orders-fit-rows";
 import type { OrderGroupKey } from "./orders-next-action";
 import { getOrderScheduledStart } from "./orders.utils";
 
@@ -27,6 +32,14 @@ import { getOrderScheduledStart } from "./orders.utils";
  * `orders-fit-rows.ts` (pura, avaliada em teste) e o cabecalho anuncia o corte
  * que ela decidiu. Antes da primeira medida a lista mostra TUDO: esconder por
  * padrao seria esconder no pior quadro.
+ *
+ * E CLIPAR SO VALE COM PORTA DE SAIDA. Clipe sem porta e PIOR que a rolagem
+ * que ele veio tirar: a rolagem escondia com saida, o clipe escondia sem
+ * nenhuma. Entao o cabecalho de cada grupo — rotulo e "4 de 9" juntos — e um
+ * BOTAO que abre a VISTA DO GRUPO: todos os pedidos daquele estado, com o
+ * caminho de volta em palavra. E o `openGroup` do mockup ("Grupo inteiro:
+ * todos os pedidos deste estado"). Ali dentro, e SO ali, a regiao rola: e uma
+ * vista que o operador pediu, nao um esconderijo que a tela escolheu por ele.
  */
 
 export type OrdersListGroup = {
@@ -80,6 +93,8 @@ export function OrdersList({
   doneExpanded,
   onToggleDone,
   onSelect,
+  openGroup = null,
+  onOpenGroup,
 }: {
   groups: OrdersListGroup[];
   selectedOrderId: string | null;
@@ -103,12 +118,46 @@ export function OrdersList({
   doneExpanded: boolean;
   onToggleDone: () => void;
   onSelect: (orderId: string) => void;
+  /**
+   * Grupo aberto INTEIRO, ou `null` para a lista dos seis grupos.
+   *
+   * E a porta que torna o clipe legitimo: sem ela um pedido que nao coube fica
+   * contado no cabecalho e inalcancavel na tela.
+   */
+  openGroup?: OrderGroupKey | null;
+  onOpenGroup?: (key: OrderGroupKey | null) => void;
 }) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   /** Linhas visiveis por grupo. `null` = ainda nao medido: mostra tudo. */
   const [fit, setFit] = useState<FitRowsResult | null>(null);
+
+  /** Ordem fixa de leitura, ja sem os grupos vazios. */
+  const visible = GROUP_ORDER.map((key) =>
+    groups.find((group) => group.key === key),
+  ).filter((group): group is OrdersListGroup => Boolean(group));
+
+  /*
+   * O QUE FAZ A MEDIDA VALER OUTRA VEZ — e so isso.
+   *
+   * O efeito rodava SEM lista de dependencias, e a Central re-renderiza a cada
+   * segundo (o relogio de cada linha). Era um `hidden` ligado e desligado em
+   * todas as linhas, mais um layout sincrono forcado, UMA VEZ POR SEGUNDO, na
+   * tela que precisa responder ao toque. O que muda a conta e: quais grupos
+   * existem, quais pedidos estao neles, o total anunciado, o grupo recolhido,
+   * a vista de grupo aberta — e o minuto, que e quando um chip de atraso pode
+   * nascer e mudar a ALTURA de uma linha sem mudar nada do resto.
+   */
+  const fitKey = [
+    openGroup ?? "",
+    doneExpanded ? "1" : "0",
+    Math.floor(now / 60_000),
+    ...visible.map(
+      (group) =>
+        `${group.key}:${group.total}:${group.orders.map((o) => o.id).join(",")}`,
+    ),
+  ].join("|");
 
   /*
    * A MEDIDA, uma passada de layout ANTES da pintura.
@@ -184,7 +233,7 @@ export function OrdersList({
 
     medirRef.current = medir;
     medir();
-  });
+  }, [fitKey]);
 
   /*
    * O OBSERVADOR SEGUE O NO, e nasce uma vez por no.
@@ -212,9 +261,6 @@ export function OrdersList({
     return <div className="orders-list-state">{t("orders.list.loading")}</div>;
   }
 
-  const visible = GROUP_ORDER.map((key) =>
-    groups.find((group) => group.key === key),
-  ).filter((group): group is OrdersListGroup => Boolean(group));
   const hasAnything = visible.some((group) => group.total > 0);
 
   if (!hasAnything) {
@@ -222,6 +268,71 @@ export function OrdersList({
       <div className="orders-list-state">
         <strong>{t("orders.list.emptyTitle")}</strong>
         <span>{t("orders.list.emptyBody")}</span>
+      </div>
+    );
+  }
+
+  const cartao = (order: Order) => (
+    <OrderCard
+      order={order}
+      selected={selectedOrderId === order.id}
+      now={now}
+      scheduled={resolveScheduledChip(order, scheduledByOrderId)}
+      isNew={newOrderIds?.has(order.id)}
+      disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+      onSelect={() => onSelect(order.id)}
+    />
+  );
+
+  /*
+   * A VISTA DE GRUPO — a porta que o cabecalho abre.
+   *
+   * Aqui o grupo aparece INTEIRO: nada de conta de encaixe, nada de `hidden`.
+   * E a unica regiao da Central que rola, e ela rola porque o operador PEDIU
+   * para ver tudo daquele estado — com o caminho de volta em palavra, ao lado
+   * do titulo. E o contrario do clipe silencioso: aqui nada some sem saida.
+   */
+  const aberto = openGroup
+    ? visible.find((group) => group.key === openGroup)
+    : undefined;
+
+  if (aberto) {
+    return (
+      <div className="orders-group-view" data-group={aberto.key}>
+        <header
+          className="orders-group-head"
+          data-tone={aberto.key === "decidir" ? "info" : undefined}
+        >
+          <button
+            type="button"
+            className="orders-group-back"
+            onClick={() => onOpenGroup?.(null)}
+          >
+            <ChevronLeft size={15} aria-hidden="true" />
+            {t("orders.groups.backToAll")}
+          </button>
+          <span className="orders-group-kicker">
+            {t(`orders.groups.${aberto.key}`)}
+          </span>
+          <span className="orders-group-count">
+            {/* Mesmo aqui o numero e honesto: a pagina pode ter trazido menos
+                do que o grupo tem, e esconder isso na vista que existe para
+                MOSTRAR TUDO seria a pior hora para mentir. */}
+            {aberto.orders.length < aberto.total
+              ? t("orders.groups.countOf", {
+                  visible: aberto.orders.length,
+                  total: aberto.total,
+                })
+              : aberto.total}
+          </span>
+        </header>
+        <div className="orders-group-rows">
+          {aberto.orders.map((order) => (
+            <div key={order.id} className="orders-row-slot">
+              {cartao(order)}
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -251,21 +362,47 @@ export function OrdersList({
               className="orders-group-head"
               data-fit-header=""
               data-tone={group.key === "decidir" ? "info" : undefined}
+              /*
+               * A APRESENTACAO DO CABECALHO, decidida pela regra pura
+               * (`groupHeadKind`): com linha a vista ele e rotulo; sem nenhuma
+               * ele E o grupo, e a folha o desenha como LINHA-RESUMO — alta,
+               * com borda tracejada, do tamanho de um alvo de toque. Cabecalho
+               * sozinho, do tamanho de um rotulo, nao parece porta nenhuma.
+               */
+              data-head={groupHeadKind({ shown, total: group.total })}
             >
-              <span className="orders-group-kicker">
-                {t(`orders.groups.${group.key}`)}
-              </span>
-              <span className="orders-group-count">
-                {/* O que nao coube e dito, nao escondido — e o "nao coube"
-                    agora inclui as duas causas: a pagina que nao trouxe, e a
-                    altura que nao deu. */}
-                {!collapsed && shown < group.total
-                  ? t("orders.groups.countOf", {
-                      visible: shown,
-                      total: group.total,
-                    })
-                  : group.total}
-              </span>
+              {/*
+                * A PORTA. Rotulo e contagem moram DENTRO do botao: no mockup e
+                * o cabecalho inteiro (e o "+N") que abre "todos os pedidos
+                * deste estado". O recolher/expandir de "Concluidos hoje" fica
+                * FORA dele — botao dentro de botao nao e markup valido, e o
+                * teclado perderia um dos dois.
+                */}
+              <button
+                type="button"
+                className="orders-group-open"
+                data-open-group={group.key}
+                aria-label={t("orders.groups.openGroup", {
+                  group: t(`orders.groups.${group.key}`),
+                  count: group.total,
+                })}
+                onClick={() => onOpenGroup?.(group.key)}
+              >
+                <span className="orders-group-kicker">
+                  {t(`orders.groups.${group.key}`)}
+                </span>
+                <span className="orders-group-count">
+                  {/* O que nao coube e dito, nao escondido — e o "nao coube"
+                      agora inclui as duas causas: a pagina que nao trouxe, e a
+                      altura que nao deu. */}
+                  {!collapsed && shown < group.total
+                    ? t("orders.groups.countOf", {
+                        visible: shown,
+                        total: group.total,
+                      })
+                    : group.total}
+                </span>
+              </button>
               {done ? (
                 <button
                   type="button"
@@ -304,15 +441,7 @@ export function OrdersList({
                     data-fit-row=""
                     hidden={index >= shown}
                   >
-                    <OrderCard
-                      order={order}
-                      selected={selectedOrderId === order.id}
-                      now={now}
-                      scheduled={resolveScheduledChip(order, scheduledByOrderId)}
-                      isNew={newOrderIds?.has(order.id)}
-                      disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                      onSelect={() => onSelect(order.id)}
-                    />
+                    {cartao(order)}
                   </div>
                 ))}
               </div>

@@ -2795,6 +2795,8 @@ const enUS: TranslationResource = {
       countOf: "{{visible}} of {{total}}",
       show: "Show {{count}}",
       collapse: "Collapse",
+      openGroup: "Open {{group}}: all {{count}} orders in this state",
+      backToAll: "All groups",
     },
     chips: {
       accept: "Accept",
