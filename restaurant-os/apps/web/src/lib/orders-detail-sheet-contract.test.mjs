@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
-import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { findRecorded, resetRecordedElements } from "./testing/jsx-recorder.mjs";
+import {
+  initPtBrI18n,
+  registerTsxHooks,
+  staticMarkup,
+} from "./testing/mount-tsx.mjs";
 
 /**
  * A FOLHA NUNCA COBRE A LISTA EM SILENCIO.
@@ -22,11 +27,79 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  * uma variavel nao quebra, tirar a regra quebra.
  */
 registerTsxHooks({
+  recordJsx: true,
   stubs: {
     "/lib/api.ts":
       "export const api = {}; export class ApiError extends Error {}",
   },
 });
+
+const { OrderDetailPanel } = await import(
+  "../components/orders/OrderDetailPanel.tsx"
+);
+const { createElement } = await import("react");
+const { QueryClient, QueryClientProvider } = await import(
+  "@tanstack/react-query"
+);
+const { configureFormatting } = await import("../ui/formatters.ts");
+configureFormatting({
+  locale: "pt-BR",
+  currency: "BRL",
+  timeZone: "America/Sao_Paulo",
+});
+const i18n = await initPtBrI18n();
+const rotuloVoltar = i18n.t("orders.detail.backToList");
+
+const pedidoAberto = {
+  id: "o-1",
+  code: "1042",
+  origin: "PUBLIC_LINK",
+  channel: "DELIVERY",
+  status: "READY",
+  createdAt: "2026-09-12T12:00:00.000Z",
+  updatedAt: "2026-09-12T12:00:00.000Z",
+  items: [],
+  totalCents: 4200,
+  delivery: null,
+  channelLink: null,
+  payments: [],
+};
+
+async function montarPainel(extra = {}) {
+  resetRecordedElements();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, enabled: false } },
+  });
+  return staticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(OrderDetailPanel, {
+        token: "t",
+        order: pedidoAberto,
+        loading: false,
+        canCancel: true,
+        cancelling: false,
+        canReview: true,
+        canSignalReady: true,
+        canConfirmDelivery: true,
+        canDispatch: true,
+        remoteAuthorityKnown: true,
+        reviewing: false,
+        onAccept: async () => true,
+        onReject: async () => true,
+        onCancel: async () => true,
+        onCancelChannel: async () => true,
+        onOpenTable: () => {},
+        onGoToKitchen: () => {},
+        onGoToBar: () => {},
+        onGoToBilling: () => {},
+        onClose: () => {},
+        ...extra,
+      }),
+    ),
+  );
+}
 
 const css = readFileSync(
   new URL("../components/orders/orders-v3.css", import.meta.url),
@@ -127,31 +200,45 @@ test("na largura da folha, o caminho de volta e VISIVEL", () => {
   );
 });
 
-test("o botao de volta existe nos DOIS estados que cobrem a lista, e fecha de verdade", () => {
-  // Carregando e carregado cobrem; o vazio nao chega a ser desenhado la.
-  const loading = panel.slice(
-    panel.indexOf("if (loading) {"),
-    panel.indexOf("if (!order) {"),
-  );
-  assert.ok(loading.length > 0);
-  assert.match(
-    loading,
-    /\{backToList\}/,
-    "o estado CARREGANDO cobre a lista sem porta de volta",
-  );
-  assert.match(
-    panel,
-    /<aside className="order-detail-panel">\s*\{backToList\}/,
-    "o pedido aberto cobre a lista sem o caminho de volta com palavra",
-  );
+test("o botao de volta existe nos DOIS estados que cobrem a lista, e FECHA", async () => {
+  /*
+   * Esta prova ja foi tres regexes sobre o texto-fonte — `{backToList}`,
+   * `onClick={onClose}`, `setSelectedOrderId(null);` — com a formatacao exata
+   * e o nome de variaveis locais. Quebrava por renomeacao, e passava com o
+   * defeito de volta se alguem chamasse outra coisa de `onClose`.
+   *
+   * Agora o painel e RENDERIZADO nos dois estados que cobrem a lista, e o
+   * `onClick` gravado e CHAMADO: a pergunta passa a ser "o operador consegue
+   * voltar?", que e a unica que importa.
+   */
+  for (const estado of ["carregando", "aberto"]) {
+    const fechamentos = [];
+    const markup = await montarPainel({
+      loading: estado === "carregando",
+      order: estado === "carregando" ? null : pedidoAberto,
+      onClose: () => fechamentos.push(estado),
+    });
 
-  // O botao chama o MESMO fechamento do X — e a Central limpa a selecao, que
-  // e o que realmente descobre a lista.
-  assert.match(
-    panel,
-    /className="order-detail-back"[\s\S]{0,120}onClick=\{onClose\}/,
-    "o botao de voltar nao esta ligado ao fechamento",
-  );
+    const voltar = findRecorded(
+      (props) => props.className === "order-detail-back",
+    );
+    assert.ok(voltar, `o estado ${estado} cobre a lista sem porta de volta`);
+    assert.equal(voltar.type, "button");
+    assert.ok(
+      markup.includes(rotuloVoltar),
+      `o estado ${estado} volta sem PALAVRA: so um icone`,
+    );
+
+    voltar.props.onClick();
+    assert.deepEqual(
+      fechamentos,
+      [estado],
+      `o botao de voltar do estado ${estado} nao esta ligado ao fechamento`,
+    );
+  }
+
+  // E fechar, na Central, e o que realmente descobre a lista: sem limpar a
+  // selecao o painel reabre no proximo quadro.
   assert.match(
     center,
     /onClose=\{\(\) => \{\s*setSelectedOrderId\(null\);/,

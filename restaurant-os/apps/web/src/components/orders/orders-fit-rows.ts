@@ -55,6 +55,50 @@ export type FitRowsInput = {
 /** Quantas linhas cada grupo mostra. Ausente = mostrar todas. */
 export type FitRowsResult = Record<string, number>;
 
+/** Uma secao medida pela tela, em POSICOES absolutas (px de viewport). */
+export type MeasuredSection = {
+  key: string;
+  /** Fundo da secao, usado quando ela nao tem nenhuma linha. */
+  bottom: number;
+  /** Topo e fundo de cada linha, na ordem em que aparecem. */
+  rows: { top: number; bottom: number }[];
+};
+
+/**
+ * DE POSICOES PARA EXTENSOES — a conta que a tela fazia dentro do efeito.
+ *
+ * Ela vivia no meio do `useLayoutEffect` de `OrdersList`, entre chamadas de
+ * `getBoundingClientRect`, e por isso o unico contrato possivel sobre ela era
+ * um regex sobre o nome das variaveis locais ("`rowExtents.push(bottom -
+ * anterior)`") — prova que quebra quando alguem renomeia e passa quando o
+ * defeito volta com outro nome. Aqui ela e uma funcao: entram retangulos,
+ * saem extensoes, e o contrato mede o RESULTADO.
+ *
+ * EXTENSOES, e nao alturas: ha tres gaps em jogo (entre secoes, entre
+ * cabecalho e linhas, entre linhas). Reconstruir a soma a partir de `height`
+ * mais um gap lido do CSS erra por alguns pixels — exatamente a diferenca
+ * entre a ultima linha caber e ela aparecer cortada ao meio.
+ */
+export function measureGroupExtents(input: {
+  /** Onde o conteudo do container comeca (topo + padding de cima). */
+  contentTop: number;
+  sections: MeasuredSection[];
+}): FitGroupInput[] {
+  let cursor = input.contentTop;
+  return input.sections.map((section) => {
+    const topoDasLinhas = section.rows[0]?.top ?? section.bottom;
+    const headerExtent = topoDasLinhas - cursor;
+    const rowExtents: number[] = [];
+    let anterior = topoDasLinhas;
+    for (const row of section.rows) {
+      rowExtents.push(row.bottom - anterior);
+      anterior = row.bottom;
+    }
+    cursor = anterior;
+    return { key: section.key, headerExtent, rowExtents };
+  });
+}
+
 /**
  * Quantas linhas de cada grupo cabem, na ordem em que os grupos aparecem.
  *
@@ -132,6 +176,38 @@ export function fitGroupRows(input: FitRowsInput): FitRowsResult | null {
  *   grupo. Cabecalho sozinho, sem linha e sem porta, e o pior dos mundos: o
  *   pedido existe, a tela o CONTA, e nao ha caminho ate ele.
  */
+/**
+ * O QUE FAZ A MEDIDA VALER OUTRA VEZ — e so isso.
+ *
+ * O efeito de medicao rodava SEM lista de dependencias, e a Central
+ * re-renderiza a cada segundo (o relogio de cada linha): era um `hidden`
+ * ligado e desligado em TODAS as linhas, mais um layout sincrono forcado, uma
+ * vez por segundo, na tela que precisa responder ao toque.
+ *
+ * O que muda a conta e: quais grupos existem, quais pedidos estao neles, o
+ * total anunciado, o grupo recolhido, a vista de grupo aberta — e o MINUTO. O
+ * minuto entra porque um chip de atraso pode nascer e mudar a ALTURA de uma
+ * linha sem mudar nada do resto; uma vez por minuto em vez de sessenta.
+ *
+ * A altura UTIL nao entra: ela nao depende do conteudo, e quem a observa e o
+ * ResizeObserver do container.
+ */
+export function fitSignature(input: {
+  groups: { key: string; total: number; orderIds: string[] }[];
+  now: number;
+  doneExpanded: boolean;
+  openGroup: string | null;
+}): string {
+  return [
+    input.openGroup ?? "",
+    input.doneExpanded ? "1" : "0",
+    Math.floor(input.now / 60_000),
+    ...input.groups.map(
+      (group) => `${group.key}:${group.total}:${group.orderIds.join(",")}`,
+    ),
+  ].join("|");
+}
+
 export function groupHeadKind(input: {
   /** Linhas efetivamente a vista. */
   shown: number;

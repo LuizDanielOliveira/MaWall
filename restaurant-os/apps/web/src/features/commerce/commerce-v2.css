@@ -410,10 +410,20 @@
   font-size: var(--ros-text-lg);
 }
 
+/*
+ * O CARTAO CONTEM O QUE ESTA DENTRO DELE.
+ *
+ * O `overflow: hidden` caiu desta regra no meio do redesenho da Central — e o
+ * seletor nao e so dela: ele atinge o cartao da CONTA tambem. Sem a contencao,
+ * qualquer filho posicionado (a borda de estado, um selo, um nome comprido)
+ * escapa do canto arredondado e vaza por cima do vizinho, numa tela que nem
+ * estava sendo redesenhada.
+ */
 .commerce-v2 :where(.order-card, .bill-card) {
   position: relative;
   gap: 0.8rem;
   padding: 1rem;
+  overflow: hidden;
   border: 1px solid var(--ros-border);
   border-inline-start: 0.25rem solid transparent;
   border-radius: var(--ros-radius-md);

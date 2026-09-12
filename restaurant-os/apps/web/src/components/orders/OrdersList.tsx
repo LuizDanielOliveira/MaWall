@@ -5,7 +5,9 @@ import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 import {
   fitGroupRows,
+  fitSignature,
   groupHeadKind,
+  measureGroupExtents,
   type FitRowsResult,
 } from "./orders-fit-rows";
 import type { OrderGroupKey } from "./orders-next-action";
@@ -139,25 +141,21 @@ export function OrdersList({
   ).filter((group): group is OrdersListGroup => Boolean(group));
 
   /*
-   * O QUE FAZ A MEDIDA VALER OUTRA VEZ — e so isso.
-   *
-   * O efeito rodava SEM lista de dependencias, e a Central re-renderiza a cada
-   * segundo (o relogio de cada linha). Era um `hidden` ligado e desligado em
-   * todas as linhas, mais um layout sincrono forcado, UMA VEZ POR SEGUNDO, na
-   * tela que precisa responder ao toque. O que muda a conta e: quais grupos
-   * existem, quais pedidos estao neles, o total anunciado, o grupo recolhido,
-   * a vista de grupo aberta — e o minuto, que e quando um chip de atraso pode
-   * nascer e mudar a ALTURA de uma linha sem mudar nada do resto.
+   * O QUE FAZ A MEDIDA VALER OUTRA VEZ. A regra e pura e mora em
+   * `orders-fit-rows.ts`, avaliada em teste: sem ela o efeito rodava a cada
+   * render, e a Central re-renderiza uma vez por segundo (o relogio das
+   * linhas).
    */
-  const fitKey = [
-    openGroup ?? "",
-    doneExpanded ? "1" : "0",
-    Math.floor(now / 60_000),
-    ...visible.map(
-      (group) =>
-        `${group.key}:${group.total}:${group.orders.map((o) => o.id).join(",")}`,
-    ),
-  ].join("|");
+  const fitKey = fitSignature({
+    groups: visible.map((group) => ({
+      key: group.key,
+      total: group.total,
+      orderIds: group.orders.map((order) => order.id),
+    })),
+    now,
+    doneExpanded,
+    openGroup,
+  });
 
   /*
    * A MEDIDA, uma passada de layout ANTES da pintura.
@@ -198,31 +196,26 @@ export function OrdersList({
         (Number.parseFloat(styles.paddingBottom) || 0);
 
       /*
-       * EXTENSOES MEDIDAS, nao alturas somadas a um gap lido do CSS: ha tres
-       * gaps diferentes em jogo (entre secoes, entre cabecalho e linhas, entre
-       * linhas), e reconstruir a soma erra por alguns pixels — que e
-       * exatamente a diferenca entre a ultima linha caber e ela aparecer
-       * cortada ao meio.
+       * A TELA SO LE RETANGULOS; a conta de extensoes e pura e mora em
+       * `measureGroupExtents`. Enquanto ela vivia aqui dentro, o unico
+       * contrato possivel sobre ela era um regex sobre o nome das variaveis
+       * locais — prova que quebra por renomeacao e passa com o defeito de
+       * volta.
        */
-      let cursor = container.getBoundingClientRect().top + (Number.parseFloat(styles.paddingTop) || 0);
-      const medidos = sections.map((section) => {
-        const rows = [...section.querySelectorAll<HTMLElement>("[data-fit-row]")];
-        const primeira = rows[0]?.getBoundingClientRect().top ?? null;
-        const topoDasLinhas = primeira ?? section.getBoundingClientRect().bottom;
-        const headerExtent = topoDasLinhas - cursor;
-        const rowExtents: number[] = [];
-        let anterior = topoDasLinhas;
-        for (const row of rows) {
-          const bottom = row.getBoundingClientRect().bottom;
-          rowExtents.push(bottom - anterior);
-          anterior = bottom;
-        }
-        cursor = anterior;
-        return {
+      const medidos = measureGroupExtents({
+        contentTop:
+          container.getBoundingClientRect().top +
+          (Number.parseFloat(styles.paddingTop) || 0),
+        sections: sections.map((section) => ({
           key: section.dataset.fitGroup as string,
-          headerExtent,
-          rowExtents,
-        };
+          bottom: section.getBoundingClientRect().bottom,
+          rows: [
+            ...section.querySelectorAll<HTMLElement>("[data-fit-row]"),
+          ].map((row) => {
+            const rect = row.getBoundingClientRect();
+            return { top: rect.top, bottom: rect.bottom };
+          }),
+        })),
       });
 
       for (const [row, antes] of escondidas) row.hidden = antes;

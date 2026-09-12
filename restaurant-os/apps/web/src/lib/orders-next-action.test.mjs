@@ -615,6 +615,45 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
   ]);
   const ESTADOS = new Set(["new", "prep", "ready", "late", "done", "plain"]);
 
+  /**
+   * O QUE CADA GRUPO PODE DIZER — escrito a mao, grupo por grupo.
+   *
+   * E a tabela que substitui a comparacao do modulo consigo mesmo. Um proximo
+   * passo fora desta lista significa que a linha esta anunciando uma acao que
+   * nao existe naquele estado do pedido: o operador leria "Aguardando
+   * despacho" dentro de "Concluidos hoje".
+   */
+  const KINDS_BY_GROUP = {
+    decidir: new Set([
+      "accept",
+      "dispute",
+      "consumerCancellation",
+      "cancelledByPartner",
+      "draft",
+    ]),
+    prontos: new Set([
+      "serveTable",
+      "handToCustomer",
+      "pickedUp",
+      "awaitDispatch",
+      "awaitCourier",
+      "awaitCustomer",
+      "notifyPartner",
+      "awaitUnknown",
+    ]),
+    producao: new Set(["inProduction", "late"]),
+    rota: new Set(["enRoute"]),
+    agendados: new Set(["scheduled"]),
+    concluidos: new Set(["done", "cancelled"]),
+  };
+  // Guarda contra tabela vazia: um grupo sem entrada tornaria a assercao
+  // abaixo um `undefined.has(...)`, e um grupo com o vocabulario INTEIRO a
+  // tornaria verdadeira sempre.
+  assert.deepEqual(Object.keys(KINDS_BY_GROUP).sort(), [...GRUPOS].sort());
+  for (const [grupo, kinds] of Object.entries(KINDS_BY_GROUP)) {
+    assert.ok(kinds.size > 0 && kinds.size < 12, `${grupo}: lista inutil`);
+  }
+
   let combinacoes = 0;
   for (const origin of origens)
     for (const channel of canais)
@@ -639,9 +678,24 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
               "estado de borda fora do vocabulario",
             );
             assert.match(acao.labelKey, /^orders\.nextAction\./);
-            // O grupo do proximo passo e o grupo da lista: se divergissem, o
-            // pedido apareceria num grupo dizendo o que falta no outro.
-            assert.equal(acao.group, orderGroup(entrada));
+            /*
+             * O PROXIMO PASSO PERTENCE AO GRUPO EM QUE O PEDIDO APARECE.
+             *
+             * Esta linha ja comparou `acao.group` com `orderGroup(entrada)` —
+             * e `orderNextAction` CHAMA `orderGroup` na primeira linha dele.
+             * Era o modulo medido contra si mesmo: nunca falharia, nem com a
+             * tabela devolvendo qualquer coisa.
+             *
+             * A pergunta de verdade e outra: o rotulo que a linha exibe faz
+             * sentido no grupo onde o pedido esta? Se "Aguardando despacho"
+             * aparecesse em "Concluidos hoje", o operador leria duas coisas
+             * opostas sobre o mesmo pedido — que e exatamente o defeito que a
+             * tabela unica veio matar.
+             */
+            assert.ok(
+              KINDS_BY_GROUP[acao.group].has(acao.kind),
+              `"${acao.kind}" nao pertence ao grupo "${acao.group}": ${JSON.stringify(entrada)}`,
+            );
             if (origin === "IFOOD") {
               assert.equal(
                 acao.concludes,
