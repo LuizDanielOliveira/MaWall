@@ -1,0 +1,101 @@
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  arrivedIds,
+  cancelFlips,
+  decideFlip,
+  hasFlyingFlips,
+  planFlip,
+  playFlip,
+  readFlipSnapshot,
+  type FlipSnapshot,
+  type FlipTiming,
+} from "./flip";
+
+export type UseFlipOptions = {
+  /** Attribute that carries the stable id, e.g. `data-flip-id`. */
+  attribute: string;
+  /** Changes only on a real operational event (ids plus statuses). */
+  eventKey: string;
+  /** View, filters, page or mode: a change re-measures and never animates. */
+  layoutKey: string;
+  timing: FlipTiming;
+  /** False while a fit pass is about to render again; motion waits for it. */
+  settled?: boolean;
+  /** Ids that must win a slot inside the cap (the element the operator touched). */
+  priorityIds?: readonly string[];
+  /** Ids that appeared in the same layout, after the first measured commit. */
+  onArrive?: (ids: string[], root: HTMLElement) => void;
+};
+
+/**
+ * Plays the FLIP after every commit whose `eventKey` changed while
+ * `layoutKey` stayed. Mount, view switches, filters and refetches that change
+ * nothing never animate. Runs after every commit on purpose (no dependency
+ * list): the DOM is the source of the rects, not the props.
+ */
+export function useFlip(rootRef: RefObject<HTMLElement | null>, options: UseFlipOptions): void {
+  const snapshot = useRef<FlipSnapshot | null>(null);
+  const keys = useRef<{ eventKey: string; layoutKey: string } | null>(null);
+  const observed = useRef<{ root: HTMLElement; observer: ResizeObserver } | null>(null);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const { attribute, eventKey, layoutKey, timing, priorityIds, onArrive } = options;
+    watchResize(root, attribute);
+    if (!root) {
+      snapshot.current = null;
+      keys.current = null;
+      return;
+    }
+    const decision = decideFlip({
+      settled: options.settled ?? true,
+      previous: keys.current,
+      eventKey,
+      layoutKey,
+      flying: hasFlyingFlips(root),
+    });
+    if (decision === "wait") return;
+    if (decision === "keep") {
+      keys.current = { eventKey, layoutKey };
+      return;
+    }
+    if (decision === "rebase" || decision === "refresh") {
+      if (decision === "rebase") cancelFlips(root);
+      snapshot.current = readFlipSnapshot(root, attribute);
+      keys.current = { eventKey, layoutKey };
+      return;
+    }
+    const before = snapshot.current ?? new Map();
+    cancelFlips(root);
+    const after = readFlipSnapshot(root, attribute);
+    snapshot.current = after;
+    keys.current = { eventKey, layoutKey };
+    playFlip(root, attribute, planFlip(before, after, { priority: priorityIds }), timing);
+    const arrived = arrivedIds(before, after);
+    if (arrived.length > 0) onArrive?.(arrived, root);
+  });
+
+  // A resize moves everything without an event: re-measure, unless a move is
+  // flying (its rects would be mid-air; the commit already stored the final
+  // ones). The root may mount late or be replaced, so the watch follows it.
+  function watchResize(root: HTMLElement | null, attribute: string) {
+    if (observed.current?.root === root) return;
+    observed.current?.observer.disconnect();
+    observed.current = null;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!keys.current || hasFlyingFlips(root)) return;
+      snapshot.current = readFlipSnapshot(root, attribute);
+    });
+    observer.observe(root);
+    observed.current = { root, observer };
+  }
+
+  useEffect(
+    () => () => {
+      observed.current?.observer.disconnect();
+      observed.current = null;
+    },
+    [],
+  );
+}
