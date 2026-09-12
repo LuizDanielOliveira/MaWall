@@ -2706,6 +2706,8 @@ const ptBR = {
       table: "Mesa {{code}}",
       tableFallback: "Mesa",
       orderNumber: "Pedido #{{id}}",
+      /** Em pt, 0 cai na categoria "one": sem esta chave, "0 item". */
+      items_zero: "{{count}} itens",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
       createdAtTime: "Criado às {{time}}",
@@ -2913,6 +2915,11 @@ const ptBR = {
       readySince: "pronto há {{clock}}",
       since: "há {{count}} min",
       dispatchedSince: "saiu há {{count}} min",
+      /** A partir de 60 min o tempo vira horas ("há 2h08"), nunca "há 128 min". */
+      sinceElapsed: "há {{elapsed}}",
+      dispatchedSinceElapsed: "saiu há {{elapsed}}",
+      /** O "pago" gravado pelo servidor vira chip neutro: fato, não alerta. */
+      prepaidChip: "Pago no app",
       opensAt: "Abre a cozinha às {{time}}",
       overdue: "Vencido",
       isNew: "NOVO",
