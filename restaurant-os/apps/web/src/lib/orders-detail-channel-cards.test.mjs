@@ -392,19 +392,66 @@ test("PRONTO de entrega propria a cobrar: aviso warning com valor e troco", asyn
 });
 
 test("os formularios de confirmacao nascem logo abaixo do bloco do topo", () => {
-  // A ordem no fonte e a ordem no painel: topo, formularios, corpo.
-  const topo = detailSource.indexOf('<div className="order-detail-top">\n');
-  const topoCrlf = detailSource.indexOf('<div className="order-detail-top">\r\n');
-  const inicioTopo = Math.max(topo, topoCrlf);
+  // A ordem no fonte e a ordem no painel: topo, formularios, corpo. O painel
+  // CARREGANDO tambem tem um bloco do topo, mais acima no arquivo; a ancora e o
+  // painel de verdade (o que leva o ref de rolagem) e o fim do bloco dele, a
+  // barra de comando.
+  const painelReal = detailSource.indexOf(
+    '<aside className="order-detail-panel" ref={panelRef}>',
+  );
+  const inicioTopo = detailSource.indexOf(
+    'className="order-detail-top"',
+    painelReal,
+  );
+  const barraDoTopo = detailSource.indexOf(
+    '<footer className="order-detail-actions">',
+    inicioTopo,
+  );
   const cancelarNoParceiro = detailSource.indexOf("{showReject && canCancelOnPartner && (");
   const cancelarPedido = detailSource.indexOf(
     "{showCancel && canCancel && channelCommandAuthorityKnown && (",
   );
-  const corpo = detailSource.indexOf('className="order-detail-body"');
-  assert.ok(inicioTopo > 0 && corpo > 0);
+  const corpo = detailSource.indexOf('className="order-detail-body"', painelReal);
+  assert.ok(painelReal > 0, "o painel de verdade sumiu do fonte");
+  assert.ok(
+    inicioTopo > painelReal && barraDoTopo > inicioTopo && corpo > barraDoTopo,
+    "topo, barra de comando e corpo fora de ordem no painel de verdade",
+  );
   for (const formulario of [cancelarNoParceiro, cancelarPedido]) {
-    assert.ok(formulario > inicioTopo && formulario < corpo);
+    assert.ok(
+      formulario > barraDoTopo && formulario < corpo,
+      "formulario de confirmacao fora do intervalo entre o bloco do topo e o corpo",
+    );
   }
   // Abrir leva o painel ao topo, sem rolagem suave.
   assert.match(detailSource, /scrollTo\(\{ top: 0, behavior: "instant" \}\)/);
+});
+
+test("lado a lado, ENTREGA e PAGAMENTO fecham na mesma linha e a conta desce ao pe", () => {
+  // Medido na bancada em 12/09: com `align-items: start` os pes dos dois
+  // cartoes diferiam 108 px (#8208) a 307 px (#5120 com entregador), deixando
+  // uma coluna de fundo vazio ao lado da ENTREGA.
+  const css = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const regra = (seletor) => {
+    const inicio = css.indexOf(`${seletor} {`);
+    assert.ok(inicio >= 0, `regra ausente: ${seletor}`);
+    return css.slice(inicio, css.indexOf("}", inicio));
+  };
+  assert.match(regra(".orders-center .channel-cards"), /align-items:\s*stretch;/);
+  assert.match(
+    regra(".orders-center .channel-cards > .channel-payment"),
+    /display:\s*flex;[\s\S]*flex-direction:\s*column;/,
+  );
+  assert.match(
+    regra(".orders-center .channel-cards > .channel-payment > .channel-payment-sum"),
+    /margin-block-start:\s*auto;/,
+  );
+  // A conta continua depois do aviso e dos meios no fonte (o pe do cartao).
+  const aviso = detailSource.indexOf('className="channel-payment-callout"');
+  const meios = detailSource.indexOf('<ul className="channel-payment-methods">');
+  const conta = detailSource.indexOf('<dl className="channel-payment-sum">');
+  assert.ok(aviso > 0 && meios > aviso && conta > meios);
 });

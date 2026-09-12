@@ -1009,10 +1009,13 @@
    OS DOIS CARTOES DO CANAL
    -------------------------------------------------------------------------- */
 
+/* Lado a lado, os dois cartoes fecham na MESMA linha: a grade estica o mais
+   curto ate a altura do mais alto. Empilhados, cada linha tem a altura do seu
+   cartao e o esticar nao muda nada. */
 .orders-center .channel-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: var(--ros-space-3);
   min-inline-size: 0;
 }
@@ -1021,6 +1024,19 @@
   display: grid;
   align-content: start;
   gap: var(--ros-space-3);
+}
+
+/* PAGAMENTO em coluna: a decisao da porta (aviso e meios) fica no alto e a
+   conta (composicao, total, CPF) desce para o pe do cartao. A sobra de altura,
+   quando ENTREGA e mais alto, vira o respiro entre decisao e conta, e o total
+   fecha rente ao pe do cartao vizinho. */
+.orders-center .channel-cards > .channel-payment {
+  display: flex;
+  flex-direction: column;
+}
+
+.orders-center .channel-cards > .channel-payment > .channel-payment-sum {
+  margin-block-start: auto;
 }
 
 .orders-center .channel-card-head {
@@ -1342,9 +1358,11 @@
   align-items: center;
 }
 
-/* A historia da entrega, recolhida e contada. */
+/* A historia da entrega, recolhida e contada. O respiro acima do resumo casa
+   com o da linha do total: lado a lado, a divisoria dos eventos e a do total
+   caem na mesma altura. */
 .orders-center .channel-events {
-  padding-block-start: var(--ros-space-2);
+  padding-block-start: var(--ros-space-1);
   border-block-start: 1px solid var(--ros-border);
 }
 
