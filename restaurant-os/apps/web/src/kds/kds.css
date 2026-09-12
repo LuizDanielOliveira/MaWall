@@ -721,6 +721,63 @@
   font-size: 0.75rem;
 }
 
+/*
+ * FLUXO SEM ROLAGEM (12/09/2026). A coluna ocupa a altura do quadro e CORTA
+ * (nunca rola); `KdsFlowView` mede o que cabe, o cabecalho diz "2 de 6" e a
+ * porta "+4 nesta coluna" pagina no lugar. Escopo `.view-flow`: Estacoes e
+ * Grade continuam como estavam.
+ */
+.kds-stage.view-flow {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: 0;
+  overflow: clip;
+}
+
+.kds-board .kds-stage.view-flow .kds-column-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+.kds-board .kds-stage.view-flow .kds-column-scroll > * {
+  flex-shrink: 0;
+}
+
+/* A porta de uma zona cortada: tracejada (nao e cartao), alvo de 44px. */
+.kds-column-more,
+.kds-focus-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--kds-action-h);
+  padding: 0 12px;
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 0.78125rem;
+  font-weight: 720;
+  cursor: pointer;
+}
+
+.kds-column-more:hover,
+.kds-focus-more:hover {
+  border-color: var(--kds-tone);
+  color: var(--ros-text);
+}
+
+.mode-kiosk .kds-column-more,
+.mode-kiosk .kds-focus-more {
+  font-size: 0.9375rem;
+}
+
 /* ---- Ticket --------------------------------------------------------------- */
 
 .kds-ticket {
@@ -2057,31 +2114,49 @@
 
 /* ---- Mensagens / ajuda ---------------------------------------------------- */
 
+/*
+ * Nada flutua numa tela de operacao (12/09/2026): as duas mensagens eram
+ * cartoes fixos no mesmo ponto, por cima do trilho do passe, um cobrindo o
+ * outro. Agora sao uma faixa no fluxo do quadro, logo abaixo dos controles;
+ * o encaixe do Foco e do Fluxo mede de novo quando ela ocupa altura.
+ */
+.kds-messages {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
 .kds-message {
-  position: fixed;
-  bottom: 18px;
-  left: 50%;
-  z-index: 1300;
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: min(520px, 92vw);
-  padding: 11px 14px;
+  margin: 0;
+  padding: 6px 8px 6px 12px;
   border: 1px solid color-mix(in srgb, var(--ros-danger) 40%, transparent);
+  border-inline-start: 4px solid var(--ros-danger);
   border-radius: var(--kds-radius-sm);
-  background: var(--ros-surface-raised);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.18);
+  background: var(--ros-danger-soft);
   color: var(--ros-danger);
   font-size: 0.78125rem;
   font-weight: 650;
-  transform: translateX(-50%);
+}
+
+.kds-message > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Quiosque: a dica de tela cheia e a ajuda moram na barra do quadro, no fim
+   da linha das vistas; flutuando, cobriam o trilho do passe e a porta do
+   Fluxo no canto que a cozinha le por ultimo. */
+.kds-kiosk-aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .kds-fs-hint {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 1300;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2090,7 +2165,6 @@
   border: 1px solid var(--ros-border-strong);
   border-radius: 999px;
   background: var(--ros-surface-raised);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
   color: var(--ros-text);
   font-family: var(--ros-font-ui, system-ui);
   font-size: 0.78125rem;
@@ -2401,40 +2475,46 @@
   --kds-tone: #6f55c8;
 }
 
+/*
+ * SEM ROLAGEM E SEM SOBREPOSICAO (12/09/2026). O Foco ocupa o resto do quadro
+ * em todo modo, e o trilho "No passe" mora na ultima linha: nada pinta por
+ * cima dele nem abaixo dele. Cada zona tem altura dada pela grade (nunca pelo
+ * conteudo) e CORTA o que sobra; `KdsFocusView` mede o que cabe e anuncia o
+ * resto ("2 de 8", "+6 na fila"). O `overflow: clip` e so a guarda de pintura.
+ */
 .kds-focus {
+  position: relative;
   display: grid;
+  flex: 1 1 auto;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--kds-gap);
   min-width: 0;
   min-height: 0;
 }
 
-.mode-kiosk .kds-focus {
-  flex: 1;
-  min-height: 0;
-}
-
 .kds-focus-zones {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--kds-gap);
-  align-items: start;
+  align-items: stretch;
   min-height: 0;
-}
-
-.mode-kiosk .kds-focus-zones {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 2px;
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 .kds-focus-side {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--kds-gap);
-  align-content: start;
   min-width: 0;
   min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+.kds-focus-side.no-next {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .kds-focus-zone {
@@ -2442,9 +2522,19 @@
   gap: 8px;
   align-content: start;
   min-width: 0;
+  min-height: 0;
 }
 
+.kds-focus-zone.is-queue {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+}
+
+/* O AGORA enche a coluna; so a lista de itens do cartao cede (e conta). */
 .kds-focus-zone.is-now {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  container: kds-now / size;
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--kds-tone) 40%, var(--ros-border));
   border-radius: var(--kds-radius);
@@ -2491,13 +2581,91 @@
 
 /* ---- O ticket AGORA le de longe ------------------------------------------- */
 
+/* Sem animacao de montagem (R1): o proximo que sobe para o AGORA VIAJA do
+   lugar onde estava (FLIP, `use-kds-motion.ts`); montar nao e evento. */
 .kds-ticket.zone-now {
   gap: 10px;
+  min-height: 0;
   padding: 14px 16px 16px;
   border-left-width: 6px;
-  /* O proximo sobe na mola quando o AGORA sai. */
-  animation: kds-focus-rise var(--ros-duration-spring, 480ms)
-    var(--ros-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  overflow: clip;
+}
+
+.kds-ticket.zone-now > * {
+  flex: 0 0 auto;
+}
+
+.kds-ticket.zone-now > .kds-ticket-items {
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  overflow: clip;
+}
+
+/* O que a lista do AGORA deixou de fora, dito dentro do cartao. */
+.kds-ticket-more {
+  padding: 2px 4px;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 720;
+  list-style: none;
+}
+
+.mode-kiosk .kds-ticket-more {
+  font-size: 0.9375rem;
+}
+
+/* ---- A SEGUIR: previa compacta ------------------------------------------- */
+
+.kds-ticket.zone-next {
+  gap: 6px;
+  padding: 8px 12px 10px;
+}
+
+.kds-ticket.zone-next .kds-ticket-head {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+}
+
+.kds-ticket.zone-next .kds-ticket-idline {
+  grid-column: 1 / -1;
+}
+
+.kds-ticket.zone-next .kds-timer {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 0;
+}
+
+.kds-ticket.zone-next .kds-ring.size-md {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.kds-ticket.zone-next .kds-timer-clock,
+.mode-kiosk .kds-ticket.zone-next .kds-timer-clock {
+  font-size: 1.125rem;
+}
+
+.kds-ticket.zone-next .kds-ticket-items {
+  gap: 2px;
+}
+
+.kds-ticket.zone-next .kds-ticket-qty,
+.kds-ticket.zone-next .kds-ticket-name {
+  font-size: 0.8125rem;
+}
+
+.mode-kiosk .kds-ticket.zone-next .kds-ticket-qty,
+.mode-kiosk .kds-ticket.zone-next .kds-ticket-name {
+  font-size: 0.9375rem;
+}
+
+.kds-ticket.zone-next .kds-ticket-more {
+  padding: 0;
+  font-size: 0.75rem;
 }
 
 .kds-ticket.zone-now .kds-ticket-code {
@@ -2532,6 +2700,62 @@
 .mode-kiosk .kds-ticket.zone-now .kds-ticket-qty,
 .mode-kiosk .kds-ticket.zone-now .kds-ticket-name {
   font-size: 1.25rem;
+}
+
+/*
+ * Coluna baixa (1280x640 com a barra de controles em duas linhas): a casca do
+ * AGORA cede antes da lista, para a linha "+N itens" nunca ser o que corta.
+ * Depois das regras do AGORA de proposito: mesma especificidade, vence a
+ * ultima.
+ */
+@container kds-now (max-height: 400px) {
+  .kds-ticket.zone-now,
+  .mode-kiosk .kds-ticket.zone-now {
+    gap: 7px;
+    padding: 10px 12px 12px;
+  }
+
+  .kds-ticket.zone-now .kds-ring.size-lg {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-code,
+  .mode-kiosk .kds-ticket.zone-now .kds-ticket-code {
+    font-size: 1.125rem;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+
+  .kds-ticket.zone-now .kds-ticket-idline {
+    grid-column: 1 / -1;
+  }
+
+  .kds-ticket.zone-now .kds-timer {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .kds-ticket.zone-now .kds-timer-clock,
+  .mode-kiosk .kds-ticket.zone-now .kds-timer-clock {
+    font-size: 1.375rem;
+  }
+
+  .mode-kiosk .kds-ticket.zone-now .kds-ticket-qty,
+  .mode-kiosk .kds-ticket.zone-now .kds-ticket-name {
+    font-size: 1.0625rem;
+  }
+}
+
+@container kds-now (max-height: 300px) {
+  .kds-ticket.zone-now .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
+    display: none;
+  }
 }
 
 /* Estado em palavra ao lado do anel; a bandeira de prioridade deixa de
@@ -2659,10 +2883,27 @@
 
 .kds-focus-queue {
   display: grid;
+  align-content: start;
   gap: 4px;
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   list-style: none;
+}
+
+/* Linha que acabou de chegar: desce no lugar, uma vez (so `is-recent`). */
+.kds-focus-row.is-recent {
+  animation: kds-row-arrive var(--ros-duration-context, 360ms)
+    var(--ros-ease-enter, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes kds-row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 
 .kds-focus-row {
@@ -2675,6 +2916,11 @@
   border-left: 4px solid var(--kds-open);
   border-radius: var(--kds-radius-sm);
   background: var(--kds-card-bg);
+}
+
+/* A borda diz o estado, como no cartao: em preparo e ambar, nao azul. */
+.kds-focus-row.is-in-preparation {
+  border-left-color: var(--kds-preparing);
 }
 
 .kds-focus-row.is-late {
@@ -2841,16 +3087,21 @@
   font-size: 0.75rem;
 }
 
+/* O trilho corta (nunca rola de lado): o que nao cabe vira "+K no passe". */
 .kds-focus-rail {
+  --kds-fit-door: 120px;
+
   display: flex;
   gap: 8px;
   margin: 0;
   padding: 2px;
-  overflow-x: auto;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   list-style: none;
-  scrollbar-width: thin;
 }
 
+/* Sem animacao de montagem (R1): o pedido chega VIAJANDO do cartao que ficou
+   pronto (`planPassTravel`), e trocar de vista nao e evento. */
 .kds-focus-pass-order {
   display: grid;
   flex: 0 0 auto;
@@ -2862,8 +3113,33 @@
   border-left: 4px solid var(--kds-ready);
   border-radius: var(--kds-radius-sm);
   background: var(--kds-card-bg);
-  animation: kds-arrive var(--ros-duration-spring, 480ms)
-    var(--ros-ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.kds-focus-pass-more-slot {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.kds-focus-pass-more {
+  display: grid;
+  place-items: center;
+  width: 120px;
+  min-height: var(--kds-action-h);
+  padding: 0 10px;
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: var(--kds-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--kds-font);
+  font-size: 0.78125rem;
+  font-weight: 720;
+  text-align: center;
+  cursor: pointer;
+}
+
+.kds-focus-pass-more:hover {
+  border-color: var(--kds-tone);
+  color: var(--ros-text);
 }
 
 .kds-focus-pass-order.is-complete {
@@ -3069,21 +3345,10 @@
   }
 }
 
-@keyframes kds-focus-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.985);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (max-width: 1024px) {
   .kds-focus-zones {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr);
   }
 }
 
@@ -3102,6 +3367,7 @@
 @media (prefers-reduced-motion: reduce) {
   .kds-ticket.zone-now,
   .kds-focus-pass-order,
+  .kds-focus-row.is-recent,
   .kds-drawer,
   .kds-drawer-backdrop,
   .kds-drawer-backdrop.is-closing .kds-drawer {
@@ -3112,4 +3378,12 @@
   .kds-fuse i {
     transition: none;
   }
+}
+
+/* Copia parada do que saiu da tela (`use-kds-motion.ts`): so a saida anima;
+   nada de dentro dela (chegada, pulso, faixa de desfazer) toca de novo. */
+.kds-board .kds-ghost,
+.kds-board .kds-ghost * {
+  animation: none;
+  transition: none;
 }

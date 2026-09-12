@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { decideFlip, planFlip } from "../ui/flip.ts";
+import {
+  KDS_TOUCH_WINDOW_MS,
+  kdsMotionEventKey,
+  kdsMoveCurve,
+  kdsOrderFlipId,
+  kdsTicketFlipId,
+  planKdsEventMotion,
+  planPassTravel,
+} from "../kds/kds-motion.ts";
+
+/**
+ * O MOVIMENTO DA COZINHA (12/09/2026). O dono: "no fluxo nao tem animacao!".
+ * O cartao sumia de uma coluna e brotava na outra; no Foco o proximo subia
+ * com uma animacao de MONTAGEM, que tocava tambem ao abrir a tela e a cada
+ * troca de vista. Aqui as regras puras: o que e evento, qual curva, quem viaja
+ * para o passe e o teto de 8 elementos por evento.
+ */
+
+const box = (left, top, width = 300, height = 150) => ({ left, top, width, height });
+const read = (relative) =>
+  readFileSync(new URL(relative, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+test("a chave de evento muda com fila, ordem, estado e janela de desfazer; nao com o relogio", () => {
+  const tickets = [
+    { id: "a", status: "IN_PREPARATION", orderId: "o1", deadlineMs: 1 },
+    { id: "b", status: "OPEN", orderId: "o2", deadlineMs: 2 },
+  ];
+  const base = kdsMotionEventKey(tickets, new Map());
+  assert.equal(
+    kdsMotionEventKey(tickets.map((vm) => ({ ...vm, deadlineMs: 99 })), new Map()),
+    base,
+    "o relogio nao e evento",
+  );
+  assert.notEqual(kdsMotionEventKey([tickets[1], tickets[0]], new Map()), base, "reordenar e evento");
+  assert.notEqual(
+    kdsMotionEventKey([{ ...tickets[0], status: "READY" }, tickets[1]], new Map()),
+    base,
+  );
+  assert.notEqual(kdsMotionEventKey(tickets, new Map([["a", { action: "ready" }]])), base);
+});
+
+test("montar, trocar de vista, filtro ou pagina NUNCA anima; so o evento no mesmo layout", () => {
+  const settled = { settled: true, flying: false };
+  assert.equal(decideFlip({ ...settled, previous: null, eventKey: "e1", layoutKey: "focus" }), "rebase");
+  assert.equal(
+    decideFlip({ ...settled, previous: { eventKey: "e1", layoutKey: "focus" }, eventKey: "e2", layoutKey: "flow" }),
+    "rebase",
+    "a troca de vista mede de novo sem animar, mesmo com evento junto",
+  );
+  assert.equal(
+    decideFlip({ ...settled, previous: { eventKey: "e1", layoutKey: "flow|0" }, eventKey: "e1", layoutKey: "flow|3" }),
+    "rebase",
+    "virar a pagina da coluna nao anima",
+  );
+  assert.equal(
+    decideFlip({ ...settled, previous: { eventKey: "e1", layoutKey: "focus" }, eventKey: "e2", layoutKey: "focus" }),
+    "animate",
+  );
+  assert.equal(
+    decideFlip({ settled: false, flying: false, previous: { eventKey: "e1", layoutKey: "focus" }, eventKey: "e2", layoutKey: "focus" }),
+    "wait",
+    "o encaixe ainda vai cortar: o FLIP espera",
+  );
+});
+
+test("curva: 'Marcar pronto' tocado aqui e mola; iniciar e mudanca remota sao padrao", () => {
+  const now = 1_000_000;
+  const previous = new Map([
+    ["a", "IN_PREPARATION"],
+    ["b", "OPEN"],
+  ]);
+  const ready = [{ id: "a", status: "READY", orderId: "o1" }, { id: "b", status: "OPEN", orderId: "o2" }];
+  assert.equal(kdsMoveCurve(previous, ready, new Map([["a", now - 5_000]]), now), "spring");
+  assert.equal(kdsMoveCurve(previous, ready, new Map(), now), "standard", "pronto vindo de outra tela");
+  assert.equal(
+    kdsMoveCurve(previous, ready, new Map([["a", now - KDS_TOUCH_WINDOW_MS - 1]]), now),
+    "standard",
+    "toque antigo nao conta",
+  );
+  const started = [{ id: "a", status: "IN_PREPARATION", orderId: "o1" }, { id: "b", status: "IN_PREPARATION", orderId: "o2" }];
+  assert.equal(kdsMoveCurve(previous, started, new Map([["b", now]]), now), "standard");
+  assert.equal(kdsMoveCurve(null, ready, new Map([["a", now]]), now), "standard", "primeira medida");
+});
+
+test("o ticket que ficou pronto viaja ate o cartao do seu pedido no passe", () => {
+  const before = new Map([
+    [kdsTicketFlipId("a"), box(0, 0, 600, 400)],
+    [kdsTicketFlipId("b"), box(700, 0)],
+  ]);
+  const after = new Map([
+    [kdsTicketFlipId("b"), box(0, 0, 600, 400)],
+    [kdsOrderFlipId("o1"), box(10, 500, 240, 100)],
+  ]);
+  const travels = planPassTravel(before, after, [{ id: "a", orderId: "o1" }], 8);
+  assert.deepEqual(travels, [
+    { id: "o:o1", source: "t:a", dx: -10, dy: -500, sx: 2.5, sy: 4 },
+  ]);
+  // Ainda na tela como ticket (outra vista, coluna Prontos): nao ha viagem.
+  assert.deepEqual(
+    planPassTravel(before, new Map([...after, [kdsTicketFlipId("a"), box(0, 0)]]), [{ id: "a", orderId: "o1" }], 8),
+    [],
+  );
+});
+
+test("um evento move no maximo 8 elementos: FLIP, viagem, saida e chegada dividem o teto", () => {
+  const before = new Map();
+  const after = new Map();
+  for (let index = 0; index < 7; index += 1) {
+    before.set(`t:m${index}`, box(0, index * 60));
+    after.set(`t:m${index}`, box(0, index * 60 + 30));
+  }
+  before.set("t:gone1", box(900, 0));
+  before.set("t:gone2", box(900, 60));
+  before.set("t:ready", box(400, 0));
+  after.set("o:o9", box(0, 700));
+  const flipMoves = planFlip(before, after);
+  assert.equal(flipMoves.length, 7);
+  const motion = planKdsEventMotion({
+    before,
+    after,
+    flipMoves,
+    readyTickets: [{ id: "ready", orderId: "o9" }],
+    cap: 8,
+  });
+  assert.equal(motion.travels.length, 1, "a viagem do toque vem primeiro");
+  assert.deepEqual(motion.exits, [], "sem vaga para saida");
+  assert.equal(motion.arrivalSlots, 0);
+
+  const calm = planKdsEventMotion({ before, after, flipMoves: [], readyTickets: null, cap: 8 });
+  assert.deepEqual(calm.travels, []);
+  assert.deepEqual(calm.exits, ["t:gone1", "t:gone2", "t:ready"], "sem viagem, quem saiu some com saida");
+  assert.equal(calm.arrivalSlots, 5);
+});
+
+test("folha e componentes: sem animacao de montagem, chegada de linha guardada, FLIP depois da classe", () => {
+  const css = read("../kds/kds.css");
+  const rule = (selector) => css.match(new RegExp(`^${selector.replace(/[.]/g, "\\.")} \\{[\\s\\S]*?^\\}`, "m"))?.[0] ?? "";
+  assert.doesNotMatch(rule(".kds-ticket.zone-now"), /animation:/, "o AGORA nao anima ao montar");
+  assert.doesNotMatch(rule(".kds-focus-pass-order"), /animation:/, "o trilho nao anima ao trocar de vista");
+  assert.doesNotMatch(css, /kds-focus-rise/);
+  assert.match(rule(".kds-focus-row.is-recent"), /animation: kds-row-arrive var\(--ros-duration-context, 360ms\)/);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  for (const selector of [".kds-ticket.zone-now,", ".kds-focus-pass-order,", ".kds-focus-row.is-recent,"]) {
+    assert.ok(reduced.includes(selector), `movimento reduzido cobre ${selector}`);
+  }
+  // Nada rola nem flutua no Foco e no Fluxo.
+  assert.doesNotMatch(rule(".kds-focus-rail"), /overflow-x: auto/);
+  assert.doesNotMatch(css, /\.mode-kiosk \.kds-focus-zones \{[^}]*overflow-y: auto/);
+  assert.match(rule(".kds-board .kds-stage.view-flow .kds-column-scroll"), /overflow: clip;/);
+  assert.doesNotMatch(rule(".kds-message"), /position: fixed/);
+  assert.doesNotMatch(rule(".kds-fs-hint"), /position: fixed/);
+
+  const card = read("../kds/KdsTicketCard.tsx");
+  assert.match(card, /className=\{\[[\s\S]*?\]\s*\.filter\(Boolean\)\s*\.join\(" "\)\}\s*data-kds-flip=\{kdsTicketFlipId\(vm\.id\)\}/);
+  assert.match(card, /const lateSeen = new Map</, "o pulso de atraso e por ticket, nao por montagem");
+  const focus = read("../kds/KdsFocusView.tsx");
+  assert.match(focus, /data-kds-flip=\{kdsOrderFlipId\(order\.orderId\)\}/);
+  assert.match(focus, /useKdsMotion\(rootRef/);
+  const flow = read("../kds/KdsFlowView.tsx");
+  assert.match(flow, /useKdsMotion\(rootRef/);
+  assert.doesNotMatch(flow, /kds\.column\.limit/);
+  const board = read("../kds/KdsBoard.tsx");
+  assert.doesNotMatch(board, /behavior: "smooth"/, "rolagem suave so fora do movimento reduzido");
+  assert.match(board, /className="kds-messages" role="alert"/);
+});

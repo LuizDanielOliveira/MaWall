@@ -14,7 +14,7 @@ import {
   Undo2,
   Utensils,
 } from "lucide-react";
-import { memo, useEffect, useRef, type CSSProperties } from "react";
+import { memo, useEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
@@ -22,6 +22,7 @@ import { api } from "../lib/api";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
+import { kdsTicketFlipId } from "./kds-motion";
 import { undoProgress, type KdsPendingAction } from "./kds-pending";
 import {
   passReleaseConcludes,
@@ -77,7 +78,28 @@ type KdsTicketCardProps = {
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  /** Fit box this card belongs to (`use-kds-fit.ts`); none outside a fit. */
+  fitItem?: string;
+  /**
+   * AGORA only: how many items fit in the card (null: not measured, all).
+   * What is left out is announced inside the card, never cut silently.
+   */
+  itemLimit?: number | null;
 };
+
+/** A SEGUIR is a preview: two items read from afar, the rest counted. */
+const NEXT_ITEMS_SHOWN = 2;
+
+/**
+ * Last late state each ticket was SEEN in, shared by every mount: a ticket
+ * that changes zone or column mounts a new card, and the late pulse must fire
+ * once, at the moment the deadline passes on screen, never again on a remount
+ * and never for a ticket that was already late when it first appeared.
+ * null = seen on time; a number = when it turned late here; -1 = late on sight.
+ */
+const lateSeen = new Map<string, number | null>();
+const LATE_PULSE_MS = 1_400;
+const LATE_SEEN_CAP = 2_000;
 
 const ORIGIN_ICON: Record<KdsOrigin, typeof Store> = {
   hall: Utensils,
@@ -103,17 +125,28 @@ function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   const { t } = useTranslation();
   const { regionalization } = useBranchSettingsContext();
   const now = useKdsNow();
-  const wasLate = useRef(false);
 
   const tone = ticketTimerTone(vm, now);
   const elapsed = formatElapsed(now - vm.startedAtMs);
   const remainingMs = vm.deadlineMs - now;
 
   // Dois pulsos visuais no MOMENTO em que estoura — nunca pisca para sempre.
-  const justLate = tone === "late" && !wasLate.current;
+  const seen = lateSeen.get(vm.id);
+  const justLate =
+    tone === "late" &&
+    (seen === null || (typeof seen === "number" && seen >= 0 && now - seen < LATE_PULSE_MS));
   useEffect(() => {
-    if (tone === "late") wasLate.current = true;
-  }, [tone]);
+    const known = lateSeen.get(vm.id);
+    if (lateSeen.size > LATE_SEEN_CAP) {
+      for (const id of [...lateSeen.keys()].slice(0, LATE_SEEN_CAP / 2)) lateSeen.delete(id);
+    }
+    if (tone !== "late") {
+      if (known === undefined) lateSeen.set(vm.id, null);
+      return;
+    }
+    if (known === null) lateSeen.set(vm.id, now);
+    else if (known === undefined) lateSeen.set(vm.id, -1);
+  }, [tone, vm.id, now]);
 
   let deadlineLabel: string;
   if (tone === "done") {
@@ -163,6 +196,8 @@ function KdsTicketCardView({
   onUndo,
   onItemReady,
   onSelect,
+  fitItem,
+  itemLimit = null,
 }: KdsTicketCardProps) {
   const { t } = useTranslation();
   const { regionalization, settings } = useBranchSettingsContext();
@@ -219,6 +254,16 @@ function KdsTicketCardView({
   const multiStation = vm.orderStations.length > 1;
   const doneStations = vm.orderStations.filter((entry) => entry.done).length;
   const items = vm.ticket.items ?? [];
+  // AGORA fills its column and only the item list gives way; A SEGUIR is a
+  // compact preview. Both announce what they leave out.
+  const shownItems =
+    zone === "next"
+      ? items.slice(0, NEXT_ITEMS_SHOWN)
+      : zone === "now" && itemLimit !== null
+        ? items.slice(0, Math.max(0, itemLimit))
+        : items;
+  const moreItems = items.length - shownItems.length;
+  const itemsFit = zone === "now" ? "now" : undefined;
 
   return (
     <article
@@ -235,6 +280,8 @@ function KdsTicketCardView({
       ]
         .filter(Boolean)
         .join(" ")}
+      data-kds-flip={kdsTicketFlipId(vm.id)}
+      data-kds-fit-item={fitItem}
       tabIndex={0}
       aria-label={t("kds.card.aria", { code: vm.code, table: vm.tableLabel })}
       onClick={() => onSelect(vm.id)}
@@ -298,18 +345,21 @@ function KdsTicketCardView({
         </p>
       )}
 
-      <ul className="kds-ticket-items">
+      <ul className="kds-ticket-items" data-kds-fit-box={itemsFit}>
         {items.length === 0 && (
           <li className="kds-ticket-item is-empty">
             {t("kds.ticket.noItems")}
           </li>
         )}
-        {items.map((item) => {
+        {shownItems.map((item) => {
           const orderItem = item.orderItem;
           const cancelled = Boolean(orderItem?.cancelledAt);
           const done =
             orderItem?.status === "READY" || orderItem?.status === "DELIVERED";
+          // A SEGUIR reads, AGORA works: the preview has no 44px bump per
+          // item (it would double the card), the done state stays visible.
           const canBump =
+            zone !== "next" &&
             !demo &&
             permissions.canReady &&
             !done &&
@@ -320,9 +370,10 @@ function KdsTicketCardView({
             <li
               key={item.id}
               className={`kds-ticket-item${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`}
+              data-kds-fit-item={itemsFit}
             >
               <div className="kds-ticket-item-row">
-                {(canBump || done) && (
+                {(canBump || (done && zone !== "next")) && (
                   <button
                     type="button"
                     className={`kds-item-bump${done ? " is-done" : ""}`}
@@ -354,19 +405,28 @@ function KdsTicketCardView({
                   </span>
                 )}
               </div>
-              {(orderItem?.modifiers ?? []).length > 0 && (
+              {zone !== "next" && (orderItem?.modifiers ?? []).length > 0 && (
                 <ul className="kds-ticket-mods">
                   {orderItem?.modifiers?.map((modifier) => (
                     <li key={modifier.id}>{modifier.nameSnapshot}</li>
                   ))}
                 </ul>
               )}
-              {orderItem?.notes && !vm.allergy?.includes(orderItem.notes) && (
-                <p className="kds-ticket-note">{orderItem.notes}</p>
-              )}
+              {zone !== "next" &&
+                orderItem?.notes &&
+                !vm.allergy?.includes(orderItem.notes) && (
+                  <p className="kds-ticket-note">{orderItem.notes}</p>
+                )}
             </li>
           );
         })}
+        {moreItems > 0 && (
+          <li className="kds-ticket-more" data-kds-fit-more={itemsFit}>
+            {t(zone === "now" ? "kds.focus.nowMoreItems" : "kds.focus.moreItems", {
+              count: moreItems,
+            })}
+          </li>
+        )}
       </ul>
 
       {(printEnabled || autoPrint) && (
@@ -396,45 +456,47 @@ function KdsTicketCardView({
         </span>
       )}
 
-      <footer className="kds-ticket-foot">
-        <span className="kds-ticket-station">
-          <ChefHat size={13} aria-hidden="true" />
-          {vm.stationName ?? t("kds.ticket.noStation")}
-        </span>
-        {multiStation && (
-          <span
-            className="kds-ticket-progress"
-            title={vm.orderStations
-              .map(
-                (entry) =>
-                  `${entry.stationName} ${entry.done ? "✓" : entry.active ? "●" : "○"}`,
-              )
-              .join("  ")}
-          >
-            {vm.orderStations.map((entry) => (
-              <i
-                key={`${entry.stationId}-${entry.stationName}`}
-                className={`kds-station-dot${entry.done ? " is-done" : entry.active ? " is-active" : ""}`}
-                aria-hidden="true"
-              />
-            ))}
-            {t("kds.card.stationsProgress", {
-              done: doneStations,
-              total: vm.orderStations.length,
+      {(zone !== "next" || multiStation) && (
+        <footer className="kds-ticket-foot">
+          <span className="kds-ticket-station">
+            <ChefHat size={13} aria-hidden="true" />
+            {vm.stationName ?? t("kds.ticket.noStation")}
+          </span>
+          {multiStation && (
+            <span
+              className="kds-ticket-progress"
+              title={vm.orderStations
+                .map(
+                  (entry) =>
+                    `${entry.stationName} ${entry.done ? "✓" : entry.active ? "●" : "○"}`,
+                )
+                .join("  ")}
+            >
+              {vm.orderStations.map((entry) => (
+                <i
+                  key={`${entry.stationId}-${entry.stationName}`}
+                  className={`kds-station-dot${entry.done ? " is-done" : entry.active ? " is-active" : ""}`}
+                  aria-hidden="true"
+                />
+              ))}
+              {t("kds.card.stationsProgress", {
+                done: doneStations,
+                total: vm.orderStations.length,
+              })}
+            </span>
+          )}
+          <span className="kds-ticket-deadline">
+            <Clock3 size={13} aria-hidden="true" />
+            {t("kds.card.deadlineAt", {
+              time: formatDeadline(
+                vm.deadlineMs,
+                regionalization!.locale,
+                regionalization!.timeZone,
+              ),
             })}
           </span>
-        )}
-        <span className="kds-ticket-deadline">
-          <Clock3 size={13} aria-hidden="true" />
-          {t("kds.card.deadlineAt", {
-            time: formatDeadline(
-              vm.deadlineMs,
-              regionalization!.locale,
-              regionalization!.timeZone,
-            ),
-          })}
-        </span>
-      </footer>
+        </footer>
+      )}
 
       {zone && <KdsFuse vm={vm} />}
 
@@ -560,7 +622,9 @@ function propsEqual(prev: KdsTicketCardProps, next: KdsTicketCardProps) {
     prev.onAction === next.onAction &&
     prev.onUndo === next.onUndo &&
     prev.onItemReady === next.onItemReady &&
-    prev.onSelect === next.onSelect
+    prev.onSelect === next.onSelect &&
+    prev.fitItem === next.fitItem &&
+    prev.itemLimit === next.itemLimit
   );
 }
 
