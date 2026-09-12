@@ -864,6 +864,29 @@
   font-weight: 700;
 }
 
+/* Tela baixa (notebook de 640 a 800px de altura, painel com 360 a 520px): o
+   bloco preso encolhe respiro e tipografia do codigo e do total, sem esconder
+   linha nenhuma — senao ele sozinho comeria 40% do painel. */
+@media (max-height: 800px) {
+  .orders-center .order-detail-top {
+    gap: var(--ros-space-1);
+    padding-block: var(--ros-space-3) var(--ros-space-2);
+  }
+
+  .orders-center .order-detail-header .order-detail-code {
+    font-size: 1.375rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-total {
+    font-size: 1.25rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-close {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}
+
 /* Formularios de confirmacao logo abaixo do bloco preso. */
 .orders-center .order-detail-confirm {
   margin: 0;

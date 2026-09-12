@@ -2435,7 +2435,7 @@ export function OrderDetailPanel({
           */}
         {isChannelOrder && (
           <div className="channel-cards">
-            <section className="order-detail-section channel-card channel-fulfillment">
+            <section className="order-detail-section channel-card channel-fulfillment channel-logistics">
               <header className="channel-card-head">
                 <span className="channel-card-kicker">{fulfillmentTitle}</span>
                 <span className="channel-mode" data-mode={fulfillmentMode}>
