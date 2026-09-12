@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { pageSlice, ticketFitSignature } from "./kds-fit";
+import { arrivalKeep, pageSlice, ticketFitSignature } from "./kds-fit";
 import type { KdsKind, KdsMode, KdsTicketVM } from "./kds-model";
 import type { KdsPendingAction } from "./kds-pending";
 import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
@@ -84,9 +84,10 @@ export function KdsFlowView({
     [filtered],
   );
 
-  // Always on screen, on every page: what the operator touched, is looking at
-  // or has not seen yet (a ticket that just arrived).
-  const keep = new Set<string>([...pending.keys(), ...recentIds]);
+  // Always on screen, on every page: what the operator touched or is looking
+  // at, and the first ticket of each column that just arrived (`arrivalKeep`);
+  // the other arrivals of a burst take the free slots first.
+  const keep = new Set<string>(pending.keys());
   if (selectedTicketId) keep.add(selectedTicketId);
   if (busyTicketId) keep.add(busyTicketId);
 
@@ -105,8 +106,9 @@ export function KdsFlowView({
     starts,
     filtered.map(ticketFitSignature).join("|"),
     [...pending.entries()].map(([id, entry]) => `${id}:${entry.action}`).join("|"),
-    // Who is protected decides which cards share a page: a change verifies again.
+    // Who is protected or new decides which cards share a page: verify again.
     [...keep].sort().join(","),
+    [...recentIds].sort().join(","),
   ].join("#");
 
   // Declared before the pages it cuts; the boxes are listed as the columns
@@ -117,14 +119,15 @@ export function KdsFlowView({
   const columns = groups.map((group) => {
     const name = `col:${group.id}`;
     const offset = offsets[group.id] ?? 0;
-    const uncut = pageSlice(group.tickets, ticketId, offset, null, keep);
+    const zoneKeep = arrivalKeep(group.tickets, ticketId, keep, recentIds);
+    const uncut = pageSlice(group.tickets, ticketId, offset, null, zoneKeep);
     boxes.push({
       name,
       axis: "y",
       total: uncut.visible.length,
       doorAlways: uncut.start > 0,
     });
-    const page = pageSlice(group.tickets, ticketId, offset, fit.limit(name), keep);
+    const page = pageSlice(group.tickets, ticketId, offset, fit.limit(name), zoneKeep, recentIds);
     // Not even one card fits whole (a tall order in a short column): the card
     // is still shown and fills the column, its item list measured and cut
     // with "+N itens neste pedido". A column with tickets never reads "0 de N".

@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsStatusRing } from "./KdsFocusBits";
-import { selectVisible, ticketFitSignature } from "./kds-fit";
+import { arrivalKeep, selectVisible, ticketFitSignature } from "./kds-fit";
 import { kdsOrderFlipId, kdsTicketFlipId } from "./kds-motion";
 import {
   buildFocusQueue,
@@ -155,16 +155,16 @@ export function KdsFocusView({
     );
   }, [passOrders, filtered]);
 
-  // Protected from every cut: what the operator touched, is looking at (the
-  // alert that focused a ticket selects it) or has not seen yet (a ticket
-  // that just arrived). When they do not fit, A SEGUIR gives its slot to the
-  // FILA and whatever else is cut is announced.
+  // Protected from every cut: what the operator touched or is looking at (the
+  // alert that focused a ticket selects it). The ticket that just arrived is
+  // protected per zone (`arrivalKeep`): when it does not fit, A SEGUIR gives
+  // its slot to the FILA and whatever else is cut is announced.
   const keep = useMemo(() => {
-    const ids = new Set<string>([...pending.keys(), ...recentIds]);
+    const ids = new Set<string>(pending.keys());
     if (selectedTicketId) ids.add(selectedTicketId);
     if (busyTicketId) ids.add(busyTicketId);
     return ids;
-  }, [pending, recentIds, selectedTicketId, busyTicketId]);
+  }, [pending, selectedTicketId, busyTicketId]);
 
   // Anything that changes a HEIGHT on screen measures again; the clock does not.
   const fitKey = useMemo(
@@ -188,11 +188,13 @@ export function KdsFocusView({
               }:${signallingOrderId === order.orderId ? 1 : 0}`,
           )
           .join("|"),
-        // Who is protected decides which rows share the screen: verify again.
+        // Who is protected or new decides which rows share the screen.
         [...keep].sort().join(","),
+        [...recentIds].sort().join(","),
       ].join("#"),
     [
       keep,
+      recentIds,
       mode,
       kind,
       demo,
@@ -231,7 +233,8 @@ export function KdsFocusView({
     { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0, yieldTo: "pass" },
   );
 
-  const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), keep);
+  const queueKeep = arrivalKeep(queue.queue, (vm) => vm.id, keep, recentIds);
+  const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), queueKeep, recentIds);
   const queueHidden = queue.queue.length - queueRows.length;
 
   const railOrderIds = (ids: ReadonlySet<string>) =>
@@ -242,7 +245,14 @@ export function KdsFocusView({
     );
   const railKeep = railOrderIds(keep);
   if (signallingOrderId) railKeep.add(signallingOrderId);
-  const railShown = selectVisible(railOrders, (order) => order.orderId, fit.limit("pass"), railKeep);
+  const railArrived = railOrderIds(recentIds);
+  const railShown = selectVisible(
+    railOrders,
+    (order) => order.orderId,
+    fit.limit("pass"),
+    arrivalKeep(railOrders, (order) => order.orderId, railKeep, railArrived),
+    railArrived,
+  );
   const railHidden = railOrders.length - railShown.length;
 
   useKdsMotion(rootRef, {

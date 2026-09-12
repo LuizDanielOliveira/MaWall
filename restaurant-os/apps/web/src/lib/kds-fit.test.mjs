@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  arrivalKeep,
   fitCount,
   fitExtents,
   pageSlice,
@@ -76,14 +77,31 @@ test("selectVisible: o protegido (tocado, selecionado, novo) fica na tela sem fu
   assert.deepEqual(selectVisible(ids, idOf, 1, new Set(["c", "e"])).map(idOf), ["c", "e"]);
 });
 
-test("selectVisible: o que acabou de chegar e protegido como o tocado (nunca atras da porta)", () => {
-  // Uma vaga e uma chegada no fim da fila: a chegada fica, o resto e anunciado.
-  assert.deepEqual(selectVisible(ids, idOf, 1, new Set(["e"])).map(idOf), ["e"]);
-  // Zero vagas (a FILA so tinha a porta): a chegada continua na tela; a view
-  // abre espaco (A SEGUIR cede) e o que sobra entra na porta "+K".
-  assert.deepEqual(selectVisible(ids, idOf, 0, new Set(["e"])).map(idOf), ["e"]);
-  // Tocado e chegada juntos: os dois ficam, na ordem da fila.
-  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(["b", "e"])).map(idOf), ["b", "e"]);
+test("selectVisible: o que acabou de chegar ganha as vagas livres primeiro, sem inventar vaga", () => {
+  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(), new Set(["e"])).map(idOf), ["a", "e"]);
+  // Tres chegadas e duas vagas: duas entram, a terceira fica na porta "+K".
+  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(), new Set(["c", "d", "e"])).map(idOf), ["c", "d"]);
+  // O tocado vence a chegada.
+  assert.deepEqual(selectVisible(ids, idOf, 2, new Set(["b"]), new Set(["d", "e"])).map(idOf), ["b", "d"]);
+});
+
+test("arrivalKeep: a primeira chegada da zona e protegida como o tocado; a rajada nao estoura a zona", () => {
+  const keep = new Set(["b"]);
+  // A chegada no fim da fila vira protegida: com zero vagas ela continua na
+  // tela (a view abre espaco: A SEGUIR cede) e o resto e anunciado.
+  const one = arrivalKeep(ids, idOf, keep, new Set(["e"]));
+  assert.deepEqual([...one].sort(), ["b", "e"]);
+  assert.deepEqual(selectVisible(ids, idOf, 0, arrivalKeep(ids, idOf, new Set(), new Set(["e"])), new Set(["e"])).map(idOf), ["e"]);
+  // Rajada (a fila inteira chegou junta, como na demonstracao): so a primeira
+  // e protegida; as outras ocupam as vagas que existem, nunca mais que elas.
+  const burst = new Set(["a", "b", "c", "d", "e"]);
+  const zone = arrivalKeep(ids, idOf, new Set(), burst);
+  assert.deepEqual([...zone], ["a"]);
+  assert.deepEqual(selectVisible(ids, idOf, 2, zone, burst).map(idOf), ["a", "b"]);
+  assert.deepEqual(selectVisible(ids, idOf, 0, zone, burst).map(idOf), ["a"], "zero vagas: um so fica, nao cinco");
+  // Chegada de outra zona nao protege nada aqui; o conjunto do operador nao muda.
+  assert.deepEqual([...arrivalKeep(ids, idOf, keep, new Set(["x"]))], ["b"]);
+  assert.deepEqual([...keep], ["b"]);
 });
 
 test("pageSlice: a coluna pagina no lugar e, da ultima fatia, volta ao inicio", () => {
@@ -147,6 +165,11 @@ test("pageSlice: nem um cartao inteiro cabe (pedido de 9 itens): a pagina mostra
 });
 
 test("pageSlice: o que acabou de chegar esta na pagina; protegido demais faz o ultimo ceder", () => {
+  // Rajada numa coluna de uma vaga: a primeira chegada fica, a porta anuncia o resto.
+  const burst = new Set(["a", "b", "c", "d", "e"]);
+  const crowd = pageSlice(ids, idOf, 0, 0, arrivalKeep(ids, idOf, new Set(), burst), burst);
+  assert.deepEqual(crowd.visible.map(idOf), ["a"]);
+  assert.equal(crowd.hidden, 4);
   const page = pageSlice(ids, idOf, 0, 2, new Set(["e"]));
   assert.deepEqual(page.visible.map(idOf), ["a", "e"]);
   assert.equal(page.nextStart, 1, "a proxima pagina recomeca do primeiro que ficou de fora");

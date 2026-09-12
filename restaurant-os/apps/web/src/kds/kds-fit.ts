@@ -54,8 +54,9 @@ export function fitCount(
 
 /**
  * The first `limit` entries of `list`, with every protected id kept inside
- * the slice (selected, pending, busy, focused and the ticket that just
- * arrived: what the operator touched, is looking at or has not seen yet).
+ * the slice (selected, pending, busy, focused: what the operator touched or
+ * is looking at, plus the first arrival of the zone, see `arrivalKeep`).
+ * `prefer` (tickets that just arrived) take the free slots before the others.
  * Order is preserved: a protected entry takes the place of the last
  * unprotected one, it never jumps the queue. More protected entries than
  * slots: all of them stay (the view makes room or the fit shrinks the rest).
@@ -66,16 +67,48 @@ export function selectVisible<T>(
   idOf: (entry: T) => string,
   limit: number | null,
   keep: ReadonlySet<string>,
+  prefer: ReadonlySet<string> = new Set(),
 ): T[] {
   if (limit === null || limit >= list.length) return [...list];
   const kept = list.filter((entry) => keep.has(idOf(entry))).length;
   let room = Math.max(0, limit - kept);
+  const preferred = new Set<string>();
+  for (const entry of list) {
+    if (room <= 0) break;
+    const id = idOf(entry);
+    if (!keep.has(id) && prefer.has(id)) {
+      preferred.add(id);
+      room -= 1;
+    }
+  }
   return list.filter((entry) => {
-    if (keep.has(idOf(entry))) return true;
+    const id = idOf(entry);
+    if (keep.has(id) || preferred.has(id)) return true;
     if (room <= 0) return false;
     room -= 1;
     return true;
   });
+}
+
+/**
+ * Who a zone protects: the operator's set (`keep`) plus the FIRST ticket of
+ * the zone that just arrived. The arrival is never behind a door (the fit
+ * makes room for it: A SEGUIR gives its slot to the FILA, a Fluxo page shows
+ * it), and a burst of arrivals takes every slot the zone has through
+ * `prefer`, the rest announced. Protecting every arrival of a burst would
+ * render more tickets than fit and cut them silently (12/09/2026: the
+ * demonstration queue arrives all at once and no column could cut).
+ */
+export function arrivalKeep<T>(
+  list: readonly T[],
+  idOf: (entry: T) => string,
+  keep: ReadonlySet<string>,
+  arrived: ReadonlySet<string>,
+): Set<string> {
+  const zone = new Set(keep);
+  const first = list.find((entry) => arrived.has(idOf(entry)));
+  if (first) zone.add(idOf(first));
+  return zone;
 }
 
 export type KdsPage<T> = {
@@ -112,6 +145,7 @@ export function pageSlice<T>(
   offset: number,
   limit: number | null,
   keep: ReadonlySet<string>,
+  prefer: ReadonlySet<string> = new Set(),
 ): KdsPage<T> {
   const start = offset > 0 && offset < list.length ? offset : 0;
   const window = list.slice(start);
@@ -122,7 +156,7 @@ export function pageSlice<T>(
       ? null
       : Math.max(window.length > 0 ? 1 : 0, limit - keptBefore.length);
   const inWindow = new Set(
-    selectVisible(window, idOf, windowLimit, keep).map((entry) => idOf(entry)),
+    selectVisible(window, idOf, windowLimit, keep, prefer).map((entry) => idOf(entry)),
   );
   for (const entry of keptBefore) inWindow.add(idOf(entry));
   const visible = list.filter((entry) => inWindow.has(idOf(entry)));

@@ -174,10 +174,10 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   // porta que nao andava; "Marcar pronto" esvaziava o trilho em 1280x640; a
   // ajuda do quiosque sumia quando a leitura falhava.
   const focus = read("../kds/KdsFocusView.tsx");
-  assert.match(focus, /new Set<string>\(\[\.\.\.pending\.keys\(\), \.\.\.recentIds\]\)/, "Foco: o novo e protegido como o tocado");
-  assert.doesNotMatch(focus, /railOrderIds\(recentIds\)/, "sem 'preferencia' fraca para o novo");
+  assert.match(focus, /arrivalKeep\(queue\.queue, \(vm\) => vm\.id, keep, recentIds\)/, "Foco: a chegada e protegida na FILA");
+  assert.match(focus, /arrivalKeep\(railOrders,/, "Foco: e no trilho");
   const flow = read("../kds/KdsFlowView.tsx");
-  assert.match(flow, /new Set<string>\(\[\.\.\.pending\.keys\(\), \.\.\.recentIds\]\)/, "Fluxo: o novo e protegido em toda pagina");
+  assert.match(flow, /arrivalKeep\(group\.tickets, ticketId, keep, recentIds\)/, "Fluxo: a chegada e protegida em toda pagina");
   assert.match(flow, /fill=\{page\.fill === vm\}/, "o cartao que nao cabe inteiro cede a lista em vez de sumir");
   const fit = read("../kds/use-kds-fit.ts");
   assert.match(fit, /return \{ limits: \{ \[donor\]: 0 \}/, "quem cede o trilho mede de novo todo o resto");
