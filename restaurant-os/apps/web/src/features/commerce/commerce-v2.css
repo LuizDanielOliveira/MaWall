@@ -414,7 +414,6 @@
   position: relative;
   gap: 0.8rem;
   padding: 1rem;
-  overflow: hidden;
   border: 1px solid var(--ros-border);
   border-inline-start: 0.25rem solid transparent;
   border-radius: var(--ros-radius-md);
@@ -2021,17 +2020,25 @@
   white-space: nowrap;
 }
 
-/* iFood tem cor propria e reconhecivel; usar o accent do sistema aqui faria o
-   pedido do marketplace se confundir com a identidade da casa. */
+/* A origem tem paleta PROPRIA (--ros-origin-*), a mesma nos Pedidos e na
+   Cozinha. O vermelho solido do iFood com texto branco media 4,46:1 e reprovava
+   AA em texto pequeno; o par legivel e fundo claro + tinta escura, e o solido
+   sobrevive no ponto. Os tokens de marca usados aqui pelo selo da loja online
+   (--ros-color-brand-soft/-strong) NAO EXISTEM em tokens.css: as duas regras
+   caiam no fallback, e o selo herdava a cor da casa. */
 .commerce-v2 .order-origin-badge.is-ifood {
-  background: #ea1d2c;
-  color: #fff;
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
 }
 
 .commerce-v2 .order-origin-badge.is-public-link {
-  background: var(--ros-color-brand-soft, var(--ros-surface-2));
-  color: var(--ros-color-brand-strong, var(--ros-text));
-  box-shadow: inset 0 0 0 1px var(--ros-border);
+  background: var(--ros-origin-link-bg);
+  color: var(--ros-origin-link-ink);
+}
+
+.commerce-v2 .order-origin-badge.is-internal {
+  background: var(--ros-origin-house-bg);
+  color: var(--ros-origin-house-ink);
 }
 
 /* Painel de decisao: destacado do resto do detalhe porque e a unica parte da

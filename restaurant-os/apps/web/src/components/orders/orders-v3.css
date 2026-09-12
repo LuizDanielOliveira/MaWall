@@ -1,0 +1,639 @@
+/*
+ * CENTRAL DE PEDIDOS — a folha da rota (mockup aprovado em 11/09/2026).
+ *
+ * SEM @layer, DE PROPOSITO. As folhas vizinhas (commerce-v2.css e a familia
+ * .order-* do styles.css) sao TODAS unlayered, e declaracao unlayered vence
+ * qualquer @layer. Entrar numa camada REBAIXARIA estas regras para baixo das
+ * vizinhas e elas simplesmente nao pintariam — sem erro no console. E a
+ * armadilha ja registrada em new-order-intake.css.
+ *
+ * SEM HEX. A area `components/orders` esta em zero hex (TSX e CSS) na catraca
+ * de adocao de tokens; alem disso hex nao flipa no tema escuro e ignora o
+ * accent por filial injetado em runtime.
+ *
+ * ESCALA: a do MOCKUP, que e a lei — linha de 62px (nao 76), codigo 1rem (nao
+ * 1.125), nome .875rem, meta .75rem. O proprio mockup escreve o motivo: meta e
+ * chips na MESMA faixa devolvem ~19px por pedido para a lista, que e a
+ * diferenca entre ver 4 e ver 6 pedidos sem rolar.
+ */
+
+/* ==========================================================================
+   CASCA E ALTURA — o layout mede o proprio espaco
+   ========================================================================== */
+
+/*
+ * O container e declarado num wrapper INTERNO, nunca na .orders-center:
+ * `container-type: inline-size` aplica contencao de layout, o que torna o
+ * elemento bloco-contenedor de descendentes `position: fixed` — e
+ * `.orders-message` e fixed dentro da section. Declarar acima dela a
+ * re-ancoraria em silencio.
+ */
+.orders-center .orders-shell {
+  container-type: inline-size;
+  container-name: orders;
+  position: relative;
+  min-block-size: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.625rem;
+  /*
+   * A altura vem das VARIAVEIS DO SHELL, nao de um numero magico. Era
+   * `max-height: calc(100vh - 320px)` na propria lista: 320 nao correspondia a
+   * nada mensuravel, e em qualquer janela fora do desenho original ou sobrava
+   * faixa morta ou a lista era cortada.
+   */
+  block-size: calc(
+    100dvh - var(--ros-shell-banner-h, 0px) - var(--ros-shell-topbar-h, 78px) -
+      var(--ros-shell-content-pad, clamp(20px, 2.5vw, 38px)) * 2 - 4.5rem
+  );
+}
+
+/* A section legada impunha o proprio piso; com o shell medindo, ele sobra. */
+.commerce-v2.orders-center {
+  min-height: 0;
+}
+
+/*
+ * CADA COLUNA ROLA SOZINHA, a pagina nao rola junto. A corrente min-height:0
+ * e obrigatoria: sem ela o item de grade assume `min-height:auto`, cresce com
+ * o conteudo e devolve a rolagem para a pagina inteira — que e exatamente o
+ * que acontece se alguem apagar o max-height sem repor o limite.
+ */
+.orders-center .orders-workspace {
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.orders-center .orders-list-panel {
+  min-block-size: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.orders-center .orders-list {
+  min-block-size: 0;
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.orders-center .order-detail-panel {
+  min-block-size: 0;
+}
+
+/* ==========================================================================
+   BARRA DE COMANDO — chips de acao
+   ========================================================================== */
+
+.orders-center .orders-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .orders-chip {
+  min-block-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.orders-center .orders-chip-count,
+.orders-center .orders-chip-clock {
+  font-family: var(--ros-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-chip-sep {
+  opacity: 0.5;
+}
+
+.orders-center .orders-chip[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .orders-chip[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .orders-chip[data-tone="success"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+/* Ativo = recorte em vigor. O anel e INTERNO: nenhum pai clipado o corta. */
+.orders-center .orders-chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+}
+
+.orders-center .orders-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ==========================================================================
+   FAIXA DE ORIGEM E FILTROS
+   ========================================================================== */
+
+.orders-center .orders-origin-seg {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .orders-origin-option {
+  min-block-size: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.orders-center .orders-origin-count {
+  font-family: var(--ros-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-origin-option[aria-pressed="true"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.orders-center .orders-origin-option:focus-visible,
+.orders-center .orders-filters-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.orders-center .orders-filters {
+  position: relative;
+}
+
+.orders-center .orders-filters-button {
+  min-block-size: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 11px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.orders-center .orders-filters-popover {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.375rem);
+  z-index: 40;
+  min-inline-size: 15rem;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 14px;
+  background: var(--ros-surface-raised, var(--ros-surface));
+  box-shadow: var(--ros-shadow-md);
+}
+
+/* ==========================================================================
+   GRUPOS — cabecalho fixo e contagem honesta
+   ========================================================================== */
+
+.orders-center .orders-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.orders-center .orders-group-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+/* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
+.orders-center .orders-group-head[data-tone="info"] {
+  border-color: transparent;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .orders-group-kicker {
+  font-size: 0.6875rem;
+  font-weight: 820;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.orders-center .orders-group-count,
+.orders-center .orders-group-deadline {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-group-deadline {
+  margin-inline-start: auto;
+}
+
+.orders-center .orders-group-toggle {
+  margin-inline-start: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.orders-center .orders-group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* ==========================================================================
+   A LINHA — nada corta
+   ========================================================================== */
+
+.orders-center .order-row {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-auto-rows: max-content;
+  align-items: stretch;
+  min-block-size: 62px;
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  text-align: start;
+}
+
+.orders-center .order-row-edge {
+  border-start-start-radius: 11px;
+  border-end-start-radius: 11px;
+  background: var(--ros-border-strong);
+}
+
+.orders-center .order-row[data-state="new"] .order-row-edge {
+  background: var(--ros-info);
+}
+
+.orders-center .order-row[data-state="prep"] .order-row-edge {
+  background: var(--ros-warning);
+}
+
+.orders-center .order-row[data-state="ready"] .order-row-edge {
+  background: var(--ros-success);
+}
+
+.orders-center .order-row[data-state="late"] .order-row-edge {
+  background: var(--ros-danger);
+}
+
+.orders-center .order-row[data-state="done"] .order-row-edge {
+  background: var(--ros-color-ivory-300);
+}
+
+/* Selecao com anel INTERNO: desenhado por dentro, nenhum pai clipado o corta
+   e ele nao empurra layout. */
+.orders-center .order-row[data-selected="true"] {
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+}
+
+.orders-center .order-row-body {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.orders-center .order-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* Os selos QUEBRAM para a linha de baixo quando falta espaco; nunca somem. */
+  flex-wrap: wrap;
+}
+
+.orders-center .order-row-code {
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
+
+.orders-center .order-row-type {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+
+/* Nome em ate 2 linhas, sem nowrap: era o campo que o iFood mascara virando
+   titulo, e cortado. */
+.orders-center .order-row-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ros-text);
+  overflow-wrap: anywhere;
+}
+
+.orders-center .order-row-name.is-muted {
+  color: var(--ros-text-muted);
+}
+
+.orders-center .order-row-metaline {
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .order-row-meta {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-row-chips {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.orders-center .order-row-chip {
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.orders-center .order-row-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-row-new i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--ros-info);
+}
+
+/* Coluna do PROXIMO PASSO, alinhada ao topo. */
+.orders-center .order-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.375rem;
+}
+
+.orders-center .order-next-chip {
+  position: relative;
+  min-block-size: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.orders-center .order-next-chip[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-next-chip[data-tone="warning"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-next-chip[data-tone="success"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-next-chip[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .order-next-chip[data-tone="brand"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.orders-center .order-row-clock {
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+
+.orders-center .order-row-clock[data-tone="warning"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-row-clock[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+/* Selo de origem: o ponto e a marca (iFood, loja), o par fundo/tinta e o que
+   precisa passar em AA — por isso sao tokens diferentes. */
+.orders-center .order-origin-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+  margin-inline-end: 0.25rem;
+  background: var(--ros-origin-house-dot);
+}
+
+.orders-center .order-origin-badge[data-origin="ifood"] .order-origin-dot {
+  background: var(--ros-origin-ifood-dot);
+}
+
+.orders-center .order-origin-badge[data-origin="link"] .order-origin-dot {
+  background: var(--ros-origin-link-dot);
+}
+
+/* O nome completo do item no detalhe deixa de ser cortado em nowrap. */
+.orders-center .order-detail-item-main b {
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   MOVIMENTO — so em evento real
+   ========================================================================== */
+
+/*
+ * A chegada vale por ID NOVO, nunca ao montar/filtrar/paginar. O anel vive num
+ * ::after e anima SO opacity e transform (nunca box-shadow, que e a regra R2).
+ */
+@keyframes orders-row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.orders-center .order-row[data-operational-change] {
+  animation: orders-row-arrive var(--ros-duration-context, 360ms)
+    var(--ros-ease-enter, ease-out) both;
+}
+
+.orders-center .order-next-chip[data-operational-change]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+  animation: orders-chip-ember var(--ros-duration-base, 220ms)
+    var(--ros-ease-exit, ease-in) both;
+}
+
+@keyframes orders-chip-ember {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * MOVIMENTO REDUZIDO. A guarda global leva as duracoes a 0,01ms, o que faz o
+ * anel PISCAR em vez de nao existir — por isso o pseudo-elemento e escondido,
+ * nao acelerado. O estado final continua legivel: selo NOVO, borda, palavra e
+ * prazo sao estaticos.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .orders-center .order-row[data-operational-change] {
+    animation: none;
+  }
+
+  .orders-center .order-next-chip[data-operational-change]::after {
+    display: none;
+  }
+
+  .orders-center .order-row,
+  .orders-center .orders-chip {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* ==========================================================================
+   CONTAINERS — os degraus do mockup
+   Consulta SEMPRE qualificada pelo nome: sem o nome, a regra se liga ao
+   container mais proximo de QUALQUER nome, e ja existem quatro vivos no painel
+   (tableop, paycol, paycard, sinapse-chat).
+   ========================================================================== */
+
+@container orders (min-width: 1240px) {
+  .orders-center .orders-workspace {
+    grid-template-columns: minmax(360px, 420px) minmax(0, 1fr);
+  }
+}
+
+@container orders (min-width: 940px) and (max-width: 1239px) {
+  .orders-center .orders-workspace {
+    grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);
+  }
+}
+
+/* Abaixo de 940px o detalhe vira folha lateral POR CIMA da lista, e so abre
+   quando o operador toca num pedido. */
+@container orders (max-width: 939px) {
+  .orders-center .orders-workspace {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orders-center .order-detail-panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 80;
+    inline-size: min(560px, 92%);
+    border-start-start-radius: 24px;
+    border-end-start-radius: 24px;
+    box-shadow: var(--ros-shadow-md);
+  }
+}
+
+@container orders (max-width: 719px) {
+  .orders-center .order-detail-panel {
+    inline-size: 100%;
+    border-radius: 0;
+  }
+
+  .orders-center .orders-origin-seg {
+    inline-size: 100%;
+  }
+}

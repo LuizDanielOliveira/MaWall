@@ -6188,8 +6188,8 @@ textarea:focus-visible {
 }
 
 .orders-list {
-  max-height: calc(100vh - 320px);
   display: grid;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 6px;
   padding: 7px;
@@ -6485,7 +6485,6 @@ textarea:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 1px solid var(--border);
   border-radius: 7px;
-  overflow: hidden;
 }
 
 .order-detail-summary > div {
@@ -6559,10 +6558,8 @@ textarea:focus-visible {
 
 .order-detail-item-main b {
   display: block;
-  overflow: hidden;
   font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .order-detail-item-main span {

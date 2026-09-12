@@ -122,6 +122,36 @@
     --ros-table-blocked: #566168;
 
     /*
+     * Origem comercial (iFood, Loja online, Casa) — a MESMA nos Pedidos e na
+     * Cozinha. Nunca reusa a paleta de estado: "de onde veio" e "como esta"
+     * sao duas perguntas diferentes, e pintar as duas com a mesma cor faz um
+     * pedido do iFood parecer um pedido atrasado.
+     *
+     * O vermelho solido do iFood (#ea1d2c) com texto branco mede 4,46:1 e
+     * REPROVA AA em texto pequeno. Por isso o par legivel e fundo claro +
+     * tinta escura (5,9:1), e o solido sobrevive so no ponto de 8 px, que e
+     * marca e nao texto.
+     */
+    --ros-origin-ifood-bg: #fde8ea;
+    --ros-origin-ifood-ink: #b3121f;
+    --ros-origin-ifood-dot: #ea1d2c;
+    --ros-origin-link-bg: #d9efec;
+    --ros-origin-link-ink: #0b5d57;
+    --ros-origin-link-dot: #0f766e;
+    --ros-origin-house-bg: #e8e2d6;
+    --ros-origin-house-ink: rgba(32, 28, 24, 0.75);
+    --ros-origin-house-dot: #566168;
+
+    /*
+     * `info` era o unico membro da familia de estado sem variante -strong,
+     * enquanto success, warning e danger todos tinham. Texto pequeno usa
+     * sempre a -strong; sem ela, ou se cai no primitivo cru (quebrando a
+     * simetria) ou alguem inventa um hex. Aponta para o mesmo primitivo, entao
+     * ela flipa sozinha no tema escuro.
+     */
+    --ros-info-strong: var(--ros-color-info-700);
+
+    /*
      * Cérebro Imersivo (aba IA, cosmos 3D/WebGL). Identidade azul-violeta
      * própria — deliberadamente fora da paleta forest — promovida a tokens de
      * primeira classe. O WebGL não resolve var(--...): o runtime materializa
@@ -446,6 +476,20 @@
       --ros-table-payment: #a499ed;
       --ros-table-dirty: #beb4a0;
       --ros-table-blocked: #a6adb6;
+
+      /*
+       * Origem no escuro: o FUNDO vira um veu do tom sobre a superficie e a
+       * TINTA clareia. Os tres pontos (-dot) NAO se repetem aqui de proposito
+       * — eles sao a cor da marca (o vermelho do iFood e o verde da loja), que
+       * e a mesma nos dois temas; ponto solido de 8 px nao e texto e nao
+       * precisa flipar para manter contraste.
+       */
+      --ros-origin-ifood-bg: rgba(234, 29, 44, 0.16);
+      --ros-origin-ifood-ink: #ff8a93;
+      --ros-origin-link-bg: rgba(45, 212, 191, 0.14);
+      --ros-origin-link-ink: #5eead4;
+      --ros-origin-house-bg: #3d3d44;
+      --ros-origin-house-ink: rgba(245, 241, 235, 0.78);
 
       /* Cérebro Imersivo: o cosmos 3D já é escuro por natureza — os valores são
          idênticos ao tema claro por contrato de identidade. */
