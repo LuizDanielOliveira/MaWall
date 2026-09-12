@@ -117,8 +117,39 @@
   overflow-clip-margin: 4px;
 }
 
+/*
+ * O DETALHE E LIMITADO PELA COLUNA, E A BARRA DE ACAO NUNCA SAI DA TELA.
+ *
+ * O painel herdava `max-height: calc(100vh - 276px)` do styles.css: uma altura
+ * FIXA calculada como se acima dele houvesse sempre o mesmo cabecalho e nada
+ * mais. E o mesmo defeito que esta folha ja tirou do shell — qualquer faixa que
+ * abra (impressao automatica, dado velho, banner do shell) muda o espaco real e
+ * a conta de viewport nao fica sabendo, e a section CLIPA o que passar, sem
+ * barra de rolagem nenhuma onde o corte acontece. A medida certa e a COLUNA.
+ *
+ * E o painel rola POR DENTRO, com a barra de acao presa no fundo. Ela nao pode
+ * ser a coisa cortada: e ela que prova a regra do passe e do despacho. Presa,
+ * o operador alcanca o botao em qualquer posicao da rolagem.
+ */
 .orders-center .order-detail-panel {
   min-block-size: 0;
+  max-block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /*
+   * O respiro de baixo passa para a propria barra: parada na borda do padding
+   * do painel, ela deixaria uma faixa por onde o conteudo escorreria visivel
+   * embaixo dela.
+   */
+  padding-block-end: 0;
+}
+
+.orders-center .order-detail-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 10;
+  padding-block: 0.6875rem 1.15rem;
+  background: var(--ros-surface);
 }
 
 /* ==========================================================================
