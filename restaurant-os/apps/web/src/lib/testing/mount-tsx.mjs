@@ -20,12 +20,27 @@ import { fileURLToPath } from "node:url";
  * providers pesados (auth, settings da filial, cliente HTTP) sao trocados por
  * valores fixos, sem tocar no componente sob teste.
  */
-export function registerTsxHooks({ stubs = {} } = {}) {
+export function registerTsxHooks({ stubs = {}, recordJsx = false } = {}) {
   const requireFromApp = createRequire(import.meta.url);
   const esbuild = createRequire(requireFromApp.resolve("vite/package.json"))(
     "esbuild",
   );
   const stubEntries = Object.entries(stubs);
+  /*
+   * `recordJsx` troca a fabrica automatica pela CLASSICA, apontada para
+   * `jsx-recorder.mjs`: cada elemento criado na renderizacao fica gravado com
+   * os props reais, e o teste pode CHAMAR o `onClick` em vez de procurar o
+   * nome de uma variavel no texto-fonte. O import e injetado aqui (com a
+   * extensao e a URL completas) porque o Node nao resolveria um especificador
+   * sintetico.
+   */
+  const recorderUrl = new URL("./jsx-recorder.mjs", import.meta.url).href;
+  const jsxOptions = recordJsx
+    ? { jsx: "transform", jsxFactory: "__recordJsx", jsxFragment: "__recordFragment" }
+    : { jsx: "automatic" };
+  const preamble = recordJsx
+    ? `import { createElement as __recordJsx, Fragment as __recordFragment } from ${JSON.stringify(recorderUrl)};\n`
+    : "";
 
   registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -35,8 +50,17 @@ export function registerTsxHooks({ stubs = {} } = {}) {
         if (specifier.startsWith("./") || specifier.startsWith("../")) {
           // Extensao omitida (moduleResolution "Bundler") e import de pasta
           // (`../i18n` -> `../i18n/index.ts`): o Node puro nao resolve nenhum
-          // dos dois sem ajuda.
-          for (const suffix of [".ts", ".tsx", "/index.ts", "/index.tsx"]) {
+          // dos dois sem ajuda. `.js` entra porque ha modulos do app escritos
+          // em JS com `.d.ts` ao lado (`lib/business-day.js`), e sem ele o
+          // primeiro teste a montar a Central de Pedidos nao carregava.
+          for (const suffix of [
+            ".ts",
+            ".tsx",
+            ".js",
+            ".mjs",
+            "/index.ts",
+            "/index.tsx",
+          ]) {
             try {
               return nextResolve(`${specifier}${suffix}`, context);
             } catch {
@@ -67,10 +91,10 @@ export function registerTsxHooks({ stubs = {} } = {}) {
         const { code } = esbuild.transformSync(readFileSync(file, "utf8"), {
           loader: "tsx",
           format: "esm",
-          jsx: "automatic",
+          ...jsxOptions,
           sourcefile: file,
         });
-        return { format: "module", source: code, shortCircuit: true };
+        return { format: "module", source: preamble + code, shortCircuit: true };
       }
       return nextLoad(url, context);
     },

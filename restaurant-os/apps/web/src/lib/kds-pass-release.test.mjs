@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PASS_RELEASE_CASES } from "./fixtures/pass-release-cases.mjs";
 import { readCatalogSource } from "./locale-catalog.mjs";
 import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
 
@@ -30,28 +31,15 @@ const { getPrimaryTicketAction } = await import(
 );
 await initPtBrI18n();
 
-const casos = [
-  ["iFood entrega propria (o pedido 6374)", { origin: "IFOOD", channel: "DELIVERY" }, "awaitDispatch", false],
-  ["iFood entrega propria declarada", { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }, "awaitDispatch", false],
-  ["iFood com entrega do iFood", { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }, "awaitCourier", false],
-  ["iFood retirada", { origin: "IFOOD", channel: "TAKEAWAY" }, "awaitPartner", false],
-  ["iFood consumo no local", { origin: "IFOOD", channel: "DINE_IN" }, "awaitPartner", false],
-  ["loja publica entrega com corrida pendente", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "PENDING" }, "awaitDispatch", false],
-  ["loja publica entrega com corrida em rota", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "DISPATCHED" }, "awaitDispatch", false],
-  ["loja publica entrega sem corrida", { origin: "PUBLIC_LINK", channel: "DELIVERY" }, "customerHandoff", true],
-  ["loja publica entrega com corrida CANCELADA", { origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "CANCELLED" }, "customerHandoff", true],
-  ["loja publica retirada", { origin: "PUBLIC_LINK", channel: "TAKEAWAY" }, "customerPickup", true],
-  ["mesa do salao", { origin: "INTERNAL", channel: "DINE_IN" }, "floor", true],
-  ["balcao", { origin: "INTERNAL", channel: "COUNTER" }, "floor", true],
-  ["entrega interna (fora da regra do dono)", { origin: "INTERNAL", channel: "DELIVERY", deliveryStatus: "PENDING" }, "floor", true],
-  ["ticket sem pedido na resposta", {}, "floor", true],
-];
-
 test("a tabela do passe, linha a linha", () => {
-  for (const [caso, input, esperado, conclui] of casos) {
-    assert.equal(passReleaseOf(input), esperado, caso);
-    assert.equal(passReleaseConcludes(esperado), conclui, caso);
+  // A tabela mora em `fixtures/pass-release-cases.mjs` e e IMPORTADA tambem
+  // pela linha da Central: uma copia a mao em cada teste ja tinha divergido em
+  // um caso (14 aqui, 13 la).
+  for (const { nome, input, release, concludes } of PASS_RELEASE_CASES) {
+    assert.equal(passReleaseOf(input), release, nome);
+    assert.equal(passReleaseConcludes(release), concludes, nome);
   }
+  assert.equal(PASS_RELEASE_CASES.length, 14, "a tabela do passe encolheu");
 });
 
 test("o ticket cru decide: corrida e quem entrega vem do pedido na resposta", () => {

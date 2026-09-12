@@ -3,6 +3,7 @@ import {
   BellRing,
   CalendarClock,
   ChefHat,
+  ChevronLeft,
   CircleDollarSign,
   CreditCard,
   Handshake,
@@ -40,6 +41,7 @@ import {
   RemoteDataBoundary,
 } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
+import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";
@@ -293,6 +295,8 @@ export function OrderDetailPanel({
   canDispatch,
   remoteAuthorityKnown,
   reviewing,
+  actionError = null,
+  onDismissActionError,
   onAccept,
   onReject,
   onCancel,
@@ -328,6 +332,18 @@ export function OrderDetailPanel({
   /** Autoridade da lista + detalhe, comprovada pelo pai via REST. */
   remoteAuthorityKnown: boolean;
   reviewing: boolean;
+  /**
+   * O QUE DEU ERRADO NESTE PEDIDO — estado, nao aviso.
+   *
+   * Aceite, recusa e cancelamento falhavam num cartao flutuante que sumia em
+   * 6 s no canto da tela. O dono reprovou a pilha de cartoes ("nao pode poluir
+   * a tela assim"), e havia um motivo alem do visual: sao decisoes com
+   * dinheiro atras, e um aviso que se apaga deixa o operador sem saber se o
+   * comando saiu. Aqui o erro e uma FAIXA presa a barra de acao do proprio
+   * pedido, que so sai quando ele age ou a dispensa.
+   */
+  actionError?: string | null;
+  onDismissActionError?: () => void;
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
@@ -811,9 +827,33 @@ export function OrderDetailPanel({
     resetDropVerify();
   }, [canConfirmDelivery, resetDropVerify]);
 
+  /*
+   * CAMINHO DE VOLTA — a folha nunca cobre a lista sem ele.
+   *
+   * Abaixo de 940px o painel deixa de ser coluna e vira FOLHA por cima da
+   * lista (orders-v3.css, `@container orders (max-width: 939px)`). Ali o X do
+   * cabecalho e um icone sem palavra, e nos estados sem cabecalho
+   * (carregando) nao havia saida nenhuma: a lista ficava coberta e o operador
+   * sem porta. Este botao tem texto, mora no topo dos DOIS estados e so
+   * aparece quando a folha cobre — a coluna larga continua sem ele.
+   */
+  const backToList = (
+    <button
+      type="button"
+      className="order-detail-back"
+      onClick={onClose}
+    >
+      <ChevronLeft size={16} aria-hidden="true" />
+      {t("orders.detail.backToList")}
+    </button>
+  );
+
   if (loading) {
     return (
-      <aside className="order-detail-panel">{t("orders.detail.loading")}</aside>
+      <aside className="order-detail-panel is-loading">
+        {backToList}
+        {t("orders.detail.loading")}
+      </aside>
     );
   }
 
@@ -847,10 +887,16 @@ export function OrderDetailPanel({
     order.origin !== "INTERNAL" &&
     order.status === "DRAFT";
 
-  // readyToPickup: OBRIGATORIO em retirada (avisa o cliente); em entrega do
-  // iFood avisa que esta pronto para coleta. So depois do aceite — e NUNCA
-  // enquanto um agendado ainda nao chegou na hora de preparo: avisar "pronto"
-  // antes da hora e a mesma mentira que abrir a cozinha cedo.
+  // readyToPickup: OBRIGATORIO em retirada e consumo no local (avisa o
+  // cliente); em entrega do iFood avisa que esta pronto para coleta. So depois
+  // do aceite — e NUNCA enquanto um agendado ainda nao chegou na hora de
+  // preparo: avisar "pronto" antes da hora e a mesma mentira que abrir a
+  // cozinha cedo.
+  //
+  // QUEM DECIDE E `channelReadySignalApplies` (kds-pass-release.ts), a UNICA
+  // escrita da regra do dono. O passe do KDS e a linha da Central leem dela
+  // tambem: com as condicoes recopiadas aqui, o cartao da cozinha ja acendia o
+  // sinal em CONSUMO NO LOCAL enquanto esta barra nao oferecia o botao.
   const canNotifyReady =
     // `canSignalReady` (order.notify_ready), NAO `canReview`: quem da o
     // passe e a cozinha, e `order.send_to_kitchen` e a permissao que ACEITA
@@ -858,15 +904,12 @@ export function OrderDetailPanel({
     // obrigatorio de TAKEOUT nao tinha dono nenhum.
     channelCommandAuthorityKnown &&
     canSignalReady &&
-    order.origin === "IFOOD" &&
-    order.status !== "DRAFT" &&
-    order.status !== "CANCELLED" &&
-    // ENTREGA so quando o iFood entrega (`deliveredBy`): em entrega propria
-    // quem fecha o ciclo e "Saiu para entrega" logo abaixo. A mesma regra mora
-    // em `kds-model.ts` (`needsChannelReadySignal`), para o passe e o detalhe
-    // nao oferecerem botoes diferentes no mesmo pedido.
-    (order.channel === "TAKEAWAY" ||
-      (order.channel === "DELIVERY" && logistics?.deliveredBy === "IFOOD")) &&
+    channelReadySignalApplies({
+      origin: order.origin,
+      channel: order.channel,
+      status: order.status,
+      deliveredBy: logistics?.deliveredBy,
+    }) &&
     !preparationNotDue;
 
   // "Saiu para entrega" (A-03): o portao mora em `channel-dispatch-gate.ts`,
@@ -1045,6 +1088,7 @@ export function OrderDetailPanel({
 
   return (
     <aside className="order-detail-panel">
+      {backToList}
       <header className="order-detail-header">
         <div>
           <span>
@@ -1860,7 +1904,12 @@ export function OrderDetailPanel({
                       : rejectReason.trim().length < 3)
                   }
                 >
-                  {t("orders.review.confirmReject")}
+                  {/* O BOTAO conta que o comando esta indo. Era o cartao
+                      flutuante que dizia isso, e ele sumia antes da resposta
+                      do parceiro. */}
+                  {reviewing
+                    ? t("orders.review.rejecting")
+                    : t("orders.review.confirmReject")}
                 </button>
               </div>
             </div>
@@ -2519,6 +2568,26 @@ export function OrderDetailPanel({
       )}
 
       <footer className="order-detail-actions">
+        {/*
+          * A FAIXA DO ERRO, no pedido que o produziu e dentro da barra que fica
+          * sempre a vista. Ela nao expira: quem tira e o operador, agindo de
+          * novo ou dispensando. `role="alert"` porque isto interrompe — nao e
+          * um comentario sobre o que ja aconteceu, e uma decisao pendente.
+          */}
+        {actionError && (
+          <p className="order-detail-action-error" role="alert">
+            <span>{actionError}</span>
+            {onDismissActionError && (
+              <button
+                type="button"
+                className="order-detail-action-error-dismiss"
+                onClick={onDismissActionError}
+              >
+                {t("common.dismiss")}
+              </button>
+            )}
+          </p>
+        )}
         {table?.id && (
           <button onClick={() => onOpenTable(table.id)}>
             <MapPin size={17} />

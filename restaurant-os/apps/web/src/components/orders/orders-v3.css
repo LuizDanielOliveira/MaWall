@@ -1,0 +1,653 @@
+/*
+ * CENTRAL DE PEDIDOS — a folha da rota (mockup aprovado em 11/09/2026).
+ *
+ * SEM @layer, DE PROPOSITO. As folhas vizinhas (commerce-v2.css e a familia
+ * .order-* do styles.css) sao TODAS unlayered, e declaracao unlayered vence
+ * qualquer @layer. Entrar numa camada REBAIXARIA estas regras para baixo das
+ * vizinhas e elas simplesmente nao pintariam — sem erro no console. E a
+ * armadilha ja registrada em new-order-intake.css.
+ *
+ * SEM HEX. A area `components/orders` esta em zero hex (TSX e CSS) na catraca
+ * de adocao de tokens; alem disso hex nao flipa no tema escuro e ignora o
+ * accent por filial injetado em runtime.
+ *
+ * ESCALA: a do MOCKUP, que e a lei — linha de 62px (nao 76), codigo 1rem (nao
+ * 1.125), nome .875rem, meta .75rem. O proprio mockup escreve o motivo: meta e
+ * chips na MESMA faixa devolvem ~19px por pedido para a lista.
+ *
+ * ESTA FOLHA NAO MEXE NA ALTURA DE NADA. A casca, a rolagem da lista e a
+ * geometria do painel de detalhe continuam sendo as do styles.css: a lista rola
+ * (`max-height` + `overflow-y: auto`) e o painel rola por dentro. A entrega que
+ * trocava isso por medida e clipe ("rolagem zero") foi reprovada tres vezes —
+ * cada cura mudou o esconderijo de lugar, e na ultima a BARRA DE ACAO do
+ * detalhe ficou fora de alcance em toda tela de duas colunas. Aqui o desenho
+ * novo entra sem geometria nova: o que muda e a ANATOMIA da linha, o
+ * agrupamento e os chips.
+ */
+
+/* ==========================================================================
+   BARRA DE COMANDO — chips de acao
+   ========================================================================== */
+
+.orders-center .orders-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .orders-chip {
+  min-block-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.orders-center .orders-chip-count,
+.orders-center .orders-chip-clock {
+  font-family: var(--ros-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-chip-sep {
+  opacity: 0.5;
+}
+
+.orders-center .orders-chip[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .orders-chip[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .orders-chip[data-tone="success"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+/* Ativo = recorte em vigor. O anel e INTERNO: nenhum pai clipado o corta. */
+.orders-center .orders-chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+}
+
+.orders-center .orders-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ==========================================================================
+   FAIXA DE ORIGEM E FILTROS
+   ========================================================================== */
+
+.orders-center .orders-origin-seg {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .orders-origin-option {
+  min-block-size: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.orders-center .orders-origin-count {
+  font-family: var(--ros-font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-origin-option[aria-pressed="true"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.orders-center .orders-origin-option:focus-visible,
+.orders-center .orders-filters-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.orders-center .orders-filters {
+  position: relative;
+}
+
+.orders-center .orders-filters-button {
+  min-block-size: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 11px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/*
+ * O popover dos filhos secundarios e ANCORADO no proprio botao
+ * (`position: absolute` dentro de `.orders-filters`), nunca solto na tela: e a
+ * diferenca entre um controle que pertence a barra e um cartao flutuante — o
+ * que o dono reprovou.
+ */
+.orders-center .orders-filters-popover {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.375rem);
+  z-index: 40;
+  min-inline-size: 15rem;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 14px;
+  background: var(--ros-surface-raised, var(--ros-surface));
+  box-shadow: var(--ros-shadow-md);
+}
+
+/* ==========================================================================
+   GRUPOS — cabecalho que acompanha a rolagem e contagem honesta
+   ========================================================================== */
+
+.orders-center .orders-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/*
+ * O cabecalho e `sticky` DENTRO da lista que rola: ao percorrer "Em producao"
+ * o operador continua vendo de que grupo aquelas linhas sao. Sticky nao cria
+ * contexto de rolagem nem clipa nada — ele so nao deixa o rotulo subir.
+ */
+.orders-center .orders-group-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+/* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
+.orders-center .orders-group-head[data-tone="info"] {
+  border-color: transparent;
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .orders-group-kicker {
+  font-size: 0.6875rem;
+  font-weight: 820;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.orders-center .orders-group-count,
+.orders-center .orders-group-deadline {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .orders-group-deadline {
+  margin-inline-start: auto;
+}
+
+.orders-center .orders-group-toggle {
+  min-block-size: 1.75rem;
+  margin-inline-start: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.orders-center .orders-group-toggle:focus-visible {
+  outline: none;
+  border-radius: 8px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.orders-center .orders-group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* ==========================================================================
+   A LINHA — nada corta
+   ========================================================================== */
+
+.orders-center .order-row {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-auto-rows: max-content;
+  align-items: stretch;
+  min-block-size: 62px;
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  text-align: start;
+}
+
+.orders-center .order-row-edge {
+  border-start-start-radius: 11px;
+  border-end-start-radius: 11px;
+  background: var(--ros-border-strong);
+}
+
+.orders-center .order-row[data-state="new"] .order-row-edge {
+  background: var(--ros-info);
+}
+
+.orders-center .order-row[data-state="prep"] .order-row-edge {
+  background: var(--ros-warning);
+}
+
+.orders-center .order-row[data-state="ready"] .order-row-edge {
+  background: var(--ros-success);
+}
+
+.orders-center .order-row[data-state="late"] .order-row-edge {
+  background: var(--ros-danger);
+}
+
+.orders-center .order-row[data-state="done"] .order-row-edge {
+  background: var(--ros-color-ivory-300);
+}
+
+/* Selecao com anel INTERNO: desenhado por dentro, nenhum pai clipado o corta
+   e ele nao empurra layout. */
+.orders-center .order-row[data-selected="true"] {
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+}
+
+.orders-center .order-row-body {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.orders-center .order-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* Os selos QUEBRAM para a linha de baixo quando falta espaco; nunca somem. */
+  flex-wrap: wrap;
+}
+
+.orders-center .order-row-code {
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text);
+}
+
+.orders-center .order-row-type {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+
+/* Nome em ate 2 linhas, sem nowrap: era o campo que o iFood mascara virando
+   titulo, e cortado. */
+.orders-center .order-row-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ros-text);
+  overflow-wrap: anywhere;
+}
+
+.orders-center .order-row-name.is-muted {
+  color: var(--ros-text-muted);
+}
+
+.orders-center .order-row-metaline {
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orders-center .order-row-meta {
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-row-chips {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.orders-center .order-row-chip {
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.orders-center .order-row-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-row-new i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--ros-info);
+}
+
+/* Coluna do PROXIMO PASSO, alinhada ao topo. */
+.orders-center .order-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.375rem;
+}
+
+.orders-center .order-next-chip {
+  position: relative;
+  min-block-size: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.orders-center .order-next-chip[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-next-chip[data-tone="warning"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-next-chip[data-tone="success"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-next-chip[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .order-next-chip[data-tone="brand"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.orders-center .order-row-clock {
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+
+.orders-center .order-row-clock[data-tone="warning"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-row-clock[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+/* Selo de origem: o ponto e a marca (iFood, loja), o par fundo/tinta e o que
+   precisa passar em AA — por isso sao tokens diferentes. */
+.orders-center .order-origin-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+  margin-inline-end: 0.25rem;
+  background: var(--ros-origin-house-dot);
+}
+
+.orders-center .order-origin-badge[data-origin="ifood"] .order-origin-dot {
+  background: var(--ros-origin-ifood-dot);
+}
+
+.orders-center .order-origin-badge[data-origin="link"] .order-origin-dot {
+  background: var(--ros-origin-link-dot);
+}
+
+/* O nome completo do item no detalhe deixa de ser cortado em nowrap. */
+.orders-center .order-detail-item-main b {
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   O ERRO DA ACAO — estado do pedido, nao aviso que passa
+   ========================================================================== */
+
+/*
+ * Ele nasce DENTRO da barra de acao do proprio pedido, ocupa a linha inteira e
+ * nao tem relogio: quem o tira e o operador. E o oposto do cartao flutuante que
+ * o dono reprovou — aquele aparecia no canto da tela, longe do pedido, e sumia
+ * em 6 s levando consigo a unica noticia de que a recusa nao saiu.
+ *
+ * Nada aqui e `position: fixed`: e o que o contrato
+ * `orders-no-floating-card-contract` verifica nesta folha, regra por regra,
+ * inclusive para classe que ainda nao existe.
+ */
+.orders-center .order-detail-action-error {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-danger);
+  border-radius: var(--ros-radius-sm, 10px);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.orders-center .order-detail-action-error-dismiss {
+  min-block-size: 2.25rem;
+  margin-inline-start: auto;
+  padding-inline: 0.625rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.orders-center .order-detail-action-error-dismiss:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* ==========================================================================
+   O CAMINHO DE VOLTA DA FOLHA
+   ========================================================================== */
+
+/*
+ * Some na tela larga: ali o detalhe esta ao LADO da lista, e um "Voltar a
+ * lista" seria um botao para onde o operador ja esta olhando.
+ *
+ * Ele acende na largura em que o painel JA ERA uma folha por cima da lista
+ * (`@media (max-width: 760px)` do styles.css, `position: fixed; inset: 0`).
+ * Ali o X do cabecalho e um icone sem palavra, e no estado "carregando" nao ha
+ * cabecalho nenhum: a lista ficava coberta sem saida visivel. O breakpoint e o
+ * de HOJE de proposito — esta folha nao move a geometria, so acrescenta a
+ * porta que faltava.
+ */
+.orders-center .order-detail-back {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.orders-center .order-detail-back:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+@media (max-width: 760px) {
+  /*
+   * PRESO no topo: o painel rola por dentro (e sempre rolou), entao um botao no
+   * comeco do fluxo saia da tela na primeira rolagem — numa largura em que a
+   * folha tapa a lista inteira, isso e o operador sem saida visivel.
+   */
+  .orders-center .order-detail-back {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    display: inline-flex;
+  }
+
+  .orders-center .orders-origin-seg {
+    inline-size: 100%;
+  }
+}
+
+/* ==========================================================================
+   MOVIMENTO — so em evento real
+   ========================================================================== */
+
+/*
+ * A chegada vale por ID NOVO, nunca ao montar/filtrar/paginar. O anel vive num
+ * ::after e anima SO opacity e transform (nunca box-shadow, que e a regra R2).
+ */
+@keyframes orders-row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.orders-center .order-row[data-operational-change] {
+  animation: orders-row-arrive var(--ros-duration-context, 360ms)
+    var(--ros-ease-enter, ease-out) both;
+}
+
+.orders-center .order-next-chip[data-operational-change]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--ros-brand);
+  animation: orders-chip-ember var(--ros-duration-base, 220ms)
+    var(--ros-ease-exit, ease-in) both;
+}
+
+@keyframes orders-chip-ember {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * MOVIMENTO REDUZIDO. A guarda global leva as duracoes a 0,01ms, o que faz o
+ * anel PISCAR em vez de nao existir — por isso o pseudo-elemento e escondido,
+ * nao acelerado. O estado final continua legivel: selo NOVO, borda, palavra e
+ * prazo sao estaticos.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .orders-center .order-row[data-operational-change] {
+    animation: none;
+  }
+
+  .orders-center .order-next-chip[data-operational-change]::after {
+    display: none;
+  }
+
+  .orders-center .order-row,
+  .orders-center .orders-chip {
+    transition-duration: 0.01ms;
+  }
+}

@@ -14,6 +14,10 @@ const visualCssFiles = [
   "apps/web/src/features/floor/floor-v2.css",
   "apps/web/src/features/floor/editor-v2.css",
   "apps/web/src/features/commerce/commerce-v2.css",
+  // Folha da Central de Pedidos (lazy, na rota). Entra na lista no mesmo PR em
+  // que nasce: o gate roda sobre esta lista FIXA, nao por varredura, entao uma
+  // area nova ficaria sem a proibicao de gradiente ate alguem lembrar dela.
+  "apps/web/src/components/orders/orders-v3.css",
   "apps/web/src/features/operations/operations-v2.css",
   "apps/web/src/features/platform/platform-v2.css",
   "apps/web/src/components/alerts/alerts-bell.css",

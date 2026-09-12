@@ -1,17 +1,72 @@
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
+import type { OrderGroupKey } from "./orders-next-action";
 import { getOrderScheduledStart } from "./orders.utils";
 
+/**
+ * A LISTA POR GRUPO — um pedido, um lugar.
+ *
+ * Antes a lista era uma fila unica ordenada por "mais recente", que misturava
+ * o rascunho com prazo de 8 minutos, a comanda pronta esperando despacho e o
+ * pedido entregue as 19h52. Agora cada pedido aparece no grupo MAIS URGENTE em
+ * que ele se encaixa (a tabela mora em `orders-next-action.ts`), o grupo vazio
+ * some, e "Concluidos hoje" nasce recolhido.
+ *
+ * O CABECALHO CONTA A VERDADE. Quando a pagina trouxe menos linhas do que o
+ * grupo tem, ele mostra "4 de 9" — o que nao coube e ANUNCIADO, nunca
+ * escondido. E o numero grande so aparece quando ele descreve o MESMO recorte
+ * que esta na tela: a regra mora em `orders-summary-scope.ts`, e sem agregado
+ * que descreva o recorte o cabecalho volta a contar o que tem em maos.
+ *
+ * A LISTA ROLA — como hoje (`.orders-list` do styles.css: `max-height` +
+ * `overflow-y: auto`). A entrega que clipava a lista para ninguem precisar
+ * rolar foi reprovada tres vezes: cada cura da medida mudou o esconderijo de
+ * lugar (sumiu pedido, sumiu a porta do grupo, a barra de acao do detalhe
+ * ficou fora de alcance). Enquanto a rolagem zero nao vier com paginacao por
+ * grupo e medida em navegador, ROLAR e a unica forma conhecida de nenhum
+ * pedido ficar inalcancavel: todo pedido que a pagina trouxe esta na lista, e
+ * o que ela nao trouxe esta anunciado no cabecalho e alcancavel pela paginacao
+ * da Central.
+ */
+
+export type OrdersListGroup = {
+  key: OrderGroupKey;
+  orders: Order[];
+  /**
+   * Total do grupo NO RECORTE que esta na tela. Pode ser maior que
+   * `orders.length`: a lista pagina 30 por vez, e contar so a pagina esconderia
+   * pedido com prazo. Quando o agregado do servidor nao descreve o recorte,
+   * este numero JA vem sendo o que esta na tela (nunca um agregado alheio).
+   */
+  total: number;
+  /** Prazo mais curto do grupo (ISO), quando ha algum correndo. */
+  deadline?: string | null;
+};
+
+/** Ordem fixa de leitura: o que decide primeiro, o historico por ultimo. */
+const GROUP_ORDER: OrderGroupKey[] = [
+  "decidir",
+  "prontos",
+  "producao",
+  "rota",
+  "agendados",
+  "concluidos",
+];
+
 export function OrdersList({
-  orders,
+  groups,
   selectedOrderId,
   now,
   loading,
   scheduledByOrderId,
+  newOrderIds,
+  disputeDeadlineByOrderId,
+  doneExpanded,
+  onToggleDone,
   onSelect,
 }: {
-  orders: Order[];
+  groups: OrdersListGroup[];
   selectedOrderId: string | null;
   now: number;
   loading: boolean;
@@ -26,15 +81,28 @@ export function OrdersList({
    * instante em que o relogio de atraso comecava a contar.
    */
   scheduledByOrderId?: ReadonlyMap<string, string | null>;
+  /** Chegaram depois da primeira leitura autoritativa: ganham o selo NOVO. */
+  newOrderIds?: ReadonlySet<string>;
+  /** Prazo da disputa aberta, por pedido. */
+  disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+  doneExpanded: boolean;
+  onToggleDone: () => void;
   onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
+
+  /** Ordem fixa de leitura, ja sem os grupos vazios. */
+  const visible = GROUP_ORDER.map((key) =>
+    groups.find((group) => group.key === key),
+  ).filter((group): group is OrdersListGroup => Boolean(group));
 
   if (loading) {
     return <div className="orders-list-state">{t("orders.list.loading")}</div>;
   }
 
-  if (orders.length === 0) {
+  const hasAnything = visible.some((group) => group.total > 0);
+
+  if (!hasAnything) {
     return (
       <div className="orders-list-state">
         <strong>{t("orders.list.emptyTitle")}</strong>
@@ -44,17 +112,79 @@ export function OrdersList({
   }
 
   return (
-    <div className="orders-list ros-cascade">
-      {orders.map((order) => (
-        <OrderCard
-          key={order.id}
-          order={order}
-          selected={selectedOrderId === order.id}
-          now={now}
-          scheduled={resolveScheduledChip(order, scheduledByOrderId)}
-          onSelect={() => onSelect(order.id)}
-        />
-      ))}
+    <div className="orders-list">
+      {visible.map((group) => {
+        if (group.total === 0) return null;
+        const done = group.key === "concluidos";
+        const collapsed = done && !doneExpanded;
+        const rows = collapsed ? [] : group.orders;
+        return (
+          <section
+            key={group.key}
+            className="orders-group"
+            data-group={group.key}
+          >
+            <header
+              className="orders-group-head"
+              data-tone={group.key === "decidir" ? "info" : undefined}
+            >
+              <span className="orders-group-kicker">
+                {t(`orders.groups.${group.key}`)}
+              </span>
+              <span className="orders-group-count">
+                {/*
+                 * O que a pagina nao trouxe e DITO, nao escondido. Recolhido, o
+                 * numero volta a ser o total: ali nenhuma linha esta a vista de
+                 * proposito, e o botao ao lado diz quantas ha para mostrar.
+                 */}
+                {!collapsed && rows.length < group.total
+                  ? t("orders.groups.countOf", {
+                      visible: rows.length,
+                      total: group.total,
+                    })
+                  : group.total}
+              </span>
+              {done ? (
+                <button
+                  type="button"
+                  className="orders-group-toggle"
+                  onClick={onToggleDone}
+                >
+                  {doneExpanded
+                    ? t("orders.groups.collapse")
+                    : t("orders.groups.show", { count: group.total })}
+                </button>
+              ) : (
+                group.deadline && (
+                  <span className="orders-group-deadline">
+                    {new Date(group.deadline).toLocaleTimeString(undefined, {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                )
+              )}
+            </header>
+
+            {rows.length > 0 && (
+              <div className="orders-group-rows">
+                {rows.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    selected={selectedOrderId === order.id}
+                    now={now}
+                    scheduled={resolveScheduledChip(order, scheduledByOrderId)}
+                    isNew={newOrderIds?.has(order.id)}
+                    disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                    onSelect={() => onSelect(order.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

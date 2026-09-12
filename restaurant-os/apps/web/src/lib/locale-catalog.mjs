@@ -12,6 +12,34 @@ import { fileURLToPath } from "node:url";
  * falso negativo em toda chave que mudou de arquivo — e o sintoma ("a string
  * sumiu do catalogo") aponta para o lugar errado.
  */
+/**
+ * O catalogo como OBJETO, para o contrato que precisa perguntar por uma CHAVE
+ * e nao por um pedaco de texto.
+ *
+ * `readCatalogSource` devolve o arquivo inteiro como string, e um
+ * `catalogo.includes("ready:")` acha qualquer chave `ready` de qualquer tela —
+ * o contrato passava sem que `orders.nextAction.ready` existisse. Aqui a
+ * pergunta e a de verdade: este caminho existe e tem texto?
+ *
+ * Le o NUCLEO (`locales/<locale>.ts`), onde moram as chaves compartilhadas; as
+ * partes por rota continuam sendo assunto de `readCatalogSource`. Exige os
+ * hooks de TS registrados pelo chamador (`registerTsxHooks`).
+ */
+export async function loadCatalogCore(locale) {
+  const module = await import(`../i18n/locales/${locale}.ts`);
+  return module.default;
+}
+
+/** Valor de "a.b.c" no catalogo, ou `undefined` se o caminho nao existe. */
+export function catalogValue(catalog, key) {
+  let node = catalog;
+  for (const segment of key.split(".")) {
+    if (node === null || typeof node !== "object") return undefined;
+    node = node[segment];
+  }
+  return node;
+}
+
 export function readCatalogSource(locale) {
   const localesDir = new URL("../i18n/locales/", import.meta.url);
   const partsDir = new URL("parts/", localesDir);

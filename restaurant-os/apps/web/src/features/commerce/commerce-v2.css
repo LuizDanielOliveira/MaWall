@@ -410,6 +410,15 @@
   font-size: var(--ros-text-lg);
 }
 
+/*
+ * O CARTAO CONTEM O QUE ESTA DENTRO DELE.
+ *
+ * O `overflow: hidden` caiu desta regra no meio do redesenho da Central — e o
+ * seletor nao e so dela: ele atinge o cartao da CONTA tambem. Sem a contencao,
+ * qualquer filho posicionado (a borda de estado, um selo, um nome comprido)
+ * escapa do canto arredondado e vaza por cima do vizinho, numa tela que nem
+ * estava sendo redesenhada.
+ */
 .commerce-v2 :where(.order-card, .bill-card) {
   position: relative;
   gap: 0.8rem;
@@ -1427,7 +1436,10 @@
 
 /* Messages and access states --------------------------------------------- */
 
-.commerce-v2 :where(.orders-message, .billing-message, .cash-message) {
+/* A Central de Pedidos saiu daqui: o cartao flutuante dela foi removido (o
+   feedback mora no proprio pedido). Conta e Caixa continuam usando estas
+   regras. */
+.commerce-v2 :where(.billing-message, .cash-message) {
   min-block-size: 3.25rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
@@ -1438,7 +1450,7 @@
   font-size: var(--ros-text-sm);
 }
 
-.commerce-v2 :where(.orders-message, .billing-message, .cash-message) button {
+.commerce-v2 :where(.billing-message, .cash-message) button {
   border: 0;
   border-radius: var(--ros-radius-xs);
   background: rgba(255, 255, 255, 0.12);
@@ -2021,17 +2033,25 @@
   white-space: nowrap;
 }
 
-/* iFood tem cor propria e reconhecivel; usar o accent do sistema aqui faria o
-   pedido do marketplace se confundir com a identidade da casa. */
+/* A origem tem paleta PROPRIA (--ros-origin-*), a mesma nos Pedidos e na
+   Cozinha. O vermelho solido do iFood com texto branco media 4,46:1 e reprovava
+   AA em texto pequeno; o par legivel e fundo claro + tinta escura, e o solido
+   sobrevive no ponto. Os tokens de marca usados aqui pelo selo da loja online
+   (--ros-color-brand-soft/-strong) NAO EXISTEM em tokens.css: as duas regras
+   caiam no fallback, e o selo herdava a cor da casa. */
 .commerce-v2 .order-origin-badge.is-ifood {
-  background: #ea1d2c;
-  color: #fff;
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
 }
 
 .commerce-v2 .order-origin-badge.is-public-link {
-  background: var(--ros-color-brand-soft, var(--ros-surface-2));
-  color: var(--ros-color-brand-strong, var(--ros-text));
-  box-shadow: inset 0 0 0 1px var(--ros-border);
+  background: var(--ros-origin-link-bg);
+  color: var(--ros-origin-link-ink);
+}
+
+.commerce-v2 .order-origin-badge.is-internal {
+  background: var(--ros-origin-house-bg);
+  color: var(--ros-origin-house-ink);
 }
 
 /* Painel de decisao: destacado do resto do detalhe porque e a unica parte da

@@ -561,11 +561,15 @@ test("the auto-print strings exist in BOTH catalogs", () => {
     const start = block.findIndex((line) => /^ {6}autoPrint: \{$/.test(line));
     assert.ok(start >= 0, `${name}: bloco orders.center.autoPrint ausente`);
     const chunk = block.slice(start, start + 12).join("\n");
+    /*
+     * `enabled` e `disabled` sairam: eram o texto do cartao flutuante que
+     * anunciava o proprio interruptor que o operador acabara de mexer. O dono
+     * reprovou a pilha de cartoes, e aqui a caixa marcada JA e o estado — o
+     * aviso so repetia o que estava na tela.
+     */
     for (const key of [
       "label",
       "hint",
-      "enabled",
-      "disabled",
       "printing_one",
       "printing_other",
       "open",
