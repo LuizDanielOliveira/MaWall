@@ -373,7 +373,24 @@ export function OrdersCenter({
   const [newUntil, setNewUntil] = useState<ReadonlyMap<string, number>>(
     () => new Map(),
   );
-  const [message, setMessage] = useState<string | null>(null);
+  /**
+   * ERRO DE ACAO, PRESO AO PEDIDO QUE O PRODUZIU.
+   *
+   * Aqui morava um `message: string | null` que virava cartao flutuante e
+   * sumia sozinho em 6 s. O dono reprovou isso por escrito ("nao pode poluir a
+   * tela assim"), e ha um motivo alem do visual: recusa, cancelamento no
+   * parceiro e aceite sao decisoes com dinheiro atras, e um aviso que se apaga
+   * deixa o operador sem saber se o comando saiu.
+   *
+   * Agora o sucesso nao fala: o pedido MUDA — troca de grupo, o botao dizia
+   * "Aceitando…" enquanto ia, o cartao ganha o selo do cancelamento pedido. E
+   * o erro vira estado VISIVEL no proprio pedido: uma faixa dentro do detalhe
+   * daquele pedido, que fica ali ate o operador agir ou fechar.
+   */
+  const [actionError, setActionError] = useState<{
+    orderId: string;
+    text: string;
+  } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [newOrderStep, setNewOrderStep] = useState<
@@ -1045,12 +1062,6 @@ export function OrdersCenter({
     deferredSearch,
   ]);
 
-  useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(null), 6_000);
-    return () => window.clearTimeout(timer);
-  }, [message]);
-
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -1058,27 +1069,35 @@ export function OrdersCenter({
     ]);
   }
 
+  /**
+   * A FAIXA DO ERRO, PRESA AO PEDIDO. Nunca um cartao que some sozinho.
+   */
+  function failOn(orderId: string, text: string) {
+    setActionError({ orderId, text });
+    return false;
+  }
+
+  const authorityRequired = () =>
+    t("remoteData.authorityRequired", {
+      defaultValue: "Atualize os dados antes de alterar este pedido.",
+    });
+
   async function acceptChannelOrder() {
     if (!canReviewRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
-      setMessage(
-        t("remoteData.authorityRequired", {
-          defaultValue: "Atualize os dados antes de alterar este pedido.",
-        }),
-      );
-      return false;
+      return failOn(selectedOrderId, authorityRequired());
     }
     setReviewing(true);
-    setMessage(null);
+    setActionError(null);
     try {
       await api.acceptChannelOrder(token, selectedOrderId);
       await refresh();
-      setMessage(t("orders.review.acceptSuccess"));
+      // Sem anuncio: o pedido SAI de "Decidir agora" e a linha troca de
+      // grupo na propria lista. Essa e a confirmacao, e ela nao expira.
       return true;
     } catch (error) {
-      setMessage(getOrderErrorMessage(t, error));
-      return false;
+      return failOn(selectedOrderId, getOrderErrorMessage(t, error));
     } finally {
       setReviewing(false);
     }
@@ -1088,26 +1107,20 @@ export function OrdersCenter({
     if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
-      setMessage(
-        t("remoteData.authorityRequired", {
-          defaultValue: "Atualize os dados antes de alterar este pedido.",
-        }),
-      );
-      return false;
+      return failOn(selectedOrderId, authorityRequired());
     }
     setReviewing(true);
-    setMessage(null);
+    setActionError(null);
     try {
       await api.rejectChannelOrder(token, selectedOrderId, {
         reason,
         cancellationCode,
       });
       await refresh();
-      setMessage(t("orders.review.rejectSuccess"));
+      // O pedido recusado vira CANCELADO e desce para "Concluidos hoje".
       return true;
     } catch (error) {
-      setMessage(getOrderErrorMessage(t, error));
-      return false;
+      return failOn(selectedOrderId, getOrderErrorMessage(t, error));
     } finally {
       setReviewing(false);
     }
@@ -1115,32 +1128,28 @@ export function OrdersCenter({
 
   // Pedido do iFood JA ACEITO: cancela pelo PARCEIRO, nunca por `cancelOrder`
   // (aquele cancela so aqui e o backend recusa com 409 para pedido do iFood).
-  // A mensagem de sucesso e "solicitado": o desfecho no iFood e assincrono e
-  // chega como evento CANCELLED ou CANCELLATION_REQUEST_FAILED no polling.
+  // O desfecho no iFood e ASSINCRONO e chega como evento CANCELLED ou
+  // CANCELLATION_REQUEST_FAILED no polling — quem conta isso ao operador e o
+  // selo do cancelamento no proprio cartao (`ChannelCancellationChip`), que
+  // fica ali ate o parceiro responder. Um aviso de 6 s diria "solicitado" e
+  // sumiria antes da resposta.
   async function cancelChannelOrder(reason: string, cancellationCode: string) {
     if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
-      setMessage(
-        t("remoteData.authorityRequired", {
-          defaultValue: "Atualize os dados antes de alterar este pedido.",
-        }),
-      );
-      return false;
+      return failOn(selectedOrderId, authorityRequired());
     }
     setCancelling(true);
-    setMessage(null);
+    setActionError(null);
     try {
       await api.cancelChannelOrder(token, selectedOrderId, {
         reason,
         cancellationCode,
       });
       await refresh();
-      setMessage(t("orders.review.cancelOnPartnerRequested"));
       return true;
     } catch (error) {
-      setMessage(getOrderErrorMessage(t, error));
-      return false;
+      return failOn(selectedOrderId, getOrderErrorMessage(t, error));
     } finally {
       setCancelling(false);
     }
@@ -1150,25 +1159,20 @@ export function OrdersCenter({
     if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
-      setMessage(
-        t("remoteData.authorityRequired", {
-          defaultValue: "Atualize os dados antes de alterar este pedido.",
-        }),
-      );
-      return false;
+      return failOn(selectedOrderId, authorityRequired());
     }
 
     setCancelling(true);
-    setMessage(null);
+    setActionError(null);
 
     try {
       await api.cancelOrder(token, selectedOrderId, { reason });
       await refresh();
-      setMessage(t("orders.center.cancelSuccess"));
+      // O cartao passa a dizer "Cancelado" e o pedido desce para o grupo
+      // recolhido: o estado mudou, e nao ha o que anunciar por cima.
       return true;
     } catch (error) {
-      setMessage(getOrderErrorMessage(t, error));
-      return false;
+      return failOn(selectedOrderId, getOrderErrorMessage(t, error));
     } finally {
       setCancelling(false);
     }
@@ -1250,13 +1254,9 @@ export function OrdersCenter({
                     setWatchingSince(from);
                     writeAutoPrintSince(from);
                   }
-                  setMessage(
-                    t(
-                      next
-                        ? "orders.center.autoPrint.enabled"
-                        : "orders.center.autoPrint.disabled",
-                    ),
-                  );
+                  // Sem aviso: o proprio interruptor E o estado, e ele fica
+                  // na tela. Um cartao dizendo "impressao ligada" ao lado de
+                  // uma caixa marcada e barulho.
                 }}
               />
               <Printer size={14} aria-hidden="true" />
@@ -1376,9 +1376,14 @@ export function OrdersCenter({
       {newOrderStep === "intake" && token && canCreate && (
         <NewOrderIntakeModal
           token={token}
+          /*
+           * Sem anuncio de sucesso: o pedido criado ENTRA na lista com o selo
+           * NOVO por 120 s. E a mesma prova, no lugar certo — e ela leva o
+           * olho do operador ate o pedido, que um cartao no canto nao faz.
+           */
           onClose={(created) => {
             setNewOrderStep(null);
-            if (created) setMessage(t("orders.center.createSuccess"));
+            if (created) void refresh();
           }}
           onOpenFloor={() => {
             setNewOrderStep(null);
@@ -1394,9 +1399,7 @@ export function OrdersCenter({
           token={token}
           onClose={(created) => {
             setNewOrderStep(null);
-            if (created) {
-              setMessage(t("orders.center.deliveryCreated"));
-            }
+            if (created) void refresh();
           }}
         />
       )}
@@ -1409,9 +1412,9 @@ export function OrdersCenter({
           Promise.all([listQuery.refetch(), summaryQuery.refetch()])
         }
       >
-        {/* O container 'orders' e declarado AQUI, e nao na section: declarar no
-            ancestral de `.orders-message` (que e position:fixed) a re-ancoraria
-            a esta caixa, sem erro nenhum no console. A section tambem e o
+        {/* O container 'orders' e declarado AQUI, e nao na section: contencao
+            de layout re-ancora qualquer `position: fixed` de dentro a esta
+            caixa, sem erro nenhum no console. A section tambem e o
             readySelector do gate de navegador, e mante-la livre de contencao
             deixa o diff legivel. */}
         <div className="orders-shell">
@@ -1501,6 +1504,17 @@ export function OrdersCenter({
               canDispatch={canDispatch && orderAuthorityKnown}
               remoteAuthorityKnown={orderAuthorityKnown}
               reviewing={reviewing}
+              /*
+               * O ERRO MORA NO PEDIDO QUE O PRODUZIU. Comparar o id evita o
+               * pior caso: o operador troca de pedido e leva consigo a faixa
+               * vermelha de outro, que passaria a acusar quem nao errou.
+               */
+              actionError={
+                actionError && actionError.orderId === selectedOrderId
+                  ? actionError.text
+                  : null
+              }
+              onDismissActionError={() => setActionError(null)}
               onAccept={acceptChannelOrder}
               onReject={rejectChannelOrder}
               onCancel={cancelOrder}
@@ -1517,13 +1531,17 @@ export function OrdersCenter({
           </div>
         </div>
       </RemoteDataBoundary>
-
-      {message && (
-        <div className="orders-message" role="status">
-          {message}
-          <button onClick={() => setMessage(null)}>×</button>
-        </div>
-      )}
+      {/*
+        * AQUI NAO HA MAIS CARTAO FLUTUANTE.
+        *
+        * Havia um `.orders-message` `position: fixed` alimentado por dez
+        * chamadas (aceite, recusa, cancelamento no parceiro, cancelamento
+        * local, criacao, interruptor de impressao...), que sumia sozinho em
+        * 6 s. O dono reprovou a pilha de cartoes por escrito: "nao pode poluir
+        * a tela assim". O sucesso agora e o proprio pedido mudando de estado —
+        * troca de grupo, selo de cancelamento, selo NOVO — e o erro e uma
+        * faixa DENTRO do pedido que o produziu, que fica ate ser tratada.
+        */}
     </section>
   );
 }

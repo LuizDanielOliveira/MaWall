@@ -24,9 +24,9 @@
 /*
  * O container e declarado num wrapper INTERNO, nunca na .orders-center:
  * `container-type: inline-size` aplica contencao de layout, o que torna o
- * elemento bloco-contenedor de descendentes `position: fixed` — e
- * `.orders-message` e fixed dentro da section. Declarar acima dela a
- * re-ancoraria em silencio.
+ * elemento bloco-contenedor de qualquer descendente `position: fixed`.
+ * Declarar acima dela re-ancoraria, em silencio, tudo o que dependa do
+ * viewport aqui dentro.
  */
 .orders-center .orders-shell {
   container-type: inline-size;
@@ -150,6 +150,46 @@
   z-index: 10;
   padding-block: 0.6875rem 1.15rem;
   background: var(--ros-surface);
+}
+
+/*
+ * O ERRO DA ACAO — estado do pedido, nao aviso que passa.
+ *
+ * Ele nasce na barra que fica sempre a vista, ocupa a linha inteira e nao tem
+ * relogio: quem o tira e o operador. E o oposto do cartao flutuante que o dono
+ * reprovou — aquele aparecia no canto da tela, longe do pedido, e sumia em 6 s
+ * levando consigo a unica noticia de que a recusa nao saiu.
+ */
+.orders-center .order-detail-action-error {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-danger);
+  border-radius: var(--ros-radius-sm, 10px);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.orders-center .order-detail-action-error-dismiss {
+  min-block-size: 2.25rem;
+  margin-inline-start: auto;
+  padding-inline: 0.625rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.orders-center .order-detail-action-error-dismiss:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
 }
 
 /*

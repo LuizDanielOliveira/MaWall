@@ -1426,7 +1426,10 @@
 
 /* Messages and access states --------------------------------------------- */
 
-.commerce-v2 :where(.orders-message, .billing-message, .cash-message) {
+/* A Central de Pedidos saiu daqui: o cartao flutuante dela foi removido (o
+   feedback mora no proprio pedido). Conta e Caixa continuam usando estas
+   regras. */
+.commerce-v2 :where(.billing-message, .cash-message) {
   min-block-size: 3.25rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
@@ -1437,7 +1440,7 @@
   font-size: var(--ros-text-sm);
 }
 
-.commerce-v2 :where(.orders-message, .billing-message, .cash-message) button {
+.commerce-v2 :where(.billing-message, .cash-message) button {
   border: 0;
   border-radius: var(--ros-radius-xs);
   background: rgba(255, 255, 255, 0.12);

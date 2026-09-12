@@ -6759,32 +6759,6 @@ textarea:focus-visible {
   cursor: not-allowed;
 }
 
-.orders-message {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 140;
-  max-width: min(420px, calc(100vw - 32px));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  font-size: 0.6875rem;
-  font-weight: 800;
-}
-
-.orders-message button {
-  width: 25px;
-  height: 25px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface-2);
-}
-
 .orders-access-state {
   min-height: 420px;
   display: grid;

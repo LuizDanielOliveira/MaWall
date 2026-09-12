@@ -295,6 +295,8 @@ export function OrderDetailPanel({
   canDispatch,
   remoteAuthorityKnown,
   reviewing,
+  actionError = null,
+  onDismissActionError,
   onAccept,
   onReject,
   onCancel,
@@ -330,6 +332,18 @@ export function OrderDetailPanel({
   /** Autoridade da lista + detalhe, comprovada pelo pai via REST. */
   remoteAuthorityKnown: boolean;
   reviewing: boolean;
+  /**
+   * O QUE DEU ERRADO NESTE PEDIDO — estado, nao aviso.
+   *
+   * Aceite, recusa e cancelamento falhavam num cartao flutuante que sumia em
+   * 6 s no canto da tela. O dono reprovou a pilha de cartoes ("nao pode poluir
+   * a tela assim"), e havia um motivo alem do visual: sao decisoes com
+   * dinheiro atras, e um aviso que se apaga deixa o operador sem saber se o
+   * comando saiu. Aqui o erro e uma FAIXA presa a barra de acao do proprio
+   * pedido, que so sai quando ele age ou a dispensa.
+   */
+  actionError?: string | null;
+  onDismissActionError?: () => void;
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
@@ -1890,7 +1904,12 @@ export function OrderDetailPanel({
                       : rejectReason.trim().length < 3)
                   }
                 >
-                  {t("orders.review.confirmReject")}
+                  {/* O BOTAO conta que o comando esta indo. Era o cartao
+                      flutuante que dizia isso, e ele sumia antes da resposta
+                      do parceiro. */}
+                  {reviewing
+                    ? t("orders.review.rejecting")
+                    : t("orders.review.confirmReject")}
                 </button>
               </div>
             </div>
@@ -2549,6 +2568,26 @@ export function OrderDetailPanel({
       )}
 
       <footer className="order-detail-actions">
+        {/*
+          * A FAIXA DO ERRO, no pedido que o produziu e dentro da barra que fica
+          * sempre a vista. Ela nao expira: quem tira e o operador, agindo de
+          * novo ou dispensando. `role="alert"` porque isto interrompe — nao e
+          * um comentario sobre o que ja aconteceu, e uma decisao pendente.
+          */}
+        {actionError && (
+          <p className="order-detail-action-error" role="alert">
+            <span>{actionError}</span>
+            {onDismissActionError && (
+              <button
+                type="button"
+                className="order-detail-action-error-dismiss"
+                onClick={onDismissActionError}
+              >
+                {t("common.dismiss")}
+              </button>
+            )}
+          </p>
+        )}
         {table?.id && (
           <button onClick={() => onOpenTable(table.id)}>
             <MapPin size={17} />

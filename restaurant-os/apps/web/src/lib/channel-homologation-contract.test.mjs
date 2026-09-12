@@ -44,6 +44,9 @@ const apiSource = read("./api.ts");
 const detailPanel = read("../components/orders/OrderDetailPanel.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const orderCard = read("../components/orders/OrderCard.tsx");
+const cancellationChip = read(
+  "../components/orders/ChannelCancellationChip.tsx",
+);
 const ordersCss = read("../features/commerce/commerce-v2.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
 const ptBR = readCatalogSource("pt-BR");
@@ -596,8 +599,31 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
     ordersCenter,
     /api\.cancelChannelOrder\(token, selectedOrderId, \{\s*reason,\s*cancellationCode,\s*\}\)/,
   );
-  assert.match(ordersCenter, /orders\.review\.cancelOnPartnerRequested/);
+  /*
+   * "SOLICITADO" SAIU DO AVISO E VIROU ESTADO DO PEDIDO.
+   *
+   * Era um cartao flutuante de 6 s — e o desfecho no iFood e ASSINCRONO:
+   * quando o parceiro respondesse, o aviso ja teria sumido havia muito. O dono
+   * reprovou a pilha de cartoes ("nao pode poluir a tela assim"), e aqui a
+   * remocao ate melhora a prova: o selo do cancelamento fica no CARTAO e no
+   * PAINEL enquanto o estado durar, e muda quando o parceiro responde.
+   */
   assert.match(ordersCenter, /onCancelChannel=\{cancelChannelOrder\}/);
+  for (const [nome, fonte] of [
+    ["o cartao da lista", orderCard],
+    ["o painel do detalhe", detailPanel],
+  ]) {
+    assert.match(
+      fonte,
+      /<ChannelCancellationChip/,
+      `${nome} nao mostra o estado do cancelamento`,
+    );
+  }
+  assert.match(
+    cancellationChip,
+    /REQUESTED:\s*\{\s*key:\s*"orders\.channelCancel\.chip\.requested"/,
+    "o estado 'solicitado' saiu do selo: nada mais conta que o pedido foi feito",
+  );
 
   // O painel: botao so para iFood em status aceito nao terminal...
   assert.match(detailPanel, /const canCancelOnPartner =/);
@@ -651,16 +677,25 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
       "cancelOnPartnerSubtitle:",
       "cancelOnPartnerConfirm:",
       "cancelOnPartnerSending:",
-      "cancelOnPartnerRequested:",
     ]) {
       assert.ok(catalogue.includes(key), `${name} sem a chave ${key}`);
     }
-    const requested = catalogue.match(/cancelOnPartnerRequested:\s*"([^"]+)"/);
-    assert.ok(requested, `${name}: cancelOnPartnerRequested sem valor`);
+    /*
+     * E o ESTADO — que ficou no lugar do aviso de 6 s — nao pode afirmar
+     * "cancelado" enquanto o parceiro nao responde: o pedido esta vivo la,
+     * com o cliente esperando.
+     */
+    const chipRequested = catalogue.match(/\brequested:\s*"([^"]+)"/);
+    assert.ok(chipRequested, `${name}: o selo 'solicitado' sem valor`);
     assert.doesNotMatch(
-      requested[1],
+      chipRequested[1],
       /^(Pedido cancelado|Order cancelled)/,
-      `${name}: sucesso nao pode afirmar "cancelado" antes do parceiro responder`,
+      `${name}: o selo nao pode afirmar "cancelado" antes do parceiro responder`,
+    );
+    assert.match(
+      chipRequested[1],
+      /solicitad|requested/i,
+      `${name}: o selo tem de dizer que o cancelamento foi PEDIDO`,
     );
   }
 });

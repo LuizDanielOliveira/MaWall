@@ -140,6 +140,7 @@ const enUS: TranslationResource = {
     },
     save: "Save changes",
     saving: "Saving…",
+    dismiss: "Dismiss",
     discard: "Discard",
     unsavedChanges: "Unsaved changes",
     loading: "Loading…",
@@ -2555,10 +2556,9 @@ const enUS: TranslationResource = {
       accepting: "Accepting...",
       reject: "Reject",
       confirmReject: "Confirm rejection",
+      rejecting: "Rejecting...",
       reasonLabel: "Rejection reason",
       reasonPlaceholder: "e.g. item unavailable, outside delivery area",
-      acceptSuccess: "Order accepted and sent to production.",
-      rejectSuccess: "Order rejected.",
       reasonsLoading: "Fetching the reasons iFood accepts...",
       reasonsError:
         "Could not load the iFood reasons. Rejecting requires a reason from the list — try again.",
@@ -2583,8 +2583,6 @@ const enUS: TranslationResource = {
         "The order was already accepted: the cancellation is requested from iFood with a reason from its list. Kitchen and delivery stop here right away.",
       cancelOnPartnerConfirm: "Request cancellation",
       cancelOnPartnerSending: "Requesting...",
-      cancelOnPartnerRequested:
-        "Cancellation requested from iFood. The partner's answer shows up in the order timeline.",
     },
     status: {
       draft: "Draft",
@@ -2691,10 +2689,6 @@ const enUS: TranslationResource = {
       newOrder: "New order",
       liveOn: "Live updates",
       liveOff: "Periodic updates",
-      cancelSuccess: "Order cancelled and recorded in the audit log.",
-      createSuccess: "Order created and sent to production.",
-      deliveryCreated:
-        "Delivery created, sent to production and available in routes.",
       ordersCount_one: "{{count}} order",
       ordersCount_other: "{{count}} orders",
       pageOf: "Page {{page}} of {{total}}",
@@ -2706,8 +2700,6 @@ const enUS: TranslationResource = {
       autoPrint: {
         label: "Print ticket automatically",
         hint: "Applies to this device only — the browser wired to the printer does the printing. The branch setting still rules the production and KDS screens.",
-        enabled: "Automatic printing on for this device.",
-        disabled: "Automatic printing off for this device.",
         printing_one: "Channel order ticket ready to print.",
         printing_other: "{{count}} channel tickets queued — one at a time.",
         open: "Open ticket",

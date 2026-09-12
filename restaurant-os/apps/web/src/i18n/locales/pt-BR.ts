@@ -139,6 +139,8 @@ const ptBR = {
     },
     save: "Salvar alterações",
     saving: "Salvando…",
+    /** Tira da tela um estado de erro que o operador já leu. */
+    dismiss: "Dispensar",
     discard: "Descartar",
     unsavedChanges: "Alterações não salvas",
     loading: "Carregando…",
@@ -2646,10 +2648,10 @@ const ptBR = {
       accepting: "Aceitando...",
       reject: "Recusar",
       confirmReject: "Confirmar recusa",
+      /** O botao diz que o comando esta indo — no lugar do cartao flutuante. */
+      rejecting: "Recusando...",
       reasonLabel: "Motivo da recusa",
       reasonPlaceholder: "Ex.: item em falta, fora da area de entrega",
-      acceptSuccess: "Pedido aceito e enviado para producao.",
-      rejectSuccess: "Pedido recusado.",
       reasonsLoading: "Buscando os motivos aceitos pelo iFood...",
       reasonsError:
         "Não foi possível carregar os motivos do iFood. Recusar exige um motivo da lista — tente de novo.",
@@ -2674,8 +2676,6 @@ const ptBR = {
         "O pedido já foi aceito: o cancelamento é pedido ao iFood com um motivo da lista dele. A cozinha e a entrega param aqui na hora.",
       cancelOnPartnerConfirm: "Solicitar cancelamento",
       cancelOnPartnerSending: "Solicitando...",
-      cancelOnPartnerRequested:
-        "Cancelamento solicitado ao iFood. A resposta do parceiro aparece na linha do tempo do pedido.",
     },
     status: {
       draft: "Rascunho",
@@ -2785,10 +2785,6 @@ const ptBR = {
       newOrder: "Novo pedido",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
-      cancelSuccess: "Pedido cancelado e registrado na auditoria.",
-      createSuccess: "Pedido criado e enviado à produção.",
-      deliveryCreated:
-        "Entrega criada, enviada à produção e disponível nas rotas.",
       ordersCount_one: "{{count}} pedido",
       ordersCount_other: "{{count}} pedidos",
       pageOf: "Página {{page}} de {{total}}",
@@ -2800,8 +2796,6 @@ const ptBR = {
       autoPrint: {
         label: "Imprimir comanda automaticamente",
         hint: "Vale só neste aparelho — quem imprime é o navegador ligado na impressora. A configuração da filial continua mandando nas telas de produção e KDS.",
-        enabled: "Impressão automática ligada neste aparelho.",
-        disabled: "Impressão automática desligada neste aparelho.",
         printing_one: "Comanda do pedido do canal pronta para imprimir.",
         printing_other:
           "{{count}} comandas do canal na fila — uma de cada vez.",
