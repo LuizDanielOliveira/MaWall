@@ -152,6 +152,22 @@
   background: var(--ros-surface);
 }
 
+/*
+ * O ESTADO VAZIO E A COLUNA INTEIRA — ou nao ocupa espaco nenhum.
+ *
+ * O `min-block-size: 0` acima (necessario para a corrente de altura) anula o
+ * `min-block-size: 28rem` da folha de commerce, e o "Selecione um pedido"
+ * virava uma faixa de ~100px: nem a coluna cheia que o mockup desenha, nem
+ * ausencia — so um retangulo vazio comendo metade da largura da tela.
+ *
+ * Aqui ele volta a ser a coluna. Abaixo de 940px, onde o painel vira folha por
+ * cima da lista, ele some por completo (`display: none`, mais abaixo): as duas
+ * pontas da regra, e nada no meio.
+ */
+.orders-center .order-detail-panel.is-empty {
+  min-block-size: 100%;
+}
+
 /* ==========================================================================
    BARRA DE COMANDO — chips de acao
    ========================================================================== */

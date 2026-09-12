@@ -147,6 +147,37 @@ test("a barra de acao fica PRESA no fundo do painel, e opaca", () => {
   );
 });
 
+test("o painel VAZIO e a coluna inteira — nunca uma faixa de 100px", () => {
+  /*
+   * A corrente de altura exige `min-block-size: 0` no painel, e isso anula o
+   * piso de 28rem que a folha de commerce da ao estado vazio. Sem repor nada,
+   * o "Selecione um pedido" virava uma faixa de ~100px: nem a coluna cheia que
+   * o mockup desenha, nem ausencia — so um retangulo vazio comendo metade da
+   * largura da tela.
+   *
+   * A regra tem duas pontas e nada no meio: na coluna larga ele e a coluna
+   * INTEIRA; na largura da folha ele nao existe (o degrau de 939px o apaga, e
+   * quem cobra isso e `orders-detail-sheet-contract`).
+   */
+  const zerado = declared(
+    folha,
+    ".orders-center .order-detail-panel",
+    "min-height",
+  );
+  assert.equal(zerado, "0", "a corrente de altura mudou; reveja este contrato");
+
+  const vazio = declared(
+    folha,
+    ".orders-center .order-detail-panel.is-empty",
+    "min-height",
+  );
+  assert.equal(
+    vazio,
+    "100%",
+    "o estado vazio ficou com a altura do proprio texto: uma faixa no meio da tela",
+  );
+});
+
 test("o respiro de baixo e da BARRA, nao do painel", () => {
   /*
    * Detalhe que decide se a barra presa funciona: parada na borda do padding
