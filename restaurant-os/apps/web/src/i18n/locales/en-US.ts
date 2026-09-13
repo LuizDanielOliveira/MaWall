@@ -2894,6 +2894,8 @@ const enUS: TranslationResource = {
       reference: "Ref.: {{reference}}",
       events_one: "{{count}} iFood event",
       events_other: "{{count}} iFood events",
+      readyHintCourier: "Tells iFood the order is ready for the courier to collect.",
+      readyHintCustomer: "Tells the customer, through iFood, that the order is ready.",
     },
     /** Per-station ticket status in the detail production list. */
     ticketStatus: {

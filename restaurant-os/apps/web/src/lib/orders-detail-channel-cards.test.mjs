@@ -427,31 +427,313 @@ test("os formularios de confirmacao nascem logo abaixo do bloco do topo", () => 
   assert.match(detailSource, /scrollTo\(\{ top: 0, behavior: "instant" \}\)/);
 });
 
-test("lado a lado, ENTREGA e PAGAMENTO fecham na mesma linha e a conta desce ao pe", () => {
-  // Medido na bancada em 12/09: com `align-items: start` os pes dos dois
-  // cartoes diferiam 108 px (#8208) a 307 px (#5120 com entregador), deixando
-  // uma coluna de fundo vazio ao lado da ENTREGA.
-  const css = readFileSync(
-    new URL("../components/orders/orders-v3.css", import.meta.url),
-    "utf8",
-  ).replace(/\/\*[\s\S]*?\*\//g, "");
-  const regra = (seletor) => {
-    const inicio = css.indexOf(`${seletor} {`);
-    assert.ok(inicio >= 0, `regra ausente: ${seletor}`);
-    return css.slice(inicio, css.indexOf("}", inicio));
-  };
+/* ========================================================================== */
+/* RODADA DE 12/09 A NOITE: a conta do PAGAMENTO volta a ficar a vista.       */
+/* ========================================================================== */
+
+/*
+ * Medido na bancada (1920x915): para fechar os dois cartoes na mesma linha, o
+ * PAGAMENTO virou coluna flex com `margin-block-start: auto` na conta. A sobra
+ * de altura da ENTREGA (entregador, conferencias, eventos) virou um VAZIO de
+ * 116 px (#8208) a 315 px (#5120) entre os meios e a conta, e o total e o CPF
+ * do #5120 foram para baixo da dobra. O conserto tira a parte viva da ENTREGA
+ * para uma faixa de largura inteira embaixo dos cartoes, e a conta volta a vir
+ * logo depois dos meios.
+ */
+
+const ordersSheet = readFileSync(
+  new URL("../components/orders/orders-v3.css", import.meta.url),
+  "utf8",
+).replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Corpo da primeira regra com exatamente este seletor. */
+function regra(seletor) {
+  const inicio = ordersSheet.indexOf(`${seletor} {`);
+  assert.ok(inicio >= 0, `regra ausente: ${seletor}`);
+  return ordersSheet.slice(inicio, ordersSheet.indexOf("}", inicio));
+}
+
+/** Corpo inteiro de um bloco `@container ...` (chaves balanceadas). */
+function blocoContainer(cabecalho) {
+  const inicio = ordersSheet.indexOf(cabecalho);
+  assert.ok(inicio >= 0, `consulta ausente: ${cabecalho}`);
+  let profundidade = 0;
+  for (let i = ordersSheet.indexOf("{", inicio); i < ordersSheet.length; i += 1) {
+    if (ordersSheet[i] === "{") profundidade += 1;
+    if (ordersSheet[i] === "}") profundidade -= 1;
+    if (profundidade === 0) return ordersSheet.slice(inicio, i + 1);
+  }
+  return ordersSheet.slice(inicio);
+}
+
+/** Algum descendente gravado (por `props.children`) satisfaz o predicado? */
+function contem(elemento, predicado) {
+  const pilha = [].concat(elemento?.props?.children ?? []);
+  while (pilha.length > 0) {
+    const no = pilha.pop();
+    if (Array.isArray(no)) {
+      pilha.push(...no);
+      continue;
+    }
+    if (!no || typeof no !== "object" || !no.props) continue;
+    if (predicado(no.props, no)) return true;
+    pilha.push(...[].concat(no.props.children ?? []));
+  }
+  return false;
+}
+
+const temClasse = (nome) => (props) =>
+  String(props.className ?? "").split(" ").includes(nome);
+
+function pedido5120() {
+  return pedido({
+    id: "ord-5120",
+    code: "5120",
+    status: "READY",
+    cancelledAt: null,
+    cancelReason: null,
+    fulfillmentNote:
+      "Entrega: Rua das Flores, 120\nLogistica do parceiro — entregador do iFood.\nPago no aplicativo — NAO cobrar na entrega.",
+    channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "IFOOD", cancellation: null },
+    kitchenTickets: [
+      {
+        id: "kt2",
+        status: "READY",
+        readyAt: "2026-09-12T17:20:00.000Z",
+        createdAt: "2026-09-12T17:06:00.000Z",
+        kitchenStation: { name: "Cozinha Principal", type: "KITCHEN" },
+      },
+    ],
+  });
+}
+
+function logistica5120() {
+  return logistica({
+    deliveredBy: "IFOOD",
+    courier: { name: "Diego", vehicleType: "MOTORCYCLE", photoUrl: null },
+    trackingAvailable: true,
+    timeline: [{ fullCode: "ASSIGN_DRIVER", at: "2026-09-12T17:21:00.000Z" }],
+    benefits: [{ valueCents: 1000, sponsor: "IFOOD", description: "Cupom" }],
+    customerDocument: "123.456.789-09",
+    cancellation: null,
+  });
+}
+
+test("a parte viva da entrega mora na faixa de largura inteira, nunca dentro de um cartao", async () => {
+  const markup = await painel(pedido5120(), logistica5120());
+
+  const faixa = findRecorded(temClasse("channel-live-strip"));
+  assert.ok(faixa, "a faixa viva da entrega nao montou");
+  assert.ok(!temClasse("channel-card")(faixa.props), "a faixa nao e um terceiro cartao");
+  for (const parte of [
+    "channel-courier",
+    "channel-live-actions",
+    "channel-tracking",
+    "channel-events",
+  ]) {
+    assert.ok(contem(faixa, temClasse(parte)), `${parte} saiu da faixa viva`);
+  }
+
+  const cartoes = filterRecorded(temClasse("channel-card"));
+  assert.equal(cartoes.length, 2, "ENTREGA e PAGAMENTO continuam dois cartoes");
+  for (const cartao of cartoes) {
+    for (const parte of [
+      "channel-courier",
+      "channel-live-actions",
+      "channel-code-check",
+      "channel-tracking",
+      "channel-events",
+    ]) {
+      assert.ok(
+        !contem(cartao, temClasse(parte)),
+        `${parte} voltou para dentro de um cartao e o estica de novo`,
+      );
+    }
+  }
+  // O que se confere no balcao fica no cartao ENTREGA.
+  const entrega = cartoes.find((cartao) =>
+    temClasse("channel-fulfillment")(cartao.props),
+  );
+  assert.ok(contem(entrega, temClasse("channel-code-tile")));
+  assert.ok(contem(entrega, temClasse("channel-event-latest")));
+
+  // Os tres irmaos da grade: ENTREGA, PAGAMENTO, faixa — nessa ordem.
+  const grade = findRecorded((props) => props.className === "channel-cards");
+  const filhos = [].concat(grade.props.children).flat(2).filter(Boolean);
+  assert.deepEqual(
+    filhos.map((filho) => String(filho.props.className).split(" ").pop()),
+    ["channel-logistics", "channel-payment", "channel-live-strip"],
+  );
+  assert.equal(
+    grade.props["data-collect"],
+    undefined,
+    "pre-pago nao pede o PAGAMENTO primeiro",
+  );
+
+  // Desconto com o hifen ASCII do resto do dinheiro; CPF intacto.
+  const text = textOf(markup);
+  assert.match(text, /-R\$\s10,00/);
+  assert.ok(!text.includes("−"), "o sinal de menos tipografico voltou");
+  assert.ok(markup.includes(">123.456.789-09</code>"));
+});
+
+test("sem entregador, sem acao viva e sem evento, a faixa nao vira cartao em branco", async () => {
+  await painel(
+    pedido({ id: "ord-8209", code: "8209" }),
+    logistica({ timeline: [], courier: null }),
+  );
+  assert.equal(filterRecorded(temClasse("channel-live-strip")).length, 0);
+
+  // Encerrado com eventos: a faixa so conta a historia.
+  await painel(pedido(), logistica());
+  const faixa = findRecorded(temClasse("channel-live-strip"));
+  assert.ok(faixa, "a historia do 8208 sumiu");
+  assert.ok(contem(faixa, temClasse("channel-events")));
+  assert.ok(
+    !contem(faixa, temClasse("channel-live-actions")),
+    "pedido encerrado ganhou acao viva",
+  );
+});
+
+test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem margem automatica", () => {
+  // Nenhuma regra do PAGAMENTO empurra a conta para o pe.
+  const regras = [...ordersSheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const doPagamento = regras.filter((hit) => /channel-payment/.test(hit[1]));
+  assert.ok(doPagamento.length > 5, `leitura vazia: ${doPagamento.length} regras`);
+  for (const [, seletor, corpo] of doPagamento) {
+    assert.doesNotMatch(
+      corpo,
+      /margin(-block-start|-block|-top)?\s*:[^;]*\bauto\b/,
+      `${seletor.trim()} empurra a conta com margem automatica`,
+    );
+    assert.doesNotMatch(
+      corpo,
+      /justify-content\s*:\s*(space-between|space-around|space-evenly|flex-end|end)\b[\s\S]*flex-direction\s*:\s*column|flex-direction\s*:\s*column[\s\S]*justify-content\s*:\s*(space-between|space-around|space-evenly|flex-end|end)\b/,
+      `${seletor.trim()} distribui o PAGAMENTO pela altura`,
+    );
+  }
+  // Os pes alinham pela grade, e a sobra fica DEPOIS do conteudo do cartao.
   assert.match(regra(".orders-center .channel-cards"), /align-items:\s*stretch;/);
   assert.match(
-    regra(".orders-center .channel-cards > .channel-payment"),
-    /display:\s*flex;[\s\S]*flex-direction:\s*column;/,
+    regra(".orders-center .channel-cards > .channel-card"),
+    /align-content:\s*start;/,
+  );
+
+  // No fonte, entre o fim dos meios e a conta so cabe a linha do troco.
+  const inicio = detailSource.indexOf(
+    'className="order-detail-section channel-card channel-payment"',
+  );
+  const fim = detailSource.indexOf("</section>", inicio);
+  const cartao = detailSource.slice(inicio, fim);
+  const aviso = cartao.indexOf('className="channel-payment-callout"');
+  const meios = cartao.indexOf('<ul className="channel-payment-methods">');
+  const fimDosMeios = cartao.indexOf("</ul>", meios);
+  const conta = cartao.indexOf('<dl className="channel-payment-sum">');
+  const cpf = cartao.indexOf('className="channel-payment-document-row"');
+  assert.ok(
+    inicio > 0 && aviso > 0 && meios > aviso && conta > meios && cpf > conta,
+    "ordem do PAGAMENTO trocada",
+  );
+  const entreMeiosEConta = cartao
+    .slice(fimDosMeios + "</ul>".length, conta)
+    .replace(
+      /\{!mustCollect && hasChangeNotes && \(\s*<div className="channel-payment-changes" role="status">\s*\{changeNotes\}\s*<\/div>\s*\)\}/,
+      "",
+    )
+    .replace(/[\s)}]/g, "");
+  assert.equal(entreMeiosEConta, "", "algo novo entrou entre os meios e a conta");
+});
+
+test("empilhados, pedido a cobrar abre pelo PAGAMENTO; a faixa viva sempre na largura toda", async () => {
+  // Grade de duas trilhas decidida pelo proprio bloco, nao pela janela.
+  assert.match(
+    regra(".orders-center .channel-cards"),
+    /container:\s*channel-cards\s*\/\s*inline-size;/,
+  );
+  assert.match(regra(".orders-center .channel-cards > *"), /grid-column:\s*1\s*\/\s*-1;/);
+  const largo = blocoContainer("@container channel-cards (width >= 40.75rem)");
+  assert.match(largo, /\.channel-card \+ \.channel-card[\s\S]*grid-column:\s*auto;/);
+  assert.doesNotMatch(largo, /channel-live-strip/, "a faixa viva perdeu a largura inteira");
+  const estreito = blocoContainer("@container channel-cards (width < 40.75rem)");
+  assert.match(
+    estreito,
+    /\.channel-cards\[data-collect="true"\] > \.channel-payment \{\s*order:\s*-1;/,
+  );
+
+  // A marca sai do mesmo `mustCollect` que acende "Cobrar na entrega".
+  await painel(
+    pedido({
+      id: "ord-7310",
+      code: "7310",
+      status: "READY",
+      cancelledAt: null,
+      cancelReason: null,
+      fulfillmentNote:
+        "Entrega: Rua das Flores, 120\nTaxa de entrega: R$ 5,00\nA receber na entrega: R$ 27,00",
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null },
+    }),
+    logistica({
+      payment: {
+        methods: [
+          { method: "CASH", brand: null, prepaid: false, changeForCents: 10000 },
+        ],
+      },
+      timeline: [],
+      cancellation: null,
+    }),
+  );
+  const grade = findRecorded((props) => props.className === "channel-cards");
+  assert.equal(grade.props["data-collect"], "true");
+  assert.equal(
+    findRecorded((props) => props.className === "channel-payment-callout")?.props[
+      "data-tone"
+    ],
+    "warning",
+  );
+});
+
+test("logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao e cartoes empilhados", () => {
+  // Lado a lado, o aviso da ENTREGA espremia o titulo em 3 a 6 linhas e
+  // esticava o PAGAMENTO numa caixa vazia (medido em 13/09: 227 e 403 px de
+  // aviso, 348 e 632 px de sobra). Com aviso, os cartoes empilham.
+  const largo = blocoContainer("@container channel-cards (width >= 40.75rem)");
+  assert.match(
+    largo,
+    /\.channel-cards:has\(> \.channel-card \.remote-data-state\) > \.channel-card \{\s*grid-column:\s*1\s*\/\s*-1;/,
   );
   assert.match(
-    regra(".orders-center .channel-cards > .channel-payment > .channel-payment-sum"),
-    /margin-block-start:\s*auto;/,
+    largo,
+    /\.channel-cards\[data-collect="true"\]:has\(> \.channel-card \.remote-data-state\) > \.channel-payment \{\s*order:\s*-1;/,
   );
-  // A conta continua depois do aviso e dos meios no fonte (o pe do cartao).
-  const aviso = detailSource.indexOf('className="channel-payment-callout"');
-  const meios = detailSource.indexOf('<ul className="channel-payment-methods">');
-  const conta = detailSource.indexOf('<dl className="channel-payment-sum">');
-  assert.ok(aviso > 0 && meios > aviso && conta > meios);
+  // O texto do aviso ganha a largura do cartao; o botao desce para baixo dele.
+  const aviso = regra(".orders-center .channel-card .remote-data-state");
+  assert.match(aviso, /display:\s*grid;/);
+  assert.match(aviso, /grid-template-columns:\s*auto minmax\(0, 1fr\);/);
+  assert.match(
+    regra(".orders-center .channel-card .remote-data-state > button"),
+    /grid-column:\s*2;/,
+  );
+});
+
+test("'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do alto do corpo: 44 px e o alcance dito", async () => {
+  const painelReal = detailSource.indexOf(
+    '<aside className="order-detail-panel" ref={panelRef}>',
+  );
+  const corpo = detailSource.indexOf('className="order-detail-body"', painelReal);
+  const pronto = detailSource.indexOf("{canNotifyReady && (", corpo);
+  const saiu = detailSource.indexOf("{canDispatchOrder && (", corpo);
+  const cartoes = detailSource.indexOf('className="channel-cards"', corpo);
+  assert.ok(
+    painelReal > 0 && corpo > painelReal && pronto > corpo && saiu > pronto && cartoes > saiu,
+    "os comandos do parceiro sairam do alto do corpo",
+  );
+  assert.match(
+    regra(".orders-center .order-detail-body > .channel-ready > .ds-btn"),
+    /min-block-size:\s*2\.75rem;/,
+  );
+
+  const markup = await painel(pedido5120(), logistica5120());
+  const text = textOf(markup);
+  assert.ok(text.includes(i18n.t("orders.channelReady.button")));
+  assert.ok(text.includes(i18n.t("orders.channelCard.readyHintCourier")));
 });
