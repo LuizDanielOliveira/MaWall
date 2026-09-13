@@ -36,6 +36,7 @@ import {
   canOfferChannelDispatch,
   channelDispatchAlreadyConcluded,
   channelDispatchErrorKey,
+  channelOrderClosedByPartner,
 } from "./channel-dispatch-gate";
 import {
   deriveRemoteDataState,
@@ -1016,13 +1017,14 @@ export function OrderDetailPanel({
     hasBar ||
     table?.status === "WAITING_PAYMENT";
 
-  /*
-   * PEDIDO ENCERRADO NAO OFERECE CONFERENCIA. Entregue ou cancelado, "Conferir
-   * codigo da coleta" e "confira antes de liberar a sacola" mandavam o
-   * operador conferir uma sacola que ja saiu (ou nunca saira). Os codigos
-   * ficam, apagados, como historico.
-   */
-  const orderIsLive = activeOrderStatuses.has(order.status);
+  // O passe antigo podia marcar DELIVERED antes da entrega no parceiro.
+  // A mesma excecao do despacho preserva a conferencia e a conclusao desse
+  // pedido. CON/CAN do parceiro encerram os controles mesmo se o status
+  // local ainda nao acompanhou o evento; os codigos ficam como historico.
+  const orderIsLive =
+    !channelOrderClosedByPartner(order) &&
+    (activeOrderStatuses.has(order.status) ||
+      (isIfoodOrder && order.channel === "DELIVERY" && order.status === "DELIVERED"));
 
   // Quem aparece na linha de baixo do cabecalho. O iFood mascara o nome
   // ("****"): ausencia de nome nao e um nome.

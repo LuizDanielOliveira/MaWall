@@ -36,6 +36,7 @@ export type OriginSummaryData = {
 export type OriginSummarySource = {
   data?: OriginSummaryData | null;
   isError: boolean;
+  isPlaceholderData?: boolean;
   dataUpdatedAt: number;
 };
 
@@ -53,7 +54,10 @@ export function activeFromSummary(data?: OriginSummaryData | null): number | und
 function trusted(source: OriginSummarySource | null | undefined): source is OriginSummarySource & {
   data: OriginSummaryData;
 } {
-  return Boolean(source && !source.isError && source.data);
+  return Boolean(
+    source && !source.isError && !source.isPlaceholderData &&
+    source.dataUpdatedAt > 0 && source.data,
+  );
 }
 
 /**

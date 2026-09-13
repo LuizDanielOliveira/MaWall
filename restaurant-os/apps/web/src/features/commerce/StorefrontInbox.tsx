@@ -412,7 +412,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const degraded =
     !failedHard &&
     data !== undefined &&
-    (inbox.isError || remoteState === "offline-stale");
+    (remoteState === "stale-refetch" || remoteState === "offline-stale");
 
   /**
    * A aba de agendados passa pelo MESMO kernel de autoridade da fila de agora.
@@ -436,6 +436,8 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     scheduledState === "failed" ||
     scheduledState === "unavailable" ||
     scheduledState === "forbidden";
+  const scheduledDegraded =
+    scheduledState === "stale-refetch" || scheduledState === "offline-stale";
 
   /**
    * A FILA QUIETA VIRA UMA LINHA (12/09/2026).
@@ -455,7 +457,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const nothingWaitingNow = tickets.length === 0 && !failedHard && !degraded;
   const openTabQuiet =
     queue === "now" ||
-    (!scheduledFailedHard && scheduledTickets.length === 0);
+    (!scheduledFailedHard && !scheduledDegraded && scheduledTickets.length === 0);
   const quiet =
     noRun === null && failure === null && nothingWaitingNow && openTabQuiet;
 
@@ -845,6 +847,26 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     // teria a que se referir.
     return (
       <>
+        {scheduledDegraded ? (
+          <div className="sfi__degraded" role="alert">
+            <p className="sfi__degraded-text">
+              {t("orders.storefrontInbox.staleWarn")}
+              {scheduledInbox.dataUpdatedAt > 0
+                ? ` ${t("orders.storefrontInbox.lastSync", {
+                    timestamp: formatDateTime(scheduledInbox.dataUpdatedAt),
+                  })}`
+                : null}
+            </p>
+            <button
+              type="button"
+              className="sfi__btn sfi__btn--retry"
+              disabled={scheduledInbox.isFetching}
+              onClick={() => void scheduledInbox.refetch()}
+            >
+              {t("orders.storefrontInbox.retry")}
+            </button>
+          </div>
+        ) : null}
         {quiet ? null : (
           <p className="sfi__lead">
             {t("orders.storefrontInbox.scheduledLead")}

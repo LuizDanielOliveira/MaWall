@@ -143,11 +143,39 @@ async function montar(t, { agora, agendados = async () => [], horario = async ()
     await React.act(async () => elemento.click());
     await flush();
   };
-  return { document, secao, botao, clicar, esperar, flush, chamadas };
+  return { document, secao, botao, clicar, esperar, flush, chamadas, queryClient };
 }
 
 const segue = (antes, depois) =>
   Boolean(antes.compareDocumentPosition(depois) & 4 /* DOCUMENT_POSITION_FOLLOWING */);
+
+test("agendados com cache vazio e refetch 503 abrem aviso com retry, sem desaparecer na linha quieta", async (t) => {
+  let indisponivel = false;
+  const h = await montar(t, {
+    agora: async () => [],
+    agendados: async () => {
+      if (indisponivel) throw Object.assign(new Error("Indisponivel"), { status: 503 });
+      return [];
+    },
+  });
+  await h.esperar(() => h.queryClient.getQueryData(["storefront-inbox", "scheduled"]) !== undefined, "agendados nao carregaram");
+  await h.clicar(h.botao("Agendados"));
+  await h.esperar(() => h.document.querySelector(".sfi__empty"), "o vazio fresco nao chegou");
+  indisponivel = true;
+  await React.act(async () => {
+    await h.queryClient.refetchQueries({ queryKey: ["storefront-inbox", "scheduled"] });
+  });
+  await h.esperar(() => h.document.querySelector(".sfi__degraded"), "falha do agendado ficou silenciosa");
+  assert.ok(!h.secao().classList.contains("sfi--quiet"));
+  assert.equal(h.document.querySelector(".sfi__empty"), null);
+  const retry = h.document.querySelector(".sfi__degraded button");
+  assert.ok(retry && !retry.disabled);
+  indisponivel = false;
+  await h.clicar(retry);
+  await h.esperar(() => h.document.querySelector(".sfi__empty"), "retry nao restaurou a resposta fresca");
+  assert.ok(h.secao().classList.contains("sfi--quiet"));
+  assert.equal(h.document.querySelector(".sfi__degraded"), null);
+});
 
 test("fila vazia: uma linha com titulo, abas, vazio curto e pausa, sem cartao", async (t) => {
   const h = await montar(t, { agora: async () => [] });

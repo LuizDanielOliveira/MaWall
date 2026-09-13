@@ -391,6 +391,38 @@ test("PRONTO de entrega propria a cobrar: aviso warning com valor e troco", asyn
   assert.ok(!text.includes(i18n.t("orders.channelLogistics.trackingButton")));
 });
 
+test("DELIVERED do passe antigo preserva a confirmacao enquanto o parceiro esta em rota", async () => {
+  const markup = await painel(
+    pedido({
+      status: "DELIVERED",
+      cancelledAt: null,
+      cancelReason: null,
+      channelLink: { deliveredBy: "MERCHANT", externalStatus: "DSP" },
+    }),
+    logistica({ cancellation: null, timeline: [] }),
+  );
+  assert.ok(textOf(markup).includes(i18n.t("orders.channelLogistics.confirmDelivery")));
+  assert.ok(!textOf(markup).includes(i18n.t("orders.channelCard.codeHistory")));
+});
+
+test("CON/CAN do parceiro encerram as conferencias mesmo com READY local", async () => {
+  for (const externalStatus of ["CON", "CONCLUDED", "CAN", "CANCELLED"]) {
+    const markup = await painel(
+      pedido({
+        status: "READY",
+        cancelledAt: null,
+        cancelReason: null,
+        channelLink: { deliveredBy: "MERCHANT", externalStatus },
+      }),
+      logistica({ cancellation: null, timeline: [] }),
+    );
+    const text = textOf(markup);
+    assert.ok(!text.includes(i18n.t("orders.channelLogistics.confirmDelivery")), externalStatus);
+    assert.ok(!text.includes(i18n.t("orders.channelLogistics.checkPickup")), externalStatus);
+    assert.ok(text.includes(i18n.t("orders.channelCard.codeHistory")), externalStatus);
+  }
+});
+
 test("os formularios de confirmacao nascem logo abaixo do bloco do topo", () => {
   // A ordem no fonte e a ordem no painel: topo, formularios, corpo. O painel
   // CARREGANDO tambem tem um bloco do topo, mais acima no arquivo; a ancora e o

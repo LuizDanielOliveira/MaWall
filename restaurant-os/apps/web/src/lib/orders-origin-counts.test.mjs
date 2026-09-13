@@ -70,6 +70,25 @@ test("consulta sem resposta nao vira zero", () => {
   assert.equal(counts.ALL, undefined);
 });
 
+test("troca de periodo nao apresenta o placeholder do periodo anterior como contagem atual", () => {
+  const placeholder = resumo(cinco, { isPlaceholderData: true, dataUpdatedAt: 0 });
+  const counts = buildOriginCounts({
+    ifood: placeholder,
+    link: placeholder,
+    house: placeholder,
+    total: placeholder,
+  });
+  assert.deepEqual(counts, {
+    ALL: undefined,
+    IFOOD: undefined,
+    PUBLIC_LINK: undefined,
+    INTERNAL: undefined,
+  });
+  // Uma resposta nova nao legitima as partes ainda emprestadas do outro periodo.
+  assert.equal(originActiveCount(placeholder, resumo(cinco)), undefined);
+  assert.equal(originActiveCount(resumo(cinco, { isPlaceholderData: true }), resumo(cinco)), undefined);
+});
+
 test("origem atrasada mais de uma batida em relacao ao agregado dos chips perde o numero", () => {
   const velho = T0 - ORIGIN_COUNT_STALE_MS - 1;
   const total = resumo(cinco, { dataUpdatedAt: T0 });
