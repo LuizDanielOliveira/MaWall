@@ -8,7 +8,7 @@ import test from "node:test";
  * (`check-i18n-adoption.mjs`), aplicada arquivo a arquivo, para que um texto
  * cru novo nestes sete reprove aqui mesmo, sem depender da catraca global.
  */
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const JSX_TEXT = />\s*([^<>{}\n]*?)\s*</g;
 const TWO_WORDS = /[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ]{2,}/;
 

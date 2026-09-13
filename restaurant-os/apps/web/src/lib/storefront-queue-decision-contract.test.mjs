@@ -218,8 +218,9 @@ test("a pausa saiu de Configuracoes e chegou na tela do turno", () => {
   assert.ok(has(inbox, "{canPause ? ("));
   assert.ok(has(inbox, "PAUSE_MINUTES.map((minutes) =>"));
   assert.ok(has(inbox, "onClick={() => pause.mutate(minutes)}"));
-  // Despausar pelo MESMO comando (`minutes: 0`), como o cliente HTTP declara.
-  assert.ok(has(inbox, "onClick={() => pause.mutate(0)}"));
+  // O callback tambem fecha o motivo expandido. O clique real e o argumento
+  // zero enviados a API sao exercitados em storefront-inbox-quiet.behavior.
+  assert.match(inbox, /onClick=\{\(\) => \{[^}]*pause\.mutate\(0\);[^}]*\}\}/);
   assert.ok(has(inbox, 't("orders.storefrontInbox.resume")'));
 
   // O estado vem do SERVIDOR, nunca de um booleano local: a tela do gerente e

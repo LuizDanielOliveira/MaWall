@@ -576,3 +576,60 @@
   border-color: var(--ros-success-strong);
   color: var(--ros-success-strong);
 }
+
+/* ── A FILA QUIETA: UMA LINHA (12/09/2026) ─────────────────────────────────
+ *
+ * Sem nada esperando agora, o cartao de 190 px empurrava a lista de Pedidos
+ * para fora da janela. Quieta, a caixa e uma faixa da altura de uma aba
+ * (44 px de toque + respiro): titulo, abas com contagem, o vazio curto e a
+ * pausa no fim. A ordem do DOM ja e a da leitura, entao nada de `order`.
+ *
+ * `flex-wrap` fica ligado de proposito: se um dia a pausa com motivo longo
+ * nao couber, a faixa ganha uma segunda linha em vez de cortar alguma coisa.
+ * O respiro de baixo e o mesmo `gap` da Central logo abaixo (commerce-v2).
+ */
+.sfi--quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: clamp(0.75rem, 1.2vw, 1.25rem);
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+}
+
+.sfi--quiet .sfi__head {
+  margin-bottom: 0;
+}
+
+.sfi--quiet .sfi__tabs {
+  margin: 0;
+  border-bottom: 0;
+}
+
+/* O vazio curto cede espaco antes de tudo: e a unica peca da faixa que so
+   informa. Abaixo de 12rem ele desce para a linha de baixo, nunca corta. */
+.sfi--quiet .sfi__quiet-body {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.sfi--quiet .sfi__empty {
+  font-size: 0.875rem;
+}
+
+/* Motivo da pausa na linha quieta: um botao "Motivo" ao lado do estado; o
+   texto (ate 140 caracteres) so ganha a linha de baixo quando alguem pede,
+   entao a faixa nao cresce sozinha e a pagina nao volta a rolar. */
+.sfi--quiet .sfi__pause-why {
+  min-block-size: 2.25rem;
+}
+
+.sfi--quiet .sfi__pause-reason {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 0 0.375rem;
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

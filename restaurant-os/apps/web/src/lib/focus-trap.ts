@@ -8,6 +8,9 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 export function trapTabKey(event: ReactKeyboardEvent<HTMLElement>) {
   if (event.key !== "Tab") return;
   const root = event.currentTarget;
+  // React bubbles portal events through their component ancestors. A nested
+  // modal rendered beside this overlay in <body> owns its own Tab cycle.
+  if (!root.contains(event.target as Node)) return;
   const focusables = root.querySelectorAll<HTMLElement>(
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
   );

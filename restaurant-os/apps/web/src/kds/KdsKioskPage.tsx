@@ -181,26 +181,33 @@ export function KdsKioskPage() {
         pinnedStation={pinnedStation}
         forcedView={stationParam === "pass" ? "pass" : null}
         onPendingCountChange={handlePendingCount}
+        kioskAside={
+          // The help entry and the fullscreen hint live in the board's own
+          // bar (12/09/2026): as fixed buttons they sat over the pass rail and
+          // the last door of Fluxo, the corner the cook reads last.
+          <>
+            {!fullscreen && !fsHintDismissed && (
+              <button
+                type="button"
+                className="kds-fs-hint"
+                onClick={() => {
+                  requestFullscreen();
+                  setFsHintDismissed(true);
+                }}
+              >
+                <Maximize2 size={15} aria-hidden="true" />
+                {t("kds.kiosk.tapFullscreen")}
+              </button>
+            )}
+            <StandaloneHelpEntry
+              audience="kds"
+              pageId="kds.board"
+              compact
+              className="kds-kiosk-help"
+            />
+          </>
+        }
       />
-      <StandaloneHelpEntry
-        audience="kds"
-        pageId="kds.board"
-        compact
-        className="kds-help-entry"
-      />
-      {!fullscreen && !fsHintDismissed && (
-        <button
-          type="button"
-          className="kds-fs-hint"
-          onClick={() => {
-            requestFullscreen();
-            setFsHintDismissed(true);
-          }}
-        >
-          <Maximize2 size={15} aria-hidden="true" />
-          {t("kds.kiosk.tapFullscreen")}
-        </button>
-      )}
     </div>
   );
 }

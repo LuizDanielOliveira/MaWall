@@ -47,9 +47,9 @@ test("KDS: a altura de acao padrao e 44px e o bump de item ocupa a altura de aca
 });
 
 test("KDS: controles secundarios sobem a 44px onde o ponteiro e o dedo", () => {
-  const coarse = kds.indexOf("@media (pointer: coarse)");
-  assert.notEqual(coarse, -1);
-  const block = kds.slice(coarse, kds.indexOf("}\n}", coarse) + 3);
+  const sections = kds.split("@media (pointer: coarse)").slice(1);
+  assert.ok(sections.length > 0);
+  const block = sections.map((section) => cssBlock(`@media (pointer: coarse)${section}`, "@media (pointer: coarse)")).join("\n");
   for (const selector of [
     ".kds-chip",
     ".kds-station-select",

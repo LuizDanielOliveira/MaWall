@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
+import { formatElapsed } from "../../ui/formatters";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { channelConclusionOf } from "./channel-conclusion";
@@ -19,7 +20,7 @@ import {
   formatOrderTime,
   formatScheduleWhen,
   getOrderElapsedMinutes,
-  getOrderItemsCount,
+  getOrderRowItemsCount,
   getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
@@ -85,15 +86,48 @@ function orderReadyAt(order: Order): string | null {
  * sobre dinheiro, e derivar no cliente numero que o servidor nao afirmou e a
  * familia de defeito que ja custou caro em dinheiro/relatorios.
  */
-const MONEY_NOTE_LINES = [/^Pago no aplicativo/i, /^A receber na entrega:/i];
+const PREPAID_NOTE_LINE = /^Pago no aplicativo/i;
+const MONEY_NOTE_LINES = [PREPAID_NOTE_LINE, /^A receber na entrega:/i];
 
-function moneyChips(order: Order): string[] {
+/**
+ * O "pago" vira o chip NEUTRO "Pago no app": e fato consumado, nao alerta, e a
+ * linha gravada pelo servidor ("... NAO cobrar na entrega.", sem til) nao e
+ * texto de tela. A leitura continua sendo a afirmacao do servidor — so o
+ * prefixo decide, e nenhum total entra na conta. O "a receber" continua sendo
+ * a linha literal (tem o valor) com o tom de aviso.
+ */
+function moneyChips(
+  t: Translator,
+  order: Order,
+): Array<{ text: string; tone: "neutral" | "warning" }> {
   const rest = readChannelFulfillmentNote(order.fulfillmentNote).rest;
   if (!rest) return [];
   return rest
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => MONEY_NOTE_LINES.some((prefix) => prefix.test(line)));
+    .filter((line) => MONEY_NOTE_LINES.some((prefix) => prefix.test(line)))
+    .map((line) =>
+      PREPAID_NOTE_LINE.test(line)
+        ? { text: t("orders.row.prepaidChip"), tone: "neutral" as const }
+        : { text: line, tone: "warning" as const },
+    );
+}
+
+/**
+ * "ha 12 min" ate a primeira hora; depois, horas ("ha 2h08"). "ha 128 min"
+ * obrigava o operador a fazer conta no pico.
+ */
+function sinceText(
+  t: Translator,
+  minutes: number,
+  kind: "since" | "dispatchedSince",
+): string {
+  if (minutes < 60) return t(`orders.row.${kind}`, { count: minutes });
+  // Chaves LITERAIS: uma varredura de chave nos catalogos precisa enxerga-las.
+  const elapsed = formatElapsed(minutes);
+  return kind === "since"
+    ? t("orders.row.sinceElapsed", { elapsed })
+    : t("orders.row.dispatchedSinceElapsed", { elapsed });
 }
 
 function mmss(ms: number) {
@@ -131,17 +165,17 @@ function clockText(
   }
   if (clock.kind === "since") {
     return {
-      text: t("orders.row.since", {
-        count: Math.max(0, Math.floor((now - at) / 60_000)),
-      }),
+      text: sinceText(t, Math.max(0, Math.floor((now - at) / 60_000)), "since"),
       tone: "plain",
     };
   }
   if (clock.kind === "dispatchedSince") {
     return {
-      text: t("orders.row.dispatchedSince", {
-        count: Math.max(0, Math.floor((now - at) / 60_000)),
-      }),
+      text: sinceText(
+        t,
+        Math.max(0, Math.floor((now - at) / 60_000)),
+        "dispatchedSince",
+      ),
       tone: "plain",
     };
   }
@@ -237,7 +271,7 @@ export function OrderCard({
   const nameText = masked ? t("orders.row.maskedCustomer") : rawName;
 
   const clock = clockText(t, next.clock, now);
-  const chips = moneyChips(order);
+  const chips = moneyChips(t, order);
 
   return (
     <button
@@ -252,6 +286,9 @@ export function OrderCard({
       ]
         .filter(Boolean)
         .join(" ")}
+      // Identidade do FLIP da lista: a linha que troca de grupo e um cartao
+      // NOVO (outra secao), e o id e o que liga o lugar antigo ao novo.
+      data-flip-id={order.id}
       data-state={rowState}
       data-selected={selected}
       onClick={onSelect}
@@ -307,7 +344,7 @@ export function OrderCard({
             diferenca entre ver 4 e ver 6 pedidos sem rolar. */}
         <span className="order-row-metaline">
           <span className="order-row-meta">
-            {t("orders.common.items", { count: getOrderItemsCount(order) })}
+            {t("orders.common.items", { count: getOrderRowItemsCount(order) })}
             {" · "}
             <span
               title={
@@ -321,15 +358,17 @@ export function OrderCard({
                 : formatOrderMoney(totalCents)}
             </span>
             {" · "}
-            {t("orders.row.since", {
-              count: getOrderElapsedMinutes(order, now),
-            })}
+            {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
           </span>
           {chips.length > 0 && (
             <span className="order-row-chips">
               {chips.map((chip) => (
-                <span key={chip} className="order-row-chip">
-                  {chip}
+                <span
+                  key={chip.text}
+                  className="order-row-chip"
+                  data-tone={chip.tone}
+                >
+                  {chip.text}
                 </span>
               ))}
             </span>

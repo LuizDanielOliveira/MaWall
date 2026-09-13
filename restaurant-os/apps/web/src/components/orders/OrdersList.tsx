@@ -1,8 +1,10 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 import type { OrderGroupKey } from "./orders-next-action";
 import { getOrderScheduledStart } from "./orders.utils";
+import { useOrdersRowFlip } from "./use-orders-row-flip";
 
 /**
  * A LISTA POR GRUPO — um pedido, um lugar.
@@ -63,6 +65,8 @@ export function OrdersList({
   newOrderIds,
   disputeDeadlineByOrderId,
   doneExpanded,
+  layoutKey = "",
+  settled = true,
   onToggleDone,
   onSelect,
 }: {
@@ -86,15 +90,36 @@ export function OrdersList({
   /** Prazo da disputa aberta, por pedido. */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
   doneExpanded: boolean;
+  /**
+   * O RECORTE em vigor (chip, origem, filtros, busca, periodo, pagina,
+   * ordenacao, "Concluidos" aberto). Mudar o recorte mede de novo e nunca
+   * anima: so evento de operacao move linha.
+   */
+  layoutKey?: string;
+  /** Falso enquanto a lista ainda mostra a resposta do recorte anterior. */
+  settled?: boolean;
   onToggleDone: () => void;
   onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLDivElement>(null);
 
   /** Ordem fixa de leitura, ja sem os grupos vazios. */
   const visible = GROUP_ORDER.map((key) =>
     groups.find((group) => group.key === key),
   ).filter((group): group is OrdersListGroup => Boolean(group));
+
+  /** O que cada grupo REALMENTE monta: recolhido nao monta linha. */
+  const rowsOf = (group: OrdersListGroup) =>
+    group.key === "concluidos" && !doneExpanded ? [] : group.orders;
+
+  useOrdersRowFlip(listRef, {
+    groups: visible
+      .filter((group) => group.total > 0)
+      .map((group) => ({ key: group.key, rows: rowsOf(group) })),
+    layoutKey: `${layoutKey}|${doneExpanded ? "open" : "closed"}`,
+    settled,
+  });
 
   if (loading) {
     return <div className="orders-list-state">{t("orders.list.loading")}</div>;
@@ -112,12 +137,12 @@ export function OrdersList({
   }
 
   return (
-    <div className="orders-list">
+    <div className="orders-list" ref={listRef}>
       {visible.map((group) => {
         if (group.total === 0) return null;
         const done = group.key === "concluidos";
         const collapsed = done && !doneExpanded;
-        const rows = collapsed ? [] : group.orders;
+        const rows = rowsOf(group);
         return (
           <section
             key={group.key}

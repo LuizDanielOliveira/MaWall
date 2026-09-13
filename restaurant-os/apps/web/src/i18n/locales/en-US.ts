@@ -440,7 +440,10 @@ const enUS: TranslationResource = {
     column: {
       empty: "Queue empty",
       avg: "avg {{minutes}} min",
-      limit: "limit {{minutes}} min",
+      more_one: "+{{count}} in this column",
+      more_other: "+{{count}} in this column",
+      moreHint: "Show the next ones in this column",
+      backToStart: "Back to the start",
     },
     ranking: {
       aria: "Prioritized queue",
@@ -544,6 +547,17 @@ const enUS: TranslationResource = {
       itemsCount_other: "{{count}} items",
       queueAria: "Prep queue by deadline",
       passAria: "Ready orders waiting to go out",
+      countOf: "{{visible}} of {{total}}",
+      queueMore_one: "+{{count}} in the queue",
+      queueMore_other: "+{{count}} in the queue",
+      queueMoreHint: "See the whole queue in Flow",
+      passMore_one: "+{{count}} at the pass",
+      passMore_other: "+{{count}} at the pass",
+      passMoreHint: "See them all in Pass",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} items",
+      nowMoreItems_one: "+{{count}} more item in this order",
+      nowMoreItems_other: "+{{count}} more items in this order",
     },
     press: {
       low: "Low pressure",
@@ -2505,6 +2519,10 @@ const enUS: TranslationResource = {
       queueScheduled: "Scheduled",
       scheduledEmpty:
         "No scheduled orders. Orders booked for a later time show up here until they enter the prep queue.",
+      scheduledEmptyShort: "No scheduled orders.",
+      empty:
+        "No orders waiting. Orders placed through the link show up here before going to the kitchen.",
+      emptyShort: "No orders waiting.",
       scheduledLead:
         "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
       scheduledLocked:
@@ -2522,6 +2540,7 @@ const enUS: TranslationResource = {
       pauseReason: "Emergency pause from the orders screen",
       paused: "Store paused until {{time}}",
       pausedReason: "Reason: {{reason}}",
+      pauseWhy: "Reason",
       resume: "Start accepting again",
       pauseFailed: "Could not change the store pause.",
       pauseBusy: "Applying…",
@@ -2613,6 +2632,7 @@ const enUS: TranslationResource = {
       table: "Table {{code}}",
       tableFallback: "Table",
       orderNumber: "Order #{{id}}",
+      items_zero: "{{count}} items",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
       createdAtTime: "Created at {{time}}",
@@ -2689,6 +2709,7 @@ const enUS: TranslationResource = {
       newOrder: "New order",
       liveOn: "Live updates",
       liveOff: "Periodic updates",
+      ordersCount_zero: "{{count}} orders",
       ordersCount_one: "{{count}} order",
       ordersCount_other: "{{count}} orders",
       pageOf: "Page {{page}} of {{total}}",
@@ -2798,6 +2819,9 @@ const enUS: TranslationResource = {
       readySince: "ready for {{clock}}",
       since: "{{count}} min ago",
       dispatchedSince: "left {{count}} min ago",
+      sinceElapsed: "{{elapsed}} ago",
+      dispatchedSinceElapsed: "left {{elapsed}} ago",
+      prepaidChip: "Paid in app",
       opensAt: "Kitchen opens at {{time}}",
       overdue: "Overdue",
       isNew: "NEW",
@@ -2847,6 +2871,39 @@ const enUS: TranslationResource = {
       back: "Back",
       cancelling: "Cancelling...",
       confirmCancel: "Confirm cancellation",
+      /** Accessible name of the shortcut row (table, kitchen, bill). */
+      linksAria: "Order shortcuts",
+    },
+    /**
+     * The two channel-order cards in the detail: DELIVERY (who comes, which
+     * codes, where to) and PAYMENT (collect or not, how much).
+     */
+    channelCard: {
+      deliveryTitle: "Delivery",
+      takeoutTitle: "Pickup",
+      dineInTitle: "Dine-in",
+      paymentTitle: "Payment",
+      modeIfood: "iFood courier",
+      modeMerchant: "Own delivery",
+      modeTakeout: "Counter pickup",
+      pickupLabel: "Pickup",
+      localizerLabel: "Locator",
+      pickupShortHint: "Check it with the courier",
+      localizerShortHint: "Call, then dial this code",
+      codeHistory: "Order closed · codes kept for reference",
+      reference: "Ref.: {{reference}}",
+      events_one: "{{count}} iFood event",
+      events_other: "{{count}} iFood events",
+      readyHintCourier: "Tells iFood the order is ready for the courier to collect.",
+      readyHintCustomer: "Tells the customer, through iFood, that the order is ready.",
+    },
+    /** Per-station ticket status in the detail production list. */
+    ticketStatus: {
+      open: "Queued",
+      inPreparation: "In preparation",
+      ready: "Ready",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
     },
     channelLogistics: {
       title: "Channel logistics",
@@ -2887,6 +2944,7 @@ const enUS: TranslationResource = {
           "iFood delivery requested the cancellation",
         consumerCancellationAccepted: "Customer cancellation accepted",
         consumerCancellationDenied: "Customer cancellation denied",
+        cancelled: "Order cancelled on iFood",
       },
       checkPickup: "Check the pickup code",
       pickupCheckLabel: "Type the code the courier stated",
@@ -3060,6 +3118,12 @@ const enUS: TranslationResource = {
       benefitMerchant: "Store coupon",
       benefitOther: "Coupon ({{sponsor}})",
       document: "Customer tax ID (invoice)",
+      prepaidHint: "Do not collect on delivery",
+      collectAmount: "Collect on delivery · {{amount}}",
+      deliveryFee: "Delivery fee",
+      partnerFees: "iFood fees",
+      divergence:
+        "{{amount}} difference between the iFood total and the item sum",
     },
     channelReady: {
       button: "Notify it's ready",

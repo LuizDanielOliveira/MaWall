@@ -464,7 +464,10 @@ const ptBR = {
     column: {
       empty: "Fila vazia",
       avg: "média {{minutes}} min",
-      limit: "limite {{minutes}} min",
+      more_one: "+{{count}} nesta coluna",
+      more_other: "+{{count}} nesta coluna",
+      moreHint: "Mostrar os próximos desta coluna",
+      backToStart: "Voltar ao início",
     },
     ranking: {
       aria: "Fila priorizada",
@@ -568,6 +571,17 @@ const ptBR = {
       itemsCount_other: "{{count}} itens",
       queueAria: "Fila de preparo por prazo",
       passAria: "Pedidos prontos aguardando saída",
+      countOf: "{{visible}} de {{total}}",
+      queueMore_one: "+{{count}} na fila",
+      queueMore_other: "+{{count}} na fila",
+      queueMoreHint: "Ver a fila inteira no Fluxo",
+      passMore_one: "+{{count}} no passe",
+      passMore_other: "+{{count}} no passe",
+      passMoreHint: "Ver todos no Passe",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} itens",
+      nowMoreItems_one: "+{{count}} item neste pedido",
+      nowMoreItems_other: "+{{count}} itens neste pedido",
     },
     press: {
       low: "Pressão baixa",
@@ -2591,6 +2605,12 @@ const ptBR = {
       queueScheduled: "Agendados",
       scheduledEmpty:
         "Nenhum pedido agendado. Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
+      // A linha quieta (fila vazia) mostra só a frase curta; a longa fica no
+      // title dela e volta escrita quando o cartão abre.
+      scheduledEmptyShort: "Nenhum pedido agendado.",
+      empty:
+        "Nenhum pedido aguardando. Os que chegarem pelo link aparecem aqui antes de irem para a cozinha.",
+      emptyShort: "Nenhum pedido aguardando.",
       scheduledLead:
         "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
       scheduledLocked:
@@ -2610,6 +2630,7 @@ const ptBR = {
       pauseReason: "Pausa de emergência pela tela de pedidos",
       paused: "Loja pausada até {{time}}",
       pausedReason: "Motivo: {{reason}}",
+      pauseWhy: "Motivo",
       resume: "Voltar a receber",
       pauseFailed: "Não foi possível mudar a pausa da loja.",
       pauseBusy: "Aplicando…",
@@ -2706,6 +2727,8 @@ const ptBR = {
       table: "Mesa {{code}}",
       tableFallback: "Mesa",
       orderNumber: "Pedido #{{id}}",
+      /** Em pt, 0 cai na categoria "one": sem esta chave, "0 item". */
+      items_zero: "{{count}} itens",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
       createdAtTime: "Criado às {{time}}",
@@ -2785,6 +2808,8 @@ const ptBR = {
       newOrder: "Novo pedido",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
+      // pt conta 0 como singular (CLDR): sem _zero a lista vazia dizia "0 pedido".
+      ordersCount_zero: "{{count}} pedidos",
       ordersCount_one: "{{count}} pedido",
       ordersCount_other: "{{count}} pedidos",
       pageOf: "Página {{page}} de {{total}}",
@@ -2913,6 +2938,11 @@ const ptBR = {
       readySince: "pronto há {{clock}}",
       since: "há {{count}} min",
       dispatchedSince: "saiu há {{count}} min",
+      /** A partir de 60 min o tempo vira horas ("há 2h08"), nunca "há 128 min". */
+      sinceElapsed: "há {{elapsed}}",
+      dispatchedSinceElapsed: "saiu há {{elapsed}}",
+      /** O "pago" gravado pelo servidor vira chip neutro: fato, não alerta. */
+      prepaidChip: "Pago no app",
       opensAt: "Abre a cozinha às {{time}}",
       overdue: "Vencido",
       isNew: "NOVO",
@@ -2967,6 +2997,40 @@ const ptBR = {
       back: "Voltar",
       cancelling: "Cancelando...",
       confirmCancel: "Confirmar cancelamento",
+      /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
+      linksAria: "Atalhos do pedido",
+    },
+    /**
+     * Os dois cartões do pedido de canal no detalhe: ENTREGA (quem vem, quais
+     * códigos, para onde) e PAGAMENTO (cobrar ou não, quanto). Frases curtas
+     * de propósito: cabem numa linha dentro do ladrilho do código.
+     */
+    channelCard: {
+      deliveryTitle: "Entrega",
+      takeoutTitle: "Retirada",
+      dineInTitle: "Consumo no local",
+      paymentTitle: "Pagamento",
+      modeIfood: "Entregador do iFood",
+      modeMerchant: "Entrega própria",
+      modeTakeout: "Retirada no balcão",
+      pickupLabel: "Coleta",
+      localizerLabel: "Localizador",
+      pickupShortHint: "Confira com o entregador",
+      localizerShortHint: "Ligue e digite este código",
+      codeHistory: "Pedido encerrado · códigos só para consulta",
+      reference: "Ref.: {{reference}}",
+      events_one: "{{count}} evento do iFood",
+      events_other: "{{count}} eventos do iFood",
+      readyHintCourier: "Avisa o iFood que o pedido já pode ser coletado pelo entregador.",
+      readyHintCustomer: "Avisa o cliente, pelo iFood, que o pedido está pronto.",
+    },
+    /** Status da comanda de cada praça, na lista de produção do detalhe. */
+    ticketStatus: {
+      open: "Na fila",
+      inPreparation: "Em preparo",
+      ready: "Pronto",
+      delivered: "Entregue",
+      cancelled: "Cancelado",
     },
     channelLogistics: {
       title: "Logística do canal",
@@ -3005,6 +3069,7 @@ const ptBR = {
         deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
         consumerCancellationAccepted: "Cancelamento do cliente aceito",
         consumerCancellationDenied: "Cancelamento do cliente negado",
+        cancelled: "Pedido cancelado no iFood",
       },
       checkPickup: "Conferir código da coleta",
       pickupCheckLabel: "Digite o código que o entregador informou",
@@ -3180,6 +3245,12 @@ const ptBR = {
       benefitMerchant: "Cupom da loja",
       benefitOther: "Cupom ({{sponsor}})",
       document: "CPF/CNPJ na nota",
+      prepaidHint: "Não cobrar na entrega",
+      collectAmount: "Cobrar na entrega · {{amount}}",
+      deliveryFee: "Taxa de entrega",
+      partnerFees: "Taxas do iFood",
+      divergence:
+        "Diferença de {{amount}} entre o total do iFood e a soma dos itens",
     },
     channelReady: {
       button: "Avisar que está pronto",

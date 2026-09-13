@@ -369,15 +369,20 @@ export const FOCUS_NEXT_COUNT = 2;
  * em preparo convivem na mesma fila; so quem esta PRONTO sai dela, para o
  * trilho do passe.
  */
-export function buildFocusQueue(sorted: KdsTicketVM[]): KdsFocusQueue {
+export function buildFocusQueue(
+  sorted: KdsTicketVM[],
+  nextCount: number = FOCUS_NEXT_COUNT,
+): KdsFocusQueue {
   const active = sorted.filter(
     (vm) => vm.status === "OPEN" || vm.status === "IN_PREPARATION",
   );
   const pass = sorted.filter((vm) => vm.status === "READY");
+  // A SEGUIR que nao cabe na altura medida cai na FILA sem mudar a ordem.
+  const next = Math.max(0, Math.min(FOCUS_NEXT_COUNT, nextCount));
   return {
     now: active[0] ?? null,
-    next: active.slice(1, 1 + FOCUS_NEXT_COUNT),
-    queue: active.slice(1 + FOCUS_NEXT_COUNT),
+    next: active.slice(1, 1 + next),
+    queue: active.slice(1 + next),
     pass,
   };
 }

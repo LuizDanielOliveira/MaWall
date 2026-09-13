@@ -1,0 +1,463 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Reviewed scoped update from validated Linux measurements; a fresh final-candidate CI run is required separately.",
+  "sourceSha": "a91751266869f4de545bf24c7437a0dadbf625e0",
+  "runId": "34757079156-1-a91751266869f4de545bf24c7437a0dadbf625e0",
+  "evidence": {
+    "cases": 356,
+    "shards": 8,
+    "qualityFailures": 0,
+    "fingerprints": {
+      "sourceSha": "a91751266869f4de545bf24c7437a0dadbf625e0",
+      "distSha256": "3c5f3a7f1763f0524f642990f31717c3f6683235e6b9160858ae1295dc14533d",
+      "baselineSetSha256": "60757d27d9a002556cf86a7417c806157d2a1666e8277153e286f224664d6aec",
+      "policySha256": "2064a54a0354d501d081f5d220f7e7d1c69ddc29ae836bedf19e1b39f8e20d2d",
+      "chrome": {
+        "browser": "Chrome/152.0.7977.82",
+        "protocolVersion": "1.3",
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
+        "v8Version": "15.2.124.21",
+        "webKitVersion": "537.36 (@d04cdb24d67b081f6cf80200ffc5233f44b61109)"
+      },
+      "chromeSha256": "6d9260fcdc8f58409b8f9132bfd47c46f27f91e4a69ccc9afa61cd936180e185",
+      "baselines": {
+        "light": {
+          "path": "scripts/baselines/web-browser-quality.json",
+          "sha256": "ffee9b6660ebb17b73203cc910f74ecdbd167fa8bedeaf7e590cde97c6e471c2"
+        },
+        "dark": {
+          "path": "scripts/baselines/web-browser-quality.dark.json",
+          "sha256": "4a792a67c86ae781f3733fc3d4672ba946e21cae2b0e31a703eb9ff8ab6cc7d9"
+        }
+      }
+    }
+  },
+  "independentBuildVerification": {
+    "artifactId": 10318470010,
+    "artifactName": "web-browser-dist-34757079156-1",
+    "payloadFiles": 383,
+    "distSha256": "3c5f3a7f1763f0524f642990f31717c3f6683235e6b9160858ae1295dc14533d",
+    "runtimeRehashed": true,
+    "runtimeExclusions": [
+      "go-artifact-manifest.json"
+    ]
+  },
+  "changes": {
+    "updatedEntries": 22,
+    "ordersEntries": 12,
+    "impactEntries": 10,
+    "untouchedEntries": 334,
+    "originalComparisonFailures": 22,
+    "offlineComparisonFailuresAfterUpdate": 0,
+    "policyAndTolerancesUnchanged": true
+  },
+  "themes": {
+    "light": {
+      "originalSha256": "ffee9b6660ebb17b73203cc910f74ecdbd167fa8bedeaf7e590cde97c6e471c2",
+      "proposedSha256": "8fffda0c9732312d5d8fb85c32605e6a0826e124a2a8d51c14919ea4ce433ed2",
+      "metadataUnchanged": true,
+      "changedKeys": [
+        "compact:/app/orders",
+        "compact:/app/reports/impact",
+        "desktop:/app/orders",
+        "desktop:/app/reports/impact",
+        "short:/app/orders",
+        "short:/app/reports/impact",
+        "tablet-landscape:/app/orders",
+        "tablet-landscape:/app/reports/impact",
+        "tablet-portrait:/app/orders",
+        "wide:/app/orders",
+        "wide:/app/reports/impact"
+      ],
+      "unchangedEntryCount": 167,
+      "allImpactEntryCount": 7,
+      "unchangedImpactKeys": [
+        "mobile:/app/reports/impact",
+        "tablet-portrait:/app/reports/impact"
+      ],
+      "changes": [
+        {
+          "key": "compact:/app/orders",
+          "beforeSignature": "2963e0b26b4eccb337926e9941dba3064bd8246ada015208434bee23935651d7",
+          "afterSignature": "ca2d095d1c62d97b39851b4dd887d16cafad2b9e8435a869d7b6ba49a5dbed35",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/reports/impact",
+          "beforeSignature": "3e3244ddf0834aea01ef247d85e23a46c3fc7399aacc1b92e3544c2a2beb8e3c",
+          "afterSignature": "a18065b96eed9b7e959e8a1bdb66cd9aa8a9afc42216d21717771eb53ddc283f",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "desktop:/app/orders",
+          "beforeSignature": "0c23012ee43641bf6aed956df801edab18672f1ea237530659ceca8d6bc94c2f",
+          "afterSignature": "a87130678214d5f2637c23dc0e00919f5764e7c10414674d88cf80a1c23a4b18",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/reports/impact",
+          "beforeSignature": "124e26d9f818d41b76d3e4674d4bc99b21a5bf468723a10ef39e8aedd938340e",
+          "afterSignature": "df103e9d2f9f582ef346b2ecacf4dc46dfa80ead5734b378a6949e4542618dcd",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "short:/app/orders",
+          "beforeSignature": "b2cbb6acd8f6a66f22023e6ea20354f99cac87c013c5b283726e0cc50c7cce5a",
+          "afterSignature": "037ed7f08f586379360153037c43220a0dd0f424f6e99a406365413e46b9bd90",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/reports/impact",
+          "beforeSignature": "2bb88decd1e6487aac95a3333373d480719f066dfd7a23398342bc418d1d06b8",
+          "afterSignature": "e263461c9acbb3c9fa421f74a2ec53769ef7d4f28840115da6d2a0f2a0cf5e3e",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)",
+            "visualAnchors[36].rect4.x expected 912, received 924 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/orders",
+          "beforeSignature": "60de3fb092293b7ba0f6c41f757bac208d93fbc7cb81e1bd32a1120671900f25",
+          "afterSignature": "82aab773e372176d69e8a4f3e37d23b8673e2714c560496187397af990d83aad",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1216, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/reports/impact",
+          "beforeSignature": "fbf3e03175ccf84037f2f5066643e908dfdb55603435f4924e5b4a1a562fc566",
+          "afterSignature": "4c80e623e75dada3cffe52a263bafca3e0618ba7bb568e7aef83c26c04abbc59",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)",
+            "visualAnchors[36].rect4.x expected 660, received 672 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/orders",
+          "beforeSignature": "c5ffbe9c39eccf4ea53606d5ff45a304f2a0387c8e4a1bef8ccf22d167cd441f",
+          "afterSignature": "9daa12f8ea80ae80776f35c1969bbf97a6e889d9ec4b4e3b4266273740c37742",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1184, received 800",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/orders",
+          "beforeSignature": "b16e6013a4693a8c22847ff5584b9699d1239138bf017a3baf6f75fe50213b21",
+          "afterSignature": "5783c816103dc17f019345c29d9664bb6b84f1107ca18de0381a8b9927177564",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/reports/impact",
+          "beforeSignature": "f1bc07ebb7d6cbd10bba5b60003510558352287db7d259f1499c0718afbbd9ff",
+          "afterSignature": "7ce6580794b6abd23e6a5e6e525b63323e2861a719e59258b1110ba5f275c495",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        }
+      ]
+    },
+    "dark": {
+      "originalSha256": "4a792a67c86ae781f3733fc3d4672ba946e21cae2b0e31a703eb9ff8ab6cc7d9",
+      "proposedSha256": "504598c74c9f45d7bf18533746de2dffc7f4d026280eec3113f6bafae96ca9ef",
+      "metadataUnchanged": true,
+      "changedKeys": [
+        "compact:/app/orders",
+        "compact:/app/reports/impact",
+        "desktop:/app/orders",
+        "desktop:/app/reports/impact",
+        "short:/app/orders",
+        "short:/app/reports/impact",
+        "tablet-landscape:/app/orders",
+        "tablet-landscape:/app/reports/impact",
+        "tablet-portrait:/app/orders",
+        "wide:/app/orders",
+        "wide:/app/reports/impact"
+      ],
+      "unchangedEntryCount": 167,
+      "allImpactEntryCount": 7,
+      "unchangedImpactKeys": [
+        "mobile:/app/reports/impact",
+        "tablet-portrait:/app/reports/impact"
+      ],
+      "changes": [
+        {
+          "key": "compact:/app/orders",
+          "beforeSignature": "6a152b16e1c58755d59dba6e216ea04a80b903bf455dba759cfee83a16476fbb",
+          "afterSignature": "7a2d7d3da1a281d7860df925531541a91208bf037926cdc795e02c31efa769c0",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/reports/impact",
+          "beforeSignature": "678b15c12ef65bf77877e24314f26dd4454f6f35a1770db754773ddfad24a81a",
+          "afterSignature": "f21236bf9b1a907b4d996459f5ac1fd905f06a31f1d6279992c0affe6f540f78",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "desktop:/app/orders",
+          "beforeSignature": "f9f6d42115f85d1fa56d40f448acbdba9d84b4da9ad97d608d9815111584455b",
+          "afterSignature": "a22c0b56737d6d610485d96f6317f173128dd2fa7f555da0fe5604e60d0e92ce",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/reports/impact",
+          "beforeSignature": "2271d182ae834174af275a01bdcbb936ac546cd5838d40f5cec923802fe037bd",
+          "afterSignature": "75743c033b1e74a63cc45b10f5221df7a999d89963db4aef00529bca6d3399bd",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "short:/app/orders",
+          "beforeSignature": "decce0ea49c80bd79dbed6a7140752023e1e5419b639d94d9e95cd3c0352952d",
+          "afterSignature": "f883e0cd6608d77cc257764a30c698167de058bd50f618fe9480263deaf1e916",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/reports/impact",
+          "beforeSignature": "a5aceee8f6456c2742e572f6750ac245265e73600cf19b966aef05e4dbd4b3ab",
+          "afterSignature": "72c2456749452fd47c361649e3c2b54fd476b842b6f27c7682e1ec42831ea90c",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)",
+            "visualAnchors[36].rect4.x expected 912, received 924 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/orders",
+          "beforeSignature": "2655fc3062cb197daa82e0d5c9cec9717d3b75bdb2a1b246f2eb5495b8a7e940",
+          "afterSignature": "6249547336078c00a415d7db1aef63fe246abe8563066acd6b15d92ba50bb089",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1216, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/reports/impact",
+          "beforeSignature": "e525e04fc9e56a2e0aca9c2e93cab2a020683ee99602098eef1675c8d2d43447",
+          "afterSignature": "4bcb18a5e067dd7d4494e57e7f3256a0b186e5b70462450c0327068db340f1e1",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)",
+            "visualAnchors[36].rect4.x expected 660, received 672 (tolerance 8px)"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/orders",
+          "beforeSignature": "4e357961b2018125e6a0212a334fbf04e1a2d4d1a91edcb5075326b7982dec58",
+          "afterSignature": "e469b543ab0124948a4d62987ca2316c5c53b2e05399b65ceefa22bfa774a3ff",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1184, received 800",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/orders",
+          "beforeSignature": "e146b15744c1edb589642b381593a4d0158c90b52d2a922e39067bae9a4ce750",
+          "afterSignature": "54e92dcf00db2f3fc48fc689fc010fdedad9618ffa91b652553be05871bd88f9",
+          "differences": [
+            "stableVisibleTextLengthBand expected 1248, received 832",
+            "visibleInteractiveCount expected 31, received 33",
+            "visualAnchors count expected 40, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/reports/impact",
+          "beforeSignature": "2eb664e5c757b66a8c5d941450dfdaad7a786c898c85e9da80ba768e995cff6c",
+          "afterSignature": "a0dd04f7a81ae1ad8f899b30c14cffe81fec44e3f3ffaf3a32e19e251756d41c",
+          "differences": [
+            "visualAnchors[0].rect4.width expected 476, received 496 (tolerance 8px)"
+          ]
+        }
+      ]
+    }
+  },
+  "impactComparison": {
+    "mainSha": "799a1f4df32c2c326645d29f1d7a3ea233e716aa",
+    "headSha": "a91751266869f4de545bf24c7437a0dadbf625e0",
+    "browser": "Chrome/153.0.8010.36",
+    "diff": [
+      {
+        "viewport": "tablet-landscape",
+        "matchingMetrics": true,
+        "matchingPlatformFonts": true,
+        "baselineWidth": 476,
+        "mainWidth": 495.03125,
+        "headWidth": 495.03125,
+        "inputMain": {
+          "x": 673.171875,
+          "y": 202.78125,
+          "width": 133.5,
+          "height": 38
+        },
+        "inputHead": {
+          "x": 673.171875,
+          "y": 202.78125,
+          "width": 133.5,
+          "height": 38
+        },
+        "healthMain": {
+          "pageWidth": 1012,
+          "viewportWidth": 1024,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 887,
+          "heroScrollWidth": 887
+        },
+        "healthHead": {
+          "pageWidth": 1012,
+          "viewportWidth": 1024,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 887,
+          "heroScrollWidth": 887
+        }
+      },
+      {
+        "viewport": "short",
+        "matchingMetrics": true,
+        "matchingPlatformFonts": true,
+        "baselineWidth": 476,
+        "mainWidth": 495.03125,
+        "headWidth": 495.03125,
+        "inputMain": {
+          "x": 922.765625,
+          "y": 209.1875,
+          "width": 133.5,
+          "height": 38
+        },
+        "inputHead": {
+          "x": 922.765625,
+          "y": 209.1875,
+          "width": 133.5,
+          "height": 38
+        },
+        "healthMain": {
+          "pageWidth": 1268,
+          "viewportWidth": 1280,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 1122,
+          "heroScrollWidth": 1122
+        },
+        "healthHead": {
+          "pageWidth": 1268,
+          "viewportWidth": 1280,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 1122,
+          "heroScrollWidth": 1122
+        }
+      },
+      {
+        "viewport": "desktop",
+        "matchingMetrics": true,
+        "matchingPlatformFonts": true,
+        "baselineWidth": 476,
+        "mainWidth": 495.03125,
+        "headWidth": 495.03125,
+        "inputMain": {
+          "x": 573.953125,
+          "y": 216.1875,
+          "width": 133.5,
+          "height": 38
+        },
+        "inputHead": {
+          "x": 573.953125,
+          "y": 216.1875,
+          "width": 133.5,
+          "height": 38
+        },
+        "healthMain": {
+          "pageWidth": 1428,
+          "viewportWidth": 1440,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 1274,
+          "heroScrollWidth": 1274
+        },
+        "healthHead": {
+          "pageWidth": 1428,
+          "viewportWidth": 1440,
+          "errors": [],
+          "fontsStatus": "loaded",
+          "heroWidth": 1274,
+          "heroScrollWidth": 1274
+        }
+      }
+    ],
+    "manifests": {
+      "main": {
+        "distSha256": "821ce466541d9402b85e2264dcf389b75890b78b3be8850dce09f5e0060f20c2",
+        "fileCount": 383,
+        "algorithm": "Diagnostic SHA256 of sorted relative-path and file-SHA256 JSON; distinct from CI directorySha256"
+      },
+      "head": {
+        "distSha256": "11cb3c5a9d28772958470899b4da7ff0e815bebdf0c9a0fbe73f399203512c1e",
+        "fileCount": 383,
+        "algorithm": "Diagnostic SHA256 of sorted relative-path and file-SHA256 JSON; distinct from CI directorySha256"
+      }
+    },
+    "screenshotComparisons": [
+      {
+        "name": "desktop",
+        "mainSha256": "45fa7d520c16c319625e0857f01e1c3629be10cc2c91209c3baec51a823b6927",
+        "headSha256": "45fa7d520c16c319625e0857f01e1c3629be10cc2c91209c3baec51a823b6927",
+        "identical": true
+      },
+      {
+        "name": "short",
+        "mainSha256": "8b82201a87bcbc65e8da50e517c83ce18dd1cab9b4a1e9f95ec0ed5ae2b3a1e8",
+        "headSha256": "8b82201a87bcbc65e8da50e517c83ce18dd1cab9b4a1e9f95ec0ed5ae2b3a1e8",
+        "identical": true
+      },
+      {
+        "name": "tablet-landscape",
+        "mainSha256": "c98a60186d732adf7893782444dcac95d7a79e818515d9e5774222c54e7a1603",
+        "headSha256": "c98a60186d732adf7893782444dcac95d7a79e818515d9e5774222c54e7a1603",
+        "identical": true
+      }
+    ]
+  },
+  "limits": [
+    "Offline replay of existing measurements; not a fresh green CI run or replacement for the independent visual review.",
+    "Original source, dist and baseline fingerprints remain intact; after committing the reviewed baselines, gather new Linux evidence for the final candidate."
+  ]
+}

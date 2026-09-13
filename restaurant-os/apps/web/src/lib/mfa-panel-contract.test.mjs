@@ -6,7 +6,7 @@ import test from "node:test";
  * PAINEL DE MFA — os oito achados da auditoria de 03/09/2026 (tela-auth.md),
  * cada um preso a uma linha do fonte para nao voltar em silencio.
  */
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const panel = read("../components/settings/MfaSecurityPanel.tsx");
 const ptBR = read("../i18n/locales/parts/pt-BR.settings.ts");
 const enUS = read("../i18n/locales/parts/en-US.settings.ts");

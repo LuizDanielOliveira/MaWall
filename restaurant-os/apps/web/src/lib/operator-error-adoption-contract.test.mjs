@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 /**
@@ -9,7 +10,7 @@ import test from "node:test";
  * operador do servidor → copy por status → fallback da tela. "Erro HTTP 500
  * em /bills/1" nunca mais chega a um alerta vermelho.
  */
-const COMPONENTS = new URL("../components/", import.meta.url).pathname;
+const COMPONENTS = fileURLToPath(new URL("../components/", import.meta.url));
 const RAW = /\b(error|err|erro|e)\.message\b/;
 /** Linhas que leem `.message` de proposito, com justificativa no proprio codigo. */
 const ALLOWED = [

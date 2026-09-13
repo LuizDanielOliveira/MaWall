@@ -47,7 +47,7 @@ await initPtBrI18n();
 const here = dirname(fileURLToPath(import.meta.url));
 // `here` e src/lib; os caminhos abaixo sao relativos a src/.
 const read = (relative) =>
-  readFileSync(resolve(here, "..", relative), "utf8");
+  readFileSync(resolve(here, "..", relative), "utf8").replace(/\r\n/g, "\n");
 
 const NOW = Date.now();
 const MINUTE = 60_000;

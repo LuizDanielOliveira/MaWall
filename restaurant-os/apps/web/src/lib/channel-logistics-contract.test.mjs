@@ -334,3 +334,61 @@ test("logistics events map by FULLCODE and unknown events surface raw instead of
     /return key \? t\(key\) : fullCode\.replaceAll\("_", " "\);/,
   );
 });
+
+test("every timeline code the backend can store has a label, in BOTH catalogues", () => {
+  /*
+   * O fallback cru existe para o evento que ninguem previu — nao para o que o
+   * proprio backend ja grava. Em 12/09/2026 o CAN do parceiro (CANCELLED, de
+   * ORDER_TIMELINE_FULLCODES) caia nele: todo pedido cancelado pelo iFood
+   * terminava a logistica com "CANCELLED" em caixa alta. A lista aqui NAO e
+   * copiada a mao: ela e lida dos dois Sets do materializador, entao o proximo
+   * codigo que o backend passar a gravar reprova este teste ate ganhar rotulo.
+   */
+  const materializer = readFileSync(
+    new URL(
+      "../../../../services/api/src/integrations/channel-order-materializer.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const codesOf = (name) => {
+    const block = materializer.match(
+      new RegExp(`export const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\);`),
+    );
+    assert.ok(block, `materializador sem o Set ${name}`);
+    const codes = [...block[1].matchAll(/'([A-Z_]+)'/g)].map((hit) => hit[1]);
+    assert.ok(codes.length > 0, `${name} lido vazio`);
+    return codes;
+  };
+  const backendCodes = [
+    ...codesOf("DELIVERY_EVENT_FULLCODES"),
+    ...codesOf("ORDER_TIMELINE_FULLCODES"),
+  ];
+  assert.ok(backendCodes.includes("CANCELLED"), "o CAN saiu da leitura");
+
+  const mapBlock = detailPanel.slice(
+    detailPanel.indexOf("const logisticsEventKeys"),
+    detailPanel.indexOf("function logisticsEventLabel"),
+  );
+  const eventsBlock = (catalogue) => {
+    const start = catalogue.indexOf("channelLogistics: {");
+    const events = catalogue.indexOf("events: {", start);
+    return catalogue.slice(events, catalogue.indexOf("},", events));
+  };
+  for (const code of backendCodes) {
+    const entry = mapBlock.match(
+      new RegExp(`\\b${code}:\\s*"orders\\.channelLogistics\\.events\\.(\\w+)"`),
+    );
+    assert.ok(entry, `o painel imprimiria ${code} cru: falta o rotulo`);
+    for (const [name, catalogue] of [
+      ["pt-BR", ptBR],
+      ["en-US", enUS],
+    ]) {
+      assert.match(
+        eventsBlock(catalogue),
+        new RegExp(`\\b${entry[1]}:\\s*"[^"]+"`),
+        `${name} sem channelLogistics.events.${entry[1]} (${code})`,
+      );
+    }
+  }
+});

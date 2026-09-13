@@ -152,6 +152,19 @@ export function getOrderItemsCount(order: Order) {
     .reduce((total, item) => total + item.quantity, 0);
 }
 
+/**
+ * Quantos itens a LINHA da lista anuncia.
+ *
+ * Um pedido CANCELADO inteiro tem todos os itens cancelados junto, e a regra
+ * acima o fazia ler "0 item · R$ 27,00": um total de dinheiro ao lado de um
+ * pedido que parecia vazio. Para ele a linha conta o que foi PEDIDO (a mesma
+ * base do total que ela mostra); nos demais, o cancelado continua de fora.
+ */
+export function getOrderRowItemsCount(order: Order) {
+  if (order.status !== "CANCELLED") return getOrderItemsCount(order);
+  return (order.items ?? []).reduce((total, item) => total + item.quantity, 0);
+}
+
 export function getOrderItemTotalCents(item: OrderItem) {
   return orderItemTotalCents(item);
 }
@@ -488,4 +501,161 @@ export function readChannelFulfillmentNote(
     orderObservations: orderText || null,
     rest: rest.length > 0 ? rest.join("\n") : null,
   };
+}
+
+/**
+ * The FACTS inside the rest of the channel note (after the observations left).
+ *
+ * The server writes the note as prefixed lines because address complement,
+ * neighbourhood, reference, fees and the amount still to collect have no
+ * field of their own (buildChannelFulfillmentNote, integration-sync). The
+ * panel used to print that block raw: five lines of Portuguese in a cramped
+ * grid, repeating the payment section. Here each known prefix becomes a fact
+ * the panel can place where the operator looks for it (address in the
+ * delivery card, fees and "do not collect" in the payment card).
+ *
+ * Nothing is hidden: a line this reader does not recognise goes to
+ * `unknown`, in order, and the panel still prints it. Money values stay as
+ * the server formatted them (already regionalised), never re-parsed.
+ */
+export type ChannelNoteFacts = {
+  /** `Entrega: <line> (<complement . neighbourhood>)`. */
+  address: { line: string; detail: string | null } | null;
+  /** `Ref.: <reference>`: what the courier reads at the door. */
+  reference: string | null;
+  /** `Logistica do parceiro ...`: the partner's courier delivers. */
+  partnerLogistics: boolean;
+  /** `Taxa de entrega: <money>`. */
+  deliveryFee: string | null;
+  /** `Taxas adicionais do parceiro: <money>`. */
+  partnerFees: string | null;
+  /** `Pago no aplicativo ...`: nothing to collect at the door. */
+  prepaid: boolean;
+  /** `A receber na entrega: <money>`. */
+  collect: string | null;
+  /** `Divergencia de <money> entre ...`. */
+  divergence: string | null;
+  /** Lines with no known prefix, kept in order so the panel shows them. */
+  unknown: string[];
+};
+
+const NOTE_FACT_ADDRESS = /^Entrega:\s*(.*)$/i;
+const NOTE_FACT_ADDRESS_DETAIL = /^(.*\S)\s+\(([^()]*)\)$/;
+const NOTE_FACT_REFERENCE = /^Ref\.?:\s*(.*)$/i;
+const NOTE_FACT_PARTNER_LOGISTICS = /^Logistica do parceiro/i;
+const NOTE_FACT_DELIVERY_FEE = /^Taxa de entrega:\s*(.*)$/i;
+const NOTE_FACT_PARTNER_FEES = /^Taxas adicionais do parceiro:\s*(.*)$/i;
+const NOTE_FACT_PREPAID = /^Pago no aplicativo/i;
+const NOTE_FACT_COLLECT = /^A receber na entrega:\s*(.*)$/i;
+const NOTE_FACT_DIVERGENCE = /^Divergencia de\s+(.+?)\s+entre\b/i;
+
+export function readChannelNoteFacts(
+  rest: string | null | undefined,
+): ChannelNoteFacts {
+  const facts: ChannelNoteFacts = {
+    address: null,
+    reference: null,
+    partnerLogistics: false,
+    deliveryFee: null,
+    partnerFees: null,
+    prepaid: false,
+    collect: null,
+    divergence: null,
+    unknown: [],
+  };
+  if (typeof rest !== "string" || !rest.trim()) return facts;
+
+  /**
+   * A value-bearing prefix counts only once and only with a value: a second
+   * `Entrega:` line, or `Taxa de entrega:` with nothing after it, is not a
+   * fact this reader can place, so it goes to `unknown` instead of vanishing.
+   */
+  const take = (
+    line: string,
+    pattern: RegExp,
+    current: string | null,
+  ): string | null => {
+    const value = line.match(pattern)?.[1]?.trim() ?? "";
+    if (current !== null || !value) {
+      facts.unknown.push(line);
+      return current;
+    }
+    return value;
+  };
+
+  for (const raw of rest.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (NOTE_FACT_ADDRESS.test(line)) {
+      const value = line.match(NOTE_FACT_ADDRESS)?.[1]?.trim() ?? "";
+      if (facts.address !== null || !value) {
+        facts.unknown.push(line);
+        continue;
+      }
+      const split = value.match(NOTE_FACT_ADDRESS_DETAIL);
+      const detail = split?.[2]?.trim() ?? "";
+      facts.address =
+        split && detail
+          ? { line: split[1].trim(), detail }
+          : { line: value, detail: null };
+      continue;
+    }
+    if (NOTE_FACT_REFERENCE.test(line)) {
+      facts.reference = take(line, NOTE_FACT_REFERENCE, facts.reference);
+      continue;
+    }
+    if (NOTE_FACT_PARTNER_LOGISTICS.test(line)) {
+      facts.partnerLogistics = true;
+      continue;
+    }
+    if (NOTE_FACT_PARTNER_FEES.test(line)) {
+      facts.partnerFees = take(line, NOTE_FACT_PARTNER_FEES, facts.partnerFees);
+      continue;
+    }
+    if (NOTE_FACT_DELIVERY_FEE.test(line)) {
+      facts.deliveryFee = take(line, NOTE_FACT_DELIVERY_FEE, facts.deliveryFee);
+      continue;
+    }
+    if (NOTE_FACT_PREPAID.test(line)) {
+      facts.prepaid = true;
+      continue;
+    }
+    if (NOTE_FACT_COLLECT.test(line)) {
+      facts.collect = take(line, NOTE_FACT_COLLECT, facts.collect);
+      continue;
+    }
+    if (NOTE_FACT_DIVERGENCE.test(line)) {
+      facts.divergence = take(line, NOTE_FACT_DIVERGENCE, facts.divergence);
+      continue;
+    }
+    facts.unknown.push(line);
+  }
+  return facts;
+}
+
+/**
+ * The PARTNER cancel reason without the machine parenthesis.
+ *
+ * When the partner cancels, the server composes `order.cancelReason` as
+ * `Cancelado no canal pelo parceiro (origem: X, codigo Y, ocorrencia: Z): <free
+ * text>` (describePartnerCancellation, channel-order-materializer). The order
+ * history interpolated it whole, so raw codes such as
+ * ORDER_CANCELLED_BY_CONSUMER reached the operator. This keeps only the free
+ * text the partner wrote; the translated label comes from the caller.
+ *
+ * `partner: false` means the reason was not written by that composer and must
+ * be shown as it is.
+ */
+const PARTNER_CANCEL_HEAD = /^Cancelado no canal pelo parceiro(?:\s*\([^)]*\))?\s*/;
+
+export function readPartnerCancelReason(value: string | null | undefined): {
+  partner: boolean;
+  reason: string | null;
+} {
+  if (typeof value !== "string") return { partner: false, reason: null };
+  const head = value.match(PARTNER_CANCEL_HEAD);
+  if (!head) return { partner: false, reason: value.trim() || null };
+  const tail = value.slice(head[0].length);
+  if (!tail.startsWith(":")) return { partner: true, reason: null };
+  return { partner: true, reason: tail.slice(1).trim() || null };
 }

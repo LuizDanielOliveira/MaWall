@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { initPtBrI18n, registerTsxHooks, staticMarkup } from "./testing/mount-tsx.mjs";
+
+/**
+ * O QUE A LINHA DE PEDIDOS ESCREVE — montada com o catalogo pt-BR de verdade.
+ *
+ * Tres frases que a captura do dono mostrou erradas:
+ *  - "0 item · R$ 27,00": em pt, 0 cai na categoria "one" e o pedido CANCELADO
+ *    inteiro nao contava item nenhum ao lado de um total de dinheiro;
+ *  - "ha 128 min": acima de uma hora o tempo vira horas;
+ *  - "Pago no aplicativo — NAO cobrar na entrega." (a linha gravada pelo
+ *    servidor, sem til) num chip AMARELO: vira o chip NEUTRO "Pago no app". O
+ *    "A receber na entrega" continua literal e com tom de aviso.
+ */
+registerTsxHooks();
+
+const { createElement } = await import("react");
+const { configureFormatting } = await import("../ui/formatters.ts");
+configureFormatting({
+  locale: "pt-BR",
+  currency: "BRL",
+  timeZone: "America/Sao_Paulo",
+});
+const i18n = await initPtBrI18n();
+const { OrderCard } = await import("../components/orders/OrderCard.tsx");
+const { getOrderRowItemsCount } = await import("../components/orders/orders.utils.ts");
+
+const AGORA = Date.parse("2026-09-12T19:18:30.000Z");
+
+const pedido = (extra = {}) => ({
+  id: "ord-8208",
+  code: "8208",
+  origin: "IFOOD",
+  channel: "DELIVERY",
+  status: "DELIVERED",
+  createdAt: new Date(AGORA - 5 * 60_000).toISOString(),
+  items: [],
+  totalCents: 2700,
+  delivery: null,
+  channelLink: null,
+  fulfillmentNote: null,
+  ...extra,
+});
+
+const item = (quantity, status) => ({
+  id: `i-${quantity}-${status}`,
+  quantity,
+  status,
+  unitPriceCents: 1000,
+});
+
+function linha(order) {
+  return staticMarkup(
+    createElement(OrderCard, {
+      order,
+      selected: false,
+      now: AGORA,
+      onSelect: () => {},
+    }),
+  );
+}
+
+const semTags = (html) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+
+test("pedido cancelado inteiro conta o que foi pedido; zero le '0 itens'", async () => {
+  const cancelado = pedido({
+    status: "CANCELLED",
+    items: [item(1, "CANCELLED"), item(2, "CANCELLED")],
+  });
+  assert.equal(getOrderRowItemsCount(cancelado), 3);
+  assert.ok(semTags(await linha(cancelado)).includes("3 itens"));
+
+  // Nos demais, o item cancelado continua de fora.
+  const vivo = pedido({ status: "IN_PREPARATION", items: [item(1, "CANCELLED"), item(2, "PENDING")] });
+  assert.equal(getOrderRowItemsCount(vivo), 2);
+
+  const vazio = semTags(await linha(pedido({ status: "CANCELLED", items: [] })));
+  assert.ok(vazio.includes("0 itens"), `"0 item" voltou: ${vazio}`);
+  assert.doesNotMatch(vazio, /\b0 item\b(?!s)/);
+});
+
+test("acima de 60 min o tempo vira horas; abaixo continua em minutos", async () => {
+  const antigo = semTags(
+    await linha(pedido({ createdAt: new Date(AGORA - 128 * 60_000).toISOString() })),
+  );
+  assert.ok(antigo.includes(i18n.t("orders.row.sinceElapsed", { elapsed: "2h08" })), antigo);
+  assert.doesNotMatch(antigo, /h[aá] \d{2,} min/);
+
+  const recente = semTags(
+    await linha(pedido({ createdAt: new Date(AGORA - 12 * 60_000).toISOString() })),
+  );
+  assert.ok(recente.includes(i18n.t("orders.row.since", { count: 12 })), recente);
+});
+
+test("a linha gravada 'Pago no aplicativo' vira o chip neutro; 'A receber' fica aviso", async () => {
+  const nota = [
+    "Entrega: Rua A, 10",
+    "Pago no aplicativo — NAO cobrar na entrega.",
+  ].join("\n");
+  const pago = await linha(pedido({ fulfillmentNote: nota }));
+  assert.match(
+    pago,
+    new RegExp(`class="order-row-chip" data-tone="neutral">${i18n.t("orders.row.prepaidChip")}<`),
+  );
+  assert.doesNotMatch(semTags(pago), /\bNAO\b/, "a linha crua do servidor voltou para a tela");
+
+  const receber = await linha(
+    pedido({ fulfillmentNote: "A receber na entrega: R$ 27,00 (troco para R$ 50,00)" }),
+  );
+  assert.match(
+    receber,
+    /class="order-row-chip" data-tone="warning">A receber na entrega: R\$ 27,00/,
+  );
+});
+
+test("o cabecalho da lista vazia le '0 pedidos', nao '0 pedido'", () => {
+  // Em pt, 0 cai na categoria "one" do CLDR; sem `_zero` o recorte vazio
+  // (ex.: Filtros num status sem pedido) dizia "0 pedido".
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 0 }), "0 pedidos");
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 1 }), "1 pedido");
+  assert.equal(i18n.t("orders.center.ordersCount", { count: 12 }), "12 pedidos");
+});

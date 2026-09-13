@@ -14,13 +14,13 @@ const platformSource = await readFile(
   new URL("../pages/PlatformAccountsPage.tsx", import.meta.url),
   "utf8",
 );
-const identityServiceSource = await readFile(
+const identityServiceSource = (await readFile(
   new URL(
     "../../../../services/api/src/auth/identity-action.service.ts",
     import.meta.url,
   ),
   "utf8",
-);
+)).replace(/\r\n/g, "\n");
 // Os passos moram em `onboarding-steps.ts` desde 03/09/2026 (para o portao de
 // deriva do catalogo de ajuda le-los); o servico reexporta. O contrato le os dois.
 const onboardingSource =

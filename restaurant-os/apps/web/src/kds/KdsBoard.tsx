@@ -26,6 +26,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
@@ -45,6 +46,9 @@ import {
 } from "./offline-queue";
 import { useKdsWallClock } from "./kds-clock";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
+import { nextShownId } from "./kds-fit";
+import { ticketOnScreen } from "./kds-shown";
+import { acceptsKdsShortcut } from "./kds-keyboard";
 import {
   buildSnapshot,
   buildSuggestions,
@@ -78,6 +82,7 @@ import {
   subscribeKdsSound,
 } from "./kds-sounds";
 import { KdsEmptyIntegrated, KdsEmptyKiosk } from "./KdsEmpty";
+import { KdsFlowView } from "./KdsFlowView";
 import { KdsFocusView } from "./KdsFocusView";
 import { KdsHistoryDrawer } from "./KdsHistory";
 import { KdsPassView } from "./KdsPassView";
@@ -88,6 +93,8 @@ import {
   type RemoteDataState,
 } from "../lib/remote-data-state";
 import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
+import { KdsTicketDetails } from "./KdsTicketDetails";
+import { useKdsTicketDetails } from "./use-kds-ticket-details";
 import {
   UNDO_WINDOW_MS,
   loadPendingActions,
@@ -145,9 +152,18 @@ type KdsBoardProps = {
   forcedView?: KdsView | null;
   focusedTicketId?: string | null;
   onPendingCountChange?: (count: number) => void;
+  /** Kiosk page controls kept inside the board's bar, never floating over it. */
+  kioskAside?: ReactNode;
 };
 
 const STALE_AFTER_MS = 2 * 60_000;
+
+function kdsScrollBehavior(): ScrollBehavior {
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    ? "auto"
+    : "smooth";
+}
 
 /** Recalcula agregados no máximo a cada 10s (os cronômetros são à parte). */
 function useCoarseNow(deadlines: number[]): number {
@@ -194,6 +210,7 @@ export function KdsBoard({
   forcedView,
   focusedTicketId,
   onPendingCountChange,
+  kioskAside,
 }: KdsBoardProps) {
   const { t } = useTranslation();
   const realtime = useRealtime();
@@ -363,6 +380,15 @@ export function KdsBoard({
         : buildSnapshot(sourceTickets, coarseNow, fallbackPrep, locale),
     [sourceTickets, coarseNow, fallbackPrep, locale],
   );
+  const { ticket: detailTicket, open: selectDetailTicket, close: closeDetails } = useKdsTicketDetails(
+    snapshot.tickets,
+    `${pendingScopeId}:${kind}:${demo ? "demo" : "live"}`,
+    boardRef,
+  );
+  const openDetails = useCallback((id: string) => {
+    setSelectedTicketId(id);
+    selectDetailTicket(id);
+  }, [selectDetailTicket]);
 
   const setView = useCallback(
     (next: KdsView) => {
@@ -887,6 +913,11 @@ export function KdsBoard({
   }, [onRefresh, t]);
 
   // ---- Foco vindo de alertas ----------------------------------------------
+  // The selected ticket is protected from every cut (Foco and Fluxo keep it
+  // inside the visible slice), so it is on screen after the next render. The
+  // scroll only helps the views that still scroll (Estacoes, Grade, Passe):
+  // "nearest" never moves a board that already shows it, and it jumps
+  // instead of gliding when the operator asked for less motion.
   useEffect(() => {
     if (!focusedTicketId) return;
     setStatus("ALL");
@@ -896,7 +927,7 @@ export function KdsBoard({
         ?.querySelector<HTMLElement>(
           `[data-kds-ticket-id="${focusedTicketId}"]`,
         )
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        ?.scrollIntoView({ behavior: kdsScrollBehavior(), block: "nearest" });
     }, 120);
     return () => window.clearTimeout(timer);
   }, [focusedTicketId]);
@@ -905,23 +936,45 @@ export function KdsBoard({
     setSelectedTicketId(ticketId);
     boardRef.current
       ?.querySelector<HTMLElement>(`[data-kds-ticket-id="${ticketId}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      ?.scrollIntoView({ behavior: kdsScrollBehavior(), block: "nearest" });
   }, []);
+
+  // ---- A selecao aponta o que a tela mostra ----------------------------------
+  // Verificacao 3 (13/09/2026): no Fluxo a 1280x640 o cartao na janela de
+  // desfazer ocupa a coluna, o 'n' escolhia o ticket seguinte atras da porta
+  // (sem marca de selecao) e o Espaco o marcava pronto sem ninguem ver. Depois
+  // que o encaixe assenta, a selecao que nao ficou inteira na tela anda para o
+  // proximo ticket que esta na tela quando veio do 'n' (pular o que nao cabe),
+  // e sai nos outros casos: o Espaco nunca age sobre o que a tela nao aponta.
+  const selectionSkip = useRef<{ id: string; steps: number } | null>(null);
+  const reconcileSelection = useCallback(() => {
+    const board = boardRef.current;
+    if (!board || !selectedTicketId) return;
+    if (ticketOnScreen(board, selectedTicketId)) {
+      selectionSkip.current = null;
+      return;
+    }
+    const skip = selectionSkip.current;
+    selectionSkip.current = null;
+    if (skip?.id === selectedTicketId && skip.steps < filtered.length) {
+      const next = nextShownId(
+        filtered.map((vm) => vm.id),
+        selectedTicketId,
+        (id) => ticketOnScreen(board, id),
+      );
+      if (next) {
+        selectionSkip.current = { id: next, steps: skip.steps + 1 };
+        setSelectedTicketId(next);
+        return;
+      }
+    }
+    setSelectedTicketId(null);
+  }, [filtered, selectedTicketId]);
 
   // ---- Atalhos de teclado --------------------------------------------------
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "SELECT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (!acceptsKdsShortcut(event, boardRef.current)) return;
 
       const stationsCycle = ["ALL", ...snapshot.stations.map((s) => s.id)];
       if (event.key >= "1" && event.key <= "5") {
@@ -939,6 +992,7 @@ export function KdsBoard({
             (vm) => vm.id === selectedTicketId,
           );
           const next = filtered[(currentIndex + 1) % filtered.length];
+          selectionSkip.current = { id: next.id, steps: 0 };
           focusTicket(next.id);
           break;
         }
@@ -948,6 +1002,14 @@ export function KdsBoard({
           const vm = filtered.find((entry) => entry.id === selectedTicketId);
           if (!vm) return;
           event.preventDefault();
+          if (busyTicketId === vm.id) return;
+          // Nem sobre o que nao esta inteiro na tela: primeiro ele vem para a
+          // vista (as vistas que rolam), e o proximo Espaco age.
+          const board = boardRef.current;
+          if (board && !ticketOnScreen(board, vm.id)) {
+            focusTicket(vm.id);
+            return;
+          }
           // O atalho respeita as mesmas permissões dos botões.
           if (pending.has(vm.id)) {
             undoAction(vm);
@@ -996,6 +1058,7 @@ export function KdsBoard({
     pinnedStationLocked,
     mode,
     pending,
+    busyTicketId,
     runAction,
     undoAction,
     onEnterKiosk,
@@ -1147,14 +1210,39 @@ export function KdsBoard({
     { id: "pass", label: t("kds.views.pass") },
   ];
 
+  // What the operator chose to look at. A change re-measures the fit of Foco
+  // and Fluxo and never animates (the FLIP only plays on real events).
+  const viewLayoutKey = [
+    view,
+    mode,
+    kind,
+    status,
+    effectiveStationId,
+    extra.origins.join(","),
+    extra.flags.join(","),
+    demo ? "demo" : "live",
+  ].join("|");
+
   const pinnedStationName = resolvedPinnedStation
     ? (snapshot.stations.find((station) => station.id === resolvedPinnedStation)
         ?.name ?? pinnedStation)
     : null;
 
+  const boundaryState = demo ? "ready" : remoteState;
+
   return (
+    <>
+    {/*
+      The kiosk page keeps its help and fullscreen hint in the board bar. When
+      the boundary shows a loading, forbidden or failed panel instead of the
+      board, that bar does not exist: the same controls sit above the panel,
+      in the page flow (never floating), so a broken screen still has help.
+    */}
+    {kioskAside && !isRemoteDataRenderable(boundaryState) && (
+      <div className="kds-kiosk-aside is-standalone">{kioskAside}</div>
+    )}
     <RemoteDataBoundary
-      state={demo ? "ready" : remoteState}
+      state={boundaryState}
       updatedAt={dataUpdatedAt}
       surface={`kds-${kind}`}
       onRetry={onRefresh}
@@ -1162,6 +1250,7 @@ export function KdsBoard({
     >
       <section
         ref={boardRef}
+        tabIndex={-1}
         className={`kds-board mode-${mode} kind-${kind} pressure-${snapshot.pressure.level}`}
         aria-label={t(kind === "bar" ? "kds.board.ariaBar" : "kds.board.aria")}
       >
@@ -1433,6 +1522,52 @@ export function KdsBoard({
                 ))}
               </div>
             )}
+            {kioskAside && <div className="kds-kiosk-aside">{kioskAside}</div>}
+          </div>
+        )}
+
+        {/*
+          NO FLOATING CARD ON AN OPERATION SCREEN (12/09/2026). Both messages
+          were fixed cards at the same spot over the pass rail, one covering
+          the other. They are one band in the board's flow now, right under
+          the controls; the fit of Foco and Fluxo measures again when it
+          takes height.
+        */}
+        {(message || offline.droppedCount > 0) && (
+          <div className="kds-messages" role="alert">
+            {message && (
+              <p className="kds-message">
+                <span>{message}</span>
+                <button
+                  type="button"
+                  aria-label={t("kds.board.closeMessage")}
+                  onClick={() => setMessage(null)}
+                >
+                  <X size={14} />
+                </button>
+              </p>
+            )}
+            {/*
+              Toque DESCARTADO - o servidor recusou o reenvio, ou a fila
+              estourou. Este aviso exige um clique de proposito: e trabalho que
+              nunca vai sair daqui, e o cozinheiro precisa refazer o gesto na
+              tela em vez de descobrir na expedicao que o prato nunca foi
+              marcado.
+            */}
+            {offline.droppedCount > 0 && (
+              <p className="kds-message">
+                <span>
+                  {t("kds.offline.dropped", { count: offline.droppedCount })}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("kds.board.closeMessage")}
+                  onClick={() => offlineScope && clearKdsDroppedCount(offlineScope)}
+                >
+                  <X size={14} />
+                </button>
+              </p>
+            )}
           </div>
         )}
 
@@ -1573,9 +1708,35 @@ export function KdsBoard({
               void runItemReady(vm, orderItemId)
             }
             onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
             onRelease={releaseOrder}
             onSignalReady={signalChannelReady}
             onFocusTicket={focusTicket}
+            layoutKey={viewLayoutKey}
+            onOpenView={setView}
+            onSettled={reconcileSelection}
+          />
+        ) : view === "flow" ? (
+          <KdsFlowView
+            kind={kind}
+            mode={mode}
+            filtered={filtered}
+            coarseNow={coarseNow}
+            busyTicketId={busyTicketId}
+            recentIds={recentIds}
+            selectedTicketId={selectedTicketId}
+            demo={demo}
+            pending={pending}
+            permissions={commandPermissions}
+            onAction={runAction}
+            onUndo={undoAction}
+            onItemReady={(vm, orderItemId) =>
+              void runItemReady(vm, orderItemId)
+            }
+            onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
+            layoutKey={viewLayoutKey}
+            onSettled={reconcileSelection}
           />
         ) : view === "pass" ? (
           <KdsPassView
@@ -1599,7 +1760,6 @@ export function KdsBoard({
             mode={mode}
             filtered={filtered}
             coarseNow={coarseNow}
-            fallbackPrep={fallbackPrep}
             busyTicketId={busyTicketId}
             recentIds={recentIds}
             selectedTicketId={selectedTicketId}
@@ -1612,6 +1772,19 @@ export function KdsBoard({
               void runItemReady(vm, orderItemId)
             }
             onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
+          />
+        )}
+
+        {detailTicket && (
+          <KdsTicketDetails
+            vm={detailTicket}
+            mode={mode}
+            busy={busyTicketId === detailTicket.id}
+            canReady={commandPermissions.canReady}
+            demo={demo}
+            onClose={closeDetails}
+            onItemReady={(vm, orderItemId) => void runItemReady(vm, orderItemId)}
           />
         )}
 
@@ -1622,45 +1795,16 @@ export function KdsBoard({
           onClose={() => setHistoryOpen(false)}
         />
 
-        {message && (
-          <div className="kds-message" role="alert">
-            {message}
-            <button
-              type="button"
-              aria-label={t("kds.board.closeMessage")}
-              onClick={() => setMessage(null)}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {/*
-        Toque DESCARTADO — o servidor recusou o reenvio, ou a fila estourou.
-        Este aviso exige um clique de proposito: e trabalho que nunca vai sair
-        daqui, e o cozinheiro precisa refazer o gesto na tela em vez de
-        descobrir na expedicao que o prato nunca foi marcado.
-      */}
-        {offline.droppedCount > 0 && (
-          <div className="kds-message" role="alert">
-            {t("kds.offline.dropped", { count: offline.droppedCount })}
-            <button
-              type="button"
-              aria-label={t("kds.board.closeMessage")}
-              onClick={() => offlineScope && clearKdsDroppedCount(offlineScope)}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
         {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
       </section>
     </RemoteDataBoundary>
+    </>
   );
 }
 
-// ---- Colunas (Fluxo / Estações / Grade) ------------------------------------
+// ---- Colunas (Estações / Grade) ---------------------------------------------
+// Fluxo mora em KdsFlowView.tsx desde 12/09/2026: cabe sem rolar e anuncia o
+// que corta. Estes dois quadros ainda rolam e ficam como estavam.
 
 function KdsColumns({
   view,
@@ -1668,7 +1812,6 @@ function KdsColumns({
   mode,
   filtered,
   coarseNow,
-  fallbackPrep,
   busyTicketId,
   recentIds,
   selectedTicketId,
@@ -1679,13 +1822,13 @@ function KdsColumns({
   onUndo,
   onItemReady,
   onSelect,
+  onOpenDetails,
 }: {
   view: KdsView;
   kind: KdsKind;
   mode: KdsMode;
   filtered: KdsTicketVM[];
   coarseNow: number;
-  fallbackPrep: number;
   busyTicketId: string | null;
   recentIds: Set<string>;
   selectedTicketId: string | null;
@@ -1696,6 +1839,7 @@ function KdsColumns({
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  onOpenDetails: (ticketId: string) => void;
 }) {
   const { t } = useTranslation();
   const locale = getActiveFormatting().locale;
@@ -1706,44 +1850,27 @@ function KdsColumns({
         { id: "grid", title: t("kds.views.gridTitle"), tickets: filtered },
       ];
     }
-    if (view === "stations") {
-      const map = new Map<
-        string,
-        { id: string; title: string; tickets: KdsTicketVM[] }
-      >();
-      for (const vm of filtered) {
-        const key = vm.stationId || "none";
-        const entry: {
-          id: string;
-          title: string;
-          tickets: KdsTicketVM[];
-        } = map.get(key) ?? {
-          id: key,
-          title: vm.stationName ?? t("kds.ticket.noStation"),
-          tickets: [],
-        };
-        entry.tickets.push(vm);
-        map.set(key, entry);
-      }
-      return [...map.values()].sort((a, b) =>
-        a.title.localeCompare(b.title, locale),
-      );
+    const map = new Map<
+      string,
+      { id: string; title: string; tickets: KdsTicketVM[] }
+    >();
+    for (const vm of filtered) {
+      const key = vm.stationId || "none";
+      const entry: {
+        id: string;
+        title: string;
+        tickets: KdsTicketVM[];
+      } = map.get(key) ?? {
+        id: key,
+        title: vm.stationName ?? t("kds.ticket.noStation"),
+        tickets: [],
+      };
+      entry.tickets.push(vm);
+      map.set(key, entry);
     }
-    const byStatus = (status: KdsTicketVM["status"]) =>
-      filtered.filter((vm) => vm.status === status);
-    return [
-      { id: "OPEN", title: t("kds.flow.open"), tickets: byStatus("OPEN") },
-      {
-        id: "IN_PREPARATION",
-        title: t("kds.filterbar.preparing"),
-        tickets: byStatus("IN_PREPARATION"),
-      },
-      {
-        id: "READY",
-        title: t("kds.filterbar.ready"),
-        tickets: byStatus("READY"),
-      },
-    ];
+    return [...map.values()].sort((a, b) =>
+      a.title.localeCompare(b.title, locale),
+    );
   }, [view, filtered, locale, t]);
 
   return (
@@ -1773,9 +1900,6 @@ function KdsColumns({
               <span className="kds-column-meta">
                 {group.tickets.length > 0 &&
                   t("kds.column.avg", { minutes: columnAvg })}
-                {view === "flow" &&
-                  group.id !== "READY" &&
-                  ` · ${t("kds.column.limit", { minutes: fallbackPrep })}`}
               </span>
             </header>
             <div className="kds-column-scroll">
@@ -1798,6 +1922,7 @@ function KdsColumns({
                   onUndo={onUndo}
                   onItemReady={onItemReady}
                   onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
                 />
               ))}
             </div>
