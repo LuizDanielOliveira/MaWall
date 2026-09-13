@@ -834,7 +834,11 @@
   --kds-fab-reserve: max(0px, calc(80px - var(--ros-shell-content-pad, 32px)));
 }
 
-.kds-board.mode-integrated .kds-stage.view-flow .kds-column:last-child .kds-column-scroll {
+/* `:last-of-type`, nao `:last-child` (13/09/2026, verificacao 4): a copia do
+   ticket que sai da tela (`use-kds-motion.ts`) entra por 200ms como ultimo
+   filho do palco; com `:last-child` a reserva sumia nesse intervalo, o encaixe
+   media Prontos sem ela e a porta ficava por baixo do botao. */
+.kds-board.mode-integrated .kds-stage.view-flow .kds-column:last-of-type .kds-column-scroll {
   padding-bottom: var(--kds-fab-reserve);
 }
 
