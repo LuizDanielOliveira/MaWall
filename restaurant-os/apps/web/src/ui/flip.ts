@@ -134,14 +134,62 @@ export function readFlipSnapshot(root: HTMLElement, attribute: string): FlipSnap
 }
 
 const flying = new WeakMap<HTMLElement, Set<Animation>>();
-const running = new WeakMap<Element, Animation>();
+const running = new WeakMap<Element, () => void>();
+const stops = new WeakMap<Animation, () => void>();
 
 export function hasFlyingFlips(root: HTMLElement): boolean {
   return (flying.get(root)?.size ?? 0) > 0;
 }
 
 export function cancelFlips(root: HTMLElement): void {
-  for (const animation of [...(flying.get(root) ?? [])]) animation.cancel();
+  for (const animation of [...(flying.get(root) ?? [])]) stops.get(animation)?.();
+}
+
+/** Keep all motion in a surface cancellable, including arrivals and exit copies. */
+export function trackFlipAnimation(
+  root: HTMLElement,
+  element: HTMLElement,
+  animation: Animation,
+  onRelease?: () => void,
+): () => void {
+  running.get(element)?.();
+  const doc = root.ownerDocument;
+  const preference = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const group = flying.get(root) ?? new Set<Animation>();
+  flying.set(root, group);
+  group.add(animation);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    group.delete(animation);
+    stops.delete(animation);
+    if (running.get(element) === stop) running.delete(element);
+    animation.removeEventListener?.("finish", release);
+    animation.removeEventListener?.("cancel", release);
+    doc.removeEventListener?.("visibilitychange", onVisibility);
+    preference?.removeEventListener?.("change", onPreference);
+    onRelease?.();
+  };
+  const stop = () => {
+    // WAAPI queues its cancel event. Release now, so a subsequent commit
+    // cannot mistake an already cancelled animation for an in-flight one.
+    release();
+    animation.cancel();
+  };
+  const onVisibility = () => {
+    if (doc.hidden) stop();
+  };
+  const onPreference = () => {
+    if (preference?.matches) stop();
+  };
+  running.set(element, stop);
+  stops.set(animation, stop);
+  animation.addEventListener?.("finish", release);
+  animation.addEventListener?.("cancel", release);
+  doc.addEventListener?.("visibilitychange", onVisibility);
+  preference?.addEventListener?.("change", onPreference);
+  return stop;
 }
 
 export function playFlip(
@@ -160,12 +208,15 @@ export function playFlip(
     if (!element || typeof element.animate !== "function") continue;
     const rect = element.getBoundingClientRect();
     if (
+      rect.width === 0 || rect.height === 0 ||
       rect.bottom < -view.innerHeight * (OFFSCREEN_FACTOR - 1) ||
-      rect.top > view.innerHeight * OFFSCREEN_FACTOR
+      rect.top > view.innerHeight * OFFSCREEN_FACTOR ||
+      rect.right < -view.innerWidth * (OFFSCREEN_FACTOR - 1) ||
+      rect.left > view.innerWidth * OFFSCREEN_FACTOR
     ) {
       continue;
     }
-    running.get(element)?.cancel();
+    running.get(element)?.();
     const scale = move.sx !== 1 || move.sy !== 1 ? ` scale(${move.sx}, ${move.sy})` : "";
     const frames: Keyframe[] = [
       { transformOrigin: "top left", transform: `translate(${move.dx}px, ${move.dy}px)${scale}` },
@@ -173,16 +224,7 @@ export function playFlip(
     ];
     const animation = animateWithFallback(element, frames, timing);
     if (!animation) continue;
-    running.set(element, animation);
-    const group = flying.get(root) ?? new Set<Animation>();
-    flying.set(root, group);
-    group.add(animation);
-    const release = () => {
-      group.delete(animation);
-      if (running.get(element) === animation) running.delete(element);
-    };
-    animation.addEventListener?.("finish", release);
-    animation.addEventListener?.("cancel", release);
+    trackFlipAnimation(root, element, animation);
     started.push(animation);
   }
   return started;

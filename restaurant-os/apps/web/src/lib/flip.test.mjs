@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   FLIP_CAP,
   arrivedIds,
+  cancelFlips,
   decideFlip,
   hasFlyingFlips,
   planFlip,
@@ -77,16 +78,19 @@ test("decideFlip: montagem, troca de vista e refetch nunca animam", () => {
   assert.equal(decideFlip({ settled: true, previous: same, eventKey: "e2", layoutKey: "flow", flying: false }), "animate");
 });
 
-function fakeDom({ reduce = false, hidden = false, innerHeight = 900 } = {}) {
+function fakeDom({ reduce = false, hidden = false, innerHeight = 900, asyncCancel = false } = {}) {
   const listeners = [];
+  const preference = new EventTarget();
+  preference.matches = reduce;
   const view = {
     innerHeight,
-    matchMedia: () => ({ matches: reduce }),
+    innerWidth: 1200,
+    matchMedia: () => preference,
     getComputedStyle: () => ({
       getPropertyValue: (name) => (name === "--ros-duration-drawer" ? " 0.52s" : ""),
     }),
   };
-  const doc = { hidden, defaultView: view };
+  const doc = Object.assign(new EventTarget(), { hidden, defaultView: view });
   const animations = [];
   function element(id, rect) {
     return {
@@ -107,7 +111,14 @@ function fakeDom({ reduce = false, hidden = false, innerHeight = 900 } = {}) {
           addEventListener: (type, handler) => {
             handlers[type] = handler;
           },
-          cancel: () => handlers.cancel?.(),
+          removeEventListener: (type, handler) => {
+            if (handlers[type] === handler) delete handlers[type];
+          },
+          cancelled: false,
+          cancel() {
+            this.cancelled = true;
+            if (!asyncCancel) handlers.cancel?.();
+          },
           finish: () => handlers.finish?.(),
         };
         animations.push(animation);
@@ -124,7 +135,7 @@ function fakeDom({ reduce = false, hidden = false, innerHeight = 900 } = {}) {
     getBoundingClientRect: () => ({ left: 10, top: 20, width: 1000, height: 800 }),
     querySelectorAll: () => ({ forEach: (callback) => children.forEach(callback) }),
   };
-  return { root, children, element, animations };
+  return { root, children, element, animations, doc, preference };
 }
 
 test("readFlipSnapshot: posicao relativa ao conteudo rolado da raiz", () => {
@@ -176,4 +187,45 @@ test("readDurationToken: le ms ou s do token e cai no fallback", () => {
   const element = dom.element("x", box(0, 0));
   assert.equal(readDurationToken(element, "--ros-duration-drawer", 1), 520);
   assert.equal(readDurationToken(element, "--ros-duration-missing", 360), 360);
+});
+
+test("cancelFlips: libera o registro antes do evento cancel assincrono do navegador", () => {
+  const dom = fakeDom({ asyncCancel: true });
+  dom.children.push(dom.element("b", box(0, 60)));
+  const [animation] = playFlip(dom.root, "data-flip-id", [{ id: "b", dx: 0, dy: 40, sx: 1, sy: 1 }], {
+    duration: 520, easing: "ease-out",
+  });
+  assert.equal(hasFlyingFlips(dom.root), true);
+  cancelFlips(dom.root);
+  assert.equal(animation.cancelled, true);
+  assert.equal(hasFlyingFlips(dom.root), false);
+});
+
+test("playFlip: ocultar a aba ou ativar movimento reduzido interrompe o voo atual", () => {
+  for (const change of ["hidden", "reduced"]) {
+    const dom = fakeDom({ asyncCancel: true });
+    dom.children.push(dom.element("b", box(0, 60)));
+    const [animation] = playFlip(dom.root, "data-flip-id", [{ id: "b", dx: 0, dy: 40, sx: 1, sy: 1 }], {
+      duration: 520, easing: "ease-out",
+    });
+    if (change === "hidden") {
+      dom.doc.hidden = true;
+      dom.doc.dispatchEvent(new Event("visibilitychange"));
+    } else {
+      dom.preference.matches = true;
+      dom.preference.dispatchEvent(new Event("change"));
+    }
+    assert.equal(animation.cancelled, true, change);
+    assert.equal(hasFlyingFlips(dom.root), false, change);
+  }
+});
+
+test("playFlip: ignora caixas sem area e fora do viewport horizontal", () => {
+  for (const rect of [box(0, 60, 0), box(0, 60, 100, 0), box(2400, 60), box(-2400, 60)]) {
+    const dom = fakeDom();
+    dom.children.push(dom.element("b", rect));
+    assert.equal(playFlip(dom.root, "data-flip-id", [{ id: "b", dx: 0, dy: 40, sx: 1, sy: 1 }], {
+      duration: 520, easing: "ease-out",
+    }).length, 0);
+  }
 });

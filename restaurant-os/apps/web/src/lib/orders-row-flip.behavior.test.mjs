@@ -37,6 +37,7 @@ const ROW_HEIGHT = 70;
 
 function flipEnvironment() {
   const animations = [];
+  const visualOffsets = new WeakMap();
   const originalAnimate = HTMLElement.prototype.animate;
   const originalRect = HTMLElement.prototype.getBoundingClientRect;
   const originalMedia = window.matchMedia;
@@ -46,7 +47,7 @@ function flipEnvironment() {
   HTMLElement.prototype.getBoundingClientRect = function rect() {
     const rows = [...document.querySelectorAll("[data-flip-id]")];
     const index = rows.indexOf(this.closest?.("[data-flip-id]") ?? this);
-    const top = index >= 0 ? 40 + index * ROW_HEIGHT : 0;
+    const top = (index >= 0 ? 40 + index * ROW_HEIGHT : 0) + (visualOffsets.get(this) ?? 0);
     const height = index >= 0 ? ROW_HEIGHT - 6 : 600;
     return { x: 0, y: top, top, left: 0, right: 800, bottom: top + height, width: 800, height };
   };
@@ -61,6 +62,9 @@ function flipEnvironment() {
       oncancel: null,
       addEventListener(type, listener) {
         listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      },
+      removeEventListener(type, listener) {
+        listeners.set(type, (listeners.get(type) ?? []).filter((current) => current !== listener));
       },
       cancel() {
         this.cancelled = true;
@@ -83,7 +87,9 @@ function flipEnvironment() {
     },
     setReduced(value) {
       media.matches = value;
+      media.dispatchEvent(new Event("change"));
     },
+    setVisualOffset: (element, offset) => visualOffsets.set(element, offset),
     restore() {
       HTMLElement.prototype.animate = originalAnimate;
       HTMLElement.prototype.getBoundingClientRect = originalRect;
@@ -294,6 +300,91 @@ test("movimento reduzido: a troca acontece e nada anima", async () => {
     );
     assert.equal(env.animations.length, 0);
     assert.equal(view.element.querySelectorAll("[data-operational-change]").length, 0);
+  } finally {
+    await view.unmount();
+    env.restore();
+  }
+});
+
+test("desmontar cancela movimentos e chegadas, sem deixar efeitos na linha retirada", async () => {
+  const { env, view } = await setup();
+  try {
+    const next = base();
+    next[1] = grupo("producao", [pedido("n1", "IN_PREPARATION"), ...next[1].orders]);
+    await view.render(props(next));
+    const row = view.element.querySelector('[data-flip-id="n1"]');
+    assert.ok(flips(env).length > 0 && row.hasAttribute("data-operational-change"));
+    await view.unmount();
+    assert.ok(env.animations.every((animation) => animation.cancelled));
+    assert.equal(row.hasAttribute("data-operational-change"), false);
+  } finally {
+    env.restore();
+  }
+});
+
+test("recorte pendente interrompe o movimento anterior imediatamente e nao o repete", async () => {
+  const { env, view } = await setup();
+  try {
+    const next = base();
+    next[1] = grupo("producao", [pedido("n1", "IN_PREPARATION"), ...next[1].orders]);
+    await view.render(props(next));
+    const count = env.animations.length;
+    assert.ok(count > 0);
+    await view.render(props(next, { layoutKey: "pagina=2", settled: false }));
+    assert.ok(env.animations.every((animation) => animation.cancelled));
+    await view.render(props(base(), { layoutKey: "pagina=2" }));
+    assert.equal(env.animations.length, count);
+  } finally {
+    await view.unmount();
+    env.restore();
+  }
+});
+
+test("trocar o no raiz e uma montagem, mesmo com chave de layout igual", async () => {
+  const env = flipEnvironment();
+  const { useFlip } = loadComponent("ui/use-flip.ts");
+  function Surface({ rootKey, ids }) {
+    const rootRef = React.useRef(null);
+    useFlip(rootRef, {
+      attribute: "data-flip-id",
+      eventKey: ids.join(","),
+      layoutKey: "same",
+      timing: { duration: 520, easing: "ease-out" },
+    });
+    return React.createElement("div", { ref: rootRef, key: rootKey },
+      ...ids.map((id) => React.createElement("div", { key: id, "data-flip-id": id }, id)));
+  }
+  const view = await mount(Surface, { rootKey: "first", ids: ["a", "b"] });
+  try {
+    await view.render({ rootKey: "first", ids: ["b", "a"] });
+    assert.equal(env.animations.length, 2);
+    await view.render({ rootKey: "replacement", ids: ["a", "b"] });
+    assert.equal(env.animations.length, 2, "o no novo herdou a geometria do no desmontado");
+    assert.ok(env.animations.every((animation) => animation.cancelled));
+  } finally {
+    await view.unmount();
+    env.restore();
+  }
+});
+
+test("refetch durante chegada preserva a posicao final, sem medir a linha no meio do voo", async () => {
+  const { env, view } = await setup();
+  try {
+    const next = base();
+    next[1] = grupo("producao", [...next[1].orders, pedido("n1", "IN_PREPARATION")]);
+    await view.render(props(next));
+    assert.equal(flips(env).length, 0, "a chegada ao fim nao desloca os vizinhos");
+    const row = view.element.querySelector('[data-flip-id="n1"]');
+    env.setVisualOffset(row, 4);
+    await view.render(props(next, { now: AGORA + 30_000 }));
+    const moved = [
+      grupo("prontos", [...next[0].orders, pedido("n1", "READY")]),
+      grupo("producao", base()[1].orders),
+    ];
+    await view.render(props(moved));
+    const animation = flips(env).find((item) => item.element.getAttribute("data-flip-id") === "n1");
+    assert.ok(animation);
+    assert.equal(animation.frames[0].transform, `translate(0px, ${2 * ROW_HEIGHT}px)`);
   } finally {
     await view.unmount();
     env.restore();

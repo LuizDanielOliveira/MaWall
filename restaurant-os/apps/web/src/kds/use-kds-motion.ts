@@ -1,12 +1,15 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import {
   FLIP_CAP,
+  cancelFlips,
   flipMotionAllowed,
+  hasFlyingFlips,
   planFlip,
   playFlip,
   readDurationToken,
   readEasingToken,
   readFlipSnapshot,
+  trackFlipAnimation,
   type FlipBox,
   type FlipSnapshot,
   type FlipTiming,
@@ -14,6 +17,7 @@ import {
 import { useFlip } from "../ui/use-flip";
 import {
   KDS_FLIP_ATTRIBUTE,
+  KDS_TOUCH_WINDOW_MS,
   kdsMotionEventKey,
   kdsMoveCurve,
   kdsTicketFlipId,
@@ -86,7 +90,11 @@ function playArrivals(root: HTMLElement, ids: readonly string[], slots: number, 
       { opacity: 0, transform: "translateY(8px)" },
       { opacity: 1, transform: "none" },
     ];
-    if (animateSafely(element, frames, timing, "none")) played += 1;
+    const animation = animateSafely(element, frames, timing, "none");
+    if (animation) {
+      trackFlipAnimation(root, element, animation);
+      played += 1;
+    }
   }
 }
 
@@ -153,14 +161,15 @@ function playExits(
       timing,
       "forwards",
     );
-    const remove = () => copy.remove();
     if (!animation) {
-      remove();
+      copy.remove();
       continue;
     }
-    animation.addEventListener?.("finish", remove);
-    animation.addEventListener?.("cancel", remove);
-    window.setTimeout(remove, timing.duration + 120);
+    const stop = trackFlipAnimation(root, copy, animation, () => {
+      window.clearTimeout(timeout);
+      copy.remove();
+    });
+    const timeout = window.setTimeout(stop, timing.duration + 120);
   }
 }
 
@@ -178,6 +187,7 @@ export function useKdsMotion(rootRef: RefObject<HTMLElement | null>, options: Kd
   const settledKeys = useRef<{ event: string; layout: string } | null>(null);
   const planned = useRef<{ motion: KdsEventMotion; rects: FlipSnapshot; copies: Map<string, HTMLElement> } | null>(null);
   const arrived = useRef<string[]>([]);
+  const measuredRoot = useRef<HTMLElement | null>(null);
 
   const { tickets, pending, busyTicketId, layoutKey, settled, travelToPass } = options;
   const eventKey = kdsMotionEventKey(tickets, pending);
@@ -192,10 +202,21 @@ export function useKdsMotion(rootRef: RefObject<HTMLElement | null>, options: Kd
   useLayoutEffect(() => {
     planned.current = null;
     const root = rootRef.current;
+    if (measuredRoot.current !== root || (settledKeys.current && settledKeys.current.layout !== layoutKey)) {
+      snapshot.current = null;
+      copies.current = new Map();
+      settledKeys.current = null;
+      measuredRoot.current = root;
+    }
     if (!root || !settled) return;
+    const last = settledKeys.current;
+    // A clock/selection/refetch commit during a move sees transformed rects.
+    // Keep the settled geometry until an actual event, then cancel old motion
+    // before measuring the new layout (the shared FLIP runs after this effect).
+    if (last?.event === eventKey && hasFlyingFlips(root)) return;
+    cancelFlips(root);
     const now = readFlipSnapshot(root, KDS_FLIP_ATTRIBUTE);
     const before = snapshot.current;
-    const last = settledKeys.current;
     if (before && last && last.layout === layoutKey && last.event !== eventKey) {
       planned.current = {
         rects: before,
@@ -236,6 +257,9 @@ export function useKdsMotion(rootRef: RefObject<HTMLElement | null>, options: Kd
     planned.current = null;
     arrived.current = [];
     const stamp = Date.now();
+    for (const [id, touched] of touchedAt.current) {
+      if (stamp - touched > KDS_TOUCH_WINDOW_MS) touchedAt.current.delete(id);
+    }
     if (busyTicketId) touchedAt.current.set(busyTicketId, stamp);
     for (const id of pending.keys()) touchedAt.current.set(id, stamp);
     const root = rootRef.current;

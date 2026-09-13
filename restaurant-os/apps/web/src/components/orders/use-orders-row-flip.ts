@@ -6,7 +6,7 @@ import {
   type FlipTiming,
 } from "../../ui/flip";
 import { playOperationalChange } from "../../ui/operational-motion";
-import { useFlip } from "../../ui/use-flip";
+import { useFlip, type FlipArrivalPlayback } from "../../ui/use-flip";
 
 /**
  * A LINHA VIAJA ATE O GRUPO NOVO -- so em evento real.
@@ -184,10 +184,13 @@ function rowById(root: HTMLElement, id: string): HTMLElement | null {
 }
 
 /** Chegada: a WAAPI curta na linha, no maximo 8 por evento. */
-export function playOrderRowArrivals(ids: readonly string[], root: HTMLElement): void {
-  for (const id of ids.slice(0, ARRIVAL_CAP)) {
-    playOperationalChange(rowById(root, id));
-  }
+export function playOrderRowArrivals(ids: readonly string[], root: HTMLElement): FlipArrivalPlayback {
+  const rows = ids.slice(0, ARRIVAL_CAP).map((id) => rowById(root, id));
+  const stops = rows.map((row) => playOperationalChange(row));
+  return {
+    cancel: () => stops.forEach((stop) => stop()),
+    isRunning: () => rows.some((row) => row?.hasAttribute("data-operational-change")),
+  };
 }
 
 export function useOrdersRowFlip(
