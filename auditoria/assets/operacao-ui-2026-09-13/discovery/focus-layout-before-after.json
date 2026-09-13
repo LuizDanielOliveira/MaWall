@@ -1,0 +1,68 @@
+{
+  "before": {
+    "identity": {
+      "label": "focus-layout-before-fix",
+      "started": "2026-09-13T16:37:44.720Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ae16ace2",
+      "distHash": "672df6755d095d4e6331b457f331736878dd371b4e4d6bac298d5c4db5bf7764",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "ae16ace2c2a7654f0eda09f21c85b5b3acdff7b3",
+        "builtAt": "2026-09-13T16:27:04.486Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 1
+    },
+    "layout": {
+      "rows": "236.078px 214.641px",
+      "columns": "596.484px 361.5px",
+      "zoneHeight": 464.71875,
+      "cardHeight": 204.03125,
+      "visibleItems": 0,
+      "sourceItems": 1,
+      "more": "+1 item neste pedido",
+      "spaceBelowCard": 242.640625,
+      "id": "qa-t125"
+    }
+  },
+  "after": {
+    "identity": {
+      "label": "focus-layout-cb9e6e94",
+      "started": "2026-09-13T16:41:48.868Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-cb9e6e94",
+      "distHash": "555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "cb9e6e947443fb7ac7a66a535ec3078df484f7e3",
+        "builtAt": "2026-09-13T16:38:37.304Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 1
+    },
+    "layout": {
+      "rows": "464.719px",
+      "columns": "596.484px 361.5px",
+      "zoneHeight": 464.71875,
+      "cardHeight": 432.671875,
+      "visibleItems": 1,
+      "sourceItems": 1,
+      "more": null,
+      "spaceBelowCard": 14,
+      "id": "qa-t125"
+    }
+  }
+}

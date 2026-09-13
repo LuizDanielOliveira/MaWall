@@ -1,0 +1,423 @@
+/* Orders owns this geometry. One continuous workbench, with independently
+   scrolling queues and reader; no assumptions about the app header height. */
+.orders-center.orders-workbench {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-block-size: 0;
+  background: var(--op-canvas);
+}
+
+.orders-workbench .orders-center-header {
+  display: block;
+  /* Filters must clear the reader's sticky header and remain below dialogs. */
+  z-index: var(--ros-z-nav);
+  min-block-size: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.orders-workbench .orders-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.orders-workbench .orders-search {
+  flex: 1 1 190px;
+  min-inline-size: 150px;
+  min-block-size: 40px;
+  border: 1px solid var(--op-line-strong);
+  border-radius: 9px;
+  background: var(--op-surface);
+}
+
+.orders-workbench .orders-search input {
+  min-inline-size: 0;
+}
+.orders-workbench .orders-origin-seg {
+  flex: 0 1 auto;
+}
+.orders-workbench .orders-origin-option {
+  min-block-size: 36px;
+  padding-inline: 11px;
+}
+.orders-workbench .orders-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.orders-workbench .orders-new-delivery {
+  min-block-size: 40px;
+  padding-inline: 14px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.orders-workbench .orders-refresh-button {
+  flex: 0 0 36px;
+  min-block-size: 36px;
+}
+
+.orders-workbench :is(.orders-tools, .sfi__pause-options) {
+  position: relative;
+}
+.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding-inline: 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--op-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary::after {
+  content: "⌄";
+}
+.orders-workbench
+  :is(.orders-tools, .sfi__pause-options)
+  > summary::-webkit-details-marker {
+  display: none;
+}
+.orders-workbench :is(.orders-tools, .sfi__pause-options)[open] > summary {
+  background: var(--op-accent-soft);
+  color: var(--op-accent);
+}
+.orders-workbench
+  :is(
+    .orders-tools-popover,
+    .sfi__pause-options-popover,
+    .orders-filters-popover
+  ) {
+  position: absolute;
+  z-index: 45;
+  inset-block-start: calc(100% + 7px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 12px;
+  inline-size: max-content;
+  min-inline-size: 220px;
+  max-inline-size: min(340px, calc(100vw - 32px));
+  max-block-size: min(420px, calc(100dvh - 140px));
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--op-line-strong);
+  border-radius: var(--op-radius);
+  background: var(--op-surface);
+  box-shadow: var(--ros-shadow-lg);
+}
+.orders-workbench .orders-autoprint {
+  margin: 0;
+  color: var(--op-text);
+}
+.orders-workbench .orders-tools-popover .orders-live {
+  justify-self: start;
+}
+.orders-workbench .orders-filter-count {
+  font: 650 0.6875rem var(--op-mono);
+}
+.orders-workbench .orders-active-filters {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.orders-workbench .orders-active-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 27px;
+  max-inline-size: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--op-line);
+  border-radius: 6px;
+  background: var(--op-surface);
+  color: var(--op-text);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.orders-workbench .orders-active-filters .orders-clear-filters {
+  border-color: transparent;
+  background: transparent;
+  color: var(--op-accent);
+}
+
+.orders-workbench .orders-channel-rail {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  min-inline-size: 0;
+  border-block: 1px solid var(--op-line);
+}
+.orders-workbench .orders-channel-rail:empty {
+  display: none;
+}
+.orders-workbench .orders-device-status {
+  display: flex;
+  align-items: center;
+  min-block-size: 42px;
+  margin-inline-start: auto;
+}
+.orders-workbench .orders-device-status:empty {
+  display: none;
+}
+.orders-workbench .orders-device-status .print-feed-watch {
+  margin: 0;
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+.orders-workbench .orders-priority-rail {
+  padding-block: 6px;
+}
+.orders-workbench .orders-dispute-badge {
+  margin: 0;
+}
+
+.orders-workbench .orders-workspace {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.88fr) minmax(0, 1.12fr);
+  gap: 0;
+  min-block-size: 0;
+  block-size: max(
+    340px,
+    calc(
+      100dvh - var(--orders-workspace-top, 230px) -
+        var(--orders-content-bottom, 16px)
+    )
+  );
+  padding-block-start: 12px;
+}
+.orders-workbench .orders-list-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-block-size: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.orders-workbench .orders-list-compass {
+  padding: 0 16px 8px 0;
+}
+.orders-workbench .orders-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+}
+.orders-workbench .orders-chip {
+  min-block-size: 29px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 0.75rem;
+}
+.orders-workbench .orders-list-heading {
+  min-block-size: 34px;
+  padding: 4px 16px 8px 0;
+  border: 0;
+  background: transparent;
+}
+.orders-workbench .orders-list-heading strong {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.orders-workbench .orders-list {
+  min-block-size: 0;
+  max-block-size: none;
+  padding: 0 14px 12px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.orders-workbench .orders-pagination {
+  border: 0;
+  background: transparent;
+  padding: 8px 14px 0 0;
+}
+.orders-workbench .orders-workspace > .remote-data-boundary,
+.orders-workbench
+  .orders-workspace
+  > .remote-data-boundary
+  > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  block-size: 100%;
+}
+.orders-workbench
+  .orders-workspace
+  > .remote-data-boundary
+  > .remote-data-content {
+  flex: 1;
+}
+.orders-center.orders-workbench .order-detail-panel,
+.orders-center.orders-workbench .order-detail-panel:not(.is-empty) {
+  flex: 1;
+  min-block-size: 0;
+  max-block-size: none;
+  border: 1px solid var(--op-line);
+  border-radius: var(--op-radius);
+  background: var(--op-surface);
+  box-shadow: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  transition-property: background-color, border-color, color;
+}
+.orders-center.orders-workbench .order-detail-panel.is-empty {
+  min-block-size: 0;
+}
+.orders-workbench .order-detail-top {
+  background: var(--op-surface);
+  border-block-end-color: var(--op-line-strong);
+}
+.orders-workbench .order-detail-body {
+  gap: 0;
+}
+.orders-workbench .order-detail-body > :is(.order-items-card, .order-production-card, .order-fulfillment-card),
+.orders-workbench .channel-cards > .channel-card,
+.orders-workbench .channel-cards > .channel-live-strip {
+  padding: 18px 0;
+  border: 0;
+  border-block-end: 1px solid var(--op-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.orders-workbench .channel-cards {
+  gap: 0 20px;
+}
+.orders-workbench .channel-card-kicker {
+  font-size: 0.6875rem;
+  letter-spacing: 0.075em;
+}
+.orders-workbench .channel-payment-verdict {
+  border-radius: 7px;
+}
+.orders-workbench
+  .order-detail-section:is(
+    .channel-dispute,
+    .channel-consumer-cancel,
+    .channel-cancel-refused,
+    .channel-cancel-reopen
+  ) {
+  margin-block: 12px;
+  padding: 14px;
+  border-radius: 8px;
+}
+
+@media (max-width: 1100px) and (min-width: 761px) {
+  /* Keep both rows from the first paint: channel counts arrive asynchronously. */
+  .orders-workbench .orders-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+  }
+  .orders-workbench .orders-search {
+    flex-basis: 240px;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .orders-workbench .orders-origin-seg {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .orders-workbench .orders-origin-option {
+    padding-inline: 8px;
+  }
+  .orders-workbench .orders-filters {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .orders-workbench .orders-filters-popover {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+  .orders-workbench .orders-refresh-button {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .orders-workbench .orders-toolbar-actions {
+    grid-column: 3;
+    grid-row: 2;
+    margin-inline-start: 0;
+    justify-content: flex-end;
+  }
+  .orders-workbench .orders-active-filters {
+    grid-column: 1 / -1;
+  }
+  .orders-workbench .orders-workspace {
+    grid-template-columns: minmax(270px, 0.85fr) minmax(0, 1.15fr);
+  }
+  .orders-workbench .orders-device-status {
+    align-self: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .orders-workbench .orders-toolbar {
+    gap: 6px;
+  }
+  .orders-workbench .orders-search {
+    flex-basis: calc(100% - 48px);
+  }
+  .orders-workbench .orders-origin-seg {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .orders-workbench .orders-toolbar-actions {
+    order: 2;
+  }
+  .orders-workbench .orders-filters {
+    order: 2;
+  }
+  .orders-workbench .orders-active-filters {
+    order: 3;
+  }
+  .orders-workbench .orders-channel-rail {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .orders-workbench .orders-device-status {
+    min-block-size: 30px;
+    margin-inline-start: 0;
+  }
+  .orders-workbench .orders-workspace {
+    display: block;
+    block-size: auto;
+  }
+  .orders-workbench .orders-list {
+    max-block-size: 65dvh;
+    padding-inline-end: 0;
+  }
+  .orders-center.orders-workbench .order-detail-panel:not(.is-empty) {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    border-radius: 0;
+  }
+  .orders-workbench .orders-workspace > .remote-data-boundary {
+    block-size: auto;
+  }
+  .orders-workbench .orders-tools-popover {
+    inset-inline-end: 0;
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "replayedAt": "2026-09-13T17:32:45.534Z",
+  "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "evidenceRunId": "34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "cases": 356,
+  "structuralFailures": 0,
+  "results": [
+    {
+      "theme": "light",
+      "baselinePath": "restaurant-os/scripts/baselines/web-browser-quality.json",
+      "failures": [],
+      "summary": {
+        "mode": "verified",
+        "path": "scripts/baselines/web-browser-quality.json",
+        "entries": 178,
+        "updateCommand": "pnpm check:web:browser:update",
+        "screenshotPolicy": "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds."
+      }
+    },
+    {
+      "theme": "dark",
+      "baselinePath": "restaurant-os/scripts/baselines/web-browser-quality.dark.json",
+      "failures": [],
+      "summary": {
+        "mode": "verified",
+        "path": "scripts/baselines/web-browser-quality.dark.json",
+        "entries": 178,
+        "updateCommand": "pnpm check:web:browser:dark:update",
+        "screenshotPolicy": "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds."
+      }
+    }
+  ],
+  "boundary": "Replay of immutable official measurements against reviewed references; a new CI run on the final candidate is still required."
+}

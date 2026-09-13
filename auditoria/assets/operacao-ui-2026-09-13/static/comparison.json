@@ -1,0 +1,5047 @@
+{
+  "summary": {
+    "before": {
+      "name": "before-final",
+      "label": "before-final",
+      "started": "2026-09-13T16:12:25.182Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\baseline-ci-runtime",
+      "distHash": "ee348e9ce0bdaa01682d6ec04c05daf24ec57e4c8d12e1d0bcdaca655531b9f8",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "5144af0daf76fefea7a4de7d8714a718c4421e5f",
+        "builtAt": "2026-09-13T13:32:17.103Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "ce6c30427a03ce18a3528218c178d2afa0fddd3c7567e061803bc72d0dfa8546",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 100
+    },
+    "after": {
+      "name": "after-ba20f9f1-final",
+      "label": "after-ba20f9f1-final",
+      "started": "2026-09-13T17:14:09.318Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ba20f9f1",
+      "distHash": "14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337",
+      "manifest": {
+        "service": "restaurant-os-web",
+        "commit": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+        "builtAt": "2026-09-13T17:08:54.852Z",
+        "configFingerprint": "sha256:76746c4a1b36a66b"
+      },
+      "externalUrl": null,
+      "harnessHash": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+      "zoomBoundary": "CSS viewport equivalent plus deviceScaleFactor; native browser UI zoom not automated",
+      "interception": "Official authenticated quality fixture plus frozen operational data; all fetch API calls intercepted",
+      "caseCount": 100
+    },
+    "pairedCases": 100,
+    "captured": 100,
+    "harnessErrors": [],
+    "runtimeErrors": [],
+    "idleUnstable": [],
+    "horizontalOverflow": [],
+    "unreachable": [],
+    "edgesMeasured": 76,
+    "edges": [],
+    "collisions": [],
+    "modalFailures": [],
+    "orderSelectionMissing": []
+  },
+  "rows": [
+    {
+      "id": "01-core-kitchen-grid-integrated-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "02-core-kitchen-grid-integrated-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "03-core-kitchen-grid-kiosk-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "04-core-kitchen-grid-kiosk-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "05-core-kitchen-stations-integrated-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 10,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "06-core-kitchen-stations-integrated-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 10,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "07-core-kitchen-stations-kiosk-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "08-core-kitchen-stations-kiosk-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "09-core-kitchen-focus-integrated-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "10-core-kitchen-focus-integrated-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "11-core-kitchen-focus-kiosk-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "12-core-kitchen-focus-kiosk-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "13-core-kitchen-flow-integrated-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "14-core-kitchen-flow-integrated-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "15-core-kitchen-flow-kiosk-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "16-core-kitchen-flow-kiosk-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "17-core-kitchen-pass-integrated-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "18-core-kitchen-pass-integrated-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "19-core-kitchen-pass-kiosk-light-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "20-core-kitchen-pass-kiosk-dark-1366x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "21-core-bar-grid-integrated-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "22-core-bar-grid-integrated-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "23-core-bar-grid-kiosk-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "24-core-bar-grid-kiosk-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "25-core-bar-stations-integrated-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 10,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "26-core-bar-stations-integrated-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 10,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "27-core-bar-stations-kiosk-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "28-core-bar-stations-kiosk-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "29-core-bar-focus-integrated-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "30-core-bar-focus-integrated-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "31-core-bar-focus-kiosk-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "32-core-bar-focus-kiosk-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "33-core-bar-flow-integrated-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "34-core-bar-flow-integrated-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "35-core-bar-flow-kiosk-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "36-core-bar-flow-kiosk-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "37-core-bar-pass-integrated-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "38-core-bar-pass-integrated-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 621.13,
+          "right": 1319.86,
+          "bottom": 733.86
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "39-core-bar-pass-kiosk-light-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "40-core-bar-pass-kiosk-dark-1366x768-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1354,
+          "h": 768,
+          "right": 1354,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "41-viewport-orders-list-integrated-light-1024x768-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 97.59,
+          "y": 170.47,
+          "w": 888.81,
+          "h": 2485.59,
+          "right": 986.41,
+          "bottom": 2656.06
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 1914
+      },
+      "after": {
+        "scope": {
+          "x": 97.59,
+          "y": 104.19,
+          "w": 888.81,
+          "h": 637.98,
+          "right": 986.41,
+          "bottom": 742.17
+        },
+        "list": {
+          "x": 97.59,
+          "y": 360.78,
+          "w": 377.73,
+          "h": 381.39,
+          "right": 475.33,
+          "bottom": 742.17
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "42-viewport-orders-list-integrated-dark-1024x768-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 97.59,
+          "y": 170.47,
+          "w": 888.81,
+          "h": 2485.59,
+          "right": 986.41,
+          "bottom": 2656.06
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 1914
+      },
+      "after": {
+        "scope": {
+          "x": 97.59,
+          "y": 104.19,
+          "w": 888.81,
+          "h": 637.98,
+          "right": 986.41,
+          "bottom": 742.17
+        },
+        "list": {
+          "x": 97.59,
+          "y": 360.78,
+          "w": 377.73,
+          "h": 381.39,
+          "right": 475.33,
+          "bottom": 742.17
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "43-viewport-orders-list-integrated-light-1280x640-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 577.22
+        },
+        "list": {
+          "x": 113,
+          "y": 443.81,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 575.81
+        },
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 492,
+          "right": 1236,
+          "bottom": 602.59
+        },
+        "list": {
+          "x": 112,
+          "y": 291.59,
+          "w": 494.55,
+          "h": 311,
+          "right": 606.55,
+          "bottom": 602.59
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "44-viewport-orders-list-integrated-dark-1280x640-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 577.22
+        },
+        "list": {
+          "x": 113,
+          "y": 443.81,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 575.81
+        },
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 492,
+          "right": 1236,
+          "bottom": 602.59
+        },
+        "list": {
+          "x": 112,
+          "y": 291.59,
+          "w": 494.55,
+          "h": 311,
+          "right": 606.55,
+          "bottom": 602.59
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "45-viewport-orders-list-integrated-light-1366x768-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 183.13,
+          "w": 1205.72,
+          "h": 528.36,
+          "right": 1319.86,
+          "bottom": 711.48
+        },
+        "list": {
+          "x": 115.14,
+          "y": 450.08,
+          "w": 546.38,
+          "h": 260,
+          "right": 661.52,
+          "bottom": 710.08
+        },
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 620.84,
+          "right": 1319.86,
+          "bottom": 733.58
+        },
+        "list": {
+          "x": 114.14,
+          "y": 293.73,
+          "w": 530.52,
+          "h": 439.84,
+          "right": 644.66,
+          "bottom": 733.58
+        },
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "46-viewport-orders-list-integrated-dark-1366x768-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1366x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 114.14,
+          "y": 183.13,
+          "w": 1205.72,
+          "h": 528.36,
+          "right": 1319.86,
+          "bottom": 711.48
+        },
+        "list": {
+          "x": 115.14,
+          "y": 450.08,
+          "w": 546.38,
+          "h": 260,
+          "right": 661.52,
+          "bottom": 710.08
+        },
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 114.14,
+          "y": 112.73,
+          "w": 1205.72,
+          "h": 620.84,
+          "right": 1319.86,
+          "bottom": 733.58
+        },
+        "list": {
+          "x": 114.14,
+          "y": 293.73,
+          "w": 530.52,
+          "h": 439.84,
+          "right": 644.66,
+          "bottom": 733.58
+        },
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "47-viewport-orders-list-integrated-light-1440x900-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 116,
+          "y": 185.86,
+          "w": 1276,
+          "h": 662.98,
+          "right": 1392,
+          "bottom": 848.84
+        },
+        "list": {
+          "x": 117,
+          "y": 455.44,
+          "w": 578.7,
+          "h": 392,
+          "right": 695.7,
+          "bottom": 847.44
+        },
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 116,
+          "y": 114.59,
+          "w": 1276,
+          "h": 748,
+          "right": 1392,
+          "bottom": 862.59
+        },
+        "list": {
+          "x": 116,
+          "y": 295.59,
+          "w": 561.44,
+          "h": 567,
+          "right": 677.44,
+          "bottom": 862.59
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "48-viewport-orders-list-integrated-dark-1440x900-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 116,
+          "y": 185.86,
+          "w": 1276,
+          "h": 662.98,
+          "right": 1392,
+          "bottom": 848.84
+        },
+        "list": {
+          "x": 117,
+          "y": 455.44,
+          "w": 578.7,
+          "h": 392,
+          "right": 695.7,
+          "bottom": 847.44
+        },
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 116,
+          "y": 114.59,
+          "w": 1276,
+          "h": 748,
+          "right": 1392,
+          "bottom": 862.59
+        },
+        "list": {
+          "x": 116,
+          "y": 295.59,
+          "w": 561.44,
+          "h": 567,
+          "right": 677.44,
+          "bottom": 862.59
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "49-viewport-orders-list-integrated-light-1920x1080-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 190.59,
+          "w": 1752,
+          "h": 850.78,
+          "right": 1870,
+          "bottom": 1041.38
+        },
+        "list": {
+          "x": 119,
+          "y": 468.38,
+          "w": 797.66,
+          "h": 572,
+          "right": 916.66,
+          "bottom": 1040.38
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 924,
+          "right": 1870,
+          "bottom": 1040.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 770.88,
+          "h": 743,
+          "right": 888.88,
+          "bottom": 1040.59
+        },
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "50-viewport-orders-list-integrated-dark-1920x1080-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 190.59,
+          "w": 1752,
+          "h": 850.78,
+          "right": 1870,
+          "bottom": 1041.38
+        },
+        "list": {
+          "x": 119,
+          "y": 468.38,
+          "w": 797.66,
+          "h": 572,
+          "right": 916.66,
+          "bottom": 1040.38
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925,
+          "right": 1870,
+          "bottom": 1041.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 770.88,
+          "h": 744,
+          "right": 888.88,
+          "bottom": 1041.59
+        },
+        "visibleCards": 8,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "51-viewport-orders-list-integrated-light-2560x1440-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 190.59,
+          "w": 2392,
+          "h": 1210.78,
+          "right": 2510,
+          "bottom": 1401.38
+        },
+        "list": {
+          "x": 119,
+          "y": 468.38,
+          "w": 1092.06,
+          "h": 932,
+          "right": 1211.06,
+          "bottom": 1400.38
+        },
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 2392,
+          "h": 1285,
+          "right": 2510,
+          "bottom": 1401.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 1052.47,
+          "h": 1104,
+          "right": 1170.47,
+          "bottom": 1401.59
+        },
+        "visibleCards": 11,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "52-viewport-orders-list-integrated-dark-2560x1440-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 190.59,
+          "w": 2392,
+          "h": 1210.78,
+          "right": 2510,
+          "bottom": 1401.38
+        },
+        "list": {
+          "x": 119,
+          "y": 468.38,
+          "w": 1092.06,
+          "h": 932,
+          "right": 1211.06,
+          "bottom": 1400.38
+        },
+        "visibleCards": 9,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 2392,
+          "h": 1284,
+          "right": 2510,
+          "bottom": 1400.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 1052.47,
+          "h": 1103,
+          "right": 1170.47,
+          "bottom": 1400.59
+        },
+        "visibleCards": 11,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "53-stress-kitchen-focus-kiosk-light-1024x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "54-stress-kitchen-focus-kiosk-dark-1024x768-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 5,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 7,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "55-stress-bar-focus-kiosk-light-1024x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "56-stress-bar-focus-kiosk-dark-1024x768-100-rich-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1024x768",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1012,
+          "h": 768,
+          "right": 1012,
+          "bottom": 768
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "57-stress-kitchen-flow-integrated-light-1280x640-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "58-stress-kitchen-flow-integrated-dark-1280x640-100-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "59-stress-bar-flow-integrated-light-1280x640-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "60-stress-bar-flow-integrated-dark-1280x640-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "61-stress-kitchen-grid-kiosk-light-1440x900-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "62-stress-kitchen-grid-kiosk-dark-1440x900-100-rich-normal",
+      "route": "kitchen",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "63-stress-bar-grid-kiosk-light-1440x900-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "64-stress-bar-grid-kiosk-dark-1440x900-100-rich-normal",
+      "route": "bar",
+      "view": "grid",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1428,
+          "h": 900,
+          "right": 1428,
+          "bottom": 900
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "65-stress-kitchen-stations-integrated-light-1920x1080-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "66-stress-kitchen-stations-integrated-dark-1920x1080-100-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "67-stress-bar-stations-integrated-light-1920x1080-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "68-stress-bar-stations-integrated-dark-1920x1080-100-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1752,
+          "h": 925.41,
+          "right": 1870,
+          "bottom": 1042
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "69-stress-kitchen-pass-kiosk-light-2560x1440-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "70-stress-kitchen-pass-kiosk-dark-2560x1440-100-rich-normal",
+      "route": "kitchen",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "71-stress-bar-pass-kiosk-light-2560x1440-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "72-stress-bar-pass-kiosk-dark-2560x1440-100-rich-normal",
+      "route": "bar",
+      "view": "pass",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "2560x1440",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 2548,
+          "h": 1440,
+          "right": 2548,
+          "bottom": 1440
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "73-zoom-orders-list-integrated-light-1920x1080-125-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 189.02,
+          "w": 1368,
+          "h": 630.45,
+          "right": 1486,
+          "bottom": 819.47
+        },
+        "list": {
+          "x": 119,
+          "y": 462.06,
+          "w": 621.02,
+          "h": 356,
+          "right": 740.02,
+          "bottom": 818.06
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1368,
+          "h": 708,
+          "right": 1486,
+          "bottom": 824.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 601.91,
+          "h": 527,
+          "right": 719.91,
+          "bottom": 824.59
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "74-zoom-orders-list-integrated-dark-1920x1080-125-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 118,
+          "y": 189.02,
+          "w": 1368,
+          "h": 630.45,
+          "right": 1486,
+          "bottom": 819.47
+        },
+        "list": {
+          "x": 119,
+          "y": 462.06,
+          "w": 621.02,
+          "h": 356,
+          "right": 740.02,
+          "bottom": 818.06
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 118,
+          "y": 116.59,
+          "w": 1368,
+          "h": 708,
+          "right": 1486,
+          "bottom": 824.59
+        },
+        "list": {
+          "x": 118,
+          "y": 297.59,
+          "w": 601.91,
+          "h": 527,
+          "right": 719.91,
+          "bottom": 824.59
+        },
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "75-zoom-orders-list-integrated-light-1920x1080-150-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 477.27,
+          "right": 1236,
+          "bottom": 657.22
+        },
+        "list": {
+          "x": 113,
+          "y": 443.81,
+          "w": 497.67,
+          "h": 212,
+          "right": 610.67,
+          "bottom": 655.81
+        },
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 576,
+          "right": 1236,
+          "bottom": 686.59
+        },
+        "list": {
+          "x": 112,
+          "y": 291.59,
+          "w": 494.55,
+          "h": 395,
+          "right": 606.55,
+          "bottom": 686.59
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "76-zoom-orders-list-integrated-dark-1920x1080-150-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 477.27,
+          "right": 1236,
+          "bottom": 657.22
+        },
+        "list": {
+          "x": 113,
+          "y": 443.81,
+          "w": 497.67,
+          "h": 212,
+          "right": 610.67,
+          "bottom": 655.81
+        },
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 572,
+          "right": 1236,
+          "bottom": 682.59
+        },
+        "list": {
+          "x": 112,
+          "y": 291.59,
+          "w": 494.55,
+          "h": 391,
+          "right": 606.55,
+          "bottom": 682.59
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "77-zoom-kitchen-stations-kiosk-light-1920x1080-125-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "78-zoom-kitchen-stations-kiosk-dark-1920x1080-125-rich-normal",
+      "route": "kitchen",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 12,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "79-zoom-kitchen-flow-kiosk-light-1920x1080-150-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "80-zoom-kitchen-flow-kiosk-dark-1920x1080-150-rich-normal",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "81-zoom-bar-stations-kiosk-light-1920x1080-125-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "82-zoom-bar-stations-kiosk-dark-1920x1080-125-rich-normal",
+      "route": "bar",
+      "view": "stations",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.25,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1524,
+          "h": 864,
+          "right": 1524,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 13,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "83-zoom-bar-flow-kiosk-light-1920x1080-150-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "84-zoom-bar-flow-kiosk-dark-1920x1080-150-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1920x1080",
+      "zoom": 1.5,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 720,
+          "right": 1268,
+          "bottom": 720
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "85-boundary-orders-list-integrated-light-1280x640-100-empty-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "empty",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 524.86,
+          "right": 1236,
+          "bottom": 704.81
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 97
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 496,
+          "right": 1236,
+          "bottom": 606.59
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "86-boundary-orders-list-integrated-dark-1280x640-100-loading-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "loading",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 173.25,
+          "right": 1236,
+          "bottom": 353.2
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 194.7,
+          "right": 1236,
+          "bottom": 305.3
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "87-boundary-orders-list-integrated-dark-1280x640-100-stale-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "stale",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 509.33,
+          "right": 1236,
+          "bottom": 689.28
+        },
+        "list": {
+          "x": 113,
+          "y": 555.88,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 687.88
+        },
+        "visibleCards": 1,
+        "documentOverflowY": 81
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 534.7,
+          "right": 1236,
+          "bottom": 645.3
+        },
+        "list": {
+          "x": 112,
+          "y": 388.3,
+          "w": 494.55,
+          "h": 257,
+          "right": 606.55,
+          "bottom": 645.3
+        },
+        "visibleCards": 3,
+        "documentOverflowY": 37
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "88-boundary-kitchen-focus-integrated-light-1280x640-100-empty-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "empty",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "89-boundary-kitchen-focus-integrated-dark-1280x640-100-loading-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "loading",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 80,
+          "y": 0,
+          "w": 1188,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 80,
+          "y": 0,
+          "w": 1188,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "90-boundary-kitchen-focus-integrated-dark-1280x640-100-stale-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "stale",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 229.3,
+          "w": 1124,
+          "h": 378.7,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 229.3,
+          "w": 1124,
+          "h": 378.7,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "91-boundary-bar-focus-integrated-light-1280x640-100-empty-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "empty",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "92-boundary-bar-focus-integrated-dark-1280x640-100-loading-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "loading",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 80,
+          "y": 0,
+          "w": 1188,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 80,
+          "y": 0,
+          "w": 1188,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 0,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "93-boundary-bar-focus-integrated-dark-1280x640-100-stale-normal",
+      "route": "bar",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "stale",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 229.3,
+          "w": 1124,
+          "h": 378.7,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 1,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 229.3,
+          "w": 1124,
+          "h": 378.7,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 1,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "94-reduced-orders-list-integrated-dark-1280x640-100-rich-reduce",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 577.22
+        },
+        "list": {
+          "x": 113,
+          "y": 443.81,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 575.81
+        },
+        "visibleCards": 2,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497,
+          "right": 1236,
+          "bottom": 607.59
+        },
+        "list": {
+          "x": 112,
+          "y": 291.59,
+          "w": 494.55,
+          "h": 316,
+          "right": 606.55,
+          "bottom": 607.59
+        },
+        "visibleCards": 4,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 0
+      }
+    },
+    {
+      "id": "95-reduced-kitchen-flow-kiosk-dark-1280x640-100-rich-reduce",
+      "route": "kitchen",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "96-reduced-bar-flow-kiosk-dark-1280x640-100-rich-reduce",
+      "route": "bar",
+      "view": "flow",
+      "mode": "kiosk",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 0,
+          "y": 0,
+          "w": 1268,
+          "h": 640,
+          "right": 1268,
+          "bottom": 640
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": {
+        "opened": true,
+        "allTabsInside": true,
+        "closed": true,
+        "itemCount": 1
+      },
+      "orderSelection": null
+    },
+    {
+      "id": "97-paid-inbox-orders-list-integrated-light-1280x640-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 709.22,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 1106.48
+        },
+        "list": {
+          "x": 113,
+          "y": 973.08,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 1105.08
+        },
+        "visibleCards": 0,
+        "documentOverflowY": 498
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 620.8,
+          "right": 1236,
+          "bottom": 731.39
+        },
+        "list": {
+          "x": 112,
+          "y": 474.39,
+          "w": 494.55,
+          "h": 257,
+          "right": 606.55,
+          "bottom": 731.39
+        },
+        "visibleCards": 2,
+        "documentOverflowY": 123
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 82
+      }
+    },
+    {
+      "id": "98-paid-inbox-orders-list-integrated-dark-1280x640-100-rich-normal",
+      "route": "orders",
+      "view": "list",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 709.22,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 1106.48
+        },
+        "list": {
+          "x": 113,
+          "y": 973.08,
+          "w": 497.67,
+          "h": 132,
+          "right": 610.67,
+          "bottom": 1105.08
+        },
+        "visibleCards": 0,
+        "documentOverflowY": 498
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 620.8,
+          "right": 1236,
+          "bottom": 731.39
+        },
+        "list": {
+          "x": 112,
+          "y": 474.39,
+          "w": 494.55,
+          "h": 257,
+          "right": 606.55,
+          "bottom": 731.39
+        },
+        "visibleCards": 2,
+        "documentOverflowY": 123
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": null,
+      "headerCollisions": null,
+      "modal": null,
+      "orderSelection": {
+        "code": "#5120",
+        "selected": [
+          "5120"
+        ],
+        "listScrollBefore": 0,
+        "listScrollAfter": 0,
+        "windowYBefore": 0,
+        "windowYAfter": 82
+      }
+    },
+    {
+      "id": "99-sidebar-kitchen-focus-integrated-dark-1280x640-100-rich-normal",
+      "route": "kitchen",
+      "view": "focus",
+      "mode": "integrated",
+      "theme": "dark",
+      "state": "rich",
+      "viewport": "1280x640",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497.41,
+          "right": 1236,
+          "bottom": 608
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    },
+    {
+      "id": "100-sidebar-bar-flow-integrated-light-1440x900-100-rich-normal",
+      "route": "bar",
+      "view": "flow",
+      "mode": "integrated",
+      "theme": "light",
+      "state": "rich",
+      "viewport": "1440x900",
+      "zoom": 1,
+      "status": "CAPTURED",
+      "before": {
+        "scope": {
+          "x": 116,
+          "y": 114.59,
+          "w": 1276,
+          "h": 749.41,
+          "right": 1392,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 3,
+        "documentOverflowY": 0
+      },
+      "after": {
+        "scope": {
+          "x": 116,
+          "y": 114.59,
+          "w": 1276,
+          "h": 749.41,
+          "right": 1392,
+          "bottom": 864
+        },
+        "list": null,
+        "visibleCards": 6,
+        "documentOverflowY": 0
+      },
+      "runtimeErrors": [],
+      "idleGeometryStable": true,
+      "idleNewAnimationCalls": 0,
+      "unreachableAfterScroll": [],
+      "buttonsOutsideCard": [],
+      "headerCollisions": [],
+      "modal": null,
+      "orderSelection": null
+    }
+  ]
+}

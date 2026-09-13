@@ -1,0 +1,2 @@
+# Evidence is hashed as bytes. Preserve original LF/CRLF and binary payloads.
+* -text

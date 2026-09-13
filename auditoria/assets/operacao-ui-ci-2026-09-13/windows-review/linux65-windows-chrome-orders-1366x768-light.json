@@ -1,0 +1,171 @@
+{
+  "case": {
+    "id": "linux65-windows-chrome-orders-1366x768-light",
+    "route": "orders",
+    "width": 1366,
+    "height": 768,
+    "theme": "light"
+  },
+  "capture": "Linux CI artifact rendered by Chrome Windows; closed default views",
+  "idleGeometryStable": true,
+  "url": "http://127.0.0.1:55203/app/orders",
+  "theme": "light",
+  "viewport": {
+    "width": 1366,
+    "height": 768,
+    "dpr": 1
+  },
+  "fonts": "loaded",
+  "fontFaces": [
+    {
+      "family": "Space Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Space Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Space Grotesk Variable",
+      "status": "loaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "loaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "loaded"
+    }
+  ],
+  "bodyOverflowX": -12,
+  "bodyOverflowY": 0,
+  "orderRows": 0,
+  "kdsTickets": 0,
+  "openOverlays": [],
+  "nodes": [
+    {
+      "selector": ".app-content",
+      "rect": {
+        "x": 80,
+        "y": 78.59375,
+        "w": 1274,
+        "h": 689.40625,
+        "right": 1354,
+        "bottom": 768
+      },
+      "text": "Todos0iFood0Loja online0Casa0Filtros Novo pedidoFerramentasAtualização periódicaPedidos do linkAgoraAgendadosNenhum pedido aguardando.Pausar recebimentoPausar loja15 min30 min60 mi",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgb(243, 239, 231)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".orders-center",
+      "rect": {
+        "x": 114.140625,
+        "y": 112.734375,
+        "w": 1205.71875,
+        "h": 620.84375,
+        "right": 1319.859375,
+        "bottom": 733.578125
+      },
+      "text": "Todos0iFood0Loja online0Casa0Filtros Novo pedidoFerramentasAtualização periódicaPedidos do linkAgoraAgendadosNenhum pedido aguardando.Pausar recebimentoPausar loja15 min30 min60 mi",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgb(243, 239, 231)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".orders-toolbar",
+      "rect": {
+        "x": 114.140625,
+        "y": 112.734375,
+        "w": 1205.71875,
+        "h": 44,
+        "right": 1319.859375,
+        "bottom": 156.734375
+      },
+      "text": "Todos0iFood0Loja online0Casa0Filtros Novo pedidoFerramentasAtualização periódica",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".orders-workspace",
+      "rect": {
+        "x": 114.140625,
+        "y": 210.734375,
+        "w": 1205.71875,
+        "h": 522.84375,
+        "right": 1319.859375,
+        "bottom": 733.578125
+      },
+      "text": "Aceitar0Prontos p/ sair0Atrasados00 pedidosPágina 1 de 1Nenhum pedido encontradoAjuste os filtros ou aguarde um novo pedido.Selecione um pedidoOs itens, produção e histórico aparec",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".orders-list",
+      "rect": null
+    },
+    {
+      "selector": ".kds-board",
+      "rect": null
+    },
+    {
+      "selector": ".kds-controlbar",
+      "rect": null
+    },
+    {
+      "selector": ".kds-focus",
+      "rect": null
+    },
+    {
+      "selector": ".kds-empty",
+      "rect": null
+    },
+    {
+      "selector": ".kds-conn",
+      "rect": null
+    }
+  ],
+  "runtimeErrors": [],
+  "bodyText": "Pular para o conteúdo principal\nExpandir navegação\nBuscar no sistema\nCtrl K\nVisão geral\nResumo da operação\nMapa do salão\nMesas em tempo real\nCozinha\nFila de preparo\nBar\nFila do bar\n1\nCentral operacional\nAlertas e prioridades\n1 em aberto\n1\nRotas & Entregas\nMapa vivo + rota da IA\n1 em aberto\nPedidos\nPedidos da filial\nTodos os módulos\nA\nPedidos da filial\nPedidos\nREDE\nDisponível\nEVENTOS\nConectando\nDADOS\nConfirmados\nSincronizando\nTurno fechado\n1\n1 alerta operacional ativo.\nTodos\n0\niFood\n0\nLoja online\n0\nCasa\n0\nFiltros\nNovo pedido\nFerramentas\nPedidos do link\nAgora\nAgendados\n\nNenhum pedido aguardando.\n\nPausar recebimento\nAceitar\n0\nProntos p/ sair\n0\nAtrasados\n0\n0 pedidos\nPágina 1 de 1\nNenhum pedido encontrado\nAjuste os filtros ou aguarde um novo pedido.\nSelecione um pedido\nOs itens, produção e histórico aparecerão aqui.\nPergunte à Sinapse",
+  "screenshotSha256": "5cf6f4651b5ef0eab2d70626a5541f42a1614aa089a55df8691f559e5327fa1c"
+}

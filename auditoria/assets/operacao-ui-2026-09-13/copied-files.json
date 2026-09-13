@@ -1,0 +1,224 @@
+[
+  {
+    "path": "screenshots/orders-1280-before-detail.png",
+    "bytes": 173904,
+    "sha256": "d56b160d1ef28a92724ad2050c66ccf58f58d01dbbf33efc6af764d09fc20d74",
+    "source": "before-final/43-viewport-orders-list-integrated-light-1280x640-100-rich-normal-detail.png"
+  },
+  {
+    "path": "screenshots/orders-1280-after-detail.png",
+    "bytes": 150928,
+    "sha256": "6249725edd68e328821e5ded5a81daf1aa50438ec1f9999f0909eae8fb512eee",
+    "source": "after-ba20f9f1-final/43-viewport-orders-list-integrated-light-1280x640-100-rich-normal-detail.png"
+  },
+  {
+    "path": "screenshots/bar-grid-kiosk-dark-before.png",
+    "bytes": 122704,
+    "sha256": "846fcff6362c477f728939937a0dbdafe91f8030871edfd91a7e5308d1985487",
+    "source": "before-final/24-core-bar-grid-kiosk-dark-1366x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/bar-grid-kiosk-dark-after.png",
+    "bytes": 152690,
+    "sha256": "786cde6f8ced4f081c8501299bc6c2509524105e8192ce32b41d5035d87bdf53",
+    "source": "after-ba20f9f1-final/24-core-bar-grid-kiosk-dark-1366x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/kitchen-focus-1366-light.png",
+    "bytes": 119440,
+    "sha256": "e6ee1b32c3c20cb2c08f891d00ba2a1bc0685ff44edeeb2203560ea5c14dba2d",
+    "source": "after-ba20f9f1-final/09-core-kitchen-focus-integrated-light-1366x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/kitchen-flow-1366-dark.png",
+    "bytes": 102857,
+    "sha256": "e332691453a5d5d071b8393e880209d5194f9c0223bb143948c3913220ad1406",
+    "source": "after-ba20f9f1-final/14-core-kitchen-flow-integrated-dark-1366x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/kitchen-focus-1024-dark.png",
+    "bytes": 96662,
+    "sha256": "6852a012158fad9123566d3749e1589af30969b7bb0fdc9a44375c80db628f90",
+    "source": "after-ba20f9f1-final/54-stress-kitchen-focus-kiosk-dark-1024x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/kitchen-flow-equivalent-150-dark.png",
+    "bytes": 166478,
+    "sha256": "eb4e0fc2a7461ec7d339d527972c47df7d6e8455c25e70afe80716d5b32bd595",
+    "source": "after-ba20f9f1-final/80-zoom-kitchen-flow-kiosk-dark-1920x1080-150-rich-normal.png"
+  },
+  {
+    "path": "screenshots/kitchen-pass-1366-light.png",
+    "bytes": 125222,
+    "sha256": "ea7ede2e8004322d4898a495483de3db9ff8fd32a3caeb66b5a3f35ce43c55b4",
+    "source": "after-ba20f9f1-final/17-core-kitchen-pass-integrated-light-1366x768-100-rich-normal.png"
+  },
+  {
+    "path": "screenshots/orders-internal-code-isolated.png",
+    "bytes": 130820,
+    "sha256": "1bf2664b2011d0af191d68a47cc64863a4dc53e51494d5314d20061f1afff579",
+    "source": "isolated-code-ba20f9f1-selected/43-viewport-orders-list-integrated-light-1280x640-100-rich-normal-detail.png"
+  },
+  {
+    "path": "static/before-final/matrix.json",
+    "bytes": 29402,
+    "sha256": "c298b1f43d77557e23b885631725826c87e63dd9cf7745e2df9ca82e576c73f7",
+    "source": "before-final/matrix.json"
+  },
+  {
+    "path": "static/before-final/identity.json",
+    "bytes": 1073,
+    "sha256": "b30b3cc87f363bee73651455fca3bd7373c524de277c32406bac9cfc8256f367",
+    "source": "before-final/identity.json"
+  },
+  {
+    "path": "static/before-final/summary.json",
+    "bytes": 1298,
+    "sha256": "a19935635ddf3e268bc477a09ee468c76343eb8055b71d80c25fb5223ffc2bf9",
+    "source": "before-final/summary.json"
+  },
+  {
+    "path": "static/after-ba20f9f1-final/matrix.json",
+    "bytes": 34602,
+    "sha256": "6f38a61fd5e6e6c9eeeaccaabb469058116ca7922df2703e7bf0c2a6c6fdfacb",
+    "source": "after-ba20f9f1-final/matrix.json"
+  },
+  {
+    "path": "static/after-ba20f9f1-final/identity.json",
+    "bytes": 1080,
+    "sha256": "cde619568d5f0410adb33b914112c0dbff6446e698a45bfd9313fd267b8decf8",
+    "source": "after-ba20f9f1-final/identity.json"
+  },
+  {
+    "path": "static/after-ba20f9f1-final/summary.json",
+    "bytes": 1305,
+    "sha256": "5f8f66128018840e14f3c9aad0a1d3ea90a3e7f54c42c39183537f111cf527f9",
+    "source": "after-ba20f9f1-final/summary.json"
+  },
+  {
+    "path": "static/comparison.json",
+    "bytes": 120328,
+    "sha256": "97a94d3b83c5abcbb971b4f2e0766b6067f00bba2e0807c964a85a21dac50cf9",
+    "source": "comparison-ba20f9f1/comparison.json"
+  },
+  {
+    "path": "static/geometry.csv",
+    "bytes": 17184,
+    "sha256": "ec1c797580e0c18f7e939cd436fb9196ad5fba841a4ffdf22c6848e355993f74",
+    "source": "comparison-ba20f9f1/geometry.csv"
+  },
+  {
+    "path": "static/baseline-ci-proof.json",
+    "bytes": 615,
+    "sha256": "fba45abfaf757c5562aab0802f1ec99477c1c7ab755093085d0ad8205cd15d7c",
+    "source": "baseline-ci-proof.json"
+  },
+  {
+    "path": "reproduction/harness-ba20f9f1.mjs",
+    "bytes": 40441,
+    "sha256": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+    "source": "after-ba20f9f1-final/harness-source.mjs"
+  },
+  {
+    "path": "reproduction/fixtures.json",
+    "bytes": 170105,
+    "sha256": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+    "source": "fixtures.json"
+  },
+  {
+    "path": "reproduction/compare.mjs",
+    "bytes": 4785,
+    "sha256": "343fd7318431698ba27df0799b1180729601f0d125b9c27359dcc78df73ec6ed",
+    "source": "compare.mjs"
+  },
+  {
+    "path": "research.md",
+    "bytes": 4735,
+    "sha256": "cb8e2d6436d1e49ed4277474678d6971cebe8b7bb4f684f7110c4853597703a8",
+    "source": "research.md"
+  },
+  {
+    "path": "reproduction/orders-functional-ba20f9f1.mjs",
+    "bytes": 42568,
+    "sha256": "6b651e3a8de1885fc74afe4e6f2a3a113aafcd84054b4b6d3a95b0ffd12d5c66",
+    "source": "run-orders-functional.mjs"
+  },
+  {
+    "path": "reproduction/pass-details-ba20f9f1.mjs",
+    "bytes": 38487,
+    "sha256": "b58f84214d7813cc53b58da740ceca181882ff2eec15b5bb12e8632a7660425f",
+    "source": "run-kds-pass-details.mjs"
+  },
+  {
+    "path": "dynamic/matrix.json",
+    "bytes": 2076,
+    "sha256": "8f0a4de0f53d23d4a1b9b5c0d081bf9bb5c0e34dd78bc0e1187badb2c41abae3",
+    "source": "dynamic-ba20f9f1/matrix.json"
+  },
+  {
+    "path": "dynamic/identity.json",
+    "bytes": 1074,
+    "sha256": "938bf368192a1f4802e7e27da420ee22c0bc8a55043c3f2c5dc432a373e9a693",
+    "source": "dynamic-ba20f9f1/identity.json"
+  },
+  {
+    "path": "dynamic/summary.json",
+    "bytes": 1297,
+    "sha256": "328b973b3e1184dc352541f6d888033148b17b30d151d9d31eb3d72ed2ad6001",
+    "source": "dynamic-ba20f9f1/summary.json"
+  },
+  {
+    "path": "initial-load/identity.json",
+    "bytes": 523,
+    "sha256": "1061b218b94c8ef4a44ebfe9dd429742de2ec4c8c409b2f1ee77b23a6e12b62a",
+    "source": "primary-ba20f9f1/identity.json"
+  },
+  {
+    "path": "initial-load/official-light.json",
+    "bytes": 84757,
+    "sha256": "2e13074e8b4087a4c8b5bb49677f621e7217ef2afab21af88369efd465abac24",
+    "source": "primary-ba20f9f1/official-light.json"
+  },
+  {
+    "path": "initial-load/official-dark.json",
+    "bytes": 83136,
+    "sha256": "4d6a9091c5ce3e5842363f4d632e9300f845ed5aefd1a46fb07bfb9c66ce7324",
+    "source": "primary-ba20f9f1/official-dark.json"
+  },
+  {
+    "path": "reproduction/orders-initial-load-ba20f9f1.mjs",
+    "bytes": 12196,
+    "sha256": "d7f10092398828cd6bbe5a8d23070decd4f9be3c827a1a4d698eae8a8f572000",
+    "source": "primary-ba20f9f1/orders-cls-source.mjs"
+  },
+  {
+    "path": "discovery/orders-cls-diagnosis.md",
+    "bytes": 4928,
+    "sha256": "a8181b2028d4cdd3d1888efb592fafcd312059581372cfb9b84bdb28f97efcbd",
+    "source": "orders-cls-diagnosis.md"
+  },
+  {
+    "path": "discovery/orders-filters-65df-outside.png",
+    "bytes": 83585,
+    "sha256": "8036892c2ac02feda60fccf73045a8c807c72675db4177b17f7b2da5b6cbda81",
+    "source": "orders-filters-65df-1024/light-original.png"
+  },
+  {
+    "path": "screenshots/orders-filters-768-light.png",
+    "bytes": 81465,
+    "sha256": "25f680744bf1319d5aa781499637741b1f629a3d4b024e68bf097376b6667c1b",
+    "source": "orders-cls-ba20f9f1-768/light-original.png"
+  },
+  {
+    "path": "screenshots/orders-filters-1024-light.png",
+    "bytes": 86834,
+    "sha256": "499d113733e4ef67ae7bc253c073c8876aa46be8a038e683eef00e1b7ec763e5",
+    "source": "orders-cls-ba20f9f1-1024/light-original.png"
+  },
+  {
+    "path": "screenshots/kitchen-empty-1280-light.png",
+    "bytes": 70362,
+    "sha256": "3e7927e566a65fb8892ddaa2dffc52950347f13e8fbf080ecea82c6fc35cc242",
+    "source": "after-ba20f9f1-final/88-boundary-kitchen-focus-integrated-light-1280x640-100-empty-normal.png"
+  }
+]

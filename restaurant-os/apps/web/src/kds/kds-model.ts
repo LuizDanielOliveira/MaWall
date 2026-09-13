@@ -165,6 +165,18 @@ export type KdsPassOrder = {
   channelReady: boolean;
 };
 
+/** Select orders by the current ticket scope without dropping their loaded
+ * sibling stations or recomputing a falsely complete order from the slice. */
+export function filterPassOrders(
+  orders: KdsPassOrder[],
+  tickets: readonly Pick<KdsTicketVM, "id">[],
+): KdsPassOrder[] {
+  const ids = new Set(tickets.map((ticket) => ticket.id));
+  return orders.filter((order) =>
+    order.stations.some((station) => ids.has(station.vm.id)),
+  );
+}
+
 /** Capacidade estimada por praça quando não há configuração explícita. */
 const STATION_SOFT_CAPACITY = 6;
 /** Fração final do prazo em que o ticket entra em "atenção". */

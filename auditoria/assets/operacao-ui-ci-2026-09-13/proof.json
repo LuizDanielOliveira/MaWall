@@ -1,0 +1,2414 @@
+{
+  "schemaVersion": 1,
+  "status": "SCOPED_LINUX_PROPOSAL_VERIFIED_PENDING_VISUAL_REVIEW",
+  "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "runId": "34770383932",
+  "runAttempt": 1,
+  "evidenceRunId": "34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "scope": [
+    "/app/orders",
+    "/app/kitchen",
+    "/app/bar"
+  ],
+  "artifacts": [
+    {
+      "id": 10321923946,
+      "name": "web-browser-dist-34770383932-1",
+      "digest": "sha256:8b855465499ee29f85da82bb6a7b8262e803c75423de790fcbbd0ca974f7e25d",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:26:41Z",
+      "size_in_bytes": 2561083
+    },
+    {
+      "id": 10321879230,
+      "name": "web-browser-quality-final-34770383932-1",
+      "digest": "sha256:1178844b505303eb91272ce8d7f0d512291b49393bb9c8d5afbb43e92a1a077c",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:45Z",
+      "size_in_bytes": 1669194
+    },
+    {
+      "id": 10321464945,
+      "name": "web-browser-quality-evidence-light-1-34770383932-1",
+      "digest": "sha256:c8c16c90ca0d3965864ac68dc359c16226dd75baec793e6678138edbf52f1490",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:13Z",
+      "size_in_bytes": 148830
+    },
+    {
+      "id": 10322555358,
+      "name": "web-browser-quality-evidence-light-2-34770383932-1",
+      "digest": "sha256:d5968803afedf1c311416163e38e20ca10ec20de68b1ff8012dd3dba960501ad",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:21Z",
+      "size_in_bytes": 154592
+    },
+    {
+      "id": 10322212144,
+      "name": "web-browser-quality-evidence-light-3-34770383932-1",
+      "digest": "sha256:a905546ab887633a993e8602acdaa05a9c705bd03b5562987f32535e83d7850c",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:23Z",
+      "size_in_bytes": 145232
+    },
+    {
+      "id": 10321973793,
+      "name": "web-browser-quality-evidence-light-4-34770383932-1",
+      "digest": "sha256:e68ffbc32b65b92136c941b645887768f066f72fcf7d5a28bf8bc80d8dfcd049",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:08Z",
+      "size_in_bytes": 151151
+    },
+    {
+      "id": 10322456407,
+      "name": "web-browser-quality-evidence-dark-1-34770383932-1",
+      "digest": "sha256:f2d045377d7c27c90cf9cf7ca8df23340f18d06ff251cef0b2cfd59a5476bf44",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:25Z",
+      "size_in_bytes": 148200
+    },
+    {
+      "id": 10322630140,
+      "name": "web-browser-quality-evidence-dark-2-34770383932-1",
+      "digest": "sha256:8ea1d84336fcdabfb1b0651c55a552d3219731a1bc65c6cd68bcf9f158826b4d",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:13Z",
+      "size_in_bytes": 154571
+    },
+    {
+      "id": 10322376801,
+      "name": "web-browser-quality-evidence-dark-3-34770383932-1",
+      "digest": "sha256:da430466692b26a4ef05c7521597eb58f4e1b448bda5a0545356f873f3406847",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:25Z",
+      "size_in_bytes": 144766
+    },
+    {
+      "id": 10322097375,
+      "name": "web-browser-quality-evidence-dark-4-34770383932-1",
+      "digest": "sha256:a10702bc44d727e89103f1cc43d145811253af9a3a5452fd3191b64a6f20ac1b",
+      "workflow_run": {
+        "id": 34770383932,
+        "repository_id": 1261130393,
+        "head_repository_id": 1261130393,
+        "head_branch": "codex/operacao-ui-20260913",
+        "head_sha": "65df4d0fb2013c1954ae42a07ed635429274f44a"
+      },
+      "created_at": "2026-09-13T17:29:18Z",
+      "size_in_bytes": 150488
+    }
+  ],
+  "originalFinalSha256": "2ee7e7c66c48d36847f1154feb763c8cf32f14751cf924041e281f0bedc827c2",
+  "importedCodeMatchesSource": {
+    "restaurant-os/scripts/check-web-browser-quality.mjs": "f61d963c9891ee9aa5a9057acc046a6ac829e7d1a18ab4e2a9979ba47c8eb5d9",
+    "restaurant-os/scripts/lib/structural-visual-contract.mjs": "3ac9c25826b3a35efac2297bc1bd0b4b82fdef856d8d4198b5f3d5849d91044c",
+    "restaurant-os/scripts/lib/layout-shift-diagnostics.mjs": "63216670ba9dfc341ef842446acc40123ca69df1999ac1bbcb28cc506d7c26f2",
+    "restaurant-os/scripts/lib/web-browser-quality-evidence.mjs": "1f6ad1ab7c100a7932876d002cb17bca865cfd988db049380f400743979970be",
+    "restaurant-os/scripts/lib/go-promotion-github.mjs": "a7cb531cd968cb0c25127251801dbcd4b1cf588c182395ff4e5b23b9478e5492",
+    "restaurant-os/scripts/lib/go-promotion-receipt.mjs": "84a236bc371a28f1a2a28646ab287979d771b8695f879b8b340d1da68cffea96",
+    "restaurant-os/scripts/lib/go-promotion-zap-risk.mjs": "453ef61486d0eda6b19bfc9708020f4cfaa2b38d175512351e90d453c7d9d369",
+    "restaurant-os/scripts/lib/strict-zip.mjs": "54cedd853ee7ecf8f9dd2bc330ebfaf13555a0cd6c1746c70f6a294a3521917b",
+    "restaurant-os/scripts/lib/strict-json.mjs": "72fc8d74a127e41f192ab64a1130425b856da1af6691c1e3b8a51fe1603d739b"
+  },
+  "fingerprints": {
+    "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+    "distSha256": "0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a",
+    "baselineSetSha256": "826810c19928aa115ecd5669d9e2aff084fbea26fa8b401c85834e321d6f9d17",
+    "policySha256": "2064a54a0354d501d081f5d220f7e7d1c69ddc29ae836bedf19e1b39f8e20d2d",
+    "chrome": {
+      "browser": "Chrome/152.0.7977.82",
+      "protocolVersion": "1.3",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
+      "v8Version": "15.2.124.21",
+      "webKitVersion": "537.36 (@d04cdb24d67b081f6cf80200ffc5233f44b61109)"
+    },
+    "chromeSha256": "6d9260fcdc8f58409b8f9132bfd47c46f27f91e4a69ccc9afa61cd936180e185",
+    "baselines": {
+      "light": {
+        "path": "scripts/baselines/web-browser-quality.json",
+        "sha256": "8fffda0c9732312d5d8fb85c32605e6a0826e124a2a8d51c14919ea4ce433ed2"
+      },
+      "dark": {
+        "path": "scripts/baselines/web-browser-quality.dark.json",
+        "sha256": "504598c74c9f45d7bf18533746de2dffc7f4d026280eec3113f6bafae96ca9ef"
+      }
+    }
+  },
+  "independentDistProof": {
+    "artifactId": 10321923946,
+    "manifestSha256": "c00043f2475a4a1e628b0c09052efe6e9c4786df09a78bea2c3a80aff90b5e3e",
+    "canonicalManifestRebuilt": true,
+    "payloadFiles": 385,
+    "actualDistSha256": "0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a",
+    "runtimeDirectory": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/runtime",
+    "runtimeExclusions": [
+      "go-artifact-manifest.json"
+    ],
+    "allPayloadBytesSizesAndHashesMatch": true,
+    "downloadedPayloadUnchanged": true,
+    "zipDigestIndependentlyVerified": false,
+    "localDistReadOrWritten": false
+  },
+  "evidence": {
+    "cases": 356,
+    "shards": 8,
+    "qualityFailures": 0,
+    "copiedRawFiles": 364,
+    "bytesPreserved": true,
+    "inputFiles": [
+      {
+        "path": "cases/light/case-001-20ca0cf5a9eb.json",
+        "sha256": "7c1414cec1ddf061b8faccff3fb3c26bc76f3b06556d6c189b2c512de87575c3"
+      },
+      {
+        "path": "cases/light/case-002-c2d643ebed35.json",
+        "sha256": "6d0b99d30a469596d0d1891467698496a0ab643fa2c714672498e4ff89e4d681"
+      },
+      {
+        "path": "cases/light/case-003-fb2434503bba.json",
+        "sha256": "0315d330cf181b644d6011166d603b2fb8536807b03e5a1a34f0fafae65da0b8"
+      },
+      {
+        "path": "cases/light/case-004-950136e299af.json",
+        "sha256": "2f667aa8f1dc2ed912dc52e88c5f90d6deb045a90ee523b74499d2c242f79da1"
+      },
+      {
+        "path": "cases/light/case-005-af492a9d91e6.json",
+        "sha256": "2fc50e001696f0c8bb25cf039372ecca016e7e36f32c485ba276bc402d564f6b"
+      },
+      {
+        "path": "cases/light/case-006-6754b4c8be60.json",
+        "sha256": "2c696c2a68390cdd2e19f3b54f072ccde60a244fb819b0ac5c4e8f1e0db03054"
+      },
+      {
+        "path": "cases/light/case-007-e9f654d6cff4.json",
+        "sha256": "974e3335c2515da5bbf1925ebee6f99ff61ab28d9afba5923d7c7514b03fd693"
+      },
+      {
+        "path": "cases/light/case-008-98df0c487534.json",
+        "sha256": "b1412b8e5d570f7b21f2ed37f9f958396e73625fefa795d2135cb4ce5e01d3ec"
+      },
+      {
+        "path": "cases/light/case-009-a7bb22301bef.json",
+        "sha256": "2e1c443b6a914a9a122c8ad3838871e204ab749d34f8a6cd706d4378038d5d34"
+      },
+      {
+        "path": "cases/light/case-010-2bcdadb1a04b.json",
+        "sha256": "afb332ecff71aaf357379a49e1c102d1115ee82b885221b01dbcc442026eb0d3"
+      },
+      {
+        "path": "cases/light/case-011-c437f9da30da.json",
+        "sha256": "871d448eaf03c45846d70ea4b51551439b52ce3221e74147247adfb3b229ee1f"
+      },
+      {
+        "path": "cases/light/case-012-6186e5855fc3.json",
+        "sha256": "b581481ec3654b7f79c2a0b97b8a1b202c8589a65b4e72fba76b89c8ff2c9190"
+      },
+      {
+        "path": "cases/light/case-013-a0dcc268d400.json",
+        "sha256": "5418fc3f2af7b15c5d423c628926b807200990063b101fc7c4981bdf7b5707c8"
+      },
+      {
+        "path": "cases/light/case-014-6fab648afdab.json",
+        "sha256": "3c169e0ed454d81423314c3d5337bcd248f2bc4d4c4884d3df9696d1c05d6f93"
+      },
+      {
+        "path": "cases/light/case-015-d21902feace9.json",
+        "sha256": "e236b24e1ebaccaf27532e08affe572e993fb513c33ca0732e086c77c1ba7267"
+      },
+      {
+        "path": "cases/light/case-016-fe54f0a323ca.json",
+        "sha256": "98b90dcaaa518c9cbbfd3c0381d96703185ef610efb28ca71480c0055e960483"
+      },
+      {
+        "path": "cases/light/case-017-39bc86e782ba.json",
+        "sha256": "4ac9cba42ad8047edc81ae8e5b210530136967271108ff008a5428b1ba349132"
+      },
+      {
+        "path": "cases/light/case-018-2a4ab7559af8.json",
+        "sha256": "ae3da9c8c503520d55aef0276070fd34cd98c306e9db5989d8156461774d1d5b"
+      },
+      {
+        "path": "cases/light/case-019-553036ae3bae.json",
+        "sha256": "cb044644e93d8e915beecc0ce1e36c8bd19d2fbeef647115800647afa4420fe5"
+      },
+      {
+        "path": "cases/light/case-020-61118068bff1.json",
+        "sha256": "6df18e4a4cc82f4ee093effe3c9b7c8779730ec5b2e8d5ceeb1fe830af73ce14"
+      },
+      {
+        "path": "cases/light/case-021-32269d2a355b.json",
+        "sha256": "cc10aff97602adc8dde104c4246c40a5fc7a930f9dc6235578284488f4a8da97"
+      },
+      {
+        "path": "cases/light/case-022-d70766ec0cf6.json",
+        "sha256": "338792de6b3ecf40ddd482c75e752e9c105be645518b6fbbcaa75b2d3a0bec3c"
+      },
+      {
+        "path": "cases/light/case-023-f408e8a5fdd1.json",
+        "sha256": "f3d9a0b1a3074ec600d4b71b0965ff2261fd605404e444aba093fc2cc5a3b0b3"
+      },
+      {
+        "path": "cases/light/case-024-7100f42d1c2b.json",
+        "sha256": "64549240a043985c1f77801ac437cf27e47b40cad727b24707cf5eed0786c574"
+      },
+      {
+        "path": "cases/light/case-025-2cdb5b8eba2a.json",
+        "sha256": "9bfd02809641eabac1bb4e41bfde8147e6eec97b13216e61697d277c9e8b025f"
+      },
+      {
+        "path": "cases/light/case-026-28f8bf307b02.json",
+        "sha256": "061dc318d6bcf5870496684f36df7e090241c3490c2ce19c844977de6da1116d"
+      },
+      {
+        "path": "cases/light/case-027-2c360ae41438.json",
+        "sha256": "e85cf00af165579c2afdaf6c9e9cfa84d8ee7ca9294f935e4c462c92df8ad877"
+      },
+      {
+        "path": "cases/light/case-028-bed9b6890165.json",
+        "sha256": "7ff3ca33c0e12b35874ac601d39fed7552ac1bc9f411988bfe5b8be3a2dde971"
+      },
+      {
+        "path": "cases/light/case-029-e7c59389a283.json",
+        "sha256": "99e175eff6be39155bec81f5169619585f6689b895bd825a6d900246b9aca13b"
+      },
+      {
+        "path": "cases/light/case-030-10923a79634a.json",
+        "sha256": "759d96e4546c3a461c5dae67fb3554f2d2672da38ea1817f7f3875681be0319d"
+      },
+      {
+        "path": "cases/light/case-031-5da5fe15f55f.json",
+        "sha256": "c1486e7a92972efb6b111d00406d0edefa57a71787bc06e21dac499ca367070e"
+      },
+      {
+        "path": "cases/light/case-032-9fb02e48ae9f.json",
+        "sha256": "60311a6c3ea4ac4e9e04a0300cffeb0d008146cec66f137029403a9f4ca3adfa"
+      },
+      {
+        "path": "cases/light/case-033-552bc52deb27.json",
+        "sha256": "62434eb728e357b2e6503d161808d4bfc4c0ca8118f7ab3f2895456122e00319"
+      },
+      {
+        "path": "cases/light/case-034-94bd043890b0.json",
+        "sha256": "98b636cde603eab24b45870f1fb00d88c1a435d192b345a0ff0a86d6c79b05f3"
+      },
+      {
+        "path": "cases/light/case-035-285e52ff5caf.json",
+        "sha256": "ae3b6844bfb7ebfcf0210cad9848484993c7636b7013aecc3b78e4bfe68c0a25"
+      },
+      {
+        "path": "cases/light/case-036-47e9f2543077.json",
+        "sha256": "4561d6c3fc9a27a541efed4378338c1c979230955dab61dc2d11d8fad2cafc00"
+      },
+      {
+        "path": "cases/light/case-037-d9a96067d84d.json",
+        "sha256": "26f7749dc4c8bc452aa999258a76fbf3c48aad1154e3a8da92f1f67a40db4ac5"
+      },
+      {
+        "path": "cases/light/case-038-4539237362ee.json",
+        "sha256": "98e271ec318a948eb511f9d240092b0b7a9905fa92982997aab143776aa5ed91"
+      },
+      {
+        "path": "cases/light/case-039-e509ccaad072.json",
+        "sha256": "434f2ddac9a669f76982089c46b896dcc34c60cae87f1008cce2e8b22b285245"
+      },
+      {
+        "path": "cases/light/case-040-b62f5054e5a1.json",
+        "sha256": "8f80a879ac72e613347b50595dddd45fc47b44b7339e4ff571eb29b13e152ba6"
+      },
+      {
+        "path": "cases/light/case-041-7c9c919b3a50.json",
+        "sha256": "d4178dc0b33056ea43f4a23ad0f03ffa434f955397a365dda0b979391900ab0c"
+      },
+      {
+        "path": "cases/light/case-042-7bc7120618f2.json",
+        "sha256": "e91e8de7d33c35d4801f2adb8aa2d26dc89aed4dd48f9c68232dd5fe106e1fdb"
+      },
+      {
+        "path": "cases/light/case-043-802ac1f2cc84.json",
+        "sha256": "6b17dea7f944cfa748dd5e9241d39be18891d9a7c0e17c70763ec56152abbea3"
+      },
+      {
+        "path": "cases/light/case-044-aa954966b9ef.json",
+        "sha256": "40bfa615f5dd1cb21b5a0daf217c27027d8c00b038d522e3c9580592676c383f"
+      },
+      {
+        "path": "cases/light/case-045-04059d439ae2.json",
+        "sha256": "5f704b204d15342f2c57efd72bd19b84c5af34215d5adef830dcf89c75b2f04e"
+      },
+      {
+        "path": "cases/light/case-046-a53361f7b66e.json",
+        "sha256": "c7234264ce4136b8e29fed311452dd4fa16c5cea35397ce7cb503319da363e7f"
+      },
+      {
+        "path": "cases/light/case-047-5a01c3deb073.json",
+        "sha256": "6e05060a2126e7e1f46e53ed47dd23fbf0f5ed036001d6b323fde2a9486531bd"
+      },
+      {
+        "path": "cases/light/case-048-3ddd589a3efa.json",
+        "sha256": "ecd14b1e2fa2328d132d8874583d375e006ca83f5d03fa4d0c48c8911a8fb00c"
+      },
+      {
+        "path": "cases/light/case-049-f289830b525d.json",
+        "sha256": "de38de0d22c20714744a604a436a4b108e650db0e57af1374e5cf9303b043687"
+      },
+      {
+        "path": "cases/light/case-050-e77a660e85cf.json",
+        "sha256": "fc3eb69b8f2b8f9a9a9dd122f12e0dc383f716c3008f3aa2ca69095bd46ff91f"
+      },
+      {
+        "path": "cases/light/case-051-b052c30d8428.json",
+        "sha256": "83b44dd44b7ff612e6f4c0951ecfddbd85aa0faa02ee84325eac1ffee212899a"
+      },
+      {
+        "path": "cases/light/case-052-3ea0bb362445.json",
+        "sha256": "40f20843c54dde6d71271ab707a724dd266e85fd292ffab07f5687594f065980"
+      },
+      {
+        "path": "cases/light/case-053-f460da0b0fa5.json",
+        "sha256": "8fb81d29d21edff779b434f802f47248ba202f3864a4e0d1d3e24b041476d57a"
+      },
+      {
+        "path": "cases/light/case-054-a6db0b3746fa.json",
+        "sha256": "eb494317c5c8c925e5b2e635bc7d4d450d5e3096f24d3ee54ef7428fbf2be85e"
+      },
+      {
+        "path": "cases/light/case-055-d6b4079e81d5.json",
+        "sha256": "c1379a19f5180b5f2e407dccf7a00365e789f9ede87c14555aff8c3ace59c5d8"
+      },
+      {
+        "path": "cases/light/case-056-93751fba2367.json",
+        "sha256": "2cce53ab31fb0ebe3da2078e5c5e34b3e1c095d29c9de02fa200db9e52a28b50"
+      },
+      {
+        "path": "cases/light/case-057-aef659c17b03.json",
+        "sha256": "012b61e5cee88c5dd78cf980ee03503aad1c8ee52f293d49205e55fe5da670e7"
+      },
+      {
+        "path": "cases/light/case-058-be9bbcc5fbb7.json",
+        "sha256": "e3a2b9307473dbec5d0e0d0ea3ad51ed678a4b86712c814bccd65c224d59228e"
+      },
+      {
+        "path": "cases/light/case-059-bc9e995eb014.json",
+        "sha256": "e67fce1845452e16f7e836d11a6653c9daecf18ef1f99fac2493fee5dcea7267"
+      },
+      {
+        "path": "cases/light/case-060-9e16e4565d84.json",
+        "sha256": "a5df953975de7850a461194afb0ca0ec231ae2e034d1aa0b945e12003f3782e7"
+      },
+      {
+        "path": "cases/light/case-061-a282ec793c71.json",
+        "sha256": "75b87fd48000fb8f91cabddbdbb7f940f887c23279bcaa287e8046c3462db6b6"
+      },
+      {
+        "path": "cases/light/case-062-877c145974dd.json",
+        "sha256": "d59286a98a756c71ae9494b9383e630e41bea0502c4cddc6569d64dd295dfabb"
+      },
+      {
+        "path": "cases/light/case-063-d5d7c9c87038.json",
+        "sha256": "897e47e0b456af6c1152f819d90ac1ff688001ffc095ea40cc8e89b1688eb2d2"
+      },
+      {
+        "path": "cases/light/case-064-2d0324382ef6.json",
+        "sha256": "5cacc463b172bd2674ddc3bfc2a799c808058e4fcfaf49ff79aeb71bcfee6816"
+      },
+      {
+        "path": "cases/light/case-065-264d89938b15.json",
+        "sha256": "84970feea9be024570804cbcaadfac0035223331737a48be3a7eae5cb838ced4"
+      },
+      {
+        "path": "cases/light/case-066-f0fa7aa60d91.json",
+        "sha256": "0b43744f96a21268b7dc6b8235d8bee477982cc0a7ce585c5d19bbf150405ce8"
+      },
+      {
+        "path": "cases/light/case-067-be7e0eded88b.json",
+        "sha256": "bdb58baffb79533e03b1ca8cfbb3a6060e8c1b06281b06d9a26a7e28efa2c1ad"
+      },
+      {
+        "path": "cases/light/case-068-b409211946b0.json",
+        "sha256": "88ebaf9fb2cda6520209dff12d0ba3c55b420c5fc178529b015f1a9b1e62168e"
+      },
+      {
+        "path": "cases/light/case-069-97a96871dd78.json",
+        "sha256": "c257045184801e4454e41ec22b818e01fd784429f9f9da20601b3d3bd5246715"
+      },
+      {
+        "path": "cases/light/case-070-51ce020920f3.json",
+        "sha256": "aaa85c2e80448192debb0c7b359386109a664f40749d4a1af92b67df650ce98a"
+      },
+      {
+        "path": "cases/light/case-071-6920b3327098.json",
+        "sha256": "1143978718ac98c56601f8a6884d67647ea815015d81952e0d768ac7b8f656b6"
+      },
+      {
+        "path": "cases/light/case-072-63ad5f71be6b.json",
+        "sha256": "ee6427211ff0f9d275e0e5f80afb9df5169232dfb6e11476baf84573351554a3"
+      },
+      {
+        "path": "cases/light/case-073-93fe49883e47.json",
+        "sha256": "b7f7b790c0d95f67d028de2a4f14a3958bc900e3c70b84f72a7712c229fd5c92"
+      },
+      {
+        "path": "cases/light/case-074-c06511db988d.json",
+        "sha256": "e1344b61425953001d8110608ae3e948fe8b9c2f8fadc506ea8d676579cc7049"
+      },
+      {
+        "path": "cases/light/case-075-3e8ced80fb5d.json",
+        "sha256": "6ac701748831a3e6b0a2cd473690e5808ed9f6e06ac0a3111265d85c9c6254fb"
+      },
+      {
+        "path": "cases/light/case-076-d7beefe6ab21.json",
+        "sha256": "8faf3c7da1aab07865fdb636fa77f15cdd034cc1b313c67d441c771d8da71f2c"
+      },
+      {
+        "path": "cases/light/case-077-d811b9013349.json",
+        "sha256": "361b17375e85f756577d8fbdf9c33c7e0f89e7339d7b47a71631b5f8797d5123"
+      },
+      {
+        "path": "cases/light/case-078-9f88aaf494d2.json",
+        "sha256": "9fc2bc2d308cf147e27b200aa3c852fc71c51b574619f14e7c2dd0bd3839344c"
+      },
+      {
+        "path": "cases/light/case-079-bac78b005d31.json",
+        "sha256": "323be038f72cdc097ed5fc4feff7eadf1d623b68d26509bbcc552d3e98574413"
+      },
+      {
+        "path": "cases/light/case-080-7b9ad78b1a7a.json",
+        "sha256": "c54db23da6e9f9e0242ec07392b01c72bc94ba2846a3b13cfa235a9bc5b0035e"
+      },
+      {
+        "path": "cases/light/case-081-e6b6b54368a8.json",
+        "sha256": "13f70bba1fae77433281535bee58b9f68b1eb139cc40f9e92f01945b3957dd8d"
+      },
+      {
+        "path": "cases/light/case-082-8647c9bcfa4d.json",
+        "sha256": "68b3adea2dfde5b68b5a30243b292c84f0a17be9b318c9db8e0e47956df2bf02"
+      },
+      {
+        "path": "cases/light/case-083-4de1acdcb47a.json",
+        "sha256": "accce0db5dc50a6bc5bcee7669779fa1644851cedd74fe6a7ea96eccad80d0b2"
+      },
+      {
+        "path": "cases/light/case-084-15b079052a99.json",
+        "sha256": "0acfce7ce7d7065d9eef04c733da3d37ae894b53e7418b442d7e51efe14f1f07"
+      },
+      {
+        "path": "cases/light/case-085-d98112c524cf.json",
+        "sha256": "ba0578e50275b07d22ec472248e9be1f5d0c7e16f89565a31d8b03d057817f97"
+      },
+      {
+        "path": "cases/light/case-086-2acc47d7b1f0.json",
+        "sha256": "de3f5326760a42d37edd337ac30935fd35849305553d34affe28f84d8ca6972d"
+      },
+      {
+        "path": "cases/light/case-087-35b44e995e10.json",
+        "sha256": "043342bc446df086d4a55d4161da5edb7947ccfd484c6f806d9840cb0cde6a76"
+      },
+      {
+        "path": "cases/light/case-088-5b0b65cddc6e.json",
+        "sha256": "4c69fbb5dde9db8aa79a35e434b9d727533cd7ef2232a61c9e54b4bda7f0731b"
+      },
+      {
+        "path": "cases/light/case-089-d37ecac9f7f0.json",
+        "sha256": "bce63fdd0b77e3c6b07d0fd01fe791f6d5fae9e986872746153fb8a30f9d23fb"
+      },
+      {
+        "path": "cases/light/case-090-8e9bef28e3c5.json",
+        "sha256": "de34b5a38254017481b4d199504a42e1b1aa644f058d7033eea280d81aa67606"
+      },
+      {
+        "path": "cases/light/case-091-153b7530b16b.json",
+        "sha256": "54d74090ce67e78fe7dad34113bb4b2c321a0db2eadfef19942bd6a99f4620d4"
+      },
+      {
+        "path": "cases/light/case-092-572df542b9a1.json",
+        "sha256": "b06b740d0bfd130c8241eca07f8cfdea8f2a16877bda3206e1af3f26ebb8d0f1"
+      },
+      {
+        "path": "cases/light/case-093-55b261ee46de.json",
+        "sha256": "5e422d8446a0ddc2c1c4e0b9b7c64aac0b017a34270c9ba6381bdaf45d13f5c5"
+      },
+      {
+        "path": "cases/light/case-094-649809188f55.json",
+        "sha256": "73498124cd31c42bccb5e626cf2c73c25594226339e1519da3dc31e1ffe7ab6b"
+      },
+      {
+        "path": "cases/light/case-095-53f605cf8072.json",
+        "sha256": "0b5a9c5dcb600b5f315f05f80642ed3963d2286ffdaa315f1a56c162c9d9cd45"
+      },
+      {
+        "path": "cases/light/case-096-beea44f3b6ba.json",
+        "sha256": "b25f536074a4f3aeabc0972c3a9245d42ec692e48f4ecd1d4803370b2b7efde0"
+      },
+      {
+        "path": "cases/light/case-097-23ff386a72ec.json",
+        "sha256": "009287d07a77c4af618156d388e8b931c36b85b21df883e8a63aa1013861bc5b"
+      },
+      {
+        "path": "cases/light/case-098-ccf86e8a4d99.json",
+        "sha256": "489bb444b9657fa3d847130906c3e0c60df509eceb5f129567d89a49784b2af9"
+      },
+      {
+        "path": "cases/light/case-099-f96a9703f2d8.json",
+        "sha256": "b5a657c765feb0e11f7397bc86a4b7be543441a2e66762ff9523477070c17e9a"
+      },
+      {
+        "path": "cases/light/case-100-740c653b7470.json",
+        "sha256": "d77b4ac57c7b9f45f8f89509043bdd6f5501ee39be49a23f511104c1ccf8e924"
+      },
+      {
+        "path": "cases/light/case-101-a12280c5402f.json",
+        "sha256": "7e36f75a4fcb3368189310189e63731f06ef67474a2f430e2fe062d4a1c4f7a9"
+      },
+      {
+        "path": "cases/light/case-102-a02c53a72b08.json",
+        "sha256": "e4a39f73def7d5cc6694a4ef1b5e2b6dcf7af802d0816162b11686eea1d8a158"
+      },
+      {
+        "path": "cases/light/case-103-6de24d2b6692.json",
+        "sha256": "1b597600291f68df5efa581c9bfbf663b850780d6736fe1d5f25e944e028cb60"
+      },
+      {
+        "path": "cases/light/case-104-ec027e05817f.json",
+        "sha256": "8c2d6e53d3685461e53920d22b72b329b02ed3130dc873d7d20f62aa0d30bebf"
+      },
+      {
+        "path": "cases/light/case-105-14c986f4ae65.json",
+        "sha256": "1d67c72e97b93dc00789efa28976ae161e072776202329d3be3fdfe8394e9917"
+      },
+      {
+        "path": "cases/light/case-106-906eb08338fe.json",
+        "sha256": "c03194edebf57afc6c52c29ffe2044621d6187390f1589462fad7a4e8547d233"
+      },
+      {
+        "path": "cases/light/case-107-c2f977af0f40.json",
+        "sha256": "cd9ff2f901327c23ecfc9a42d5f281fe0cef524bf9eb3815d1d61f92da13b3ec"
+      },
+      {
+        "path": "cases/light/case-108-5aba4bf632f5.json",
+        "sha256": "c667281f49801ac15b62909fc03958e74ba565bade856d83ed623137cd7fcd7f"
+      },
+      {
+        "path": "cases/light/case-109-0843178c31cd.json",
+        "sha256": "a884d3a4a6ccfc2d0ae21b50cf0e9071a19c61d57ff3b49d3374baea4f852ebe"
+      },
+      {
+        "path": "cases/light/case-110-4f32f1b5ddec.json",
+        "sha256": "bb6bc0e61251f417a8a7f43e549c2f90e73b16f6c291dc7dce6383ed49a3843c"
+      },
+      {
+        "path": "cases/light/case-111-38f0b3b40c36.json",
+        "sha256": "93d932279c1663f955930ad82c992e160052f8b2b3367ed040b4e4431e78691c"
+      },
+      {
+        "path": "cases/light/case-112-9bc09f778bcd.json",
+        "sha256": "5e85c7af100c52de6a4e6f4d4d172f6cf1fef7280f65ab3d315bcc77f4a9dfc9"
+      },
+      {
+        "path": "cases/light/case-113-e11d251aaa60.json",
+        "sha256": "c95ac367ff4f69fe79cfbf2b225fcb2d0fe39880a5f7a90a4c11b9638ce38dcf"
+      },
+      {
+        "path": "cases/light/case-114-cebd13b38ef9.json",
+        "sha256": "3eaa9a05eb6613c802bdbfc543e576f00ae929bf41e01d6bb761448d6ad02742"
+      },
+      {
+        "path": "cases/light/case-115-21dc79fe8f98.json",
+        "sha256": "d0d96b42dba10f0e16a3ebbe3260025711f2ce6b17ca7edc2425d9271ff94872"
+      },
+      {
+        "path": "cases/light/case-116-5f4cf22afc7c.json",
+        "sha256": "560776b52cd6ab6678c0b7e42e15fcb3e1c3502ba29a461989e7fb6155404e0e"
+      },
+      {
+        "path": "cases/light/case-117-5cc52e2ddace.json",
+        "sha256": "8c772c83475e355f60f0274d0c283e00ec3bed4ecb441b9a7cdfcb0714c51a0e"
+      },
+      {
+        "path": "cases/light/case-118-524d2c25939c.json",
+        "sha256": "988d661613b4592e8e75489d4e162b0d420c62aa79e4b7f171f182fd713786ed"
+      },
+      {
+        "path": "cases/light/case-119-1c002c63a9c5.json",
+        "sha256": "c8efcb97d70a09767dc35ea0ae158e3df990c5e5ea6f00b5469c2c7744e9b3f4"
+      },
+      {
+        "path": "cases/light/case-120-fb55a2b9ddfb.json",
+        "sha256": "4599041c0f3946c9b8b061e6b65bf3708de5bcd2e4cfe69bef0d10ca04f2d75d"
+      },
+      {
+        "path": "cases/light/case-121-75ae01fbbe72.json",
+        "sha256": "bb60f99acb179617fa790c79d93514b04097f385aa9d8b6598dbec45fe40c2dc"
+      },
+      {
+        "path": "cases/light/case-122-3e98c0b30f7a.json",
+        "sha256": "52e2c8fa6f2e942e55e7565ea254168bc1f051df62ee8a9dc74dc24d47f4b0c3"
+      },
+      {
+        "path": "cases/light/case-123-84b408a43d82.json",
+        "sha256": "dfdcf3e58830ae9601ea2ca3555d6da66f7a44172a9624bbcd43979141e60de1"
+      },
+      {
+        "path": "cases/light/case-124-72a4bbe351a2.json",
+        "sha256": "41b5fba6c38052def7cabd55e4f325155e4c0a89ac2123697064a7d88ec48f50"
+      },
+      {
+        "path": "cases/light/case-125-7fd7e0a259ad.json",
+        "sha256": "541f469ea4433ef0a51c4a23a256aa2b7bcbfdba4d945f67acbad3f4d4543191"
+      },
+      {
+        "path": "cases/light/case-126-44c8eff6bda2.json",
+        "sha256": "8d0231a354fede0e58a0750024f7dbda2e5a4cfaa7c3a3b0ccd1d4b99f664970"
+      },
+      {
+        "path": "cases/light/case-127-ca42851f04b2.json",
+        "sha256": "e175e2443c0bbd1fc22cadf2b6d2fa15dc0d1a0bdd0ff3e9ecffac4a3a161996"
+      },
+      {
+        "path": "cases/light/case-128-1e57f2515ffb.json",
+        "sha256": "21b6e4729732829fd44c95799d194d9d11205601ce1e205fa74af2e1fffa5c94"
+      },
+      {
+        "path": "cases/light/case-129-c9a4b8ed68de.json",
+        "sha256": "6503cb4b22a327218f7450420ee466d60774b284dc115847ce1b4b2698deb093"
+      },
+      {
+        "path": "cases/light/case-130-02e29fba80b2.json",
+        "sha256": "4f14cd7c047ea19594855b3378c24508b75a3e1beeabd7819e1f3637fa83557f"
+      },
+      {
+        "path": "cases/light/case-131-7e8e1385c0e6.json",
+        "sha256": "105602160b992f76a4571dd8139fa3242231fc1ebe7f533357bc05ef62ef798e"
+      },
+      {
+        "path": "cases/light/case-132-5e6826082765.json",
+        "sha256": "ef7b52382405575d7cdbdd991213759263bc85304a0eda1abfac34db26a806d9"
+      },
+      {
+        "path": "cases/light/case-133-bc6cacdd3c22.json",
+        "sha256": "d0b12c395ddf01e5453cbbb55b18b20269b8faddad9317e0d8543612ccbbd1ac"
+      },
+      {
+        "path": "cases/light/case-134-a48c257312bf.json",
+        "sha256": "e0a915eb8260710dab49b26e981f3faca6dfd4a725b722ab75a29d3c6b5d4039"
+      },
+      {
+        "path": "cases/light/case-135-e0bcf17416e3.json",
+        "sha256": "f56eb84509e245af56bd33fa5ab207e7f99333345d9d56ad17f96bf1dc81e2e1"
+      },
+      {
+        "path": "cases/light/case-136-563994259c64.json",
+        "sha256": "e75a0bbe76cb2f550a5145dee3258c0e2a2fdf6d1cb3c213e2aaf569bc1507c9"
+      },
+      {
+        "path": "cases/light/case-137-7e946adc7427.json",
+        "sha256": "7e0a15ffb73e8999d1acc8e8e5050a46c0bf3855264cc55992be2c7f73ecf643"
+      },
+      {
+        "path": "cases/light/case-138-a2dcc3cafe6e.json",
+        "sha256": "3f588614536965f25e93eb96a613a74212c330e9e32854ec48c72e2b0e37c681"
+      },
+      {
+        "path": "cases/light/case-139-b92550dfc33a.json",
+        "sha256": "5bca5d69bb89491e99c9181f81a954f604055c74a4abd6c1650b679ab95145e0"
+      },
+      {
+        "path": "cases/light/case-140-4d9ac5e77203.json",
+        "sha256": "8265ac7407bab458e0ef1bbcaf7fd5f651ee4004e4b09bd99d1f1e66a9950ad4"
+      },
+      {
+        "path": "cases/light/case-141-47cf4808c9a5.json",
+        "sha256": "6214012250d7c64ca66a07c0a4efbfa0c0979463733afd5776938f641234c840"
+      },
+      {
+        "path": "cases/light/case-142-8a906f509bf2.json",
+        "sha256": "2980b34621fc72050f9261e6dd41a64fbc28b3efe055f4d2d2e8ddf300a72ef0"
+      },
+      {
+        "path": "cases/light/case-143-f700ab461000.json",
+        "sha256": "aa4ffbde8102cf6070bcc376bb3fd9761b9adcd0376998eaaa5473fdb535963a"
+      },
+      {
+        "path": "cases/light/case-144-15c04df58032.json",
+        "sha256": "8257e28061a0e2c3767649f8f2fe1e658464d98088d2557169f715d8d5419810"
+      },
+      {
+        "path": "cases/light/case-145-0cb59a4ae66e.json",
+        "sha256": "1b8138f3a050d4a35b7b9685664b7da77557c6b961392bd66a106294d820c9f5"
+      },
+      {
+        "path": "cases/light/case-146-d9a4b9247670.json",
+        "sha256": "fefd8f8b0ffb9f952226a8eba4be46d63bde47d80636df7e156c9a4c2320b800"
+      },
+      {
+        "path": "cases/light/case-147-1f63b4c8642b.json",
+        "sha256": "928a58b6e04a5bd0952249c416cc99bfca6cfde7b7972df15517d93fe3716bf6"
+      },
+      {
+        "path": "cases/light/case-148-68a14fe00a4c.json",
+        "sha256": "50ff31a8c9cf97fdd3d54d248a0619247ddbd0983c80ea16b126aa51364472ed"
+      },
+      {
+        "path": "cases/light/case-149-3f523ae4b866.json",
+        "sha256": "50885630234a034c3bf54cd85ecda968c7f6b9bb5d2f5cf3fdfcfcc3531e3742"
+      },
+      {
+        "path": "cases/light/case-150-77121893e7a0.json",
+        "sha256": "22b0a616c9d11e8822b6def8517d22f160959ca2ecdfb5d94c2ce0b94292326a"
+      },
+      {
+        "path": "cases/light/case-151-f3cfb6288a1c.json",
+        "sha256": "5082279aad647b7ae1b0874ad8bd567a8029e67797698070b8ef75fa6d777e88"
+      },
+      {
+        "path": "cases/light/case-152-81485015a2bd.json",
+        "sha256": "e382624ba48dd3b67201d5dbc35120e0063d36ac44bf4a90475cfdd3fd547334"
+      },
+      {
+        "path": "cases/light/case-153-682a21592249.json",
+        "sha256": "da05f630792d0574ead734a8dc58de9ec3b661b4484ba5ce452cdc4684338b2c"
+      },
+      {
+        "path": "cases/light/case-154-4c40378b6c61.json",
+        "sha256": "b4220e982e5696c7eaa6796a1d9b8e8e5d6201bb3674ada14bb84ca82a52cabc"
+      },
+      {
+        "path": "cases/light/case-155-d209b0f4b825.json",
+        "sha256": "21e3c4007c9a544a110c77459344af6de8f2bcd8caf74ba7af03b03248ae0c5b"
+      },
+      {
+        "path": "cases/light/case-156-bcde5ae4954d.json",
+        "sha256": "0559ec1de691fd9f81874e22f0c369242ffcbe329589b2fdb0d7dad81987a6da"
+      },
+      {
+        "path": "cases/light/case-157-ce8ad1fd1bc2.json",
+        "sha256": "da347842a46035c58cc21c7694403f03bca7a529acfad578959a2a762c95c872"
+      },
+      {
+        "path": "cases/light/case-158-78cb1c921d0a.json",
+        "sha256": "0a96e2bdef21371413a137a9e452ef7c282f4a5b66928f9d93975e858d5f8202"
+      },
+      {
+        "path": "cases/light/case-159-e0ab6482d006.json",
+        "sha256": "0c445e2d545ab505ce4747d088aed37aaaa68af21b4bc08c8346f155d2953de3"
+      },
+      {
+        "path": "cases/light/case-160-eca15dfb03dd.json",
+        "sha256": "b590e8607cc68009be3e2c304f5edb86b8f22bec0af6b22215a2669d332f1877"
+      },
+      {
+        "path": "cases/light/case-161-05df840b5fd3.json",
+        "sha256": "580062769af388cb95bfb1209165996455d6b4b04d0232cd9f81113cfee3d024"
+      },
+      {
+        "path": "cases/light/case-162-93bd790efc48.json",
+        "sha256": "bc8d3bc7be702af83ca1b1fdc9d77ea2bf77ca423ae057e2ae128a3df7d7c8a9"
+      },
+      {
+        "path": "cases/light/case-163-dbeb8f4d7745.json",
+        "sha256": "688aa3be668a4696f2b6d1a45ecaf417f0f70b3df0e669298da93b6966341777"
+      },
+      {
+        "path": "cases/light/case-164-267395bdea64.json",
+        "sha256": "b16608252a082ee62b2bda4044ef3b1625a78ff5069fec2cf018cebbb98a5867"
+      },
+      {
+        "path": "cases/light/case-165-41a8d61f5e8a.json",
+        "sha256": "ca2513933638ff5c264c1e5b50524aa3fbc16033a7d9fbea8a1137ce9ea4d18f"
+      },
+      {
+        "path": "cases/light/case-166-8b24f1dabca9.json",
+        "sha256": "b6e989d5f787e9b58bfe2c4b081885fbae605f34da7150cfc591d2151b0a6319"
+      },
+      {
+        "path": "cases/light/case-167-29865caafa8f.json",
+        "sha256": "994e747595a433240bab1b7f73b65103fded339d6e60340c45f00789426aba3e"
+      },
+      {
+        "path": "cases/light/case-168-aec7a47d920c.json",
+        "sha256": "9d35ef9b08ebd3dcba4f0b9222b1f279d7b610f34efecead7358425b69906f90"
+      },
+      {
+        "path": "cases/light/case-169-579d91878622.json",
+        "sha256": "6a8765d05f180d20c15deab69d3ead0449d67d45b43fa5d614b5c28a09bdfbbe"
+      },
+      {
+        "path": "cases/light/case-170-adc6d2bcfcdf.json",
+        "sha256": "45657aef541c839670b098913fabc77b3cb38f3c0960e043b5f3d72422f90387"
+      },
+      {
+        "path": "cases/light/case-171-61ee87106648.json",
+        "sha256": "676abcc49ab83b28ca93ed9a2f9b11d5a638d51f65984d2052f41728df862e61"
+      },
+      {
+        "path": "cases/light/case-172-fce8440a703a.json",
+        "sha256": "21d9121b41a43068e1a4883a11fb32995efb2ecf75f5cbc2cc68a0916f5fbdd7"
+      },
+      {
+        "path": "cases/light/case-173-d3eab2ec1eb1.json",
+        "sha256": "a4d05c9e290f18e9b8681cea200dab2665b074043ca4e754ba980d3fcf05d93d"
+      },
+      {
+        "path": "cases/light/case-174-ef1198efce06.json",
+        "sha256": "2b2464ba2dcabaa0603235d878b030e0f659087169549143f6ba3579f62c3fe6"
+      },
+      {
+        "path": "cases/light/case-175-4bab8e863036.json",
+        "sha256": "7674133c5cdc8581a52686bb58ed79c63fc6b8f58d717096a28f7aedf755b629"
+      },
+      {
+        "path": "cases/light/case-176-af126afe639e.json",
+        "sha256": "de9f1001164b5bbaf6b7017f690e1866036d714e54e9d00be2a3f466b7ba42f6"
+      },
+      {
+        "path": "cases/light/case-177-4e15001d5dbb.json",
+        "sha256": "2d2cea8944d430e3df4fbe7762fa9ecb30deaad843110c1d28692001815f0fde"
+      },
+      {
+        "path": "cases/light/case-178-7a13b9490b4d.json",
+        "sha256": "a0e262fdb79c4704800d846172be24dd88fdb53fe388a7562826118b896d3946"
+      },
+      {
+        "path": "cases/dark/case-001-20ca0cf5a9eb.json",
+        "sha256": "765ef8a8724931a747741c58aae06d9c9181201f4d3703e8225101a87f7cb22e"
+      },
+      {
+        "path": "cases/dark/case-002-c2d643ebed35.json",
+        "sha256": "f1deddca4d7c9caf0c9ef8bdba8cdec9bf6eafb655a2b2e5d04bafd2c83c58ee"
+      },
+      {
+        "path": "cases/dark/case-003-fb2434503bba.json",
+        "sha256": "8ba6055a6d34989640f0acf8da90eb9228ef5011a763f902834807b124eb97f0"
+      },
+      {
+        "path": "cases/dark/case-004-950136e299af.json",
+        "sha256": "58cce30acc08c89778ab3060045c36229cc37be9bd974ea9344259571f599f26"
+      },
+      {
+        "path": "cases/dark/case-005-af492a9d91e6.json",
+        "sha256": "ef4ea7d1cde77384546607afbf06cefb51a34251cfc53ef64721aacb8ce0e887"
+      },
+      {
+        "path": "cases/dark/case-006-6754b4c8be60.json",
+        "sha256": "015036edc8137d31508d7f77f895ebebd3cb4483322de513f343fec729a5de3d"
+      },
+      {
+        "path": "cases/dark/case-007-e9f654d6cff4.json",
+        "sha256": "1a4f2d1e7852fab139df4aa6a5f729dfd558764bb76523dcb853077aa3c4e334"
+      },
+      {
+        "path": "cases/dark/case-008-98df0c487534.json",
+        "sha256": "5dacd42a3d694df53593eb52567d8d780e252858fd36cc489ad1ac7af7609240"
+      },
+      {
+        "path": "cases/dark/case-009-a7bb22301bef.json",
+        "sha256": "c356666ff032458bb36b60127c575bb9a70c4c6e99f31c4ecae0280d89ec2029"
+      },
+      {
+        "path": "cases/dark/case-010-2bcdadb1a04b.json",
+        "sha256": "c0efc1c27775f7e6c7a76de7acf1caa1726bf46a11d4bcb42371764d9ea3579f"
+      },
+      {
+        "path": "cases/dark/case-011-c437f9da30da.json",
+        "sha256": "e567e56037c6a537a45dd009b8214d0337e81a3fa2224618cafb7d9de1655d29"
+      },
+      {
+        "path": "cases/dark/case-012-6186e5855fc3.json",
+        "sha256": "306fc57e313d5790a23dcf350fb6c5cf159819f825b9aa0540cb2d9b8eec9ab6"
+      },
+      {
+        "path": "cases/dark/case-013-a0dcc268d400.json",
+        "sha256": "2619ee859ee6aba3d292a996f589c89feba5beb74c40893f37f0d10b30c34b86"
+      },
+      {
+        "path": "cases/dark/case-014-6fab648afdab.json",
+        "sha256": "a06fa102d837f97a0d1b9fff256b3ee3443e5d54bdc660901eb21273402e96b9"
+      },
+      {
+        "path": "cases/dark/case-015-d21902feace9.json",
+        "sha256": "92c7169ce77a8048eb9f0814ab3702119bffec59be48c83867b2ad807079dba6"
+      },
+      {
+        "path": "cases/dark/case-016-fe54f0a323ca.json",
+        "sha256": "d6bcfb25dbaceb9c666ea0c6dc8b7e5ae142ce7f0ccda171f016ede192ac70ce"
+      },
+      {
+        "path": "cases/dark/case-017-39bc86e782ba.json",
+        "sha256": "c9aba1c942f7dd83d31bd8883da3171d27cf8d01638df98f59bb128928eff25a"
+      },
+      {
+        "path": "cases/dark/case-018-2a4ab7559af8.json",
+        "sha256": "8c1d4a88723d8e9a3920a299afce27d0d79145e494ddb9dc5965dd363fbb6b87"
+      },
+      {
+        "path": "cases/dark/case-019-553036ae3bae.json",
+        "sha256": "118aa06aee5eecff1c193bb60b454fea0413396bcf76e43e916ff18407751ffa"
+      },
+      {
+        "path": "cases/dark/case-020-61118068bff1.json",
+        "sha256": "b06f5e58912cc2975c19e578c816699e57e40e6850a21fec78f1490e368d05f2"
+      },
+      {
+        "path": "cases/dark/case-021-32269d2a355b.json",
+        "sha256": "b07077e4b576282bb98e85b75d6244a608706a3b367ab1f20383265521efaa1b"
+      },
+      {
+        "path": "cases/dark/case-022-d70766ec0cf6.json",
+        "sha256": "afe5a4291f7a2112ac9bb06567ac360e9d702c62aba4ebb3c02e4ead0724e84a"
+      },
+      {
+        "path": "cases/dark/case-023-f408e8a5fdd1.json",
+        "sha256": "8a22c99a3bc30c62ce67a30ecdebc1b33a230cc1b0755a97efc7c9c3ab3dcfa4"
+      },
+      {
+        "path": "cases/dark/case-024-7100f42d1c2b.json",
+        "sha256": "98c9f7cb8a9d10f112feaa390119244c2197ac3b4983e61d4478818ce97f3615"
+      },
+      {
+        "path": "cases/dark/case-025-2cdb5b8eba2a.json",
+        "sha256": "6f4d586172425e39f5dee879b9813f792c3ea53492922d93168c7590e6dbf9ab"
+      },
+      {
+        "path": "cases/dark/case-026-28f8bf307b02.json",
+        "sha256": "688fb8283f658551a955bca0d0957a81ab587f157968399209b58097744c758a"
+      },
+      {
+        "path": "cases/dark/case-027-2c360ae41438.json",
+        "sha256": "77a3a805f2d008f42bd154f2e992e63c5e0faba7950faaf3892651572085c190"
+      },
+      {
+        "path": "cases/dark/case-028-bed9b6890165.json",
+        "sha256": "764b0275a5c8b8c58d4d6dfc83bb9f1e8e3b0ee247ecebce88fc2090a10e03cd"
+      },
+      {
+        "path": "cases/dark/case-029-e7c59389a283.json",
+        "sha256": "9526f020149f77294b8a9393c67a1ac79203fc42e7fe46c6f678eebe8bd0c8f8"
+      },
+      {
+        "path": "cases/dark/case-030-10923a79634a.json",
+        "sha256": "74fbf79463160401389c51c19d5ae9e992172722b574590d8649e8b28a165478"
+      },
+      {
+        "path": "cases/dark/case-031-5da5fe15f55f.json",
+        "sha256": "4046b125eb511e61029a9f4ed9bfd4cc42bffa60164fa1e521a2522ab5ccde39"
+      },
+      {
+        "path": "cases/dark/case-032-9fb02e48ae9f.json",
+        "sha256": "0f9fd9ea78b55cb86817983b4d6c03d02e897d95266925949290e92ee69ad908"
+      },
+      {
+        "path": "cases/dark/case-033-552bc52deb27.json",
+        "sha256": "8dd120bb56d3a4bcf9c88e683b3c31a77ea8d395b9970dff6166e8040b20e680"
+      },
+      {
+        "path": "cases/dark/case-034-94bd043890b0.json",
+        "sha256": "93962642daccf4c4190daaf97fb23e7a3ada56e17d5b7bda8a54977296300589"
+      },
+      {
+        "path": "cases/dark/case-035-285e52ff5caf.json",
+        "sha256": "2be4534fb011f2fba310d981e1b3dd45cda0f150f8fc1d66d32c596f7143c3d0"
+      },
+      {
+        "path": "cases/dark/case-036-47e9f2543077.json",
+        "sha256": "54d22815035d5b603a9e1d7a338004b6fac9eb25aacb448e4169a78822d60930"
+      },
+      {
+        "path": "cases/dark/case-037-d9a96067d84d.json",
+        "sha256": "f7176df3bd14b819129e57b66ef384937827d06b0f26433404df934ca1297ef9"
+      },
+      {
+        "path": "cases/dark/case-038-4539237362ee.json",
+        "sha256": "f2da4173fc64a71e51ad3d47a8b50b26d160b386af1929223bfb03f989ddcf5c"
+      },
+      {
+        "path": "cases/dark/case-039-e509ccaad072.json",
+        "sha256": "e39bd58b71b62ea8f00be37d74b6881c0830918d19fa69fb67c71d7d85e7313b"
+      },
+      {
+        "path": "cases/dark/case-040-b62f5054e5a1.json",
+        "sha256": "52bfdeb96dd7449552e5389d0379d23316810d97f457c81410678f19b84fc849"
+      },
+      {
+        "path": "cases/dark/case-041-7c9c919b3a50.json",
+        "sha256": "c0608098b9674bfbcc936a9dda8451bbb058d9f6773e9ada62a23539b5ceb776"
+      },
+      {
+        "path": "cases/dark/case-042-7bc7120618f2.json",
+        "sha256": "42c3695771a245ac00ed4c7bebc44ea7821a8074e3561d1e2603c1e6907bc91c"
+      },
+      {
+        "path": "cases/dark/case-043-802ac1f2cc84.json",
+        "sha256": "43a1e7de8670c1bc08bc86e4419e002b9d22c6dafa945b832855b7f399942d51"
+      },
+      {
+        "path": "cases/dark/case-044-aa954966b9ef.json",
+        "sha256": "2ba29297303460cfec6742801f90530f81ceb5ac32348bfb813b307f5d34820a"
+      },
+      {
+        "path": "cases/dark/case-045-04059d439ae2.json",
+        "sha256": "3ff5322ab61cdcabc20883d6cfae03094f2e903184cc0011d369e11eca3bc064"
+      },
+      {
+        "path": "cases/dark/case-046-a53361f7b66e.json",
+        "sha256": "627b286f37857a554bedd2d47459df01074413200c6c459642aea3804c81bf61"
+      },
+      {
+        "path": "cases/dark/case-047-5a01c3deb073.json",
+        "sha256": "502c1a662a56fb4050f389a87a352a85dadf7a446b0da8a85c93e8a11efd23fe"
+      },
+      {
+        "path": "cases/dark/case-048-3ddd589a3efa.json",
+        "sha256": "320ab9325c57a62197f3ce7075d362711f90fbc78491e04b9aad357e0a32ba63"
+      },
+      {
+        "path": "cases/dark/case-049-f289830b525d.json",
+        "sha256": "15763a9aa8fa763958935e3e5bb2c59371aa7678b2e20e031340770676d3caaf"
+      },
+      {
+        "path": "cases/dark/case-050-e77a660e85cf.json",
+        "sha256": "4db23aadd7ce80a81e16d11e234219bba9b80f60d695fa87bdd523f61ac0f4c0"
+      },
+      {
+        "path": "cases/dark/case-051-b052c30d8428.json",
+        "sha256": "07c2b4b5ad81089905668c5c428352d808f043b46b4cda3fc5ac3da2bf04d231"
+      },
+      {
+        "path": "cases/dark/case-052-3ea0bb362445.json",
+        "sha256": "a7bbe365c0f1020da8a7438296cc365606ac0895b43d301f1b927ec8168d628f"
+      },
+      {
+        "path": "cases/dark/case-053-f460da0b0fa5.json",
+        "sha256": "af0280a4d763535af2cd68ab3e8a784b071132b6e53590a1c0a0c46c57c69b36"
+      },
+      {
+        "path": "cases/dark/case-054-a6db0b3746fa.json",
+        "sha256": "399346cd17d87c4f3292578337c1f4297394051d25569ab9cb4b1de37074bff3"
+      },
+      {
+        "path": "cases/dark/case-055-d6b4079e81d5.json",
+        "sha256": "cbc4449c8e900d0463042fd3f0ddfff7997368545f5a1f814a80dba07f2a12df"
+      },
+      {
+        "path": "cases/dark/case-056-93751fba2367.json",
+        "sha256": "260b40e700b13fea2db7019639e64b72d7b918c47323c55999d743e8654c4a40"
+      },
+      {
+        "path": "cases/dark/case-057-aef659c17b03.json",
+        "sha256": "70be7ae80fc0641edea52961b2398826e2367e2521ede4e33d4e0f4481217d64"
+      },
+      {
+        "path": "cases/dark/case-058-be9bbcc5fbb7.json",
+        "sha256": "8d0df1cfcd08c20bfa1c6bd6ca432a5b5c2faa2cdab818f4c1b5f30fe52b0cec"
+      },
+      {
+        "path": "cases/dark/case-059-bc9e995eb014.json",
+        "sha256": "49d8df7b46451c32b62cdf8c059aadacc8e675ec23fc44d73e79d4c038c24d5d"
+      },
+      {
+        "path": "cases/dark/case-060-9e16e4565d84.json",
+        "sha256": "3a7d66616e817ee6db3731294e9cd5f1e18c6c2b41243ee34c1c6a0b655e1fcc"
+      },
+      {
+        "path": "cases/dark/case-061-a282ec793c71.json",
+        "sha256": "b262d37001677e38d306b0162ecaefe6ceb5d3be49595a32037b7c0fe965dd00"
+      },
+      {
+        "path": "cases/dark/case-062-877c145974dd.json",
+        "sha256": "76890231cd33748aacc0197360b0af50be3e30f681802eac379e508b5faabf92"
+      },
+      {
+        "path": "cases/dark/case-063-d5d7c9c87038.json",
+        "sha256": "8cbb87c7a593ecdda56e6412d2948bbf05b34e4a6e3a5a4a3beffc6e3fa62863"
+      },
+      {
+        "path": "cases/dark/case-064-2d0324382ef6.json",
+        "sha256": "4fa63e84dde0ced473b7bba635ff489c1d9095e69281f481a24a9ad532701764"
+      },
+      {
+        "path": "cases/dark/case-065-264d89938b15.json",
+        "sha256": "f0fd374fc130f1d0b3f6e65af2f73606093148dfbe3a52943dc4aca962713813"
+      },
+      {
+        "path": "cases/dark/case-066-f0fa7aa60d91.json",
+        "sha256": "58d6e90fdd3650584a1d9305105ea1128ccb0c8dae5c4a375bee1f950c41b499"
+      },
+      {
+        "path": "cases/dark/case-067-be7e0eded88b.json",
+        "sha256": "1debcb0496acc170b922b2254d6afb0d0b5391c1e47e9d7ca3be5950c66e4dc2"
+      },
+      {
+        "path": "cases/dark/case-068-b409211946b0.json",
+        "sha256": "75861f5329b00185083d6cb98efe71968a025a9683cde432d66ae850b92c5972"
+      },
+      {
+        "path": "cases/dark/case-069-97a96871dd78.json",
+        "sha256": "984fca89edf815e9e43112e1c9652a4203f53b4662e83ce44d6cb666f2ce6b86"
+      },
+      {
+        "path": "cases/dark/case-070-51ce020920f3.json",
+        "sha256": "7bf514a6fe4f18a0bf7c0136f57ab5db468b1d18963363da05e618c68e7625ed"
+      },
+      {
+        "path": "cases/dark/case-071-6920b3327098.json",
+        "sha256": "b8280b05b1503541a1547a7efaa22f7832cb37bead6e7063d10d35decd35720d"
+      },
+      {
+        "path": "cases/dark/case-072-63ad5f71be6b.json",
+        "sha256": "c7c8adad3d7f751d51f848e31c09297d13ae1a5ff3a80bd1f42dccea94fa8ed9"
+      },
+      {
+        "path": "cases/dark/case-073-93fe49883e47.json",
+        "sha256": "09602f023b44744cd5f0120861eacb2056930f3d9b9f998b452dd2fbfca09125"
+      },
+      {
+        "path": "cases/dark/case-074-c06511db988d.json",
+        "sha256": "d2cbbd120cc4e0798d2a61f07eedd5a0d0b20710bcd961ffae3a631360c317da"
+      },
+      {
+        "path": "cases/dark/case-075-3e8ced80fb5d.json",
+        "sha256": "cb036cf882433c64a5638bf778586e39b6fb1394d0af048c4ba17818a383caf9"
+      },
+      {
+        "path": "cases/dark/case-076-d7beefe6ab21.json",
+        "sha256": "e94dbf6c75ab06409cf47f800b40a1c1a315cf0dfa31db7fe2a1350ad6e5b066"
+      },
+      {
+        "path": "cases/dark/case-077-d811b9013349.json",
+        "sha256": "e6101eb2ce7add1e705a2705be28a772be793150f1d2a76005b9e5b2a1315a36"
+      },
+      {
+        "path": "cases/dark/case-078-9f88aaf494d2.json",
+        "sha256": "2d562acbf35082a704f048432e4c2da930118a05a58d3aa5ed47dc10da2c98a8"
+      },
+      {
+        "path": "cases/dark/case-079-bac78b005d31.json",
+        "sha256": "43039e14024ef3b46fa116324309d0adb86d5dcbac9a56e15208f0a5a3169bd1"
+      },
+      {
+        "path": "cases/dark/case-080-7b9ad78b1a7a.json",
+        "sha256": "41d95a909ecc5557ba9fd82556ba141e838c2d4c9b6d63f7274dddf04549efa2"
+      },
+      {
+        "path": "cases/dark/case-081-e6b6b54368a8.json",
+        "sha256": "7d8cae0abb93fe36ab45979bcdac705d37822ca17d520dd760d321e85f03dddc"
+      },
+      {
+        "path": "cases/dark/case-082-8647c9bcfa4d.json",
+        "sha256": "1bcad7f86a9557cd1f4a00672baed5d2b766edb66cf46ae90bcc5de36136c8eb"
+      },
+      {
+        "path": "cases/dark/case-083-4de1acdcb47a.json",
+        "sha256": "9e0b60a69dd80e9e51e1d44bad9d2590185ac8ccda3e134fe3e03b09692611a0"
+      },
+      {
+        "path": "cases/dark/case-084-15b079052a99.json",
+        "sha256": "8d1106c4ca57061a7fc3b93ccd7e53a4d16272f6842e09960e07b1ba78d29d8c"
+      },
+      {
+        "path": "cases/dark/case-085-d98112c524cf.json",
+        "sha256": "ce9d5b68e424f97b1f8203935604ced6a7b32ca8efc45ba8f3075a8e3488938c"
+      },
+      {
+        "path": "cases/dark/case-086-2acc47d7b1f0.json",
+        "sha256": "c68b001d8d206f08a4016f8aa03faa1f0ecde5e3650c2477d33ccebd3c472bdb"
+      },
+      {
+        "path": "cases/dark/case-087-35b44e995e10.json",
+        "sha256": "b325d213f1d6bacc66a31c80e02be9c4793bb229b79dedce92d05953e288c409"
+      },
+      {
+        "path": "cases/dark/case-088-5b0b65cddc6e.json",
+        "sha256": "ec5a8d0afd747d787daeb65d483390cd65200166b068ce8ca824b8dc90d9e02e"
+      },
+      {
+        "path": "cases/dark/case-089-d37ecac9f7f0.json",
+        "sha256": "2bfd2140549506e1fe7d31f88b62692d591b58d4c281beb36d306c342ede9627"
+      },
+      {
+        "path": "cases/dark/case-090-8e9bef28e3c5.json",
+        "sha256": "d83987983af19cb109e5d04272bee4368c2ec4c3581dd323289fce4baefd2133"
+      },
+      {
+        "path": "cases/dark/case-091-153b7530b16b.json",
+        "sha256": "8b9de768329abc4731f410439223f44d34f7de6d4c7046ea31646b94488979df"
+      },
+      {
+        "path": "cases/dark/case-092-572df542b9a1.json",
+        "sha256": "6700fda6e4b3134c21b26bb99525e2b0feb9641c4e8c170a3bee76b7ec987dbb"
+      },
+      {
+        "path": "cases/dark/case-093-55b261ee46de.json",
+        "sha256": "2512616745e9b529bae2c14e7b18b46ef6395590b2962f16636e5c3bb1c73a5f"
+      },
+      {
+        "path": "cases/dark/case-094-649809188f55.json",
+        "sha256": "4ccbfecec2c51493bddd0dfa8fdfe080ef18633db9767f69b340e869419cdd7f"
+      },
+      {
+        "path": "cases/dark/case-095-53f605cf8072.json",
+        "sha256": "e0c04f56d009a2394f7b86dabd30fab5e001346eec4e22112d23deb4558ff399"
+      },
+      {
+        "path": "cases/dark/case-096-beea44f3b6ba.json",
+        "sha256": "afa87fd556984cfb608a2dd10aca988911dce086f6dbb38728daddf948c9f2ed"
+      },
+      {
+        "path": "cases/dark/case-097-23ff386a72ec.json",
+        "sha256": "ef5e3f8302f9e4426bd842ef98f20a800f57b92e94df4b9241d3514082b506ac"
+      },
+      {
+        "path": "cases/dark/case-098-ccf86e8a4d99.json",
+        "sha256": "3cc13fc7181a4029ab03285237b5a8dfb693840c67e360b2bfe4a07951e3beec"
+      },
+      {
+        "path": "cases/dark/case-099-f96a9703f2d8.json",
+        "sha256": "8d6edca4a4c6bef6219e6ed3d5f03b7276cbf15350562147cd9893d5f9702261"
+      },
+      {
+        "path": "cases/dark/case-100-740c653b7470.json",
+        "sha256": "12d11c69e9d20023222e875cd3d002ff6a7ef20e6ea6293a629b129e8ef6ab12"
+      },
+      {
+        "path": "cases/dark/case-101-a12280c5402f.json",
+        "sha256": "ae6d2ae9f3dffbe818af4d24d3b976cda4e680843027316c4457ea4a59cb3f9f"
+      },
+      {
+        "path": "cases/dark/case-102-a02c53a72b08.json",
+        "sha256": "f6b6c99d1e8c3786008f9c201581f429b916439ccecd39c8632b6bcd409b4b49"
+      },
+      {
+        "path": "cases/dark/case-103-6de24d2b6692.json",
+        "sha256": "647da82dec291e64ebe6a809d3f3541fefcceaa22bcd7031c9dec6677b2b8669"
+      },
+      {
+        "path": "cases/dark/case-104-ec027e05817f.json",
+        "sha256": "a164d925a0e9a4dc9f3dc9a33966047555391a0fc8084a435b4c085e3c6ab494"
+      },
+      {
+        "path": "cases/dark/case-105-14c986f4ae65.json",
+        "sha256": "baef88c73cac2c1b2e993dde346a274ebf059100362f6c95b3ecb56772e8536e"
+      },
+      {
+        "path": "cases/dark/case-106-906eb08338fe.json",
+        "sha256": "d605b92b851e61fbf1ed8350c29a60b56dfc3bee02cea2585e506dfbe022c462"
+      },
+      {
+        "path": "cases/dark/case-107-c2f977af0f40.json",
+        "sha256": "ab08145d1f0daf2bb6d9fa7a2fd059ae774bee41729416195115212a0a4ec4c7"
+      },
+      {
+        "path": "cases/dark/case-108-5aba4bf632f5.json",
+        "sha256": "0c1b840c54766f13a6fec13625fdee041e9e959e60d6dab51a239bc163b5ebe0"
+      },
+      {
+        "path": "cases/dark/case-109-0843178c31cd.json",
+        "sha256": "c5721f27dfd6f4f21b43375b3ff636def9913fb5312ca5b77322beb1fba29910"
+      },
+      {
+        "path": "cases/dark/case-110-4f32f1b5ddec.json",
+        "sha256": "46850d8e2b681077cb61f17de96e5569948de6e4511a51b1edcb482d4f8b40c4"
+      },
+      {
+        "path": "cases/dark/case-111-38f0b3b40c36.json",
+        "sha256": "b0a126b0db96149348a13bd185f5108ec8e357d72b22832597a623414214638c"
+      },
+      {
+        "path": "cases/dark/case-112-9bc09f778bcd.json",
+        "sha256": "c6464e74407909c629fe2cbe268ba55b350167203b8080da10c2935f984933dd"
+      },
+      {
+        "path": "cases/dark/case-113-e11d251aaa60.json",
+        "sha256": "fe4f8ddbd969c576c57bb2aa8df92532771188a9be75a9b6deda5702c5c81cf9"
+      },
+      {
+        "path": "cases/dark/case-114-cebd13b38ef9.json",
+        "sha256": "2a6d762570b15f21cda16b860aaa3b373e8de29cb1d417cef80c113877f4442f"
+      },
+      {
+        "path": "cases/dark/case-115-21dc79fe8f98.json",
+        "sha256": "2ed851e20e23c144c97568a62fadce69ce9714ad66a01977a0405768da460f3a"
+      },
+      {
+        "path": "cases/dark/case-116-5f4cf22afc7c.json",
+        "sha256": "5f396ca95ea1db9d79e8188a2dabead8b35f8b39da1be4bfdccd3804fe7d167a"
+      },
+      {
+        "path": "cases/dark/case-117-5cc52e2ddace.json",
+        "sha256": "a6bc71aea760b3ef84bdabc6dc01bab6d75675213e177e9043bf62f0c7a25703"
+      },
+      {
+        "path": "cases/dark/case-118-524d2c25939c.json",
+        "sha256": "2dc5ca68b28821f4180d00749cbf1cfe46916421af002211eef445d499787d20"
+      },
+      {
+        "path": "cases/dark/case-119-1c002c63a9c5.json",
+        "sha256": "081d93a8ad441f81baf25202c2e0364c51e3a96d1c0c08ae360941c0b17ad8c2"
+      },
+      {
+        "path": "cases/dark/case-120-fb55a2b9ddfb.json",
+        "sha256": "4d9682daad7bca2cc6b9baa39926d3c3ebdc706b28a13911926b61992ea327a1"
+      },
+      {
+        "path": "cases/dark/case-121-75ae01fbbe72.json",
+        "sha256": "6266bfdfef53d699b1faa47381c1dedb150e955ed7611ce4c8bb0c5409b692a5"
+      },
+      {
+        "path": "cases/dark/case-122-3e98c0b30f7a.json",
+        "sha256": "b0394144de9eb9104c7d63e61b45275bd4027ec58ecd977ee22a92fd7c3afba7"
+      },
+      {
+        "path": "cases/dark/case-123-84b408a43d82.json",
+        "sha256": "fe4c5b53ccbbc813bd1301876805e6b1c21ac7c51540aaee3a56e9fc4eaef9a8"
+      },
+      {
+        "path": "cases/dark/case-124-72a4bbe351a2.json",
+        "sha256": "ef23cb49d7675af85914b3cbc9a046adc07aa540c447e1ae32663a066f3fc1c5"
+      },
+      {
+        "path": "cases/dark/case-125-7fd7e0a259ad.json",
+        "sha256": "21930d7672542d7f9cd429e71d21eab579b479ab2d170f0c53b6e9ed161e8ba5"
+      },
+      {
+        "path": "cases/dark/case-126-44c8eff6bda2.json",
+        "sha256": "80b536d3662cfa8e351aa772e70b7e2263e3f2b5392cf6f077fff0410c660c3e"
+      },
+      {
+        "path": "cases/dark/case-127-ca42851f04b2.json",
+        "sha256": "bdf6437d031fbd207050dec17cc3eaedde69c6802b9583cbdbf415f1bdeb5ada"
+      },
+      {
+        "path": "cases/dark/case-128-1e57f2515ffb.json",
+        "sha256": "da60e17add314298bfaaec7f90532e1bb6596aa2d908a34274e852a04f6ac715"
+      },
+      {
+        "path": "cases/dark/case-129-c9a4b8ed68de.json",
+        "sha256": "97f28bdd6e7ca38373d1dccd842b0e63398ee986612560877e4174178af2a8f5"
+      },
+      {
+        "path": "cases/dark/case-130-02e29fba80b2.json",
+        "sha256": "9992c55213f909d8a9bfbadc475bc349985ba4b7c032089ca87f0d828ba382d1"
+      },
+      {
+        "path": "cases/dark/case-131-7e8e1385c0e6.json",
+        "sha256": "c18fe5ec7f0c3c1f796922ad285a510ebe6d76a0506d988224989a06d61fea8f"
+      },
+      {
+        "path": "cases/dark/case-132-5e6826082765.json",
+        "sha256": "2615fbfb0a1427c3ea4522940eee791945ec5d509f428b9916f70c3e9ba63878"
+      },
+      {
+        "path": "cases/dark/case-133-bc6cacdd3c22.json",
+        "sha256": "00b7f2e1f90df66eaaeee8931bd13f41164ba5063b6159f0025909badf188a80"
+      },
+      {
+        "path": "cases/dark/case-134-a48c257312bf.json",
+        "sha256": "37b5d4ac230043933f67c032ca243650634110f7958d7f1d2f4fccf14d2796e9"
+      },
+      {
+        "path": "cases/dark/case-135-e0bcf17416e3.json",
+        "sha256": "49901db2d48d46ac51a87846b64e8de8b3897de0983fa32b3df1765116b04bc8"
+      },
+      {
+        "path": "cases/dark/case-136-563994259c64.json",
+        "sha256": "ce7848b126ca55d7b8003df27d891038cabd0547bc5505f4a7c3691a70d32ea9"
+      },
+      {
+        "path": "cases/dark/case-137-7e946adc7427.json",
+        "sha256": "b2e9d1194b27a0547cd7345a045d15fc59a90814674894139f9b048631f8b3f0"
+      },
+      {
+        "path": "cases/dark/case-138-a2dcc3cafe6e.json",
+        "sha256": "4768007160b209ad0b065b8ef95afbf413d3ca6f267cbe1a61435ab14ed4c3bb"
+      },
+      {
+        "path": "cases/dark/case-139-b92550dfc33a.json",
+        "sha256": "85019e39e1e4b0cb377665869011ee4972998a63785bb45a1209d131ea34176a"
+      },
+      {
+        "path": "cases/dark/case-140-4d9ac5e77203.json",
+        "sha256": "14ef5f2cd0583403ee59e8c71e9677934699f82464e47914c3642522d71f260e"
+      },
+      {
+        "path": "cases/dark/case-141-47cf4808c9a5.json",
+        "sha256": "c60a14fdebbdaac316f734f800814f0a0507ab86aba28ddd9b7781f6f5745874"
+      },
+      {
+        "path": "cases/dark/case-142-8a906f509bf2.json",
+        "sha256": "dad00a9726a80c7053a320abd0e49e1858bdf0ee5f10cfd8a5050e336bccb477"
+      },
+      {
+        "path": "cases/dark/case-143-f700ab461000.json",
+        "sha256": "ddc4f30cc32922fcd469c8b7d8aacb0e2bd3e8377fbfa2ae3ed6eddbb10de47f"
+      },
+      {
+        "path": "cases/dark/case-144-15c04df58032.json",
+        "sha256": "bd42bc23bff2a6406a22a68cce1728c69b65ef4b24e7ecb6c34675e7990620d0"
+      },
+      {
+        "path": "cases/dark/case-145-0cb59a4ae66e.json",
+        "sha256": "c5aa99dad91f51468d9b097bb9b0118e5973506f119663957475f5bb773e6d6e"
+      },
+      {
+        "path": "cases/dark/case-146-d9a4b9247670.json",
+        "sha256": "e87faed29b67e8b6ff5b241fbe4b29caa2112504d522fedb6cad97e2a03ce466"
+      },
+      {
+        "path": "cases/dark/case-147-1f63b4c8642b.json",
+        "sha256": "f2ba41f719fd3094a1f357cda2c532f30124c24e27d2c187a64b78604aaf621f"
+      },
+      {
+        "path": "cases/dark/case-148-68a14fe00a4c.json",
+        "sha256": "07ae382d6851455ae9b804a3a7e04a0df2dd6522f05496a30a80b2439ff66e36"
+      },
+      {
+        "path": "cases/dark/case-149-3f523ae4b866.json",
+        "sha256": "5bd7266a880b81f8f506aa4316d09cd66dfb15122c27d1d36c7a32759d1524d4"
+      },
+      {
+        "path": "cases/dark/case-150-77121893e7a0.json",
+        "sha256": "9d322eda179b14bc8e174a9bdea5c0c41d1219663c4f4ec9b0ba3fd718fcac42"
+      },
+      {
+        "path": "cases/dark/case-151-f3cfb6288a1c.json",
+        "sha256": "97468f2b9f51ecc91adcf137f7ba3dd3b76b9d6d21bc3d46c37f60cb85c35a55"
+      },
+      {
+        "path": "cases/dark/case-152-81485015a2bd.json",
+        "sha256": "3e2b6eba4993f98adeb5620786965ec013de968789e28f7bd54928c3633b16ca"
+      },
+      {
+        "path": "cases/dark/case-153-682a21592249.json",
+        "sha256": "08d6f8eff4e8f13ab175ef069dfe3d5484e1131a1bfb36f135e93189b08fab40"
+      },
+      {
+        "path": "cases/dark/case-154-4c40378b6c61.json",
+        "sha256": "035a066733c7390194f0bec12ffe2d7b608ba145ec8519f059e9a4641a99bf53"
+      },
+      {
+        "path": "cases/dark/case-155-d209b0f4b825.json",
+        "sha256": "d569a4681af51dabe93dd10808c29eb3b2c562b540f75bb85da1c194fd4dacbf"
+      },
+      {
+        "path": "cases/dark/case-156-bcde5ae4954d.json",
+        "sha256": "b6467b6f80a3aff613e64b40ee6391e83b3d6309ecd75ae563b622df4c81291b"
+      },
+      {
+        "path": "cases/dark/case-157-ce8ad1fd1bc2.json",
+        "sha256": "b8814c6565efefff36c8b3a4457e6c9b61739b4f394bb9a3f92611f23c6f3b14"
+      },
+      {
+        "path": "cases/dark/case-158-78cb1c921d0a.json",
+        "sha256": "613296841c3111b6d86a68638f078dcc8b85e532affc1d2e78c6fe4ab6d8a3ef"
+      },
+      {
+        "path": "cases/dark/case-159-e0ab6482d006.json",
+        "sha256": "07880715fca8f485604199efc481439901cf8441bdd6b49c61d6769953ccfa9e"
+      },
+      {
+        "path": "cases/dark/case-160-eca15dfb03dd.json",
+        "sha256": "85e3db86b2d7c596613850839abdf2e0412a1d3e0f6d63793abf0e7766ee4244"
+      },
+      {
+        "path": "cases/dark/case-161-05df840b5fd3.json",
+        "sha256": "a918c9224af7024fb40b8b4845abfb762312fcbe594e342c1c9f97c237ffec72"
+      },
+      {
+        "path": "cases/dark/case-162-93bd790efc48.json",
+        "sha256": "bc144dfa09b5269ef81daa5214e024520183f21f55841aa2821d71075c65ff9d"
+      },
+      {
+        "path": "cases/dark/case-163-dbeb8f4d7745.json",
+        "sha256": "68b2b31cdd8de36448c37f68bff9fc7d78b402694b43fca3ccb272adf98c9f72"
+      },
+      {
+        "path": "cases/dark/case-164-267395bdea64.json",
+        "sha256": "7606dced3d9caee3ed3434a1ae52e56efd6f7f6794c9784b28083c65ca5e2a4f"
+      },
+      {
+        "path": "cases/dark/case-165-41a8d61f5e8a.json",
+        "sha256": "ddea692d81ea40d44b420f3efaea1881d4ff3b9ac84f23fc608909971878c4fd"
+      },
+      {
+        "path": "cases/dark/case-166-8b24f1dabca9.json",
+        "sha256": "38beccc0dc90f76a75574891fcbd778e29213a795f2161f5b724c8406beb23a4"
+      },
+      {
+        "path": "cases/dark/case-167-29865caafa8f.json",
+        "sha256": "02c4ab475375e80586f44a531a3a601ed41268ba0100b5ecf213cc4d89878266"
+      },
+      {
+        "path": "cases/dark/case-168-aec7a47d920c.json",
+        "sha256": "93bf263507c3332899039b3fe2f4129b2ebd80f0aee81c9ffd86497fa57b8174"
+      },
+      {
+        "path": "cases/dark/case-169-579d91878622.json",
+        "sha256": "616d334a34ec84afb99d5f5e269a85efb3693b338763b499c8bf4e72a73d860e"
+      },
+      {
+        "path": "cases/dark/case-170-adc6d2bcfcdf.json",
+        "sha256": "463f95e58cf08d5e810bc03803b59890aa50663b2795abe77425701b148b53e9"
+      },
+      {
+        "path": "cases/dark/case-171-61ee87106648.json",
+        "sha256": "67e0ef302d315f7c0444316100700482b9414d1e5754668b6957e02d5fcc57bf"
+      },
+      {
+        "path": "cases/dark/case-172-fce8440a703a.json",
+        "sha256": "29582aa53803fc5fa64ba630407271f5d0a9866664374bba974403329512cb93"
+      },
+      {
+        "path": "cases/dark/case-173-d3eab2ec1eb1.json",
+        "sha256": "c8c5f841b1619c186f23dbc826c4f353409a9a67460c1e4cc946580cdc400d0f"
+      },
+      {
+        "path": "cases/dark/case-174-ef1198efce06.json",
+        "sha256": "c89ec88c7dc3a0412308969b06d5359507b14a4d1791adf284b2c9a8fc7697fa"
+      },
+      {
+        "path": "cases/dark/case-175-4bab8e863036.json",
+        "sha256": "ca14006aea29e7b7b43dadb6a1b460e723ed2ab176a9294b7bf37dee9c5fac42"
+      },
+      {
+        "path": "cases/dark/case-176-af126afe639e.json",
+        "sha256": "2c890cc50240b4805323e432dab381121e0a9f345e07769f0d026b85fa4b274b"
+      },
+      {
+        "path": "cases/dark/case-177-4e15001d5dbb.json",
+        "sha256": "28a23fc5c622cd44d679846d6bb54aa6853d2ff813aee58dd115b8702544a9b2"
+      },
+      {
+        "path": "cases/dark/case-178-7a13b9490b4d.json",
+        "sha256": "32d0de92db71025a371b68567ef07126cfa4c9f01afc4cc1d9cc8471822d8499"
+      },
+      {
+        "path": "shards/light/shard-001-of-004.json",
+        "sha256": "08c727dc2a6cca02dfeaf086ed47b2ab467557234b2087cc0e4343a0654369d0"
+      },
+      {
+        "path": "shards/light/shard-002-of-004.json",
+        "sha256": "df8b1e890ac8fa57252f89ce736efbf34c260782d444a68dafb7676957da5113"
+      },
+      {
+        "path": "shards/light/shard-003-of-004.json",
+        "sha256": "934b3c0847f16dbda1399b4eff34cd8f6f05ce1b915d3ca2bde16b08d3ffd9af"
+      },
+      {
+        "path": "shards/light/shard-004-of-004.json",
+        "sha256": "8f3ee3f8d8ff26a3254022db0ef65258164381520b61329c854881ad2b5de319"
+      },
+      {
+        "path": "shards/dark/shard-001-of-004.json",
+        "sha256": "0b6108863dae54aa898dd2186906c247055b143af2e73c20890d7000a8e5391f"
+      },
+      {
+        "path": "shards/dark/shard-002-of-004.json",
+        "sha256": "903e1c320d5046d6ef65b4b8b339bf2b7426f73f65abe79252d162a439b50b0b"
+      },
+      {
+        "path": "shards/dark/shard-003-of-004.json",
+        "sha256": "b5fe70ab2f5c199bf25ea6f5858b26b3358fe0c481d264b570eaf78302957cd2"
+      },
+      {
+        "path": "shards/dark/shard-004-of-004.json",
+        "sha256": "ff6493805dee5469df19b8399e90951a3043cfdd3fd01be357c11ef8a1b3a52e"
+      }
+    ]
+  },
+  "summary": {
+    "changedEntries": 36,
+    "unchangedEntries": 320,
+    "originalStructuralFailures": 36,
+    "proposedStructuralFailures": 0,
+    "sourceBaselinesUnchanged": true,
+    "sourceArtifactsUnchanged": true,
+    "policyAndTolerancesUnchanged": true
+  },
+  "themes": {
+    "light": {
+      "originalPath": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/original/scripts/baselines/web-browser-quality.json",
+      "proposedPath": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/proposed/scripts/baselines/web-browser-quality.json",
+      "originalSha256": "8fffda0c9732312d5d8fb85c32605e6a0826e124a2a8d51c14919ea4ce433ed2",
+      "proposedSha256": "8e30f3907f031cd1d1830a6b1f8b3f4e0407a0b00c36986525d263bc593a0cc0",
+      "metadataUnchanged": true,
+      "unchangedEntryCount": 160,
+      "changedKeys": [
+        "compact:/app/bar",
+        "compact:/app/kitchen",
+        "compact:/app/orders",
+        "desktop:/app/bar",
+        "desktop:/app/kitchen",
+        "desktop:/app/orders",
+        "short:/app/bar",
+        "short:/app/kitchen",
+        "short:/app/orders",
+        "tablet-landscape:/app/bar",
+        "tablet-landscape:/app/kitchen",
+        "tablet-landscape:/app/orders",
+        "tablet-portrait:/app/bar",
+        "tablet-portrait:/app/kitchen",
+        "tablet-portrait:/app/orders",
+        "wide:/app/bar",
+        "wide:/app/kitchen",
+        "wide:/app/orders"
+      ],
+      "changes": [
+        {
+          "key": "compact:/app/bar",
+          "beforeSignature": "a58fca9ff3e2f9e6f1945da2f4c79912f3757fe6a4877ea0895c5d3d9da1c20d",
+          "afterSignature": "ab4a1dced9a00dcaae1af01abd5dd510af1c22686834a3318987d945c784f9ca",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/kitchen",
+          "beforeSignature": "54983264cda18a9ff3bff15e3a270fc2970973f5f651e7174105a26a20b75c89",
+          "afterSignature": "fb8f6cc8c74028519cc6c912ae53b24c650723014addf435aac53bbcaf14896e",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/orders",
+          "beforeSignature": "ca2d095d1c62d97b39851b4dd887d16cafad2b9e8435a869d7b6ba49a5dbed35",
+          "afterSignature": "1a106c9ea4530ac7f122ac80cbefec834a07d27a04d726ec62c816aace08e3e0",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "desktop:/app/bar",
+          "beforeSignature": "648aeabdb2574b9931c7f623000501890004101a42c3f1b06038b1f5a85f8ea0",
+          "afterSignature": "5729188dacefccf6086dc9bd2b6d09c48084e86d6445f64d900772282e134b46",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/kitchen",
+          "beforeSignature": "e1197bfe3e9ba415a459b07ed508c751f2a3e4e2f0ea6e16cf07c519fe59e654",
+          "afterSignature": "c9941adbab27e33be226b08af29fa3ddb716d9130da94a17be7d2d9c8e08e1eb",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/orders",
+          "beforeSignature": "a87130678214d5f2637c23dc0e00919f5764e7c10414674d88cf80a1c23a4b18",
+          "afterSignature": "6fe9bd001a5b1a6b407265407a7a52b097804385739babe84ec12a3da461ea65",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "short:/app/bar",
+          "beforeSignature": "664741b14cb2e6369e04f38d1ec17435f09e17f27d95eb6e85adcce2fff03ecd",
+          "afterSignature": "c68f2b44759f5141d65b958fae7d1320f89b6cf944e6bb8e57ab4c880d885b45",
+          "differences": [
+            "stableVisibleTextLengthBand expected 672, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/kitchen",
+          "beforeSignature": "6b780dd87ee87e5b72351ff8f1dd1a666f54df1be78aeb71984434716ba756b0",
+          "afterSignature": "a0b99c7e88d42f5961f8f6e6232650e832cf72d14a658e2c13ee8571cb1db80c",
+          "differences": [
+            "stableVisibleTextLengthBand expected 672, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/orders",
+          "beforeSignature": "037ed7f08f586379360153037c43220a0dd0f424f6e99a406365413e46b9bd90",
+          "afterSignature": "28f57dc5bd42a2e5407e97d5243b750a9f813d4030b6cbf27df91ed0ae5a0892",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/bar",
+          "beforeSignature": "d2aa6474300dac20d59abcb4361467a216127ac3db33cfc37117e7a043b4b29f",
+          "afterSignature": "f25feb25ae600fea587072fb79f090c078788bc04da3c8b9b54d9583e294579b",
+          "differences": [
+            "stableVisibleTextLengthBand expected 608, received 672",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/kitchen",
+          "beforeSignature": "a4c82ee047ec61b48c64d0a4c06328cc5bb46deba4da3bf9c1972e8c0c139371",
+          "afterSignature": "085a550b5441017eda3014d85b88acfb4ed9d6a368bceed080ac752ea7af59cf",
+          "differences": [
+            "stableVisibleTextLengthBand expected 640, received 672",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/orders",
+          "beforeSignature": "82aab773e372176d69e8a4f3e37d23b8673e2714c560496187397af990d83aad",
+          "afterSignature": "aab3b39eaf6afa88c4c8faf38375df5251f7e7a9a6a30f38d811baeca287f7a8",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 768",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/bar",
+          "beforeSignature": "1cb810fc5492cc57b4bae1c59339cca7ad1b19df133ce210f0a4c1f48b7ef516",
+          "afterSignature": "9fc2d1efea9882ca0301d4b0c4df81b5bdc276c57565560cfd8072699861edb8",
+          "differences": [
+            "stableVisibleTextLengthBand expected 576, received 640",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/kitchen",
+          "beforeSignature": "bf98d768c270fe93e28ba2508b7bfa37f7ac733a2d5f938d527ef64dedb4e993",
+          "afterSignature": "f29662a4ce58ecd9d0ae5020b3d65d59a0917f5b15e80a762ff8568474d9b485",
+          "differences": [
+            "stableVisibleTextLengthBand expected 608, received 640",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/orders",
+          "beforeSignature": "9daa12f8ea80ae80776f35c1969bbf97a6e889d9ec4b4e3b4266273740c37742",
+          "afterSignature": "e7e0936489461cb4efb757b5c8b407b85f8e2bfbcb172f6de2ddddc4ca22dc43",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 800, received 736",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "wide:/app/bar",
+          "beforeSignature": "186763b3f8b575b7b3b935889c735020155db5c04c00fa0265297e4920cdc456",
+          "afterSignature": "f8591d00e428a35b2d6ae49b7262a1eada4156439b97588471ff2f6fc8ad6330",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/kitchen",
+          "beforeSignature": "e97caf4229bdc432195c670dbbb374a991612aa3faaca1afa4c6d5cba62df9a1",
+          "afterSignature": "97bffa2e5e53eaaead634fdf4c8ad440e0ab2ba3d793a91063361b7260f603fe",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/orders",
+          "beforeSignature": "5783c816103dc17f019345c29d9664bb6b84f1107ca18de0381a8b9927177564",
+          "afterSignature": "b2d1779b8cacbb3a73a13e78e4f9f330da9082d055b20c8559d648d8ef28b298",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        }
+      ]
+    },
+    "dark": {
+      "originalPath": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/original/scripts/baselines/web-browser-quality.dark.json",
+      "proposedPath": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/proposed/scripts/baselines/web-browser-quality.dark.json",
+      "originalSha256": "504598c74c9f45d7bf18533746de2dffc7f4d026280eec3113f6bafae96ca9ef",
+      "proposedSha256": "c7cbd44f6a2413f7cd49600c77880d2b0874dffaed817ff8c72b6c1d3ffd10a0",
+      "metadataUnchanged": true,
+      "unchangedEntryCount": 160,
+      "changedKeys": [
+        "compact:/app/bar",
+        "compact:/app/kitchen",
+        "compact:/app/orders",
+        "desktop:/app/bar",
+        "desktop:/app/kitchen",
+        "desktop:/app/orders",
+        "short:/app/bar",
+        "short:/app/kitchen",
+        "short:/app/orders",
+        "tablet-landscape:/app/bar",
+        "tablet-landscape:/app/kitchen",
+        "tablet-landscape:/app/orders",
+        "tablet-portrait:/app/bar",
+        "tablet-portrait:/app/kitchen",
+        "tablet-portrait:/app/orders",
+        "wide:/app/bar",
+        "wide:/app/kitchen",
+        "wide:/app/orders"
+      ],
+      "changes": [
+        {
+          "key": "compact:/app/bar",
+          "beforeSignature": "cd504e78582fc6d36656d110a2bebd9bd06dcc5c1a3d313a4c87f80b13d1e31c",
+          "afterSignature": "fa94f3ebaac5dd53300627a81a7350bcece893646110086446e1af365dcd4de6",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/kitchen",
+          "beforeSignature": "6e10ef0c1d3b3b8a0f1f0dd9071f02ddc51b92835e7675bbae36e18b43ce2459",
+          "afterSignature": "cb3cfe856e21f56559f46ab07c8a0c2cfee199f1150c1faa3cc463b2f23ccc98",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "compact:/app/orders",
+          "beforeSignature": "7a2d7d3da1a281d7860df925531541a91208bf037926cdc795e02c31efa769c0",
+          "afterSignature": "8abd87433e713c85216735ddfed0a8508e2c558bfa73c5efe1a34a05461a02c2",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "desktop:/app/bar",
+          "beforeSignature": "f6e8f3bd9cf980256e56f1785567d616b554560857de1ec3c7e5674548da6306",
+          "afterSignature": "f7126d57a64efd021396394e4664317b76009680266e9145538e77d0d6060844",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/kitchen",
+          "beforeSignature": "fdaff47b2180199ee122bd3fce96506e44fc92391a97ff98874475825a849283",
+          "afterSignature": "f88ce0f49a5930be938ab43c8f4a1a636488f8509709e387d891cf220e5b0fcd",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "desktop:/app/orders",
+          "beforeSignature": "a22c0b56737d6d610485d96f6317f173128dd2fa7f555da0fe5604e60d0e92ce",
+          "afterSignature": "deeeb80c787b360b7671786f644d8dc2181968b8f075c2fa12bdab724d04d44f",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "short:/app/bar",
+          "beforeSignature": "c1811293bee5c1e895d0d76cb315863d4d589bd2a70af81da4eb8a05b20a9683",
+          "afterSignature": "98b425221fb6fd2ba965a66df4f445f3ab8eee9ac5b0c0e1aaf76c8dcc02f618",
+          "differences": [
+            "stableVisibleTextLengthBand expected 672, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/kitchen",
+          "beforeSignature": "0682b4bc88e4cfe3dab8ee3930fc8eb617880b6aaf1d88680f368b3e8633d2e8",
+          "afterSignature": "f5438ec3f917fb0f717eef5d6fff3ad88a844639c2b126814497d1683437d38c",
+          "differences": [
+            "stableVisibleTextLengthBand expected 672, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "short:/app/orders",
+          "beforeSignature": "f883e0cd6608d77cc257764a30c698167de058bd50f618fe9480263deaf1e916",
+          "afterSignature": "32a6f86e8c1fc6d2be0066e300e13fa9964d9978247c76f1f780ce7a6c4b1415",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/bar",
+          "beforeSignature": "8172b4188767d92d1ba1b30964e1cc5197195a7d820e2b0c529b98be075a6746",
+          "afterSignature": "c32922a76da512554bec0a5cebff55f5d4725aa095458fe9fb9c851b7a12a826",
+          "differences": [
+            "stableVisibleTextLengthBand expected 608, received 672",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/kitchen",
+          "beforeSignature": "110e4ce9848b095c516150c32f483d8e46c1a0e9a9248cd7b33b18b6d1353d51",
+          "afterSignature": "f8d393c3018bbb9537fc34c7504260b5fb7b92bf4469c23caa985a1073370040",
+          "differences": [
+            "stableVisibleTextLengthBand expected 640, received 672",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-landscape:/app/orders",
+          "beforeSignature": "6249547336078c00a415d7db1aef63fe246abe8563066acd6b15d92ba50bb089",
+          "afterSignature": "16368950ef236260e88271f9aa9cca86700d2b702fc4a1323d9dec5b5c9e0959",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 768",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/bar",
+          "beforeSignature": "456630e3ea7e513ea76b72551746f2dde1acf98eeb16419fb9c492d797e60a1f",
+          "afterSignature": "a03b4177b7e2514a17cb59208e89b807bc1ad11d6bb757f6baebe4e8e4750c88",
+          "differences": [
+            "stableVisibleTextLengthBand expected 576, received 640",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/kitchen",
+          "beforeSignature": "77e3352f718bf7bd40605817c1ddd7a9cf337ff31d9951c011c1ec98abb26115",
+          "afterSignature": "bedd5162afc2645c236747a907b6d3e255a65475c0cb56b727f7f7220a69e6d2",
+          "differences": [
+            "stableVisibleTextLengthBand expected 608, received 640",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "tablet-portrait:/app/orders",
+          "beforeSignature": "e469b543ab0124948a4d62987ca2316c5c53b2e05399b65ceefa22bfa774a3ff",
+          "afterSignature": "b092af9392ad4efddd0740483e3bfa8a68b6060e9c4c33777b1a55f61730352b",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 800, received 736",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        },
+        {
+          "key": "wide:/app/bar",
+          "beforeSignature": "01507071b434f09769e281003b49b51723d08da34642255efa7b14e1eb3ad68a",
+          "afterSignature": "4bf2e6c04e4115bc7f38de472c92a8b7f2bff52c211c36ebfee16837935e5fef",
+          "differences": [
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/kitchen",
+          "beforeSignature": "db45bcab240dbd645ca322251f9deecea62209ddc2464da5a7e81aebe33be242",
+          "afterSignature": "8d777db58ab19517625157851164fe62fed2711e45e319deb71957c9713cf60e",
+          "differences": [
+            "stableVisibleTextLengthBand expected 736, received 704",
+            "visibleInteractiveCount expected 35, received 36",
+            "visualAnchors count expected 41, received 42"
+          ]
+        },
+        {
+          "key": "wide:/app/orders",
+          "beforeSignature": "54e92dcf00db2f3fc48fc689fc010fdedad9618ffa91b652553be05871bd88f9",
+          "afterSignature": "ee99dde70b38a40e35e554e4699f11d854860d9ea4a45411bb5f1151ad9536de",
+          "differences": [
+            "readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}",
+            "stableVisibleTextLengthBand expected 832, received 800",
+            "visibleInteractiveCount expected 33, received 35",
+            "visualAnchors count expected 42, received 44"
+          ]
+        }
+      ]
+    }
+  },
+  "beforeFailures": [
+    "light: structural regression at compact:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at compact:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at compact:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at desktop:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at desktop:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at desktop:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at short:/app/bar: stableVisibleTextLengthBand expected 672, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at short:/app/kitchen: stableVisibleTextLengthBand expected 672, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at short:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-landscape:/app/bar: stableVisibleTextLengthBand expected 608, received 672; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-landscape:/app/kitchen: stableVisibleTextLengthBand expected 640, received 672; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-landscape:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 768; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-portrait:/app/bar: stableVisibleTextLengthBand expected 576, received 640; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-portrait:/app/kitchen: stableVisibleTextLengthBand expected 608, received 640; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at tablet-portrait:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 800, received 736; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at wide:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at wide:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:update",
+    "light: structural regression at wide:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:update",
+    "dark: structural regression at compact:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at compact:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at compact:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at desktop:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at desktop:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at desktop:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at short:/app/bar: stableVisibleTextLengthBand expected 672, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at short:/app/kitchen: stableVisibleTextLengthBand expected 672, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at short:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-landscape:/app/bar: stableVisibleTextLengthBand expected 608, received 672; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-landscape:/app/kitchen: stableVisibleTextLengthBand expected 640, received 672; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-landscape:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 768; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-portrait:/app/bar: stableVisibleTextLengthBand expected 576, received 640; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-portrait:/app/kitchen: stableVisibleTextLengthBand expected 608, received 640; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at tablet-portrait:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 800, received 736; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at wide:/app/bar: visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at wide:/app/kitchen: stableVisibleTextLengthBand expected 736, received 704; visibleInteractiveCount expected 35, received 36; visualAnchors count expected 41, received 42. Review screenshots before running pnpm check:web:browser:dark:update",
+    "dark: structural regression at wide:/app/orders: readyElement expected {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"orders-center\"]}, received {\"tag\":\"section\",\"id\":null,\"classes\":[\"commerce-v2\",\"commerce-v2--orders\",\"operation-workspace\",\"orders-center\",\"orders-workbench\"]}; stableVisibleTextLengthBand expected 832, received 800; visibleInteractiveCount expected 33, received 35; visualAnchors count expected 42, received 44. Review screenshots before running pnpm check:web:browser:dark:update"
+  ],
+  "afterFailures": [],
+  "limitations": [
+    "A proposal for review, not visual acceptance or a fresh green CI run.",
+    "Only original failing signatures for Orders/Kitchen/Bar are proposed; every other entry and all metadata are unchanged.",
+    "Downloaded payload bytes and the GO manifest were independently validated; GitHub ZIP digest is recorded, not independently rehashed.",
+    "Root must visually review this exact source and run a new complete Linux CI after applying any baseline changes."
+  ],
+  "fixtureCoverageLimit": "The official matrix uses empty Orders, Kitchen and Bar queues. It validates the route shells/empty states and the included Orders intake interactions; it does not replace separate populated-queue, detail, kiosk, fit or motion QA. Any later application source requires its own new complete CI.",
+  "officialScreenshots": {
+    "scopedCases": 36,
+    "publishedMatches": 0,
+    "aggregatePngFiles": 0,
+    "entries": [
+      {
+        "theme": "light",
+        "key": "tablet-portrait:/app/kitchen",
+        "screenshotSha256": "c032b7df28c283f3609d669811f3b72f35823baad58e23171061a4e8b943f858",
+        "screenshotBytes": 57900,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "tablet-portrait:/app/bar",
+        "screenshotSha256": "29b0a3981b377a73617b22a1a8a96d6df2baaa3505c20af9470ec0bf0789120d",
+        "screenshotBytes": 55752,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "tablet-portrait:/app/orders",
+        "screenshotSha256": "f51e882012f7fc86044e38e1981e8c7b8311708625709192b7ce003c0726a557",
+        "screenshotBytes": 72848,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "tablet-landscape:/app/kitchen",
+        "screenshotSha256": "7e0ec0475efa85ccbfd3c86b357936ea437abe9b40bbf6fba21faeb5c591fdd9",
+        "screenshotBytes": 62676,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "tablet-landscape:/app/bar",
+        "screenshotSha256": "5d00732c096b2e32091adf29e0c2974be15eeb477098ed5402d42effd2293796",
+        "screenshotBytes": 60253,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "tablet-landscape:/app/orders",
+        "screenshotSha256": "d56b12c32ea935f8b6d5dda9e0f5d9cef4f4d4559a50b149c9ff48795b7bd439",
+        "screenshotBytes": 76836,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "short:/app/kitchen",
+        "screenshotSha256": "6b253ff28181ebe0993c2203e1100194c5d23c1b1198bab7e6a52cfaa2264f2d",
+        "screenshotBytes": 66643,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "short:/app/bar",
+        "screenshotSha256": "84529c45436882fca72bcdbe5f3a06384a2b7515f5ab5f8cb3e9c67bf66d70c7",
+        "screenshotBytes": 63975,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "short:/app/orders",
+        "screenshotSha256": "b34bba8a7adf7d674885bf795ec0638170282acb9633410dbf175a5cfa2b8638",
+        "screenshotBytes": 79611,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "compact:/app/kitchen",
+        "screenshotSha256": "9afa9b28a76c7abc14970fd449daaf98e806dd1e46e1c5657e8b885d5e0054e0",
+        "screenshotBytes": 68405,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "compact:/app/bar",
+        "screenshotSha256": "314c5f311a5ac71d63cbf588325b9170a52a2a03a2114e45a42a90998b1c9c83",
+        "screenshotBytes": 65194,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "compact:/app/orders",
+        "screenshotSha256": "2afa3b5d8edc8ab155ba3390335ab27c9191bcb8b7a7215e6847239467da34de",
+        "screenshotBytes": 81613,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "desktop:/app/kitchen",
+        "screenshotSha256": "1733e73076ca0f17af13264409290d9d3dfd492b04293619ab92fd6facd65d3e",
+        "screenshotBytes": 70046,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "desktop:/app/bar",
+        "screenshotSha256": "41ba6483bcd05c0d4f4a2de0b4bbd1ff2958755efba0522428d4ee5cde9177d1",
+        "screenshotBytes": 67002,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "desktop:/app/orders",
+        "screenshotSha256": "c0d9299f05e6aaf9a7828a8de30e6f874db92f9acddaf00db1976513feaa4614",
+        "screenshotBytes": 83420,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "wide:/app/kitchen",
+        "screenshotSha256": "912c773006edf9e6949fd65bdb59cf5821921b00e0daeacd46a279cd7fd2125f",
+        "screenshotBytes": 72833,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "wide:/app/bar",
+        "screenshotSha256": "51966436f5df93e4d52e39b67279c8a5277093ff8f5682abea22f3374016e4a1",
+        "screenshotBytes": 69832,
+        "publishedPath": null
+      },
+      {
+        "theme": "light",
+        "key": "wide:/app/orders",
+        "screenshotSha256": "4f4dfe34e78a4c323f6ed7359aea268602312524198b3ec0dc5210f1c8e91ade",
+        "screenshotBytes": 85382,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-portrait:/app/kitchen",
+        "screenshotSha256": "eecaeaa3f3160cf5a1a0a45abedbef055c814db27cb10a129a0db2f9a113c7eb",
+        "screenshotBytes": 56475,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-portrait:/app/bar",
+        "screenshotSha256": "410c75dec50b40587e1bafbf80f971c474092fe52073699a3a265b6b3e501243",
+        "screenshotBytes": 54405,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-portrait:/app/orders",
+        "screenshotSha256": "675d0a246ff1a7a646b68a527f9a8a8d414969a19c13f032bcc440b7709b50cd",
+        "screenshotBytes": 71355,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-landscape:/app/kitchen",
+        "screenshotSha256": "734af9608b69d2ac382fab7a2ed9f742fca2c52bb4fe8fe65271fc44874bf83b",
+        "screenshotBytes": 60920,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-landscape:/app/bar",
+        "screenshotSha256": "e943a403a30adf17821b126b5925ee0098a244ace68ae4ce4cd63d67cbedf74d",
+        "screenshotBytes": 58602,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "tablet-landscape:/app/orders",
+        "screenshotSha256": "d8a843c895a4562556e79ff6ce0df53ab9f931f16d5ab93042aa902fcba6026a",
+        "screenshotBytes": 75251,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "short:/app/kitchen",
+        "screenshotSha256": "b25e4970f50c8f2a1fe43fbc447b4a8baf5f73b840c82e851f7bd2c853f7f42f",
+        "screenshotBytes": 64812,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "short:/app/bar",
+        "screenshotSha256": "e01b0c5ea684770021e045fb31689f8517da1c362affad58de9ca62c0c49dd0c",
+        "screenshotBytes": 62251,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "short:/app/orders",
+        "screenshotSha256": "48ace3498f1dca71f04b220155c57e05a3d0ed95310bfde61b67b9685d838994",
+        "screenshotBytes": 77830,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "compact:/app/kitchen",
+        "screenshotSha256": "fe95c0743ecb5ccb621d204ea114a4ab34b7c934efacb660527412ddb1d02c81",
+        "screenshotBytes": 66507,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "compact:/app/bar",
+        "screenshotSha256": "08989e5a422b3e2191b11050bd52fdc2fa161ad6409c860e5124ea51a051d22e",
+        "screenshotBytes": 63619,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "compact:/app/orders",
+        "screenshotSha256": "8fd57c411da2417da4ec3df41d4aa74d271d93ac888496a2feeaf5ac95b95b7c",
+        "screenshotBytes": 79747,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "desktop:/app/kitchen",
+        "screenshotSha256": "bfe25f5044a6b58907462e50e9e39b0efeedc91dcc3900de71d20763621e3d1a",
+        "screenshotBytes": 68204,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "desktop:/app/bar",
+        "screenshotSha256": "a04043a807a03acf079abfb19c7a63d552e68a809d67fe4b301eb6bbc2fe53d8",
+        "screenshotBytes": 65233,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "desktop:/app/orders",
+        "screenshotSha256": "f03e546f3e1a91bac284c61c8c0ad0db6694b6f1e6f8399be42fb7f2300e1a90",
+        "screenshotBytes": 81579,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "wide:/app/kitchen",
+        "screenshotSha256": "e2ec7ab9ee4bb14b2319f87b32ad14f80ac4e4c91e3331128dbb90a50f313d3c",
+        "screenshotBytes": 71026,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "wide:/app/bar",
+        "screenshotSha256": "0d40f02f313c0632bf00e042444f26be5c2333f9b3f7c6b6e09a0efc29316fe6",
+        "screenshotBytes": 67992,
+        "publishedPath": null
+      },
+      {
+        "theme": "dark",
+        "key": "wide:/app/orders",
+        "screenshotSha256": "496c588e4f7eb9de6d47185ad74666385f3f09316d089276fc1b37899830a4d2",
+        "screenshotBytes": 83780,
+        "publishedPath": null
+      }
+    ],
+    "limitation": "Missing PNGs were not published in the aggregate. Their recorded hashes do not allow visual review; local QA screenshots remain separately identified evidence."
+  }
+}

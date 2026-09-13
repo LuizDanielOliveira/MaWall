@@ -2,13 +2,16 @@ import {
   BellRing,
   CheckCircle2,
   CircleDashed,
-  Loader2,
   Send,
+  Timer,
   Undo2,
 } from "lucide-react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { KdsMode, KdsPassOrder } from "./kds-model";
 import type { KdsPendingAction } from "./KdsTicketCard";
+import { kdsOrderFlipId } from "./kds-motion";
+import { useKdsMotion } from "./use-kds-motion";
 import {
   passReleaseConcludes,
   passReleaseLabelKey,
@@ -17,7 +20,7 @@ import {
 
 /**
  * Visão do passe: um pedido por cartão, com o estado de cada praça. O pedido
- * só libera para o salão quando todas as praças obrigatórias concluírem.
+ * conserva as praças carregadas do pedido; a API valida a conclusão final.
  */
 export function KdsPassView({
   orders,
@@ -32,6 +35,8 @@ export function KdsPassView({
   onRelease,
   onUndo,
   onFocusTicket,
+  busyTicketId = null,
+  layoutKey = "",
 }: {
   orders: KdsPassOrder[];
   mode: KdsMode;
@@ -47,8 +52,23 @@ export function KdsPassView({
   onRelease: (order: KdsPassOrder) => void;
   onUndo: (vm: KdsPassOrder["stations"][number]["vm"]) => void;
   onFocusTicket: (ticketId: string) => void;
+  busyTicketId?: string | null;
+  layoutKey?: string;
 }) {
   const { t } = useTranslation();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const tickets = useMemo(
+    () =>
+      orders.flatMap((order) => order.stations.map((station) => station.vm)),
+    [orders],
+  );
+  useKdsMotion(rootRef, {
+    tickets,
+    pending,
+    busyTicketId,
+    layoutKey: `pass|${mode}|${layoutKey}`,
+    settled: true,
+  });
 
   if (orders.length === 0) {
     return (
@@ -60,13 +80,16 @@ export function KdsPassView({
   }
 
   return (
-    <div className={`kds-pass mode-${mode}`}>
+    <div className={`kds-pass mode-${mode}`} ref={rootRef}>
       {orders.map((order) => {
         const waiting = order.stations.filter((station) => !station.done);
         const pendingStations = order.stations.filter((station) =>
           pending.has(station.vm.id),
         );
         const releasing = pendingStations.length > 0;
+        const busy = order.stations.some(
+          (station) => station.vm.id === busyTicketId,
+        );
         // Ate onde o passe leva o pedido: canal para em PRONTO (11/09/2026).
         const release = ticketPassRelease(
           order.stations.length > 0 ? order.stations[0].vm.ticket : undefined,
@@ -76,7 +99,11 @@ export function KdsPassView({
           <article
             key={order.orderId}
             className={`kds-pass-order${order.complete ? " is-complete" : ""}${order.priority ? " is-priority" : ""}`}
-            data-kds-pass-tickets={order.stations.map((station) => station.vm.id).join(" ")}
+            data-kds-flip={kdsOrderFlipId(order.orderId)}
+            aria-busy={busy || signallingOrderId === order.orderId || undefined}
+            data-kds-pass-tickets={order.stations
+              .map((station) => station.vm.id)
+              .join(" ")}
           >
             <header className="kds-pass-head">
               <strong className="kds-pass-code">{order.code}</strong>
@@ -115,12 +142,13 @@ export function KdsPassView({
                   <button
                     type="button"
                     className="kds-pass-station-link"
+                    aria-label={`${t("kds.panel.aria")} · ${order.code} · ${station.stationName}`}
                     onClick={() => onFocusTicket(station.vm.id)}
                   >
                     {station.done ? (
                       <CheckCircle2 size={16} aria-hidden="true" />
                     ) : station.active ? (
-                      <Loader2 size={16} className="kds-spin" aria-hidden="true" />
+                      <Timer size={16} aria-hidden="true" />
                     ) : (
                       <CircleDashed size={16} aria-hidden="true" />
                     )}
@@ -166,6 +194,7 @@ export function KdsPassView({
                         className="kds-ticket-action action-notify"
                         disabled={
                           demo ||
+                          busy ||
                           signalledOrderIds.has(order.orderId) ||
                           signallingOrderId === order.orderId
                         }
@@ -184,7 +213,7 @@ export function KdsPassView({
                       <button
                         type="button"
                         className="kds-ticket-action action-deliver"
-                        disabled={demo || !canDeliver}
+                        disabled={demo || busy || !canDeliver}
                         title={demo ? t("kds.card.demoDisabled") : undefined}
                         onClick={() => onRelease(order)}
                       >

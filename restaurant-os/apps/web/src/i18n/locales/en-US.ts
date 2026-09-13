@@ -2494,6 +2494,13 @@ const enUS: TranslationResource = {
     },
   },
   orders: {
+    workbench: {
+      tools: "Tools",
+      clearFilters: "Clear filters",
+      removeFilter: "Remove filter: {{label}}",
+      activeFilters: "Active filters",
+      pauseOptions: "Pause intake",
+    },
     origin: {
       internal: "Counter/dining",
       publicLink: "Public link",

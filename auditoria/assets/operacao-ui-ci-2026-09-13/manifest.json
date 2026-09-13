@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "runtimeSha256": "0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a",
+  "totalBytes": 1182368,
+  "originalCopiedFiles": 33,
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 84,
+      "sha256": "47eada6af32a9de53a04746f9c7dfe55fb45797d1feeca97a60ce11d9b046156"
+    },
+    {
+      "path": "applied-baselines.json",
+      "bytes": 2287,
+      "sha256": "844e4cf70ac3a78c01289236630027a4259c5b35e66d9d0742d4e1eafb9ee85b"
+    },
+    {
+      "path": "copied-files.json",
+      "bytes": 9572,
+      "sha256": "0c671cd77fffbf11ce194a60ed89cdccfdcbdf1d0d30082a3e8e9c9159d82af7"
+    },
+    {
+      "path": "proof.json",
+      "bytes": 113471,
+      "sha256": "56d312dcb36efc8b8d5d6d9390849becd18dcae7ab94453681eed4aa804e78de"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4349,
+      "sha256": "f0444688363347a2c218ebeaeab65a47bca9f10cac6d985449a1a6ebeee24545"
+    },
+    {
+      "path": "real-baseline-replay.json",
+      "bytes": 1326,
+      "sha256": "cdb63ce44887e28723948e62a65f9994506c984b90bb30a33ce93e7cad3bbb91"
+    },
+    {
+      "path": "review.json",
+      "bytes": 5554,
+      "sha256": "3310af9e386bb89dfe8b9a9e86d4cc89a9644821eb092bd9d291330654efe0ee"
+    },
+    {
+      "path": "verify.mjs",
+      "bytes": 8150,
+      "sha256": "ff3adb0a3870e2e043b584f95802da8d6a3ae534602db3cb20fc5f3b7290d347"
+    },
+    {
+      "path": "windows-review/harness-source.mjs",
+      "bytes": 10657,
+      "sha256": "f3bcd006398da149a936872393031ececb73213e3f30f7caafb3226e94c107b2"
+    },
+    {
+      "path": "windows-review/identity.json",
+      "bytes": 1573,
+      "sha256": "8398458839e519a6ffce0e1d66238dc340ef91cb10c902d82b7d0b144858d229"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1024x768-dark.json",
+      "bytes": 5943,
+      "sha256": "eaac4c7b6c7dcaf71f5b804cb8bfa7bf1bc44dc500bb4c45d7c383767f0ede58"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1024x768-dark.png",
+      "bytes": 62212,
+      "sha256": "e44822b5bfbc71d3b5f6c30c6f5971463d4d01b25a8b97e052485be303993e03"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1024x768-light.json",
+      "bytes": 5938,
+      "sha256": "69df7dbee162ea0a9fce0a7cac7798483d3b96345fcbc379de66c9a5f14de03e"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1024x768-light.png",
+      "bytes": 63846,
+      "sha256": "7297124dd9d68c3c6015fec9b1a1ade1eef408dfdf51f43e0246c9432fed4f9b"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1366x768-dark.json",
+      "bytes": 5995,
+      "sha256": "1bfa734e8d98a688cf2189d582a75e309dc52273c5bfb0ba0ad47b5f18c8ec55"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1366x768-dark.png",
+      "bytes": 67532,
+      "sha256": "a957c40830303908127feb7f176bae2123eb33e098036e4a99652e1f9901d5cf"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1366x768-light.json",
+      "bytes": 5990,
+      "sha256": "aef56c74a597885b85cf03d1e2ced045304760c176d1ebcd5e971fcf71486da3"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-bar-1366x768-light.png",
+      "bytes": 69300,
+      "sha256": "b5fde6aff46120d25fb34ae4f7305b0cffb12e9d0eacb304bb2024c7b7e91604"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1024x768-dark.json",
+      "bytes": 5975,
+      "sha256": "6bd7da016be2642c5aac456d3bd9b79ee3464dae4497ebfe4c6ef30657c3dbc0"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1024x768-dark.png",
+      "bytes": 64499,
+      "sha256": "6d1fb22ca4ef14aa3200e31fc9a309b426b42a4b17d4fd5174350d6942c883ff"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1024x768-light.json",
+      "bytes": 5970,
+      "sha256": "1b6246515a1e3c246e0fda12f7d1fd9771980e4a8c43234aca660929807bc3fc"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1024x768-light.png",
+      "bytes": 66065,
+      "sha256": "430f0f94e7aa4c62bc701d3ca0b2993d245f6939fd9a8ea35095b3db7fd0043a"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1366x768-dark.json",
+      "bytes": 6027,
+      "sha256": "bab7f0bc205c582e55bdb661adc95946719bed7789701bc2e0f61ea1aacdd87e"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1366x768-dark.png",
+      "bytes": 70473,
+      "sha256": "2b808710e7ed7df52b6529e2216a33ce861612d9fad7b5a3c8fd3d167f1a91e2"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1366x768-light.json",
+      "bytes": 6022,
+      "sha256": "003796b8e4d9168f6bcabc5fa28fba2235f37577b3076488966a59a57933f14c"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-kitchen-1366x768-light.png",
+      "bytes": 72567,
+      "sha256": "2a6ad5d85c1f0f214eb99717e0abb36802633b56ede18cc445ffa5692a5e1b89"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1024x768-dark.json",
+      "bytes": 6123,
+      "sha256": "54f1e5216be37f54a61298481438650481f9e77c61486fb02d1006f6feb6ae09"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1024x768-dark.png",
+      "bytes": 79051,
+      "sha256": "b4dfbdcec99a5090093b9e6b332856f54f82cb3fb8fc3db9e4ded051164e068d"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1024x768-light.json",
+      "bytes": 6120,
+      "sha256": "72147ab568232764d0f4450aa0a7b4912c54a2455c7d9387c051d6f856e04f69"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1024x768-light.png",
+      "bytes": 80433,
+      "sha256": "5ce0a9a078b90d5a13f406f1e7f4f6448daadd3da0dcfdbd6ce5b813ff4dfa3f"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1366x768-dark.json",
+      "bytes": 6184,
+      "sha256": "a6cab7de00ce87284c32c899cb339b0244c91338401488927aca5a6bb1a89c1d"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1366x768-dark.png",
+      "bytes": 83662,
+      "sha256": "1946577840a44bf625bbf0eaf35d7763c54b92d9d21cc4d5f486dda3bafe2d95"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1366x768-light.json",
+      "bytes": 6181,
+      "sha256": "7250600f3061131cc6200ebb77954e2644ca3e2ac1c58c4f1fac35f088a3a6f3"
+    },
+    {
+      "path": "windows-review/linux65-windows-chrome-orders-1366x768-light.png",
+      "bytes": 85586,
+      "sha256": "5cf6f4651b5ef0eab2d70626a5541f42a1614aa089a55df8691f559e5327fa1c"
+    },
+    {
+      "path": "windows-review/matrix.json",
+      "bytes": 1762,
+      "sha256": "5a9c8de49acd1ca6f77ef2b0eefcbcda8808123321c99640b12690d09e984c2a"
+    },
+    {
+      "path": "windows-review/README.md",
+      "bytes": 1657,
+      "sha256": "668020d4faf7b08968fcb18038ccc7917e91f27ccd53c61eaa8971a743402ce4"
+    },
+    {
+      "path": "windows-review/results.json",
+      "bytes": 82358,
+      "sha256": "1b6d024bc24e84507c2cacb3022d2443c7f41951591801f5eea3c42f92f7fe94"
+    },
+    {
+      "path": "windows-review/summary.json",
+      "bytes": 1874,
+      "sha256": "6f0aa5760d6a285dcc61d49b5a34629b04f9534161dfeb34a554fcf483e255cb"
+    }
+  ]
+}

@@ -2572,6 +2572,13 @@ const ptBR = {
     },
   },
   orders: {
+    workbench: {
+      tools: "Ferramentas",
+      clearFilters: "Limpar filtros",
+      removeFilter: "Remover filtro: {{label}}",
+      activeFilters: "Filtros ativos",
+      pauseOptions: "Pausar recebimento",
+    },
     origin: {
       internal: "Balcao/salao",
       publicLink: "Link publico",

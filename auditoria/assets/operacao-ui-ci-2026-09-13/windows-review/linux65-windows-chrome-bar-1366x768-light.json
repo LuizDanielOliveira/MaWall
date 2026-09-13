@@ -1,0 +1,171 @@
+{
+  "case": {
+    "id": "linux65-windows-chrome-bar-1366x768-light",
+    "route": "bar",
+    "width": 1366,
+    "height": 768,
+    "theme": "light"
+  },
+  "capture": "Linux CI artifact rendered by Chrome Windows; closed default views",
+  "idleGeometryStable": true,
+  "url": "http://127.0.0.1:55203/app/bar",
+  "theme": "light",
+  "viewport": {
+    "width": 1366,
+    "height": 768,
+    "dpr": 1
+  },
+  "fonts": "loaded",
+  "fontFaces": [
+    {
+      "family": "Space Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Space Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Space Grotesk Variable",
+      "status": "loaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "Hanken Grotesk Variable",
+      "status": "loaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "unloaded"
+    },
+    {
+      "family": "JetBrains Mono Variable",
+      "status": "loaded"
+    }
+  ],
+  "bodyOverflowX": -12,
+  "bodyOverflowY": 0,
+  "orderRows": 0,
+  "kdsTickets": 0,
+  "openOverlays": [],
+  "nodes": [
+    {
+      "selector": ".app-content",
+      "rect": {
+        "x": 80,
+        "y": 78.59375,
+        "w": 1274,
+        "h": 689.40625,
+        "right": 1354,
+        "bottom": 768
+      },
+      "text": "BarFocoFluxoEstaçõesGradePassePressão baixaSem conexão · nada é salvo agoraTodos0Novos0Em preparo0Prontos0Atrasados0Todas as estaçõesFiltrosBar em diaNenhum pedido aguardando prepa",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgb(243, 239, 231)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".orders-center",
+      "rect": null
+    },
+    {
+      "selector": ".orders-toolbar",
+      "rect": null
+    },
+    {
+      "selector": ".orders-workspace",
+      "rect": null
+    },
+    {
+      "selector": ".orders-list",
+      "rect": null
+    },
+    {
+      "selector": ".kds-board",
+      "rect": {
+        "x": 114.140625,
+        "y": 112.734375,
+        "w": 1205.71875,
+        "h": 621.125,
+        "right": 1319.859375,
+        "bottom": 733.859375
+      },
+      "text": "BarFocoFluxoEstaçõesGradePassePressão baixaSem conexão · nada é salvo agoraTodos0Novos0Em preparo0Prontos0Atrasados0Todas as estaçõesFiltrosBar em diaNenhum pedido aguardando prepa",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".kds-controlbar",
+      "rect": {
+        "x": 114.140625,
+        "y": 112.734375,
+        "w": 1205.71875,
+        "h": 89,
+        "right": 1319.859375,
+        "bottom": 201.734375
+      },
+      "text": "BarFocoFluxoEstaçõesGradePassePressão baixaSem conexão · nada é salvo agoraTodos0Novos0Em preparo0Prontos0Atrasados0Todas as estaçõesFiltros",
+      "color": "rgb(32, 28, 24)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": "16px / 24.8px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    },
+    {
+      "selector": ".kds-focus",
+      "rect": null
+    },
+    {
+      "selector": ".kds-empty",
+      "rect": null
+    },
+    {
+      "selector": ".kds-conn",
+      "rect": {
+        "x": 983.5625,
+        "y": 127.203125,
+        "w": 196.296875,
+        "h": 17.046875,
+        "right": 1179.859375,
+        "bottom": 144.25
+      },
+      "text": "Sem conexão · nada é salvo agora",
+      "color": "rgb(157, 51, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": "650 11px / 17.05px \"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif",
+      "fontFamily": "\"Hanken Grotesk Variable\", \"Hanken Grotesk\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    }
+  ],
+  "runtimeErrors": [],
+  "bodyText": "Pular para o conteúdo principal\nExpandir navegação\nBuscar no sistema\nCtrl K\nVisão geral\nResumo da operação\nMapa do salão\nMesas em tempo real\nCozinha\nFila de preparo\nBar\nFila do bar\n1\nCentral operacional\nAlertas e prioridades\n1 em aberto\n1\nRotas & Entregas\nMapa vivo + rota da IA\n1 em aberto\nTodos os módulos\nA\nFila do bar\nBar\nREDE\nDisponível\nEVENTOS\nConectando\nDADOS\nConfirmados\nSincronizando\nTurno fechado\n1\n1 alerta operacional ativo.\nBar\nFoco\nFluxo\nEstações\nGrade\nPasse\nPressão baixa\nSem conexão · nada é salvo agora\nTodos\n0\nNovos\n0\nEm preparo\n0\nProntos\n0\nAtrasados\n0\nTodas as estações\nFiltros\nBar em dia\n\nNenhum pedido aguardando preparo.\n\nSem conexão · nada é salvo agora\nSom desligado\nVer histórico\nTestar som\nPergunte à Sinapse",
+  "screenshotSha256": "b5fde6aff46120d25fb34ae4f7305b0cffb12e9d0eacb304bb2024c7b7e91604"
+}

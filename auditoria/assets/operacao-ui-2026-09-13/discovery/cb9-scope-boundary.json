@@ -1,0 +1,10 @@
+{
+  "source": "cb9e6e947443fb7ac7a66a535ec3078df484f7e3",
+  "runtimeHash": "555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4",
+  "postSettledStaticCases": 100,
+  "dynamicCases": 6,
+  "initialClsMeasured": false,
+  "officialEmptyContrastCertified": false,
+  "currentCandidate": false,
+  "boundary": "The earlier cb9 acceptance covered post-settled geometry and the six motion contracts. It did not certify initial CLS or official empty-state contrast. CI on ae16 later rejected 14 cases; source fixes 65df (deterministic toolbar and offline contrast) and ba20 (Filters anchoring) are validated separately here."
+}

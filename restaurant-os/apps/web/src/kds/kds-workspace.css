@@ -1,0 +1,952 @@
+/* The operational surface is continuous. Only tickets and transient dialogs
+   own a surface; lanes, navigation and context share the workstation canvas. */
+.kds-board.operation-workspace {
+  --kds-gap: 12px;
+  --kds-radius: 8px;
+  --kds-radius-sm: 5px;
+  --kds-card-bg: var(--op-surface);
+  --kds-on-tone: var(--ros-on-brand);
+  --kds-font: var(--op-font);
+  --kds-display: var(--op-font);
+  --kds-mono: var(--op-mono);
+  --kds-ticket-min: 260px;
+  gap: 10px;
+  min-block-size: 0;
+  isolation: isolate;
+}
+
+.kds-board.operation-workspace.kind-bar {
+  /* The Bar's purple is fixed in both themes, so its foreground is fixed too. */
+  --kds-on-tone: #fff;
+}
+
+.kds-board.operation-workspace.mode-kiosk {
+  --kds-gap: 14px;
+  --kds-ticket-min: 300px;
+  --kds-action-h: 56px;
+  padding: 0 20px 16px;
+  background: var(--op-canvas);
+}
+
+.operation-workspace .kds-controlbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 auto;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--op-line-strong);
+  border-radius: 0;
+  background: transparent;
+}
+
+.kds-workspace-heading,
+.kds-workspace-context,
+.kds-workspace-instruments,
+.kds-workspace-scope {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.kds-workspace-heading {
+  gap: 20px;
+  min-block-size: 46px;
+}
+.kds-workspace-title {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  color: var(--op-text);
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.kds-workspace-title > svg {
+  color: var(--kds-tone);
+}
+.kds-workspace-instruments {
+  gap: 3px;
+  margin-inline-start: auto;
+}
+.kds-workspace-context {
+  min-block-size: 42px;
+  gap: 16px;
+}
+.kds-workspace-scope {
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.operation-workspace .kds-view-switch {
+  display: flex;
+  align-self: stretch;
+  align-items: stretch;
+  flex: 0 0 auto;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.operation-workspace .kds-view-switch button {
+  position: relative;
+  min-block-size: 44px;
+  gap: 6px;
+  padding: 0 2px;
+  border-radius: 0;
+  color: var(--op-muted);
+  font-size: 0.8125rem;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.operation-workspace .kds-view-switch button::after {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 2px;
+  background: var(--kds-tone);
+  content: "";
+  transform: scaleX(0);
+  transition: transform var(--op-duration-fast) var(--op-ease);
+}
+.operation-workspace .kds-view-switch button:hover {
+  color: var(--op-text);
+}
+.operation-workspace .kds-view-switch button.is-active {
+  color: var(--op-text);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 750;
+}
+.operation-workspace .kds-view-switch button.is-active::after {
+  transform: scaleX(1);
+}
+.operation-workspace .kds-view-switch:not(.is-kiosk) button span {
+  display: inline;
+}
+
+.operation-workspace .kds-status-chips {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.operation-workspace .kds-chip {
+  gap: 7px;
+  min-block-size: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.operation-workspace .kds-chip.is-active {
+  border-color: transparent;
+  background: var(--op-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--op-line);
+}
+.operation-workspace .kds-chip b {
+  min-inline-size: 1ch;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--op-muted);
+  font: 600 0.75rem var(--op-mono);
+}
+.operation-workspace .kds-chip.is-active b {
+  color: var(--op-text);
+}
+.operation-workspace .kds-chip.is-late b {
+  color: var(--kds-late);
+}
+.operation-workspace .kds-station-select {
+  min-block-size: 32px;
+  max-inline-size: 172px;
+  border: 0;
+  border-inline-start: 1px solid var(--op-line);
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.75rem;
+}
+.operation-workspace .kds-tool,
+.operation-workspace .kds-pressure-chip,
+.operation-workspace .kds-kiosk-cta {
+  min-block-size: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--op-muted);
+  font-size: 0.75rem;
+  box-shadow: none;
+}
+.operation-workspace .kds-tool.is-icon,
+.operation-workspace .kds-kiosk-cta {
+  inline-size: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.operation-workspace .kds-tool:hover,
+.operation-workspace .kds-pressure-chip:hover,
+.operation-workspace .kds-kiosk-cta:hover {
+  background: var(--op-surface-raised);
+  color: var(--op-text);
+}
+.operation-workspace .kds-tool.has-badge {
+  color: var(--kds-tone-ink);
+  background: var(--op-accent-soft);
+}
+.operation-workspace .kds-pressure-chip {
+  white-space: nowrap;
+}
+.operation-workspace .kds-pressure-chip i {
+  inline-size: 6px;
+  block-size: 6px;
+}
+.operation-workspace .kds-conn {
+  padding-inline: 6px;
+  font-size: 0.6875rem;
+}
+.operation-workspace .kds-conn.tone-bad {
+  color: var(--ros-danger-strong);
+}
+.operation-workspace .kds-popover {
+  border-radius: 8px;
+}
+.operation-workspace .kds-popover header button {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+}
+.operation-workspace .kds-kiosk-clock {
+  font: 650 0.8125rem var(--op-mono);
+  color: var(--op-muted);
+}
+
+.kds-workspace-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.kds-workspace-panel:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+}
+.operation-workspace .kds-stage,
+.operation-workspace .kds-pass {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+.operation-workspace .kds-stage {
+  position: relative;
+}
+.operation-workspace .kds-column {
+  gap: 10px;
+}
+.operation-workspace .kds-column-head {
+  position: relative;
+  flex: 0 0 auto;
+  gap: 9px;
+  min-block-size: 30px;
+  padding: 0 0 8px;
+  border: 0;
+  border-block-end: 1px solid var(--op-line);
+  border-radius: 0;
+  background: transparent;
+}
+.operation-workspace .kds-column-head strong {
+  font: 700 0.8125rem var(--op-font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.operation-workspace .kds-column-head b {
+  padding: 0;
+  min-inline-size: 0;
+  background: transparent;
+  color: var(--op-muted);
+  font: 600 0.75rem var(--op-mono);
+}
+.operation-workspace .kds-column-meta {
+  font-size: 0.6875rem;
+}
+.operation-workspace .kds-column-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  max-block-size: none;
+}
+.operation-workspace .view-stations .kds-column {
+  flex-basis: 300px;
+}
+.operation-workspace .view-stations .kds-column + .kds-column {
+  border-inline-start: 1px solid var(--op-line);
+  padding-inline-start: 12px;
+}
+.operation-workspace .view-grid .kds-column-scroll {
+  align-content: start;
+}
+
+/* A shared ticket anatomy: identity above context, an independent timer
+   column, instructions, station progress, and one persistent action. */
+.operation-workspace .kds-ticket {
+  flex-shrink: 0;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--op-line);
+  border-inline-start: 3px solid var(--kds-open);
+  border-radius: 7px;
+  box-shadow: none;
+  background: var(--op-surface);
+}
+.operation-workspace .kds-ticket.is-in-preparation {
+  border-inline-start-color: var(--kds-preparing);
+}
+.operation-workspace .kds-ticket.is-ready {
+  border-inline-start-color: var(--kds-ready);
+}
+.operation-workspace .kds-ticket:has(.tone-late) {
+  border-inline-start-color: var(--kds-late);
+}
+.operation-workspace .kds-ticket.is-priority {
+  border-block-start-width: 1px;
+}
+.operation-workspace .kds-ticket.is-selected {
+  box-shadow: inset 0 0 0 1px var(--kds-tone);
+  border-color: var(--kds-tone);
+}
+.operation-workspace .kds-ticket.is-pending {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--op-accent-soft) 35%, var(--op-surface));
+}
+.operation-workspace .kds-ticket-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  column-gap: 12px;
+  row-gap: 5px;
+  align-items: start;
+}
+.operation-workspace .kds-ticket-idline {
+  grid-column: 1;
+  grid-row: 1;
+  min-inline-size: 0;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.operation-workspace .kds-ticket-idline > .kds-ticket-table {
+  flex: 1 1 5ch;
+  min-inline-size: 0;
+}
+.operation-workspace .kds-ticket-idline > .kds-ticket-flag {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  margin-inline-start: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.operation-workspace .kds-ticket-meta {
+  grid-column: 1;
+  grid-row: 2;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  row-gap: 2px;
+  margin: 0;
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+.operation-workspace .kds-ticket-meta > span {
+  min-inline-size: 0;
+}
+.operation-workspace .kds-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  margin: 0;
+  text-align: end;
+}
+.operation-workspace .kds-ticket-code {
+  font: 750 1rem var(--op-mono);
+  letter-spacing: -0.04em;
+}
+.operation-workspace .kds-ticket-table {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.operation-workspace .kds-timer-clock {
+  font: 600 1.1875rem var(--op-mono);
+  letter-spacing: -0.05em;
+}
+.operation-workspace .kds-timer-deadline {
+  font-size: 0.625rem;
+}
+.operation-workspace .kds-ticket-state {
+  margin: 0;
+  font-size: 0.625rem;
+}
+.operation-workspace .kds-ticket-source {
+  border-radius: 3px;
+  font-size: 0.625rem;
+}
+.operation-workspace .kds-ticket-band {
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  font-size: 0.75rem;
+}
+.operation-workspace .kds-ticket-items {
+  gap: 10px;
+}
+.operation-workspace .kds-ticket-item + .kds-ticket-item {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--op-line);
+}
+.operation-workspace .kds-ticket-item-row {
+  gap: 6px;
+}
+.operation-workspace .kds-ticket-qty {
+  font: 650 0.9375rem var(--op-mono);
+}
+.operation-workspace .kds-ticket-name {
+  min-inline-size: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.operation-workspace .kds-ticket-mods {
+  margin-block-start: 3px;
+  font-size: 0.75rem;
+}
+.operation-workspace .kds-ticket-note {
+  margin-block-start: 4px;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.operation-workspace .kds-ticket-foot {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--op-line);
+  font-size: 0.625rem;
+}
+.operation-workspace .kds-ticket-action {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  min-block-size: var(--kds-action-h);
+  font: 700 0.8125rem var(--op-font);
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none;
+}
+.operation-workspace .kds-ticket-action.action-start {
+  background: var(--op-text);
+  border-color: var(--op-text);
+  color: var(--op-surface);
+}
+.operation-workspace .kds-ticket-action.action-ready {
+  background: var(--kds-tone);
+  border-color: var(--kds-tone);
+  color: var(--kds-on-tone);
+}
+.operation-workspace .kds-ticket-action.action-deliver {
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--kds-ready) 40%, var(--op-line));
+  color: var(--ros-success-strong, var(--op-text));
+}
+.operation-workspace .kds-ticket-action.action-notify {
+  color: var(--op-text);
+}
+.operation-workspace .kds-ticket-more-details {
+  min-block-size: 26px;
+}
+.operation-workspace .kds-ticket-undo {
+  border-radius: 4px;
+}
+.operation-workspace .kds-ticket-undo-button {
+  border-radius: 4px;
+}
+
+/* Kiosk is read at a distance. Keep the 56px production targets and an
+   explicit type scale so the denser integrated overrides cannot shrink it. */
+.operation-workspace.mode-kiosk .kds-workspace-title {
+  font-size: 1.125rem;
+}
+.operation-workspace.mode-kiosk .kds-view-switch button {
+  font-size: 0.875rem;
+}
+.operation-workspace.mode-kiosk .kds-chip,
+.operation-workspace.mode-kiosk .kds-station-select,
+.operation-workspace.mode-kiosk .kds-pressure-chip {
+  font-size: 0.8125rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-code {
+  font-size: 1.25rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-table {
+  font-size: 1rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-meta,
+.operation-workspace.mode-kiosk .kds-ticket-source,
+.operation-workspace.mode-kiosk .kds-ticket-foot,
+.operation-workspace.mode-kiosk .kds-ticket-state,
+.operation-workspace.mode-kiosk .kds-timer-deadline {
+  font-size: 0.75rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-band,
+.operation-workspace.mode-kiosk .kds-ticket-mods,
+.operation-workspace.mode-kiosk .kds-ticket-note {
+  font-size: 0.875rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-name,
+.operation-workspace.mode-kiosk .kds-ticket-qty {
+  font-size: 1.0625rem;
+}
+.operation-workspace.mode-kiosk .kds-timer-clock {
+  font-size: 1.5rem;
+}
+.operation-workspace.mode-kiosk .kds-ticket-action {
+  font-size: 0.9375rem;
+}
+.operation-workspace.mode-kiosk .kds-column-head strong {
+  font-size: 0.9375rem;
+}
+.operation-workspace.mode-kiosk .kds-column-meta {
+  font-size: 0.75rem;
+}
+.operation-workspace.mode-kiosk .kds-pass-station-link strong {
+  font-size: 0.9375rem;
+}
+.operation-workspace.mode-kiosk .kds-pass-station-link span {
+  font-size: 0.875rem;
+}
+.operation-workspace.mode-kiosk .kds-pass-progress,
+.operation-workspace.mode-kiosk .kds-focus-pass-meta {
+  font-size: 0.75rem;
+}
+
+/* Focus is the working ticket with supporting context, not a card inside a
+   highlighted card. The pass remains a distinct assembly rail below it. */
+.operation-workspace .kds-focus-zones {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.operation-workspace .kds-focus-zone.is-now {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.operation-workspace .kds-focus-label {
+  min-block-size: 24px;
+  padding: 0 0 6px;
+  border-block-end: 1px solid var(--op-line);
+}
+.operation-workspace .kds-focus-label strong {
+  color: var(--op-muted);
+  font: 750 0.6875rem var(--op-font);
+  letter-spacing: 0.08em;
+}
+.operation-workspace .kds-focus-zone.is-now > .kds-focus-label strong {
+  color: var(--kds-tone-ink);
+}
+.operation-workspace .kds-focus-label b {
+  background: transparent;
+  padding: 0;
+  font: 600 0.75rem var(--op-mono);
+}
+.operation-workspace .kds-focus-side {
+  gap: 14px;
+}
+.operation-workspace .kds-ticket.zone-now {
+  padding: 16px 18px;
+  gap: 12px;
+}
+.operation-workspace .kds-ticket.zone-now .kds-ticket-code {
+  font-size: 1.5rem;
+}
+.operation-workspace .kds-ticket.zone-now .kds-ticket-table {
+  font-size: 1rem;
+}
+.operation-workspace .kds-ticket.zone-now .kds-timer-clock {
+  font-size: 2rem;
+}
+.operation-workspace .kds-ticket.zone-now .kds-ticket-qty,
+.operation-workspace .kds-ticket.zone-now .kds-ticket-name {
+  font-size: 1.125rem;
+}
+.operation-workspace .kds-ticket.zone-now .kds-ticket-action {
+  font-size: 0.9375rem;
+}
+.operation-workspace .kds-ticket.zone-now .kds-ticket-idline {
+  min-inline-size: 0;
+}
+.operation-workspace .kds-ticket.zone-next {
+  padding: 10px 12px;
+  gap: 7px;
+}
+.operation-workspace .kds-ticket.zone-next .kds-ticket-head {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.operation-workspace .kds-ticket.zone-next .kds-ticket-idline {
+  grid-column: 1;
+}
+.operation-workspace .kds-ticket.zone-next .kds-timer {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.operation-workspace .kds-ticket.zone-next .kds-ticket-code {
+  font-size: 0.875rem;
+}
+.operation-workspace .kds-ticket.zone-next .kds-ticket-table {
+  font-size: 0.75rem;
+}
+.operation-workspace .kds-ticket.zone-next .kds-ticket-name,
+.operation-workspace .kds-ticket.zone-next .kds-ticket-qty {
+  font-size: 0.8125rem;
+}
+.operation-workspace .kds-focus-row {
+  border: 0;
+  border-block-end: 1px solid var(--op-line);
+  border-radius: 0;
+  background: transparent;
+}
+.operation-workspace .kds-focus-row.is-selected {
+  background: var(--op-surface-raised);
+  box-shadow: inset 2px 0 var(--kds-tone);
+}
+.operation-workspace .kds-focus-row-main {
+  padding-inline: 5px;
+}
+.operation-workspace .kds-focus-row-code {
+  font: 650 0.8125rem var(--op-mono);
+}
+.operation-workspace .kds-focus-row-action {
+  border-radius: 4px;
+}
+.operation-workspace .kds-focus-pass {
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--op-line-strong);
+}
+.operation-workspace .kds-focus-pass > .kds-focus-label {
+  border: 0;
+  padding-block-end: 2px;
+}
+.operation-workspace .kds-focus-pass-order {
+  border-radius: 5px;
+  border-width: 1px;
+  background: var(--op-surface);
+  box-shadow: none;
+}
+.operation-workspace .kds-focus-pass-id strong {
+  font-family: var(--op-mono);
+}
+.operation-workspace .kds-focus-more,
+.operation-workspace .kds-column-more,
+.operation-workspace .kds-focus-pass-more {
+  border-radius: 4px;
+  background: transparent;
+  border-style: solid;
+  border-color: var(--op-line);
+  font-size: 0.75rem;
+}
+
+/* Pass groups complete orders; a station row opens its full ticket details.
+   The action row retains separate channel signalling and physical release. */
+.operation-workspace .kds-pass {
+  position: relative;
+  gap: 12px;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 2px 4px;
+}
+.operation-workspace .kds-pass-order {
+  min-inline-size: 0;
+  padding: 14px;
+  border-radius: 7px;
+  border: 1px solid var(--op-line);
+  box-shadow: none;
+  background: var(--op-surface);
+}
+.operation-workspace .kds-pass-order.is-complete {
+  border-block-start: 3px solid var(--kds-ready);
+  background: var(--op-surface);
+}
+.operation-workspace .kds-pass-head {
+  gap: 5px 10px;
+}
+.operation-workspace .kds-pass-code {
+  font: 750 1.125rem var(--op-mono);
+}
+.operation-workspace .kds-pass-progress {
+  color: var(--op-muted);
+  font: 600 0.6875rem var(--op-mono);
+}
+.operation-workspace .kds-pass-stations {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: 0;
+}
+.operation-workspace .kds-pass-stations > li {
+  min-inline-size: 0;
+}
+.operation-workspace .kds-pass-stations li + li {
+  border-block-start: 1px solid var(--op-line);
+}
+.operation-workspace .kds-pass-station-link {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  min-block-size: 44px;
+  background: transparent;
+}
+.operation-workspace .kds-pass-station-link:hover {
+  background: var(--op-surface-raised);
+}
+.operation-workspace .kds-pass-station-link strong {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 45%;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+.operation-workspace .kds-pass-station-link span {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.operation-workspace .kds-pass-foot {
+  flex-wrap: wrap;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--op-line);
+}
+.operation-workspace .kds-pass-foot > .kds-pass-state {
+  flex: 1 0 100%;
+}
+.operation-workspace .kds-pass-foot > .kds-ticket-action {
+  flex: 1 1 10rem;
+  inline-size: auto;
+  min-inline-size: 0;
+  white-space: normal;
+}
+.operation-workspace .kds-pass-foot > .kds-pass-awaiting {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+}
+.operation-workspace .kds-pass-state {
+  line-height: 1.4;
+}
+.operation-workspace .kds-empty-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 30px 0;
+}
+.operation-workspace .kds-empty-chips span {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 12px 0 0;
+}
+.operation-workspace .kds-sinapse,
+.operation-workspace .kds-demo-banner,
+.operation-workspace .kds-message {
+  border-radius: 3px;
+  font-size: 0.75rem;
+}
+
+@container kds-now (max-height: 400px) {
+  .operation-workspace .kds-ticket.zone-now {
+    padding: 10px 12px;
+    gap: 7px;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-code {
+    font-size: 1.125rem;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-timer-clock {
+    font-size: 1.5rem;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-name,
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-qty {
+    font-size: 0.9375rem;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-head {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-idline {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-timer {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
+@media (min-width: 1800px) {
+  .operation-workspace .kds-workspace-heading {
+    min-block-size: 52px;
+  }
+  .operation-workspace .kds-ticket.zone-now {
+    padding: 22px;
+    gap: 16px;
+  }
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-name,
+  .operation-workspace .kds-ticket.zone-now .kds-ticket-qty {
+    font-size: 1.25rem;
+  }
+}
+@media (max-width: 1440px) {
+  .kds-workspace-heading {
+    gap: 13px;
+  }
+  .operation-workspace .kds-view-switch {
+    gap: 10px;
+  }
+  .operation-workspace .kds-conn > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .operation-workspace .kds-conn.tone-bad > span,
+  .operation-workspace .kds-conn.tone-warn > span {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .operation-workspace .kds-ticket {
+    padding: 10px;
+    gap: 7px;
+  }
+  .operation-workspace .kds-ticket-items {
+    gap: 7px;
+  }
+  .operation-workspace .kds-ticket-item + .kds-ticket-item {
+    padding-block-start: 6px;
+  }
+}
+@media (max-width: 1100px) {
+  .kds-workspace-heading {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .kds-workspace-title {
+    font-size: 0.875rem;
+  }
+  .operation-workspace .kds-view-switch {
+    gap: 9px;
+  }
+  .operation-workspace .kds-view-switch button {
+    font-size: 0.75rem;
+  }
+  .kds-workspace-context {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-block: 4px;
+  }
+  .operation-workspace .kds-stage.view-flow {
+    gap: 8px;
+  }
+  .operation-workspace .kds-stage.view-flow .kds-column {
+    min-inline-size: 0;
+  }
+  .operation-workspace .kds-stage.view-flow .kds-column-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .operation-workspace .kds-stage.view-flow .kds-column-meta {
+    flex-basis: 100%;
+  }
+  .operation-workspace .kds-conn {
+    display: inline-flex;
+  }
+}
+@media (max-width: 899px) {
+  .kds-workspace-panel {
+    min-block-size: 450px;
+  }
+  .kds-board.operation-workspace.mode-kiosk {
+    overflow-y: auto;
+  }
+  .kds-workspace-heading {
+    gap: 0 10px;
+  }
+  .kds-workspace-heading > .kds-view-switch {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .operation-workspace .kds-stage.view-flow {
+    min-block-size: 480px;
+  }
+  .operation-workspace .kds-focus {
+    min-block-size: 540px;
+  }
+  .operation-workspace .kds-focus-zones {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .kds-board.operation-workspace.mode-kiosk {
+    padding-inline: 10px;
+  }
+  .kds-workspace-instruments {
+    gap: 0;
+  }
+  .operation-workspace .kds-pressure-chip {
+    font-size: 0.6875rem;
+    padding-inline: 4px;
+  }
+  .operation-workspace .kds-status-chips {
+    flex-wrap: wrap;
+  }
+  .operation-workspace .kds-chip {
+    padding-inline: 6px;
+  }
+  .kds-workspace-scope {
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+  }
+  .operation-workspace .kds-stage.view-flow {
+    overflow-x: auto;
+  }
+  .operation-workspace .kds-stage.view-flow .kds-column {
+    flex: 0 0 min(80vw, 300px);
+  }
+  .operation-workspace .kds-focus-zones {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(340px, 1fr) 300px;
+    overflow: visible;
+  }
+  .operation-workspace .kds-focus {
+    min-block-size: 780px;
+  }
+}
+@media (pointer: coarse) {
+  .operation-workspace .kds-tool,
+  .operation-workspace .kds-pressure-chip,
+  .operation-workspace .kds-kiosk-cta,
+  .operation-workspace .kds-chip,
+  .operation-workspace .kds-station-select {
+    min-block-size: 44px;
+  }
+  .operation-workspace .kds-tool.is-icon,
+  .operation-workspace .kds-kiosk-cta {
+    inline-size: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .operation-workspace .kds-view-switch button::after {
+    transition: none;
+  }
+}
