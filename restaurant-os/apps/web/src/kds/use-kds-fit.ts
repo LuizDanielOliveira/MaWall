@@ -718,7 +718,7 @@ function warmLimitOf(
  * mid-air, and a row that looks 10px higher than where it lands would be
  * taken as fitting. The seek is undone before anything paints.
  */
-function atRest<T>(root: HTMLElement, read: () => T): T {
+export function atRest<T>(root: HTMLElement, read: () => T): T {
   const seeked: [Animation, CSSNumberish][] = [];
   if (typeof root.getAnimations === "function") {
     for (const animation of root.getAnimations({ subtree: true })) {

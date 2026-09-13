@@ -209,12 +209,38 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
   const shortest = css.slice(css.indexOf("@container kds-now (max-height: 180px)"));
   assert.doesNotMatch(shortest.slice(0, shortest.indexOf("\n}")), /kds-ticket-items/, "a lista (e o '+N itens') nunca some do AGORA");
   const compact = css.slice(css.indexOf("AGORA EM UMA LINHA"), css.indexOf("/* Estado em palavra"));
-  assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket\.zone-now \{\s*display: grid;/);
-  const hiding = compact.indexOf("display: none");
+  // Verificacao 3: a faixa de desfazer inteira na coluna da acao partia o
+  // codigo em duas linhas. A linha de cima quebra inteira (a acao desce), o
+  // codigo e a mesa nunca quebram, e o desfazer apertado e o botao com a
+  // contagem, como na linha da FILA.
+  assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket\.zone-now \{\s*display: flex;\s*flex-flow: row wrap;/);
+  assert.match(compact, /\.kds-focus-zone\.is-now\.is-compact \.kds-ticket-code,\s*\.kds-focus-zone\.is-now\.is-compact \.kds-ticket-table \{\s*flex: none;\s*white-space: nowrap;/);
+  assert.doesNotMatch(compact, /:last-child/, "a acao e escolhida pela classe, nao pela posicao");
+  let hiding = compact.indexOf("display: none");
   assert.ok(hiding > 0);
-  assert.doesNotMatch(compact.slice(compact.lastIndexOf("}", hiding) + 1, hiding), /kds-ticket-items|kds-ticket-action|kds-timer|is-allergy/, "em uma linha: a lista, a acao, o relogio e a alergia ficam");
+  while (hiding > 0) {
+    assert.doesNotMatch(compact.slice(compact.lastIndexOf("}", hiding) + 1, hiding), /kds-ticket-items|kds-ticket-action|kds-timer|is-allergy|kds-ticket-undo-button/, "em uma linha: a lista, a acao, o relogio, a alergia e o botao de desfazer ficam");
+    hiding = compact.indexOf("display: none", hiding + 1);
+  }
+  // Verificacao 3: com 7 pedidos no passe a coluna implicita tomava o
+  // min-content do trilho e o quadro ia a 1912px numa tela de 1320.
+  const rule = (selector) => css.match(new RegExp(`^${selector.replace(/[.]/g, "\\.")} \\{[\\s\\S]*?^\\}`, "m"))?.[0] ?? "";
+  assert.match(rule(".kds-focus"), /grid-template-columns: minmax\(0, 1fr\);/, "o Foco tem trilha de piso zero");
+  assert.match(rule(".kds-focus-pass"), /grid-template-columns: minmax\(0, 1fr\);[\s\S]*min-width: 0;/, "o passe nao cresce com os cartoes");
+  assert.match(rule(".kds-focus-rail"), /min-width: 0;/, "o trilho corta e anuncia");
+  // Verificacao 3: no Fluxo o cartao que enche a coluna cortava o proprio
+  // botao de desfazer; o desfazer dele tem a altura do botao de avanco.
+  assert.match(css, /\.kds-stage\.view-flow \.kds-ticket\.is-fit-fill \.kds-ticket-undo-text,\s*\.kds-stage\.view-flow \.kds-ticket\.is-fit-fill \.kds-ticket-undo-bar \{\s*display: none;/);
+  assert.doesNotMatch(css, /is-fit-fill[^{]*kds-ticket-undo-button[^{]*\{\s*display: none/, "o botao de desfazer nunca some");
   const board = read("../kds/KdsBoard.tsx");
-  assert.match(board, /kioskAside && !isRemoteDataRenderable\(boundaryState\)/, "sem quadro, a ajuda e a dica ficam acima do painel");
+  // Verificacao 3: o Espaco marcou pronto um ticket atras da porta.
+  assert.match(board, /if \(board && !ticketOnScreen\(board, vm\.id\)\) \{\s*focusTicket\(vm\.id\);\s*return;\s*\}/, "o Espaco nao age sobre o que nao esta inteiro na tela");
+  assert.match(board, /selectionSkip\.current = \{ id: next\.id, steps: 0 \};/, "o 'n' pula o que nao cabe");
+  assert.equal((board.match(/onSettled=\{reconcileSelection\}/g) ?? []).length, 2, "Foco e Fluxo conferem a selecao depois do encaixe");
+  assert.match(focus, /data-kds-pass-tickets=/, "o pedido do trilho responde pelos seus tickets");
+  assert.match(focus, /selected \? "is-selected" : ""/, "e leva a marca da selecao");
   const motion = read("../kds/use-kds-motion.ts");
+  assert.match(motion, /GHOST_STRIPPED = \[[^\]]*"data-kds-pass-tickets"/, "a copia que sai nao responde pelo pedido");
+  assert.match(board, /kioskAside && !isRemoteDataRenderable\(boundaryState\)/, "sem quadro, a ajuda e a dica ficam acima do painel");
   assert.match(motion, /GHOST_STRIPPED = \[[^\]]*"data-kds-ticket-id"/, "a copia que sai nao responde por id de ticket");
 });

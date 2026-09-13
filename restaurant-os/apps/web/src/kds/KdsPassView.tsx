@@ -76,6 +76,7 @@ export function KdsPassView({
           <article
             key={order.orderId}
             className={`kds-pass-order${order.complete ? " is-complete" : ""}${order.priority ? " is-priority" : ""}`}
+            data-kds-pass-tickets={order.stations.map((station) => station.vm.id).join(" ")}
           >
             <header className="kds-pass-head">
               <strong className="kds-pass-code">{order.code}</strong>

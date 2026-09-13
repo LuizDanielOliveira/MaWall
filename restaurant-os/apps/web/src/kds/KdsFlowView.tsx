@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { arrivalKeep, guardedIds, pageSlice, ticketFitSignature } from "./kds-fit";
 import type { KdsKind, KdsMode, KdsTicketVM } from "./kds-model";
@@ -46,6 +46,8 @@ type KdsFlowViewProps = {
   onSelect: (ticketId: string) => void;
   /** Filters, station and mode of the board: pages restart, nothing animates. */
   layoutKey?: string;
+  /** The fit settled: the board checks that the selection is really on screen. */
+  onSettled?: () => void;
 };
 
 const ticketId = (vm: KdsTicketVM) => vm.id;
@@ -66,6 +68,7 @@ export function KdsFlowView({
   onItemReady,
   onSelect,
   layoutKey = "",
+  onSettled,
 }: KdsFlowViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -163,6 +166,12 @@ export function KdsFlowView({
     layoutKey: `flow|${layoutKey}|${starts}`,
     settled: fit.settled,
   });
+
+  // The layout on screen is final for this content: a selection a column had
+  // to give way is moved or dropped by the board (`kds-shown.ts`).
+  useEffect(() => {
+    if (fit.settled) onSettled?.();
+  }, [fit.settled, fitKey, onSettled]);
 
   const turnPage = (id: string, next: number) =>
     setPages((current) => ({

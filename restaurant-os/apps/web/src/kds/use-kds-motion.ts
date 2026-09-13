@@ -95,6 +95,7 @@ function playArrivals(root: HTMLElement, ids: readonly string[], slots: number, 
 const GHOST_STRIPPED = [
   KDS_FLIP_ATTRIBUTE,
   "data-kds-ticket-id",
+  "data-kds-pass-tickets",
   "data-kds-fit-item",
   "data-kds-fit-more",
   "data-kds-fit-box",

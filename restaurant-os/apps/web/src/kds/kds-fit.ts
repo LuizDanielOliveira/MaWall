@@ -198,6 +198,27 @@ export function zeroOverflowStep(
   return null;
 }
 
+/**
+ * The ticket 'n' lands on when the one it chose cannot be on screen
+ * (13/09/2026, verification 3: in Fluxo at 1280x640 the card in its undo
+ * window takes the column, the next ticket stayed behind the door with no
+ * selection mark, and Space marked it ready unseen). The next id after `from`
+ * in list order, wrapping, that `shown` says is whole on screen; never `from`
+ * itself. null: nothing else is on screen.
+ */
+export function nextShownId(
+  ids: readonly string[],
+  from: string | null,
+  shown: (id: string) => boolean,
+): string | null {
+  const start = from === null ? -1 : ids.indexOf(from);
+  for (let step = 1; step <= ids.length; step += 1) {
+    const id = ids[(start + step) % ids.length];
+    if (id !== from && shown(id)) return id;
+  }
+  return null;
+}
+
 export type KdsPage<T> = {
   /** Entries on screen, in list order. */
   visible: T[];

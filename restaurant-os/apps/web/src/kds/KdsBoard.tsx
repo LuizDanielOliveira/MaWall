@@ -46,6 +46,8 @@ import {
 } from "./offline-queue";
 import { useKdsWallClock } from "./kds-clock";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
+import { nextShownId } from "./kds-fit";
+import { ticketOnScreen } from "./kds-shown";
 import {
   buildSnapshot,
   buildSuggestions,
@@ -925,6 +927,38 @@ export function KdsBoard({
       ?.scrollIntoView({ behavior: kdsScrollBehavior(), block: "nearest" });
   }, []);
 
+  // ---- A selecao aponta o que a tela mostra ----------------------------------
+  // Verificacao 3 (13/09/2026): no Fluxo a 1280x640 o cartao na janela de
+  // desfazer ocupa a coluna, o 'n' escolhia o ticket seguinte atras da porta
+  // (sem marca de selecao) e o Espaco o marcava pronto sem ninguem ver. Depois
+  // que o encaixe assenta, a selecao que nao ficou inteira na tela anda para o
+  // proximo ticket que esta na tela quando veio do 'n' (pular o que nao cabe),
+  // e sai nos outros casos: o Espaco nunca age sobre o que a tela nao aponta.
+  const selectionSkip = useRef<{ id: string; steps: number } | null>(null);
+  const reconcileSelection = useCallback(() => {
+    const board = boardRef.current;
+    if (!board || !selectedTicketId) return;
+    if (ticketOnScreen(board, selectedTicketId)) {
+      selectionSkip.current = null;
+      return;
+    }
+    const skip = selectionSkip.current;
+    selectionSkip.current = null;
+    if (skip?.id === selectedTicketId && skip.steps < filtered.length) {
+      const next = nextShownId(
+        filtered.map((vm) => vm.id),
+        selectedTicketId,
+        (id) => ticketOnScreen(board, id),
+      );
+      if (next) {
+        selectionSkip.current = { id: next, steps: skip.steps + 1 };
+        setSelectedTicketId(next);
+        return;
+      }
+    }
+    setSelectedTicketId(null);
+  }, [filtered, selectedTicketId]);
+
   // ---- Atalhos de teclado --------------------------------------------------
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -956,6 +990,7 @@ export function KdsBoard({
             (vm) => vm.id === selectedTicketId,
           );
           const next = filtered[(currentIndex + 1) % filtered.length];
+          selectionSkip.current = { id: next.id, steps: 0 };
           focusTicket(next.id);
           break;
         }
@@ -965,6 +1000,13 @@ export function KdsBoard({
           const vm = filtered.find((entry) => entry.id === selectedTicketId);
           if (!vm) return;
           event.preventDefault();
+          // Nem sobre o que nao esta inteiro na tela: primeiro ele vem para a
+          // vista (as vistas que rolam), e o proximo Espaco age.
+          const board = boardRef.current;
+          if (board && !ticketOnScreen(board, vm.id)) {
+            focusTicket(vm.id);
+            return;
+          }
           // O atalho respeita as mesmas permissões dos botões.
           if (pending.has(vm.id)) {
             undoAction(vm);
@@ -1666,6 +1708,7 @@ export function KdsBoard({
             onFocusTicket={focusTicket}
             layoutKey={viewLayoutKey}
             onOpenView={setView}
+            onSettled={reconcileSelection}
           />
         ) : view === "flow" ? (
           <KdsFlowView
@@ -1686,6 +1729,7 @@ export function KdsBoard({
             }
             onSelect={setSelectedTicketId}
             layoutKey={viewLayoutKey}
+            onSettled={reconcileSelection}
           />
         ) : view === "pass" ? (
           <KdsPassView

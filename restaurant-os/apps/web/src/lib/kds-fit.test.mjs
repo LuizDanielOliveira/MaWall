@@ -5,6 +5,7 @@ import {
   fitCount,
   fitExtents,
   guardedIds,
+  nextShownId,
   pageSlice,
   selectVisible,
   ticketFitSignature,
@@ -271,6 +272,24 @@ test("zeroOverflowStep: altura vem primeiro de quem nao protege nada, a protecao
   assert.deepEqual(zeroOverflowStep(now, [pass(4, 0)]), { kind: "empty", donor: "pass" });
   // O trilho que so mostra o protegido (limite 0) ainda ocupa altura enquanto a protecao nao caiu.
   assert.deepEqual(zeroOverflowStep({ ...now, compacted: true }, [pass(0, 1)]), { kind: "empty", donor: "pass" });
+});
+
+test("nextShownId: o 'n' pula o que nao cabe na tela, na ordem da fila, e nunca volta ao mesmo", () => {
+  const ids = ["a", "b", "c", "d"];
+  const onScreen = (visible) => (id) => visible.includes(id);
+  // Verificacao 3: 'b' ficou atras da porta (o cartao na janela de desfazer
+  // ocupa a coluna); a selecao anda para o proximo que esta na tela.
+  assert.equal(nextShownId(ids, "b", onScreen(["a", "c", "d"])), "c");
+  // Da volta pela fila.
+  assert.equal(nextShownId(ids, "d", onScreen(["a", "b"])), "a");
+  assert.equal(nextShownId(ids, "c", onScreen(["b"])), "b");
+  // Sem selecao (ou selecao que saiu da lista): comeca do primeiro.
+  assert.equal(nextShownId(ids, null, onScreen(["c"])), "c");
+  assert.equal(nextShownId(ids, "zz", onScreen(["b", "c"])), "b");
+  // O proprio escondido nunca e a resposta, e sem nada na tela nao ha selecao.
+  assert.equal(nextShownId(ids, "b", onScreen(["b"])), null);
+  assert.equal(nextShownId(ids, "b", onScreen([])), null);
+  assert.equal(nextShownId([], null, onScreen(["a"])), null);
 });
 
 test("ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio", () => {

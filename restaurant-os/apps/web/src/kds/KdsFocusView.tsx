@@ -6,7 +6,7 @@ import {
   PlayCircle,
   Undo2,
 } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
@@ -80,6 +80,8 @@ type KdsFocusViewProps = {
   layoutKey?: string;
   /** The doors: "+K na fila" opens Fluxo, "+K no passe" opens Passe. */
   onOpenView?: (view: KdsView) => void;
+  /** The fit settled: the board checks that the selection is really on screen. */
+  onSettled?: () => void;
 };
 
 /** A SEGUIR keeps its count across content changes (no FILA row remounts). */
@@ -131,6 +133,7 @@ export function KdsFocusView({
   onFocusTicket,
   layoutKey = "",
   onOpenView,
+  onSettled,
 }: KdsFocusViewProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -314,6 +317,12 @@ export function KdsFocusView({
     travelToPass: true,
   });
 
+  // The layout on screen is final for this content: a selection the fit had
+  // to give way is moved or dropped by the board (`kds-shown.ts`).
+  useEffect(() => {
+    if (fit.settled) onSettled?.();
+  }, [fit.settled, fitKey, onSettled]);
+
   const countOf = (visible: number, total: number) =>
     visible < total
       ? t("kds.focus.countOf", { visible, total })
@@ -461,6 +470,7 @@ export function KdsFocusView({
                 order={order}
                 demo={demo}
                 pending={pending}
+                selected={order.stations.some((station) => station.vm.id === selectedTicketId)}
                 canDeliver={permissions.canDeliver}
                 canSignalReady={canSignalReady}
                 signalled={signalledOrderIds.has(order.orderId)}
@@ -628,6 +638,7 @@ function FocusPassOrder({
   order,
   demo,
   pending,
+  selected,
   canDeliver,
   canSignalReady,
   signalled,
@@ -640,6 +651,7 @@ function FocusPassOrder({
   order: KdsPassOrder;
   demo: boolean;
   pending: Map<string, KdsPendingAction>;
+  selected: boolean;
   canDeliver: boolean;
   canSignalReady: boolean;
   signalled: boolean;
@@ -675,10 +687,12 @@ function FocusPassOrder({
         order.complete ? "is-complete" : "",
         order.priority ? "is-priority" : "",
         pendingStations.length > 0 ? "is-pending" : "",
+        selected ? "is-selected" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       data-kds-flip={kdsOrderFlipId(order.orderId)}
+      data-kds-pass-tickets={order.stations.map((station) => station.vm.id).join(" ")}
       data-kds-fit-item="pass"
     >
       <div className="kds-focus-pass-id">
