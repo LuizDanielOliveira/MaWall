@@ -73,6 +73,7 @@ type KdsFocusViewProps = {
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  onOpenDetails: (ticketId: string) => void;
   onRelease: (order: KdsPassOrder) => void;
   onSignalReady: (order: KdsPassOrder) => void;
   onFocusTicket: (ticketId: string) => void;
@@ -128,6 +129,7 @@ export function KdsFocusView({
   onUndo,
   onItemReady,
   onSelect,
+  onOpenDetails,
   onRelease,
   onSignalReady,
   onFocusTicket,
@@ -337,6 +339,7 @@ export function KdsFocusView({
     onUndo,
     onItemReady,
     onSelect,
+    onOpenDetails,
   };
 
   return (

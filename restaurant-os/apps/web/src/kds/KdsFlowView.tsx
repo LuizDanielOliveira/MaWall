@@ -44,6 +44,7 @@ type KdsFlowViewProps = {
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  onOpenDetails: (ticketId: string) => void;
   /** Filters, station and mode of the board: pages restart, nothing animates. */
   layoutKey?: string;
   /** The fit settled: the board checks that the selection is really on screen. */
@@ -67,6 +68,7 @@ export function KdsFlowView({
   onUndo,
   onItemReady,
   onSelect,
+  onOpenDetails,
   layoutKey = "",
   onSettled,
 }: KdsFlowViewProps) {
@@ -97,7 +99,7 @@ export function KdsFlowView({
   if (selectedTicketId) keep.add(selectedTicketId);
 
   const starts = groups
-    .map((group) => pageSlice(group.tickets, ticketId, offsets[group.id] ?? 0, null, keep).start)
+    .map((group) => `${Object.hasOwn(offsets, group.id) ? "page" : "initial"}:${pageSlice(group.tickets, ticketId, offsets[group.id] ?? 0, null, keep).start}`)
     .join(",");
 
   const fitKey = [
@@ -124,10 +126,11 @@ export function KdsFlowView({
   const columns = groups.map((group) => {
     const name = `col:${group.id}`;
     const offset = offsets[group.id] ?? 0;
+    const browsing = Object.hasOwn(offsets, group.id);
     // Protection beyond what fits gives way by priority, never all at once: a
     // column has no other zone to take height from (`fit.capped`).
     const zoneKeep = arrivalKeep(group.tickets, ticketId, keep, recentIds);
-    const uncut = pageSlice(group.tickets, ticketId, offset, null, zoneKeep);
+    const uncut = pageSlice(group.tickets, ticketId, offset, null, zoneKeep, recentIds, false, browsing);
     boxes.push({
       name,
       axis: "y",
@@ -143,6 +146,7 @@ export function KdsFlowView({
       zoneKeep,
       recentIds,
       fit.capped(name),
+      browsing,
     );
     // Not even one card fits whole (a tall order in a short column): the card
     // is still shown and fills the column, its item list measured and cut
@@ -238,6 +242,7 @@ export function KdsFlowView({
                   onUndo={onUndo}
                   onItemReady={onItemReady}
                   onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
                   fitItem={column.name}
                   fill={page.fill === vm}
                   itemsFit={page.fill === vm ? column.fillName : undefined}

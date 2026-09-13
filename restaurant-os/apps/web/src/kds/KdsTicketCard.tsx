@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock3,
+  Eye,
   Flag,
   Lock,
   PackageCheck,
@@ -78,6 +79,7 @@ type KdsTicketCardProps = {
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  onOpenDetails: (ticketId: string) => void;
   /** Fit box this card belongs to (`use-kds-fit.ts`); none outside a fit. */
   fitItem?: string;
   /**
@@ -204,6 +206,7 @@ function KdsTicketCardView({
   onUndo,
   onItemReady,
   onSelect,
+  onOpenDetails,
   fitItem,
   itemLimit = null,
   itemsFit: itemsFitBox,
@@ -306,7 +309,15 @@ function KdsTicketCardView({
           {zone && (
             <KdsStatusRing vm={vm} size={zone === "now" ? "lg" : "md"} />
           )}
-          <strong className="kds-ticket-code">{vm.code}</strong>
+          <button
+            type="button"
+            className="kds-ticket-details-trigger"
+            aria-label={`${t("kds.panel.aria")} · ${vm.code}`}
+            onClick={(event) => { event.stopPropagation(); onOpenDetails(vm.id); }}
+          >
+            <strong className="kds-ticket-code">{vm.code}</strong>
+            <Eye size={14} aria-hidden="true" />
+          </button>
           <span className="kds-ticket-table">{vm.tableLabel}</span>
           {zone && (
             <span className="kds-ticket-state">
@@ -434,9 +445,16 @@ function KdsTicketCardView({
         })}
         {moreItems > 0 && (
           <li className="kds-ticket-more" data-kds-fit-more={itemsFit}>
-            {t(zone === "next" ? "kds.focus.moreItems" : "kds.focus.nowMoreItems", {
-              count: moreItems,
-            })}
+            <button
+              type="button"
+              className="kds-ticket-more-details"
+              aria-label={`${t("kds.panel.aria")} · ${vm.code}`}
+              onClick={(event) => { event.stopPropagation(); onOpenDetails(vm.id); }}
+            >
+              {t(zone === "next" ? "kds.focus.moreItems" : "kds.focus.nowMoreItems", {
+                count: moreItems,
+              })}
+            </button>
           </li>
         )}
       </ul>
@@ -635,6 +653,7 @@ function propsEqual(prev: KdsTicketCardProps, next: KdsTicketCardProps) {
     prev.onUndo === next.onUndo &&
     prev.onItemReady === next.onItemReady &&
     prev.onSelect === next.onSelect &&
+    prev.onOpenDetails === next.onOpenDetails &&
     prev.fitItem === next.fitItem &&
     prev.itemLimit === next.itemLimit &&
     prev.itemsFit === next.itemsFit &&

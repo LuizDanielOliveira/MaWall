@@ -35,6 +35,38 @@
   color: var(--ros-text);
 }
 
+.kds-ticket-details-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.kds-ticket-details-trigger svg { flex: 0 0 auto; opacity: 0.65; }
+.kds-ticket-details-trigger:hover { text-decoration: underline; }
+.kds-ticket-more-details {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.kds-details-body .kds-ticket-items { overflow: visible; }
+.kds-details-body .kds-ticket-name {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .kds-board *,
 .kds-board *::before,
 .kds-board *::after {
@@ -795,6 +827,7 @@
 .kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-items {
   order: 1;
   align-content: start;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
@@ -3732,7 +3765,9 @@
   }
 
   .kds-stage.view-flow .kds-ticket-head {
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The origin and waiter need their own width before the clock. A zero
+       minimum put the clock over their text when the action shared the row. */
+    grid-template-columns: minmax(min-content, 1fr) auto;
     column-gap: 10px;
     row-gap: 2px;
     align-items: center;

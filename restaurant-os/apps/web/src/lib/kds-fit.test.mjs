@@ -221,7 +221,7 @@ test("pageSlice com teto: a coluna guarda os protegidos mais importantes e a pag
   const one = pageSlice(ids, idOf, 0, 1, guard, new Set(), true);
   assert.deepEqual(one.visible.map(idOf), ["e"]);
   assert.equal(one.hidden, 4);
-  assert.ok(one.nextStart > one.start);
+  assert.equal(one.nextStart, 0, "a porta comeca no primeiro omitido, nao o pula");
   // Nem um cartao inteiro: o protegido de maior prioridade e o cartao que cede a lista.
   const zero = pageSlice(ids, idOf, 0, 0, guard, new Set(), true);
   assert.deepEqual(zero.visible.map(idOf), ["e"]);
@@ -240,6 +240,21 @@ test("pageSlice com teto: a coluna guarda os protegidos mais importantes e a pag
       const page = pageSlice(ids, idOf, offset, limit, new Set(["e", "a", "c"]), new Set(["d"]), true);
       assert.ok(page.visible.length >= 1, `offset ${offset} limite ${limit}: pagina vazia`);
       assert.ok(page.visible.length <= Math.max(1, limit), `offset ${offset} limite ${limit}: ${page.visible.map(idOf)}`);
+    }
+  }
+});
+
+test("pageSlice: paginar depois de selecionar o ultimo ticket nunca pula os primeiros", () => {
+  for (const limit of [0, 1, 2]) {
+    for (const keep of [new Set(["e"]), new Set(["e", "c"])]) {
+      let page = pageSlice(ids, idOf, 0, limit, keep, new Set(["e"]), true);
+      const seen = new Set(page.visible.map(idOf));
+      for (let turn = 0; !page.atEnd && turn < ids.length; turn += 1) {
+        page = pageSlice(ids, idOf, page.nextStart, limit, keep, new Set(["e"]), true, true);
+        for (const id of page.visible.map(idOf)) seen.add(id);
+      }
+      assert.equal(page.atEnd, true);
+      assert.deepEqual([...seen].sort(), ids.map(idOf));
     }
   }
 });
@@ -326,6 +341,19 @@ test("ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio", () =
   assert.equal(ticketFitSignature({ ...vm, deadlineMs: 999 }), base);
   assert.notEqual(ticketFitSignature({ ...vm, status: "READY" }), base);
   assert.notEqual(ticketFitSignature({ ...vm, allergy: "sem gluten" }), base);
+  assert.notEqual(
+    ticketFitSignature({ ...vm, allergy: "sem gluten" }),
+    ticketFitSignature({ ...vm, allergy: "sem gluten e sem leite; usar utensilios separados" }),
+  );
+  const instructions = (extra) => ({ ...vm, ticket: { items: [{ orderItem: { status: "SENT", ...extra } }] } });
+  for (const extra of [
+    { notes: "Sem sal; molho a parte; embalar separado" },
+    { product: { name: "Prato com nome que ocupa varias linhas" } },
+    { modifiers: [{ nameSnapshot: "Acrescentar molho separado" }] },
+    { quantity: 100 },
+  ]) {
+    assert.notEqual(ticketFitSignature(instructions(extra)), base);
+  }
   assert.notEqual(
     ticketFitSignature({
       ...vm,

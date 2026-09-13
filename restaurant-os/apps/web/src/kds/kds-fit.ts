@@ -245,7 +245,7 @@ export type KdsPage<T> = {
   hidden: number;
   /** Where the page really starts (an offset past the end wraps to 0). */
   start: number;
-  /** Offset of the next page; always past `start`, `list.length` at the end. */
+  /** First omitted entry; may equal start before the operator begins paging. */
   nextStart: number;
   /** The page shows the last entries: the door leads back to the start. */
   atEnd: boolean;
@@ -274,10 +274,16 @@ export function pageSlice<T>(
   keepAll: Iterable<string>,
   prefer: ReadonlySet<string> = new Set(),
   cap = false,
+  browsing = false,
 ): KdsPage<T> {
   const start = offset > 0 && offset < list.length ? offset : 0;
   const window = list.slice(start);
-  let keep = guardedIds(list, idOf, keepAll);
+  // A protected arrival can occupy the entire initial page. The first door
+  // then opens at its first OMITTED entry, even index zero. Once the operator
+  // is browsing, that entry owns a slot; protection cannot keep showing the
+  // same last ticket while silently skipping every earlier one.
+  const pageHead = browsing && window[0] ? idOf(window[0]) : null;
+  let keep = guardedIds(list, idOf, pageHead ? [pageHead, ...keepAll] : keepAll);
   if (cap && limit !== null) {
     // Nothing left to give height: the most important protected entries take
     // the page's slots, and one slot stays for the page itself (the floor of
@@ -310,9 +316,6 @@ export function pageSlice<T>(
       break;
     }
   }
-  // The floor guarantees the first entry of the window is on screen, so the
-  // next page starts past it; the guard keeps that true for any input.
-  nextStart = Math.max(nextStart, Math.min(list.length, start + 1));
   return {
     visible,
     hidden: list.length - visible.length,
@@ -333,10 +336,21 @@ export function ticketFitSignature(vm: {
   priority: boolean;
   allergy: string | null;
   changedAfterSend: boolean;
+  code?: string;
+  tableLabel?: string;
+  waiterName?: string | null;
+  stationName?: string | null;
   orderStations: readonly unknown[];
   ticket: {
     items?: readonly {
-      orderItem?: { status?: string | null; cancelledAt?: string | null } | null;
+      orderItem?: {
+        status?: string | null;
+        cancelledAt?: string | null;
+        quantity?: number;
+        notes?: string | null;
+        product?: { name?: string } | null;
+        modifiers?: readonly { nameSnapshot?: string }[];
+      } | null;
     }[];
   };
 }): string {
@@ -354,8 +368,17 @@ export function ticketFitSignature(vm: {
     done,
     cancelled,
     vm.priority ? 1 : 0,
-    vm.allergy ? 1 : 0,
+    vm.allergy ?? "",
     vm.changedAfterSend ? 1 : 0,
     vm.orderStations.length,
+    // Realtime can edit instructions without changing status or item count.
+    // ResizeObserver sees the fixed list box, not the rows growing inside it.
+    JSON.stringify([vm.code, vm.tableLabel, vm.waiterName, vm.stationName]),
+    JSON.stringify(items.map((item) => [
+      item.orderItem?.quantity,
+      item.orderItem?.product?.name,
+      item.orderItem?.notes,
+      item.orderItem?.modifiers?.map((modifier) => modifier.nameSnapshot),
+    ])),
   ].join(":");
 }

@@ -48,6 +48,7 @@ import { useKdsWallClock } from "./kds-clock";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
 import { nextShownId } from "./kds-fit";
 import { ticketOnScreen } from "./kds-shown";
+import { acceptsKdsShortcut } from "./kds-keyboard";
 import {
   buildSnapshot,
   buildSuggestions,
@@ -92,6 +93,8 @@ import {
   type RemoteDataState,
 } from "../lib/remote-data-state";
 import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
+import { KdsTicketDetails } from "./KdsTicketDetails";
+import { useKdsTicketDetails } from "./use-kds-ticket-details";
 import {
   UNDO_WINDOW_MS,
   loadPendingActions,
@@ -377,6 +380,14 @@ export function KdsBoard({
         : buildSnapshot(sourceTickets, coarseNow, fallbackPrep, locale),
     [sourceTickets, coarseNow, fallbackPrep, locale],
   );
+  const { ticket: detailTicket, open: selectDetailTicket, close: closeDetails } = useKdsTicketDetails(
+    snapshot.tickets,
+    `${pendingScopeId}:${kind}:${demo ? "demo" : "live"}`,
+  );
+  const openDetails = useCallback((id: string) => {
+    setSelectedTicketId(id);
+    selectDetailTicket(id);
+  }, [selectDetailTicket]);
 
   const setView = useCallback(
     (next: KdsView) => {
@@ -962,17 +973,7 @@ export function KdsBoard({
   // ---- Atalhos de teclado --------------------------------------------------
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "SELECT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (!acceptsKdsShortcut(event, boardRef.current)) return;
 
       const stationsCycle = ["ALL", ...snapshot.stations.map((s) => s.id)];
       if (event.key >= "1" && event.key <= "5") {
@@ -1000,6 +1001,7 @@ export function KdsBoard({
           const vm = filtered.find((entry) => entry.id === selectedTicketId);
           if (!vm) return;
           event.preventDefault();
+          if (busyTicketId === vm.id) return;
           // Nem sobre o que nao esta inteiro na tela: primeiro ele vem para a
           // vista (as vistas que rolam), e o proximo Espaco age.
           const board = boardRef.current;
@@ -1055,6 +1057,7 @@ export function KdsBoard({
     pinnedStationLocked,
     mode,
     pending,
+    busyTicketId,
     runAction,
     undoAction,
     onEnterKiosk,
@@ -1703,6 +1706,7 @@ export function KdsBoard({
               void runItemReady(vm, orderItemId)
             }
             onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
             onRelease={releaseOrder}
             onSignalReady={signalChannelReady}
             onFocusTicket={focusTicket}
@@ -1728,6 +1732,7 @@ export function KdsBoard({
               void runItemReady(vm, orderItemId)
             }
             onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
             layoutKey={viewLayoutKey}
             onSettled={reconcileSelection}
           />
@@ -1765,6 +1770,19 @@ export function KdsBoard({
               void runItemReady(vm, orderItemId)
             }
             onSelect={setSelectedTicketId}
+            onOpenDetails={openDetails}
+          />
+        )}
+
+        {detailTicket && (
+          <KdsTicketDetails
+            vm={detailTicket}
+            mode={mode}
+            busy={busyTicketId === detailTicket.id}
+            canReady={commandPermissions.canReady}
+            demo={demo}
+            onClose={closeDetails}
+            onItemReady={(vm, orderItemId) => void runItemReady(vm, orderItemId)}
           />
         )}
 
@@ -1802,6 +1820,7 @@ function KdsColumns({
   onUndo,
   onItemReady,
   onSelect,
+  onOpenDetails,
 }: {
   view: KdsView;
   kind: KdsKind;
@@ -1818,6 +1837,7 @@ function KdsColumns({
   onUndo: (vm: KdsTicketVM) => void;
   onItemReady: (vm: KdsTicketVM, orderItemId: string) => void;
   onSelect: (ticketId: string) => void;
+  onOpenDetails: (ticketId: string) => void;
 }) {
   const { t } = useTranslation();
   const locale = getActiveFormatting().locale;
@@ -1900,6 +1920,7 @@ function KdsColumns({
                   onUndo={onUndo}
                   onItemReady={onItemReady}
                   onSelect={onSelect}
+                  onOpenDetails={onOpenDetails}
                 />
               ))}
             </div>
