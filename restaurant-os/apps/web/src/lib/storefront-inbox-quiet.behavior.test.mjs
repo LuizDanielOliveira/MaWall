@@ -201,8 +201,18 @@ test("a pausa funciona dentro da linha: pausada mostra ate quando e o caminho de
   const pedido = h.chamadas.find(([method]) => method === "pause");
   assert.equal(pedido[1][1], 15);
   assert.ok(h.secao().classList.contains("sfi--quiet"), "pausar nao abre o cartao");
-  assert.match(h.document.querySelector(".sfi__pause-state").textContent, /^Loja pausada até \d{2}:\d{2}/);
-  assert.match(h.document.querySelector(".sfi__pause-state").textContent, /Motivo: /);
+  assert.match(h.document.querySelector(".sfi__pause-state").textContent, /^Loja pausada até \d{2}:\d{2}$/);
+  // O motivo (ate 140 caracteres) nao cresce a faixa sozinho: fica a um
+  // toque, anunciado por "Motivo", e aparece inteiro quando alguem pede.
+  assert.equal(h.document.querySelector(".sfi__pause-reason"), null);
+  const motivo = h.botao("Motivo");
+  assert.ok(motivo, "o motivo da pausa sumiu da linha");
+  assert.equal(motivo.getAttribute("aria-expanded"), "false");
+  await h.clicar(motivo);
+  await h.esperar(() => h.document.querySelector(".sfi__pause-reason"), "o motivo nao abriu");
+  assert.equal(motivo.getAttribute("aria-expanded"), "true");
+  assert.match(h.document.querySelector(".sfi__pause-reason").textContent, /^Motivo: \S/);
+  assert.ok(h.secao().classList.contains("sfi--quiet"), "ver o motivo nao abre o cartao");
   const voltar = h.botao("Voltar a receber");
   assert.ok(voltar, "sem o caminho de volta a loja fica parada");
   assert.ok(voltar.closest(".sfi--quiet"));

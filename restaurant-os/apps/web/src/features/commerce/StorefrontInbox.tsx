@@ -209,6 +209,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [queue, setQueue] = useState<PublicOrderInboxQueue>("now");
+  const [pauseReasonOpen, setPauseReasonOpen] = useState(false);
   /**
    * O AVISO DE ENTREGA SEM CORRIDA (A1) — o que os dois chamadores do aceite
    * jogavam fora.
@@ -882,17 +883,37 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
                 {t("orders.storefrontInbox.paused", {
                   time: formatTime(pausedUntil),
                 })}
-                {pausedReason
+                {pausedReason && !quiet
                   ? ` ${t("orders.storefrontInbox.pausedReason", {
                       reason: pausedReason,
                     })}`
                   : null}
               </span>
+              {/*
+                Na linha quieta o motivo (ate 140 caracteres) quebrava a faixa
+                em duas ou tres linhas e a pagina voltava a rolar. Ele fica a
+                um toque, anunciado por um botao, e so ocupa linha quando
+                alguem pede para ver.
+              */}
+              {pausedReason && quiet ? (
+                <button
+                  type="button"
+                  className="sfi__btn sfi__btn--ghost sfi__pause-why"
+                  aria-expanded={pauseReasonOpen}
+                  aria-controls="sfi-pause-reason"
+                  onClick={() => setPauseReasonOpen((open) => !open)}
+                >
+                  {t("orders.storefrontInbox.pauseWhy")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="sfi__btn sfi__btn--resume"
                 disabled={pause.isPending}
-                onClick={() => pause.mutate(0)}
+                onClick={() => {
+                  setPauseReasonOpen(false);
+                  pause.mutate(0);
+                }}
               >
                 {pause.isPending
                   ? t("orders.storefrontInbox.pauseBusy")
@@ -1006,6 +1027,11 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
 
       {quiet ? <div className="sfi__quiet-body">{body}</div> : body}
       {quiet ? pauseSlot : null}
+      {quiet && canPause && pausedUntil && pausedReason && pauseReasonOpen ? (
+        <p id="sfi-pause-reason" className="sfi__pause-reason">
+          {t("orders.storefrontInbox.pausedReason", { reason: pausedReason })}
+        </p>
+      ) : null}
     </section>
   );
 }

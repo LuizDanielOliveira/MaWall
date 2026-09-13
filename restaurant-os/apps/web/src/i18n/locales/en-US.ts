@@ -2526,6 +2526,7 @@ const enUS: TranslationResource = {
       pauseReason: "Emergency pause from the orders screen",
       paused: "Store paused until {{time}}",
       pausedReason: "Reason: {{reason}}",
+      pauseWhy: "Reason",
       resume: "Start accepting again",
       pauseFailed: "Could not change the store pause.",
       pauseBusy: "Applying…",
