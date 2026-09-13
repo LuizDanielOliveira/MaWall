@@ -1391,7 +1391,7 @@ export function OrderDetailPanel({
         <header className="order-detail-header">
           <div className="order-detail-headline">
             <span className="order-detail-code">
-              #{order.code ?? shortOrderId(order.id)}
+              #{order.code?.replace(/^#+/, "") ?? shortOrderId(order.id)}
             </span>
             <OrderOriginBadge origin={order.origin} originRef={order.originRef} />
             <span className="order-detail-type">

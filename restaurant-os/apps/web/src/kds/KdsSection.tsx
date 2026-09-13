@@ -160,6 +160,8 @@ export function KdsSection({
         createPortal(
           <div
             className="kds-kiosk-takeover"
+            data-ui-version="2"
+            data-ui-scope="portal"
             role="dialog"
             aria-modal="true"
             aria-label={t("kds.kiosk.brand")}

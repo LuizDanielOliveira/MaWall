@@ -326,6 +326,18 @@
   grid-row: 1;
   min-inline-size: 0;
   gap: 5px;
+  flex-wrap: wrap;
+}
+.operation-workspace .kds-ticket-idline > .kds-ticket-table {
+  flex: 1 1 5ch;
+  min-inline-size: 0;
+}
+.operation-workspace .kds-ticket-idline > .kds-ticket-flag {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+  margin-inline-start: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .operation-workspace .kds-ticket-meta {
   grid-column: 1;
@@ -342,6 +354,10 @@
   min-inline-size: 0;
 }
 .operation-workspace .kds-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   grid-column: 2;
   grid-row: 1 / 3;
   margin: 0;
@@ -664,7 +680,12 @@
   font: 600 0.6875rem var(--op-mono);
 }
 .operation-workspace .kds-pass-stations {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
   gap: 0;
+}
+.operation-workspace .kds-pass-stations > li {
+  min-inline-size: 0;
 }
 .operation-workspace .kds-pass-stations li + li {
   border-block-start: 1px solid var(--op-line);
@@ -680,15 +701,35 @@
   background: var(--op-surface-raised);
 }
 .operation-workspace .kds-pass-station-link strong {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 45%;
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
 }
 .operation-workspace .kds-pass-station-link span {
+  flex: 1 1 0;
+  min-inline-size: 0;
   font-size: 0.75rem;
   line-height: 1.4;
 }
 .operation-workspace .kds-pass-foot {
+  flex-wrap: wrap;
   padding-block-start: 10px;
   border-block-start: 1px solid var(--op-line);
+}
+.operation-workspace .kds-pass-foot > .kds-pass-state {
+  flex: 1 0 100%;
+}
+.operation-workspace .kds-pass-foot > .kds-ticket-action {
+  flex: 1 1 10rem;
+  inline-size: auto;
+  min-inline-size: 0;
+  white-space: normal;
+}
+.operation-workspace .kds-pass-foot > .kds-pass-awaiting {
+  flex: 1 1 100%;
+  min-inline-size: 0;
 }
 .operation-workspace .kds-pass-state {
   line-height: 1.4;
