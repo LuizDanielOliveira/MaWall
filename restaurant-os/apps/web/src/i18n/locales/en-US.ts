@@ -2505,6 +2505,10 @@ const enUS: TranslationResource = {
       queueScheduled: "Scheduled",
       scheduledEmpty:
         "No scheduled orders. Orders booked for a later time show up here until they enter the prep queue.",
+      scheduledEmptyShort: "No scheduled orders.",
+      empty:
+        "No orders waiting. Orders placed through the link show up here before going to the kitchen.",
+      emptyShort: "No orders waiting.",
       scheduledLead:
         "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
       scheduledLocked:
@@ -2690,6 +2694,7 @@ const enUS: TranslationResource = {
       newOrder: "New order",
       liveOn: "Live updates",
       liveOff: "Periodic updates",
+      ordersCount_zero: "{{count}} orders",
       ordersCount_one: "{{count}} order",
       ordersCount_other: "{{count}} orders",
       pageOf: "Page {{page}} of {{total}}",

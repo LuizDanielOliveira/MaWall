@@ -436,6 +436,28 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     scheduledState === "unavailable" ||
     scheduledState === "forbidden";
 
+  /**
+   * A FILA QUIETA VIRA UMA LINHA (12/09/2026).
+   *
+   * Vazia, a caixa era um cartao de 190 px no alto da tela de Pedidos, e era
+   * ele que fazia a pagina rolar: a lista de verdade ficava cortada no pe da
+   * janela para mostrar "nenhum pedido aguardando". Quieta, ela vira UMA
+   * linha com tudo o que o cartao tinha: titulo, as duas abas com as
+   * contagens (um agendado continua a um toque), a pausa e o vazio curto.
+   *
+   * Quieta so quando NADA espera AGORA e nada pede leitura: pedido na fila de
+   * agora, falha dura, faixa degradada, aviso de corrida e erro de acao abrem
+   * o cartao inteiro — e a aba de agendados aberta com pedido (ou com falha)
+   * tambem. A decisao nao le "ready-empty": carregando, a linha fica quieta
+   * e SEM a frase do vazio, que continua atras do sucesso fresco.
+   */
+  const nothingWaitingNow = tickets.length === 0 && !failedHard && !degraded;
+  const openTabQuiet =
+    queue === "now" ||
+    (!scheduledFailedHard && scheduledTickets.length === 0);
+  const quiet =
+    noRun === null && failure === null && nothingWaitingNow && openTabQuiet;
+
   useEffect(() => {
     if (canReview) return;
     setRejecting(null);
@@ -733,12 +755,15 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     // "Nenhum pedido aguardando" e uma afirmacao com autoridade: so sai depois
     // de um sucesso FRESCO do servidor (ready-empty), nunca por cache ausente,
     // falha engolida ou dado vencido.
+    // Na linha quieta sai a frase curta; a explicacao inteira fica no `title`
+    // dela e volta a aparecer escrita quando o cartao abre.
     if (remoteState === "ready-empty") {
-      return (
-        <p className="sfi__empty">
-          Nenhum pedido aguardando. Os que chegarem pelo link aparecem aqui
-          antes de irem para a cozinha.
+      return quiet ? (
+        <p className="sfi__empty" title={t("orders.storefrontInbox.empty")}>
+          {t("orders.storefrontInbox.emptyShort")}
         </p>
+      ) : (
+        <p className="sfi__empty">{t("orders.storefrontInbox.empty")}</p>
       );
     }
 
@@ -801,18 +826,29 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     }
 
     if (scheduledState === "ready-empty") {
-      return (
+      return quiet ? (
+        <p
+          className="sfi__empty"
+          title={t("orders.storefrontInbox.scheduledEmpty")}
+        >
+          {t("orders.storefrontInbox.scheduledEmptyShort")}
+        </p>
+      ) : (
         <p className="sfi__empty">
           {t("orders.storefrontInbox.scheduledEmpty")}
         </p>
       );
     }
 
+    // Quieta, a aba nao tem pedido: a frase que explica "estes pedidos" nao
+    // teria a que se referir.
     return (
       <>
-        <p className="sfi__lead">
-          {t("orders.storefrontInbox.scheduledLead")}
-        </p>
+        {quiet ? null : (
+          <p className="sfi__lead">
+            {t("orders.storefrontInbox.scheduledLead")}
+          </p>
+        )}
         <ul className="sfi__list">
           {scheduledTickets.map((ticket: PublicOrderTicket) =>
             renderTicket(ticket, true),
@@ -822,72 +858,85 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     );
   }
 
+  /*
+    A PAUSA DE EMERGENCIA, NA TELA EM QUE O TURNO ACONTECE.
+    Ela existia so em Configuracoes > Loja online: quatro cliques e uma
+    troca de secao no exato momento em que a cozinha esta afogando. Aqui
+    ela fica encostada na fila que esta transbordando. O estado vem do
+    servidor (`pause.until`), nunca de um booleano local — a tela do
+    gerente e a loja que o cliente ve precisam contar a mesma historia.
+    Um elemento so, em dois lugares: no cabecalho do cartao aberto e no fim
+    da linha quieta — a ordem do DOM e a ordem que o olho le nos dois.
+  */
+  const pauseSlot = (
+    <>
+      {canPause ? (
+        <div
+          className="sfi__pause"
+          role="group"
+          aria-label={t("orders.storefrontInbox.pauseGroup")}
+        >
+          {pausedUntil ? (
+            <>
+              <span className="sfi__pause-state" role="status">
+                {t("orders.storefrontInbox.paused", {
+                  time: formatTime(pausedUntil),
+                })}
+                {pausedReason
+                  ? ` ${t("orders.storefrontInbox.pausedReason", {
+                      reason: pausedReason,
+                    })}`
+                  : null}
+              </span>
+              <button
+                type="button"
+                className="sfi__btn sfi__btn--resume"
+                disabled={pause.isPending}
+                onClick={() => pause.mutate(0)}
+              >
+                {pause.isPending
+                  ? t("orders.storefrontInbox.pauseBusy")
+                  : t("orders.storefrontInbox.resume")}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="sfi__pause-label">
+                {t("orders.storefrontInbox.pauseAction")}
+              </span>
+              {PAUSE_MINUTES.map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className="sfi__btn sfi__btn--pause"
+                  disabled={pause.isPending}
+                  title={t("orders.storefrontInbox.pauseTitle")}
+                  onClick={() => pause.mutate(minutes)}
+                >
+                  {t("orders.storefrontInbox.pauseFor", { minutes })}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const body = queue === "now" ? nowQueueBody() : scheduledQueueBody();
+
+  /*
+    As abas ficam no MESMO lugar da arvore nos dois desenhos: tocar em
+    "Agendados" na linha quieta abre o cartao sem o botao perder o foco.
+  */
   return (
-    <section className="sfi">
+    <section className={quiet ? "sfi sfi--quiet" : "sfi"}>
       <header className="sfi__head">
         <h3 className="sfi__title">{t("orders.storefrontInbox.title")}</h3>
         {tickets.length > 0 ? (
           <span className="sfi__badge">{tickets.length}</span>
         ) : null}
-
-        {/*
-          A PAUSA DE EMERGENCIA, NA TELA EM QUE O TURNO ACONTECE.
-          Ela existia so em Configuracoes > Loja online: quatro cliques e uma
-          troca de secao no exato momento em que a cozinha esta afogando. Aqui
-          ela fica encostada na fila que esta transbordando. O estado vem do
-          servidor (`pause.until`), nunca de um booleano local — a tela do
-          gerente e a loja que o cliente ve precisam contar a mesma historia.
-        */}
-        {canPause ? (
-          <div
-            className="sfi__pause"
-            role="group"
-            aria-label={t("orders.storefrontInbox.pauseGroup")}
-          >
-            {pausedUntil ? (
-              <>
-                <span className="sfi__pause-state" role="status">
-                  {t("orders.storefrontInbox.paused", {
-                    time: formatTime(pausedUntil),
-                  })}
-                  {pausedReason
-                    ? ` ${t("orders.storefrontInbox.pausedReason", {
-                        reason: pausedReason,
-                      })}`
-                    : null}
-                </span>
-                <button
-                  type="button"
-                  className="sfi__btn sfi__btn--resume"
-                  disabled={pause.isPending}
-                  onClick={() => pause.mutate(0)}
-                >
-                  {pause.isPending
-                    ? t("orders.storefrontInbox.pauseBusy")
-                    : t("orders.storefrontInbox.resume")}
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="sfi__pause-label">
-                  {t("orders.storefrontInbox.pauseAction")}
-                </span>
-                {PAUSE_MINUTES.map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    className="sfi__btn sfi__btn--pause"
-                    disabled={pause.isPending}
-                    title={t("orders.storefrontInbox.pauseTitle")}
-                    onClick={() => pause.mutate(minutes)}
-                  >
-                    {t("orders.storefrontInbox.pauseFor", { minutes })}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-        ) : null}
+        {quiet ? null : pauseSlot}
       </header>
 
       {/*
@@ -955,7 +1004,8 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         </p>
       ) : null}
 
-      {queue === "now" ? nowQueueBody() : scheduledQueueBody()}
+      {quiet ? <div className="sfi__quiet-body">{body}</div> : body}
+      {quiet ? pauseSlot : null}
     </section>
   );
 }
