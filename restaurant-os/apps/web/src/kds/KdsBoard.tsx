@@ -383,6 +383,7 @@ export function KdsBoard({
   const { ticket: detailTicket, open: selectDetailTicket, close: closeDetails } = useKdsTicketDetails(
     snapshot.tickets,
     `${pendingScopeId}:${kind}:${demo ? "demo" : "live"}`,
+    boardRef,
   );
   const openDetails = useCallback((id: string) => {
     setSelectedTicketId(id);
@@ -1249,6 +1250,7 @@ export function KdsBoard({
     >
       <section
         ref={boardRef}
+        tabIndex={-1}
         className={`kds-board mode-${mode} kind-${kind} pressure-${snapshot.pressure.level}`}
         aria-label={t(kind === "bar" ? "kds.board.ariaBar" : "kds.board.aria")}
       >
