@@ -918,7 +918,7 @@
     .order-timeline,
     .channel-cancel-request
   ),
-.orders-center .channel-cards > .channel-card {
+.orders-center .channel-cards > :is(.channel-card, .channel-live-strip) {
   min-inline-size: 0;
   margin: 0;
   padding: var(--ros-space-3) var(--ros-space-4);
@@ -1006,18 +1006,32 @@
 }
 
 /* --------------------------------------------------------------------------
-   OS DOIS CARTOES DO CANAL
+   OS DOIS CARTOES DO CANAL E A FAIXA VIVA DA ENTREGA
    -------------------------------------------------------------------------- */
 
-/* Lado a lado, os dois cartoes fecham na MESMA linha: a grade estica o mais
-   curto ate a altura do mais alto. Empilhados, cada linha tem a altura do seu
-   cartao e o esticar nao muda nada. */
+/*
+ * Os cartoes guardam so o que se confere no balcao; a parte viva da entrega
+ * (entregador, conferencias, rastreio, eventos) mora na faixa de largura
+ * inteira embaixo deles. Assim nenhum cartao cresce por causa do outro, e o
+ * PAGAMENTO se le em ordem — aviso, meios, conta, CPF — sem vazio no meio.
+ *
+ * Duas trilhas decididas pela largura do PROPRIO bloco (consulta de container,
+ * nao da janela: o painel divide a tela com a lista). Abaixo de 40.75rem (dois
+ * cartoes de 20rem e o respiro) cada peca ocupa a linha inteira e os cartoes
+ * empilham. Acima, ENTREGA e PAGAMENTO dividem a linha e fecham no mesmo pe:
+ * a grade estica o mais curto e a sobra fica no pe dele, depois do conteudo.
+ */
 .orders-center .channel-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: var(--ros-space-3);
   min-inline-size: 0;
+  container: channel-cards / inline-size;
+}
+
+.orders-center .channel-cards > * {
+  grid-column: 1 / -1;
 }
 
 .orders-center .channel-cards > .channel-card {
@@ -1026,17 +1040,21 @@
   gap: var(--ros-space-3);
 }
 
-/* PAGAMENTO em coluna: a decisao da porta (aviso e meios) fica no alto e a
-   conta (composicao, total, CPF) desce para o pe do cartao. A sobra de altura,
-   quando ENTREGA e mais alto, vira o respiro entre decisao e conta, e o total
-   fecha rente ao pe do cartao vizinho. */
-.orders-center .channel-cards > .channel-payment {
-  display: flex;
-  flex-direction: column;
+@container channel-cards (width >= 40.75rem) {
+  .orders-center .channel-cards > .channel-card:has(+ .channel-card),
+  .orders-center .channel-cards > .channel-card + .channel-card {
+    grid-column: auto;
+  }
 }
 
-.orders-center .channel-cards > .channel-payment > .channel-payment-sum {
-  margin-block-start: auto;
+/* Empilhados, pedido a COBRAR abre pelo PAGAMENTO: "Cobrar na entrega" com o
+   valor e a primeira pergunta da porta, e fica a vista sem rolar. Pre-pago
+   mantem ENTREGA primeiro. Muda so a ordem visual; o PAGAMENTO nao tem
+   controle que receba foco, entao a tabulacao segue a ordem que se ve. */
+@container channel-cards (width < 40.75rem) {
+  .orders-center .channel-cards[data-collect="true"] > .channel-payment {
+    order: -1;
+  }
 }
 
 .orders-center .channel-card-head {
@@ -1315,55 +1333,111 @@
   font-variant-numeric: tabular-nums;
 }
 
-.orders-center .channel-card .channel-courier {
+/* A FAIXA VIVA numa linha so, que quebra quando falta largura: quem coleta, o
+   que ainda se faz e, no fim da linha, a historia contada. Aberta, a historia
+   desce para a linha inteira de baixo. */
+.orders-center .channel-cards > .channel-live-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  padding-block: var(--ros-space-2);
+}
+
+/* Rastreio numa linha: o botao e, ao lado, o motivo de estar desligado ou a
+   posicao do entregador. */
+.orders-center .channel-live-strip .channel-tracking {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-3);
+}
+
+/* Entregador como etiqueta da altura dos botoes: foto ou inicial, nome e
+   veiculo. */
+.orders-center .channel-live-strip .channel-courier {
+  flex: none;
   gap: var(--ros-space-2);
-  padding: var(--ros-space-2) var(--ros-space-3);
-  border-radius: var(--ros-radius-sm);
+  min-block-size: 2.5rem;
+  padding: 0.25rem var(--ros-space-3) 0.25rem 0.25rem;
+  border-radius: var(--ros-radius-pill);
   background: var(--ros-canvas-soft);
 }
 
-.orders-center .channel-card .channel-courier-photo,
-.orders-center .channel-card .channel-courier-avatar {
+.orders-center .channel-live-strip .channel-courier-photo,
+.orders-center .channel-live-strip .channel-courier-avatar {
   inline-size: 2rem;
   block-size: 2rem;
 }
 
-.orders-center .channel-card .channel-courier-avatar {
+.orders-center .channel-live-strip .channel-courier-avatar {
   background: var(--ros-surface);
 }
 
-.orders-center .channel-card .channel-courier > div strong {
+.orders-center .channel-live-strip .channel-courier > div {
+  gap: 0;
+  line-height: 1.2;
+}
+
+.orders-center .channel-live-strip .channel-courier > div strong {
   color: var(--ros-text);
   font-size: 0.875rem;
 }
 
 /* Acoes da entrega (so com o pedido vivo): botoes lado a lado; o formulario
-   aberto ocupa a linha inteira. */
+   aberto, um resultado ou a posicao do entregador ocupam a linha inteira. */
 .orders-center .channel-live-actions {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--ros-space-2);
+  min-inline-size: 0;
 }
 
 .orders-center .channel-live-actions > * {
   min-inline-size: 0;
 }
 
-.orders-center .channel-live-actions > :has(input, .channel-code-result, .channel-tracking-position) {
+.orders-center .channel-live-actions > :has(input, .channel-code-result, .channel-tracking-position),
+.orders-center .channel-live-strip > .channel-live-actions:has(input, .channel-code-result, .channel-tracking-position) {
   flex-basis: 100%;
 }
 
-.orders-center .channel-card .channel-code-check-row {
+.orders-center .channel-live-strip .channel-code-check-row {
   align-items: center;
 }
 
-/* A historia da entrega, recolhida e contada. O respiro acima do resumo casa
-   com o da linha do total: lado a lado, a divisoria dos eventos e a do total
-   caem na mesma altura. */
-.orders-center .channel-events {
-  padding-block-start: var(--ros-space-1);
+/* A historia da entrega, recolhida e contada. Fechada, o resumo fecha a linha
+   da faixa, encostado a direita; aberta, ocupa a linha inteira de baixo atras
+   de uma divisoria, com o resumo no mesmo lugar. Sozinha na faixa (pedido
+   encerrado), comeca a esquerda e sem divisoria. */
+.orders-center .channel-live-strip > .channel-events {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.orders-center .channel-live-strip > .channel-events > summary {
+  display: flex;
+  inline-size: fit-content;
+  margin-inline-start: auto;
+}
+
+.orders-center .channel-live-strip > .channel-events[open] {
+  flex-basis: 100%;
+}
+
+.orders-center .channel-live-strip > .channel-events[open]:not(:first-child) {
+  padding-block-start: var(--ros-space-2);
   border-block-start: 1px solid var(--ros-border);
+}
+
+.orders-center .channel-live-strip > .channel-events:first-child > summary {
+  margin-inline-start: 0;
+}
+
+/* Com dado velho a faixa fica inerte e apagada, como o conteudo da boundary. */
+.orders-center .channel-live-strip[aria-disabled="true"] {
+  opacity: 0.78;
 }
 
 .orders-center .channel-events > summary {
@@ -1816,20 +1890,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "Avisar que esta pronto" e "Saiu para entrega", no alto do corpo, sao os
+   comandos PRIMARIOS do painel (o passo que o parceiro espera): botao de
+   44 px com texto maior e, ao lado, quem o aviso alcanca. O resultado do
+   envio ocupa a linha de baixo inteira. */
 .orders-center .order-detail-body > .channel-ready {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   justify-items: start;
-  column-gap: var(--ros-space-3);
+  gap: var(--ros-space-2) var(--ros-space-4);
 }
 
-.orders-center .order-detail-body > .channel-ready > .channel-code-result,
+.orders-center .order-detail-body > .channel-ready > .ds-btn {
+  min-block-size: 2.75rem;
+  padding-inline: var(--ros-space-5);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
 .orders-center .order-detail-body > .channel-ready > .channel-logistics-hint {
-  grid-column: 1 / -1;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.4;
 }
 
-.orders-center .order-detail-body > .channel-ready.channel-dispatch > .channel-logistics-hint {
-  grid-column: auto;
+.orders-center .order-detail-body > .channel-ready > .channel-code-result {
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }
 
 /*

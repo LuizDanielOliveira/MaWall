@@ -2991,6 +2991,8 @@ const ptBR = {
       reference: "Ref.: {{reference}}",
       events_one: "{{count}} evento do iFood",
       events_other: "{{count}} eventos do iFood",
+      readyHintCourier: "Avisa o iFood que o pedido já pode ser coletado pelo entregador.",
+      readyHintCustomer: "Avisa o cliente, pelo iFood, que o pedido está pronto.",
     },
     /** Status da comanda de cada praça, na lista de produção do detalhe. */
     ticketStatus: {
