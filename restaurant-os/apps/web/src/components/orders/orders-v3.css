@@ -1045,6 +1045,17 @@
   .orders-center .channel-cards > .channel-card + .channel-card {
     grid-column: auto;
   }
+
+  /* Com a logistica atrasada, sem rede ou indisponivel, o aviso mora na
+     ENTREGA: lado a lado ele esticava o PAGAMENTO numa caixa vazia. Nesse
+     estado os dois cartoes empilham na largura inteira. */
+  .orders-center .channel-cards:has(> .channel-card .remote-data-state) > .channel-card {
+    grid-column: 1 / -1;
+  }
+
+  .orders-center .channel-cards[data-collect="true"]:has(> .channel-card .remote-data-state) > .channel-payment {
+    order: -1;
+  }
 }
 
 /* Empilhados, pedido a COBRAR abre pelo PAGAMENTO: "Cobrar na entrega" com o
@@ -1055,6 +1066,30 @@
   .orders-center .channel-cards[data-collect="true"] > .channel-payment {
     order: -1;
   }
+}
+
+/* Aviso de dado dentro do cartao (atualizacao pendente, sem internet,
+   indisponivel): a meia largura do cartao, a fileira icone|texto|botao
+   espremia o titulo numa coluna de palavras e esticava os dois cartoes.
+   Aqui o texto ocupa a largura do cartao e o "Tentar novamente" desce para
+   a linha de baixo, alinhado ao texto. Inert e aria-disabled nao mudam. */
+.orders-center .channel-card .remote-data-state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  min-block-size: 0;
+  margin-block: 0;
+  padding: var(--ros-space-3);
+}
+
+.orders-center .channel-card .remote-data-state > svg {
+  margin-block-start: 0.125rem;
+}
+
+.orders-center .channel-card .remote-data-state > button {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .orders-center .channel-card-head {

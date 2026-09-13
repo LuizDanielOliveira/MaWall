@@ -692,6 +692,29 @@ test("empilhados, pedido a cobrar abre pelo PAGAMENTO; a faixa viva sempre na la
   );
 });
 
+test("logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao e cartoes empilhados", () => {
+  // Lado a lado, o aviso da ENTREGA espremia o titulo em 3 a 6 linhas e
+  // esticava o PAGAMENTO numa caixa vazia (medido em 13/09: 227 e 403 px de
+  // aviso, 348 e 632 px de sobra). Com aviso, os cartoes empilham.
+  const largo = blocoContainer("@container channel-cards (width >= 40.75rem)");
+  assert.match(
+    largo,
+    /\.channel-cards:has\(> \.channel-card \.remote-data-state\) > \.channel-card \{\s*grid-column:\s*1\s*\/\s*-1;/,
+  );
+  assert.match(
+    largo,
+    /\.channel-cards\[data-collect="true"\]:has\(> \.channel-card \.remote-data-state\) > \.channel-payment \{\s*order:\s*-1;/,
+  );
+  // O texto do aviso ganha a largura do cartao; o botao desce para baixo dele.
+  const aviso = regra(".orders-center .channel-card .remote-data-state");
+  assert.match(aviso, /display:\s*grid;/);
+  assert.match(aviso, /grid-template-columns:\s*auto minmax\(0, 1fr\);/);
+  assert.match(
+    regra(".orders-center .channel-card .remote-data-state > button"),
+    /grid-column:\s*2;/,
+  );
+});
+
 test("'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do alto do corpo: 44 px e o alcance dito", async () => {
   const painelReal = detailSource.indexOf(
     '<aside className="order-detail-panel" ref={panelRef}>',
