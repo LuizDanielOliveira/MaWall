@@ -22,15 +22,15 @@ const dashboard = readFileSync(
 const styles = readFileSync(
   new URL("../features/overview/overview-v2.css", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const ptBR = readFileSync(
   new URL("../i18n/locales/pt-BR.ts", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const enUS = readFileSync(
   new URL("../i18n/locales/en-US.ts", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function between(source, start, end) {
   const from = source.indexOf(start);

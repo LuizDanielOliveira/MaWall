@@ -9,7 +9,7 @@ import { authenticatedQualityFixtureScript } from '../../../../scripts/check-web
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const web = 'apps/web/src/';
 const backend = 'services/api/src/';
-function source(file) { return fs.readFileSync(path.join(root, file), 'utf8'); }
+function source(file) { return fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n'); }
 function run(code, names, globals = {}) {
   code = code.replace(/^import[\s\S]*?;\n/gm, '');
   code = stripTypeScriptTypes(code).replace(/^export /gm, '');

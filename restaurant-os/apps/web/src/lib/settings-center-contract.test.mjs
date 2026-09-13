@@ -25,7 +25,7 @@ const config = readFileSync(
 const styles = readFileSync(
   new URL("../settings.css", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const router = readFileSync(
   new URL("../realtime/realtime-query-router.ts", import.meta.url),
   "utf8",

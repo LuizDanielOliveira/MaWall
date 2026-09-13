@@ -11,7 +11,7 @@ import test from "node:test";
  * contrato prende as tres pontas: o enum do Prisma, o tipo do painel e a
  * lista da tela.
  */
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const schema = read("../../../../services/api/prisma/schema.prisma");
 const api = read("./api.ts");
 const overview = read("../features/overview/OverviewSection.tsx");
