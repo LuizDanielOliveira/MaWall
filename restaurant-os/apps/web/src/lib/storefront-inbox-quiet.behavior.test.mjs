@@ -291,7 +291,12 @@ test("pedido esperando agora abre o cartao inteiro", async (t) => {
   assert.equal(secao.querySelector(".sfi__badge").textContent, "1");
   assert.ok(h.botao("Aceitar"), "o cartao aberto perdeu o aceite");
   assert.ok(h.botao("Recusar"));
-  assert.ok(secao.querySelector(".sfi__head .sfi__pause"), "no cartao aberto a pausa fica no cabecalho");
+  const pauseControl = secao.querySelector(".sfi__pause-options summary");
+  assert.ok(pauseControl, "a fila com pedido mantem o acesso a pausa na faixa de comandos");
+  await h.clicar(pauseControl);
+  assert.equal(pauseControl.closest("details").open, true);
+  assert.ok(h.botao("15 min") && h.botao("30 min") && h.botao("60 min"));
+  assert.equal(secao.querySelector(".sfi__queue-body .sfi__pause"), null, "a pausa nao fica presa dentro da rolagem dos tickets");
   assert.equal(secao.querySelector(".sfi__empty"), null);
 });
 

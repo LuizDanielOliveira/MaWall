@@ -1648,25 +1648,29 @@ export function OperationalDashboard() {
       case "orders":
         return (
           <>
-            {/* Antes da central de pedidos de proposito: o que chegou pelo link
-                ainda NAO e pedido, e cada minuto parado aqui e um cliente
-                esperando sem resposta. */}
-            <StorefrontInbox
-              token={token}
-              canReview={sectionAllowsQuery(
-                "orders",
-                "storefront-inbox",
-                sectionAccessContext,
-              )}
-              /* O SLUG E O QUE FAZ O LINK EXISTIR. A API passou a devolver o
-                 token de acompanhamento na fila, e o cartao ja monta a
-                 mensagem de WhatsApp — mas a URL precisa do slug da loja para
-                 nascer, e sem ele o botao "Avisar cliente" manda o texto SEM
-                 link: o cliente recebe "seu pedido esta a caminho" e continua
-                 sem onde acompanhar. */
-              storeSlug={storefrontSlugQuery.data?.slug ?? null}
-            />
             <OrdersCenter
+              inbox={
+                <>
+                  {/* Antes da central de pedidos de proposito: o que chegou pelo link
+                    ainda NAO e pedido, e cada minuto parado aqui e um cliente
+                    esperando sem resposta. */}
+                  <StorefrontInbox
+                    token={token}
+                    canReview={sectionAllowsQuery(
+                      "orders",
+                      "storefront-inbox",
+                      sectionAccessContext,
+                    )}
+                    /* O SLUG E O QUE FAZ O LINK EXISTIR. A API passou a devolver o
+                     token de acompanhamento na fila, e o cartao ja monta a
+                     mensagem de WhatsApp — mas a URL precisa do slug da loja para
+                     nascer, e sem ele o botao "Avisar cliente" manda o texto SEM
+                     link: o cliente recebe "seu pedido esta a caminho" e continua
+                     sem onde acompanhar. */
+                    storeSlug={storefrontSlugQuery.data?.slug ?? null}
+                  />
+                </>
+              }
               token={token}
               tables={tables}
               canView={sectionAllowsQuery(

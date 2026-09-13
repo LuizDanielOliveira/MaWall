@@ -1,3 +1,4 @@
+import { OrdersDisclosure } from "../../components/orders/OrdersDisclosure";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -15,9 +16,7 @@ import {
   whatsAppNoticeHref,
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
-import {
-  useOnlineStatus,
-} from "../../components/remote-data/use-online-status";
+import { useOnlineStatus } from "../../components/remote-data/use-online-status";
 import { useAuth } from "../../auth/use-auth";
 import { sectionAllowsAction } from "../../lib/section-access.js";
 import {
@@ -146,10 +145,7 @@ function repeatCount(ticket: PublicOrderTicket) {
  * CONGELADO do servidor em vez de recalculado aqui porque o que o entregador
  * precisa levar e o que foi PROMETIDO ao cliente, nao um numero novo.
  */
-function cashLineOf(
-  ticket: PublicOrderTicket,
-  t: TFunction,
-): string | null {
+function cashLineOf(ticket: PublicOrderTicket, t: TFunction): string | null {
   if (ticket.paymentIntent !== "CASH_ON_DELIVERY") return null;
   const tendered = ticket.cashTenderedCents;
   if (typeof tendered !== "number") return t("publicOrderCard.noChange");
@@ -271,7 +267,8 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
    */
   const scheduledInbox = useQuery({
     queryKey: ["storefront-inbox", "scheduled"],
-    queryFn: () => api.storefront.inbox(token as string, undefined, "scheduled"),
+    queryFn: () =>
+      api.storefront.inbox(token as string, undefined, "scheduled"),
     enabled: Boolean(token) && canReview,
     // Mais lento que a fila de agora, de proposito: um agendado nao muda de
     // minuto a minuto, e a espera do cliente nao esta correndo aqui.
@@ -457,7 +454,9 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const nothingWaitingNow = tickets.length === 0 && !failedHard && !degraded;
   const openTabQuiet =
     queue === "now" ||
-    (!scheduledFailedHard && !scheduledDegraded && scheduledTickets.length === 0);
+    (!scheduledFailedHard &&
+      !scheduledDegraded &&
+      scheduledTickets.length === 0);
   const quiet =
     noRun === null && failure === null && nothingWaitingNow && openTabQuiet;
 
@@ -944,21 +943,26 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
             </>
           ) : (
             <>
-              <span className="sfi__pause-label">
-                {t("orders.storefrontInbox.pauseAction")}
-              </span>
-              {PAUSE_MINUTES.map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  className="sfi__btn sfi__btn--pause"
-                  disabled={pause.isPending}
-                  title={t("orders.storefrontInbox.pauseTitle")}
-                  onClick={() => pause.mutate(minutes)}
-                >
-                  {t("orders.storefrontInbox.pauseFor", { minutes })}
-                </button>
-              ))}
+              <OrdersDisclosure
+                className="sfi__pause-options"
+                label={t("orders.workbench.pauseOptions")}
+              >
+                <span className="sfi__pause-label">
+                  {t("orders.storefrontInbox.pauseAction")}
+                </span>
+                {PAUSE_MINUTES.map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className="sfi__btn sfi__btn--pause"
+                    disabled={pause.isPending}
+                    title={t("orders.storefrontInbox.pauseTitle")}
+                    onClick={() => pause.mutate(minutes)}
+                  >
+                    {t("orders.storefrontInbox.pauseFor", { minutes })}
+                  </button>
+                ))}
+              </OrdersDisclosure>
             </>
           )}
         </div>
@@ -979,7 +983,6 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         {tickets.length > 0 ? (
           <span className="sfi__badge">{tickets.length}</span>
         ) : null}
-        {quiet ? null : pauseSlot}
       </header>
 
       {/*
@@ -992,9 +995,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
           type="button"
           role="tab"
           aria-selected={queue === "now"}
-          className={
-            queue === "now" ? "sfi__tab is-active" : "sfi__tab"
-          }
+          className={queue === "now" ? "sfi__tab is-active" : "sfi__tab"}
           onClick={() => setQueue("now")}
         >
           {t("orders.storefrontInbox.queueNow")}
@@ -1006,9 +1007,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
           type="button"
           role="tab"
           aria-selected={queue === "scheduled"}
-          className={
-            queue === "scheduled" ? "sfi__tab is-active" : "sfi__tab"
-          }
+          className={queue === "scheduled" ? "sfi__tab is-active" : "sfi__tab"}
           onClick={() => setQueue("scheduled")}
         >
           {t("orders.storefrontInbox.queueScheduled")}
@@ -1023,32 +1022,34 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
         Sem ele a unica notica de que a comida esta sendo feita sem entregador
         era o alerta operacional, dez minutos depois.
       */}
-      {noRun ? (
-        <div className="sfi__norun" role="alert">
-          <p className="sfi__norun-title">
-            {t("orders.storefrontInbox.noRunTitle")}
-          </p>
-          <p className="sfi__norun-body">
-            {t("orders.storefrontInbox.noRunBody", { name: noRun })}
-          </p>
-          <button
-            type="button"
-            className="sfi__btn sfi__btn--ghost"
-            onClick={() => setNoRun(null)}
-          >
-            {t("orders.storefrontInbox.noRunDismiss")}
-          </button>
-        </div>
-      ) : null}
+      <div className={quiet ? "sfi__quiet-body" : "sfi__queue-body"}>
+        {noRun ? (
+          <div className="sfi__norun" role="alert">
+            <p className="sfi__norun-title">
+              {t("orders.storefrontInbox.noRunTitle")}
+            </p>
+            <p className="sfi__norun-body">
+              {t("orders.storefrontInbox.noRunBody", { name: noRun })}
+            </p>
+            <button
+              type="button"
+              className="sfi__btn sfi__btn--ghost"
+              onClick={() => setNoRun(null)}
+            >
+              {t("orders.storefrontInbox.noRunDismiss")}
+            </button>
+          </div>
+        ) : null}
 
-      {failure ? (
-        <p className="sfi__failure" role="alert">
-          {failure}
-        </p>
-      ) : null}
+        {failure ? (
+          <p className="sfi__failure" role="alert">
+            {failure}
+          </p>
+        ) : null}
 
-      {quiet ? <div className="sfi__quiet-body">{body}</div> : body}
-      {quiet ? pauseSlot : null}
+        {body}
+      </div>
+      {pauseSlot}
       {quiet && canPause && pausedUntil && pausedReason && pauseReasonOpen ? (
         <p id="sfi-pause-reason" className="sfi__pause-reason">
           {t("orders.storefrontInbox.pausedReason", { reason: pausedReason })}

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { RefreshCcw, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { RefreshCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { OrderOrigin, OrderStatus, RestaurantTable } from "../../lib/api";
 import type {
@@ -40,6 +40,8 @@ export function OrdersToolbar({
   tables,
   refreshing,
   originCounts,
+  actions,
+  actionFilter,
   onChange,
   onRefresh,
 }: {
@@ -47,11 +49,89 @@ export function OrdersToolbar({
   tables: RestaurantTable[];
   refreshing: boolean;
   originCounts?: OrdersOriginCounts;
+  actions?: ReactNode;
+  actionFilter?: { label: string; onClear: () => void } | null;
   onChange: (next: Partial<OrdersFilters>) => void;
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const filtersTrigger = useRef<HTMLButtonElement>(null);
+  const filtersContainer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !filtersContainer.current?.contains(event.target)
+      )
+        setFiltersOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    const closeOnFocusLeave = (event: FocusEvent) => {
+      if (
+        event.target instanceof Node &&
+        !filtersContainer.current?.contains(event.target)
+      )
+        setFiltersOpen(false);
+    };
+    document.addEventListener("focusin", closeOnFocusLeave);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOnFocusLeave);
+    };
+  }, [filtersOpen]);
+  const activeFilters: Array<{ label: string; reset: Partial<OrdersFilters> }> =
+    [];
+  if (filters.origin !== "ALL")
+    activeFilters.push({
+      label: t(ORIGINS.find((origin) => origin.value === filters.origin)!.key),
+      reset: { origin: "ALL" },
+    });
+  if (filters.search.trim())
+    activeFilters.push({ label: filters.search.trim(), reset: { search: "" } });
+  if (filters.status !== "ALL")
+    activeFilters.push({
+      label: orderStatusLabel(t, filters.status),
+      reset: { status: "ALL" },
+    });
+  if (filters.tableId !== "ALL") {
+    const table = tables.find((item) => item.id === filters.tableId);
+    activeFilters.push({
+      label:
+        table?.name ??
+        t("orders.common.table", { code: table?.code ?? filters.tableId }),
+      reset: { tableId: "ALL" },
+    });
+  }
+  if (filters.period !== "today")
+    activeFilters.push({
+      label: t(
+        filters.period === "24h"
+          ? "orders.toolbar.period24h"
+          : "orders.toolbar.period7d",
+      ),
+      reset: { period: "today" },
+    });
+  if (filters.sort !== "recent") {
+    const sortKeys = {
+      oldest: "orders.toolbar.sortOldest",
+      late: "orders.toolbar.sortLate",
+      table: "orders.toolbar.sortTable",
+      status: "orders.toolbar.sortStatus",
+    };
+    activeFilters.push({
+      label: t(sortKeys[filters.sort]),
+      reset: { sort: "recent" },
+    });
+  }
+  if (filters.lateOnly)
+    activeFilters.push({
+      label: t("orders.toolbar.lateOnly"),
+      reset: { lateOnly: false },
+    });
+  const activeCount = activeFilters.length + (actionFilter ? 1 : 0);
   const statuses: Array<"ALL" | OrderStatus> = [
     "ALL",
     "DRAFT",
@@ -64,10 +144,19 @@ export function OrdersToolbar({
   ];
 
   return (
-    <div className="orders-toolbar">
+    <div
+      className="orders-toolbar"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && filtersOpen) {
+          setFiltersOpen(false);
+          filtersTrigger.current?.focus();
+        }
+      }}
+    >
       <label className="orders-search">
         <Search size={17} />
         <input
+          aria-label={t("orders.toolbar.searchPlaceholder")}
           value={filters.search}
           onChange={(event) => onChange({ search: event.target.value })}
           placeholder={t("orders.toolbar.searchPlaceholder")}
@@ -101,19 +190,24 @@ export function OrdersToolbar({
         })}
       </div>
 
-      <div className="orders-filters">
+      <div className="orders-filters" ref={filtersContainer}>
         <button
           type="button"
           className="orders-filters-button"
+          ref={filtersTrigger}
           aria-expanded={filtersOpen}
+          aria-controls={filtersId}
           onClick={() => setFiltersOpen((open) => !open)}
         >
           <SlidersHorizontal size={15} />
           {t("orders.toolbar.filters")}
+          {activeCount > 0 && (
+            <span className="orders-filter-count">{activeCount}</span>
+          )}
         </button>
 
         {filtersOpen && (
-          <div className="orders-filters-popover">
+          <div className="orders-filters-popover" id={filtersId}>
             <select
               value={filters.status}
               onChange={(event) =>
@@ -198,6 +292,63 @@ export function OrdersToolbar({
       >
         <RefreshCcw size={17} className={refreshing ? "is-spinning" : ""} />
       </button>
+      {actions && <div className="orders-toolbar-actions">{actions}</div>}
+      {activeCount > 0 && (
+        <div
+          className="orders-active-filters"
+          role="group"
+          aria-label={t("orders.workbench.activeFilters")}
+        >
+          {actionFilter && (
+            <button
+              type="button"
+              aria-label={t("orders.workbench.removeFilter", {
+                label: actionFilter.label,
+              })}
+              onClick={() => {
+                actionFilter.onClear();
+                filtersTrigger.current?.focus();
+              }}
+            >
+              {actionFilter.label}
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+          {activeFilters.map(({ label, reset }, index) => (
+            <button
+              key={`${Object.keys(reset)[0]}-${index}`}
+              type="button"
+              onClick={() => {
+                onChange(reset);
+                filtersTrigger.current?.focus();
+              }}
+              aria-label={t("orders.workbench.removeFilter", { label })}
+            >
+              {label}
+              <X size={12} aria-hidden="true" />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="orders-clear-filters"
+            onClick={() => {
+              onChange({
+                status: "ALL",
+                tableId: "ALL",
+                period: "today",
+                sort: "recent",
+                lateOnly: false,
+                search: "",
+                origin: "ALL",
+              });
+              actionFilter?.onClear();
+              filtersTrigger.current?.focus();
+            }}
+          >
+            {t("orders.workbench.clearFilters")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

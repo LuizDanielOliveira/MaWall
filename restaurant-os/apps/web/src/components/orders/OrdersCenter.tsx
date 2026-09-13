@@ -9,7 +9,16 @@ import "../../features/commerce/commerce-v2.css";
  * REBAIXARIA as regras, porque as folhas vizinhas sao todas unlayered.
  */
 import "./orders-v3.css";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import "../../ui/operation-workspace.css";
+import "./orders-workbench.css";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { useTranslation } from "react-i18next";
 import {
@@ -33,6 +42,7 @@ import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
+import { OrdersDisclosure } from "./OrdersDisclosure";
 import { buildOriginCounts } from "./orders-origin-counts";
 import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
 import {
@@ -295,7 +305,9 @@ export function OrdersCenter({
   onGoToBilling,
   onRefreshOperation,
   onRemoteStateChange,
+  inbox,
 }: {
+  inbox?: ReactNode;
   token: string | null;
   tables: RestaurantTable[];
   canView: boolean;
@@ -328,6 +340,39 @@ export function OrdersCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const workbenchRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = workbenchRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const workspace = root.querySelector<HTMLElement>(".orders-workspace");
+        if (!workspace) return;
+        const top = Math.max(
+          0,
+          Math.ceil(workspace.getBoundingClientRect().top),
+        );
+        root.style.setProperty("--orders-workspace-top", top + "px");
+        const content = root.closest(".app-content");
+        const bottom = content
+          ? Number.parseFloat(window.getComputedStyle(content).paddingBottom) ||
+            0
+          : 16;
+        root.style.setProperty("--orders-content-bottom", bottom + "px");
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      cancelAnimationFrame(frame);
+    };
+  }, [canView]);
   const online = useOnlineStatus();
   const { can } = usePermissions();
   // INTEGRATION_WRITES_ENABLED off = todo /channel-orders atras do guard 404
@@ -516,7 +561,14 @@ export function OrdersCenter({
         lateOnly: filters.lateOnly,
         chip,
       }),
-    [chip, deferredSearch, filters.lateOnly, filters.origin, filters.status, filters.tableId],
+    [
+      chip,
+      deferredSearch,
+      filters.lateOnly,
+      filters.origin,
+      filters.status,
+      filters.tableId,
+    ],
   );
   const scopedSummaryParams = useMemo(
     () => ({ ...periodRange, ...summaryScope.query }),
@@ -566,7 +618,13 @@ export function OrdersCenter({
       lateOnly: filters.lateOnly || undefined,
       limit: READY_GROUP_PAGE_SIZE,
     }),
-    [deferredSearch, filters.lateOnly, filters.origin, filters.tableId, periodRange],
+    [
+      deferredSearch,
+      filters.lateOnly,
+      filters.origin,
+      filters.tableId,
+      periodRange,
+    ],
   );
   const readyQuery = useQuery({
     queryKey: ["orders", "ready", readyQueryParams],
@@ -574,7 +632,9 @@ export function OrdersCenter({
     // Com um status escolhido na barra, a lista principal ja e a autoridade do
     // recorte: uma segunda consulta presa em READY so poderia contradize-la.
     enabled: Boolean(
-      token && canView && (filters.status === "ALL" || filters.status === "READY"),
+      token &&
+      canView &&
+      (filters.status === "ALL" || filters.status === "READY"),
     ),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
@@ -597,7 +657,8 @@ export function OrdersCenter({
   });
   const ifoodSummary = useQuery({
     queryKey: ["orders", "summary", "origin", "IFOOD", periodRange],
-    queryFn: () => api.ordersSummary(token as string, originSummaryParams("IFOOD")),
+    queryFn: () =>
+      api.ordersSummary(token as string, originSummaryParams("IFOOD")),
     enabled: Boolean(token && canView),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -910,7 +971,9 @@ export function OrdersCenter({
     link: linkSummary,
     house: houseSummary,
     total: summaryQuery,
-    visibleOperationalOrders: groups.flatMap((group) => group.key === "concluidos" ? [] : group.orders),
+    visibleOperationalOrders: groups.flatMap((group) =>
+      group.key === "concluidos" ? [] : group.orders,
+    ),
   });
 
   /*
@@ -968,7 +1031,10 @@ export function OrdersCenter({
   useEffect(() => {
     if (!listSettled) return;
     const seen = seenSignatureRef.current;
-    seenSignatureRef.current = { layout: listLayoutKey, signature: listSignature };
+    seenSignatureRef.current = {
+      layout: listLayoutKey,
+      signature: listSignature,
+    };
     if (!seen || seen.layout !== listLayoutKey) return;
     if (seen.signature === listSignature) return;
     void queryClient.invalidateQueries({ queryKey: ["orders", "summary"] });
@@ -1261,13 +1327,124 @@ export function OrdersCenter({
   }
 
   return (
-    <section className="commerce-v2 commerce-v2--orders orders-center">
+    <section
+      ref={workbenchRef}
+      className="commerce-v2 commerce-v2--orders orders-center operation-workspace orders-workbench"
+    >
       <header className="orders-center-header">
-        <div>
-          <span>{t("orders.center.kicker")}</span>
-          <h2>{t("orders.center.title")}</h2>
+        <OrdersToolbar
+          actionFilter={
+            chip
+              ? {
+                  label: t(
+                    {
+                      accept: "orders.chips.accept",
+                      dispute: "orders.chips.dispute",
+                      ready: "orders.chips.readyToGo",
+                      late: "orders.chips.lateOrders",
+                    }[chip],
+                  ),
+                  onClear: () => {
+                    setChip(null);
+                    setPage(1);
+                  },
+                }
+              : null
+          }
+          actions={
+            <>
+              {canCreate && (
+                <button
+                  className="orders-new-delivery"
+                  disabled={!isRemoteAuthorityKnown(ordersState)}
+                  onClick={() => setNewOrderStep("intake")}
+                >
+                  <Plus size={16} /> {t("orders.center.newOrder")}
+                </button>
+              )}
+
+              <OrdersDisclosure
+                className="orders-tools"
+                label={t("orders.workbench.tools")}
+              >
+                {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
+              impressora. Uma chave de filial faria o notebook do dono abrir
+              dialogo de impressao a cada pedido do iFood. */}
+                {canAutoPrint && (
+                  <label
+                    className="orders-autoprint"
+                    title={t("orders.center.autoPrint.hint")}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={autoPrint}
+                      aria-describedby="orders-autoprint-hint"
+                      onChange={(event) => {
+                        const next = event.target.checked;
+                        setAutoPrint(next);
+                        writeAutoPrintEnabled(next);
+                        // Ligar o interruptor recomeca a contagem: o backlog do
+                        // turno nao pode virar papel so porque alguem ligou agora.
+                        if (next) {
+                          const from = Date.now();
+                          setWatchingSince(from);
+                          writeAutoPrintSince(from);
+                        }
+                        // Sem aviso: o proprio interruptor E o estado, e ele fica
+                        // na tela. Um cartao dizendo "impressao ligada" ao lado de
+                        // uma caixa marcada e barulho.
+                      }}
+                    />
+                    <Printer size={14} aria-hidden="true" />
+                    <span>{t("orders.center.autoPrint.label")}</span>
+                    {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
+                  precisa existir para quem le a tela por leitor de tela — o
+                  `title` sozinho nao e anunciado de forma confiavel. */}
+                    <span className="sr-only" id="orders-autoprint-hint">
+                      {t("orders.center.autoPrint.hint")}
+                    </span>
+                  </label>
+                )}
+                <span
+                  className={
+                    realtimeActive ? "orders-live is-active" : "orders-live"
+                  }
+                >
+                  <i />
+                  {realtimeActive
+                    ? t("orders.center.liveOn")
+                    : t("orders.center.liveOff")}
+                </span>
+              </OrdersDisclosure>
+            </>
+          }
+          filters={filters}
+          tables={tables}
+          refreshing={listQuery.isFetching}
+          originCounts={originCounts}
+          onChange={(next) =>
+            setFilters((current) => ({ ...current, ...next }))
+          }
+          onRefresh={() => void refresh()}
+        />
+      </header>
+      <div className="orders-channel-rail">
+        {inbox}
+        <div className="orders-device-status">
+          {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
+              a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
+              o pedido entra, a comanda nao sai e nenhuma tela muda. */}
+          {canAutoPrint && token && (
+            <PrintFeedWatchBadge
+              token={token}
+              watching={autoPrint}
+              watchingSinceMs={watchingSince}
+            />
+          )}
         </div>
-        <div className="orders-head-actions">
+      </div>
+      {openDisputes.length > 0 && (
+        <div className="orders-priority-rail">
           {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
               parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
               com o prazo mais curto. */}
@@ -1304,73 +1481,8 @@ export function OrdersCenter({
               )}
             </button>
           )}
-          {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
-              impressora. Uma chave de filial faria o notebook do dono abrir
-              dialogo de impressao a cada pedido do iFood. */}
-          {canAutoPrint && (
-            <label
-              className="orders-autoprint"
-              title={t("orders.center.autoPrint.hint")}
-            >
-              <input
-                type="checkbox"
-                checked={autoPrint}
-                aria-describedby="orders-autoprint-hint"
-                onChange={(event) => {
-                  const next = event.target.checked;
-                  setAutoPrint(next);
-                  writeAutoPrintEnabled(next);
-                  // Ligar o interruptor recomeca a contagem: o backlog do
-                  // turno nao pode virar papel so porque alguem ligou agora.
-                  if (next) {
-                    const from = Date.now();
-                    setWatchingSince(from);
-                    writeAutoPrintSince(from);
-                  }
-                  // Sem aviso: o proprio interruptor E o estado, e ele fica
-                  // na tela. Um cartao dizendo "impressao ligada" ao lado de
-                  // uma caixa marcada e barulho.
-                }}
-              />
-              <Printer size={14} aria-hidden="true" />
-              <span>{t("orders.center.autoPrint.label")}</span>
-              {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
-                  precisa existir para quem le a tela por leitor de tela — o
-                  `title` sozinho nao e anunciado de forma confiavel. */}
-              <span className="sr-only" id="orders-autoprint-hint">
-                {t("orders.center.autoPrint.hint")}
-              </span>
-            </label>
-          )}
-          {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
-              a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
-              o pedido entra, a comanda nao sai e nenhuma tela muda. */}
-          {canAutoPrint && token && (
-            <PrintFeedWatchBadge
-              token={token}
-              watching={autoPrint}
-              watchingSinceMs={watchingSince}
-            />
-          )}
-          {canCreate && (
-            <button
-              className="orders-new-delivery"
-              disabled={!isRemoteAuthorityKnown(ordersState)}
-              onClick={() => setNewOrderStep("intake")}
-            >
-              <Plus size={16} /> {t("orders.center.newOrder")}
-            </button>
-          )}
-          <span
-            className={realtimeActive ? "orders-live is-active" : "orders-live"}
-          >
-            <i />
-            {realtimeActive
-              ? t("orders.center.liveOn")
-              : t("orders.center.liveOff")}
-          </span>
         </div>
-      </header>
+      )}
 
       {/* A previa que abre sozinha precisa se explicar: sem esta faixa o
           operador so ve um dialogo de impressao surgir do nada. A fila anda
@@ -1485,33 +1597,27 @@ export function OrdersCenter({
           Promise.all([listQuery.refetch(), summaryQuery.refetch()])
         }
       >
-        <OrdersToolbar
-          filters={filters}
-          tables={tables}
-          refreshing={listQuery.isFetching}
-          originCounts={originCounts}
-          onChange={(next) => setFilters((current) => ({ ...current, ...next }))}
-          onRefresh={() => void refresh()}
-        />
-
-        <OrdersMetrics
-          summary={summaryQuery.data}
-          accept={acceptChip}
-          dispute={disputeChip}
-          active={chip}
-          now={now}
-          onToggle={(next) => {
-            setChip(next);
-            // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
-            // existe no novo.
-            setPage(1);
-          }}
-        />
-
         <div className="orders-workspace">
           <div className="orders-list-panel">
+            <div className="orders-list-compass">
+              <OrdersMetrics
+                summary={summaryQuery.data}
+                accept={acceptChip}
+                dispute={disputeChip}
+                active={chip}
+                now={now}
+                onToggle={(next) => {
+                  setChip(next);
+                  // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
+                  // existe no novo.
+                  setPage(1);
+                }}
+              />
+            </div>
             <div className="orders-list-heading">
-              <strong>{t("orders.center.ordersCount", { count: total })}</strong>
+              <strong>
+                {t("orders.center.ordersCount", { count: total })}
+              </strong>
               <span>
                 {t("orders.center.pageOf", { page, total: totalPages })}
               </span>
@@ -1599,16 +1705,16 @@ export function OrdersCenter({
         </div>
       </RemoteDataBoundary>
       {/*
-        * AQUI NAO HA MAIS CARTAO FLUTUANTE.
-        *
-        * Havia um `.orders-message` `position: fixed` alimentado por dez
-        * chamadas (aceite, recusa, cancelamento no parceiro, cancelamento
-        * local, criacao, interruptor de impressao...), que sumia sozinho em
-        * 6 s. O dono reprovou a pilha de cartoes por escrito: "nao pode poluir
-        * a tela assim". O sucesso agora e o proprio pedido mudando de estado —
-        * troca de grupo, selo de cancelamento, selo NOVO — e o erro e uma
-        * faixa DENTRO do pedido que o produziu, que fica ate ser tratada.
-        */}
+       * AQUI NAO HA MAIS CARTAO FLUTUANTE.
+       *
+       * Havia um `.orders-message` `position: fixed` alimentado por dez
+       * chamadas (aceite, recusa, cancelamento no parceiro, cancelamento
+       * local, criacao, interruptor de impressao...), que sumia sozinho em
+       * 6 s. O dono reprovou a pilha de cartoes por escrito: "nao pode poluir
+       * a tela assim". O sucesso agora e o proprio pedido mudando de estado —
+       * troca de grupo, selo de cancelamento, selo NOVO — e o erro e uma
+       * faixa DENTRO do pedido que o produziu, que fica ate ser tratada.
+       */}
     </section>
   );
 }
