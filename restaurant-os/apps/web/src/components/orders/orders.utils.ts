@@ -152,6 +152,19 @@ export function getOrderItemsCount(order: Order) {
     .reduce((total, item) => total + item.quantity, 0);
 }
 
+/**
+ * Quantos itens a LINHA da lista anuncia.
+ *
+ * Um pedido CANCELADO inteiro tem todos os itens cancelados junto, e a regra
+ * acima o fazia ler "0 item · R$ 27,00": um total de dinheiro ao lado de um
+ * pedido que parecia vazio. Para ele a linha conta o que foi PEDIDO (a mesma
+ * base do total que ela mostra); nos demais, o cancelado continua de fora.
+ */
+export function getOrderRowItemsCount(order: Order) {
+  if (order.status !== "CANCELLED") return getOrderItemsCount(order);
+  return (order.items ?? []).reduce((total, item) => total + item.quantity, 0);
+}
+
 export function getOrderItemTotalCents(item: OrderItem) {
   return orderItemTotalCents(item);
 }

@@ -2335,8 +2335,9 @@
 
 /* ===== Estado do cancelamento de canal (solicitado / confirmado / recusado) ===== */
 /* A mesma forma do chip AGENDADO: e um chip de ESTADO, nao um botao. O tom
-   diz a fase — aguardando (info), fato consumado (success) e alerta (danger:
-   o pedido esta vivo no iFood e alguem precisa agir). */
+   diz a fase — aguardando (info), fato consumado (neutro: um cancelamento
+   nunca e sucesso, e o mockup aprovado escreve "Cancelado" em neutro) e
+   alerta (danger: o pedido esta vivo no iFood e alguem precisa agir). */
 .commerce-v2 .channel-cancellation-chip {
   display: inline-flex;
   align-items: center;
@@ -2361,10 +2362,10 @@
 }
 
 .commerce-v2 .channel-cancellation-chip.is-done {
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
   box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--ros-success) 34%, transparent);
+    color-mix(in srgb, var(--ros-border-strong) 60%, transparent);
 }
 
 .commerce-v2 .channel-cancellation-chip.is-alert {

@@ -33,7 +33,13 @@ import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
+import { buildOriginCounts } from "./orders-origin-counts";
 import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
+import {
+  ordersListSettled,
+  ordersRowSourceOf,
+  ordersRowSourcesKey,
+} from "./use-orders-row-flip";
 import type { OrdersFilters } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
@@ -893,38 +899,79 @@ export function OrdersCenter({
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
    * rotulo do segmentado e a lista abaixo passam a falar do mesmo conjunto.
+   *
+   * A regra de QUANDO ha numero mora em `orders-origin-counts.ts` (pura,
+   * avaliada em teste): consulta com erro, sem resposta ou atrasada em relacao
+   * ao agregado dos chips nao afirma numero — e "Todos" so aparece quando as
+   * tres partes existem e a soma nao fica abaixo do total do periodo.
    */
-  const activeFromSummary = (data?: { byStatus: Partial<Record<OrderStatus, number>> }) => {
-    if (!data) return undefined;
-    const active: OrderStatus[] = [
-      "DRAFT",
-      "SENT",
-      "IN_PREPARATION",
-      "PARTIALLY_READY",
-      "READY",
-    ];
-    return active.reduce((sum, status) => sum + (data.byStatus[status] ?? 0), 0);
+  const originCounts = buildOriginCounts({
+    ifood: ifoodSummary,
+    link: linkSummary,
+    house: houseSummary,
+    total: summaryQuery,
+  });
+
+  /*
+   * OS NUMEROS ACOMPANHAM A LISTA NA MESMA BATIDA.
+   *
+   * A lista e a consulta de PRONTOS batem a cada 5 s sem realtime; os
+   * agregados (chips, faixa de origem, cabecalho dos grupos), a cada 30 s. Um
+   * pedido que ficava pronto aparecia no grupo "Pronto para sair" com 6 linhas
+   * enquanto o chip ainda dizia "Prontos p/ sair 5" por ate meio minuto.
+   *
+   * Quando a ASSINATURA do que a lista mostra (id, status e grupo) muda dentro
+   * do MESMO recorte, os agregados sao invalidados e relidos agora. Troca de
+   * recorte nao conta: ali a lista inteira muda e os agregados do recorte novo
+   * ja estao sendo pedidos pela propria chave.
+   */
+  const listSignature = useMemo(
+    () =>
+      groups
+        .map(
+          (group) =>
+            `${group.key}=${group.orders.map((order) => `${order.id}:${order.status}`).join(",")}`,
+        )
+        .join("|"),
+    [groups],
+  );
+  /*
+   * AS TRES FONTES DOS GRUPOS respondem em compassos diferentes. Com mais de
+   * 30 pedidos no periodo, a pagina nao traz os PRONTOS: eles chegam pela
+   * consulta propria, e se ela responde 150 ms depois da lista, as linhas
+   * dela pareciam "pedido novo" e a lista inteira deslizava na carga. A regra
+   * de quando a lista ASSENTOU mora em `use-orders-row-flip.ts` (pura, avaliada
+   * em teste); aqui so se leem as consultas.
+   */
+  const listSources = {
+    list: ordersRowSourceOf(listQuery),
+    ready: ordersRowSourceOf(readyQuery),
+    disputes: ordersRowSourceOf(disputesQuery),
   };
-  const ifoodActive = activeFromSummary(ifoodSummary.data);
-  const linkActive = activeFromSummary(linkSummary.data);
-  const houseActive = activeFromSummary(houseSummary.data);
-  const originCounts =
-    ifoodActive === undefined &&
-    linkActive === undefined &&
-    houseActive === undefined
-      ? null
-      : {
-          // Sem os tres medidos, "Todos" nao e afirmado.
-          ALL:
-            ifoodActive !== undefined &&
-            linkActive !== undefined &&
-            houseActive !== undefined
-              ? ifoodActive + linkActive + houseActive
-              : undefined,
-          IFOOD: ifoodActive,
-          PUBLIC_LINK: linkActive,
-          INTERNAL: houseActive,
-        };
+  const listLayoutKey = [
+    chip ?? "",
+    filters.status,
+    filters.origin,
+    filters.tableId,
+    filters.lateOnly ? "late" : "",
+    deferredSearch,
+    filters.period,
+    filters.sort,
+    page,
+    ordersRowSourcesKey(listSources),
+  ].join("|");
+  const listSettled = ordersListSettled(listSources);
+  const seenSignatureRef = useRef<{ layout: string; signature: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!listSettled) return;
+    const seen = seenSignatureRef.current;
+    seenSignatureRef.current = { layout: listLayoutKey, signature: listSignature };
+    if (!seen || seen.layout !== listLayoutKey) return;
+    if (seen.signature === listSignature) return;
+    void queryClient.invalidateQueries({ queryKey: ["orders", "summary"] });
+  }, [listLayoutKey, listSettled, listSignature, queryClient]);
   const ordersSignals = [listQuery, summaryQuery];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
@@ -1478,6 +1525,8 @@ export function OrdersCenter({
               newOrderIds={newOrderIds}
               disputeDeadlineByOrderId={disputeDeadlineByOrderId}
               doneExpanded={doneExpanded}
+              layoutKey={listLayoutKey}
+              settled={listSettled}
               onToggleDone={() => setDoneExpanded((open) => !open)}
               onSelect={(orderId) => {
                 setSelectedOrderId(orderId);

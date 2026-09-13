@@ -660,35 +660,66 @@
 }
 
 /*
- * A BARRA DE COMANDO TEM TRES PECAS, NAO SETE.
+ * A BARRA DE COMANDO TEM QUATRO PECAS, NAO SETE.
  *
  * A grade do styles.css (linha ~6021, e as duas responsivas de 1320px e
  * 760px) foi desenhada para os sete controles antigos: busca, quatro selects,
- * o botao de atrasados e o de atualizar. A marcacao nova tem tres filhos
- * diretos — busca, segmentado de origem e "Filtros" — entao eles se
- * espremiam nos tres primeiros trilhos e os outros quatro viravam espaco
- * vazio, com o segmentado de origem apertado em 0,75fr.
+ * o botao de atrasados e o de atualizar. A marcacao nova tem QUATRO filhos
+ * diretos — busca, segmentado de origem, "Filtros" e atualizar. A regra
+ * anterior contou tres: o quarto filho (atualizar) caia sozinho numa segunda
+ * linha, embaixo da busca, e a barra dobrava de altura empurrando a lista e o
+ * detalhe para fora da tela.
  *
- * A busca fica com o que sobra; origem e filtros tem o tamanho do conteudo.
- * O seletor `.orders-center .orders-toolbar` vence a regra base e as duas
- * responsivas antigas por especificidade, sem mexer no styles.css.
+ * A busca fica com o que sobra; origem, filtros e atualizar tem o tamanho do
+ * conteudo. O seletor `.orders-center .orders-toolbar` vence a regra base e as
+ * duas responsivas antigas por especificidade, sem mexer no styles.css.
  */
 .orders-center .orders-toolbar {
-  grid-template-columns: minmax(220px, 1fr) auto auto;
+  grid-template-columns: minmax(220px, 1fr) auto auto auto;
 }
 
 .orders-center .orders-toolbar > * {
   min-width: 0;
 }
 
+/*
+ * As responsivas antigas do styles.css ainda PRENDEM o botao de atualizar
+ * numa celula da grade de sete: `grid-row: 2; grid-column: 4` ate 1320px (que
+ * cria uma quarta coluna implicita e deixa o botao sozinho na linha 2) e
+ * `grid-row: 7` ate 760px (quatro linhas vazias com as suas lacunas). Aqui ele
+ * volta ao fluxo da grade de quatro, com especificidade maior que a delas.
+ */
+.orders-center .orders-refresh-button {
+  grid-row: auto;
+  grid-column: auto;
+  justify-self: auto;
+}
+
 @media (max-width: 760px) {
-  /* Tela estreita: a busca ocupa a primeira linha inteira; origem e filtros
-     dividem a segunda. */
+  /* Tela estreita: a busca ocupa a primeira linha inteira; origem, filtros e
+     atualizar dividem a segunda. */
   .orders-center .orders-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   .orders-center .orders-toolbar > .orders-search {
     grid-column: 1 / -1;
   }
 }
+
+/*
+ * "Pago no app" e fato consumado, nao alerta: chip NEUTRO, como no mockup. O
+ * tom de aviso (a regra base `.order-row-chip`) fica para o que ainda pede
+ * acao na porta, "A receber na entrega".
+ */
+.orders-center .order-row-chip[data-tone="neutral"] {
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+}
+
+/*
+ * A regra `.order-row[data-operational-change]` (bloco MOVIMENTO, acima) passa
+ * a casar: quem publica o atributo na LINHA e a chegada da lista
+ * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
+ * viagem entre grupos e FLIP em WAAPI (so transform), sem regra de CSS.
+ */
