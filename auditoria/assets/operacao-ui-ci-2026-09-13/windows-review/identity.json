@@ -1,0 +1,25 @@
+{
+  "artifactSource": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "artifactOrigin": "Linux CI artifact supplied and independently verified by audit_orders/root",
+  "artifactRuntimeSha256": "0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a",
+  "artifactVersion": {
+    "service": "restaurant-os-web",
+    "commit": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+    "builtAt": "2026-09-13T17:26:33.481Z",
+    "configFingerprint": "sha256:76746c4a1b36a66b"
+  },
+  "runtimeDirectory": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\rebaseline\\34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a\\runtime",
+  "renderPlatform": "win32",
+  "renderEnvironment": "Chrome headless on Windows; these are NOT Linux browser screenshots",
+  "browser": "Chrome/153.0.8010.36",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+  "fixture": "Unmodified authenticatedQualityFixtureScript; empty operational queues",
+  "fixtureSha256": "109d31b3aef05fde345eca89bed06fb3a5f133c3bd7589c41f8367e3eea6380c",
+  "harnessSha256": "f3bcd006398da149a936872393031ececb73213e3f30f7caafb3226e94c107b2",
+  "boundaries": [
+    "No production API, no native devices, no structural baseline update.",
+    "Twelve visual review samples, not a rerun of the 100-case operational matrix or six motion tests.",
+    "No popovers were opened; reduced motion and font/image readiness stabilize capture.",
+    "This script does not measure or certify initial CLS or frame performance."
+  ]
+}

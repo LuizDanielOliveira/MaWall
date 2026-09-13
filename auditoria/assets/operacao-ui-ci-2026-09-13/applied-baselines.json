@@ -1,0 +1,65 @@
+{
+  "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "runId": "34770383932",
+  "reviewedClosedViewScreenshots": 12,
+  "appliedAt": "2026-09-13T17:32:25.187Z",
+  "changedEntries": 36,
+  "preservedEntries": 320,
+  "metadataAndTolerancesUnchanged": true,
+  "changes": [
+    {
+      "theme": "light",
+      "target": "restaurant-os/scripts/baselines/web-browser-quality.json",
+      "from": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/proposed/scripts/baselines/web-browser-quality.json",
+      "expectedHash": "8e30f3907f031cd1d1830a6b1f8b3f4e0407a0b00c36986525d263bc593a0cc0",
+      "changedKeys": [
+        "compact:/app/bar",
+        "compact:/app/kitchen",
+        "compact:/app/orders",
+        "desktop:/app/bar",
+        "desktop:/app/kitchen",
+        "desktop:/app/orders",
+        "short:/app/bar",
+        "short:/app/kitchen",
+        "short:/app/orders",
+        "tablet-landscape:/app/bar",
+        "tablet-landscape:/app/kitchen",
+        "tablet-landscape:/app/orders",
+        "tablet-portrait:/app/bar",
+        "tablet-portrait:/app/kitchen",
+        "tablet-portrait:/app/orders",
+        "wide:/app/bar",
+        "wide:/app/kitchen",
+        "wide:/app/orders"
+      ],
+      "preservedEntries": 160
+    },
+    {
+      "theme": "dark",
+      "target": "restaurant-os/scripts/baselines/web-browser-quality.dark.json",
+      "from": ".tmp/operacao-ui/rebaseline/34770383932-1-65df4d0fb2013c1954ae42a07ed635429274f44a/proposed/scripts/baselines/web-browser-quality.dark.json",
+      "expectedHash": "c7cbd44f6a2413f7cd49600c77880d2b0874dffaed817ff8c72b6c1d3ffd10a0",
+      "changedKeys": [
+        "compact:/app/bar",
+        "compact:/app/kitchen",
+        "compact:/app/orders",
+        "desktop:/app/bar",
+        "desktop:/app/kitchen",
+        "desktop:/app/orders",
+        "short:/app/bar",
+        "short:/app/kitchen",
+        "short:/app/orders",
+        "tablet-landscape:/app/bar",
+        "tablet-landscape:/app/kitchen",
+        "tablet-landscape:/app/orders",
+        "tablet-portrait:/app/bar",
+        "tablet-portrait:/app/kitchen",
+        "tablet-portrait:/app/orders",
+        "wide:/app/bar",
+        "wide:/app/kitchen",
+        "wide:/app/orders"
+      ],
+      "preservedEntries": 160
+    }
+  ]
+}

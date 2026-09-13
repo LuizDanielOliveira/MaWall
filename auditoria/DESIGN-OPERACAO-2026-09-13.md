@@ -214,7 +214,17 @@ A repetição final dos 100 casos estáticos terminou em `2026-09-13T17:19:04.17
 
 ### Limites e publicação
 
-O CI oficial de 356 casos usa Cozinha/Bar vazios e exercita principalmente o shell nessas rotas. Ele não substitui a matriz adicional de filas preenchidas. As referências visuais somente podem ser atualizadas a partir dos artefatos oficiais identificados, nas entradas das três rotas alteradas; os demais casos e as tolerâncias permanecem iguais. Um novo CI deve validar o candidato que contém essas referências.
+O CI oficial de 356 casos usa as filas de Pedidos/Cozinha/Bar vazias e exercita principalmente a estrutura dessas rotas, além das interações de Pedidos previstas na fixture. Ele não substitui a matriz adicional de filas preenchidas.
+
+No [run `34770383932`](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34770383932), fonte `65df4d0fb2013c1954ae42a07ed635429274f44a`, passaram a suíte completa, o check estático, o build exato e os oito shards: 356 casos sem falha de qualidade. O agregador reprovou somente as 36 assinaturas estruturais das três telas redesenhadas (três rotas × seis larguras × dois temas). Portanto, esse run é um diagnóstico concluído com falha estrutural; não é apresentado como CI verde do candidato final.
+
+O [pacote da revisão de referências](assets/operacao-ui-ci-2026-09-13/README.md) registra o artifact `10321923946`, o manifesto GO reconstruído e os 385 arquivos do runtime verificados byte a byte. O SHA256 do runtime é `0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a`. O navegador oficial foi Chrome `152.0.7977.82` em Linux. Esse CI conserva hashes das capturas, mas não publica seus PNGs.
+
+Para revisão visual, o mesmo runtime identificado foi renderizado no Chrome `153.0.8010.36` do Windows: 12 capturas de Pedidos/Cozinha/Bar em 1024×768 e 1366×768, nos dois temas, com filas vazias e menus fechados. Todas foram inspecionadas; as sondas não encontraram erro, sobreposição aberta, instabilidade ou transbordamento de documento. Essas imagens são explicitamente identificadas como renderização Windows de um artefato gerado em Linux, e não como capturas publicadas pelo runner Linux.
+
+Foram atualizadas somente as 36 entradas originalmente reprovadas. As outras 320 entradas, metadados e tolerâncias ficaram idênticos. O replay das 356 medições oficiais contra as referências efetivamente aplicadas terminou sem divergência estrutural. A contagem estrutural de controles é uma assinatura do instrumento, não uma afirmação sobre alvos simultaneamente acionáveis: o instrumento herdado também pode contar descendentes de um `details` fechado; os menus foram exercitados separadamente com visibilidade e clique reais.
+
+A fonte da referência é `65df4d0f`; o ajuste posterior `ba20f9f1` ancora o popover de Filtros no intervalo compacto e foi validado separadamente com o painel aberto. A matriz oficial de referência não abre esse popover. O candidato que reúne esse ajuste, as referências e a documentação ainda deve passar em um novo CI completo antes do merge. Nenhuma política, fixture oficial, workflow ou limite de qualidade foi flexibilizado.
 
 A matriz local usa Chrome real no Windows, com autenticação e respostas HTTP simuladas. Ela cobre geometria, oclusão, navegação, estados e movimento; não comprova impressão física, socket real, carga, concorrência do backend ou operação do parceiro. A revisão visual humana se concentra nas amostras representativas; não há alegação de revisão manual de cada pixel, leitor de tela ou dispositivos físicos. O zoom é espaço CSS equivalente com DPR correspondente, não o comando nativo de zoom do navegador.
 

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "linux65-windows-chrome-orders-1024x768-light",
+    "route": "orders",
+    "width": 1024,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-kitchen-1024x768-light",
+    "route": "kitchen",
+    "width": 1024,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-bar-1024x768-light",
+    "route": "bar",
+    "width": 1024,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-orders-1024x768-dark",
+    "route": "orders",
+    "width": 1024,
+    "height": 768,
+    "theme": "dark"
+  },
+  {
+    "id": "linux65-windows-chrome-kitchen-1024x768-dark",
+    "route": "kitchen",
+    "width": 1024,
+    "height": 768,
+    "theme": "dark"
+  },
+  {
+    "id": "linux65-windows-chrome-bar-1024x768-dark",
+    "route": "bar",
+    "width": 1024,
+    "height": 768,
+    "theme": "dark"
+  },
+  {
+    "id": "linux65-windows-chrome-orders-1366x768-light",
+    "route": "orders",
+    "width": 1366,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-kitchen-1366x768-light",
+    "route": "kitchen",
+    "width": 1366,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-bar-1366x768-light",
+    "route": "bar",
+    "width": 1366,
+    "height": 768,
+    "theme": "light"
+  },
+  {
+    "id": "linux65-windows-chrome-orders-1366x768-dark",
+    "route": "orders",
+    "width": 1366,
+    "height": 768,
+    "theme": "dark"
+  },
+  {
+    "id": "linux65-windows-chrome-kitchen-1366x768-dark",
+    "route": "kitchen",
+    "width": 1366,
+    "height": 768,
+    "theme": "dark"
+  },
+  {
+    "id": "linux65-windows-chrome-bar-1366x768-dark",
+    "route": "bar",
+    "width": 1366,
+    "height": 768,
+    "theme": "dark"
+  }
+]

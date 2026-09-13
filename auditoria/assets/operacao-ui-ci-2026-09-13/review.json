@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "status": "ROOT_VISUALLY_APPROVED_SCOPED_REFERENCE_APPLICATION_ALLOWED",
+  "sourceSha": "65df4d0fb2013c1954ae42a07ed635429274f44a",
+  "recordedAt": "2026-09-13T17:34:38.994Z",
+  "decisionAuthority": "The root agent in this task explicitly reported inspecting and approving all twelve supplied PNGs. This is not a claim of user study, production approval or a human sign-off.",
+  "originalProofSha256": "56d312dcb36efc8b8d5d6d9390849becd18dcae7ab94453681eed4aa804e78de",
+  "originalProofPreservedUnchanged": true,
+  "originalProofStatus": "SCOPED_LINUX_PROPOSAL_VERIFIED_PENDING_VISUAL_REVIEW",
+  "officialRun": {
+    "runId": "34770383932",
+    "runAttempt": 1,
+    "url": "https://github.com/LuizDanielOliveira/MaWall/actions/runs/34770383932",
+    "conclusion": "failure",
+    "reason": "The aggregate rejected exactly 36 structural differences; all 356 quality cases and all eight shards passed.",
+    "qualityCases": 356,
+    "qualityFailures": 0,
+    "shards": 8,
+    "structuralFailuresBeforeReferences": 36
+  },
+  "officialBrowser": {
+    "browser": "Chrome/152.0.7977.82",
+    "protocolVersion": "1.3",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36",
+    "v8Version": "15.2.124.21",
+    "webKitVersion": "537.36 (@d04cdb24d67b081f6cf80200ffc5233f44b61109)"
+  },
+  "artifactRuntimeSha256": "0fb2d6e4d88a719fd05a758f97605ca111355fd5cb7c6253c70ed611bfc3168a",
+  "localRenderBrowser": {
+    "browser": "Chrome/153.0.8010.36",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+    "platform": "win32"
+  },
+  "renderedArtifactOrigin": "Linux CI build, independently manifest/byte-verified; the twelve review screenshots were rendered locally on Windows.",
+  "reviewedCaptureIds": [
+    "linux65-windows-chrome-orders-1024x768-light",
+    "linux65-windows-chrome-kitchen-1024x768-light",
+    "linux65-windows-chrome-bar-1024x768-light",
+    "linux65-windows-chrome-orders-1024x768-dark",
+    "linux65-windows-chrome-kitchen-1024x768-dark",
+    "linux65-windows-chrome-bar-1024x768-dark",
+    "linux65-windows-chrome-orders-1366x768-light",
+    "linux65-windows-chrome-kitchen-1366x768-light",
+    "linux65-windows-chrome-bar-1366x768-light",
+    "linux65-windows-chrome-orders-1366x768-dark",
+    "linux65-windows-chrome-kitchen-1366x768-dark",
+    "linux65-windows-chrome-bar-1366x768-dark"
+  ],
+  "reviewedRoutes": [
+    "/app/orders",
+    "/app/kitchen",
+    "/app/bar"
+  ],
+  "reviewedViewports": [
+    "1024x768",
+    "1366x768"
+  ],
+  "reviewedThemes": [
+    "light",
+    "dark"
+  ],
+  "allowedReferenceKeys": {
+    "light": [
+      "compact:/app/bar",
+      "compact:/app/kitchen",
+      "compact:/app/orders",
+      "desktop:/app/bar",
+      "desktop:/app/kitchen",
+      "desktop:/app/orders",
+      "short:/app/bar",
+      "short:/app/kitchen",
+      "short:/app/orders",
+      "tablet-landscape:/app/bar",
+      "tablet-landscape:/app/kitchen",
+      "tablet-landscape:/app/orders",
+      "tablet-portrait:/app/bar",
+      "tablet-portrait:/app/kitchen",
+      "tablet-portrait:/app/orders",
+      "wide:/app/bar",
+      "wide:/app/kitchen",
+      "wide:/app/orders"
+    ],
+    "dark": [
+      "compact:/app/bar",
+      "compact:/app/kitchen",
+      "compact:/app/orders",
+      "desktop:/app/bar",
+      "desktop:/app/kitchen",
+      "desktop:/app/orders",
+      "short:/app/bar",
+      "short:/app/kitchen",
+      "short:/app/orders",
+      "tablet-landscape:/app/bar",
+      "tablet-landscape:/app/kitchen",
+      "tablet-landscape:/app/orders",
+      "tablet-portrait:/app/bar",
+      "tablet-portrait:/app/kitchen",
+      "tablet-portrait:/app/orders",
+      "wide:/app/bar",
+      "wide:/app/kitchen",
+      "wide:/app/orders"
+    ]
+  },
+  "allowedChangedEntries": 36,
+  "preservedEntries": 320,
+  "metadataPolicyAndTolerancesUnchanged": true,
+  "application": {
+    "status": "already_applied_by_root",
+    "evidence": "applied-baselines.json",
+    "realBaselineReplay": "real-baseline-replay.json",
+    "replayCases": 356,
+    "replayStructuralFailures": 0,
+    "newBrowserRun": false
+  },
+  "laterSourceIncludedInFinalCandidate": {
+    "sourceSha": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+    "description": "Orders filter-popover anchoring correction. The closed popover does not affect the reviewed shell; this does not assert general equivalence of source versions.",
+    "separateOperationalEvidence": "../operacao-ui-2026-09-13/"
+  },
+  "finalCiRequired": true,
+  "finalCiStatusAtReview": "pending",
+  "limitations": [
+    "Official operational queue fixtures are empty; the separate populated operational matrix remains necessary.",
+    "All twelve screenshots depict default closed views, rendered with reduced motion after font/image readiness; they do not measure initial CLS or frame performance.",
+    "Linux Chrome152 measured the official signatures; Windows Chrome153 rendered the review PNGs. No official Linux PNGs were published.",
+    "This archive does not carry the runtime, downloads or all 356 raw case documents. The verifier checks archived integrity and identity, not fresh runtime bytes or browser execution.",
+    "The original proof and capture-summary pending statuses are preserved as historical evidence; this separate review records the later root decision.",
+    "The final combined candidate still requires a new complete CI after baseline application; CI65 must not be described as green."
+  ]
+}
