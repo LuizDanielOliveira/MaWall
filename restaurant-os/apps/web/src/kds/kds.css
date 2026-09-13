@@ -2884,8 +2884,11 @@
  * AGORA EM UMA LINHA (12/09/2026, verificacao 2). Nem o degrau mais baixo
  * coube e o trilho do passe guarda um pedido que o cozinheiro acabou de tocar
  * (esvazia-lo nao daria altura sem tirar da tela o botao de desfazer). O
- * encaixe liga `is-compact` (`use-kds-fit.ts`): quem | o que falta | acao numa
- * linha so. A lista continua medida e "+N itens" continua dizendo o resto.
+ * encaixe liga `is-compact` (`use-kds-fit.ts`): quem e a acao dividem a
+ * primeira linha e a lista vem logo abaixo, na largura inteira (no meio da
+ * linha o nome do item nao cabia e sobrava so o botao). A lista continua
+ * medida e "+N itens" continua dizendo o resto; o que passa da borda do
+ * cartao conta como corte.
  */
 .kds-focus-zone.is-now.is-compact {
   gap: 4px;
@@ -2894,7 +2897,9 @@
 
 .kds-focus-zone.is-now.is-compact .kds-ticket.zone-now {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-rows: auto;
+  align-content: start;
   align-items: center;
   column-gap: 12px;
   row-gap: 4px;
@@ -2910,15 +2915,9 @@
   grid-column: 1;
 }
 
-.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-items {
-  grid-row: 1;
-  grid-column: 2;
-  align-self: stretch;
-}
-
 .kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > :last-child {
   grid-row: 1;
-  grid-column: 3;
+  grid-column: 2;
   width: auto;
 }
 
