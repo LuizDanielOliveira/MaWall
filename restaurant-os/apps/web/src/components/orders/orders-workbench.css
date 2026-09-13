@@ -323,14 +323,42 @@
 }
 
 @media (max-width: 1100px) and (min-width: 761px) {
+  /* Keep both rows from the first paint: channel counts arrive asynchronously. */
+  .orders-workbench .orders-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+  }
   .orders-workbench .orders-search {
     flex-basis: 240px;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .orders-workbench .orders-origin-seg {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    white-space: nowrap;
   }
   .orders-workbench .orders-origin-option {
     padding-inline: 8px;
   }
+  .orders-workbench .orders-filters {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .orders-workbench .orders-refresh-button {
+    grid-column: 2;
+    grid-row: 2;
+  }
   .orders-workbench .orders-toolbar-actions {
+    grid-column: 3;
+    grid-row: 2;
     margin-inline-start: 0;
+    justify-content: flex-end;
+  }
+  .orders-workbench .orders-active-filters {
+    grid-column: 1 / -1;
   }
   .orders-workbench .orders-workspace {
     grid-template-columns: minmax(270px, 0.85fr) minmax(0, 1.15fr);
