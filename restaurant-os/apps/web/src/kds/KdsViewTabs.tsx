@@ -55,7 +55,8 @@ export function KdsViewTabs({
               onChange(entries[next].id);
               event.currentTarget.parentElement
                 ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-                [next]?.focus();
+                .item(next)
+                ?.focus();
             }}
           >
             <Icon size={15} aria-hidden="true" />

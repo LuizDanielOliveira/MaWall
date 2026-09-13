@@ -10,6 +10,75 @@ import {
 
 const { KdsViewTabs } = loadComponent("kds/KdsViewTabs.tsx");
 const { KdsPopover } = loadComponent("kds/KdsPopover.tsx");
+const { KdsStationSelect } = loadComponent("kds/KdsStationSelect.tsx", {
+  "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+});
+const { resolvePinnedStation } = loadComponent("kds/kds-station-pin.ts");
+
+test("pinned station stays visible when empty, when tickets arrive, and after the queue empties again", async () => {
+  const pin = "Grelha";
+  const station = { id: "station-grill", name: pin };
+  const propsFor = (stations) => ({
+    value: resolvePinnedStation(pin, stations).stationId,
+    stations,
+    locked: true,
+    missingLabel: pin,
+    onChange() {},
+  });
+  const app = await mount(KdsStationSelect, propsFor([]));
+  try {
+    for (const stations of [[], [station], []]) {
+      await app.render(propsFor(stations));
+      const select = app.element.querySelector("select");
+      assert.equal(select.disabled, true);
+      assert.equal(select.value, stations.length ? station.id : pin);
+      assert.equal(select.selectedOptions[0].textContent, pin);
+      assert.notEqual(select.value, "ALL");
+    }
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("unknown pinned scope does not borrow another station's label or imply ALL", async () => {
+  const stations = [{ id: "cold", name: "Cold preparation" }];
+  const resolution = resolvePinnedStation("retired-station", stations);
+  const app = await mount(KdsStationSelect, {
+    value: resolution.stationId,
+    stations,
+    locked: true,
+    onChange() {},
+  });
+  try {
+    assert.equal(resolution.known, false);
+    const select = app.element.querySelector("select");
+    assert.equal(select.value, "retired-station");
+    assert.equal(select.selectedOptions[0].textContent, "retired-station");
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("unlocked station selector can leave a missing saved scope and select ALL", async () => {
+  const values = [];
+  const app = await mount(KdsStationSelect, {
+    value: "missing",
+    stations: [],
+    locked: false,
+    onChange: (value) => values.push(value),
+  });
+  try {
+    const select = app.element.querySelector("select");
+    assert.equal(select.disabled, false);
+    await act(async () => {
+      select.value = "ALL";
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(values, ["ALL"]);
+  } finally {
+    await app.unmount();
+  }
+});
 const { filterPassOrders, filterTicketVMs, EMPTY_EXTRA_FILTERS } =
   loadComponent("kds/kds-model.ts", {
     "../components/production/production.utils": {},

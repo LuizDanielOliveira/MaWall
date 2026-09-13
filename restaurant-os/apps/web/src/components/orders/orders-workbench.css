@@ -10,6 +10,8 @@
 
 .orders-workbench .orders-center-header {
   display: block;
+  /* Filters must clear the reader's sticky header and remain below dialogs. */
+  z-index: var(--ros-z-nav);
   min-block-size: 0;
   padding: 0 0 10px;
   border: 0;

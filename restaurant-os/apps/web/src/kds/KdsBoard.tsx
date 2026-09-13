@@ -107,6 +107,7 @@ import {
 import { passReleaseConcludes, ticketPassRelease } from "./kds-pass-release";
 import { KdsViewTabs } from "./KdsViewTabs";
 import { KdsPopover } from "./KdsPopover";
+import { KdsStationSelect } from "./KdsStationSelect";
 import "../ui/operation-workspace.css";
 import "./kds.css";
 import "./kds-workspace.css";
@@ -1402,21 +1403,13 @@ export function KdsBoard({
                 ))}
               </div>
               <div className="kds-workspace-scope">
-                <select
-                  className="kds-station-select"
-                  value={stationId}
-                  disabled={pinnedStationLocked}
-                  title={pinnedStationName ?? undefined}
-                  aria-label={t("kds.filterbar.stationAria")}
-                  onChange={(event) => setStationId(event.target.value)}
-                >
-                  <option value="ALL">{t("kds.filterbar.allStations")}</option>
-                  {snapshot.stations.map((station) => (
-                    <option key={station.id} value={station.id}>
-                      {station.name}
-                    </option>
-                  ))}
-                </select>
+                <KdsStationSelect
+                  value={effectiveStationId}
+                  stations={snapshot.stations}
+                  locked={pinnedStationLocked}
+                  missingLabel={pinnedStationName}
+                  onChange={setStationId}
+                />
                 <div className="kds-popover-anchor">
                   <button
                     type="button"
