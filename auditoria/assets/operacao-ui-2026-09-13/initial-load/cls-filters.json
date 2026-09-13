@@ -1,0 +1,677 @@
+{
+  "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+  "runtimeHash": "14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337",
+  "cases": [
+    {
+      "width": 768,
+      "theme": "light",
+      "cls": 0.005093495906435021,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 90,
+          "y": 193,
+          "w": 339,
+          "h": 134,
+          "right": 429
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 107,
+            "y": 210,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 268,
+            "y": 210,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 268,
+            "y": 266,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 131.328125,
+            "y": 276,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 340,
+            "y": 288,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 143.328125,
+            "y": 288,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 687.2890625,
+            "y": 168,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 518,
+          "y": 193,
+          "w": 220,
+          "h": 71.59375,
+          "right": 738,
+          "bottom": 264.59375
+        },
+        "viewport": {
+          "w": 768,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "light",
+        "override": false,
+        "width": 768,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 3
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "cls": 0.0068788253164430435,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 90,
+          "y": 193,
+          "w": 339,
+          "h": 134,
+          "right": 429
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 107,
+            "y": 210,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 268,
+            "y": 210,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 268,
+            "y": 266,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 131.328125,
+            "y": 276,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 340,
+            "y": 288,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 143.328125,
+            "y": 288,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 687.2890625,
+            "y": 168,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 518,
+          "y": 193,
+          "w": 220,
+          "h": 71.59375,
+          "right": 738,
+          "bottom": 264.59375
+        },
+        "viewport": {
+          "w": 768,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "dark",
+        "override": false,
+        "width": 768,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 4
+    },
+    {
+      "width": 1024,
+      "theme": "light",
+      "cls": 0.0035365235999109726,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 97.59375,
+          "y": 203.1875,
+          "w": 339,
+          "h": 134,
+          "right": 436.59375
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 114.59375,
+            "y": 220.1875,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 275.59375,
+            "y": 220.1875,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 275.59375,
+            "y": 276.1875,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 138.921875,
+            "y": 286.1875,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 347.59375,
+            "y": 298.1875,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 150.921875,
+            "y": 298.1875,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 935.6953125,
+            "y": 178.1875,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 766.40625,
+          "y": 203.1875,
+          "w": 220,
+          "h": 71.59375,
+          "right": 986.40625,
+          "bottom": 274.78125
+        },
+        "viewport": {
+          "w": 1024,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "light",
+        "override": false,
+        "width": 1024,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 2
+    },
+    {
+      "width": 1024,
+      "theme": "dark",
+      "cls": 0.006226209272432564,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 97.59375,
+          "y": 203.1875,
+          "w": 339,
+          "h": 134,
+          "right": 436.59375
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 114.59375,
+            "y": 220.1875,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 275.59375,
+            "y": 220.1875,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 275.59375,
+            "y": 276.1875,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 138.921875,
+            "y": 286.1875,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 347.59375,
+            "y": 298.1875,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 150.921875,
+            "y": 298.1875,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 935.6953125,
+            "y": 178.1875,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 766.40625,
+          "y": 203.1875,
+          "w": 220,
+          "h": 71.59375,
+          "right": 986.40625,
+          "bottom": 274.78125
+        },
+        "viewport": {
+          "w": 1024,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "dark",
+        "override": false,
+        "width": 1024,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 3
+    },
+    {
+      "width": 1100,
+      "theme": "light",
+      "cls": 0.006044247325305523,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 99.5,
+          "y": 205.09375,
+          "w": 339,
+          "h": 134,
+          "right": 438.5
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 116.5,
+            "y": 222.09375,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 277.5,
+            "y": 222.09375,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 277.5,
+            "y": 278.09375,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 140.828125,
+            "y": 288.09375,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 349.5,
+            "y": 300.09375,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 152.828125,
+            "y": 300.09375,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 1009.7890625,
+            "y": 180.09375,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 840.5,
+          "y": 205.09375,
+          "w": 220,
+          "h": 71.59375,
+          "right": 1060.5,
+          "bottom": 276.6875
+        },
+        "viewport": {
+          "w": 1100,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "light",
+        "override": false,
+        "width": 1100,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 3
+    },
+    {
+      "width": 1100,
+      "theme": "dark",
+      "cls": 0.006044247325305523,
+      "errors": [],
+      "popover": {
+        "found": true,
+        "rect": {
+          "x": 99.5,
+          "y": 205.09375,
+          "w": 339,
+          "h": 134,
+          "right": 438.5
+        },
+        "controls": [
+          {
+            "label": "Filtrar por status",
+            "x": 116.5,
+            "y": 222.09375,
+            "w": 149,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Filtrar por período",
+            "x": 277.5,
+            "y": 222.09375,
+            "w": 132,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": "Ordenar pedidos",
+            "x": 277.5,
+            "y": 278.09375,
+            "w": 144,
+            "h": 44,
+            "ownsPoint": true
+          },
+          {
+            "label": null,
+            "x": 140.828125,
+            "y": 288.09375,
+            "w": 24,
+            "h": 24,
+            "ownsPoint": true
+          }
+        ]
+      },
+      "filterActions": {
+        "sortClick": {
+          "clicked": true,
+          "point": {
+            "x": 349.5,
+            "y": 300.09375,
+            "reachable": true
+          }
+        },
+        "lateClick": {
+          "clicked": true,
+          "point": {
+            "x": 152.828125,
+            "y": 300.09375,
+            "reachable": true
+          }
+        },
+        "sort": "oldest",
+        "lateChecked": true,
+        "activeFilters": "Mais antigosSó atrasadosLimpar filtros",
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-filters-button"
+        }
+      },
+      "tools": {
+        "toolsClick": {
+          "clicked": true,
+          "point": {
+            "x": 1009.7890625,
+            "y": 180.09375,
+            "reachable": true
+          }
+        },
+        "open": true,
+        "rect": {
+          "x": 840.5,
+          "y": 205.09375,
+          "w": 220,
+          "h": 71.59375,
+          "right": 1060.5,
+          "bottom": 276.6875
+        },
+        "viewport": {
+          "w": 1100,
+          "h": 768
+        },
+        "escape": {
+          "closed": true,
+          "focusClass": "orders-tools"
+        }
+      },
+      "config": {
+        "theme": "dark",
+        "override": false,
+        "width": 1100,
+        "strategy": "flex",
+        "summaryDelay": 0
+      },
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "layoutShiftEntries": 3
+    }
+  ],
+  "boundaries": [
+    "Scoped official gate skips structural baseline comparison; this is not the canonical 356-case CI run.",
+    "CLS uses the official empty API fixture and recorder, before any interaction; popup actions happen after the metric snapshot.",
+    "No CSS override, screenshot patching, DOM forcing or production API was used."
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "source": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\restaurant-os\\apps\\web\\dist",
+  "target": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ba20f9f1",
+  "version": {
+    "service": "restaurant-os-web",
+    "commit": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+    "builtAt": "2026-09-13T17:08:54.852Z",
+    "configFingerprint": "sha256:76746c4a1b36a66b"
+  },
+  "directorySha256": "14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337",
+  "sourceUnchangedDuringCopy": true
+}

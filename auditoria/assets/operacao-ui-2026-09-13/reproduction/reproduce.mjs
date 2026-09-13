@@ -7,8 +7,8 @@ import { spawn } from 'node:child_process';
 // Supply --dist=<immutable build> and optionally --dynamic, --only, --label.
 const here = new URL('./', import.meta.url);
 const mode = process.argv.find(arg => arg.startsWith('--harness='))?.slice(10) || 'matrix';
-const names = {matrix:'harness-cb9e6e94.mjs',orders:'orders-functional-cb9e6e94.mjs',pass:'pass-details-cb9e6e94.mjs'};
-if (!(mode in names)) throw new Error('Supported harnesses: matrix, orders, pass');
+const names = {matrix:'harness-ba20f9f1.mjs',orders:'orders-functional-ba20f9f1.mjs',pass:'pass-details-ba20f9f1.mjs',initial:'orders-initial-load-ba20f9f1.mjs'};
+if (!(mode in names)) throw new Error('Supported harnesses: matrix, orders, pass, initial');
 const root=resolve('.tmp/operacao-ui');
 await mkdir(root,{recursive:true});
 const fixtures=await readFile(new URL('fixtures.json',here));

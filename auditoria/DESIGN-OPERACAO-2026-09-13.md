@@ -138,7 +138,7 @@ Metas de desenho, a verificar: em Pedidos sem pendências de entrada, iniciar li
 
 ## Implementação e evidência
 
-O código da interface validado está em `cb9e6e947443fb7ac7a66a535ec3078df484f7e3`, no checkout e branch indicados no início. Nenhuma dependência, fonte tipográfica, contrato de API, migration ou regra financeira foi adicionada pelo redesenho. As mudanças estão nos componentes de Pedidos/Storefront, no KDS, nas duas traduções e no CSS restrito ao espaço operacional. A aplicação conserva os estados remotos e as permissões existentes.
+O código da interface validado está em `ba20f9f1a63b063b7f313b8db9787d07bb05ffd6`, no checkout e branch indicados no início. Nenhuma dependência, fonte tipográfica, contrato de API, migration ou regra financeira foi adicionada pelo redesenho. As mudanças estão nos componentes de Pedidos/Storefront, no KDS, nas duas traduções e no CSS restrito ao espaço operacional. A aplicação conserva os estados remotos e as permissões existentes. Commits posteriores que apenas registram documentação, evidência e referências estruturais devem ser confirmados pelo CI completo antes do merge.
 
 O [pacote de evidência](assets/operacao-ui-2026-09-13/README.md) contém capturas selecionadas, matrizes, identidades dos builds, vereditos e reprodução. As imagens usam dados sintéticos congelados e as rotas reais do build. Nenhum clique desses testes criou pedido, pausou uma loja real ou avisou um parceiro.
 
@@ -149,11 +149,11 @@ Em Pedidos, no cenário preenchido de 1280×640, a comparação com a base aprov
 | Medida | Antes | Redesenho |
 | --- | ---: | ---: |
 | Início da área de lista/detalhe | 389,22 px | 208,59 px |
-| Altura da área de lista/detalhe | 188 px | 399 px |
+| Altura da área de lista/detalhe | 188 px | 394 px |
 | Altura da barra de ferramentas | 70 px | 44 px |
-| Altura do leitor selecionado no redesenho | — | 387 px |
+| Altura do leitor selecionado no redesenho | — | 382 px |
 
-A área de trabalho ganhou 211 px de altura, aproximadamente 112%, sem rolagem externa nesse cenário. O ganho vem da composição, não de ocultar pendências. Nos casos com compra do link já paga e aguardando revisão, há aproximadamente 123 px adicionais de rolagem da página em 1280×640; os comandos continuam alcançáveis. Rolagem vertical necessária não é tratada como defeito de transbordamento horizontal.
+A área de trabalho ganhou 206 px de altura, aproximadamente 110%, sem rolagem externa nesse cenário. O ganho vem da composição, não de ocultar pendências. Nos casos com compra do link já paga e aguardando revisão, a página pode precisar de rolagem adicional em 1280×640; os comandos continuam alcançáveis. Rolagem vertical necessária não é tratada como defeito de transbordamento horizontal.
 
 No Foco dedicado de 1024×768, a revisão encontrou uma segunda linha vazia herdada da cascata CSS. A correção declara uma linha para a composição de duas colunas: o cartão AGORA passa de 204,03 para 432,67 px, mostra o item antes resumido em “+1” e recupera A seguir. Ticket selecionado e Passe são preservados. O ajuste foi confirmado também ao redimensionar 1024 → 1366 → 1024, nas duas aparências e modos.
 
@@ -164,6 +164,7 @@ Capturas de referência e do build final, com dados sintéticos:
 | Tela | Evidência |
 | --- | --- |
 | Pedidos 1280×640 | [Antes](assets/operacao-ui-2026-09-13/screenshots/orders-1280-before-detail.png) · [Depois](assets/operacao-ui-2026-09-13/screenshots/orders-1280-after-detail.png) |
+| Filtros em janelas compactas | [768 px](assets/operacao-ui-2026-09-13/screenshots/orders-filters-768-light.png) · [1024 px](assets/operacao-ui-2026-09-13/screenshots/orders-filters-1024-light.png) |
 | Bar, Grade dedicada escura | [Antes](assets/operacao-ui-2026-09-13/screenshots/bar-grid-kiosk-dark-before.png) · [Depois](assets/operacao-ui-2026-09-13/screenshots/bar-grid-kiosk-dark-after.png) |
 | Cozinha, Foco | [1024×768 escuro](assets/operacao-ui-2026-09-13/screenshots/kitchen-focus-1024-dark.png) · [1366×768 claro](assets/operacao-ui-2026-09-13/screenshots/kitchen-focus-1366-light.png) |
 | Cozinha, Fluxo | [1366×768 escuro](assets/operacao-ui-2026-09-13/screenshots/kitchen-flow-1366-dark.png) · [Espaço equivalente a 150%](assets/operacao-ui-2026-09-13/screenshots/kitchen-flow-equivalent-150-dark.png) |
@@ -183,8 +184,13 @@ Capturas de referência e do build final, com dados sintéticos:
 | Código interno com dois sinais `#` | Identificador aparecia como `##B-C4DA68`. | Prefixo apresentado uma vez, com seleção e código interno preservados. |
 | Giro infinito e pulso declarativo no Passe | Movimento em repouso/aba oculta e pulso em remontagens. | Indicador de preparo estático; eventos continuam animados pelo motor existente. |
 | Linha vazia em Foco 1024 | Item principal escondido apesar do espaço disponível. | Correção da cascata de linhas, sem modificar ranking, fitting ou proteção de seleção. |
+| Aviso offline claro em Cozinha/Bar | Texto com contraste de 4,364:1, abaixo do mínimo de 4,5:1. | Token de perigo forte no aviso; razão calculada de 6,21:1 no claro e 7,84:1 no escuro. |
+| Contagens assíncronas deslocavam a barra de Pedidos | Em 1024 px, a chegada dos totais empurrava ações para outra linha; CLS de aproximadamente 0,138 no CI. | Grade explícita de duas linhas entre 761 e 1100 px, mantendo busca/origens e comandos em posições estáveis. |
+| Filtros fora da janela na composição compacta | A ancoragem pela direita deixava parte do painel fora da borda esquerda. | Ancoragem pelo início no mesmo intervalo; Ferramentas conserva alinhamento à direita. |
 
 Os primeiros defeitos da nova composição foram corrigidos antes de sua aprovação visual. Portal, conteúdo longo, prefixo e comportamento de Foco também tinham manifestações na base anterior. A classificação e as contraprovas estão no pacote de evidência; um teste concluído não foi usado para ignorar um defeito visível.
+
+O CI diagnóstico `34768743924`, sobre `ae16ace2`, passou na suíte estática, de banco e integração, mas reprovou 14 dos 356 casos de navegador: 12 por contraste do aviso offline e dois por CLS de Pedidos em 1024×768. Essas reprovações eram defeitos reais de qualidade, anteriores à comparação estrutural; não se atualizou referência para aceitá-las. A prova de carregamento mostrou que as contagens assíncronas aumentavam a largura das origens e deslocavam os comandos. Uma primeira tentativa de reservar apenas a largura das ações ainda criava uma terceira linha em 768 px e foi descartada. A grade de duas linhas resolveu a causa; em seguida, a prova de cliques descobriu e corrigiu a ancoragem do painel de Filtros.
 
 ### Validação local concluída
 
@@ -194,16 +200,17 @@ Os primeiros defeitos da nova composição foram corrigidos antes de sua aprova�
 | Suíte web | 2.256 testes passaram, zero falhas ou testes pulados. |
 | Lint web | Passou; orçamento existente de dependências de hooks em 36/39. |
 | Gates locais | Bundle, segurança, exposição de segredos, acessibilidade estrutural, design, tokens, i18n e orçamento de integração: oito passaram. |
-| Movimento no navegador | Seis cenários separados: Grade, Estações e Passe × movimento normal/reduzido. Todos passaram no build `cb9e6e94`. |
+| Movimento no navegador | Seis cenários separados: Grade, Estações e Passe × movimento normal/reduzido. Todos passaram no build `ba20f9f1`. |
 | Controles funcionais | Filtros reais, resumo/limpeza de recorte, impressão e aviso fora de Ferramentas, retomada, código interno, detalhe de nove itens e retorno de foco verificados com respostas simuladas. |
+| Qualidade inicial e menus compactos | Gate oficial filtrado: seis casos de Pedidos/Cozinha/Bar em 1024 px × temas passaram, incluindo contraste e CLS. Seis sondas adicionais em 768/1024/1100 px × temas passaram, com CLS máximo de 0,006879 e cliques reais de ordenação/atraso, Escape e Ferramentas. |
 
-O build local foi gerado em `2026-09-13T16:38:37.304Z`, com `configFingerprint=sha256:76746c4a1b36a66b`. A cópia imutável usada no navegador tem SHA256 `555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4`. A referência é o artefato oficial do CI de `5144af0d`, cuja árvore Git é idêntica ao merge `319d7fb9`; seus bytes foram verificados antes da comparação.
+O build local foi gerado em `2026-09-13T17:08:54.852Z`, com `configFingerprint=sha256:76746c4a1b36a66b`. A cópia imutável usada no navegador tem SHA256 `14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337`. A referência é o artefato oficial do CI de `5144af0d`, cuja árvore Git é idêntica ao merge `319d7fb9`; seus bytes foram verificados antes da comparação.
 
-O gate de tamanho mediu JavaScript inicial em 157,73 KiB gzip, abaixo do teto existente de 165 KiB, e CSS global em 65,88/70 KiB. A estimativa de transferência de scripts por rota, em Brotli com overhead de cabeçalhos, ficou em 359,64/400 KiB para Pedidos e 357,72/400 KiB para Cozinha/Bar. São medidas do bundle, não promessas de latência, FPS ou desempenho em hardware de cozinha.
+O gate de tamanho mediu JavaScript inicial em 157,72 KiB gzip, abaixo do teto existente de 165 KiB, e CSS global em 65,88/70 KiB. A estimativa de transferência de scripts por rota, em Brotli com overhead de cabeçalhos, ficou em 359,61/400 KiB para Pedidos e 357,73/400 KiB para Cozinha/Bar. São medidas do bundle, não promessas de latência, FPS ou desempenho em hardware de cozinha.
 
 Na prova dinâmica, refetch idêntico e filtros não criam novos movimentos, não há IDs duplicados e os cartões estabilizam. Nos três casos de movimento normal havia animação ativa antes da troca nativa de aba; depois de `document.hidden=true`, os efeitos observados foram cancelados. Movimento reduzido não mantém efeitos acima de 1 ms. Esses resultados não constituem medição de FPS ou um teto global de oito efeitos simultâneos.
 
-A repetição final dos 100 casos estáticos terminou no mesmo build `cb9e6e94`: zero erros do instrumento ou de execução, geometria instável, transbordamento horizontal ou controles inalcançáveis após rolagem. As sondas dos 76 casos KDS renderizados não encontraram botões/links ultrapassando cartões nem colisões entre cabeçalho e relógio. As 19 seleções de Pedidos permaneceram coerentes; os diálogos KDS exercitados conservaram navegação e fechamento. Esses 100 casos e os seis dinâmicos são conjuntos separados, com matrizes e vereditos próprios.
+A repetição final dos 100 casos estáticos terminou em `2026-09-13T17:19:04.179Z`, no mesmo build `ba20f9f1`: zero erros do instrumento ou de execução, geometria instável, transbordamento horizontal ou controles inalcançáveis após rolagem. As sondas dos 76 casos KDS renderizados não encontraram botões/links ultrapassando cartões nem colisões entre cabeçalho e relógio. As 19 seleções de Pedidos permaneceram coerentes; os diálogos KDS exercitados conservaram navegação e fechamento. Esses 100 casos, os seis dinâmicos e as provas de qualidade inicial são conjuntos separados, com matrizes e vereditos próprios. O resultado anterior de `cb9e6e94` se limitava aos critérios estáticos/dinâmicos então medidos e não certificava contraste ou CLS inicial.
 
 ### Limites e publicação
 

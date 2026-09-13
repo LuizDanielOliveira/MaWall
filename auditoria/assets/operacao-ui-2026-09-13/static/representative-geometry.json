@@ -1,0 +1,507 @@
+{
+  "cases": [
+    {
+      "run": "before-final",
+      "source": "5144af0daf76fefea7a4de7d8714a718c4421e5f",
+      "runtimeHash": "ee348e9ce0bdaa01682d6ec04c05daf24ec57e4c8d12e1d0bcdaca655531b9f8",
+      "harnessHash": "ce6c30427a03ce18a3528218c178d2afa0fddd3c7567e061803bc72d0dfa8546",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "case": {
+        "route": "orders",
+        "view": "list",
+        "mode": "integrated",
+        "theme": "light",
+        "w": 1280,
+        "h": 640,
+        "zoom": 1,
+        "state": "rich",
+        "motion": "normal",
+        "group": "viewport",
+        "detail": true,
+        "id": "43-viewport-orders-list-integrated-light-1280x640-100-rich-normal"
+      },
+      "scope": {
+        "class": "commerce-v2 commerce-v2--orders orders-center",
+        "rect": {
+          "x": 112,
+          "y": 179.95,
+          "w": 1124,
+          "h": 397.27,
+          "right": 1236,
+          "bottom": 577.22
+        }
+      },
+      "content": {
+        "class": "orders-workspace",
+        "rect": {
+          "x": 112,
+          "y": 389.22,
+          "w": 1124,
+          "h": 188,
+          "right": 1236,
+          "bottom": 577.22
+        },
+        "viewportAreaRatio": 0.258
+      },
+      "toolbar": {
+        "x": 112,
+        "y": 256.5,
+        "w": 1124,
+        "h": 70,
+        "right": 1236,
+        "bottom": 326.5
+      },
+      "documentOverflowY": 0,
+      "stable": true,
+      "list": {
+        "class": "orders-list",
+        "rect": {
+          "x": 113,
+          "y": 161.8125,
+          "w": 497.671875,
+          "h": 472
+        },
+        "scrollTop": 8,
+        "scrollHeight": 1900,
+        "clientHeight": 472,
+        "paddingTop": "12px",
+        "paddingBottom": "12px",
+        "overflowY": "auto"
+      },
+      "reader": {
+        "class": "order-detail-panel",
+        "rect": {
+          "x": 625.265625,
+          "y": 107.21875,
+          "w": 610.734375,
+          "h": 528
+        },
+        "scrollTop": 0,
+        "scrollHeight": 1520,
+        "clientHeight": 526,
+        "paddingTop": "0px",
+        "paddingBottom": "20px",
+        "overflowY": "auto"
+      },
+      "selection": [
+        {
+          "id": "5120",
+          "class": "order-card order-row is-selected is-late",
+          "rect": {
+            "x": 125,
+            "y": 200.40625,
+            "w": 463.671875,
+            "h": 93.078125
+          },
+          "scrollTop": 0,
+          "scrollHeight": 91,
+          "clientHeight": 91,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "hidden"
+        }
+      ],
+      "windowY": 270,
+      "ancestors": [
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": -270,
+            "w": 1268,
+            "h": 937.21875
+          },
+          "scrollTop": 270,
+          "scrollHeight": 937,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": -270,
+            "w": 1268,
+            "h": 937.21875
+          },
+          "scrollTop": 0,
+          "scrollHeight": 937,
+          "clientHeight": 937,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-content",
+          "rect": {
+            "x": 80,
+            "y": -203.40625,
+            "w": 1188,
+            "h": 870.625
+          },
+          "scrollTop": 0,
+          "scrollHeight": 871,
+          "clientHeight": 871,
+          "paddingTop": "32px",
+          "paddingBottom": "32px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-main",
+          "rect": {
+            "x": 80,
+            "y": -270,
+            "w": 1188,
+            "h": 937.21875
+          },
+          "scrollTop": 0,
+          "scrollHeight": 937,
+          "clientHeight": 937,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        }
+      ]
+    },
+    {
+      "run": "after-cb9e6e94-final",
+      "source": "cb9e6e947443fb7ac7a66a535ec3078df484f7e3",
+      "runtimeHash": "555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4",
+      "harnessHash": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "case": {
+        "route": "orders",
+        "view": "list",
+        "mode": "integrated",
+        "theme": "light",
+        "w": 1280,
+        "h": 640,
+        "zoom": 1,
+        "state": "rich",
+        "motion": "normal",
+        "group": "viewport",
+        "detail": true,
+        "internalCode": false,
+        "richTicket": false,
+        "id": "43-viewport-orders-list-integrated-light-1280x640-100-rich-normal"
+      },
+      "scope": {
+        "class": "commerce-v2 commerce-v2--orders orders-center operation-workspace orders-workbench",
+        "rect": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 497,
+          "right": 1236,
+          "bottom": 607.59
+        }
+      },
+      "content": {
+        "class": "orders-workspace",
+        "rect": {
+          "x": 112,
+          "y": 208.59,
+          "w": 1124,
+          "h": 399,
+          "right": 1236,
+          "bottom": 607.59
+        },
+        "viewportAreaRatio": 0.547
+      },
+      "toolbar": {
+        "x": 112,
+        "y": 110.59,
+        "w": 1124,
+        "h": 44,
+        "right": 1236,
+        "bottom": 154.59
+      },
+      "documentOverflowY": 0,
+      "stable": true,
+      "list": {
+        "class": "orders-list",
+        "rect": {
+          "x": 112,
+          "y": 291.59375,
+          "w": 494.546875,
+          "h": 316
+        },
+        "scrollTop": 0,
+        "scrollHeight": 1888,
+        "clientHeight": 316,
+        "paddingTop": "0px",
+        "paddingBottom": "12px",
+        "overflowY": "auto"
+      },
+      "reader": {
+        "class": "order-detail-panel",
+        "rect": {
+          "x": 606.546875,
+          "y": 220.59375,
+          "w": 629.453125,
+          "h": 387
+        },
+        "scrollTop": 0,
+        "scrollHeight": 1463,
+        "clientHeight": 385,
+        "paddingTop": "0px",
+        "paddingBottom": "20px",
+        "overflowY": "auto"
+      },
+      "selection": [
+        {
+          "id": "5120",
+          "class": "order-card order-row is-selected is-late",
+          "rect": {
+            "x": 112,
+            "y": 324.1875,
+            "w": 470.546875,
+            "h": 93.078125
+          },
+          "scrollTop": 0,
+          "scrollHeight": 91,
+          "clientHeight": 91,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "hidden"
+        }
+      ],
+      "windowY": 0,
+      "ancestors": [
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 1268,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 1268,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-content",
+          "rect": {
+            "x": 80,
+            "y": 78.59375,
+            "w": 1188,
+            "h": 561.40625
+          },
+          "scrollTop": 0,
+          "scrollHeight": 561,
+          "clientHeight": 561,
+          "paddingTop": "32px",
+          "paddingBottom": "32px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-main",
+          "rect": {
+            "x": 80,
+            "y": 0,
+            "w": 1188,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        }
+      ]
+    },
+    {
+      "run": "after-ba20f9f1-final",
+      "source": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+      "runtimeHash": "14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337",
+      "harnessHash": "fbbd3a6873f20ca19c3aa616e768935ad77094aaf095df2b23c0d03027d6b280",
+      "fixtureHash": "89430b731fc1be2cf7d89fc990af53701178b19ba672dadbac774c6f14372f2b",
+      "browser": "Chrome/153.0.8010.36",
+      "case": {
+        "route": "orders",
+        "view": "list",
+        "mode": "integrated",
+        "theme": "light",
+        "w": 1280,
+        "h": 640,
+        "zoom": 1,
+        "state": "rich",
+        "motion": "normal",
+        "group": "viewport",
+        "detail": true,
+        "internalCode": false,
+        "richTicket": false,
+        "id": "43-viewport-orders-list-integrated-light-1280x640-100-rich-normal"
+      },
+      "scope": {
+        "class": "commerce-v2 commerce-v2--orders orders-center operation-workspace orders-workbench",
+        "rect": {
+          "x": 112,
+          "y": 110.59,
+          "w": 1124,
+          "h": 492,
+          "right": 1236,
+          "bottom": 602.59
+        }
+      },
+      "content": {
+        "class": "orders-workspace",
+        "rect": {
+          "x": 112,
+          "y": 208.59,
+          "w": 1124,
+          "h": 394,
+          "right": 1236,
+          "bottom": 602.59
+        },
+        "viewportAreaRatio": 0.541
+      },
+      "toolbar": {
+        "x": 112,
+        "y": 110.59,
+        "w": 1124,
+        "h": 44,
+        "right": 1236,
+        "bottom": 154.59
+      },
+      "documentOverflowY": 0,
+      "stable": true,
+      "list": {
+        "class": "orders-list",
+        "rect": {
+          "x": 112,
+          "y": 291.59375,
+          "w": 494.546875,
+          "h": 311
+        },
+        "scrollTop": 0,
+        "scrollHeight": 1888,
+        "clientHeight": 311,
+        "paddingTop": "0px",
+        "paddingBottom": "12px",
+        "overflowY": "auto"
+      },
+      "reader": {
+        "class": "order-detail-panel",
+        "rect": {
+          "x": 606.546875,
+          "y": 220.59375,
+          "w": 629.453125,
+          "h": 382
+        },
+        "scrollTop": 0,
+        "scrollHeight": 1463,
+        "clientHeight": 380,
+        "paddingTop": "0px",
+        "paddingBottom": "20px",
+        "overflowY": "auto"
+      },
+      "selection": [
+        {
+          "id": "5120",
+          "class": "order-card order-row is-selected is-late",
+          "rect": {
+            "x": 112,
+            "y": 324.1875,
+            "w": 470.546875,
+            "h": 93.078125
+          },
+          "scrollTop": 0,
+          "scrollHeight": 91,
+          "clientHeight": 91,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "hidden"
+        }
+      ],
+      "windowY": 0,
+      "ancestors": [
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 1268,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 1268,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-content",
+          "rect": {
+            "x": 80,
+            "y": 78.59375,
+            "w": 1188,
+            "h": 561.40625
+          },
+          "scrollTop": 0,
+          "scrollHeight": 561,
+          "clientHeight": 561,
+          "paddingTop": "32px",
+          "paddingBottom": "32px",
+          "overflowY": "visible"
+        },
+        {
+          "class": "app-main",
+          "rect": {
+            "x": 80,
+            "y": 0,
+            "w": 1188,
+            "h": 640
+          },
+          "scrollTop": 0,
+          "scrollHeight": 640,
+          "clientHeight": 640,
+          "paddingTop": "0px",
+          "paddingBottom": "0px",
+          "overflowY": "visible"
+        }
+      ]
+    }
+  ],
+  "interpretation": "Use current ba20 measurements. Its workspace/list/reader are 5px shorter than the recorded cb9 sample; the reason for that difference was not established. Their starting coordinates and selection match, document overflow is zero, and idle geometry is stable. The source changes to Orders between cb9 and ba20 are scoped to 761–1100px, outside this 1280px case."
+}

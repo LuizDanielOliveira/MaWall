@@ -22,15 +22,15 @@
       "caseCount": 100
     },
     "after": {
-      "name": "after-cb9e6e94-final",
-      "label": "after-cb9e6e94-final",
-      "started": "2026-09-13T16:40:48.835Z",
-      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-cb9e6e94",
-      "distHash": "555f5c60f8323ce9eb1c08156634e1dd75ea0ab77333ac7e94d3c46f116485c4",
+      "name": "after-ba20f9f1-final",
+      "label": "after-ba20f9f1-final",
+      "started": "2026-09-13T17:14:09.318Z",
+      "dist": "C:\\Users\\Luiz\\Documents\\GitHub\\MaWall\\.tmp\\operacao-ui\\candidate-ba20f9f1",
+      "distHash": "14a9766ac9a1992862f694747d04c0e6089cb633a023658936d3ededde7f6337",
       "manifest": {
         "service": "restaurant-os-web",
-        "commit": "cb9e6e947443fb7ac7a66a535ec3078df484f7e3",
-        "builtAt": "2026-09-13T16:38:37.304Z",
+        "commit": "ba20f9f1a63b063b7f313b8db9787d07bb05ffd6",
+        "builtAt": "2026-09-13T17:08:54.852Z",
         "configFingerprint": "sha256:76746c4a1b36a66b"
       },
       "externalUrl": null,
@@ -1890,9 +1890,9 @@
         },
         "list": {
           "x": 97.59,
-          "y": 356.78,
+          "y": 360.78,
           "w": 377.73,
-          "h": 385.39,
+          "h": 381.39,
           "right": 475.33,
           "bottom": 742.17
         },
@@ -1951,9 +1951,9 @@
         },
         "list": {
           "x": 97.59,
-          "y": 356.78,
+          "y": 360.78,
           "w": 377.73,
-          "h": 385.39,
+          "h": 381.39,
           "right": 475.33,
           "bottom": 742.17
         },
@@ -2013,17 +2013,17 @@
           "x": 112,
           "y": 110.59,
           "w": 1124,
-          "h": 497,
+          "h": 492,
           "right": 1236,
-          "bottom": 607.59
+          "bottom": 602.59
         },
         "list": {
           "x": 112,
           "y": 291.59,
           "w": 494.55,
-          "h": 316,
+          "h": 311,
           "right": 606.55,
-          "bottom": 607.59
+          "bottom": 602.59
         },
         "visibleCards": 4,
         "documentOverflowY": 0
@@ -2081,17 +2081,17 @@
           "x": 112,
           "y": 110.59,
           "w": 1124,
-          "h": 496,
+          "h": 492,
           "right": 1236,
-          "bottom": 606.59
+          "bottom": 602.59
         },
         "list": {
           "x": 112,
           "y": 291.59,
           "w": 494.55,
-          "h": 315,
+          "h": 311,
           "right": 606.55,
-          "bottom": 606.59
+          "bottom": 602.59
         },
         "visibleCards": 4,
         "documentOverflowY": 0
@@ -2421,17 +2421,17 @@
           "x": 118,
           "y": 116.59,
           "w": 1752,
-          "h": 925,
+          "h": 924,
           "right": 1870,
-          "bottom": 1041.59
+          "bottom": 1040.59
         },
         "list": {
           "x": 118,
           "y": 297.59,
           "w": 770.88,
-          "h": 744,
+          "h": 743,
           "right": 888.88,
-          "bottom": 1041.59
+          "bottom": 1040.59
         },
         "visibleCards": 8,
         "documentOverflowY": 0
@@ -2625,17 +2625,17 @@
           "x": 118,
           "y": 116.59,
           "w": 2392,
-          "h": 1285,
+          "h": 1284,
           "right": 2510,
-          "bottom": 1401.59
+          "bottom": 1400.59
         },
         "list": {
           "x": 118,
           "y": 297.59,
           "w": 1052.47,
-          "h": 1104,
+          "h": 1103,
           "right": 1170.47,
-          "bottom": 1401.59
+          "bottom": 1400.59
         },
         "visibleCards": 11,
         "documentOverflowY": 0
@@ -4950,7 +4950,7 @@
         "listScrollBefore": 0,
         "listScrollAfter": 0,
         "windowYBefore": 0,
-        "windowYAfter": 84
+        "windowYAfter": 82
       }
     },
     {
