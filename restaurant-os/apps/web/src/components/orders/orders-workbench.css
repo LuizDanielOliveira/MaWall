@@ -347,6 +347,10 @@
     grid-row: 2;
     justify-self: start;
   }
+  .orders-workbench .orders-filters-popover {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
   .orders-workbench .orders-refresh-button {
     grid-column: 2;
     grid-row: 2;
