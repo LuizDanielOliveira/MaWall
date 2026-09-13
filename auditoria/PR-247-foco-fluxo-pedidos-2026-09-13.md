@@ -255,7 +255,7 @@ A primeira rodada Chromium do gate padrão cobriu Cozinha, Bar e Pedidos vazios 
 
 Em Pedidos preenchidos, a primeira seleção em 1280×640 terminou com painel em `y=100`, altura de 528 px, borda inferior em 628 px e 395 px de área útil sob o topo. O clique por coordenadas na confirmação de entrega abriu o formulário de código. A captura abaixo é uma fixture local com nomes, valores e documento fictícios:
 
-A rodada final cobriu 1920×1080, 1366×768 e 1280×640 × claro/escuro × movimento normal/reduzido: 12 combinações, com 84 capturas de estados de pagamento, logística, legado e indisponibilidade. Não houve erro JavaScript nem overflow horizontal. Os 12 cliques reais na confirmação abriram o formulário. O pedido legado permaneceu em rota e as contagens incompatíveis de Todos/iFood foram omitidas. Conforme o cenário, a primeira seleção baixa terminou entre `y=97` e `y=100`, sempre com a borda inferior dentro da janela.
+A rodada final cobriu 1920×1080, 1366×768 e 1280×640 × claro/escuro × movimento normal/reduzido: 12 combinações, com 84 capturas de estados de pagamento, logística, legado e indisponibilidade. Não houve erro JavaScript nem overflow horizontal. Os 12 cliques reais na confirmação abriram o formulário. O pedido legado permaneceu em rota e as contagens incompatíveis de Todos/iFood foram omitidas. Com logística disponível, a primeira seleção baixa terminou entre `y=97` e `y=100`. No cenário indisponível com movimento reduzido, o painel terminou em `y=112,22` e borda inferior `640,22`, dentro da tolerância geométrica de 1 px do harness; isso não impediu leitura ou ação.
 
 ![Pedidos em 1280×640, tema claro, com ação e pagamento acessíveis](assets/pr-247/pedidos-1280-claro.png)
 
