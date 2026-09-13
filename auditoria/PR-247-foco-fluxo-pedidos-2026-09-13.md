@@ -273,6 +273,32 @@ No Redpanda, root prepara o volume e o entrypoint usa `setpriv` para UID/GID 101
 
 Existe um acompanhamento de hardening preexistente: tornar o entrypoint proprietário de root e provar que UID 101 não consegue reescrevê-lo, protegendo também um possível reinício do mesmo writable layer após comprometimento do processo. Essa condição não foi explorada nesta análise. Nenhum deploy de infraestrutura foi alterado nesta entrega de interface.
 
+### Revisão da referência visual após a matriz completa
+
+O [run 34757079156, candidato `a9175126`](https://github.com/LuizDanielOliveira/MaWall/actions/runs/34757079156) aprovou os checks estáticos, a suíte completa e a execução dos 356 casos Chromium. A agregação final, porém, **falhou em 22 comparações estruturais**: 12 de Pedidos e dez de Impacto. A passagem dos oito shards não foi tratada como aprovação da matriz; o merge ficou suspenso para analisar essas diferenças.
+
+Em Pedidos, a referência anterior tinha 31 controles e 40 âncoras; a tela atual tem 33 e 42. Cinco selects e um checkbox deixaram de ficar sempre visíveis; quatro botões de origem, o botão Filtros e três chips foram acrescentados. O saldo é exatamente dois controles. Essa barra veio do PR #246, já incorporado à base `799a1f4d`, enquanto a referência estrutural geral foi gravada em `eef6df48`, de 08/09. O PR #247 acrescenta a fila vazia compacta e sua mensagem curta.
+
+| Pedidos, ambos os temas | Banda anterior de texto estável | Banda atual |
+| --- | --- | --- |
+| Tablet portrait | 1.184 | 800 |
+| Tablet landscape | 1.216 | 832 |
+| Short, compact, desktop e wide | 1.248 | 832 |
+
+A revisão complementar produziu 24 capturas, em seis resoluções e dois temas, com filtros fechados e abertos. Os quatro filtros de estado, período, ordenação e atraso continuam acessíveis. Título, abas, pausa e mensagem da fila vazia permanecem visíveis, com quebra em 768 px. Não houve overflow horizontal nem erro JavaScript. A banda de texto menor corresponde à apresentação recolhida; não é evidência de perda de ações.
+
+As medições utilizadas para a atualização restrita vêm do artefato Linux do próprio run: 356 casos, oito shards, SHA de aplicação `a91751266869f4de545bf24c7437a0dadbf625e0`, dist `3c5f3a7f1763f0524f642990f31717c3f6683235e6b9160858ae1295dc14533d` e Chrome `152.0.7977.82`. A inspeção local serve para revisar a interface; suas medidas Windows não substituem as assinaturas Linux. Os fingerprints originais são preservados, e a atualização de referências exige uma nova rodada remota com os fingerprints novos.
+
+O artefato de build `web-browser-dist-34757079156-1` também foi baixado separadamente. Seus 383 arquivos tiveram bytes, tamanhos e hashes verificados pela reconstrução do manifesto GO com a função oficial. O hash do diretório de runtime corresponde exatamente ao dist acima; somente o sidecar do manifesto foi excluído da cópia de runtime, como o workflow determina. O download original e o dist local permaneceram intactos.
+
+Em Impacto, a âncora zero é o `h2#impact-title`, cuja largura acompanha seu contêiner; a âncora 36 é o primeiro campo de data. O baseline de 08/09 esperava título com 476 px e input com 140 px, enquanto a medição Linux atual apresenta 496 px e 132 px. Referências anteriores, de 16/08 até 07/09, já tinham 496/132. Somente esse histórico não bastou para atribuir a diferença à referência.
+
+Foi então exportado `main@799a1f4d` para `.tmp/pr247-impact-main-799a1f4d`, sem mudar branch/worktree e sem alterar o dist do checkout de trabalho. Seu build foi comparado ao candidato `a9175126` no mesmo Chrome Windows `153.0.8010.36`, com as mesmas fixtures e tema escuro, em 1024×768, 1280×640 e 1440×900. Oito seletores por viewport — título, pai, parágrafo, timezone, faixa de datas, dois inputs e presets — tiveram métricas, estilos de fonte e layout idênticos nas 24 comparações. Não houve erro JavaScript nem overflow do documento ou do hero. As três capturas de main e HEAD também foram idênticas byte a byte; sua inspeção confirmou a mesma interface. Isso demonstra que a divergência medida não foi introduzida pelo PR #247; a causa histórica exata da gravação de 08/09 não foi determinada. Não se atribui a diferença ao sistema operacional ou à versão do Chrome sem prova.
+
+A atualização usa `auditStructuralBaseline` com `merge:true`, sobre os resultados Linux validados: seis casos de Pedidos por tema e somente os cinco casos divergentes de Impacto por tema. São **22 entradas substituídas e 334 preservadas**, incluindo os dois casos de Impacto em tablet portrait que já passavam. Chaves, metadados, assinaturas e ausência de mudanças nas demais entradas são conferidos; nenhuma tolerância é aumentada. A comparação offline das 356 medições é uma verificação do delta, não uma nova execução do navegador. O candidato com as referências corrigidas deve obter nova agregação remota verde antes da integração; o resultado e os links ficam registrados no PR.
+
+[Registro verificável da revisão](assets/pr-247/baseline-review.json): identidades do CI/build, 22 chaves e assinaturas anteriores/novas, 334 entradas preservadas, comparação completa sem diferenças após a atualização proposta e hashes dos três pares de capturas main/HEAD. Os 16 testes do validador de evidências também passaram após aplicar as referências.
+
 ## 7. Integração e rastreabilidade
 
 As correções foram gravadas no checkout anunciado, sem reescrever os commits recebidos:
@@ -285,7 +311,10 @@ As correções foram gravadas no checkout anunciado, sem reescrever os commits r
 | `44ee0c87` | Paginação KDS, instruções completas, teclado e encaixe. |
 | `29046c18` | Retorno do foco após remontagem do cartão. |
 | `758eb521` | Entregas operacionais na lista e detalhe utilizável em janela baixa. |
+| `4df92956` | Relatório detalhado e três capturas das fixtures. |
+| `da19fe3d` | Construção do DOM de teste sem sinks HTML, atendendo ao SAST. |
+| `a9175126` | Contagens das suites e triagem dos oito alertas informacionais. |
 
-O commit de documentação acrescenta este relatório e três capturas de fixtures. `services/api`, migrations e `.github/workflows` não possuem diff contra a base examinada. Nenhuma baseline foi relaxada para aceitar o resultado. A descrição do PR solicita a matriz completa de 356 casos Chromium, além dos checks obrigatórios e da suíte completa de banco e integração.
+`services/api`, migrations e `.github/workflows` não possuem diff contra a base examinada. A revisão das referências visuais é descrita acima; não aumenta tolerâncias nem modifica políticas, guards ou proteções. A descrição do PR solicita a matriz completa de 356 casos Chromium, além dos checks obrigatórios e da suíte completa de banco e integração.
 
 Critério de integração: candidato publicado idêntico ao revisado; base atualizada; checks obrigatórios aprovados; suíte completa e matriz solicitada sem falhas; merge normal, sem bypass nem force-push. O resultado remoto, seu horário e o SHA do merge são registrados pelo próprio PR #247. Os checks do PR constituem a evidência do candidato, não uma afirmação de implantação em produção.
