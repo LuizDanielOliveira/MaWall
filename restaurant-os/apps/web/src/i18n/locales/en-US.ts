@@ -2865,6 +2865,37 @@ const enUS: TranslationResource = {
       back: "Back",
       cancelling: "Cancelling...",
       confirmCancel: "Confirm cancellation",
+      /** Accessible name of the shortcut row (table, kitchen, bill). */
+      linksAria: "Order shortcuts",
+    },
+    /**
+     * The two channel-order cards in the detail: DELIVERY (who comes, which
+     * codes, where to) and PAYMENT (collect or not, how much).
+     */
+    channelCard: {
+      deliveryTitle: "Delivery",
+      takeoutTitle: "Pickup",
+      dineInTitle: "Dine-in",
+      paymentTitle: "Payment",
+      modeIfood: "iFood courier",
+      modeMerchant: "Own delivery",
+      modeTakeout: "Counter pickup",
+      pickupLabel: "Pickup",
+      localizerLabel: "Locator",
+      pickupShortHint: "Check it with the courier",
+      localizerShortHint: "Call, then dial this code",
+      codeHistory: "Order closed · codes kept for reference",
+      reference: "Ref.: {{reference}}",
+      events_one: "{{count}} iFood event",
+      events_other: "{{count}} iFood events",
+    },
+    /** Per-station ticket status in the detail production list. */
+    ticketStatus: {
+      open: "Queued",
+      inPreparation: "In preparation",
+      ready: "Ready",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
     },
     channelLogistics: {
       title: "Channel logistics",
@@ -2905,6 +2936,7 @@ const enUS: TranslationResource = {
           "iFood delivery requested the cancellation",
         consumerCancellationAccepted: "Customer cancellation accepted",
         consumerCancellationDenied: "Customer cancellation denied",
+        cancelled: "Order cancelled on iFood",
       },
       checkPickup: "Check the pickup code",
       pickupCheckLabel: "Type the code the courier stated",
@@ -3078,6 +3110,12 @@ const enUS: TranslationResource = {
       benefitMerchant: "Store coupon",
       benefitOther: "Coupon ({{sponsor}})",
       document: "Customer tax ID (invoice)",
+      prepaidHint: "Do not collect on delivery",
+      collectAmount: "Collect on delivery · {{amount}}",
+      deliveryFee: "Delivery fee",
+      partnerFees: "iFood fees",
+      divergence:
+        "{{amount}} difference between the iFood total and the item sum",
     },
     channelReady: {
       button: "Notify it's ready",

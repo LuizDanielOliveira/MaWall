@@ -580,12 +580,10 @@
   /*
    * PRESO no topo: o painel rola por dentro (e sempre rolou), entao um botao no
    * comeco do fluxo saia da tela na primeira rolagem — numa largura em que a
-   * folha tapa a lista inteira, isso e o operador sem saida visivel.
+   * folha tapa a lista inteira, isso e o operador sem saida visivel. Quem
+   * prende agora e o bloco do topo (`.order-detail-top`), que carrega o botao.
    */
   .orders-center .order-detail-back {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 10;
     display: inline-flex;
   }
 
@@ -636,6 +634,1202 @@
   to {
     opacity: 0;
   }
+}
+
+/* ==========================================================================
+   O DETALHE DO PEDIDO — bloco preso no topo, cartoes e o iFood legivel
+   ========================================================================== */
+
+/*
+ * GEOMETRIA: o painel continua rolando por dentro (styles.css, contrato
+ * `orders-nothing-hidden`). O que muda e QUEM fica a vista: o cabecalho e a
+ * barra de comando moram num bloco so, preso ao topo do rolador por
+ * `position: sticky` — o mockup aprovado ("cabecalho fixo, corpo rolavel").
+ * A barra presa no FUNDO deixava 18px de conteudo pintado por baixo dela,
+ * porque o sticky conta a partir do padding do rolador; por isso o painel
+ * perde o padding de cima e o bloco sangra ate as bordas com margem negativa
+ * do mesmo token. Nenhuma regra aqui declara altura, clipe ou `position` no
+ * painel ou na barra: a unica ancoragem nova e a do `.order-detail-top`.
+ *
+ * FUNDO: canvas-soft no corpo e cartoes de surface por cima, como no mockup.
+ * Todo token flipa sozinho no tema escuro; nao ha regra so para o escuro.
+ */
+.orders-center .order-detail-panel:not(.is-empty) {
+  gap: var(--ros-space-3);
+  padding: 0 var(--ros-space-5) var(--ros-space-5);
+  background: var(--ros-canvas-soft);
+}
+
+.orders-center .order-detail-top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--ros-z-sticky);
+  display: grid;
+  gap: var(--ros-space-2);
+  margin-inline: calc(-1 * var(--ros-space-5));
+  padding: var(--ros-space-4) var(--ros-space-5) var(--ros-space-3);
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.orders-center .order-detail-loading {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+
+/* Faixa e linha de dado ocupam a largura do cartao: a medida de leitura das
+   fundacoes (68ch em p, li e dd) serve a texto corrido, nao a painel. */
+.orders-center .order-detail-top p,
+.orders-center .order-detail-body :is(p, li, dd) {
+  max-inline-size: none;
+}
+
+/* Linha 1: #codigo mono, selos de origem e tipo, total a direita, fechar. */
+.orders-center .order-detail-top .order-detail-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.orders-center .order-detail-headline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+  min-inline-size: 0;
+}
+
+.orders-center .order-detail-header .order-detail-code {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-transform: none;
+}
+
+.orders-center .order-detail-header .order-origin-badge {
+  min-block-size: 1.375rem;
+  margin: 0;
+  padding: 0 0.5625rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.orders-center .order-detail-header .order-detail-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-block-size: 1.375rem;
+  padding: 0 0.5625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.orders-center .order-detail-header .order-detail-total {
+  margin-inline-start: auto;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.orders-center .order-detail-header .order-detail-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-color: var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+}
+
+.orders-center .order-detail-header .order-detail-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Linha 2: quem (nome forte) e desde quando (horas, muted). */
+.orders-center .order-detail-who {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .order-detail-who-name {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.orders-center .order-detail-who.is-muted .order-detail-who-name {
+  color: var(--ros-text-soft);
+}
+
+.orders-center .order-detail-who-name + .order-detail-times::before {
+  margin-inline: 0.375rem;
+  opacity: 0.7;
+  content: "\00b7";
+}
+
+/* Linha 3: estado e atalhos a esquerda, comando a direita, numa linha so que
+   quebra quando falta largura (a barra de acao do mockup, colada ao
+   cabecalho). */
+.orders-center .order-detail-commandline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-4);
+  min-inline-size: 0;
+}
+
+.orders-center .order-detail-top .order-detail-status {
+  gap: var(--ros-space-2);
+  padding: 0;
+}
+
+/* Atalhos como link (mockup `.linkish`): nao competem com o comando. */
+.orders-center .order-detail-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1) var(--ros-space-4);
+}
+
+.orders-center .order-detail-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.orders-center .order-detail-links button:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* A barra de comando dentro do bloco preso: sem a faixa solta do substrato,
+   empurrada para a direita da linha de comando. */
+.orders-center .order-detail-top .order-detail-actions {
+  justify-content: flex-end;
+  gap: var(--ros-space-2);
+  margin-inline-start: auto;
+  padding-top: 0;
+  border-top: 0;
+  background: none;
+}
+
+/* A faixa do erro precisa da linha inteira. */
+.orders-center .order-detail-top .order-detail-actions:has(.order-detail-action-error) {
+  flex-basis: 100%;
+}
+
+.orders-center .order-detail-top .order-detail-actions button.is-danger {
+  padding-inline: var(--ros-space-4);
+  border-color: color-mix(in srgb, var(--ros-danger) 42%, transparent);
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* Tela baixa (notebook de 640 a 800px de altura, painel com 360 a 520px): o
+   bloco preso encolhe respiro e tipografia do codigo e do total, sem esconder
+   linha nenhuma — senao ele sozinho comeria 40% do painel. */
+@media (max-height: 800px) {
+  .orders-center .order-detail-top {
+    gap: var(--ros-space-1);
+    padding-block: var(--ros-space-3) var(--ros-space-2);
+  }
+
+  .orders-center .order-detail-header .order-detail-code {
+    font-size: 1.375rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-total {
+    font-size: 1.25rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-close {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}
+
+/* Formularios de confirmacao logo abaixo do bloco preso. */
+.orders-center .order-detail-confirm {
+  margin: 0;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow:
+    inset 3px 0 0 var(--ros-danger),
+    var(--ros-shadow-sm);
+}
+
+/* --------------------------------------------------------------------------
+   CORPO — cada bloco e um cartao (mockup `.dcard`)
+   -------------------------------------------------------------------------- */
+
+.orders-center .order-detail-body {
+  display: grid;
+  align-content: start;
+  gap: var(--ros-space-3);
+  min-inline-size: 0;
+}
+
+.orders-center
+  .order-detail-body
+  > :is(
+    .order-detail-section,
+    .order-review-panel,
+    .order-timeline,
+    .channel-cancel-request
+  ),
+.orders-center .channel-cards > .channel-card {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+/* Rotulo de cartao: .75rem 700 .04em caixa alta, muted (mockup `.dcardLbl`). */
+.orders-center .order-detail-body > .order-detail-section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+}
+
+.orders-center .order-detail-body > .order-detail-section > header strong,
+.orders-center .order-detail-body > .order-timeline > summary strong {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orders-center .order-detail-body > .order-detail-section > header span,
+.orders-center .order-detail-body > .order-timeline > summary span {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trilho de tom a esquerda por sombra interna: a borda fica igual em todo
+   cartao e o arco acompanha o raio. */
+.orders-center .order-detail-body > .order-review-panel {
+  box-shadow:
+    inset 3px 0 0 var(--ros-info),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-dispute {
+  border-color: color-mix(in srgb, var(--ros-origin-ifood-dot) 45%, transparent);
+  box-shadow:
+    inset 3px 0 0 var(--ros-origin-ifood-dot),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-cancel-refused,
+.orders-center .order-detail-body > .channel-cancel-state,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-denied,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-decision-refused,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-expired {
+  box-shadow:
+    inset 3px 0 0 var(--ros-danger),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-cancel-state.is-requested {
+  box-shadow:
+    inset 3px 0 0 var(--ros-info),
+    var(--ros-shadow-sm);
+}
+
+/* Cancelado pelo iFood e fato consumado, nao "deu certo": trilho neutro. */
+.orders-center .order-detail-body > .channel-cancel-state.is-cancelled-by-partner {
+  box-shadow:
+    inset 3px 0 0 var(--ros-border-strong),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > :is(.channel-cancel-reopen, .channel-schedule),
+.orders-center .order-detail-body > .channel-consumer-cancel {
+  box-shadow:
+    inset 3px 0 0 var(--ros-warning),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-consumer-cancel.is-accepted,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-decision-sent {
+  box-shadow:
+    inset 3px 0 0 var(--ros-success),
+    var(--ros-shadow-sm);
+}
+
+/* --------------------------------------------------------------------------
+   OS DOIS CARTOES DO CANAL
+   -------------------------------------------------------------------------- */
+
+/* Lado a lado, os dois cartoes fecham na MESMA linha: a grade estica o mais
+   curto ate a altura do mais alto. Empilhados, cada linha tem a altura do seu
+   cartao e o esticar nao muda nada. */
+.orders-center .channel-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: stretch;
+  gap: var(--ros-space-3);
+  min-inline-size: 0;
+}
+
+.orders-center .channel-cards > .channel-card {
+  display: grid;
+  align-content: start;
+  gap: var(--ros-space-3);
+}
+
+/* PAGAMENTO em coluna: a decisao da porta (aviso e meios) fica no alto e a
+   conta (composicao, total, CPF) desce para o pe do cartao. A sobra de altura,
+   quando ENTREGA e mais alto, vira o respiro entre decisao e conta, e o total
+   fecha rente ao pe do cartao vizinho. */
+.orders-center .channel-cards > .channel-payment {
+  display: flex;
+  flex-direction: column;
+}
+
+.orders-center .channel-cards > .channel-payment > .channel-payment-sum {
+  margin-block-start: auto;
+}
+
+.orders-center .channel-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+  min-block-size: 1.5rem;
+}
+
+.orders-center .channel-card-kicker {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Modo da entrega: contorno neutro; o entregador do iFood leva a cor dele. */
+.orders-center .channel-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.orders-center .channel-mode[data-mode="ifood"] {
+  border-color: transparent;
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
+}
+
+.orders-center .channel-mode-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-origin-ifood-dot);
+}
+
+/* Endereco: pino, rua forte, complemento e bairro abaixo. */
+.orders-center .channel-address {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ros-space-2);
+}
+
+.orders-center .channel-address > svg {
+  margin-block-start: 0.1875rem;
+  color: var(--ros-text-muted);
+}
+
+.orders-center .channel-address > div {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.orders-center .channel-address-line {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .channel-address-detail {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* O que se le na porta: faixa warning, como a observacao. */
+.orders-center .channel-reference,
+.orders-center .channel-card .channel-delivery-observations,
+.orders-center .order-items-card .channel-order-observations {
+  margin: 0;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .channel-card .channel-delivery-observations,
+.orders-center .order-items-card .channel-order-observations {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.orders-center .channel-card .channel-delivery-observations > header > strong,
+.orders-center .order-items-card .channel-order-observations > header > strong {
+  color: var(--ros-warning-strong);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.orders-center .channel-card .channel-delivery-observations-text,
+.orders-center .order-items-card .channel-delivery-observations-text {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+}
+
+.orders-center .channel-note-rest {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.orders-center .channel-note-rest > span {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.orders-center .channel-note-rest .order-fulfillment-note {
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .channel-customer-phone {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .channel-customer-phone > svg {
+  color: var(--ros-text-muted);
+}
+
+/* Ladrilhos dos codigos: o digito e o protagonista do balcao. */
+/* 12rem por ladrilho: o localizador de 8 digitos a 1.75rem cabe inteiro numa
+   linha; mais estreito que isso, os ladrilhos empilham em vez de quebrar o
+   numero no meio. */
+.orders-center .channel-code-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--ros-space-2);
+}
+
+.orders-center .channel-code-tile {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  padding: var(--ros-space-3) 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+}
+
+.orders-center .channel-code-label {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.orders-center .channel-code-tile .channel-pickup-code {
+  justify-self: start;
+  max-inline-size: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ros-text);
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .channel-code-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .channel-code-phone > svg {
+  color: var(--ros-text-muted);
+}
+
+.orders-center .channel-code-tile small {
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+/* Pedido encerrado: o codigo fica, tracejado e apagado, so para consulta. */
+.orders-center .channel-code-tile[data-muted="true"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.orders-center .channel-code-tile[data-muted="true"] .channel-pickup-code,
+.orders-center .channel-code-tile[data-muted="true"] .channel-code-phone {
+  color: var(--ros-text-muted);
+}
+
+.orders-center .channel-code-history {
+  margin: calc(-1 * var(--ros-space-1)) 0 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Ultimo evento do iFood: ponto info (andamento) ou danger (cancelamento),
+   hora mono. O vermelho do iFood fica no selo de origem: ponto vermelho ao
+   lado de "Entregador chegou a loja" leria como alarme. */
+.orders-center .channel-event-latest {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding-inline-start: 0.875rem;
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.orders-center .channel-event-latest::before {
+  position: absolute;
+  inset-block-start: 0.4375rem;
+  inset-inline-start: 0;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-info);
+  content: "";
+}
+
+.orders-center .channel-event-latest[data-tone="danger"]::before {
+  background: var(--ros-danger);
+}
+
+.orders-center .channel-event-latest time {
+  flex: none;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .channel-card .channel-courier {
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+}
+
+.orders-center .channel-card .channel-courier-photo,
+.orders-center .channel-card .channel-courier-avatar {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.orders-center .channel-card .channel-courier-avatar {
+  background: var(--ros-surface);
+}
+
+.orders-center .channel-card .channel-courier > div strong {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+}
+
+/* Acoes da entrega (so com o pedido vivo): botoes lado a lado; o formulario
+   aberto ocupa a linha inteira. */
+.orders-center .channel-live-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+.orders-center .channel-live-actions > * {
+  min-inline-size: 0;
+}
+
+.orders-center .channel-live-actions > :has(input, .channel-code-result, .channel-tracking-position) {
+  flex-basis: 100%;
+}
+
+.orders-center .channel-card .channel-code-check-row {
+  align-items: center;
+}
+
+/* A historia da entrega, recolhida e contada. O respiro acima do resumo casa
+   com o da linha do total: lado a lado, a divisoria dos eventos e a do total
+   caem na mesma altura. */
+.orders-center .channel-events {
+  padding-block-start: var(--ros-space-1);
+  border-block-start: 1px solid var(--ros-border);
+}
+
+.orders-center .channel-events > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.75rem;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+.orders-center .channel-events > summary::-webkit-details-marker {
+  display: none;
+}
+
+.orders-center .channel-events > summary > svg {
+  color: var(--ros-text-muted);
+  transform: rotate(-90deg);
+}
+
+.orders-center .channel-events[open] > summary > svg {
+  transform: none;
+}
+
+.orders-center .channel-events > summary:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.orders-center .channel-events .channel-logistics-timeline {
+  gap: var(--ros-space-2);
+  margin: var(--ros-space-2) 0 0 0.25rem;
+  padding-inline-start: var(--ros-space-3);
+  border-inline-start: 1px solid var(--ros-border-strong);
+}
+
+.orders-center .channel-events .channel-logistics-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--ros-space-2);
+  font-size: 0.8125rem;
+}
+
+.orders-center .channel-events .channel-logistics-timeline li::before {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-start: calc(-1 * var(--ros-space-3) - 4.5px);
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+  box-shadow: 0 0 0 2px var(--ros-surface);
+  content: "";
+}
+
+.orders-center .channel-events .channel-logistics-timeline li[data-tone="latest"]::before {
+  background: var(--ros-info);
+}
+
+.orders-center .channel-events .channel-logistics-timeline li[data-tone="danger"]::before {
+  background: var(--ros-danger);
+}
+
+.orders-center .channel-events .channel-logistics-timeline li > span {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.orders-center .channel-events .channel-logistics-timeline li > strong {
+  color: var(--ros-text);
+  font-weight: 600;
+}
+
+/* PAGAMENTO: a decisao da porta num aviso so. */
+.orders-center .channel-payment-callout {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-sm);
+}
+
+.orders-center .channel-payment-callout > svg {
+  flex: none;
+}
+
+.orders-center .channel-payment-callout-text {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.orders-center .channel-payment-callout-text strong {
+  font-size: 0.9375rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.orders-center .channel-payment-callout-text > span,
+.orders-center .channel-payment-callout .channel-payment-change {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.orders-center .channel-payment-callout[data-tone="success"] {
+  border-color: color-mix(in srgb, var(--ros-success) 35%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.orders-center .channel-payment-callout[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .channel-payment-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orders-center .channel-payment-methods .channel-payment-method {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.orders-center .channel-payment-methods .channel-payment-method[data-prepaid="false"] {
+  border-color: color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .channel-payment-changes {
+  display: grid;
+  gap: var(--ros-space-1);
+}
+
+.orders-center .channel-payment-sum {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.orders-center .channel-payment-sum > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ros-space-3);
+  font-size: 0.8125rem;
+}
+
+.orders-center .channel-payment-sum dt {
+  min-inline-size: 0;
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.orders-center .channel-payment-sum dd {
+  margin: 0;
+  color: var(--ros-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.orders-center .channel-payment-sum > .is-benefit dd {
+  color: var(--ros-success-strong);
+}
+
+.orders-center .channel-payment-sum > .is-total {
+  margin-block-start: 0.125rem;
+  padding-block-start: var(--ros-space-2);
+  border-block-start: 1px solid var(--ros-border);
+  font-size: 1rem;
+}
+
+.orders-center .channel-payment-sum > .is-total dt {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.orders-center .channel-payment-sum > .is-total dd {
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+}
+
+.orders-center .channel-payment-divergence {
+  margin: 0;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.orders-center .channel-payment-document-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+/* Atendimento do pedido da casa e do link: rotulo a esquerda, valor a direita;
+   a nota (pre-line) desce inteira para baixo do rotulo. */
+.orders-center .order-fulfillment-card > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-2) 0;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.orders-center .order-fulfillment-card > div:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.orders-center .order-fulfillment-card > div:has(.order-fulfillment-note) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
+}
+
+.orders-center .order-fulfillment-card > div span {
+  flex: none;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-center .order-fulfillment-card > div strong {
+  min-inline-size: 0;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .order-fulfillment-card > div .order-fulfillment-note {
+  text-align: start;
+}
+
+/* --------------------------------------------------------------------------
+   ITENS, PRODUCAO E HISTORICO
+   -------------------------------------------------------------------------- */
+
+.orders-center .order-items-card .order-detail-items {
+  gap: 0;
+}
+
+.orders-center .order-items-card .order-detail-item {
+  padding: var(--ros-space-2) 0;
+  border: 0;
+  border-block-end: 1px solid var(--ros-border);
+  border-radius: 0;
+  background: none;
+}
+
+.orders-center .order-items-card .order-detail-item:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.orders-center .order-items-card .order-detail-item-main {
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--ros-space-2);
+}
+
+.orders-center .order-items-card .order-detail-item-main > strong:first-child {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-items-card .order-detail-item-main b {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.orders-center .order-items-card .order-detail-item-main span {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+
+.orders-center .order-items-card .order-detail-item-main > strong:last-child {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-items-card .order-detail-item p {
+  margin-inline-start: 2.5rem;
+  border-inline-start-color: var(--ros-warning);
+  border-radius: 0 var(--ros-radius-xs) var(--ros-radius-xs) 0;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+}
+
+.orders-center .order-production-card .order-production-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+.orders-center .order-production-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.75rem;
+  padding: 0 0.6875rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-production-chip > b {
+  font-weight: 750;
+}
+
+.orders-center .order-production-chip > span::before {
+  margin-inline-end: 0.375rem;
+  opacity: 0.55;
+  content: "\00b7";
+}
+
+.orders-center .order-production-chip[data-tone="warning"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-production-chip[data-tone="success"],
+.orders-center .order-production-chip[data-tone="done"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-production-chip[data-tone="cancelled"] {
+  border-color: var(--ros-border-strong);
+  border-style: dashed;
+  background: transparent;
+  color: var(--ros-text-muted);
+}
+
+.orders-center .order-production-chip[data-tone="cancelled"] > b {
+  text-decoration: line-through;
+}
+
+.orders-center .order-detail-body > .order-timeline > summary {
+  justify-content: flex-start;
+  gap: var(--ros-space-2);
+  min-block-size: 1.5rem;
+}
+
+.orders-center .order-detail-body > .order-timeline > summary span {
+  margin-inline-start: auto;
+}
+
+.orders-center .order-detail-body > .order-timeline > summary::after {
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
+  border-block-end: 2px solid var(--ros-text-muted);
+  border-inline-end: 2px solid var(--ros-text-muted);
+  transform: rotate(-45deg);
+  content: "";
+}
+
+.orders-center .order-detail-body > .order-timeline[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.orders-center .order-detail-body > .order-timeline > summary:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.orders-center .order-detail-body > .order-timeline > div {
+  margin-block-start: var(--ros-space-3);
+}
+
+.orders-center .order-detail-body > .order-timeline article {
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  padding-inline-start: var(--ros-space-2);
+  border-inline-start: 2px solid var(--ros-border-strong);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+}
+
+.orders-center .order-detail-body > .order-timeline article.timeline-info {
+  border-inline-start-color: var(--ros-info);
+}
+
+.orders-center .order-detail-body > .order-timeline article.timeline-warning {
+  border-inline-start-color: var(--ros-warning);
+}
+
+.orders-center .order-detail-body > .order-timeline article.timeline-success {
+  border-inline-start-color: var(--ros-success);
+}
+
+.orders-center .order-detail-body > .order-timeline article.timeline-danger {
+  border-inline-start-color: var(--ros-danger);
+}
+
+.orders-center .order-detail-body > .order-timeline time {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-detail-body > .channel-ready {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  column-gap: var(--ros-space-3);
+}
+
+.orders-center .order-detail-body > .channel-ready > .channel-code-result,
+.orders-center .order-detail-body > .channel-ready > .channel-logistics-hint {
+  grid-column: 1 / -1;
+}
+
+.orders-center .order-detail-body > .channel-ready.channel-dispatch > .channel-logistics-hint {
+  grid-column: auto;
 }
 
 /*

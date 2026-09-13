@@ -6689,12 +6689,6 @@ textarea:focus-visible {
 }
 
 .order-detail-actions {
-  /* presa no fundo do painel: o erro nascia abaixo da dobra */
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 2;
-  background-color: var(--surface);
-  border-block-start: 1px solid var(--border);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
