@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { fitCount, fitExtents, type KdsFitAxis, type KdsFitRect } from "./kds-fit";
+import {
+  fitCount,
+  fitExtents,
+  zeroOverflowStep,
+  type KdsFitAxis,
+  type KdsFitRect,
+} from "./kds-fit";
 
 /**
  * MEASURED FIT for the KDS zones (12/09/2026).
@@ -34,8 +40,27 @@ export type KdsFitBox = {
   noDoor?: boolean;
   /** Measured only once this other box settled: its content depends on it. */
   after?: string;
-  /** When nothing fits even at zero, this other box gives up one entry. */
-  yieldTo?: string;
+  /**
+   * When nothing fits even at zero, these boxes give height, in order: one
+   * entry less on the same axis, or emptied across it (a row of cards only
+   * frees height when it is empty). A box with `held` entries is asked last.
+   */
+  yieldTo?: string | readonly string[];
+  /**
+   * Protected entries this box keeps on screen beyond its count (pending,
+   * busy, selected, the first arrival). When nothing is left to give height,
+   * the fit caps them (`KdsFit.capped`): the most important ones that fit stay
+   * and the box is measured again, so a zone with room never reads "0 de N".
+   */
+  guard?: number;
+  /**
+   * Entries that hold this box's height whatever its count (a pass card in
+   * its undo window): emptying the box would not free that height, so it is
+   * the last donor asked, and only when the other box has nothing else.
+   */
+  held?: number;
+  /** The view has a tighter layout for this box (`KdsFit.compact`). */
+  compact?: boolean;
 };
 
 type FitPhase = "measure" | "verify" | "done";
@@ -47,7 +72,13 @@ type FitPhase = "measure" | "verify" | "done";
  * these extents the count is redone once with the REAL door (the "+2 itens"
  * line is 24px, not the 44px of a button), never guessing unseen sizes.
  */
-type UncutMeasure = { offset: number; extents: number[] };
+type UncutMeasure = {
+  offset: number;
+  extents: number[];
+  /** Size of each entry without the gap, and who it is (`data-kds-flip`). */
+  sizes: number[];
+  keys: (string | null)[];
+};
 
 type FitState = {
   key: string;
@@ -60,25 +91,33 @@ type FitState = {
   uncut: Record<string, UncutMeasure>;
   /** Boxes already recounted with their real door for this content. */
   rechecked: string[];
-  /** Boxes whose protected entries do not fit even at zero (see `overfull`). */
-  overfull: string[];
+  /** Boxes whose protection is capped at their count (see `capped`). */
+  capped: string[];
+  /** Boxes the view renders in their tighter layout (see `compact`). */
+  compacted: string[];
 };
 
 export type KdsFit = {
   /** Entries that fit in `name`; null while not measured (show everything). */
   limit: (name: string) => number | null;
   /**
-   * Nothing is left to cut or to yield and `name` still overflows: what it
-   * keeps on screen beyond its count (a protected ticket) does not fit. The
-   * view drops that protection for this content, because a ticket cut in half
-   * without a word is worse than a ticket counted behind the door.
+   * Nothing is left to give height and `name` still overflows with what it
+   * protects: the view keeps only the most important protected entries that
+   * fit its count (pending and busy, then selected, then the arrival). A
+   * ticket cut in half without a word is worse than one counted behind the
+   * door, and dropping every protection at once is worse than both.
    */
-  overfull: (name: string) => boolean;
+  capped: (name: string) => boolean;
+  /** Render `name` in its tighter layout: its content needs the height. */
+  compact: (name: string) => boolean;
   /** No pass is pending: the layout on screen is final for this content. */
   settled: boolean;
 };
 
-const MAX_PASSES = 12;
+// Every pass is a synchronous re-render inside the commit, and React stops a
+// chain at 50 nested updates: verify passes stop at 20, all passes at 30.
+const MAX_PASSES = 20;
+const MAX_ALL_PASSES = 30;
 const EDGE_TOLERANCE = 0.5;
 
 function px(value: string): number {
@@ -156,11 +195,16 @@ function measureBox(
   const after = (visible: number) =>
     (needsDoor(spec, visible) ? door : 0) + (spec.reserve ? spec.reserve(visible, root) : 0);
   return {
-    fit: fitCount(edges.end - origin, extents, after),
+    fit: fitCount(contentEnd(root, box, spec.axis) - origin, extents, after),
     rendered: rects.length,
     uncut:
       rects.length > 0 && rects.length >= spec.total
-        ? { offset: origin - edges.start, extents }
+        ? {
+            offset: origin - edges.start,
+            extents,
+            sizes: rects.map((rect) => rect.end - rect.start),
+            keys: items.map((item) => item.getAttribute("data-kds-flip")),
+          }
         : null,
   };
 }
@@ -186,22 +230,100 @@ function recountWithDoor(
   const edges = innerEdges(box, spec.axis);
   const after = (visible: number) =>
     (needsDoor(spec, visible) ? size : 0) + (spec.reserve ? spec.reserve(visible, root) : 0);
-  const exact = fitCount(edges.end - (edges.start + uncut.offset), uncut.extents, after);
+  const exact = fitCount(
+    contentEnd(root, box, spec.axis) - (edges.start + uncut.offset),
+    uncut.extents,
+    after,
+  );
   return exact > current ? Math.min(exact, spec.total) : null;
 }
 
-function overflows(root: HTMLElement, spec: KdsFitBox): boolean {
+/**
+ * Where the box's content really stops: its own inner end, or earlier when an
+ * ancestor inside the view clips it. The AGORA in one row keeps its row whole
+ * (the action is 44px) and lets the card clip it; the list box then sticks out
+ * of the card, and that is an overflow too.
+ */
+function clipEnd(root: HTMLElement, box: HTMLElement, axis: KdsFitAxis): number {
+  let end = Infinity;
+  for (let element = box.parentElement; element; element = element.parentElement) {
+    const style = getComputedStyle(element);
+    const overflow = axis === "y" ? style.overflowY : style.overflowX;
+    if (overflow === "clip" || overflow === "hidden") {
+      end = Math.min(end, innerEdges(element, axis).end);
+    }
+    if (element === root) break;
+  }
+  return end;
+}
+
+/** Where the entries of a box must stop: its inner end, or what clips it first. */
+function contentEnd(root: HTMLElement, box: HTMLElement, axis: KdsFitAxis): number {
+  return Math.min(innerEdges(box, axis).end, clipEnd(root, box, axis));
+}
+
+/** How far the rendered content of a box passes where it must stop (<= 0: fits). */
+function overflowPx(root: HTMLElement, spec: KdsFitBox): number {
   const box = boxOf(root, spec.name);
-  if (!box) return false;
+  if (!box) return 0;
   // A box the CSS folded away for lack of height (the AGORA item list in the
   // shortest tier) counts as not fitting, so a donor can give height back.
-  if (box.getClientRects().length === 0) return spec.total > 0;
-  const edges = innerEdges(box, spec.axis);
+  if (box.getClientRects().length === 0) return spec.total > 0 ? Infinity : 0;
   let end = -Infinity;
   for (const element of itemsOf(box, spec.name)) end = Math.max(end, span(element, spec.axis).end);
   const door = doorOf(box, spec.name);
   if (door) end = Math.max(end, span(door, spec.axis).end);
-  return end > edges.end + EDGE_TOLERANCE;
+  // The box itself sticking out of what clips it overflows even with its
+  // entries inside (the row of the one-row AGORA is as tall as its action).
+  const cut = span(box, spec.axis).end - clipEnd(root, box, spec.axis);
+  return Math.max(end - contentEnd(root, box, spec.axis), cut);
+}
+
+function overflows(root: HTMLElement, spec: KdsFitBox): boolean {
+  return overflowPx(root, spec) > EDGE_TOLERANCE;
+}
+
+/**
+ * Would emptying `donor` (a row of cards across the axis) put one more entry
+ * of `spec` on screen, or end its overflow? The height it frees is its size
+ * across the axis minus the door that stays. When it would not, the box first
+ * uses its own tighter layout or caps its protection, and the donor keeps its
+ * cards (12/09/2026: the pass rail emptied for an arrival that still did not
+ * fit in the kiosk at 1280x640).
+ */
+function emptyingHelps(root: HTMLElement, spec: KdsFitBox, donor: KdsFitBox): boolean {
+  const box = boxOf(root, spec.name);
+  const donorBox = boxOf(root, donor.name);
+  if (!box || !donorBox || box.getClientRects().length === 0) return true;
+  const across = innerEdges(donorBox, spec.axis);
+  const door = doorOf(donorBox, donor.name);
+  const doorAcross = donor.noDoor
+    ? 0
+    : door
+      ? span(door, spec.axis).end - span(door, spec.axis).start
+      : px(getComputedStyle(donorBox).getPropertyValue("--kds-action-h"));
+  const freed = Math.max(0, across.end - across.start - doorAcross);
+  const excess = overflowPx(root, spec);
+  if (excess <= freed + EDGE_TOLERANCE) return true;
+  const rects = itemsOf(box, spec.name).map((item) => span(item, spec.axis));
+  if (rects.length === 0) return false;
+  // Counted on the entries really on screen, with the gap the door keeps
+  // after the last of them (a count that forgot it emptied the rail for a
+  // row that then missed by 4px).
+  const style = getComputedStyle(box);
+  const gap = px(spec.axis === "y" ? style.rowGap : style.columnGap);
+  const doorPx = doorSize(box, spec);
+  const limit = contentEnd(root, box, spec.axis);
+  const shown = (room: number) => {
+    let best = 0;
+    for (let visible = 1; visible <= rects.length; visible += 1) {
+      const used =
+        rects[visible - 1].end + (needsDoor(spec, visible) ? gap + doorPx : 0);
+      if (used <= room + EDGE_TOLERANCE) best = visible;
+    }
+    return best;
+  };
+  return shown(limit + freed) > shown(limit);
 }
 
 /**
@@ -230,7 +352,50 @@ function roomForOneMore(root: HTMLElement, spec: KdsFitBox, current: number): bo
     size +
     (needsDoor(spec, visible) ? doorSize(box, spec) : 0) +
     (spec.reserve ? spec.reserve(visible, root) : 0);
-  return needed <= innerEdges(box, spec.axis).end + EDGE_TOLERANCE;
+  return needed <= contentEnd(root, box, spec.axis) + EDGE_TOLERANCE;
+}
+
+/**
+ * A box whose slice is not its first entries (a protected ticket or an
+ * arrival took a slot) was counted with the extents of the first ones, so a
+ * tall first card can leave room below the entries really on screen. One more
+ * is tried when the smallest entry left out fits; a wrong guess overflows,
+ * shrinks back and is never retried (the box is then `shrunk`).
+ */
+function roomForHoisted(
+  root: HTMLElement,
+  spec: KdsFitBox,
+  uncut: UncutMeasure,
+  current: number,
+): number | null {
+  const box = boxOf(root, spec.name);
+  if (!box || box.getClientRects().length === 0) return null;
+  const items = itemsOf(box, spec.name);
+  if (items.length === 0 || items.length >= spec.total) return null;
+  const keys = items.map((item) => item.getAttribute("data-kds-flip"));
+  if (keys.some((key) => key === null) || uncut.keys.some((key) => key === null)) return null;
+  // The first entries on screen were counted exactly (`recountWithDoor`).
+  if (keys.every((key, index) => uncut.keys[index] === key)) return null;
+  const onScreen = new Set(keys);
+  const outside = uncut.sizes.filter((_, index) => !onScreen.has(uncut.keys[index]));
+  if (outside.length === 0) return null;
+  const rects = items.map((item) => span(item, spec.axis));
+  const last = rects[rects.length - 1];
+  const gap =
+    rects.length > 1
+      ? rects[1].start - rects[0].end
+      : uncut.extents.length > 1
+        ? uncut.extents[0] - uncut.sizes[0]
+        : 0;
+  const visible = items.length + 1;
+  const needed =
+    last.end +
+    gap +
+    Math.min(...outside) +
+    (needsDoor(spec, visible) ? gap + doorSize(box, spec) : 0) +
+    (spec.reserve ? spec.reserve(visible, root) : 0);
+  if (needed > contentEnd(root, box, spec.axis) + EDGE_TOLERANCE) return null;
+  return visible > current ? visible : null;
 }
 
 /** Measures every box whose dependency is already reflected on screen. */
@@ -282,19 +447,39 @@ type VerifyInput = {
   shrunk: readonly string[];
   uncut: Readonly<Record<string, UncutMeasure>>;
   rechecked: readonly string[];
-  overfull: readonly string[];
+  capped: readonly string[];
+  compacted: readonly string[];
 };
 
 type VerifyResult = {
   limits: Record<string, number>;
   shrunk: string[];
   rechecked: string[];
-  overfull: string[];
+  capped: string[];
+  compacted: string[];
 };
+
+function donorsOf(spec: KdsFitBox, boxes: readonly KdsFitBox[]): KdsFitBox[] {
+  const names =
+    spec.yieldTo === undefined ? [] : typeof spec.yieldTo === "string" ? [spec.yieldTo] : spec.yieldTo;
+  return names
+    .map((name) => boxes.find((other) => other.name === name))
+    .filter((other): other is KdsFitBox => other !== undefined);
+}
+
+function withName(list: readonly string[], name: string): string[] {
+  return list.includes(name) ? [...list] : [...list, name];
+}
+
+function withoutName(list: readonly string[], name: string): string[] {
+  return list.filter((entry) => entry !== name);
+}
 
 /**
  * Fixes the first overflow found, then recounts a cut box with its real door,
- * then lets a warm box grow; null: final.
+ * then lets a box grow; null: final. An overflow that no count can fix any
+ * more (zero entries and still too tall) takes height in the order of
+ * `zeroOverflowStep`: protection never goes all at once.
  */
 function verifyPass(
   root: HTMLElement,
@@ -304,7 +489,35 @@ function verifyPass(
 ): VerifyResult | null {
   const { limits, shrunk, uncut } = input;
   const rechecked = [...input.rechecked];
-  const overfull = [...input.overfull];
+  const capped = [...input.capped];
+  const compacted = [...input.compacted];
+  const result = (
+    next: Partial<VerifyResult> & { limits: Record<string, number> },
+  ): VerifyResult => ({ shrunk: [...shrunk], rechecked, capped, compacted, ...next });
+  // A row of entries across the other axis only gives back height when it is
+  // emptied: one card less on the pass rail frees no vertical pixel. Every
+  // other box was measured in the old, shorter geometry, so all of them
+  // measure again (a compacted layout too: it may no longer be needed), and
+  // the height the rail gave up goes back to the AGORA item list and to the
+  // side column, never to empty space.
+  const emptyAcross = (donor: string): VerifyResult => ({
+    limits: { [donor]: 0 },
+    shrunk: withName(shrunk, donor),
+    rechecked: [],
+    capped: withName(capped, donor),
+    compacted: [],
+  });
+  const remeasure = (name: string, lists: Partial<VerifyResult>): VerifyResult => {
+    const next = { ...limits };
+    delete next[name];
+    return result({
+      limits: withoutDependents(boxes, next, name),
+      shrunk: withoutName(shrunk, name),
+      rechecked: withoutName(rechecked, name),
+      ...lists,
+    });
+  };
+
   for (const spec of boxes) {
     const current = limits[spec.name];
     if (current === undefined || !overflows(root, spec)) continue;
@@ -312,44 +525,44 @@ function verifyPass(
     if (current > 0 && !folded) {
       const measured = measureBox(root, spec);
       const next = Math.max(0, measured ? Math.min(measured.fit, current - 1) : current - 1);
-      return {
+      return result({
         limits: withoutDependents(boxes, { ...limits, [spec.name]: next }, spec.name),
-        shrunk: [...shrunk, spec.name],
-        rechecked,
-        overfull,
-      };
+        shrunk: withName(shrunk, spec.name),
+      });
     }
-    const donor = spec.yieldTo;
-    if (donor && (limits[donor] ?? 0) > 0) {
-      const donorAxis = boxes.find((other) => other.name === donor)?.axis;
-      if (donorAxis && donorAxis !== spec.axis) {
-        // A row of entries across the other axis only gives back height when
-        // it is emptied: one card less on the pass rail frees no vertical
-        // pixel. Every other box was measured in the old, shorter geometry,
-        // so all of them measure again: the height the rail gave up goes back
-        // to the AGORA item list and to the side column, never to empty space.
-        return { limits: { [donor]: 0 }, shrunk: [...shrunk, donor], rechecked: [], overfull };
-      }
-      return {
-        limits: withoutDependents(boxes, { ...limits, [donor]: limits[donor] - 1 }, donor),
-        shrunk: [...shrunk, donor],
-        rechecked,
-        overfull,
-      };
+    const step = zeroOverflowStep(
+      {
+        axis: spec.axis,
+        compact: spec.compact === true,
+        compacted: compacted.includes(spec.name),
+        guard: spec.guard ?? 0,
+        capped: capped.includes(spec.name),
+      },
+      donorsOf(spec, boxes).map((donor) => ({
+        name: donor.name,
+        axis: donor.axis,
+        limit: limits[donor.name] ?? 0,
+        held: donor.held ?? 0,
+        capped: capped.includes(donor.name),
+        helps: donor.axis === spec.axis || emptyingHelps(root, spec, donor),
+      })),
+    );
+    if (!step) continue;
+    if (step.kind === "give") {
+      return result({
+        limits: withoutDependents(
+          boxes,
+          { ...limits, [step.donor]: (limits[step.donor] ?? 1) - 1 },
+          step.donor,
+        ),
+        shrunk: withName(shrunk, step.donor),
+      });
     }
-    // Nothing left to cut or to yield: what still overflows is protection
-    // (a kept ticket beyond the count, here or on the donor). It gives way.
-    const crowded = [spec.name, ...(donor ? [donor] : [])].filter((name) => !overfull.includes(name));
-    if (crowded.length > 0) {
-      const donorAxis = donor ? boxes.find((other) => other.name === donor)?.axis : undefined;
-      const crossAxis = Boolean(donor && donorAxis && donorAxis !== spec.axis);
-      return {
-        limits: crossAxis && donor ? { [donor]: 0 } : { ...limits },
-        shrunk: [...shrunk],
-        rechecked: crossAxis ? [] : rechecked,
-        overfull: [...overfull, ...crowded],
-      };
+    if (step.kind === "empty") return emptyAcross(step.donor);
+    if (step.kind === "compact") {
+      return remeasure(spec.name, { compacted: withName(compacted, spec.name) });
     }
+    return remeasure(spec.name, { capped: withName(capped, spec.name) });
   }
   for (const spec of boxes) {
     const current = limits[spec.name];
@@ -359,28 +572,28 @@ function verifyPass(
     rechecked.push(spec.name);
     const exact = recountWithDoor(root, spec, measured, current);
     if (exact === null) continue;
-    return {
+    return result({
       limits: withoutDependents(boxes, { ...limits, [spec.name]: exact }, spec.name),
-      shrunk: [...shrunk],
-      rechecked,
-      overfull,
-    };
+    });
   }
   for (const spec of boxes) {
     const current = limits[spec.name];
-    if (!warm.has(spec.name) || shrunk.includes(spec.name)) continue;
-    if (current === undefined || current < 1 || current >= spec.total) continue;
-    if (!roomForOneMore(root, spec, current)) continue;
-    return {
-      limits: withoutDependents(boxes, { ...limits, [spec.name]: current + 1 }, spec.name),
-      shrunk: [...shrunk],
-      rechecked,
-      overfull,
-    };
+    if (current === undefined || shrunk.includes(spec.name)) continue;
+    const measured = uncut[spec.name];
+    let next: number | null = null;
+    if (warm.has(spec.name)) {
+      if (current >= 1 && current < spec.total && roomForOneMore(root, spec, current)) {
+        next = current + 1;
+      }
+    } else if (measured) {
+      next = roomForHoisted(root, spec, measured, current);
+    }
+    if (next === null) continue;
+    return result({
+      limits: withoutDependents(boxes, { ...limits, [spec.name]: next }, spec.name),
+    });
   }
-  return rechecked.length > input.rechecked.length
-    ? { limits, shrunk: [...shrunk], rechecked, overfull }
-    : null;
+  return rechecked.length > input.rechecked.length ? result({ limits }) : null;
 }
 
 export function useKdsFit(
@@ -418,14 +631,15 @@ export function useKdsFit(
         shrunk: [],
         uncut: pass.uncut,
         rechecked: [],
-        overfull: [],
+        capped: [],
+        compacted: [],
       });
       return;
     }
     // A box can appear only once another one is cut (the Fluxo card that
     // fills a column): it is measured before anything is verified.
     const unmeasured = boxes.some((spec) => state.limits[spec.name] === undefined);
-    if ((state.phase === "measure" || unmeasured) && state.passes < MAX_PASSES * 2) {
+    if ((state.phase === "measure" || unmeasured) && state.passes < MAX_ALL_PASSES) {
       const pass = atRest(root, () => measurePass(root, boxes, state.limits, state.uncut));
       setState({
         ...state,
@@ -447,7 +661,8 @@ export function useKdsFit(
         limits: fixed.limits,
         shrunk: fixed.shrunk,
         rechecked: fixed.rechecked,
-        overfull: fixed.overfull,
+        capped: fixed.capped,
+        compacted: fixed.compacted,
         phase: missing ? "measure" : "verify",
         passes: state.passes + 1,
       });
@@ -473,7 +688,8 @@ export function useKdsFit(
       current
         ? (current.limits[name] ?? null)
         : warmLimitOf(warmNames, state, key, sizeTick, name),
-    overfull: (name) => current?.overfull.includes(name) ?? false,
+    capped: (name) => current?.capped.includes(name) ?? false,
+    compact: (name) => current?.compacted.includes(name) ?? false,
     settled: current?.phase === "done",
   };
 }

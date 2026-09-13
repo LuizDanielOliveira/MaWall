@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { arrivalKeep, pageSlice, ticketFitSignature } from "./kds-fit";
+import { arrivalKeep, guardedIds, pageSlice, ticketFitSignature } from "./kds-fit";
 import type { KdsKind, KdsMode, KdsTicketVM } from "./kds-model";
 import type { KdsPendingAction } from "./kds-pending";
 import { KdsTicketCard, type KdsTicketPermissions } from "./KdsTicketCard";
@@ -86,10 +86,12 @@ export function KdsFlowView({
 
   // Always on screen, on every page: what the operator touched or is looking
   // at, and the first ticket of each column that just arrived (`arrivalKeep`);
-  // the other arrivals of a burst take the free slots first.
+  // the other arrivals of a burst take the free slots first. In order of
+  // priority, for a column too short for all of them (`fit.capped`): an undo
+  // window or a request in flight, then the selection, then the arrival.
   const keep = new Set<string>(pending.keys());
-  if (selectedTicketId) keep.add(selectedTicketId);
   if (busyTicketId) keep.add(busyTicketId);
+  if (selectedTicketId) keep.add(selectedTicketId);
 
   const starts = groups
     .map((group) => pageSlice(group.tickets, ticketId, offsets[group.id] ?? 0, null, keep).start)
@@ -119,18 +121,26 @@ export function KdsFlowView({
   const columns = groups.map((group) => {
     const name = `col:${group.id}`;
     const offset = offsets[group.id] ?? 0;
-    // Protection that does not fit even with one card gives way (`overfull`).
-    const zoneKeep = fit.overfull(name)
-      ? new Set<string>()
-      : arrivalKeep(group.tickets, ticketId, keep, recentIds);
+    // Protection beyond what fits gives way by priority, never all at once: a
+    // column has no other zone to take height from (`fit.capped`).
+    const zoneKeep = arrivalKeep(group.tickets, ticketId, keep, recentIds);
     const uncut = pageSlice(group.tickets, ticketId, offset, null, zoneKeep);
     boxes.push({
       name,
       axis: "y",
       total: uncut.visible.length,
       doorAlways: uncut.start > 0,
+      guard: guardedIds(group.tickets, ticketId, zoneKeep).size,
     });
-    const page = pageSlice(group.tickets, ticketId, offset, fit.limit(name), zoneKeep, recentIds);
+    const page = pageSlice(
+      group.tickets,
+      ticketId,
+      offset,
+      fit.limit(name),
+      zoneKeep,
+      recentIds,
+      fit.capped(name),
+    );
     // Not even one card fits whole (a tall order in a short column): the card
     // is still shown and fills the column, its item list measured and cut
     // with "+N itens neste pedido". A column with tickets never reads "0 de N".

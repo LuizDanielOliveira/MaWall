@@ -53,24 +53,48 @@ export function fitCount(
 }
 
 /**
+ * The protected ids of `list` a zone keeps, most important first. `keep` is
+ * iterated in its order of priority (pending and busy, then the selected
+ * ticket, then the first arrival: see `arrivalKeep`). Uncapped, all of them
+ * stay; capped, only the first `slots`: nothing else is left to give height
+ * (12/09/2026, verification 2: dropping EVERY protection at once took three
+ * undo rows off the screen when a fourth ticket arrived).
+ */
+export function guardedIds<T>(
+  list: readonly T[],
+  idOf: (entry: T) => string,
+  keep: Iterable<string>,
+  slots: number | null = null,
+): Set<string> {
+  const present = new Set(list.map(idOf));
+  const ordered = [...new Set(keep)].filter((id) => present.has(id));
+  return new Set(slots === null ? ordered : ordered.slice(0, Math.max(0, slots)));
+}
+
+/**
  * The first `limit` entries of `list`, with every protected id kept inside
  * the slice (selected, pending, busy, focused: what the operator touched or
  * is looking at, plus the first arrival of the zone, see `arrivalKeep`).
  * `prefer` (tickets that just arrived) take the free slots before the others.
  * Order is preserved: a protected entry takes the place of the last
  * unprotected one, it never jumps the queue. More protected entries than
- * slots: all of them stay (the view makes room or the fit shrinks the rest).
+ * slots: all of them stay (the view makes room: another zone gives height),
+ * unless `cap` says nothing is left to give, and then the most important
+ * `limit` stay (the iteration order of `keep`). A measured slot is never left
+ * empty: with `limit >= 1` the slice is never empty.
  * `limit === null` means "not measured": everything is shown.
  */
 export function selectVisible<T>(
   list: readonly T[],
   idOf: (entry: T) => string,
   limit: number | null,
-  keep: ReadonlySet<string>,
+  keepAll: Iterable<string>,
   prefer: ReadonlySet<string> = new Set(),
+  cap = false,
 ): T[] {
   if (limit === null || limit >= list.length) return [...list];
-  const kept = list.filter((entry) => keep.has(idOf(entry))).length;
+  const keep = guardedIds(list, idOf, keepAll, cap ? limit : null);
+  const kept = keep.size;
   let room = Math.max(0, limit - kept);
   const preferred = new Set<string>();
   for (const entry of list) {
@@ -102,13 +126,76 @@ export function selectVisible<T>(
 export function arrivalKeep<T>(
   list: readonly T[],
   idOf: (entry: T) => string,
-  keep: ReadonlySet<string>,
+  keep: Iterable<string>,
   arrived: ReadonlySet<string>,
 ): Set<string> {
+  // The arrival comes last: it is the first protection to give way.
   const zone = new Set(keep);
   const first = list.find((entry) => arrived.has(idOf(entry)));
   if (first) zone.add(idOf(first));
   return zone;
+}
+
+/** A box that can give height to another one, as the fit sees it now. */
+export type KdsFitDonor = {
+  name: string;
+  axis: KdsFitAxis;
+  /** Entries it shows within its count. */
+  limit: number;
+  /** Entries it keeps whatever its count (a pass card in its undo window). */
+  held: number;
+  /** Its own protection is already capped at its count. */
+  capped: boolean;
+  /**
+   * Emptying it (across the axis) would put one more entry of the box on
+   * screen or end the overflow; a donor that would not is only asked last.
+   */
+  helps: boolean;
+};
+
+export type KdsFitStep =
+  | { kind: "give"; donor: string }
+  | { kind: "empty"; donor: string }
+  | { kind: "compact" }
+  | { kind: "cap" };
+
+/**
+ * What a box that shows zero entries and still overflows takes height from,
+ * in order (12/09/2026, verification 2: dropping every protection at once
+ * took three undo rows off the FILA when a fourth ticket arrived, and hid the
+ * pass card being undone when a message band took 40px):
+ *
+ * 1. what nobody protects: a donor on the same axis gives one entry (A SEGUIR
+ *    gives a slot to the FILA); a donor across the axis that holds no
+ *    protected entry is emptied (a row of cards only frees height empty),
+ *    when that height puts one more entry on screen;
+ * 2. the box's own tighter layout (the AGORA in one row);
+ * 3. its own protection, capped by priority (the view keeps the most
+ *    important entries that fit and the box is measured again);
+ * 4. last, a donor across the axis that holds protected entries (or whose
+ *    height would not have put one more entry on screen before the cap).
+ *
+ * null: nothing is left (the overflow stays; the caller stops).
+ */
+export function zeroOverflowStep(
+  box: { axis: KdsFitAxis; compact: boolean; compacted: boolean; guard: number; capped: boolean },
+  donors: readonly KdsFitDonor[],
+): KdsFitStep | null {
+  // Height a donor takes across the axis: its entries, or the ones it holds.
+  const occupies = (donor: KdsFitDonor) => donor.limit > 0 || (donor.held > 0 && !donor.capped);
+  for (const donor of donors) {
+    if (donor.axis === box.axis) {
+      if (donor.limit > 0) return { kind: "give", donor: donor.name };
+    } else if (donor.held === 0 && donor.helps && occupies(donor)) {
+      return { kind: "empty", donor: donor.name };
+    }
+  }
+  if (box.compact && !box.compacted) return { kind: "compact" };
+  if (box.guard > 0 && !box.capped) return { kind: "cap" };
+  for (const donor of donors) {
+    if (donor.axis !== box.axis && occupies(donor)) return { kind: "empty", donor: donor.name };
+  }
+  return null;
 }
 
 export type KdsPage<T> = {
@@ -144,11 +231,26 @@ export function pageSlice<T>(
   idOf: (entry: T) => string,
   offset: number,
   limit: number | null,
-  keep: ReadonlySet<string>,
+  keepAll: Iterable<string>,
   prefer: ReadonlySet<string> = new Set(),
+  cap = false,
 ): KdsPage<T> {
   const start = offset > 0 && offset < list.length ? offset : 0;
   const window = list.slice(start);
+  let keep = guardedIds(list, idOf, keepAll);
+  if (cap && limit !== null) {
+    // Nothing left to give height: the most important protected entries take
+    // the page's slots, and one slot stays for the page itself (the floor of
+    // one entry per page keeps the door moving forward).
+    const slots = Math.max(window.length > 0 ? 1 : 0, limit);
+    const before = new Set(list.slice(0, start).map(idOf));
+    const ordered = [...keep].slice(0, slots);
+    keep = new Set(
+      window.length > 0 && ordered.length === slots && ordered.every((id) => before.has(id))
+        ? ordered.slice(0, slots - 1)
+        : ordered,
+    );
+  }
   // A protected entry from an earlier page takes one of this page's slots.
   const keptBefore = list.slice(0, start).filter((entry) => keep.has(idOf(entry)));
   const windowLimit =

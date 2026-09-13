@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsStatusRing } from "./KdsFocusBits";
-import { arrivalKeep, selectVisible, ticketFitSignature } from "./kds-fit";
+import { arrivalKeep, guardedIds, selectVisible, ticketFitSignature } from "./kds-fit";
 import { kdsOrderFlipId, kdsTicketFlipId } from "./kds-motion";
 import {
   buildFocusQueue,
@@ -158,11 +158,14 @@ export function KdsFocusView({
   // Protected from every cut: what the operator touched or is looking at (the
   // alert that focused a ticket selects it). The ticket that just arrived is
   // protected per zone (`arrivalKeep`): when it does not fit, A SEGUIR gives
-  // its slot to the FILA and whatever else is cut is announced.
+  // its slot to the FILA and whatever else is cut is announced. The set is in
+  // order of priority, for when not even the height other zones give is
+  // enough: an undo window or a request in flight first, then the selection,
+  // then the arrival (`fit.capped`).
   const keep = useMemo(() => {
     const ids = new Set<string>(pending.keys());
-    if (selectedTicketId) ids.add(selectedTicketId);
     if (busyTicketId) ids.add(busyTicketId);
+    if (selectedTicketId) ids.add(selectedTicketId);
     return ids;
   }, [pending, selectedTicketId, busyTicketId]);
 
@@ -216,6 +219,37 @@ export function KdsFocusView({
   const nextShown = fit.limit("next") ?? nextCandidates;
   const queue = buildFocusQueue(filtered, nextShown);
   const nextYielded = queue.next.length === 0 && queue.queue.length > 0;
+
+  // Who each zone protects, most important first (`keep`, then the arrival).
+  const queueKeep = arrivalKeep(queue.queue, (vm) => vm.id, keep, recentIds);
+  const queueGuard = guardedIds(queue.queue, (vm) => vm.id, queueKeep).size;
+  const railOrderIds = (ids: ReadonlySet<string>) =>
+    new Set(
+      railOrders
+        .filter((order) => order.stations.some((station) => ids.has(station.vm.id)))
+        .map((order) => order.orderId),
+    );
+  // On the rail: an order in its undo window, busy or being signalled, then
+  // the order of the selected ticket, then the first arrival.
+  const railOperator = new Set<string>();
+  for (const order of railOrders) {
+    const touched = order.stations.some(
+      (station) => pending.has(station.vm.id) || station.vm.id === busyTicketId,
+    );
+    if (touched || order.orderId === signallingOrderId) railOperator.add(order.orderId);
+  }
+  for (const orderId of railOrderIds(new Set(selectedTicketId ? [selectedTicketId] : []))) {
+    railOperator.add(orderId);
+  }
+  const railArrived = railOrderIds(recentIds);
+  const railKeep = arrivalKeep(railOrders, (order) => order.orderId, railOperator, railArrived);
+  const railLimit = fit.limit("pass");
+  // Cards the operator is acting on hold the rail's height: emptying the rail
+  // would not give that height back, so it is the last place asked for it.
+  const railHeld = fit.capped("pass")
+    ? Math.min(railOperator.size, Math.max(0, railLimit ?? railOperator.size))
+    : railOperator.size;
+
   boxes.push(
     {
       name: "next",
@@ -225,39 +259,49 @@ export function KdsFocusView({
       reserve: (visible, root) =>
         queueReserve(root, Math.max(0, activeCount - 1 - visible)),
     },
-    { name: "queue", axis: "y", total: queue.queue.length, after: "next", yieldTo: "next" },
-    { name: "pass", axis: "x", total: railOrders.length },
+    // Rows the FILA protects take height first from its own unprotected rows,
+    // then from A SEGUIR, then from a rail that holds no card in use.
+    {
+      name: "queue",
+      axis: "y",
+      total: queue.queue.length,
+      after: "next",
+      yieldTo: ["next", "pass"],
+      guard: queueGuard,
+    },
+    { name: "pass", axis: "x", total: railOrders.length, guard: railKeep.size, held: railHeld },
     // When not even the AGORA shell fits (a short window with bands above the
     // board), the pass rail gives its cards back and announces them instead:
-    // the ticket being cooked and its action come first.
-    { name: "now", axis: "y", total: queue.now?.ticket.items?.length ?? 0, yieldTo: "pass" },
+    // the ticket being cooked and its action come first. A rail card in its
+    // undo window stays: the AGORA takes its one-row layout instead.
+    {
+      name: "now",
+      axis: "y",
+      total: queue.now?.ticket.items?.length ?? 0,
+      yieldTo: "pass",
+      compact: true,
+    },
   );
 
-  // Protection that does not fit even at zero gives way (`fit.overfull`):
-  // a row cut in half without a word is worse than a row behind the door.
-  const queueKeep = fit.overfull("queue")
-    ? new Set<string>()
-    : arrivalKeep(queue.queue, (vm) => vm.id, keep, recentIds);
-  const queueRows = selectVisible(queue.queue, (vm) => vm.id, fit.limit("queue"), queueKeep, recentIds);
+  // Protection beyond what fits only gives way by priority, and only when no
+  // other zone has height left to give (`fit.capped`).
+  const queueRows = selectVisible(
+    queue.queue,
+    (vm) => vm.id,
+    fit.limit("queue"),
+    queueKeep,
+    recentIds,
+    fit.capped("queue"),
+  );
   const queueHidden = queue.queue.length - queueRows.length;
 
-  const railOrderIds = (ids: ReadonlySet<string>) =>
-    new Set(
-      railOrders
-        .filter((order) => order.stations.some((station) => ids.has(station.vm.id)))
-        .map((order) => order.orderId),
-    );
-  const railKeep = railOrderIds(keep);
-  if (signallingOrderId) railKeep.add(signallingOrderId);
-  const railArrived = railOrderIds(recentIds);
   const railShown = selectVisible(
     railOrders,
     (order) => order.orderId,
-    fit.limit("pass"),
-    fit.overfull("pass")
-      ? new Set<string>()
-      : arrivalKeep(railOrders, (order) => order.orderId, railKeep, railArrived),
+    railLimit,
+    railKeep,
     railArrived,
+    fit.capped("pass"),
   );
   const railHidden = railOrders.length - railShown.length;
 
@@ -290,7 +334,7 @@ export function KdsFocusView({
     <div className={`kds-focus mode-${mode}`} ref={rootRef}>
       <div className="kds-focus-zones">
         <section
-          className="kds-focus-zone is-now"
+          className={`kds-focus-zone is-now${fit.compact("now") ? " is-compact" : ""}`}
           aria-label={t("kds.focus.now")}
         >
           <header className="kds-focus-label">

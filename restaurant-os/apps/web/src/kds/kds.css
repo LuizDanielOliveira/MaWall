@@ -2880,6 +2880,55 @@
   }
 }
 
+/*
+ * AGORA EM UMA LINHA (12/09/2026, verificacao 2). Nem o degrau mais baixo
+ * coube e o trilho do passe guarda um pedido que o cozinheiro acabou de tocar
+ * (esvazia-lo nao daria altura sem tirar da tela o botao de desfazer). O
+ * encaixe liga `is-compact` (`use-kds-fit.ts`): quem | o que falta | acao numa
+ * linha so. A lista continua medida e "+N itens" continua dizendo o resto.
+ */
+.kds-focus-zone.is-now.is-compact {
+  gap: 4px;
+  padding-block: 6px;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 4px 10px;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > * {
+  grid-column: 1 / -1;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-head {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-items {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: stretch;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > :last-child {
+  grid-row: 1;
+  grid-column: 3;
+  width: auto;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket-meta,
+.kds-focus-zone.is-now.is-compact .kds-ticket-state,
+.kds-focus-zone.is-now.is-compact .kds-fuse,
+.kds-focus-zone.is-now.is-compact .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
+  display: none;
+}
+
 /* Estado em palavra ao lado do anel; a bandeira de prioridade deixa de
    empurrar para a direita porque a palavra ja ocupa esse canto. */
 .kds-ticket-state {

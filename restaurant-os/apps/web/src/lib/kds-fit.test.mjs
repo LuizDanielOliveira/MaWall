@@ -4,9 +4,11 @@ import {
   arrivalKeep,
   fitCount,
   fitExtents,
+  guardedIds,
   pageSlice,
   selectVisible,
   ticketFitSignature,
+  zeroOverflowStep,
 } from "../kds/kds-fit.ts";
 
 /**
@@ -177,6 +179,98 @@ test("pageSlice: o que acabou de chegar esta na pagina; protegido demais faz o u
   const crowded = pageSlice(ids, idOf, 0, 1, new Set(["c", "e"]));
   assert.deepEqual(crowded.visible.map(idOf), ["c", "e"]);
   assert.equal(crowded.fill?.id, "e", "mais protegidos que vagas: o ultimo e o que cede a lista");
+});
+
+// Verificacao 2 (12/09/2026): tres linhas na janela de desfazer e uma chegada
+// numa FILA de tres vagas saiam TODAS da tela ("Fila 0 de 8"), porque a
+// protecao que nao cabia caia inteira. Agora cai por prioridade.
+test("guardedIds: a protecao vem na ordem de prioridade, so com quem esta na zona", () => {
+  // desfazer (e, c) > selecionado (a) > chegada (d); "x" e de outra zona.
+  const guard = new Set(["e", "c", "x", "a", "d"]);
+  assert.deepEqual([...guardedIds(ids, idOf, guard)], ["e", "c", "a", "d"]);
+  assert.deepEqual([...guardedIds(ids, idOf, guard, 2)], ["e", "c"], "com duas vagas: os dois na janela de desfazer");
+  assert.deepEqual([...guardedIds(ids, idOf, guard, 3)], ["e", "c", "a"], "com tres: e o selecionado");
+  assert.deepEqual([...guardedIds(ids, idOf, guard, 0)], []);
+  assert.deepEqual([...guard], ["e", "c", "x", "a", "d"], "o conjunto da view nao muda");
+});
+
+test("selectVisible com teto: vagas a menos que protegidos guardam os mais importantes, nunca uma fatia vazia", () => {
+  const guard = arrivalKeep(ids, idOf, new Set(["e", "c", "a"]), new Set(["d"]));
+  assert.deepEqual([...guard], ["e", "c", "a", "d"], "a chegada e a ultima a proteger");
+  // Sem teto, todos ficam: a view ainda pode pedir altura a outra zona.
+  assert.deepEqual(selectVisible(ids, idOf, 1, guard, new Set(["d"])).map(idOf), ["a", "c", "d", "e"]);
+  // Com teto, os de maior prioridade ficam, na ordem da fila.
+  assert.deepEqual(selectVisible(ids, idOf, 3, guard, new Set(["d"]), true).map(idOf), ["a", "c", "e"]);
+  assert.deepEqual(selectVisible(ids, idOf, 2, guard, new Set(["d"]), true).map(idOf), ["c", "e"]);
+  assert.deepEqual(selectVisible(ids, idOf, 1, guard, new Set(["d"]), true).map(idOf), ["e"]);
+  assert.deepEqual(selectVisible(ids, idOf, 0, guard, new Set(["d"]), true).map(idOf), [], "nem a porta coube: nada");
+  // Toda vaga medida e usada: com pelo menos uma vaga, a fatia nunca e vazia
+  // e nunca passa do que cabe.
+  for (const keep of [new Set(), new Set(["e"]), guard, new Set(["x"])]) {
+    for (let limit = 1; limit <= ids.length; limit += 1) {
+      const shown = selectVisible(ids, idOf, limit, keep, new Set(), true);
+      assert.equal(shown.length, limit, `limite ${limit} com ${[...keep]}: ${shown.map(idOf)}`);
+    }
+  }
+});
+
+test("pageSlice com teto: a coluna guarda os protegidos mais importantes e a pagina nunca fica vazia", () => {
+  const guard = new Set(["e", "b"]);
+  // Uma vaga, dois protegidos: o de maior prioridade fica, o outro vai para a porta.
+  const one = pageSlice(ids, idOf, 0, 1, guard, new Set(), true);
+  assert.deepEqual(one.visible.map(idOf), ["e"]);
+  assert.equal(one.hidden, 4);
+  assert.ok(one.nextStart > one.start);
+  // Nem um cartao inteiro: o protegido de maior prioridade e o cartao que cede a lista.
+  const zero = pageSlice(ids, idOf, 0, 0, guard, new Set(), true);
+  assert.deepEqual(zero.visible.map(idOf), ["e"]);
+  assert.equal(zero.fill?.id, "e");
+  // Duas vagas: os dois.
+  assert.deepEqual(pageSlice(ids, idOf, 0, 2, guard, new Set(), true).visible.map(idOf), ["b", "e"]);
+  // O protegido de uma pagina anterior nao toma a unica vaga da pagina: a porta anda.
+  const later = pageSlice(ids, idOf, 3, 1, new Set(["a"]), new Set(), true);
+  assert.deepEqual(later.visible.map(idOf), ["d"]);
+  assert.equal(later.nextStart, 4);
+  // Sem teto (ainda ha de onde tirar altura), nada muda.
+  assert.deepEqual(pageSlice(ids, idOf, 3, 1, new Set(["a"])).visible.map(idOf), ["a", "d"]);
+  // Nunca mais cartoes que vagas, nunca uma pagina vazia.
+  for (let offset = 0; offset < ids.length; offset += 1) {
+    for (let limit = 0; limit <= ids.length; limit += 1) {
+      const page = pageSlice(ids, idOf, offset, limit, new Set(["e", "a", "c"]), new Set(["d"]), true);
+      assert.ok(page.visible.length >= 1, `offset ${offset} limite ${limit}: pagina vazia`);
+      assert.ok(page.visible.length <= Math.max(1, limit), `offset ${offset} limite ${limit}: ${page.visible.map(idOf)}`);
+    }
+  }
+});
+
+test("zeroOverflowStep: altura vem primeiro de quem nao protege nada, a protecao cai por ultimo", () => {
+  const queue = { axis: "y", compact: false, compacted: false, guard: 2, capped: false };
+  const next = (limit) => ({ name: "next", axis: "y", limit, held: 0, capped: false, helps: true });
+  const pass = (limit, held, capped = false, helps = true) => ({ name: "pass", axis: "x", limit, held, capped, helps });
+  // 1. A SEGUIR cede uma vaga.
+  assert.deepEqual(zeroOverflowStep(queue, [next(2), pass(4, 0)]), { kind: "give", donor: "next" });
+  // 2. Sem A SEGUIR, o trilho que nao guarda nenhum pedido tocado esvazia.
+  assert.deepEqual(zeroOverflowStep(queue, [next(0), pass(4, 0)]), { kind: "empty", donor: "pass" });
+  // 3. O trilho guarda um pedido na janela de desfazer: a FILA limita a propria
+  //    protecao por prioridade antes de tirar o pedido tocado da tela.
+  assert.deepEqual(zeroOverflowStep(queue, [next(0), pass(4, 1)]), { kind: "cap" });
+  // 4. Ja limitada e ainda sem caber (nem a porta): so entao o trilho cede.
+  assert.deepEqual(zeroOverflowStep({ ...queue, capped: true }, [next(0), pass(4, 1)]), { kind: "empty", donor: "pass" });
+  // Trilho livre cuja altura nao poe mais uma linha protegida na tela (quiosque
+  // 1280x640: a chegada nao caberia nem com o trilho vazio): a FILA limita a
+  // protecao e o trilho fica; so se ainda assim nao couber o trilho cede.
+  assert.deepEqual(zeroOverflowStep(queue, [next(0), pass(4, 0, false, false)]), { kind: "cap" });
+  assert.deepEqual(zeroOverflowStep({ ...queue, capped: true }, [next(0), pass(4, 0, false, false)]), { kind: "empty", donor: "pass" });
+  // Trilho ja vazio: nada mais a pedir.
+  assert.equal(zeroOverflowStep({ ...queue, capped: true }, [next(0), pass(0, 1, true)]), null);
+  // AGORA (sem protecao propria) com o trilho segurando o desfazer: uma linha antes de esvaziar o trilho.
+  const now = { axis: "y", compact: true, compacted: false, guard: 0, capped: false };
+  assert.deepEqual(zeroOverflowStep(now, [pass(4, 1)]), { kind: "compact" });
+  assert.deepEqual(zeroOverflowStep({ ...now, compacted: true }, [pass(4, 1)]), { kind: "empty", donor: "pass" });
+  // Trilho sem pedido tocado: esvazia antes de apertar o AGORA (a cozinha ve mais itens).
+  assert.deepEqual(zeroOverflowStep(now, [pass(4, 0)]), { kind: "empty", donor: "pass" });
+  // O trilho que so mostra o protegido (limite 0) ainda ocupa altura enquanto a protecao nao caiu.
+  assert.deepEqual(zeroOverflowStep({ ...now, compacted: true }, [pass(0, 1)]), { kind: "empty", donor: "pass" });
 });
 
 test("ticketFitSignature: muda com o que muda a ALTURA, nao com o relogio", () => {
