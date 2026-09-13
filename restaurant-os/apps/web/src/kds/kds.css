@@ -753,22 +753,74 @@
 
 /* O cartao que nao cabe inteiro na coluna (pedido grande em janela baixa)
    ocupa o que sobra dela: a casca fica, so a lista de itens cede e conta
-   "+N itens neste pedido". A coluna nunca diz "0 de N". */
+   "+N itens neste pedido". A coluna nunca diz "0 de N".
+   A casca e a do AGORA apertado (13/09/2026, verificacao 4): quem e a acao
+   (ou o desfazer) dividem a primeira linha, o que avisa (alergia, mudanca,
+   pracas) vem logo abaixo e a lista por ultimo, na largura inteira. O rodape
+   de uma praca so sai (o prazo esta no relogio). A borda do cartao so corta a
+   lista, que o encaixe mede; quando nem a primeira linha e o "+N itens"
+   cabem, a coluna limita a protecao e o cartao vai para tras da porta
+   (`host` em `KdsFlowView.tsx`), nunca fica um toco com o botao cortado. */
 .kds-board .kds-stage.view-flow .kds-column-scroll > .kds-ticket.is-fit-fill {
   flex: 0 1 auto;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  align-items: center;
+  column-gap: 12px;
   min-height: 0;
   overflow: clip;
 }
 
 .kds-stage.view-flow .kds-ticket.is-fit-fill > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-head {
+  flex: 1 1 0%;
+  min-width: min-content;
+  order: -2;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-action,
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-undo,
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-awaiting,
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-blocked {
   flex: 0 0 auto;
+  order: -1;
+  width: auto;
+  margin-left: auto;
 }
 
 .kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-items {
-  flex: 1 1 auto;
+  order: 1;
   align-content: start;
-  min-height: 0;
-  overflow: clip;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
+  display: none;
+}
+
+/* O desfazer do cartao que enche a coluna e o botao de 44px com a contagem,
+   como na linha da FILA (13/09/2026, verificacao 3): a faixa inteira crescia
+   o cartao que ja usa o resto da coluna e a borda dele cortava o botao de
+   desfazer. Com a mesma altura do botao de avanco, abrir a janela de desfazer
+   nunca muda o tamanho do cartao; a borda tracejada diz que a acao foi aceita. */
+.kds-stage.view-flow .kds-ticket.is-fit-fill > .kds-ticket-undo {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill .kds-ticket-undo-text,
+.kds-stage.view-flow .kds-ticket.is-fit-fill .kds-ticket-undo-bar {
+  display: none;
+}
+
+.kds-stage.view-flow .kds-ticket.is-fit-fill .kds-ticket-undo-button {
+  width: auto;
+  white-space: nowrap;
 }
 
 /*
@@ -782,7 +834,11 @@
   --kds-fab-reserve: max(0px, calc(80px - var(--ros-shell-content-pad, 32px)));
 }
 
-.kds-board.mode-integrated .kds-stage.view-flow .kds-column:last-child .kds-column-scroll {
+/* `:last-of-type`, nao `:last-child` (13/09/2026, verificacao 4): a copia do
+   ticket que sai da tela (`use-kds-motion.ts`) entra por 200ms como ultimo
+   filho do palco; com `:last-child` a reserva sumia nesse intervalo, o encaixe
+   media Prontos sem ela e a porta ficava por baixo do botao. */
+.kds-board.mode-integrated .kds-stage.view-flow .kds-column:last-of-type .kds-column-scroll {
   padding-bottom: var(--kds-fab-reserve);
 }
 
@@ -1000,11 +1056,15 @@
   min-width: 0;
 }
 
+/* O codigo e como a cozinha acha o pedido: nunca parte em "#B-" / "16EB5B"
+   (13/09/2026, verificacao 4). Quem cede a largura e o rotulo ao lado. */
 .kds-ticket-code {
+  flex: none;
   font-family: var(--kds-mono);
   font-size: 1rem;
   font-weight: 760;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .mode-kiosk .kds-ticket-code {
@@ -2548,11 +2608,19 @@
  * cima dele nem abaixo dele. Cada zona tem altura dada pela grade (nunca pelo
  * conteudo) e CORTA o que sobra; `KdsFocusView` mede o que cabe e anuncia o
  * resto ("2 de 8", "+6 na fila"). O `overflow: clip` e so a guarda de pintura.
+ *
+ * LARGURA COM PISO ZERO (13/09/2026, verificacao 3). Sem trilha de coluna, a
+ * coluna implicita `auto` tomava o min-content do trilho (cartoes `flex: 0 0
+ * auto`, 15rem cada; `overflow: clip` nao zera o minimo automatico como a
+ * rolagem zerava): com 7 pedidos no passe o quadro ia a 1912px numa tela de
+ * 1320 e a FILA saia pela direita. Toda trilha do Foco tem minimo zero; o
+ * trilho corta e o encaixe anuncia "+K no passe".
  */
 .kds-focus {
   position: relative;
   display: grid;
   flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--kds-gap);
   min-width: 0;
@@ -2760,6 +2828,25 @@
   font-size: 1.25rem;
 }
 
+/*
+ * QUEM E O PEDIDO, INTEIRO, EM TODO ESTADO DO AGORA (13/09/2026, verificacao
+ * 4). A bancada so tinha "Balcao": com "Entrega - Maria Aparecida dos Santos"
+ * o rotulo virava reticencias ou corria por baixo do relogio e do desfazer. O
+ * rotulo quebra entre palavras e a linha dele nunca fica menor que a maior
+ * palavra, entao nada passa por baixo do relogio, do desfazer ou da acao; o
+ * encaixe mede a altura da linha a mais e a lista cede.
+ */
+.kds-ticket.zone-now .kds-ticket-idline {
+  min-width: auto;
+}
+
+.kds-ticket.zone-now .kds-ticket-table {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .mode-kiosk .kds-ticket.zone-now .kds-timer-clock {
   font-size: 2.25rem;
 }
@@ -2826,6 +2913,11 @@
  * ficar pronto esvaziava o trilho para o AGORA caber, e o item do AGORA virava
  * "+1 item" com altura sobrando. A palavra de estado sai (o anel com o icone
  * ja diz).
+ *
+ * Nenhuma trilha fica menor que o proprio texto (13/09/2026, verificacao 4):
+ * com "minmax(0, 1fr)" e quem sem piso, o rotulo longo corria por baixo da
+ * origem e do relogio. Quem cresce ate o tamanho do texto antes de a origem
+ * ganhar sobra; quando nao cabe, o rotulo quebra entre palavras.
  */
 @container kds-now (max-height: 340px) {
   .kds-ticket.zone-now .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
@@ -2833,7 +2925,7 @@
   }
 
   .kds-ticket.zone-now .kds-ticket-head {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(min-content, 1fr) auto;
     row-gap: 2px;
   }
 
@@ -2846,7 +2938,6 @@
     grid-column: 2;
     grid-row: 1;
     flex-wrap: wrap;
-    min-width: 0;
   }
 
   .kds-ticket.zone-now .kds-timer {
@@ -2873,11 +2964,126 @@
     display: none;
   }
 
+  /* Sem a origem, quem fica com a trilha dela (e o vao): a trilha vazia
+     custava 12px e partia o rotulo longo em duas linhas no quiosque. */
+  .kds-ticket.zone-now .kds-ticket-head {
+    grid-template-columns: minmax(min-content, 1fr) auto;
+  }
+
+  .kds-ticket.zone-now .kds-timer {
+    grid-column: 2;
+  }
+
   .kds-ticket.zone-now .kds-ticket-more,
   .mode-kiosk .kds-ticket.zone-now .kds-ticket-more {
     padding: 0 4px;
     font-size: 0.75rem;
   }
+}
+
+/*
+ * AGORA EM UMA LINHA (12/09/2026, verificacao 2). Nem o degrau mais baixo
+ * coube e o trilho do passe guarda um pedido que o cozinheiro acabou de tocar
+ * (esvazia-lo nao daria altura sem tirar da tela o botao de desfazer). O
+ * encaixe liga `is-compact` (`use-kds-fit.ts`): quem e a acao dividem a
+ * primeira linha e a lista vem logo abaixo, na largura inteira (no meio da
+ * linha o nome do item nao cabia e sobrava so o botao). A lista continua
+ * medida e "+N itens" continua dizendo o resto; o que passa da borda do
+ * cartao conta como corte.
+ */
+.kds-focus-zone.is-now.is-compact {
+  gap: 4px;
+  padding-block: 6px;
+}
+
+/*
+ * A linha de cima e quem (codigo, mesa, relogio) e a acao; quem nunca encolhe
+ * abaixo do que precisa (verificacao 3: a faixa de desfazer inteira na coluna
+ * da acao partia "#B-16EB5B" em duas linhas e deixava "Balc..."). Quando os
+ * dois nao cabem lado a lado, a acao desce para a propria linha e o encaixe
+ * mede a altura que ela tomou: a lista cede e "+N itens" diz o resto. O vao
+ * de 3px e folga contra o arredondamento da linha flex (medido 13/09/2026: a
+ * lista caia 0,19px abaixo da posicao da grade e o trilho se esvaziava por
+ * 0,59px no quiosque a 1280x640 com faixa de 92px).
+ */
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 3px;
+  padding: 4px 10px;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+/* Quem entra na linha pelo menor tamanho que nao quebra o codigo nem uma
+   palavra do rotulo e cresce com o que sobra: a acao so desce quando nem
+   assim cabe ao lado. Dentro de quem, o relogio desce para baixo do codigo e
+   do rotulo quando os dois nao cabem lado a lado (verificacao 4: numa grade o
+   rotulo "Entrega - Cliente iFood" corria por baixo do relogio). */
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-head {
+  flex: 1 1 0%;
+  min-width: min-content;
+  order: -2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 0;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-action,
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-undo,
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-awaiting,
+.kds-focus-zone.is-now.is-compact .kds-ticket.zone-now > .kds-ticket-blocked {
+  flex: 0 0 auto;
+  order: -1;
+  width: auto;
+  margin-left: auto;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket-idline {
+  flex: 0 1 auto;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-timer {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: 0;
+  margin-top: 0;
+  margin-left: auto;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket-meta,
+.kds-focus-zone.is-now.is-compact .kds-ticket-state,
+.kds-focus-zone.is-now.is-compact .kds-fuse,
+.kds-focus-zone.is-now.is-compact .kds-ticket-foot:not(:has(.kds-ticket-progress)) {
+  display: none;
+}
+
+/* O desfazer apertado e o da linha da FILA: um botao de 44px com a contagem
+   ("Desfazer (5s)"). A borda tracejada do cartao continua dizendo que a acao
+   foi aceita. */
+.kds-focus-zone.is-now.is-compact .kds-ticket-undo {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket-undo-text,
+.kds-focus-zone.is-now.is-compact .kds-ticket-undo-bar {
+  display: none;
+}
+
+.kds-focus-zone.is-now.is-compact .kds-ticket-undo-button {
+  width: auto;
+  white-space: nowrap;
 }
 
 /* Estado em palavra ao lado do anel; a bandeira de prioridade deixa de
@@ -3196,7 +3402,9 @@
 
 .kds-focus-pass {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  min-width: 0;
   padding: 8px 10px 10px;
   border: 1px solid var(--ros-border);
   border-radius: var(--kds-radius);
@@ -3215,6 +3423,7 @@
 
   display: flex;
   gap: 8px;
+  min-width: 0;
   margin: 0;
   padding: 2px;
   overflow: clip;
@@ -3276,6 +3485,13 @@
 .kds-focus-pass-order.is-pending {
   border-style: dashed;
   border-color: var(--ros-brand-strong);
+}
+
+/* O pedido do ticket selecionado (o 'n' chega nos prontos do passe) leva a
+   marca da selecao: o Espaco nunca age sobre o que a tela nao aponta. */
+.kds-focus-pass-order.is-selected {
+  outline: 2px solid color-mix(in srgb, var(--ros-brand-strong) 55%, transparent);
+  outline-offset: 0;
 }
 
 .kds-focus-pass-id {
